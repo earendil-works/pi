@@ -1,7 +1,8 @@
 // The control plugin's agent tools' installed names (target §6), for its worker facet that installs them and its web
 // facet whose cards draw their calls. Data only.
 
-import { agentKind, agentTool, ControlPlugins } from "@earendil-works/p4/v1";
+import { agentKind, agentTool } from "@earendil-works/p4/v1";
+import { ControlPlugins } from "./contract.ts";
 
 /** The tools' namespace: the control plugin's view of plugins, in agent form (`pi__control__plugins`). */
 export const CONTROL_TOOLS = agentKind(ControlPlugins.name);

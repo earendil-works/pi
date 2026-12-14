@@ -4,14 +4,8 @@
 
 import { describe, expect, it } from "vitest";
 import { type Context, BACKGROUND_CONTEXT as context, withContextValue } from "../../src/context/index.ts";
-import {
-	asRemoteOldWork,
-	CALL_CHAIN,
-	type CallNode,
-	chainAttempts,
-	OldWork,
-	type OldWorkSource,
-} from "../../src/host/old-work.ts";
+import { CALL_CHAIN, type CallNode, type OldWorkSource } from "../../src/host/call-chain.ts";
+import { asRemoteOldWork, chainAttempts, OldWork } from "../../src/host/old-work.ts";
 
 /** A chain of nodes on `sources`, innermost first, and a count of the `up` steps taken through it. */
 function chain(...sources: OldWorkSource[]): { readonly context: Context; readonly steps: () => number } {
@@ -25,6 +19,7 @@ function chain(...sources: OldWorkSource[]): { readonly context: Context; readon
 				steps++;
 				return up;
 			},
+			commit: () => {},
 		};
 	}
 	return { context: node === undefined ? context : withContextValue(CALL_CHAIN, node, context), steps: () => steps };

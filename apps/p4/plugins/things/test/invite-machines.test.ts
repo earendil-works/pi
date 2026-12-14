@@ -5,8 +5,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
-import { pageWorld } from "./page-world.ts";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
 import { holder, openInvite, pick } from "./share-page.ts";
 
 for (const [form, viewport] of [
@@ -27,7 +27,7 @@ for (const [form, viewport] of [
 				await w.thing("Box", { workspace: chat, kind });
 				const idle = await w.thing("No work", { workspace: chat, kind });
 				await w.role({ kind: "agent", session: ids.session(chat) }, "none", { workspace: chat, thing: idle });
-				await w.thing("Plan", { workspace: chat });
+				await w.thing("Plan", { kind: NotesKind.name, workspace: chat });
 				await w.probe("share", { w: chat });
 				await holder(w);
 				await openInvite(w);

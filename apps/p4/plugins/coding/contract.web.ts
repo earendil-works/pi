@@ -1,17 +1,41 @@
-// The coding app's own registries and view tokens (target §19 "an app's own registries", §20). Page-only: entries carry
-// components. `/v1/web` re-exports them, so any plugin contributes:
+// The coding app's own registries and view tokens (`@earendil-works/p4/v1/web/coding`, target §19 "an app's own
+// registries", §20). Page-only: entries carry components. Any plugin contributes:
 // - `CodingRailSections`: the groups of the rail, in order (Active and Places are the coding plugin's own entries);
 // - `CodingRailRows`: how rows of one kind look in the rail and what their menu adds;
 // - `CodingRailActions`: menu items on rows of any kind.
 // The rail's look is two component tokens (`RailView`, `RailRowView`) that only render a headless model
 // (`rail-model.ts`): a plugin replaces one through `Components`, the first in plugin order winning. Every rule lives in
-// the model. A place's settings are its Settings face (the things layer's `Settings`), shown in the main area.
+// the model. A place's settings are its Settings face (the things layer's `Settings`), shown in the main area. The
+// start composer is a token too (`StartComposer`), so another app starts sessions the way the coding app does, and so
+// is the session frame (`SessionFrame`), so another app shows a session the way the coding app does.
 
-import type { ChildPresence, Context, KindName, MessageData, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
-import { plugin } from "@earendil-works/p4/v1/web";
+import type {
+	ChildPresence,
+	Context,
+	KindName,
+	MessageData,
+	SessionId,
+	ThingId,
+	WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { type Links, plugin } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
 import { codingPlugin } from "./plugin.ts";
 import type { RailModel } from "./rail-model.ts";
+
+export type {
+	HeldLevel,
+	LevelAnswer,
+	LevelFacts,
+	LevelModel,
+	LevelSource,
+	LevelThings,
+	MenuLevels,
+	RailMenus,
+	RailModel,
+	RailSelection,
+	RowMenu,
+} from "./rail-model.ts";
 
 /**
  * What a rail row is: a workspace (a level row or a session), or, in the things view, a thing listed at a level
@@ -41,10 +65,10 @@ export type RailRow =
 	  };
 
 /**
- * A group of the rail, in order: the tree of places, Active, a plugin's own. `Section` draws it from the rail's model
- * (a plugin's section draws rows with `RailRowView`, so they open and have the row menu); `Hold`, when given, is
- * rendered by the app's frame for the app's whole life, outside the rail (which a phone's drawer unmounts), so what the
- * section holds through `useHeld` stays held while the drawer is closed and reopens with nothing sent.
+ * A group of the rail, in order: the tree of places, Active, a plugin's own. `section` draws it from the rail's model
+ * (a plugin's section draws rows with `RailRowView`, so they open and have the row menu) and holds what it draws: the
+ * rail stays mounted for the app's whole life (a phone's drawer keeps it while closed), so what a section holds stays
+ * held and its drawer reopens with nothing sent.
  */
 export type CodingRailSection = {
 	/** Its id: `<plugin>.<name>` (`pi.coding.active`, `pi.coding.places`, `acme.pins.pinned`). */
@@ -54,9 +78,7 @@ export type CodingRailSection = {
 	/** Its slot: Active 10, Places 50; ties in plugin order. */
 	readonly order: number;
 	/** Draws the section; `root` is the place the rail is drawn from (an Opens with's place, else Pi). */
-	readonly Section: ComponentType<{ readonly root: WorkspaceId; readonly model: RailModel }>;
-	/** What the section holds for the app's life (see the type's head). */
-	readonly Hold?: ComponentType<{ readonly root: WorkspaceId }>;
+	readonly section: ComponentType<{ readonly root: WorkspaceId; readonly model: RailModel }>;
 };
 
 /**
@@ -74,19 +96,23 @@ export type RailAction = {
 	readonly title: MessageData;
 	readonly order: number;
 	/** Its icon in the menu; left out: none (its row keeps the icon column). */
-	readonly Icon?: ComponentType;
+	readonly icon?: ComponentType;
 	/** Left out: every row. */
 	readonly appliesTo?: (row: RailRow) => boolean;
-	readonly run: (row: RailRow, ctx: Context) => Promise<void>;
+	/**
+	 * Runs the item on `row`: a call (a refusal it throws shows above the menu's items), or a move through `links` (the
+	 * rail's own `useLinks().open`, from the component the menu is drawn in).
+	 */
+	readonly run: (row: RailRow, ctx: Context, links: Pick<Links, "open">) => Promise<void>;
 };
 
 /** How rows of one kind (a workspace kind, or a thing kind in the things view) look and what their menu adds. */
 export type CodingRailRow = {
 	readonly kind: KindName;
 	/** Its icon; left out: the kind's own (`workspacePage` / `thingPage`). */
-	readonly Icon?: ComponentType<{ readonly row: RailRow }>;
+	readonly icon?: ComponentType<{ readonly row: RailRow }>;
 	/** The row's end: a count, a status, a time. */
-	readonly Line?: ComponentType<{ readonly row: RailRow }>;
+	readonly line?: ComponentType<{ readonly row: RailRow }>;
 	/** Menu items for rows of this kind. */
 	readonly actions?: readonly RailAction[];
 };
@@ -110,3 +136,26 @@ export const RailView = codingWeb.component<{ readonly model: RailModel }>("rail
 
 /** One rail row over the model: its icon, name (a link), line, fold, ⚙ and "+", and its menu. */
 export const RailRowView = codingWeb.component<{ readonly row: RailRow; readonly model: RailModel }>("rail-row-view");
+
+/** What `StartComposer` takes: the place its Where starts at, and what follows the send that made a session. */
+export type StartComposerProps = {
+	readonly place: WorkspaceId;
+	/** Called with the session its first message made, once sent; left out, the session opens (`useLinks().open`). */
+	readonly onStarted?: ((session: SessionId) => void) | undefined;
+};
+
+/**
+ * The coding app's start composer (`start-composer.tsx`): "What do you want to do?", where the session is made and
+ * works, the first-login ask, and the composer whose first message makes the session there.
+ */
+export const StartComposer = codingWeb.component<StartComposerProps>("start-composer");
+
+/** What `SessionFrame` takes: the session it shows. */
+export type SessionFrameProps = { readonly session: SessionId };
+
+/**
+ * The coding app's session frame (`session-frame.tsx`) for another app's pane: the header, the area with its side views,
+ * the subagents' bar, Things · N and the composer. Its focused view and conversation are its own state, never the
+ * address; several on one page keep theirs apart.
+ */
+export const SessionFrame = codingWeb.component<SessionFrameProps>("session-frame");

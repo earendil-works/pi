@@ -12,6 +12,7 @@ import {
 	normalizePath,
 	normalizeWindowsShellPath,
 	pathsEqual,
+	resolveLinkUrl,
 	resolvePath,
 	shortenHomePath,
 } from "../src/utils/paths.ts";
@@ -242,5 +243,31 @@ describe("isLocalPath", () => {
 
 	it("returns false for https: protocol", () => {
 		expect(isLocalPath("https://example.com")).toBe(false);
+	});
+});
+
+describe("resolveLinkUrl", () => {
+	it("keeps URLs a terminal can open", () => {
+		expect(resolveLinkUrl("https://pi.dev/", "/repo")).toBe("https://pi.dev/");
+		expect(resolveLinkUrl("mailto:a@b.c", "/repo")).toBe("mailto:a@b.c");
+	});
+
+	it("resolves existing file paths against cwd and drops line suffixes", () => {
+		const dir = createTempDir();
+		const file = join(dir, "notes.md");
+		writeFileSync(file, "");
+		const url = pathToFileURL(file).href;
+		expect(resolveLinkUrl("notes.md", dir)).toBe(url);
+		expect(resolveLinkUrl("notes.md:12", dir)).toBe(url);
+		expect(resolveLinkUrl("notes.md#L3-L5", dir)).toBe(url);
+		expect(resolveLinkUrl(file, "/elsewhere")).toBe(url);
+	});
+
+	it("returns undefined for links that point nowhere", () => {
+		const dir = createTempDir();
+		expect(resolveLinkUrl("missing.md", dir)).toBeUndefined();
+		expect(resolveLinkUrl("\u2026", dir)).toBeUndefined();
+		expect(resolveLinkUrl("#section", dir)).toBeUndefined();
+		expect(resolveLinkUrl("vscode://file/x", dir)).toBeUndefined();
 	});
 });

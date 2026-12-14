@@ -108,6 +108,7 @@ export type {
 	InputEntry,
 	InputSubmissionDraft,
 	ModelRef,
+	NestedCallOptions,
 	NestedToolCall,
 	NestedToolExecutionResult,
 	ProgressPolicy,

@@ -15,8 +15,14 @@
 #
 #   ./scripts/publish.sh <folder> <feed URL> <commit>
 set -euo pipefail
-[ $# = 3 ] || { echo "usage: publish.sh <folder> <feed URL> <commit>" >&2; exit 1; }
-fail() { echo "publish: $*" >&2; exit 1; }
+[ $# = 3 ] || {
+	echo "usage: publish.sh <folder> <feed URL> <commit>" >&2
+	exit 1
+}
+fail() {
+	echo "publish: $*" >&2
+	exit 1
+}
 folder="$(cd "$1" && pwd)"
 feed="$2"
 sha="$3"

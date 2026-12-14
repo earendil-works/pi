@@ -11,9 +11,9 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
+import { codingWorld } from "../../../test/coding-world.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
-import { codingWorld } from "../../coding/test/world.ts";
-import { AgentStore } from "../../sessions/store.ts";
+import { asAgents } from "../../../test/sessions-server.ts";
 import { ANSWER, archive, crowd, HOSTS, shown, subagent } from "./page-world.ts";
 
 describe("a subagent's states on the page", { skip: BROWSER_SKIP }, () => {
@@ -54,9 +54,12 @@ describe("a subagent's states on the page", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector("${host.root} [data-composer]") !== null`);
 			await w.page.server.host.root(async (ctx) => {
 				const conversation = await (await ctx.get(TranscriptAnswer, { session: w.deployFix })).branch({}, ctx);
-				const store = await ctx.get(AgentStore, {});
-				const [row] = (await store.agents.ofSession.page({ session: w.deployFix }, 1, ctx)).items;
-				await store.addAgent({ agentThing: row!.agentThing, agent: { conversation, name: "fresh" } }, ctx);
+				await asAgents(
+					w.page.server.host,
+					w.deployFix,
+					(agent, actx) => agent.addAgent!({ conversation, name: "fresh" }, actx),
+					ctx,
+				);
 			}, context);
 			// Enough others that it is under "+N" (never reported, it sorts last), which opens the list.
 			await crowd(w, w.deployFix, 30, 0);
@@ -110,9 +113,12 @@ describe("a subagent's states on the page", { skip: BROWSER_SKIP }, () => {
 				const reviewer = await subagent(w, w.deployFix, "reviewer");
 				await w.page.server.host.root(async (ctx) => {
 					const branch = await (await ctx.get(TranscriptAnswer, { session: w.deployFix })).branch({}, ctx);
-					const store = await ctx.get(AgentStore, {});
-					const [row] = (await store.agents.ofSession.page({ session: w.deployFix }, 1, ctx)).items;
-					await store.setMain({ agentThing: row!.agentThing, conversation: branch }, ctx);
+					await asAgents(
+						w.page.server.host,
+						w.deployFix,
+						(agent, actx) => agent.setMain!({ conversation: branch }, actx),
+						ctx,
+					);
 				}, context);
 				await w.page.open(host.address(w, `/-/~c/${reviewer}`));
 				await browser.wait(

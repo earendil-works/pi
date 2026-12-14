@@ -19,13 +19,12 @@ import {
 	isChordError,
 	MyMarks,
 	type P4Principal,
-	ReadAt,
 	type Reference,
 	type SessionId,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { BY } from "../../things/test/kind-server.ts";
-import { TestArea } from "../../things/test/kinds.ts";
+import { ids, Place } from "@earendil-works/p4/v1/testing";
+import { BY } from "../../../test/things/kind-server.ts";
+import { ReadAt } from "../contract.ts";
 import { type SessionsServer, sessionsServer } from "./sessions.ts";
 
 const DOCS = new URL("../../../docs/", import.meta.url);
@@ -50,15 +49,18 @@ function messageOf(error: unknown): { readonly key: string } | undefined {
 	return (error as { details?: { message?: { key: string } } } | undefined)?.details?.message;
 }
 
-/** The transcript plugin's `markRead` (`transcript/mark-read.ts`), with this file's `messageOf`. */
+/**
+ * The transcript plugin's `markRead` (`transcript/mark-read.ts`), with this file's `messageOf`: it takes the held
+ * snapshot and calls its `plain.set`.
+ */
 async function markRead(
-	marks: Reference<typeof MyMarks>,
+	marks: { readonly plain: Reference<typeof MyMarks> },
 	session: SessionId,
 	answeredAt: EpochMs,
 	ctx: Ctx<P4Principal>,
 ): Promise<void> {
 	try {
-		await marks.set({ workspace: session, row: session, mark: ReadAt.name, value: answeredAt }, ctx);
+		await marks.plain.set({ workspace: session, row: session, mark: ReadAt.name, value: answeredAt }, ctx);
 	} catch (failure: unknown) {
 		if (!(isChordError(failure, "invalid") && messageOf(failure)?.key === "markBelow")) throw failure;
 	}
@@ -79,12 +81,17 @@ function surroundings(marks: Reference<typeof MyMarks>, ctx: Ctx<P4Principal>) {
 			);
 		},
 	};
+	// The held snapshot both samples get (`MyMarks`' `set` is given by no tick): target §20's through `useHeld`, the
+	// recipe's as its `marks`.
+	const held = { data: {}, can: {}, plain: marks };
 	const scope = {
-		useHeld: () => marks,
+		useHeld: () => ({ kind: "ready", held, connection: "current" }),
 		useAction: () => action,
 		useRef: <T>(current: T) => ({ current }),
+		useCallback: <F>(fn: F) => fn,
 		useEffect: (effect: () => void) => effect(),
-		marks,
+		NO_READ: [],
+		marks: held,
 		action,
 		MyMarks,
 		ReadAt,
@@ -117,8 +124,8 @@ const SAMPLES: readonly { readonly name: string; readonly code: () => string; re
 	{
 		name: "the recipe's mark that only rises",
 		code: () => {
-			// The recipe's `useMarkSeen` returns this call, indented two levels inside it.
-			const body = cut("recipes.md", "action.run((ctx) =>", "    );", "export const SeenAt")
+			// The recipe's `useMarkSeen` runs this call in its effect, indented two levels inside it.
+			const body = cut("recipes.md", "action.run(async (ctx) =>", "    });", "export const SeenAt")
 				.split("\n")
 				.map((line) => line.slice(4))
 				.join("\n");
@@ -135,7 +142,7 @@ let leo: Extract<P4Principal, { kind: "person" }>;
 beforeEach(async () => {
 	s = await sessionsServer(context);
 	const team = await s.n.things.makeWorkspace(
-		{ kind: TestArea.name, workspace: s.n.pi, name: "Team", input: {}, by: BY },
+		{ kind: Place.name, workspace: s.n.pi, name: "Team", input: {}, by: BY },
 		context,
 	);
 	leo = await s.n.person("Leo", team);

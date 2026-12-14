@@ -1,7 +1,7 @@
 // German catalog for pi.mcp.
 
 import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
-import type { messages } from "../../mcp/messages.ts";
+import type { messages } from "@earendil-works/p4/v1/mcp";
 
 export const catalog = {
 	namespace: "pi.mcp",
@@ -33,7 +33,7 @@ export const catalog = {
 		connecting: "Verbinde…",
 		connected: "Verbunden",
 		connectedTools: (count: number) => (count === 1 ? "Verbunden · 1 Werkzeug" : `Verbunden · ${count} Werkzeuge`),
-		signIn: "Anmeldung nötig",
+		signIn: "Du musst dich anmelden",
 		failed: "Keine Verbindung möglich",
 		retrying: "Pi versucht es gleich erneut.",
 		details: "Details",
@@ -47,19 +47,40 @@ export const catalog = {
 		closed: "Der Server hat die Verbindung beendet.",
 		timedOut: "Der Server hat nicht rechtzeitig geantwortet.",
 		connectFailed: "Pi konnte sich nicht mit dem Server verbinden.",
-		signInNeeded: "Der Server verlangt eine Anmeldung.",
-		signInAgainNeeded: "Die Anmeldung beim Server ist abgelaufen. Melde dich erneut an.",
+		signInNeeded: "Der Server verlangt, dass du dich anmeldest.",
+		signInAgainNeeded: "Der Server verlangt, dass du dich erneut anmeldest.",
 		signInBrowser: "Im Browser anmelden",
+		signInLoopback: "Stattdessen eine lokale Rücksprungadresse verwenden",
 		signInAction: "Anmelden",
 		signInAgainAction: "Erneut anmelden",
 		signOut: "Abmelden",
-		addressChanged: "Die Adresse des Servers hat sich während der Anmeldung geändert. Melde dich erneut an.",
+		addressChanged:
+			"Die Adresse des Servers hat sich geändert, während du dich angemeldet hast. Melde dich erneut an.",
 		stdioNeedsDevice: "Nur wer „Dieses Gerät“ verwenden darf, kann darauf ein Programm ausführen.",
 		notConnected: "Der Server ist nicht verbunden.",
 		sourceFixed:
-			"Adresse und Anmeldung dieses Servers kommen von Pis eigener Anmeldung und können hier nicht geändert werden.",
-		sourceGoneLabel: "eine Anmeldung, die es nicht mehr gibt",
-		sourceGoneProblem: "Die Anmeldung, die dieser Server verwendet, ist nicht mehr in Pi.",
+			"Die Adresse dieses Servers und wie Pi sich dort anmeldet, kommen aus einem anderen Teil von Pi und können hier nicht geändert werden.",
+		sourceGoneLabel: "ein Konto, das es nicht mehr gibt",
+		sourceGoneProblem: "Das Konto, mit dem sich Pi bei diesem Server anmeldet, ist nicht mehr in Pi.",
 		signedInThrough: (label: string) => `Angemeldet über ${label}`,
+		filesTitle: "mcp.json",
+		filesTickRead: "Sehen, welche Dateien ihre Server starten",
+		filesTickEdit: "Ändern, welche Dateien ihre Server starten",
+		filesNote:
+			"Startet die MCP-Server aus mcp.json-Dateien dort, wo die Agenten arbeiten, als Programme auf dem Rechner der Sitzung.",
+		machineFile: "Die Datei des Rechners (~/.pi/p4/mcp.json)",
+		projectFile: "Die Datei des Projekts (.pi/mcp.json)",
+		filesHidden: "Hier deaktiviert: Hier und darunter laufen keine mcp.json-Server.",
+		noMachine: "Die Agenten dürfen hier nicht auf diesem Rechner arbeiten, daher kann sein Programm nicht starten.",
+		filesReading: "Wird gelesen…",
+		filesStopped: "Die Sitzung läuft nicht: Ihre mcp.json-Server starten mit ihr.",
+		filesNone: "Hier laufen keine mcp.json-Server.",
+		filesOther: "In dieser Sitzung gilt eine nähere mcp.json-Einstellung.",
+		notLoaded: "Nicht geladen",
+		fileOff: (path: string) => `${path} ist vorhanden, wird hier aber nicht gelesen: Sein Schalter ist aus.`,
+		projectFileOff: (path: string) =>
+			`${path} ist vorhanden, wird hier aber nicht gelesen: Schalte oben „Die Datei des Projekts“ ein (zuerst „Hier überschreiben“ im Projekt).`,
+		filesNoMachine:
+			"Die Agenten dürfen nicht auf dem Rechner der Sitzung arbeiten, daher laufen keine mcp.json-Server.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

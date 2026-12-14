@@ -1,0 +1,216 @@
+// What a page component gets of a held object (target §5, §18): `Held`, the snapshot a ready hold answers, with the
+// values of the state members its holder reads (`data`), what each granted tick lets it do (`can.<tick>`) and what no
+// tick gives (`plain`). An `Access` is a snapshot per grant: the reference's member handles (state members and event
+// members, the same objects the reference has for its life) and its methods (each reaching the reference's binding
+// at its call, so a method captured before its tick was withdrawn is refused by the server), never the reference
+// itself (no `granted`, `state`, `release`, `retry`). A grant change makes new `Access` objects and a new `Held`, so a
+// `memo` child given `held.can.read` renders again when Write goes. Snapshots are cached per reference and grant
+// (`accessOf`), `Held`s per reference, read set, grant and read values (`heldOf`), each in a `WeakMap` keyed by the
+// reference. Base page code (`/v1/web`): `useHeld` builds them, `useAction` finds a `Held`'s reference (`resourceOf`).
+
+import {
+	type Contract,
+	memberNames,
+	type Reference,
+	type TickName,
+	ticksOf,
+	type Watchable,
+	type WithTicks,
+} from "../index.ts";
+
+/** What every reference has besides its members, which no `Access` carries. */
+type LifecycleName = "state" | "release" | "retry" | "granted";
+
+/** A reference's members without its lifecycle. */
+type MembersOf<R> = Omit<R, LifecycleName>;
+
+/** The keys of `T` that are not optional. */
+type RequiredKeys<T> = { [K in keyof T]-?: object extends Pick<T, K> ? never : K }[keyof T];
+
+/** `R`'s members always there: as `R` types them, made required. */
+type Present<R> = { readonly [M in RequiredKeys<MembersOf<R>>]: MembersOf<R>[M] };
+
+/** The members of `C` no tick gives (D1044: callable by anyone admitted), as `plain` has them. */
+export type PlainAccess<C extends Contract> = Present<Reference<C>>;
+
+/** Tick `T` of `C`: the members it gives (through the ticks it gives) and the plain ones, as `can.<tick>` has them. */
+export type Access<C extends Contract, T extends TickName<C>> = Present<WithTicks<C, [T]>>;
+
+/** The state members of `C` by name: what a holder may `read` (any name for code over any contract). */
+export type StateName<C extends Contract> = string extends C["name"] ? string : StateNameOf<C>;
+
+/** The state members of a known contract `C` by name. */
+type StateNameOf<C extends Contract> = {
+	[M in keyof MembersOf<Reference<C>>]-?: NonNullable<MembersOf<Reference<C>>[M]> extends Watchable<unknown>
+		? M
+		: never;
+}[keyof MembersOf<Reference<C>>] &
+	string;
+
+/** The value of `C`'s state member `M`. */
+export type ValueOf<C extends Contract, M extends StateName<C>> = string extends C["name"]
+	? unknown
+	: NonNullable<MembersOf<Reference<C>>[M & keyof MembersOf<Reference<C>>]> extends Watchable<infer T>
+		? T
+		: never;
+
+/**
+ * What a holder of `C` reads: state members by name. Its hold follows the followed ones among them from its first
+ * answer, and a ready hold has each one's value in `held.data` (a member the holder's grant doesn't give makes the hold
+ * `unavailable`).
+ */
+export type Read<C extends Contract> = readonly StateName<C>[];
+
+/** A read set naming nothing: the base's holders that read no member. */
+export const NO_READ = [] as const;
+
+/** The values of the members `R` names. */
+export type ReadData<C extends Contract, R extends Read<C>> = { readonly [M in R[number]]: ValueOf<C, M> };
+
+/** A ready hold's snapshot (see the file's head): one object per reference, read set, grant and read values. */
+export type Held<C extends Contract, R extends Read<C> = readonly []> = {
+	readonly data: ReadData<C, R>;
+	readonly can: { readonly [T in TickName<C>]?: Access<C, T> };
+	readonly plain: PlainAccess<C>;
+};
+
+/** Any `Held`, as code over any contract takes one (`useAction`). */
+export type AnyHeld = { readonly data: object; readonly can: object; readonly plain: object };
+
+/** A reference of any contract as the snapshots read it: its members by name and its grant. */
+type AnyRef = Readonly<Record<string, unknown>> & { readonly granted?: ReadonlySet<string> };
+
+/**
+ * The `Access` objects of `ref` (of contract `Type`) under grant `granted` (`undefined` for a local contract's, which
+ * has no ticks): `plain`, and one per granted tick. One answer per reference and grant set (Chord makes a new set per
+ * grant change), shared by every read set. A grant change keeps `plain` and the snapshot of every tick still granted
+ * (a reference's member handles and methods are its own for its life), so a `memo` child given one renders again only
+ * when its own tick came or went.
+ */
+export function accessOf(
+	Type: Contract,
+	ref: object,
+	granted: ReadonlySet<string> | undefined,
+): { readonly plain: object; readonly can: object } {
+	const last = accesses.get(ref);
+	if (last !== undefined && last.granted === granted) return last.access;
+	const shape = shapeOf(Type);
+	const members = ref as AnyRef;
+	const pick = (names: readonly string[]): object => Object.fromEntries(names.map((name) => [name, members[name]]));
+	const before = last?.access.can as Readonly<Record<string, object>> | undefined;
+	const can: Record<string, object> = {};
+	for (const [tick, given] of shape.ticks) {
+		if (granted?.has(tick) === true) can[tick] = before?.[tick] ?? pick([...shape.plain, ...given]);
+	}
+	const access = { plain: last?.access.plain ?? pick(shape.plain), can };
+	accesses.set(ref, { granted, access });
+	return access;
+}
+
+/** Each reference's access objects under its last grant. */
+const accesses = new WeakMap<
+	object,
+	{
+		readonly granted: ReadonlySet<string> | undefined;
+		readonly access: { readonly plain: object; readonly can: object };
+	}
+>();
+
+/** A contract's members as the snapshots split them: the plain ones, and each tick's (its closure's) members. */
+type Shape = { readonly plain: readonly string[]; readonly ticks: ReadonlyMap<string, readonly string[]> };
+
+/** Each contract's shape, made at its first snapshot. */
+const shapes = new WeakMap<Contract, Shape>();
+
+/** `Type`'s shape (see `Shape`), from its current version's members and ticks. */
+function shapeOf(Type: Contract): Shape {
+	const known = shapes.get(Type);
+	if (known !== undefined) return known;
+	const { state, methods, events } = memberNames(Type);
+	const all = [...state, ...methods, ...events];
+	const infos = ticksOf(Type);
+	const names = new Set(infos.map(({ name }) => name));
+	const gives = new Map(infos.map(({ name, gives }) => [name, gives]));
+	const ticks = new Map<string, readonly string[]>();
+	const given = new Set<string>();
+	for (const { name } of infos) {
+		const members = closureOf(name, gives, names);
+		ticks.set(name, members);
+		for (const member of members) given.add(member);
+	}
+	const shape: Shape = { plain: all.filter((member) => !given.has(member)), ticks };
+	shapes.set(Type, shape);
+	return shape;
+}
+
+/** The members tick `tick` gives, through the ticks it gives (a contract's ticks give no cycle; `seen` stops one). */
+function closureOf(
+	tick: string,
+	gives: ReadonlyMap<string, readonly string[]>,
+	ticks: ReadonlySet<string>,
+): readonly string[] {
+	const members: string[] = [];
+	const seen = new Set<string>();
+	const walk = (name: string) => {
+		if (seen.has(name)) return;
+		seen.add(name);
+		for (const given of gives.get(name) ?? []) {
+			if (ticks.has(given)) walk(given);
+			else members.push(given);
+		}
+	};
+	walk(tick);
+	return members;
+}
+
+/**
+ * The `Held` of `ref` (of `Type`, grant `granted`) reading `read` with `values` (in `read`'s order): one object per
+ * reference, read set (`readKey`, `read` joined), grant and values, shared by every reader of the same members.
+ */
+export function heldOf(
+	Type: Contract,
+	ref: object,
+	granted: ReadonlySet<string> | undefined,
+	read: readonly string[],
+	readKey: string,
+	values: readonly unknown[],
+): AnyHeld {
+	let byRead = helds.get(ref);
+	if (byRead === undefined) {
+		byRead = new Map();
+		helds.set(ref, byRead);
+	}
+	const last = byRead.get(readKey);
+	if (last !== undefined && last.granted === granted && last.values.every((value, at) => Object.is(value, values[at])))
+		return last.held;
+	const access = accessOf(Type, ref, granted);
+	const data = Object.fromEntries(read.map((member, at) => [member, values[at]]));
+	const held: AnyHeld = { data, can: access.can, plain: access.plain };
+	byRead.set(readKey, { granted, values, held });
+	resources.set(held, ref);
+	return held;
+}
+
+/** Each reference's last `Held` per read set. */
+const helds = new WeakMap<
+	object,
+	Map<
+		string,
+		{ readonly granted: ReadonlySet<string> | undefined; readonly values: readonly unknown[]; readonly held: AnyHeld }
+	>
+>();
+
+/** The reference each `Held` was made of: what `useAction` owns its state by. */
+const resources = new WeakMap<AnyHeld, object>();
+
+/** Files `wrapper` (a hook call's recording copy of `held`, `read-tracker.ts`) under `held`'s reference. */
+export function registerResource(wrapper: AnyHeld, held: AnyHeld): void {
+	// Every `Held` is filed at its making (`heldOf`).
+	resources.set(wrapper, resources.get(held)!);
+}
+
+/** The reference `held` was made of (`useAction`'s resource). */
+export function resourceOf(held: AnyHeld): object {
+	// Every `Held` is filed at its making (`heldOf`, a wrapper by `registerResource`).
+	return resources.get(held)!;
+}

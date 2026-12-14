@@ -3,11 +3,13 @@
 // (`useStoredGrid`: per person, quota handling, no store of its own). It moves into the person's `pi.coding.sidebar`
 // preference with ERNDL-1283.
 
-import { useStoredGrid } from "@earendil-works/p4/v1/web";
+import { useStoredGrid } from "@earendil-works/p4/v1/web/layout";
+import { useMemo } from "react";
+import { codingPlugin } from "./plugin.ts";
 import type { RailSwitches } from "./rail-model.ts";
 
 /** The record's key among the person's stored arrangements on this device. */
-const KEY = "pi.coding.sidebar";
+const KEY = codingPlugin.id("sidebar");
 
 /** The switch before the person turned it. */
 const INITIAL: RailSwitches = { showThings: false };
@@ -15,7 +17,7 @@ const INITIAL: RailSwitches = { showThings: false };
 /** The person's switch on this device, and its change. */
 export function useRailSwitches(): readonly [RailSwitches, (switches: RailSwitches) => void] {
 	const [switches, set] = useStoredGrid(KEY, { parse: parseSwitches, initial: INITIAL });
-	return [switches, set];
+	return useMemo(() => [switches, set] as const, [switches, set]);
 }
 
 /**

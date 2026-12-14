@@ -7,16 +7,10 @@
 // refusal); `aborted` says whether its context was cancelled.
 
 import { defineFacet, invalid, Translations } from "@earendil-works/p4/v1";
-import {
-	composerPart,
-	DescriptionIcon,
-	mentionType,
-	rankLabel,
-	SearchIcon,
-	type SourceProps,
-	type TextSourceProps,
-	useMentionSearch,
-} from "@earendil-works/p4/v1/web";
+import { rankLabel } from "@earendil-works/p4/v1/mentions";
+import { DescriptionIcon, SearchIcon } from "@earendil-works/p4/v1/web";
+import { mentionType, type SourceProps, useMentionSearch } from "@earendil-works/p4/v1/web/mentions";
+import { composerPart, type TextSourceProps } from "@earendil-works/p4/v1/web/transcript";
 import { useCallback, useEffect } from "react";
 import { mentionProbePlugin, messages, PlanMention, SlowMention } from "./contract.ts";
 
@@ -39,8 +33,8 @@ const PLANS = [
 ];
 
 export default defineFacet((_host, self) => {
-	mentionType(self, SlowMention, { title: messages.message("slow"), Icon: SearchIcon, Source: SlowSource });
-	mentionType(self, PlanMention, { title: messages.message("plans"), Icon: DescriptionIcon, Source: PlanSource });
+	mentionType(self, SlowMention, { title: messages.message("slow"), icon: SearchIcon, source: SlowSource });
+	mentionType(self, PlanMention, { title: messages.message("plans"), icon: DescriptionIcon, source: PlanSource });
 	composerPart(self, {
 		slot: "suggestions",
 		part: mentionProbePlugin.id("plans"),
@@ -51,19 +45,19 @@ export default defineFacet((_host, self) => {
 		slot: "suggestions",
 		part: mentionProbePlugin.id("templates"),
 		trigger: { character: "/", position: "start" },
-		completes: { kind: "text", title: messages.message("templates"), Source: TemplateSource },
+		completes: { kind: "text", title: messages.message("templates"), source: TemplateSource },
 	});
 	for (const name of ["x", "y"])
 		composerPart(self, {
 			slot: "suggestions",
 			part: mentionProbePlugin.id(`direct-${name}`),
 			trigger: { character: "#" },
-			completes: { kind: "text", title: messages.message("templates"), Source: directSource(name) },
+			completes: { kind: "text", title: messages.message("templates"), source: directSource(name) },
 		});
 	composerPart(self, {
 		slot: "controls",
 		part: mentionProbePlugin.id("voice"),
-		Button: ({ insert }) => (
+		button: ({ insert }) => (
 			<button data-probe-button="voice" onClick={() => insert("hello ")} type="button">
 				voice
 			</button>
@@ -73,7 +67,7 @@ export default defineFacet((_host, self) => {
 		composerPart(self, {
 			slot: "footer",
 			part: mentionProbePlugin.id(`footer-${name}`),
-			Button: ({ insert }) => (
+			button: ({ insert }) => (
 				<button data-probe-button={`footer-${name}`} onClick={() => insert(`${name} `)} type="button">
 					{name}
 				</button>

@@ -6,9 +6,10 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach } from "vitest";
+import { afterAll, afterEach } from "vitest";
 import * as chord from "../../../src/index.ts";
 import type { HostPackages, KindDefinition } from "../../../src/node/plugins/index.ts";
+import { FileEvents } from "../file-events.ts";
 
 /** The fixture plugins' directory. */
 export const FIXTURES = fileURLToPath(new URL("../fixtures/plugins/", import.meta.url));
@@ -43,9 +44,16 @@ export async function tempRoot(fixtures: readonly string[] = []): Promise<string
 	return root;
 }
 
-/** Separates fixture writes and watch registration across macOS FSEvents' buffered batches. */
-export async function settleFileEvents(): Promise<void> {
-	if (process.platform === "darwin") await new Promise((resolve) => setTimeout(resolve, 250));
+/** This test file's file events, made before any test watches anything. */
+const fileEvents = new FileEvents();
+
+afterEach(() => fileEvents.release());
+
+afterAll(() => fileEvents.close());
+
+/** Waits until the file events of the edits so far were delivered and the watches so far deliver (`FileEvents`). */
+export function settleFileEvents(): Promise<void> {
+	return fileEvents.settle();
 }
 
 /** Writes `files` (relative path to text) into `dir`, creating directories. */

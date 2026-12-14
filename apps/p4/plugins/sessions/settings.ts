@@ -11,7 +11,6 @@
 
 import {
 	type Context,
-	type ConversationKey,
 	contribute,
 	type FacetHost,
 	type P4Principal,
@@ -21,8 +20,11 @@ import {
 	untilAborted,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { SessionSettings, type SessionSettings as Settings, WorkerRuntime } from "@earendil-works/p4/v1/worker";
-import { type ConversationInfo, type ConversationSetting, type FollowedSettings, OwnAgent } from "./contract.ts";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
+import { WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { SessionSettings, type SessionSettings as Settings } from "@earendil-works/p4/v1/worker/harness";
+import type { ConversationInfo, ConversationSetting } from "./contract.ts";
+import { type FollowedSettings, OwnAgent } from "./own.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
 /** The settings once known. */

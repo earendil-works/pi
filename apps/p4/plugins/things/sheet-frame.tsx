@@ -5,12 +5,10 @@
 // so Back and the close button are one path.
 
 import { Drawer, IconButton, Modal, Stack } from "@earendil-works/elanor-react";
-import { CloseIcon, useNarrowViewport } from "@earendil-works/p4/v1/web";
+import { thingsMessages as messages } from "@earendil-works/p4/v1";
+import { CloseIcon, type SheetFrameProps, useMessageText, useNarrowViewport } from "@earendil-works/p4/v1/web";
 import type { ComponentType, ReactElement, ReactNode } from "react";
-import type { SheetFrameProps } from "./contract.web.ts";
-import { messages } from "./messages.ts";
 import styles from "./sheet-frame.module.css";
-import { useMessageText } from "./texts.ts";
 
 /** A sheet's frame: a modal on a wide viewport, a full-screen drawer on a phone. */
 export function FramedSheet({ title, onClose, children }: SheetFrameProps) {

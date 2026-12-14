@@ -1,7 +1,7 @@
 // German catalog for pi.prompt.
 
 import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
-import type { messages } from "../../prompt/messages.ts";
+import type { messages } from "@earendil-works/p4/v1/prompt";
 
 export const catalog = {
 	namespace: "pi.prompt",
@@ -21,7 +21,11 @@ export const catalog = {
 		agentsFilesReading: "Wird gelesen…",
 		agentsFilesNone: "Hier gelten keine AGENTS.md-Dateien.",
 		agentsFilesFailed: "Die AGENTS.md-Dateien konnten nicht gelesen werden.",
-		agentsFilesOther: "In dieser Sitzung gilt eine nähere AGENTS.md-Einstellung.",
+		agentsFilesOther: "Hier gilt eine nähere AGENTS.md-Einstellung.",
+		agentsFilesDenied: "Die AGENTS.md-Dateien auf diesem Rechner können nicht angezeigt werden.",
+		agentsFilesNowhere: "Diese Sitzung arbeitet auf keinem Rechner.",
+		agentsFilesSession: "Der Agent dieser Sitzung bekommt:",
+		agentsFilesNew: "Neue Sitzungen hier bekommen:",
 		serverGlobal: "Der Rechner dieses Pi (global)",
 		machineGlobal: "Der Rechner der Sitzung (global)",
 		workingFolder: "Vom Arbeitsordner aufwärts",
@@ -29,5 +33,38 @@ export const catalog = {
 		instructionsLine: "Was den Agenten hier mitgeteilt wird, die geerbten Anweisungen zuerst.",
 		agentsFilesSection: "AGENTS.md-Dateien",
 		agentsFilesLine: "Welche AGENTS.md-Dateien die Agenten hier lesen.",
+		skillsTitle: "Skills",
+		skillsHidden: "Hier deaktiviert: Hier und darunter werden keine Skills angeboten.",
+		skillsNote: "Bietet dem Agenten die Skills auf dem Rechner der Sitzung an.",
+		user: "Skills des Benutzers",
+		project: "Skills des Projekts",
+		skillsReading: "Wird gelesen…",
+		skillsNone: "Hier gelten keine Skills.",
+		skillsFailed: "Die Skills konnten nicht gelesen werden.",
+		skillsOther: "Hier gilt eine nähere Skills-Einstellung.",
+		skillsDenied: "Die Skills auf diesem Rechner können nicht angezeigt werden.",
+		skillsNowhere: "Diese Sitzung arbeitet auf keinem Rechner.",
+		skillsSession: "Der Agent dieser Sitzung bekommt:",
+		skillsNew: "Neue Sitzungen hier bekommen:",
+		skillsSkipped: "Ausgelassen:",
+		noDescription: "Keine Beschreibung.",
+		nameTaken: (by: string) => `Der Name ist schon vergeben an ${by}.`,
+		skillMention: "Skill",
+		templatesTitle: "Prompt-Vorlagen",
+		templatesHidden: "Hier deaktiviert: Hier und darunter werden keine Prompt-Vorlagen angeboten.",
+		templatesNote:
+			"Bietet die Prompt-Vorlagen auf dem Rechner der Sitzung zur Auswahl mit / am Anfang einer Nachricht an.",
+		templatesUser: "Vorlagen des Benutzers",
+		templatesProject: "Vorlagen des Projekts",
+		templatesReading: "Wird gelesen…",
+		templatesNone: "Hier gelten keine Prompt-Vorlagen.",
+		templatesFailed: "Die Prompt-Vorlagen konnten nicht gelesen werden.",
+		templatesOther: "Hier gilt eine nähere Einstellung für Prompt-Vorlagen.",
+		templatesDenied: "Die Prompt-Vorlagen auf diesem Rechner können nicht angezeigt werden.",
+		templatesNowhere: "Diese Sitzung arbeitet auf keinem Rechner.",
+		templatesSession: "Diese Sitzung bietet an:",
+		templatesNew: "Neue Sitzungen hier bieten an:",
+		templatesSkipped: "Ausgelassen:",
+		argumentHint: (hint: string) => `Argumente: ${hint}`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

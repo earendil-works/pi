@@ -5,7 +5,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
-import { paging } from "./test-app-page.ts";
+
+import { paging } from "../../../test/test-app-page.ts";
 
 describe("an app an inert row's Opens with names", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {

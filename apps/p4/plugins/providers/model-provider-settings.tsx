@@ -1,10 +1,13 @@
 // A model provider's Settings part (each built-in kind's, on its Settings face): its models, "Models 16 ›" opening the
 // list in a sheet (with a search field when the list is long), and, with Manage, Sign in again: the sign-in form in a
 // sheet, its finished attempt handed to `signInAgain`; and its status line under the name (`modelProviderStatus`:
-// "Signed in · subscription", or that it needs signing in again). Readers without Manage, and every reader where the
-// part is shown read-only, see the same without Sign in again.
+// "Signed in · subscription", "Signed in · From environment variable OPENAI_API_KEY", with "· changes aren't picked up
+// until Pi restarts" while the server can't follow that variable, or that it needs signing in again). Readers without
+// Manage, and every reader where the part is shown read-only, see the same without Sign in again. "Models 16 ›" with
+// its sheet is also any model provider kind's (`ModelsRow`, `/v1/web/providers`).
 
 import { Search, Stack, Text } from "@earendil-works/elanor-react";
+import type { FlowName } from "@earendil-works/p4/v1/auth";
 import {
 	ActionRow,
 	ErrorLine,
@@ -15,15 +18,17 @@ import {
 	useAction,
 	useMessages,
 	useSheet,
-	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { SignInForm } from "@earendil-works/p4/v1/web/auth";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { type ComponentType, useState } from "react";
-import type { BuiltInModelProvider, FlowName, ModelInfo } from "./contract.ts";
+import type { ModelInfo } from "./contract.ts";
+import type { ModelsRowProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./model-provider-settings.module.css";
+import type { BuiltInModelProvider } from "./own.ts";
 import { filteredModels } from "./search.ts";
-import { SignInFormView } from "./sign-in-form.tsx";
 
 /** From how many models on the list offers a search field. */
 const SEARCH_FROM = 12;
@@ -34,23 +39,47 @@ const SIGN_IN_SHEET = "sign-in-again";
 /** The models' list's sheet. */
 const MODELS_SHEET = "models";
 
+/** The Settings part shows the provider's models and Sign in again. */
+export const SETTINGS_READ = ["info"] as const;
+
+/** The status line shows its sign-in status and where its sign-in comes from. */
+export const STATUS_READ = ["info", "source"] as const;
+
 /** The Settings part of the model provider kind whose flow is `flow` (its kind's name). */
-export function modelProviderSettings(flow: FlowName): ComponentType<ThingSettingsProps<BuiltInModelProvider>> {
-	return function Settings({ ref, readOnly }) {
-		return <ModelProviderSettings flow={flow} readOnly={readOnly} ref={ref} />;
+export function modelProviderSettings(
+	flow: FlowName,
+): ComponentType<ThingSettingsProps<BuiltInModelProvider, typeof SETTINGS_READ>> {
+	return function Settings({ held, readOnly }) {
+		return <ModelProviderSettings flow={flow} held={held} readOnly={readOnly} />;
 	};
 }
 
-/** The status line under a model provider's name: signed in and how, or that it needs signing in again. */
-export function ModelProviderStatus({ ref }: ThingSettingsProps<BuiltInModelProvider>) {
+/**
+ * The status line under a model provider's name: signed in and how (from an environment variable, its name: what it
+ * holds may be any long-lived token; and that its changes aren't picked up while the server doesn't follow it), or
+ * that it needs signing in again.
+ */
+export function ModelProviderStatus({ held }: ThingSettingsProps<BuiltInModelProvider, typeof STATUS_READ>) {
 	const { t } = useMessages(messages);
-	const info = useWatch(ref.info);
-	if (info === undefined) return null;
-	const how = t(info.method === "oauth" ? "methodSubscription" : "methodApiKey");
+	const { info, source } = held.data;
+	let status: string;
+	if (info.status === "signInAgain") {
+		status = t("signInAgain");
+	} else {
+		const how =
+			source.kind === "env"
+				? t(source.followed ? "fromVariable" : "fromVariableNotFollowed", source.variable)
+				: t(info.method === "oauth" ? "methodSubscription" : "methodApiKey");
+		status = t("signedInHow", how);
+	}
 	return (
-		<Text data-providers-status={info.status}>
+		<Text
+			data-providers-followed={source.kind === "env" ? String(source.followed) : undefined}
+			data-providers-source={source.kind}
+			data-providers-status={info.status}
+		>
 			<span className={styles.dot} data-ok={info.status === "signedIn" ? "" : undefined} />
-			{info.status === "signedIn" ? t("signedInHow", how) : t(info.status)}
+			{status}
 		</Text>
 	);
 }
@@ -58,59 +87,67 @@ export function ModelProviderStatus({ ref }: ThingSettingsProps<BuiltInModelProv
 /** The Settings part: see the file's head. */
 function ModelProviderSettings({
 	flow,
-	ref,
+	held,
 	readOnly,
 }: {
 	readonly flow: FlowName;
-	readonly ref: ThingSettingsProps<BuiltInModelProvider>["ref"];
+	readonly held: ThingSettingsProps<BuiltInModelProvider, typeof SETTINGS_READ>["held"];
 	readonly readOnly: boolean;
 }) {
 	const { t } = useMessages(messages);
-	const info = useWatch(ref.info);
+	const { info } = held.data;
 	const sheet = useSheet();
-	const action = useAction();
-	const again = readOnly ? undefined : ref.signInAgain;
-	// A reference's plain state has its value once held: `undefined` only before the first frame.
-	if (info === undefined) return null;
+	const action = useAction(held);
+	const again = readOnly ? undefined : held.can.manage?.signInAgain;
 	return (
 		<Stack data-providers-settings gap="xxSmall">
 			<RowList>
-				<ValueRow
-					data={{ "data-providers-models-open": "" }}
-					label={t("models")}
-					onChoose={() => sheet.open(MODELS_SHEET)}
-					value={String(info.models.length)}
-				/>
+				<ModelsRowView models={info.models} providerName={info.providerName} />
 				{again === undefined ? null : (
 					<ActionRow
-						data={{ "data-providers-sign-in-again": "" }}
+						data={{ ...PANE_OPENS, "data-providers-sign-in-again": "" }}
 						Icon={RefreshIcon}
 						label={t("signInAgain")}
 						onChoose={() => sheet.open(SIGN_IN_SHEET)}
 					/>
 				)}
 			</RowList>
-			{sheet.isOpen(MODELS_SHEET) ? (
-				<SheetFrame onClose={sheet.close} title={t("models")}>
-					<ModelList models={info.models} providerName={info.providerName} />
-				</SheetFrame>
-			) : null}
 			{again !== undefined && sheet.isOpen(SIGN_IN_SHEET) ? (
 				<SheetFrame onClose={sheet.close} title={t("signInAgain")}>
-					<SignInFormView
+					<SignInForm
 						flow={flow}
-						onDone={(attempt) =>
-							action.run(async (ctx) => {
-								await again({ attempt }, ctx);
-								sheet.close();
-							})
-						}
+						onDone={async (attempt) => {
+							const signed = await action.run((ctx) => again({ attempt }, ctx));
+							// Closed already (Back, the close button): nothing more to close.
+							if (signed.kind === "done" && sheet.isOpen(SIGN_IN_SHEET)) sheet.close();
+						}}
 						name={info.providerName}
 					/>
+					<ErrorLine text={action.error} />
 				</SheetFrame>
 			) : null}
-			<ErrorLine text={action.error} />
 		</Stack>
+	);
+}
+
+/** "Models 16 ›", opening the list in a sheet: see `ModelsRow`. */
+export function ModelsRowView({ models, providerName }: ModelsRowProps) {
+	const { t } = useMessages(messages);
+	const sheet = useSheet();
+	return (
+		<>
+			<ValueRow
+				data={{ ...PANE_OPENS, "data-providers-models-open": "" }}
+				label={t("models")}
+				onChoose={() => sheet.open(MODELS_SHEET)}
+				value={String(models.length)}
+			/>
+			{sheet.isOpen(MODELS_SHEET) ? (
+				<SheetFrame onClose={sheet.close} title={t("models")}>
+					<ModelList models={models} providerName={providerName} />
+				</SheetFrame>
+			) : null}
+		</>
 	);
 }
 

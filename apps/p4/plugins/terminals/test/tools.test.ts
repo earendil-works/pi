@@ -7,8 +7,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type Host, type P4Principal, type SessionId } from "@earendil-works/p4/v1";
-import { type HarnessTool, withChordHost } from "@earendil-works/p4/v1/worker";
-import { TerminalTools } from "../contract.ts";
+import { withChordHost } from "@earendil-works/p4/v1/worker";
+import type { HarnessTool } from "@earendil-works/p4/v1/worker/harness";
+import { TerminalTools } from "../own.ts";
 import { READ_TOOL, SEND_TOOL } from "../tool-names.ts";
 import { terminalTools } from "../tools.ts";
 

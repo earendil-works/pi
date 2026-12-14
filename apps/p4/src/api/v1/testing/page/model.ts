@@ -1,0 +1,747 @@
+// What a page stand-in's server shows (`pageStandIns`' seed, then its setters): the places from Pi down with the
+// person's ticks at each (present with the Workspace ticks given, inert on a path, or none), their facts and the
+// person's marks on them, the things living in each with their rows' fields and the person's ticks on them, the
+// Selections' rows by name and workspace, the person's preferences and the install's default app. No World and no
+// access rules: the ticks, the rows and their order are what the test seeds; a thing with no tick isn't let in (out of
+// the things list, bare in the management listing, denied to a hold), and a Selection's rows keep their order keys
+// across a change (`orderKeys`), as the real Selection's keep their order fields. Every answer an object reads is one
+// source per question (`StandInValue`, `StandInRows`), made at its first read and computed again at every change of the
+// model, which tells what changed only: an unchanged answer is not told, an unchanged row keeps its object.
+
+import {
+	type Attention,
+	type ChildRow,
+	type EpochMs,
+	type JsonValue,
+	type KindName,
+	type LocateAnswer,
+	type Makes,
+	type ManagedRow,
+	type OpensWith,
+	type OrderedMember,
+	type PathRow,
+	PI_WORKSPACE,
+	type Preference,
+	type Schema,
+	type SelectionRow,
+	type Static,
+	type ThingId,
+	type ThingListRow,
+	type ThingOrWorkspaceId,
+	type TickName,
+	ticksOf,
+	type ViewId,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { NO_KIND, type RowMarks, type RowSummary } from "../../../../things/contract.ts";
+import { ChildRowOrder, ManagedRowOrder, ThingRowOrder } from "../../../../things/lists.ts";
+import { SelectionRowOrder } from "../../../../things/selection-spec.ts";
+import {
+	idsOfText,
+	type TargetThing,
+	TargetThingOrder,
+	type TargetWorkspace,
+	TargetWorkspaceOrder,
+} from "../../../../things/target-names.ts";
+import { isInternalTick, Workspace, type WorkspaceInfo } from "../../../../things/workspace.ts";
+import { StandInRows, StandInValue } from "./sources.ts";
+
+/**
+ * The Workspace ticks a person may hold at a place, besides the internal ones the admission gives (`present`, to whoever
+ * is present; `make`, while `makes` offers anything).
+ */
+export type PlaceTick = Exclude<TickName<typeof Workspace>, "present" | "make">;
+
+/**
+ * How the person stands at a place: present with these Workspace ticks, inert (on their path to a place below where
+ * they are present: its name and kind only), or nothing (denied, listed nowhere).
+ */
+export type Standing = readonly PlaceTick[] | "inert" | "none";
+
+/** How the person stands at a place, as the admissions read it (see `StandInModel.grant`). */
+export type PlaceGrant = {
+	readonly standing: "present" | "inert" | "none";
+	readonly ticks: TickName<typeof Workspace>[];
+};
+
+/** The person's ticks on a thing seen from a place, its kind and its name (see `StandInModel.thingGrant`). */
+export type ThingGrant = { readonly ticks: string[]; readonly kind: KindName; readonly name: string };
+
+/** A row's facts: when it was last touched, what it asks of its viewers, its kind's summary. */
+export type StandInFacts = {
+	readonly touchedAt?: EpochMs;
+	readonly attention?: Attention;
+	readonly summary?: RowSummary;
+};
+
+/**
+ * A place of the seed, Pi the top one: its id, workspace kind and name; how the person stands there (`ticks`; left out,
+ * as at the place above; at Pi, every tick); its line (Opens with, Private, things from above shown); its facts and the
+ * person's marks on it; what the person may make there (`make` granted while it offers anything); its things; the places
+ * right below.
+ */
+export type StandInPlace = {
+	readonly workspace: WorkspaceId;
+	readonly kind: KindName;
+	readonly name: string;
+	readonly ticks?: Standing;
+	readonly opensWith?: OpensWith;
+	readonly private?: boolean;
+	readonly showsThings?: boolean;
+	readonly facts?: StandInFacts;
+	readonly marks?: RowMarks;
+	readonly makes?: Makes;
+	readonly things?: readonly StandInThing[];
+	readonly children?: readonly StandInPlace[];
+};
+
+/**
+ * A thing living at a place, as its rows show it (`ThingListRow`'s fields, each left out as a plain thing has it: no
+ * interface, no Opens with, shown, available, not fixed, no Share), the person's ticks on it (what its row carries and
+ * what a stand-in of its kind is granted, `standIn`; none: not let in, so the things list leaves it out and the
+ * management listing shows it bare, `letIn: false`), its facts and the person's marks.
+ */
+export type StandInThing = {
+	readonly thing: ThingId;
+	readonly kind: KindName;
+	readonly name: string;
+	readonly implements?: KindName;
+	readonly view?: ViewId | null;
+	readonly hidden?: boolean;
+	readonly available?: boolean;
+	readonly fixed?: boolean;
+	readonly shares?: boolean;
+	readonly ticks?: readonly string[];
+	readonly facts?: StandInFacts;
+	readonly marks?: RowMarks;
+};
+
+/** A Selection's rows under a workspace, in the order it shows them: places' and things' ids of the seed. */
+export type StandInSelection = {
+	readonly selection: { readonly name: string };
+	readonly workspace: WorkspaceId;
+	readonly rows: readonly ThingOrWorkspaceId[];
+};
+
+/** A preference of the person's and its value. */
+export type StandInPreference = readonly [Preference, JsonValue];
+
+/** Where a thing list's things come from (`ThingsList`'s `from`): both, here or above. */
+export type ListFrom = "" | "here" | "above";
+
+/** A place as the model keeps it: its seed's fields, changed by the setters, and its children's ids. */
+type Place = {
+	readonly workspace: WorkspaceId;
+	readonly kind: KindName;
+	name: string;
+	parent: WorkspaceId | null;
+	ticks: Standing | undefined;
+	opensWith: OpensWith;
+	private: boolean;
+	showsThings: boolean;
+	facts: Required<StandInFacts>;
+	makes: Makes;
+	things: StandInThing[];
+	children: WorkspaceId[];
+};
+
+/** Every Workspace tick a person may hold: Pi's when its seed names none. */
+const EVERY_TICK = ticksOf(Workspace)
+	.map(({ name }) => name)
+	// The contract's tick names but the internal ones: the `PlaceTick`s.
+	.filter((name) => !isInternalTick(name)) as readonly PlaceTick[];
+
+/** A row's facts when its seed gives none. */
+const NO_FACTS: Required<StandInFacts> = { touchedAt: 0 as EpochMs, attention: "none", summary: null };
+
+/** The page stand-in's model (see the file's head). */
+export class StandInModel {
+	readonly #places = new Map<WorkspaceId, Place>();
+	readonly #marks = new Map<ThingOrWorkspaceId, RowMarks>();
+	/** Each Selection's rows under a workspace, in its order, each with its order key (`orderKeys`). */
+	readonly #selections = new Map<string, ReadonlyMap<ThingOrWorkspaceId, string>>();
+	readonly #preferences = new Map<string, { readonly version: number; readonly value: JsonValue }>();
+	readonly #pi: WorkspaceId;
+	#defaultApp: ViewId | null;
+	/** Each answer read so far, by its question, with how it is computed. */
+	readonly #values = new Map<string, KeptValue>();
+	readonly #rows = new Map<string, KeptRows>();
+
+	constructor(
+		pi: StandInPlace,
+		selections: readonly StandInSelection[],
+		preferences: readonly StandInPreference[],
+		defaultApp: ViewId | null,
+	) {
+		this.#pi = pi.workspace;
+		this.#add(pi, null);
+		for (const { selection, workspace, rows } of selections) {
+			this.#selections.set(selectionKey(selection.name, this.resolved(workspace)), orderKeys(new Map(), rows));
+		}
+		for (const [preference, value] of preferences) {
+			this.#preferences.set(preference.name, { version: preference.version, value });
+		}
+		this.#defaultApp = defaultApp;
+	}
+
+	/** Pi's id. */
+	get pi(): WorkspaceId {
+		return this.#pi;
+	}
+
+	/** The id a param names: Pi's for `PI_WORKSPACE`. */
+	resolved(workspace: WorkspaceId): WorkspaceId {
+		return workspace === PI_WORKSPACE ? this.#pi : workspace;
+	}
+
+	/** How the person stands at `workspace` now (`none` for a place the model doesn't have). */
+	standing(workspace: WorkspaceId): Standing {
+		let place = this.#places.get(this.resolved(workspace));
+		while (place !== undefined) {
+			if (place.ticks !== undefined) return place.ticks;
+			if (place.parent === null) return EVERY_TICK;
+			place = this.#places.get(place.parent);
+		}
+		return "none";
+	}
+
+	/** The Workspace ticks the person is granted at `workspace` (`present` and, while `makes` offers any, `make`). */
+	granted(workspace: WorkspaceId): TickName<typeof Workspace>[] {
+		const standing = this.standing(workspace);
+		if (typeof standing === "string") return [];
+		const place = this.#places.get(this.resolved(workspace))!;
+		return place.makes.length > 0 ? ["present", "make", ...standing] : ["present", ...standing];
+	}
+
+	/**
+	 * How the person stands at `workspace`, live: present with the Workspace ticks they are granted there (`granted`),
+	 * inert, or nothing; what the admissions of the objects held there follow.
+	 */
+	grant(workspace: WorkspaceId): StandInValue<PlaceGrant> {
+		const id = this.resolved(workspace);
+		return this.#value(`grant:${id}`, (): PlaceGrant => {
+			const standing = this.standing(id);
+			if (typeof standing === "string") return { standing, ticks: [] };
+			return { standing: "present", ticks: this.granted(id) };
+		});
+	}
+
+	/** Workspace `workspace`'s info as the person sees it there, live (see `WorkspaceInfo`). */
+	info(workspace: WorkspaceId): StandInValue<WorkspaceInfo> {
+		const id = this.resolved(workspace);
+		return this.#value(`info:${id}`, (): WorkspaceInfo => {
+			const place = this.#places.get(id);
+			// A place removed while held (its holders are denied in the same change): no line to show, as the things
+			// layer's own info has none then.
+			if (place === undefined)
+				return { present: false, workspace: id, name: "", kind: NO_KIND, parent: null, opensWith: null };
+			const { name, kind, parent, opensWith } = place;
+			if (typeof this.standing(id) === "string")
+				return { present: false, workspace: id, name, kind, parent, opensWith };
+			return {
+				present: true,
+				workspace: id,
+				name,
+				kind,
+				parent,
+				opensWith,
+				private: place.private,
+				showsThings: place.showsThings,
+				...place.facts,
+			};
+		});
+	}
+
+	/** What the person may make at `workspace`, live. */
+	makes(workspace: WorkspaceId): StandInValue<Makes> {
+		const id = this.resolved(workspace);
+		return this.#value(`makes:${id}`, (): Makes => this.#places.get(id)?.makes ?? NOTHING_TO_MAKE);
+	}
+
+	/** The places right below `workspace` the person is present or inert in, live, by id (`ChildRowOrder`). */
+	children(workspace: WorkspaceId): StandInRows<typeof ChildRowOrder.schema> {
+		const id = this.resolved(workspace);
+		return this.#rowsOf(`children:${id}`, ChildRowOrder, () =>
+			(this.#places.get(id)?.children ?? []).flatMap((child): ChildRow[] => {
+				const place = this.#places.get(child)!;
+				const standing = this.standing(child);
+				if (standing === "none") return [];
+				const { name, kind } = place;
+				if (standing === "inert") return [{ workspace: child, kind, name, presence: { kind: "inert" } }];
+				return [
+					{
+						workspace: child,
+						kind,
+						name,
+						presence: { kind: "present", ...place.facts, marks: this.#marksOf(child) },
+					},
+				];
+			}),
+		);
+	}
+
+	/**
+	 * The things living at `workspace` and above it, as the things list shows them to the person there (those they are
+	 * let in on: ticks on them) or the management listing (`managed`: the others too, bare), of `kind` (`""`: any; a kind
+	 * or an interface's name), from `from`, live, nearest last.
+	 */
+	things(
+		workspace: WorkspaceId,
+		kind: KindName,
+		from: ListFrom,
+		managed: boolean,
+	): StandInRows<typeof ThingRowOrder.schema> {
+		const id = this.resolved(workspace);
+		const order = managed ? ManagedRowOrder : ThingRowOrder;
+		return this.#rowsOf(`things:${managed}:${id}:${kind}:${from}`, order, () =>
+			this.#thingRows(id).filter(
+				(row) =>
+					(managed || row.letIn) &&
+					(kind === "" || row.kind === kind || row.implements === kind) &&
+					(from === "" || (from === "here") === (row.from === null)),
+			),
+		);
+	}
+
+	/** The rows of Selection `selection` under `workspace` as the seed orders them, live (`SelectionRowOrder`). */
+	selection(selection: string, workspace: WorkspaceId): StandInRows<typeof SelectionRowOrder.schema> {
+		const id = this.resolved(workspace);
+		const key = selectionKey(selection, id);
+		return this.#rowsOf(`selection:${key}`, SelectionRowOrder, () =>
+			[...(this.#selections.get(key) ?? NO_ROWS)].flatMap(([row, order]) => {
+				const shown = this.#selectionRow(row, order);
+				return shown === undefined ? [] : [shown];
+			}),
+		);
+	}
+
+	/**
+	 * Where a target sits as `Locate` answers it (see `LocateAnswer`): the path rows from Pi down to `workspace` and a
+	 * thing's row or the workspace's own, for a person present there (and at `under` when given); denied else, and for a
+	 * person or a group, which the model has none of.
+	 */
+	located(
+		workspace: WorkspaceId,
+		target: { readonly thing: ThingId; readonly person: string; readonly group: string; readonly under: WorkspaceId },
+	): StandInValue<LocateAnswer> {
+		const id = this.resolved(workspace);
+		const { thing, person, group, under } = target;
+		return this.#value(`located:${id}:${thing}:${person}:${group}:${under}`, (): LocateAnswer => {
+			const path = this.#path(id);
+			const present = (at: WorkspaceId) => path?.some((row) => row.workspace === at && row.present) === true;
+			if (path === undefined || !present(id) || person !== "" || group !== "") return DENIED;
+			if (under !== "" && !present(this.resolved(under))) return DENIED;
+			if (thing === "") return { kind: "ready", placement: "workspace", path, row: path.at(-1)! };
+			const row: ManagedRow | undefined = this.#thingRows(id).find((each) => each.thing === thing);
+			if (row === undefined) return DENIED;
+			const placement = row.hidden ? "hidden" : row.from === null ? "here" : "above";
+			return { kind: "ready", placement, path, row };
+		});
+	}
+
+	/**
+	 * The places of a `TargetNames` chunk's `ids` (its `workspaces` text) the person stands at, present or inert, by id,
+	 * live.
+	 */
+	targetWorkspaces(ids: string): StandInRows<typeof TargetWorkspaceOrder.schema> {
+		return this.#rowsOf(`target-workspaces:${ids}`, TargetWorkspaceOrder, () =>
+			idsOfText(ids).flatMap((id): TargetWorkspace[] => {
+				const place = this.#places.get(id as WorkspaceId);
+				const standing = place === undefined ? "none" : this.standing(place.workspace);
+				if (place === undefined || standing === "none") return [];
+				const { workspace, kind, name } = place;
+				return [{ workspace, kind, name, present: standing !== "inert" }];
+			}),
+		);
+	}
+
+	/** The things of a `TargetNames` chunk's `ids` (its `things` text) the person is let in on, where they live, live. */
+	targetThings(ids: string): StandInRows<typeof TargetThingOrder.schema> {
+		return this.#rowsOf(`target-things:${ids}`, TargetThingOrder, () =>
+			idsOfText(ids).flatMap((id): TargetThing[] => {
+				const found = this.#thingAt(id as ThingId);
+				if (found === undefined || (found.thing.ticks ?? NO_TICKS).length === 0) return [];
+				const { thing, kind, name } = found.thing;
+				return [{ thing, workspace: found.workspace, kind, name }];
+			}),
+		);
+	}
+
+	/**
+	 * The person's ticks on `thing` seen from `workspace` (the person present there), its kind and its name, live: what a
+	 * stand-in of its kind admits by. No ticks where they aren't let in on it, and for a thing the model doesn't have.
+	 */
+	thingGrant(workspace: WorkspaceId, thing: ThingId): StandInValue<ThingGrant> {
+		const id = this.resolved(workspace);
+		return this.#value(`thing-grant:${id}:${thing}`, (): ThingGrant => {
+			const row = this.#thingRows(id).find((each) => each.thing === thing);
+			return row === undefined ? NO_GRANT : { ticks: row.ticks, kind: row.kind, name: row.name };
+		});
+	}
+
+	/** The person's value of preference `key` as `MyPreferences` answers it: version 0 for one the seed has none of. */
+	preference(key: string): StandInValue<{ readonly version: number; readonly value: JsonValue }> {
+		return this.#value(`preference:${key}`, () => this.#preferences.get(key) ?? NO_PREFERENCE);
+	}
+
+	/** The install's default app, live (`null`: none set). */
+	defaultApp(): StandInValue<ViewId | null> {
+		return this.#value("default-app", (): ViewId | null => this.#defaultApp);
+	}
+
+	/** Sets `row`'s facts (those given; the others stay). */
+	setFacts(row: ThingOrWorkspaceId, facts: StandInFacts): void {
+		const place = this.#places.get(row as WorkspaceId);
+		if (place !== undefined) place.facts = { ...place.facts, ...facts };
+		else this.#changeThing(row as ThingId, (thing) => ({ ...thing, facts: { ...thing.facts, ...facts } }));
+		this.#changed();
+	}
+
+	/** Sets the person's mark `mark` on `row` to `value`. */
+	setMark(row: ThingOrWorkspaceId, mark: string, value: boolean | number | string): void {
+		this.#marks.set(row, { ...this.#marksOf(row), [mark]: value });
+		this.#changed();
+	}
+
+	/** Sets how the person stands at place `row`, or their ticks on thing `row` (none: not let in). */
+	setTicks(row: ThingOrWorkspaceId, ticks: Standing | readonly string[]): void {
+		const place = this.#places.get(row as WorkspaceId);
+		// A place's standing is a `Standing`; a thing's ticks are the kind's tick names.
+		if (place !== undefined) place.ticks = ticks as Standing;
+		else this.#changeThing(row as ThingId, (thing) => ({ ...thing, ticks: ticks as readonly string[] }));
+		this.#changed();
+	}
+
+	/** Renames place or thing `row`. */
+	rename(row: ThingOrWorkspaceId, name: string): void {
+		const place = this.#places.get(row as WorkspaceId);
+		if (place !== undefined) place.name = name;
+		else this.#changeThing(row as ThingId, (thing) => ({ ...thing, name }));
+		this.#changed();
+	}
+
+	/** Adds `place` (with what it holds) right below `parent`. */
+	addChild(parent: WorkspaceId, place: StandInPlace): void {
+		this.#add(place, this.resolved(parent));
+		this.#changed();
+	}
+
+	/** Removes place `workspace` with everything below it. */
+	removeChild(workspace: WorkspaceId): void {
+		const place = this.#places.get(workspace);
+		if (place === undefined) return;
+		const parent = place.parent === null ? undefined : this.#places.get(place.parent);
+		if (parent !== undefined) parent.children = parent.children.filter((child) => child !== workspace);
+		this.#remove(place);
+		this.#changed();
+	}
+
+	/** Sets the things living at `workspace`. */
+	setThings(workspace: WorkspaceId, things: readonly StandInThing[]): void {
+		this.#places.get(this.resolved(workspace))!.things = [...things];
+		this.#fileMarks(things);
+		this.#changed();
+	}
+
+	/** Sets Selection `selection`'s rows under `workspace`, in the order it shows them. */
+	setRows(selection: string, workspace: WorkspaceId, rows: readonly ThingOrWorkspaceId[]): void {
+		const key = selectionKey(selection, this.resolved(workspace));
+		this.#selections.set(key, orderKeys(this.#selections.get(key) ?? NO_ROWS, rows));
+		this.#changed();
+	}
+
+	/** Sets the person's value of `preference`. */
+	setPreference(preference: Preference, value: JsonValue): void {
+		this.storePreference(preference.name, preference.version, value);
+	}
+
+	/** Sets the person's stored value of preference `key` as `MyPreferences.set` stores it. */
+	storePreference(key: string, version: number, value: JsonValue): void {
+		this.#preferences.set(key, { version, value });
+		this.#changed();
+	}
+
+	/** Files `seed` and the places below it, below `parent`. */
+	#add(seed: StandInPlace, parent: WorkspaceId | null): void {
+		const place: Place = {
+			workspace: seed.workspace,
+			kind: seed.kind,
+			name: seed.name,
+			parent,
+			ticks: seed.ticks,
+			opensWith: seed.opensWith ?? null,
+			private: seed.private ?? false,
+			showsThings: seed.showsThings ?? true,
+			facts: { ...NO_FACTS, ...seed.facts },
+			makes: seed.makes ?? [],
+			things: [...(seed.things ?? [])],
+			children: (seed.children ?? []).map(({ workspace }) => workspace),
+		};
+		this.#places.set(place.workspace, place);
+		if (parent !== null) {
+			const above = this.#places.get(parent)!;
+			if (!above.children.includes(place.workspace)) above.children.push(place.workspace);
+		}
+		if (seed.marks !== undefined) this.#marks.set(place.workspace, seed.marks);
+		this.#fileMarks(place.things);
+		for (const child of seed.children ?? []) this.#add(child, place.workspace);
+	}
+
+	/** Files the marks `things` carry, by thing; a thing carrying none keeps those set before. */
+	#fileMarks(things: readonly StandInThing[]): void {
+		for (const { thing, marks } of things) if (marks !== undefined) this.#marks.set(thing, marks);
+	}
+
+	/** Forgets `place` and everything below it. */
+	#remove(place: Place): void {
+		this.#places.delete(place.workspace);
+		for (const child of place.children) this.#remove(this.#places.get(child)!);
+	}
+
+	/** The path rows from Pi down to `workspace` as the person sees them; none for a place the model doesn't have. */
+	#path(workspace: WorkspaceId): PathRow[] | undefined {
+		const rows: PathRow[] = [];
+		let place = this.#places.get(workspace);
+		if (place === undefined) return undefined;
+		while (place !== undefined) {
+			const { name, kind, opensWith } = place;
+			rows.unshift({
+				workspace: place.workspace,
+				kind,
+				name,
+				present: typeof this.standing(place.workspace) !== "string",
+				opensWith,
+			});
+			place = place.parent === null ? undefined : this.#places.get(place.parent);
+		}
+		return rows;
+	}
+
+	/** Every thing's row the person sees at `workspace` (present there): from Pi down, nearest last. */
+	#thingRows(workspace: WorkspaceId): ThingListRow[] {
+		const path = this.#path(workspace);
+		if (path === undefined || typeof this.standing(workspace) === "string") return [];
+		return path.flatMap(({ workspace: at }, level) =>
+			this.#places.get(at)!.things.map(
+				(thing): ThingListRow => ({
+					thing: thing.thing,
+					kind: thing.kind,
+					implements: thing.implements ?? ("" as KindName),
+					name: thing.name,
+					view: thing.view ?? null,
+					from: at === workspace ? null : at,
+					level,
+					hidden: thing.hidden ?? false,
+					available: thing.available ?? true,
+					// Let in by any tick on it (the things layer's rule); a row without one is a manager's bare row.
+					letIn: (thing.ticks ?? NO_TICKS).length > 0,
+					fixed: thing.fixed ?? false,
+					shares: thing.shares ?? false,
+					ticks: [...(thing.ticks ?? NO_TICKS)].sort(),
+				}),
+			),
+		);
+	}
+
+	/** Selection row `row` with order key `order`; none for a row the model doesn't have. */
+	#selectionRow(row: ThingOrWorkspaceId, order: string): SelectionRow | undefined {
+		const place = this.#places.get(row as WorkspaceId);
+		const thing = place === undefined ? this.#thingAt(row as ThingId) : undefined;
+		const shown =
+			place !== undefined && place.parent !== null
+				? { kind: place.kind, name: place.name, parent: place.parent, facts: place.facts }
+				: thing !== undefined
+					? {
+							kind: thing.thing.kind,
+							name: thing.thing.name,
+							parent: thing.workspace,
+							facts: { ...NO_FACTS, ...thing.thing.facts },
+						}
+					: undefined;
+		if (shown === undefined) return undefined;
+		// The seed's order is the Selection's: each row's order key (`orderKeys`), a text, is its one order field.
+		return {
+			row,
+			kind: shown.kind,
+			name: shown.name,
+			parent: shown.parent,
+			...shown.facts,
+			marks: this.#marksOf(row),
+			g: "",
+			m1: false,
+			n1: 0,
+			s1: order,
+			m2: false,
+			n2: 0,
+			s2: "",
+			t: "",
+		};
+	}
+
+	/** The person's marks on `row`. */
+	#marksOf(row: ThingOrWorkspaceId): RowMarks {
+		return this.#marks.get(row) ?? NO_MARKS;
+	}
+
+	/** Thing `thing`'s seed and the place it lives at. */
+	#thingAt(thing: ThingId): { readonly thing: StandInThing; readonly workspace: WorkspaceId } | undefined {
+		for (const place of this.#places.values()) {
+			const found = place.things.find((each) => each.thing === thing);
+			if (found !== undefined) return { thing: found, workspace: place.workspace };
+		}
+		return undefined;
+	}
+
+	/** Thing `thing`'s seed changed by `change`, where it lives. */
+	#changeThing(thing: ThingId, change: (seed: StandInThing) => StandInThing): void {
+		const at = this.#thingAt(thing);
+		if (at === undefined) throw new Error(`stand-ins: no place or thing ${thing}`);
+		const place = this.#places.get(at.workspace)!;
+		place.things = place.things.map((each) => (each.thing === thing ? change(each) : each));
+	}
+
+	/** The value answering `key`, made at its first read. */
+	#value<T extends JsonValue>(key: string, compute: () => T): StandInValue<T> {
+		let kept = this.#values.get(key);
+		if (kept === undefined) {
+			kept = { source: new StandInValue<JsonValue>(compute()), compute };
+			this.#values.set(key, kept);
+		}
+		// The map keeps each question's value with its type erased; this key's is `T`, the `compute` that made it.
+		return kept.source as unknown as StandInValue<T>;
+	}
+
+	/** The rows answering `key` in `order`, made at their first read. */
+	#rowsOf<S extends Schema>(
+		key: string,
+		order: OrderedMember<S>,
+		compute: () => readonly Static<S>[],
+	): StandInRows<S> {
+		let kept = this.#rows.get(key);
+		if (kept === undefined) {
+			kept = { source: new StandInRows(order, compute()), compute };
+			// The map keeps each question's rows with its own schema erased; this key's are `S`'s.
+			this.#rows.set(key, kept as unknown as KeptRows);
+		}
+		return kept.source as unknown as StandInRows<S>;
+	}
+
+	/** The model changed: every answer read so far is computed again, and told where it changed. */
+	#changed(): void {
+		for (const { source, compute } of this.#values.values()) source.set(compute());
+		for (const { source, compute } of this.#rows.values()) source.set(compute());
+	}
+}
+
+/** One question's value and how it is computed, its type erased (`#value` knows it). */
+type KeptValue = { readonly source: StandInValue<JsonValue>; readonly compute: () => JsonValue };
+
+/** One question's rows and how they are computed, their schema erased (`#rowsOf` knows it). */
+type KeptRows = { readonly source: StandInRows<Schema>; readonly compute: () => readonly Static<Schema>[] };
+
+const DENIED = { kind: "denied" } as const;
+
+const NO_MARKS: RowMarks = {};
+
+const NO_TICKS: readonly string[] = [];
+
+const NOTHING_TO_MAKE: Makes = [];
+
+const NO_ROWS: ReadonlyMap<ThingOrWorkspaceId, string> = new Map();
+
+/** No grant on a thing: no ticks, of no kind. */
+const NO_GRANT: ThingGrant = { ticks: [], kind: NO_KIND, name: "" };
+
+const NO_PREFERENCE = { version: 0, value: null } as const;
+
+/** A Selection's rows' key in the model: its name and workspace. */
+function selectionKey(selection: string, workspace: WorkspaceId): string {
+	return `${selection}:${workspace}`;
+}
+
+/**
+ * The order keys of a Selection's `rows` (in the order it shows them), given the keys `before` of the rows it showed:
+ * the rows that keep their order among themselves keep their keys (the longest run of rows kept in order), so a list's
+ * window, whose end is a position, sees them where they were, as the real Selection keeps a remaining row's order
+ * fields; a run of rows new or moved gets keys between its neighbours' (before the first, after the last), spread by
+ * halving the gap, so a run of n rows takes keys of about log n digits. Keys are texts compared by code unit (Chord's
+ * order of a text field), so there is always one between two others, however many rows go into one place.
+ */
+function orderKeys(
+	before: ReadonlyMap<ThingOrWorkspaceId, string>,
+	rows: readonly ThingOrWorkspaceId[],
+): ReadonlyMap<ThingOrWorkspaceId, string> {
+	const kept = keptInOrder(rows.map((row) => before.get(row)));
+	const keys: string[] = [];
+	let at = 0;
+	while (at < rows.length) {
+		if (kept.has(at)) {
+			keys[at] = before.get(rows[at]!)!;
+			at += 1;
+			continue;
+		}
+		// A run of rows to key, from `at` up to the next kept one (none: the end), between its neighbours' keys.
+		let end = at;
+		while (end < rows.length && !kept.has(end)) end += 1;
+		keyRun(keys, at, end, at === 0 ? "" : keys[at - 1]!, end === rows.length ? undefined : before.get(rows[end]!));
+		at = end;
+	}
+	return new Map(rows.map((row, place) => [row, keys[place]!]));
+}
+
+/** Fills `keys` from `from` up to `to` with keys rising above `low`, below `high`: the middle first, then each half. */
+function keyRun(keys: string[], from: number, to: number, low: string, high: string | undefined): void {
+	if (from === to) return;
+	const middle = (from + to) >> 1;
+	const key = keyBetween(low, high);
+	keys[middle] = key;
+	keyRun(keys, from, middle, low, key);
+	keyRun(keys, middle + 1, to, key, high);
+}
+
+/**
+ * The places in `keys` (each a row's key before, none for a row new) of the longest run whose keys rise: the rows that
+ * keep their order among themselves (O(n log n)).
+ */
+function keptInOrder(keys: readonly (string | undefined)[]): ReadonlySet<number> {
+	// `tails[l]`: the place ending the best run of length l + 1 found so far; `previous`: each place's run predecessor.
+	const tails: number[] = [];
+	const previous = new Map<number, number | undefined>();
+	keys.forEach((key, at) => {
+		if (key === undefined) return;
+		let low = 0;
+		let high = tails.length;
+		while (low < high) {
+			const middle = (low + high) >> 1;
+			if (keys[tails[middle]!]! < key) low = middle + 1;
+			else high = middle;
+		}
+		previous.set(at, low === 0 ? undefined : tails[low - 1]);
+		tails[low] = at;
+	});
+	const kept = new Set<number>();
+	for (let at = tails.at(-1); at !== undefined; at = previous.get(at)) kept.add(at);
+	return kept;
+}
+
+/** The digits of an order key, in their code units' order. */
+const DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz";
+
+/**
+ * A key above `low` (`""`: none below) and below `high` (none above), keys being fractions in `DIGITS` that never end
+ * in its first digit, so one always lies between two (the midpoint digit, else one digit more).
+ */
+function keyBetween(low: string, high: string | undefined): string {
+	if (high !== undefined) {
+		// Their common prefix, `low` read as ending in zeros.
+		let common = 0;
+		while ((low[common] ?? DIGITS[0]) === high[common]) common += 1;
+		if (common > 0) return high.slice(0, common) + keyBetween(low.slice(common), high.slice(common));
+	}
+	const below = low === "" ? 0 : DIGITS.indexOf(low[0]!);
+	const above = high === undefined ? DIGITS.length : DIGITS.indexOf(high[0]!);
+	if (above - below > 1) return DIGITS[Math.round((below + above) / 2)]!;
+	// Adjacent digits: `high`'s first digit is above `low` where `high` goes on, else one more digit after `low`'s.
+	if (high !== undefined && high.length > 1) return high.slice(0, 1);
+	return DIGITS[below]! + keyBetween(low.slice(1), undefined);
+}

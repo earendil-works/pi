@@ -4,8 +4,10 @@
 // When the harness opens, each such anchor is aborted (its conversation and its carrier with it). Anchors are a
 // session's subagents: few, read a page at a time.
 
-import { type Context, conversationKey } from "@earendil-works/p4/v1";
-import type { KnownSettings, OpenHarness, Tx } from "@earendil-works/p4/v1/worker";
+import type { Context } from "@earendil-works/p4/v1";
+import { conversationKey } from "@earendil-works/p4/v1/harness";
+import type { Tx } from "@earendil-works/p4/v1/worker";
+import type { KnownSettings, OpenHarness } from "@earendil-works/p4/v1/worker/harness";
 import { Anchor } from "./tasks.ts";
 
 /** How many anchors one read takes. */

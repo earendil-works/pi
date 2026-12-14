@@ -3,16 +3,21 @@
 // its process group goes with it (a wrapper such as `npx`); `close` kills it and its group and rejects `exited`, and
 // after its exit signals nothing; a signal's end answers 128 + its number; a descendant of another group holding its
 // output holds up no end; a program or folder that is missing fails the start; closing the programs kills those
-// running (their ends lost) and refuses new ones.
+// running (their ends lost) and refuses new ones. A worker killed hard (SIGKILL, in a stand-in worker process of its
+// own, `programs-host.ts`) takes its program along, one that ignores its input's end and SIGTERM, and the child it
+// started: the watchdog kills their group.
 
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { talked } from "../../../test/program.ts";
 import { eventually } from "../../../test/until.ts";
 import { NodeProcesses } from "../node-process.ts";
-import { talked } from "./program.ts";
 
 let dir: string;
 let programs: NodeProcesses;
@@ -126,6 +131,41 @@ describe("a program on Node", { skip: process.platform === "win32" }, () => {
 		} finally {
 			const descendant = Number(lines[0]);
 			if (descendant > 0) process.kill(descendant, "SIGKILL");
+		}
+	});
+});
+
+describe("a worker killed hard", { skip: process.platform === "win32" }, () => {
+	it("takes its program along, one that ignores its input's end and SIGTERM, and the child it started", async () => {
+		const host = spawn(
+			process.execPath,
+			[
+				"--conditions=source",
+				"--disable-warning=ExperimentalWarning",
+				fileURLToPath(new URL("./programs-host.ts", import.meta.url)),
+				"sh",
+				"-c",
+				"trap '' TERM HUP; sleep 1000 & echo $$ $!; while :; do sleep 1; done",
+			],
+			{ cwd: dir, stdio: ["ignore", "pipe", "inherit"] },
+		);
+		let started: number[] = [];
+		try {
+			for await (const line of createInterface({ input: host.stdout })) {
+				started = line.split(" ").map(Number);
+				break;
+			}
+			assert.equal(started.length, 2, "the program and its child");
+			const ended = new Promise((resolve) => host.once("exit", resolve));
+			host.kill("SIGKILL");
+			await ended;
+			await eventually(
+				() => started.filter(running),
+				(left) => left.length === 0,
+			);
+		} finally {
+			host.kill("SIGKILL");
+			for (const pid of started.filter(running)) process.kill(pid, "SIGKILL");
 		}
 	});
 });

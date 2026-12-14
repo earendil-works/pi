@@ -1,19 +1,28 @@
 // The release build's guards (`scripts/build-release.ts`), each seen to refuse, and its bundle options keeping what an
-// entry imports lazily out of the entry. The whole build into `dist/`, installed, is tested by `test/release/`.
+// entry imports lazily out of the entry; and the page's base bundle built from what the package ships (the files
+// `npm pack` lists, with a fresh `dist/`), as an install builds it. The whole build into `dist/`, installed, is tested
+// by `test/release/`.
 
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { describe, it } from "node:test";
+import { promisify } from "node:util";
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import { buildBase, WEB_PREFIX } from "@earendil-works/chord/surfaces";
 import { build } from "esbuild";
 import {
+	buildRelease,
 	bundleOptions,
+	checkCompiledImports,
 	checkExternals,
 	checkLean,
 	checkPlacement,
 	checkSharedPins,
 	checkVersions,
+	P4,
 } from "../scripts/build-release.ts";
 
 describe("the build's guards", () => {
@@ -176,5 +185,95 @@ describe("the build's guards", () => {
 	it("check only workspace packages: a registry dependency is installed as pinned, whatever the root holds", () => {
 		const manifest = { version: "0.0.1", dependencies: { "@earendil-works/chord": "1.5.2", react: "19.3.0" } };
 		checkVersions(manifest, { "@earendil-works/chord": "1.5.2" });
+	});
+});
+
+describe("the API's compile", () => {
+	it("refuses a compiled module whose relative import names no file in dist, naming it; the bundles aside", async () => {
+		const dist = await mkdtemp(join(tmpdir(), "p4-compiled-"));
+		try {
+			await mkdir(join(dist, "src"));
+			await writeFile(
+				join(dist, "src", "a.js"),
+				'export { b } from "./b.js";\nimport "./c.js";\nconst d = () => import("../d.js");\n',
+			);
+			await writeFile(join(dist, "src", "b.js"), "export const b = 1;\n");
+			// A bundle at dist's top and its chunks are esbuild's, checked by its own metafile.
+			await writeFile(join(dist, "main.js"), 'import "./chunks/gone.js";\n');
+			await assert.rejects(checkCompiledImports(dist), (error: Error) => {
+				assert.match(error.message, /src\/a\.js imports \.\/c\.js/);
+				assert.match(error.message, /src\/a\.js imports \.\.\/d\.js/);
+				assert.doesNotMatch(error.message, /b\.js|gone/);
+				return true;
+			});
+			await writeFile(join(dist, "src", "c.js"), "");
+			await writeFile(join(dist, "d.js"), "");
+			await checkCompiledImports(dist);
+		} finally {
+			await rm(dist, { recursive: true, force: true });
+		}
+	});
+
+	it("resolves p4's own API by its package name to the sources package.json exports (tsconfig.build.json's paths)", async () => {
+		const manifest = JSON.parse(await readFile(join(P4, "package.json"), "utf8")) as {
+			exports: Record<string, { readonly source: string }>;
+		};
+		// tsconfig.build.json is JSON with whole-line comments.
+		const text = await readFile(join(P4, "tsconfig.build.json"), "utf8");
+		const config = JSON.parse(
+			text
+				.split("\n")
+				.filter((line) => !line.trim().startsWith("//"))
+				.join("\n"),
+		) as { compilerOptions: { paths: Record<string, string[]> } };
+		const exported = Object.entries(manifest.exports).map(([path, target]) => [
+			`@earendil-works/p4${path.slice(1)}`,
+			[target.source],
+		]);
+		assert.deepEqual(config.compilerOptions.paths, Object.fromEntries(exported));
+	});
+});
+
+describe("the packed release's page", () => {
+	// An install has no TypeScript source of the base's but the API's and the page's folder: the page's entry is the
+	// compiled one, which imports the compiled API modules, so the page holds one history owner and one sheets'
+	// coordinator, and nothing of `src/things`.
+	it("builds from the package's files alone, with one copy of the route's and the sheets' modules", async () => {
+		// Inside the checkout, so the package's dependencies resolve from the repository's node_modules, as from an
+		// install's; the package's own name resolves to itself (its `package.json`'s exports).
+		const dir = await mkdtemp(join(P4, ".packed-page-"));
+		try {
+			const pkg = join(dir, "package");
+			await buildRelease(join(pkg, "dist"));
+			const packed = await promisify(execFile)("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
+				cwd: P4,
+				timeout: 120_000,
+			});
+			const [{ files }] = JSON.parse(packed.stdout) as [{ files: readonly { readonly path: string }[] }];
+			for (const { path } of files) {
+				if (path.split("/")[0] !== "dist") await cp(join(P4, path), join(pkg, path));
+			}
+			const base = await buildBase(
+				join(pkg, "dist", "src", "web", "page.js"),
+				"browser",
+				WEB_PREFIX,
+				{ conditions: [] },
+				BACKGROUND_CONTEXT,
+			);
+			const inputs = [...base.inputs.keys()].map((file) => relative(pkg, file).split(sep).join("/"));
+			for (const module of ["route", "sheet"]) {
+				const copies = inputs.filter(
+					(file) => file.endsWith(`/api/v1/web/${module}.js`) || file.endsWith(`/api/v1/web/${module}.ts`),
+				);
+				assert.deepEqual(copies, [`dist/src/api/v1/web/${module}.js`], module);
+			}
+			assert.deepEqual(
+				inputs.filter((file) => file.startsWith("src/")),
+				[],
+				"no TypeScript source of the base's in the page",
+			);
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
 	});
 });

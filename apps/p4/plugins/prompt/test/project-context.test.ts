@@ -30,15 +30,9 @@ import {
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
-import {
-	type ExecutionEnv,
-	type HarnessPart,
-	NodeExecutionEnv,
-	type PromptSection,
-} from "@earendil-works/p4/v1/worker";
-import { within } from "../../../test/until.ts";
-import { type KindServer, kindServer } from "../../things/test/kind-server.ts";
+import { ids, type KindServer, kindServer, within } from "@earendil-works/p4/v1/testing";
+import { type ExecutionEnv, NodeExecutionEnv, type PromptSection } from "@earendil-works/p4/v1/worker";
+import type { HarnessPart } from "@earendil-works/p4/v1/worker/harness";
 import { type AgentsFilesId, AgentsFilesKind, type AgentsFilesSwitches } from "../contract.ts";
 import { watchTargets } from "../project-context.ts";
 import promptServer from "../server.ts";

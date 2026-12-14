@@ -1,24 +1,33 @@
-// p4's API v1 for web facets (`@earendil-works/p4/v1/web`): Chord's React bindings, the page's one slot (`PageRoot`,
-// the chrome plugin's), the connection state, the components plugins offer each other as typed tokens
-// (`plugin(...).component`, `Components`, `useComponent`), the page's address (`route.ts`: `Target`, `Route`,
-// `useRoute`, `targetPath`, `navigate`, `redirect`, a view's piece `ViewRoute`, `RouteShape`, `OnPiece`), the link base
-// (`link.ts`: `LinkBase`, `useLinkHref`), and the icons p4 offers. The built-in plugins' web contracts (target-api.md
-// §2, §18): the things layer's (`thingPage`, `pluginTitle`, its hooks and props), the environments plugin's machine
-// picker (`useMachines`), the sessions plugin's status mark (`markOf`, `SessionMark`) and the files plugin's `FileLink`,
-// `FilePreview`, its viewers (`FileViewers`, `fileViewer`), its folder and file pickers and Browse (`FolderPicker`,
-// `FilePicker`, `FolderBrowse`), the subagents plugin's bar and
-// breadcrumb (`SubagentsBar`, `SubagentTitle`); later items add theirs.
-// Browser only.
+// p4's API v1 for web facets (`@earendil-works/p4/v1/web`): the base's names for the page and the packages it pins, one
+// instance per page. Chord's React bindings, the page's one slot (`PageRoot`, the chrome plugin fills it), the
+// connection state, the components plugins offer each other as typed tokens (`plugin(...).component`, `Components`,
+// `useComponent`), named contexts (`namedContext`: one context per name whichever copy of a contract asks), the page's
+// address (`route.ts`: `Target`, `Route`, `useRoute`, `homePath`, `navigate`, `redirect`, `ViewRoute`, `RouteShape`,
+// `OnPiece`; links to a target are the things layer's `useLinks`), the link base (`web/links.ts`), sheets, popups and the viewport, the icons p4 offers, and the things
+// layer's page side (target §18-§21: `thingPage`, `appView`, the view host, the row components and hooks the things
+// pages and apps use). Built-in plugins' web contracts are `@earendil-works/p4/v1/web/<plugin>`. Browser only.
 
-/// <reference path="./css.d.ts" />
+/// <reference path="./web/css.d.ts" />
 
 import { type ConnectionState, defineRegistry, type TableItem } from "@earendil-works/chord";
 import { useRegistry } from "@earendil-works/chord/react";
 import { type ComponentType, createElement, type FunctionComponent, type ReactNode, useEffect } from "react";
-import type { SidePartToken } from "../../../plugins/transcript/contract.web.ts";
 import { BACKGROUND_CONTEXT, type Plugin, reportError, plugin as sharedPlugin } from "./index.ts";
+import { definePageSlot, type PageSlot, type PageSlotOptions, type SlotValue } from "./web/page-slot.ts";
 
-export * from "@earendil-works/chord/react";
+// Chord's React bindings a page uses beside p4's holds: the host, member watches and events, registries, messages.
+// Chord's `useHold`, `useLive`, `useRefState` and `usePageState` are not the page's: a page holds through `useHeld`
+// (a `Hold`), and keeps state across a plugin reload in a page slot (`pageSlot`).
+export {
+	type ExternalStore,
+	HostProvider,
+	useEvents,
+	useHost,
+	useMessages,
+	useRegistry,
+	useWatch,
+	watchStore,
+} from "@earendil-works/chord/react";
 // The icons p4 offers web facets, by name: Elanor's whole set would weigh 695 KB gzipped in every page, so a plugin
 // imports icons from here (one outside the set fails its type check) and a new one is an API addition.
 export {
@@ -44,6 +53,7 @@ export {
 	ComputerIcon,
 	ContentCopyIcon,
 	DarkModeIcon,
+	DataObjectIcon,
 	DeleteIcon,
 	DescriptionIcon,
 	DockToRightIcon,
@@ -66,6 +76,7 @@ export {
 	KeyboardArrowUpIcon,
 	KeyIcon,
 	LanIcon,
+	LayersIcon,
 	LightModeIcon,
 	LinkIcon,
 	LockIcon,
@@ -111,169 +122,23 @@ export {
 // React DOM's portal, for a component that renders into an element elsewhere on the page (the top bar's slot): the
 // page's one React DOM, which a web facet also imports as the host package `react-dom`.
 export { createPortal } from "react-dom";
-// The backup's restore card, for a first-use screen (the home app shows it first).
-export { RestoreBackup } from "../../../plugins/backup/contract.web.ts";
+export { appNamed } from "../../things/app-order.ts";
+// The things layer on the page beyond its contract: what a plugin drawing its own things pages uses (the settings rows'
+// props, the registries kinds register their pages in, the holds, a move asked of the base).
 export {
-	Account,
-	AppSwitcher,
-	AppTiles,
-	ChromeMenu,
-	PersonInitial,
-	PluginsPage,
-	TopBarSlot,
-} from "../../../plugins/chrome/contract.web.ts";
-export {
-	CodingRailActions,
-	type CodingRailRow,
-	CodingRailRows,
-	type CodingRailSection,
-	CodingRailSections,
-	type RailAction,
-	type RailRow,
-	RailRowView,
-	RailView,
-} from "../../../plugins/coding/contract.web.ts";
-// The models' types only: a replaced view gets its model as a prop; the models and their fixtures are the coding
-// plugin's (a coding rule or text edit reloads with it).
-export type {
-	LevelModel,
-	LevelThings,
-	MenuItem,
-	OpensInApp,
-	RailDialog,
-	RailModel,
-	RowLook,
-	RowMenu,
-} from "../../../plugins/coding/rail-model.ts";
-export { useMachines } from "../../../plugins/environments/contract.web.ts";
-// What other plugins add to every machine's Settings part, and what a machine kind's Settings part ends with.
-export {
-	MachineSettingsExtras,
-	type MachineSettingsPart,
-	type MachineSettingsPartProps,
-	MachineSettingsParts,
-} from "../../../plugins/environments/machine-settings-parts.ts";
-// The files plugin's link to a path, opening in the File pane (tool cards), a file's preview in place, the viewers any
-// plugin adds, and its pickers and Browse (ERNDL-1438).
-export {
-	type BrowseProps,
-	FileLink,
-	FilePane,
-	FilePicker,
-	type FilePlace,
-	FilePreview,
-	type FileViewer,
-	type FileViewerProps,
-	FileViewers,
-	FolderBrowse,
-	FolderPicker,
-	fileViewer,
-	type PickerProps,
-	type ViewedFile,
-	type ViewerStatus,
-} from "../../../plugins/files/contract.web.ts";
-export {
-	activatePane,
-	closePanes,
-	groupOf,
-	groupsOf,
-	keepPanes,
-	movePane,
-	openPane,
-	type Pane,
-	type PaneDrop,
-	type PaneDropAt,
-	type PaneEdge,
-	type PaneGroup,
-	type PaneGroupId,
-	type PaneId,
-	PaneLayout,
-	type PaneLayoutProps,
-	type PaneNode,
-	type PaneSplit,
-	panesOf,
-	paneTree,
-	parsePaneTree,
-	type StoredGrid,
-	sameTree,
-	splitPane,
-	startPaneDrag,
-	useStoredGrid,
-} from "../../../plugins/layout/contract.web.ts";
-// The login import's card, for a first-use screen (the home app shows it).
-export { ImportLogins } from "../../../plugins/login-import/contract.web.ts";
-// The mentions plugin's page side (target §18): mention types' page registry and its registration, the composer's
-// completions' ranking and late searches, a sent input back as a composer value, and thing kinds opting in.
-export {
-	type ChipProps,
-	type ChipTooltipProps,
-	type Found,
-	MentionChip,
-	type MentionOutcome,
-	type MentionTypeEntry,
-	type MentionTypePage,
-	MentionTypes,
-	mentionType,
-	type OpenAt,
-	type PathRead,
-	type PathReaderProps,
-	type SourceItem,
-	type SourceProps,
-} from "../../../plugins/mentions/contract.web.ts";
-export { useMentionSearch } from "../../../plugins/mentions/mention-search.ts";
-export { byRank, rankLabel } from "../../../plugins/mentions/rank.ts";
-export { sentValue } from "../../../plugins/mentions/sent-value.ts";
-export { type ThingMentionPage, thingMention } from "../../../plugins/mentions/things-web.ts";
-export {
-	type PreferenceView,
-	PreferenceViews,
-	preferenceView,
-	usePreference,
-} from "../../../plugins/preferences/contract.web.ts";
-export {
-	ModelPicker,
-	type ModelPickerHandle,
-	type ModelPickerProps,
-	SignInForm,
-	type SignInFormProps,
-	type SignInForThing,
-	useModelNotice,
-	useSessionModels,
-} from "../../../plugins/providers/contract.web.ts";
-export {
-	FirstLogin,
-	LocationPicker,
-	type LocationPickerProps,
-	SessionLocation,
-	SessionMark,
-	type SessionMarkProps,
-	StartLocationPicker,
-	TimeAgo,
-	useConversationLocation,
-	useMainConversation,
-	useNearestDefaults,
-	useSessionAgent,
-} from "../../../plugins/sessions/contract.web.ts";
-export { markOf, type RowStatus, type SessionStatus } from "../../../plugins/sessions/status.ts";
-export { SubagentsBar, SubagentTitle } from "../../../plugins/subagents/contract.web.ts";
-export {
-	type Action,
 	ActionRow,
+	type Added,
 	AddThing,
 	AppCannotShow,
-	type AppPick,
 	type AppProps,
 	Apps,
 	type AppView,
-	appOfMove,
 	appView,
-	CheckRow,
 	ChoiceList,
 	ChoiceRow,
-	ChromeChoice,
 	ConfirmSheet,
 	type ConfirmSheetProps,
-	compareNames,
+	type Destination,
 	type DraggedWorkspace,
 	type DragProps,
 	ErrorLine,
@@ -283,17 +148,13 @@ export {
 	HereRows,
 	HostedView,
 	type HostedViewProps,
-	headingOf,
-	InHostedView,
 	InputRow,
-	type InterfaceHold,
 	type InterfaceView,
 	type InterfaceViewProps,
 	Invite,
 	interfaceHeading,
 	interfaceViews,
-	KindMake,
-	type KindMakeProps,
+	type Links,
 	type ListFrom,
 	type ListKind,
 	type ListScreen,
@@ -312,22 +173,16 @@ export {
 	type MoveOption,
 	MoveOptions,
 	type Moving,
-	matchesWords,
 	messageOf,
 	moveOption,
 	type Names,
 	NotAvailable,
-	type OnePerPlaceState,
-	type OpensWithRow,
 	type OverriddenStart,
-	type OverrideState,
-	onePerPlaceStateOf,
-	overrideStateOf,
 	type PageContent,
+	PageCurrent,
 	type PagedHold,
 	type PageHoldEntry,
 	PageHolds,
-	PageHostBinding,
 	type PageShown,
 	PageView,
 	type PathRows,
@@ -336,7 +191,6 @@ export {
 	type PersonViewProps,
 	PickerShell,
 	type PickerShellProps,
-	type PickOption,
 	PickRow,
 	type PiSetting,
 	PiSettings,
@@ -344,8 +198,6 @@ export {
 	PrivateChoice,
 	pageHold,
 	personView,
-	pickApp,
-	pickHomeApp,
 	pluginTitle,
 	type ReadOf,
 	Recommended,
@@ -361,15 +213,16 @@ export {
 	type RowSheetProps,
 	SearchField,
 	Settings,
+	type SettingsManage,
 	type SettingsTarget,
 	Share,
 	SheetFrame,
 	type SheetFrameProps,
 	type Shown,
 	SwitchRow,
-	shareOrder,
 	TextRow,
-	type ThingHold,
+	type ThingFace,
+	type ThingManage,
 	ThingPart,
 	type ThingPartProps,
 	type ThingSettingsProps,
@@ -378,23 +231,16 @@ export {
 	type TitleGear,
 	TitleRow,
 	type TitleRowProps,
+	targetKey,
 	thingPage,
-	useAction,
 	useAgentName,
-	useAgentsPicker,
-	useAllGroups,
-	useAllInviteLinks,
-	useAllPeople,
 	useArchived,
-	useChrome,
-	useDialog,
-	useDrawingApp,
+	useDrawnPage,
 	useErrorText,
-	useGroup,
 	useHostedRoute,
 	useHostedView,
-	useInviteLinks,
 	useKindIcon,
+	useLinks,
 	useLocate,
 	useMakeIn,
 	useMakeState,
@@ -403,20 +249,17 @@ export {
 	useMessageText,
 	useMoveDrop,
 	useNames,
-	useOpenWorkspace,
 	useOverriddenStart,
+	usePageStep,
 	usePageView,
 	usePathRows,
 	usePeople,
-	usePerson,
-	usePicker,
 	useRolePlaces,
 	useSelection,
 	useThing,
 	useThingAs,
 	useThings,
 	useViewChoices,
-	useViewHost,
 	useViewOrder,
 	useWorkspace,
 	useWorkspaceDrag,
@@ -426,108 +269,114 @@ export {
 	ViewHostProvider,
 	type ViewPick,
 	type WholeHold,
+	type WorkspaceConfiguration,
 	type WorkspaceDrag,
 	type WorkspaceDropTarget,
-	type WorkspaceKindView,
+	type WorkspaceFace,
 	type WorkspacePageParts,
 	WorkspaceTitle,
 	type WorkspaceView,
 	type WorkspaceViewProps,
 	workspacePage,
 	workspaceView,
-} from "../../../plugins/things/contract.web.ts";
+} from "../../things/contract.web.ts";
+export { useDialog } from "../../things/dialog.ts";
+export { InHostedView } from "../../things/hosted-view-scope.ts";
 export {
-	type ArrivedCall,
-	type Attach,
-	AttachDrop,
-	type AttachDropProps,
-	type AttacherProps,
-	type AttachResult,
-	type CallStatus,
-	type CardArgs,
-	type CardCall,
-	Composer,
-	type ComposerButtonProps,
-	type ComposerHandle,
-	type ComposerPart,
-	ComposerParts,
-	type ComposerProps,
-	type ComposerSegment,
-	composerPart,
-	type EntryRendererEntry,
-	type EntryRendererProps,
-	EntryRenderers,
-	entryRenderer,
-	type Label,
-	type MessageSender,
-	type NestedCall,
-	type OpenConversation,
-	OpenConversationProvider,
-	type Quote,
-	SenderLine,
-	type SenderLineProps,
-	SessionComposer,
-	type SessionComposerHandle,
-	type SessionComposerProps,
-	type SessionPart,
-	type SessionPartProps,
-	SessionParts,
-	type SessionSide,
-	SessionSideProvider,
-	type ShownImage,
-	type SideOpenOptions,
-	type SideOpens,
-	type SidePartProps,
-	type SidePartToken,
-	type SidePlacement,
-	sidePart,
-	type TextItem,
-	type TextSourceProps,
-	type ToolCall,
-	type ToolCard,
-	type ToolCardEntry,
-	ToolCards,
-	type ToolDiagnostic,
-	Transcript,
-	type TranscriptProps,
-	toolCard,
-	useOpenConversation,
-	useSessionSide,
-} from "../../../plugins/transcript/contract.web.ts";
-export { followLinks } from "./follow-links.ts";
+	type GroupedRows,
+	groupRows,
+	type KindGroup,
+	type KindGrouping,
+	type KindGroupingInputs,
+	kindGrouping,
+	useKindGrouping,
+} from "../../things/kind-groups.ts";
 export {
-	type Follow,
-	type FollowOptions,
-	HELD_LINGER_CAP,
-	HELD_LINGER_MS,
-	type HeldOutcome,
-	useHeld,
-	useHeldAll,
-	useHeldOutcome,
-} from "./held.ts";
-export { LinkBase, useLinkHref } from "./link.ts";
+	type TargetNamesAnswer,
+	useAgentsPicker,
+	useAllGroups,
+	useAllInviteLinks,
+	useAllPeople,
+	useInviteLinks,
+	usePicker,
+	useTargetNames,
+} from "../../things/lists-page.ts";
+export { locatedThing } from "../../things/locate.ts";
+export { usePlaceAt } from "../../things/names.ts";
+export { overrideStateOf } from "../../things/override-state.ts";
+export { usePerson } from "../../things/people-page.ts";
+export { recommendedAt } from "../../things/recommended.ts";
+export type {
+	ActionRowProps,
+	CheckRowProps,
+	ChoiceRowProps,
+	InputRowProps,
+	More,
+	PickRowProps,
+	RowData,
+	RowListProps,
+	RowNoteProps,
+	SearchFieldProps,
+	SwitchRowProps,
+	TextRowProps,
+	ValueRowProps,
+} from "../../things/row-tokens.ts";
+export { CheckRow, type PickOption } from "../../things/row-tokens.ts";
+export {
+	EVERY_MANAGE,
+	headingOf,
+	type InterfaceHeading,
+	InterfaceHeadings,
+	isConfiguration,
+	type ThingFaceShown,
+	ThingPages,
+	thingFaceOf,
+	useKindHeading,
+	useThingFaces,
+	type WorkspaceFaceShown,
+	WorkspacePages,
+	workspaceFaceOf,
+} from "../../things/thing-page.ts";
+export { KindMake } from "../../things/thing-part.ts";
+export { type Move, type MoveDestination, type MoveRead, useMove } from "../../things/use-move.ts";
+export { useOpensWith } from "../../things/use-opens-with.ts";
+export { useOpenThing } from "../../things/use-view-order.ts";
+export { useDrawingApp } from "../../things/view-host.ts";
+export type { Access, Held, PlainAccess, Read, ReadData, StateName, ValueOf } from "./web/access.ts";
+export { type Action, type Result, useAction } from "./web/action.ts";
+export { type CodeColors, type ShownLines, useCodeColors, useWarmCodeColors } from "./web/code-colors.ts";
+export { codeLanguage } from "./web/code-language.ts";
+export { CodeLines, type CodeLinesProps, CodeText } from "./web/code-lines.ts";
+export { type Hold, useHeld, useHeldEach } from "./web/held.ts";
+export { LinkBase, useLinkHref } from "./web/links.ts";
+export { namedContext } from "./web/named.ts";
+export {
+	type PageSlot,
+	type PageSlotOptions,
+	type SlotHandle,
+	type SlotStorage,
+	type SlotValue,
+	slotOf,
+	usePageSlot,
+} from "./web/page-slot.ts";
 // The Pi mark, the pixel π: the chrome's way Home and the coding app's start.
-export { PiMark } from "./pi-mark.ts";
-export { type Popup, usePopup } from "./popup.ts";
+export { PiMark } from "./web/pi-mark.ts";
+export { type Popup, usePopup } from "./web/popup.ts";
 export {
 	type AppChoice,
-	type Face,
 	homePath,
 	navigate,
 	type OnPiece,
 	type Route,
 	type RouteShape,
 	redirect,
-	startPageHistory,
 	type Target,
-	targetPath,
 	useRoute,
 	useScreenId,
 	type ViewRoute,
-} from "./route.ts";
-export { type Sheet, useSheet } from "./sheet.ts";
-export { pageSignIn, signOut } from "./sign-out.ts";
-export { useNarrowViewport } from "./viewport.ts";
+} from "./web/route.ts";
+export { type Sheet, useSheet } from "./web/sheet.ts";
+export { useNarrowViewport } from "./web/viewport.ts";
 
 /**
  * The page's root: the one component the base renders inside the page's host (the chrome plugin's: the top bar, the
@@ -551,8 +400,17 @@ export function plugin<const P extends string>(name: P): WebPlugin<P> {
 		...made,
 		component: <Props extends object>(short: string) => defineComponent<Props>(made.id(short)),
 		sidePart: <V>(short: string): SidePartToken<V> => ({ part: made.id(short) }),
+		pageSlot: <T extends SlotValue>(short: string, options: PageSlotOptions<T>) =>
+			definePageSlot(made.id(short), options),
 	};
 }
+
+/**
+ * A side entry's token, declared once in its plugin's `contract.web.ts` (`filesWeb.sidePart<FilesSpot | undefined>
+ * ("pane")`): its `part`, `<plugin>.<short>` (the address carries it), and by type the value its piece holds, which
+ * the transcript plugin's `sidePart` registers the entry with and its `useSessionSide().open` opens it at.
+ */
+export type SidePartToken<V> = { readonly part: string; readonly "~value"?: (value: V) => V };
 
 /** What `/v1/web`'s `plugin(name)` answers: `/v1`'s `Plugin`, `component` and `sidePart`. */
 export type WebPlugin<P extends string> = Plugin<P> & {
@@ -560,6 +418,11 @@ export type WebPlugin<P extends string> = Plugin<P> & {
 	component<Props extends object>(short: string): ComponentToken<Props> & FunctionComponent<Props>;
 	/** A side entry's token named `<plugin>.<short>`, its piece holding a `V` (target §18, `SessionParts`). */
 	sidePart<V>(short: string): SidePartToken<V>;
+	/**
+	 * A page slot named `<plugin>.<short>`: data kept for the page's life across plugin reloads, at its first `initial`
+	 * per part; with `stored`, in browser storage per person and device too (`usePageSlot`, `slotOf`).
+	 */
+	pageSlot<T extends SlotValue>(short: string, options: PageSlotOptions<T>): PageSlot<T>;
 };
 
 /**

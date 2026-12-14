@@ -18,6 +18,8 @@
 // references a while, so calls under way finish; the new one publishes once its own pair is live.
 
 import {
+	type Advertised,
+	advertisedKinds,
 	BACKGROUND_CONTEXT,
 	type Context,
 	type Contract,
@@ -25,16 +27,19 @@ import {
 	type FacetHost,
 	type P4Principal,
 	type ParamsOf,
+	pageBinding,
 	type Reference,
 	type RefState,
 	type RegistryValue,
 	reportError,
 	type TableItem,
 	type ThingId,
+	ThingKindsView,
 	untilAborted,
 	Workspace,
 	type Writable,
 } from "@earendil-works/p4/v1";
+import { WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import {
 	type HeldThing,
 	HeldThings,
@@ -44,11 +49,9 @@ import {
 	interfaceSlot,
 	type ThingHarness,
 	ThingHarnessParts,
-	WorkerRuntime,
-} from "@earendil-works/p4/v1/worker";
-import { type Advertised, advertisedKinds, pageBinding } from "../things/binding.ts";
-import { ThingKindsView } from "../things/kinds-view.ts";
-import { AgentKind, AgentThings, type GivenThing } from "./contract.ts";
+} from "@earendil-works/p4/v1/worker/harness";
+import { AgentKind } from "./contract.ts";
+import { AgentThings, type GivenThing } from "./own.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
 /** Serves the holding on `host`: it follows the agent's things, the parts and the server's bindings. */

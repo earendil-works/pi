@@ -1,31 +1,48 @@
 // The Radius sign-in's server commands (`ServerCommands`, the owner's over the data directory's socket, for `p4` and
-// the desktop apps): `radius-status` (the sign-in as its page shows it), `radius-login` (starts a device-code sign-in:
-// the code and where to enter it; the sign-in finishes once the owner approves it at Radius) and `radius-logout`.
-// Each answers the sign-in as it is then.
+// the desktop apps): `radius-status` (the sign-in), `radius-login` (starts a device-code sign-in: the code and where to
+// enter it; once the owner approves it at Radius, the Pi signs in) and `radius-logout` (clears the global credential).
+// Each answers the sign-in as it is then, in the commands' words: signed out
+// (why the last sign-in failed), signing in (the code), signed in, or sign in again (why).
 
-import type { Context, JsonValue, Reference } from "@earendil-works/p4/v1";
-import type { RadiusSignIn } from "./sign-in.ts";
+import type { Context, JsonValue, Problem, Reference } from "@earendil-works/p4/v1";
+import type { RadiusAccountSignIn } from "./account-sign-in.ts";
+import type { CommandSignInState } from "./command-sign-in.ts";
+import type { AccountState } from "./contract.ts";
 
 /** A command over the sign-in: its name and what it does before the sign-in is answered. */
 export type RadiusCommand = {
 	readonly name: string;
-	act(signIn: Reference<typeof RadiusSignIn>, context: Context): Promise<unknown>;
+	act(signIn: Reference<typeof RadiusAccountSignIn>, context: Context): Promise<unknown>;
 };
 
 /** The commands. */
 export const RADIUS_COMMANDS: readonly RadiusCommand[] = [
 	{ name: "radius-status", act: async () => null },
-	{ name: "radius-login", act: (signIn, context) => signIn.start({}, context) },
+	{ name: "radius-login", act: (signIn, context) => signIn.startCommandSignIn({}, context) },
 	{ name: "radius-logout", act: (signIn, context) => signIn.signOut({}, context) },
 ];
+
+/** The sign-in as a command answers it (see the file's head). */
+type Answer =
+	| { readonly status: "signedOut"; readonly problem: Problem | null }
+	| { readonly status: "signingIn"; readonly code: string; readonly uri: string; readonly expiresAt: number }
+	| Exclude<AccountState, { readonly status: "signedOut" }>;
 
 /** Runs `command` over `signIn`: the sign-in as it is then. */
 export async function runCommand(
 	command: RadiusCommand,
-	signIn: Reference<typeof RadiusSignIn>,
+	signIn: Reference<typeof RadiusAccountSignIn>,
 	context: Context,
 ): Promise<JsonValue> {
 	await command.act(signIn, context);
-	// An account state is plain JSON (its schema's).
-	return signIn.account.value as JsonValue;
+	return answerOf(signIn.account.value, signIn.commandSignIn.value);
+}
+
+/** `account` and the commands' sign-in `command` in the commands' words. */
+function answerOf(account: AccountState, command: CommandSignInState): Answer {
+	if (command.kind === "code") {
+		return { status: "signingIn", code: command.code, uri: command.uri, expiresAt: command.expiresAt };
+	}
+	if (account.status === "signedOut") return { status: "signedOut", problem: command.problem };
+	return account;
 }

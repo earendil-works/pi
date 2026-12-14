@@ -1,39 +1,36 @@
-// The machine rule (target §14), for server code of any plugin through `/v1/server`: the one place that says who may
-// use a machine. A person needs Use on it, an agent Work, the server (trusted code) always may. The caller's answer on
-// the machine comes from the things layer (`givesTo`, `Things.answerOf`), which lists every tick the given ones give
-// (things-decisions 193), so a person let in only by a kind's own tick (an SSH host's Edit) sees the machine but may
-// not use it (`machineAnswer` reads that answer as the rule does: none for a thing that is no machine). A session's
-// start location and `requires`, a move, the machine picker (`Machines`) and later Files and Terminals ask it. And a
-// machine's connection on the server (target §7, §19): each machine kind's server facet contributes its connector to
-// `MachineHosts` (keyed by kind, `hosts.ts`); the keeper (`keeper.ts`) keeps one connection per machine, made through
-// its kind's connector, shared by every caller and closed only by the keeper: on `machineGone` (every machine kind's
-// `deleted` calls it), on `reconnectMachine` (a kind's data changed: an SSH host's new address), when its kind's
-// connector changes, and at the keeper's end. Server code reaches a machine's host through the keeper's registry
-// (`MachineConnections`, `reachMachine`), and a machine kind's `status` is the keeper's (`machineStatus`); a machine's
-// home folder (`MachineHost.home`) through it too, or through `machineHome` from code that has only a `ctx`. A
-// connection never enters the machine interface: a remote reference carries data, not handles.
+// The environments plugin's contract for server code (`@earendil-works/p4/v1/server/environments`). The machine rule
+// (target §14), for server code of any plugin: the one place that says who may use a machine. A person needs Use on it,
+// an agent Work, the server (trusted code) always may. The caller's answer on the machine comes from the things layer
+// (`givesTo`, `Things.answerOf`), which lists every tick the given ones give (things-decisions 193), so a person let in
+// only by a kind's own tick (an SSH host's Edit) sees the machine but may not use it (`machineAnswer` reads that answer
+// as the rule does: none for a thing that is no machine). A session's start location and `requires`, a move, the
+// machine picker (`Machines`) and later Files and Terminals ask it. And a machine's connection on the server (target
+// §7, §19): each machine kind's server facet contributes its connector to `MachineHosts` (keyed by kind, `hosts.ts`);
+// the keeper (`keeper.ts`) keeps one connection per machine, made through its kind's connector, shared by every caller
+// and closed only by the keeper: on `machineGone` (every machine kind's `deleted` calls it), on `reconnectMachine` (a
+// kind's data changed: an SSH host's new address), when its kind's connector changes, and at the keeper's end. Server
+// code reaches a machine's host through the keeper's registry (`MachineConnections`, `reachMachine`), and a machine
+// kind's `status` is the keeper's (`machineStatus`); a machine's home folder (`MachineHost.home`) through it too, or
+// through `machineHome` from code that has only a `ctx`. A connection never enters the machine interface: a remote
+// reference carries data, not handles.
 
 import {
 	type Caller,
 	type Context,
 	type Ctx,
-	FolderPath,
+	callerKeyOf,
+	type FolderPath,
 	forbidden,
 	idOf,
 	type KindName,
 	type MessageData,
-	method,
-	nul,
-	obj,
 	type P4Principal,
 	type Reference,
 	type Self,
 	type Static,
-	str,
 	type ThingId,
-	union,
 	type Watchable,
-	WorkspaceId,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type {
 	AttachTerminalOptions,
@@ -41,12 +38,14 @@ import type {
 	KeptTerminal,
 	RemoteTerminal,
 	TerminalOptions,
+	Things,
 } from "@earendil-works/p4/v1/server";
-import type { Things } from "../things/contract.server.ts";
-import { callerKeyOf } from "../things/contract.ts";
 import { type MachineId, type MachineStatus, MachineV1 } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { MachineKeeper } from "./own.server.ts";
 import { environmentsPlugin } from "./plugin.ts";
+
+export { keptTerminals } from "./kept-terminals.ts";
 
 /** A caller's answer on a machine in a workspace, as the things layer gives it: absent when it gets nothing there. */
 export type MachineAnswer = { readonly ticks: readonly string[] } | undefined;
@@ -187,8 +186,8 @@ export type MachineKeep = {
 	/**
 	 * Machine `machine`'s host, kept for every caller (connected at the first reach, through the connector of `kind`):
 	 * none when `kind` has no connector. Rejects when the connect fails, or when the connection was dropped while this
-	 * call waited (`machineGone`, `reconnectMachine`, its kind's connector changed); a caller's abort ends only its wait.
-	 * The host is valid until its connection is dropped: reach again for each use, never keep it.
+	 * call waited (`machineGone`, `reconnectMachine`, its kind's connector changed); a caller's abort ends only its
+	 * wait. The host is valid until its connection is dropped: reach again for each use, never keep it.
 	 */
 	reach(machine: MachineId, kind: KindName, context: Context): Promise<MachineHost | undefined>;
 	/** Machine `machine`'s status: `unavailable` after a failed connect until one succeeds, else `ready`. */
@@ -232,27 +231,6 @@ export function machineStatus(
 ): Watchable<Static<typeof MachineStatus>> {
 	return self.derive([self.registry(MachineConnections)], ([keep]) => keep.status(machine));
 }
-
-/**
- * The keeper, a server-only object of the environments plugin (`keeper.ts`): what `machineGone` and
- * `reconnectMachine` call.
- */
-export const MachineKeeper = environmentsPlugin.local("keeper", {
-	// 2: `home`.
-	version: 2,
-	params: {},
-	members: {
-		/**
-		 * Machine `machine`'s home folder (`MachineHost.home`) as the server reaches it in `workspace`: `null` when it
-		 * isn't there, is no machine, or its kind has no connector; a failed connect rejects.
-		 */
-		home: method(obj({ workspace: WorkspaceId, machine: str<MachineId>() }), union([FolderPath, nul()])),
-		/** Closes machine `machine`'s kept connection and forgets its status (the machine was deleted). */
-		forget: method(obj({ machine: str<MachineId>() })),
-		/** Closes machine `machine`'s kept connection: the next reach connects anew. */
-		reconnect: method(obj({ machine: str<MachineId>() })),
-	},
-});
 
 /**
  * Machine `machine`'s home folder as the server reaches it in `workspace`, for server code that has only a `ctx` (a

@@ -8,8 +8,11 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
-import { at, historyMoves, paging, pathTo, personOf, recordHistory } from "./test-app-page.ts";
+
+import { at, historyMoves, pathTo, recordHistory } from "../../../test/page-tools.ts";
+import { paging, personOf } from "../../../test/test-app-page.ts";
 
 const CANNOT = "[data-things-app-cannot-show='p4-test-app.app']";
 
@@ -63,7 +66,7 @@ describe("an app that can't show a place", { skip: BROWSER_SKIP }, () => {
 					const { pi } = tree;
 					const place = await writes.workspace("Place", pi);
 					await writes.role(personOf(tree, "anna"), "editor", { workspace: place });
-					const plans = await writes.thing("Plans", { workspace: place });
+					const plans = await writes.thing("Plans", { kind: NotesKind.name, workspace: place });
 					const start = pathTo([pi, place], `/t/${plans}?app=p4-test-app.app`);
 					await recordHistory(page);
 					await page.open(start);
@@ -74,9 +77,9 @@ describe("an app that can't show a place", { skip: BROWSER_SKIP }, () => {
 					await page.browser.wait(`${tiles} === "p4-test-app.global p4-test-app.nested p4-test-home.launcher"`);
 					const moves = (await historyMoves(page)).length;
 					await page.browser.click(`${CANNOT} [data-app-tile="p4-test-home.launcher"]`);
-					// A tile is the switcher's entry: `?app=`.
+					// A tile is the switcher's entry: the thing's arrival address with `?app=`, replaced in place by the full one.
 					await at(page, pathTo([pi, place], `/t/${plans}?app=p4-test-home.launcher`));
-					assert.deepEqual((await historyMoves(page)).slice(moves), ["pushState"]);
+					assert.deepEqual((await historyMoves(page)).slice(moves), ["pushState", "replaceState"]);
 					await page.browser.back();
 					await at(page, start);
 					await page.browser.wait(`document.querySelector(${JSON.stringify(CANNOT)}) !== null`);

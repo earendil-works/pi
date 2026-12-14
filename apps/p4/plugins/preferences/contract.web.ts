@@ -1,16 +1,17 @@
-// Personal preference bindings on the page and the registry of their /me editors.
+// The preferences plugin's page contract (`@earendil-works/p4/v1/web/preferences`): personal preference bindings on the
+// page and the registry of their /me editors.
 
 import {
 	type Context,
+	collect,
 	type FacetSelf,
 	invalid,
 	type JsonValue,
 	type MessageData,
 	type Preference,
 } from "@earendil-works/p4/v1";
-import { useHeld, useLive, useWatch } from "@earendil-works/p4/v1/web";
-import { type ComponentType, useLayoutEffect, useMemo, useRef } from "react";
-import { collect } from "../things/collect.ts";
+import { useHeld } from "@earendil-works/p4/v1/web";
+import { type ComponentType, useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { MyPreferences, readPreferenceValue } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { preferencesPlugin } from "./plugin.ts";
@@ -19,7 +20,7 @@ import { preferencesPlugin } from "./plugin.ts";
 export type PreferenceView = {
 	readonly preference: Preference;
 	readonly title: MessageData;
-	readonly View: ComponentType;
+	readonly component: ComponentType;
 };
 
 /** The /me preference editors in plugin and contribution order. */
@@ -33,32 +34,37 @@ export function preferenceView(self: FacetSelf, entry: PreferenceView): void {
 	collect(self, PreferenceViews, [entry]);
 }
 
-/** The person's live preference (its default until known) and a setter which rejects on refusal. */
+/**
+ * The person's live preference (its default until known, its last value while its provider is away) and a setter which
+ * rejects on refusal.
+ */
 export function usePreference<T extends JsonValue>(
 	preference: Preference<T>,
 ): readonly [T, (value: T, ctx: Context) => Promise<void>] {
-	const held = useHeld(MyPreferences, { key: preference.name });
-	const ref = useLive(held);
-	const current = useWatch(held?.current);
-	const last = useRef<{ readonly held: typeof held; readonly value: T } | undefined>(undefined);
+	const hold = useHeld(MyPreferences, { key: preference.name }, CURRENT);
+	const current = hold.kind === "ready" ? hold.held.data.current : undefined;
+	const setter = hold.kind === "ready" ? hold.held.plain.set : undefined;
+	const last = useRef<{ readonly name: string; readonly value: T } | undefined>(undefined);
 	const value = useMemo(
 		() => (current === undefined ? undefined : readPreferenceValue(preference, current)),
 		[preference, current],
 	);
-	// Keep the last value of this reference if its provider becomes unavailable.
+	// Keep the last value of this preference while its provider is away (a transient failure loads again: no value).
 	useLayoutEffect(() => {
-		if (value !== undefined) last.current = { held, value };
-	}, [held, value]);
-	return [
-		value !== undefined
-			? value
-			: last.current?.held === held && last.current !== undefined
-				? last.current.value
-				: preference.default,
-		async (next, ctx) => {
-			if (ref === undefined)
+		if (value !== undefined) last.current = { name: preference.name, value };
+	}, [preference.name, value]);
+	const shown =
+		value !== undefined ? value : last.current?.name === preference.name ? last.current.value : preference.default;
+	const set = useCallback(
+		async (next: T, ctx: Context) => {
+			if (setter === undefined)
 				throw invalid("args", "preferences: not connected", { message: messages.message("saveFailed") });
-			await ref.set({ version: preference.version, value: next }, ctx);
+			await setter({ version: preference.version, value: next }, ctx);
 		},
-	];
+		[setter, preference],
+	);
+	return useMemo(() => [shown, set] as const, [shown, set]);
 }
+
+/** What a preference's hold reads: its current value. */
+const CURRENT = ["current"] as const;

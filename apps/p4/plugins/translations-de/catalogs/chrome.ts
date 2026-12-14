@@ -1,7 +1,7 @@
 // German catalog for pi.chrome.
 
 import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
-import type { messages } from "../../chrome/messages.ts";
+import type { messages } from "@earendil-works/p4/v1/web/chrome";
 
 const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 const SHORT: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };

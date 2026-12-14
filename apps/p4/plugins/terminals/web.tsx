@@ -3,7 +3,9 @@
 // agents' terminal tools' cards (`tool-cards.tsx`), and the plugin's texts.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { MachineSettingsParts, SessionParts, sidePart, TerminalIcon } from "@earendil-works/p4/v1/web";
+import { TerminalIcon } from "@earendil-works/p4/v1/web";
+import { MachineSettingsParts } from "@earendil-works/p4/v1/web/environments";
+import { SessionParts, sidePart } from "@earendil-works/p4/v1/web/transcript";
 import { TerminalsPane } from "./contract.web.ts";
 import { MachineTerminalsPart } from "./machine-terminals-part.tsx";
 import { messages } from "./messages.ts";
@@ -17,7 +19,7 @@ export default defineFacet((_host, self) => {
 		sidePart({
 			token: TerminalsPane,
 			title: messages.message("title"),
-			Icon: TerminalIcon,
+			icon: TerminalIcon,
 			component: TerminalsPaneView,
 			route: terminalRoute,
 			// A terminal works beside the conversation it serves: under it, the transcript keeping most of the height.
@@ -26,7 +28,7 @@ export default defineFacet((_host, self) => {
 	]);
 	self.contribute(MachineSettingsParts, {
 		part: terminalsPlugin.id("machine-terminals"),
-		Settings: MachineTerminalsPart,
+		component: MachineTerminalsPart,
 	});
 	terminalToolCards(self);
 	self.contribute(Translations, messages.translations);

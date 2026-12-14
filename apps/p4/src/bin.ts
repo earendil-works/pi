@@ -1,21 +1,19 @@
 // The `p4` command (its usage below). It asks the server and its supervisor over their sockets in the data directory
 // (`local-socket.ts`): one that answers runs, and says what it is; one that holds its socket but does not answer is
-// hung, never taken for gone. Where a Pi keeps its files: `files.ts`. `restore` runs here, before a server ever starts
-// on the data directory: the backup plugin's restore (`plugins/backup/restore.ts`) writes a new Pi from a backup
-// folder, as a new Pi's first start does from its page.
+// hung, never taken for gone. Where a Pi keeps its files: `files.ts`. `restore` starts a new Pi and restores it
+// through the backup plugin's commands, as a new Pi's first start does from its page.
 
 // First: a Node too old for p4 ends here, before any other module runs.
 import "./minimum-node.ts";
 import { type ChildProcess, spawn } from "node:child_process";
-import { stat } from "node:fs/promises";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { readdir } from "node:fs/promises";
+import { isAbsolute, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { type JsonValue, reportError } from "@earendil-works/p4/v1";
-import { type ApplyAnswer, FileSystemSyncRemote, NodeExecutionEnv } from "@earendil-works/p4/v1/server";
-import { backupsAt, RestoreRefused, restorePi } from "../plugins/backup/restore.ts";
+import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
 import {
 	DEFAULT_PI,
 	DEFAULT_PORT,
@@ -38,13 +36,17 @@ import {
 	applyNotDone,
 	askServer,
 	askSupervisor,
+	channelName,
 	type NoAnswer,
 	type Reply,
 	type ServerAnswer,
 	type ServerStatus,
 	type SupervisorAnswer,
+	serverSocket,
+	supervisorSocket,
 } from "./local-socket.ts";
 import { type RunningServer, type ServerEnd, startServer } from "./server.ts";
+import { watchStalls } from "./stall-watch.ts";
 
 const USAGE = `Usage: p4 [command] [--pi <name> | --dir <path>] [--port <n>] [--wait <s>] [--json]
           [--from <folder> | --radius] [--device <id>]
@@ -69,8 +71,8 @@ Commands:
              link). Without --from it starts the new Pi and asks: a folder on this computer, your Radius account
              (--radius: without asking; signs this Pi in to Radius, printing a code to approve, when it isn't), or a
              folder on a machine (your Radius machines once the Pi signs in to Radius; another one is connected in
-             the new Pi's page, its link printed); then whose backup (--device: that one). --from <folder> restores
-             from a folder on this computer offline, before the Pi's first start
+             the new Pi's page, its link printed); then whose backup (--device: that one). --from <folder>: a folder
+             on this computer, without asking, into a Pi not made yet
 
 Options:
   --pi <name>   The Pi of that name (lower case letters, digits, - and _); "default" is the default Pi
@@ -79,7 +81,7 @@ Options:
                 ${DEFAULT_PORT} for the default Pi, else a free one taken at its first start and kept
   --wait <s>    For stop and restart: how long the server gets to stop before it is killed (at least 1; default 10)
   --json        For paths: print them as one JSON object
-  --from <path> For restore: a backup folder on this computer, restored before the Pi's first start
+  --from <path> For restore: a backup folder on this computer
   --radius      For restore: your Radius account
   --device <id> For restore: whose backup, when the folder holds several Pis'
   --version     Print p4's version
@@ -120,6 +122,15 @@ const NONE = { kind: "none" } as const;
  * then. The server reads and removes it, so its workers and their tools never see it.
  */
 const PINNED_DIRS = "P4_PI_DIRS";
+
+/**
+ * What every command says on Windows first. Its words "p4 on Windows is in progress (ERNDL-1059)" are in every refusal
+ * of what Windows does not have yet (the ssh plugin's SSH hosts), so a search for them finds all of it. The built-in
+ * key vault works there, its key protected only by the profile's access list (`WINDOWS_KEY_FILES` in the secrets
+ * plugin's `file-vault.ts`), which this warning says.
+ */
+const WINDOWS_IN_PROGRESS =
+	"p4: p4 on Windows is in progress (ERNDL-1059): a stop that has to kill ends each process at once, with no clean close, SSH hosts aren't available yet, and the built-in key vault keeps its key unencrypted beside the data directory, protected only by your profile's access list";
 
 /** The command line's flags. */
 type Flags = {
@@ -163,11 +174,7 @@ function commandLine() {
 
 /** Runs `command` (plain `p4` is `start`) on the Pi `flags` names; a failure is one line and exit 1. */
 async function run([command = "start", ...rest]: readonly string[], flags: Flags): Promise<void> {
-	// The data directory's sockets would be named pipes there, which authenticate nobody.
-	if (process.platform === "win32") {
-		console.error("p4 does not run on Windows yet (ERNDL-1059)");
-		process.exit(1);
-	}
+	if (process.platform === "win32") console.error(WINDOWS_IN_PROGRESS);
 	// A trust boundary: the command line.
 	const starts = command === "start" || command === "server" || command === "restart" || command === "restore";
 	if (rest.length > 0 || (flags.pi !== undefined && flags.dir !== undefined)) usage();
@@ -198,11 +205,10 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 		else if (command === "apply") await apply(dirs.data);
 		else if (command === "list") await list();
 		else if (command === "paths") paths(dirs, flags.json === true);
-		else if (command === "restore" && flags.from !== undefined) {
-			await restore(dirs.data, flags.from, flags.device);
-			await start(dirs, port);
-		} else if (command === "restore") await restoreThroughPi(dirs, port, flags.radius === true, flags.device);
-		else usage();
+		else if (command === "restore") {
+			if (flags.from !== undefined) await requireMissingOrEmpty(dirs.data);
+			await restore(dirs, port, fromFlags(flags), flags.device);
+		} else usage();
 	} catch (error) {
 		console.error(error instanceof Error ? error.message : String(error));
 		process.exit(1);
@@ -263,6 +269,7 @@ async function serve(resolved: PiDirs, port: number | undefined): Promise<void> 
 		context,
 	);
 	started.resolve(server);
+	watchStalls((ms) => reportError("p4", `the event loop was blocked for ${(ms / 1000).toFixed(1)} s`, context));
 	// A start with `--port` keeps no port, but the Pi is there from its first start on (`p4 list`).
 	if (port === undefined && !kept.kept) await keepPort(dirs.config, server.port);
 	else await keepConfig(dirs.config);
@@ -306,6 +313,7 @@ async function startedOn(
 	let supervisor: ChildProcess | undefined;
 	const server = await serverOn(dataDir);
 	if (server.kind === "silent") throw new Error(`p4: the server on ${dataDir} does not answer`);
+	if (server.kind === "unproven") throw new Error(unprovenHolder(serverSocket(dataDir)));
 	if (server.kind === "none" && (await supervisorOn(dataDir)).kind === "none") {
 		const command = [...COMMAND, "server", ...(port === undefined ? [] : ["--port", String(port)])];
 		supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, dirs.state, ...command], {
@@ -337,6 +345,7 @@ async function untilRunning(dirs: PiDirs, spawned: ChildProcess | undefined): Pr
 	for (;;) {
 		const server = await serverOn(dataDir);
 		if (server.kind === "running") return server;
+		if (exited && server.kind === "unproven") throw new Error(unprovenHolder(serverSocket(dataDir)));
 		if (exited && server.kind === "none" && (await supervisorOn(dataDir)).kind === "none") {
 			throw new Error(`p4: the server did not start: it exited; see ${log}`);
 		}
@@ -400,6 +409,9 @@ async function kill(dataDir: string): Promise<void> {
 	}
 	const supervisor = await supervisorOn(dataDir);
 	if (supervisor.kind === "supervising") signal(-supervisor.pid, "SIGKILL");
+	if (supervisor.kind === "unproven") throw new Error(unprovenHolder(supervisorSocket(dataDir)));
+	if (server.kind === "unproven" && supervisor.kind !== "supervising")
+		throw new Error(unprovenHolder(serverSocket(dataDir)));
 	if (supervisor.kind === "silent" || (server.kind === "silent" && supervisor.kind !== "supervising")) {
 		const who = supervisor.kind === "silent" ? "supervisor" : "server";
 		throw new Error(
@@ -477,43 +489,41 @@ function paths(dirs: PiDirs, json: boolean): void {
 }
 
 /**
- * Makes the Pi of data directory `dataDir` from the backup folder `from` (`device`'s backup, needed when it holds
- * several Pis'), before the Pi's first start: refused (by `restorePi`) when the data directory holds anything. Names
- * the Pis' backups there when it can't tell which. The caller starts the Pi after it.
+ * Fails unless the data directory `dataDir` is missing or empty: `restore --from` makes a new Pi, never one over a Pi
+ * that holds anything (a Pi with no session yet may hold projects, notes, people and settings). The other restores
+ * ask on the new Pi, whose page tells a new Pi by its sessions.
  */
-async function restore(dataDir: string, from: string, device: string | undefined): Promise<void> {
-	const folder = resolve(from);
-	const found = await stat(folder).catch(() => undefined);
-	if (found?.isDirectory() !== true) throw new Error(`p4: ${folder} is no backup folder`);
-	const remote = new FileSystemSyncRemote(new NodeExecutionEnv({ cwd: folder }), folder);
-	try {
-		const done = await restorePi(dataDir, remote, new NodeExecutionEnv({ cwd: dirname(dataDir) }), context, device);
-		console.log(`p4: restored the Pi ${done.device} into ${dataDir}: ${done.sessions.length} sessions`);
-	} catch (error) {
-		if (!(error instanceof RestoreRefused) || error.devices.length === 0) throw error;
-		console.error(error.message);
-		for (const { device: one, name } of await backupsAt(remote, context)) console.error(`  ${one}  ${name ?? ""}`);
-		process.exit(1);
-	}
+async function requireMissingOrEmpty(dataDir: string): Promise<void> {
+	const there = await readdir(dataDir).catch((error: NodeJS.ErrnoException) => {
+		if (error.code === "ENOENT") return [];
+		throw error;
+	});
+	if (there.length > 0) throw new Error(`p4: ${dataDir} is not empty: restore --from makes a new Pi only`);
+}
+
+/** Where `--from` or `--radius` says the backup is; `undefined`: neither, so `restore` asks. */
+function fromFlags(flags: Flags): From | undefined {
+	if (flags.radius === true) return RADIUS;
+	return flags.from === undefined ? undefined : { kind: "folder", path: resolve(flags.from) };
 }
 
 /**
- * `p4 restore` without `--from`: starts the new Pi (or uses the one running) and restores it through its backup plugin,
- * as its page's restore card does: where the backup is (`radius`, else asked: a folder on this computer, the owner's
- * Radius account, this Pi signed in to Radius first when it isn't, or a folder on a machine), then whose (`device`,
- * else the only one, else asked). The server restarts into the restored Pi; its port and owner link are printed.
+ * `p4 restore`: starts the new Pi (or uses the one running) and restores it through its backup plugin's commands, as
+ * its page's restore card does: where the backup is (`from`, else asked: a folder on this computer, the owner's Radius
+ * account, this Pi signed in to Radius first when it isn't, or a folder on a machine), then whose (`device`, else the
+ * only one, else asked). The server restarts into the restored Pi; its port and owner link are printed.
  */
-async function restoreThroughPi(
+async function restore(
 	resolved: PiDirs,
 	port: number | undefined,
-	radius: boolean,
+	given: From | undefined,
 	device: string | undefined,
 ): Promise<void> {
 	const { dataDir, running } = await startedOn(resolved, port);
 	console.log(`p4: a new Pi on port ${running.port}`);
 	const prompts = answers();
 	try {
-		const from = radius ? RADIUS : await whereFrom(dataDir, prompts);
+		const from = given ?? (await whereFrom(dataDir, prompts));
 		if (from.kind === "radius") await radiusSignIn(dataDir);
 		const listed = await commandOn(dataDir, "backup-list", { from });
 		const backups = backupsOf(listed);
@@ -522,13 +532,7 @@ async function restoreThroughPi(
 			device ??
 			(backups.length === 1
 				? backups[0]!.device
-				: backups[
-						await choose(
-							prompts,
-							"Restore which",
-							backups.map(({ device: one, name }) => `${name ?? "A Pi"} · ${one}`),
-						)
-					]!.device);
+				: backups[await choose(prompts, "Restore which", backups.map(backupLine))]!.device);
 		refusedIn(await commandOn(dataDir, "backup-restore", { from, device: whose }));
 		console.log("p4: restoring… the Pi restarts as the restored one");
 	} finally {
@@ -605,12 +609,31 @@ async function commandOn(dataDir: string, name: string, args?: JsonValue): Promi
 	throw new Error(`p4: ${name} on ${dataDir}: ${described(reply)}`);
 }
 
-/** The backups a `backup-list` answer names; a refusal fails with its text. */
-function backupsOf(answer: unknown): readonly { readonly device: string; readonly name: string | null }[] {
+/** A Pi's backup as a `backup-list` answer names it (the backup plugin's `PiBackup`). */
+type ListedBackup = {
+	readonly device: string;
+	readonly name: string | null;
+	readonly backedUpAt: number | null;
+	readonly sessions: number;
+};
+
+/** The backups a `backup-list` answer names, newest first; a refusal fails with its text. */
+function backupsOf(answer: unknown): readonly ListedBackup[] {
 	refusedIn(answer);
 	// The backup plugin's answer (`commands.ts`), from this install's server on the owner's own socket.
-	return (answer as { readonly backups: readonly { readonly device: string; readonly name: string | null }[] })
-		.backups;
+	return (answer as { readonly backups: readonly ListedBackup[] }).backups;
+}
+
+/**
+ * A backup's line in the choice: its machine, when it last backed up and its sessions, then its device, the id
+ * `--device` takes.
+ */
+function backupLine({ device, name, backedUpAt, sessions }: ListedBackup): string {
+	const when =
+		backedUpAt === null
+			? "last backup not known"
+			: `last backed up ${new Date(backedUpAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`;
+	return `${name ?? "A Pi"} · ${when} · ${sessions === 1 ? "1 session" : `${sessions} sessions`} · ${device}`;
 }
 
 /** Fails with a backup command's refusal text, if `answer` is one. */
@@ -724,9 +747,12 @@ async function rowOf(name: string, dirs: PiDirs): Promise<string[] | undefined> 
  */
 async function stateOf(dataDir: string, server: ServerStatus | NoAnswer): Promise<string> {
 	if (server.kind === "silent") return "not answering";
+	if (server.kind === "unproven") return "held by a process that could not prove it is this Pi's server";
 	if (server.kind !== "none") return server.kind;
 	const supervisor = await supervisorOn(dataDir);
 	if (supervisor.kind === "silent") return "supervisor not answering";
+	if (supervisor.kind === "unproven")
+		return "supervisor's pipe held by a process that could not prove it is this Pi's";
 	return supervisor.kind === "supervising" ? "starting" : "stopped";
 }
 
@@ -778,15 +804,29 @@ function described(reply: Reply<ServerAnswer | SupervisorAnswer>): string {
 			return "nobody holds its socket";
 		case "silent":
 			return "it does not answer";
+		case "unproven":
+			return "its pipe's holder could not prove it is this Pi's";
 		case "answered":
 			return JSON.stringify(reply.answer).slice(0, 200);
 	}
 }
 
-/** Sends `name` to `pid` (a process group for a negative one); one that left meanwhile is fine. */
+/**
+ * The error for a channel at socket path `path` whose holder could not prove it is this Pi's (Windows, `local-pipe.ts`):
+ * nothing it says is believed, and no process of its is signalled. It says what is known, not more: most likely another
+ * process holds the pipe's name, but this Pi's own server whose key can't be read fails the proof too.
+ */
+function unprovenHolder(path: string): string {
+	return `p4: ${channelName(path)} is held by a process that could not prove it is this Pi's; if this Pi isn't running, stop that process, then start the Pi again`;
+}
+
+/**
+ * Sends `name` to `pid` (a process group for a negative one); one that left meanwhile is fine. Windows has no process
+ * groups: a negative pid there ends its leader alone, and any signal ends a process at once.
+ */
 function signal(pid: number, name: NodeJS.Signals): void {
 	try {
-		process.kill(pid, name);
+		process.kill(process.platform === "win32" ? Math.abs(pid) : pid, name);
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
 	}

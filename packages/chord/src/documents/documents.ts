@@ -47,6 +47,11 @@ export type DocumentsOwner = {
 	fail(error: ChordError): void;
 	/** Reports a transaction its context's end cancelled (the host's `onError`). */
 	report(error: TransactionCancelled): void;
+	/**
+	 * A commit under `context` passed the seal fence (into the store's step, or adopted in memory): no seal withdraws it
+	 * from here on, so the calls it runs under are answered with their results through a change of their admission.
+	 */
+	committed(context: Context): void;
 	/** The host's telemetry adapter: commit durations go to its metrics. */
 	readonly telemetry: TelemetryContext;
 };
@@ -269,9 +274,19 @@ export class Documents {
 		if (this.#holder?.token === token) this.#cut();
 	}
 
+	/** A commit under `context` passed the seal fence: its owner is told (`DocumentsOwner.committed`). */
+	committed(context: Context): void {
+		this.#owner.committed(context);
+	}
+
+	/** Whether the object ended: its documents read `released` from now on. */
+	get ended(): boolean {
+		return this.#state === "ended";
+	}
+
 	/** Throws `released` once the object ended. */
 	assertLive(): void {
-		if (this.#state === "ended") throw this.released();
+		if (this.ended) throw this.released();
 	}
 
 	/** Throws `released` once `token` is sealed or the object is ending: no new work takes the line. */

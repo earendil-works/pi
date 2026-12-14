@@ -40,10 +40,10 @@ public sealed partial class PiWindow : Window
 	/// <summary>The text scale's source, kept for its change event.</summary>
 	readonly UISettings settings = new();
 	/// <summary>
-	/// The channel to the Pi: the stand-in until the channel to a remote Pi takes its place (ERNDL-1227). The only place
-	/// that names it: the web view gets it as a channel and what it prepares.
+	/// The channel to the Pi and what it prepares in each web view (<see cref="ChannelOf"/>). The only place that names
+	/// them: the web view gets them.
 	/// </summary>
-	readonly StandInChannel channel = new();
+	readonly (IPiChannel Channel, Action<CoreWebView2> Prepare) pi = ChannelOf();
 	readonly TitlebarLayout layout;
 	/// <summary>
 	/// WebView2's environment (its browser process), started with the window so it starts while XAML loads.
@@ -177,6 +177,29 @@ public sealed partial class PiWindow : Window
 	}
 
 	/// <summary>
+	/// The channel to the Pi: the Pi in the data directory the command line chooses (<c>-PiDataDirectory</c>, PiChoice
+	/// in Pi.Core), else the default Pi on this PC once p4 made its data directory (<c>p4</c> started it once:
+	/// <c>%LOCALAPPDATA%\Pi\Pis\default</c>, p4's <c>piDirsOn</c>), over its command channel (LocalPiChannel in
+	/// Pi.Core), which needs nothing in the web view; else the stand-in, which serves its page there. A chosen Pi is
+	/// never the stand-in: one that isn't there is a Pi that isn't reachable. The channel to a remote Pi comes beside
+	/// them (ERNDL-1227).
+	/// </summary>
+	static (IPiChannel Channel, Action<CoreWebView2> Prepare) ChannelOf()
+	{
+		string? chosen = PiChoice.DataDirectory(Environment.GetCommandLineArgs());
+		string data = chosen ?? Path.Combine(
+			Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Pi", "Pis", "default");
+		if (chosen is not null || Directory.Exists(data))
+		{
+			// By its real path, as p4 names its pipe and as the profile's key needs it.
+			string real = PiDataDirectory.RealPath(data);
+			return (new LocalPiChannel(real, PiDataDirectory.Key(real)), _ => { });
+		}
+		var standIn = new StandInChannel();
+		return (standIn, standIn.Prepare);
+	}
+
+	/// <summary>
 	/// Puts a new web view under the cover and starts it from <paramref name="start"/>; one that is done makes the next
 	/// when the window's table needs one, starting where the table left it.
 	/// </summary>
@@ -186,7 +209,7 @@ public sealed partial class PiWindow : Window
 		var events = new PageEvents(
 			Show, layout.Drag, Follow, (gone, next) => Queued.Run(DispatcherQueue, () => ReplacePage(gone, next)),
 			Uncovered);
-		var started = new PageHost(Background(), channel, channel.Prepare, events, start);
+		var started = new PageHost(Background(), pi.Channel, pi.Prepare, events, start);
 		page = started;
 		// After the cover among the root's children, under it by the cover's z-index: UI Automation stops at the web
 		// view's own tree, so an element after it that is shown again is never found (measured: the cover raised again).

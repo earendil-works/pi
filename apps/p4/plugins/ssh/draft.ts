@@ -21,8 +21,9 @@ import {
 } from "@earendil-works/p4/v1";
 import { callerKey, callerOfPrincipal, givesTo, Things } from "@earendil-works/p4/v1/server";
 import { SshAccess } from "./access.ts";
-import { SshDraft, SshHost, type TestArgs } from "./contract.ts";
+import { SshHost } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { SshDraft, type TestArgs } from "./own.ts";
 
 /** Serves `SshDraft` on `host`. */
 export function serveDraft(host: FacetHost<P4Principal>): void {

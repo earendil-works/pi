@@ -10,7 +10,10 @@
 #
 #   ./scripts/dmg.sh <Pi.app>   → build/dist/Pi.dmg
 set -euo pipefail
-[ $# = 1 ] || { echo "usage: dmg.sh <Pi.app> (the identity: scripts/release-env.sh)" >&2; exit 1; }
+[ $# = 1 ] || {
+	echo "usage: dmg.sh <Pi.app> (the identity: scripts/release-env.sh)" >&2
+	exit 1
+}
 app="$(cd "$1" && pwd)"
 cd "$(dirname "$0")/.."
 source scripts/release-env.sh
@@ -18,7 +21,10 @@ load_release_env || exit 1
 resolved="$(release_identity)" || exit 1
 identity="${resolved%% *}"
 bundle_id="$(sed -n 's/^PRODUCT_BUNDLE_IDENTIFIER = //p' Config/App.xcconfig)"
-fail() { echo "dmg: $*" >&2; exit 1; }
+fail() {
+	echo "dmg: $*" >&2
+	exit 1
+}
 dmg=build/dist/Pi.dmg
 rm -f "$dmg"
 mkdir -p build/dist

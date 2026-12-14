@@ -10,12 +10,14 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { type ModelChoice, SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import type { ModelChoice } from "@earendil-works/p4/v1/harness";
+import { SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE, pageWorld, SHOTS } from "@earendil-works/p4/v1/testing";
+import { codingWorld } from "../../../test/coding-world.ts";
+import { gateFrames, heldFrames, releaseFrames, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { CodingBox } from "../../../test/plugins/coding-box/contract.ts";
+import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
-import { gateFrames, heldFrames, pageWorld, releaseFrames } from "../../things/test/page-world.ts";
-import { BY, codingWorld } from "./world.ts";
 
 /** A model no new session's agents are offered anywhere: a make that starts with it is refused. */
 const NOT_OFFERED = { provider: "no-such-provider", model: "no-such-model", thinking: "off" } as ModelChoice;
@@ -80,9 +82,7 @@ describe("a project's machine", { skip: BROWSER_SKIP }, () => {
 			const refusal = `document.querySelector("[data-things-add-thing] [data-error-line]")`;
 			await browser.wait(`${refusal} !== null || document.querySelector("[data-coding-project]") !== null`);
 			const made = await w.store(async (store, ctx) =>
-				(await store.workspaces.children.page({ parent: w.pi }, 20, ctx)).items.filter(
-					(row) => row.name === "Project",
-				),
+				(await store.children(w.pi, ctx)).filter((row) => row.name === "Project"),
 			);
 			assert.deepEqual(made, [], "a gone machine's project was made on This device");
 			assert.ok(await browser.evaluate<boolean>(`${refusal} !== null`), "the make was refused");
@@ -113,6 +113,8 @@ describe("a project's folder", { skip: BROWSER_SKIP }, () => {
 					if (viewport.phone) {
 						await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
 						await browser.click("[data-coding-rail-open]");
+						// The drawer slides in: a tap aimed while it moves lands elsewhere.
+						await browser.settled("[data-coding-drawer]");
 					}
 					await browser.wait(`document.querySelector("[data-coding-new]") !== null`);
 					await browser.click("[data-coding-new]");
@@ -142,7 +144,7 @@ describe("a project's folder", { skip: BROWSER_SKIP }, () => {
 				}, "~/work · This device");
 				await project(() => pickHome(w.page), "~ · This device");
 				const made = await w.store(async (store, ctx) =>
-					(await store.workspaces.children.page({ parent: w.pi }, 20, ctx)).items.filter(
+					(await store.children(w.pi, ctx)).filter(
 						(row) => row.kind === "pi.coding.project" && row.name === "Project",
 					),
 				);
@@ -158,7 +160,7 @@ describe("a project's folder", { skip: BROWSER_SKIP }, () => {
 describe("a project's model", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		it(`is sent as shown, also where the nearest defaults are ones the person can't read (${viewport.phone ? "phone" : "desktop"})`, async () => {
-			const w = await pageWorld({ viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				const { browser } = w.page;
 				// Nested's own defaults start sessions with a model nobody is offered, but this Editor can't read them (a None

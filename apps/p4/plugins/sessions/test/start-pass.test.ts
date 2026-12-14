@@ -4,7 +4,8 @@
 // start the route retries on a new runner during that runner's sweep keeps its session's data (no order is needed:
 // the sweep deletes only sessions with no agent thing's row); a change of the runner abandons the pass under way, so a
 // replaced runner's listing that never answers holds up nothing; a pass that fails runs again; a report starts
-// nothing; while no runner is contributed nothing starts.
+// nothing; while no runner is contributed nothing starts. The shared sessions server (`test/sessions-server.ts`) on this
+// plugin as a Pi builds it records the starts too (the built plugin holds a copy of `SessionStart` of its own).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -30,9 +31,10 @@ import {
 	WorkerRunnerWraps,
 } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { admitRoute, startWorker, usedRunner } from "../../../src/server.ts";
+import { admitRoute, startWorker, usedRunner } from "../../../test/base.ts";
+import { sessionsServer as sharedServer } from "../../../test/sessions-server.ts";
 import { eventually } from "../../../test/until.ts";
-import { OwnAgent, type Report } from "../contract.ts";
+import { OwnAgent, type Report } from "../own.ts";
 import { asWorker, type SessionsServer, sessionsServer, testRunner } from "./sessions.ts";
 
 let s: SessionsServer;
@@ -102,6 +104,31 @@ async function baseWith(
 }
 
 describe("a runner appearing", () => {
+	it("starts a session at work on the shared sessions server, the plugin built as a Pi builds it", async () => {
+		const shared = await sharedServer(context);
+		try {
+			const session = await shared.session("Working");
+			shared.current.set(session, shared.n.host.incarnation);
+			await shared.n.host.root(
+				async (ctx) => {
+					const own = await ctx.get(OwnAgent, { session });
+					assert.deepEqual(await own.report(whole(++seq, 1, null), ctx), { kind: "applied" });
+				},
+				context,
+				{ principal: { kind: "worker", session } },
+			);
+			shared.starts.length = 0;
+			await shared.newRunner();
+			await eventually(
+				() => shared.starts.length,
+				(count) => count === 1,
+			);
+			assert.deepEqual(shared.starts, [session]);
+		} finally {
+			await shared.close();
+		}
+	});
+
 	beforeEach(async () => {
 		s = await sessionsServer(context);
 	});

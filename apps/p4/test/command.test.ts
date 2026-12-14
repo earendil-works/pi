@@ -19,16 +19,16 @@ import { promisify } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { encodeSnapshot } from "@earendil-works/chord/sync";
 import { processLock } from "@earendil-works/chord/workers/child";
-import { BackupKind, ThisDevice, withTicks } from "@earendil-works/p4/v1";
-import { FileSystemSyncRemote, NodeExecutionEnv, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
-import { testServer } from "@earendil-works/p4/v1/testing";
-import { BackupDevice } from "../plugins/backup/device.ts";
-import { oneOf } from "../plugins/backup/test/backup-world.ts";
-import { storeWithWriter } from "../plugins/backup/test/store-with-writer.ts";
-import { ThingsStore } from "../plugins/things/contract.server.ts";
+import { type Host, type KindName, type P4Principal, type ThingId, until, withTicks } from "@earendil-works/p4/v1";
+import { BackupKind } from "@earendil-works/p4/v1/backup";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
+import { FileSystemSyncRemote, NodeExecutionEnv, OneThing, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
+import { testServer, within } from "@earendil-works/p4/v1/testing";
 import { RESTART_EXIT, serverLog } from "../src/files.ts";
 import { COMMAND, SUPERVISOR } from "../src/install.ts";
 import { ASK_MS, askServer, exchange, serverSocket, supervisorSocket, takeSocket } from "../src/local-socket.ts";
+import { ThingsStore } from "../src/things/contract.server.ts";
+import { storeWithWriter } from "./store-with-writer.ts";
 import { alive, envWithHome, launchPi, PROBE, piDirsIn, pisDirsIn, startOf, temporaryHome } from "./support.ts";
 import { eventually } from "./until.ts";
 
@@ -161,12 +161,21 @@ async function stoppedAfterCrash(t: TestContext, seen: RegExp): Promise<void> {
 	}
 }
 
+/** Pi `pi`'s one thing of kind `kind`, once it is made (a seeded thing). */
+async function oneOf(pi: { readonly host: Host<P4Principal> }, kind: KindName): Promise<ThingId> {
+	const one = await pi.host.get(OneThing, { kind }, context);
+	try {
+		return await until(one.thing, (thing) => thing !== "", within(`the one ${kind}`, context));
+	} finally {
+		one.release();
+	}
+}
+
 /** A real Pi backed up to `folder` (its server store: the index), then gone; its backup device. */
 async function backedUpTo(folder: string): Promise<string> {
 	await mkdir(folder, { recursive: true });
 	const old = await testServer({ plugins: [] }, context);
 	try {
-		const device = (await old.host.get(BackupDevice, {}, context)).device.value;
 		const pi = await (await old.host.get(Things, {}, context)).pi({}, context);
 		const machine = await oneOf(old, ThisDevice.name);
 		const { person, name } = await (await old.host.get(ThingsStore, {}, context)).machineOwner({}, context);
@@ -183,12 +192,17 @@ async function backedUpTo(folder: string): Promise<string> {
 			await client.close(context);
 		}
 		const store = (await old.host.registry(ServerRuntime, context)).value.store;
-		const bookmark = join(old.dataDir, "backup", target, `server-${device}.json`);
+		// The server store's bookmark at the target, `server-<device>.json`: the backup's device names it.
+		const targetDir = join(old.dataDir, "backup", target);
+		const bookmark = await eventually(
+			async () => (await readdir(targetDir)).find((file) => /^server-.+\.json$/.test(file)),
+			(file) => file !== undefined,
+		);
 		await eventually(
-			async () => JSON.parse(await readFile(bookmark, "utf8").catch(() => "{}")).syncedHead,
+			async () => JSON.parse(await readFile(join(targetDir, bookmark!), "utf8").catch(() => "{}")).syncedHead,
 			(head) => head === store.lastSeq,
 		);
-		return device;
+		return bookmark!.slice("server-".length, -".json".length);
 	} finally {
 		await old.close(context);
 	}
@@ -389,7 +403,9 @@ describe("the p4 command", { concurrency: true }, () => {
 		assert.deepEqual(await readdir(home), [], "paths makes nothing");
 	});
 
-	it("restores names the Pis in a folder when it can't tell which, and refuses a Pi that holds anything", async (t) => {
+	// A Pi in use is never written over: `--from` refuses a data directory that holds anything (below), the restore on
+	// the Pi's page a Pi with sessions (`notNewPi`, the backup plugin's onboarding test).
+	it("restore asks whose backup when a folder holds several Pis', and takes --from or --radius, not both", async (t) => {
 		const { p4, home } = await homeOf(t);
 		const folder = join(home, "backups");
 		await mkdir(folder);
@@ -407,30 +423,43 @@ describe("the p4 command", { concurrency: true }, () => {
 		} finally {
 			await writer.close();
 		}
-		const which = await p4("restore", "--from", folder, "--pi", "two");
+		// No input to answer with (its stdin ends at once): it names both and ends.
+		const which = await withInput(
+			["restore", "--from", folder, "--pi", "two", "--port", "0"],
+			{ ...process.env, HOME: home },
+			"",
+		);
 		assert.equal(which.code, 1, which.out);
-		assert.match(which.out, /several Pis' backups here/);
+		assert.match(which.out, /Restore which:/);
 		assert.match(which.out, /aaa/);
 		assert.match(which.out, /bbb/);
-		// A Pi that holds anything is never written over.
-		const two = piDirsIn(home, "two").data;
-		await mkdir(two, { recursive: true });
-		await writeFile(join(two, "anything"), "");
-		const used = await p4("restore", "--from", folder, "--device", "aaa", "--pi", "two");
-		assert.equal(used.code, 1);
-		assert.match(used.out, /is not empty/);
+		assert.match(which.out, /no answer: the input ended/);
+		await p4("stop", "--pi", "two");
 		assert.equal((await p4("restore", "--from", folder, "--radius")).code, 2, "a folder or Radius, not both");
 		assert.equal((await p4("status", "--from", folder)).code, 2, "--from is restore's only");
 		assert.equal((await p4("status", "--radius")).code, 2, "--radius is restore's only");
 	});
 
+	it("restore --from never writes over a Pi made before, also one with no session yet", async (t) => {
+		const { p4, home } = await homeOf(t);
+		const folder = join(home, "backups");
+		await backedUpTo(folder);
+		// Started once and stopped: no session, but stores that may hold projects, notes, people and settings.
+		const started = await p4("--pi", "two", "--port", "0");
+		assert.equal(started.code, 0, started.out);
+		await p4("stop", "--pi", "two");
+		const used = await p4("restore", "--from", folder, "--pi", "two");
+		assert.equal(used.code, 1, used.out);
+		assert.match(used.out, /is not empty: restore --from makes a new Pi only/);
+	});
+
 	it("restores a Pi a folder backed up and starts it: its port and its owner's sign-in link", async (t) => {
 		const { p4, home } = await homeOf(t);
 		const folder = join(home, "backups");
-		const device = await backedUpTo(folder);
+		await backedUpTo(folder);
 		const restored = await p4("restore", "--from", folder, "--pi", "two", "--port", "0");
 		assert.equal(restored.code, 0, restored.out);
-		assert.match(restored.out, new RegExp(`restored the Pi ${device} into .*two`));
+		assert.match(restored.out, /restoring… the Pi restarts as the restored one/);
 		assert.match(restored.out, /port \d+\. Open http:\/\/127\.0\.0\.1:\d+\/_p4\/sign-in\/owner\/#\S+$/m);
 		assert.match((await p4("status", "--pi", "two")).out, /running/);
 	});

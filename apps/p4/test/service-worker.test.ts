@@ -2,8 +2,8 @@
 // (`test/worker-scope.ts`: in-memory caches, a network and a clock the case moves):
 // - an app page comes from the network; the kept page answers when the network fails or is slower than 3 s, and the
 //   network's page is still kept; with none kept a failure stays a network error;
-// - an app page is what route.ts's `routeOf` reads as one (`/`, `/me`, `/-/…`, `/w/<id>/…`), checked side by side for
-//   route.test.ts's addresses and more; sign-in links, plugin routes, the installable files, other paths, non-GET
+// - an app page is what route.ts's `routeOf` reads as one (`/`, `/me`, `/-/…`, `/w/<id>/…`, `/at/w/<id>/…`), checked
+//   side by side for route.test.ts's addresses and more; sign-in links, plugin routes, the installable files, other paths, non-GET
 //   requests, other origins and frames are the network's, untouched;
 // - only an app page (ok, basic, HTML, naming its base bundle) is kept, each condition on its own;
 // - keeping a page keeps the web surface's files it names in its version's cache, each fetched once;
@@ -17,7 +17,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 import { setImmediate as turn } from "node:timers/promises";
-import { routeOf } from "../src/api/v1/route.ts";
+import { routeOf } from "../src/api/v1/web/route.ts";
 import {
 	appPage,
 	file,
@@ -87,18 +87,24 @@ describe("app pages", () => {
 
 	it("an app page is what routeOf reads as one, up to a workspace's path", () => {
 		// route.test.ts's addresses, and the edges of the grammar. The worker reads the path only (the query is the
-		// page's); inside a workspace's path (`/w/<id>/…`) the page resolves the rest and draws "Not available" itself.
+		// page's); inside a workspace's path (`/w/<id>/…`, `/at/w/<id>/…`) the page resolves the rest and draws "Not
+		// available" itself.
 		const paths = [
 			...["/", "/?app=pi.admin.app", "/-", "/-/plugins", "/-/w.coding~v.notes.notes/n1?app=pi.admin.app"],
 			...["/me", "/me/", "/me//", "/me/x", "/mex", "/x", "/w", "/w/", "/w//", "/what", "/-x"],
 			...["/w/pi", "/w/pi/f?view=v", "/w/pi/f/settings", "/w/pi/f/p/leo", "/w/pi/f/g/kids/settings", "/w/pi/t"],
 			...["/w/pi/t/openai?view=logins.login", "/w/pi/coding/p3/deploy-fix/-/checklist?app=pi.coding.app"],
 			...["/w/t/x", "/w/pi/settings/x", "/w/%E0%A4%A", "/_p4/sign-in/owner/", "/x/acme.polls/export", "/sw.js"],
+			...["/at", "/at/", "/at/w", "/at/w/", "/at/s1", "/at/w/s1?from=pi.coding.app", "/at/w/s1/t/n1/settings"],
+			...["/at/w/s1/-/~space/tasks?app=acme.herd.app", "/at/w/s1/x", "/atw/s1"],
 		];
 		for (const path of paths) {
 			const { pathname } = new URL(`https://pi.test${path}`);
 			const segments = pathname.split("/").filter((segment) => segment !== "");
-			const page = routeOf(pathname).kind !== "unknown" || (segments[0] === "w" && segments.length > 1);
+			const page =
+				routeOf(pathname).kind !== "unknown" ||
+				(segments[0] === "w" && segments.length > 1) ||
+				(segments[0] === "at" && segments[1] === "w" && segments.length > 2);
 			assert.equal(
 				sw.fetch(navigation(path)).answer !== undefined,
 				page,

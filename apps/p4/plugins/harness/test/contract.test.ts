@@ -7,8 +7,10 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { type Brand, checkValue } from "@earendil-works/p4/v1";
+import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
+import { type ConversationId, ROOT_CONVERSATION_ID } from "@earendil-works/p4/v1/worker";
 import {
-	type Brand,
 	ConversationKey,
 	conversationKey,
 	type ExpandedMention,
@@ -19,11 +21,8 @@ import {
 	inputMentions,
 	Location,
 	saidParts,
-	senderText,
-} from "@earendil-works/p4/v1";
-import { checkValue } from "@earendil-works/p4/v1/server";
-import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
-import { type ConversationId, ROOT_CONVERSATION_ID } from "@earendil-works/p4/v1/worker";
+} from "../contract.ts";
+import { senderText } from "../own.ts";
 
 describe("conversation keys", () => {
 	it("spell Durable's id as decimal text, the main conversation as the root's", () => {

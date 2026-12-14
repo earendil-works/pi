@@ -13,17 +13,10 @@ import { createContextKey, withContextValue } from "@earendil-works/chord/contex
 import {
 	bool,
 	type Context,
-	type ConversationKey,
 	BACKGROUND_CONTEXT as context,
 	contribute,
-	conversationKey,
 	defineFacet,
-	type ExpandedMention,
-	INPUT_ENTRY,
 	isChordError,
-	MachineV1,
-	type MentionTypeName,
-	ModelProviderV1,
 	obj,
 	type P4Principal,
 	type PluginFacet,
@@ -35,10 +28,12 @@ import {
 	type Writable,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
+import { MachineV1 } from "@earendil-works/p4/v1/environments";
+import type { MentionTypeName } from "@earendil-works/p4/v1/mentions";
+import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
+import { builtInPlugin, ids, pluginFacet, ROOT_CONVERSATION, within } from "@earendil-works/p4/v1/testing";
 import {
 	AgentDoc,
-	againWhen,
 	type Conversation,
 	type ConversationId,
 	chord,
@@ -46,41 +41,41 @@ import {
 	defineExtension,
 	defineSignal,
 	defineTask,
-	defineTool,
 	type Extension,
 	fauxAssistantMessage,
 	fauxProvider,
 	fauxText,
 	fauxToolCall,
-	type HarnessPart,
-	HarnessPlugins,
-	HarnessSettings,
-	type HeldThing,
-	HeldThings,
 	hold,
 	hook,
-	interfaceSlot,
-	type KnownSettings,
 	LiveDoc,
-	type OpenHarness,
 	ROOT_CONVERSATION_ID,
-	type RunSettings,
-	SessionHarness,
-	type SessionObjects,
-	SessionSettings,
 	type SubmissionId,
 	ToolTask,
 	type Tx,
-	thingHarness,
-	thingTools,
 	WorkerBusy,
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
-import { collected, eventually, within } from "../../../test/until.ts";
-import runnerWorker from "../../runner/worker.ts";
+import { collected, eventually } from "../../../test/until.ts";
+import { againWhen } from "../again-when.ts";
+import { type ConversationKey, conversationKey, type ExpandedMention, INPUT_ENTRY } from "../contract.ts";
+import {
+	HarnessPlugins,
+	HarnessSettings,
+	HeldThings,
+	type KnownSettings,
+	type OpenHarness,
+	type RunSettings,
+	SessionHarness,
+	SessionSettings,
+} from "../contract.worker.ts";
+import type { HarnessPart, HeldThing, SessionObjects } from "../harness-part.ts";
+import { defineTool } from "../harness-part.ts";
 import { AppliedHolding, LOADING_MS } from "../pair.ts";
 import { READY_MS } from "../runtime.ts";
 import { ConversationSettings } from "../settings.ts";
+import { interfaceSlot, thingHarness } from "../thing-harness.ts";
+import { thingTools } from "../thing-tools.ts";
 import {
 	CHOICE,
 	FAUX,
@@ -499,7 +494,7 @@ describe("the always-installed extensions", () => {
 			[
 				"codemode",
 				"pi.harness.inputs",
-				"pi.things.agent",
+				"pi.harness.things",
 				"test.first",
 				"test.later",
 				"pi.harness.replies",
@@ -1007,7 +1002,7 @@ describe("a send's mentions", () => {
 				author: SENDER,
 				mentions: async (deadline) => {
 					calls.push({ at: Date.now(), deadline, session: harness.objects !== undefined });
-					return [expansionOf("Plan")];
+					return { text: "@Plan", mentions: [expansionOf("Plan")] };
 				},
 			},
 			context,
@@ -1042,7 +1037,7 @@ describe("a send's mentions", () => {
 					author: SENDER,
 					mentions: async (deadline) => {
 						seen.push({ late: deadline <= Date.now(), session: harness.objects !== undefined });
-						return [expansionOf("Plan", [{ type: "text", text: "nothing" }])];
+						return { text: "@Plan", mentions: [expansionOf("Plan", [{ type: "text", text: "nothing" }])] };
 					},
 				},
 				context,
@@ -1087,6 +1082,35 @@ describe("a send's mentions", () => {
 			({ kind }) => kind === INPUT_ENTRY,
 		);
 		assert.deepEqual(inputs, []);
+	});
+
+	it("may answer another text than was typed, and the model gets that text", async () => {
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
+			settings: SETTINGS,
+		});
+		const harness = await world.harness(context);
+		FAUX.setResponses([fauxAssistantMessage("ok")]);
+		await harness.submit(
+			undefined,
+			{
+				text: "/review @Plan",
+				requestId: "r-rewritten",
+				author: SENDER,
+				mentions: async () => {
+					const plan = expansionOf("Plan");
+					return {
+						text: "Review the diff. then @Plan",
+						mentions: [{ ...plan, mention: { ...plan.mention, at: 22, end: 27 } }],
+					};
+				},
+			},
+			context,
+		);
+		assert.deepEqual(
+			(await lastInput(harness)).slice(1).map(({ text }) => text),
+			["Review the diff. then @Plan", "about Plan"],
+		);
 	});
 });
 
@@ -1150,12 +1174,15 @@ describe("images", () => {
 				text: "@Shot",
 				requestId: "r-image",
 				author: SENDER,
-				mentions: async () => [
-					expansionOf("Shot", [
-						{ type: "image", data: big, mimeType: "image/png" },
-						{ type: "image", data: Buffer.from("not a png").toString("base64"), mimeType: "image/png" },
-					]),
-				],
+				mentions: async () => ({
+					text: "@Shot",
+					mentions: [
+						expansionOf("Shot", [
+							{ type: "image", data: big, mimeType: "image/png" },
+							{ type: "image", data: Buffer.from("not a png").toString("base64"), mimeType: "image/png" },
+						]),
+					],
+				}),
 			},
 			context,
 		);
@@ -2055,7 +2082,7 @@ describe("the ready bound", () => {
 });
 
 /** The runner plugin on the worker: it stops the worker once idle for its idle time. */
-const RUNNER = { name: "pi.runner", facet: runnerWorker };
+const RUNNER = await pluginFacet(builtInPlugin("runner"), "worker", context);
 
 /** A task that sleeps until its input (an epoch time), then ends. */
 const SleepUntil = defineTask<number, { phase: "sleep" } | { phase: "end" }, null>({

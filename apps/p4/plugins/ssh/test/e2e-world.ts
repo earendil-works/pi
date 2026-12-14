@@ -14,14 +14,8 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import {
-	type ExecutionEnv,
-	MachineConnections,
-	type MachineHost,
-	makeThing,
-	reachMachine,
-	Things,
-} from "@earendil-works/p4/v1/server";
+import { type ExecutionEnv, makeThing, Things } from "@earendil-works/p4/v1/server";
+import { MachineConnections, type MachineHost, reachMachine } from "@earendil-works/p4/v1/server/environments";
 import {
 	ids,
 	owner as machineOwner,
@@ -30,16 +24,17 @@ import {
 	type TestServer,
 	testHarness,
 	testServer,
+	within,
 } from "@earendil-works/p4/v1/testing";
+import { withChordHost } from "@earendil-works/p4/v1/worker";
 import {
 	type MachineEnvironment,
 	MachineEnvs,
 	type MachineProcess,
 	type MachineProcessOptions,
-	withChordHost,
-} from "@earendil-works/p4/v1/worker";
-import { within } from "../../../test/until.ts";
-import { SshDraft, SshHost, type SshHostId, type SshHostInput, type TestArgs, type TestRun } from "../contract.ts";
+} from "@earendil-works/p4/v1/worker/environments";
+import { SshHost, type SshHostId, type SshHostInput } from "../contract.ts";
+import { SshDraft, type TestArgs, type TestRun } from "../own.ts";
 
 const SSH = fileURLToPath(new URL("../", import.meta.url));
 const ENVIRONMENTS = fileURLToPath(new URL("../../environments/", import.meta.url));

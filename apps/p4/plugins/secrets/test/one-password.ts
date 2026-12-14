@@ -1,8 +1,9 @@
 // A test-only 1Password-style plugin; its external service is simulated entirely in memory.
 
 import { createHash, randomBytes } from "node:crypto";
-import { contribute, defineFacet, obj, plugin, type ThingId, VaultV1 } from "@earendil-works/p4/v1";
+import { contribute, defineFacet, obj, plugin, type ThingId } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
+import { VaultV1 } from "../contract.ts";
 import { SECRET_KEY_BYTES, secretError, VaultBackends } from "../vault-backends.ts";
 
 export const onePasswordPlugin = plugin("p4-test-one-password");

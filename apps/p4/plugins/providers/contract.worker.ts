@@ -1,6 +1,7 @@
-// The providers plugin's contract on a session's worker (target §7, §19): each model provider kind's request code, keyed
-// by kind (the interface owner's domain registry). The interface-wide part (`worker.ts`) gives a held model provider a
-// provider only when its kind has an entry here, and loads the code at its first request.
+// The providers plugin's contract for worker facets (`@earendil-works/p4/v1/worker/providers`, target §7, §19): each
+// model provider kind's request code, keyed by kind (the interface owner's domain registry). The interface-wide part
+// (`worker.ts`) gives a held model provider a provider only when its kind has an entry here, and loads the code at its
+// first request.
 
 import type { KindName, Provider, TableItem } from "@earendil-works/p4/v1";
 import { providersPlugin } from "./plugin.ts";

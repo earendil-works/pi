@@ -15,17 +15,14 @@ import {
 	agentKind,
 	type Contract,
 	BACKGROUND_CONTEXT as context,
-	INPUT_ENTRY,
-	type InputAuthor,
-	inputMentions,
-	Mentions,
-	type MentionTypeName,
 	type P4Principal,
 	type ThingId,
 	type ThingKind,
+	uuidv7,
 	Workspace,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { INPUT_ENTRY, type InputAuthor, inputMentions } from "@earendil-works/p4/v1/harness";
 import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import {
 	ids,
@@ -37,8 +34,11 @@ import {
 	testHarness,
 	testServer,
 } from "@earendil-works/p4/v1/testing";
-import { type EntryRecord, Expansion, fauxAssistantMessage, HeldThings } from "@earendil-works/p4/v1/worker";
+import { type EntryRecord, fauxAssistantMessage } from "@earendil-works/p4/v1/worker";
+import { HeldThings } from "@earendil-works/p4/v1/worker/harness";
 import { CardKind, PinKind } from "../../../test/plugins/mention-kind/contract.ts";
+import { Mentions, type MentionTypeName } from "../contract.ts";
+import { Expansion } from "../contract.worker.ts";
 
 const PROBE = fileURLToPath(new URL("../../../test/plugins/mention-kind/", import.meta.url));
 const MENTIONS = fileURLToPath(new URL("../", import.meta.url));
@@ -77,15 +77,17 @@ async function sendMention(
 		at: index * (said.length + 1),
 		end: index * (said.length + 1) + said.length,
 	}));
+	const text = things.map(() => said).join(" ");
 	await h.host.root(async (ctx) => {
 		const expansion = await ctx.get(Expansion, {});
 		await harness.submit(
 			undefined,
 			{
-				text: things.map(() => said).join(" "),
-				requestId: crypto.randomUUID(),
+				text,
+				requestId: uuidv7(),
 				author,
-				mentions: (deadline, c) => expansion.expand({ conversation: ROOT_CONVERSATION, mentions, deadline }, c),
+				mentions: (deadline, c) =>
+					expansion.expand({ conversation: ROOT_CONVERSATION, text, mentions, deadline }, c),
 			},
 			ctx,
 		);

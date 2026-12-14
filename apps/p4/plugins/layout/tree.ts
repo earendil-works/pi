@@ -84,7 +84,7 @@ export function openPane(tree: PaneNode, pane: PaneId, anchor?: PaneId): PaneNod
  * last pane closes is one empty group.
  */
 export function closePane(tree: PaneNode, pane: PaneId): PaneNode {
-	return tidy(removeTab(tree, pane)) ?? { kind: "group", paneGroup: FIRST_GROUP, tabs: [], active: null };
+	return closePanes(tree, [pane], undefined).tree;
 }
 
 /** `tree` with `pane` moved into group `group` at tab `index` (clamped), active there. */
@@ -126,7 +126,7 @@ export function resizeSplit(tree: PaneNode, path: readonly number[], index: numb
 		if (node.kind !== "split" || index < 0 || index + 1 >= node.sizes.length) return node;
 		const before = node.sizes[index]!;
 		const after = node.sizes[index + 1]!;
-		const least = Math.min(MIN_SHARE, before, after);
+		const { least } = splitRange(before, after);
 		const moved =
 			delta >= 0 ? shifted(before, after, delta, least) : shifted(after, before, -delta, least)?.toReversed();
 		if (moved === undefined) return node;
@@ -135,6 +135,20 @@ export function resizeSplit(tree: PaneNode, path: readonly number[], index: numb
 		sizes[index + 1] = moved[1]!;
 		return { ...node, sizes };
 	});
+}
+
+/**
+ * The range the boundary between two neighbours of shares `before` and `after` moves in (as `resizeSplit` moves it):
+ * `before` from `least` (the smaller of `MIN_SHARE` and either share, so a share already under it never grows into
+ * nothing) to `before + after - least`; fixed when both are at `least`.
+ */
+export function splitRange(
+	before: number,
+	after: number,
+): { readonly least: number; readonly min: number; readonly max: number; readonly fixed: boolean } {
+	const least = Math.min(MIN_SHARE, before, after);
+	const max = before + after - least;
+	return { least, min: least, max, fixed: max <= least };
 }
 
 /**
@@ -160,27 +174,6 @@ export function keepPanes(tree: PaneNode, keep: (pane: PaneId) => boolean): Pane
 		return { ...group, tabs, active };
 	});
 	return tidy(pruned) ?? null;
-}
-
-/** Whether `a` and `b` are the same tree, compared field by field (a view sets a new tree only when it changed). */
-export function sameTree(a: PaneNode, b: PaneNode): boolean {
-	if (a === b) return true;
-	if (a.kind === "group" || b.kind === "group") {
-		return (
-			a.kind === "group" &&
-			b.kind === "group" &&
-			a.paneGroup === b.paneGroup &&
-			a.active === b.active &&
-			a.tabs.length === b.tabs.length &&
-			a.tabs.every((tab, index) => tab === b.tabs[index])
-		);
-	}
-	return (
-		a.direction === b.direction &&
-		a.children.length === b.children.length &&
-		a.sizes.every((size, index) => size === b.sizes[index]) &&
-		a.children.every((child, index) => sameTree(child, b.children[index]!))
-	);
 }
 
 /**
@@ -328,7 +321,18 @@ export function closePanes(
 	focused: PaneId | undefined,
 ): { readonly tree: PaneNode; readonly focus: PaneId | undefined } {
 	const gone = new Set(closed);
-	const next = closed.reduce(closePane, tree);
+	// One pass over the groups, tidied once: a group losing its tab in use shows its nearest tab left, the right one
+	// first (as closing them one by one would), whatever the number closed.
+	const pruned = mapGroups(tree, (group) => {
+		if (!group.tabs.some((tab) => gone.has(tab))) return group;
+		const tabs = group.tabs.filter((tab) => !gone.has(tab));
+		if (group.active === null || !gone.has(group.active)) return { ...group, tabs };
+		const at = group.tabs.indexOf(group.active);
+		const right = group.tabs.slice(at + 1).find((tab) => !gone.has(tab));
+		const left = group.tabs.slice(0, at).findLast((tab) => !gone.has(tab));
+		return { ...group, tabs, active: right ?? left ?? null };
+	});
+	const next = tidy(pruned) ?? { kind: "group", paneGroup: FIRST_GROUP, tabs: [], active: null };
 	if (focused === undefined || !gone.has(focused)) return { tree: next, focus: focused };
 	const group = groupOf(tree, focused)?.paneGroup;
 	const inGroup = groupsOf(next).find((each) => each.paneGroup === group)?.active ?? undefined;

@@ -7,31 +7,27 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
-	AgentKind,
-	type AgentThingId,
 	BACKGROUND_CONTEXT as context,
-	type MachineId,
-	MachineV1,
 	type MessageData,
-	ModelProviderV1,
 	type SessionId,
 	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import type { SubtreeSessions } from "@earendil-works/p4/v1/server";
-import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
-import { TestBox } from "../../environments/test/test-machine.ts";
-import { BY } from "../../things/test/kind-server.ts";
-import { TestArea } from "../../things/test/kinds.ts";
-import { type SessionDefaults, SessionDefaultsKind } from "../contract.ts";
+import { type MachineId, MachineV1 } from "@earendil-works/p4/v1/environments";
+import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
+import type { Subtree } from "@earendil-works/p4/v1/server";
+import { ids, Place, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
+import { TestBox } from "../../../test/test-machine.ts";
+import { BY } from "../../../test/things/kind-server.ts";
+import { AgentKind, type AgentThingId, type SessionDefaults, SessionDefaultsKind } from "../contract.ts";
 import { DefaultsStore } from "../defaults.ts";
 import { defaultsChoices, sessionChoices } from "../references.ts";
-import { type SessionsServer, sessionsServer, WITH_MACHINES } from "./sessions.ts";
+import { type SessionsServer, sessionsServer, withMachines } from "./sessions.ts";
 
 let s: SessionsServer;
 
 beforeEach(async () => {
-	s = await sessionsServer(context, WITH_MACHINES);
+	s = await sessionsServer(context, await withMachines(context));
 });
 
 afterEach(() => s.close());
@@ -46,7 +42,7 @@ const on = (machine: string): SessionDefaults => ({
 
 /** A workspace `name` below `parent`. */
 const plain = (name: string, parent: WorkspaceId) =>
-	s.n.things.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context);
+	s.n.things.makeWorkspace({ kind: Place.name, workspace: parent, name, input: {}, by: BY }, context);
 
 /** Session `name` below `parent`, its defaults' location moved to `machine` (written as the store, unchecked). */
 async function workingOn(
@@ -102,7 +98,7 @@ describe("a move's report", () => {
 
 describe("the two reads", () => {
 	/** The subtree holding `workspaces` and the defaults things `defaults`. */
-	const subtree = (workspaces: readonly string[], defaults: readonly ThingId[]): SubtreeSessions => ({
+	const subtree = (workspaces: readonly string[], defaults: readonly ThingId[]): Subtree => ({
 		workspaces: new Set(workspaces.map((workspace) => ids.workspace(workspace))),
 		things: new Set(defaults),
 		thingsOfKind: new Map([[SessionDefaultsKind.name, defaults]]),

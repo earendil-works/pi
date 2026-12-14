@@ -14,7 +14,6 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import type { ThingId } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
-import { at, historyMoves } from "../../things/test/test-app-page.ts";
 import {
 	address,
 	areaWorld,
@@ -27,7 +26,8 @@ import {
 	thingPane,
 	visible,
 	writeCall,
-} from "./area-world.ts";
+} from "../../../test/coding-area.ts";
+import { at, historyMoves } from "../../../test/page-tools.ts";
 
 /** The strip's chips, by pane id, in order. */
 const CHIPS = `[...document.querySelectorAll("[data-coding-strip] [data-coding-chip]")].map((chip) => chip.dataset.codingChip)`;
@@ -73,7 +73,6 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 			const { page } = w;
 			const plan = await makeNotes(w, "Plan");
 			await writeCall(w, "thing_open", plan);
-			await page.browser.click("[data-transcript-activity]");
 			await page.browser.wait(`document.querySelector("[data-thing-open]") !== null`);
 			await page.browser.evaluate(
 				`document.querySelector("[data-coding-area] [data-composer]").dataset.kept = "yes"`,
@@ -107,7 +106,6 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 			const { page } = w;
 			const plan = await makeNotes(w, "Plan");
 			await writeCall(w, "thing_open", plan);
-			await page.browser.click("[data-transcript-activity]");
 			await page.browser.wait(`document.querySelector("[data-thing-show]") !== null`);
 			const before = await page.browser.history();
 			await page.browser.click(`[data-thing-show='${plan}']`);
@@ -187,7 +185,6 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 			await writeCall(w, "thing_open", things[8]!);
 			await page.browser.click(`[data-coding-chip='${CHAT}'] button[role='tab']`);
 			await at(page, address(deployFix));
-			await page.browser.click("[data-transcript-activity]");
 			await page.browser.click(`[data-thing-show='${things[8]}']`);
 			await page.browser.wait(`document.querySelector("[data-coding-unseen='${thingPane(things[8]!)}']") !== null`);
 			await page.browser.wait(inView(thingPane(things[8]!)));

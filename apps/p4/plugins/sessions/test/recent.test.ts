@@ -10,29 +10,26 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	type MachineId,
-	MachineV1,
-	ModelProviderV1,
 	type P4Principal,
 	type Reference,
-	SessionWorkspace,
 	sessionOf,
-	ThisDevice,
 	until,
 } from "@earendil-works/p4/v1";
+import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
+import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
-import { within } from "../../../test/until.ts";
-import { KindHooks } from "../../things/contract.server.ts";
-import { type Person, refusalKey, refused } from "../../things/test/kind-server.ts";
-import { AgentKind, RecentFolders } from "../contract.ts";
-import { type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "./sessions.ts";
+import { ids, refused, testModelProvider, within } from "@earendil-works/p4/v1/testing";
+import { kindHooks } from "../../../test/things/kind-hooks.ts";
+import { type Person, refusalKey } from "../../../test/things/kind-server.ts";
+import { AgentKind, SessionWorkspace } from "../contract.ts";
+import { RecentFolders } from "../own.ts";
+import { type SessionsServer, sessionsServer, withMachines, withModels } from "./sessions.ts";
 
 let s: SessionsServer;
 let device: MachineId;
 
 beforeEach(async () => {
-	s = await sessionsServer(context, [...WITH_MACHINES, ...WITH_MODELS]);
+	s = await sessionsServer(context, [...(await withMachines(context)), ...(await withModels(context))]);
 	const one = await s.n.host.get(OneThing, { kind: ThisDevice.name }, context);
 	device = ids.thing(await until(one.thing, (id) => id !== "", within("This device", context)), MachineV1);
 	one.release();
@@ -94,7 +91,7 @@ describe("a person's recent folders", () => {
 		await refused(
 			make(ann, "/never-used", { model: { provider, model: ids.model("no-such-model"), thinking: "off" } }),
 			"forbidden",
-			"modelNotOffered",
+			"modelNotOfferedHere",
 		);
 		await make(ann, "/f");
 		await recent(ann, device, async (held, ctx) => {
@@ -105,7 +102,7 @@ describe("a person's recent folders", () => {
 
 	// Astra, round 2: a move between the make's commit and its `made` put the moved folder in for the one made in.
 	it("keep the make's own folder when the session moved before its `made` ran", async (t) => {
-		const hooks = (await s.n.host.registry(KindHooks, context)).value.get(AgentKind.name)!.value;
+		const hooks = await kindHooks(s.n.host, AgentKind.name, context);
 		const original = hooks.made!;
 		const entered = Promise.withResolvers<void>();
 		const gate = Promise.withResolvers<void>();
@@ -139,7 +136,7 @@ describe("a person's recent folders", () => {
 
 	// Astra, round 2: a `made` whose write stood but whose answer was lost ran again later, promoting an older make.
 	it("keep their order when a make's `made` runs again after a newer make", async (t) => {
-		const hooks = (await s.n.host.registry(KindHooks, context)).value.get(AgentKind.name)!.value;
+		const hooks = await kindHooks(s.n.host, AgentKind.name, context);
 		const original = hooks.made!;
 		const firstDone = Promise.withResolvers<void>();
 		const gate = Promise.withResolvers<void>();

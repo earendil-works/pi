@@ -1,7 +1,8 @@
 // The helpers of a plugin's tests (`@earendil-works/p4/v1/testing`). `testPlugin`: a tested facet gets the base's facet
 // as its real host has it, and a directory of its own: a new temporary one per test (two tests of one session share
 // nothing), removed at its close. `testServer`: the plugins under test load beside the built-in ones (one that is
-// missing or fails fails the start, a relative one is the working directory's); clients and tokens are signed in as
+// missing or fails fails the start, a relative one is the working directory's); without the chrome it serves the page's
+// language with no pick; clients and tokens are signed in as
 // the principal the test names (`client`, `token`), anything else is anonymous; `stop` keeps the data directory, runs
 // once and closes the server also when a client's close failed; `restart` starts on it again and hands it over;
 // `close` removes it; the roots of links it loads the tested plugins and the kept built-ins through are its own,
@@ -15,16 +16,21 @@ import { execFile } from "node:child_process";
 import { access, cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
-import { after, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, plugin as namesOf, type P4Principal, str } from "@earendil-works/p4/v1";
-import { ServerCommands } from "@earendil-works/p4/v1/server";
-import { ids, testPlugin, testServer, workerScripts } from "@earendil-works/p4/v1/testing";
-import { NotesKind } from "../plugins/notes/contract.ts";
-import { ThingKinds } from "../plugins/things/contract.server.ts";
+import { after, describe, it, mock } from "node:test";
+import {
+	BACKGROUND_CONTEXT as context,
+	LocaleChoice,
+	plugin as namesOf,
+	type P4Principal,
+	str,
+} from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { ServerCommands, ThingKinds } from "@earendil-works/p4/v1/server";
+import { ids, testPlugin, testServer, within, workerScripts } from "@earendil-works/p4/v1/testing";
 import { exchange, serverSocket } from "../src/local-socket.ts";
 import { Probe } from "./plugins/probe/contract.ts";
 import { AGENTS_PROBE, ANN, letIn, PROBE, WITHOUT_SESSIONS } from "./support.ts";
-import { collected, within } from "./until.ts";
+import { collected } from "./until.ts";
 
 /** What the plugin the test writes serves: its host's directory. */
 const Dir = namesOf("dir").local("dir", { version: 1, params: {}, members: { dir: str() } });
@@ -140,6 +146,17 @@ describe("testServer", () => {
 		assert.ok((await kinds({})).includes(NotesKind.name));
 		assert.ok(!(await kinds({ leaveOut: ["notes"] })).includes(NotesKind.name));
 		await assert.rejects(testServer({ leaveOut: ["chrom"] }, context), /leaveOut names no built-in plugin: chrom/);
+	});
+
+	it("without the chrome, serves the page's language with no pick: a page's hold binds at once", async () => {
+		const t = await testServer({ leaveOut: ["chrome"] }, context);
+		try {
+			const ann = await t.client(ANN, context);
+			const choice = await ann.get(LocaleChoice, {}, within("the page's language", context));
+			assert.equal(choice.pick.value, null);
+		} finally {
+			await t.close(context);
+		}
 	});
 
 	// Astra, ERNDL-1271 round 1, should 9: links relative to the temporary root, and any directory taken for a plugin.
@@ -273,6 +290,29 @@ describe("testServer", () => {
 			await next.close(context);
 		}
 		assert.equal(await exists(next.dataDir), false);
+	});
+
+	// ERNDL-1740: an apply over a minute under load told it still waited through `errors`, and every case ending with
+	// `errors` empty failed. The minute is the base's (`Applying`): the interval is mocked, ticked while the apply waits.
+	it("keeps an apply's note that it still waits in `waiting`, out of `errors`", async () => {
+		const t = await testServer({ leaveOut: WITHOUT_SESSIONS }, context);
+		try {
+			mock.timers.enable({ apis: ["setInterval"] });
+			let applied: Promise<unknown>;
+			try {
+				// `apply` reaches the base's apply path at once: its minute's interval is set before the bases' comparison.
+				applied = t.apply(context);
+				mock.timers.tick(60_000);
+			} finally {
+				mock.timers.reset();
+			}
+			await applied;
+			assert.equal(t.waiting.length, 1);
+			assert.match(t.waiting[0]!, /^an apply waits on comparing the bases since /);
+			assert.deepEqual(t.errors, []);
+		} finally {
+			await t.close(context);
+		}
 	});
 
 	// Astra S5, review round 4: a second stop closed the server while the first still closed the clients, and a client

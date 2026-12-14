@@ -2,20 +2,29 @@
 // watchable's value (`undefined` when it has none, never a throw), and subscribing calls back on every change until
 // unsubscribed.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import {
+	bool,
 	constant,
 	createHost,
 	defineFacet,
+	type FollowAttachment,
+	type FollowObserver,
+	followMembers,
 	hostKind,
+	int,
+	listOf,
 	local,
 	memoryLinkPair,
 	method,
+	obj,
+	ordered,
 	remote,
 	str,
 } from "../../../src/index.ts";
 import { watchStore } from "../../../src/react/stores.ts";
+import { fakeTimers } from "../../support.ts";
 
 const Notes = local("test.notes", { version: 1, params: {}, members: { text: str(), write: method(str()) } });
 
@@ -108,5 +117,187 @@ describe("a watch store", () => {
 			watch: () => Promise.reject(new Error("x")),
 		};
 		expect(watchStore(failing).snapshot()).toBeUndefined();
+	});
+});
+
+/** Runs the timers due within `ms` of fake time, and the work they start. */
+const advance = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
+
+// A list over an ordered source whose first attach rejects: the list's first outcome is a failure, and the source
+// attaches again after its backoff (1 s) while the list is followed, which heals it.
+const Row = obj({ id: str(), name: str(), hidden: bool() });
+/** A row as the source holds it. */
+type RowValue = { readonly id: string; readonly name: string; readonly hidden: boolean };
+const Rows = ordered(Row, { key: ["id"], order: ["hidden", "name"] });
+const RowSource = local("stores.source", { version: 1, params: {}, members: { rows: Rows } });
+const Screen = local("stores.screen", { version: 1, params: {}, members: { list: listOf(Row), more: method() } });
+
+/** A host serving `Screen` over the failing-first source; `attaches` counts its attaches, `addRow` adds a row. */
+async function listHost() {
+	let attaches = 0;
+	let observer: FollowObserver<unknown> | undefined;
+	const first: RowValue[] = [{ id: "a", name: "a", hidden: false }];
+	const attach = async (given: FollowObserver<unknown>): Promise<FollowAttachment<RowValue[]>> => {
+		attaches++;
+		if (attaches === 1) throw new Error("first attach failed");
+		observer = given;
+		return { value: first, detach: () => {} };
+	};
+	const addRow = () => {
+		const row = { id: "b", name: "b", hidden: false };
+		observer?.advance(
+			{ kind: "value", value: [...first, row], ops: [["p", [], 1, 0, [row]]], retired: false },
+			context,
+		);
+	};
+	const host = createHost({ onError: () => {} });
+	await host.load(
+		[
+			{
+				name: "@test/list",
+				facet: defineFacet((h) => {
+					h.serve(RowSource, (_params, self) => ({ rows: self.ordered(attach) }));
+					h.serve(Screen, (_params, self) => {
+						const list = self.list("rows", self.get(RowSource, {}).rows, { first: 10 });
+						return { list: list.value, more: (ctx) => list.more(ctx) };
+					});
+				}),
+			},
+		],
+		context,
+	);
+	return { host, attaches: () => attaches, addRow };
+}
+
+/** The rows' ids a list snapshot shows. */
+const idsOf = (snapshot: unknown) => (snapshot as { rows: { id: string }[] } | undefined)?.rows.map(({ id }) => id);
+
+// A plain derive member, good at activation, failing after `breakPlain` and healing at `heal`.
+const Panel = local("stores.panel", {
+	version: 1,
+	params: {},
+	members: { plain: int(), heal: method(), breakPlain: method() },
+});
+
+/** A host serving `Panel`. */
+async function panelHost() {
+	const host = createHost({ onError: () => {} });
+	await host.load(
+		[
+			{
+				name: "@test/panel",
+				facet: defineFacet((h) =>
+					h.serve(Panel, (_params, self) => {
+						const broken = self.writable(false);
+						return {
+							plain: self.derive([broken], ([bad]) => {
+								if (bad) throw new Error("plain failed");
+								return 1;
+							}),
+							heal: async () => {
+								broken.set(false);
+								return null;
+							},
+							breakPlain: async () => {
+								broken.set(true);
+								return null;
+							},
+						};
+					}),
+				),
+			},
+		],
+		context,
+	);
+	return host;
+}
+
+describe("a watch store over a member whose first outcome is a failure (ERNDL-1797)", () => {
+	fakeTimers();
+
+	it("calls back once a list another reader follows heals, and for every change after", async () => {
+		const { host, attaches, addRow } = await listHost();
+		const screen = host.hold(Screen, {}, context);
+		await advance();
+		expect(screen.state.value.kind).toBe("live");
+		const lease = followMembers(screen, ["list"]);
+		const store = watchStore(screen.list);
+		let calls = 0;
+		const unsubscribe = store.subscribe(() => calls++);
+		await advance();
+		expect([calls, store.snapshot(), attaches()]).toEqual([0, undefined, 1]);
+		expect(() => screen.list.value).toThrow("first attach failed");
+		// The source attaches again after its backoff (1 s).
+		await advance(1_000);
+		expect([attaches(), idsOf(store.snapshot())]).toEqual([2, ["a"]]);
+		const healed = calls;
+		addRow();
+		await advance();
+		expect([calls - healed, idsOf(store.snapshot())]).toEqual([1, ["a", "b"]]);
+		unsubscribe();
+		lease();
+		screen.release();
+		await host.close(context);
+	});
+
+	it("keeps the list followed while it waits when nothing else follows it, so it retries and heals", async () => {
+		const { host, attaches } = await listHost();
+		const screen = await host.get(Screen, {}, context);
+		const store = watchStore(screen.list);
+		let calls = 0;
+		const unsubscribe = store.subscribe(() => calls++);
+		await advance(1_000);
+		expect([calls, attaches(), idsOf(store.snapshot())]).toEqual([1, 2, ["a"]]);
+		unsubscribe();
+		screen.release();
+		await host.close(context);
+	});
+
+	it("lets the list go when unsubscribed while it waits: nothing follows it, it retries nothing", async () => {
+		const { host, attaches } = await listHost();
+		const screen = await host.get(Screen, {}, context);
+		const store = watchStore(screen.list);
+		let calls = 0;
+		const unsubscribe = store.subscribe(() => calls++);
+		await advance();
+		unsubscribe();
+		await advance(1_500);
+		expect([calls, attaches()]).toEqual([0, 1]);
+		expect(() => screen.list.value).toThrow("a followed member has a value only while something follows it");
+		screen.release();
+		await host.close(context);
+	});
+
+	it("still calls back for a failure after a value and for its recovery", async () => {
+		const host = await panelHost();
+		const panel = await host.get(Panel, {}, context);
+		const store = watchStore(panel.plain);
+		let calls = 0;
+		const unsubscribe = store.subscribe(() => calls++);
+		await advance();
+		const atStart = calls;
+		await panel.breakPlain(context);
+		await advance();
+		const afterFailure = calls;
+		await panel.heal(context);
+		await advance();
+		expect([atStart, afterFailure, calls, store.snapshot()]).toEqual([1, 2, 3, 1]);
+		unsubscribe();
+		panel.release();
+		await host.close(context);
+	});
+
+	it("stays quiet for a released reference's member: its watch rejects `released`, the snapshot is its last state", async () => {
+		const host = await panelHost();
+		const panel = await host.get(Panel, {}, context);
+		void panel.plain.value;
+		panel.release();
+		await expect(panel.plain.watch(context)).rejects.toMatchObject({ code: "released" });
+		const store = watchStore(panel.plain);
+		let calls = 0;
+		store.subscribe(() => calls++);
+		await advance();
+		expect([calls, store.snapshot()]).toEqual([0, 1]);
+		await host.close(context);
 	});
 });

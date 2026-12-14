@@ -7,7 +7,7 @@ import {
 	arr,
 	bool,
 	EpochMs,
-	InputAuthor,
+	editor,
 	int,
 	method,
 	obj,
@@ -17,22 +17,40 @@ import {
 	SessionId,
 	str,
 } from "@earendil-works/p4/v1";
+import { InputAuthor } from "@earendil-works/p4/v1/harness";
+import { type ModelId, ModelProviderV1, type ProviderTypeId } from "@earendil-works/p4/v1/providers";
 import { transcriptProbePlugin } from "./plugin.ts";
 
 /**
- * A model provider whose one model answers only once its run is aborted (a run a test stops) or the probe lets it
- * (`letAnswer`).
+ * A model provider kind (the model provider interface's: the providers plugin lists its model, so a session's agents
+ * choose it as they choose any) whose one model, `m1`, answers only once its run is aborted (a run a test stops) or the
+ * probe lets it (`letAnswer`).
  */
 export const ProbeProvider = transcriptProbePlugin.thing("provider", {
+	implements: ModelProviderV1,
 	version: 1,
-	ticks: {
-		use: {
-			label: { namespace: transcriptProbePlugin.name, key: "use", params: [] },
-			for: "agents",
-			atLeast: "participant",
-		},
-	},
+	make: { atLeast: editor, for: "people" },
+	ticks: {},
+	input: obj({}),
 });
+
+/** The pi-ai provider id of its model (the probe's own). */
+export const PROBE_PROVIDER = "probe" as ProviderTypeId;
+
+/** Its model's definition (pi-ai's `Model`, plain JSON). */
+export const PROBE_MODEL = {
+	// Its model's id, made here.
+	id: "m1" as ModelId,
+	name: "m1",
+	api: "faux",
+	provider: PROBE_PROVIDER,
+	baseUrl: "http://localhost:0",
+	reasoning: false,
+	input: ["text"],
+	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+	contextWindow: 128_000,
+	maxTokens: 16_384,
+};
 
 /** The probe's own entry kind: a note from someone, drawn by its renderer. */
 export const ProbeNote = transcriptProbePlugin.entry<{ from: string; text: string }>("note");

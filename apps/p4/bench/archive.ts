@@ -14,23 +14,23 @@ import { mock } from "node:test";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import {
-	ArchivedList,
 	type CommitChanges,
 	BACKGROUND_CONTEXT as context,
 	epochNow,
 	type P4Principal,
 	type SessionId,
+	type Source,
+	sessionOf,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../plugins/things/contract.server.ts";
-import type { Source } from "../plugins/things/contract.ts";
-import { sessionOf } from "../plugins/things/contract.ts";
-import { NO_PARENT } from "../plugins/things/tables.ts";
-import { Board, TestArea, TestLeaf } from "../plugins/things/test/kinds.ts";
-import { world } from "../plugins/things/test/world.ts";
-import { World } from "../plugins/things/world.ts";
+import { ThingsStore } from "../src/things/contract.server.ts";
+import { ArchivedList } from "../src/things/lists.ts";
+import { NO_PARENT } from "../src/things/tables.ts";
+import { World } from "../src/things/world.ts";
+import { Board, TestArea, TestLeaf } from "../test/things/kinds.ts";
+import { world } from "../test/things/world.ts";
 import { benchResults } from "./support/result.ts";
 
 const results = benchResults("archive");

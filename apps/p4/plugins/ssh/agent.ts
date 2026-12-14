@@ -205,7 +205,7 @@ async function sshAdd(socket: string, args: readonly string[], input: Uint8Array
 	if (code !== 0) throw new Error(`ssh: ssh-add failed (${code}): ${stderr.trim()}`);
 }
 
-/** Runs `program` against the agent at `socket`: its exit code and output. */
+/** Runs `program` against the agent at `socket`, `input` on its stdin: its exit code and output. */
 function run(
 	program: string,
 	args: readonly string[],
@@ -228,6 +228,11 @@ function run(
 		});
 		child.once("error", reject);
 		child.once("close", (code) => resolve({ code, stdout, stderr }));
+		// The program may exit before it reads its input (a listing reads none; ssh-add finding no agent stops at once):
+		// its exit tells how it went, so a write to its closed stdin is no failure of its own.
+		child.stdin.on("error", (error: NodeJS.ErrnoException) => {
+			if (error.code !== "EPIPE") reject(error);
+		});
 		child.stdin.end(input);
 	});
 }

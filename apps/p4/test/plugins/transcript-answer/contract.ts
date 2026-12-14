@@ -3,15 +3,13 @@
 // tool call, before the tool runs), a finished tool call, or an input by an author, to a conversation (the root unless
 // told), starts or ends a run of a conversation, makes a branch for a test to make main (or name a subagent), or a script's call of the
 // agents' `open` step by step (its run, its end, the script settled), as Durable writes them (its entries, and its live
-// slots in `pi.live`).
+// slots in `pi.live`), or a script's call whose streamed output goes as it ends, or that waits.
 
 import {
 	allow,
 	arr,
 	bool,
-	ConversationKey,
 	constant,
-	InputAuthor,
 	int,
 	method,
 	obj,
@@ -21,6 +19,7 @@ import {
 	SessionId,
 	str,
 } from "@earendil-works/p4/v1";
+import { ConversationKey, InputAuthor } from "@earendil-works/p4/v1/harness";
 import { transcriptAnswerPlugin } from "./plugin.ts";
 
 /** The answer writer on a session's worker (anyone may hold it: a test's). */
@@ -58,10 +57,26 @@ export const TranscriptAnswer = transcriptAnswerPlugin.remote("writer", {
 		 */
 		step: method(obj({ text: str(), tool: str() })),
 		/**
-		 * Appends a call of tool `tool` with the argument `what` (and `path`, if given), and its result `result`, to the
-		 * main conversation.
+		 * Appends a call of tool `tool` with the argument `what` (and `path`, if given), or with `args` (an object's JSON)
+		 * instead, and its result `result` (no text part when empty; failed with `isError`, with `details`, a value's
+		 * JSON, when given), to the main conversation; with `image`, a PNG's base64 after the text; with `diagnostics`
+		 * (Durable's list, as JSON), their rendered block after both, as Durable's `appendToolResult` writes it; with
+		 * `durationMs`, the time the call took.
 		 */
-		call: method(obj({ tool: str(), what: str(), result: str(), path: opt(str()) })),
+		call: method(
+			obj({
+				tool: str(),
+				what: str(),
+				result: str(),
+				path: opt(str()),
+				args: opt(str()),
+				isError: opt(bool()),
+				details: opt(str()),
+				image: opt(str()),
+				diagnostics: opt(str()),
+				durationMs: opt(int({ min: 0 })),
+			}),
+		),
 		/**
 		 * A script (call `call`) calling `open` on each of `things` for `to`, as Durable writes it, one `step` at a time:
 		 * `start`, `to`'s input, the script's call and its running slot with its calls running; `quick`, the same with its
@@ -72,11 +87,17 @@ export const TranscriptAnswer = transcriptAnswerPlugin.remote("writer", {
 			obj({
 				call: str(),
 				things: arr(str()),
-				workspace: str(),
 				to: InputAuthor,
 				step: oneOf("start", "quick", "end", "settle"),
 			}),
 		),
+		/**
+		 * A script (call `call`) calling `tool` with `args` (an object's JSON), as Durable writes it: `start`, the
+		 * script's call and its running slot with its call running, its output streamed so far ("streamed bytes");
+		 * `wait`, the same with its call waiting (a hook parked it), no output yet; `end`, its call over (its slot's
+		 * output dropped, as Durable's `finishSlot` does) while the script still runs.
+		 */
+		nested: method(obj({ call: str(), tool: str(), args: str(), step: oneOf("start", "wait", "end") })),
 	},
 });
 

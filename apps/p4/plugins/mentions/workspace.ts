@@ -13,20 +13,18 @@ import {
 	type FacetSelf,
 	isChordError,
 	Locate,
-	type Location,
-	Machines,
-	type ModelChoice,
 	NOT_ASKED,
 	type P4Principal,
 	type PathRow,
 	type Reference,
-	SessionDefaultsKind,
-	SessionWorkspace,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { inEffectAt } from "@earendil-works/p4/v1/worker";
+import { Machines } from "@earendil-works/p4/v1/environments";
+import type { Location, ModelChoice } from "@earendil-works/p4/v1/harness";
+import { SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { inEffectAt } from "@earendil-works/p4/v1/worker/harness";
 import { WorkspaceMention } from "./contract.ts";
 import { type Availability, type Expanded, mentionExpander } from "./contract.worker.ts";
 

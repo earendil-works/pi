@@ -8,8 +8,7 @@
 // everyone.
 
 import { type CallerKey, type FacetHost, forbidden, type P4Principal, SessionId } from "@earendil-works/p4/v1";
-import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
-import { Gives, ThingsStore } from "../things/contract.server.ts";
+import { callerKey, Gives, SessionAccess, WorkspaceKindOf } from "@earendil-works/p4/v1/server";
 import { AgentKind, AgentThingId, SessionWorkspace } from "./contract.ts";
 import { sessionsPlugin } from "./plugin.ts";
 import { AgentStore } from "./store.ts";
@@ -34,16 +33,12 @@ type SessionAccessAnswer = { agentThing: AgentThingId; ticks: string[] } | null;
 /** Serves `SessionOf` and `SessionAccess` on `host`. */
 export function serveSessionAccess(host: FacetHost<P4Principal>): void {
 	host.serve(SessionOf, ({ session }, self) => {
-		const things = self.get(ThingsStore, {});
+		const kind = self.get(WorkspaceKindOf, { workspace: session }).kind;
 		const store = self.get(AgentStore, {});
-		// A workspace's kind never changes: the line tells it once it is there (a removed one has none).
-		const line = self.liveQuery(things.workspaces.one, { workspace: session }, { first: 1 });
 		const row = self.liveQuery(store.agents.ofSession, { session }, { first: 1 });
 		return {
-			agentThing: self.derive([line, row], ([lines, rows]) =>
-				lines.rows[0]?.kind === SessionWorkspace.name
-					? (rows.rows[0]?.agentThing ?? NO_AGENT_THING)
-					: NO_AGENT_THING,
+			agentThing: self.derive([kind, row], ([of, rows]) =>
+				of === SessionWorkspace.name ? (rows.rows[0]?.agentThing ?? NO_AGENT_THING) : NO_AGENT_THING,
 			),
 		};
 	});

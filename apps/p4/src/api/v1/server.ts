@@ -1,15 +1,12 @@
-// p4's API v1 for server facets (`@earendil-works/p4/v1/server`): Chord's HTTP surface, the registries the base
-// serves, what a runner needs (the worker's control messages, Chord's process locks), the contract the route to session
-// workers holds (`SessionAccess`), the token helpers sign-ins use, and `/v1`'s `checkValue` again and `isJsonValue`
-// (a plugin's own trust boundary).
-// The built-in plugins' server contracts (target-api.md §2): the things layer's (`thingServer`, `workspaceServer` and
-// their hooks' types, the things a workspace kind is made with and its requirements among them, `Things`, `People`,
-// `SecretRecords`, `OneThing`, `makeThing`, `callerOf`, `callerOfPrincipal`, `givesTo`,
-// `abortWhenLost`, the owner check `OwnerAccess` and `admitOwner`), the environments plugin's machine rule
-// (`machineTick`, `machineAvailable`, `machineDenial`, `checkMachine`), its machine kinds' connectors (`MachineHosts`)
-// and the keeper of their connections (`MachineConnections`, `reachMachine`, `machineGone`, `reconnectMachine`,
-// `machineStatus`) with a machine's home folder (`machineHome`) and its kept terminals (`keptTerminals`), and the
-// sessions plugin's `SessionStart`; later items add theirs.
+// p4's API v1 for server facets (`@earendil-works/p4/v1/server`): the base's names for server code and the packages it
+// pins, one instance per server. Chord's HTTP surface, sync layer, process locks and SQLite opener; Durable's and
+// pi-ai's roots whole, pi-env's and pi-mcp's clients; the registries the base serves (`Http`, `ServerRuntime`,
+// `ServerCommands`, ...), what a runner needs (the worker's control messages), the contract the route to session
+// workers holds (`SessionAccess`), the base's plugin state (applies, plugin rows, failures; read only), the token
+// helpers sign-ins use, `isJsonValue`; and the things layer's server side (target §3-§15: `thingServer`,
+// `workspaceServer` and their hooks, `Things`, `People`, `OneThing`, `ThingRecords` and `ThingCleanups`,
+// `PersonsRemoved`, `makeThing`, `thingIdFor`, `callerOf`, `givesTo`, `abortWhenLost`, the owner check `OwnerAccess`
+// and `admitOwner`). Built-in plugins' server contracts are `@earendil-works/p4/v1/server/<plugin>`.
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {
@@ -27,6 +24,9 @@ import type { Context } from "@earendil-works/chord/context";
 import type { HttpRequest, ListenAddress } from "@earendil-works/chord/http";
 import type { JsonValue } from "@earendil-works/chord/json";
 import type { PluginScript, RolloutHost, RolloutResult } from "@earendil-works/chord/plugins";
+import type { P4Principal } from "../../app.ts";
+import type { Session } from "./index.ts";
+import type { FolderPath, SessionId, SignInId } from "./shared/ids.ts";
 import type {
 	ApplyRecord,
 	BaseComparison,
@@ -34,14 +34,14 @@ import type {
 	PluginMarks,
 	PluginRow,
 	ProblemRow,
-} from "../../../plugins/control/contract.ts";
-import type { P4Principal } from "../../app.ts";
-import type { FolderPath, SessionId, SignInId } from "./ids.ts";
-import type { Session } from "./index.ts";
-// `/v1` evaluates first: the plugin files this module re-exports import it and call its `plugin()` at their top level,
-// so a module whose first import is this one finds `/v1` loaded.
+} from "./shared/plugin-state.ts";
+// `/v1` evaluates first: the things layer's files this module exports import it and call its `plugin()` at their top
+// level, so a module whose first import is this one finds `/v1` loaded.
 import "./index.ts";
 
+// Chord's `uuidv7`, `/v1`'s: it takes the place of pi-ai's (its root is re-exported whole below), so every `/v1*` entry
+// gives the same function, one generator for the ids p4 and its plugins mint (pi-ai and Durable keep their own).
+export { uuidv7 } from "@earendil-works/chord";
 export * from "@earendil-works/chord/http";
 // Whether a value is strict JSON (finite numbers, plain objects and arrays, no cycles): stored by a JSON column as is.
 export { isJsonValue } from "@earendil-works/chord/json";
@@ -73,13 +73,12 @@ export {
 	 */
 	processLock,
 } from "@earendil-works/chord/workers/child";
-// pi-ai's models and its built-in providers, for the providers plugin's server facet: a model provider's request auth
-// (`createModels` over its own credential, `ModelsError` naming a failure by its code) and the providers its built-in
-// kinds sign in with, each loaded at its first use (`loadProvider`: the server holds only the providers in use).
-export { createModels, ModelsError } from "@earendil-works/pi-ai";
+// Durable's and pi-ai's roots whole, tied to the versions p4 pins.
+export * from "@earendil-works/pi-ai";
 // pi-ai's names of the server's variables holding a provider's API key (`findEnvKeys`), for the login import's
 // server facet.
 export { findEnvKeys } from "@earendil-works/pi-ai/compat";
+export * from "@earendil-works/pi-durable";
 // Durable's environments, for server code that works with a machine's files (a machine's host, the backup's folder
 // target and its data directory).
 export { type ExecutionEnv, FileError, type Result } from "@earendil-works/pi-durable/env";
@@ -151,75 +150,34 @@ export {
 // `ws`'s WebSocket client, for server code whose refused upgrade must say why (Node's own WebSocket hides the response's
 // status): a Radius machine's channel.
 export { WebSocket } from "ws";
-// The machine rule, the machine kinds' connectors, and the keeper of their connections, for server code that works with
-// a machine's files (the backup's folder target, Files) and for machine kinds (`machineGone`, `reconnectMachine`,
-// `machineStatus`).
-export {
-	checkMachine,
-	type KeptTerminals,
-	type MachineAnswer,
-	type MachineConnection,
-	MachineConnections,
-	type MachineConnector,
-	type MachineDenial,
-	type MachineHost,
-	MachineHosts,
-	type MachineKeep,
-	type MachinePlatform,
-	machineAnswer,
-	machineAvailable,
-	machineDenial,
-	machineGone,
-	machineHome,
-	machineStatus,
-	machineTick,
-	reachMachine,
-	reconnectMachine,
-} from "../../../plugins/environments/contract.server.ts";
-// A machine's kept terminals over its pi-env connection, for machine kinds' connectors (`MachineHost.terminals`).
-export { keptTerminals } from "../../../plugins/environments/kept-terminals.ts";
-// The declarations of personal preferences (target §16).
-// The mcp plugin's sign-in sources: a sign-in Pi already has, which an MCP server of its plugin's reaches its fixed
-// address with (the Radius plugin's, for Radius's MCP server).
-export { type McpSignInSource, McpSignInSources } from "../../../plugins/mcp/contract.server.ts";
-// The mcp plugin's MCP server kind with its things' ids, for server code making one (the Radius plugin, Radius's MCP
-// server): here, not in `/v1`, whose providers' names its contract reads as it loads.
-export { McpServerId, McpServerKind } from "../../../plugins/mcp/contract.ts";
-export { Preferences } from "../../../plugins/preferences/contract.server.ts";
-// The providers plugin's model definitions by kind: where a model provider kind defines its models (target §7); the
-// sign-in flows, which a plugin adds a flow of its own to (`CredentialFlows`).
-export {
-	type CredentialFlow,
-	CredentialFlows,
-	type CredentialInteraction,
-	type CredentialMethod,
-	CredentialSignIns,
-	type ModelDefinitionSource,
-	ModelDefinitions,
-} from "../../../plugins/providers/contract.server.ts";
-// Whether a model provider list offers a model: the things layer's `model` requirement, the sessions plugin's choices.
-export { listOffers } from "../../../plugins/providers/list-offers.ts";
-export { MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "../../../plugins/secrets/contract.server.ts";
-// The session worker's object the server holds to start one.
-export { SessionStart } from "../../../plugins/sessions/contract.ts";
-export {
-	SignInFlow,
-	type SignInProvider,
-	SignInProviders,
-	type SignInRoute,
-	SignIns,
-} from "../../../plugins/sign-in/contract.server.ts";
-export { callerOf, callerOfPrincipal } from "../../../plugins/things/callers.ts";
+export { callerKey } from "../../app.ts";
+export { type PiEnvDaemons, piEnvDaemons } from "../../daemons.ts";
+// Data staged to replace this Pi's, taken at the next start (`ServerRuntime.restart`): a restore's.
+export { completeStaged, stagedDir, unmarkStaged } from "../../files.ts";
+export { callerOf, callerOfPrincipal } from "../../things/callers.ts";
 export {
 	abortWhenLost,
+	Gives,
 	givesTo,
 	OneThing,
 	OwnerAccess,
 	People,
-	SecretRecords,
+	PersonsRemoved,
+	type PersonsRemovedStep,
+	Redeemed,
+	RefusalReason,
+	RestoreId,
+	Spent,
+	type ThingCleanup,
+	ThingCleanups,
+	ThingInterfaces,
+	ThingKinds,
+	ThingRecordRow,
+	ThingRecords,
 	Things,
-} from "../../../plugins/things/contract.server.ts";
-export { NEW_AGENTS } from "../../../plugins/things/contract.ts";
+	WorkspaceKindOf,
+} from "../../things/contract.server.ts";
+export { NEW_AGENTS } from "../../things/contract.ts";
 export type {
 	ServerHooks,
 	WorkspaceHooks,
@@ -227,35 +185,31 @@ export type {
 	WorkspaceMaking,
 	WorkspaceMakingAnswer,
 	WorkspaceThing,
-} from "../../../plugins/things/hooks.ts";
-export { serveMarks } from "../../../plugins/things/my-marks.ts";
-export { admitOwner } from "../../../plugins/things/owner-access.ts";
-export type { Requirement } from "../../../plugins/things/requires.ts";
-export { serveSelections } from "../../../plugins/things/selection-list.ts";
-export { type InterfaceHolder, thingAs } from "../../../plugins/things/thing-as.ts";
-export { thingInterface } from "../../../plugins/things/thing-interface.ts";
+} from "../../things/hooks.ts";
+export { serveMarks } from "../../things/my-marks.ts";
+export { admitOwner } from "../../things/owner-access.ts";
+export type { Requirement } from "../../things/requires.ts";
+export { serveSelections } from "../../things/selection-list.ts";
+export { type InterfaceHolder, thingAs } from "../../things/thing-as.ts";
+export { thingInterface } from "../../things/thing-interface.ts";
 export {
-	type SubtreeSessions,
+	type Subtree,
 	serveThingReferences,
 	type ThingReferences,
-} from "../../../plugins/things/thing-references.ts";
+} from "../../things/thing-references.ts";
 export {
 	type ThingAccepts,
 	type ThingImplementArgs,
 	type ThingImplementation,
 	thingServer,
 	workspaceServer,
-} from "../../../plugins/things/thing-server.ts";
-export { makeThing, makeWorkspace, setRowFacts } from "../../../plugins/things/things-object.ts";
-export { callerKey } from "../../app.ts";
-export { type PiEnvDaemons, piEnvDaemons } from "../../daemons.ts";
-// Data staged to replace this Pi's, taken at the next start (`ServerRuntime.restart`): a restore's.
-export { completeStaged, stagedDir } from "../../files.ts";
+} from "../../things/thing-server.ts";
+export { makeThing, makeWorkspace, setRowFacts, thingIdFor } from "../../things/things-object.ts";
 // `/v1`'s, here too: a server facet checks its own trust boundaries with it, as every host does.
-export { checkValue } from "./check-value.ts";
-export * from "./control.ts";
-export { loadProvider } from "./providers.ts";
-export { SessionAccess } from "./session-access.ts";
+export { checkValue } from "./shared/check-value.ts";
+export * from "./shared/control.ts";
+export { loadProvider, radiusGateway } from "./shared/providers.ts";
+export { SessionAccess } from "./shared/session-access.ts";
 
 /** The server's process values, for plugins: what only the base has. */
 export type ServerRuntime = {
@@ -537,28 +491,6 @@ export type ServerCommand = {
 export const ServerCommands = defineRegistry<ServerCommand, ReadonlyMap<string, ServerCommand>>("pi.server-commands", {
 	version: 1,
 });
-
-/**
- * This Pi's Radius sign-in as server code uses it, the owner's: the gateway it is signed in to (an `https:` origin), the
- * organization the owner's machines are listed and enrolled in, and a bearer for Radius's API and client channels,
- * fresh at each call (the contributor refreshes it before it expires). Never sent to a worker or a page.
- */
-export type RadiusAccessValue = {
-	readonly gateway: string;
-	readonly organization: string;
-	token(context: Context): Promise<string>;
-};
-
-/**
- * The owner's Radius access (the Radius plugin's, ERNDL-721): `undefined` while this Pi isn't signed in to Radius. Its
- * contributor contributes a watchable of it (`undefined` while signed out), so signing in and out change it on a
- * running server; a reader stops using what it opened with an access that is gone. The first contribution by plugin
- * name; a second is reported as a conflict.
- */
-export const RadiusAccess = defineRegistry<RadiusAccessValue | undefined, RadiusAccessValue | undefined>(
-	"pi.radius-access",
-	{ version: 1 },
-);
 
 /**
  * The control plugin's answer to the command `apply`: the apply's record and the lines `p4 apply` prints as they are.

@@ -4,7 +4,7 @@
 // after the probe in plugin order) is the one rendered, with nothing reported (the rule itself: `components.test.ts`),
 // and live, as the owner's overrides are applied and removed: a second reported, the first kept, then the remaining
 // one, then the probe's own, the token mounted all along. `useEvents` (Chord's, through `/v1/web`) on a thing's
-// reference, on the hooks probe (`plugins/things/test/hooks-world.ts`): the latest listener is called for each event
+// reference, on the hooks probe (`test/hooks-world.ts`): the latest listener is called for each event
 // while mounted, a new listener per render subscribes nothing again, an event re-renders nothing, unmounting stops it;
 // an `undefined` member (Hear not given) does nothing, and the events come once the tick is given, live. Skipped
 // without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, openPage } from "@earendil-works/p4/v1/testing";
-import { closeChecked, type HooksWorld, hooksWorld } from "../plugins/things/test/hooks-world.ts";
+import { closeChecked, type HooksWorld, hooksWorld } from "./hooks-world.ts";
 
 describe("component tokens", { skip: BROWSER_SKIP }, () => {
 	it("render the implementation `Components` has, and nothing while none does", async () => {

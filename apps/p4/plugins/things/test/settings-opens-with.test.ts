@@ -8,12 +8,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids, pageWorld, thingsStore } from "@earendil-works/p4/v1/testing";
+import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { paging } from "../../../test/test-app-page.ts";
 import { eventually } from "../../../test/until.ts";
-import { ThingsStore } from "../contract.server.ts";
-import { pageWorld } from "./page-world.ts";
-import { FACE, press, pressable } from "./share-page.ts";
-import { paging } from "./test-app-page.ts";
+import { FACE, pressable } from "./share-page.ts";
 
 describe("Opens with on a workspace's Settings", { skip: BROWSER_SKIP }, () => {
 	it("a workspace's Opens with offers its kind's views, those offered on its kind and the all-workspace views; a choice sets it on itself", async () => {
@@ -24,11 +23,8 @@ describe("Opens with on a workspace's Settings", { skip: BROWSER_SKIP }, () => {
 				await page.browser.wait(`document.querySelector('[data-pick-option="view ${view}"]') !== null`);
 			await press({ page }, `[data-pick-option="view p4-test-app.child"]`);
 			const chosen = async () =>
-				page.server.host.root(
-					async (ctx) =>
-						(await (await ctx.get(ThingsStore, {})).workspaces.one.page({ workspace: ids.workspace(C) }, 1, ctx))
-							.items[0]?.opensWith,
-					context,
+				thingsStore(page.server.host, context).then(
+					async (store) => (await store.workspace(ids.workspace(C), context))?.opensWith,
 				);
 			// Its own setOpensWith wrote the view (an Editor of A is one of C).
 			await eventually(chosen, (opensWith) => opensWith?.kind === "view" && opensWith.view === "p4-test-app.child");
@@ -50,11 +46,8 @@ describe("Opens with on a workspace's Settings", { skip: BROWSER_SKIP }, () => {
 			);
 			await press({ page }, `[data-pick-option="app p4-test-app.global"]`);
 			const opensWith = () =>
-				page.server.host.root(
-					async (ctx) =>
-						(await (await ctx.get(ThingsStore, {})).workspaces.one.page({ workspace: ids.workspace(A) }, 1, ctx))
-							.items[0]?.opensWith,
-					context,
+				thingsStore(page.server.host, context).then(
+					async (store) => (await store.workspace(ids.workspace(A), context))?.opensWith,
 				);
 			await eventually(opensWith, (value) => value?.kind === "app" && value.app === "p4-test-app.global");
 			// At A, its own app is no "Inherited": Default is what A would open with without it.
@@ -88,7 +81,7 @@ describe("Opens with on a workspace's Settings", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("without the workspace's Rename (a Participant) its name is text and Opens with read only", async () => {
-		const w = await pageWorld({ as: "participant" });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "participant" });
 		try {
 			await w.probe("settings");
 			await w.shows(`${FACE} [data-things-head] [data-things-name]`);

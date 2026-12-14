@@ -7,13 +7,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
-import { codingWorld } from "./world.ts";
+import { codingWorld } from "../../../test/coding-world.ts";
 
 /** The places the open list shows, in order. */
 const LISTED = `[...document.querySelectorAll("[data-coding-where-popup] [data-coding-where-place]")].map((row) => row.dataset.codingWherePlace).join(" ")`;
 
-/** The place the list marks as chosen. */
-const CURRENT = `document.querySelector('[data-coding-where-popup] [data-coding-where-place][aria-current="page"]')?.dataset.codingWherePlace ?? null`;
+/** The place the list marks as chosen (a chosen option is `aria-current="true"`, not the page shown). */
+const CURRENT = `document.querySelector('[data-coding-where-popup] [data-coding-where-place][aria-current="true"]')?.dataset.codingWherePlace ?? null`;
 
 describe("the start screen's Where", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {

@@ -147,6 +147,38 @@ describe("CombinedAutocompleteProvider", () => {
 			assert.deepStrictEqual(values, ["@README.md", "@src/"].sort());
 		});
 
+		// #12758: the Editor keeps an item's trigger out of the text, so models never see the `@`
+		test("marks the @ of file search items as their trigger", async () => {
+			setupFolder(baseDir, { files: { "src/main.ts": "x", "@types/global.d.ts": "x" } });
+			const provider = new CombinedAutocompleteProvider([], baseDir, requireFdPath());
+			for (const [line, value] of [
+				["@mai", "@src/main.ts"],
+				["@sr", "@src/"],
+				["@ty", "@@types/"],
+			] as const) {
+				const result = await getSuggestions(provider, [line], 0, line.length);
+				const item = result?.items.find((entry) => entry.value === value);
+				assert.strictEqual(item?.trigger, "@", line);
+			}
+			const tab = await getSuggestions(provider, ["src/ma"], 0, 6, true);
+			assert.deepStrictEqual(tab?.items, [{ value: "src/main.ts", label: "main.ts" }]);
+		});
+
+		// #12758: without its `@`, a completed path must not read as a shell command at the start of a prompt
+		test("inserts @ paths starting with ! as ./ paths", async () => {
+			setupFolder(baseDir, { dirs: ["!bin"], files: { "!date": "x" } });
+			const provider = new CombinedAutocompleteProvider([], baseDir, requireFdPath());
+			const result = await getSuggestions(provider, ["@!"], 0, 2);
+			const values = result?.items.map((item) => item.value).sort();
+			assert.deepStrictEqual(values, ["@./!bin/", "@./!date"]);
+			const tab = await getSuggestions(provider, ["!da"], 0, 3, true);
+			assert.deepStrictEqual(
+				tab?.items.map((item) => item.value),
+				["!date"],
+				"plain path completion is unchanged",
+			);
+		});
+
 		test("recognizes @ after CJK punctuation without consuming the preceding text", async () => {
 			setupFolder(baseDir, { files: { "README.md": "readme" } });
 			const provider = new CombinedAutocompleteProvider([], baseDir, requireFdPath());
@@ -644,6 +676,19 @@ describe("CombinedAutocompleteProvider", () => {
 				.split("\n")
 				.filter(Boolean)
 				.map((line) => JSON.parse(line) as string[]);
+
+		// #12758: without its `@`, a file directly under `/` must not read as a slash command
+		test("quotes @ paths of files directly under /", async () => {
+			const listingPath = join(rootDir, "fake-fd-listing");
+			writeFileSync(listingPath, "#!/bin/sh\necho export\n");
+			chmodSync(listingPath, 0o755);
+			const provider = new CombinedAutocompleteProvider([], baseDir, listingPath);
+			const result = await getSuggestions(provider, ["@/ex"], 0, 4);
+			assert.deepStrictEqual(
+				result?.items.map((item) => item.value),
+				['@"/export"'],
+			);
+		});
 
 		// #12719
 		test("passes -- before the fd query pattern so leading hyphens are not parsed as flags", async () => {

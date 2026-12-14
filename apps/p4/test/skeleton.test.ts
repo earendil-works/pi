@@ -11,7 +11,7 @@ import { afterEach, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { BACKGROUND_CONTEXT as context, type SessionId, until } from "@earendil-works/p4/v1";
 import { WorkerRunners } from "@earendil-works/p4/v1/server";
-import { ids, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ids, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { askServer } from "../src/local-socket.ts";
 import { Probe } from "./plugins/probe/contract.ts";
 import {
@@ -25,7 +25,7 @@ import {
 	shut,
 	WITHOUT_SESSIONS,
 } from "./support.ts";
-import { eventually, within } from "./until.ts";
+import { eventually } from "./until.ts";
 
 let running: TestServer | undefined;
 

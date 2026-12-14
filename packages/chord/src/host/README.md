@@ -196,7 +196,11 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
 - `onError(error: HostError)` gets everything that fails in the background, by `kind` (`failure` where the value is a
   `FailureCause`, `error` otherwise; a position is `{ kind: "on" | "onLive" | "native", position }`, from 1):
   `activation_failed` (`object`, `failure`: every failed attempt), `object_failed` (`object`, `failure`: a live object
-  failed, slice 6a), `storage_failed` (`error`: the host's store stopped; the host closes itself), `derive_failed`
+  failed, slice 6a; or a reload's start of a fate or of a new host-lifetime object threw, `broken`, the object removed
+  and the reload going on), `reload_step_failed` (`step`: `undeclared` | `wake`, `name`, `error`: a step of a reload
+  after its commit threw on one item, a fault in Chord; the reload went on with the rest: a missed report of the
+  undeclared registry `name`, or a request waiting for `name` that lets go of what it took and ends with the error),
+  `storage_failed` (`error`: the host's store stopped; the host closes itself), `derive_failed`
   (`object`, `member?`, `error`: a derive's compute threw, once per failure episode, watched or not; `member` when it is
   an exposed state member), `query_failed` (`object`, `query`, `error`: a live read's run failed after its object went live,
   once per failure episode; the member is failed until a good run; `query` is the table's name for `self.query`, the
@@ -243,9 +247,11 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   `unavailable/undeclared`; a first `compose` or the version mapping that threw; a version the provider does not serve:
   `contract_mismatch`) the attempt parks `failed { waiting }` naming the registry, and every change of whether the value
   is usable wakes it. `host.registry(R, ctx, { readyTimeout? })` waits the same way up to its deadline (before `load`:
-  `not_ready` at once), and rejects with the last error. The last good composition is kept only while every contribution it was
-  built from is still in the table (a contributor that fails or ends drops it: `.value` throws until `compose`
-  succeeds).
+  `not_ready` at once), and rejects with the last error. `host.usableRegistry(R)` answers synchronously what
+  `host.registry` would resolve with at that moment (the value while usable, by the same predicate, else `undefined`:
+  before the publication, from `close` on, and without a usable value), so UI reads it in a first render. The last
+  good composition is kept only while every contribution it was built from is still in the table (a contributor that
+  fails or ends drops it: `.value` throws until `compose` succeeds).
 - **Wake signals** (`self.retryOn(...sources)`, D2): registry values (constants are accepted and never wake; anything
   else throws: a reference's member, the attempt's writable, `ref.state`). The object follows them from the factory's
   return (before hydration, references and natives, so a failed open still has them) until the next attempt's
@@ -284,7 +290,11 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   because their new code failed before (a build, an evaluation: the plugins component): the same for the closure rule.
   The report lists them all in `failed`; the rest commits. `ctx`'s abort before the commit rejects `aborted` and
   changes nothing; after it, it ends only the wait for the report: `aborted` with `details.committed`
-  (`CommittedReload`: `added`, `changed`, `removed`, `failed` by plugin name), the commit standing. The report's
+  (`CommittedReload`: `added`, `changed`, `removed`, `failed` by plugin name), the commit standing. After its commit a
+  reload never rejects otherwise: each fate and each step after it (the undeclared registries' report, the new
+  host-lifetime objects' start, the wake of the waiting requests) is contained per item and a throw is reported to
+  `onError`; a new host-lifetime object whose start threw stays absent until a request, the next reload or a process
+  restart starts it. `load` is not contained: a throw after its publication rejects it, a failed start. The report's
   `objects` give each affected object's fate: `ended` (its type removed; holders wait `not_served`), `retried` (it was
   not live), `restarted`, or `parked { cause }` (a restart whose successor's recorded requests found a failure, a
   retry whose new attempt waits for a dependency). Every live object restarts (decision "Reload restarts every
@@ -487,9 +497,10 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   that is no `MessageSchema` breaks; getters reject at once, dependents show the denial and heal with it, no
   `parked_long`). From its allow on it follows the decision in the flush of the batch that changed it: an equal value
   (canonical JSON) changes nothing, a source that only loads keeps the last decision, another value seals the attempt
-  (calls `unavailable`) and a new one admits, a denial seals it (calls `forbidden/revoked`; its references keep their
-  last state: values, `ref.granted` and its given members), a failed source or a decision that throws seals it and the
-  new attempt parks `failed { waiting }`. A rebuild keeps the admission's requests until the next attempt's bound. A
+  (calls `unavailable`, except one that committed: it answers with its result) and a new one admits, a denial seals it
+  (calls `forbidden/revoked`, the same exception; its references keep their last state: values, `ref.granted` and its
+  given members), a failed source or a decision that throws seals it (the same exception) and the new attempt parks
+  `failed { waiting }`. A rebuild keeps the admission's requests until the next attempt's bound. A
   failed admitted object still follows a denial (`failed { denied }` in place of its failure, its last values kept, out
   of presence, its factory not run) and is retried by another allowed value. `self.job` is refused in an admitted
   factory. Presence lists a holder from its first allow until a denial; a lingering object whose decision changes ends.

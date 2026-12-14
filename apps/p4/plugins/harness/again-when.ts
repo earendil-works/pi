@@ -3,7 +3,7 @@
 // `refresh` (the part is called again) when one of those decisions changes; it answers the stop.
 
 import { BACKGROUND_CONTEXT, type NativeWatchable, reportError, withCancel } from "@earendil-works/p4/v1";
-import type { HarnessPart } from "@earendil-works/p4/v1/worker";
+import type { HarnessPart } from "./harness-part.ts";
 
 /**
  * A part's `again`: watches each of `watchables` and calls `refresh` when `decides` answers, for one of their values,

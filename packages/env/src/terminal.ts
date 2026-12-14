@@ -126,7 +126,8 @@ export class RemoteTerminal {
 
 	/**
 	 * Kill the program and everything in its session. A kept terminal is closed for good (`closeTerminal`): `exited`
-	 * then resolves with the killed program's exit code once its output was delivered.
+	 * then resolves with the killed program's exit code once its output was delivered. This call does not wait for
+	 * confirmation. For teardown, `await closeTerminal(connection, scope, id)` before closing the connection.
 	 */
 	close(): void {
 		const { connection, kept, abort } = this.#request;

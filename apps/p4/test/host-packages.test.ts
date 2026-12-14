@@ -1,12 +1,12 @@
 // The page's host packages beyond React and Elanor (`KINDS.web` in `src/app.ts`, handed out by `src/web/page.tsx`):
-// React DOM, Marked and the six Base UI parts Elanor is built on. Base UI resolves from p4 to Elanor's own copy, so
-// the page hands out one instance, the one Elanor's components hold their React contexts in. The packages probe
-// (`test/plugins/packages-probe/`, a web facet with no packages of its own), built as p4 builds a web facet, leaves
-// every package it imports to the page. In a browser it loads only while the page hands each out: it renders each, its
-// React DOM is `/v1/web`'s, its Base UI collapsible is Elanor's and opens inside Elanor's root, its accordion and popover
-// open, and the icons `/v1/web` added for Max roam draw. That case runs once, at the desktop's width in light: what it
-// tests is which module instance a facet gets, and it draws nothing of its own; it is skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// React DOM (with its client), Marked, Elanor's Markdown and the six Base UI parts Elanor is built on. Base UI resolves from p4
+// to Elanor's own copy, so the page hands out one instance, the one Elanor's components hold their React contexts in.
+// The packages probe (`test/plugins/packages-probe/`, a web facet with no packages of its own), built as p4 builds a
+// web facet, leaves every package it imports to the page. In a browser it loads only while the page hands each out: it
+// renders each, its React DOM is `/v1/web`'s, its Base UI collapsible is Elanor's and opens inside Elanor's root, its
+// accordion and popover open, and the icons `/v1/web` added for Max roam draw. That case runs once, at the desktop's
+// width in light: what it tests is which module instance a facet gets, and it draws nothing of its own; it is skipped
+// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { realpathSync } from "node:fs";
@@ -32,11 +32,14 @@ const IMPORTED = [
 	"@base-ui/react/context-menu",
 	"@base-ui/react/popover",
 	"@base-ui/react/tooltip",
+	"@earendil-works/elanor-markdown/core",
+	"@earendil-works/elanor-markdown/react",
 	"@earendil-works/elanor-react",
 	"@earendil-works/p4/v1",
 	"@earendil-works/p4/v1/web",
 	"marked",
 	"react-dom",
+	"react-dom/client",
 	"react/jsx-runtime",
 ];
 
@@ -94,7 +97,14 @@ describe("the page's host packages", () => {
 				const mark = (name: string) =>
 					browser.evaluate(`document.querySelector("[data-${name}]").getAttribute("data-${name}")`);
 				assert.equal(await mark("react-dom"), "true", "React DOM is the one /v1/web re-exports");
+				assert.equal(await mark("react-dom-client"), "function", "React DOM's client is the page's");
 				assert.equal(await mark("marked"), "heading", "Marked lexes");
+				assert.equal(await mark("markdown-core"), "heading", "Elanor's Markdown parses");
+				assert.equal(
+					await browser.evaluate(`document.querySelector("[data-markdown-react] strong")?.textContent`),
+					"bold",
+					"Elanor's Markdown renders with the page's Elanor",
+				);
 				assert.equal(await mark("shared-collapsible"), "true", "Base UI's collapsible is Elanor's");
 				// Base UI's trigger and panel inside Elanor's root: they find its context only in one shared copy.
 				await browser.click("[data-collapsible-trigger]");

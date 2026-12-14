@@ -6,7 +6,7 @@ import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { InMemoryTelemetryContext, type TelemetryContext } from "@earendil-works/pi-telemetry";
 import { afterEach, beforeAll, beforeEach, describe, expect, vi } from "vitest";
-import { BACKGROUND_CONTEXT, type Context, withTelemetry } from "../src/context/index.ts";
+import { BACKGROUND_CONTEXT, type Context, withCancel, withTelemetry } from "../src/context/index.ts";
 import {
 	type Address,
 	arr,
@@ -106,10 +106,21 @@ export async function counted(work: (context: Context) => void): Promise<Counts>
 setFlagsFromString("--expose-gc");
 const gc = runInNewContext("gc") as () => void;
 
+// V8's test natives, for `compiled` alone.
+setFlagsFromString("--allow-natives-syntax");
+
 /**
- * Expects every referent to be collected once nothing else holds it: within 10 rounds of an immediate and a full
- * collection. A miss fails; before it fails, collecting goes on (200 rounds more, a few seconds) only to say which
- * failure it is: collected later (pending work the case did not wait for) or still retained (a real retainer).
+ * Waits for V8's background compiles (Maglev, TurboFan) and installs them. A job holds the function it optimizes until
+ * then, with its closure's context and what that captured: a closure a release made (`Binding`'s end of its sources)
+ * keeps the released replica so while its job runs, and on a loaded runner (macOS) a job can outlast the rounds below.
+ */
+const compiled = runInNewContext("(function () { %FinalizeOptimization(); })") as () => void;
+
+/**
+ * Expects every referent to be collected once nothing else holds it: within 10 rounds of an immediate, V8's background
+ * compiles and a full collection. A miss fails; before it fails, collecting goes on (200 rounds more, a few seconds)
+ * only to say which failure it is: collected later (pending work the case did not wait for) or still retained (a real
+ * retainer).
  */
 export async function expectCollected(...refs: WeakRef<object>[]): Promise<void> {
 	const collected = await collectedWithin(refs, 10);
@@ -124,10 +135,14 @@ export async function expectCollected(...refs: WeakRef<object>[]): Promise<void>
 	);
 }
 
-/** Which of `refs` are collected after up to `rounds` rounds of an immediate and a full collection. */
+/**
+ * Which of `refs` are collected after up to `rounds` rounds of an immediate, V8's background compiles (`compiled`) and
+ * a full collection.
+ */
 async function collectedWithin(refs: readonly WeakRef<object>[], rounds: number): Promise<boolean[]> {
 	for (let round = 0; round < rounds && refs.some((ref) => ref.deref() !== undefined); round++) {
 		await new Promise((resolve) => setImmediate(resolve));
+		compiled();
 		gc();
 	}
 	return refs.map((ref) => ref.deref() === undefined);
@@ -165,6 +180,42 @@ export async function metered(): Promise<{
 /** Waits until queued watch frames have been delivered. */
 export function delivered(): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/** A watch asked for by `pendingWatch`: what it gave so far, its settling, and the cancel of its context. */
+export type PendingWatch = {
+	/** `"pending"` until it opened (its acquisition value) or rejected (the error). */
+	result(): unknown;
+	/** Settles once it opened (and was stopped) or rejected. */
+	readonly done: Promise<void>;
+	/** Cancels its context, ending a wait; resolves once it settled. */
+	cancel(): Promise<void>;
+};
+
+/**
+ * A watch of `member` asked for under a cancellable context of its own, to see whether it waits (ERNDL-1797); a watch
+ * that opens is stopped at once.
+ */
+export function pendingWatch(member: Watchable<unknown>): PendingWatch {
+	const cancelled = withCancel(BACKGROUND_CONTEXT);
+	let result: unknown = "pending";
+	const done = member.watch(cancelled.context).then(
+		async (watch) => {
+			result = watch.value;
+			await watch.stop();
+		},
+		(error: unknown) => {
+			result = error;
+		},
+	);
+	return {
+		result: () => result,
+		done,
+		cancel: async () => {
+			cancelled.cancel(new Error("cancelled"));
+			await done;
+		},
+	};
 }
 
 /** Starts `watch` and collects its frames as `[value, ops]`. */

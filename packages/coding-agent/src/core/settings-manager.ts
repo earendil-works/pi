@@ -1450,6 +1450,17 @@ export class SettingsManager {
 		this.save();
 	}
 
+	getShowLinkUrls(): boolean {
+		return this.settings.markdown?.showLinkUrls ?? SETTINGS_DEFAULTS.markdown.showLinkUrls;
+	}
+
+	setShowLinkUrls(show: boolean): void {
+		this.globalSettings.markdown ??= {};
+		this.globalSettings.markdown.showLinkUrls = show;
+		this.markModified("markdown", "showLinkUrls");
+		this.save();
+	}
+
 	getWarnings(): WarningSettings {
 		return { ...(this.settings.warnings ?? {}) };
 	}

@@ -9,7 +9,14 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
-import { closing, LOOKS, type Look, type MentionsWorld, mentionsWorld, pick } from "./mentions-world.ts";
+import {
+	closing,
+	MENTION_LOOKS,
+	type MentionLook,
+	type MentionsWorld,
+	mentionsWorld,
+	pick,
+} from "../../../test/mentions-world.ts";
 
 const PERSON = '[data-transcript-user] [data-mention-type="pi.mentions.party"]';
 const CARD = '[data-transcript-user] [data-mention-type="p4-test-mention-kind.card"]';
@@ -51,7 +58,7 @@ const shownWhole = (w: MentionsWorld, selector: string) =>
 	})()`);
 
 describe("a mention's chip", { skip: BROWSER_SKIP }, () => {
-	for (const look of LOOKS) {
+	for (const look of MENTION_LOOKS) {
 		describe(`${look.name}, ${look.scheme}`, () => {
 			let w: MentionsWorld;
 			beforeEach(async () => {
@@ -121,7 +128,7 @@ describe("a mention's chip", { skip: BROWSER_SKIP }, () => {
 });
 
 /** Every width in every scheme. */
-const EVERY_LOOK: readonly Look[] = [
+const EVERY_LOOK: readonly MentionLook[] = [
 	{ name: "phone", viewport: PHONE, scheme: "light" },
 	{ name: "phone", viewport: PHONE, scheme: "dark" },
 	{ name: "desktop", viewport: DESKTOP, scheme: "light" },

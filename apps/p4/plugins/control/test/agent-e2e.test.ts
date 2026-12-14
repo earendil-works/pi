@@ -15,8 +15,8 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BROWSER_SKIP, Browser, callAnswer, DESKTOP } from "@earendil-works/p4/v1/testing";
-import { askServer } from "../../../src/local-socket.ts";
 import { type CopiedApp, copyApp } from "../../../test/copied.ts";
+import { askServer } from "../../../test/local-socket.ts";
 import { type SupervisedPi, supervisedPi } from "../../../test/supervised.ts";
 import { eventually } from "../../../test/until.ts";
 
@@ -74,7 +74,7 @@ async function startedTurn(
 	const dataDir = join(tmpdir(), `p4-agent-${name}-${process.pid}`);
 	await mkdir(join(dataDir, "plugins"), { recursive: true, mode: 0o700 });
 	// The copy's own test model provider, and the test's plugin making one in Pi.
-	await cp(join(copy.app, "src/api/v1/faux-model-provider"), join(dataDir, "plugins", "faux-model-provider"), {
+	await cp(join(copy.app, "src/api/v1/testing/faux-model-provider"), join(dataDir, "plugins", "faux-model-provider"), {
 		recursive: true,
 	});
 	await cp(AGENT_RESTART, join(dataDir, "plugins", "agent-restart"), { recursive: true });
@@ -123,7 +123,7 @@ async function restartedAgain(pi: SupervisedPi, before: number, settled: AbortSi
 /**
  * Waits for the tool's own row to settle (the call is `standalone`): its card's words for a success (`card`) or for a
  * failure (`failed`), failing at once on the failure, with the row's lines; then for the model's `last` answer after
- * it. Answers the script's calls as its card counts them.
+ * it. Answers the script's calls as its card counts them in the steps view.
  */
 async function ranThrough(
 	browser: Browser,
@@ -139,7 +139,9 @@ async function ranThrough(
 	assert.equal(await browser.evaluate(shown(failed)), false, `the tool's call failed: ${row}`);
 	await browser.wait(shown(last));
 	await browser.screenshot(join(SHOTS, shot));
+	// The run's line opens its steps beside the conversation; the script's step opens to its calls.
 	await browser.click("[data-transcript-activity]");
+	await browser.click('[data-transcript-steps] [data-transcript-step="codemode"] button');
 	await browser.wait(present("[data-transcript-script-calls]"));
 	return browser.evaluate<string>(`document.querySelector("[data-transcript-script-calls]").textContent`);
 }

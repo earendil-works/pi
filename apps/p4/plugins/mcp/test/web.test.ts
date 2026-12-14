@@ -3,18 +3,18 @@
 // name follows the address's host, Make makes it. Settings, at the phone's and the desktop's widths, light and dark:
 // an Editor sees the status line (Connected · 1 tool), the tools in their sheet, the Address with Save once changed,
 // and Reconnect; a server that can't be reached says so with its details; a server asking for a sign-in offers Sign in,
-// the providers' sign-in form in a sheet, which connects it once the browser returns, then Sign in again and Sign out;
+// Auth's sign-in form in a sheet, which connects it once the browser returns, then Sign in again and Sign out;
 // read only (seen from a place below), an Editor sees the status, the tools and the address as values, nothing to
 // press; a Viewer sees the status and the tools, no field. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, sourceKey } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { makeThing, Things } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, type PageWorld, PHONE, pageWorld, SHOTS } from "@earendil-works/p4/v1/testing";
+import { LOOKS, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { eventually } from "../../../test/until.ts";
-import { LOOKS, type PageWorld, pageWorld } from "../../things/test/page-world.ts";
 import { type McpServerId, McpServerKind, type McpTransport } from "../contract.ts";
 import { mcpPlugin } from "../plugin.ts";
 import { McpStore } from "../store.ts";
@@ -50,7 +50,7 @@ describe("making an MCP server", { skip: BROWSER_SKIP }, () => {
 		const look = viewport.phone ? "phone" : "desktop";
 		it(`makes one from its address, named after its host (${look})`, async () => {
 			const http = await httpMcp();
-			const w = await pageWorld({ viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				await w.probe("add");
 				await w.shows("[data-things-make-choices]");
@@ -64,14 +64,9 @@ describe("making an MCP server", { skip: BROWSER_SKIP }, () => {
 				);
 				await w.page.browser.screenshot(join(SHOTS, `mcp-make-${look}.png`));
 				await w.page.browser.click("[data-things-make-go]");
-				const maker = sourceKey({ kind: "person", person: personOf(w) });
+				const maker = { kind: "person", person: personOf(w) } as const;
 				const made = await eventually(
-					() =>
-						w.store(
-							async (store, ctx) =>
-								(await store.things.ofMaker.page({ sourceKey: maker, kind: McpServerKind.name }, 1, ctx))
-									.items[0],
-						),
+					() => w.store(async (store, ctx) => (await store.madeBy(maker, McpServerKind.name, ctx))[0]),
 					(row) => row !== undefined,
 				);
 				assert.equal(made?.name, "127.0.0.1", "named after the host");
@@ -96,7 +91,7 @@ describe("an MCP server's Settings", { skip: BROWSER_SKIP }, () => {
 			const http = await httpMcp();
 			const gone = await httpMcp();
 			await gone.close();
-			const w = await pageWorld({ viewport, colorScheme });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport, colorScheme });
 			try {
 				const server = await fake(w, { kind: "http", url: http.url });
 				await w.probe("settings-thing", { t: server });
@@ -141,24 +136,38 @@ describe("an MCP server's Settings", { skip: BROWSER_SKIP }, () => {
 
 	for (const viewport of [DESKTOP, PHONE]) {
 		const look = viewport.phone ? "phone" : "desktop";
-		it(`signs in from Settings when the server asks, in the providers' sign-in form, and out (${look})`, async () => {
+		it(`signs in from Settings using Auth's sign-in form, and out (${look})`, async () => {
 			const oauth = await oauthMcp();
-			const w = await pageWorld({ viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				const server = await fake(w, { kind: "http", url: oauth.url });
 				await w.probe("settings-thing", { t: server });
 				await w.shows(`[data-mcp-status="signIn"]`);
 				await w.shows(`[data-mcp-problem="signInNeeded"]`);
 				await w.page.browser.click(`[data-mcp-sign-in="ask"]`);
+				// The press opens the provider's page in a tab of its own: the test's own browser step follows it instead.
+				await w.page.browser.evaluate("window.open = () => null");
+				await w.shows("[data-providers-start]");
+				await w.page.browser.settled("[data-providers-start]");
+				await w.page.browser.click("[data-providers-start]");
 				await w.shows("[data-providers-sign-in] [data-providers-open]");
-				await w.shows(`[data-providers-question="manual_code"]`);
+				await w.shows("[data-providers-doesnt-work]");
 				await w.page.browser.screenshot(join(SHOTS, `mcp-sign-in-${look}.png`));
 				// The address step is a link to a new tab: the test's own browser step follows its address.
 				const opened = await w.page.browser.evaluate<string>(
 					`document.querySelector("[data-providers-open]").getAttribute("href")`,
 				);
-				// The browser returns to Pi's loopback address (the browser on Pi's machine).
-				await fetch(await browse(opened));
+				const returned = await browse(opened);
+				if (viewport.phone) {
+					// A browser off Pi's machine can paste the address instead of opening it, under "Doesn't work?".
+					await w.page.browser.click("[data-providers-doesnt-work]");
+					await w.shows("[data-providers-prompt]");
+					await w.page.browser.settled("[data-providers-prompt]");
+					await w.page.browser.type("[data-providers-prompt]", returned);
+					await w.page.browser.click("[data-providers-submit]");
+				} else {
+					await fetch(returned);
+				}
 				await w.shows(`[data-mcp-status="connected"]`);
 				assert.ok(await w.gone("[data-providers-sign-in]"), "the sheet closed");
 				await w.shows(`[data-mcp-sign-in="again"]`);
@@ -177,7 +186,7 @@ describe("an MCP server's Settings", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		it(`shows an Editor its address read only, nothing to press (${viewport.phone ? "phone" : "desktop"})`, async () => {
 			const http = await httpMcp();
-			const w = await pageWorld({ viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				const server = await fake(w, { kind: "http", url: http.url });
 				await w.probe("settings-part-read-only", { t: server });
@@ -196,7 +205,7 @@ describe("an MCP server's Settings", { skip: BROWSER_SKIP }, () => {
 
 	it("shows a Viewer the status and the tools, no field", async () => {
 		const http = await httpMcp();
-		const w = await pageWorld({ as: "viewer" });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "viewer" });
 		try {
 			const server = await w.page.server.host.root(async (ctx) => {
 				const things = await ctx.get(Things, {});

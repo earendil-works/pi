@@ -4,33 +4,30 @@
 // harnesses the worker opens (Chord's `self.follow(over, attach)`: a reload of the harness plugin replaces the harness
 // and the view continues), and maps it once to images as references (`image-references.ts`). Every holder reads (each
 // of the agent thing's ticks gives Read), so every holder shares that one follow. A send is a person's, recorded as the
-// input's author from the call's caller (target §6, "Who sent an input"); a queued one is taken back only by its sender
+// input's author from the call's caller (target §6, "Who sent an input"), steering a run under way or queued until it
+// ends as its sender chose (`whenBusy`); a queued one is taken back only by its sender
 // (`withdraw`, Durable's abort of a queued submission), never by a Stop holder: a Stop withdraws everyone's at once,
 // this one message alone is its sender's. The transcript plugin draws it on the page.
 import {
 	type Context,
-	ConversationKey,
-	conversationId,
 	type FacetHost,
 	forbidden,
-	type InputAuthor,
-	inputAuthor,
 	invalid,
-	MENTIONS_MAX,
-	type MentionPart,
 	type P4Principal,
-	type PlacedMention,
 	unknown,
 	until,
 } from "@earendil-works/p4/v1";
 import {
-	admitBySessionAccess,
-	type Conversation,
-	type ConversationView,
-	Expansion,
-	type OpenHarness,
-	SessionHarness,
-} from "@earendil-works/p4/v1/worker";
+	ConversationKey,
+	conversationId,
+	type InputAuthor,
+	inputAuthor,
+	type PlacedMention,
+} from "@earendil-works/p4/v1/harness";
+import { MENTIONS_MAX, type MentionPart } from "@earendil-works/p4/v1/mentions";
+import { admitBySessionAccess, type Conversation, type ConversationView } from "@earendil-works/p4/v1/worker";
+import { type OpenHarness, SessionHarness } from "@earendil-works/p4/v1/worker/harness";
+import { Expansion } from "@earendil-works/p4/v1/worker/mentions";
 import type { InboxItem, InboxState } from "@earendil-works/pi-durable";
 import { AgentConversation, type EntriesQuery, type ImageRef, SAID_MAX, type SendPart } from "./contract.ts";
 import { entryContent, imageBytes, shownEntry, viewMapper } from "./image-references.ts";
@@ -99,23 +96,26 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 					return imageBytes(queued?.mode === "write" ? undefined : queued?.content, ref.part);
 				},
 				// A request id is its sender's own: two people who pick the same id both send, one person's retry once.
-				submit: async ({ parts, requestId }, ctx) => {
+				submit: async ({ parts, whenBusy, requestId }, ctx) => {
 					const author = authorOf(ctx.principal);
 					const { text, mentions } = said(parts);
 					const { harness } = await open(ctx);
-					const expansion = mentions.length === 0 ? undefined : await ctx.get(Expansion, {});
+					// A text starting with `/` may be rewritten at send (a prompt template), so it is expanded too.
+					const expansion =
+						mentions.length === 0 && !text.startsWith("/") ? undefined : await ctx.get(Expansion, {});
 					await harness.submit(
 						conversation,
 						{
 							text,
 							requestId: `sessions:${author.person}:${requestId}`,
 							author,
+							whenBusy,
 							// Expanded inside the submit, once ready: one readiness and one deadline for the send.
 							...(expansion === undefined
 								? {}
 								: {
 										mentions: (deadline, context) =>
-											expansion.expand({ conversation, mentions, deadline }, context),
+											expansion.expand({ conversation, text, mentions, deadline }, context),
 									}),
 						},
 						ctx,

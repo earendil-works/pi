@@ -9,20 +9,18 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
-	type MachineId,
-	MachineV1,
+	type P4Principal,
 	type SessionId,
 	sessionOf,
-	ThisDevice,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { OneThing } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
+import { type MachineId, Machines, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
+import { callerKey, OneThing, SessionAccess } from "@earendil-works/p4/v1/server";
+import { BROWSER_SKIP, ids, type PageWorld, pageWorld, ROOT_CONVERSATION, within } from "@earendil-works/p4/v1/testing";
 import { EditBox } from "../../../test/plugins/box-machine/contract.ts";
-import { eventually, within } from "../../../test/until.ts";
-import { BY } from "../../things/test/kind-server.ts";
-import { type PageWorld, pageWorld } from "../../things/test/page-world.ts";
+import { BY } from "../../../test/things/kind-server.ts";
+import { eventually } from "../../../test/until.ts";
 import { SessionDefaultsKind, SessionWorkspace } from "../contract.ts";
 import { AgentStore } from "../store.ts";
 
@@ -51,6 +49,48 @@ async function locations(w: PageWorld, session: SessionId) {
 		({ conversation }) => conversation === ROOT_CONVERSATION,
 	);
 	return { agentThing: row.agentThing, location: row.location, main: main?.location };
+}
+
+/** The page's person as a principal (a hold's or a caller key's: the name is no part of either). */
+function personOf(w: PageWorld): P4Principal {
+	return { ...w.party, name: "page person" };
+}
+
+/**
+ * Waits until the page's person has Configure on session `session`'s agent thing, or lacks it (`has`), as the agent
+ * thing's admission answers it: a row's change reaches it a moment after the write.
+ */
+function configures(w: PageWorld, session: SessionId, has: boolean): Promise<unknown> {
+	return w.page.server.host.root(async (ctx) => {
+		const access = await ctx.get(SessionAccess, { session, callerKey: callerKey(personOf(w)) });
+		return until(
+			access.answer,
+			(answer) => (answer?.ticks.includes("configure") ?? false) === has,
+			within(has ? "Configure on the agents" : "no Configure on the agents", ctx),
+		);
+	}, context);
+}
+
+/** Waits until `Machines` at `workspace` answers the page's person `done` of machine `machine`'s row (or none). */
+function machineAt(
+	w: PageWorld,
+	workspace: WorkspaceId,
+	machine: MachineId,
+	done: (row: { readonly usable: boolean; readonly agentsWork: boolean } | undefined) => boolean,
+	what: string,
+): Promise<unknown> {
+	return w.page.server.host.root(
+		async (ctx) => {
+			const machines = await ctx.get(Machines, { workspace });
+			return until(
+				machines.machines,
+				(rows) => done(rows.find((row) => row.machine === machine)),
+				within(what, ctx),
+			);
+		},
+		context,
+		{ principal: personOf(w) },
+	);
 }
 
 describe("the folder option", { skip: BROWSER_SKIP }, () => {
@@ -101,9 +141,7 @@ describe("the folder option", { skip: BROWSER_SKIP }, () => {
 			await w.hide({ kind: "thing", thing: machine }, c);
 			await w.page.browser.click("[data-things-move-confirm]");
 			await w.shows("[data-error-line]");
-			const parent = await w.store(
-				async (store, ctx) => (await store.workspaces.one.page({ workspace: session }, 1, ctx)).items[0]?.parent,
-			);
+			const parent = await w.store(async (store, ctx) => (await store.workspace(session, ctx))?.parent);
 			assert.equal(parent, c);
 			assert.deepEqual((await locations(w, session)).location, location);
 		} finally {
@@ -143,6 +181,10 @@ describe("the folder option", { skip: BROWSER_SKIP }, () => {
 			await w.hide({ kind: "thing", thing: machine }, noWork);
 			// A Participant of the session's agent thing: no Configure.
 			await w.role(w.party, "participant", { workspace: session, thing: agentThing });
+			// Each write reaches what the offer reads a moment later.
+			await machineAt(w, noUse, box, (row) => row?.usable !== true, "the box unusable to the mover at C");
+			await machineAt(w, noWork, machine, (row) => row?.agentsWork !== true, "no Work for the agents at D");
+			await configures(w, session, false);
 			/** Whether the dialog on `to` offers the folder, once its report and offers are read. */
 			const offered = async (to: WorkspaceId) => {
 				await w.probe("dialog", { w: a, ws: session, kind: SessionWorkspace.name, to });
@@ -151,6 +193,7 @@ describe("the folder option", { skip: BROWSER_SKIP }, () => {
 			};
 			assert.equal(await offered(b), false, "no folder offered without Configure on the session's agents");
 			await w.role(w.party, undefined, { workspace: session, thing: agentThing });
+			await configures(w, session, true);
 			assert.equal(await offered(b), true, "offered with Configure, the machine usable there");
 			assert.equal(await offered(noUse), false, "no folder offered on a machine the mover may not use there");
 			assert.equal(await offered(noWork), false, "no folder offered where the agents may not work on the machine");

@@ -1,35 +1,34 @@
 // The rows a settings list is made of: what the tokens of `row-tokens.ts` (`/v1/web`) draw, on one grid (the icon
 // column, the label at the start, the end); the file's head there says what each row is. The things plugin's own
-// views draw these directly.
+// views draw these directly, and `FoldRow`, which has no token: a row folding the rows below it open in place.
 
 import { Checkbox, IconButton, Input, Menu, Switch } from "@earendil-works/elanor-react";
 import { QUERY_MAX } from "@earendil-works/p4/v1";
 import {
+	type ActionRowProps,
 	CheckIcon,
+	type CheckRowProps,
 	ChevronRightIcon,
+	type ChoiceRowProps,
+	ExpandLessIcon,
+	ExpandMoreIcon,
+	type InputRowProps,
+	type More,
 	MoreHorizIcon,
-	useLinkHref,
+	type PickOption,
+	type PickRowProps,
+	type RowData,
+	type RowListProps,
+	type RowNoteProps,
+	type SearchFieldProps,
+	type SwitchRowProps,
+	type TextRowProps,
 	useNarrowViewport,
 	usePopup,
+	type ValueRowProps,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, type CSSProperties, type ReactNode, useId, useState } from "react";
 import { SmallSheet } from "./row-sheet.tsx";
-import type {
-	ActionRowProps,
-	CheckRowProps,
-	ChoiceRowProps,
-	InputRowProps,
-	More,
-	PickOption,
-	PickRowProps,
-	RowData,
-	RowListProps,
-	RowNoteProps,
-	SearchFieldProps,
-	SwitchRowProps,
-	TextRowProps,
-	ValueRowProps,
-} from "./row-tokens.ts";
 import styles from "./rows.module.css";
 
 /** A list of rows. */
@@ -66,18 +65,24 @@ function Item({
 	Icon,
 	children,
 	as,
+	href,
 	onClick,
 	disabled,
 	tone,
+	expanded,
 	data,
 	more,
 }: {
 	readonly Icon: ComponentType | undefined;
 	readonly children: ReactNode;
-	readonly as: "div" | "button";
+	/** A button, a link (to `href`), or neither. */
+	readonly as: "div" | "button" | "link";
+	readonly href?: string;
 	readonly onClick?: () => void;
 	readonly disabled?: boolean;
 	readonly tone?: "action" | "plain" | "danger";
+	/** A button folding rows open: whether they are (`aria-expanded`). */
+	readonly expanded?: boolean;
 	readonly data?: RowData;
 	readonly more?: More;
 }) {
@@ -103,9 +108,13 @@ function Item({
 	return (
 		<li className={styles.item}>
 			{as === "button" ? (
-				<button {...shared} disabled={disabled} onClick={onClick} type="button">
+				<button {...shared} aria-expanded={expanded} disabled={disabled} onClick={onClick} type="button">
 					{content}
 				</button>
+			) : as === "link" ? (
+				<a {...shared} href={href} onClick={onClick}>
+					{content}
+				</a>
 			) : (
 				<div {...shared} data-disabled={disabled === true ? "" : undefined}>
 					{content}
@@ -179,15 +188,22 @@ export function CheckRow({ label, checked, onChange, Icon, data }: CheckRowProps
  * A label and its value: with `onChoose` the whole row is its button and ends with ›; with `control`, the caller's
  * control stands at its end in the value's place.
  */
-export function ValueRow({ label, value, control, onChoose, more, Icon, data }: ValueRowProps) {
+export function ValueRow({ label, value, control, onChoose, href, more, Icon, data }: ValueRowProps) {
 	const end = (
 		<span className={styles.end}>
 			{control ?? <span className={styles.value}>{value}</span>}
-			{onChoose === undefined || more !== undefined ? null : <ChevronRightIcon />}
+			{(onChoose === undefined && href === undefined) || more !== undefined ? null : <ChevronRightIcon />}
 		</span>
 	);
 	return (
-		<Item as={onChoose === undefined ? "div" : "button"} data={data} Icon={Icon} more={more} onClick={onChoose}>
+		<Item
+			as={href !== undefined ? "link" : onChoose === undefined ? "div" : "button"}
+			data={data}
+			href={href}
+			Icon={Icon}
+			more={more}
+			onClick={onChoose}
+		>
 			<span className={styles.label}>{label}</span>
 			{end}
 		</Item>
@@ -369,11 +385,12 @@ export function TextRow({ text, empty, onChoose, whole, data }: TextRowProps) {
  * An action: its icon, its label in the link colour (the danger colour with `danger`, the text's with `plain`); the
  * whole row its button.
  */
-export function ActionRow({ label, Icon, onChoose, danger, plain, disabled, data }: ActionRowProps) {
+export function ActionRow({ label, Icon, onChoose, href, danger, plain, disabled, data }: ActionRowProps) {
 	return (
 		<Item
-			as="button"
+			as={href === undefined ? "button" : "link"}
 			data={data}
+			href={href}
 			disabled={disabled}
 			Icon={Icon}
 			onClick={onChoose}
@@ -381,6 +398,40 @@ export function ActionRow({ label, Icon, onChoose, danger, plain, disabled, data
 		>
 			<span className={styles.label}>{label}</span>
 			<span />
+		</Item>
+	);
+}
+
+/**
+ * A row folding the rows below it open in place, the whole row its button: its label (a muted line under it with
+ * `description`), then at its end their count while folded and ▾, or ▴ while open. The things plugin's own views draw
+ * it (the add sheet's Configuration, a place's kind groups on Settings and in `HereRows`); the rows it folds are the
+ * caller's, drawn below it while `open`.
+ */
+export function FoldRow({
+	label,
+	description,
+	count,
+	open,
+	onToggle,
+	Icon,
+	data,
+}: {
+	readonly label: ReactNode;
+	readonly description?: ReactNode;
+	readonly count: number;
+	readonly open: boolean;
+	readonly onToggle: () => void;
+	readonly Icon?: ComponentType;
+	readonly data?: RowData;
+}) {
+	return (
+		<Item as="button" data={data} expanded={open} Icon={Icon} onClick={onToggle}>
+			<Label description={description} label={label} />
+			<span className={styles.end}>
+				{open ? null : <span className={styles.value}>{count}</span>}
+				{open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+			</span>
 		</Item>
 	);
 }
@@ -393,14 +444,14 @@ export function ChoiceList({ children }: { readonly children: ReactNode }) {
 /** A choice (see the file's head), on the rows' one grid; `data` its test and probe hooks. */
 export function ChoiceRow({ Icon, name, end, onChoose, href, current, depth, disabled, more, data }: ChoiceRowProps) {
 	const narrow = useNarrowViewport();
-	const linkHref = useLinkHref();
 	const shared = {
 		className: styles.row,
 		"data-narrow": narrow ? "" : undefined,
 		"data-more": more === undefined ? undefined : "",
 		"data-current": current === true ? "" : undefined,
 		"data-iconless": Icon === undefined ? "" : undefined,
-		"aria-current": current === true ? ("page" as const) : undefined,
+		// The chosen option, not the page shown: "true", never "page".
+		"aria-current": current === true ? ("true" as const) : undefined,
 		style: depth === undefined ? undefined : ({ "--row-depth": depth } as CSSProperties),
 		...data,
 	};
@@ -422,7 +473,7 @@ export function ChoiceRow({ Icon, name, end, onChoose, href, current, depth, dis
 					{content}
 				</button>
 			) : (
-				<a {...shared} href={linkHref(href)} onClick={onChoose}>
+				<a {...shared} href={href} onClick={onChoose}>
 					{content}
 				</a>
 			)}

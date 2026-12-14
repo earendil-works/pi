@@ -64,7 +64,7 @@ if (web?.kind === "script") {
 		h.serve(v3web.Panels, { compose: (table) => table.map(({ value }) => value.title) }),
 	);
 	const page = createHost({ onError: () => {} });
-	const facet = evaluateFacet(web, { hostPackages: webModules, plugin: built.plugins["panel"]! });
+	const facet = evaluateFacet(web, { hostPackages: webModules, plugin: built.plugins.panel! });
 	await page.load(
 		[
 			{ name: "@acme/page", facet: panels },

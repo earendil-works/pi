@@ -1,7 +1,7 @@
 // The mentions plugin's messages: every key of its catalog has a text, and a second catalog renders instead.
 
 import { describe, it } from "node:test";
-import { checkCatalog } from "../../things/test/catalog.ts";
+import { checkCatalog } from "../../../test/things/catalog.ts";
 import { messages } from "../messages.ts";
 
 describe("the mentions plugin's messages", () => {

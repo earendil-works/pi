@@ -175,11 +175,20 @@ export async function fleet(
 	};
 }
 
-/** Waits until `ready()` holds, polling every 10 ms, for at most `ms`. */
+/** How many turns of the event loop `until` checks after before it polls every 10 ms. */
+const TURNS = 20;
+
+/**
+ * Waits until `ready()` holds: checked after each of the next turns of the event loop (what work in this process
+ * settles), then every 10 ms (what waits for a child or a timer). Polling alone took 10 ms for each wait: a loop of a
+ * thousand holds took ten seconds.
+ */
 export async function until(ready: () => boolean): Promise<void> {
 	const done = pendingWait(() => "until");
 	try {
-		while (!ready()) await new Promise((resolve) => setTimeout(resolve, 10));
+		for (let turn = 0; !ready(); turn++) {
+			await new Promise((resolve) => (turn < TURNS ? setImmediate(resolve) : setTimeout(resolve, 10)));
+		}
 	} finally {
 		done();
 	}

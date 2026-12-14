@@ -17,19 +17,13 @@ import { join } from "node:path";
 import { StatementSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import {
-	AgentKind,
-	type AgentThingId,
 	bool,
-	type ConversationKey,
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
 	type Host,
 	int,
 	json,
-	MachineV1,
-	ModelChoice,
-	ModelProviderV1,
 	method,
 	nul,
 	obj,
@@ -37,19 +31,29 @@ import {
 	type P4Principal,
 	type PluginFacet,
 	Server,
-	SessionDefaultsKind,
 	type SessionId,
 	sqliteBackend,
 	str,
 	union,
 	ViewId,
 } from "@earendil-works/p4/v1";
+import { MachineV1 } from "@earendil-works/p4/v1/environments";
+import { type ConversationKey, ModelChoice } from "@earendil-works/p4/v1/harness";
+import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import { callerKey, openNodeSqliteDatabase, ServerRuntime, WorkerRunners } from "@earendil-works/p4/v1/server";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
+import { THINGS } from "../../../test/things/world.ts";
 import { eventually } from "../../../test/until.ts";
-import { THINGS } from "../../things/test/world.ts";
-import { type ConversationInfo, type Report, type RunState, RunState as RunStateSchema } from "../contract.ts";
+import {
+	AgentKind,
+	type AgentThingId,
+	type ConversationInfo,
+	type RunState,
+	RunState as RunStateSchema,
+	SessionDefaultsKind,
+} from "../contract.ts";
 import { DefaultsStore } from "../defaults.ts";
+import type { Report } from "../own.ts";
 import { sessionsPlugin } from "../plugin.ts";
 import sessionsFacet from "../server.ts";
 import { AgentStore, fence } from "../store.ts";
@@ -218,6 +222,17 @@ describe("a person's recent folders", () => {
 		for (const name of ["c", "d", "e"]) await insert(at(name), ANN);
 		await late.remember();
 		assert.deepEqual(await recent(), ["/e", "/d", "/c", "/b", "/a"], "an older make arriving late evicts nothing");
+	});
+
+	// Page audit round 2 (sessions-subagents-1 M1): a use in the oldest's millisecond that the read order ranks above it
+	// (the later folder name first) was dropped.
+	it("keep a use in the oldest's millisecond that their order ranks above it, in the oldest's place", async () => {
+		const first = await insert(at("a"), ANN);
+		for (const name of ["b", "c", "d", "e"]) await insert(at(name), ANN);
+		await s.store.remember({ agentThing: first.agentThing, person: ANN, location: at("z") }, context);
+		assert.deepEqual(await recent(), ["/e", "/d", "/c", "/b", "/z"]);
+		await s.store.remember({ agentThing: first.agentThing, person: ANN, location: at("0") }, context);
+		assert.deepEqual(await recent(), ["/e", "/d", "/c", "/b", "/z"], "ranked below the oldest: not kept");
 	});
 
 	// Astra, round 2: the make's `made` read the session's location then, so a move meanwhile replaced the folder made in.

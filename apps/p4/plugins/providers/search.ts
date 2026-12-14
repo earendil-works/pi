@@ -1,5 +1,6 @@
 // Searching models by name (`SessionModels.list` on the server, the model picker and the Settings part on the page):
-// each word of the query a prefix of a word of the provider's name, the model's name or its id, folded as names are.
+// each word of the query a prefix of a word of the provider's names (its own, "Personal Radius", and its pi-ai
+// provider's, "Radius"), the model's name or its id, folded as names are.
 // Plain functions: every host imports them; the model picker matches by the same rule and ranks on top of it
 // (`model-list.ts`).
 
@@ -11,13 +12,19 @@ export function filtered(rows: readonly ProviderRows[], query: string | undefine
 	if (words.length === 0) return [...rows];
 	const result: ProviderRows[] = [];
 	for (const row of rows) {
-		const provider = searchWords(row.providerName);
+		const provider = providerWords(row);
 		const models = row.models.filter((model) =>
 			matches(words, provider, searchWords(model.name), searchWords(model.model)),
 		);
 		if (models.length > 0) result.push({ ...row, models });
 	}
 	return result;
+}
+
+/** The words of a provider's names, its own and its pi-ai provider's (each once), as `searchWords` folds them. */
+export function providerWords(row: Pick<ProviderRows, "name" | "providerName">): string[] {
+	if (row.name === row.providerName) return searchWords(row.name);
+	return [...new Set([...searchWords(row.name), ...searchWords(row.providerName)])];
 }
 
 /** One provider's `models` filtered by `query`, its provider named `providerName`. */

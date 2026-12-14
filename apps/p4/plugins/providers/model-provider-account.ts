@@ -8,13 +8,10 @@
 // cut has it, so an account keeps only its cut and a model no account has is never copied.
 
 import type { Api, Ctx, FacetHost, JsonValue, Model, P4Principal } from "@earendil-works/p4/v1";
-import {
-	ModelProviderAccount,
-	ModelProviderStore,
-	type ModelProviderType,
-	ModelProviderTypes,
-} from "./contract.server.ts";
+import { type ModelProviderType, ModelProviderTypes } from "./contract.server.ts";
 import type { ModelId, ModelInfo, ProviderId, ProviderTypeId } from "./contract.ts";
+import { modelDefinition, modelInfo } from "./model-definitions.ts";
+import { ModelProviderAccount, ModelProviderStore } from "./own.server.ts";
 
 /** A model provider's account (`ModelProviderAccount`'s `account`, when it has a row). */
 export type Account = {
@@ -93,7 +90,7 @@ class Shipped {
 			if (has !== undefined && !has.has(model.id)) continue;
 			let made = this.#made.get(model.id);
 			if (made === undefined) {
-				made = { definition: plain(model), info: modelInfo(model) };
+				made = { definition: modelDefinition(model), info: modelInfo(model) };
 				this.#made.set(model.id, made);
 			}
 			models.push(made.definition);
@@ -115,32 +112,6 @@ export async function accountDefinition(
 ): Promise<JsonValue | undefined> {
 	const account = (await ctx.get(ModelProviderAccount, { provider, providerType })).account.value;
 	const at = account?.infos.findIndex((info) => info.model === model) ?? -1;
-	// The account's definitions are plain JSON (`plain` made them so; `unknown` in the schema).
+	// The account's definitions are plain JSON (`modelDefinition` made them so; `unknown` in the schema).
 	return account === null || at < 0 ? undefined : (account.models[at] as JsonValue);
-}
-
-/** `model` (pi-ai's definition) as pickers and the Settings part show it. */
-export function modelInfo({ id, name, reasoning, contextWindow, cost }: Model<Api>): ModelInfo {
-	return {
-		// pi-ai's model id, a model of its provider's: the id is made here.
-		model: id as ModelId,
-		name,
-		reasoning,
-		contextWindow,
-		cost: { input: cost.input, output: cost.output, cacheRead: cost.cacheRead, cacheWrite: cost.cacheWrite },
-	};
-}
-
-/**
- * `value`, a pi-ai definition, as JSON: an own property that is `undefined` left out, at every depth. A provider may
- * give one (pi-ai's faux provider: `inputLimits: undefined`), and a member's value that is not JSON fails its delivery
- * over a link.
- */
-function plain(value: unknown): JsonValue {
-	if (Array.isArray(value)) return value.map(plain);
-	// A definition holds JSON's types and `undefined` only (trust boundary: pi-ai's provider data).
-	if (value === null || typeof value !== "object") return value as JsonValue;
-	const result: { [key: string]: JsonValue } = {};
-	for (const [key, field] of Object.entries(value)) if (field !== undefined) result[key] = plain(field);
-	return result;
 }

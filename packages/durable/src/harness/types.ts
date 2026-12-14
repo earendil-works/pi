@@ -249,12 +249,22 @@ export type NestedToolExecutionResult = {
 	 * blocked, interrupted, aborted); `diagnostics` say what went wrong.
 	 */
 	readonly structuredOutput?: JsonValue;
+	/** The tool ran and declares `structuredOutputSchema`: `structuredOutput` is its value, not its output. */
+	readonly structured?: true;
 	readonly isError: boolean;
 	readonly details?: JsonValue;
 	readonly diagnostics: readonly ToolDiagnostic[];
 	readonly usage?: Usage;
 	/** Execution time of the attempt that produced the result; absent when it never executed. */
 	readonly durationMs?: number;
+	/**
+	 * What the call acted on, as its tool's `subject()` says from the call's final arguments, for a caller that lists its
+	 * calls (code mode's `details.calls`). Absent when the tool declares none; when the call never reached intent (the tool
+	 * was unavailable, its arguments invalid, a hook blocked it); when the tool no longer resolved after intent or the
+	 * last abort attempt skipped the hooks; for a result synthesized for a faulted or orphaned task; and when the subject
+	 * was dropped (too long, not strict JSON, or a throw: a `subject_dropped` warning says why).
+	 */
+	readonly subject?: JsonObject;
 };
 
 /**
@@ -384,21 +394,31 @@ export interface ToolExecutionApi<TDetails extends JsonValue = JsonValue, C exte
 	 *
 	 * Awaiting a nested call holds this call's invocation for as long as it takes, also while it is parked; a tool that
 	 * starts calls with `wait: false` and parks on their tasks (`{ kind: "wait", on }`) lets the Session go idle instead.
+	 *
+	 * `namespace`: the call names a tool of this namespace (`<namespace>__<tool>`) that may still arrive, as code mode
+	 * calls a pending namespace's tools. The name resolves among the namespace's tools, the one of that exact name, else
+	 * the only one that differs from it only in case and punctuation; the call runs, and hooks see it, under the tool's
+	 * name. While the namespace is pending (`ToolNamespace.pending`) and the tool is missing, the call parks until a
+	 * registry change brings it, a minute at most from its first wait; then it fails `tool_unavailable`, saying whether
+	 * the namespace is still connecting or has no such tool.
 	 */
 	executeTool(
 		name: string,
 		args: JsonObject,
 		context: Context,
-		options?: { readonly key?: string; readonly progress?: boolean; readonly wait?: true },
+		options?: NestedCallOptions & { readonly wait?: true },
 	): Promise<NestedToolExecutionResult>;
 	/** As above, but returns once the nested call is started or found, with a handle to its result. */
 	executeTool(
 		name: string,
 		args: JsonObject,
 		context: Context,
-		options: { readonly key?: string; readonly progress?: boolean; readonly wait: false },
+		options: NestedCallOptions & { readonly wait: false },
 	): Promise<NestedToolCall>;
 }
+
+/** Options of `executeTool()` besides `wait`. */
+export type NestedCallOptions = { readonly key?: string; readonly progress?: boolean; readonly namespace?: string };
 
 /** A nested call started without waiting for it (`executeTool()` with `wait: false`). */
 export type NestedToolCall = {
@@ -447,6 +467,18 @@ export type ToolRegistration<
 	 * output, success or error, as `NestedToolExecutionResult.structuredOutput` describes.
 	 */
 	readonly structuredOutputSchema?: object;
+	/**
+	 * What a call of this tool acts on, for a caller that lists its nested calls (code mode's `details.calls`), kept whole
+	 * where the arguments are cut for display: a small object from the call's recorded final arguments (after
+	 * `prepareArguments`, validation and `beforeTool`, as stored, whatever `execute` later does to the object it gets),
+	 * such as the path a file tool acts on. Pure and fast: called when a nested call that reached intent settles, whatever
+	 * its ending, never for a model-issued call; once per settling attempt, so again when an abort wins before the result's
+	 * commit or a crash cuts the attempt off. Only the committed result keeps a value, and a stored result is never
+	 * computed again. Its compact JSON may have at most 1,024 characters (every listed call of a script keeps it, and a
+	 * script's calls are not bounded in number): a longer subject, a value that is not strict JSON, or a throw is dropped,
+	 * never cut, with a `subject_dropped` warning in the nested result and a report (`HarnessOptions.onReport`).
+	 */
+	subject?(args: ToolArgs<TParameters>): JsonObject;
 	/**
 	 * Who may call the tool: the model, other tools through `executeTool()`, or both (default). A code mode tool is
 	 * `["model"]`, so scripts cannot start scripts; tools behind code mode, such as MCP tools, can be `["tools"]`, so the
@@ -514,9 +546,17 @@ export type Wrap<Tool extends ToolRegistration = ToolRegistration> =
 /**
  * A named group of tools for code mode: the extension that brings the tools declares it. `description` is one line,
  * shown in the `codemode` prompt section; `instructions` is the longer how-to, returned only by `describeNamespace()`;
- * `searchTools()` searches both.
+ * `searchTools()` searches both. `pending`: its tools may still arrive (an MCP server connecting). A script may call
+ * `<name>__<tool>` before it is registered (`executeTool()`'s `namespace`): the nested call waits for it, a minute at
+ * most, and runs once it is there; once the namespace is no longer pending (the first declaration of its name decides),
+ * a tool still missing fails as unavailable. The namespace's tools must be named `<name>__<tool>`.
  */
-export type ToolNamespace = { readonly name: string; readonly description: string; readonly instructions?: string };
+export type ToolNamespace = {
+	readonly name: string;
+	readonly description: string;
+	readonly instructions?: string;
+	readonly pending?: boolean;
+};
 
 export interface Extension<Tool extends ToolRegistration = ToolRegistration> {
 	readonly name: string;
@@ -525,6 +565,8 @@ export interface Extension<Tool extends ToolRegistration = ToolRegistration> {
 	 * `codemode` section lists it while the extension is selected, also before it has any tools.
 	 */
 	readonly namespace?: ToolNamespace;
+	/** Namespaces it declares besides its own and its tools', such as those of MCP servers whose tools are not there yet. */
+	readonly namespaces?: readonly ToolNamespace[];
 	readonly tools?: readonly Tool[];
 	readonly sections?: readonly PromptSection<Tool>[];
 	readonly hooks?: readonly HookRegistration[];

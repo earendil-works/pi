@@ -10,12 +10,13 @@
 // The commands print their markers through the shell (`re''ady`), so the typed command line's echo never matches.
 
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type Location, ThisDevice, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, until, uuidv7 } from "@earendil-works/p4/v1";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
+import type { Location } from "@earendil-works/p4/v1/harness";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import {
 	ids,
@@ -25,11 +26,13 @@ import {
 	type TestServer,
 	testHarness,
 	testServer,
+	thingsStore,
+	within,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
-import { eventually, within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { TerminalTools, type ToolRead } from "../contract.ts";
+import { eventually } from "../../../test/until.ts";
+import { TerminalTools, type ToolRead } from "../own.ts";
+import { closeTerminalTest, keptOf } from "./kept-terminals.ts";
 
 /** The terminals plugin's folder: its worker facet is the session's. */
 const TERMINALS = fileURLToPath(new URL("../", import.meta.url));
@@ -37,22 +40,24 @@ const TERMINALS = fileURLToPath(new URL("../", import.meta.url));
 let t: TestServer;
 let h: TestHarness;
 let location: Location;
+let close: (() => Promise<void>) | undefined;
 
 beforeEach(async () => {
 	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+	close = () => t.close(context);
 	const one = await t.host.get(OneThing, { kind: ThisDevice.name }, context);
 	// `OneThing` answers any kind's id: this one is This device's.
 	const machine = ids.thing(await until(one.thing, (id) => id !== "", within("This device", context)), ThisDevice);
 	location = { machine, folder: ids.folder(t.home) };
+	const { pi } = await thingsStore(t.host, context);
 	h = await testHarness(t, { plugins: [TERMINALS], location }, context);
+	close = () => closeTerminalTest(pi, h, t);
 });
 
 afterEach(async () => {
-	try {
-		await h?.close(context);
-	} finally {
-		await t?.close(context);
-	}
+	const end = close;
+	close = undefined;
+	await end?.();
 });
 
 /** The model's turn running `code` as a script, then its answer. */
@@ -131,7 +136,11 @@ describe("the terminal tools", () => {
 		assert.match(result.capture.output, /^FULL-SCREEN/);
 	});
 
-	it("list the session's windows, and close one", async () => {
+	it("list the session's windows, and close one", async (test) => {
+		const { pi } = await thingsStore(t.host, context);
+		test.after(async () => {
+			assert.deepEqual(await keptOf(pi), [], "test teardown closes the other window");
+		});
 		const result = (await script(`
 			const one = await tools.terminal__open({ name: "one" });
 			const two = await tools.terminal__open({ name: "two" });
@@ -160,7 +169,7 @@ describe("a replayed open", () => {
 		const { person, name } = await machineOwner(t, context);
 		const open = await h.harness(context);
 		const author = { kind: "person", person, name } as const;
-		const id = await open.submit(undefined, { text: "go", requestId: randomUUID(), author }, context);
+		const id = await open.submit(undefined, { text: "go", requestId: uuidv7(), author }, context);
 		// The open reached the server: its terminal is there while the call still waits.
 		await eventually(windows, (listed) => listed.some((window) => window.name === "once"));
 		await h.restart(context);
@@ -173,7 +182,7 @@ describe("a replayed open", () => {
 
 describe("refusals", () => {
 	it("refuse open while the agents hold no Work on This device", async () => {
-		const store = await t.host.get(ThingsStore, {}, context);
+		const store = await thingsStore(t.host, context);
 		await store.setSwitch(
 			{ workspace: h.workspace, item: { kind: "thing", thing: location.machine }, shown: false },
 			context,

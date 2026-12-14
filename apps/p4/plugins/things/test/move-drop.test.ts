@@ -6,16 +6,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { WorkspaceId } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { BROWSER_SKIP, ids, type PageWorld, pageWorld } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { type PageWorld, pageWorld } from "./page-world.ts";
 
 /** The move probe. */
 const PLUGINS = ["test/plugins/move-probe"];
 
 /** `workspace`'s parent as stored. */
 function parentOf(w: PageWorld, workspace: WorkspaceId): Promise<string | undefined> {
-	return w.store(async (store, ctx) => (await store.workspaces.one.page({ workspace }, 1, ctx)).items[0]?.parent);
+	return w.store(async (store, ctx) => (await store.workspace(workspace, ctx))?.parent);
 }
 
 describe("useMoveDrop", { skip: BROWSER_SKIP }, () => {
@@ -50,7 +50,7 @@ describe("useMoveDrop", { skip: BROWSER_SKIP }, () => {
 			const a = await w.workspace("A", w.team);
 			const b = await w.workspace("B", w.team);
 			// Plan comes down to A from Team; B hides it, so A would lose it below B.
-			const plan = await w.thing("Plan");
+			const plan = await w.thing("Plan", { kind: NotesKind.name });
 			await w.hide({ kind: "thing", thing: plan }, ids.workspace(b));
 			await w.probe("tree");
 			await w.page.browser.click(`[data-drop="A>B"]`);

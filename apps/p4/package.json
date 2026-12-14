@@ -32,6 +32,31 @@
 			"source": "./src/api/v1/testing.ts",
 			"types": "./dist/src/api/v1/testing.d.ts",
 			"import": "./dist/src/api/v1/testing.js"
+		},
+		"./v1/testing/page": {
+			"source": "./src/api/v1/testing-page.ts",
+			"types": "./dist/src/api/v1/testing-page.d.ts",
+			"import": "./dist/src/api/v1/testing-page.js"
+		},
+		"./v1/server/*": {
+			"source": "./plugins/*/contract.server.ts",
+			"types": "./dist/plugins/*/contract.server.d.ts",
+			"import": "./dist/plugins/*/contract.server.js"
+		},
+		"./v1/worker/*": {
+			"source": "./plugins/*/contract.worker.ts",
+			"types": "./dist/plugins/*/contract.worker.d.ts",
+			"import": "./dist/plugins/*/contract.worker.js"
+		},
+		"./v1/web/*": {
+			"source": "./plugins/*/contract.web.ts",
+			"types": "./dist/plugins/*/contract.web.d.ts",
+			"import": "./dist/plugins/*/contract.web.js"
+		},
+		"./v1/*": {
+			"source": "./plugins/*/contract.ts",
+			"types": "./dist/plugins/*/contract.d.ts",
+			"import": "./dist/plugins/*/contract.js"
 		}
 	},
 	"files": [
@@ -49,11 +74,13 @@
 	"scripts": {
 		"build": "node --disable-warning=ExperimentalWarning scripts/build-release.ts",
 		"check": "node ../../scripts/biome-check.mjs && tsc --noEmit",
+		"check:doc-imports": "bash scripts/check-doc-imports.sh",
 		"check:translations": "node --conditions=source --disable-warning=ExperimentalWarning --test plugins/translations-de/test/catalogs.test.ts",
 		"format": "node ../../scripts/biome-check.mjs --write",
 		"bench:compare": "node --conditions=source --disable-warning=ExperimentalWarning bench/compare/compare.ts",
-		"test": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"test/*.test.ts\" \"plugins/*/test/*.test.ts\"",
-		"test:recipes": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"docs/recipes/*/test/*.test.ts\"",
+		"test": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"test/*.test.ts\" \"test/things/*.test.ts\" \"plugins/*/test/*.test.ts\" && npm run test:page",
+		"test:page": "node --conditions=source --disable-warning=ExperimentalWarning --import @earendil-works/p4/v1/testing/page --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"test/*.test.tsx\" \"plugins/*/test/*.test.tsx\"",
+		"test:recipes": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"docs/recipes/*/test/*.test.ts\" && node --conditions=source --disable-warning=ExperimentalWarning --import @earendil-works/p4/v1/testing/page --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"docs/recipes/*/test/*.test.tsx\"",
 		"test:bench": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"bench/test/*.test.ts\"",
 		"test:release": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-concurrency=1 --test-timeout=900000 --test-force-exit \"test/release/*.test.ts\""
 	},
@@ -62,28 +89,54 @@
 	},
 	"dependencies": {
 		"@base-ui/react": "1.9.0",
-		"@earendil-works/chord": "1.9.1",
+		"@earendil-works/chord": "1.10.0",
 		"@earendil-works/design-tokens": "0.2.0",
+		"@earendil-works/elanor-code-themes": "0.1.1",
 		"@earendil-works/elanor-fonts": "0.2.1",
 		"@earendil-works/elanor-icons-react": "0.1.0",
+		"@earendil-works/elanor-markdown": "0.1.0",
 		"@earendil-works/elanor-react": "0.2.0",
-		"@earendil-works/pi-ai": "1.9.1",
-		"@earendil-works/pi-codemode": "1.9.1",
-		"@earendil-works/pi-durable": "1.9.1",
-		"@earendil-works/pi-env": "1.9.1",
+		"@earendil-works/pi-ai": "1.10.0",
+		"@earendil-works/pi-codemode": "1.10.0",
+		"@earendil-works/pi-durable": "1.10.0",
+		"@earendil-works/pi-env": "1.10.0",
 		"@earendil-works/pi-images": "0.1.1",
-		"@earendil-works/pi-mcp": "1.9.1",
-		"@earendil-works/pi-schema": "1.9.1",
+		"@earendil-works/pi-mcp": "1.10.0",
+		"@earendil-works/pi-schema": "1.10.0",
 		"@types/react": "19.2.14",
 		"@types/react-dom": "19.2.3",
 		"esbuild": "0.28.2",
+		"katex": "0.19.1",
 		"marked": "18.3.0",
+		"pele": "1.13.0",
 		"quickjs-wasi": "3.6.2",
 		"react": "19.3.0",
 		"react-dom": "19.3.0",
+		"shiki": "4.4.3",
 		"ws": "8.21.0"
 	},
+	"peerDependencies": {
+		"@testing-library/dom": "^10.4.2",
+		"@testing-library/user-event": "^14.6.14",
+		"jsdom": "^31.0.1"
+	},
+	"peerDependenciesMeta": {
+		"@testing-library/dom": {
+			"optional": true
+		},
+		"@testing-library/user-event": {
+			"optional": true
+		},
+		"jsdom": {
+			"optional": true
+		}
+	},
 	"devDependencies": {
-		"@earendil-works/pi-telemetry": "1.9.1"
+		"@earendil-works/pi-telemetry": "1.10.0",
+		"@testing-library/dom": "10.4.2",
+		"@testing-library/user-event": "14.6.14",
+		"@types/jsdom": "30.0.0",
+		"jsdom": "31.0.1",
+		"rolldown": "1.2.14"
 	}
 }

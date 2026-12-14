@@ -1,3 +1,5 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2154 # lib.sh's variables ($scratch, $feed, $key, $dl): test-scripts.sh sources it first
 # scripts/sparkle-signatures.sh (ERNDL-1383), on an app whose Sparkle is signed ad hoc as sign-app.sh signs it: that
 # passes; Autoupdate with an architecture missing, one added, or entitlements on one architecture fails.
 

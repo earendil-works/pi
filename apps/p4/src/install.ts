@@ -3,8 +3,10 @@
 // a checkout, `dist/main.js` (the command's bundle), or `dist/src/` (compiled one by one with the API, which
 // `/v1/testing` imports); `filesOf` finds p4's root from each.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import type { AppApi } from "@earendil-works/chord/plugins";
+import { API } from "./app.ts";
 
 /** p4's files. */
 export type Files = {
@@ -19,7 +21,10 @@ export type Files = {
 	readonly plugins: string;
 	/** How a session's worker starts: the source entry, or the built one; with the V8 flags for its memory. */
 	readonly worker: { readonly entry: string; readonly execArgv: readonly string[] };
-	/** The page's entry: the web surface builds the page's base bundle from it (source in both layouts). */
+	/**
+	 * The page's entry, which the web surface builds the page's base bundle from: a checkout's source, a release's
+	 * compiled `dist/src/web/page.js` (it imports the compiled API modules, so the page holds one copy of each).
+	 */
 	readonly web: string;
 	/** Node's arguments that run the `p4` command. */
 	readonly command: readonly string[];
@@ -48,7 +53,7 @@ export function filesOf(file: string): Files {
 		installed: true,
 		plugins: join(root, "plugins"),
 		worker: { entry: join(dist, "worker.js"), execArgv: [BUILT_FLAG, ...WORKER_V8_FLAGS] },
-		web: join(root, "src", "web", "page.tsx"),
+		web: join(dist, "src", "web", "page.js"),
 		command: [join(dist, "p4.js")],
 		supervisor: [join(dist, "supervisor.js")],
 	};
@@ -103,6 +108,18 @@ export const COMMAND = FILES.command;
 
 /** Node's arguments that run the background server's supervisor. */
 export const SUPERVISOR = FILES.supervisor;
+
+/**
+ * p4's API as plugin builds take it: `API` with the files it publishes, the built-in plugins' contracts
+ * (`@earendil-works/p4/v1/<plugin>`, `/v1/<facet>/<plugin>`: `package.json` patterns onto each plugin's `contract.ts`
+ * and `contract.<facet>.ts`). A plugin importing one gets a copy of the running p4's file, resolved under `source`
+ * (the contracts ship as source in both layouts) and tracked, so an edit of a contract reloads every plugin that
+ * copied it. The API's own modules are never copied.
+ */
+export const PLUGIN_API: AppApi = {
+	...API,
+	files: { dir: realpathSync(FILES.root), modules: ["server", "worker", "web", "testing"], conditions: ["source"] },
+};
 
 /** p4's version: its `package.json`'s. */
 export function version(): string {

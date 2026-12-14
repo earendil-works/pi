@@ -10,17 +10,17 @@ const L = "plugins/login-import";
 const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1564: Anthropic's ANTHROPIC_AUTH_TOKEN is no API key",
-		file: `${L}/sources.ts`,
-		find: '!(providerType === "anthropic" && name === "ANTHROPIC_AUTH_TOKEN")',
-		replace: "true",
+		file: `${L}/env-variables.ts`,
+		find: 'providerType === "anthropic" ? names.filter((name) => name !== "ANTHROPIC_AUTH_TOKEN") : names',
+		replace: "names",
 		tests: [`${L}/test/sources.test.ts`],
 		fails: "ANTHROPIC_AUTH_TOKEN alone gives no Anthropic key",
 	},
 	{
 		rule: "ERNDL-1564: an environment variable's place comes before auth.json",
 		file: `${L}/found.ts`,
-		find: '(source.kind === "env" ? 0 : 1);',
-		replace: '(source.kind === "env" ? 1 : 0);',
+		find: "const RANK = { shell: 0, server: 1, pi: 2 } as const;",
+		replace: "const RANK = { shell: 2, server: 1, pi: 0 } as const;",
 		tests: [`${L}/test/found.test.ts`],
 		fails: "the environment, then auth.json",
 	},
@@ -35,7 +35,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1564: what find read is used once",
 		file: `${L}/server.ts`,
-		find: "\t\t\t\t\tkept = undefined;\n",
+		find: "\t\t\t\t\tif (found !== undefined && kept?.find === find) kept = undefined;\n",
 		replace: "",
 		tests: [`${L}/test/server.test.ts`],
 		fails: "a second hold finds nothing, and says so",
@@ -43,10 +43,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1564: a pick held is the owner's finished sign-in of its provider's flow, with the key found",
 		file: `${L}/server.ts`,
-		find: "const flow = flowOf(kindOf(providerType));",
+		find: "const flow = flowOf(kindOf(picked.providerType));",
 		replace: 'const flow = flowOf(kindOf("openai"));',
 		tests: [`${L}/test/server.test.ts`],
-		fails: "the owner's sign-in of Anthropic's flow, its credential the key found",
+		fails: "the owner's sign-in of Anthropic's flow, its credential the key found, its source the variable",
 	},
 ];
 

@@ -16,7 +16,7 @@ export const PAGE_VIEWER: FileViewer = {
 	title: messages.message("viewerPage"),
 	extensions: PAGE_EXTENSIONS,
 	holds: "text",
-	Viewer: PageViewer,
+	component: PageViewer,
 };
 
 /** HTML file `file` as its page (see the file's head). */

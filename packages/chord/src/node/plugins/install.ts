@@ -231,8 +231,14 @@ async function run(
 		cwd,
 		stdio: ["ignore", "pipe", "pipe"],
 		signal: context.abortSignal,
-		// Never a prompt for credentials: an install runs unattended.
-		env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+		// Never a prompt for credentials: an install runs unattended. GIT_TERMINAL_PROMPT stops only git's own prompt; ssh,
+		// which git runs for ssh URLs, asks for a passphrase on the terminal itself unless in batch mode. A GIT_SSH_COMMAND
+		// of the user's is kept: it may be needed to reach the host at all.
+		env: {
+			...process.env,
+			GIT_TERMINAL_PROMPT: "0",
+			GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? "ssh -o BatchMode=yes",
+		},
 	});
 	let output = "";
 	let stdout = "";

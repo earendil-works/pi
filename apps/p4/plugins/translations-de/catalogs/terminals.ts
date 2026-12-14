@@ -1,7 +1,7 @@
 // German catalog for pi.terminals.
 
 import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
-import type { messages } from "../../terminals/messages.ts";
+import type { messages } from "@earendil-works/p4/v1/terminals";
 
 export const catalog = {
 	namespace: "pi.terminals",
@@ -34,6 +34,7 @@ export const catalog = {
 			`In diesem Terminal läuft ${program}. Wird das Terminal beendet, endet auch das Programm.`,
 		killUnknown: "In diesem Terminal läuft ein Programm. Wird das Terminal beendet, endet auch das Programm.",
 		killAct: "Beenden",
+		killRefused: "Der Rechner hat das Programm nicht beendet; es läuft vielleicht noch. Versuch es noch einmal.",
 		exited: (code: number) => `Mit Code ${code} beendet`,
 		exitedUnknown: "Beendet",
 		startAgain: "Hier neu starten",
@@ -50,6 +51,7 @@ export const catalog = {
 		killKeptText: "Sein Programm wird beendet.",
 		killKeptSession: (session: string) => `Sein Programm wird beendet, und es verlässt ${session}.`,
 		connecting: "Verbinde…",
+		cantShow: "Kann hier nicht angezeigt werden.",
 		unreachable: "Der Rechner ist gerade nicht erreichbar.",
 		input: "Terminaleingabe",
 		keys: "Zusätzliche Tasten",

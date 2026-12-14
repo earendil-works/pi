@@ -1,13 +1,15 @@
-// A thing row's sheet on a place's Settings face (target §20; the one rule for every row, groups mock 10, 11, 15): Open
-// first, then what the reader may do with it here, its removal last in the danger colour with a line saying what it
-// does.
+// A thing row's sheet on a place's Settings face (target §20; the one rule for every row, groups mock 10, 11, 15): the
+// row's ⋯ opens it (its tap opens the thing's Settings face), shown only where the sheet holds an action for the
+// reader (`row-actions.ts`, the rule its rows are drawn by). Open is a separate action for content, also used in a
+// session's Things list.
 // - A thing living here: Open, Rename (its name in place, Rename's tick), Move… and Delete (Move's tick, behind a
 //   question); a fixed thing (This device, the vault) no Move or Delete, its line saying why.
-// - A thing from above: Open, Override here (an override kind: the add sheet on its form, starting from this one),
+// - A thing from above: Open, Override here (an override kind `makes` offers the reader here: the add sheet on its form,
+//   starting from this one; none where it can't be made, as session defaults in a session),
 //   Hide here (Hide's tick: hidden here and below; it stays where it lives; for an override kind none of the kind
 //   from above applies here and below, its note in the kind's words: `thingPage`'s `hiddenLine`).
 
-import { type KindName, type ManagedRow, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import type { KindName, ManagedRow, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	AddThing,
@@ -18,34 +20,41 @@ import {
 	MoveUpIcon,
 	RowList,
 	RowSheet,
+	ThingPages,
 	useAction,
-	useHeld,
 	useKindIcon,
 	useMessages,
 	useMessageText,
 	useNames,
+	useOpenThing,
 	useRegistry,
-	useWatch,
 	useWorkspace,
 	VisibilityOffIcon,
+	WorkspacePages,
 } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
-import { ThingKindsView } from "./kinds-view.ts";
+import { useKindsData } from "./kinds-data.ts";
 import { page } from "./page-messages.ts";
+import { useSheetActions } from "./row-actions.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";
-import { ThingPages, WorkspacePages } from "./thing-page.ts";
-import { useOpenThing } from "./use-view-order.ts";
+import { INFO } from "./workspace-info.ts";
 
-/** `row`'s sheet at `workspace`, `from` the name of the place it comes from (or lives in). */
+/**
+ * `row`'s sheet at `workspace`, `from` the name of the place it comes from (or lives in). `destination`, where the
+ * row's own tap goes: the thing's Settings face (`"settings"`: Open only for a kind with a view of its own, a
+ * configuration kind's Settings face being all it opens to) or the thing (`"view"`: Open for every thing let in).
+ */
 export function ThingRowSheet({
 	workspace,
 	row,
+	destination,
 	from,
 	onClose,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly row: ManagedRow;
+	readonly destination: "settings" | "view";
 	readonly from: string;
 	readonly onClose: () => void;
 }) {
@@ -53,29 +62,35 @@ export function ThingRowSheet({
 	const names = useNames();
 	const icon = useKindIcon();
 	const openThing = useOpenThing();
-	const held = useWorkspace(workspace);
-	const ref = held.kind === "ready" ? held.ref : undefined;
-	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
-	const rename = withTicks(ref, "rename");
-	const move = withTicks(ref, "move");
-	const hide = withTicks(ref, "hide");
-	const action = useAction();
+	const pageOfKind = useRegistry(ThingPages)?.get(row.kind)?.value;
+	const held = useWorkspace(workspace, NO_READ);
+	const ready = held.kind === "ready" ? held.held : undefined;
+	const rename = ready?.can.rename;
+	const move = ready?.can.move;
+	const hide = ready?.can.hide;
+	// What the sheet offers, by the rule a row asks before giving its ⋯.
+	const asked = useMemo(() => [row], [row]);
+	const shows = useSheetActions(workspace, asked, destination)(row);
+	// The note follows the kind, not the offer: one of an `override` kind hides its kind also where Override here isn't
+	// offered (session defaults in a session).
+	const overrides = useKindsData(KINDS)?.kinds[row.kind]?.override === true;
+	const action = useAction(ready);
 	const [open, setOpen] = useState<"move" | "delete" | "override" | undefined>(undefined);
 	const name = names.thing(row.kind, row.name);
 	const kind = names.kind(row.kind);
 	const here = row.from === null;
-	const override = !here && kinds?.[row.kind]?.override === true;
 	const fixedLine = useFixedLine(workspace);
-	const hiddenLine = useHiddenLine(row.kind);
+	const text = useMessageText();
+	const hiddenLine = pageOfKind?.hiddenLine === undefined ? t("hiddenOverride") : text(pageOfKind.hiddenLine);
 	const note = here
 		? row.fixed
-			? fixedLine
+			? fixedLine?.line
 			: move === undefined
 				? undefined
 				: t("deleteNote")
 		: hide === undefined
 			? undefined
-			: override
+			: overrides
 				? hiddenLine
 				: t("hideNote", from);
 	return (
@@ -95,7 +110,7 @@ export function ThingRowSheet({
 			note={note}
 			onClose={onClose}
 			onRename={
-				here && row.letIn && rename !== undefined
+				shows.rename && rename !== undefined
 					? (next, ctx) => rename.renameThing({ thing: row.thing, name: next }, ctx)
 					: undefined
 			}
@@ -104,9 +119,9 @@ export function ThingRowSheet({
 			{({ close, rename: startRename }) => (
 				<>
 					<RowList>
-						{row.letIn ? (
+						{shows.open ? (
 							<ActionRow
-								data={{ "data-things-row-open": row.thing }}
+								data={{ "data-things-row-view": row.thing }}
 								Icon={ChevronRightIcon}
 								label={t("open")}
 								// In the view its row's facts pick, named by the address: one wave, no `Locate` first.
@@ -114,7 +129,7 @@ export function ThingRowSheet({
 								plain
 							/>
 						) : null}
-						{here && row.letIn && rename !== undefined ? (
+						{shows.rename ? (
 							<ActionRow
 								data={{ "data-things-row-rename": row.thing }}
 								Icon={EditIcon}
@@ -123,7 +138,7 @@ export function ThingRowSheet({
 								plain
 							/>
 						) : null}
-						{here && !row.fixed && row.letIn && move !== undefined ? (
+						{shows.move ? (
 							<ActionRow
 								data={{ "data-things-row-move": row.thing }}
 								Icon={MoveUpIcon}
@@ -132,7 +147,7 @@ export function ThingRowSheet({
 								plain
 							/>
 						) : null}
-						{override && !row.hidden ? (
+						{shows.override ? (
 							<ActionRow
 								data={{ "data-things-row-override": row.thing }}
 								Icon={EditIcon}
@@ -141,7 +156,7 @@ export function ThingRowSheet({
 								plain
 							/>
 						) : null}
-						{here && !row.fixed && move !== undefined ? (
+						{shows.remove ? (
 							<ActionRow
 								danger
 								data={{ "data-things-row-delete": row.thing }}
@@ -150,10 +165,11 @@ export function ThingRowSheet({
 								onChoose={() => setOpen("delete")}
 							/>
 						) : null}
-						{!here && hide !== undefined ? (
+						{shows.hide && hide !== undefined ? (
 							<ActionRow
 								danger
 								data={{ "data-things-row-hide": row.thing }}
+								disabled={action.pending}
 								Icon={VisibilityOffIcon}
 								label={t("hideHere")}
 								onChoose={() =>
@@ -205,21 +221,25 @@ export function ThingRowSheet({
 	);
 }
 
-/** What hiding one of override kind `kind` from above means here: its kind's words (`hiddenLine`), else the generic. */
-function useHiddenLine(kind: KindName): string {
-	const { t } = useMessages(page);
-	const text = useMessageText();
-	const line = useRegistry(ThingPages)?.get(kind)?.value.hiddenLine;
-	return line === undefined ? t("hiddenOverride") : text(line);
-}
-
-/** Why a fixed thing has no Move or Delete: its workspace kind's words (`fixedLine`), else the things layer's. */
-function useFixedLine(workspace: WorkspaceId): string {
+/**
+ * Why a fixed thing of `workspace` has no Move or Delete (target §8, "Things a workspace is made with"): worded by the
+ * kind of `workspace`, the workspace it belongs to (`workspacePage`'s `fixedLine`), else the things layer's generic
+ * one, with that kind; `undefined` until the kind is known, so the line never changes its words. The row sheet's note
+ * and the thing's Settings face both say it so.
+ */
+export function useFixedLine(workspace: WorkspaceId): { readonly kind: KindName; readonly line: string } | undefined {
 	const { t } = useMessages(page);
 	const text = useMessageText();
 	const pages = useRegistry(WorkspacePages);
-	const held = useWorkspace(workspace);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
-	const line = info === undefined ? undefined : pages?.get(info.kind)?.value.fixedLine;
-	return line === undefined ? t("fixedLine") : text(line);
+	const held = useWorkspace(workspace, INFO);
+	const info = held.kind === "ready" ? held.held.data.info : undefined;
+	if (info === undefined || pages === undefined) return undefined;
+	const line = pages.get(info.kind)?.value.fixedLine;
+	return { kind: info.kind, line: line === undefined ? t("fixedLine") : text(line) };
 }
+
+/** A hold reading no member. */
+const NO_READ = [] as const;
+
+/** What the sheet reads of the kinds' data: whether a row's kind overrides. */
+const KINDS = ["kinds"] as const;

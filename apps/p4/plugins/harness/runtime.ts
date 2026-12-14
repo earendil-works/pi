@@ -20,13 +20,9 @@ import {
 	awaitWithContext,
 	BACKGROUND_CONTEXT,
 	type Context,
-	type ConversationKey,
-	conversationId,
-	type ExpandedMention,
 	epochNow,
 	epochPlus,
 	forbidden,
-	inputDraft,
 	invalid,
 	type P4Principal,
 	type RegistryValue,
@@ -41,24 +37,13 @@ import {
 	type Conversation,
 	createFitImagesExtension,
 	createRegistry,
-	type Deadline,
 	type Extension,
 	fitImages,
 	Harness,
-	HarnessPlugins,
-	HarnessSettings,
-	HeldThings,
 	hold,
 	type ImageProcessor,
-	InterfaceHarnessParts,
 	imageLimits,
-	KindTools,
-	type OpenHarness,
-	type RunSettings,
-	SessionHarness,
-	SessionSettings,
 	StoreStorage,
-	ThingHarnessParts,
 	type Wake,
 	WorkerBusy,
 	WorkerRuntime,
@@ -66,6 +51,17 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import { AgentParts, type Owners, type Plugins, type Tables } from "./agent-parts.ts";
 import { sessionCodemode, workerSandbox } from "./codemode.ts";
+import { type ConversationKey, conversationId, type ExpandedMention, inputDraft } from "./contract.ts";
+import {
+	type Deadline,
+	HarnessPlugins,
+	HarnessSettings,
+	HeldThings,
+	type OpenHarness,
+	type RunSettings,
+	SessionHarness,
+	SessionSettings,
+} from "./contract.worker.ts";
 import { effectsOf } from "./effects.ts";
 import { follow } from "./follow.ts";
 import { messages } from "./messages.ts";
@@ -74,6 +70,8 @@ import { harnessPlugin } from "./plugin.ts";
 import { REPLIES } from "./reply.ts";
 import { SENDERS } from "./senders.ts";
 import { ConversationSettings, locationsOf, type Pins } from "./settings.ts";
+import { InterfaceHarnessParts, ThingHarnessParts } from "./thing-harness.ts";
+import { KindTools } from "./thing-tools.ts";
 import { Wakeups } from "./wakeups.ts";
 
 /**
@@ -339,22 +337,23 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 		locations,
 		env: (location, context) => opened.value.parts.env(location, context),
 		ready,
-		submit: async (conversation, { text, requestId, author, mentions }, context) => {
+		submit: async (conversation, { text, requestId, author, whenBusy, mentions }, context) => {
 			// The send's one deadline: readiness and the mentions' expansion share the ready bound.
 			const deadline = epochPlus(epochNow(), READY_MS);
 			await ready(context);
 			refuseEnded();
-			const expanded = mentions === undefined ? NO_MENTIONS : await mentions(deadline, context);
+			const expanded = mentions === undefined ? { text, mentions: NO_MENTIONS } : await mentions(deadline, context);
 			refuseEnded();
 			const { durable, parts } = opened.value;
 			const key = conversation ?? (await mainNow(context));
 			const target = await durable.conversation(conversationId(key), context);
 			if (target === undefined) throw invalid("args", `harness: no conversation ${key}`);
-			const placed = await fittedImages(expanded, target, parts, runtime.value.images, context);
+			const placed = await fittedImages(expanded.mentions, target, parts, runtime.value.images, context);
 			// Again at the write: the work may have ended (its Durable closing) while the conversation was looked up; a
 			// send submitted before the end is frozen with the rest of the work.
 			refuseEnded();
-			return (await target.submit({ ...inputDraft(author, text, placed), requestId }, context)).id;
+			return (await target.submit({ ...inputDraft(author, expanded.text, placed), requestId, whenBusy }, context))
+				.id;
 		},
 	};
 	self.contribute(SessionHarness, harness);

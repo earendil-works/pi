@@ -1,34 +1,29 @@
-// The providers plugin's page contract (target §14, §18; `/v1/web` re-exports it): the model picker's token (its
-// component is the web facet's, `model-picker.tsx`, so a live apply changes it on every open page), the sign-in form's
-// (`sign-in-form.tsx`: another plugin's sign-in shows it, an MCP server's), the hooks that feed the picker, and whether
-// a model can answer (`modelOffer`, which the picker draws by) with what a host says above its field when none can
-// (`useModelNotice`). `useSessionModels(workspace, agents)` holds the provider list of some agents in a workspace (a
-// session's own, or a new session's there) and each listed provider's `ModelProviderModels` through the page's held
-// objects (one hold per provider for the page, shared across sessions and components), and answers the rows in the
-// list's order, `undefined` while loading or denied.
+// The providers plugin's page contract (`@earendil-works/p4/v1/web/providers`, target §14, §18): the model picker's
+// token and a model provider's models row (`ModelsRow`, any kind's Settings part); their components are the web
+// facet's (`model-picker.tsx`, `model-provider-settings.tsx`), so a live apply changes them on every open page; the
+// hooks that feed the picker, and whether a model can answer (`modelOffer`) with what a host says above its field
+// when none can (`useModelNotice`). `useSessionModels(workspace, agents)` holds the provider list of some agents
+// in a workspace (a session's own, or a new session's there) and each listed provider's `ModelProviderModels` through
+// the page's held objects (one hold per provider for the page, shared across sessions and components), and answers the
+// rows in the list's order, each named as the list names it (`SessionModels.names`: its thing's name), `undefined`
+// while loading or denied.
 
-import type { Context, ModelChoice, Reference, ThingId, Watchable } from "@earendil-works/p4/v1";
-import { BACKGROUND_CONTEXT, type WorkspaceId, withCancel } from "@earendil-works/p4/v1";
-import { plugin, useHeld, useHeldAll, useMessages, useWatch } from "@earendil-works/p4/v1/web";
-import { type Ref as ReactRef, useEffect, useMemo, useRef, useState } from "react";
-import {
-	type AttemptId,
-	type FlowName,
-	type ModelInfo,
-	ModelProviderModels,
-	type ProviderId,
-	type ProviderRows,
-	SessionModels,
-} from "./contract.ts";
+import type { WorkspaceId } from "@earendil-works/p4/v1";
+import type { ModelChoice } from "@earendil-works/p4/v1/harness";
+import { plugin, type ReadData, useHeld, useHeldEach, useMessages } from "@earendil-works/p4/v1/web";
+import { type Ref as ReactRef, useMemo, useState } from "react";
+import { type ModelInfo, type ProviderId, type ProviderRows, SessionModels } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { modelOffer } from "./model-offer.ts";
+import { ModelProviderModels } from "./own.ts";
 
 /** The plugin's names on the page: its component tokens. */
 const providersWeb = plugin("pi.providers");
 
 /**
  * The model picker's look: `"field"`, Elanor's field triggers in a group, for a form; `"ghost"`, compact ghost triggers
- * as the toolbar's own parts (no group: the toolbar, a flex row such as the composer's footer, lays them out); `"rows"`,
- * settings rows ("Model" and "Thinking", each a row of a `RowList` whose press opens its list).
+ * as the toolbar's own parts (no group: the toolbar, a flex row such as the composer's footer, lays them out);
+ * `"rows"`, settings rows ("Model" and "Thinking", each a row of a `RowList` whose press opens its list).
  */
 export type ModelPickerVariant = "field" | "ghost" | "rows";
 
@@ -79,55 +74,14 @@ export type ModelPickerHandle = {
  */
 export const ModelPicker = providersWeb.component<ModelPickerProps>("model-picker");
 
-/**
- * What the sign-in form takes: the flow, the name its address step opens (a provider's, a server's), where a finished
- * attempt goes (and, with `onUndone`, that the attempt shown is no longer a finished one: another method picked, or one
- * started again), and for a sign-in for a thing (an MCP server's) the thing and how its attempt starts: through the
- * thing, whose tick decides (a page starts only a sign-in for no thing itself).
- */
-export type SignInFormProps = {
-	readonly flow: FlowName;
-	readonly name: string;
-	readonly onDone: (attempt: AttemptId) => void;
-	readonly onUndone?: () => void;
-	readonly forThing?: SignInForThing;
-};
-
-/** A sign-in for a thing: the thing, and its attempt's start by `method` through it. */
-export type SignInForThing = {
-	readonly thing: ThingId;
-	readonly start: (method: string, context: Context) => Promise<AttemptId>;
-};
+/** What `ModelsRow` takes: a model provider's models (its `info.models`) and its provider's name (`info.providerName`). */
+export type ModelsRowProps = { readonly models: readonly ModelInfo[]; readonly providerName: string };
 
 /**
- * The sign-in form (`sign-in-form.tsx`): one flow's sign-in on the person's own page, as rows (the method, the address
- * to open, a question, progress). It starts the person's attempt, or resumes their running one of the flow and thing;
- * leaving it while the attempt runs cancels it. It hands the finished attempt's id to `onDone`, for a make or a sign-in
- * again (the credential stays on the server).
+ * A model provider's models in its Settings part, as the built-in kinds show them: one row, "Models 16 ›", opening the
+ * list in a sheet (searched by name when it is long). A row: placed in a `RowList`; any model provider kind's.
  */
-export const SignInForm = providersWeb.component<SignInFormProps>("sign-in-form");
-
-/** The model a choice names among the rows, with its provider's name. */
-export type OfferedModel = { readonly providerName: string; readonly model: ModelInfo };
-
-/** The model `choice` names among `models`, with its provider's name; `undefined`: not offered there. */
-export function offeredModel(models: readonly ProviderRows[], choice: ModelChoice): OfferedModel | undefined {
-	const row = models.find(({ provider }) => provider === choice.provider);
-	const model = row?.models.find((info) => info.model === choice.model);
-	return row === undefined || model === undefined ? undefined : { providerName: row.providerName, model };
-}
-
-/**
- * Whether the choice is offered: `"offered"` (the choice is offered, or nothing is chosen and some model is there to
- * choose), `"gone"` (the choice is no longer offered), `"none"` (nothing chosen, and no model offered at all).
- */
-export type ModelOffer = "offered" | "gone" | "none";
-
-/** Whether `choice` is offered among `models` (see `ModelOffer`). */
-export function modelOffer(models: readonly ProviderRows[], choice: ModelChoice | null): ModelOffer {
-	if (choice === null) return models.some((row) => row.models.length !== 0) ? "offered" : "none";
-	return offeredModel(models, choice) === undefined ? "gone" : "offered";
-}
+export const ModelsRow = providersWeb.component<ModelsRowProps>("models-row");
 
 /**
  * What a host says above its field when `choice` can't answer among `models` (Max's Composer spec: a notice about a
@@ -146,109 +100,57 @@ export function useModelNotice(
 
 /**
  * The models some agents in `workspace` may use, as the picker takes them: `own`, the session `workspace`'s own agents;
- * `new`, a new session's agents there. `undefined` while loading or denied.
+ * `new`, a new session's agents there. `undefined` while loading, denied or no longer let in (nothing of an earlier
+ * answer stays); a provider joining later is left out until its models are in (`useRows`).
  */
 export function useSessionModels(
 	workspace: WorkspaceId | undefined,
 	agents: "own" | "new",
 ): readonly ProviderRows[] | undefined {
 	const params = useMemo(() => (workspace === undefined ? undefined : { workspace, agents }), [workspace, agents]);
-	return useRows(useHeld(SessionModels, params));
+	const hold = useHeld(SessionModels, params, LIST);
+	return useRows(hold.kind === "ready" ? hold.held.data : undefined, params);
 }
+
+/** What `useSessionModels` reads of the list: its providers, their names and whether it is complete. */
+const LIST = ["providers", "names", "complete"] as const;
+
+/** What each provider's hold reads: its name and its models (the first answer carries them). */
+const MODELS = ["providerName", "models"] as const;
 
 /** No providers. */
 const NONE: readonly ProviderId[] = [];
 
-/** One provider's name and rows as followed (each `undefined` until its first frame). */
-type Followed = { readonly name: string | undefined; readonly models: readonly ModelInfo[] | undefined };
-
-/** Each provider's hold names its models: the first answer carries them. */
-const MODELS = { follow: ["models"] } as const;
-
-/** The rows of the providers `list` names, once it is complete and each has its rows. */
-function useRows(list: Reference<typeof SessionModels> | undefined): readonly ProviderRows[] | undefined {
-	const providers = useWatch(list?.providers) ?? NONE;
-	const complete = useWatch(list?.complete);
+/**
+ * The rows of the providers `list` (of the session models `of`) names: `undefined` until it is complete and every
+ * provider's hold has answered; then the ready providers' rows, a provider gone or refused left out. A provider joining
+ * later is left out while its hold loads, and while the server's list is incomplete again (it loads the new provider's
+ * rows), so the rows shown stay (an open model list stays open) and it comes in once ready.
+ */
+function useRows(
+	list: ReadData<typeof SessionModels, typeof LIST> | undefined,
+	of: object | undefined,
+): readonly ProviderRows[] | undefined {
+	const providers = list?.providers ?? NONE;
+	const names = list?.names;
 	const params = useMemo(() => providers.map((provider) => ({ provider })), [providers]);
-	const refs = useHeldAll(ModelProviderModels, params, MODELS);
-	const followed = useFollowed(refs);
+	const holds = useHeldEach(ModelProviderModels, params, MODELS);
+	const complete = list?.complete === true;
+	const settled = holds.every((hold) => hold.kind !== "loading");
+	// The session models whose rows were answered once: a later load leaves out the provider it loads.
+	const [answered, setAnswered] = useState<object | undefined>(undefined);
+	if (complete && settled && answered !== of) setAnswered(of);
+	const shown = (complete && settled) || answered === of;
 	return useMemo(() => {
-		if (complete !== true) return undefined;
+		if (!shown || names === undefined) return undefined;
 		const rows: ProviderRows[] = [];
 		for (const [at, provider] of providers.entries()) {
-			const ref = refs[at];
-			const now = ref === undefined ? undefined : followed.get(ref);
-			if (now?.name === undefined || now.models === undefined) return undefined;
-			rows.push({ provider, providerName: now.name, models: now.models as ModelInfo[] });
+			const hold = holds[at];
+			if (hold?.kind !== "ready") continue;
+			const { providerName, models } = hold.held.data;
+			// Named as the server names its row: the thing's name, else its provider's.
+			rows.push({ provider, name: names[provider] ?? providerName, providerName, models: models.rows });
 		}
 		return rows;
-	}, [complete, providers, refs, followed]);
-}
-
-/** A provider's `ModelProviderModels` as the page holds it. */
-type Ref = Reference<typeof ModelProviderModels>;
-
-/** No reference followed. */
-const NOTHING_FOLLOWED: ReadonlyMap<Ref, Followed> = new Map();
-
-/**
- * Each of `refs`' provider name and rows, followed while the component shows them (its rows are computed and sent only
- * while followed): a reference that stays keeps its watches, one that leaves is let go with what it showed, so the map
- * holds the current references only; a new map at each frame.
- */
-function useFollowed(refs: readonly (Ref | undefined)[]): ReadonlyMap<Ref, Followed> {
-	const [followed, setFollowed] = useState(NOTHING_FOLLOWED);
-	// Each followed reference's watches' stop, across renders.
-	const watches = useRef(new Map<Ref, () => void>());
-	useEffect(() => {
-		const current = new Set(refs.filter((ref) => ref !== undefined));
-		for (const [ref, stop] of watches.current) {
-			if (current.has(ref)) continue;
-			stop();
-			watches.current.delete(ref);
-		}
-		const set = (ref: Ref, change: Partial<Followed>) =>
-			setFollowed((before) => {
-				// A frame of a reference let go meanwhile shows nothing.
-				if (!watches.current.has(ref)) return before;
-				const next = new Map(before);
-				next.set(ref, { ...(before.get(ref) ?? { name: undefined, models: undefined }), ...change });
-				return next;
-			});
-		for (const ref of current) {
-			if (watches.current.has(ref)) continue;
-			const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
-			watches.current.set(ref, cancel);
-			follow(ref.providerName, context, (name) => set(ref, { name }));
-			follow(ref.models, context, (models) => set(ref, { models }));
-		}
-		setFollowed((before) => {
-			if ([...before.keys()].every((ref) => current.has(ref))) return before;
-			return new Map([...before].filter(([ref]) => current.has(ref)));
-		});
-	}, [refs]);
-	// Every watch ends with the component.
-	useEffect(
-		() => () => {
-			for (const stop of watches.current.values()) stop();
-			watches.current.clear();
-		},
-		[],
-	);
-	return followed;
-}
-
-/** Follows `member` until `context` ends, each value told to `seen`. */
-function follow<T>(member: Watchable<T>, context: Context, seen: (value: T) => void): void {
-	void member.watch(context).then(
-		(handle) => {
-			// A watch made as its reference was let go is stopped already.
-			if (context.abortSignal?.aborted === true) return;
-			seen(handle.value);
-			handle.start(async (call) => {
-				if (call.kind === "value") seen(call.value);
-			});
-		},
-		() => undefined,
-	);
+	}, [shown, names, providers, holds]);
 }

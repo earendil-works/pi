@@ -9,23 +9,14 @@ import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, it } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	INPUT_ENTRY,
-	inputMentions,
-	MachineV1,
-	type MentionTypeName,
-	ThisDevice,
-} from "@earendil-works/p4/v1";
-import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
-import {
-	type EntryRecord,
-	Expansion,
-	fauxAssistantMessage,
-	type HeldThing,
-	interfaceSlot,
-} from "@earendil-works/p4/v1/worker";
-import environmentsWorker from "../../environments/worker.ts";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
+import { INPUT_ENTRY, inputMentions } from "@earendil-works/p4/v1/harness";
+import type { MentionTypeName } from "@earendil-works/p4/v1/mentions";
+import { builtInPlugin, ids, pluginFacet, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
+import { type EntryRecord, fauxAssistantMessage } from "@earendil-works/p4/v1/worker";
+import { type HeldThing, interfaceSlot } from "@earendil-works/p4/v1/worker/harness";
+import { Expansion } from "@earendil-works/p4/v1/worker/mentions";
 import {
 	FAUX,
 	type HarnessWorld,
@@ -35,8 +26,7 @@ import {
 	PROVIDER,
 	SENDER,
 	SETTINGS,
-} from "../../harness/test/world.ts";
-import mentionsWorker from "../../mentions/worker.ts";
+} from "../../../test/harness-world.ts";
 import { FileMention } from "../file-mention.ts";
 import filesWorker from "../worker.ts";
 
@@ -55,8 +45,8 @@ const DEVICE_HELD = {
 	granted: new Set(["work"]),
 } as unknown as HeldThing;
 
-/** The machine part's slot: where the holding lists the machines for the environments plugin's part. */
-const MACHINES_SLOT = interfaceSlot(MachineV1.name, "pi.environments");
+/** The machine part's slot: the holding's machines for the environments plugin's part, named as a Pi names it. */
+const MACHINES_SLOT = interfaceSlot(MachineV1.name, "environments");
 
 /** A holding of the fixture's model provider and This device while `held`. */
 const holding = (held: boolean) =>
@@ -97,7 +87,8 @@ async function send(w: HarnessWorld, path: string, requestId: string): Promise<E
 				text: "@deploy.md",
 				requestId,
 				author: SENDER,
-				mentions: (deadline, c) => expansion.expand({ conversation: ROOT_CONVERSATION, mentions, deadline }, c),
+				mentions: (deadline, c) =>
+					expansion.expand({ conversation: ROOT_CONVERSATION, text: "@deploy.md", mentions, deadline }, c),
 			},
 			ctx,
 		);
@@ -116,8 +107,8 @@ it("reads a mentioned file through the conversation's tools; Work withheld, the 
 		holding: holding(true),
 		settings: { ...SETTINGS, location: { machine: DEVICE, folder: ids.folder(folder) } },
 		facets: [
-			{ name: "pi.environments", facet: environmentsWorker },
-			{ name: "pi.mentions", facet: mentionsWorker },
+			await pluginFacet(builtInPlugin("environments"), "worker", context),
+			await pluginFacet(builtInPlugin("mentions"), "worker", context),
 			{ name: "pi.files", facet: filesWorker },
 		],
 	});

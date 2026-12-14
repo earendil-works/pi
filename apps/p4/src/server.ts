@@ -64,7 +64,6 @@ import * as v1server from "@earendil-works/p4/v1/server";
 import {
 	LinkOpened,
 	type LinkOpenedHook,
-	RadiusAccess,
 	ServerCommands,
 	ServerRuntime,
 	SessionAccess,
@@ -77,7 +76,6 @@ import {
 	WorkerRunnerWraps,
 } from "@earendil-works/p4/v1/server";
 import {
-	API,
 	callerKey,
 	HEAD_SIGNED_OUT,
 	KINDS,
@@ -92,14 +90,14 @@ import { Applying } from "./applying.ts";
 import { BaseRecords, type Bases, INSTALLED_BASES } from "./base-code.ts";
 import { CurrentWorkers } from "./current-workers.ts";
 import { openPiDirs, openPrivateStore, type PiDirs, privateDirectory, takeStaged } from "./files.ts";
-import { WEB_ENTRY } from "./install.ts";
+import { PLUGIN_API, WEB_ENTRY } from "./install.ts";
 import { A_DAY, INSTALLABLE_CSP, INSTALLABLE_HEAD, installableFiles } from "./installable.ts";
 import { SignInLinks } from "./links.ts";
-import { type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
-import { personalLocaleFacet } from "./locale-choice.ts";
+import { channelName, type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
 import { ObservedPlugins } from "./observed-plugins.ts";
 import { PluginFailures } from "./plugin-failures.ts";
 import { RouteRecovery } from "./route-recovery.ts";
+import thingsServerFacet from "./things/server.ts";
 
 /** What the server's start takes. */
 export type ServerOptions = {
@@ -196,8 +194,13 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		runner: undefined,
 		applying: undefined,
 	};
-	const taken = await takeSocket(serverSocket(dataDir), context, (request) => answer(request, answering, context));
-	if (taken.kind === "held") throw new Error(`p4: another server runs on ${dataDir}`);
+	const socket = serverSocket(dataDir);
+	const taken = await takeSocket(socket, context, (request) => answer(request, answering, context));
+	if (taken.kind === "held") {
+		// On Windows any local user may hold the pipe's name (`local-pipe.ts`): the person reads which name it is.
+		const pipe = process.platform === "win32" ? `, or another process holds ${channelName(socket)}` : "";
+		throw new Error(`p4: another server runs on ${dataDir}${pipe}`);
+	}
 	const closers: ((context: Context) => Promise<void> | void)[] = [() => taken.socket.release()];
 	let closing: Promise<void> | undefined;
 	const close = (ctx: Context): Promise<void> => {
@@ -284,7 +287,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			createPlugins(
 				{
 					roots: options.roots,
-					api: API,
+					api: PLUGIN_API,
 					kinds: KINDS,
 					// Where the page surface serves the plugins' web assets (a `?url` import, a stylesheet's `url()`).
 					publicPath: `${WEB_PREFIX}assets/`,
@@ -419,10 +422,9 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		const core = [
 			{ name: "chord.http", facet: http.facet },
 			{ name: "chord.web", facet: web.facet },
-			// Chord's startPage follows LocaleChoice; p4 serves it from the person's preference.
-			{ name: "chord.locale.choice", facet: personalLocaleFacet },
 			{ name: "pi.page", facet: pageFacet(await pageAssets()) },
 			{ name: "pi.server", facet: serverCoreFacet(runtime) },
+			{ name: "pi.things", facet: thingsServerFacet },
 			{ name: "pi.signed-in", facet: SIGNED_IN },
 			...(options.facets ?? []),
 		];
@@ -635,8 +637,7 @@ export const SIGNED_IN: Facet<P4Principal> = defineFacet<P4Principal>((_host, se
  * The base's facet: it serves `ServerRuntime` (the process values), `WorkerRunners` (the one runner: the first by
  * plugin name, a second one reported as a conflict), `WorkerRunnerWraps` (in plugin order), `LinkOpened` (every hook
  * called, in plugin order), `SignedOutPageScripts` (in plugin order, composed into the page's inline script once),
- * `ServerCommands` (each name's first command by plugin name; a second one of a name is reported as a conflict) and
- * `RadiusAccess` (the first by plugin name, a second reported as a conflict).
+ * and `ServerCommands` (each name's first command by plugin name; a second one of a name is reported as a conflict).
  */
 export function serverCoreFacet(runtime: ServerRuntime): Facet<P4Principal> {
 	return defineFacet<P4Principal>((host) => {
@@ -660,13 +661,6 @@ export function serverCoreFacet(runtime: ServerRuntime): Facet<P4Principal> {
 			compose: (table, { report }) => {
 				const keyed = keyedEntries(table, (command) => ({ [command.name]: command }), report);
 				return new Map([...keyed].map(([name, { value }]) => [name, value] as const));
-			},
-		});
-		host.serve(RadiusAccess, {
-			compose: ([first, ...others], { report }) => {
-				for (const other of others)
-					report({ message: "a second Radius access is contributed", plugins: [first!.plugin, other.plugin] });
-				return first?.value;
 			},
 		});
 	});

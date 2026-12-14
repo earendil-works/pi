@@ -15,12 +15,21 @@
 #   DEVELOPMENT_TEAM=<team> ./scripts/verify-release.sh <Pi.app> <Pi.dmg>
 set -euo pipefail
 usage="usage: DEVELOPMENT_TEAM=<team> verify-release.sh <Pi.app> <Pi.dmg>"
-[ $# = 2 ] || { echo "$usage" >&2; exit 1; }
-[ -n "${DEVELOPMENT_TEAM:-}" ] || { echo "$usage" >&2; exit 1; }
+[ $# = 2 ] || {
+	echo "$usage" >&2
+	exit 1
+}
+[ -n "${DEVELOPMENT_TEAM:-}" ] || {
+	echo "$usage" >&2
+	exit 1
+}
 app="$(cd "$1" && pwd -P)"
 dmg="$(cd "$(dirname "$2")" && pwd -P)/$(basename "$2")"
 cd "$(dirname "$0")/.."
-fail() { echo "verify-release: $*" >&2; exit 1; }
+fail() {
+	echo "verify-release: $*" >&2
+	exit 1
+}
 bundle_id="$(sed -n 's/^PRODUCT_BUNDLE_IDENTIFIER = //p' Config/App.xcconfig)"
 work="$(mktemp -d)"
 mounted=""

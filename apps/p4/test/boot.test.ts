@@ -14,16 +14,17 @@ import { promisify } from "node:util";
 import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
-	NotesKind,
 	type P4Principal,
+	TOKEN_PROTOCOL,
 	webSocketLink,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { Me } from "../plugins/things/me.ts";
-import { LINK_PROTOCOL, TOKEN_PROTOCOL } from "../src/app.ts";
+import { LINK_PROTOCOL } from "../src/app.ts";
 import { COMMAND } from "../src/install.ts";
 import { exchange, serverSocket } from "../src/local-socket.ts";
+import { Me } from "../src/things/me.ts";
 import { envWithHome, piDirsIn, temporaryHome } from "./support.ts";
 
 const run = promisify(execFile);

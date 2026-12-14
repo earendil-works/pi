@@ -6,7 +6,7 @@
 // checks after issuing, so none outlives both).
 
 import { type Ctx, type FacetHost, type P4Principal, PersonId, type SignInId, str } from "@earendil-works/p4/v1";
-import { ThingsStore } from "../things/contract.server.ts";
+import { People } from "@earendil-works/p4/v1/server";
 import { SignInFlow, SignIns } from "./contract.server.ts";
 import { signInPlugin } from "./plugin.ts";
 
@@ -28,7 +28,7 @@ export function serveFlow(host: FacetHost<P4Principal>): void {
 	host.serve(SignInFlow, (_params, self) => {
 		const identities = self.table(Identities);
 		const signIns = self.get(SignIns, {});
-		const store = self.get(ThingsStore, {});
+		const people = self.get(People, {});
 		// One completion per identity at a time: two first sign-ins of one subject make one person.
 		const completing = new Map<string, Promise<unknown>>();
 		const one = <T>(key: string, run: () => Promise<T>): Promise<T> => {
@@ -49,13 +49,12 @@ export function serveFlow(host: FacetHost<P4Principal>): void {
 				one(`${provider}\n${subject}`, async () => {
 					const mapped = await personOf(provider, subject, ctx);
 					// An identity whose person is gone (a removal took them) is unknown again.
-					const [row] =
-						mapped === undefined ? [] : (await store.persons.one.page({ person: mapped }, 1, ctx)).items;
+					const row = mapped === undefined ? null : await people.named({ person: mapped }, ctx);
 					let person: { readonly person: PersonId; readonly name: string };
-					if (row !== undefined) person = { person: row.person, name: row.name };
+					if (row !== null) person = row;
 					else {
 						if (makes === "none") return { kind: "refused" as const, reason: "unknown" as const };
-						const made = await store.createPerson({ name, madeBy: { kind: "provider", name: provider } }, ctx);
+						const made = await people.createPerson({ name, madeBy: { kind: "provider", name: provider } }, ctx);
 						await self.tx(async (tx) => {
 							tx.put(identities, { provider, subject, person: made });
 							return null;
@@ -63,12 +62,12 @@ export function serveFlow(host: FacetHost<P4Principal>): void {
 						person = { person: made, name };
 					}
 					if (groups !== undefined) {
-						await store.setProviderGroups({ provider, person: person.person, groups: [...groups] }, ctx);
+						await people.setProviderGroups({ provider, person: person.person, groups: [...groups] }, ctx);
 					}
 					const issued = await signIns.issue({ ...person, provider, subject, label, kind }, ctx);
 					// A removal since the read above (or since the person was made): its sign-outs (`revokeOf`) may
 					// have run before this sign-in existed, so it is ended here.
-					if ((await store.persons.one.page({ person: person.person }, 1, ctx)).items.length === 0) {
+					if ((await people.named({ person: person.person }, ctx)) === null) {
 						await signIns.revoke({ person: person.person, signIn: issued.signIn }, ctx);
 						return { kind: "refused" as const, reason: "removed" as const };
 					}

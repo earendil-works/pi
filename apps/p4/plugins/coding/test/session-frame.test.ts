@@ -14,21 +14,19 @@ import {
 	BACKGROUND_CONTEXT as context,
 	MyMarks,
 	type P4Principal,
-	ReadAt,
 	type SessionId,
-	type SessionSummary,
-	SessionWorkspace,
 	until,
 	Workspace,
 } from "@earendil-works/p4/v1";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { ReadAt, type SessionSummary, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE, within } from "@earendil-works/p4/v1/testing";
+import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
+import { attributeValues, recordAttribute } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
-import { eventually, within } from "../../../test/until.ts";
-import { AgentStore } from "../../sessions/store.ts";
-import { attributeValues, recordAttribute } from "../../things/test/page-world.ts";
-import { frames } from "../../transcript/test/page-tools.ts";
-import { type CodingWorld, codingWorld } from "./world.ts";
+import { asAgents } from "../../../test/sessions-server.ts";
+import { frames } from "../../../test/transcript-page.ts";
+import { eventually } from "../../../test/until.ts";
 
 const PARTS = ["test/plugins/coding-parts", "test/plugins/coding-parts-second"];
 
@@ -90,11 +88,9 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector("[data-test-transcript='${w.deployFix}']") !== null`);
 			// Every plugin's items in plugin order, then the gear at the row's end.
 			const items = `document.querySelectorAll("[data-coding-session-header] :is([data-coding-settings-gear], [data-test-header])")`;
-			assert.deepEqual(
-				await browser.evaluate(
-					`[...${items}].map((e) => e.dataset.testHeader ?? (e.dataset.codingSettingsGear === undefined ? "?" : "gear"))`,
-				),
-				["first", "second", "gear"],
+			// The items once the main conversation is known (they get it), which may follow the transcript's first draw.
+			await browser.wait(
+				`JSON.stringify([...${items}].map((e) => e.dataset.testHeader ?? (e.dataset.codingSettingsGear === undefined ? "?" : "gear"))) === ${JSON.stringify(JSON.stringify(["first", "second", "gear"]))}`,
 			);
 			// The default composer: no plugin swaps it.
 			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
@@ -221,9 +217,12 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 				return made;
 			}, context);
 			// The branch made main on A, as a switch of the session's tree will.
-			const store = await w.page.server.host.get(AgentStore, {}, context);
-			const [row] = (await store.agents.ofSession.page({ session: w.deployFix }, 1, context)).items;
-			await store.setMain({ agentThing: row!.agentThing, conversation: branch }, context);
+			await asAgents(
+				w.page.server.host,
+				w.deployFix,
+				(agent, ctx) => agent.setMain!({ conversation: branch }, ctx),
+				context,
+			);
 			await recordAttribute(w.page, "data-transcript");
 			const { browser } = w.page;
 			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));

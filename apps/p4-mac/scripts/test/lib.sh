@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # What the release scripts' tests share (scripts/test-scripts.sh sources it, from apps/p4-mac): a scratch folder that
 # goes with the test, an app holding Sparkle as the Release build embeds it, and expectations on a script's outcome.
 
@@ -35,7 +36,7 @@ sparkle_app() {
 	local app="$1" framework="$1/Contents/Frameworks/Sparkle.framework" part
 	mkdir -p "$1/Contents/Frameworks" "$1/Contents/MacOS"
 	ditto PiKit/.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework "$framework"
-	for part in Headers Modules PrivateHeaders; do rm -rf "$framework/$part" "$framework/Versions/B/$part"; done
+	for part in Headers Modules PrivateHeaders; do rm -rf "${framework:?}/$part" "$framework/Versions/B/$part"; done
 	cp App/Info.plist "$app/Contents/Info.plist"
 	plutil -replace SUFeedURL -string "$feed" "$app/Contents/Info.plist"
 	plutil -replace SUPublicEDKey -string "$key" "$app/Contents/Info.plist"
@@ -67,5 +68,6 @@ stand_in_dl() {
 	mkdir -p "$scratch/dl"
 	/usr/bin/python3 -I scripts/test/stand-in-dl.py "$scratch/dl" "$scratch/dl.port" >/dev/null 2>&1 &
 	until [ -e "$scratch/dl.port" ]; do sleep 0.1; done
+	# shellcheck disable=SC2034 # the tests' (scripts/test/*.sh), which test-scripts.sh sources after this file
 	dl="http://127.0.0.1:$(cat "$scratch/dl.port")"
 }

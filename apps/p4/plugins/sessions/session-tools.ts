@@ -20,42 +20,36 @@ import {
 	agentTool,
 	bool,
 	type Context,
-	type ConversationKey,
 	type Ctx,
-	conversationKey,
 	forbidden,
 	invalid,
-	type ModelChoice,
-	type ModelId,
-	ModelProviderV1,
 	obj,
 	opt,
 	type P4Principal,
-	type ProviderId,
 	type RegistryValue,
 	SessionId,
 	type Static,
 	sessionOf,
 	str,
-	ThinkingLevel,
 	until,
 	type ViewId,
 	WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { type ConversationKey, conversationKey, type ModelChoice, ThinkingLevel } from "@earendil-works/p4/v1/harness";
+import { type ModelId, ModelProviderV1, type ProviderId } from "@earendil-works/p4/v1/providers";
+import { chord, type ToolExecutionApi } from "@earendil-works/p4/v1/worker";
 import {
 	answered,
-	chord,
 	defineTool,
 	type KindToolsDeclaration,
 	MAKER_NOTE,
 	makeWorkspaceAsAgents,
 	type SessionObjects,
-	type ToolExecutionApi,
 	topLevel,
 	WORKSPACE_FROM,
 	type SessionSettings as WorkerSettings,
-} from "@earendil-works/p4/v1/worker";
+} from "@earendil-works/p4/v1/worker/harness";
 import {
 	DefaultsFields,
 	LocationOrNull,

@@ -23,11 +23,8 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { eventually, within } from "../../../test/until.ts";
-import environmentsServer from "../../environments/server.ts";
-import secretsServer from "../../secrets/server.ts";
-import { type KindServer, kindServer } from "../../things/test/kind-server.ts";
+import { builtInPlugin, ids, type KindServer, kindServer, pluginFacet, within } from "@earendil-works/p4/v1/testing";
+import { eventually } from "../../../test/until.ts";
 import { McpSignInSources } from "../contract.server.ts";
 import { type McpServerId, McpServerKind, type McpStatus } from "../contract.ts";
 import { mcpPlugin } from "../plugin.ts";
@@ -88,8 +85,8 @@ beforeEach(async () => {
 	};
 	k = await kindServer({ name: mcpPlugin.name, root: ROOT, server: mcpServer }, McpServerKind, context, [
 		runtime,
-		{ name: "pi.secrets", facet: secretsServer },
-		{ name: "pi.environments", facet: environmentsServer },
+		await pluginFacet(builtInPlugin("secrets"), "server", context),
+		await pluginFacet(builtInPlugin("environments"), "server", context),
 		source,
 	]);
 });

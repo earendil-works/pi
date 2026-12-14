@@ -9,7 +9,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { FacetHost, P4Principal } from "@earendil-works/p4/v1";
 import { admitOwner } from "@earendil-works/p4/v1/server";
-import { SshConfigHosts } from "./contract.ts";
+import { SshConfigHosts } from "./own.ts";
 
 /** Serves `SshConfigHosts` on `host`. */
 export function serveConfigHosts(host: FacetHost<P4Principal>): void {

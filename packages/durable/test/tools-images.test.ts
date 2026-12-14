@@ -478,10 +478,14 @@ describe.each(PROCESSORS)("the $name Node entry", ({ create }) => {
 	});
 
 	it("gives the same result as the calling thread, and keeps the caller's bytes", async () => {
-		const png = noisyPng(1100, 1100);
+		// Over the byte limit, so re-encoded as JPEG: the path of a 1100x1100 noisy PNG under the default limits, without
+		// its seconds of encoding.
+		const png = noisyPng(300, 300);
+		const limits = { ...DEFAULT_IMAGE_LIMITS, maxBytes: 200_000 };
 		const copy = png.slice();
-		const threaded = await inThread.prepare(png, "image/png", DEFAULT_IMAGE_LIMITS);
-		const inline = await (await create({ worker: false })).prepare(png, "image/png", DEFAULT_IMAGE_LIMITS);
+		const threaded = await inThread.prepare(png, "image/png", limits);
+		const inline = await (await create({ worker: false })).prepare(png, "image/png", limits);
+		expect(threaded?.mimeType).toBe("image/jpeg");
 		expect(threaded).toEqual(inline);
 		expect(png).toEqual(copy);
 	});

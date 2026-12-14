@@ -1,19 +1,19 @@
 // The answer writer's worker facet: `TranscriptAnswer`, appending a finished answer, a run's step, a finished tool
-// call, an input by an author, a run started or ended, or a script calling `open` step by step, through the session's open harness as Durable
-// would.
+// call, an input by an author, a run started or ended, a script calling `open` step by step, or a script's call whose
+// output streams and goes as it ends (or that waits), through the session's open harness as Durable would.
 
 import {
 	AssistantEntry,
 	type Context,
-	conversationId,
-	conversationKey,
 	defineFacet,
-	INPUT_ENTRY,
-	senderText,
+	type JsonObject,
+	type JsonValue,
 	ToolResultEntry,
 	until,
 } from "@earendil-works/p4/v1";
-import { LiveDoc, ROOT_CONVERSATION_ID, SessionHarness } from "@earendil-works/p4/v1/worker";
+import { conversationId, conversationKey, type InputAuthor, inputDraft } from "@earendil-works/p4/v1/harness";
+import { LiveDoc, ROOT_CONVERSATION_ID } from "@earendil-works/p4/v1/worker";
+import { SessionHarness } from "@earendil-works/p4/v1/worker/harness";
 import { ADMIT, TranscriptAnswer } from "./contract.ts";
 
 /** Durable's root conversation: where an answer (unless told another), a step, a call and a script are written. */
@@ -38,6 +38,8 @@ export default defineFacet((host) => {
 		(_params, _principal, _admitted, self) => {
 			const harness = self.registry(SessionHarness);
 			const open = async (ctx: Context) => (await until(harness, (value) => value !== undefined, ctx))!;
+			// Calls written within one millisecond still get ids of their own.
+			let written = 0;
 			return {
 				answer: async ({ text, thinking, at, conversation }, ctx) => {
 					await (await open(ctx)).durable.commit(
@@ -66,20 +68,10 @@ export default defineFacet((host) => {
 				input: async ({ text, author, conversation }, ctx) => {
 					await (await open(ctx)).durable.commit(
 						(tx) =>
-							tx.appendEntry(conversation === undefined ? ROOT : conversationId(conversation), {
-								kind: INPUT_ENTRY,
-								data: { author },
-								model: [
-									{
-										role: "user",
-										content: [
-											{ type: "text", text: senderText(author) },
-											{ type: "text", text },
-										],
-										timestamp: Date.now(),
-									},
-								],
-							}),
+							tx.appendEntry(
+								conversation === undefined ? ROOT : conversationId(conversation),
+								inputEntry(author, text),
+							),
 						ctx,
 					);
 					return null;
@@ -103,7 +95,7 @@ export default defineFacet((host) => {
 										role: "assistant",
 										content: [
 											{ type: "text", text },
-											{ type: "toolCall", id: `step-${Date.now()}`, name: tool, arguments: {} },
+											{ type: "toolCall", id: `step-${Date.now()}-${++written}`, name: tool, arguments: {} },
 										],
 										api: "faux",
 										provider: "faux",
@@ -118,8 +110,18 @@ export default defineFacet((host) => {
 					);
 					return null;
 				},
-				call: async ({ tool, what, result, path }, ctx) => {
-					const id = `call-${Date.now()}`;
+				call: async ({ tool, what, result, path, args, isError, details, image, diagnostics, durationMs }, ctx) => {
+					const id = `call-${Date.now()}-${++written}`;
+					// The test's own arguments, details and diagnostics, as JSON text: an object, a value and a list by
+					// construction.
+					const given = args === undefined ? undefined : (JSON.parse(args) as JsonObject);
+					const kept = details === undefined ? undefined : (JSON.parse(details) as JsonValue);
+					const noted = diagnostics === undefined ? [] : (JSON.parse(diagnostics) as Diagnostic[]);
+					const content = [
+						...(result === "" ? [] : [{ type: "text" as const, text: result }]),
+						...(image === undefined ? [] : [{ type: "image" as const, data: image, mimeType: "image/png" }]),
+						...(noted.length === 0 ? [] : [{ type: "text" as const, text: rendered(noted) }]),
+					];
 					await (await open(ctx)).durable.commit(async (tx) => {
 						await tx.appendEntry(AssistantEntry, ROOT, {
 							model: [
@@ -130,7 +132,7 @@ export default defineFacet((host) => {
 											type: "toolCall",
 											id,
 											name: tool,
-											arguments: path === undefined ? { what } : { what, path },
+											arguments: given ?? (path === undefined ? { what } : { what, path }),
 										},
 									],
 									api: "faux",
@@ -148,22 +150,24 @@ export default defineFacet((host) => {
 									role: "toolResult",
 									toolCallId: id,
 									toolName: tool,
-									content: [{ type: "text", text: result }],
-									isError: false,
+									content,
+									...(kept === undefined ? {} : { details: kept }),
+									isError: isError ?? false,
+									...(durationMs === undefined ? {} : { durationMs }),
 									timestamp: Date.now(),
 								},
 							],
-							data: { diagnostics: [] },
+							data: { diagnostics: noted },
 						});
 					}, ctx);
 					return null;
 				},
-				shown: async ({ call, things, workspace, to, step }, ctx) => {
+				shown: async ({ call, things, to, step }, ctx) => {
 					const durable = (await open(ctx)).durable;
 					const nested = (index: number) => `${call}/c${index + 1}`;
+					// Each call's details as the `open` tool writes them (`OpenDetails`).
 					const details = (thing: string) => ({
 						thing,
-						workspace,
 						to: { person: to.kind === "person" ? to.person : "", name: to.name },
 					});
 					/** The script's calls' slots, running or (`done`) ended with their details. */
@@ -183,36 +187,8 @@ export default defineFacet((host) => {
 						switch (step) {
 							case "start":
 							case "quick": {
-								await tx.appendEntry(ROOT, {
-									kind: INPUT_ENTRY,
-									data: { author: to },
-									model: [
-										{
-											role: "user",
-											content: [
-												{ type: "text", text: senderText(to) },
-												{ type: "text", text: "show it" },
-											],
-											timestamp: Date.now(),
-										},
-									],
-								});
-								await tx.appendEntry(AssistantEntry, ROOT, {
-									model: [
-										{
-											role: "assistant",
-											content: [
-												{ type: "toolCall", id: call, name: "codemode", arguments: { code: "open" } },
-											],
-											api: "faux",
-											provider: "faux",
-											model: "m1",
-											usage: NO_USAGE,
-											stopReason: "toolUse",
-											timestamp: Date.now(),
-										},
-									],
-								});
+								await tx.appendEntry(ROOT, inputEntry(to, "show it"));
+								await tx.appendEntry(AssistantEntry, ROOT, { model: [scriptAnswer(call, "open")] });
 								live.run = { taskId: 1 as never, inputs: [], turns: 1 };
 								live.tools = [{ callId: call, name: "codemode", status: "running", taskId: 2 as never }];
 								// `quick`: the calls ended before the page saw them run (a script's calls take milliseconds).
@@ -254,11 +230,67 @@ export default defineFacet((host) => {
 					}, ctx);
 					return null;
 				},
+				nested: async ({ call, tool, args, step }, ctx) => {
+					await (await open(ctx)).durable.commit(async (tx) => {
+						const live = await tx.doc(LiveDoc, ROOT);
+						// The test's own arguments, as JSON text: an object by construction.
+						const nested = {
+							callId: `${call}/c1`,
+							name: tool,
+							parentCallId: call,
+							parentTaskId: 2 as never,
+							taskId: 3 as never,
+							arguments: JSON.parse(args) as JsonObject,
+						};
+						if (step === "end") {
+							// Durable's `finishSlot`: the slot done with its summary, its output dropped.
+							live.nestedTools = [{ ...nested, status: "done", summary: { isError: false, durationMs: 3 } }];
+							return;
+						}
+						await tx.appendEntry(AssistantEntry, ROOT, { model: [scriptAnswer(call, tool)] });
+						live.run = { taskId: 1 as never, inputs: [], turns: 1 };
+						live.tools = [{ callId: call, name: "codemode", status: "running", taskId: 2 as never }];
+						live.nestedTools = [
+							step === "wait"
+								? { ...nested, status: "waiting" }
+								: { ...nested, status: "running", output: "streamed bytes" },
+						];
+					}, ctx);
+					return null;
+				},
 			};
 		},
 		ADMIT,
 	);
 });
 
+/** The assistant's message calling code mode (call `call`) to run `code`. */
+function scriptAnswer(call: string, code: string) {
+	return {
+		role: "assistant" as const,
+		content: [{ type: "toolCall" as const, id: call, name: "codemode", arguments: { code } }],
+		api: "faux",
+		provider: "faux",
+		model: "m1",
+		usage: NO_USAGE,
+		stopReason: "toolUse" as const,
+		timestamp: Date.now(),
+	};
+}
+
 /** The agents' `open` tool's name (the things plugin's `OPEN_TOOL`). */
 const OPEN = "pi__things__workspace__open";
+
+/** An input entry by `author` saying `text`, as the harness writes one (`inputDraft`: its sender block first). */
+function inputEntry(author: InputAuthor, text: string) {
+	const draft = inputDraft(author, text, []);
+	return { ...draft.entry, model: [{ role: "user" as const, content: [...draft.content], timestamp: Date.now() }] };
+}
+
+/** A diagnostic of a tool's result (Durable's `ToolDiagnostic`). */
+type Diagnostic = { readonly severity: "info" | "warn" | "error"; readonly message: string; readonly code?: string };
+
+/** Durable's rendering of a result's diagnostics, the text part it appends to the result's content. */
+function rendered(diagnostics: readonly Diagnostic[]): string {
+	return `<harness>\n${diagnostics.map((each) => `[${each.severity}] ${each.message}`).join("\n")}\n</harness>`;
+}

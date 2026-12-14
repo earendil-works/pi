@@ -8,10 +8,10 @@
 
 import {
 	arr,
+	bool,
 	type Ctx,
 	type FacetHost,
 	FolderPath,
-	invalid,
 	keyed,
 	lit,
 	method,
@@ -24,7 +24,6 @@ import {
 	union,
 } from "@earendil-works/p4/v1";
 import { McpServerId, McpTransport } from "./contract.ts";
-import { messages } from "./messages.ts";
 import { mcpPlugin } from "./plugin.ts";
 
 /** A transport as stored: the contract's, unbounded (the arguments' schemas bound it). */
@@ -77,8 +76,8 @@ const Servers = mcpPlugin.document("servers", {
 
 /** The MCP servers' data and its writes. */
 export const McpStore = mcpPlugin.local("store", {
-	// 2: `token`, `retired`, `setToken`, `dropToken`, `forget`, `ids`; 3: a server's `source`, set by `make`.
-	version: 3,
+	// 2: tokens and ids; 3: a server's `source`, set by `make`; 4: `setToken` answers whether it selected the token.
+	version: 4,
 	params: {},
 	members: {
 		/** MCP server `key`'s data: `get` answers `undefined` until it is made, `at` no transport. */
@@ -88,10 +87,10 @@ export const McpStore = mcpPlugin.local("store", {
 		/** Writes MCP server `server`'s transport (a new server's, or a change: another address drops its sign-in). */
 		setTransport: method(obj({ server: McpServerId, transport: McpTransport })),
 		/**
-		 * Selects MCP server `server`'s sign-in, its Secrets token `token`, replacing the last; refused unless the server
-		 * is reached at `url` (the address it signed in at).
+		 * Selects MCP server `server`'s sign-in, its Secrets token `token`, replacing the last. Answers false without
+		 * selecting unless the server still has the address it signed in at.
 		 */
-		setToken: method(obj({ server: McpServerId, token: str({ min: 1 }), url: str() })),
+		setToken: method(obj({ server: McpServerId, token: str({ min: 1 }), url: str() }), bool()),
 		/** Drops MCP server `server`'s sign-in. Safe to repeat. */
 		dropToken: method(obj({ server: McpServerId })),
 		/** Takes `tokens` (gone from Secrets) off MCP server `server`'s retired ones. */
@@ -133,16 +132,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					ctx,
 				),
 			setToken: ({ server, token, url }, ctx) =>
-				write(
+				servers.change(
 					server,
 					(draft) => {
-						if (draft.transport?.kind !== "http" || draft.transport.url !== url) {
-							throw invalid("args", `mcp: ${server}'s address changed during the sign-in`, {
-								message: messages.message("addressChanged"),
-							});
-						}
+						if (draft.transport?.kind !== "http" || draft.transport.url !== url) return false;
 						if (draft.token !== "") retire(draft);
 						draft.token = token;
+						return true;
 					},
 					ctx,
 				),

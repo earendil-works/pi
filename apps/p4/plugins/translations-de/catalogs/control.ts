@@ -1,7 +1,7 @@
 // German catalog for pi.control.
 
 import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
-import type { messages } from "../../control/messages.ts";
+import type { messages } from "@earendil-works/p4/v1/control";
 
 export const catalog = {
 	namespace: "pi.control",

@@ -3,7 +3,8 @@
 // that name, by the single-use address `upload` answers (for that target only); a body cut short lands nothing and
 // leaves no temp file; Use withdrawn mid-upload ends it (403), landing nothing and leaving no temp file; the route
 // refuses without Use; Pi's data folder taken like any other, also through a link; a name holding `/` or naming `..`
-// refused.
+// refused; a landing read again by the folder's listings and by the views of the file it replaced (page audit round
+// 2, M1/M2: the open file kept its old size and the listing its old rows until the page asked again).
 
 import assert from "node:assert/strict";
 import { mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -11,29 +12,16 @@ import { request as httpRequest, type IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	Files,
-	type MachineId,
-	type P4Principal,
-	ThisDevice,
-	until,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
-import {
-	type ExecutionEnv,
-	FileError,
-	type MachineHost,
-	NodeExecutionEnv,
-	OneThing,
-	SignIns,
-} from "@earendil-works/p4/v1/server";
-import { person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
-import { eventually, within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { NO_PARENT } from "../../things/tables.ts";
-import { BY, refused } from "../../things/test/kind-server.ts";
-import { FILES_UPLOAD_MAX, uploadPath } from "../contract.ts";
+import { BACKGROUND_CONTEXT as context, type P4Principal, until, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
+import { type ExecutionEnv, FileError, NodeExecutionEnv, OneThing } from "@earendil-works/p4/v1/server";
+import type { MachineHost } from "@earendil-works/p4/v1/server/environments";
+import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
+import { person, refused, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
+import { BY } from "../../../test/things/kind-server.ts";
+import { eventually } from "../../../test/until.ts";
+import { FILES_UPLOAD_MAX, FileShown, Files, FolderListing } from "../contract.ts";
+import { uploadPath } from "../own.ts";
 import { land } from "../upload.ts";
 
 let server: TestServer;
@@ -47,8 +35,8 @@ let dir: string;
 beforeEach(async () => {
 	server = await testServer({}, context);
 	await server.host.root(async (ctx) => {
-		const things = await ctx.get(ThingsStore, {});
-		pi = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
+		const things = await thingsStore(server.host, ctx);
+		pi = things.pi;
 		const one = await ctx.get(OneThing, { kind: ThisDevice.name });
 		// This device's one thing implements the machine interface.
 		device = (await until(one.thing, (thing) => thing !== "", within("This device", ctx))) as MachineId;
@@ -67,7 +55,7 @@ const someone = (name = "Ann") => person(server, { name, in: [pi] }, context);
 /** Takes Use on This device in Pi from `who` (Viewer there: Read only). */
 async function withdrawUse(who: P4Principal & { kind: "person" }): Promise<void> {
 	await server.host.root(async (ctx) => {
-		const things = await ctx.get(ThingsStore, {});
+		const things = await thingsStore(server.host, ctx);
 		const party = { kind: "person", person: who.person } as const;
 		await things.setRole({ workspace: pi, thing: device, party, role: "viewer", source: BY, by: BY }, ctx);
 	}, context);
@@ -207,6 +195,41 @@ describe("an upload", () => {
 		await withdrawUse(ann);
 		assert.equal(await put(route(dir, "a.txt"), "x", { authorization: `Bearer ${server.token(ann)}` }), 403);
 		assert.deepEqual(await listed(), []);
+	});
+});
+
+describe("a landing's readers", () => {
+	it("are the folder's listings and the views of the file, which read it again", async () => {
+		await writeFile(join(dir, "a.txt"), "old");
+		const ann = await someone();
+		const client = await server.client(ann, context);
+		const listing = await client.get(
+			FolderListing,
+			{ workspace: pi, machine: device, path: dir, folders: false, screen: "s1" },
+			context,
+		);
+		const shown = await client.get(FileShown, { workspace: pi, machine: device, path: join(dir, "a.txt") }, context);
+		// Followed for the whole case, as an open pane follows them.
+		const rows = await listing.entries.watch(context);
+		rows.start(async () => {});
+		const entry = await shown.entry.watch(context);
+		entry.start(async () => {});
+		await until(listing.entries, (value) => value?.rows.length === 1, within("the listing", context));
+		await until(shown.entry, (value) => value?.kind === "found", within("the file", context));
+		assert.equal(await put(await uploadUrl(ann, dir, "b.txt"), "new"), 200);
+		await until(
+			listing.entries,
+			(value) => value?.rows.map((row) => row.name).join() === "a.txt,b.txt",
+			within("the new file listed", context),
+		);
+		assert.equal(await put(await uploadUrl(ann, dir, "a.txt"), "replaced"), 200);
+		await until(
+			shown.entry,
+			(value) => value?.kind === "found" && value.entry.size === "replaced".length,
+			within("the replaced file's new size", context),
+		);
+		await rows.stop();
+		await entry.stop();
 	});
 });
 

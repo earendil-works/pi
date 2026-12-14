@@ -1,7 +1,8 @@
 // The base's files (`src/files.ts`): which Pi a command line names and where it keeps its files by kind (each
 // platform's folders, checked against the fixture shared with pi-env; `--dir` in one directory), the port a Pi takes at its first
 // start, its directories and stores made private (also when they existed looser), what is refused as a Pi's directory
-// (its parent included), a config people edit, and data staged to replace a Pi's (taken at a start once complete).
+// (its parent included), whether a data directory is inside the Windows profile (warned about outside it), a config
+// people edit, and data staged to replace a Pi's (taken at a start once complete, unmarked durably).
 // `HOME` and the `XDG_*` variables are this file's own: the test runner gives every file a process.
 
 import assert from "node:assert/strict";
@@ -26,11 +27,12 @@ import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
+import { completeStaged, stagedDir, unmarkStaged } from "@earendil-works/p4/v1/server";
 import {
-	completeStaged,
 	DEFAULT_PORT,
 	dirsOf,
 	existingDataDir,
+	insideFolder,
 	isPiName,
 	keepPort,
 	keptPort,
@@ -42,7 +44,6 @@ import {
 	pis,
 	pisDirsOn,
 	readConfig,
-	stagedDir,
 	takeStaged,
 	writePrivate,
 	XDG_VARIABLES,
@@ -367,6 +368,16 @@ describe("a data directory", () => {
 
 	// Opus (N10) and Astra (S6), review round 2: `stop` and `status` asked the sockets of a directory they had not
 	// checked, and signalled the pids its answers named.
+	it("is inside the Windows profile only below it, whatever the letters' case", () => {
+		const profile = "C:\\Users\\ann";
+		assert.equal(insideFolder("C:\\Users\\ann\\AppData\\Local\\Pi\\Pis\\default", profile), true);
+		assert.equal(insideFolder("c:\\users\\ANN\\pi", profile), true, "Windows names files whatever their case");
+		assert.equal(insideFolder(profile, profile), false, "the profile itself");
+		assert.equal(insideFolder("C:\\Users\\anna\\pi", profile), false, "a sibling sharing its prefix");
+		assert.equal(insideFolder("D:\\pi", profile), false, "another drive");
+		assert.equal(insideFolder("C:\\Users\\ann\\..\\bob\\pi", profile), false, "out through ..");
+	});
+
 	it("is checked as an open checks it before a command asks its sockets; one that is not there is none", async () => {
 		assert.equal(await existingDataDir(join(home, "missing")), undefined);
 		const path = await openDataDir(join(home, "asked"));
@@ -459,6 +470,31 @@ describe("data staged to replace a Pi's", () => {
 		assert.equal(store, "restored", "the entry moved before the crash stays");
 		assert.ok(existsSync(join(dataDir, "workers", "s1", "store.sqlite")), "a swap cut off is finished");
 		assert.equal(existsSync(stagedDir(dataDir)), false, "the finished swap's staging is gone");
+	});
+
+	it("is unmarked durably: the staging folder is flushed once its mark is gone, and a second unmark does nothing", async (t) => {
+		// Astra's probe (Q6 r2): the mark's removal wasn't flushed, so a power loss could bring it back.
+		const dataDir = await piWithStore("unmarked");
+		await stage(dataDir);
+		await completeStaged(dataDir);
+		const staged = stagedDir(dataDir);
+		const probe = await open(staged, "r");
+		// Every file handle's class: the one `open` makes.
+		const prototype = Object.getPrototypeOf(probe) as FileHandle;
+		const { ino } = await probe.stat();
+		await probe.close();
+		const sync = prototype.sync;
+		let flushed = false;
+		t.mock.method(prototype, "sync", async function (this: FileHandle) {
+			if ((await this.stat()).ino === ino && !existsSync(join(staged, ".complete"))) flushed = true;
+			return sync.call(this);
+		});
+		await unmarkStaged(dataDir);
+		assert.equal(existsSync(join(staged, ".complete")), false, "unmarked");
+		assert.ok(flushed, "the staging folder flushed after the mark went");
+		await unmarkStaged(dataDir);
+		await takeStaged(dataDir);
+		assert.equal(await serverStoreOf(dataDir), "fresh", "an unmarked staging is dropped at the next start");
 	});
 
 	it("takes nothing when nothing is staged", async () => {

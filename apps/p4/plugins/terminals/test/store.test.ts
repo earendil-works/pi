@@ -11,16 +11,16 @@ import {
 	createHost,
 	defineFacet,
 	type Host,
-	MachineV1,
 	openStore,
 	type P4Principal,
 	type Reference,
 	Server,
 	sqliteBackend,
 } from "@earendil-works/p4/v1";
+import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { assertPlans, pages, type Recorded, recorded } from "../../things/test/plans.ts";
+import { assertPlans, pages, type Recorded, recorded } from "../../../test/things/plans.ts";
 import type { TerminalId } from "../contract.ts";
 import { serveStore, TerminalsStore } from "../store.ts";
 

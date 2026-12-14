@@ -1,9 +1,9 @@
-// `TopBarSlot` (the token is `/v1/web`'s, `contract.web.ts`): the top view's controls in the top bar. The frame holds
-// the slot (`SlotProvider`): where the open View sheet's "This tab" section is, and how many slots are mounted, so the
-// phone's View button shows when the top view put something there. A slot portals its children into that section while
-// the sheet is open and renders nothing otherwise. Only the page's top view fills it: a slot inside a hosted view (a
-// tab's face, `useHostedView`) renders nothing and counts nowhere, so a nested host's own controls never join the top
-// host's (that host puts its focused tab's controls into its own slot if it wants them there).
+// `TopBarSlot` (the token is the chrome's contract's, `/v1/web/chrome`): the top view's controls in the top bar. The
+// frame holds the slot (`SlotProvider`): where the open View sheet's "This tab" section is, and how many slots are
+// mounted, so the phone's View button shows when the top view put something there. A slot portals its children into
+// that section while the sheet is open and renders nothing otherwise. Only the page's top view fills it: a slot inside
+// a hosted view (a tab's face, `useHostedView`) renders nothing and counts nowhere, so a nested host's own controls
+// never join the top host's (that host puts its focused tab's controls into its own slot if it wants them there).
 
 import { createPortal, useHostedView } from "@earendil-works/p4/v1/web";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";

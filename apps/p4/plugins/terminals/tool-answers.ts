@@ -2,8 +2,10 @@
 // list's and the close's results) with each field described for the model (code mode shows the text beside the
 // field's type in what `api("terminal")` answers). The values are the server's answers as they come.
 
-import { arr, bool, described, int, Location, obj, oneOf, opt, str } from "@earendil-works/p4/v1";
-import { TerminalId, Waited } from "./contract.ts";
+import { arr, bool, described, int, obj, oneOf, opt, str } from "@earendil-works/p4/v1";
+import { Location } from "@earendil-works/p4/v1/harness";
+import { TerminalId } from "./contract.ts";
+import { Waited } from "./own.ts";
 
 /** A window's number, described: what every tool's `window` takes. */
 const WINDOW = described(int({ min: 1 }), "The window's number in the session: what `window` takes.");

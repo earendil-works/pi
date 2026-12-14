@@ -1,4 +1,4 @@
-// The page's one listener for links (`src/api/v1/follow-links.ts`), in Chromium (only when asked: `P4_BROWSER_TESTS=1`
+// The page's one listener for links (`src/api/v1/web/links.ts`), in Chromium (only when asked: `P4_BROWSER_TESTS=1`
 // with `CHROMIUM_BIN`), on the base probe's links (`test/plugins/base-probe/`, `?probe=links`) under the framing host
 // stand-in's link base (`test/plugins/framing-host`). A plain click on a link to an address of the page's own moves the
 // page in place (no load): one on the page's origin, one under the link base (its address the base stripped), Enter on

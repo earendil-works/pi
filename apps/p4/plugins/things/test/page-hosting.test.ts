@@ -16,9 +16,11 @@ import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, ids, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../contract.server.ts";
-import { at, BY, paging, pathTo, personOf } from "./test-app-page.ts";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { BROWSER_SKIP, ids, type OpenedPage, PHONE, thingsStore } from "@earendil-works/p4/v1/testing";
+import { at, pathTo } from "../../../test/page-tools.ts";
+import { paging, personOf } from "../../../test/test-app-page.ts";
+import { BY } from "../../../test/things/kind-server.ts";
 
 const NOT_AVAILABLE = `document.querySelector("[data-things-not-available]") !== null`;
 
@@ -50,10 +52,10 @@ import {
 import { createElement } from "react";
 export default defineFacet((_host, self) => {
 	appView(self, {
-		app: "later.app",
+		id: "later.app",
 		title: { namespace: "test-app", key: "other", params: [] },
-		Icon: () => null,
-		View: () => createElement("p", { "data-later-app": "" }),
+		icon: () => null,
+		component: () => createElement("p", { "data-later-app": "" }),
 	});
 });
 `;
@@ -81,7 +83,7 @@ describe("all-workspace views", { skip: BROWSER_SKIP }, () => {
 			await applied(page, () => writeFile(join(page.server.userRoot, "later.server.ts"), LATER_KIND));
 			const later = await page.server.host.root(
 				async (ctx) =>
-					(await ctx.get(ThingsStore, {})).makeWorkspace(
+					(await thingsStore(page.server.host, ctx)).makeWorkspace(
 						{ kind: ids.kind("later.kind"), workspace: ids.workspace(A), name: "Later", input: {}, by: BY },
 						ctx,
 					),
@@ -332,7 +334,7 @@ describe("person, group and thing targets", { skip: BROWSER_SKIP }, () => {
 			const { A, pi } = tree;
 			const anna = personOf(tree, "anna");
 			// Plans of Pi, hidden in A, where Anna (an Editor) holds Hide: located `hidden`, let in as if it were shown.
-			const plans = await writes.thing("Plans", { workspace: pi });
+			const plans = await writes.thing("Plans", { kind: NotesKind.name, workspace: pi });
 			await writes.hide({ kind: "thing", thing: ids.thing(plans) });
 			await page.open(pathTo([pi, A], `/t/${plans}?view=gone.view`));
 			await at(page, pathTo([pi, A], `/t/${plans}?view=pi.notes.notes`));
@@ -341,7 +343,7 @@ describe("person, group and thing targets", { skip: BROWSER_SKIP }, () => {
 			await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
 			// A thing of A Anna isn't let in on (her own None row on it), which she may not move: denied, its Settings
 			// face as a deep link alike (Astra).
-			const ledger = await writes.thing("Ledger");
+			const ledger = await writes.thing("Ledger", { kind: NotesKind.name });
 			await writes.role(anna, "none", { workspace: ids.workspace(A), thing: ids.thing(ledger) });
 			await page.open(pathTo([pi, A], `/t/${ledger}?view=pi.notes.notes`));
 			await page.browser.wait(NOT_AVAILABLE);

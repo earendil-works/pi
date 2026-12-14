@@ -2,25 +2,37 @@
 // answer that isn't MCP, an error the server answered, a program that wasn't found or ended, a server that ended the
 // connection, no answer in time), and the error's own words with the end of what the program wrote to its error output
 // as the details the person may expand or copy. An unknown failure says Pi couldn't connect, its words in the details.
+// Pi's server (`connection.ts`) and a session's worker (`file-server.ts`) both read failures here, each handing over
+// pi-mcp's error classes from its own API (`McpErrors`): this module imports only types of either.
 
-import type { MessageData } from "@earendil-works/p4/v1";
-import {
+import type { MessageData, Problem } from "@earendil-works/p4/v1";
+import type {
 	McpConnectionClosedError,
 	McpError,
 	McpHttpError,
 	McpInitializeRejectedError,
 	McpSessionExpiredError,
 	McpTimeoutError,
-} from "@earendil-works/p4/v1/server";
-import type { McpTransport, Problem } from "./contract.ts";
+} from "@earendil-works/p4/v1/worker";
+import type { McpTransport } from "./contract.ts";
 import { messages } from "./messages.ts";
+
+/** pi-mcp's error classes a failure is told apart by, as the caller's API gives them (`/v1/server`, `/v1/worker`). */
+export type McpErrors = {
+	readonly McpConnectionClosedError: typeof McpConnectionClosedError;
+	readonly McpError: typeof McpError;
+	readonly McpHttpError: typeof McpHttpError;
+	readonly McpInitializeRejectedError: typeof McpInitializeRejectedError;
+	readonly McpSessionExpiredError: typeof McpSessionExpiredError;
+	readonly McpTimeoutError: typeof McpTimeoutError;
+};
 
 /**
  * The problem `error` is, a failed connection over a transport of `kind` whose program wrote `stderr` (`""`: none, or
- * no program).
+ * no program), told apart by `errors`.
  */
-export function problemOf(error: unknown, kind: McpTransport["kind"], stderr: string): Problem {
-	return { message: messageOf(error, kind), details: detailsOf(wordsOf(error), stderr) };
+export function problemOf(error: unknown, kind: McpTransport["kind"], stderr: string, errors: McpErrors): Problem {
+	return { message: messageOf(error, kind, errors), details: detailsOf(wordsOf(error), stderr) };
 }
 
 /** The problem of a connection the server ended, whose program wrote `stderr`. */
@@ -29,7 +41,15 @@ export function closedProblem(stderr: string): Problem {
 }
 
 /** The plain words for `error` over a transport of `kind`. */
-function messageOf(error: unknown, kind: McpTransport["kind"]): MessageData {
+function messageOf(error: unknown, kind: McpTransport["kind"], errors: McpErrors): MessageData {
+	const {
+		McpConnectionClosedError,
+		McpError,
+		McpHttpError,
+		McpInitializeRejectedError,
+		McpSessionExpiredError,
+		McpTimeoutError,
+	} = errors;
 	// The server no longer knows the session (it restarted): it ended the connection.
 	if (error instanceof McpSessionExpiredError) return messages.message("closed");
 	if (error instanceof McpHttpError) {

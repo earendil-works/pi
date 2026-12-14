@@ -546,6 +546,174 @@ describe("building a facet: the app's API (slice 12 §1)", () => {
 	});
 });
 
+describe("building a facet: paths of host packages (ERNDL-1704)", () => {
+	it("refuses a path of a host package's package the kind doesn't share, from the plugin and from its packages", async () => {
+		const root = await tempRoot();
+		const dir = await writePlugin(
+			root,
+			"second",
+			{
+				"web.tsx": [
+					'import { createPortal } from "react-dom";',
+					'import { createRoot } from "react-dom/client";',
+					'import { menu } from "lib";',
+					"export default { setup: () => [createPortal, createRoot, menu] };",
+				].join("\n"),
+			},
+			{ dependencies: { "react-dom": "1.0.0", lib: "1.0.0" } },
+		);
+		await writePackage(dir, "react-dom", {
+			"index.js": "exports.createPortal = 1;",
+			"client.js": "exports.createRoot = 1;",
+		});
+		await writePackage(dir, "lib", { "index.js": 'exports.menu = require("react-dom/client");' });
+		const { plugin } = await discovered(root, "second");
+		const options: BuildOptions = { hostPackages: ["react-dom", "react/jsx-runtime"], platform: "browser" };
+		expect(errors(await buildFacet(plugin, "web", options, context))).toEqual([
+			'node_modules/lib/index.js:1:24: "react-dom/client": not a host package; the app shares react-dom (another path can be shared on request)',
+			'web.tsx:2:28: "react-dom/client": not a host package; the app shares react-dom (another path can be shared on request)',
+		]);
+	});
+});
+
+describe("building a facet: files the app's API publishes (ERNDL-1704)", () => {
+	/**
+	 * An API package `@acme/app` in a directory of its own: its modules (`v3`, `v3/worker`, `v3/web`) and, through two
+	 * `exports` patterns, its plugins' contracts as files (`v3/<plugin>`, `v3/web/<plugin>`), sources under `source`.
+	 */
+	async function apiPackage(): Promise<string> {
+		const dir = await realpath(await tempRoot());
+		const target = (path: string) => ({ source: `./plugins/${path}.ts`, default: `./dist/plugins/${path}.js` });
+		await writeFiles(dir, {
+			"package.json": JSON.stringify({
+				name: "@acme/app",
+				type: "module",
+				exports: {
+					"./v3": "./api/index.js",
+					"./v3/worker": "./api/worker.js",
+					"./v3/web": "./api/web.js",
+					"./v3/*": target("*/contract"),
+					"./v3/web/*": target("*/contract.web"),
+				},
+			}),
+			"plugins/notes/contract.ts":
+				'import { local } from "@acme/app/v3";\nimport { NOTES } from "./names.ts";\nexport const Notes = local(NOTES);',
+			"plugins/notes/names.ts": 'export const NOTES = "acme.notes.notes";',
+			"plugins/notes/contract.web.ts": 'export * from "./contract.ts";\nexport const NotesChip = "chip";',
+			"plugins/pkgs/contract.ts": 'export { chunk } from "lodash";',
+		});
+		return dir;
+	}
+
+	/** The kind's options with the API publishing `dir`'s files. */
+	function publishing(kind: string, dir: string): BuildOptions {
+		const options = apiKind(kind);
+		return { ...options, api: { ...API, files: { dir, modules: ["worker", "web"], conditions: ["source"] } } };
+	}
+
+	it("inlines a published contract and its relative imports as copies, for a plugin of any root", async () => {
+		const dir = await apiPackage();
+		const root = await tempRoot();
+		await writePlugin(root, "mine", {
+			"worker.ts": 'import { Notes } from "@acme/app/v3/notes";\nexport default { setup: () => Notes };',
+			"web.tsx":
+				'import { NotesChip, Notes } from "@acme/app/v3/web/notes";\nexport default { setup: () => [NotesChip, Notes] };',
+		});
+		const { plugin } = await discovered(root, "mine");
+		const worker = script(await buildFacet(plugin, "worker", publishing("worker", dir), context));
+		const contract = join(dir, "plugins/notes/contract.ts");
+		const names = join(dir, "plugins/notes/names.ts");
+		expect(worker.copied).toEqual([contract, names]);
+		expect(worker.inputs.map(({ file }) => file)).toEqual(expect.arrayContaining([contract, names]));
+		expect(worker.source).toContain("acme.notes.notes");
+		// The copy's own API import stays external; the published subpath is never required at run time.
+		expect(worker.source).toContain('require("@acme/app/v3")');
+		expect(worker.source).not.toContain('"@acme/app/v3/notes"');
+		expect(worker.api).toEqual({ name: "@acme/app", version: "v3" });
+		const web = script(await buildFacet(plugin, "web", publishing("web", dir), context));
+		expect(web.copied).toEqual([contract, join(dir, "plugins/notes/contract.web.ts"), names]);
+	});
+
+	it("inlines a published contract's relative imports for a single-file plugin too: they are the API's", async () => {
+		const dir = await apiPackage();
+		const root = await tempRoot();
+		await writeFiles(root, {
+			"solo.worker.ts": 'import { Notes } from "@acme/app/v3/notes";\nexport default { setup: () => Notes };',
+		});
+		const { plugins } = await discoverPlugins([root], { kinds: KINDS }, context);
+		const solo = plugins.find((each) => each.name === "solo")!;
+		const worker = script(await buildFacet(solo, "worker", publishing("worker", dir), context));
+		expect(worker.copied).toEqual([join(dir, "plugins/notes/contract.ts"), join(dir, "plugins/notes/names.ts")]);
+	});
+
+	it("a published file's conditions don't change an ordinary dependency's exports", async () => {
+		const root = await tempRoot();
+		const dir = await writePlugin(
+			root,
+			"reader",
+			{ "web.tsx": 'import { label } from "labels";\nexport default { setup: () => label };' },
+			{ dependencies: { labels: "1.0.0" } },
+		);
+		await writePackage(
+			dir,
+			"labels",
+			{ "public.js": 'export const label = "published-label";' },
+			{ exports: { source: "./src/label.ts", default: "./public.js" } },
+		);
+		const { plugin } = await discovered(root, "reader");
+		const plain = script(await buildFacet(plugin, "web", apiKind("web"), context));
+		expect(plain.source).toContain("published-label");
+		const published = script(await buildFacet(plugin, "web", publishing("web", await tempRoot()), context));
+		expect(published.source).toContain("published-label");
+	});
+
+	it("never copies the API's own modules, refuses a published file's packages, and counts its version", async () => {
+		const dir = await apiPackage();
+		const root = await tempRoot();
+		await writePlugin(root, "bad", {
+			"worker.ts": [
+				'import { a } from "@acme/app/v3/web";',
+				'import { b } from "@acme/app/v3/missing";',
+				'import { c } from "@acme/app/v3/pkgs";',
+				"export default { setup: () => [a, b, c] };",
+			].join("\n"),
+		});
+		const { plugin } = await discovered(root, "bad");
+		const failed = errors(await buildFacet(plugin, "worker", publishing("worker", dir), context));
+		// esbuild reports in the order its resolutions finish: the set is what counts.
+		expect(failed).toHaveLength(3);
+		expect(failed).toEqual(
+			expect.arrayContaining([
+				'worker.ts:1:19: "@acme/app/v3/web": not available to worker facets',
+				'worker.ts:2:19: Could not resolve "@acme/app/v3/missing"',
+				// A published file imports host packages and the API only: it lies in no repository of the plugin's root.
+				expect.stringMatching(
+					/plugins\/pkgs\/contract\.ts:1:23: "lodash": neither a host package nor in the dependencies/,
+				),
+			]),
+		);
+		await writePlugin(root, "mixed", {
+			"worker.ts":
+				'import { a } from "@acme/app/v2";\nimport { Notes } from "@acme/app/v3/notes";\nexport default { setup: () => [a, Notes] };',
+		});
+		const mixed = await discovered(root, "mixed");
+		expect(errors(await buildFacet(mixed.plugin, "worker", publishing("worker", dir), context))).toEqual([
+			"one facet imports one version of @acme/app: this one imports @acme/app/v2 (worker.ts) and @acme/app/v3 (worker.ts)",
+		]);
+	});
+
+	it("refuses a published subpath without the API's files, as before", async () => {
+		const root = await tempRoot();
+		await writePlugin(root, "plain", {
+			"worker.ts": 'import { Notes } from "@acme/app/v3/notes";\nexport default { setup: () => Notes };',
+		});
+		const { plugin } = await discovered(root, "plain");
+		expect(errors(await buildFacet(plugin, "worker", apiKind("worker"), context))).toEqual([
+			'worker.ts:1:23: "@acme/app/v3/notes": not available to worker facets',
+		]);
+	});
+});
+
 describe("building a facet: roots under node_modules and plugin packages (slice 12 fix round 2: Opus N1, N2)", () => {
 	it("builds a plugin of a root that lies under a node_modules (an app installed from npm with its plugins)", async () => {
 		const app = await tempRoot();

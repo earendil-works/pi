@@ -12,7 +12,8 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, MachineV1, SessionWorkspace, ThisDevice, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
 import {
 	BROWSER_SKIP,
@@ -24,9 +25,10 @@ import {
 	PHONE,
 	SHOTS,
 	type Viewport,
+	within,
 } from "@earendil-works/p4/v1/testing";
-import { within } from "../../../test/until.ts";
-import { type HistoryMove, historyMoves, recordHistory } from "../../things/test/test-app-page.ts";
+import { type HistoryMove, historyMoves, recordHistory } from "../../../test/page-tools.ts";
+import { SessionWorkspace } from "../contract.ts";
 
 /** The start screen's pill. */
 const PILL = "[data-coding-start] [data-sessions-location]";

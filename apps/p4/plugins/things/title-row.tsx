@@ -1,5 +1,5 @@
-// `TitleRow`, behind `/v1/web`'s token: the one title row of a screen (the coding app's main-area headers, the chrome's
-// row over a page no app draws): `lead` first (a phone's ☰), then the title block, what the screen shows named (`mark`
+// `TitleRow`, behind `/v1/web`'s token: the one title row of a screen (a placed session frame's header, the chrome's
+// row over a page no app draws): `lead` first, then the title block, what the screen shows named (`mark`
 // before it, the name or `title` in its place: a name renamed in place, and "· Settings" muted after it while its
 // Settings show), with an optional `line` beside it on a desktop (giving way before the title, so the row stays one
 // line, as tall as its buttons) and under it on a phone; then `actions` (a screen's own buttons), the gear, and `end`.

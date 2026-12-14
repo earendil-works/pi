@@ -19,20 +19,13 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import {
-	awaitWithContext,
-	type Context,
-	type ConversationKey,
-	BACKGROUND_CONTEXT as context,
-	conversationId,
-	conversationKey,
-	type Location,
-	MachineV1,
-	withCancel,
-} from "@earendil-works/p4/v1";
-import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
-import { type ExecutionEnv, type HeldThing, NodeExecutionEnv, type OpenHarness } from "@earendil-works/p4/v1/worker";
-import { eventually, within } from "../../../test/until.ts";
+import { awaitWithContext, type Context, BACKGROUND_CONTEXT as context, withCancel } from "@earendil-works/p4/v1";
+import { MachineV1 } from "@earendil-works/p4/v1/environments";
+import { type ConversationKey, conversationId, conversationKey, type Location } from "@earendil-works/p4/v1/harness";
+import { ids, ROOT_CONVERSATION, within } from "@earendil-works/p4/v1/testing";
+import { type ExecutionEnv, NodeExecutionEnv } from "@earendil-works/p4/v1/worker";
+import type { HeldThing, OpenHarness } from "@earendil-works/p4/v1/worker/harness";
+import { eventually } from "../../../test/until.ts";
 import type { AgentsFilesKind, AgentsFilesSwitches } from "../contract.ts";
 import { AgentsLoads } from "../loads.ts";
 import { projectContextSections } from "../project-context.ts";

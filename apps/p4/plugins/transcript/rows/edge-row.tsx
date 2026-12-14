@@ -1,7 +1,8 @@
-// The list's top edge (one height in every state: earlier messages to load, loading, the conversation's start) and a
-// gap between held entries, which loads its entries once drawn.
+// The list's top edge (one height in every state: earlier messages to load, loading, a load that failed with Retry,
+// the conversation's start) and a gap between held entries, which loads its entries once drawn (a failed load waits for
+// Retry: the list draws the gap again at every frame it stays in range).
 
-import { Text } from "@earendil-works/elanor-react";
+import { Button, Text } from "@earendil-works/elanor-react";
 import { useMessages } from "@earendil-works/p4/v1/web";
 import { useEffect, useSyncExternalStore } from "react";
 import { messages } from "../messages.ts";
@@ -14,21 +15,64 @@ export function EdgeRow() {
 	const { t } = useMessages(messages);
 	const { model } = useTranscript();
 	const earlier = useSyncExternalStore(model.subscribe, () => model.earlier());
+	switch (earlier) {
+		case "failed":
+			return (
+				<Failed
+					text={t("earlierFailed")}
+					onRetry={model.retryEarlier}
+					data={{ "data-transcript-edge": "failed" }}
+				/>
+			);
+		case "start":
+			return <Edge text={t("start")} value={earlier} />;
+		case "loading":
+			return <Edge text={t("loadingEarlier")} value={earlier} />;
+		case "more":
+			return <Edge text={t("earlier")} value={earlier} />;
+	}
+}
+
+/** The edge's words in one of its states. */
+function Edge({ text, value }: { readonly text: string; readonly value: string }) {
 	return (
-		<Text className={styles.edge} data-transcript-edge={earlier}>
-			{earlier === "start" ? t("start") : earlier === "loading" ? t("loadingEarlier") : t("earlier")}
+		<Text className={styles.edge} data-transcript-edge={value}>
+			{text}
 		</Text>
 	);
 }
 
-/** A gap: its entries load when it is drawn. */
+/** A gap: its entries load when it is drawn; a failed load says so, with Retry. */
 export function GapRow({ gap }: { readonly gap: Gap }) {
 	const { t } = useMessages(messages);
 	const { model } = useTranscript();
+	const failed = useSyncExternalStore(model.subscribe, () => model.gapFailed(gap));
 	useEffect(() => model.fillGap(gap), [model, gap]);
+	if (failed)
+		return (
+			<Failed text={t("gapFailed")} onRetry={() => model.retryGap(gap)} data={{ "data-transcript-gap": "failed" }} />
+		);
 	return (
 		<Text className={styles.edge} data-transcript-gap="">
 			{t("gap")}
 		</Text>
+	);
+}
+
+/** A load that failed, in the edge's one height: its words and Retry. */
+function Failed(props: {
+	readonly text: string;
+	readonly onRetry: () => void;
+	/** The row's test hook. */
+	readonly data: Readonly<Record<`data-${string}`, string>>;
+}) {
+	const { t } = useMessages(messages);
+	return (
+		<div className={styles.edge} {...props.data}>
+			<Text role="alert">{props.text}</Text>
+			<Button data-transcript-retry="" density="compact" hierarchy="tertiary" onClick={props.onRetry}>
+				{t("retry")}
+			</Button>
+		</div>
 	);
 }

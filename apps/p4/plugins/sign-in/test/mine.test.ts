@@ -9,7 +9,6 @@ import { describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	isChordError,
-	MySignIns,
 	type P4Principal,
 	type PersonId,
 	type SignInId,
@@ -17,6 +16,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { ids, person } from "@earendil-works/p4/v1/testing";
 import { SignIns } from "../contract.server.ts";
+import { MySignIns } from "../contract.ts";
 import { signInWorld } from "./support.ts";
 
 describe("a person's own sign-ins", () => {

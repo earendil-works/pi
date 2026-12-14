@@ -3,17 +3,17 @@
 // Settings" after it while its Settings face shows (a thing's name then its title renamed in place, `ThingTitle`: the
 // face draws no head of its own), and ⚙ at the row's end when Settings is one of its choices: off, a
 // push to its Settings face; on (pressed), back to its view in place (the address replaced: Back goes where the
-// Settings face was opened from). A target whose only face is Settings shows it on and inert. No way up and no other
-// view: the app's rail and the address are the map. The row is the one title row (`TitleRow`), as an app's header.
+// Settings face was opened from). A target whose only face is Settings shows it on and inert. No way up here and no
+// other view: the app's rail and the address are the map (the Settings face has its own one step up, "‹ <place>
+// Settings"). The row is the one title row (`TitleRow`), as an app's header.
 
 import {
-	navigate,
+	locatedThing,
 	type PageShown,
-	redirect,
 	ThingTitle,
 	TitleRow,
-	targetPath,
 	useKindIcon,
+	useLinks,
 	useLocate,
 	useMessages,
 	useNames,
@@ -34,10 +34,11 @@ export function TargetTitle({ page }: { readonly page: Extract<PageShown, { read
 	const offered = choices?.some((choice) => choice.kind === "settings") === true;
 	// Settings alone: the face shows already, and there is nothing to go back to.
 	const only = settings && choices?.length === 1;
-	const ids = page.path.map(({ workspace }) => workspace);
+	const links = useLinks();
 	const toggle = () => {
-		if (settings) redirect(targetPath(ids, page.target, NO_FACE));
-		else navigate(targetPath(ids, page.target, SETTINGS));
+		// The target's workspace is on the shown path: both move with no read.
+		if (settings) links.replace(page.target, DEFAULT);
+		else links.open(page.target, SETTINGS);
 	};
 	return (
 		<div className={styles.row}>
@@ -73,7 +74,7 @@ export function TargetTitle({ page }: { readonly page: Extract<PageShown, { read
 	);
 }
 
-const NO_FACE = { kind: "none" } as const;
+const DEFAULT = { kind: "default" } as const;
 
 const SETTINGS = { kind: "settings" } as const;
 
@@ -82,8 +83,7 @@ function useThingIcon(page: Extract<PageShown, { readonly kind: "target" }>) {
 	const iconOf = useKindIcon();
 	const { target } = page;
 	const located = useLocate(target.kind === "thing" ? target : undefined);
-	if (target.kind !== "thing" || located.kind !== "ready") return undefined;
-	return located.placement === "here" || located.placement === "above" || located.placement === "hidden"
-		? iconOf(located.row.kind)
-		: undefined;
+	if (target.kind !== "thing") return undefined;
+	const row = locatedThing(located);
+	return row === undefined ? undefined : iconOf(row.kind);
 }

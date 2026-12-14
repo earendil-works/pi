@@ -3,8 +3,10 @@
 // follows a withhold live; everyone the session's agent thing lets in (`SessionAccess`) reads the list, the session's
 // own worker and the server also get one model's definition (refused for a provider not listed or a model it doesn't
 // offer) and the merged rows filtered by a search; of a workspace that is no session it lists none. `agents: "new"`
-// lists what a new session's agents there would get, for anyone present there. `ModelProviderModels` names the
-// provider, never the thing.
+// lists what a new session's agents there would get, for anyone present there. Each listed provider is named by its
+// thing ("Personal Anthropic"; `names` and the rows' `name`), its pi-ai provider's name beside it, so two logins of one
+// provider are told apart. `ModelProviderModels` names the provider, never the thing, and lists no models of a thing
+// removed while followed, reporting no failure.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -13,19 +15,18 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	ModelProviderV1,
 	type P4Principal,
 	type ParamsOf,
 	type Reference,
 	type SessionId,
 	until,
 } from "@earendil-works/p4/v1";
-import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
-import fauxServer from "../../../src/api/v1/faux-model-provider/server.ts";
-import { collected, within } from "../../../test/until.ts";
-import { refused } from "../../things/test/kind-server.ts";
-import { SessionModelSet } from "../contract.server.ts";
-import { BUILT_IN_MODEL_PROVIDERS, ModelProviderModels, NOT_OFFERED, SessionModels } from "../contract.ts";
+import { ids, refused, testModelProvider, within } from "@earendil-works/p4/v1/testing";
+import { fauxServer } from "../../../test/faux-model-provider.ts";
+import { collected } from "../../../test/until.ts";
+import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1, SessionModels } from "../contract.ts";
+import { SessionModelSet } from "../own.server.ts";
+import { ModelProviderModels, NOT_OFFERED } from "../own.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
@@ -118,6 +119,8 @@ describe("SessionModels", () => {
 		const s1 = await s.workspace("s1");
 		const near = await s.make(ann, s1, Anthropic);
 		await s.agent(s1, kim, true);
+		// Ann, an Editor in Pi, is let in on the session's agent thing from above: a None row there takes her out.
+		await s.agent(s1, ann, false);
 		await holding(kim, SessionModels, { workspace: s1, agents: "own" }, async (ref) => {
 			assert.deepEqual(await completed(ref, "the list"), [near]);
 			assert.equal(ref.definition, undefined);
@@ -194,7 +197,7 @@ describe("a model provider whose kind is uninstalled", () => {
 				defineFacet(() => {}),
 			);
 			await until(ref.providers, (providers) => providers.length === 0, within("the kind gone", context));
-			assert.equal((await s.things.things.one.page({ thing }, 1, context)).items.length, 1, "its thing stays");
+			assert.equal((await s.things.thing(thing, context)) === undefined ? 0 : 1, 1, "its thing stays");
 			await s.w.reload("pi.test-model-provider", context, fauxServer);
 			await until(ref.providers, (providers) => providers.includes(thing), within("the kind back", context));
 		});
@@ -215,6 +218,33 @@ describe("SessionModels of a new session's agents", () => {
 			holding(leo, SessionModels, { workspace: s.pi, agents: "new" }, async () => null),
 			"forbidden",
 		);
+	});
+});
+
+describe("SessionModels' names", () => {
+	it("names each listed provider by its thing, so two logins of one provider are told apart", async () => {
+		const ann = await s.person("Ann");
+		const s1 = await s.workspace("s1");
+		const work = await s.make(ann, s.pi, Anthropic, "Work key");
+		const personal = await s.make(ann, s1, Anthropic, "Personal Anthropic");
+		await holding(worker(s1), SessionModels, { workspace: s1, agents: "own" }, async (ref, ctx) => {
+			assert.deepEqual(await completed(ref, "the list"), [work, personal]);
+			assert.deepEqual(ref.names.value, { [work]: "Work key", [personal]: "Personal Anthropic" });
+			const rows = await ref.list!({}, ctx);
+			assert.deepEqual(
+				rows.map(({ name, providerName }) => [name, providerName]),
+				[
+					["Work key", "Anthropic"],
+					["Personal Anthropic", "Anthropic"],
+				],
+			);
+			// A search finds a login by its own name and by its provider's.
+			assert.deepEqual(
+				(await ref.list!({ query: "personal" }, ctx)).map(({ provider }) => provider),
+				[personal],
+			);
+			assert.equal((await ref.list!({ query: "anthropic" }, ctx)).length, 2);
+		});
 	});
 });
 
@@ -249,13 +279,32 @@ describe("ModelProviderModels", () => {
 		const thing = await s.make(ann, s.pi, Anthropic, "Anna's work key");
 		await holding(bob, ModelProviderModels, { provider: thing }, async (ref, ctx) => {
 			const watch = await ref.models.watch(ctx);
-			const models = await until(
-				ref.models,
-				(rows) => rows !== undefined && rows.length > 0,
-				within("the rows", context),
-			);
+			const { rows: models } = await until(ref.models, (list) => list.rows.length > 0, within("the rows", context));
 			assert.equal(ref.providerName.value, "Anthropic");
 			assert.ok(models.every(({ model, name }) => model.length > 0 && name.length > 0));
+			await watch.stop();
+		});
+	});
+
+	it("lists no models of a thing removed while its models are followed, and reports no failure", async () => {
+		const ann = await s.person("Ann");
+		const thing = await s.make(ann, s.pi, Anthropic);
+		await holding(ann, ModelProviderModels, { provider: thing }, async (ref, ctx) => {
+			const watch = await ref.models.watch(ctx);
+			await until(ref.models, (list) => list.rows.length > 0, within("the rows", context));
+			// Its next call: the rows, or a failure.
+			const next = Promise.withResolvers<readonly unknown[] | "failed">();
+			watch.start(async (call) => next.resolve(call.kind === "value" ? call.value.rows : "failed"));
+			// Removed: the server's hold of the thing is denied, nothing of it given any more.
+			await s.things.remove({ workspace: s.pi, thing }, context);
+			const rows = await next.promise;
+			// A failure is reported on a microtask of its batch: let those run.
+			await new Promise(setImmediate);
+			assert.deepEqual(rows, []);
+			assert.deepEqual(
+				s.w.errors.filter(({ kind }) => kind === "follow_failed"),
+				[],
+			);
 			await watch.stop();
 		});
 	});

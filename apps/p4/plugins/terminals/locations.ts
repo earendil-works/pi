@@ -3,18 +3,11 @@
 // not reported yet) as the caller, who is present in the session. A person's terminal opens where a conversation
 // works; an agent's on a machine one of the session's conversations works on.
 
-import {
-	AgentKind,
-	type ConversationKey,
-	type Ctx,
-	forbidden,
-	type Location,
-	type MachineId,
-	type P4Principal,
-	type SessionId,
-	until,
-} from "@earendil-works/p4/v1";
+import { type Ctx, forbidden, type P4Principal, type SessionId, until } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
 import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
+import { AgentKind } from "@earendil-works/p4/v1/sessions";
 import { messages } from "./messages.ts";
 
 /** Where session `session`'s conversations work now: each reported one's location, and the session's own. */
@@ -50,14 +43,6 @@ export async function sessionLocations(session: SessionId, ctx: Ctx<P4Principal>
 	} finally {
 		access.release();
 	}
-}
-
-/** Where `conversation` (the main one when left out) works: its reported location, else the session's. */
-export function locationOf(locations: SessionLocations, conversation: ConversationKey | undefined): Location | null {
-	const key = conversation ?? locations.main;
-	return key !== null && locations.conversations.has(key)
-		? (locations.conversations.get(key) ?? null)
-		: locations.session;
 }
 
 /** Whether a conversation of the session (or the session itself) works on `machine`. */

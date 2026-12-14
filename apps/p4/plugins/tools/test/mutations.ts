@@ -1,5 +1,7 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the tools plugin's rules (ERNDL-1268, ERNDL-1503):
-// the coding tools kind's declaration, its server, its harness part, its Settings part and its make step.
+// the coding tools kind's declaration, its server, its harness part, its Settings part and its make step; a written
+// file's result named as the file (browser: `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), only for a write that is
+// done; a script's write named by its tool's subject, a read by its arguments.
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/tools/test/mutations.ts
 
@@ -10,7 +12,9 @@ const CONTRACT = [`${T}/test/contract.test.ts`];
 const SERVER = [`${T}/test/server.test.ts`];
 const WORKER = [`${T}/test/worker.test.ts`];
 const E2E = [`${T}/test/e2e.test.ts`];
-const WEB = [`${T}/test/web.test.ts`];
+// The switches' rules on page stand-ins (ERNDL-1768: `web.test.tsx`; one run each of the stored switch and the makes
+// stays in `web.test.ts`).
+const WEB_STAND_INS = [`${T}/test/web.test.tsx`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -173,9 +177,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "shown read-only, the switches can't be switched",
 		file: `${T}/switches.tsx`,
-		find: 'const edit = readOnly ? undefined : withTicks(ref, "edit");',
-		replace: 'const edit = withTicks(ref, "edit");',
-		tests: WEB,
+		find: "const edit = readOnly ? undefined : held.can.edit;",
+		replace: "const edit = held.can.edit;",
+		tests: WEB_STAND_INS,
 		fails: "read only, off: none",
 	},
 	{
@@ -183,7 +187,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/switches.tsx`,
 		find: "edit.switchTool({ tool, on }, ctx)",
 		replace: "edit.switchTool({ tool, on: !on }, ctx)",
-		tests: WEB,
+		tests: WEB_STAND_INS,
 		fails: "bash switched off by its switch alone",
 	},
 	{
@@ -193,7 +197,7 @@ const MUTATIONS: readonly Mutation[] = [
 		// Every switch written from the page's copy: a whole list, as a whole-value setter would.
 		replace:
 			"Promise.all(CODING_TOOLS.map((name) => edit.switchTool({ tool: name, on: !switched(off, tool, on).includes(name) }, ctx)))",
-		tests: WEB,
+		tests: WEB_STAND_INS,
 		fails: "both flips kept",
 	},
 	{
@@ -201,7 +205,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/switches.tsx`,
 		find: 'useMakeState(onState, () => ({ kind: "ready", input: { disabled: [...off] } }), [off]);',
 		replace: 'useMakeState(onState, () => ({ kind: "ready", input: { disabled: [] } }), [off]);',
-		tests: WEB,
+		tests: WEB_STAND_INS,
 		fails: "made with Pi's bash off and write off",
 	},
 	{
@@ -209,7 +213,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/switches.tsx`,
 		find: "<FromThing {...props} thing={overrides} />",
 		replace: "<MakeForm {...props} start={ALL_ON} />",
-		tests: WEB,
+		tests: WEB_STAND_INS,
 		fails: "switchable, off: bash",
 	},
 	{
@@ -254,6 +258,72 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'if (located.value.kind !== "ready") throw noPlace(session);\n\t\t\t\tconst onPath = located.value.path.some(',
 		replace: 'const onPath = located.value.kind === "ready" && located.value.path.some(',
 		tests: ["plugins/tools/test/agent-tools.test.ts"],
+	},
+	{
+		rule: "a script's command is named by the exit code mode kept of it",
+		file: `${T}/coding-words.ts`,
+		find: ' ??\n\t\t\tKEPT_EXIT.exec(keptError(call) ?? "")?.[1];',
+		replace: ";",
+		tests: [`${T}/test/coding-words.test.ts`],
+		fails: "the kept exit names the code",
+	},
+	{
+		rule: "only a failed call without diagnostics carries a kept error",
+		file: `${T}/coding-words.ts`,
+		find: 'callFailed(call.status) && call.diagnostics.length === 0 && call.output !== ""',
+		replace: 'call.output !== ""',
+		tests: [`${T}/test/coding-words.test.ts`],
+		fails: "a command's own text is never an exit",
+	},
+	{
+		rule: "a diff's context line is colored as the new side has it",
+		file: `${T}/diff-lines.tsx`,
+		find: "if (line.new !== undefined) return added.lines[line.new - added.from];",
+		replace:
+			"if (line.old !== undefined) return old.lines[line.old - old.from];\n\tif (line.new !== undefined) return added.lines[line.new - added.from];",
+		tests: [`${T}/test/code-block.test.tsx`],
+		fails: "a context line reads as the new side has it",
+	},
+	{
+		rule: "a written file's chip is named as the tools write it, a leading `@` kept",
+		file: `${T}/coding-cards.tsx`,
+		find: "<PathChip path={path} />",
+		replace: '<PathChip label={path.replace(/^@/, "")} path={path} />',
+		// The result after the answer, with the files plugin's chip and File pane, in a browser.
+		tests: ["plugins/files/test/pane.test.ts"],
+		fails: "@@会議",
+	},
+	{
+		rule: "a settled script's write is named by its subject, over its arguments",
+		file: `${T}/coding-words.ts`,
+		find: 'const path = call.subject === undefined ? stringArg(call, "path") : call.subject?.path;',
+		replace: 'const path = stringArg(call, "path") ?? call.subject?.path;',
+		tests: [`${T}/test/coding-words.test.ts`],
+		fails: "the subject over the request",
+	},
+	{
+		rule: "a write listed without a subject names no file",
+		file: `${T}/coding-words.ts`,
+		find: 'const path = call.subject === undefined ? stringArg(call, "path") : call.subject?.path;',
+		replace: 'const path = call.subject?.path ?? stringArg(call, "path");',
+		tests: [`${T}/test/coding-words.test.ts`],
+		fails: "listed without a subject: no file",
+	},
+	{
+		rule: "a read is named by its arguments, never a subject",
+		file: `${T}/coding-words.ts`,
+		find: 'describe: (call) => ({ label: fileLabel(readPath(call), "read", "cardRead") }),',
+		replace: 'describe: (call) => ({ label: fileLabel(targetOf(call), "read", "cardRead") }),',
+		tests: [`${T}/test/coding-words.test.ts`],
+		fails: "a read by its arguments",
+	},
+	{
+		rule: "the write card's result only for a write that is done",
+		file: `${T}/coding-cards.tsx`,
+		find: 'hasResult: (call) => (call.status === "done" && targetOf(call) !== undefined ? "after" : false),',
+		replace: 'hasResult: (call) => (targetOf(call) !== undefined ? "after" : false),',
+		tests: [`${T}/test/file-result.test.tsx`],
+		fails: "a result only when done",
 	},
 ];
 

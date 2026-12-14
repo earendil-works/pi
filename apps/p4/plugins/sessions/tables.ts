@@ -12,27 +12,26 @@
 
 import {
 	type ColumnsOf,
-	type ConversationKey,
 	EpochMs,
 	evolveTable,
 	type FolderPath,
 	int,
 	json,
 	lit,
-	type MachineId,
 	nul,
 	obj,
 	opt,
 	PersonId,
-	type ProviderId,
 	type RowOf,
 	type Schema,
 	SessionId,
 	type Static,
 	str,
-	ToolsAllowlist,
 	union,
 } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { type ConversationKey, ToolsAllowlist } from "@earendil-works/p4/v1/harness";
+import type { ProviderId } from "@earendil-works/p4/v1/providers";
 import type { EntryId } from "@earendil-works/pi-durable";
 import {
 	AgentThingId,

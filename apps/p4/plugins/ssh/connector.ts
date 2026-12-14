@@ -7,14 +7,12 @@
 // of Pi's is on it to hide. The keeper closes what a connect opened.
 
 import type { Context, FolderPath, Reference } from "@earendil-works/p4/v1";
+import { piEnvDaemons, RemoteExecutionEnv, sshConnection } from "@earendil-works/p4/v1/server";
 import {
 	keptTerminals,
 	type MachineConnection,
 	type MachineConnector,
-	piEnvDaemons,
-	RemoteExecutionEnv,
-	sshConnection,
-} from "@earendil-works/p4/v1/server";
+} from "@earendil-works/p4/v1/server/environments";
 import type { SshAccess } from "./access.ts";
 import { SshHost, type SshHostId } from "./contract.ts";
 import { problemOf } from "./problems.ts";

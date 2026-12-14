@@ -25,12 +25,19 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { thingInterface, thingServer } from "@earendil-works/p4/v1/server";
-import { HeldThings, type Holding, interfaceSlot, thingHarness, thingTools } from "@earendil-works/p4/v1/worker";
-import { collected, within } from "../../../test/until.ts";
-import { type HarnessWorld, harnessWorld } from "../../harness/test/world.ts";
-import { DEVICES, Local } from "../../things/test/devices.ts";
-import { BY } from "../../things/test/kind-server.ts";
-import { AgentThings } from "../contract.ts";
+import { within } from "@earendil-works/p4/v1/testing";
+import {
+	HeldThings,
+	type Holding,
+	interfaceSlot,
+	thingHarness,
+	thingTools,
+} from "@earendil-works/p4/v1/worker/harness";
+import { type HarnessWorld, harnessWorld } from "../../../test/harness-world.ts";
+import { DEVICES, Local } from "../../../test/things/devices.ts";
+import { BY } from "../../../test/things/kind-server.ts";
+import { collected } from "../../../test/until.ts";
+import { AgentThings } from "../own.ts";
 import sessionsWorker from "../worker.ts";
 import { SESSIONS, type SessionsServer, sessionsServer } from "./sessions.ts";
 

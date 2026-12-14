@@ -38,9 +38,9 @@ import {
 	LinkOpened,
 	matchesHash,
 	newToken,
+	PersonsRemoved,
 	ServerRuntime,
 } from "@earendil-works/p4/v1/server";
-import { SignOuts } from "../things/contract.server.ts";
 import { SignIns, type UrlTokenLasts } from "./contract.server.ts";
 import { signInOf } from "./contract.ts";
 import { signInPlugin } from "./plugin.ts";
@@ -97,7 +97,7 @@ type UrlToken = { readonly signIn: SignInId; readonly path: string; readonly exp
 /** The URL tokens not yet expired by how they last, each by its hash, in the order issued. */
 type UrlTokens = Readonly<Record<UrlTokenLasts, Map<string, UrlToken>>>;
 
-/** Serves `SignIns` on `host`, its authenticator, its link check and its sign-outs (`SignOuts`). */
+/** Serves `SignIns` on `host`, its authenticator, its link check and its step for removed persons (`PersonsRemoved`). */
 export function serveSignIns(host: FacetHost<P4Principal>): void {
 	host.serve(SignIns, (_params, self) => {
 		const table = self.table(SignInsTable);
@@ -228,8 +228,8 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 			);
 			return undefined;
 		});
-		// The persons a cleanup removed: their sign-ins end (the things store calls it after the commit).
-		self.contribute(SignOuts, async (persons, ctx) => void (await revokeOf(persons, ctx)));
+		// The persons removed from the Pi: their sign-ins end (the things store's job calls it after the commit).
+		self.contribute(PersonsRemoved, async (persons, ctx) => void (await revokeOf(persons, ctx)));
 		return {
 			rows: self.queries(
 				table,

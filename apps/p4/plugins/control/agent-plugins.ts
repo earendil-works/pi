@@ -14,16 +14,10 @@ import {
 	type FacetHost,
 	forbidden,
 	type P4Principal,
-	ThisDevice,
 } from "@earendil-works/p4/v1";
-import {
-	type ApplyResult,
-	machineAnswer,
-	machineAvailable,
-	OneThing,
-	ServerRuntime,
-	Things,
-} from "@earendil-works/p4/v1/server";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
+import { type ApplyResult, OneThing, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
+import { machineAnswer, machineAvailable } from "@earendil-works/p4/v1/server/environments";
 import { AgentPlugins } from "./agent-contract.ts";
 import { messages } from "./messages.ts";
 import { restartSupervised } from "./restart.ts";

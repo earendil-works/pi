@@ -3,7 +3,10 @@
 // `info` for everyone let in (provider, its name, how it signed in, status, the account's models), never the
 // credential; `authorize` only for agents with Use (a person and an agent without Use lack it); `signInAgain` only with
 // Manage (at Admin: its maker and the owner). Providers persists the Secrets token instead of the credential;
-// deleting the thing clears provider metadata before Things runs generic Secrets cleanup.
+// deleting the thing clears provider metadata before Things runs generic Secrets cleanup. A sign-in server code held
+// with a source (an environment variable its key follows) makes a login with that `source`, followed; the maker's
+// sign-in again makes it stored; while the variable is not followed (the store's `notFollowed`) its source says so and
+// the login keeps its key.
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -15,17 +18,20 @@ import {
 	type PersonId,
 	type Reference,
 	type ThingId,
+	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { Secrets, thingServer, withSecret } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { flowOf } from "@earendil-works/p4/v1/auth";
+import { thingServer } from "@earendil-works/p4/v1/server";
+import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
+import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
+import { ids, refused, within } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { refused } from "../../things/test/kind-server.ts";
-import { ModelProviderStore } from "../contract.server.ts";
-import { BUILT_IN_MODEL_PROVIDERS, flowOf, ModelProviderV1, type ProviderId } from "../contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1, type ProviderId } from "../contract.ts";
+import { ModelProviderStore } from "../own.server.ts";
 import { providersPlugin } from "../plugin.ts";
 import { own } from "./own-ids.ts";
-import { type ProvidersServer, providersServer, storedProvider } from "./server-world.ts";
+import { holdProviderSignIn, type ProvidersServer, providersServer, storedProvider } from "./server-world.ts";
 
 /** The Anthropic kind (an API key or OAuth). */
 const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
@@ -97,13 +103,21 @@ describe("making a model provider", () => {
 		assert.ok(!JSON.stringify(info).includes(marker) && !JSON.stringify(info).includes(token));
 		const provider = await s.host.get(ModelProviderStore, {}, context);
 		const visible = (await provider.rows.one.page({ provider: thing }, 1, context)).items[0]!;
-		assert.deepEqual(Object.keys(visible).sort(), ["method", "models", "provider", "providerType", "status"]);
+		assert.deepEqual(Object.keys(visible).sort(), [
+			"method",
+			"models",
+			"provider",
+			"providerType",
+			"source",
+			"status",
+		]);
+		assert.deepEqual(visible.source, { kind: "stored" }, "a typed key is used as stored");
 		for (const path of [s.w.path, `${s.w.path}-wal`]) {
 			assert.equal((await readFile(path)).indexOf(Buffer.from(marker)), -1, "provider plaintext reached SQLite");
 		}
 	});
 
-	it("refuses an attempt used once, another person's, and one of another flow", async () => {
+	it("refuses used, foreign and wrong-flow attempts, leaving a wrong-flow attempt usable", async () => {
 		const ann = await s.person("Ann");
 		const bob = await s.person("Bob");
 		const attempt = await s.signIn(ann, flowOf(Anthropic), "api_key");
@@ -114,7 +128,8 @@ describe("making a model provider", () => {
 		await make(ann.person);
 		await refused(make(ann.person), "invalid", "noAttempt");
 		const openai = await s.signIn(ann, flowOf(OpenAI), "api_key");
-		await refused(make(ann.person, Anthropic.name, { attempt: openai }), "invalid", "otherFlow");
+		await refused(make(ann.person, Anthropic.name, { attempt: openai }), "invalid", "noAttempt");
+		await make(ann.person, OpenAI.name, { attempt: openai });
 	});
 
 	it("cleans provider metadata and its secret when the Thing commit is refused", async () => {
@@ -132,14 +147,17 @@ describe("making a model provider", () => {
 							making: async ({ thing }, ctx) => {
 								const store = await ctx.get(ModelProviderStore, {});
 								// The store keys its rows by any thing's id: this kind's thing stands for a model provider.
-								await store.create(
+								const signIn = await holdProviderSignIn(
+									s.host,
 									{
 										provider: ids.thing(thing, ModelProviderV1),
 										providerType: own.providerType("anthropic"),
+										flow: flowOf(Anthropic),
 										credential: { type: "api_key", key: "sk-faux-refused" },
 									},
 									ctx,
 								);
+								await store.create(signIn, ctx);
 								entered.resolve(thing);
 								await release.promise;
 							},
@@ -183,6 +201,51 @@ describe("making a model provider", () => {
 });
 
 describe("ticks", () => {
+	it("refuses a Thing-bound attempt both for Make and for the bound provider's Manage", async () => {
+		const ann = await s.person("Ann");
+		const workspace = await s.workspace("s1");
+		const thing = await s.make(ann, workspace, Anthropic);
+		const flow = flowOf(Anthropic);
+		const sign = await s.host.get(CredentialSignIns, { person: ann.person }, context);
+		try {
+			const attempt = await sign.start({ flow, method: "api_key", thing }, context);
+			const asked = await until(
+				sign.attempt,
+				(value) => value?.attempt === attempt && value.status === "working" && value.prompt !== null,
+				within("the bound attempt's prompt", context),
+			);
+			assert.ok(asked?.status === "working" && asked.prompt !== null);
+			await sign.answer({ prompt: asked.prompt.prompt, value: "sk-bound" }, context);
+			await until(
+				sign.attempt,
+				(value) => value?.attempt === attempt && value.status === "done",
+				within("the bound attempt finishes", context),
+			);
+			await refused(
+				s.things.make(
+					{
+						kind: Anthropic.name,
+						name: "Another",
+						workspace,
+						input: { attempt },
+						by: { kind: "person", person: ann.person },
+					},
+					context,
+				),
+				"invalid",
+				"noAttempt",
+			);
+			await refused(
+				holding(ann, workspace, thing, (ref) => ref.signInAgain!({ attempt }, context)),
+				"invalid",
+				"noAttempt",
+			);
+			assert.equal((await sign.adopt({ attempt, flow, thing }, context)).thing, thing);
+		} finally {
+			sign.release();
+		}
+	});
+
 	it("gives authorize to agents with Use only: a person lacks it, a withheld Use takes it", async () => {
 		const ann = await s.person("Ann");
 		const ws = await s.workspace("s1");
@@ -237,6 +300,64 @@ describe("ticks", () => {
 			ref.authorize!({}, context),
 		);
 		assert.equal(auth.auth.apiKey, "sk-second");
+	});
+});
+
+describe("a login following an environment variable", () => {
+	/** A login Ann made from a sign-in held with the source `ANTHROPIC_API_KEY`, in a workspace; its source now. */
+	async function envLogin() {
+		const ann = await s.person("Ann");
+		const ws = await s.workspace("s1");
+		const signIns = await s.host.get(CredentialSignIns, { person: ann.person }, context);
+		const attempt = await signIns.hold(
+			{
+				flow: flowOf(Anthropic),
+				credential: { type: "api_key", key: "sk-env" },
+				source: { kind: "env", variable: "ANTHROPIC_API_KEY" },
+			},
+			context,
+		);
+		const made = await s.things.make(
+			{
+				kind: Anthropic.name,
+				name: "Anthropic",
+				workspace: ws,
+				input: { attempt },
+				by: { kind: "person", person: ann.person },
+			},
+			context,
+		);
+		const thing = ids.thing(made, ModelProviderV1);
+		const sourceNow = () =>
+			s.host.root(
+				async (ctx) => (await ctx.get(Anthropic.contract, { workspace: ws, thing })).source.value,
+				context,
+				{ principal: ann },
+			);
+		return { ann, ws, thing, sourceNow };
+	}
+
+	it("is made from a sign-in held with its source, and is stored again after a sign-in again", async () => {
+		const { ann, ws, thing, sourceNow } = await envLogin();
+		assert.deepEqual(await sourceNow(), { kind: "env", variable: "ANTHROPIC_API_KEY", followed: true });
+		const again = await s.signIn(ann, flowOf(Anthropic), "api_key", "sk-typed");
+		await holding(ann, ws, thing, async (ref) => ref.signInAgain!({ attempt: again }, context));
+		await eventually(sourceNow, (source) => source?.kind === "stored");
+	});
+
+	it("says its variable is not followed while the server can't follow it, keeping its key", async () => {
+		const { ann, ws, thing, sourceNow } = await envLogin();
+		const store = await s.host.get(ModelProviderStore, {}, context);
+		await store.setNotFollowed({ variables: ["OTHER_KEY"] }, context);
+		assert.deepEqual(await sourceNow(), { kind: "env", variable: "ANTHROPIC_API_KEY", followed: true }, "another's");
+		await store.setNotFollowed({ variables: ["OTHER_KEY", "ANTHROPIC_API_KEY"] }, context);
+		await eventually(sourceNow, (source) => source?.kind === "env" && !source.followed);
+		assert.equal((await store.authorize({ provider: thing }, context)).auth.apiKey, "sk-env", "its last key");
+		assert.deepEqual(
+			(await holding(ann, ws, thing, async (ref) => ref.info.value)).status,
+			"signedIn",
+			"still signed in",
+		);
 	});
 });
 

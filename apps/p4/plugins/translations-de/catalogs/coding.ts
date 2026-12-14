@@ -1,7 +1,7 @@
 // German catalog for pi.coding.
 
 import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
-import type { messages } from "../../coding/messages.ts";
+import type { messages } from "@earendil-works/p4/v1/coding";
 
 export const catalog = {
 	namespace: "pi.coding",
@@ -21,6 +21,7 @@ export const catalog = {
 		sessionName: "Sitzung",
 		cantStartHere: "Hier kann keine Sitzung gestartet werden.",
 		chooseModelFirst: "Wähle zuerst ein Modell.",
+		firstNotSent: "Die Sitzung wurde erstellt, aber diese Nachricht konnte nicht an sie gesendet werden.",
 		notAvailable: "Nicht verfügbar",
 		name: "Name",
 		folder: "Ordner",
@@ -32,10 +33,14 @@ export const catalog = {
 		make: "Erstellen",
 		rail: "Projekte und Sitzungen",
 		openRail: "Projekte und Sitzungen",
+		collapseRail: "Seitenleiste einklappen",
+		expandRail: "Seitenleiste ausklappen",
+		resizeRail: "Größe der Seitenleiste ändern",
 		settings: "Einstellungen",
-		settingsOf: (name: string) => `Einstellungen von ${name}`,
+		globalSettings: "Globale Einstellungen",
+		settingsOf: (kind: string) => `Einstellungen: ${kind}`,
+		settingsPath: "Einstellungspfad",
 		new: "Neu",
-		railMenu: "Mehr zur Seitenleiste",
 		showThings: "Dinge anzeigen",
 		hideThings: "Dinge ausblenden",
 		older: (count: number) => `${count} ältere`,

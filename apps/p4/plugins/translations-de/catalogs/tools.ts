@@ -1,7 +1,7 @@
 // German catalog for pi.tools.
 
 import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
-import type { messages } from "../../tools/messages.ts";
+import type { messages } from "@earendil-works/p4/v1/tools";
 
 export const catalog = {
 	namespace: "pi.tools",
@@ -21,8 +21,36 @@ export const catalog = {
 		toolBashLine: "Kann auch Dateien ändern.",
 		toolsSection: "Werkzeuge",
 		toolsLine: "Die Werkzeuge, mit denen die Agenten der Sitzungen hier arbeiten.",
+		cardRunning: "Wird ausgeführt",
+		cardRan: "Ausgeführt",
+		cardSearching: "Wird gesucht",
+		cardSearched: "Gesucht",
+		cardReading: "Wird gelesen",
 		cardRead: "Gelesen",
-		cardWrite: "Geschrieben",
-		cardEdit: "Bearbeitet",
+		cardWriting: "Wird geschrieben",
+		cardWrote: "Geschrieben",
+		cardEditing: "Wird bearbeitet",
+		cardEdited: "Bearbeitet",
+		ranCommands: (count: number) => (count === 1 ? "Einen Befehl ausgeführt" : `${count} Befehle ausgeführt`),
+		readFiles: (count: number) => (count === 1 ? "Eine Datei gelesen" : `${count} Dateien gelesen`),
+		wroteFiles: (count: number) => (count === 1 ? "Eine Datei geschrieben" : `${count} Dateien geschrieben`),
+		editedFiles: (count: number) => (count === 1 ? "Eine Datei bearbeitet" : `${count} Dateien bearbeitet`),
+		readLines: (from: number, to: number) => `Zeilen ${from}–${to}`,
+		readFrom: (from: number) => `Ab Zeile ${from}`,
+		exitCode: (code: number) => `Exit-Code ${code}`,
+		timedOut: "Zeit abgelaufen",
+		cardAborted: "abgebrochen",
+		terminal: "Terminal",
+		changes: "Änderungen",
+		content: "Inhalt",
+		error: "Fehler",
+		copy: "Kopieren",
+		showAllLines: (count: number) => (count === 1 ? "Alles anzeigen" : `Alle ${count} Zeilen anzeigen`),
+		showFirstLines: (count: number) => `Die ersten ${count} Zeilen anzeigen`,
+		showLastLines: (count: number) => `Die letzten ${count} Zeilen anzeigen`,
+		fullOutput: (path: string) => `Die ganze Ausgabe steht in ${path}`,
+		noSuchFile: (path: string) => `Datei nicht gefunden: ${path}`,
+		noPermission: (path: string) => `Keine Berechtigung: ${path}`,
+		isFolder: (path: string) => `Ein Ordner, keine Datei: ${path}`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

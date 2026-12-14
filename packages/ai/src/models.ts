@@ -711,8 +711,14 @@ class ModelsImpl implements MutableModels {
 			}
 		}
 
-		const resolution = await resolveProviderAuth(provider, this.credentials, this.authContext, { signal });
-		return resolution ? { source: resolution.source, type: "api_key" } : undefined;
+		// Resolve with the credential read above. Reading it again could find an expired OAuth
+		// credential written meanwhile and refresh it, which checking auth must never do (#11692).
+		try {
+			const resolution = await apiKey.resolve({ ctx: this.authContext, credential, signal });
+			return resolution ? { source: resolution.source, type: "api_key" } : undefined;
+		} catch (error) {
+			throw new ModelsError("auth", `API key auth failed for provider ${provider.id}`, { cause: error });
+		}
 	}
 
 	checkAuth(providerId: string, options?: AuthOperationOptions): Promise<AuthCheck | undefined> {
@@ -814,7 +820,11 @@ class ModelsImpl implements MutableModels {
 		if (!method?.login) {
 			throw new ModelsError("auth", `${provider.name} does not support ${type} login`);
 		}
-		const loginOperation: Promise<Credential> = method.login({ ...interaction, signal }, options);
+		// The optional member is bound, not only spread: it may live on a prototype (a class instance).
+		const loginOperation: Promise<Credential> = method.login(
+			{ ...interaction, signal, catchRedirect: interaction.catchRedirect?.bind(interaction) },
+			options,
+		);
 		const credential = await raceWithAbortSignal(loginOperation, signal);
 		let mutationStarted = false;
 		let markMutationStarted: (() => void) | undefined;

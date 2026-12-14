@@ -10,6 +10,27 @@ const C = "plugins/control";
 /** The mutations, one per rule the design names. */
 const MUTATIONS: readonly Mutation[] = [
 	{
+		rule: "the chip: a failing plugin comes first",
+		file: `plugins/control/plugin-states.ts`,
+		find: "if (failingPlugins(failures).size > 0) return STATUS_FAILED;",
+		replace: "",
+		tests: [`plugins/control/test/plugin-states.test.ts`],
+	},
+	{
+		rule: "the chip: changed base files need a restart",
+		file: `plugins/control/plugin-states.ts`,
+		find: "if (marks.base.length > 0) return STATUS_RESTART;",
+		replace: "",
+		tests: [`plugins/control/test/plugin-states.test.ts`],
+	},
+	{
+		rule: "the chip: a plugin changed and needing install counts once",
+		file: `plugins/control/plugin-states.ts`,
+		find: "const changed = new Set([...marks.dirty, ...marks.install]).size;",
+		replace: "const changed = marks.dirty.length + marks.install.length;",
+		tests: [`plugins/control/test/plugin-states.test.ts`],
+	},
+	{
 		rule: "a restart is refused where no supervisor would start the server again (the owner's and the agents')",
 		file: `${C}/restart.ts`,
 		find: "if (!runtime.supervised) throw",
@@ -26,10 +47,10 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/plugins-object.test.ts`],
 	},
 	{
-		rule: "version 1 is served: a page from before a restart binds",
+		rule: "the chip's status is the server's rule over the live marks and failures",
 		file: `${C}/plugins-object.ts`,
-		find: "{ admit: admitOwner, accepts: { 1: {} } },",
-		replace: "{ admit: admitOwner },",
+		find: "status: self.derive([marks, failures], ([given, failed]) => pluginsStatus(given, failed)),",
+		replace: 'status: self.derive([marks, failures], () => ({ kind: "none" as const })),',
 		tests: [`${C}/test/plugins-object.test.ts`],
 	},
 	{
@@ -83,7 +104,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a test model provider's plain text answer stays a text, also one starting `call `",
-		file: "src/api/v1/faux-model-provider/contract.ts",
+		file: "src/api/v1/testing/faux-model-provider/contract.ts",
 		find: 'export const CALL_PREFIX = "\\u0001call ";',
 		replace: 'export const CALL_PREFIX = "call ";',
 		tests: ["plugins/providers/test/testing.test.ts"],

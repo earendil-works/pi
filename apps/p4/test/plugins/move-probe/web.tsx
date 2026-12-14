@@ -13,12 +13,11 @@ import {
 	PageRoot,
 	useMoveDrop,
 	useRoute,
-	useWatch,
 	useWorkspace,
 	useWorkspaceDrag,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
-import { Place } from "../places/contract.ts";
+import { Place } from "../../../src/api/v1/testing/places/contract.ts";
 import { messages } from "./messages.ts";
 import { moveProbePlugin } from "./plugin.ts";
 
@@ -85,11 +84,14 @@ function Dialog({ query, w }: { readonly query: URLSearchParams; readonly w: Wor
 	);
 }
 
+/** What the tree reads of its workspace: its info and the level below. */
+const LEVEL = ["info", "children"] as const;
+
 /** The workspaces right below `w` as drag sources and drop targets, and pointer-free drops. */
 function Tree({ w }: { readonly w: WorkspaceId }) {
-	const held = useWorkspace(w);
-	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
-	const children = useWatch(held.kind === "ready" ? held.ref.children : undefined);
+	const held = useWorkspace(w, LEVEL);
+	const info = held.kind === "ready" ? held.held.data.info : undefined;
+	const children = held.kind === "ready" ? held.held.data.children : undefined;
 	const moves = useMoveDrop();
 	const drag = useWorkspaceDrag((item, target) => {
 		// Told at once, before the drop's reads: a test sees the drop itself.

@@ -1,10 +1,12 @@
 // A flood of the page's held references (test code, `plugins/things/test/`): a page hold that, on `held-flood.run`,
-// takes `HELD_LINGER_CAP` workspaces nobody else holds and gives them back at once, so they linger and the cap releases
-// every reference that lingered before them (a reference still in use is never released). `data-held-flood` on the
-// document counts the floods done.
+// takes as many workspaces nobody else holds as the event's `detail` says (the test's `HELD_LINGER_CAP`: `floodHeld` in
+// `test/page-tools.ts`) and gives them back at once, so they linger and the cap releases every reference that lingered
+// before them (a reference still in use is never released). `data-held-flood` on the document counts the floods done.
+// The cap comes with the event, not by an import of the base's `held.ts`: a plugin bundles what it imports by path, a
+// second copy of a module `/v1/web` shares.
 
 import { defineFacet, type WorkspaceId } from "@earendil-works/p4/v1";
-import { HELD_LINGER_CAP, pageHold, useWorkspace } from "@earendil-works/p4/v1/web";
+import { pageHold, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useEffect, useState } from "react";
 
 export default defineFacet((_host, self) => {
@@ -19,7 +21,9 @@ function Flood() {
 	const [ids, setIds] = useState(NONE);
 	const [done, setDone] = useState(0);
 	useEffect(() => {
-		const run = () => setIds(Array.from({ length: HELD_LINGER_CAP }, () => crypto.randomUUID()));
+		// Dispatched by `floodHeld` alone, a `CustomEvent` with the count.
+		const run = (event: Event) =>
+			setIds(Array.from({ length: (event as CustomEvent<number>).detail }, () => crypto.randomUUID()));
 		window.addEventListener("held-flood.run", run);
 		return () => window.removeEventListener("held-flood.run", run);
 	}, []);
@@ -36,8 +40,11 @@ function Flood() {
 	return ids.map((id) => <Held id={id} key={id} />);
 }
 
+/** A hold reading no member. */
+const NO_READ = [] as const;
+
 /** One workspace held while it renders. */
 function Held({ id }: { readonly id: string }) {
-	useWorkspace(id as WorkspaceId);
+	useWorkspace(id as WorkspaceId, NO_READ);
 	return null;
 }

@@ -1,0 +1,148 @@
+// The sessions plugin's own names, which its facets share: not its public API (its contract files), so no other plugin
+// imports them.
+
+import {
+	arr,
+	bool,
+	type EpochMs,
+	FolderPath,
+	int,
+	KindName,
+	listOf,
+	lit,
+	method,
+	nul,
+	obj,
+	opt,
+	Server,
+	SessionId,
+	type Static,
+	str,
+	ThingId,
+	union,
+} from "@earendil-works/p4/v1";
+import { MachineId } from "@earendil-works/p4/v1/environments";
+import { ConversationKey } from "@earendil-works/p4/v1/harness";
+import { ConversationInfo, ConversationSetting, LocationOrNull, ModelChoiceOrNull, RunState } from "./contract.ts";
+import { sessionsPlugin } from "./plugin.ts";
+
+/**
+ * What a whole report carries: the main conversation's run, the conversations with work in the foreground (`busy`),
+ * every reported conversation, the newest message's and the newest answer's times over the top-level conversations,
+ * and the next wake (`null`: none).
+ */
+const WholeReport = obj({
+	kind: lit("whole"),
+	seq: int({ min: 1 }),
+	run: RunState,
+	busy: int({ min: 0 }),
+	conversations: arr(ConversationInfo),
+	lastMessageAt: int<EpochMs>({ min: 0 }),
+	answeredAt: int<EpochMs>({ min: 0 }),
+	wakeAt: union([int<EpochMs>({ min: 0 }), nul()]),
+});
+
+/** What changed since the report before: each field only when it changed; `ended` the conversations that ended. */
+const ChangesReport = obj({
+	kind: lit("changes"),
+	seq: int({ min: 1 }),
+	run: opt(RunState),
+	busy: opt(int({ min: 0 })),
+	conversations: opt(arr(ConversationInfo)),
+	ended: opt(arr(ConversationKey)),
+	lastMessageAt: opt(int<EpochMs>({ min: 0 })),
+	answeredAt: opt(int<EpochMs>({ min: 0 })),
+	wakeAt: opt(union([int<EpochMs>({ min: 0 }), nul()])),
+});
+
+/** A report of the session's worker: whole (the first of a worker, and after `sendWhole`), or the changes. */
+export const Report = union([WholeReport, ChangesReport]);
+
+/** A report (see `Report`). */
+export type Report = Static<typeof Report>;
+
+/**
+ * What a report did: applied; `sendWhole` (a new worker's first report, or a gap in `seq`: send a whole one); `behind`
+ * (the current worker's report at or below the `seq` applied last, which it carries: its reporter restarted, a facet
+ * reload, or lost the answer to a report the server applied; nothing written: go on after `seq` with a whole one);
+ * `stale` (an older worker's: nothing written, stop); `gone` (the session's agent thing went).
+ */
+export const ReportAnswer = union([
+	obj({ kind: lit("applied") }),
+	obj({ kind: lit("sendWhole") }),
+	obj({ kind: lit("behind"), seq: int({ min: 0 }) }),
+	obj({ kind: lit("stale") }),
+	obj({ kind: lit("gone") }),
+]);
+
+/** What a report did (see `ReportAnswer`). */
+export type ReportAnswer = Static<typeof ReportAnswer>;
+
+/**
+ * The session's settings the worker follows: its main conversation, and the model and location new top-level
+ * conversations get.
+ */
+export const FollowedSettings = obj({ main: ConversationKey, model: ModelChoiceOrNull, location: LocationOrNull });
+
+/** The session's defaults the worker follows (see `FollowedSettings`). */
+export type FollowedSettings = Static<typeof FollowedSettings>;
+
+/**
+ * Session `session`'s worker's object on the server (its worker only, while the session is a workspace of the World:
+ * archived or removed, it is denied): what its agents follow, the session's defaults (`settings`, `null` until the
+ * agent thing's row is there) and each conversation's own choices (`choices`, whole), and its reports, fenced by the
+ * worker's incarnation and `seq`. A report's count is the worker's own: `busy` the reported conversations with a run,
+ * the main one included; a conversation's run changing names it in `conversations`, and the main one's is `run` too.
+ * `naming`: the session waits for its first message to name it (made with a stand-in name, not named yet); `name`
+ * names it so, renaming it while it still has its stand-in, and then it waits no more.
+ */
+export const OwnAgent = sessionsPlugin.remote("own-agent", {
+	// 2: `naming` and `name`; 3: the settings' `main` and the `archived` list. The worker and the server restart
+	// together (an older holder waits `contract_mismatch`).
+	version: 3,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: {
+		settings: union([FollowedSettings, nul()]),
+		choices: listOf(ConversationSetting),
+		archived: listOf(ConversationInfo),
+		naming: bool(),
+	},
+	methods: {
+		report: method(Report, ReportAnswer),
+		// The name the first message gives: at most 100 characters (`nameFrom`), within a name's bounds; `""`: none
+		// (the session keeps its stand-in).
+		name: method(obj({ name: str({ max: 200 }) })),
+	},
+});
+
+/** One thing the session's agent party is given: its id, kind, the interface its kind implements, how far above. */
+export const GivenThing = obj({ thing: ThingId, kind: KindName, implements: KindName, depth: int({ min: 0 }) });
+
+/** One thing the session's agent party is given (see `GivenThing`). */
+export type GivenThing = Static<typeof GivenThing>;
+
+/**
+ * What session `session`'s agent party is given there, nearest last (by depth, then id), for its worker only: what the
+ * worker's holding holds.
+ */
+export const AgentThings = sessionsPlugin.remote("agent-things", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { things: arr(GivenThing) },
+});
+
+/**
+ * The person's recent folders on machine `machine` (the folder picker's Recent: folders of sessions they made or moved
+ * there), newest first, at most five; for a person only, theirs from the admission.
+ */
+export const RecentFolders = sessionsPlugin.remote("recent-folders", {
+	version: 1,
+	params: { machine: MachineId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { folders: arr(FolderPath) },
+});

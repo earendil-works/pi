@@ -12,9 +12,8 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, ids, type OpenedPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids, type OpenedPage, PHONE, SHOTS, thingsStore } from "@earendil-works/p4/v1/testing";
 import { HOLD_TRAVERSALS, TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
 import { at, chromePage, ownerPage, press } from "./chrome-page.ts";
 
 /**
@@ -26,16 +25,14 @@ const OTHER_HOME = `import {
 	plugin,
 	Translations,
 } from "@earendil-works/p4/v1";
-import {
-	appView,
-	TopBarSlot,
-} from "@earendil-works/p4/v1/web";
+import { appView } from "@earendil-works/p4/v1/web";
+import { TopBarSlot } from "@earendil-works/p4/v1/web/chrome";
 
 const otherPlugin = plugin("other");
 const messages = otherPlugin.messages({ en: { title: "Other" } });
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
-	appView(self, { app: "other.home", title: messages.message("title"), Icon: () => null, View: Other });
+	appView(self, { id: "other.home", title: messages.message("title"), icon: () => null, component: Other });
 });
 function Other() {
 	return (
@@ -59,7 +56,7 @@ async function otherHomeAsDefault(page: OpenedPage): Promise<() => Promise<void>
 	await writeFile(file, OTHER_HOME);
 	await page.server.apply(context);
 	await page.server.host.root(
-		async (ctx) => (await ctx.get(ThingsStore, {})).setDefaultApp({ app: ids.view("other.home") }, ctx),
+		async (ctx) => (await thingsStore(page.server.host, ctx)).setDefaultApp({ app: ids.view("other.home") }, ctx),
 		context,
 	);
 	return async () => {

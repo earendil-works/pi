@@ -11,7 +11,6 @@ import { describe, it, type TestContext } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	FileVaultKind,
 	obj,
 	type P4Principal,
 	PluginError,
@@ -25,22 +24,23 @@ import {
 import {
 	OneThing,
 	type ServerRuntime as Runtime,
-	SecretRecords,
-	Secrets,
 	ServerRuntime,
+	ThingRecords,
+	Things,
 	thingServer,
 	workspaceServer,
 } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { eventually, within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { SecretRecordWrites } from "../../things/secret-records.ts";
-import { Board, HOOKS, TestArea } from "../../things/test/kinds.ts";
-import { type World, world } from "../../things/test/world.ts";
-import { MAX_SECRET_VALUE_BYTES } from "../contract.server.ts";
+import { ids, owner as machineOwner, thingsStore, within } from "@earendil-works/p4/v1/testing";
+import { RecordWrites } from "../../../test/things/faults.ts";
+import { Board, HOOKS, TestArea } from "../../../test/things/kinds.ts";
+import { type World, world } from "../../../test/things/world.ts";
+import { eventually } from "../../../test/until.ts";
+import { MAX_SECRET_VALUE_BYTES, Secrets } from "../contract.server.ts";
+import { FileVaultKind } from "../contract.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
 import { FileVaults, fileVaultKeyPath, provisionFileVaultKey } from "../file-vault.ts";
 import { messages } from "../messages.ts";
+import { SECRETS_OWNER } from "../own.server.ts";
 import { secretsPlugin } from "../plugin.ts";
 import secretsServer from "../server.ts";
 import { VaultMigration } from "../vault-migration.ts";
@@ -137,11 +137,11 @@ async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] =
 	const vault = await until(one.thing, (thing) => thing !== "", within("the file vault", context));
 	one.release();
 	const probe = custodian(t);
-	const things = await running.host.get(ThingsStore, {}, context);
+	const things = await thingsStore(running.host, context);
 	const secrets = await running.host.get(Secrets, {}, context);
-	const thingSecrets = await running.host.get(SecretRecords, {}, context);
+	const thingSecrets = await running.host.get(ThingRecords, {}, context);
 	const values = await running.host.get(EncryptedValueStore, {}, context);
-	const pi = (await things.workspaces.children.page({ parent: ids.workspace("") }, 1, context)).items[0]!.workspace;
+	const pi = things.pi;
 	const parent = await things.makeWorkspace(
 		{ kind: TestArea.name, workspace: pi, name: "Parent", input: {}, by: BY },
 		context,
@@ -270,6 +270,39 @@ describe("Secrets operations", () => {
 		assert.equal(encryptedValueCount(running), 0);
 	});
 
+	it("replaces a value while a restore holds the things layer still, as a Radius token refresh during a restore does", async (t) => {
+		// Q6 r1: a restore from Radius refreshes its token, which replaces the secret's value; the things layer takes no
+		// record write meanwhile, and this needs none (the binding is read, the value is the plugin's own).
+		const { running, secrets, thing } = await setup(t);
+		const token = await secrets.put({ thing, value: FIRST }, context);
+		const things = await running.host.get(Things, {}, context);
+		const { restore } = await things.beginRestore({ kind: Board.name }, context);
+		try {
+			await secrets.replace({ thing, token, value: SECOND }, context);
+			await readValue(secrets, thing, token, SECOND);
+			await assert.rejects(secrets.put({ thing, value: FIRST }, context), "a new secret is a record write: refused");
+		} finally {
+			await things.endRestore({ restore }, context);
+			things.release();
+		}
+	});
+
+	it("keepOnly removes every secret of a thing but the kept one, past a page of them; none kept, every one", async (t) => {
+		const { secrets, thingSecrets, thing } = await setup(t);
+		const tokens: string[] = [];
+		for (let index = 0; index < 52; index++) tokens.push(await secrets.put({ thing, value: FIRST }, context));
+		const kept = tokens[30]!;
+		const held = async () => {
+			const page = await thingSecrets.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 100, context);
+			return page.items.map(({ token }) => token);
+		};
+		await secrets.keepOnly({ thing, token: kept }, context);
+		assert.deepEqual(await held(), [kept]);
+		await readValue(secrets, thing, kept, FIRST);
+		await secrets.keepOnly({ thing }, context);
+		assert.deepEqual(await held(), []);
+	});
+
 	it("stores a secret during making and keeps it after the Thing commits", async (t) => {
 		const tokens = new Map<string, string>();
 		const owner = secretMakingPlugin("secret-making-success", async (thing, token) => {
@@ -283,8 +316,9 @@ describe("Secrets operations", () => {
 		const token = tokens.get(thing);
 		assert.ok(token !== undefined);
 		await readValue(secrets, thing, token, FIRST);
-		const binding = (await thingSecrets.secrets.one.page({ token, thing }, 1, context)).items[0];
-		assert.deepEqual(binding, { thing, token });
+		const binding = (await thingSecrets.records.one.page({ owner: SECRETS_OWNER, token, thing }, 1, context))
+			.items[0];
+		assert.deepEqual(binding, { owner: SECRETS_OWNER, thing, token });
 	});
 
 	it("runs the kind's deleted hook before cleaning every secret from a throwing make", async (t) => {
@@ -302,13 +336,13 @@ describe("Secrets operations", () => {
 			async () => void events.push("deleted"),
 		);
 		const { running, things, thingSecrets, workspace } = await setup(t, [owner.plugin]);
-		const remove = SecretRecordWrites.prototype.remove;
+		const remove = RecordWrites.prototype.remove;
 		let removals = 0;
 		t.mock.method(
-			SecretRecordWrites.prototype,
+			RecordWrites.prototype,
 			"remove",
-			async function (this: SecretRecordWrites, ...args: Parameters<typeof remove>) {
-				if (args[2] === pendingThing) {
+			async function (this: RecordWrites, ...args: Parameters<typeof remove>) {
+				if (args[1].thing === pendingThing) {
 					removals++;
 					assert.equal(
 						encryptedValueCount(running),
@@ -332,7 +366,11 @@ describe("Secrets operations", () => {
 		assert.ok(pendingThing !== undefined);
 		assert.equal(removals, secretCount);
 		assert.deepEqual(events, ["put", "deleted", "cleanup"]);
-		assert.equal((await thingSecrets.secrets.ofThing.page({ thing: pendingThing }, 1, context)).items.length, 0);
+		assert.equal(
+			(await thingSecrets.records.ofThing.page({ owner: SECRETS_OWNER, thing: pendingThing }, 1, context)).items
+				.length,
+			0,
+		);
 		assert.equal(encryptedValueCount(running), 0);
 	});
 
@@ -350,13 +388,13 @@ describe("Secrets operations", () => {
 			async () => void events.push("deleted"),
 		);
 		const { running, things, thingSecrets, parent, workspace } = await setup(t, [owner.plugin]);
-		const remove = SecretRecordWrites.prototype.remove;
+		const remove = RecordWrites.prototype.remove;
 		t.mock.method(
-			SecretRecordWrites.prototype,
+			RecordWrites.prototype,
 			"remove",
-			async function (this: SecretRecordWrites, ...args: Parameters<typeof remove>) {
+			async function (this: RecordWrites, ...args: Parameters<typeof remove>) {
 				const result = await remove.apply(this, args);
-				if (args[2] === (await entered.promise)) events.push("cleanup");
+				if (args[1].thing === (await entered.promise)) events.push("cleanup");
 				return result;
 			},
 		);
@@ -378,7 +416,10 @@ describe("Secrets operations", () => {
 			(count) => count === 0,
 		);
 		assert.deepEqual(events, ["put", "deleted", "cleanup"]);
-		assert.equal((await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items.length, 0);
+		assert.equal(
+			(await thingSecrets.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 1, context)).items.length,
+			0,
+		);
 		assert.equal(encryptedValueCount(running), 0);
 	});
 
@@ -402,7 +443,7 @@ describe("Secrets operations", () => {
 		const { running, probe, things, workspace } = await setup(t, [plugin]);
 		await assert.rejects(
 			things.makeWorkspace({ kind: kind.name, workspace, name: "Not an owner", input: {}, by: BY }, context),
-			/no secret Thing/,
+			/no thing to bind a record to/,
 		);
 		await eventually(
 			() => running.runs("pi.things.retire"),
@@ -444,9 +485,9 @@ describe("Secrets operations", () => {
 		await making;
 
 		const next = await openAt(crashed);
-		const nextThingSecrets = await next.host.get(SecretRecords, {}, context);
+		const nextThingSecrets = await next.host.get(ThingRecords, {}, context);
 		await eventually(
-			() => nextThingSecrets.secrets.ofThing.page({ thing }, 1, context),
+			() => nextThingSecrets.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 1, context),
 			(page) => page.items.length === 0,
 		);
 		await eventually(
@@ -482,11 +523,11 @@ describe("Secrets operations", () => {
 			await pause.started;
 			const cancelled = new AbortController();
 			const reason = new Error("collision reply cancelled");
-			const reserve = SecretRecordWrites.prototype.reserve;
+			const reserve = RecordWrites.prototype.reserve;
 			const gate = t.mock.method(
-				SecretRecordWrites.prototype,
+				RecordWrites.prototype,
 				"reserve",
-				async function (this: SecretRecordWrites, ...args: Parameters<typeof reserve>) {
+				async function (this: RecordWrites, ...args: Parameters<typeof reserve>) {
 					const result = await reserve.apply(this, args);
 					if (result.kind === "collision") {
 						gate.mock.restore();
@@ -528,11 +569,11 @@ describe("Secrets operations", () => {
 			const saved = await secrets.put({ thing, value: FIRST }, context);
 			const entered = Promise.withResolvers<void>();
 			const release = Promise.withResolvers<void>();
-			const { reserve, commit } = SecretRecordWrites.prototype;
+			const { reserve, commit } = RecordWrites.prototype;
 			const gate = t.mock.method(
-				SecretRecordWrites.prototype,
+				RecordWrites.prototype,
 				stage,
-				async function (this: SecretRecordWrites, ...args: Parameters<typeof reserve>) {
+				async function (this: RecordWrites, ...args: Parameters<typeof reserve>) {
 					gate.mock.restore();
 					const result = await (stage === "reserve" ? reserve.apply(this, args) : commit.apply(this, args));
 					entered.resolve();
@@ -656,11 +697,11 @@ describe("Secrets operations", () => {
 		const { running, openAt, secrets, thing } = await setup(t);
 		const entered = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
-		const commit = SecretRecordWrites.prototype.commit;
+		const commit = RecordWrites.prototype.commit;
 		const mocked = t.mock.method(
-			SecretRecordWrites.prototype,
+			RecordWrites.prototype,
 			"commit",
-			async function (this: SecretRecordWrites, ...args: Parameters<typeof commit>) {
+			async function (this: RecordWrites, ...args: Parameters<typeof commit>) {
 				entered.resolve();
 				await release.promise;
 				return commit.apply(this, args);
@@ -692,11 +733,11 @@ describe("Secrets operations", () => {
 		const { running, openAt, secrets, thing } = await setup(t);
 		const entered = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
-		const commit = SecretRecordWrites.prototype.commit;
+		const commit = RecordWrites.prototype.commit;
 		const mocked = t.mock.method(
-			SecretRecordWrites.prototype,
+			RecordWrites.prototype,
 			"commit",
-			async function (this: SecretRecordWrites, ...args: Parameters<typeof commit>) {
+			async function (this: RecordWrites, ...args: Parameters<typeof commit>) {
 				entered.resolve();
 				await release.promise;
 				return commit.apply(this, args);
@@ -801,9 +842,10 @@ describe("Secrets operations", () => {
 		const { running, probe, things, secrets, thingSecrets, values, workspace, thing, vault } = await setup(t);
 		const other = await things.make({ kind: Board.name, workspace, name: "Other", input: {}, by: BY }, context);
 		const token = await secrets.put({ thing, value: FIRST }, context);
-		const binding = (await thingSecrets.secrets.one.page({ token, thing }, 1, context)).items[0]!;
-		assert.deepEqual(binding, { thing, token });
-		assert.equal((await values.read(binding, context))?.vault, vault);
+		const binding = (await thingSecrets.records.one.page({ owner: SECRETS_OWNER, token, thing }, 1, context))
+			.items[0]!;
+		assert.deepEqual(binding, { owner: SECRETS_OWNER, thing, token });
+		assert.equal((await values.read({ thing, token }, context))?.vault, vault);
 		assert.equal(encryptedValueCount(running), 1);
 
 		const beforeDenied = probe.calls.length;
@@ -840,16 +882,19 @@ describe("Secrets operations", () => {
 
 		// A missing encrypted row cannot strand lifecycle metadata, and removing the final secret does not retire its
 		// vault.
-		const stored = await values.read(binding, context);
+		const stored = await values.read({ thing, token }, context);
 		assert.ok(stored !== null);
-		await values.discard(binding, context);
+		await values.discard({ thing, token }, context);
 		const beforeRemove = probe.calls.length;
 		await secrets.remove({ thing, token }, context);
 		await secrets.remove({ thing, token }, context);
 		assert.equal(probe.calls.length, beforeRemove, "removal requested a key");
-		assert.equal(await values.read(binding, context), null);
-		assert.equal((await thingSecrets.secrets.one.page({ token, thing }, 1, context)).items.length, 0);
-		assert.equal((await things.things.one.page({ thing: vault }, 1, context)).items.length, 1);
+		assert.equal(await values.read({ thing, token }, context), null);
+		assert.equal(
+			(await thingSecrets.records.one.page({ owner: SECRETS_OWNER, token, thing }, 1, context)).items.length,
+			0,
+		);
+		assert.equal((await things.thing(vault, context)) === undefined ? 0 : 1, 1);
 		assert.ok(probe.issued.every(cleared), "a key copy was retained");
 	});
 
@@ -889,7 +934,7 @@ describe("Secrets operations", () => {
 			await refused(recovered.put({ thing, value: SECOND }, context), code);
 			if (code === "access-denied") {
 				const migration = await next.host.get(VaultMigration, {}, context);
-				const { person } = await (await next.host.get(ThingsStore, {}, context)).machineOwner({}, context);
+				const { person } = await machineOwner(next, context);
 				await refused(
 					migration.prepare({ kind: FileVaultKind.name, person, name: "Secondary key vault", input: {} }, context),
 					code,
@@ -997,11 +1042,11 @@ describe("Secrets operations", () => {
 		const { running, probe, secrets, thingSecrets, thing } = await setup(t);
 		const cancel = new AbortController();
 		const aborted = new Error("caller cancelled delivery");
-		const commit = SecretRecordWrites.prototype.commit;
+		const commit = RecordWrites.prototype.commit;
 		t.mock.method(
-			SecretRecordWrites.prototype,
+			RecordWrites.prototype,
 			"commit",
-			function (this: SecretRecordWrites, ...args: Parameters<typeof commit>) {
+			function (this: RecordWrites, ...args: Parameters<typeof commit>) {
 				assert.equal(encryptedValueCount(running), 1, "Things commit started before the encrypted value committed");
 				assert.equal(committedSecretCount(running), 0, "a committed Things row existed before the final commit");
 				args[0].check(() => cancel.abort(aborted));
@@ -1012,11 +1057,11 @@ describe("Secrets operations", () => {
 		const checkedBound = new Promise<boolean>((resolve) => {
 			checked = resolve;
 		});
-		const isBound = SecretRecordWrites.prototype.isBound;
+		const isBound = RecordWrites.prototype.isBound;
 		t.mock.method(
-			SecretRecordWrites.prototype,
+			RecordWrites.prototype,
 			"isBound",
-			async function (this: SecretRecordWrites, ...args: Parameters<typeof isBound>) {
+			async function (this: RecordWrites, ...args: Parameters<typeof isBound>) {
 				const bound = await isBound.apply(this, args);
 				checked(bound);
 				return bound;
@@ -1027,7 +1072,10 @@ describe("Secrets operations", () => {
 			(error: unknown) => error === aborted,
 		);
 		assert.equal(await checkedBound, true);
-		assert.equal((await thingSecrets.secrets.ofThing.page({ thing }, 2, context)).items.length, 1);
+		assert.equal(
+			(await thingSecrets.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 2, context)).items.length,
+			1,
+		);
 		assert.equal(encryptedValueCount(running), 1);
 		assert.ok(probe.issued.every(cleared), "a key copy was retained");
 	});
@@ -1039,7 +1087,10 @@ describe("Secrets operations", () => {
 		await rename(path, `${path}.unavailable`);
 		await refused(secrets.get({ thing, token }, context), "key-missing");
 		await secrets.remove({ thing, token }, context);
-		assert.equal((await thingSecrets.secrets.one.page({ token, thing }, 1, context)).items.length, 0);
+		assert.equal(
+			(await thingSecrets.records.one.page({ owner: SECRETS_OWNER, token, thing }, 1, context)).items.length,
+			0,
+		);
 		assert.equal(encryptedValueCount(running), 0);
 	});
 
@@ -1047,14 +1098,20 @@ describe("Secrets operations", () => {
 		const { running, probe, secrets, thingSecrets, thing } = await setup(t);
 		probe.shortKey();
 		await refused(secrets.put({ thing, value: FIRST }, context), "vault-failed");
-		assert.equal((await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items.length, 0);
+		assert.equal(
+			(await thingSecrets.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 1, context)).items.length,
+			0,
+		);
 		assert.equal(encryptedValueCount(running), 0);
 		assert.ok(probe.issued.every(cleared), "an invalid key copy was retained");
 
 		probe.restoreKey();
 		probe.failKey(new Error("untrusted custodian diagnostic"));
 		await refused(secrets.put({ thing, value: FIRST }, context), "vault-failed");
-		assert.equal((await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items.length, 0);
+		assert.equal(
+			(await thingSecrets.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 1, context)).items.length,
+			0,
+		);
 		assert.equal(encryptedValueCount(running), 0);
 	});
 
@@ -1074,13 +1131,16 @@ describe("Secrets operations", () => {
 				(count) => count === 0,
 			);
 			assert.equal(HOOKS.filter((hook) => hook === `deleted ${thing}`).length, 1);
-			assert.equal((await things.things.one.page({ thing }, 1, context)).items.length, 0);
+			assert.equal((await things.thing(thing, context)) === undefined ? 0 : 1, 0);
 
 			pause.release();
 			await assert.rejects(putting);
 			assert.equal(pendingSecretCount(running), 0);
 			assert.equal(encryptedValueCount(running), 0);
-			assert.equal((await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items.length, 0);
+			assert.equal(
+				(await thingSecrets.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 1, context)).items.length,
+				0,
+			);
 		} finally {
 			pause.release();
 			await Promise.allSettled([putting]);
@@ -1093,7 +1153,7 @@ describe("Secrets operations", () => {
 		HOOKS.length = 0;
 		const missingToken = await secrets.put({ thing, value: FIRST }, context);
 		for (let i = 0; i < 50; i++) await secrets.put({ thing, value: SECOND }, context);
-		const binding = (await thingSecrets.secrets.one.page({ token: missingToken, thing }, 1, context)).items[0]!;
+		const binding = { thing, token: missingToken };
 		assert.ok((await values.read(binding, context)) !== null);
 		await values.discard(binding, context);
 		const path = fileVaultKeyPath(dataDir, vault);
@@ -1107,10 +1167,13 @@ describe("Secrets operations", () => {
 		);
 
 		assert.ok(HOOKS.includes(`deleted ${thing}`), "the kind's deleted hook did not run");
-		assert.equal((await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items.length, 0);
+		assert.equal(
+			(await thingSecrets.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 1, context)).items.length,
+			0,
+		);
 		assert.equal(encryptedValueCount(running), 0);
 		assert.equal(probe.calls.length, calls, "Thing cleanup requested a vault key");
-		assert.equal((await things.things.one.page({ thing: vault }, 1, context)).items.length, 1);
+		assert.equal((await things.thing(vault, context)) === undefined ? 0 : 1, 1);
 		assert.ok(probe.issued.every(cleared), "a key copy was retained");
 	});
 
@@ -1119,12 +1182,12 @@ describe("Secrets operations", () => {
 		const { running, things, secrets, thingSecrets, workspace, thing } = await setup(t);
 		HOOKS.length = 0;
 		await secrets.put({ thing, value: FIRST }, context);
-		const remove = SecretRecordWrites.prototype.remove;
+		const remove = RecordWrites.prototype.remove;
 		let removals = 0;
 		t.mock.method(
-			SecretRecordWrites.prototype,
+			RecordWrites.prototype,
 			"remove",
-			async function (this: SecretRecordWrites, ...args: Parameters<typeof remove>) {
+			async function (this: RecordWrites, ...args: Parameters<typeof remove>) {
 				removals++;
 				if (removals === 1) throw new Error("retry secret retirement");
 				return remove.apply(this, args);
@@ -1139,7 +1202,10 @@ describe("Secrets operations", () => {
 
 		assert.equal(HOOKS.filter((hook) => hook === `deleted ${thing}`).length, 2);
 		assert.equal(removals, 2);
-		assert.equal((await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items.length, 0);
+		assert.equal(
+			(await thingSecrets.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 1, context)).items.length,
+			0,
+		);
 		assert.equal(encryptedValueCount(running), 0);
 	});
 
@@ -1159,7 +1225,11 @@ describe("Secrets operations", () => {
 		await eventually(
 			async () => ({
 				deleted: HOOKS.filter((hook) => hook === `deleted ${thing}`).length,
-				rows: (await things.secrets.ofThing.page({ thing }, 1, context)).items.length,
+				rows: (
+					await (
+						await running.host.get(ThingRecords, {}, context)
+					).records.ofThing.page({ owner: SECRETS_OWNER, thing }, 1, context)
+				).items.length,
 			}),
 			(state) => state.deleted === 1 && state.rows === 1,
 		);
@@ -1169,11 +1239,18 @@ describe("Secrets operations", () => {
 			(count) => count === 0,
 		);
 
-		assert.equal((await things.secrets.ofThing.page({ thing }, 1, context)).items.length, 0);
+		assert.equal(
+			(
+				await (
+					await running.host.get(ThingRecords, {}, context)
+				).records.ofThing.page({ owner: SECRETS_OWNER, thing }, 1, context)
+			).items.length,
+			0,
+		);
 		assert.equal(HOOKS.filter((hook) => hook === `deleted ${thing}`).length, 1);
 		assert.equal(encryptedValueCount(running), 0);
 		assert.equal(probe.calls.length, calls, "resumed cleanup requested a vault key");
-		assert.equal((await things.things.one.page({ thing: vault }, 1, context)).items.length, 1);
+		assert.equal((await things.thing(vault, context)) === undefined ? 0 : 1, 1);
 	});
 
 	it("leaves retirement pending without Secrets and resumes cleanup after restart", async (t) => {
@@ -1191,7 +1268,11 @@ describe("Secrets operations", () => {
 		await eventually(
 			async () => ({
 				deleted: HOOKS.includes(`deleted ${thing}`),
-				rows: (await things.secrets.ofThing.page({ thing }, 1, context)).items.length,
+				rows: (
+					await (
+						await running.host.get(ThingRecords, {}, context)
+					).records.ofThing.page({ owner: SECRETS_OWNER, thing }, 1, context)
+				).items.length,
 				runs: running.runs("pi.things.retire"),
 			}),
 			(state) => state.deleted && state.rows === 1 && state.runs > 0,
@@ -1204,11 +1285,14 @@ describe("Secrets operations", () => {
 			() => next.runs("pi.things.retire"),
 			(count) => count === 0,
 		);
-		const nextThings = await next.host.get(ThingsStore, {}, context);
-		const nextThingSecrets = await next.host.get(SecretRecords, {}, context);
-		assert.equal((await nextThingSecrets.secrets.ofThing.page({ thing }, 1, context)).items.length, 0);
+		const nextThings = await thingsStore(next.host, context);
+		const nextThingSecrets = await next.host.get(ThingRecords, {}, context);
+		assert.equal(
+			(await nextThingSecrets.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 1, context)).items.length,
+			0,
+		);
 		assert.equal(encryptedValueCount(next), 0);
 		assert.equal(probe.calls.length, calls, "resumed cleanup requested a vault key");
-		assert.equal((await nextThings.things.one.page({ thing: vault }, 1, context)).items.length, 1);
+		assert.equal((await nextThings.thing(vault, context)) === undefined ? 0 : 1, 1);
 	});
 });

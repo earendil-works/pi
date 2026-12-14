@@ -1,7 +1,7 @@
 // A Radius machine's channel (`channel.ts`) and the server's relay (`relay.ts`, with `relayed.ts`), against a stand-in
 // Radius serving each channel with a real `pi-env serve`: a channel sends the head with the pi-env token and the
 // owner's bearer, then carries pi-env's protocol; an opening ended while its bearer came opens nothing; a refused upgrade says why from its own status (offline, removed, the
-// sign-in refused), with the listing down; no Radius body reaches a problem (the bearer echoed in one stays out, and the
+// bearer refused), with the listing down; no Radius body reaches a problem (the bearer echoed in one stays out, and the
 // server's log has it redacted); a connection through the relay works with its ticket, an unknown or revoked ticket is
 // refused, revoking closes an open channel, and a refusal crosses the relay as its message key alone.
 
@@ -10,12 +10,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@earendil-works/p4/v1";
-import { Connection, type RadiusAccessValue } from "@earendil-works/p4/v1/server";
+import { BACKGROUND_CONTEXT as context, type Problem, withAbortSignal } from "@earendil-works/p4/v1";
+import { Connection } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { openChannel } from "../channel.ts";
-import { type Problem, RadiusMachine, type RadiusMachineId } from "../contract.ts";
+import type { RadiusAccessValue } from "../contract.server.ts";
+import { RadiusMachine, type RadiusMachineId } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { problemOf, radiusError } from "../problems.ts";
 import { listMachines } from "../radius-api.ts";
@@ -51,7 +52,7 @@ afterEach(() => {
 
 /** The owner's access at the stand-in, with `bearer`. */
 function access(bearer = BEARER): RadiusAccessValue {
-	return { gateway: radius.gateway, organization: "org-1", token: async () => bearer };
+	return { gateway: radius.gateway, principal: "principal-1", organization: "org-1", token: async () => bearer };
 }
 
 /** A connection to machine `server` through Radius with `access`, and the problem its channel last failed with. */
@@ -89,7 +90,7 @@ describe("a Radius machine's channel", { skip: DAEMON_SKIP }, () => {
 		const offline = radius.add("Asleep", "offline");
 		const cases: [string, RadiusAccessValue | undefined, string][] = [
 			[online, undefined, "notSignedIn"],
-			[online, access("stale"), "signInRefused"],
+			[online, access("stale"), "sessionEnded"],
 			[offline, access(), "machineOffline"],
 			["00000000-0000-4000-8000-000000000000", access(), "machineRemoved"],
 		];

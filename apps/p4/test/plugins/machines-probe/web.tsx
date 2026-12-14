@@ -3,7 +3,8 @@
 // box kind (`contract.ts`, `server.ts`) gives the machines more names.
 
 import { defineFacet, type WorkspaceId } from "@earendil-works/p4/v1";
-import { PageRoot, useMachines } from "@earendil-works/p4/v1/web";
+import { PageRoot } from "@earendil-works/p4/v1/web";
+import { useMachines } from "@earendil-works/p4/v1/web/environments";
 
 export default defineFacet((_host, self) => {
 	self.contribute(PageRoot, MachinesProbe);

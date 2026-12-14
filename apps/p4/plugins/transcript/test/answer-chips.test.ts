@@ -9,8 +9,8 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
+import { closing, MENTION_LOOKS, type MentionsWorld, mentionsWorld, pick } from "../../../test/mentions-world.ts";
 import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
-import { closing, LOOKS, type MentionsWorld, mentionsWorld, pick } from "./mentions-world.ts";
 
 /** A person's chip in a finished answer. */
 const PERSON = '[data-transcript-answer="final"] [data-mention-type="pi.mentions.party"]';
@@ -41,7 +41,7 @@ function texts(w: MentionsWorld, selector: string): Promise<string[]> {
 }
 
 describe("an answer's mentions", { skip: BROWSER_SKIP }, () => {
-	for (const look of LOOKS) {
+	for (const look of MENTION_LOOKS) {
 		describe(`${look.name}, ${look.scheme}`, () => {
 			let w: MentionsWorld;
 			beforeEach(async () => {
@@ -85,11 +85,13 @@ describe("an answer's mentions", { skip: BROWSER_SKIP }, () => {
 
 			it("show the block still being written as written, a settled one's as chips", async () => {
 				await w.show();
-				await answer(w, "Ask @Leo.\n\nThen @Leo", { commit: false });
+				// The open block goes on past the mention: Elanor's Markdown holds back a mention still being typed at the
+				// very end of a text being written (`@Leo`, `@Leo.`), so it shows, as written, once a word follows.
+				await answer(w, "Ask @Leo.\n\nThen @Leo now", { commit: false });
 				const settled = `${NOTE} [data-mention-type="pi.mentions.party"]`;
 				await w.world.shows(settled);
 				assert.deepEqual(await texts(w, settled), ["@Leo"], "only the settled block's");
-				assert.match(await w.world.page.browser.text(NOTE), /Then @Leo$/);
+				assert.match(await w.world.page.browser.text(NOTE), /Then @Leo now$/);
 			});
 		});
 	}

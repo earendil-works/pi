@@ -1,8 +1,9 @@
 // Chord's session-sync remote over Radius's HTTP API (`RadiusSyncRemote`, ported from p2's `radius-remote.ts`): every
 // route under `/v1/servers/{server}/sync/sessions` (radius `packages/gateway/src/session-sync/api.ts`). Radius keeps a
 // user's sessions in one Durable Object per (organization, user) and each slot's body in R2; it stamps every slot with
-// the calling server's id, so the server id is this Pi's backup device (both a lowercase UUIDv4) and the `device`
-// argument is not sent. Radius's answers are wire input: each is checked before use, never cast.
+// the calling server's id, so the server id is this Pi's backup device (both a lowercase UUID: a UUIDv7, a UUIDv4 on a
+// Pi set up before) and the `device` argument is not sent. Radius's answers are wire input: each is checked before use,
+// never cast.
 
 import type { Context, JsonObject } from "@earendil-works/p4/v1";
 import {
@@ -263,7 +264,18 @@ function changesOf(body: unknown): SessionChanges {
 			throw malformed("list sessions");
 		// Parsed from JSON: a JSON object.
 		const meta = isObject(session.meta) ? (session.meta as JsonObject) : undefined;
-		return { id: session.id, head: session.head, meta };
+		// The server and time of the slot ending its history: absent with none, or from a Radius from before it gave
+		// them. The time's range is checked where it is used (`backupsAt`), for every target alike.
+		const { headDevice, headAt } = session;
+		if (headDevice !== undefined && typeof headDevice !== "string") throw malformed("list sessions");
+		if (headAt !== undefined && typeof headAt !== "number") throw malformed("list sessions");
+		return {
+			id: session.id,
+			head: session.head,
+			meta,
+			...(headDevice === undefined ? {} : { headDevice }),
+			...(headAt === undefined ? {} : { headAt }),
+		};
 	});
 	return { sessions, cursor: String(body.cursor), more: body.more };
 }

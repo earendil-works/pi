@@ -7,10 +7,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import "@earendil-works/p4/v1";
-import type { Rung, ShareRow, ThingListRow } from "@earendil-works/p4/v1";
+import type { KindView, Rung, ShareRow, ThingListRow } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { previewLines } from "../invite-preview.ts";
-import type { KindView } from "../kinds-view.ts";
 import { hereFirst, inheritedChoice, isHere, leavingOnPrivate, shareOrder } from "../share-order.ts";
 
 const P = ids.workspace("p");
@@ -125,7 +124,7 @@ function kind(name: string, ticks: Readonly<Record<string, Rung>>): KindView {
 		make: null,
 		roles: [],
 		override: false,
-		onePerPlace: false,
+		appliesOnlyBelow: false,
 		implements: ids.kind(""),
 		served: [],
 	};

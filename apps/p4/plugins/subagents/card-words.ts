@@ -5,7 +5,7 @@
 // display), and a cut call's action and name are read from the start of its JSON, where they are.
 
 import type { MessageData } from "@earendil-works/p4/v1";
-import type { CardCall } from "@earendil-works/p4/v1/web";
+import type { CardCall } from "@earendil-works/p4/v1/web/transcript";
 import { messages } from "./messages.ts";
 
 /** The card's words for a call's action, and the agent it names (none: `list`, or a call it can't read). */
@@ -33,6 +33,11 @@ export function wordsOf(call: CardCall): {
 	}
 }
 
+/** A cut call's string fields, each read from the start of its JSON (made once: a card reads them at every render). */
+const ACTION = /"action":"([^"\\]*)"/;
+const NAME = /"name":"([^"\\]*)"/;
+const TO = /"to":"([^"\\]*)"/;
+
 /**
  * What a call's arguments say of its action, the agent it names and whether a stop archives: read from them whole, or
  * from the start of their cut JSON (a script's long call, which code mode keeps cut for display: its first fields are
@@ -53,6 +58,9 @@ function argsOf(call: CardCall): {
 		};
 	}
 	const { text } = call.args;
-	const field = (key: string) => new RegExp(`"${key}":"([^"\\\\]*)"`).exec(text)?.[1];
-	return { action: field("action"), name: field("name") ?? field("to"), archive: text.includes('"archive":true') };
+	return {
+		action: ACTION.exec(text)?.[1],
+		name: NAME.exec(text)?.[1] ?? TO.exec(text)?.[1],
+		archive: text.includes('"archive":true'),
+	};
 }

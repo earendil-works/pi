@@ -24,14 +24,13 @@
 
 import { mock } from "node:test";
 import {
-	AgentKind,
 	type CommitChanges,
+	callerKeyOf,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	epochNow,
 	Locate,
-	MachineV1,
-	ModelProviderV1,
+	NOT_ASKED,
 	type P4Principal,
 	type PersonId,
 	type PluginFacet,
@@ -39,26 +38,28 @@ import {
 	type Reference,
 	SelectionList,
 	type SessionId,
+	type Source,
+	sessionOf,
 	type ThingId,
 	until,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ServerRuntime, type SubtreeSessions, serveSelections, WorkerRunners } from "@earendil-works/p4/v1/server";
+import { MachineV1 } from "@earendil-works/p4/v1/environments";
+import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
+import { Gives, ServerRuntime, type Subtree, serveSelections, WorkerRunners } from "@earendil-works/p4/v1/server";
+import { AgentKind } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { sessionChoices } from "../plugins/sessions/references.ts";
 import sessionsFacet from "../plugins/sessions/server.ts";
 import { AgentStore } from "../plugins/sessions/store.ts";
-import { Gives, ThingsStore } from "../plugins/things/contract.server.ts";
-import type { Source } from "../plugins/things/contract.ts";
-import { callerKeyOf, sessionOf } from "../plugins/things/contract.ts";
-import { NOT_ASKED } from "../plugins/things/locate.ts";
-import { moveLosses } from "../plugins/things/move-report.ts";
-import { NO_PARENT } from "../plugins/things/tables.ts";
-import { Board, TestArea, TestLeaf } from "../plugins/things/test/kinds.ts";
-import { type World as TestWorld, world } from "../plugins/things/test/world.ts";
-import { subtreeOf } from "../plugins/things/thing-references.ts";
-import { World } from "../plugins/things/world.ts";
+import { ThingsStore } from "../src/things/contract.server.ts";
+import { moveLosses } from "../src/things/move-report.ts";
+import { NO_PARENT } from "../src/things/tables.ts";
+import { subtreeOf } from "../src/things/thing-references.ts";
+import { World } from "../src/things/world.ts";
+import { Board, TestArea, TestLeaf } from "../test/things/kinds.ts";
+import { type World as TestWorld, world } from "../test/things/world.ts";
 import { benchResults } from "./support/result.ts";
 
 const benchPlugin = plugin("bench");
@@ -324,7 +325,7 @@ for (let i = 0; i < ROUNDS; i++) {
 	lost = found.things.length;
 	const under = subtreeOf(theWorld.c, project);
 	// The same subtree weighed as larger than every choice naming the things: the read by the thing is taken.
-	const weighed: SubtreeSessions = { ...under, workspaces: new Set([...under.workspaces, ...padding]) };
+	const weighed: Subtree = { ...under, workspaces: new Set([...under.workspaces, ...padding]) };
 	for (const [samples, subtree] of [
 		[viaThing, weighed],
 		[viaSessions, under],

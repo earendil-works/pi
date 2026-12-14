@@ -17,7 +17,8 @@ import {
 	reportError,
 	until,
 } from "@earendil-works/p4/v1";
-import { admitBySessionAccess, SessionHarness, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { admitBySessionAccess, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { SessionHarness } from "@earendil-works/p4/v1/worker/harness";
 import { type MentionAvailability, Mentions } from "./contract.ts";
 import { MentionExpanders } from "./contract.worker.ts";
 import { expandAt } from "./expansion.ts";

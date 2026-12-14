@@ -254,7 +254,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "useMachines answers the machines by name (in a browser)",
 		file: `${E}/contract.web.ts`,
-		find: "[...machines].sort(compareNames)",
+		find: "byName(machines)",
 		replace: "machines",
 		tests: [`${E}/test/web.test.ts`],
 	},
@@ -360,7 +360,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a location's folder is a full path",
-		file: "src/api/v1/ids.ts",
+		file: "src/api/v1/shared/ids.ts",
 		find: 'str<FolderPath>({ min: 1, max: 4096, pattern: "^/" })',
 		replace: "str<FolderPath>({ min: 1, max: 4096 })",
 		tests: LOCATION,

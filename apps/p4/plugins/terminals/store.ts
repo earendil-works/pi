@@ -15,7 +15,6 @@ import {
 	int,
 	invalid,
 	json,
-	Location,
 	lit,
 	lt,
 	method,
@@ -31,8 +30,10 @@ import {
 	type Tx,
 	union,
 } from "@earendil-works/p4/v1";
-import { CallKey, TerminalId, TerminalName, TerminalRow, TerminalRun } from "./contract.ts";
+import { Location } from "@earendil-works/p4/v1/harness";
+import { TerminalId } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { CallKey, TerminalName, TerminalRow, TerminalRun } from "./own.ts";
 import { terminalsPlugin } from "./plugin.ts";
 
 /** A terminal as the host reads it: its row and what only the server needs (its kept id, the agents' read cursor). */

@@ -1,8 +1,8 @@
-// A session row's status mark (target §20; its token `SessionMark` in `/v1/web`): `markOf`'s answer drawn as a dot,
-// failed red with the summary's reason as its tooltip on hover, unread blue, working as three pulsing dots, idle as an
-// empty slot of the same width, so names line up. Each drawn mark is an image named by its status (a failure's by its
-// reason too). Nothing in it is interactive, so a row may be one button or link with the mark inside: a phone, which
-// has no hover, reads the reason in the session itself.
+// A session row's status mark (target §20; its token `SessionMark` in `/v1/web/sessions`): `markOf`'s answer drawn as a
+// dot, failed red with the summary's reason as its tooltip on hover, unread blue, working as three pulsing dots, idle
+// as an empty slot of the same width, so names line up. Each drawn mark is an image named by its status (a failure's by
+// its reason too). Nothing in it is interactive, so a row may be one button or link with the mark inside: a phone,
+// which has no hover, reads the reason in the session itself.
 // A stand-in until the design's status mark (ERNDL-1445): Elanor has no status dot, so the dots are drawn here with its
 // tokens.
 

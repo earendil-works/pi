@@ -3,7 +3,7 @@
 // are a model's or a stored result's data: read field by field.
 
 import { checkValue, type JsonObject, type JsonValue } from "@earendil-works/p4/v1";
-import type { CardArgs } from "@earendil-works/p4/v1/web";
+import type { CardArgs } from "@earendil-works/p4/v1/web/transcript";
 import { TerminalId } from "./contract.ts";
 import { CAPTURE_TOOL, CLOSE_TOOL, LIST_TOOL, OPEN_TOOL, READ_TOOL, SEND_TOOL } from "./tool-names.ts";
 

@@ -3,7 +3,7 @@
 
 export { arr, int, lit, nul, num, obj, opt, type Schema, type Static, str, union } from "@earendil-works/chord";
 // The base's module itself, browser-safe and without the rest of `/v1`: the stand-in checks as the page does.
-export { checkValue } from "../../../../src/api/v1/check-value.ts";
+export { checkValue } from "../../../../test/check-value.ts";
 
 /** A context for `reportError`, which the stand-in ignores. */
 export const BACKGROUND_CONTEXT = undefined;

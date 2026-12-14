@@ -11,24 +11,18 @@ import {
 	type Context,
 	contribute,
 	type FacetHost,
-	type MachineId,
 	obj,
 	type P4Principal,
 	type SessionId,
 	type Static,
 	str,
 } from "@earendil-works/p4/v1";
-import {
-	type FileError,
-	FileSystemSyncRemote,
-	MachineConnections,
-	type MachineHost,
-	reachMachine,
-	Things,
-} from "@earendil-works/p4/v1/server";
-import type { DeviceId } from "./contract.ts";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { type FileError, FileSystemSyncRemote, Things } from "@earendil-works/p4/v1/server";
+import { MachineConnections, type MachineHost, reachMachine } from "@earendil-works/p4/v1/server/environments";
 import { BackupDevice } from "./device.ts";
 import { messages } from "./messages.ts";
+import type { DeviceId } from "./own.ts";
 import { backupPlugin } from "./plugin.ts";
 import { BackupTargets, type BackupTargetType, type Opened } from "./targets.ts";
 

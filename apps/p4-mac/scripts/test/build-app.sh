@@ -1,3 +1,5 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2154 # lib.sh's variables ($scratch, $feed, $key, $dl): test-scripts.sh sources it first
 # scripts/build-app.sh's update channel (ERNDL-1383): the feed and the key go together; either alone fails before
 # anything is built (a copy of the script in a tree of its own, so nothing would build into this checkout).
 

@@ -43,6 +43,7 @@ import {
 	type Admit,
 	type AdmitSelf,
 	allow,
+	type Ctx,
 	createHost,
 	defineFacet,
 	deny,
@@ -257,6 +258,8 @@ type DocCode = {
 	readonly declare?: (self: Self<TestPrincipal>, mode: string) => void;
 	/** What `write` does before it answers. */
 	readonly write?: (text: string, self: Self<TestPrincipal>) => Promise<void>;
+	/** What `write` does after its own change, before it answers, under its call's `ctx`. */
+	readonly after?: (ctx: Ctx<TestPrincipal>) => Promise<unknown>;
 };
 
 /** A facet serving `Doc` (as `contract`) and `Share`, `Panel` and `Journal`. */
@@ -291,13 +294,14 @@ function docFacet(
 					);
 				}
 				const shown = self.derive([text], ([t]) => t.text);
-				const write = async (next: string, ctx: Parameters<typeof text.change>[1]) => {
+				const write = async (next: string, ctx: Ctx<TestPrincipal>) => {
 					// As a handler waits: its caller's cancellation and its attempt's seal end the wait.
 					await awaitWithContext(code.gate ?? Promise.resolve(), ctx);
 					await code.write?.(next, self);
 					await text.change((draft) => {
 						draft.text = next;
 					}, ctx);
+					await code.after?.(ctx);
 					return `${admitted.mode}:${next}`;
 				};
 				return { text: shown, write };
@@ -1217,6 +1221,93 @@ describe("the watch table (2.2)", () => {
 		await h.close(context);
 	});
 
+	it("a call that committed answers with its result through another allowed value; the next call meets the new one", async () => {
+		const built: string[] = [];
+		// The caller's own write lowers its own access, as a make of the last thing it may make does.
+		const after = async (ctx: Ctx<TestPrincipal>) =>
+			(await ctx.get(Access, {})).set({ who: "server", mode: "read" }, ctx);
+		const { h, errors } = await served({ built, after }, { mode: "write" });
+		const doc = await h.get(Doc, { id: "a" }, context);
+		const writer = { write: doc.write! };
+		expect(await writer.write("x", context)).toBe("write:x");
+		await delivered();
+		expect([doc.state.value.kind, role(doc), doc.text.value]).toEqual(["live", "reader", "x"]);
+		expect(built).toEqual(["a:write", "a:read"]);
+		expect(told(await rejection(writer.write("y", context)))).toEqual({
+			code: "forbidden",
+			message: 'test.doc(a) has not granted "write"',
+		});
+		expect(errors).toEqual([]);
+		await h.close(context);
+	});
+
+	it("a commit through a call it made counts as the call's own: its caller is answered", async () => {
+		const built: string[] = [];
+		const after = async (ctx: Ctx<TestPrincipal>) =>
+			(await ctx.get(Access, {})).set({ who: "server", mode: "read" }, ctx);
+		const { h } = await served({ built, after }, { mode: "write" });
+		const doc = await h.get(Doc, { id: "a" }, context);
+		// The text it has: its own transaction changes nothing, so its one commit is the one `Access` makes for it.
+		expect(await doc.write!("t", context)).toBe("write:t");
+		await delivered();
+		expect(role(doc)).toBe("reader");
+		await h.close(context);
+	});
+
+	it("a call whose own change committed answers through someone else's change of its admission", async () => {
+		const gate = Promise.withResolvers<void>();
+		const after = (ctx: Ctx<TestPrincipal>) => awaitWithContext(gate.promise, ctx);
+		const { h, set } = await served({ built: [], after }, { mode: "write" });
+		const doc = await h.get(Doc, { id: "a" }, context);
+		const writing = doc.write!("x", context);
+		await delivered();
+		await set("read");
+		gate.resolve();
+		expect(await writing).toBe("write:x");
+		await h.close(context);
+	});
+
+	it("a transaction that changed nothing is no commit: its call is still rejected unavailable", async () => {
+		// It waits as a handler does: the seal's abort of its call ends the wait.
+		const after = (ctx: Ctx<TestPrincipal>) => awaitWithContext(new Promise<void>(() => {}), ctx);
+		const { h, set, errors } = await served({ built: [], after }, { mode: "write" });
+		const doc = await h.get(Doc, { id: "a" }, context);
+		// The text it has: its transaction adopts nothing.
+		const writing = rejection(doc.write!("t", context));
+		await delivered();
+		await set("read");
+		expect(told(await writing)).toEqual({ code: "unavailable", message: "test.doc(a): its admission changed" });
+		await h.close(context);
+		expect(errors).toEqual([]);
+	});
+
+	it("keeps no call that settled: its ctx is collected while the object lives", async () => {
+		let held: WeakRef<object> | undefined;
+		const after = async (ctx: Ctx<TestPrincipal>) => {
+			held = new WeakRef(ctx);
+		};
+		const { h } = await served({ built: [], after }, { mode: "write" });
+		const doc = await h.get(Doc, { id: "a" }, context);
+		expect(await doc.write!("x", context)).toBe("write:x");
+		await expectCollected(held!);
+		expect(doc.state.value.kind).toBe("live");
+		await h.close(context);
+	});
+
+	it("a call that committed answers with its result through a denial; the next call meets the denial", async () => {
+		// The caller's own write takes its access, as a removal of the group that gave it does.
+		const after = async (ctx: Ctx<TestPrincipal>) =>
+			(await ctx.get(Access, {})).set({ who: "server", mode: "none" }, ctx);
+		const { h, errors } = await served({ built: [], after }, { mode: "write" });
+		const doc = await h.get(Doc, { id: "a" }, context);
+		expect(await doc.write!("x", context)).toBe("write:x");
+		expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } });
+		// Made after the denial: its plain `forbidden`, no `revoked`.
+		expect(told(await rejection(doc.write!("y", context)))).toEqual({ code: "forbidden", message: "no access" });
+		expect(errors).toEqual([]);
+		await h.close(context);
+	});
+
 	it("a call that crossed a seal runs on the next attempt under its value", async () => {
 		const { h, set } = await served({ built: [] }, { mode: "write" });
 		const doc = await h.get(Doc, { id: "a" }, context);
@@ -1881,6 +1972,30 @@ describe("over a link", () => {
 		await server.close(context);
 	});
 
+	it("a call that committed answers its caller over the link through another allowed value", async () => {
+		const after = async (ctx: Ctx<TestPrincipal>) =>
+			(await ctx.get(Access, {})).set({ who: "owner", mode: "read" }, ctx);
+		const { server, client, set } = await overLink({ built: [], after });
+		await set("write");
+		const doc = await client.get(Doc, { id: "a" }, context);
+		expect(await doc.write!("x", context)).toBe("write:x");
+		await waitFor(() => expect([doc.state.value.kind, role(doc)]).toEqual(["live", "reader"]));
+		await client.close(context);
+		await server.close(context);
+	});
+
+	it("a call that committed answers its caller over the link through a denial, as on its host", async () => {
+		const after = async (ctx: Ctx<TestPrincipal>) =>
+			(await ctx.get(Access, {})).set({ who: "owner", mode: "none" }, ctx);
+		const { server, client, set } = await overLink({ built: [], after });
+		await set("write");
+		const doc = await client.get(Doc, { id: "a" }, context);
+		expect(await doc.write!("x", context)).toBe("write:x");
+		await waitFor(() => expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } }));
+		await client.close(context);
+		await server.close(context);
+	});
+
 	it("a call still waiting for a call-window slot at a denial is rejected forbidden/revoked, as one in flight, and never sent", async () => {
 		const server = createHost<TestPrincipal>({
 			address: Server(),
@@ -2422,6 +2537,493 @@ describe("a commit in flight at the cut", () => {
 		expect(valuesOf(frames)).toEqual([{ failed: "no access" }]);
 		await h.close(context);
 		await store.close(context);
+	});
+});
+
+describe("a commit in its step at another allowed value", () => {
+	it("is past the seal fence: its call answers with its result", async () => {
+		const store = await memoryStore();
+		const h = createHost<TestPrincipal>({
+			address: Server(),
+			principal: { kind: "server" },
+			store,
+			onError: () => {},
+		});
+		const after = async (ctx: Ctx<TestPrincipal>) => (await ctx.get(Journal, {})).append("kept", ctx);
+		await h.load(
+			[
+				{ name: "@test/access", facet: accessFacet() },
+				{ name: "@test/doc", facet: docFacet({ built: [], after }) },
+				{ name: "@test/journal", facet: journalFacet },
+			],
+			context,
+		);
+		const access = await h.get(Access, {}, context);
+		await access.set({ who: "server", mode: "write" }, context);
+		const doc = await h.get(Doc, { id: "a" }, context);
+		const held = holdNextCommit(store);
+		// The text it has: its one commit is the journal's.
+		const writing = doc.write!("t", context);
+		await held.entered;
+		// Another person's change lowers this caller while the journal's commit is in its step.
+		await access.set({ who: "server", mode: "read" }, context);
+		held.release();
+		expect(await writing).toBe("write:t");
+		const journal = await h.get(Journal, {}, context);
+		expect(await journal.has("kept", context)).toBe(1);
+		await h.close(context);
+		await store.close(context);
+	});
+});
+
+describe("a call a readmission spared", () => {
+	/** A host serving `Access` and a `Doc` whose `write` waits for `gate` after its own commit (`entered` then). */
+	async function sparing(
+		options: { closeTimeout?: number; reloadDrainTimeout?: number } = {},
+		declare?: DocCode["declare"],
+	) {
+		const gate = Promise.withResolvers<void>();
+		const entered = Promise.withResolvers<void>();
+		const errors: HostError[] = [];
+		const h = createHost<TestPrincipal>({
+			address: Server(),
+			principal: { kind: "server" },
+			...options,
+			onError: (error) => errors.push(error),
+		});
+		const access = { name: "@test/access", facet: accessFacet() };
+		const after = async () => {
+			entered.resolve();
+			await gate.promise;
+		};
+		await h.load([access, { name: "@test/doc", facet: docFacet({ built: [], after, declare }) }], context);
+		const store = await h.get(Access, {}, context);
+		const set = (mode: string) => store.set({ who: "server", mode }, context);
+		await set("write");
+		const doc = await h.get(Doc, { id: "a" }, context);
+		return { h, errors, gate, entered, set, doc, access };
+	}
+
+	it("can still be cancelled by its caller after its attempt's drain timed out", async () => {
+		const { h, gate, entered, set, doc } = await sparing({ closeTimeout: 1 });
+		const stop = withCancel(context);
+		const answer = rejection(doc.write!("x", stop.context));
+		await entered.promise;
+		await set("read");
+		// The successor goes live once the sealed attempt's drain gave up on the handler.
+		await waitFor(() => expect([doc.state.value.kind, role(doc)]).toEqual(["live", "reader"]));
+		stop.cancel(new Error("caller stopped"));
+		expect(((await answer) as Error).message).toBe("caller stopped");
+		gate.resolve();
+		await h.close(context);
+	});
+
+	it("is ended by its object's end while its answer is still owed", async () => {
+		const { h, gate, entered, set, doc, access } = await sparing();
+		const answer = rejection(doc.write!("x", context));
+		await entered.promise;
+		await set("read");
+		await delivered();
+		// Its type removed: the object ends, its references wait (they do not end the call).
+		const reloading = h.reload([access], context);
+		expect(told(await answer)).toMatchObject({ code: "released" });
+		gate.resolve();
+		await reloading;
+		await h.close(context);
+	});
+
+	it("answers through a later denial, which seals the attempt after it", async () => {
+		// The successor waits for the sealed attempt's drain, which the spared handler holds up to `closeTimeout`.
+		const { h, gate, entered, set, doc } = await sparing({ closeTimeout: 1 });
+		const answer = doc.write!("x", context);
+		await entered.promise;
+		await set("read");
+		await waitFor(() => expect(role(doc)).toBe("reader"));
+		await set("none");
+		expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } });
+		gate.resolve();
+		expect(await answer).toBe("write:x");
+		await h.close(context);
+	});
+
+	for (const readmitted of [false, true]) {
+		it(`is ended by a reload's seal past the drain timeout as any old work${readmitted ? ", also spared by a readmission while it drained" : ""}`, async () => {
+			const { h, errors, gate, entered, set, doc, access } = await sparing({ reloadDrainTimeout: 250 });
+			const answer = rejection(doc.write!("x", context));
+			await entered.promise;
+			await h.reload([access, { name: "@test/doc", facet: docFacet({ built: [] }) }], context);
+			if (readmitted) await set("read");
+			await waitFor(() => {
+				expect(errors.map((error) => error.kind)).toContain("drain_timeout");
+				expect(doc.state.value.kind).toBe("live");
+			});
+			expect(told(await answer)).toMatchObject({ code: "released" });
+			gate.resolve();
+			await h.close(context);
+		});
+	}
+
+	it("is ended when a routine's abort listener ends its object during a reload's restart, which starts nothing", async () => {
+		// The readmitted (`read`) attempt has a routine whose abort listener releases the object's last hold.
+		let release = () => {};
+		const routineRuns = Promise.withResolvers<void>();
+		const releasesOnStop = (self: Self<TestPrincipal>, mode: string) => {
+			if (mode !== "read") return;
+			self.onLive(async (routine) => {
+				await new Promise<void>((resolve) => {
+					routine.abortSignal!.addEventListener(
+						"abort",
+						() => {
+							release();
+							resolve();
+						},
+						{ once: true },
+					);
+					routineRuns.resolve();
+				});
+			});
+		};
+		const { h, gate, entered, set, doc, access } = await sparing({ closeTimeout: 1 }, releasesOnStop);
+		release = () => doc.release();
+		const answer = rejection(doc.write!("x", context));
+		await entered.promise;
+		await set("read");
+		await routineRuns.promise;
+		const natives: string[] = [];
+		const next = docFacet({ built: [], opened: Promise.resolve(), natives });
+		const report = await h.reload([access, { name: "@test/doc", facet: next }], context);
+		// The spared call ends at the reload, before its fate; the fate finds the object ended by the listener.
+		expect(told(await answer)).toMatchObject({ code: "released" });
+		expect(report.objects).toEqual([{ object: "test.doc(a)", kind: "ended" }]);
+		await delivered();
+		expect(natives).toEqual([]);
+		gate.resolve();
+		await h.close(context);
+	});
+
+	/** A factory that breaks for the mode `read`: the successor a readmission to `read` admits fails. */
+	const breaksOnRead = (_self: Self<TestPrincipal>, mode: string) => {
+		if (mode === "read") throw new Error("the new factory broke");
+	};
+
+	it("answers through a successor whose factory failed: nothing retires its code", async () => {
+		const { h, gate, entered, set, doc } = await sparing({ closeTimeout: 1 }, breaksOnRead);
+		const answer = doc.write!("x", context);
+		await entered.promise;
+		await set("read");
+		await waitFor(() => expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "broken" } }));
+		gate.resolve();
+		expect(await answer).toBe("write:x");
+		await h.close(context);
+	});
+
+	it("answers through a live failure of its successor: nothing retires its code", async () => {
+		const selves: Self<TestPrincipal>[] = [];
+		const { h, gate, entered, set, doc } = await sparing({ closeTimeout: 1 }, (self) => void selves.push(self));
+		const answer = doc.write!("x", context);
+		await entered.promise;
+		await set("read");
+		await waitFor(() => expect(role(doc)).toBe("reader"));
+		failLive(objects, selves[1]!, new ChordError({ code: "unavailable", message: "the doc broke" }));
+		await waitFor(() => expect(doc.state.value.kind).toBe("failed"));
+		gate.resolve();
+		expect(await answer).toBe("write:x");
+		await h.close(context);
+	});
+
+	it("answers through a denial its parked successor shows", async () => {
+		const { h, gate, entered, set, doc } = await sparing();
+		const answer = doc.write!("x", context);
+		await entered.promise;
+		// No decision: sealed, the successor parks on the source; then the source denies.
+		await set("throw");
+		await waitFor(() => expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } }));
+		await set("none");
+		await waitFor(() => expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } }));
+		gate.resolve();
+		expect(await answer).toBe("write:x");
+		await h.close(context);
+	});
+
+	it("answers through a denial its failed object follows", async () => {
+		const { h, gate, entered, set, doc } = await sparing({ closeTimeout: 1 }, breaksOnRead);
+		const answer = doc.write!("x", context);
+		await entered.promise;
+		await set("read");
+		await waitFor(() => expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "broken" } }));
+		await set("none");
+		expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } });
+		gate.resolve();
+		expect(await answer).toBe("write:x");
+		await h.close(context);
+	});
+
+	it("is ended by a reload that retries its failed successor: new code replaces its own", async () => {
+		const { h, gate, entered, set, doc, access } = await sparing({ closeTimeout: 1 }, breaksOnRead);
+		const answer = rejection(doc.write!("x", context));
+		await entered.promise;
+		await set("read");
+		await waitFor(() => expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "broken" } }));
+		await h.reload([access, { name: "@test/doc", facet: docFacet({ built: [] }) }], context);
+		await waitFor(() => expect(doc.state.value.kind).toBe("live"));
+		expect(told(await answer)).toMatchObject({ code: "released" });
+		gate.resolve();
+		await h.close(context);
+	});
+
+	it("answers through a reload that retries its parked successor when it ends within its attempt's drain", async () => {
+		const { h, gate, entered, set, doc, access } = await sparing();
+		const answer = doc.write!("x", context);
+		await entered.promise;
+		await set("throw");
+		await waitFor(() => expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } }));
+		// The reload waits for no drain: it is done while the call still runs (this parked retry's report waits for no
+		// dependency check that follows the old drain).
+		await h.reload([access, { name: "@test/doc", facet: docFacet({ built: [] }) }], context);
+		gate.resolve();
+		expect(await answer).toBe("write:x");
+		await h.close(context);
+	});
+
+	it("is retired when a readmission inside the reload's fate spares it: a routine's stop listener changes the source", async () => {
+		const gate = Promise.withResolvers<void>();
+		const entered = Promise.withResolvers<void>();
+		const watching = Promise.withResolvers<void>();
+		const SourceMode = local("test.source-mode", { version: 1, params: {}, members: { mode: str() } });
+		let switchMode = () => {};
+		const source = {
+			name: "@test/source",
+			facet: defineFacet<TestPrincipal>((facet) =>
+				facet.serve(SourceMode, (_, self) => {
+					const mode = self.writable("write");
+					switchMode = () => mode.set("read");
+					return { mode: self.derive([mode], ([value]) => value) };
+				}),
+			),
+		};
+		// Both values grant the same: only the admission's value changes.
+		const admit: Admit<typeof Doc, TestPrincipal> = (_params, _principal, self) =>
+			self.derive([self.get(SourceMode, {}).mode], ([mode]) =>
+				allow({ mode: mode === "write" ? "write" : "read", granted: ["writer"] }),
+			);
+		// Its routine's abort listener (a reload stops the routines first) moves the source, which readmits the object.
+		const declare = (self: Self<TestPrincipal>) =>
+			self.onLive(async (routine) => {
+				await new Promise<void>((resolve) => {
+					routine.abortSignal!.addEventListener(
+						"abort",
+						() => {
+							switchMode();
+							resolve();
+						},
+						{ once: true },
+					);
+					watching.resolve();
+				});
+			});
+		const after = async () => {
+			entered.resolve();
+			await gate.promise;
+		};
+		const built: string[] = [];
+		const errors: HostError[] = [];
+		const h = createHost<TestPrincipal>({
+			address: Server(),
+			principal: { kind: "server" },
+			closeTimeout: 20,
+			onError: (error) => errors.push(error),
+		});
+		const doc = { name: "@test/doc", facet: docFacet({ built: [], admit, declare, after }) };
+		await h.load([source, doc], context);
+		const held = await h.get(Doc, { id: "x" }, context);
+		await watching.promise;
+		const answer = rejection(held.write!("x", context));
+		await entered.promise;
+		await h.reload([source, { name: doc.name, facet: docFacet({ built, admit }) }], context);
+		await waitFor(() => {
+			expect(errors.map((error) => error.kind)).toContain("drain_timeout");
+			expect(held.state.value.kind).toBe("live");
+			expect(built).toContain("x:read");
+		});
+		expect(told(await answer)).toMatchObject({ code: "released" });
+		gate.resolve();
+		await h.close(context);
+	});
+
+	it("is ended by a reload that retries its parked successor once it outlasts its attempt's drain", async () => {
+		const { h, errors, gate, entered, set, doc, access } = await sparing({ closeTimeout: 100 });
+		const answer = rejection(doc.write!("x", context));
+		await entered.promise;
+		await set("throw");
+		await waitFor(() => expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } }));
+		await h.reload([access, { name: "@test/doc", facet: docFacet({ built: [] }) }], context);
+		expect(told(await answer)).toMatchObject({ code: "released" });
+		expect(errors.map((error) => error.kind)).toContain("drain_timeout");
+		gate.resolve();
+		await h.close(context);
+	});
+
+	it("is ended by a reload that restarts its live successor: it outlasted its own attempt's drain", async () => {
+		// The successor goes live only once the sealed attempt's drain ended: here past `closeTimeout`.
+		const { h, errors, gate, entered, set, doc, access } = await sparing({ closeTimeout: 1 });
+		const answer = rejection(doc.write!("x", context));
+		await entered.promise;
+		await set("read");
+		await waitFor(() => expect([doc.state.value.kind, role(doc)]).toEqual(["live", "reader"]));
+		const reloading = h.reload([access, { name: "@test/doc", facet: docFacet({ built: [] }) }], context);
+		expect(told(await answer)).toMatchObject({ code: "released" });
+		expect(errors.map((error) => error.kind)).toContain("drain_timeout");
+		gate.resolve();
+		await reloading;
+		await h.close(context);
+	});
+
+	it("holds its attempt until its answer: the successor's factory waits for it, then the attempt is collected", async () => {
+		const gate = Promise.withResolvers<void>();
+		const entered = Promise.withResolvers<void>();
+		const built: string[] = [];
+		let retired: WeakRef<object> | undefined;
+		const declare = (self: Self<TestPrincipal>) => {
+			retired ??= new WeakRef(self);
+		};
+		const after = async () => {
+			entered.resolve();
+			await gate.promise;
+		};
+		const { h, set } = await served({ built, declare, after }, { mode: "write" });
+		const doc = await h.get(Doc, { id: "a" }, context);
+		const answer = doc.write!("x", context);
+		await entered.promise;
+		await set("read");
+		await delivered();
+		expect([built, doc.state.value.kind]).toEqual([["a:write"], "loading"]);
+		gate.resolve();
+		expect(await answer).toBe("write:x");
+		await waitFor(() => expect(role(doc)).toBe("reader"));
+		expect(built).toEqual(["a:write", "a:read"]);
+		await expectCollected(retired!);
+		await h.close(context);
+	});
+
+	for (const wire of [false, true]) {
+		for (const then of [
+			"its successor's factory failure",
+			"its successor's live failure",
+			"a later denial",
+		] as const) {
+			it(`answers through ${then}${wire ? ", over a link" : ", on its host"}`, async () => {
+				const server = createHost<TestPrincipal>({
+					address: Server(),
+					principal: { kind: "server" },
+					closeTimeout: 1,
+					onError: () => {},
+				});
+				const client = createHost<TestPrincipal>({ onError: () => {} });
+				const gate = Promise.withResolvers<void>();
+				const entered = Promise.withResolvers<void>();
+				const selves: Self<TestPrincipal>[] = [];
+				const declare = (self: Self<TestPrincipal>, mode: string) => {
+					selves.push(self);
+					if (then === "its successor's factory failure" && mode === "read")
+						throw new Error("the new factory broke");
+				};
+				const after = async () => {
+					entered.resolve();
+					await gate.promise;
+				};
+				await server.load(
+					[
+						{ name: "@test/access", facet: accessFacet() },
+						{ name: "@test/doc", facet: docFacet({ built: [], declare, after }) },
+					],
+					context,
+				);
+				await client.load([], context);
+				const [a, b] = memoryLinkPair();
+				server.accept(a, { principal: { kind: "owner" } }, context);
+				client.connect(b, { principal: { kind: "server" } }, context);
+				const access = await server.get(Access, {}, context);
+				const set = (mode: string) => access.set({ who: wire ? "owner" : "server", mode }, context);
+				await set("write");
+				const doc = await (wire ? client : server).get(Doc, { id: "a" }, context);
+				const answer = doc.write!("x", context);
+				await entered.promise;
+				await set("read");
+				if (then !== "its successor's factory failure") await waitFor(() => expect(role(doc)).toBe("reader"));
+				if (then === "its successor's live failure") {
+					failLive(objects, selves[1]!, new ChordError({ code: "unavailable", message: "the successor stopped" }));
+				}
+				if (then === "a later denial") await set("none");
+				const cause = then === "a later denial" ? "denied" : "broken";
+				await waitFor(() => expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: cause } }));
+				gate.resolve();
+				expect(await answer).toBe("write:x");
+				await client.close(context);
+				await server.close(context);
+			});
+		}
+	}
+
+	it("answers through a source that fails, here and over a link", async () => {
+		for (const wire of [false, true]) {
+			const gate = Promise.withResolvers<void>();
+			const entered = Promise.withResolvers<void>();
+			const selves: Self<TestPrincipal>[] = [];
+			const after = async () => {
+				entered.resolve();
+				await gate.promise;
+			};
+			const hosts = await linked((facet) => {
+				accessFacet({ selves }).setup(facet, { contribute: () => {} });
+				docFacet({ built: [], after }).setup(facet, { contribute: () => {} });
+			});
+			const access = await hosts.server.get(Access, {}, context);
+			await access.set({ who: wire ? "owner" : "server", mode: "write" }, context);
+			const doc = await (wire ? hosts.client : hosts.server).get(Doc, { id: "a" }, context);
+			const answer = doc.write!("x", context);
+			await entered.promise;
+			failLive(objects, selves[0]!, new ChordError({ code: "unavailable", message: "store offline" }));
+			await waitFor(() => expect(doc.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } }));
+			gate.resolve();
+			expect(await answer).toBe("write:x");
+			await hosts.client.close(context);
+			await hosts.server.close(context);
+		}
+	});
+});
+
+describe("an abort's first cause", () => {
+	it("stays its cause: a transaction its own seal cut is not reported when its caller lets go later", async () => {
+		let own: Self<TestPrincipal> | undefined;
+		const entered = Promise.withResolvers<void>();
+		const gate = Promise.withResolvers<void>();
+		const finished = Promise.withResolvers<void>();
+		const after = async (ctx: Ctx<TestPrincipal>) => {
+			try {
+				await own!.tx(async () => {
+					entered.resolve();
+					await gate.promise;
+				}, ctx);
+			} finally {
+				finished.resolve();
+			}
+		};
+		const declare = (self: Self<TestPrincipal>) => {
+			own = self;
+		};
+		const { h, errors, set } = await served({ built: [], declare, after }, { mode: "write" });
+		const doc = await h.get(Doc, { id: "a" }, context);
+		// The text it has: no commit, so the readmission cuts the call and its open transaction.
+		const answer = rejection(doc.write!("t", context));
+		await entered.promise;
+		await set("read");
+		expect(told(await answer)).toMatchObject({ code: "unavailable" });
+		// The caller lets go of the reference: its signal aborts after the seal's.
+		doc.release();
+		gate.resolve();
+		await finished.promise;
+		expect(errors.map((error) => error.kind)).not.toContain("transaction_cancelled");
+		await h.close(context);
 	});
 });
 

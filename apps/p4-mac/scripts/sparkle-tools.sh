@@ -6,8 +6,14 @@
 #
 #   ./scripts/sparkle-tools.sh <folder>
 set -euo pipefail
-[ $# = 1 ] || { echo "usage: sparkle-tools.sh <folder>" >&2; exit 1; }
-fail() { echo "sparkle-tools: $*" >&2; exit 1; }
+[ $# = 1 ] || {
+	echo "usage: sparkle-tools.sh <folder>" >&2
+	exit 1
+}
+fail() {
+	echo "sparkle-tools: $*" >&2
+	exit 1
+}
 [ ! -e "$1" ] || fail "$1 exists"
 parent="$(cd "$(dirname "$1")" && pwd)" || fail "$(dirname "$1") is no folder"
 target="$parent/$(basename "$1")"

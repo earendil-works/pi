@@ -9,7 +9,10 @@
 set -euo pipefail
 list="$(cd "$(dirname "$0")" && pwd)/payload-code.txt"
 cd "${1:?usage: payload-code.sh <runtime folder>}"
-fail() { echo "payload-code: $*" >&2; exit 1; }
+fail() {
+	echo "payload-code: $*" >&2
+	exit 1
+}
 
 # A newline in a path would split the lines below (and the manifest's), a backslash would be escaped by shasum: no
 # payload has either. Checked here, before sign-app.sh signs anything.

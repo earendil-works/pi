@@ -6,9 +6,11 @@ import {
 	bytes,
 	event,
 	evolve,
+	followedNames,
 	type Implementation,
 	int,
 	keyed,
+	listOf,
 	local,
 	memberNames,
 	method,
@@ -20,6 +22,7 @@ import {
 	str,
 	tickMapping,
 	union,
+	whileFollowed,
 } from "../../src/contracts/index.ts";
 import {
 	checkAccepts,
@@ -96,6 +99,23 @@ describe("member names", () => {
 
 	it("refuses a copy of a contract", () => {
 		expect(() => memberNames({ ...Notes })).toThrow("not a declared contract");
+	});
+});
+
+describe("followed names", () => {
+	it("lists the current version's followed state members: listOf and whileFollowed, never a plain one", () => {
+		const Board = remote("names.board", {
+			version: 1,
+			params: {},
+			hostAddress: () => Server(),
+			state: { title: str(), rows: listOf(obj({ id: str() })), heavy: whileFollowed(int()) },
+		});
+		expect([...followedNames(Board)].sort()).toEqual(["heavy", "rows"]);
+		expect(followedNames(Notes).size).toBe(0);
+	});
+
+	it("refuses a copy of a contract", () => {
+		expect(() => followedNames({ ...Notes })).toThrow("not a declared contract");
 	});
 });
 

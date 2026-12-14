@@ -6,7 +6,7 @@
 
 import { randomBytes } from "node:crypto";
 import type { Context, WorkspaceId } from "@earendil-works/p4/v1";
-import type { MachineHost } from "@earendil-works/p4/v1/server";
+import type { MachineHost } from "@earendil-works/p4/v1/server/environments";
 import { UPLOADS_FOLDER } from "./contract.ts";
 import { joined, must, placed, placedIn } from "./places.ts";
 

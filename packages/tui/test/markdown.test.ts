@@ -2067,6 +2067,37 @@ bar`,
 			assert.ok(joined.includes("\x1b]8;;\x1b\\"), "Should contain OSC 8 close sequence");
 		});
 
+		it("should render links without an openable target as plain text with the target", () => {
+			setCapabilities({ images: null, trueColor: false, hyperlinks: true });
+			const theme = { ...defaultMarkdownTheme, link: (text: string) => `<${text}>` };
+			const output = new Markdown("[notes](_trash/notes.md) and [\u2026](\u2026)", 0, 0, theme).render(80).join("");
+
+			assert.ok(!output.includes("\x1b]8;;"), "Should not emit a hyperlink");
+			assert.ok(!output.includes("<"), "Should not style as link");
+			assert.strictEqual(stripAnsi(output).trimEnd(), "notes (_trash/notes.md) and \u2026");
+		});
+
+		it("should hyperlink the URL returned by resolveLink", () => {
+			setCapabilities({ images: null, trueColor: false, hyperlinks: true });
+			const theme = { ...defaultMarkdownTheme, resolveLink: (href: string) => `file:///repo/${href}` };
+			const output = new Markdown("[notes](notes.md)", 0, 0, theme).render(80).join("");
+
+			assert.ok(output.includes("\x1b]8;;file:///repo/notes.md\x1b\\"));
+			assert.strictEqual(stripAnsi(output.replace(/\x1b\]8;;[^\x1b]*\x1b\\/g, "")).trimEnd(), "notes");
+		});
+
+		it("should print link targets next to clickable links when showLinkUrls is set", () => {
+			setCapabilities({ images: null, trueColor: false, hyperlinks: true });
+			const theme = { ...defaultMarkdownTheme, showLinkUrls: true };
+			const output = new Markdown("[Pi](https://pi.dev/) https://example.com", 0, 0, theme).render(80).join("");
+
+			assert.ok(output.includes("\x1b]8;;https://pi.dev/\x1b\\"));
+			assert.strictEqual(
+				stripAnsi(output.replace(/\x1b\]8;;[^\x1b]*\x1b\\/g, "")).trimEnd(),
+				"Pi (https://pi.dev/) https://example.com",
+			);
+		});
+
 		it("should use OSC 8 for bare URLs when terminal supports hyperlinks", () => {
 			setCapabilities({ images: null, trueColor: false, hyperlinks: true });
 			const markdown = new Markdown("Visit https://example.com for more", 0, 0, defaultMarkdownTheme);

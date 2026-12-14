@@ -4,7 +4,8 @@
 // up while one is armed (`WorkerBusy`), and the reporter hands it to the server for its start pass.
 
 import { epochOf, type Writable } from "@earendil-works/p4/v1";
-import type { Deadline, Wake } from "@earendil-works/p4/v1/worker";
+import type { Wake } from "@earendil-works/p4/v1/worker";
+import type { Deadline } from "./contract.worker.ts";
 
 /** setTimeout's longest delay; a later deadline is armed again when this one fires. */
 const LONGEST_MS = 2 ** 31 - 1;

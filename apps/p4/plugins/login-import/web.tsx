@@ -8,7 +8,7 @@ import { messages } from "./messages.ts";
 import { loginImportPlugin } from "./plugin.ts";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: loginImportPlugin.name, title: messages.message("plugin"), Icon: UploadFileIcon });
+	pluginTitle(self, { plugin: loginImportPlugin.name, title: messages.message("plugin"), icon: UploadFileIcon });
 	self.contribute(Components, [componentOf(ImportLogins, ImportLoginsCard)]);
 	self.contribute(Translations, messages.translations);
 });

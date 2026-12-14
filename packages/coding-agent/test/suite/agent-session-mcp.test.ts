@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ExtensionAPI, ExtensionFactory } from "../../src/core/extensions/types.ts";
 import type { SessionManager } from "../../src/core/session-manager.ts";
 import { createCodemodeExtension } from "../../src/extensions/codemode/index.ts";
+import type { CodemodeToolDetails } from "../../src/extensions/codemode/tool.ts";
 import type { McpExposure, McpServerEntry } from "../../src/extensions/mcp/config.ts";
 import { createMcpExtension, MCP_SERVERS_SECTION } from "../../src/extensions/mcp/index.ts";
 import { createToolSearchExtension } from "../../src/extensions/tool-search/index.ts";
@@ -765,13 +766,15 @@ return { docs, sameForAliases: aliases.every((alias) => JSON.stringify(alias) ==
 			toolExposure?: Record<string, McpExposure>;
 			name?: string;
 			instructions?: string;
+			/** The transport fails to open with this error. */
+			failWith?: string;
 		},
 		initializeDelayMs: number,
 		startupWaitMs?: number,
 	) {
 		const calls: string[] = [];
 		const notifications: string[] = [];
-		const { name = "slow", instructions, ...serverConfig } = config;
+		const { name = "slow", instructions, failWith, ...serverConfig } = config;
 		const entry: McpServerEntry = { name, config: { url: "http://unused.invalid", ...serverConfig }, source: "test" };
 		const harness = await createHarness({
 			initialActiveToolNames: [],
@@ -781,6 +784,7 @@ return { docs, sameForAliases: aliases.every((alias) => JSON.stringify(alias) ==
 				createMcpExtension({
 					loadConfig: () => ({ servers: [entry], errors: [] }),
 					createTransport: () => {
+						if (failWith !== undefined) throw new Error(failWith);
 						const pair = createFakeServer(calls, { initializeDelayMs, instructions });
 						void pair.server.start();
 						return pair.client;
@@ -817,7 +821,7 @@ return { docs, sameForAliases: aliases.every((alias) => JSON.stringify(alias) ==
 		expect(description()).toBe(before);
 	});
 
-	it("lists a server before it connects and appends its summary with the next prompt", async () => {
+	it("lists a server as connecting before it connects and appends its summary with the next prompt", async () => {
 		const { harness } = await setupSlow({ instructions: "Slow docs.\nMore." }, 30);
 		harness.setResponses([fauxAssistantMessage("one"), fauxAssistantMessage("two")]);
 
@@ -828,13 +832,14 @@ return { docs, sameForAliases: aliases.every((alias) => JSON.stringify(alias) ==
 		const systemMessages = harness.session.messages.filter(
 			(message): message is SystemMessage => message.role === "system",
 		);
-		// The first request lists the server by name; once connected, the codemode section lists it with its summary,
-		// as an appended patch.
+		// The first request lists the server as connecting; once connected, the codemode section lists it with its
+		// summary, as an appended patch.
 		expect(systemMessages).toHaveLength(2);
-		expect(systemMessages[0].sections?.[MCP_SERVERS_SECTION]).toContain("- mcp__slow (codemode)\n");
-		expect(systemMessages[0].sections?.codemode).toBeUndefined();
+		expect(systemMessages[0].sections?.[MCP_SERVERS_SECTION]).toBeUndefined();
+		expect(systemMessages[0].sections?.codemode).toContain(
+			"\n- mcp__slow (connecting: its tools are not listed yet; a call to one by name waits for it)",
+		);
 		expect(systemMessages[1].sections).toEqual({
-			[MCP_SERVERS_SECTION]: null,
 			codemode: expect.stringContaining("\n- mcp__slow: Slow docs.\n"),
 		});
 		expect(harness.session.messages.indexOf(systemMessages[1])).toBeGreaterThan(
@@ -842,7 +847,7 @@ return { docs, sameForAliases: aliases.every((alias) => JSON.stringify(alias) ==
 		);
 	});
 
-	it("waits for servers with direct tools before listing the servers", async () => {
+	it("lists a server with direct tools as connecting while the first prompt waits for it", async () => {
 		const { harness } = await setupSlow(
 			{ exposure: "direct", toolExposure: { shot: "codemode" }, instructions: "Slow docs." },
 			30,
@@ -851,9 +856,12 @@ return { docs, sameForAliases: aliases.every((alias) => JSON.stringify(alias) ==
 
 		await harness.session.prompt("start");
 
-		// The servers connected meanwhile stay in the servers section until the next prompt.
-		expect(serversSection(harness)).toContain("- mcp__slow (codemode): Slow docs.");
-		expect(serversSection(harness, "codemode")).toBeUndefined();
+		// The sections are taken before the wait; the server connected meanwhile shows with the next prompt.
+		expect(serversSection(harness)).toBeUndefined();
+		expect(serversSection(harness, "codemode")).toContain(
+			"- mcp__slow (connecting: its tools are not listed yet; a call to one by name waits for it)",
+		);
+		expect(declaredToolNames(harness)).toContain("mcp__slow__search");
 	});
 
 	it("keeps direct tools declared in mode only until a codemode section lists them", async () => {
@@ -886,30 +894,103 @@ return { docs, sameForAliases: aliases.every((alias) => JSON.stringify(alias) ==
 		expect(serversSection(harness)).toBeUndefined();
 	});
 
-	it.each(["tools.mcp__slow__search", "tools.mcp.slow.search", "tools.MCP__Slow__Search"])(
-		"waits for the servers a codemode script names (%s)",
-		async (call) => {
-			const { harness, calls } = await setupSlow({}, 30);
-			harness.setResponses([
-				fauxAssistantMessage(
-					[
-						fauxToolCall("codemode", {
-							code: `return (await ${call}({ query: "q" })).structuredContent;`,
-						}),
-					],
-					{ stopReason: "toolUse" },
-				),
-				fauxAssistantMessage("done"),
-			]);
+	it.each([
+		"tools.mcp__slow__search",
+		"tools.mcp.slow.search",
+		"tools.mcp__slow.search",
+		"tools.MCP__Slow__Search",
+		"tools.MCP.Slow.Search",
+	])("calls a connecting server's tool from a codemode script once it is there (%s)", async (call) => {
+		const { harness, calls } = await setupSlow({}, 30);
+		harness.setResponses([
+			fauxAssistantMessage(
+				[
+					fauxToolCall("codemode", {
+						code: `return (await ${call}({ query: "q" })).structuredContent;`,
+					}),
+				],
+				{ stopReason: "toolUse" },
+			),
+			fauxAssistantMessage("done"),
+		]);
 
-			await harness.session.prompt("go");
+		await harness.session.prompt("go");
 
-			const result = toolResult(harness, "codemode");
-			expect(result.isError).toBe(false);
-			expect(JSON.parse(getMessageText(result).split("\n").at(-1) ?? "")).toEqual({ hits: ["q guide", "q faq"] });
-			expect(calls).toEqual(['search:{"query":"q"}']);
-		},
-	);
+		const result = toolResult(harness, "codemode");
+		expect(result.isError).toBe(false);
+		expect(JSON.parse(getMessageText(result).split("\n").at(-1) ?? "")).toEqual({ hits: ["q guide", "q faq"] });
+		expect(calls).toEqual(['search:{"query":"q"}']);
+		expect((result.details as unknown as CodemodeToolDetails).calls).toMatchObject([
+			{ name: "mcp__slow__search", status: "ok" },
+		]);
+	});
+
+	it("fails a script's call to a tool the connecting server does not bring", async () => {
+		const { harness, calls } = await setupSlow({}, 30);
+		harness.setResponses([
+			fauxAssistantMessage([fauxToolCall("codemode", { code: "return await tools.mcp__slow__nope({});" })], {
+				stopReason: "toolUse",
+			}),
+			fauxAssistantMessage("done"),
+		]);
+
+		await harness.session.prompt("go");
+
+		const result = toolResult(harness, "codemode");
+		expect(result.isError).toBe(true);
+		expect(getMessageText(result)).toContain(
+			'Tool "mcp__slow__nope" is not available: mcp__slow has no such tool. Its tools: mcp__slow__search, mcp__slow__fail, mcp__slow__shot',
+		);
+		expect(calls).toEqual([]);
+	});
+
+	it("waits for a connecting server before a script looks up tools", async () => {
+		const { harness } = await setupSlow({}, 30);
+		harness.setResponses([
+			fauxAssistantMessage([fauxToolCall("codemode", { code: 'return await api("mcp__slow");' })], {
+				stopReason: "toolUse",
+			}),
+			fauxAssistantMessage("done"),
+		]);
+
+		await harness.session.prompt("go");
+
+		const result = toolResult(harness, "codemode");
+		expect(result.isError).toBe(false);
+		expect(getMessageText(result)).toContain("mcp__slow__search");
+	});
+
+	it("fails a script's call to a server that failed to connect, with why", async () => {
+		const { harness } = await setupSlow({ failWith: "spawn blender ENOENT" }, 0);
+		harness.setResponses([
+			fauxAssistantMessage([fauxToolCall("codemode", { code: "return await tools.mcp__slow__search({});" })], {
+				stopReason: "toolUse",
+			}),
+			fauxAssistantMessage("done"),
+		]);
+
+		await harness.session.prompt("go");
+
+		expect(getMessageText(toolResult(harness, "codemode"))).toContain(
+			'Tool "mcp__slow__search" is not available: mcp__slow failed to connect: spawn blender ENOENT',
+		);
+	});
+
+	it("answers a search across namespaces without waiting for a connecting server, and says so", async () => {
+		const { harness } = await setupSlow({}, Number.POSITIVE_INFINITY);
+		harness.setResponses([
+			fauxAssistantMessage([fauxToolCall("codemode", { code: 'return await api({ query: "search" });' })], {
+				stopReason: "toolUse",
+			}),
+			fauxAssistantMessage("done"),
+		]);
+
+		await harness.session.prompt("go");
+
+		expect(getMessageText(toolResult(harness, "codemode"))).toContain(
+			"// not searched, still connecting: mcp__slow; look again in a later script, or call a tool by name",
+		);
+	});
 
 	it("waits for servers whose script identifiers differ from their names", async () => {
 		const { harness, calls } = await setupSlow({ name: "slow-docs" }, 30);

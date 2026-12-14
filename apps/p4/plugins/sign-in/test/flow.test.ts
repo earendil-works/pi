@@ -16,10 +16,10 @@ import {
 	type Reference,
 	type SignInId,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { PersonsRemoved } from "@earendil-works/p4/v1/server";
+import { ids, type TestThings, thingsStore } from "@earendil-works/p4/v1/testing";
+import { world } from "../../../test/things/world.ts";
 import { eventually } from "../../../test/until.ts";
-import { SignOuts, ThingsStore } from "../../things/contract.server.ts";
-import { world } from "../../things/test/world.ts";
 import { SignInFlow, SignIns } from "../contract.server.ts";
 import { serveFlow } from "../flow.ts";
 import { SignInsTable } from "../sign-ins.ts";
@@ -28,13 +28,13 @@ import { request, type SignInWorld, signInWorld } from "./support.ts";
 let w: SignInWorld;
 let flow: Reference<typeof SignInFlow>;
 let signIns: Reference<typeof SignIns>;
-let store: Reference<typeof ThingsStore>;
+let store: TestThings;
 
 beforeEach(async () => {
 	w = await signInWorld(context);
 	flow = await w.host.get(SignInFlow, {}, context);
 	signIns = await w.host.get(SignIns, {}, context);
-	store = await w.host.get(ThingsStore, {}, context);
+	store = await thingsStore(w.host, context);
 });
 
 afterEach(() => w.close(context));
@@ -63,7 +63,7 @@ const signedIn = (done: Awaited<ReturnType<typeof complete>>) => {
 describe("a completion", () => {
 	it("makes a person for a new subject, signs the same person in again with a second sign-in", async () => {
 		const first = signedIn(await complete("ada@idp"));
-		const [row] = (await store.persons.one.page({ person: first.person }, 1, context)).items;
+		const row = await store.person(first.person, context);
 		assert.equal(row?.name, "Ada");
 		const second = signedIn(await complete("ada@idp"));
 		assert.equal(second.person, first.person);
@@ -97,9 +97,9 @@ describe("a completion", () => {
 	it("replaces the provider's groups of the person with the ones it names", async () => {
 		const ada = signedIn(await complete("ada@idp", { groups: ["Staff", "Admins"] }));
 		const groupsOf = async () => {
-			const rows = (await store.groupMembers.ofPerson.page({ person: ada.person }, 100, context)).items;
+			const rows = await store.groupsOf(ada.person, context);
 			const names = [];
-			for (const { group } of rows) names.push((await store.groups.one.page({ group }, 1, context)).items[0]?.name);
+			for (const { group } of rows) names.push((await store.group(group, context))?.name);
 			return names.sort();
 		};
 		assert.deepEqual(await groupsOf(), ["Admins", "Staff"]);
@@ -110,7 +110,7 @@ describe("a completion", () => {
 	it("treats an identity whose person a removal took as unknown: a new person", async () => {
 		const ada = signedIn(await complete("ada@idp"));
 		await store.deleteEverythingFrom({ source: { kind: "provider", name: "idp" } }, context);
-		assert.equal((await store.persons.one.page({ person: ada.person }, 1, context)).items.length, 0);
+		assert.equal((await store.person(ada.person, context)) === undefined ? 0 : 1, 0);
 		// The removal's sign-outs run after its commit.
 		await eventually(
 			async () => (await w.fetch(request("/_p4/signed-in", { token: ada.issued.token }))).status,
@@ -151,7 +151,7 @@ describe("a completion racing a removal (Astra's rule, main's link.test)", () =>
 		const ISSUED = ids.signIn("issued");
 		const journal = defineFacet((host, self) => {
 			serveFlow(host);
-			self.contribute(SignOuts, async (persons) => {
+			self.contribute(PersonsRemoved, async (persons) => {
 				for (const [signIn, person] of recorded) if (persons.includes(person)) recorded.delete(signIn);
 				signOutsFinished.resolve();
 			});
@@ -184,7 +184,7 @@ describe("a completion racing a removal (Astra's rule, main's link.test)", () =>
 		});
 		const journaled = await world(context, [{ name: "test-journal", facet: journal }]);
 		try {
-			const things = await journaled.host.get(ThingsStore, {}, context);
+			const things = await thingsStore(journaled.host, context);
 			const journalFlow = await journaled.host.get(SignInFlow, {}, context);
 			const source = { kind: "plugin", plugin: ids.plugin("journal") } as const;
 			const person = await things.createPerson({ name: "Jo", madeBy: source }, context);

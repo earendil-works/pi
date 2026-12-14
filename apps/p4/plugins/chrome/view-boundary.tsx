@@ -1,8 +1,8 @@
 // The boundary around the page's view: a view that throws while it renders shows that in its place, and the chrome
 // around it stays. Another address, or new code for what renders it (an apply's new registry entry, a replaced
 // component), renders it again. The person reads a sentence; the error's text is folded below it. Each failure is
-// reported (`reportError`), as a page hold's is, and told to the frame (`onFailed`), which then draws its own bar over
-// an app that drew its own: the app's switcher and account went with its view.
+// reported (`reportError`), as a page hold's is, and told to the frame (`onFailed`), which then puts its own items into
+// the title bar over an app that placed them itself: the app's switcher and account went with its view.
 
 import { CodeSnippet, Collapsible, EmptyState } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, reportError } from "@earendil-works/p4/v1";

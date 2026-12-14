@@ -13,22 +13,26 @@ import {
 	type OpensWith,
 	type P4Principal,
 } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, ids, openPage, PHONE } from "@earendil-works/p4/v1/testing";
+import {
+	BROWSER_SKIP,
+	builtInPlugin,
+	DESKTOP,
+	ids,
+	owner as machineOwner,
+	openPage,
+	PHONE,
+	pluginFacet,
+	thingsStore,
+} from "@earendil-works/p4/v1/testing";
+import { type SessionsServer, sessionsServer, withMachines, withModels } from "../../../test/sessions-server.ts";
+import { opensWithOf, starterOpensWith } from "../../../test/starter-coding.ts";
 import { eventually } from "../../../test/until.ts";
-import { type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "../../sessions/test/sessions.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { NO_PARENT } from "../../things/tables.ts";
-import toolsServer from "../../tools/server.ts";
 import { serveProject } from "../project.ts";
 import codingServer from "../server.ts";
 import { StarterStore, starterPass } from "../starter.ts";
-import { opensWithOf, starterOpensWith } from "./starter-coding.ts";
 
 /** The coding plugin's name. */
 const NAME = ids.plugin("pi.coding");
-
-/** The tools plugin: Pi's seeded coding tools are its kind. */
-const TOOLS = { name: "pi.tools", facet: toolsServer };
 
 /** The coding plugin's facet without its starter: its kind alone, as before the plugin first started in this Pi. */
 const KINDS_ONLY: Facet<P4Principal> = defineFacet((host) => serveProject(host));
@@ -42,7 +46,12 @@ afterEach(() => s?.close());
 
 /** A test server with the coding plugin's facet `facet`. */
 async function serverWith(facet: Facet<P4Principal>): Promise<SessionsServer> {
-	s = await sessionsServer(context, [...WITH_MACHINES, ...WITH_MODELS, TOOLS, { name: NAME, facet }]);
+	s = await sessionsServer(context, [
+		...(await withMachines(context)),
+		...(await withModels(context)),
+		await pluginFacet(builtInPlugin("tools"), "server", context),
+		{ name: NAME, facet },
+	]);
 	return s;
 }
 
@@ -118,12 +127,12 @@ describe("a fresh Pi's coding app on the page", { skip: BROWSER_SKIP }, () => {
 					viewport,
 					as: (server, ctx) =>
 						server.host.root(async (rctx) => {
-							const store = await rctx.get(ThingsStore, {});
-							pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
+							const store = await thingsStore(server.host, rctx);
+							pi = store.pi;
 							await starterOpensWith(store, pi as never, ctx);
 							return {
 								kind: "person",
-								person: (await store.machineOwner({}, ctx)).person,
+								person: (await machineOwner(server, ctx)).person,
 								name: "Anna",
 							} as const;
 						}, ctx),
@@ -139,7 +148,11 @@ describe("a fresh Pi's coding app on the page", { skip: BROWSER_SKIP }, () => {
 				const entry = `[data-switcher-popup] [data-switcher-app="pi.coding.app"]`;
 				await browser.wait(`document.querySelector(${JSON.stringify(entry)}) !== null`);
 				await browser.click(entry);
-				if (viewport.phone) await browser.click("[data-coding-rail-open]");
+				if (viewport.phone) {
+					await browser.click("[data-coding-rail-open]");
+					// The drawer slides in: a tap aimed while it moves lands elsewhere.
+					await browser.settled("[data-coding-drawer]");
+				}
 				await browser.wait(`document.querySelector("[data-coding-rail='${pi}']") !== null`);
 				assert.equal(await browser.evaluate("location.pathname + location.search"), "/?app=pi.coding.app");
 				assert.deepEqual(browser.errors, []);

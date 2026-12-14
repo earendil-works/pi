@@ -1,31 +1,22 @@
-// The sessions plugin's shared names (target §9, §20; `/v1` promises the kind and the data shapes): the agent thing
-// (`pi.sessions.agent`: the session's agents, the rights over them, and the session's data, served from
-// its own store), the session workspace kind with its rows' summary and its readers' read mark (`ReadAt`), a
-// conversation's run as the worker reports it, where a session starts, and the objects between a session's worker and
-// the server: `OwnAgent` (what the worker follows and reports), `AgentThings` (what the session's agent party is given)
-// and `SessionStart` (what the start pass holds to start a worker), `AgentConversation`, one agent conversation on the
-// session's worker (the transcript plugin draws it), and `RecentFolders`, a person's recent folders on a machine (the
-// folder picker's Recent). Data only; every facet imports it.
+// The sessions plugin's contract (`@earendil-works/p4/v1/sessions`, target §9, §20): the agent thing
+// (`pi.sessions.agent`: the session's agents, the rights over them, and the session's data, served from its own store),
+// the session workspace kind with its rows' summary and its readers' read mark (`ReadAt`), a conversation's run as the
+// worker reports it, where a session starts, `SessionStart` (what the start pass holds to start a worker) and
+// `AgentConversation`, one agent conversation on the session's worker (the transcript plugin draws it). The objects
+// between a session's worker and the server and a person's recent folders are the plugin's own (`own.ts`).
 
 import {
 	admin,
 	arr,
 	bool,
 	bytes,
-	ConversationKey,
 	defineSummary,
 	type EpochMs,
 	editor,
-	FolderPath,
 	type IdOf,
 	int,
-	KindName,
-	Location,
 	listOf,
 	lit,
-	type MachineId,
-	MentionPart,
-	ModelChoice,
 	map,
 	method,
 	NO_TIME,
@@ -40,16 +31,20 @@ import {
 	SessionId,
 	type Static,
 	str,
-	ThingId,
-	ToolsAllowlist,
 	union,
 	unknown,
 	ViewId,
 	viewer,
 } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { ConversationKey, Location, ModelChoice, ToolsAllowlist } from "@earendil-works/p4/v1/harness";
+import { MentionPart } from "@earendil-works/p4/v1/mentions";
 import type { EntryId } from "@earendil-works/pi-durable";
 import { messages } from "./messages.ts";
 import { sessionsPlugin } from "./plugin.ts";
+
+// The plugin's message catalog, for translations (`translations-de`).
+export { messages } from "./messages.ts";
 
 /** A model choice, or none (`null`: no model chosen). */
 export const ModelChoiceOrNull = union([ModelChoice, nul()]);
@@ -133,9 +128,9 @@ export const ReplySchema = map(unknown());
 
 /**
  * One conversation's own choices: each absent when never set, `null` when cleared (it follows its owner, or the run
- * settings, again); `tools` a subagent's allowlist the main agent set (`null`: everything again); `name` (with `forkedAt`, the
- * entry of the main conversation a fork reads up to, and `reply`, a one-shot subagent's reply schema) a subagent the
- * main agent spawned: these rows are the session's registry of subagents.
+ * settings, again); `tools` a subagent's allowlist the main agent set (`null`: everything again); `name` (with
+ * `forkedAt`, the entry of the main conversation a fork reads up to, and `reply`, a one-shot subagent's reply schema) a
+ * subagent the main agent spawned: these rows are the session's registry of subagents.
  */
 export const ConversationSetting = obj({
 	conversation: ConversationKey,
@@ -164,8 +159,9 @@ export type StartLocation = Static<typeof StartLocation>;
  * A session's agent thing (target §9): one per session, a fixed thing made in the session's own make commit, owning
  * the session's data. Its state is given by no tick (anyone let in on it reads the agents, the model, the location,
  * the settings); Read sees the transcripts on the worker, Send writes to the agents (every message: a turn, a steering
- * message, a queued follow-up), Stop stops a run, both including Read; Configure chooses models, locations and
- * compaction, without Read (the agents hold it by default, which must not open every session's transcripts to them).
+ * message, a queued follow-up), Stop stops a run, and Configure chooses models, locations and compaction, each
+ * including Read (an editing tick gives the reading one, target §3: nobody configures agents whose transcripts they
+ * can't see).
  */
 export const AgentKindV1 = sessionsPlugin.thing("agent", {
 	version: 1,
@@ -200,9 +196,9 @@ export const AgentKindV1 = sessionsPlugin.thing("agent", {
 	},
 	ticks: {
 		read: { label: messages.message("tickRead"), for: "all", atLeast: viewer },
-		// An editing tick gives the reading one (target §3): nobody writes to or configures agents whose transcripts they
-		// can't see.
-		// People's until agents may reach other sessions (ERNDL-726).
+		// An editing tick gives the reading one (target §3): nobody writes to or configures agents whose transcripts
+		// they can't see.
+		// People's until agents may reach other sessions.
 		send: { label: messages.message("tickSend"), for: "people", gives: ["read"], atLeast: participant },
 		stop: { label: messages.message("tickStop"), for: "people", gives: ["read"], atLeast: participant },
 		configure: {
@@ -254,10 +250,11 @@ export type AddAgent = Static<typeof AddAgent>;
 /**
  * Version 4 (target §9, "Who is main", "Subagents"): `main`, the session's main conversation (Durable's root for a new
  * session; `setMain` moves it, a switch of the session's tree; `null` while A's row is not read);
- * `addAgent`, a subagent spawned on the worker registered with its first choices (agents only); the archived subagents (`archivedConversations`, the fold,
- * followed only while watched; `conversations` keeps the others); `setTools`, a subagent's tools allowlist (Configure,
- * agents only: the main agent sets it, people are refused); `archiveAgent` (the tick Archive, Participant and above,
- * Stop's level: archiving stops work; never the main conversation). Older holders read the members they know.
+ * `addAgent`, a subagent spawned on the worker registered with its first choices (agents only); the archived subagents
+ * (`archivedConversations`, the fold, followed only while watched; `conversations` keeps the others); `setTools`, a
+ * subagent's tools allowlist (Configure, agents only: the main agent sets it, people are refused); `archiveAgent` (the
+ * tick Archive, Participant and above, Stop's level: archiving stops work; never the main conversation). Older holders
+ * read the members they know.
  */
 export const AgentKind = AgentKindV3.evolve(
 	(e) =>
@@ -371,12 +368,14 @@ export const DefaultsFields = {
  * merged in the store's commit: the page's form and the agents' tool alike; no whole-value setter): a person's at
  * Editor, the agents' only at Admin (a setup agent configures them, a session's own agents, Editor of their session,
  * don't: they change what agents do). A Pi has its one "Session defaults" thing; more are made in workspaces below
- * (Override here), by the same rungs.
+ * (Override here), by the same rungs, never in a session: nothing is made below one (`appliesOnlyBelow`).
  */
 export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
 	override: true,
+	// Read only when a session is made below the place one lives in: none is made in a session.
+	appliesOnlyBelow: true,
 	state: { defaults: SessionDefaults },
 	methods: {
 		// The fields given replace theirs in the store's commit, the others kept: two changes at once both hold.
@@ -402,115 +401,6 @@ export type SessionDefaultsId = IdOf<typeof SessionDefaultsKind>;
 export const SessionDefaultsId = str<SessionDefaultsId>();
 
 /**
- * What a whole report carries: the main conversation's run, the conversations with work in the foreground (`busy`),
- * every reported conversation, the newest message's and the newest answer's times over the top-level conversations,
- * and the next wake (`null`: none).
- */
-const WholeReport = obj({
-	kind: lit("whole"),
-	seq: int({ min: 1 }),
-	run: RunState,
-	busy: int({ min: 0 }),
-	conversations: arr(ConversationInfo),
-	lastMessageAt: int<EpochMs>({ min: 0 }),
-	answeredAt: int<EpochMs>({ min: 0 }),
-	wakeAt: union([int<EpochMs>({ min: 0 }), nul()]),
-});
-
-/** What changed since the report before: each field only when it changed; `ended` the conversations that ended. */
-const ChangesReport = obj({
-	kind: lit("changes"),
-	seq: int({ min: 1 }),
-	run: opt(RunState),
-	busy: opt(int({ min: 0 })),
-	conversations: opt(arr(ConversationInfo)),
-	ended: opt(arr(ConversationKey)),
-	lastMessageAt: opt(int<EpochMs>({ min: 0 })),
-	answeredAt: opt(int<EpochMs>({ min: 0 })),
-	wakeAt: opt(union([int<EpochMs>({ min: 0 }), nul()])),
-});
-
-/** A report of the session's worker: whole (the first of a worker, and after `sendWhole`), or the changes. */
-export const Report = union([WholeReport, ChangesReport]);
-
-/** A report (see `Report`). */
-export type Report = Static<typeof Report>;
-
-/**
- * What a report did: applied; `sendWhole` (a new worker's first report, or a gap in `seq`: send a whole one); `behind`
- * (the current worker's report at or below the `seq` applied last, which it carries: its reporter restarted, a facet
- * reload, or lost the answer to a report the server applied; nothing written: go on after `seq` with a whole one);
- * `stale` (an older worker's: nothing written, stop); `gone` (the session's agent thing went).
- */
-export const ReportAnswer = union([
-	obj({ kind: lit("applied") }),
-	obj({ kind: lit("sendWhole") }),
-	obj({ kind: lit("behind"), seq: int({ min: 0 }) }),
-	obj({ kind: lit("stale") }),
-	obj({ kind: lit("gone") }),
-]);
-
-/** What a report did (see `ReportAnswer`). */
-export type ReportAnswer = Static<typeof ReportAnswer>;
-
-/**
- * The session's settings the worker follows: its main conversation, and the model and location new top-level
- * conversations get.
- */
-export const FollowedSettings = obj({ main: ConversationKey, model: ModelChoiceOrNull, location: LocationOrNull });
-
-/** The session's defaults the worker follows (see `FollowedSettings`). */
-export type FollowedSettings = Static<typeof FollowedSettings>;
-
-/**
- * Session `session`'s worker's object on the server (its worker only, while the session is a workspace of the World:
- * archived or removed, it is denied): what its agents follow, the session's defaults (`settings`, `null` until the
- * agent thing's row is there) and each conversation's own choices (`choices`, whole), and its reports, fenced by the
- * worker's incarnation and `seq`. A report's count is the worker's own: `busy` the reported conversations with a run,
- * the main one included; a conversation's run changing names it in `conversations`, and the main one's is `run` too.
- * `naming`: the session waits for its first message to name it (made with a stand-in name, not named yet); `name`
- * names it so, renaming it while it still has its stand-in, and then it waits no more.
- */
-export const OwnAgent = sessionsPlugin.remote("own-agent", {
-	// 2: `naming` and `name`; 3: the settings' `main` and the `archived` list. The worker and the server restart together (an older holder
-	// waits `contract_mismatch`).
-	version: 3,
-	params: { session: SessionId },
-	hostAddress: () => Server(),
-	admission: obj({}),
-	state: {
-		settings: union([FollowedSettings, nul()]),
-		choices: listOf(ConversationSetting),
-		archived: listOf(ConversationInfo),
-		naming: bool(),
-	},
-	methods: {
-		report: method(Report, ReportAnswer),
-		// The name the first message gives: at most 100 characters (`nameFrom`), within a name's bounds; `""`: none (the
-		// session keeps its stand-in).
-		name: method(obj({ name: str({ max: 200 }) })),
-	},
-});
-
-/** One thing the session's agent party is given: its id, kind, the interface its kind implements, how far above. */
-export const GivenThing = obj({ thing: ThingId, kind: KindName, implements: KindName, depth: int({ min: 0 }) });
-
-/** One thing the session's agent party is given (see `GivenThing`). */
-export type GivenThing = Static<typeof GivenThing>;
-
-/**
- * What session `session`'s agent party is given there, nearest last (by depth, then id), for its worker only: what the
- * worker's holding holds.
- */
-export const AgentThings = sessionsPlugin.remote("agent-things", {
-	version: 1,
-	params: { session: SessionId },
-	hostAddress: () => Server(),
-	admission: obj({}),
-	state: { things: arr(GivenThing) },
-});
-
-/**
  * The session's worker's object the start pass holds to start it (the server only): answering it means the worker's
  * host is up.
  */
@@ -520,18 +410,6 @@ export const SessionStart = sessionsPlugin.remote("start", {
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
 	state: {},
-});
-
-/**
- * The person's recent folders on machine `machine` (the folder picker's Recent: folders of sessions they made or moved
- * there), newest first, at most five; for a person only, theirs from the admission.
- */
-export const RecentFolders = sessionsPlugin.remote("recent-folders", {
-	version: 1,
-	params: { machine: str<MachineId>({ min: 1, max: 200 }) },
-	hostAddress: () => Server(),
-	admission: obj({}),
-	state: { folders: arr(FolderPath) },
 });
 
 /** Where an image's bytes are: a part of a committed entry's model message, or of a queued input. */
@@ -563,8 +441,8 @@ export type EntriesPage = Static<typeof EntriesPage>;
 
 /**
  * What `entries` takes: Durable's entry query (`minEntry` and `maxEntry` its `minEntryId` and `maxEntryId`: bounds
- * inclusive, ids from the entries a view holds) and how many: 100 at most, one page as p2 measured it (about 1 MB with
- * long tool outputs, images aside).
+ * inclusive, ids from the entries a view holds) and how many: 100 at most: about 1 MB with long tool outputs, images
+ * aside.
  */
 export const EntriesQuery = obj({
 	minEntry: opt(int<EntryId>({ min: 1 })),
@@ -583,10 +461,25 @@ export const SendPart = union([str({ max: 1_000_000 }), MentionPart]);
 export type SendPart = Static<typeof SendPart>;
 
 /**
- * A message to send: its parts in order (words and mentions; the said text they make, at most `SAID_MAX` long and not
- * blank) and an id the client chose (a retried send with the same id is taken once).
+ * How a message reaches an agent that is working (Durable's `whenBusy`): `steer`, the agent takes it at its next step,
+ * before the run ends; `followUp`, it waits until the run ends, then starts the next one. To an agent that is not
+ * working both start a run at once.
  */
-export const Send = obj({ parts: arr(SendPart, { min: 1, max: 1_000 }), requestId: str({ min: 1, max: 200 }) });
+export const WhenBusy = oneOf("steer", "followUp");
+
+/** How a message reaches an agent that is working (see `WhenBusy`). */
+export type WhenBusy = Static<typeof WhenBusy>;
+
+/**
+ * A message to send: its parts in order (words and mentions; the said text they make, at most `SAID_MAX` long and not
+ * blank), how it reaches the agent while it works (`whenBusy`) and an id the client chose (a retried send with the
+ * same id is taken once).
+ */
+export const Send = obj({
+	parts: arr(SendPart, { min: 1, max: 1_000 }),
+	whenBusy: WhenBusy,
+	requestId: str({ min: 1, max: 200 }),
+});
 
 /** How long the said text of a message may be, in UTF-16 units (a mention counts as `@<label>`). */
 export const SAID_MAX = 1_000_000;
@@ -604,16 +497,16 @@ export const Withdrawal = oneOf("withdrawn", "gone");
  * One agent conversation of a session (the main one or a subagent's), on the session's worker, as the people let in on
  * the session's agent thing reach it: Durable's conversation view (`null` until it arrived, and for a key that is no
  * conversation of the session) with images as references, earlier pages and an image's bytes (Read), `submit` (Send:
- * every message, a turn, a steering message, a queued one), `withdraw` (Send: a queued message taken back, only by its
+ * every message, a turn, a steering message, a queued follow-up), `withdraw` (Send: a queued message taken back, only by its
  * sender) and `abort` (Stop). Its ticks are named like the agent thing's, so `admitBySessionAccess` grants each one the
  * caller's answer on A carries (Send and Stop include Read).
  * Images travel as references (`ImageReference`), never as bytes: a window of screenshots would weigh megabytes. The
- * transcript plugin draws it; `/v1` re-exports it.
+ * transcript plugin draws it.
  */
 export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
-	// 2: `submit` takes the message's parts (words and mentions), not its text. 3: `withdraw`. An older holder waits
-	// `contract_mismatch` (a page from before reloads).
-	version: 3,
+	// 2: `submit` takes the message's parts (words and mentions), not its text. 3: `withdraw`. 4: `submit` takes
+	// `whenBusy`. An older holder waits `contract_mismatch` (a page from before reloads).
+	version: 4,
 	params: { session: SessionId, conversation: ConversationKey },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -662,14 +555,15 @@ export const SessionPresence = sessionsPlugin.remote("presence", {
 });
 
 /**
- * Everyone who has session `session` open now, by name, a page at a time (`more`), live: held only while someone looks
- * at the list (the Share sheet's Here now). Admitted as `SessionPresence`.
+ * Everyone who has session `session` open now, by name, one whole list, live: held only while someone looks at it (the
+ * Share sheet's Here now, which shows it whole: the people here are at most the people let in). Admitted as
+ * `SessionPresence`.
  */
 export const SessionHere = sessionsPlugin.remote("here", {
-	version: 1,
+	// 2: one whole list, no `more` (a page from before reloads).
+	version: 2,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(PresentPerson) },
-	methods: { more: method() },
 });

@@ -1,6 +1,7 @@
 // The switcher's view of a place in another app, in a browser, on a desktop and on a phone: an entry shows the place
-// the page is at in that app (`?app=`, one push), and lasts only until the next move: the next place opened goes to its
-// own app (its Opens with), Back returning through each step; a reload keeps the view (the address names it); an old
+// the page is at in that app (`?app=`, one push), and lasts until a move reaches a workspace whose own Opens with names
+// another app: a place with none of its own opens in it too, one that opens with an app in that app, Back and Forward
+// stepping through each; a reload keeps the view (the address names it); an old
 // `?pick=` address names nothing, so the page resolves the place's own app in place (no step); π goes Home. Skipped
 // without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -24,8 +25,8 @@ async function switchTo(page: OpenedPage, app: string): Promise<void> {
 	await page.browser.click(`[data-switcher-popup] [data-switcher-app="${app}"]`);
 }
 
-/** Opens the workspace `id` through the app's opening probe (`openTarget`, naming no choice). */
-async function openTarget(page: OpenedPage, id: string): Promise<void> {
+/** Opens the workspace `id` through the app's opening probe (`useLinks().open`, naming no destination). */
+async function openById(page: OpenedPage, id: string): Promise<void> {
 	await page.browser.evaluate(`document.querySelector('[data-open-id]').value = ${JSON.stringify(id)}`);
 	await page.browser.click("[data-open-target]");
 }
@@ -44,11 +45,10 @@ async function index(page: OpenedPage): Promise<number> {
 
 describe("the switcher's view of a place in another app", { skip: BROWSER_SKIP }, () => {
 	for (const look of LOOKS) {
-		// Mario: "that pick logic is hard to figure out ... no way of going back into gamelab from coding app".
-		it(`shows the place in that app once; the next move opens the target in its own app; Back steps back (${look.name})`, async () => {
+		it(`shows the place in that app; moves stay in it until a place opening with another app; Back steps back (${look.name})`, async () => {
 			await chromePage(
 				"anna",
-				async (page, { pi, A, C, N }) => {
+				async (page, { pi, A, C, N, O }) => {
 					await page.open(pathTo([pi, A, C]));
 					await at(page, pathTo([pi, A, C], `?app=${APP}`));
 					const start = await index(page);
@@ -56,11 +56,24 @@ describe("the switcher's view of a place in another app", { skip: BROWSER_SKIP }
 					await at(page, pathTo([pi, A, C], `?app=${GLOBAL}`));
 					await drawn(page, GLOBAL, C);
 					assert.equal(await index(page), start + 1);
-					// N opens with the nested app: the move goes there, not to the app picked a step before.
-					await openTarget(page, N);
+					// O has no Opens with of its own (A's above it doesn't count): the move stays in the app picked.
+					await openById(page, O);
+					await at(page, pathTo([pi, A, O], `?app=${GLOBAL}`));
+					await drawn(page, GLOBAL, O);
+					assert.equal(await index(page), start + 2);
+					// N opens with the nested app: the move goes there.
+					await openById(page, N);
 					await at(page, pathTo([pi, A, N], `?app=${NESTED}`));
 					await drawn(page, NESTED, N);
-					assert.equal(await index(page), start + 2);
+					assert.equal(await index(page), start + 3);
+					await page.browser.back();
+					await at(page, pathTo([pi, A, O], `?app=${GLOBAL}`));
+					await drawn(page, GLOBAL, O);
+					await page.browser.back();
+					await at(page, pathTo([pi, A, C], `?app=${GLOBAL}`));
+					await page.browser.forward();
+					await at(page, pathTo([pi, A, O], `?app=${GLOBAL}`));
+					await drawn(page, GLOBAL, O);
 					await page.browser.back();
 					await at(page, pathTo([pi, A, C], `?app=${GLOBAL}`));
 					await drawn(page, GLOBAL, C);

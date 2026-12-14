@@ -9,7 +9,7 @@
 // (ERNDL-1411, no options) shows every row from its first value, with no end and no `more`.
 
 import { describe, expect, it, vi } from "vitest";
-import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
+import { BACKGROUND_CONTEXT as context, withCancel } from "../../src/context/index.ts";
 import { hostKind, listOf, local, method, type OrderedRows, ordered, remote, str } from "../../src/contracts/index.ts";
 import { applyImmutable, type Op } from "../../src/delta/index.ts";
 import {
@@ -600,18 +600,75 @@ describe("failures", () => {
 		runtime.refuse = "reject";
 		const w = await orderedWorld(new Map([["g", runtime]]), 2);
 		const screen = await w.host.get(Screen, { view: "v", group: "g" }, context);
-		const watch = screen.list.watch(context).then(
-			() => "opened",
-			(error: Error) => error.message,
-		);
+		let opened = false;
+		const watching = screen.list.watch(context).then((watch) => {
+			opened = true;
+			return watch;
+		});
 		await vi.advanceTimersByTimeAsync(0);
-		expect(await watch).toBe("the index is down");
+		// The watch waits through the failure (ERNDL-1797), following the list meanwhile, so the source retries.
+		expect(opened).toBe(false);
+		expect(() => screen.list.value).toThrow("the index is down");
 		expect(w.errors.map((error) => error.kind)).toEqual(["follow_failed"]);
-		const held = following(screen, "list");
 		runtime.refuse = "no";
 		await vi.advanceTimersByTimeAsync(1_000);
-		await held;
-		expect(idsOf(screen.list.value)).toBe("ab");
+		const watch = await watching;
+		expect([idsOf(watch.value), idsOf(screen.list.value)]).toEqual(["ab", "ab"]);
+		await w.host.close(context);
+	});
+
+	// Astra, ERNDL-1797 review round 1: the list told its failure, a value and a failure in one batch give it a last
+	// value with no second failure call.
+	it("opens a watch waiting through its first failure when a value and a failure in one turn give it a last value", async () => {
+		const runtime = new Runtime(rowsOf("a"));
+		const attach = runtime.attach;
+		// The first attachment fails at once: the list's first outcome is a failure.
+		Object.assign(runtime, {
+			attach: async (...args: Parameters<typeof attach>) => {
+				const attached = await attach(...args);
+				runtime.fail(new Error("fail 1"));
+				return attached;
+			},
+		});
+		const w = await orderedWorld(new Map([["g", runtime]]), 2);
+		const screen = await w.host.get(Screen, { group: "g", view: "v" }, context);
+		let opened: unknown = "pending";
+		const watching = screen.list.watch(context).then((watch) => {
+			opened = watch.value;
+			return watch;
+		});
+		await vi.advanceTimersByTimeAsync(0);
+		expect(opened).toBe("pending");
+		expect(() => screen.list.value).toThrow("fail 1");
+		// One turn, one batch: the rows, then a failure.
+		runtime.set(rowsOf("b"));
+		runtime.fail(new Error("fail 2"));
+		const watch = await watching;
+		expect(watch.value).toEqual({ rows: rowsOf("b"), moreAfter: false });
+		expect(() => screen.list.value).toThrow("fail 2");
+		expect((await screen.list.watch(context)).value).toEqual(watch.value);
+		await w.host.close(context);
+	});
+
+	// Astra, ERNDL-1797 review round 1: what ten watches waiting on a failed list cost.
+	it("retries once per backoff for any number of waiting watches, reports once, and stops when the last is cancelled", async () => {
+		const runtime = new Runtime(rowsOf("a"));
+		runtime.refuse = "reject";
+		const w = await orderedWorld(new Map([["g", runtime]]), 2);
+		const screen = await w.host.get(Screen, { group: "g", view: "v" }, context);
+		const cancelled = withCancel(context);
+		const waiting = Array.from({ length: 10 }, () => screen.list.watch(cancelled.context).catch(() => "cancelled"));
+		await vi.advanceTimersByTimeAsync(0);
+		for (const [at, seconds] of [1, 2, 4, 8, 16, 32, 60, 60].entries()) {
+			expect(runtime.attaches).toBe(at + 1);
+			await vi.advanceTimersByTimeAsync(seconds * 1000);
+		}
+		expect(runtime.attaches).toBe(9);
+		expect(w.errors.map((error) => error.kind)).toEqual(["follow_failed"]);
+		cancelled.cancel(new Error("cancelled"));
+		expect(await Promise.all(waiting)).toEqual(Array.from({ length: 10 }, () => "cancelled"));
+		await vi.advanceTimersByTimeAsync(120_000);
+		expect(runtime.attaches).toBe(9);
 		await w.host.close(context);
 	});
 });

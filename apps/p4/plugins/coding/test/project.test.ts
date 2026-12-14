@@ -7,41 +7,52 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type KindName,
-	type MachineId,
-	SessionDefaultsKind,
+	type P4Principal,
 	type SessionId,
-	SessionWorkspace,
 	sessionOf,
-	ThisDevice,
 	until,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
-import { within } from "../../../test/until.ts";
-import promptServer from "../../prompt/server.ts";
-import { DefaultsStore } from "../../sessions/defaults.ts";
-import { type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "../../sessions/test/sessions.ts";
-import { BY, refused } from "../../things/test/kind-server.ts";
-import { TestArea } from "../../things/test/kinds.ts";
-import toolsServer from "../../tools/server.ts";
+import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import {
+	builtInPlugin,
+	ids,
+	owner as machineOwner,
+	Place,
+	pluginFacet,
+	refused,
+	testModelProvider,
+	within,
+} from "@earendil-works/p4/v1/testing";
+import { type SessionsServer, sessionsServer, withMachines, withModels } from "../../../test/sessions-server.ts";
+import { BY } from "../../../test/things/kind-server.ts";
 import { Project } from "../contract.ts";
 import codingServer from "../server.ts";
 
 /** The coding plugin's server facet beside the sessions plugin's. */
 const CODING = { name: "pi.coding", facet: codingServer };
-/** The tools plugin: Pi's seeded coding tools are its kind. */
-const TOOLS = { name: "pi.tools", facet: toolsServer };
-/** The prompt plugin: its instructions kind is installed, and a new project still comes with none. */
-const PROMPT = { name: "pi.prompt", facet: promptServer };
 
 let s: SessionsServer;
 
 beforeEach(async () => {
-	s = await sessionsServer(context, [...WITH_MACHINES, ...WITH_MODELS, TOOLS, PROMPT, CODING]);
+	// The tools plugin: Pi's seeded coding tools are its kind. The prompt plugin: its instructions kind is installed, and
+	// a new project still comes with none.
+	const [tools, prompt] = await Promise.all(
+		["tools", "prompt"].map((name) => pluginFacet(builtInPlugin(name), "server", context)),
+	);
+	s = await sessionsServer(context, [
+		...(await withMachines(context)),
+		...(await withModels(context)),
+		tools!,
+		prompt!,
+		CODING,
+	]);
 });
 
 afterEach(() => s.close());
@@ -78,19 +89,31 @@ async function defaultsOf(project: WorkspaceId) {
 	assert.equal(rows.length, 1);
 	const [row] = rows;
 	const thing = ids.thing(String(row?.thing), SessionDefaultsKind);
-	const store = await s.n.host.get(DefaultsStore, {}, context);
-	const values = (await store.defaults.ofSessionDefaults.page({ sessionDefaults: thing }, 1, context)).items[0];
+	const values = await asOwner(async (ctx) => {
+		const ref = await ctx.get(SessionDefaultsKind.contract, { workspace: project, thing });
+		return until(withTicks(ref, "read")!.defaults, () => true, ctx);
+	});
 	return { thing, row, values };
 }
 
 /** Session `session`'s agent thing's start location. */
 async function locationOf(session: SessionId) {
-	return (await s.store.agents.ofSession.page({ session }, 1, context)).items[0]?.location;
+	const thing = await s.agentOf(session);
+	return asOwner(async (ctx) => {
+		const ref = await ctx.get(AgentKind.contract, { workspace: session, thing });
+		return until(ref.location, (location) => location !== undefined, ctx);
+	});
+}
+
+/** Runs `fn` as the machine's owner (Admin at Pi). */
+async function asOwner<T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+	const { person, name } = await machineOwner(s.n, context);
+	return s.n.host.root(fn, context, { principal: { kind: "person", person, name } });
 }
 
 describe("the project kind", () => {
 	it("is made anywhere workspaces are (no place of its own: the making spec's row 11)", async () => {
-		const family = await make(TestArea.name, s.n.pi, "Family", {});
+		const family = await make(Place.name, s.n.pi, "Family", {});
 		await make(Project.name, s.n.pi, "p3", { folder: "/p3" });
 		await make(Project.name, family, "Stray", { folder: "/stray" });
 	});
@@ -114,14 +137,19 @@ describe("the project kind", () => {
 			(id) => id !== "",
 			within("Pi's defaults", context),
 		);
-		const store = await s.n.host.get(DefaultsStore, {}, context);
 		const above = {
 			model,
 			location: null,
 			shared: false,
 			opensWith: ids.view("pi.transcript.session"),
 		};
-		await store.set({ sessionDefaults: ids.thing(pi, SessionDefaultsKind), defaults: above }, context);
+		await asOwner(async (ctx) => {
+			const ref = await ctx.get(SessionDefaultsKind.contract, {
+				workspace: s.n.pi,
+				thing: ids.thing(pi, SessionDefaultsKind),
+			});
+			await withTicks(ref, "edit")!.setFields(above, ctx);
+		});
 		const bare = await defaultsOf(await make(Project.name, s.n.pi, "bare", { folder: "/bare" }));
 		assert.deepEqual(bare.values, { ...above, location: { machine: await device(), folder: "/bare" } });
 	});
@@ -155,8 +183,7 @@ describe("the project kind", () => {
 	it("a private project is one commit (the making table's row 26): made Private; left out, shared", async () => {
 		const secret = await make(Project.name, s.n.pi, "secret", { folder: "/secret", private: true });
 		const open = await make(Project.name, s.n.pi, "open", { folder: "/open" });
-		const privateOf = async (workspace: WorkspaceId) =>
-			(await s.n.things.workspaces.one.page({ workspace }, 1, context)).items[0]?.private;
+		const privateOf = async (workspace: WorkspaceId) => (await s.n.things.workspace(workspace, context))?.private;
 		assert.deepEqual([await privateOf(secret), await privateOf(open)], [true, false]);
 	});
 
@@ -171,7 +198,7 @@ describe("the project kind", () => {
 		const person = { kind: "person", person: ann.person } as const;
 		const machine = await device();
 		// Hidden in Team: the machine isn't there for her (her None row on it would do it too).
-		const team = await make(TestArea.name, s.n.pi, "Team", {});
+		const team = await make(Place.name, s.n.pi, "Team", {});
 		await s.n.things.setSwitch({ workspace: team, item: { kind: "thing", thing: machine }, shown: false }, context);
 		// Refused at once by the machine rule (not only by the commit's requirement).
 		await refused(make(Project.name, team, "p3", { folder: "/p3" }, person), "forbidden", "notHere");

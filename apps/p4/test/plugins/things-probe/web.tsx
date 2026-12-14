@@ -1,5 +1,7 @@
 // The things components' probe page (`plugins/things/test/*-view tests`): the page's one slot showing one component as
-// written, chosen by the address's `?probe=` (`settings`, `settings-thing`, `settings-part-read-only` (thing `t`'s
+// written, chosen by the address's `?probe=` (`settings`, `settings-thing`, `settings-hosted` and
+// `settings-thing-hosted` (the same as an app with Move, Archive and Delete of its own hosts them: `manage` Opens with
+// and Inherit things only, as the coding app's place faces), `settings-part-read-only` (thing `t`'s
 // Settings part shown read-only, as a level's screen shows a thing from above), `share`, `add` (AddThing open, narrowed
 // by `of`), `add-closed` and `add-opens` (AddThing behind its button, `[data-open-dialog="add"]`, the second with
 // `opens`), `add-override` (AddThing opened on the make form of `?kind=`, overriding thing `t`: Override here),
@@ -7,7 +9,7 @@
 // `?overrides=`), `manage-share`, `two-dialogs` (Share's Manage and Add, each behind its own button), `share-thing`,
 // `from` (of `?from=`, a workspace's id, none for here), `text-row` (`?text=` in a `TextRow` as it is,
 // `[data-probe-text="clamped"]`, and whole, `[data-probe-text="whole"]`), `person` and `group` (the person or group views of `p` or `g`
-// hosted, by the view order as a host's tab shows them; `openTarget` from inside shows that target there instead, as a
+// hosted, by the view order as a host's tab shows them; `useLinks().open` from inside shows that target there instead, as a
 // host's tabs do), `person-details` (of `p`)) on workspace `w` (thing `t`, `of=notes` or `of=providers` where it
 // narrows); a dialog's close and add are shown (`[data-closed]`, `[data-added]`); `window.titleReads` counts the host's
 // reads of the plugins' titles registry (one per subscriber: what a list of people reads it with). Test code: plain
@@ -17,14 +19,14 @@ import {
 	defineFacet,
 	type GroupId,
 	type KindName,
-	ModelProviderV1,
-	NotesKind,
 	type PersonId,
 	type ThingId,
 	type ThingOrWorkspaceId,
 	type ViewId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import {
 	AddThing,
 	FromLabel,
@@ -54,6 +56,9 @@ const OF: Readonly<Record<string, typeof NotesKind | typeof ModelProviderV1>> = 
 	notes: NotesKind,
 	providers: ModelProviderV1,
 };
+
+/** What an app with its own Move, Archive and Delete offers on its Settings faces (the coding app's choice). */
+const HOSTED = ["opensWith", "inheritThings"] as const;
 
 /** The page's window with the probe's counter of reads of the plugins' titles. */
 type Counted = Window & { titleReads?: number };
@@ -132,6 +137,10 @@ function Probe({
 			return <Settings target={{ kind: "workspace", workspace: w }} />;
 		case "settings-thing":
 			return <Settings target={{ kind: "thing", workspace: w, thing: t }} />;
+		case "settings-hosted":
+			return <Settings manage={HOSTED} target={{ kind: "workspace", workspace: w }} />;
+		case "settings-thing-hosted":
+			return <Settings manage={HOSTED} target={{ kind: "thing", workspace: w, thing: t }} />;
 		case "settings-part-read-only":
 			return <ThingPart part="Settings" readOnly thing={t} workspace={w} />;
 		case "share":
@@ -270,7 +279,7 @@ function Probe({
 /** A person's or group's view hosted as a host's tab: a target opened inside replaces it (`[data-tab]`: its kind). */
 function Tab({ target }: { readonly target: Target }) {
 	const [shown, setShown] = useState<Target>(target);
-	const host = useMemo(() => ({ openTarget: (next: Target) => setShown(next) }), []);
+	const host = useMemo(() => ({ open: (next: Target) => setShown(next) }), []);
 	const view = (
 		shown.kind === "person" ? "pi.things.person" : shown.kind === "group" ? "pi.things.group" : ""
 	) as ViewId;

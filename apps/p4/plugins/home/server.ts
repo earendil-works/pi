@@ -9,10 +9,9 @@ import { homePlugin } from "./plugin.ts";
 
 export default defineFacet((host) => {
 	contribute(host, homePlugin.id("default"), (self) => {
-		// One pass at the start: a pass that fails runs again after its backoff.
-		self.on(self.writable(true), async (_start, ctx) => {
+		// One pass when it goes live: a pass that fails runs again after its backoff.
+		self.onLive(async (ctx) => {
 			await (await ctx.get(Things, {})).offerDefaultApp({ app: HomeApp }, ctx);
 		});
-		return {};
 	});
 });

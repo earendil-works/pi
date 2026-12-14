@@ -1,7 +1,7 @@
 // German catalog for pi.transcript.
 
 import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
-import type { messages } from "../../transcript/messages.ts";
+import type { messages } from "@earendil-works/p4/v1/transcript";
 
 const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
 const WEEKDAY: Intl.DateTimeFormatOptions = { weekday: "long" };
@@ -42,16 +42,21 @@ export const catalog = {
 		sessionView: "Unterhaltung",
 		denied: "Du kannst diese Unterhaltung nicht lesen.",
 		missing: "Diese Unterhaltung ist hier nicht vorhanden.",
+		composerUnavailable: "Du kannst hier nicht an diese Unterhaltung senden.",
 		loading: "Wird geladen…",
 		loadingConversation: "Unterhaltung wird geladen",
 		earlier: "Frühere Nachrichten",
 		loadingEarlier: "Frühere Nachrichten werden geladen…",
 		start: "Beginn der Unterhaltung",
 		gap: "Mehr laden",
+		conversationFailed: "Die Unterhaltung konnte nicht geladen werden.",
+		earlierFailed: "Frühere Nachrichten konnten nicht geladen werden.",
+		gapFailed: "Diese Nachrichten konnten nicht geladen werden.",
 		toEnd: "Zum Ende scrollen",
 		copyAnswer: "Antwort kopieren",
 		copied: "Kopiert",
 		thought: "Nachgedacht",
+		note: "Notiz",
 		compacted: "Kontext zusammengefasst",
 		handoff: "Kontext übergeben",
 		reset: "Neuer Kontext",
@@ -60,14 +65,27 @@ export const catalog = {
 		answerFailed: "Die Antwort ist fehlgeschlagen",
 		runFailed: "Der Durchlauf endete ohne Antwort",
 		pickModel: "Modell auswählen",
-		used: (count: number) => (count === 1 ? "Ein Werkzeug verwendet" : `${count} Werkzeuge verwendet`),
+		used: (tool: string, count: number) => (count === 1 ? `${tool} verwendet` : `${tool} ${count}-mal verwendet`),
 		failures: (count: number) => `${count} fehlgeschlagen`,
 		working: "Arbeitet…",
 		thinking: "Denkt nach…",
 		steps: (count: number) => (count === 1 ? "1 Schritt" : `${count} Schritte`),
+		stepTime: (ms: number) =>
+			ms < 1000
+				? `${Math.round(ms)} ms`
+				: ms < 10_000
+					? `${(Math.floor(ms / 100) / 10).toFixed(1).replace(".", ",")} s`
+					: ms < 60_000
+						? `${Math.floor(ms / 1000)} s`
+						: `${Math.floor(ms / 60_000)} min ${String(Math.floor(ms / 1000) % 60).padStart(2, "0")} s`,
 		elapsed: (seconds: number) =>
 			seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${String(seconds % 60).padStart(2, "0")} s`,
-		joined: (parts: readonly string[]) => parts.join(", "),
+		joined: (parts: readonly string[]) =>
+			parts
+				.map((part, index) =>
+					index === 0 || !part.startsWith("Ein") ? part : part.charAt(0).toLowerCase() + part.slice(1),
+				)
+				.join(", "),
 		running: (tool: string) => `${tool} wird ausgeführt`,
 		statusRunning: "Läuft",
 		statusParked: "Wartet",
@@ -82,11 +100,28 @@ export const catalog = {
 			`${count === 1 ? "1 Aufruf" : `${count} Aufrufe`}${failed === 0 ? "" : `, ${failed} fehlgeschlagen`}`,
 		script: "Skript",
 		output: "Ausgabe",
+		stepsTitle: "Schritte",
+		stepsEmpty: "Wähle in der Unterhaltung eine Arbeitszeile des Agenten, um ihre Schritte zu sehen.",
+		runFurther: "Dieser Lauf liegt weiter zurück in der Unterhaltung.",
+		loadEarlier: "Frühere Nachrichten laden",
+		runGone: "Dieser Lauf ist nicht in dieser Unterhaltung.",
+		detail: "Detailgrad der Unterhaltung",
+		detailLevel: (level: number): string =>
+			level === 1 ? "Nur Antworten" : level === 2 ? "Standard" : level === 3 ? "Mit Gedanken" : "Jeder Schritt",
+		input: "Eingabe",
+		error: "Fehler",
+		images: (count: number) => (count === 1 ? "Bild" : "Bilder"),
+		noOutput: "Keine Ausgabe.",
+		outputNotKept: "Die Ausgabe dieses Aufrufs wird nach seinem Ende nicht aufbewahrt.",
+		runningNow: "Läuft…",
+		copy: "Kopieren",
 		message: "Nachricht",
 		placeholder: "Nachricht an den Agenten…",
 		placeholderTo: (name: string) => `Nachricht an ${name}…`,
 		restoresSubagent: "Senden stellt diesen Subagenten wieder her",
 		send: "Senden",
+		steer: "Steuern",
+		queue: "Einreihen",
 		stop: "Stoppen",
 		close: "Schließen",
 		draftNotSaved:
@@ -94,6 +129,7 @@ export const catalog = {
 		suggestions: "Vorschläge",
 		nothingFound: "Nichts gefunden",
 		searching: "Suche läuft…",
+		goInto: "In diesen Ordner wechseln",
 		more: "Mehr",
 		mentioned: (label: string, what: string) => `${label} · ${what}`,
 		mentionOpens: (label: string, what: string) => `@${label}, ${what}`,
@@ -120,6 +156,10 @@ export const catalog = {
 				? `${failed[0]?.name} wurde nicht hochgeladen: ${sentence(failed[0]?.why ?? "")}`
 				: `${failed.length} Dateien wurden nicht hochgeladen: ${failed.map(({ name, why }) => `${name} (${why})`).join(", ")}.`,
 		retry: "Erneut versuchen",
+		uploadStranded: (names: readonly string[]) =>
+			names.length === 1
+				? `Nicht gesendet: Das Hochladen von ${names[0]} begann vor einem Update. Sende, sobald die Datei angekommen ist, oder entferne sie.`
+				: `Nicht gesendet: Das Hochladen von ${names.join(", ")} begann vor einem Update. Sende, sobald die Dateien angekommen sind, oder entferne sie.`,
 		leftOut: (names: readonly string[], limit: string) =>
 			`${names.length === 1 ? "1 Datei wurde" : `${names.length} Dateien wurden`} nicht angehängt: ${names
 				.map((name) => `${name} ist größer als ${limit}`)
@@ -143,6 +183,13 @@ export const catalog = {
 		showLess: "Weniger anzeigen",
 		imageOf: (index: number, count: number) => `Bild ${index} von ${count}`,
 		morePictures: (count: number) => `+${formatNumber(count)}`,
+		pictureFailed: "Das Bild konnte nicht geladen werden.",
+		pictureCount: (index: number, count: number) => `${formatNumber(index)} von ${formatNumber(count)}`,
+		pictureActions: "Aktionen",
+		pictureDownload: "Herunterladen",
+		pictureClose: "Schließen",
+		picturePrevious: "Vorheriges Bild",
+		pictureNext: "Nächstes Bild",
 		queuedSteer: "Wartend (Steuerung)",
 		queuedFollowUp: "Wartend (Folgenachricht)",
 		editQueued: "Bearbeiten",
@@ -154,6 +201,7 @@ export const catalog = {
 				? `Kontext: ${formatNumber(used)} Tokens`
 				: `Kontext: ${formatNumber(used)} von ${formatNumber(size)} Tokens belegt`,
 		contextName: "Kontext",
+		contextUnknownName: "Kontext: unbekannt, bis frühere Nachrichten geladen sind",
 		contextShare: (share: number) => `${formatNumber(share, PERCENT)} belegt`,
 		contextUsed: "Belegt",
 		contextFree: "Frei",

@@ -247,7 +247,7 @@ describe("the installed release", () => {
 	});
 
 	// Astra M4, ERNDL-1295 review round 1: the case passed with no web step and no page entry.
-	it("builds the page's base bundle from the installed src/web and the compiled web API", async (t) => {
+	it("builds the page's base bundle from the installed, compiled page entry and web API", async (t) => {
 		const dataDir = join(root, "page");
 		const server = await launch(P4, dataDir, await homeEnv(t));
 		// A shipped base file edited after the start, to one that does not parse: a release compares no base (Opus,
@@ -276,9 +276,8 @@ describe("the installed release", () => {
 			assert.equal(base.status, 200);
 			const hash: unknown = await base.json();
 			assert.ok(typeof hash === "string" && hash.length > 0, JSON.stringify(hash));
-			// One history owner and one sheets' coordinator in the installed page (ERNDL-1271 follow-up): the page's
-			// entry, built from source beside the compiled web API, starts them through `/v1/web` (`startPageHistory`) and
-			// imports no copy of their modules by path.
+			// One history owner and one sheets' coordinator in the installed page: the page's entry is compiled with the
+			// API, so its imports of their modules are the compiled ones `/v1/web` imports.
 			const page = await (await fetch(`http://127.0.0.1:${server.port}/`)).text();
 			const scripts = [...page.matchAll(/<script (?:defer|type="module") src="([^"]+)"/g)].map(([, src]) => src!);
 			const copies = { history: 0, sheets: 0 };
@@ -424,7 +423,8 @@ const HELLO = {
 	].join("\n"),
 	"worker.ts": [
 		'import { constant, defineFacet, obj, str } from "@earendil-works/p4/v1";',
-		'import { defineExtension, defineTool, HarnessPlugins, WorkerRuntime } from "@earendil-works/p4/v1/worker";',
+		'import { defineExtension, defineTool, WorkerRuntime } from "@earendil-works/p4/v1/worker";',
+		'import { HarnessPlugins } from "@earendil-works/p4/v1/worker/harness";',
 		'import { hello, Where } from "./contract.ts";',
 		"",
 		"/** `hello__greet`, in every conversation: the agent greets someone. */",
@@ -478,7 +478,8 @@ const HELLO = {
 		'import assert from "node:assert/strict";',
 		'import { it } from "node:test";',
 		'import { fileURLToPath } from "node:url";',
-		'import { BACKGROUND_CONTEXT as context, SessionWorkspace, sessionOf } from "@earendil-works/p4/v1";',
+		'import { BACKGROUND_CONTEXT as context, sessionOf } from "@earendil-works/p4/v1";',
+		'import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";',
 		'import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";',
 		'import { ids, testServer } from "@earendil-works/p4/v1/testing";',
 		'import { Hello, Where } from "../contract.ts";',

@@ -14,8 +14,8 @@ import {
 	Text,
 } from "@earendil-works/elanor-react";
 import { useMessages, useMessageText } from "@earendil-works/p4/v1/web";
-import type { TestRun } from "./contract.ts";
 import { messages } from "./messages.ts";
+import type { TestRun } from "./own.ts";
 
 /** The step labels, by step. */
 const STEP_LABELS = {

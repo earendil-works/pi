@@ -13,8 +13,8 @@ import {
 	plugin,
 	type Writable,
 } from "@earendil-works/p4/v1";
-import { againWhen } from "@earendil-works/p4/v1/worker";
 import { collected } from "../../../test/until.ts";
+import { againWhen } from "../again-when.ts";
 
 const testNames = plugin("test");
 

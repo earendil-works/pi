@@ -5,9 +5,10 @@
 // person its own objects don't admit. Through `/v1/web`: a machine kind's web facet and a contributing plugin's import
 // it from there.
 
-import type { ComposeContext, MachineId, RegistryTable, WorkspaceId } from "@earendil-works/p4/v1";
+import type { ComposeContext, RegistryTable, WorkspaceId } from "@earendil-works/p4/v1";
 import { useRegistry } from "@earendil-works/p4/v1/web";
 import { type ComponentType, createElement, Fragment } from "react";
+import type { MachineId } from "./contract.ts";
 import { environmentsPlugin } from "./plugin.ts";
 
 /** What a machine's Settings part hands each added part. */
@@ -22,7 +23,7 @@ export type MachineSettingsPartProps = {
 /** One plugin's part of every machine's Settings: its name (`<plugin>.<short>`) and its component. */
 export type MachineSettingsPart = {
 	readonly part: string;
-	readonly Settings: ComponentType<MachineSettingsPartProps>;
+	readonly component: ComponentType<MachineSettingsPartProps>;
 };
 
 /** The parts added to every machine's Settings, in plugin order; each plugin contributes one. */
@@ -59,7 +60,7 @@ export function MachineSettingsExtras(props: MachineSettingsPartProps) {
 	return createElement(
 		Fragment,
 		null,
-		parts.map(({ part, Settings }) =>
+		parts.map(({ part, component: Settings }) =>
 			createElement("div", { "data-machine-settings-part": part, key: part }, createElement(Settings, props)),
 		),
 	);

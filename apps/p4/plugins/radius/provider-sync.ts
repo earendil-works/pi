@@ -1,56 +1,81 @@
-// The Radius model provider the plugin keeps in Pi (`ProviderSync`, server code of this plugin only; how it is kept:
-// `kept-thing.ts`): named "Radius models", made by the owner; its kind's making claims it (`made`), its deletion tells
-// `gone`.
+// Radius's models in Pi (`RadiusModels`, `radius-models.ts`), kept by the Radius thing's models switch (`keepOne`):
+// made in Global under a key, so turning the switch back on restores its id and saved model choices work again;
+// neither turning it off nor deleting it by hand touches the Pi's sign-in or a Radius model provider with its own
+// sign-in.
 
 import { bool, type FacetHost, method, obj, type P4Principal } from "@earendil-works/p4/v1";
-import { makeThing, Things } from "@earendil-works/p4/v1/server";
-import { RadiusModelProvider, RadiusModelProviderId } from "./contract.ts";
+import { builtInKindOf, ProviderId } from "@earendil-works/p4/v1/providers";
+import { makeThing, Things, thingIdFor } from "@earendil-works/p4/v1/server";
+import { RadiusModels } from "./contract.ts";
 import { FIRST_KEPT, Kept, keepOne } from "./kept-thing.ts";
+import { RADIUS_PROVIDER } from "./own.ts";
 import { radiusPlugin } from "./plugin.ts";
 
-/**
- * The provider sync: whether it is `on`, `setOn` (answered once Pi follows it), and what the provider kind's hooks tell
- * it: `made` (before a make's commit) and `gone` (after a delete).
- */
+/** The switch and the deletion of Radius's models in Pi. */
 export const ProviderSync = radiusPlugin.local("provider-sync", {
-	version: 1,
+	version: 3,
 	params: {},
 	members: {
 		on: bool(),
 		setOn: method(obj({ on: bool() })),
-		made: method(obj({ thing: RadiusModelProviderId })),
-		gone: method(obj({ thing: RadiusModelProviderId })),
+		gone: method(obj({ thing: ProviderId })),
 	},
 });
 
-/** The switch, and where the plugin's provider is. */
-const Provided = radiusPlugin.document("provider", {
+/**
+ * Version 2: the kept thing is a `RadiusModels`; version 1's was a `pi.providers.radius` model provider that used the
+ * Pi's sign-in, which a made one becomes `going`, so the next pass deletes it and makes the new one. One in the middle
+ * of its make stays `making`: the object deletes version 1's thing under its key as it opens (`V1_KEY`). The switch
+ * stays.
+ */
+// Stored under version 1's name.
+const ModelsSwitch = radiusPlugin.document("linked-provider", {
 	schema: Kept,
-	version: 1,
+	version: 2,
 	initial: FIRST_KEPT,
 	persist: true,
-	// One small value: a checkpoint each time keeps it a single row.
 	checkpointWhen: () => true,
+	// Version 1 stored the same schema, checked when it was written.
+	migrate: (old) => migrated(old as Kept),
 });
 
-/** What the plugin names its provider. */
-const NAME = "Radius models";
+/** Version 1's document `old` as version 2 keeps it (see `ModelsSwitch`). */
+function migrated(old: Kept): Kept {
+	const { place } = old;
+	return place.kind === "made" ? { on: old.on, place: { kind: "going", thing: place.thing } } : old;
+}
 
-/** Serves `ProviderSync` on `host`. */
+/** The kind and key of version 1's thing: pi-ai's Radius model provider kind, made by the plugin under its key. */
+const V1_KIND = builtInKindOf(RADIUS_PROVIDER)!;
+const V1_KEY = radiusPlugin.id("models");
+
+/** The key of the one `RadiusModels` thing. */
+export const MODELS_KEY = "models";
+
+/** Keeps Radius's models in Global while the switch is on. */
 export function serveProviderSync(host: FacetHost<P4Principal>): void {
 	host.serve(ProviderSync, (_params, self) => {
 		const things = self.get(Things, {});
-		const keeping = keepOne(self, self.document(Provided), "model provider", async (ctx) => {
+		const kept = self.document(ModelsSwitch);
+		self.open(
+			async (ctx) => {
+				// A make a stop interrupted may have committed: version 1's thing has an id of its own kind and key (a
+				// keyed make of this one's answers the one that stands). Only the plugin's keyed make has that id.
+				if (kept.value.place.kind !== "making") return;
+				const old = thingIdFor(await things.pi({}, ctx), V1_KIND, V1_KEY);
+				if ((await things.nameOf({ thing: old }, ctx)) !== null) await things.remove({ thing: old }, ctx);
+			},
+			() => {},
+		);
+		const keeping = keepOne(self, kept, "model provider", async (ctx) => {
 			const workspace = await things.pi({}, ctx);
-			const by = { kind: "person", person: await things.owner({}, ctx) } as const;
-			await makeThing(things, RadiusModelProvider, { workspace, name: NAME, input: {}, by }, ctx);
-			// Its kind's making claimed it (`made`).
-			return undefined;
+			const by = { kind: "plugin", plugin: radiusPlugin.name } as const;
+			const made = { workspace, by, key: MODELS_KEY, name: "Radius", input: {} };
+			return (await makeThing(things, RadiusModels, made, ctx)).thing;
 		});
 		return {
 			on: keeping.on,
 			setOn: ({ on }, ctx) => keeping.setOn(on, ctx),
-			made: ({ thing }, ctx) => keeping.made(thing, ctx),
 			gone: ({ thing }, ctx) => keeping.gone(thing, ctx),
 		};
 	});

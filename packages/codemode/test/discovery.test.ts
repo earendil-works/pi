@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
 	codemodeSection,
 	type DiscoveryCatalog,
+	type DiscoveryGlobal,
 	type DiscoveryTool,
 	discover,
+	namedNamespaces,
 	offeredToolsLine,
 } from "../src/discovery.ts";
 
@@ -248,6 +250,38 @@ describe("codemodeSection", () => {
 		expect(lines).toHaveLength(100);
 		expect(lines.join("\n").length).toBeLessThanOrEqual(4096);
 		expect(lines[99]).toMatch(/^- ns99: x+…$/);
+	});
+
+	it("marks a pending namespace without tools as connecting, in the section, api() and searches", () => {
+		const note = "connecting: its tools are not listed yet; a call to one by name waits for it";
+		const pending: DiscoveryCatalog = {
+			tools: [tool("mcp__docs__search", "Search.", "mcp__docs")],
+			namespaces: [
+				{ name: "mcp__blender", description: "Blender", pending: true },
+				// Pending with a tool already there: not marked.
+				{ name: "mcp__docs", pending: true },
+			],
+		};
+		const section = codemodeSection(pending, 0) ?? "";
+		expect(section).toContain(`- mcp__blender (${note}): Blender`);
+		expect(section).toMatch(/^- mcp__docs$/m);
+		expect(discover(pending, "api", ["mcp__blender"])).toBe(`// mcp__blender (${note})`);
+		expect(discover(pending, "api", [{ query: "search" }])).toContain(
+			"// not searched, still connecting: mcp__blender; look again in a later script, or call a tool by name",
+		);
+	});
+
+	it("names the namespaces a lookup reads, not those a search across namespaces would", () => {
+		const named = (global: DiscoveryGlobal, args: unknown[]) =>
+			namedNamespaces(catalog, global, args).map((namespace) => namespace.name);
+		expect(named("api", ["docs", "mcp__docs__search", { query: "q" }])).toEqual(["mcp__docs"]);
+		expect(named("api", [{ query: "q", namespace: "github" }])).toEqual(["mcp__github"]);
+		expect(named("api", ["Docs.Search"])).toEqual(["mcp__docs"]);
+		expect(named("api", ["search the docs"])).toEqual([]);
+		expect(named("searchTools", ["q"])).toEqual([]);
+		expect(named("searchTools", ["q", { namespace: "docs" }])).toEqual(["mcp__docs"]);
+		expect(named("describeTool", ["mcp__docs__search"])).toEqual(["mcp__docs"]);
+		expect(named("describeNamespace", ["GitHub"])).toEqual(["mcp__github"]);
 	});
 
 	it("shows inline tools whatever the budget, and nothing for an empty catalog", () => {

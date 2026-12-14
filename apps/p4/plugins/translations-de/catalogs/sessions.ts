@@ -1,7 +1,7 @@
 // German catalog for pi.sessions.
 
 import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
-import type { messages } from "../../sessions/messages.ts";
+import type { messages } from "@earendil-works/p4/v1/sessions";
 
 export const catalog = {
 	namespace: "pi.sessions",
@@ -28,12 +28,16 @@ export const catalog = {
 		noConversation: "Diese Unterhaltung gehört nicht zu dieser Sitzung.",
 		tooManyMentions: (max: number) => `Eine Nachricht kann höchstens ${max} Personen und Dinge erwähnen.`,
 		modelNotOffered: "Dieses Modell wird für diese Sitzung nicht angeboten.",
+		modelNotOfferedHere:
+			"Dies konnte nicht erstellt werden: Das Modell wird hier nicht mehr angeboten. Wähle ein anderes.",
 		notFullPath: "Der Ordner muss ein vollständiger Pfad sein.",
 		workEnded: "Die Arbeit dieser Sitzung ist beendet: Sie wurde archiviert oder entfernt.",
 		noRecent: "Nur Personen haben zuletzt verwendete Ordner.",
-		noModelYet: "Noch kein Modell: Melde dich bei einem Modellanbieter an, um eine Sitzung zu starten.",
-		noModelMember: "Noch kein Modellanbieter: Der Eigentümer dieses Pi meldet sich bei einem an.",
+		noModelYet: "Melde dich bei einem Modellanbieter an, um eine Sitzung zu starten.",
+		noModelMember: "Noch kein Modell. Ein Eigentümer dieses Pi meldet sich bei einem Anbieter an.",
 		signIn: "Anmelden",
+		loginTitle: "Modelle",
+		waySignInWhy: "ChatGPT, Claude, Copilot oder ein API-Schlüssel.",
 		save: "Speichern",
 		noModel: "Kein Modell",
 		defaultsNote: "Womit neue Sitzungen hier beginnen.",
@@ -47,6 +51,9 @@ export const catalog = {
 		machineGone: "ein nicht mehr vorhandener Rechner",
 		home: "Benutzerordner",
 		connecting: "Verbindung wird hergestellt…",
+		homeUnknown: "nicht lesbar",
+		noMachine: "Kein Rechner, auf dem du hier arbeiten darfst, ist online.",
+		machineUnusable: "Dieser Rechner kann gerade nicht genutzt werden. Geh zurück, um einen anderen zu wählen.",
 		browse: "Durchsuchen…",
 		back: "Zurück",
 		whereItRuns: "Wo die Sitzung läuft",

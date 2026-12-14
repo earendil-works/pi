@@ -12,8 +12,8 @@ import {
 	type P4Principal,
 	type Watchable,
 } from "@earendil-works/p4/v1";
-import { RecentFolders } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { RecentFolders } from "./own.ts";
 import { AgentStore } from "./store.ts";
 import { RECENT_FOLDERS } from "./tables.ts";
 

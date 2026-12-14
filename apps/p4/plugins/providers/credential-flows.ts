@@ -1,50 +1,67 @@
-// The sign-in flows on the server (`CredentialFlows`, generic by flow): one entry per flow, keyed by its name, each
-// with how it signs in and running it to a credential; the attempts (`credential-sign-ins.ts`) run any flow the same
-// way. This plugin contributes the model providers' flows: one per built-in kind, named as the kind, its methods from
-// the built-in list's labels (`kinds.ts`, pinned to pi-ai's `provider.auth`), running its pi-ai provider's own login
-// (OAuth, or an API key), the provider loaded when a sign-in starts. Other plugins add theirs (the MCP server's).
+// The sign-in flow over a pi-ai provider's own login (`piAiFlow`: OAuth, or an API key, the provider loaded when a
+// sign-in starts): the model providers' flows contributed to Auth, one per built-in kind, named as the kind, labelled
+// with the built-in list's texts (`kinds.ts`, pinned to pi-ai's `provider.auth`; `labelsOf`), and the Radius plugin's
+// sign-in. Its failures are pi-ai's (`failures: "pi-ai"`): Auth passes on only what its table of them keeps, so a
+// provider's answer never reaches the person's page. Other plugins add theirs (the MCP server's).
 
-import type { Credential, FacetHost, JsonValue, P4Principal, Provider } from "@earendil-works/p4/v1";
-import { type CredentialFlow, CredentialFlows, type CredentialMethod, ModelProviderStore } from "./contract.server.ts";
-import type { FlowName } from "./contract.ts";
+import type { Credential, JsonValue, MessageData, Provider } from "@earendil-works/p4/v1";
+import type { FlowName } from "@earendil-works/p4/v1/auth";
+import type { CredentialFlow, CredentialMethod } from "@earendil-works/p4/v1/server/auth";
 import { messages } from "./messages.ts";
-import { firstByKey } from "./registries.ts";
-
-/** Serves `CredentialFlows` on `host`: every contribution's flows by name, the first by plugin name keeping one. */
-export function serveCredentialFlows(host: FacetHost<P4Principal>): void {
-	host.serve(CredentialFlows, { compose: firstByKey((flow: CredentialFlow) => flow.flow) });
-}
-
-/** The labels of a provider's sign-in methods (pi-ai's texts): OAuth's, and its API key's when the key has a login. */
-export type SignInLabels = { readonly oauth?: string; readonly apiKey?: string };
+import { ModelProviderStore } from "./own.server.ts";
 
 /**
- * The flow of model provider kind `flow` (its kind's name), signing in with the pi-ai provider `load` answers: by OAuth
- * when `labels` has it (first: a subscription, mostly), by an API key when it has the key's.
+ * The labels of a provider's sign-in methods (pi-ai's texts): OAuth's, and its API key's when the key has a login; and
+ * whether its OAuth shows a device code only (`deviceCode`), else it opens the provider's page first.
  */
-export function modelProviderFlow(flow: FlowName, labels: SignInLabels, load: () => Promise<Provider>): CredentialFlow {
+export type SignInLabels = { readonly oauth?: string; readonly apiKey?: string; readonly deviceCode?: true };
+
+/**
+ * The labels of `piAiFlow`'s methods: OAuth's, and its API key's when the key has a login; and whether its OAuth shows
+ * a device code only (`deviceCode`), else it opens the provider's page first.
+ */
+type PiAiLabels = { readonly oauth?: MessageData; readonly apiKey?: MessageData; readonly deviceCode?: true };
+
+/** pi-ai's two ways a provider signs in: its OAuth login and its API key's login. */
+const OAUTH = "oauth";
+const API_KEY = "api_key";
+
+/** pi-ai's own texts of a provider's sign-in methods (`SignInLabels`) as `piAiFlow`'s labels, the person's words. */
+export function labelsOf({ oauth, apiKey, deviceCode }: SignInLabels): PiAiLabels {
+	return {
+		...(oauth === undefined ? {} : { oauth: messages.message("providerText", oauth) }),
+		...(apiKey === undefined ? {} : { apiKey: messages.message("providerText", apiKey) }),
+		...(deviceCode === undefined ? {} : { deviceCode }),
+	};
+}
+
+/**
+ * Flow `flow` signing in with pi-ai's provider that `load` answers (loaded when a sign-in starts): by OAuth when
+ * `labels` has it (first: a subscription, mostly; opening the provider's page first unless it shows a device code only),
+ * by an API key when it has the key's. Its failures are pi-ai's.
+ */
+export function piAiFlow(flow: FlowName, labels: PiAiLabels, load: () => Promise<Provider>): CredentialFlow {
 	const methods: CredentialMethod[] = [
 		...(labels.oauth === undefined
 			? []
-			: [{ method: "oauth", label: messages.message("providerText", labels.oauth) }]),
-		...(labels.apiKey === undefined
-			? []
-			: [{ method: "api_key", label: messages.message("providerText", labels.apiKey) }]),
+			: [{ method: OAUTH, label: labels.oauth, ...(labels.deviceCode === true ? {} : { browser: true as const }) }]),
+		...(labels.apiKey === undefined ? [] : [{ method: API_KEY, label: labels.apiKey }]),
 	];
 	return {
 		flow,
 		methods,
+		failures: "pi-ai",
 		run: async (interaction, { method }, ctx) => {
 			const { oauth, apiKey } = (await load()).auth;
 			// A sign-in cancelled while its provider loaded starts no login (one may start work outside, a listener).
 			interaction.signal.throwIfAborted();
 			let credential: Credential;
-			if (method === "oauth" && oauth !== undefined) {
+			if (method === OAUTH && oauth !== undefined) {
 				// The device id some providers sign in with, made at the first sign-in that needs it.
 				const deviceId = await (await ctx.get(ModelProviderStore, {})).device({}, ctx);
 				interaction.signal.throwIfAborted();
 				credential = await oauth.login(interaction, { getDeviceId: () => deviceId });
-			} else if (method === "api_key" && apiKey?.login !== undefined) {
+			} else if (method === API_KEY && apiKey?.login !== undefined) {
 				credential = await apiKey.login(interaction);
 			} else {
 				// The attempts start only a method the flow lists.

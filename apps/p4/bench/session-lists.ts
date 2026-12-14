@@ -16,7 +16,6 @@ import {
 	type EpochMs,
 	MyMarks,
 	type P4Principal,
-	ReadAt,
 	SelectionList,
 	type SelectionRowKey,
 	type SessionId,
@@ -24,13 +23,14 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { ReadAt } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { OwnAgent, type Report } from "../plugins/sessions/contract.ts";
-import { markOf } from "../plugins/sessions/status.ts";
+import { markOf } from "@earendil-works/p4/v1/web/sessions";
+import { OwnAgent, type Report } from "../plugins/sessions/own.ts";
 import { ActiveSessions, LISTS, ProjectSessions } from "../plugins/sessions/test/lists-plugin.ts";
 import { sessionsServer } from "../plugins/sessions/test/sessions.ts";
-import { BY } from "../plugins/things/test/kind-server.ts";
-import { TestArea } from "../plugins/things/test/kinds.ts";
+import { BY } from "../test/things/kind-server.ts";
+import { TestArea } from "../test/things/kinds.ts";
 import { benchResults } from "./support/result.ts";
 
 const results = benchResults("session-lists");

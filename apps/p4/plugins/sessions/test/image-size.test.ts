@@ -100,5 +100,7 @@ describe("an image's size from its header", () => {
 		assert.equal(imageSize(b64(Buffer.alloc(64)), "image/svg+xml"), undefined);
 		assert.equal(imageSize(b64(Buffer.alloc(10)), "image/png"), undefined);
 		assert.equal(imageSize(b64(Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0, 4])), "image/jpeg"), undefined);
+		// Page audit round 2 (sessions-subagents-1 M7): data that is no base64 threw, failing the whole view's mapping.
+		assert.equal(imageSize("not base64 at all!", "image/png"), undefined);
 	});
 });

@@ -57,9 +57,13 @@ go. The Mac app then signs in once more (it keeps its website data per data dire
 
 The command talks to its Pi's server over a socket in the data directory (`server.sock`; the directory is private),
 not over HTTP, and sends no token: the trust boundary is the OS user. Every process of the owner's user may stop or
-apply (the owner's programs, plugins, an agent's tools); no other user can. This holds on POSIX systems (Linux, macOS,
-Android) only: p4 does not run on Windows yet, where the socket would be a named pipe every local user can reach
-(ERNDL-1059).
+apply (the owner's programs, plugins, an agent's tools); no other user can. On Windows the socket is a named pipe,
+whose name any local user could take: there the server proves itself with a key in the data directory before the
+command asks, so another user can keep a Pi from starting but never answer as it. p4 runs on Windows, and every command
+says first that "p4 on Windows is in progress (ERNDL-1059)": a stop that has to kill ends each process at once (no
+process groups, no graceful signals there), and SSH hosts refuse with those same words. The built-in key vault works
+there, its key unencrypted beside the data directory and protected only by the profile's access list, which the
+command says too.
 
 A stop that has to kill a server that does not stop kills the session workers its status names. A server that does not
 answer at all names none: its workers end once it is gone, unless they are stuck too.
@@ -79,8 +83,11 @@ retry or an apply; a stopped session stays stopped until a retry, an apply inclu
 
 ## Plugins
 
-A plugin imports p4 only through its API: `@earendil-works/p4/v1` (every host kind), `/v1/server`, `/v1/worker`,
-`/v1/web`; a web facet also the page's host packages, at p4's versions (`docs/plugins.md`); its
+A plugin imports p4 only through its API: the base's entry points `@earendil-works/p4/v1` (every host kind),
+`/v1/server`, `/v1/worker`, `/v1/web`, and the built-in plugins' contracts, `@earendil-works/p4/v1/<plugin>` and
+`/v1/<facet>/<plugin>` (`package.json`'s `exports` patterns onto `plugins/<plugin>/contract*.ts`), each bundled into
+its importer as a copy, so an edit of one is a reload; a web facet also the page's host packages, at p4's versions
+(`docs/plugins.md`); its
 own tests also `/v1/testing` (`testPlugin`: one facet built as production builds it, on a host of its own; `testServer`:
 the real server with the built-in plugins and the plugins under test, workers as processes, clients signed in as any
 principal the test names; `workerScripts`: a root's worker scripts as a Pi builds them, for a runner's or a wrap's
@@ -96,39 +103,55 @@ first apply; a release records none, its code changes by an upgrade).
   checkout and changes it, `docs/developing.md`.
 - `src/`: base code (a restart changes it), only what must exist before plugins load: the process entries (`bin.ts`,
   `server.ts`, `worker.ts`, `supervisor.ts`), the Pis and their data directories (`files.ts`), the sockets that are the
-  locks and the command's channel (`local-socket.ts`), what p4 is (`app.ts`: its API, kinds and principals), and the
-  API (`src/api/v1/`).
+  locks and the command's channel (`local-socket.ts`), what p4 is (`app.ts`: its API, kinds and principals), the
+  API (`src/api/v1/`), and the things layer (`src/things/`: kinds, workspaces, people and groups, ticks, the World,
+  the lists, and the page's registries, view host and view order, served by the core facets `pi.things`;
+  `docs/things.md`).
 - `plugins/`: everything else, one directory per plugin: `runner` (a process per session); `control` (the command's
-  `apply` and the owner's `ControlPlugins`); `things` (the things layer: kinds, workspaces, people and groups, ticks,
-  the World, and on the page its components, the view host and the view order); `sign-in` (sign-ins by token, never a
-  cookie, and the owner link); `harness` (the agent's runtime on a session's worker: Durable with the kinds' parts);
+  `apply` and the owner's `ControlPlugins`); `things` (the things layer's pages and components: Settings, Share, the
+  add, invite, manage and move dialogs, the person and group pages); `sign-in` (sign-ins by token, never a
+  cookie, the owner link and the invite page); `auth` (external sign-in flows, attempts and their form, browser
+  returns caught on Pi's own callback); `harness` (the agent's runtime on a session's worker: Durable with the
+  kinds' parts and tools, `thingHarness` and `thingTools`, and the agents' things tools);
   `sessions` (the session workspace kind and its agent thing); `transcript` (a conversation, and on the page the
   transcript and the composer, with its parts: buttons, completions and how files attach; the conversation's drop
   zone for files); `mentions` (mention types: `@` in the composer,
   mentions stored in an input and expanded for the agent at send, people and agents as the first type); `notes` (the
   model kind); `tools` (the coding tools: read, write, edit, bash, and the file tools' cards); `files` (a machine's
   files from a session: `Files` on the server, the download, page and upload routes, the Files pane and the File pane,
-  `FileLink`, `FilePreview` and the viewers any plugin adds, `FileViewers`; the composer's attachments, uploaded to the
+  `FilePreview` and the viewers any plugin adds, `FileViewers`; the composer's attachments, uploaded to the
   session's uploads folder);
   `terminals` (a session's terminals, kept by the machine's pi-env daemon so programs outlive the page, an apply and a
   restart: `Terminals` and the attach socket on the server, the agents' `terminal__*` tools, the Terminals pane below
   the chat, the running terminals in a machine's Settings);
   `prompt` (instructions: a text people write that reaches the agents' prompt; AGENTS.md files: `AGENTS.md` files from
-  the server's and the session's machine in the agents' prompt, by three switches, one seeded in Pi; a session's
-  Settings lists the files its agent reads);
+  the server's and the session's machine in the agents' prompt, by three switches, one seeded in Pi; skills: the
+  skills on the session's machine listed in the agents' prompt and offered by `@`, by two switches, one seeded in Pi;
+  prompt templates: the templates on the session's machine a person picks, by two switches, one seeded in Pi; Settings
+  lists the files, the skills and the templates at the place);
   `environments` (the machine interface, This device, the machine rule, the keeper of machine connections); `ssh` (the
   SSH host machine kind: its connections, keys, the owners' ssh aliases); `mcp` (the MCP server kind: a Model Context
   Protocol server Pi's server connects to over HTTP or as a program on This device, its status and tools, an HTTP
-  server's OAuth sign-in kept in Secrets, its tools in the agents' code mode); `radius`
-  (the Pi's one Radius sign-in on the Radius thing in Pi, `RadiusAccess`; the Radius machines, synced from the owner's
-  machines at Radius; the Radius model provider and Radius's MCP server, each kept in Pi while signed in unless
-  switched off); `providers`
-  (the model provider interface and its kinds); `login-import` (the owner's model logins found on the server's machine,
-  taken over as sign-ins); `secrets` (encrypted values, startup recovery and the fixed file key
+  server's OAuth sign-in kept in Secrets, its tools in the agents' code mode; the MCP files kind ("mcp.json" in
+  Settings): the stdio servers of `mcp.json` files, the session's machine's `~/.pi/p4/mcp.json` and the project's
+  `.pi/mcp.json`, run as programs where the agents work, by two switches, one seeded in Pi; a session's Settings lists
+  them with their status, and the entries not loaded with why; for both, a server whose tools are still coming is
+  listed as connecting, and a script's call to one waits for it); `radius`
+  (the Pi's one sign-in to Radius by browser or device code, Settings → Radius, `RadiusAccess`; separate switches
+  for Radius's models, a model provider kind of the plugin's own, and its MCP server, both using that sign-in;
+  Radius model providers with their own sign-in sign in independently; the Radius machines, synced from the owner's
+  machines at Radius; remote access, this Pi opened through Radius by its owner, once switched on; the forward
+  carriers of This device, its forwards kept in the plugin's store and carried on that link, and of the Radius
+  machines); `ports` (port forwards: a program on a port of a machine reached at an address of its own, private to the
+  owner or public; the carriers registry by machine kind, which knows no relay); `providers`
+  (the model provider interface and its kinds, a login's source); `login-import` (the owner's API keys found on the
+  server's machine, in its login shell's environment or pi's auth.json, taken over as sign-ins; a key from a variable
+  keeps following it); `shell-env` (the login shell's environment on the server's machine, read and followed as its
+  startup files change); `secrets` (encrypted values, startup recovery and the fixed file key
   custodian); `backup` (backup targets, uploads, restore);
   `layout` (the pane grid); `preferences` (versioned personal values and contributed editors); `chrome` (the page's
   frame, the app switcher and the app tiles, `/me`, personal appearance and language); `home` (the home app: a
-  fresh Pi's home, the app tiles and the first-start cards); `host-bridge` (the page's side of the channel to the desktop
+  fresh Pi's home, the Pi Roam intro, the app tiles and the first-start cards); `host-bridge` (the page's side of the channel to the desktop
   apps and the Radius shell, the script a page with no sign-in runs to tell its host, `signed-out.ts`, and the fixture
   every host's tests load, `spec/fixture/`); `coding` (the coding app and its workspace kinds);
   `translations-de` (German catalogs for the built-in plugins).

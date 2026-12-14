@@ -6,34 +6,36 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type Reference, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import {
 	owner as machineOwner,
+	Place,
 	TEST_MODEL_PROVIDER,
+	TEST_PLACES,
 	type TestHarness,
 	type TestServer,
+	type TestThings,
 	testHarness,
 	testServer,
+	thingsStore,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
-import { Place } from "../../../test/plugins/places/contract.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
 
 /** The coding plugin's folder: its worker facet is the session's. */
 const CODING = fileURLToPath(new URL("../", import.meta.url));
 
 let t: TestServer;
 let h: TestHarness;
-let store: Reference<typeof ThingsStore>;
+let store: TestThings;
 let pi: WorkspaceId;
 let by: { readonly kind: "person"; readonly person: Awaited<ReturnType<typeof machineOwner>>["person"] };
 
 before(async () => {
-	t = await testServer({ plugins: ["test/plugins/places", TEST_MODEL_PROVIDER] }, context);
+	t = await testServer({ plugins: [TEST_PLACES, TEST_MODEL_PROVIDER] }, context);
 	by = { kind: "person", person: (await machineOwner(t, context)).person };
 	h = await testHarness(t, { plugins: [CODING] }, context);
-	store = await t.host.get(ThingsStore, {}, context);
+	store = await thingsStore(t.host, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 });
 
@@ -79,10 +81,10 @@ describe("the project make", () => {
 				folder: "/tmp/webshop",
 			});`,
 		)) as { workspace: WorkspaceId };
-		const line = (await store.workspaces.one.page({ workspace: made.workspace }, 1, context)).items[0]!;
-		const rows = await store.roles.at.page({ at: made.workspace }, 10, context);
+		const line = (await store.workspace(made.workspace, context))!;
+		const rows = await store.rolesAt(made.workspace, context);
 		assert.deepEqual(
-			[line.parent, line.name, rows.items.find((row) => row.party.kind === "agent")?.role],
+			[line.parent, line.name, rows.find((row) => row.party.kind === "agent")?.role],
 			[mine, "webshop", "admin"],
 		);
 		assert.deepEqual(
@@ -117,7 +119,7 @@ describe("the project make", () => {
 			});`,
 		)) as { workspace?: WorkspaceId; error?: string };
 		assert.equal(made.error, undefined, "the agents' project make takes `private`");
-		const line = (await store.workspaces.one.page({ workspace: made.workspace! }, 1, context)).items[0]!;
+		const line = (await store.workspace(made.workspace!, context))!;
 		assert.equal(line.private, true, "the project made Private in its make's commit");
 	});
 });

@@ -1,12 +1,13 @@
-// The machine interface's registries on session workers (target §7, §19), for worker facets of any plugin through
-// `/v1/worker`: each machine kind's execution environment and programs, keyed by kind (`MachineEnvs`), and starting a
-// program where an environment the owner's part gave runs (`MachineProcesses`). The owner's interface-wide harness part
-// (`worker.ts`) asks the entry of a held machine's kind for the environment at a location on it, so the part never names
-// a kind; a kind with no entry on this worker gives no environment. The first by plugin name keeps a kind contributed
-// twice; the second is reported.
+// The environments plugin's contract for worker facets (`@earendil-works/p4/v1/worker/environments`, target §7, §19):
+// the machine interface's registries on session workers, for worker facets of any plugin: each machine kind's execution
+// environment and programs, keyed by kind (`MachineEnvs`), and starting a program where an environment the owner's part
+// gave runs (`MachineProcesses`). The owner's interface-wide harness part (`worker.ts`) asks the entry of a held
+// machine's kind for the environment at a location on it, so the part never names a kind; a kind with no entry on this
+// worker gives no environment. The first by plugin name keeps a kind contributed twice; the second is reported.
 
 import type { Context, KindName, WorkspaceId } from "@earendil-works/p4/v1";
-import type { ExecutionEnv, HarnessLocation } from "@earendil-works/p4/v1/worker";
+import type { ExecutionEnv } from "@earendil-works/p4/v1/worker";
+import type { HarnessLocation } from "@earendil-works/p4/v1/worker/harness";
 import type { MachineId } from "./contract.ts";
 import { environmentsPlugin } from "./plugin.ts";
 
@@ -77,7 +78,11 @@ export type MachineProcessStarter = {
 	start(env: ExecutionEnv, options: MachineProcessOptions, context: Context): Promise<MachineProcess>;
 };
 
-/** The machine part's starter: one contribution, the environments plugin's own. */
+/**
+ * The machine part's starter. Contributor: the environments plugin's machine part, the one that knows which
+ * environments it gave. Consumers: plugins starting programs where the agents work (stdio MCP servers on the worker),
+ * none built yet.
+ */
 export const MachineProcesses = environmentsPlugin.registry<MachineProcessStarter, MachineProcessStarter>("processes", {
 	version: 1,
 });

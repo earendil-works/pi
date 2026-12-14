@@ -8,7 +8,7 @@ import {
 	type DropdownRootChangeEventReason,
 	type SearchableDropdownRootChangeEventReason,
 } from "@earendil-works/elanor-react";
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 
 /** Why a list closed, as its root tells it. */
 type CloseReason = SearchableDropdownRootChangeEventReason | DropdownRootChangeEventReason;
@@ -18,28 +18,31 @@ const CLOSES_TO_FOCUS: ReadonlySet<CloseReason> = new Set<CloseReason>(["item-pr
 
 /**
  * One list's focus rule: `trigger` and `popup` are the refs of its trigger and popup; the root's `onOpenChange` calls
- * `closed`, its `onValueChange` calls `picked`, and the popup takes `finalFocus`.
+ * `closed`, its `onValueChange` calls `picked`, and the popup takes `finalFocus`; one object while `returnFocus` stays.
  */
 export function useReturnFocus(returnFocus: (() => void) | undefined) {
 	const trigger = useRef<HTMLButtonElement>(null);
 	const popup = useRef<HTMLDivElement>(null);
-	// Moved at once, not in `finalFocus` alone: that runs only when the popup unmounts after its exit animation, and a
-	// key typed meanwhile lands in the closing search and reopens the list. A microtask, because the list focuses the
-	// pressed item after `onOpenChange` returns.
-	const closed = (reason: CloseReason): void => {
-		if (returnFocus !== undefined && CLOSES_TO_FOCUS.has(reason)) queueMicrotask(returnFocus);
-	};
-	// Base UI calls this on unmount, also after Tab or a press on another control moved the focus on: only a focus on
-	// nothing (a press outside, unless it selected text there) or still in the popup goes back. False: `returnFocus`
-	// moved it. Any other control keeps its focus, the trigger too, so `closed` handles a press on the trigger.
-	const finalFocus = (): false => {
-		const focused = document.activeElement;
-		const onNothing = (focused === null || focused === document.body) && getSelection()?.isCollapsed !== false;
-		if (onNothing || popup.current?.contains(focused)) returnFocus?.();
-		return false;
-	};
-	const picked = (text: string): void => {
-		if (returnFocus !== undefined && trigger.current !== null) announce(text, trigger.current);
-	};
-	return { trigger, popup, closed, picked, finalFocus: returnFocus === undefined ? undefined : finalFocus };
+	return useMemo(() => {
+		// Moved at once, not in `finalFocus` alone: that runs only when the popup unmounts after its exit animation, and
+		// a key typed meanwhile lands in the closing search and reopens the list. A microtask, because the list focuses
+		// the pressed item after `onOpenChange` returns.
+		const closed = (reason: CloseReason): void => {
+			if (returnFocus !== undefined && CLOSES_TO_FOCUS.has(reason)) queueMicrotask(returnFocus);
+		};
+		// Base UI calls this on unmount, also after Tab or a press on another control moved the focus on: only a focus
+		// on nothing (a press outside, unless it selected text there) or still in the popup goes back. False:
+		// `returnFocus` moved it. Any other control keeps its focus, the trigger too, so `closed` handles a press on the
+		// trigger.
+		const finalFocus = (): false => {
+			const focused = document.activeElement;
+			const onNothing = (focused === null || focused === document.body) && getSelection()?.isCollapsed !== false;
+			if (onNothing || popup.current?.contains(focused)) returnFocus?.();
+			return false;
+		};
+		const picked = (text: string): void => {
+			if (returnFocus !== undefined && trigger.current !== null) announce(text, trigger.current);
+		};
+		return { trigger, popup, closed, picked, finalFocus: returnFocus === undefined ? undefined : finalFocus };
+	}, [returnFocus]);
 }

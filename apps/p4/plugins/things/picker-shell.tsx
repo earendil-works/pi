@@ -1,7 +1,8 @@
 // `PickerShell`, behind `/v1/web`'s token: the one frame of a picker a trigger opens (Where, the folder picker, where a session
 // runs): on a wide viewport a popover from the trigger (`usePopup`: closed when the page traverses), on a phone a
 // sheet titled `title` (`useSheet`, its own history entry: Back closes it first), the same choices in both. The sheet
-// stays a sheet while open when the viewport widens, so the person never loses their place. Each opening starts the
+// stays a sheet while open when the viewport widens, so the person never loses their place; a popover open when the
+// viewport narrows closes. Each opening starts the
 // choices afresh (a picker's step state starts at its first step). A press on an element the choices replaced at that
 // press (a step's row) is inside, not outside: the popover stays.
 
@@ -20,6 +21,9 @@ export function PickerShell({ trigger, title, align = "start", data, children }:
 	const popup = usePopup();
 	// Each opening's choices are keyed by it: one reopened while its last close still fades starts afresh.
 	const [opening, setOpening] = useState(0);
+	// The popover gone with the width (the phone's form): it closes (its state is this component's), so widening again
+	// doesn't open it unasked.
+	if (narrow && popup.open) popup.onOpenChange(false);
 	const close = () => {
 		if (sheet.isOpen(SHEET)) sheet.close();
 		popup.onOpenChange(false);

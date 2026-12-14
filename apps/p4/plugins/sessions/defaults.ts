@@ -14,11 +14,9 @@ import {
 	idOf,
 	inArray,
 	json,
-	type MachineId,
 	method,
 	obj,
 	type P4Principal,
-	type ProviderId,
 	queries,
 	query,
 	type Static,
@@ -28,6 +26,8 @@ import {
 	type Tx,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import type { ProviderId } from "@earendil-works/p4/v1/providers";
 import { thingServer } from "@earendil-works/p4/v1/server";
 import { DefaultsFields, FIRST_DEFAULTS, SessionDefaults, SessionDefaultsId, SessionDefaultsKind } from "./contract.ts";
 import { sessionsPlugin } from "./plugin.ts";

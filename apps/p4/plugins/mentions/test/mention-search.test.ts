@@ -4,10 +4,10 @@
 
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
-import { closing, LOOKS, type MentionsWorld, mentionsWorld } from "../../transcript/test/mentions-world.ts";
+import { closing, MENTION_LOOKS, type MentionsWorld, mentionsWorld } from "../../../test/mentions-world.ts";
 
 describe("a source's search", { skip: BROWSER_SKIP }, () => {
-	for (const look of LOOKS) {
+	for (const look of MENTION_LOOKS) {
 		describe(`${look.name}, ${look.scheme}`, () => {
 			let w: MentionsWorld;
 			beforeEach(async () => {

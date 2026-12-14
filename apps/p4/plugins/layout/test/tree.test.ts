@@ -23,6 +23,7 @@ import {
 	parsePaneTree,
 	resizeSplit,
 	splitPane,
+	splitRange,
 } from "../tree.ts";
 
 /** A test's pane ids and group ids, made here as a host and the tree make theirs. */
@@ -284,5 +285,31 @@ describe("closePanes", () => {
 		assert.equal(closePanes(tree, [A, B, C], B).focus, D);
 		assert.equal(closePanes(tree, [D], D).focus, C);
 		assert.equal(closePanes(tree, [A, B, C, D], A).focus, undefined);
+	});
+
+	// Page audit round 2 (files-layout P12): a band of N tabs closed together was N passes over the tree.
+	it("closes many in one pass: the group shows its nearest tab left, the right one first; emptied groups go", () => {
+		const wide: PaneNode = { kind: "group", paneGroup: G1, tabs: [A, B, C, D], active: B };
+		assert.deepEqual(closePanes(wide, [B, C], undefined).tree, { ...wide, tabs: [A, D], active: D });
+		assert.deepEqual(closePanes(wide, [B, C, D], undefined).tree, { ...wide, tabs: [A], active: A });
+		assert.deepEqual(closePanes(tree, [D], undefined).tree, tree.children[0]);
+		const many = Array.from({ length: 2000 }, (_, at) => `p${at}` as PaneId);
+		const band: PaneNode = { kind: "group", paneGroup: G1, tabs: many, active: many[0]! };
+		assert.deepEqual(closePanes(band, many.slice(0, 1999), undefined).tree, {
+			...band,
+			tabs: [many[1999]],
+			active: many[1999],
+		});
+	});
+});
+
+// Page audit round 2 (files-layout P10): the splitter announced 10 to 90 whatever the pair could reach.
+describe("splitRange", () => {
+	it("is what a resize can reach: from the least share to the pair less it; fixed when neither can move", () => {
+		assert.deepEqual(splitRange(0.5, 0.5), { least: MIN_SHARE, min: MIN_SHARE, max: 0.9, fixed: false });
+		const small = splitRange(0.05, 0.05);
+		assert.deepEqual([small.min, small.max, small.fixed], [0.05, 0.05, true]);
+		const uneven = splitRange(0.05, 0.4);
+		assert.deepEqual([uneven.min, Math.round(uneven.max * 100)], [0.05, 40]);
 	});
 });

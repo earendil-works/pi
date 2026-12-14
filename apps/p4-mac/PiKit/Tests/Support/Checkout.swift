@@ -1,0 +1,18 @@
+// Where the tests find the checkout's files (the scripts, the app's Info.plist, p4's shared fixtures, the sources some
+// compile on their own): from this file's place in it, so the tests' own folders can move.
+
+import Foundation
+
+/// The checkout's folders.
+enum Checkout {
+	/// The macOS app's folder, `apps/p4-mac`.
+	static let appFolder = URL(filePath: #filePath)
+		.deletingLastPathComponent()  // Support
+		.deletingLastPathComponent()  // Tests
+		.deletingLastPathComponent()  // PiKit
+		.deletingLastPathComponent()  // p4-mac
+		.standardizedFileURL
+
+	/// The repository's root.
+	static let root = appFolder.appending(path: "../..", directoryHint: .isDirectory).standardizedFileURL
+}

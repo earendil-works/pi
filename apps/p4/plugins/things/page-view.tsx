@@ -1,129 +1,80 @@
-// `PageView` (the token is `/v1/web`'s, `contract.web.ts`): the page host's rendering of what `usePageView()` decided
-// (target §21). An app gets its `AppProps` (how the address names it, its root, the path rows, the focus, its route
-// over the piece); a target its view with its piece, or the Settings face; a denied target, and an address naming
-// another path than its real one, the neutral "Not available". Each piece's changes become the page's history: a push
-// is a new entry (`navigate`), a replace corrects the current one (`redirect`), always at the same path with the app
-// (`?app=`) or the view pinned. A target the page's view host found denied comes as `denied` too (`usePageView` binds
-// the host to what shows). While the next address loads, the app shown last stays drawn as it was (the same component,
-// so its frame and its state are kept: a move inside an app doesn't blank or rebuild it); nothing of the next address
-// shows before it is decided. A target an app shows that turns unreadable at the address it drew (its target, path,
-// app and piece) stays drawn by the app while the page goes up to the nearest place the reader still sees
-// (`page-view.ts`); where there is none, the app shows it "Not available" itself.
+// `PageView` (the token is `/v1/web`'s, `contract.web.ts`): the page host's rendering of the page its frame gives it,
+// what the page still draws (`useDrawnPage(usePageView())`, target §21). An app gets its `AppProps` (how the address
+// names it, its root, the path rows, the focus, its route over the piece); a target its view with its piece, or the
+// Settings face; a denied target, and an address naming another path than its real one, the neutral "Not available".
+// Each piece's changes become the page's history, always at the same path with the app (`?app=`) or the view pinned: a
+// push is a new entry (`navigate`); a replace corrects the current entry (`redirect`) only while the page is the one
+// decided for the address (`current`): one only still drawn while the next address loads never rewrites the next
+// address's entry, whatever level of its piece asks (a hosted view's correction comes up through its host's `replace`);
+// its own address corrects itself when it is drawn for it again: every hosted route below asks again once the page
+// turns current (`PageCurrent`), with no remount (the base's `usePageStep` maps each change to the address).
+// It draws the page as given: the frame keeps the page shown last while the next address loads (`useDrawnPage`), so an
+// app stays the same component (its frame and its state kept: a move inside an app doesn't blank or rebuild it), and
+// renders again only when its props change (the frame renders at every change of its own: its bar, a sheet).
 
-import type { WorkspaceId } from "@earendil-works/p4/v1";
-import {
-	type AppChoice,
-	homePath,
-	navigate,
-	type OnPiece,
-	type Route,
-	redirect,
-	type Target,
-	targetPath,
-	useRegistry,
-	useRoute,
-} from "@earendil-works/p4/v1/web";
-import { useCallback, useMemo, useRef } from "react";
-import { appNamed } from "./app-order.ts";
-import { Apps } from "./apps.ts";
-import { Settings } from "./contract.web.ts";
-import { useHostedRoute } from "./hosted-route.ts";
+import { PageCurrent, type PageShown, Settings, useHostedRoute, usePageStep } from "@earendil-works/p4/v1/web";
+import { useMemo } from "react";
 import { HostedShown } from "./hosted-view.tsx";
 import { NotAvailable, NoView } from "./not-available.tsx";
-import type { PageShown } from "./page-view.ts";
 
-/** What `usePageView()` decided (see the file's head). */
-export function PageViewPart({ page }: { readonly page: PageShown }) {
-	// The app page shown last, kept while the next address loads; another page ends it. Written in the render: it only
-	// ever holds a page that was decided, so a render React drops leaves a valid one.
-	const kept = useRef<AppPage | undefined>(undefined);
-	const apps = useRegistry(Apps);
-	const route = useRoute();
-	// Denied at the address the kept app shows (not an open the view host found denied): the app stays.
-	const inApp = page.kind === "denied" && !page.refused && kept.current !== undefined && shows(kept.current, route);
-	if (page.kind === "app") kept.current = page;
-	else if (page.kind !== "loading" && !inApp) kept.current = undefined;
-	// An app gone from the registry (its plugin removed) isn't kept: it draws nothing of a plugin no longer there.
-	const still = kept.current !== undefined && apps?.byId.get(kept.current.app.app)?.value === kept.current.app;
+/**
+ * The page it is given: what the page still draws, as its frame follows the rule; `current` (by default), whether it is
+ * the page decided for the address now (see the file's head).
+ */
+export function PageViewPart({ page, current = true }: { readonly page: PageShown; readonly current?: boolean }) {
+	// Every hosted route below asks a correction it owes again once the page turns current (`PageCurrent`).
+	return (
+		<PageCurrent current={current}>
+			<Drawn current={current} page={page} />
+		</PageCurrent>
+	);
+}
+
+/** What `page` draws (see the file's head). */
+function Drawn({ page, current }: { readonly page: PageShown; readonly current: boolean }) {
 	switch (page.kind) {
 		case "loading":
-			return still ? <App page={kept.current!} /> : null;
 		case "me":
 		case "unknown":
 		case "nothing":
 			return null;
 		case "denied":
-			return inApp && still ? <App page={kept.current!} /> : <NotAvailable />;
+			return <NotAvailable />;
 		case "app":
-			return <App page={page} />;
+			return <App current={current} page={page} />;
 		case "target":
-			return <Shown page={page} />;
+			return <Shown current={current} page={page} />;
 	}
 }
-
-/**
- * Whether `route` is the address `page` was drawn at: its target at its path, drawn by its app as the address named it
- * with its piece (the target's Settings face, another app or view, or the app named the other way is another address).
- */
-function shows(page: AppPage, route: Route): boolean {
-	if (route.kind !== "target" || page.target === undefined || !sameTarget(page.target, route.target)) return false;
-	if (appNamed(route.face)?.app !== page.app.app) return false;
-	return (
-		sameIds(
-			page.path.map((row) => row.workspace),
-			route.path,
-		) && sameIds(page.piece, route.piece)
-	);
-}
-
-/** Whether `a` and `b` hold the same ids in the same order. */
-function sameIds(a: readonly string[], b: readonly string[]): boolean {
-	return a.length === b.length && a.every((id, i) => id === b[i]);
-}
-
-/** Whether `a` and `b` name the same target, field by field. */
-function sameTarget(a: Target, b: Target): boolean {
-	switch (a.kind) {
-		case "workspace":
-			return b.kind === "workspace" && a.workspace === b.workspace;
-		case "thing":
-			return b.kind === "thing" && a.workspace === b.workspace && a.thing === b.thing;
-		case "person":
-			return b.kind === "person" && a.workspace === b.workspace && a.person === b.person;
-		case "group":
-			return b.kind === "group" && a.workspace === b.workspace && a.group === b.group;
-	}
-}
-
-/** A page an app draws. */
-type AppPage = Extract<PageShown, { readonly kind: "app" }>;
 
 /** The app drawing the main area, its changes at the same path (or home) with it pinned as the address names it. */
-function App({ page }: { readonly page: AppPage }) {
-	const { app, choice, target, path } = page;
-	const ids = useMemo(() => path.map(({ workspace }) => workspace), [path]);
-	const onPiece = useCallback<OnPiece>(
-		(next, how) => step(target === undefined ? homePath(next, choice) : at(ids, target, choice, next), how),
-		[ids, target, choice],
+function App({
+	page,
+	current,
+}: {
+	readonly page: Extract<PageShown, { readonly kind: "app" }>;
+	readonly current: boolean;
+}) {
+	const route = useHostedRoute(page.app.route, page.piece, usePageStep(page, current));
+	const { component: View } = page.app;
+	const { choice, focus, path, root } = page;
+	// The frame renders this at every change of its own (its bar, a sheet): the app renders again only for its props.
+	return useMemo(
+		() => <View choice={choice} focus={focus} path={path} root={root} route={route} />,
+		[View, choice, focus, path, root, route],
 	);
-	const route = useHostedRoute(app.route, page.piece, onPiece);
-	return <app.View choice={choice} focus={page.focus} path={path} root={page.root} route={route} />;
-}
-
-/** `target`'s address at path `ids` drawn by the app `choice` names, with `piece`. */
-function at(ids: readonly WorkspaceId[], target: Target, choice: AppChoice, piece: readonly string[]): string {
-	return targetPath(ids, target, choice, piece);
 }
 
 /** A target's content with no app, its changes at the target's address in its face. */
-function Shown({ page }: { readonly page: Extract<PageShown, { readonly kind: "target" }> }) {
-	const { target, face, content, path } = page;
-	const view = face.kind === "view" ? face.view : undefined;
-	const ids = useMemo(() => path.map(({ workspace }) => workspace), [path]);
-	const onPiece = useCallback<OnPiece>(
-		(piece, how) => step(targetPath(ids, target, view === undefined ? NONE : { kind: "view", view }, piece), how),
-		[ids, target, view],
-	);
+function Shown({
+	page,
+	current,
+}: {
+	readonly page: Extract<PageShown, { readonly kind: "target" }>;
+	readonly current: boolean;
+}) {
+	const { target, content } = page;
+	const onPiece = usePageStep(page, current);
 	switch (content.kind) {
 		case "view":
 			return <HostedShown target={target} shown={content.shown} piece={content.piece} onPiece={onPiece} />;
@@ -134,12 +85,4 @@ function Shown({ page }: { readonly page: Extract<PageShown, { readonly kind: "t
 		case "none":
 			return <NoView />;
 	}
-}
-
-const NONE = { kind: "none" } as const;
-
-/** One history step to `path`: a new entry, or the current one corrected. */
-function step(path: string, how: "push" | "replace"): void {
-	if (how === "push") navigate(path);
-	else redirect(path);
 }

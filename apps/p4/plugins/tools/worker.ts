@@ -11,15 +11,8 @@
 // kind's tools for the agents (make, read, switch) are `agent-tools.ts`'.
 
 import { type Context, contribute, defineFacet, forbidden, until, withTicks } from "@earendil-works/p4/v1";
-import {
-	againWhen,
-	createCodingTools,
-	type Extension,
-	type HarnessTool,
-	type HeldThing,
-	thingHarness,
-	WorkerRuntime,
-} from "@earendil-works/p4/v1/worker";
+import { createCodingTools, type Extension, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { againWhen, type HarnessTool, type HeldThing, thingHarness } from "@earendil-works/p4/v1/worker/harness";
 import { agentTools } from "./agent-tools.ts";
 import { CODING_TOOLS, type CodingToolsId, CodingToolsKind } from "./contract.ts";
 import { toolsPlugin } from "./plugin.ts";

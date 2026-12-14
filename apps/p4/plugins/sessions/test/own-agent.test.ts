@@ -10,19 +10,19 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	MachineV1,
-	ModelProviderV1,
 	type P4Principal,
 	type Reference,
 	type RefState,
 	type SessionId,
 	until,
 } from "@earendil-works/p4/v1";
+import { MachineV1 } from "@earendil-works/p4/v1/environments";
+import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import { Things } from "@earendil-works/p4/v1/server";
-import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
-import { collected, within } from "../../../test/until.ts";
-import { RowFacts } from "../../things/row-facts.ts";
-import { OwnAgent, type Report } from "../contract.ts";
+import { ids, ROOT_CONVERSATION, within } from "@earendil-works/p4/v1/testing";
+import { RowFacts } from "../../../test/things/faults.ts";
+import { collected } from "../../../test/until.ts";
+import { OwnAgent, type Report } from "../own.ts";
 import { asWorker, type SessionsServer, sessionsServer } from "./sessions.ts";
 
 let s: SessionsServer;
@@ -199,7 +199,7 @@ async function worldFacts(session: SessionId) {
 describe("naming from the first message (ERNDL-1593)", () => {
 	/** Session `session`'s name in the World. */
 	async function nameOf(session: SessionId): Promise<string | undefined> {
-		return (await s.n.things.workspaces.one.page({ workspace: session }, 1, context)).items[0]?.name;
+		return (await s.n.things.workspace(session, context))?.name;
 	}
 
 	it("renames a session that still has its stand-in, then waits no more", async () => {

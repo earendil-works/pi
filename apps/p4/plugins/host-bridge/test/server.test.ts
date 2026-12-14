@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
-import { SignedOutPageScripts, SignIns } from "@earendil-works/p4/v1/server";
+import { SignedOutPageScripts } from "@earendil-works/p4/v1/server";
+import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import {
 	BROWSER_SKIP,
 	type Browser,

@@ -1,0 +1,170 @@
+// A model provider's Settings face: its own sign-in, and a Sign in again whose finished attempt `signInAgain` refuses
+// says why inside its sheet, which stays open.
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { constant, BACKGROUND_CONTEXT as context, Pi } from "@earendil-works/p4/v1";
+import type { AttemptId } from "@earendil-works/p4/v1/auth";
+import { ids } from "@earendil-works/p4/v1/testing";
+import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/p4/v1/testing/page";
+import { componentOf, ThingPart } from "@earendil-works/p4/v1/web";
+import { SignInForm, type SignInFormProps } from "@earendil-works/p4/v1/web/auth";
+import { waitFor } from "@testing-library/dom";
+import { builtInKindOf } from "../contract.ts";
+import { own } from "./own-ids.ts";
+
+const pi = ids.workspace("pi");
+const Radius = builtInKindOf("radius")!;
+const personal = ids.thing("personal", Radius);
+
+function Provider({ thing }: { readonly thing: typeof personal }) {
+	return (
+		<>
+			<ThingPart part="Status" thing={thing} workspace={pi} />
+			<ThingPart part="Settings" thing={thing} workspace={pi} />
+		</>
+	);
+}
+
+/** The sign-in form's stand-in: a press that hands a finished attempt on (the form is the auth plugin's). */
+function FinishedSignIn({ onDone }: SignInFormProps) {
+	return (
+		<button data-finished-sign-in="" onClick={() => onDone("attempt-1" as AttemptId)} type="button">
+			Finish
+		</button>
+	);
+}
+
+describe("a Radius model provider", () => {
+	let page: PageStandIns;
+
+	beforeEach(async () => {
+		page = await pageStandIns(
+			{
+				tree: {
+					workspace: pi,
+					kind: Pi.name,
+					name: "Root",
+					things: [{ thing: personal, kind: Radius.name, name: "Personal", ticks: ["manage", "read"] }],
+				},
+				builtIns: ["things", "mentions", "transcript", "preferences", "providers"],
+				components: [componentOf(SignInForm, FinishedSignIn)],
+				// `signInAgain` refused: no answer for it.
+				serve: [
+					standIn(Radius, ({ answer }) => ({
+						info: constant({
+							providerType: own.providerType("radius"),
+							providerName: "Radius",
+							method: "oauth",
+							status: "signedIn",
+							models: [],
+						}),
+						source: constant({ kind: "stored" as const }),
+						authorize: (args, ctx) => answer("authorize", args, ctx),
+						signInAgain: (args, ctx) => answer("signInAgain", args, ctx),
+					})),
+				],
+			},
+			context,
+		);
+	});
+
+	afterEach(() => page.close(context));
+
+	it("keeps a provider's own sign-in", async () => {
+		page.render(<Provider thing={personal} />);
+		await page.screen.findByText("Signed in · subscription");
+		await page.screen.findByText("Sign in again");
+		await page.screen.findByText("Models");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("says a refused Sign in again inside its sheet, which stays open", async () => {
+		page.render(<Provider thing={personal} />);
+		await page.user.click(await page.screen.findByText("Sign in again"));
+		await page.user.click(await page.screen.findByRole("button", { name: "Finish" }));
+		const sheetError = () =>
+			document
+				.querySelector("[data-finished-sign-in]")
+				?.closest("[role='dialog']")
+				?.querySelector("[data-error-line]")?.textContent;
+		await waitFor(() => assert.ok((sheetError() ?? "") !== "", "the refusal shows in the sheet"));
+		assert.ok(document.querySelector("[data-finished-sign-in]") !== null, "the sheet stays open");
+		assert.deepEqual(
+			page.log.calls.map(({ method }) => method),
+			["signInAgain"],
+		);
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+// The browser's `sign-in-form.test.ts` made the login from the login import's hand-over on the real server; what the
+// Status part says of it is the part's alone (ERNDL-1768).
+describe("a login following an environment variable", () => {
+	const Anthropic = builtInKindOf("anthropic")!;
+	const env = ids.thing("env", Anthropic);
+	let page: PageStandIns;
+	/** The login's source: the variable it follows, and whether the server follows it now. */
+	const source = standInValue<{ readonly kind: "env"; readonly variable: string; readonly followed: boolean }>({
+		kind: "env",
+		variable: "ANTHROPIC_API_KEY",
+		followed: true,
+	});
+
+	beforeEach(async () => {
+		source.set({ kind: "env", variable: "ANTHROPIC_API_KEY", followed: true });
+		page = await pageStandIns(
+			{
+				tree: {
+					workspace: pi,
+					kind: Pi.name,
+					name: "Root",
+					things: [{ thing: env, kind: Anthropic.name, name: "Anthropic", ticks: ["manage", "read"] }],
+				},
+				builtIns: ["things", "mentions", "transcript", "preferences", "providers"],
+				components: [componentOf(SignInForm, FinishedSignIn)],
+				serve: [
+					standIn(Anthropic, ({ self, answer }) => ({
+						info: constant({
+							providerType: own.providerType("anthropic"),
+							providerName: "Anthropic",
+							method: "api_key",
+							status: "signedIn",
+							models: [],
+						}),
+						source: source.watch(self),
+						authorize: (args, ctx) => answer("authorize", args, ctx),
+						signInAgain: (args, ctx) => answer("signInAgain", args, ctx),
+					})),
+				],
+			},
+			context,
+		);
+	});
+
+	afterEach(() => page.close(context));
+
+	/** The Status part's words, once they say `words`. */
+	const status = (words: RegExp) =>
+		waitFor(() => assert.match(document.querySelector("[data-providers-status]")?.textContent ?? "", words));
+
+	it("says so in its status, by the variable's name", async () => {
+		page.render(<ThingPart part="Status" thing={env} workspace={pi} />);
+		await status(/Signed in · From environment variable ANTHROPIC_API_KEY$/);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("says changes aren't picked up while the variable isn't followed", async () => {
+		page.render(<ThingPart part="Status" thing={env} workspace={pi} />);
+		await status(/ANTHROPIC_API_KEY$/);
+		source.set({ kind: "env", variable: "ANTHROPIC_API_KEY", followed: false });
+		await waitFor(() =>
+			assert.ok(document.querySelector('[data-providers-followed="false"]') !== null, "not followed shown"),
+		);
+		assert.equal(
+			document.querySelector("[data-providers-status]")?.textContent,
+			"Signed in · From environment variable ANTHROPIC_API_KEY · changes aren't picked up until Pi restarts",
+		);
+		assert.deepEqual(page.errors, []);
+	});
+});

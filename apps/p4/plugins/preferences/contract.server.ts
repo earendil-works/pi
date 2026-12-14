@@ -1,7 +1,7 @@
-// The server registry through which plugins declare their preferences.
+// The preferences plugin's contract for server code (`@earendil-works/p4/v1/server/preferences`): the registry through
+// which plugins declare their preferences.
 
-import type { TableItem } from "@earendil-works/p4/v1";
-import type { Preference } from "./contract.ts";
+import type { Preference, TableItem } from "@earendil-works/p4/v1";
 import { preferencesPlugin } from "./plugin.ts";
 
 /** Preferences contributed by the server facets that own their meaning. */

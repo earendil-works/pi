@@ -2,12 +2,14 @@
 // chip of what the conversation's path reader found it names (`path-mentions.ts`; the words as written until then),
 // the rest as written. A transcript gives its answers its conversation's `KnownMentions` (`KnownMentionsContext`) and
 // `PathMentions`; outside one (a row drawn alone) an answer's words stay as written. The chips show in the
-// transcript's place: a click opens what they name.
+// transcript's place: a click opens what they name. The contract's `PathChip` draws a path the same way for what
+// other plugins draw in a transcript (the write tool's result).
 
 import { InlineCode } from "@earendil-works/elanor-react";
-import type { MentionWhere } from "@earendil-works/p4/v1";
-import { createContext, Fragment, type ReactNode, use, useCallback, useSyncExternalStore } from "react";
-import { codeMention, type Known, type KnownLabels, runsOf } from "./answer-mentions.ts";
+import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
+import { createContext, type ReactNode, use, useCallback, useSyncExternalStore } from "react";
+import { codeMention, type Known, type KnownLabels, type Run } from "./answer-mentions.ts";
+import type { PathChipProps } from "./contract.web.ts";
 import type { KnownMentions } from "./known-mentions.ts";
 import { MentionChipView } from "./mention-chip.tsx";
 import { PathMentionsContext } from "./path-mentions.ts";
@@ -18,22 +20,16 @@ export const KnownMentionsContext = createContext<KnownMentions | undefined>(und
 /** What an answer's mentions are read against and shown at: where the conversation shows, and the labels known. */
 export type AnswerMentions = { readonly where: MentionWhere; readonly labels: KnownLabels };
 
-/** `text`, a run of an answer's words, with each mention `mentions` finds in it drawn. */
-export function wordsOf(text: string, mentions: AnswerMentions): ReactNode {
-	const runs = runsOf(text, mentions.labels);
-	if (runs.length === 1 && runs[0]!.kind === "words") return text;
-	return runs.map((run, index) => (
-		// biome-ignore lint/suspicious/noArrayIndexKey: one text's runs keep their places.
-		<Fragment key={index}>
-			{run.kind === "words" ? (
-				run.text
-			) : run.kind === "mention" ? (
-				<KnownChip known={run.known} where={mentions.where} />
-			) : (
-				<PathChip path={run.path} label={run.label} written={run.text} where={mentions.where} />
-			)}
-		</Fragment>
-	));
+/** Draws a run as text or as the chip for its mention or path. */
+export function runView(run: Run, mentions: AnswerMentions): ReactNode {
+	switch (run.kind) {
+		case "words":
+			return run.text;
+		case "mention":
+			return <KnownChip known={run.known} where={mentions.where} />;
+		case "path":
+			return <PathChip path={run.path} label={run.label} written={run.text} where={mentions.where} />;
+	}
 }
 
 /** Code span `code`: a known mention's chip, a path through its type, else the code as written. */
@@ -71,6 +67,17 @@ export function PathChip(props: {
 	const found = useSyncExternalStore(follow, () => paths?.found(path));
 	if (found === undefined) return written;
 	return <MentionChipView label={label} place="transcript" subject={found.subject} type={found.type} where={where} />;
+}
+
+/**
+ * `PathChip`'s implementation: path `path` labelled `label` (the path by default) as an answer's path in this
+ * transcript; outside one, its words.
+ */
+export function PathChipPart({ path, label = path }: PathChipProps) {
+	const mentions = use(KnownMentionsContext);
+	const written = <span data-path-written="">{label}</span>;
+	if (mentions === undefined) return written;
+	return <PathChip label={label} path={path} where={mentions.where} written={written} />;
 }
 
 /** The end of no following. */

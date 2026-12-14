@@ -1,7 +1,6 @@
 // German catalog for pi.things.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
-import type { messages } from "../../things/messages.ts";
+import type { MessagesOf, thingsMessages as messages, Translation } from "@earendil-works/p4/v1";
 
 export const catalog = {
 	namespace: "pi.things",
@@ -12,7 +11,10 @@ export const catalog = {
 		noView: "Hier gibt es noch keine Ansicht dafür.",
 		selectionUnknown: "Diese Liste ist nicht verfügbar.",
 		selectionOwners: "Nur Eigentümer dürfen diese Liste sehen.",
+		targetNamesTooMany: "Zu viele Namen auf einmal angefragt.",
 		catchingUp: "Dies wurde gerade aktualisiert. Versuche es gleich noch einmal.",
+		restoreInProgress: "Eine Wiederherstellung läuft: Pi nimmt keine Änderungen an, bis sie fertig ist.",
+		restoreUnderway: "Eine Wiederherstellung läuft bereits.",
 		notReachable: "Dies ist von hier aus nicht erreichbar.",
 		tickPresent: "Anwesend",
 		tickMake: "Erstellen",
@@ -21,22 +23,24 @@ export const catalog = {
 		tickRename: "Umbenennen",
 		tickShare: "Teilen",
 		tickSetHome: "Startseite für alle festlegen",
-		tickChange: "Mitglieder ändern",
+		tickChange: "Gruppe verwalten",
 		notOffered:
 			"Diese Person kann hier nicht hinzugefügt werden: Weise ihr zuerst eine Rolle an einem gemeinsamen Ort zu oder lade sie ein.",
 		markBelow: "Hier wurde bereits ein neuerer Wert gespeichert.",
 		groupNotManaged: "Die Mitglieder dieser Gruppe werden von ihrer Verwaltung geändert, nicht hier.",
 		ownersOnly: "Nur Eigentümer können das tun.",
-		ownerNotRemoved: "Eigentümer können hier nicht entfernt oder abgemeldet werden.",
+		ownerNotRemoved: "Eigentümer können hier nicht entfernt werden.",
+		machineOwnerStays: "Der eigene Eigentümer dieses Pi bleibt Eigentümer: Der Eigentümer-Link meldet ihn an.",
 		fromAboveOnly: "Nur geerbte Dinge können hier deaktiviert oder aktiviert werden.",
 		staysPrivate: "Dies bleibt privat, solange seine Agenten außerhalb davon eine Rolle haben.",
 		ownerRow:
-			"Die Rolle des Eigentümers in Pi ergibt sich aus seinem Eigentümerstatus: Sie kann hier nicht geändert werden.",
+			"Die Rolle eines Eigentümers in Global ergibt sich aus seinem Eigentümerstatus: Sie kann hier nicht geändert werden.",
 		leafHoldsNoWorkspaces: "Dies kann keine Arbeitsbereiche enthalten.",
+		appliesOnlyBelow:
+			"Dies gilt nur für Arbeitsbereiche, die darunter erstellt werden, und dieser Ort enthält keine.",
 		mayNotMake: "Du darfst dies hier nicht erstellen.",
 		makePeopleOnly: "Nur Personen erstellen dies: Bitte eine Person darum.",
 		makeAgentsNoUse: "Agenten können diesen Typ nicht verwenden und erstellen ihn daher nicht.",
-		makeOneHere: "Dieser Ort hat bereits eines: Bearbeite es.",
 		makeNeedsViewer: "Dafür ist hier die Rolle Betrachter erforderlich.",
 		makeNeedsParticipant: "Dafür ist hier die Rolle Teilnehmer erforderlich.",
 		makeNeedsEditor: "Dafür ist hier die Rolle Bearbeiter erforderlich.",
@@ -52,11 +56,10 @@ export const catalog = {
 		moveIntoItself:
 			"Ein Arbeitsbereich kann nicht in sich selbst oder in einen untergeordneten Arbeitsbereich verschoben werden.",
 		makeRefused: "Dies konnte nicht erstellt werden: Inzwischen hat sich etwas geändert. Versuche es erneut.",
+		keptArchived: "Dies ist archiviert. Stelle es wieder her, um es erneut zu verwenden.",
 		fixedStays: "Dies gehört zu seinem Arbeitsbereich: Es kann nicht entfernt oder verschoben werden.",
 		requirementLost:
 			"Dies konnte nicht erstellt werden: Eine Voraussetzung steht dir nicht mehr zur Verfügung. Versuche es erneut.",
-		modelNotOffered:
-			"Dies konnte nicht erstellt werden: Das Modell wird hier nicht mehr angeboten. Wähle ein anderes.",
 		aThing: "Ein Ding",
 		workspaces: "Arbeitsbereiche",
 		root: "Global",

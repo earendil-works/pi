@@ -7,20 +7,12 @@
 // identity. Ported from p3's transcript plugin (its composer on Elanor's Composer).
 
 import { Chip, Composer, type ComposerValue } from "@earendil-works/elanor-react";
-import {
-	arr,
-	lit,
-	type MentionPart,
-	type MentionWhere,
-	obj,
-	PartyMention,
-	type SendPart,
-	type SentMention,
-	type Static,
-	str,
-	union,
-} from "@earendil-works/p4/v1";
-import { DescriptionIcon, MentionChip, UploadFileIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { arr, lit, obj, type Static, str, union } from "@earendil-works/p4/v1";
+import type { SentMention } from "@earendil-works/p4/v1/harness";
+import { type MentionPart, type MentionWhere, PartyMention } from "@earendil-works/p4/v1/mentions";
+import type { SendPart } from "@earendil-works/p4/v1/sessions";
+import { DescriptionIcon, UploadFileIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { MentionChip } from "@earendil-works/p4/v1/web/mentions";
 import { createContext, type ReactNode, use, useSyncExternalStore } from "react";
 import styles from "./composer.module.css";
 import type { Quote } from "./contract.web.ts";
@@ -104,15 +96,6 @@ export function toText(value: Message): string {
 		.join("");
 }
 
-/** `parts` as a composer value again: words, and each mention as a new chip (a refused send's, put back). */
-export function partsValue(parts: readonly SendPart[]): Message {
-	return parts.map((part) =>
-		typeof part === "string"
-			? part
-			: { kind: "mention", id: crypto.randomUUID(), label: part.label, type: part.type, subject: part.subject },
-	);
-}
-
 /**
  * What a sent message said as a composer value again (a queued message taken back to edit): its words, and each mention
  * whose stored place still holds its words (`@<label>`) as a new chip there; any other stays words.
@@ -123,6 +106,7 @@ export function saidValue(text: string, mentions: readonly SentMention[]): Messa
 	for (const { type, subject, label, at, end } of mentions) {
 		if (at < from || text.slice(at, end) !== `@${label}`) continue;
 		if (at > from) value.push(text.slice(from, at));
+		// The editor's id of the chip: a key within the draft, never sent nor a stored record's id.
 		value.push({ kind: "mention", id: crypto.randomUUID(), label, type, subject });
 		from = end;
 	}
@@ -155,6 +139,7 @@ const MAX_PASTED_LINES = 10;
 export function pastedValue(text: string, label: (lines: number) => string): Message {
 	const lines = text.split("\n").length;
 	if (lines <= MAX_PASTED_LINES) return [text];
+	// The editor's id of the chip: a key within the draft, never sent nor a stored record's id.
 	return [{ kind: "paste", id: crypto.randomUUID(), label: label(lines), text }];
 }
 

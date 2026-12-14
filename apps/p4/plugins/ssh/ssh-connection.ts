@@ -4,7 +4,8 @@
 // each passes its own `sshConnection` and `piEnvDaemons`.
 
 import type { PiEnvDaemons, RemotePlatform, SshConnectOptions, sshConnection } from "@earendil-works/p4/v1/worker";
-import type { SshHostId, SshTarget } from "./contract.ts";
+import type { SshHostId } from "./contract.ts";
+import type { SshTarget } from "./own.ts";
 
 /** What the connection is made with: the facet's own pi-env `sshConnection` and `piEnvDaemons`. */
 export type SshConnecting = {

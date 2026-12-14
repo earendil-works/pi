@@ -1,14 +1,15 @@
 // The base probe's page: the page's one slot filled with what the base's page pieces' browser tests drive, chosen by
 // the address's `?probe=`: `component` (a component token rendered as written, one with no implementation rendering
 // nothing), `sheets` (two components opening sheets with one id, in `SheetFrame`; a sheet's address replaced in place
-// while it is open; two replaces or pushes in a row; the owners unmounted), `host` (`useViewHost` under a provider),
+// while it is open; two replaces or pushes in a row; the owners unmounted), `host` (`useLinks().open` and `replace` under a provider),
 // `held` (two components holding one `Counter` through `useHeld`, unmounted and mounted again), `hosts` (one reader
 // moved from one Chord host to another: each render's host and value kept in `window.heldReads`), `refused` (two
 // readers of one hold the host refuses, its params outside the schema; hidden and one shown again), `viewport` (a
 // reader of `useNarrowViewport`, rendering again on a click, and unmounted), `links` (links the base's listener follows
 // or leaves to the browser: to an address of the page's own, under the link base, prevented by a handler, with a
 // target, a download, a fragment of this page, elsewhere, to a plugin's or the base's route, one its own handler
-// removes, an editable one, one targeting `_SELF`, and an Elanor menu's link item that closes on a click). Test code:
+// removes, an editable one, one targeting `_SELF`, and an Elanor menu's link item that closes on a click), `unused` (a
+// reader of a member it never uses, unmounted on a click). Test code:
 // plain elements where Elanor's would add nothing to what is tested.
 
 import { Menu } from "@earendil-works/elanor-react";
@@ -33,15 +34,12 @@ import {
 	redirect,
 	SheetFrame,
 	useHeld,
-	useHeldOutcome,
 	useLinkHref,
+	useLinks,
 	useNarrowViewport,
 	usePopup,
-	useRefState,
 	useRoute,
 	useSheet,
-	useViewHost,
-	useWatch,
 	type ViewHost,
 	ViewHostProvider,
 } from "@earendil-works/p4/v1/web";
@@ -73,6 +71,7 @@ function BaseProbe() {
 			{probe === "sheets" && <SheetsProbe />}
 			{probe === "host" && <HostProbe />}
 			{probe === "held" && <HeldProbe />}
+			{probe === "unused" && <UnusedProbe />}
 			{probe === "hosts" && <HostsProbe />}
 			{probe === "refused" && <RefusedProbe />}
 			{probe === "viewport" && <ViewportProbe />}
@@ -166,18 +165,19 @@ function SheetOwner({ name }: { readonly name: string }) {
 	);
 }
 
-/** A provider that records what its parts ask. */
+/** A provider that records what its part asks, each call counted (`data-recorded`: the count and the last call). */
 function HostProbe() {
-	const [recorded, setRecorded] = useState("");
-	const recording: ViewHost = {
-		openTarget: (target, face) => setRecorded(`${target.workspace}:${face?.kind ?? "view"}`),
+	const [recorded, setRecorded] = useState({ calls: 0, last: "" });
+	const opening: ViewHost = {
+		open: (target, to) =>
+			setRecorded((was) => ({ calls: was.calls + 1, last: `open:${target.workspace}:${to?.kind ?? "view"}` })),
 	};
 	return (
 		<>
-			<ViewHostProvider value={recording}>
+			<ViewHostProvider value={opening}>
 				<OpenButton name="provided" />
 			</ViewHostProvider>
-			<p data-recorded>{recorded}</p>
+			<p data-recorded>{`${recorded.calls} ${recorded.last}`}</p>
 		</>
 	);
 }
@@ -214,17 +214,19 @@ function ViewportReader() {
 	);
 }
 
-/** A button asking the nearest view host to open workspace `w2`'s Settings. */
+/** Buttons asking the nearest view host to open workspace `w2`'s Settings, and to replace what shows with it. */
 function OpenButton({ name }: { readonly name: string }) {
-	const host = useViewHost();
+	const links = useLinks();
+	const w2 = { kind: "workspace", workspace: "w2" as WorkspaceId } as const;
 	return (
-		<button
-			type="button"
-			data-open-target={name}
-			onClick={() => host.openTarget({ kind: "workspace", workspace: "w2" as WorkspaceId }, { kind: "settings" })}
-		>
-			{name}
-		</button>
+		<>
+			<button type="button" data-open-target={name} onClick={() => links.open(w2, { kind: "settings" })}>
+				{name}
+			</button>
+			<button type="button" data-replace-target={name} onClick={() => links.replace(w2, { kind: "settings" })}>
+				{`${name} replace`}
+			</button>
+		</>
 	);
 }
 
@@ -242,10 +244,32 @@ function HeldProbe() {
 	);
 }
 
+/**
+ * A reader of `Counter { id: "y" }` reading `made` and never using it, shown until `[data-unused-unmount]` is clicked:
+ * its hold's state alone shows (`data-unused`), so the read member is reported when it unmounts or the page hides.
+ */
+function UnusedProbe() {
+	const [shown, setShown] = useState(true);
+	return (
+		<>
+			<button type="button" data-unused-unmount onClick={() => setShown(false)}>
+				unmount
+			</button>
+			{shown ? <UnusedReader /> : null}
+		</>
+	);
+}
+
+/** Reads `made` and uses nothing of the hold but its state. */
+function UnusedReader() {
+	const hold = useHeld(Counter, { id: "y" }, MADE);
+	return <p data-unused={hold.kind} />;
+}
+
 /** `Counter { id: "x" }` through `useHeld`: how many objects the server made. */
 function HeldCounter({ name }: { readonly name: string }) {
-	const ref = useHeld(Counter, { id: "x" });
-	const made = useWatch(ref?.made);
+	const hold = useHeld(Counter, { id: "x" }, MADE);
+	const made = hold.kind === "ready" ? hold.held.data.made : undefined;
 	return <p data-held={name}>{made === undefined ? "" : String(made)}</p>;
 }
 
@@ -283,17 +307,21 @@ function HostsProbe() {
 	);
 }
 
-/** `Who` through `useHeldOutcome` under the nearest host, each render's (host, value) kept. */
+/** What a counter's reader reads. */
+const MADE = ["made"] as const;
+
+/** `Who` through `useHeld` under the nearest host, each render's (host, value) kept. */
 function WhoReader({ host }: { readonly host: string }) {
-	const outcome = useHeldOutcome(Who, {});
-	const ref = outcome.kind === "held" ? outcome.ref : undefined;
-	const live = useRefState(ref)?.kind === "live";
-	const who = ref !== undefined && live ? ref.who.value : "";
+	const hold = useHeld(Who, {}, WHO);
+	const who = hold.kind === "ready" ? hold.held.data.who : "";
 	const kept = globalThis as { heldReads?: [string, string][] };
 	kept.heldReads ??= [];
 	kept.heldReads.push([host, who]);
 	return <span data-who={who} />;
 }
+
+/** What `Who`'s reader reads. */
+const WHO = ["who"] as const;
 
 /** Two readers of one refused hold, then none, then one. */
 function RefusedProbe() {
@@ -314,8 +342,8 @@ function RefusedProbe() {
 
 /** `Counter` with params its schema refuses (`id` a number): the host refuses the hold. */
 function RefusedReader() {
-	const outcome = useHeldOutcome(Counter, { id: 1 } as never);
-	return outcome.kind === "refused" ? <p data-refused /> : null;
+	const hold = useHeld(Counter, { id: 1 } as never, MADE);
+	return hold.kind === "failed" ? <p data-refused /> : null;
 }
 
 /**

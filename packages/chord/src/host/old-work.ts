@@ -5,20 +5,8 @@
 // for other hosts, so outside reloads no chain is walked.
 
 import { type Context, type ContextKey, createContextKey, withContextValue } from "../context/index.ts";
+import { CALL_CHAIN, type CallNode, type OldWorkSource } from "./call-chain.ts";
 import type { ChordObject } from "./object.ts";
-
-/** One link of a call chain: the attempt a method call runs on, and the chain of the call that made it (`up`). */
-export type CallNode = {
-	/** The attempt the call runs on: old work while that attempt drains for a restart. */
-	readonly on: OldWorkSource;
-	up(): CallNode | undefined;
-};
-
-/** What a call chain's node runs on: an attempt, or another host's old work. */
-export type OldWorkSource = { readonly draining: boolean };
-
-/** The key under which a context carries its call chain (a method ctx is its own node: no allocation per call). */
-export const CALL_CHAIN: ContextKey<CallNode> = createContextKey<CallNode>("chord.callChain");
 
 /**
  * The key under which an attempt's activation context carries its object: a call its opener makes is known as that
@@ -45,14 +33,21 @@ export class OldWork {
 	of(context: Context): boolean {
 		if (this.#count === 0) return false;
 		for (let node = context.value(CALL_CHAIN); node !== undefined; node = node.up()) {
-			if (node.on.draining) return true;
+			if (node.on?.draining === true) return true;
 		}
 		return false;
 	}
 }
 
-/** The chain node of a call that arrived as old work from another host: always old, with nothing above it. */
-const REMOTE_OLD_WORK: CallNode = Object.freeze({ on: Object.freeze({ draining: true }), up: () => undefined });
+/**
+ * The chain node of a call that arrived as old work from another host: always old, with nothing above it; a commit
+ * under it marks nothing (the calling host's chain does not cross the link).
+ */
+const REMOTE_OLD_WORK: CallNode = Object.freeze({
+	on: Object.freeze({ draining: true }),
+	up: () => undefined,
+	commit: () => {},
+});
 
 /** `context` marked as old work that arrived from another host (`call.old` on a trusted link). */
 export function asRemoteOldWork(context: Context): Context {
@@ -63,7 +58,7 @@ export function asRemoteOldWork(context: Context): Context {
 export function chainAttempts(context: Context): ReadonlySet<OldWorkSource> {
 	const attempts = new Set<OldWorkSource>();
 	for (let node = context.value(CALL_CHAIN); node !== undefined; node = node.up()) {
-		if (node !== REMOTE_OLD_WORK) attempts.add(node.on);
+		if (node !== REMOTE_OLD_WORK && node.on !== undefined) attempts.add(node.on);
 	}
 	return attempts;
 }

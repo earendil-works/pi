@@ -6,7 +6,8 @@
 // models and thinking levels (`model-expansion.ts`).
 
 import { contribute, defineFacet, type Provider } from "@earendil-works/p4/v1";
-import { loadProvider, SessionSettings, thingHarness } from "@earendil-works/p4/v1/worker";
+import { loadProvider } from "@earendil-works/p4/v1/worker";
+import { SessionSettings, thingHarness } from "@earendil-works/p4/v1/worker/harness";
 import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1, type ProviderTypeId } from "./contract.ts";
 import { ModelProviderCode, type ModelProviderRequests } from "./contract.worker.ts";
 import { BUILT_IN_PROVIDERS, providerTypeOf } from "./kinds.ts";
@@ -29,7 +30,7 @@ export default defineFacet((host, self) => {
 	);
 	contribute(host, providersPlugin.id("worker"), (object) => {
 		const code = object.registry(ModelProviderCode);
-		// The models chosen: the registry the harness follows (base-internal; the sessions plugin contributes it).
+		// The models chosen: the harness's registry, which the sessions plugin contributes.
 		const settings = object.registry(SessionSettings);
 		const inUse = new ModelsInUse(
 			() => settings.value,

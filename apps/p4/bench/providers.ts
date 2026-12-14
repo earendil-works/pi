@@ -33,14 +33,14 @@ import {
 	untilAborted,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { loadProvider } from "@earendil-works/p4/v1/worker";
 import {
 	BUILT_IN_MODEL_PROVIDERS,
-	ModelProviderModels,
+	BUILT_IN_PROVIDERS,
 	type ProviderId,
 	SessionModels,
-} from "../plugins/providers/contract.ts";
-import { BUILT_IN_PROVIDERS } from "../plugins/providers/kinds.ts";
+} from "@earendil-works/p4/v1/providers";
+import { loadProvider } from "@earendil-works/p4/v1/worker";
+import { ModelProviderModels } from "../plugins/providers/own.ts";
 import { type Person, type ProvidersServer, providersServer } from "../plugins/providers/test/server-world.ts";
 import { benchResults } from "./support/result.ts";
 
@@ -223,7 +223,7 @@ async function definitionsRow(
 	const held = await holdAs(s, worker(session), SessionModels, { workspace: session, agents: "own" });
 	await until(held.ref.complete, (complete) => complete, context);
 	const rows = await holdAs(s, worker(session), ModelProviderModels, { provider });
-	const models = await until(rows.ref.models, (list) => list.length >= IN_USE, context);
+	const models = (await until(rows.ref.models, (list) => list.rows.length >= IN_USE, context)).rows;
 	const definitions = await s.host.root(
 		(ctx) => Promise.all(models.slice(0, IN_USE).map(({ model }) => held.ref.definition!({ provider, model }, ctx))),
 		context,

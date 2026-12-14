@@ -1,10 +1,10 @@
 /* The coding app's frame and screens (coding-app.tsx, app-frame.tsx, the start, the session frame and its area):
- * the rail beside the main area on a desktop, the main area alone on a phone (the rail behind ☰, or the main area
- * itself at the app's start). The app fills the page's main area, which the chrome leaves at the window's edges (the
- * app draws its own bar), so the app insets what it draws: the sidebar, each screen (`.inset`), a session's frame on a
- * phone; on a desktop a session's header and its area's tabs run to the edges, one tone. A session's transcript
- * scrolls inside the app. The rail's and the settings sheet's own looks are rail.module.css and settings.module.css.
- * Elanor's tokens only. */
+ * the rail beside the main area on a desktop (Elanor's `Sidebar`, its look p4's own: these rules sit outside Elanor's
+ * layer, so they win), the main area alone on a phone (the rail behind ☰, or the main area itself at the app's start).
+ * The app fills the page's main area, which the chrome leaves at the window's edges below the title bar, so the app
+ * insets what it draws: the sidebar, each screen (`.inset`), a session's frame on a phone; on a desktop a session's
+ * area's tabs run to the edges. A session's transcript scrolls inside the app. The
+ * rail's and the settings sheet's own looks are rail.module.css and settings.module.css. Elanor's tokens only. */
 
 .app {
 	display: flex;
@@ -13,24 +13,105 @@
 }
 
 .sidebar {
-	display: flex;
-	flex: none;
-	flex-direction: column;
-	/* The rail's 18rem and the inset from the window's edge. */
-	inline-size: calc(18rem + var(--semantic-dimension-space-padding-x-large));
-	padding-block: var(--semantic-dimension-space-padding-x-large);
-	padding-inline: var(--semantic-dimension-space-padding-x-large) var(--semantic-dimension-space-padding-medium);
+	--rail-start: var(--semantic-dimension-space-padding-x-large);
+	--rail-end: var(--semantic-dimension-space-padding-medium);
+	inline-size: var(--rail-width, calc(18rem + var(--semantic-dimension-space-padding-x-large)));
+	gap: 0;
+	padding-block: 0 var(--semantic-dimension-space-padding-x-large);
+	padding-inline: 0;
 	border-inline-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
 
-/* The rail scrolls between the drawer's top and the foot, which stays at the bottom. */
+/* Equal insets centre the icon column without moving π away from the expanded rail's leading edge. */
+.sidebar[data-collapsed] {
+	--rail-end: var(--rail-start);
+	inline-size: auto;
+	/* In a short window, reaching the footer must scroll the rail, not the main area beside it. */
+	overflow-y: auto;
+	scrollbar-width: none;
+}
+
+/* The sidebar's border: a hairline, the strip taking the pointer wider than the line (as the pane splits' dividers). */
+.splitter {
+	position: relative;
+	/* Lay the grip on the sidebar border, so expanding changes neither its edge nor the main area's inset. */
+	margin-inline-start: calc(-1 * var(--semantic-dimension-border-width-small));
+	flex: none;
+	inline-size: var(--semantic-dimension-border-width-small);
+	background: var(--semantic-color-border-secondary);
+	cursor: col-resize;
+	outline: none;
+	touch-action: none;
+	z-index: 1;
+}
+
+.splitter::before {
+	position: absolute;
+	inset-block: 0;
+	inset-inline: calc(-1 * var(--semantic-dimension-space-padding-x-small));
+	content: "";
+}
+
+.splitter:hover {
+	background: var(--semantic-color-border-primary);
+}
+
+.splitter:focus-visible {
+	background: var(--semantic-color-focus-ring);
+}
+
+@media (forced-colors: active) {
+	.splitter {
+		background: CanvasText;
+		forced-color-adjust: none;
+	}
+}
+
+:where(.sidebar) .railContent {
+	margin-inline: var(--rail-start) var(--rail-end);
+}
+
+/* The list's place, above the foot. Collapsed, the list is hidden but kept with its rendering state
+ * (where its scroller was scrolled, which `display: none` and hiding the scroller itself both lose); out of the tab
+ * order and the accessibility tree, adding nothing to the rail's width. */
+.railContent {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-block-size: 0;
+}
+
+.sidebar[data-collapsed] .railContent {
+	content-visibility: hidden;
+}
+
+/* Keep the collapse target as large as the icon buttons beside it in the title bar, independent of the glyph inside. */
+.collapse {
+	inline-size: var(--semantic-dimension-size-small);
+	block-size: var(--semantic-dimension-size-small);
+	margin: 0;
+}
+
+/* In the compact rail this is an action to expand, not a selected destination. */
+.collapse[aria-expanded="false"]:not(:active) {
+	background: var(--semantic-color-background-fill-ghost-neutral);
+}
+
+@media (hover: hover) {
+	.collapse[aria-expanded="false"]:hover:not(:active) {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+/* The drawer's rail scrolls between its top and the foot, which stays at the bottom (the sidebar's is Elanor's). */
 .railScroll {
 	flex: 1;
 	min-block-size: 0;
 	overflow: auto;
 }
 
-/* The rail's foot (rail-foot.tsx): the person at the start, Pi's ⚙ at the end, over a thin line. */
+/* The rail's foot (rail-foot.tsx): the person at the start, the things switch and Pi's ⚙ at the end, over a thin
+ * line. */
 .railFoot {
 	display: flex;
 	flex: none;
@@ -38,6 +119,17 @@
 	gap: var(--semantic-dimension-space-gap-small);
 	padding-block: var(--semantic-dimension-space-padding-x-small);
 	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+/* The desktop footer's rule spans the rail like the header's; only its controls are inset. */
+.sidebar .railFoot {
+	padding-block-start: var(--semantic-dimension-space-padding-large);
+	padding-inline: var(--rail-start) var(--rail-end);
+}
+
+/* The compact rail's foot: the person over Pi's ⚙. */
+.sidebar[data-collapsed] .railFoot {
+	flex-direction: column;
 }
 
 .main {
@@ -77,10 +169,115 @@
 	overflow: auto;
 }
 
-/* A header's gear and toggles, shown pressed while what they open shows. */
+/* Global settings, the rail's things switch and a session's active side toggles. */
 .gear[aria-pressed="true"] {
 	background: var(--semantic-color-background-fill-selected);
 	color: var(--semantic-color-icon-on-selected-fill);
+}
+
+/* A screen's items in the window's title bar (main-header.tsx): its buttons, on a phone the statuses. */
+.barItems {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* On a phone the bar's buttons are touch targets, as the chrome's own (48 px, Elanor's x-large size): ☰, settings,
+ * the side toggles. */
+@media (width < 48rem) {
+	.barItems .gear,
+	.railOpen {
+		inline-size: var(--semantic-dimension-size-x-large);
+		block-size: var(--semantic-dimension-size-x-large);
+	}
+}
+
+/* The name gives way first, including the editable title at the end of the Settings path. */
+.titleName {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.trail,
+.parents,
+.fullPath,
+.crumb {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+/* Fill the available title slot regardless of which ancestors have folded. */
+.trail {
+	inline-size: 100vw;
+	min-inline-size: 0;
+}
+
+.parents {
+	position: relative;
+	flex: none;
+	overflow: hidden;
+}
+
+.fullPath {
+	inline-size: max-content;
+}
+
+.fullPath[data-folded] {
+	position: absolute;
+	visibility: hidden;
+}
+
+.crumb {
+	color: var(--semantic-color-text-secondary);
+	font-weight: normal;
+	text-decoration: none;
+}
+
+.crumb:hover,
+.crumb:focus-visible {
+	color: var(--semantic-color-text-primary);
+	text-decoration: underline;
+}
+
+.trail > svg,
+.parents > svg,
+.fullPath > svg,
+.crumb > svg {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	color: var(--semantic-color-icon-secondary);
+}
+
+@media (width < 48rem) {
+	/* The overflow button already separates Settings from the path. Keep its full touch target. */
+	.trail:has(.overflow) > svg {
+		display: none;
+	}
+
+	:where(.trail:has(.overflow)) > :first-child {
+		font: var(--semantic-typography-ui-label);
+	}
+
+	.trail:has(.overflow),
+	.parents {
+		gap: 0;
+	}
+
+	:where(.trail:has(.overflow)) .titleMark {
+		margin-inline-end: var(--semantic-dimension-space-gap-x-small);
+	}
+
+	.overflow,
+	.crumb {
+		min-inline-size: var(--semantic-dimension-size-x-large);
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
 }
 
 /* The status mark's slot: the rail's icon column, so the name never moves as the mark changes. */
@@ -108,12 +305,19 @@
 	container: coding-session / inline-size;
 }
 
-/* On a desktop the session's header has the tone of its area's bands of tabs right below it (layout's
- * tab-bar.module.css), from the rail's edge to the window's: one head over the panes. Its row is centred where the
- * rail's head is (the sidebar's padding, a row's height), and its mark starts where the first tab's icon does (the
- * band's room for a tab's curve, then the tab's own padding). */
+/* A frame another app places (`SessionFrame`): it fills the app's pane, its header padded as in the app. */
+.placed {
+	--desktop-head-padding: var(--semantic-dimension-space-padding-medium);
+	display: flex;
+	flex-direction: column;
+	block-size: 100%;
+	min-block-size: 0;
+}
+
+/* The header of a frame another app places (main-header.tsx) has, on a desktop, the tone of its area's bands of tabs
+ * right below it (layout's tab-bar.module.css). The padding is split above and below, so the tabs keep their place. */
 .frameHead {
-	padding-block-start: var(--semantic-dimension-space-padding-x-large);
+	padding-block: var(--desktop-head-padding);
 	padding-inline: calc(var(--semantic-dimension-radius-large) + var(--semantic-dimension-space-padding-large))
 		var(--semantic-dimension-space-padding-x-large);
 	background: var(--semantic-color-background-fill-ghost-neutral-hover);
@@ -140,21 +344,33 @@
 	}
 }
 
+/* The drawer reaches the window's top; in an app its content starts below the top inset and the titlebar area, so the
+ * window's own buttons never cover the switcher (as the chrome's sheets: things/sheet-frame.module.css). */
 .drawer {
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
 	padding-block: var(--semantic-dimension-space-padding-medium);
+	padding-block-start: max(
+		var(--semantic-dimension-space-padding-medium),
+		var(--safe-area-inset-top, 0px),
+		calc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px))
+	);
 	inline-size: min(20rem, 85vw);
 	block-size: 100dvh;
 	border-radius: 0;
 }
 
-/* The rail's head (app-frame.tsx): the chrome's app switcher, a row's height, at the sidebar's or the drawer's top; on
- * a desktop the chrome's statuses at its end. The switcher gives way first. */
+/* Closed, the drawer stays mounted (`keepMounted`) and Base UI marks it `hidden`: the flex above would draw it anyway. */
+.drawer[hidden] {
+	display: none;
+}
+
+/* The drawer's head (app-frame.tsx): the chrome's app switcher, a row's height. */
 .railHead {
 	display: flex;
 	flex: none;
+	flex-direction: row;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
 	min-inline-size: 0;
@@ -162,12 +378,20 @@
 	padding-inline: var(--semantic-dimension-space-padding-small);
 }
 
-.railHeadEnd {
+.sidebar:not([data-collapsed]) {
+	--rail-row-end: var(--semantic-dimension-space-padding-x-small);
+	min-inline-size: calc(14rem + var(--semantic-dimension-space-padding-x-large));
+	max-inline-size: 50%;
+}
+
+/* Leading the window's title bar on a desktop (app-frame.tsx): the chrome's app switcher, its statuses and the
+ * collapse control, the same whether the sidebar is expanded or collapsed. The switcher gives way first. */
+.barRail {
 	display: flex;
-	flex: none;
+	flex: 0 1 auto;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	margin-inline-start: auto;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
 }
 
 /* The drawer's title: for assistive technology only, the rail's header row names what it shows. */
@@ -178,20 +402,6 @@
 	overflow: hidden;
 	clip-path: inset(50%);
 	white-space: nowrap;
-}
-
-/* The start screen's row on a phone: the ☰ opening the rail, where a header's stands, and the chrome's statuses at its
- * end. */
-.startBar {
-	display: flex;
-	align-items: center;
-}
-
-.startBarEnd {
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	margin-inline-start: auto;
 }
 
 .hosted {
@@ -465,6 +675,17 @@
 	}
 
 	.hereTight {
+		display: inline;
+	}
+}
+
+/* In the window's title bar (outside the frame): a narrow window. */
+@media (width < 60rem) {
+	.barItems :is(.hereLast, .hereWide) {
+		display: none;
+	}
+
+	.barItems .hereTight {
 		display: inline;
 	}
 }

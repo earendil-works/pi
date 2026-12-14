@@ -6,9 +6,11 @@
 // server's order (the latest used first), More while the server has more. A row opens its sheet (the one rule for
 // every row): how it signed in (the provider's title), since when and when last used, and last in the danger colour
 // Sign out for this browser's, End for another's (that sign-in's links close). Between their groups and the sign-ins,
-// the editors contributed to `PreferenceViews` (target §16), each under its title. Only they see it.
+// the editors contributed to `PreferenceViews` (target §16), each under its title. Only they see it. Sign-ins that
+// can't be held say why under their heading.
 
-import { type Context, type MySignIn, MySignIns } from "@earendil-works/p4/v1";
+import type { Context } from "@earendil-works/p4/v1";
+import { type MySignIn, MySignIns } from "@earendil-works/p4/v1/sign-in";
 import {
 	ActionRow,
 	ComputerIcon,
@@ -17,22 +19,20 @@ import {
 	PersonDetails,
 	PersonIcon,
 	PersonName,
-	PreferenceViews,
-	pageSignIn,
 	RowHeading,
 	RowList,
 	RowNote,
 	RowSheet,
 	useAction,
 	useHeld,
-	useLive,
 	useMe,
 	useMessages,
 	useMessageText,
 	useRegistry,
-	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { PreferenceViews } from "@earendil-works/p4/v1/web/preferences";
+import { pageSignIn } from "@earendil-works/p4/v1/web/sign-in";
 import { useState } from "react";
 
 import styles from "./me-page.module.css";
@@ -40,8 +40,8 @@ import { messages } from "./messages.ts";
 import { signingOut } from "./sign-out.ts";
 import { ViewBoundary } from "./view-boundary.tsx";
 
-/** The sign-ins' hold names their list: the first answer carries it. */
-const LIST = { follow: ["list"] } as const;
+/** The sign-ins' hold reads their list: the first answer carries it. */
+const LIST = ["list"] as const;
 
 /** `/me`: the person's head, groups, preference editors and sign-ins. */
 export function MePage() {
@@ -49,13 +49,14 @@ export function MePage() {
 	const me = useMe();
 	const preferences = useRegistry(PreferenceViews);
 	const text = useMessageText();
-	const mine = useLive(useHeld(MySignIns, {}, LIST));
-	const list = useWatch(mine?.list);
+	const hold = useHeld(MySignIns, {}, LIST);
+	const mine = hold.kind === "ready" ? hold.held : undefined;
+	const list = mine?.data.list;
 	// This page's own sign-in, by the token it started with: the object is the person's, held by all their devices.
 	const [own] = useState(pageSignIn);
 	// The sign-in whose sheet is open.
 	const [open, setOpen] = useState<MySignIn["signIn"] | undefined>(undefined);
-	const action = useAction();
+	const action = useAction(mine);
 	const shown = list?.rows.find((row) => row.signIn === open);
 	return (
 		<div className={styles.face} data-me="">
@@ -79,7 +80,7 @@ export function MePage() {
 			{me?.kind === "person" ? <PersonDetails person={me.person} /> : null}
 			{preferences !== undefined && preferences.length > 0 ? (
 				<section data-preferences="">
-					{preferences.map(({ preference, title, View }) => (
+					{preferences.map(({ preference, title, component: View }) => (
 						<div key={preference.name}>
 							<RowHeading>{text(title)}</RowHeading>
 							<ViewBoundary code={[View]} details={t("details")} title={t("stopped")}>
@@ -93,6 +94,8 @@ export function MePage() {
 				<RowHeading>{t("signIns")}</RowHeading>
 				<RowNote>{t("signInsHint")}</RowNote>
 				<ErrorLine text={action.error} />
+				{/* The sign-ins can't be held: why, not an empty list. */}
+				<ErrorLine text={hold.kind === "failed" ? hold.error : undefined} />
 				{list === undefined || mine === undefined ? null : (
 					<RowList data={{ "data-sign-in-list": "" }}>
 						{list.rows.map((row) => (
@@ -108,7 +111,7 @@ export function MePage() {
 								data={{ "data-sign-ins-more": "" }}
 								disabled={action.pending}
 								label={t("more")}
-								onChoose={() => action.run((ctx) => mine.more(ctx))}
+								onChoose={() => action.run((ctx) => mine.plain.more(ctx))}
 							/>
 						) : null}
 					</RowList>
@@ -117,7 +120,7 @@ export function MePage() {
 			{shown === undefined || mine === undefined ? null : (
 				<SignInSheet
 					onClose={() => setOpen(undefined)}
-					onEnd={(ctx) => mine.revoke({ signIn: shown.signIn }, ctx)}
+					onEnd={(ctx) => mine.plain.revoke({ signIn: shown.signIn }, ctx)}
 					own={shown.signIn === own}
 					row={shown}
 				/>

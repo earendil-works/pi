@@ -1,0 +1,175 @@
+// The composer with the `file` mention type on page stand-ins, for the files plugin's composer cases
+// (`file-mention-web.test.tsx`, `path-completion.test.tsx`): the mentions world (`test/mentions-stand-ins.ts`: Anna in
+// the session "Deploy fix" in Team) with the files plugin's page facet, This device at Pi (`m1`), the session's agent
+// thing working at a folder of the case's tree (its main conversation `1`), and the case's machine (`FakeFiles`). The
+// composer is the session's, writing in its main conversation, or the start screen's (a place's, with the location a
+// session there would work at); its sends are kept for the case to read and answer.
+
+import assert from "node:assert/strict";
+import { type Context, constant, ordered } from "@earendil-works/p4/v1";
+import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
+import { AgentKind, ConversationInfo, ConversationSetting, type SendPart } from "@earendil-works/p4/v1/sessions";
+import { ids, type Viewport } from "@earendil-works/p4/v1/testing";
+import { insertText, type PageStandIns, standIn, standInRows } from "@earendil-works/p4/v1/testing/page";
+import { Composer } from "@earendil-works/p4/v1/web/transcript";
+import { waitFor } from "@testing-library/dom";
+import { mentionsStandIns, SESSION, SESSION_PLACE, TEAM } from "../../../test/mentions-stand-ins.ts";
+import type { FakeFiles } from "./files-stand-in.ts";
+
+/** This device, the machine every case's files are on. */
+export const DEVICE = ids.thing("m1", ThisDevice);
+export const MACHINE = DEVICE as unknown as MachineId;
+
+/** The session's main conversation. */
+export const MAIN = ids.conversation("1");
+
+/** The session's agent thing. */
+const AGENT = ids.thing("agent", AgentKind);
+
+/** The session's one conversation, idle. */
+const ROWS: readonly ConversationInfo[] = [
+	{
+		conversation: MAIN,
+		name: "agent-1",
+		model: null,
+		location: null,
+		run: { kind: "idle" },
+		lastActivityAt: ids.epochMs(1),
+	},
+];
+
+/** A send the case answers: its parts, and how to settle it. */
+export type Sent = { readonly parts: readonly SendPart[]; readonly answer: (refused: boolean) => void };
+
+/** Where the composer is: the session's (its agent thing working at `folder`), or the start screen's in Team. */
+export type ComposerAt =
+	| { readonly kind: "session"; readonly folder: string }
+	| { readonly kind: "start"; readonly folder: string };
+
+/** A case's page: its composer, every send it made, in order. */
+export type FilesComposer = { readonly page: PageStandIns; readonly sent: Sent[] };
+
+/** Opens the composer `at` over `files` at `viewport`; `opened` gets the page at once (the case's teardown). */
+export async function filesComposer(
+	viewport: Viewport,
+	files: FakeFiles,
+	at: ComposerAt,
+	context: Context,
+	opened: (page: PageStandIns) => void,
+): Promise<FilesComposer> {
+	const conversations = standInRows("conversations", ordered(ConversationInfo, { key: ["conversation"] }), ROWS);
+	const settings = standInRows("settings", ordered(ConversationSetting, { key: ["conversation"] }), []);
+	const location = { machine: MACHINE, folder: at.folder } as never;
+	const page = await mentionsStandIns(
+		viewport,
+		context,
+		{},
+		{
+			builtIns: ["files"],
+			probes: false,
+			piThings: [
+				{ thing: DEVICE, kind: ThisDevice.name, implements: MachineV1.name, name: "This device", ticks: ["use"] },
+			],
+			sessionThings: [{ thing: AGENT, kind: AgentKind.name, name: "Agents", ticks: ["read"] }],
+			serve: [
+				files,
+				conversations,
+				settings,
+				standIn(AgentKind, ({ self, answer }) => ({
+					conversations: conversations.list(self, "conversations").value,
+					archivedConversations: conversations.list(self, "archivedConversations").value,
+					settings: settings.list(self, "settings").value,
+					model: constant(null),
+					location: constant(location),
+					main: constant(MAIN),
+					setModel: (args, ctx) => answer("setModel", args, ctx),
+					moveLocation: (args, ctx) => answer("moveLocation", args, ctx),
+					setCompaction: (args, ctx) => answer("setCompaction", args, ctx),
+					setMain: (args, ctx) => answer("setMain", args, ctx),
+					addAgent: (args, ctx) => answer("addAgent", args, ctx),
+					setTools: (args, ctx) => answer("setTools", args, ctx),
+					archiveAgent: (args, ctx) => answer("archiveAgent", args, ctx),
+				})),
+			],
+		},
+	);
+	opened(page);
+	const sent: Sent[] = [];
+	const send = (parts: readonly SendPart[]) =>
+		new Promise<null>((resolve, reject) =>
+			sent.push({ parts, answer: (refused) => (refused ? reject(new Error("refused")) : resolve(null)) }),
+		);
+	page.render(
+		at.kind === "session" ? (
+			<Composer
+				draft={`${SESSION}/1`}
+				send={send}
+				where={{ workspace: SESSION_PLACE, session: SESSION, conversation: MAIN }}
+			/>
+		) : (
+			<Composer draft={`start/${TEAM}`} location={location} send={send} where={{ workspace: TEAM }} />
+		),
+	);
+	await page.screen.findByRole("textbox", { name: "Message" });
+	return { page, sent };
+}
+
+/** The composer's field. */
+export const field = () => document.querySelector<HTMLElement>("[data-message]")!;
+
+/**
+ * Writes `text` into the field at its caret in one input (focusing it first if it isn't), as the browser cases'
+ * `Input.insertText` does: no key events, so no list answers a prefix of it on the way.
+ */
+export async function type(page: PageStandIns, text: string): Promise<void> {
+	if (document.activeElement !== field()) await page.user.click(field());
+	insertText(field(), text);
+}
+
+/** The suggestion `label` answering the current query. */
+export const item = (label: string) =>
+	document.querySelector<HTMLElement>(
+		`[data-suggestions]:not([data-stale]) [data-suggestion=${JSON.stringify(label)}]`,
+	);
+
+/** Waits until suggestion `label` answers the current query (`message` names the wait). */
+export const offers = (label: string, message = `${label} offered`) =>
+	waitFor(() => assert.ok(item(label) !== null, message));
+
+/** Picks suggestion `label` by a press on its row, once the list answers the current query. */
+export async function pick(page: PageStandIns, label: string): Promise<void> {
+	await offers(label);
+	await page.user.click(item(label)!);
+}
+
+/** Goes into folder `label` by a press on its row's arrow, once the list answers the current query. */
+export async function goInto(page: PageStandIns, label: string): Promise<void> {
+	await offers(label);
+	await page.user.click(item(label)!.querySelector<HTMLElement>("[data-suggestion-enter]")!);
+}
+
+/** The text of the field's file chip (none: `""`). */
+export const chipText = () =>
+	document.querySelector('[data-message] [data-mention-type="pi.files.file"]')?.textContent ?? "";
+
+/** Waits until the field holds a file chip reading `text` (`message` names the wait). */
+export const chipped = (text: string, message = `the chip ${text}`) =>
+	waitFor(() => assert.equal(chipText(), text, message));
+
+/** Waits until the field reads `text` (trimmed; `message` names the wait). */
+export const reads = (text: string, message = `the field reads ${text}`) =>
+	waitFor(() => assert.equal(field().textContent?.trim(), text, message));
+
+/** The case's sends' parts, a mention as `{type, label, subject}`. */
+export const sentParts = (sent: readonly Sent[]) =>
+	sent.map(({ parts }) =>
+		parts.map((part) =>
+			typeof part === "string" ? part : { type: part.type, label: part.label, subject: part.subject },
+		),
+	);
+
+/** Sends the field, waiting until the composer made its `count`th send. */
+export async function sends(page: PageStandIns, sent: readonly Sent[], count: number): Promise<void> {
+	await page.user.click(document.querySelector<HTMLElement>("[data-composer-send]")!);
+	await waitFor(() => assert.equal(sent.length, count, "sent"));
+}

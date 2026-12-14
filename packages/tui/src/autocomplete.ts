@@ -126,20 +126,34 @@ function parsePathPrefix(prefix: string): { rawPrefix: string; isAtPrefix: boole
 	return { rawPrefix: prefix, isAtPrefix: false, isQuotedPrefix: false };
 }
 
+// `@` only opens a file search, and models copy a leading `@` into tool paths (#12758): file items mark it as their
+// trigger, so the Editor keeps it out of the text.
+const AT_TRIGGER = "@";
+
+// A file directly under `/` (`/export`): the only absolute path a slash command could take for its name.
+const singleSegmentAbsolutePathRegex = /^\/[^/]+$/;
+
 function buildCompletionValue(
 	path: string,
 	options: { isDirectory: boolean; isAtPrefix: boolean; isQuotedPrefix: boolean },
 ): string {
-	const needsQuotes = options.isQuotedPrefix || autocompleteSeparatorRegex.test(path);
 	const prefix = options.isAtPrefix ? "@" : "";
+	// Without its `@` (the Editor removes the trigger), a path that starts a prompt must not read as a command: `!date`
+	// would run a shell command and `/export` a slash command. Written as `./!date` and `"/export"`, the text itself says
+	// it is a path, so nothing has to remember where it came from.
+	const text = options.isAtPrefix && path.startsWith("!") ? `./${path}` : path;
+	const needsQuotes =
+		options.isQuotedPrefix ||
+		autocompleteSeparatorRegex.test(text) ||
+		(options.isAtPrefix && singleSegmentAbsolutePathRegex.test(text));
 
 	if (!needsQuotes) {
-		return `${prefix}${path}`;
+		return `${prefix}${text}`;
 	}
 
 	const openQuote = `${prefix}"`;
 	const closeQuote = '"';
-	return `${openQuote}${path}${closeQuote}`;
+	return `${openQuote}${text}${closeQuote}`;
 }
 
 // Use fd to walk directory tree (fast, respects .gitignore)
@@ -248,6 +262,12 @@ export interface AutocompleteItem {
 	value: string;
 	label: string;
 	description?: string;
+	/**
+	 * Leading characters of `value` that only opened this completion (`@` of a file search). The Editor removes them
+	 * from the text when the item is applied, and puts them back in the lines it passes to the provider while the cursor
+	 * stays in the inserted token, so completion continues there (inside an accepted directory).
+	 */
+	trigger?: string;
 }
 
 type Awaitable<T> = T | Promise<T>;
@@ -711,6 +731,7 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 				suggestions.push({
 					value,
 					label: name + (isDirectory ? "/" : ""),
+					...(isAtPrefix && { trigger: AT_TRIGGER }),
 				});
 			}
 
@@ -835,6 +856,7 @@ export class CombinedAutocompleteProvider implements AutocompleteProvider {
 					value,
 					label: entryName + (isDirectory ? "/" : ""),
 					description: displayPath,
+					trigger: AT_TRIGGER,
 				});
 			}
 

@@ -11,15 +11,21 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, ModelProviderV1, sessionOf, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, sessionOf, until, withTicks } from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
-import { ids, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
-import { Place } from "../../../test/plugins/places/contract.ts";
+import {
+	ids,
+	owner,
+	Place,
+	TEST_PLACES,
+	type TestServer,
+	testServer,
+	thingsStore,
+	within,
+} from "@earendil-works/p4/v1/testing";
 import { Walk, WalkGate, WalkProvider } from "../../../test/plugins/walk/contract.ts";
-import { within } from "../../../test/until.ts";
-import { NotesKind } from "../../notes/contract.ts";
-import { NotesStore } from "../../notes/store.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
 import { SessionWorkspace } from "../contract.ts";
 import { AgentStore } from "../store.ts";
 
@@ -31,7 +37,7 @@ const BY = { kind: "plugin", plugin: ids.plugin("p4-test-walk") } as const;
 let t: TestServer;
 
 before(async () => {
-	t = await testServer({ plugins: ["test/plugins/places", WALK] }, context);
+	t = await testServer({ plugins: [TEST_PLACES, WALK] }, context);
 });
 
 after(() => t?.close(context));
@@ -40,7 +46,7 @@ describe("the end-to-end walk", () => {
 	it("a send starts the worker; the script writes as the session's agent until its Write is taken back", async () => {
 		await t.host.root(async (ctx) => {
 			const things = await ctx.get(Things, {});
-			const store = await ctx.get(ThingsStore, {});
+			const store = await thingsStore(t.host, ctx);
 			const pi = await things.pi({}, ctx);
 			const { workspace: home } = await makeWorkspace(
 				things,
@@ -106,13 +112,21 @@ describe("the end-to-end walk", () => {
 				new RegExp(`you may read ${groceries} but not write it \\(ask a person for a role there\\)`),
 			);
 			assert.match(tool, /pi__notes__notes__add \(ok\), walk__wait \(ok\), pi__notes__notes__add \(error\)/);
-			const notes = await (await ctx.get(NotesStore, {})).notes.ofNotebook.page(
-				{ notebook: groceries, order: "newest" },
-				10,
+			// The notebook as its owner reads it (its order: newest first).
+			const notes = await t.host.root(
+				async (octx) => {
+					const ref = await octx.get(NotesKind.contract, { workspace: home, thing: groceries });
+					try {
+						return (await withTicks(ref, "read")!.page({}, octx)).rows;
+					} finally {
+						ref.release();
+					}
+				},
 				ctx,
+				{ principal: await owner(t, ctx) },
 			);
 			assert.deepEqual(
-				notes.items.map(({ text, author }) => [text, author]),
+				notes.map(({ text, author }) => [text, author]),
 				[["Eggs", { kind: "agent", session }]],
 			);
 		}, context);

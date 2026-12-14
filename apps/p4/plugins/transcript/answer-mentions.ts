@@ -6,7 +6,9 @@
 // reads paths, which decides what it names (`PathReader`, `path-mentions.ts`). Everything else stays as written. Pure
 // functions; `known-mentions.ts` keeps a conversation's labels, `answer-chips.tsx` draws.
 
-import { inputMentions, type MentionTypeName, PartyMention, type PersonId } from "@earendil-works/p4/v1";
+import type { PersonId } from "@earendil-works/p4/v1";
+import { inputMentions } from "@earendil-works/p4/v1/harness";
+import { type MentionTypeName, PartyMention } from "@earendil-works/p4/v1/mentions";
 import type { TranscriptItem } from "@earendil-works/p4/v1/web";
 
 /** A mention an answer may name by its label: its type, what it names, and the label. */
@@ -23,27 +25,44 @@ export type KnownLabels = {
 /** No mention known by label. */
 export const NO_LABELS: KnownLabels = { byLabel: new Map(), labels: [] };
 
-/**
- * Whether Markdown source `raw` may name a mention by label: only with an `@` or a code span (`deploy.md` in
- * backticks), so a block without either draws nothing new when the labels change.
- */
-export function namesByLabel(raw: string): boolean {
-	return raw.includes("@") || raw.includes("`");
-}
-
 /** A person of the session as its people list gives them: the party and the name. */
 export type Person = { readonly person: PersonId; readonly name: string };
 
 /** The mentions the conversation's inputs carry in `items`, in order, each the stored object. */
 export function mentionsOf(items: readonly TranscriptItem[]): readonly Known[] {
-	const found: Known[] = [];
-	for (const item of items) if (item.kind === "entry") found.push(...inputMentions(item.entry));
-	return found;
+	return mentionsAfter(items, NO_ITEMS, NO_KNOWN);
+}
+
+const NO_ITEMS: readonly TranscriptItem[] = [];
+
+const NO_KNOWN: readonly Known[] = [];
+
+/**
+ * `items`' mentions, given `before`'s (`known`): when `items` only grew at its end (a commit; the items before are the
+ * same objects), `known` extended by the new items' alone (`known` itself when they add none: no copy per commit),
+ * else all read again (a page loaded above, a gap filled).
+ */
+export function mentionsAfter(
+	items: readonly TranscriptItem[],
+	before: readonly TranscriptItem[],
+	known: readonly Known[],
+): readonly Known[] {
+	const grew = items.length >= before.length && before.every((item, at) => item === items[at]);
+	let found: Known[] | undefined = grew ? undefined : [];
+	for (let at = grew ? before.length : 0; at < items.length; at++) {
+		const item = items[at]!;
+		if (item.kind !== "entry") continue;
+		const added = inputMentions(item.entry);
+		if (added.length === 0) continue;
+		found ??= [...known];
+		found.push(...added);
+	}
+	return found ?? known;
 }
 
 /** Whether `a` and `b` hold the same mentions (the same stored objects) in the same order. */
 export function sameMentions(a: readonly Known[], b: readonly Known[]): boolean {
-	return a.length === b.length && a.every((mention, index) => mention === b[index]);
+	return a === b || (a.length === b.length && a.every((mention, index) => mention === b[index]));
 }
 
 /** The mentions known by label from the session's `people` and the inputs' `mentions`. */

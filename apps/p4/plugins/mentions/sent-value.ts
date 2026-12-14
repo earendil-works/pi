@@ -2,7 +2,7 @@
 // positions the input stored (`data.mentions`' `at` and `end`), never by reading the text. The inverse of a send:
 // what recalling or resending a message starts from.
 
-import { INPUT_ENTRY, inputMentions, saidParts } from "@earendil-works/p4/v1";
+import { INPUT_ENTRY, inputMentions, saidParts } from "@earendil-works/p4/v1/harness";
 import type { EntryRecord } from "@earendil-works/p4/v1/web";
 import type { MentionChip } from "./contract.web.ts";
 
@@ -24,6 +24,7 @@ export function sentValue(entry: EntryRecord): readonly (string | MentionChip)[]
 		if (mention.at < from || text.slice(mention.at, mention.end) !== `@${mention.label}`) continue;
 		if (mention.at > from) value.push(text.slice(from, mention.at));
 		const { label, type, subject } = mention;
+		// The editor's id of the chip: a key within the draft, never sent nor a stored record's id.
 		value.push({ kind: "mention", id: crypto.randomUUID(), label, type, subject });
 		from = mention.end;
 	}

@@ -10,10 +10,10 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type ThingId } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
+import { areaWorld, makeNotes, noErrors, settledArea, thingPane } from "../../../test/coding-area.ts";
+import type { CodingWorld } from "../../../test/coding-world.ts";
+import { historyMoves } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
-import { historyMoves } from "../../things/test/test-app-page.ts";
-import { areaWorld, makeNotes, noErrors, settledArea, thingPane } from "./area-world.ts";
-import type { CodingWorld } from "./world.ts";
 
 /** The looks: a phone's width and a desktop's. */
 const LOOKS: readonly { readonly name: string; readonly viewport: Viewport; readonly phone: boolean }[] = [
@@ -31,11 +31,7 @@ function shown(
 	const to = { kind: "person", person: w.page.as.person, name: w.page.as.name } as const;
 	const things = typeof thing === "string" ? [thing] : [...thing];
 	return w.page.server.host.root(
-		async (ctx) =>
-			(await ctx.get(TranscriptAnswer, { session: w.deployFix })).shown(
-				{ call, things, workspace: w.deployFix, to, step },
-				ctx,
-			),
+		async (ctx) => (await ctx.get(TranscriptAnswer, { session: w.deployFix })).shown({ call, things, to, step }, ctx),
 		context,
 	);
 }

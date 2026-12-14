@@ -11,6 +11,7 @@ import type {
 	TelemetryPropagation,
 	TelemetryStore,
 } from "@earendil-works/pi-telemetry";
+import { uuidv7 } from "../host/uuid.ts";
 import type { SqliteDatabase, SqliteExecutor } from "../sqlite/index.ts";
 import { seriesKey, sortedAttributes, type TelemetryBatch, TelemetryRecorder } from "../telemetry-ingest/recorder.ts";
 import { migrateTelemetryStore } from "./schema.ts";
@@ -61,7 +62,7 @@ class Store implements SqliteTelemetry {
 	constructor(db: SqliteDatabase, retention: number, capacity: number) {
 		this.#db = db;
 		this.#retention = retention;
-		const scope = crypto.randomUUID();
+		const scope = uuidv7();
 		this.#recorder = new TelemetryRecorder(() => scope, capacity);
 		this.#timer = setInterval(() => {
 			if (!this.#writing) void this.flush().catch(() => {});

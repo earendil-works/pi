@@ -4,7 +4,9 @@
 // (`model-mention-web.ts`: the `@` sources over the session's models and the levels) and the worker side
 // (`model-expansion.ts`: what the model reads). Data only.
 
-import { defineMentionType, obj, type Static, str, ThinkingLevel } from "@earendil-works/p4/v1";
+import { obj, type Static, str } from "@earendil-works/p4/v1";
+import { ThinkingLevel } from "@earendil-works/p4/v1/harness";
+import { defineMentionType } from "@earendil-works/p4/v1/mentions";
 import type { ModelId, ProviderId } from "./contract.ts";
 import { providersPlugin } from "./plugin.ts";
 

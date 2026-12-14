@@ -5,19 +5,19 @@
 // its conversation aborted, its queued messages kept), and the sweep of anchors no registry row names (a spawn cut off between its Durable conversation and
 // A's row): ended when the harness opens.
 
-import { type Context, contribute, conversationId, defineFacet, until, withTicks } from "@earendil-works/p4/v1";
+import { type Context, contribute, defineFacet, until, withTicks } from "@earendil-works/p4/v1";
+import { conversationId } from "@earendil-works/p4/v1/harness";
+import { defineExtension, LiveDoc } from "@earendil-works/p4/v1/worker";
 import {
-	defineExtension,
 	HarnessPlugins,
-	LiveDoc,
 	type OpenHarness,
 	SessionHarness,
 	type SessionObjects,
 	SessionSettings,
 	type SessionSettings as Settings,
-	stopConversation,
 	thingHarness,
-} from "@earendil-works/p4/v1/worker";
+} from "@earendil-works/p4/v1/worker/harness";
+import { stopConversation } from "@earendil-works/p4/v1/worker/sessions";
 import { SubagentToolsKind } from "./contract.ts";
 import { endOrphans } from "./orphans.ts";
 import { subagentsPlugin } from "./plugin.ts";

@@ -1,43 +1,44 @@
-// The mentions plugin's contract for web facets (target §18, §19; `/v1/web` re-exports it): how the page finds, shows
-// and opens a mention type. A type's page side (`mentionType`) gives its group's heading and icon, a `Source` (a
-// component the composer's `@` and cmd+K render while a query is typed, which reports what it found per query, never
-// returns it), the chip a sent or composed mention of it shows, where a click on that chip goes, how a path an
-// answer wrote is read as a mention of it (`PathReader`), and the place a chip of it adds to where the composer's
-// sources look (`scope`: a workspace, a folder). `MentionTypes`
-// holds them by type name, each with its group: people and agents, things here (every kind opted in with
-// `thingMention`, one group), or a group of its own. A mention as the composer holds it (`MentionChip`, in drafts).
-// Types, schemas and registrations only: the base bundle carries this file. `collect` is the things layer's
-// setup-scoped collector, imported from its file as `/v1` doesn't export it (the same rule for every collected
-// registry; exporting it is Mario's to decide).
+// The mentions plugin's contract for web facets (`@earendil-works/p4/v1/web/mentions`, target §18, §19): how the page
+// finds, shows and opens a mention type. A type's page side (`mentionType`) gives its group's heading and icon, a
+// `Source` (a component the composer's `@` and cmd+K render while a query is typed, which reports what it found per
+// query, never returns it), the chip a sent or composed mention of it shows, where a click on that chip goes, how a
+// path an answer wrote is read as a mention of it (`PathReader`), and the place a chip of it adds to where the
+// composer's sources look (`scope`: a workspace, a folder). `MentionTypes` holds them by type name, each with its
+// group: people and agents, things here (every kind opted in with `thingMention`, one group), or a group of its own. A
+// mention as the composer holds it (`MentionChip`, in drafts). Types, schemas and registrations only.
 
 import {
+	collect,
 	type FacetSelf,
 	type JsonValue,
 	lit,
-	MentionTypeName,
 	type MessageData,
 	obj,
-	type SentMention,
 	type Static,
 	str,
 	type TableItem,
 	unknown,
 } from "@earendil-works/p4/v1";
-import type { Face, SessionSide, Target } from "@earendil-works/p4/v1/web";
+import type { SentMention } from "@earendil-works/p4/v1/harness";
+import type { Destination, Target } from "@earendil-works/p4/v1/web";
+import type { SessionSide } from "@earendil-works/p4/v1/web/transcript";
 import type { ComponentType, ReactElement, ReactNode } from "react";
-import { collect } from "../things/collect.ts";
-import { LABEL_MAX, type MentionScope, type MentionType, type MentionWhere } from "./contract.ts";
+import { LABEL_MAX, type MentionScope, type MentionType, MentionTypeName, type MentionWhere } from "./contract.ts";
 import { mentionsPlugin } from "./plugin.ts";
+
+export { useMentionSearch } from "./mention-search.ts";
+export { byRank } from "./rank.ts";
+export { type ThingMentionPage, thingMention } from "./things-web.ts";
 
 /** A type's page side: how `@` and cmd+K find it, how a mention of it looks, where a click on one goes. */
 export type MentionTypePage<R extends JsonValue> = {
 	/** Its group's heading in the suggestions ("Files"). */
 	readonly title: MessageData;
-	readonly Icon: ComponentType;
+	readonly icon: ComponentType;
 	/** What matches a query, rendered while one is typed; none: never suggested (a type only code inserts). */
-	readonly Source?: ComponentType<SourceProps<R>>;
+	readonly source?: ComponentType<SourceProps<R>>;
 	/** How a mention of it shows; none: the generic chip (its icon and label, its title as the tooltip). */
-	readonly Chip?: ComponentType<ChipProps<R>>;
+	readonly chip?: ComponentType<ChipProps<R>>;
 	/**
 	 * Where a click on a sent mention of `subject` (labelled `label`) goes; `where` is the chip's. None, or `undefined`
 	 * for a subject: the chip opens nothing.
@@ -46,17 +47,17 @@ export type MentionTypePage<R extends JsonValue> = {
 	/** What a screen reader says a chip of `subject` is ("person"); none: the title. */
 	readonly describe?: (subject: R) => MessageData;
 	/**
-	 * The place a chip of `subject` (labelled `label`) adds to where the composer's sources look (a workspace, a folder);
-	 * `where` is the composer's own. None, or `undefined` for a subject: the chip adds none.
+	 * The place a chip of `subject` (labelled `label`) adds to where the composer's sources look (a workspace, a
+	 * folder); `where` is the composer's own. None, or `undefined` for a subject: the chip adds none.
 	 */
 	readonly scope?: (subject: R, label: string, where: MentionWhere) => MentionScope | undefined;
 	/**
-	 * How the paths the agent writes in answers (a code span, a link's target, a `file://` address) are read as mentions
-	 * of it: rendered once per shown conversation, it reports a `read` (again whenever what it reads with changes;
-	 * `undefined` while it can't read). None: the type takes no path. The first type in plugin order with one reads
-	 * every path.
+	 * How the paths the agent writes in answers (a code span, a link's target, a `file://` address) are read as
+	 * mentions of it: rendered once per shown conversation, it reports a `read` (again whenever what it reads with
+	 * changes; `undefined` while it can't read). None: the type takes no path. The first type in plugin order with one
+	 * reads every path.
 	 */
-	readonly PathReader?: ComponentType<PathReaderProps<R>>;
+	readonly pathReader?: ComponentType<PathReaderProps<R>>;
 };
 
 /** What a type's `PathReader` is rendered with: where the conversation shows, and where it reports its `read`. */
@@ -113,7 +114,7 @@ export type SourceItem<R extends JsonValue> = {
 	/** Beside it in the list: a path, a machine, a kind. */
 	readonly hint?: string;
 	/** Its icon in the list, else its type's. */
-	readonly Icon?: ComponentType;
+	readonly icon?: ComponentType;
 	/** `rankLabel`'s, or a server's on the same scale: the list orders a group by it, then by label. */
 	readonly score: number;
 	/**
@@ -144,7 +145,10 @@ export type ChipProps<R extends JsonValue> = {
 	readonly WithTooltip: ComponentType<ChipTooltipProps>;
 };
 
-/** What `ChipProps.WithTooltip` takes: the element it renders as the tooltip's trigger, the tooltip's text, children. */
+/**
+ * What `ChipProps.WithTooltip` takes: the element it renders as the tooltip's trigger, the tooltip's text, children.
+ *
+ */
 export type ChipTooltipProps = {
 	readonly render: ReactElement;
 	readonly tooltip: string;
@@ -170,12 +174,13 @@ export const MentionChip = obj({
 export type MentionChip = Static<typeof MentionChip>;
 
 /**
- * Where a click on a mention goes: a target, opened through `useViewHost().openTarget`; or an entry of the session's
- * area, opened by `show` with the area's `useSessionSide()` (`side.open(entry, value)`: the entry's typed token and its
- * value; where a session shows without an area, the chip opens nothing).
+ * Where a click on a mention goes: a target, going to `to` (left out: as a link to it goes; the chip is a link,
+ * `useLinks().href`); or an entry of the session's area, opened by `show` with the area's `useSessionSide()`
+ * (`side.open(entry, value)`: the entry's typed token and its value; where a session shows without an area, the chip
+ * opens nothing).
  */
 export type OpenAt =
-	| { readonly kind: "target"; readonly target: Target; readonly face?: Face }
+	| { readonly kind: "target"; readonly target: Target; readonly to?: Destination }
 	| { readonly kind: "side"; readonly show: (side: SessionSide) => void };
 
 /**
@@ -203,16 +208,6 @@ export function mentionType<R extends JsonValue>(
 	type: MentionType<R>,
 	page: MentionTypePage<R>,
 ): void {
-	registerMentionType(self, type, page, "own");
-}
-
-/** Registers `type`'s page side in `group` (the plugin's own types and thing kinds take the first two groups). */
-export function registerMentionType<R extends JsonValue>(
-	self: FacetSelf,
-	type: MentionType<R>,
-	page: MentionTypePage<R>,
-	group: MentionGroup,
-): void {
 	// The registry keeps every type erased: a subject reaches `page`'s parts only after `type.subject` checked it.
-	collect(self, MentionTypes, [{ type, page, group } as unknown as MentionTypeEntry]);
+	collect(self, MentionTypes, [{ type, page, group: "own" } as unknown as MentionTypeEntry]);
 }

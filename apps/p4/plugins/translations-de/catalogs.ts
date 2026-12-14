@@ -1,5 +1,6 @@
 // The installed German catalogs, offered together by this translation plugin.
 
+import { catalog as auth } from "./catalogs/auth.ts";
 import { catalog as backup } from "./catalogs/backup.ts";
 import { catalog as chrome } from "./catalogs/chrome.ts";
 import { catalog as coding } from "./catalogs/coding.ts";
@@ -8,11 +9,13 @@ import { catalog as environments } from "./catalogs/environments.ts";
 import { catalog as files } from "./catalogs/files.ts";
 import { catalog as harness } from "./catalogs/harness.ts";
 import { catalog as home } from "./catalogs/home.ts";
+import { catalog as htmlPages } from "./catalogs/html-pages.ts";
 import { catalog as layout } from "./catalogs/layout.ts";
 import { catalog as loginImport } from "./catalogs/login-import.ts";
 import { catalog as mcp } from "./catalogs/mcp.ts";
 import { catalog as mentions } from "./catalogs/mentions.ts";
 import { catalog as notes } from "./catalogs/notes.ts";
+import { catalog as ports } from "./catalogs/ports.ts";
 import { catalog as preferences } from "./catalogs/preferences.ts";
 import { catalog as prompt } from "./catalogs/prompt.ts";
 import { catalog as providers } from "./catalogs/providers.ts";
@@ -29,6 +32,7 @@ import { catalog as tools } from "./catalogs/tools.ts";
 import { catalog as transcript } from "./catalogs/transcript.ts";
 
 export const catalogs = [
+	auth,
 	backup,
 	chrome,
 	coding,
@@ -42,6 +46,8 @@ export const catalogs = [
 	mcp,
 	mentions,
 	notes,
+	htmlPages,
+	ports,
 	preferences,
 	prompt,
 	providers,

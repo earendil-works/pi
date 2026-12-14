@@ -14,30 +14,32 @@ import {
 	agentKind,
 	BACKGROUND_CONTEXT as context,
 	type EpochMs,
-	type ExpandedMention,
-	type MentionTypeName,
-	NotesKind,
 	type Party,
-	type Reference,
-	SessionDefaultsKind,
+	type Role,
 	sessionOf,
 	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import type { ExpandedMention } from "@earendil-works/p4/v1/harness";
+import type { MentionTypeName } from "@earendil-works/p4/v1/mentions";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
+import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
 import {
 	owner as machineOwner,
+	Place,
 	ROOT_CONVERSATION,
 	TEST_MODEL_PROVIDER,
+	TEST_PLACES,
 	type TestHarness,
 	type TestServer,
+	type TestThings,
 	testHarness,
 	testServer,
+	thingsStore,
 } from "@earendil-works/p4/v1/testing";
-import { Expansion, fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
-import { Place } from "../../../test/plugins/places/contract.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import type { Role } from "../../things/rungs.ts";
+import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import { Expansion } from "@earendil-works/p4/v1/worker/mentions";
+import { NotesKind } from "../contract.ts";
 
 /** The notes plugin's folder: its worker facet is the session's. */
 const NOTES = fileURLToPath(new URL("../", import.meta.url));
@@ -47,15 +49,15 @@ const MENTIONS = fileURLToPath(new URL("../../mentions/", import.meta.url));
 
 let t: TestServer;
 let h: TestHarness;
-let store: Reference<typeof ThingsStore>;
+let store: TestThings;
 let pi: WorkspaceId;
 let by: { readonly kind: "person"; readonly person: Awaited<ReturnType<typeof machineOwner>>["person"] };
 
 before(async () => {
-	t = await testServer({ plugins: ["test/plugins/places", TEST_MODEL_PROVIDER] }, context);
+	t = await testServer({ plugins: [TEST_PLACES, TEST_MODEL_PROVIDER] }, context);
 	by = { kind: "person", person: (await machineOwner(t, context)).person };
 	h = await testHarness(t, { plugins: [NOTES, MENTIONS] }, context);
-	store = await t.host.get(ThingsStore, {}, context);
+	store = await thingsStore(t.host, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 });
 
@@ -122,8 +124,8 @@ describe("the notes kind's tools", () => {
 			[result.first, result.ordered, result.last],
 			[["1. rate-limit"], ["1. rate-limit", "2. retry twice"], ["2. retry twice"]],
 		);
-		const rows = await store.roles.at.page({ at: result.notebook as never }, 10, context);
-		assert.ok(rows.items.some(({ party, role }) => party.kind === "agent" && role === "admin"));
+		const rows = await store.rolesAt(result.notebook as never, context);
+		assert.ok(rows.some(({ party, role }) => party.kind === "agent" && role === "admin"));
 	});
 
 	it("make at a place with a role, refuse one without and one where the role is below the kind's make", async () => {
@@ -173,6 +175,8 @@ describe("the notes kind's tools", () => {
 	});
 
 	it("refuse an id of another kind as unreachable", async () => {
+		// Session defaults at a place where the agents have a role (none is made in a session: it shapes nothing there).
+		const workspace = await place("Another kind", "editor");
 		const defaults = await t.host.root(
 			async (ctx) =>
 				(
@@ -180,7 +184,7 @@ describe("the notes kind's tools", () => {
 						await ctx.get(Things, {}),
 						SessionDefaultsKind,
 						{
-							workspace: h.workspace,
+							workspace,
 							name: "Mine",
 							input: { defaults: { model: null, location: null, shared: true, opensWith: null } },
 							by,
@@ -203,11 +207,14 @@ describe("a mentioned notebook", () => {
 	/** Notebook `notebook` mentioned as "@Plan", expanded on the session's worker as a send expands it. */
 	const expanded = async (notebook: ThingId): Promise<ExpandedMention> => {
 		await h.harness(context);
-		const [mention] = await h.host.root(
+		const {
+			mentions: [mention],
+		} = await h.host.root(
 			async (ctx) =>
 				(await ctx.get(Expansion, {})).expand(
 					{
 						conversation: ROOT_CONVERSATION,
+						text: "@Plan",
 						mentions: [
 							{
 								// A thing kind's mention type is named as the kind (`thingMention`).

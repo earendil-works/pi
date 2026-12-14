@@ -22,9 +22,8 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { Authenticators, Http, type HttpRequest, type Router } from "@earendil-works/p4/v1/server";
-import { ids, person, testServer } from "@earendil-works/p4/v1/testing";
-import { within } from "../../../test/until.ts";
-import { kindE2E } from "../../things/test/kind-e2e.ts";
+import { ids, person, testServer, within } from "@earendil-works/p4/v1/testing";
+import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { SignIns } from "../contract.server.ts";
 import { issuedHere } from "../sign-ins.ts";
 import { request, SIGN_IN, type SignInWorld, signInWorld } from "./support.ts";

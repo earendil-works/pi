@@ -31,6 +31,17 @@ describe("the origin of an abort", () => {
 		expect(abortOrigin(nested.context.abortSignal!)).toBe(reference.signal);
 	});
 
+	it("stays the first: a second abort from another source changes neither its origin nor its reason", () => {
+		const attempt = new AbortController();
+		const caller = new AbortController();
+		const call = new AbortController();
+		attempt.abort(new Error("sealed"));
+		caller.abort(new Error("released"));
+		abortFrom(call, attempt.signal);
+		abortFrom(call, caller.signal);
+		expect([abortOrigin(call.signal), call.signal.reason.message]).toEqual([attempt.signal, "sealed"]);
+	});
+
 	it("keeps nothing of a linked signal once it is dropped (GC)", async () => {
 		const source = new AbortController();
 		let linked: AbortController | undefined = new AbortController();

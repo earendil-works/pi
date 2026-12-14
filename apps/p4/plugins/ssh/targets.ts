@@ -14,10 +14,12 @@ import {
 	type Watchable,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { callerOfPrincipal, givesTo, machineAvailable } from "@earendil-works/p4/v1/server";
+import { callerOfPrincipal, givesTo } from "@earendil-works/p4/v1/server";
+import { machineAvailable } from "@earendil-works/p4/v1/server/environments";
 import { SshAccess } from "./access.ts";
-import { SshHost, type SshHostId, SshTargets } from "./contract.ts";
+import { SshHost, type SshHostId } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { SshTargets } from "./own.ts";
 
 /** Serves `SshTargets` on `host`. */
 export function serveTargets(host: FacetHost<P4Principal>): void {

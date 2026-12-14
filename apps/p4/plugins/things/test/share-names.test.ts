@@ -6,10 +6,11 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
-import { partyKey } from "../contract.ts";
-import { type PageWorld, pageWorld } from "./page-world.ts";
-import { closeParty, holder, openParty, person, press, sheetOf } from "./share-page.ts";
+import { partyKey } from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { BROWSER_SKIP, DESKTOP, ids, type PageWorld, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
+import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { closeParty, holder, openParty, person, sheetOf } from "./share-page.ts";
 
 /** The tag of the row of `who` among the people link `invite`'s sheet says came through it (a button opens them). */
 async function linkPersonTag(w: PageWorld, invite: string, who: string): Promise<string> {
@@ -26,9 +27,9 @@ for (const [form, viewport] of [
 ] as const) {
 	describe(`Share's parties (${form})`, { skip: BROWSER_SKIP }, () => {
 		it("opens nothing for a party no page of here admits: a guest of one thing, a link's newcomer to one thing (Astra 7)", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
-				const plan = await w.thing("Plan");
+				const plan = await w.thing("Plan", { kind: NotesKind.name });
 				const { guest, invite } = await w.store(async (s, c) => {
 					const { link, invite } = await s.createInvite(
 						{
@@ -87,9 +88,9 @@ for (const [form, viewport] of [
 
 		// Astra, step 3 round 2 (item 27): Locate admits a person through a group; Share and the links open them.
 		it("opens a person the reader may see through a group from Share and from the links", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
-				const one = await w.thing("One");
+				const one = await w.thing("One", { kind: NotesKind.name });
 				const crew = await w.store((s, c) => s.makeWorkspaceGroup({ workspace: w.team, name: "Crew" }, c));
 				await w.role({ kind: "group", group: crew }, "editor");
 				const { kim, invite } = await w.store(async (s, c) => {
@@ -115,7 +116,11 @@ for (const [form, viewport] of [
 				await w.shows(`${sheetOf(key)} [data-things-why-line="${key}"]`);
 				assert.ok(!(await w.gone(`[data-things-party-open="${key}"]`)), "a person through Crew opens from Share");
 				await closeParty(w, key);
-				assert.equal(await linkPersonTag(w, invite, kim), "BUTTON", "a person through Crew opens from the link");
+				assert.equal(
+					await linkPersonTag(w, invite, kim),
+					"A",
+					"a person through Crew opens from the link: its page's link",
+				);
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();

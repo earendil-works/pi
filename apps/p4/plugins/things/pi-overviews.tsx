@@ -1,23 +1,21 @@
 // This Pi's overviews for its owners (target §20 "This Pi"; groups mock 7, 8): All people, everyone in the Pi with
 // where they have a role and their sign-ins (`useAllPeople` joined with `PeopleSignIns` by person), a person's row
-// opening their sheet (`PersonManageRows`: roles by place, groups, End sign-ins, Remove from this Pi); All groups,
-// every group in the Pi with the place that manages it (`useAllGroups`), a group's row opening its page; and All
-// invite links, every open link by the place it was made in (`useAllInviteLinks`), each row the same as Share's,
-// opening the same sheet with who came through it and Revoke. Each a row of "This Pi", its list in a sheet (Back
-// closes it).
+// opening their sheet (`PersonManageRows`: roles by place, groups, sign-ins, Make owner or Remove as owner, End
+// sign-ins, Remove from this Pi); All groups, every group in the Pi with the place that manages it (`useAllGroups`), a
+// group's row opening its page; and All invite links, every open link by the place it was made in
+// (`useAllInviteLinks`), each row the same as Share's, opening the same sheet with who came through it and Revoke. Each
+// a row of "This Pi", its list in a sheet (Back closes it).
 
-import type {
-	GroupId,
-	PersonId,
-	PersonSignIns,
-	PiGroupRow,
-	PiLinkRow,
-	PiPersonRow,
-	WorkspaceId,
-} from "@earendil-works/p4/v1";
-import { withTicks } from "@earendil-works/p4/v1";
 import {
 	compareNames,
+	type PersonId,
+	type PiGroupRow,
+	type PiLinkRow,
+	type PiPersonRow,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import type { PersonSignIns } from "@earendil-works/p4/v1/sign-in";
+import {
 	GroupIcon,
 	LinkIcon,
 	PersonIcon,
@@ -29,20 +27,20 @@ import {
 	useAllGroups,
 	useAllInviteLinks,
 	useAllPeople,
+	useDialog,
+	useLinks,
 	useMessages,
-	useViewHost,
+	usePlaceAt,
+	useWorkspace,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useMemo, useState } from "react";
-import { useDialog } from "./dialog.ts";
 import { ErrorLine } from "./error-line.tsx";
 import styles from "./link-rows.module.css";
 import { GoneCloses, LinkRowView, LinkSheet } from "./link-rows.tsx";
-import { usePlaceAt } from "./names.ts";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { usePartyMark } from "./party-label.ts";
-import { PersonManageRows, useSignInsByPerson } from "./person-manage.tsx";
-import { useWorkspaceIf } from "./thing-page.ts";
+import { PersonManageRows, signInsOf, useSignInsByPerson } from "./person-manage.tsx";
 
 /** "All people ›": everyone in the Pi, in a sheet. */
 export function AllPeopleRow() {
@@ -76,6 +74,7 @@ function AllPeopleSheet({ onClose }: { readonly onClose: () => void }) {
 		<SheetFrame onClose={sheet.close} title={t("allPeople")}>
 			<RowNote>{t("allPeopleLine")}</RowNote>
 			<ErrorLine failure={listed.kind === "failed" ? listed.error : undefined} />
+			<ErrorLine text={signIns.kind === "failed" ? signIns.error : undefined} />
 			{rows !== undefined && rows.length === 0 ? <RowNote>{t("noPeopleYet")}</RowNote> : null}
 			<RowList data={{ "data-things-all-people": "" }}>
 				{rows?.map((each) => (
@@ -83,15 +82,17 @@ function AllPeopleSheet({ onClose }: { readonly onClose: () => void }) {
 						key={each.person}
 						onOpen={() => setShown(each.person)}
 						row={each}
-						signIns={signIns.get(each.person)}
+						signIns={signInsOf(signIns, each.person)}
 					/>
 				))}
 			</RowList>
 			{shown === undefined ? null : (
 				<PersonSheet
+					// Gone only from a ready list: a refused one says so above and keeps the sheet.
+					gone={listed.kind === "ready" && row === undefined}
 					onClose={() => setShown(undefined)}
 					row={row}
-					signIns={row === undefined ? undefined : signIns.get(row.person)}
+					signIns={row === undefined ? undefined : signInsOf(signIns, row.person)}
 				/>
 			)}
 		</SheetFrame>
@@ -105,7 +106,8 @@ function PersonRowView({
 	onOpen,
 }: {
 	readonly row: PiPersonRow;
-	readonly signIns: PersonSignIns | undefined;
+	/** `null`: none; `undefined`: not known (loading, refused). */
+	readonly signIns: PersonSignIns | null | undefined;
 	readonly onOpen: () => void;
 }) {
 	const { t } = useMessages(page);
@@ -123,7 +125,8 @@ function PersonRowView({
 					),
 					row.roles.length,
 				);
-	const used = signIns === undefined ? t("noSignIns") : t("signInsCount", signIns.count);
+	const used =
+		signIns === null ? t("noSignIns") : signIns === undefined ? undefined : t("signInsCount", signIns.count);
 	const Icon = usePartyMark({ kind: "person", person: row.person }, row.name);
 	return (
 		<ValueRow
@@ -132,7 +135,9 @@ function PersonRowView({
 			label={
 				<span className={styles.lines}>
 					<span className={styles.name}>{row.name}</span>
-					<span className={styles.line}>{[row.owner ? t("owner") : roles, used].join(" · ")}</span>
+					<span className={styles.line}>
+						{[row.owner ? t("owner") : roles, ...(used === undefined ? [] : [used])].join(" · ")}
+					</span>
 				</span>
 			}
 			onChoose={onOpen}
@@ -141,16 +146,19 @@ function PersonRowView({
 }
 
 /**
- * A person's sheet over their live row (`undefined` once they are gone: removed here or elsewhere; the sheet closes):
- * their rows for an owner (`PersonManageRows`).
+ * A person's sheet over their live row (`undefined` while the list doesn't say: drawn as last seen), closing once they
+ * are `gone` (removed here or elsewhere): their rows for an owner (`PersonManageRows`).
  */
 function PersonSheet({
 	row,
+	gone,
 	signIns,
 	onClose,
 }: {
 	readonly row: PiPersonRow | undefined;
-	readonly signIns: PersonSignIns | undefined;
+	readonly gone: boolean;
+	/** `null`: none; `undefined`: not known (loading, refused). */
+	readonly signIns: PersonSignIns | null | undefined;
 	readonly onClose: () => void;
 }) {
 	// The row's last value: the sheet closes itself once the person is gone, drawing it meanwhile.
@@ -158,7 +166,7 @@ function PersonSheet({
 	if (row !== undefined && row !== last) setLast(row);
 	const shown = row ?? last;
 	if (shown === undefined) return null;
-	return <PersonSheetFrame gone={row === undefined} onClose={onClose} shown={shown} signIns={signIns} />;
+	return <PersonSheetFrame gone={gone} onClose={onClose} shown={shown} signIns={signIns} />;
 }
 
 /** The person's sheet for their row `shown` (`gone`: their row left the list; the sheet closes). */
@@ -170,7 +178,8 @@ function PersonSheetFrame({
 }: {
 	readonly shown: PiPersonRow;
 	readonly gone: boolean;
-	readonly signIns: PersonSignIns | undefined;
+	/** `null`: none; `undefined`: not known (loading, refused). */
+	readonly signIns: PersonSignIns | null | undefined;
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(page);
@@ -179,14 +188,15 @@ function PersonSheetFrame({
 		<RowSheet
 			data={{ "data-things-person-sheet": shown.person }}
 			Icon={Icon}
-			line={t(
-				"personSheetLine",
+			line={
 				shown.owner
-					? t("owner")
-					: signIns === undefined
-						? t("noSignIns")
-						: t("signInsLine", signIns.count, signIns.lastUsedAt),
-			)}
+					? t("personSheetLine", t("owner"))
+					: signIns === null
+						? t("personSheetLine", t("noSignIns"))
+						: signIns === undefined
+							? t("personView")
+							: t("personSheetLine", t("signInsLine", signIns.count, signIns.lastUsedAt))
+			}
 			note={shown.owner ? undefined : t("removeFromPiNote")}
 			onClose={onClose}
 			title={shown.name}
@@ -221,7 +231,7 @@ export function AllGroupsRow({ pi }: { readonly pi: WorkspaceId }) {
 /** The groups by name, each with the place that manages it; a row opens the group's page there. */
 function AllGroupsSheet({ pi, onClose }: { readonly pi: WorkspaceId; readonly onClose: () => void }) {
 	const { t } = useMessages(page);
-	const host = useViewHost();
+	const links = useLinks();
 	const { sheet, open } = useDialog(onClose);
 	const listed = useAllGroups();
 	const placeAt = usePlaceAt();
@@ -245,7 +255,7 @@ function AllGroupsSheet({ pi, onClose }: { readonly pi: WorkspaceId; readonly on
 						Icon={GroupIcon}
 						key={row.group}
 						label={row.name}
-						onChoose={() => host.openTarget({ kind: "group", workspace: at(row), group: row.group as GroupId })}
+						href={links.href({ kind: "group", workspace: at(row), group: row.group })}
 						value={manager(row)}
 					/>
 				))}
@@ -293,13 +303,19 @@ function AllLinksSheet({ onClose }: { readonly onClose: () => void }) {
 					<RowHeading>{place}</RowHeading>
 					<RowList>
 						{links.map((each) => (
-							<LinkRowView key={each.invite} link={each.link} onOpen={() => setShown(each.invite)} />
+							<LinkRowView key={each.invite} link={each.link} onOpen={setShown} />
 						))}
 					</RowList>
 				</div>
 			))}
 			{shown === undefined ? null : (
-				<PlacedLinkSheet onClose={() => setShown(undefined)} row={row} workspace={row?.workspace} />
+				<PlacedLinkSheet
+					// Gone only from a ready list: a refused one says so above and keeps the sheet.
+					gone={listed.kind === "ready" && row === undefined}
+					onClose={() => setShown(undefined)}
+					row={row}
+					workspace={row?.workspace}
+				/>
 			)}
 		</SheetFrame>
 	);
@@ -308,19 +324,21 @@ function AllLinksSheet({ onClose }: { readonly onClose: () => void }) {
 /** A link's sheet, Revoke through the Share of the workspace it was made in. */
 function PlacedLinkSheet({
 	row,
+	gone,
 	workspace,
 	onClose,
 }: {
 	readonly row: PiLinkRow | undefined;
+	readonly gone: boolean;
 	readonly workspace: WorkspaceId | undefined;
 	readonly onClose: () => void;
 }) {
 	// Kept once known: the row leaves the list when the link goes, the sheet then closes itself.
 	const [at] = useState(workspace);
-	const held = useWorkspaceIf(at);
-	const share = withTicks(held.kind === "ready" ? held.ref : undefined, "share");
+	const held = useWorkspace(at, NO_READ);
+	const share = held.kind === "ready" ? held.held.can.share : undefined;
 	if (at === undefined) return null;
-	return <LinkSheet link={row?.link} onClose={onClose} share={share} workspace={at} />;
+	return <LinkSheet gone={gone} link={row?.link} onClose={onClose} share={share} workspace={at} />;
 }
 
 /** The links by place: places by name as `placeAt` names them, each place's links soonest to expire first. */
@@ -342,3 +360,6 @@ function byPlace(
 		}))
 		.sort((a, b) => a.place.localeCompare(b.place));
 }
+
+/** A hold reading no member. */
+const NO_READ = [] as const;

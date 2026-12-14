@@ -19,7 +19,7 @@ export type DropTarget =
 /** What a drag shows while it moves: its pane's icon (none from outside a layout) and title, beside the pointer. */
 export type Ghost = {
 	readonly title: string;
-	readonly Icon?: ComponentType;
+	readonly icon?: ComponentType;
 	readonly x: number;
 	readonly y: number;
 };
@@ -139,10 +139,10 @@ export function followDrag(
 		moved(next.clientX, next.clientY);
 	};
 	const stop = (at: { readonly x: number; readonly y: number } | undefined) => {
-		removeEventListener("pointermove", move, true);
-		removeEventListener("pointerup", up, true);
-		removeEventListener("pointercancel", cancel, true);
-		removeEventListener("keydown", key, true);
+		window.removeEventListener("pointermove", move, true);
+		window.removeEventListener("pointerup", up, true);
+		window.removeEventListener("pointercancel", cancel, true);
+		window.removeEventListener("keydown", key, true);
 		ended(dragging ? at : undefined);
 	};
 	const up = (next: PointerEvent) => {
@@ -154,10 +154,10 @@ export function followDrag(
 	const key = (next: KeyboardEvent) => {
 		if (next.key === "Escape") stop(undefined);
 	};
-	addEventListener("pointermove", move, true);
-	addEventListener("pointerup", up, true);
-	addEventListener("pointercancel", cancel, true);
-	addEventListener("keydown", key, true);
+	window.addEventListener("pointermove", move, true);
+	window.addEventListener("pointerup", up, true);
+	window.addEventListener("pointercancel", cancel, true);
+	window.addEventListener("keydown", key, true);
 }
 
 /**

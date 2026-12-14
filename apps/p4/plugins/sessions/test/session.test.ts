@@ -7,9 +7,10 @@
 // then, people from above never shown it; where it starts follows R41's five rows (the machine rule judged in the
 // parent, under the rule for a thing from above: a project's Editor uses Pi's This device); a session's own agents
 // have every Editor tick in it but neither hide nor configure what comes down (Defaults: agents at Admin), which a
-// setup agent (Admin above, its own session made Private) does (ERNDL-1503); the defaults kind's ticks (Read, Edit
-// including Read) and its one thing in Pi, fixed there; the make's name kept on A's row as the session's stand-in when
-// the form asks its first message to name it (ERNDL-1593).
+// setup agent (Admin above, its own session made Private) does (ERNDL-1503), its Override here of Defaults in a place
+// that holds workspaces, never in a session (they shape only sessions made below their place, `appliesOnlyBelow`); the
+// defaults kind's ticks (Read, Edit including Read) and its one thing in Pi, fixed there; the make's name kept on A's
+// row as the session's stand-in when the form asks its first message to name it (ERNDL-1593).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -18,10 +19,8 @@ import {
 	BACKGROUND_CONTEXT as context,
 	contribute,
 	defineFacet,
-	type MachineId,
-	MachineV1,
-	ModelProviderV1,
 	mayMake,
+	NO_KIND,
 	type P4Principal,
 	type Party,
 	type PluginFacet,
@@ -29,21 +28,28 @@ import {
 	sessionOf,
 	type ThingId,
 	ThingsList,
-	ThisDevice,
 	ticksOf,
 	until,
 	type ViewId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { callerKey, MachineHosts, OneThing } from "@earendil-works/p4/v1/server";
-import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
-import { eventually, within } from "../../../test/until.ts";
-import { TestBox } from "../../environments/test/test-machine.ts";
-import { NotesKind } from "../../notes/contract.ts";
-import notesServer from "../../notes/server.ts";
-import { NO_KIND } from "../../things/contract.ts";
-import { BY, refused } from "../../things/test/kind-server.ts";
-import { TestArea } from "../../things/test/kinds.ts";
+import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
+import { callerKey, OneThing, Things } from "@earendil-works/p4/v1/server";
+import { MachineHosts } from "@earendil-works/p4/v1/server/environments";
+import {
+	builtInPlugin,
+	ids,
+	Place,
+	pluginFacet,
+	refused,
+	testModelProvider,
+	within,
+} from "@earendil-works/p4/v1/testing";
+import { TestBox } from "../../../test/test-machine.ts";
+import { BY } from "../../../test/things/kind-server.ts";
+import { eventually } from "../../../test/until.ts";
 import {
 	FIRST_DEFAULTS,
 	type SessionDefaults,
@@ -58,8 +64,8 @@ import {
 	onWorkspace,
 	type SessionsServer,
 	sessionsServer,
-	WITH_MACHINES,
-	WITH_MODELS,
+	withMachines,
+	withModels,
 	workspaceMethods,
 } from "./sessions.ts";
 
@@ -82,7 +88,11 @@ const UNREACHABLE_DEVICE: PluginFacet<P4Principal> = {
 };
 
 beforeEach(async () => {
-	s = await sessionsServer(context, [...WITH_MACHINES, ...WITH_MODELS, { name: "pi.notes", facet: notesServer }]);
+	s = await sessionsServer(context, [
+		...(await withMachines(context)),
+		...(await withModels(context)),
+		await pluginFacet(builtInPlugin("notes"), "server", context),
+	]);
 });
 
 afterEach(() => s.close());
@@ -99,14 +109,20 @@ async function piDefaults(defaults: SessionDefaults): Promise<SessionDefaultsId>
 
 /** Makes workspace `name` below `parent`, as server code; its id. */
 const plainIn = (parent: WorkspaceId, name: string) =>
-	s.n.things.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context);
+	s.n.things.makeWorkspace({ kind: Place.name, workspace: parent, name, input: {}, by: BY }, context);
 
 /** Workspace `workspace`'s line in the World's table. */
 const lineOf = (workspace: WorkspaceId) => s.n.world.rows("workspaces").find((row) => row.workspace === workspace);
 
 /** The ticks `caller`'s answer on `thing` at `workspace` carries, with what they give, sorted (none: not let in). */
 const ticksOn = async (workspace: WorkspaceId, thing: ThingId, caller: P4Principal) =>
-	[...((await s.n.things.answerOf({ workspace, thing, callerKey: callerKey(caller) }, context))?.ticks ?? [])].sort();
+	s.n.host.root(async (ctx) => {
+		const answer = await (await ctx.get(Things, {})).answerOf(
+			{ workspace, thing, callerKey: callerKey(caller) },
+			ctx,
+		);
+		return [...(answer?.ticks ?? [])].sort();
+	}, context);
 
 /** Session `session`'s agent thing's row. */
 async function rowOf(session: SessionId) {
@@ -178,7 +194,7 @@ describe("making a session", () => {
 		const pis = await piDefaults({ model: far, location: null, shared: true, opensWith: null });
 		assert.deepEqual((await rowOf(await s.session("In Pi")))?.model, far);
 		const plain = (parent: WorkspaceId, name: string) =>
-			s.n.things.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context);
+			s.n.things.makeWorkspace({ kind: Place.name, workspace: parent, name, input: {}, by: BY }, context);
 		const project = await plain(s.n.pi, "Project");
 		const defaults = { model: near, location: null, shared: true, opensWith: null };
 		const projects = await s.n.things.make(
@@ -214,7 +230,7 @@ describe("making a session", () => {
 		await refused(
 			s.session("Refused", { model: { provider, model: ids.model("no-such-model"), thinking: "off" } }),
 			"forbidden",
-			"modelNotOffered",
+			"modelNotOfferedHere",
 		);
 		// The agent thing's `deleted` runs once the make is refused (the things layer's job).
 		await eventually(rows, (count) => count === before);
@@ -391,7 +407,11 @@ describe("where a session starts (R41)", () => {
 	});
 	it("This device's home not reached (its connect failed): the make is refused, never a session nowhere", async () => {
 		await s.close();
-		s = await sessionsServer(context, [UNREACHABLE_DEVICE, ...WITH_MACHINES, ...WITH_MODELS]);
+		s = await sessionsServer(context, [
+			UNREACHABLE_DEVICE,
+			...(await withMachines(context)),
+			...(await withModels(context)),
+		]);
 		const { byAnn } = await machines();
 		await assert.rejects(byAnn("Home", {}), /This device can't be reached/, "the make refused");
 		assert.deepEqual(
@@ -455,12 +475,12 @@ describe("a session's own agents and a setup agent (ERNDL-1503)", () => {
 					"own agents: no Hide, no Share",
 				);
 				assert.ok(mayMake(ref.makes!.value, NotesKind));
-				// Defaults here (Override here) only at Admin for agents.
+				// No Defaults in a session: they shape only sessions made below their place (and agents need Admin).
 				assert.ok(!mayMake(ref.makes!.value, SessionDefaultsKind), "own agents: no Override here of Defaults");
 				await refused(
 					ref.makeThing!({ kind: SessionDefaultsKind.name, name: "Own", input: NO_PRESET }, ctx),
 					"forbidden",
-					"makeNeedsAdmin",
+					"appliesOnlyBelow",
 				);
 			},
 			context,
@@ -468,7 +488,8 @@ describe("a session's own agents and a setup agent (ERNDL-1503)", () => {
 		// P's Defaults from above: read, never edited.
 		assert.deepEqual(await grantedOn(s, agents, session, SessionDefaultsKind, above, context), ["defaults", "read"]);
 
-		// A setup agent: Admin at P makes its own session Private, then hides, edits and overrides Defaults below P.
+		// A setup agent: Admin at P makes its own session Private, then hides and edits Defaults below P, and overrides
+		// them in Q below P; never in S, a session, where they would shape nothing.
 		const setup = await s.session("Setup");
 		const party: Party = { kind: "agent", session: setup };
 		assert.equal(lineOf(setup)?.private, 0);
@@ -482,6 +503,21 @@ describe("a session's own agents and a setup agent (ERNDL-1503)", () => {
 			session,
 			async (ref, ctx) => {
 				assert.ok(workspaceMethods(ref).includes("hideThing"));
+				assert.ok(!mayMake(ref.makes!.value, SessionDefaultsKind), "no Override here of Defaults in a session");
+				await refused(
+					ref.makeThing!({ kind: SessionDefaultsKind.name, name: "Override", input: NO_PRESET }, ctx),
+					"forbidden",
+					"appliesOnlyBelow",
+				);
+			},
+			context,
+		);
+		const q = await plainIn(p, "Q");
+		await onWorkspace(
+			s,
+			setupAgents,
+			q,
+			async (ref, ctx) => {
 				assert.ok(mayMake(ref.makes!.value, SessionDefaultsKind));
 				await ref.makeThing!({ kind: SessionDefaultsKind.name, name: "Override", input: NO_PRESET }, ctx);
 			},

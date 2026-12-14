@@ -15,13 +15,12 @@ import {
 	type PluginFacet,
 	until,
 } from "@earendil-works/p4/v1";
-import { OneThing, type ServerRuntime as Runtime, Secrets, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { eventually, within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { refused } from "../../things/test/kind-server.ts";
-import { Board } from "../../things/test/kinds.ts";
-import { type World, world } from "../../things/test/world.ts";
+import { OneThing, type ServerRuntime as Runtime, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { ids, refused, thingsStore, within } from "@earendil-works/p4/v1/testing";
+import { Board } from "../../../test/things/kinds.ts";
+import { type World, world } from "../../../test/things/world.ts";
+import { eventually } from "../../../test/until.ts";
+import { Secrets } from "../contract.server.ts";
 import { FileVaultKind } from "../contract.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
 import { FileVaults, fileVaultKeyPath } from "../file-vault.ts";
@@ -101,7 +100,7 @@ describe("the secrets server facet", () => {
 		const base = runtime(() => dataDir);
 		// Initialize the Things store before observing the next host's vault selection publication.
 		const initial = await world(context, [base], { at: path });
-		await initial.host.get(ThingsStore, {}, context);
+		await thingsStore(initial.host, context);
 		await initial.close(context);
 
 		const published = Promise.withResolvers<void>();
@@ -144,9 +143,9 @@ describe("the secrets server facet", () => {
 			assert.notEqual(seeded, original, "the snapshot already contained the original vault Thing");
 			const values = await next.host.get(EncryptedValueStore, {}, context);
 			assert.deepEqual((await values.vaultSelection({}, context)).primaryVault, active);
-			const things = await next.host.get(ThingsStore, {}, context);
+			const things = await thingsStore(next.host, context);
 			const thing = await things.make(
-				{ kind: Board.name, workspace: await things.pi({}, context), name: "Owner", input: {}, by: BY },
+				{ kind: Board.name, workspace: things.pi, name: "Owner", input: {}, by: BY },
 				context,
 			);
 			const secrets = await next.host.get(Secrets, {}, context);
@@ -172,8 +171,8 @@ describe("the secrets server facet", () => {
 		const running = await testWorld(t, () => dataDir);
 		const one = await running.host.get(OneThing, { kind: FileVaultKind.name }, context);
 		const vault = await until(one.thing, (thing) => thing !== "", within("the file vault", context));
-		const things = await running.host.get(ThingsStore, {}, context);
-		const pi = (await things.workspaces.children.page({ parent: ids.workspace("") }, 1, context)).items[0]!.workspace;
+		const things = await thingsStore(running.host, context);
+		const pi = things.pi;
 		// A kind's one thing is a fixed thing of Pi: nothing removes or deletes it, server code included.
 		await refused(things.remove({ workspace: pi, thing: vault }, context), "invalid", "fixedStays");
 		assert.equal(one.thing.value, vault);
@@ -210,8 +209,8 @@ describe("the secrets server facet", () => {
 		one.release();
 		assert.equal(running.rows("things").filter((row) => row.kind === FileVaultKind.name).length, 0);
 
-		const things = await running.host.get(ThingsStore, {}, context);
-		const pi = (await things.workspaces.children.page({ parent: ids.workspace("") }, 1, context)).items[0]!.workspace;
+		const things = await thingsStore(running.host, context);
+		const pi = things.pi;
 		const thing = await things.make({ kind: Board.name, workspace: pi, name: "Thing", input: {}, by: BY }, context);
 		const secrets = await running.host.get(Secrets, {}, context);
 		await assert.rejects(secrets.put({ thing, value: Uint8Array.of(1) }, context), (error: unknown) => {

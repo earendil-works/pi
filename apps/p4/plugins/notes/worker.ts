@@ -20,19 +20,18 @@ import {
 	WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { chord } from "@earendil-works/p4/v1/worker";
 import {
 	answered,
-	type Budget,
-	chord,
 	defineTool,
 	getThingWith,
 	MAKER_NOTE,
 	makeAsAgents,
 	type SessionObjects,
-	thingMention,
 	thingTools,
 	WORKSPACE_FROM,
-} from "@earendil-works/p4/v1/worker";
+} from "@earendil-works/p4/v1/worker/harness";
+import { type Budget, thingMention } from "@earendil-works/p4/v1/worker/mentions";
 import { NotebookId, NoteId, NotesKind, NotesOrder, NotesPage, NoteText } from "./contract.ts";
 
 export default defineFacet((_host, self) => {

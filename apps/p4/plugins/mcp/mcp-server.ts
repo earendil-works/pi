@@ -8,7 +8,6 @@
 // (Secrets drops the thing's secrets); the connection ends with its last holder.
 
 import {
-	type AttemptId,
 	type Caller,
 	type Ctx,
 	type FacetHost,
@@ -16,23 +15,17 @@ import {
 	invalid,
 	type P4Principal,
 	type PersonId,
-	ThisDevice,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import {
-	CredentialSignIns,
-	callerOf,
-	machineAnswer,
-	machineAvailable,
-	OneThing,
-	Things,
-	thingServer,
-} from "@earendil-works/p4/v1/server";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
+import { callerOf, OneThing, Things, thingServer } from "@earendil-works/p4/v1/server";
+import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
+import { machineAnswer, machineAvailable } from "@earendil-works/p4/v1/server/environments";
 import { McpConnection } from "./connection.ts";
 import { McpSignInSources } from "./contract.server.ts";
-import { MCP_FLOW, type McpServerId, McpServerKind, type McpTransport } from "./contract.ts";
-import type { McpCredential } from "./credential.ts";
+import { McpServerKind, type McpTransport } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { MCP_FLOW } from "./own.ts";
 import { McpSignIns } from "./sign-ins.ts";
 import { McpStore } from "./store.ts";
 
@@ -73,14 +66,23 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 				},
 				reconnect: (ctx) => connection.reconnect(ctx),
 				startSignIn: async ({ method }, ctx) => {
-					// The flow is started for this server here, behind Edit: a page can't name a thing to sign in for.
 					await unsourced(ctx);
 					const sign = await ctx.get(CredentialSignIns, { person: personOf(caller) });
-					return sign.start({ flow: MCP_FLOW, method, thing }, ctx);
+					// The page's origin is Chord's admission of its link, never the page's input.
+					const { admittedOrigin } = ctx;
+					return sign.start(
+						{
+							flow: MCP_FLOW,
+							method,
+							thing,
+							...(admittedOrigin === undefined ? {} : { browserOrigin: admittedOrigin }),
+						},
+						ctx,
+					);
 				},
 				signIn: async ({ attempt }, ctx) => {
 					await unsourced(ctx);
-					await keepSignIn(thing, personOf(caller), attempt, ctx);
+					await signIns.keep({ server: thing, person: personOf(caller), attempt }, ctx);
 					return null;
 				},
 				signOut: async (_args, ctx) => {
@@ -117,18 +119,6 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 function personOf(caller: Caller): PersonId {
 	if (caller.kind !== "person") throw invalid("args", "mcp: only a person signs in at an MCP server");
 	return caller.person;
-}
-
-/**
- * Keeps `person`'s finished sign-in `attempt` as MCP server `thing`'s: adopted (once; only one `startSignIn` started for
- * this server), then kept while the server is still at the address it signed in at (`McpSignIns.keep`).
- */
-async function keepSignIn(thing: McpServerId, person: PersonId, attempt: AttemptId, ctx: Ctx<P4Principal>) {
-	const sign = await ctx.get(CredentialSignIns, { person });
-	const adopted = await sign.adopt({ attempt, flow: MCP_FLOW, thing }, ctx);
-	// The MCP server flow's answer (its flow checked by the adopt).
-	const { url, state } = adopted.credential as McpCredential;
-	await (await ctx.get(McpSignIns, {})).keep({ server: thing, url, state }, ctx);
 }
 
 /**

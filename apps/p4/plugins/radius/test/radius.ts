@@ -1,21 +1,23 @@
 // A stand-in Radius for the Radius machines' tests (as p2's `radius-fixture.ts` and `radius-machine.ts`, in one): an
-// HTTP server on a loopback port answering Radius's sign-in side (`oauth-stand-in.ts`, every access token it grants the
-// one bearer, so a Pi signs in to it through the real plugin), the owner's API (list the machines of kind `env`, mint an
-// enrollment code with its install commands, remove a machine) for that bearer, and each owner's client channel
-// (`/v1/servers/<id>/connect`, `pi-server.client.v2`) of an online machine with a real `pi-env serve` of this machine's
-// daemon, after the head `{ type: "pi-env", token }`, as a machine running `pi-env agent` serves it. A refused channel
-// answers as Radius does: 401 for another bearer, 404 for a machine it doesn't list, 503 for one offline; every
-// refusal's body echoes the request's Authorization (as a careless gateway might), and the bearer is a sentinel, so a
-// case finds it wherever it leaks. A listing can be broken or down, the bearer refused, and open channels dropped. What
-// the cases check is kept: the heads it saw, the channels open, the enrollments and listings asked for.
+// HTTP server on a loopback port answering Radius's sign-in side (`test/radius-stand-in.ts`, every access token it
+// grants the one bearer, so a Pi connects to it through the real plugin), the owner's API (list the machines of kind
+// `env`, mint an enrollment code with its install commands, remove a machine) for that bearer, and each owner's client
+// channel (`/v1/servers/<id>/connect`, `pi-server.client.v2`) of an online machine with a real `pi-env serve` of this
+// machine's daemon (or, for a machine a case gave one, a scripted agent with forwards: `pi-env-agent.ts`), after the
+// head `{ type: "pi-env", token }`, as a machine running `pi-env agent` serves it. A refused channel answers as Radius
+// does: 401 for another bearer, 404 for a machine it doesn't list, 503 for one offline; every refusal's body echoes the
+// request's Authorization (as a careless gateway might), and the bearer is a sentinel, so a case finds it wherever it
+// leaks. A listing can be broken or down, the bearer refused, and open channels dropped. What the cases check is kept:
+// the heads it saw, the channels open, the enrollments and listings asked for.
 
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { uuidv7 } from "@earendil-works/p4/v1";
 import { piEnvDaemons } from "@earendil-works/p4/v1/server";
 import { WebSocketServer } from "ws";
-import { ORGANIZATION, oauthStandIn, type StandInOAuth } from "./oauth-stand-in.ts";
+import { ORGANIZATION, oauthStandIn, type StandInOAuth } from "../../../test/radius-stand-in.ts";
+import { type ScriptedAgent, serveAgent } from "./pi-env-agent.ts";
 
 /** Why the channel cases can't run here: no pi-env daemon for this machine; `false`: they run. */
 export const DAEMON_SKIP: string | false =
@@ -28,8 +30,13 @@ export { ORGANIZATION };
 /** The bearer the stand-in takes: a sentinel a case looks for wherever it must never show. */
 export const BEARER = "sentinel-bearer-7f3a9c";
 
-/** A machine at the stand-in. */
-export type StandInMachine = { serverId: string; name: string; status: "online" | "offline" };
+/** A machine at the stand-in; with `agent`, a scripted agent serves its channels instead of a real daemon. */
+export type StandInMachine = {
+	serverId: string;
+	name: string;
+	status: "online" | "offline";
+	agent?: ScriptedAgent;
+};
 
 /** The stand-in: its gateway, its machines (change them freely), what it saw, and its end. */
 export type StandInRadius = {
@@ -45,16 +52,21 @@ export type StandInRadius = {
 	open(): number;
 	/** Answers the next listing with `body` instead (wire input a test breaks). */
 	breakListing(body: unknown): void;
+	/**
+	 * Holds the next listing's answer (made when it is asked) until the function answered is called: a listing still
+	 * out while the Pi signs in again.
+	 */
+	holdListing(): () => void;
 	/** Whether every listing fails (500, its body echoing the request's Authorization, as a careless gateway might). */
 	listingDown: boolean;
-	/** Whether Radius refuses the bearer (401 for every request and channel), as for a sign-in it revoked. */
+	/** Whether Radius refuses the bearer (401 for every request and channel), as for a bearer it revoked. */
 	refusing: boolean;
 	/** How many listings were asked for. */
 	listings(): number;
 	/** Ends every open channel, as Radius does when a machine's agent drops. */
 	drop(): void;
-	/** Adds an online machine named `name`: its server id. */
-	add(name: string, status?: "online" | "offline"): string;
+	/** Adds an online machine named `name` (served by `agent` when given): its server id. */
+	add(name: string, status?: "online" | "offline", agent?: ScriptedAgent): string;
 	close(): Promise<void>;
 };
 
@@ -65,6 +77,7 @@ export async function startRadius(): Promise<StandInRadius> {
 	const enrollments: unknown[] = [];
 	const children = new Set<ChildProcessWithoutNullStreams>();
 	let broken: { body: unknown } | undefined;
+	let held: PromiseWithResolvers<void> | undefined;
 	let open = 0;
 	let listings = 0;
 	let gateway = "";
@@ -93,7 +106,7 @@ export async function startRadius(): Promise<StandInRadius> {
 				broken = undefined;
 				return answer(response, 200, instead);
 			}
-			return answer(response, 200, {
+			const listed = {
 				servers: machines.map((machine) => ({
 					serverId: machine.serverId,
 					kind: "env",
@@ -102,7 +115,12 @@ export async function startRadius(): Promise<StandInRadius> {
 					status: machine.status,
 					lastSeenAt: "2026-12-01T10:00:00Z",
 				})),
-			});
+			};
+			const hold = held;
+			held = undefined;
+			if (hold === undefined) return answer(response, 200, listed);
+			void hold.promise.then(() => answer(response, 200, listed));
+			return;
 		}
 		if (request.method === "POST" && url.pathname === "/v1/pi/servers/enrollments") {
 			enrollments.push(JSON.parse(body));
@@ -143,7 +161,12 @@ export async function startRadius(): Promise<StandInRadius> {
 		sockets.handleUpgrade(request, socket, head, (channel) => {
 			open++;
 			let child: ChildProcessWithoutNullStreams | undefined;
+			let scripted: ((data: Buffer) => void) | undefined;
 			channel.on("message", (data: Buffer, binary) => {
+				if (scripted !== undefined) {
+					scripted(data);
+					return;
+				}
 				if (child !== undefined) {
 					if (binary) child.stdin.write(data);
 					else channel.close(1008);
@@ -153,6 +176,10 @@ export async function startRadius(): Promise<StandInRadius> {
 				heads.push(parsed);
 				if (binary || parsed.type !== "pi-env" || !/^[0-9a-f]{1,64}$/.test(parsed.token ?? "")) {
 					channel.close(1008);
+					return;
+				}
+				if (machine.agent !== undefined) {
+					scripted = serveAgent(machine.agent, parsed.token!, (bytes) => channel.send(bytes, { binary: true }));
 					return;
 				}
 				child = spawn(piEnvDaemons().local!, ["serve", "--token", parsed.token!], { stdio: "pipe" });
@@ -182,15 +209,20 @@ export async function startRadius(): Promise<StandInRadius> {
 		breakListing: (body) => {
 			broken = { body };
 		},
+		holdListing: () => {
+			const hold = Promise.withResolvers<void>();
+			held = hold;
+			return () => hold.resolve();
+		},
 		listingDown: false,
 		refusing: false,
 		listings: () => listings,
 		drop: () => {
 			for (const client of sockets.clients) client.terminate();
 		},
-		add: (name, status = "online") => {
-			const serverId = randomUUID();
-			machines.push({ serverId, name, status });
+		add: (name, status = "online", agent) => {
+			const serverId = uuidv7();
+			machines.push({ serverId, name, status, ...(agent === undefined ? {} : { agent }) });
 			return serverId;
 		},
 		close: async () => {

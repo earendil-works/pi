@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A daemon that takes longer than 30 s to answer `hello` (a VM booting without KVM, say) no longer fails with `pi-env connection timed out`: the 30 s silence limit starts after `hello`, and only the 60 s start limit bounds the start ([#12648](https://github.com/earendil-works/pi/issues/12648)).
+- Kept terminals release the pseudo-terminal and input thread when the program exits, without losing replay. Closing the last terminal in a scope removes its empty runtime folder.
+
+## [1.10.0] - 2026-12-11
+
 ### Breaking Changes
 
 - pi-env keeps its files where each platform expects them (`docs/paths.md`): the deployed daemon goes to the remote's Tools folder (`~/Library/Application Support/Pi/Tools` on macOS, `~/.local/share/pi/tools` on Linux and Android, `%LOCALAPPDATA%\Pi\Tools` on Windows) instead of `~/.pi/mobile/tools`, which is left as it is. `pi-env agent` keeps its enrollment, credentials, forwards and installed binary in its data directory (`~/Library/Application Support/Pi/Env`, `~/.local/share/pi/env`, `%LOCALAPPDATA%\Pi\Env`) and `agent.log` and `status.json` in its state directory (`~/Library/Logs/Pi/Env`, `~/.local/state/pi/env`, `%LOCALAPPDATA%\Pi\Logs\Env`) instead of `~/.pi/env`; `--state DIR` still keeps everything in one directory. A machine already enrolled in `~/.pi/env` keeps it, as if `--state ~/.pi/env` were given, unless it is enrolled in the new data directory too (that one wins); only machines enrolled anew use the new directories (`docs/agent.md`). `status` reports `dataDir` beside `stateDir`. On Linux and Android pi-env follows no `XDG_*` variable, so every shell, `ssh` command and service manager finds the same enrollment; one that would move its folders is named in a warning.
@@ -18,6 +25,7 @@
 ### Fixed
 
 - `detectPlatform` refuses a remote home that is not an absolute path, and starting a daemon on Windows through cmd.exe refuses a path with characters cmd.exe interprets.
+- Input written to a kept terminal right after `openTerminal` or `attachTerminal` returned could be dropped: the daemon reported the terminal before `ptyWrite` could reach it.
 
 ## [1.9.1] - 2026-12-10
 

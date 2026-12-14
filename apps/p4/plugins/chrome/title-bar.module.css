@@ -1,0 +1,114 @@
+/* The window's title bar (title-bar.tsx, title-bar-items.tsx): one row, never wrapped; its slot "leading", the title
+ * taking the room left (it gives way first, truncated), "trailing" at the end; every button keeps its size. On a
+ * desktop the chrome's own trailing items keep to half the bar, the statuses whole, the account's name (capped itself)
+ * truncating.
+ * The title: the icon in the rail rows' icon column, the title in a heading's type, the subtitle beside it on a desktop
+ * (giving way long before it) and under it on a phone. Where it sits and how tall it is: frame.module.css. Elanor's
+ * tokens only. */
+
+.bar {
+	flex-wrap: nowrap;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.slot {
+	display: flex;
+	flex: none;
+	flex-wrap: nowrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+/* A slot nothing is in takes no room and no gap (`:has` from Chrome 105: before, an empty slot keeps its gap). */
+.slot:not(:has(> :not(.items), > .items > .item:not(:empty))) {
+	display: none;
+}
+
+/* The leading slot (the switcher) gives way before the trailing one. */
+.slot[data-title-bar-slot="leading"] {
+	flex-shrink: 1;
+}
+
+/* A slot's items, and each item's content, lie in it as its own children would. */
+.items,
+.item {
+	display: contents;
+}
+
+.bounded {
+	max-inline-size: 50%;
+}
+
+/* The plugins chip and the connection: whole whatever the account's name. */
+.bounded [role="status"] {
+	flex: none;
+}
+
+/* The title takes the room the slots leave, never theirs: a long name gives way, never the controls. */
+.title {
+	display: flex;
+	flex: 1 1 0;
+	align-items: center;
+	min-inline-size: 0;
+}
+
+/* The title's block: the icon and the title, then the subtitle. */
+.titleBlock {
+	display: flex;
+	flex: 1 1 auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-inline-size: 0;
+}
+
+.titleLine {
+	display: flex;
+	flex: 0 1 auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-control-gap-large);
+	min-inline-size: 0;
+}
+
+.icon {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.icon > svg {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.heading {
+	display: flex;
+	flex: 1;
+	align-items: baseline;
+	min-inline-size: 0;
+	margin: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The subtitle gives way long before the title does (truncated by its own look, else cut). */
+.subtitle {
+	display: flex;
+	flex: 0 1000 auto;
+	min-inline-size: 0;
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+@media (width < 48rem) {
+	.titleBlock {
+		flex-direction: column;
+		align-items: stretch;
+		gap: 0;
+	}
+}

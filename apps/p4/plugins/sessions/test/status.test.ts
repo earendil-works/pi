@@ -1,6 +1,7 @@
-// A session row's status (`status.ts`, `markOf`; target §20): failed, then working, then unread, else idle, over
-// every combination of attention and read state (a run under way is working, whatever it answered before), for a Selection's row and a level's child (its presence); a row
-// without the read mark stored is never unread, nor one whose summary has no answer yet. `SessionMark` in a browser:
+// A session row's status (`status.ts`, `markOf`; target §20): failed, then working, then unread, else idle, over every
+// combination of attention and read state (a run under way is working, whatever it answered before), for a Selection's
+// row and a level's child (its presence); a row without the read mark stored is never unread, nor one whose summary has
+// no answer yet. `SessionMark` drawing them: `session-mark.test.tsx` (page stand-ins), its look in a browser
 // `session-mark.test.ts`.
 
 import assert from "node:assert/strict";

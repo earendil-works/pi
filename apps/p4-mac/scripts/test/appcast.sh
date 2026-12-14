@@ -1,3 +1,5 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2154 # lib.sh's variables ($scratch, $feed, $key, $dl): test-scripts.sh sources it first
 # scripts/appcast.sh (ERNDL-1384): the channel's next appcast and deltas, with the Sparkle tools of PiKit's resolved
 # package (the version scripts/sparkle.env pins), a throwaway EdDSA key, apps holding Sparkle (lib.sh) in HFS+ DMGs as
 # dmg.sh makes them, and a stand-in of dl (scripts/test/stand-in-dl.py) on which each test publishes what the script
@@ -11,9 +13,9 @@
 # tests cannot reach, as generate_appcast makes none of them: a new feed whose signature fails, older items it changed
 # or dropped, a delta that applies but gives another app, duplicate deltas; the script checks them anyway.
 
-# A throwaway key pair: the private seed and the public key, base64, as Sparkle's tools and Info.plist take them.
-secret=sKP+7VNC246kks62E0xgaiXRTeCATwKhMTqEKaC8TYw=
-public=LNtnMmRabGWa1CwyAx6FWHBPHYNEyy9RzcpGQWP1opA=
+# The tests' throwaway key pair: the private seed and the public key.
+source Tests/sparkle-test-key.env
+secret="$SPARKLE_TEST_SEED" public="$SPARKLE_TEST_PUBLIC_KEY"
 tools=PiKit/.build/artifacts/sparkle/Sparkle/bin
 
 # The version of minute $1 of 2026-12-10, 0 to 59.

@@ -26,47 +26,45 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	MachineV1,
 	type P4Principal,
 	type PluginFacet,
 	type ThingId,
-	ThisDevice,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { ids, type TestedPlugin, testPlugin } from "@earendil-works/p4/v1/testing";
+import { ids, type KindServer, kindServer, type TestedPlugin, testPlugin, within } from "@earendil-works/p4/v1/testing";
 import {
 	type ConversationId,
 	type ExecutionEnv,
-	type HarnessLocation,
-	type HarnessPart,
-	type InterfaceHeld,
 	LocalExecutionEnv,
-	MachineEnvs,
-	MachineProcesses,
-	type MachineProcessOptions,
 	NodeExecutionEnv,
-	type OpenHarness,
 	type PromptSection,
 	piEnvDaemons,
 	RemoteExecutionEnv,
+} from "@earendil-works/p4/v1/worker";
+import {
+	type HarnessLocation,
+	type HarnessPart,
+	InterfaceHarnessParts,
+	type InterfaceHeld,
+	type OpenHarness,
 	SessionHarness,
 	type SessionObjects,
-} from "@earendil-works/p4/v1/worker";
-import { within } from "../../../test/until.ts";
-import { BY, type KindServer, kindServer, workerObjects } from "../../things/test/kind-server.ts";
-import { InterfaceHarnessParts, ThingHarnessParts } from "../../things/thing-harness.ts";
-import thingsWorker from "../../things/worker.ts";
+	ThingHarnessParts,
+} from "@earendil-works/p4/v1/worker/harness";
+import { serveHarnessParts } from "../../../test/harness-parts.ts";
+import { talked } from "../../../test/program.ts";
+import { BOX_ENVS, BOXES, type BoxEnv, boxEnvs, TestBox } from "../../../test/test-machine.ts";
+import { BY, workerObjects } from "../../../test/things/kind-server.ts";
+import { MachineV1, ThisDevice } from "../contract.ts";
+import { MachineEnvs, MachineProcesses, type MachineProcessOptions } from "../contract.worker.ts";
 import environmentsServer from "../server.ts";
-import { talked } from "./program.ts";
-import { BOX_ENVS, BOXES, type BoxEnv, boxEnvs, TestBox } from "./test-machine.ts";
 
 /** The environments plugin's root. */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 /** The things plugin's worker facet: it serves the harness parts' registries, which the worker facet contributes to. */
-const THINGS: PluginFacet<P4Principal> = { name: "pi.things", facet: thingsWorker };
 
 /** The session. */
 const S1 = ids.session("s1");
@@ -108,14 +106,14 @@ async function oneThing(except = ""): Promise<ThingId> {
 }
 
 /**
- * The environments plugin's worker facet on s1's worker, with `stubs` beside the things plugin's and the harness
- * plugin's `SessionHarness` (`harness`: none open by default, as before it opens).
+ * The environments plugin's worker facet on s1's worker, with `stubs` beside the harness plugin's registries and its
+ * `SessionHarness` (`harness`: none open by default, as before it opens).
  */
 async function worker(
 	stubs: readonly PluginFacet<P4Principal>[] = [],
 	harness: PluginFacet<P4Principal> = harnessAt(undefined),
 ): Promise<TestedPlugin<P4Principal>> {
-	const built = await testPlugin(ROOT, { kind: "worker", session: S1, stubs: [THINGS, harness, ...stubs] }, context);
+	const built = await testPlugin(ROOT, { kind: "worker", session: S1, stubs: [harness, ...stubs] }, context);
 	workers.push(built);
 	return built;
 }
@@ -146,7 +144,7 @@ async function giving<T>(
 		async (ctx) => {
 			const held: InterfaceHeld<typeof MachineV1>[] = [];
 			for (const { thing, Kind, granted } of holdings) {
-				const ref = await ctx.get(Kind.contract, { workspace: s1, thing }, { readyTimeout: 500 });
+				const ref = await ctx.get(Kind.contract, { workspace: s1, thing });
 				held.push({
 					// Held as the machine interface: one of its things.
 					thing: ids.thing(thing, MachineV1),
@@ -167,7 +165,10 @@ async function giving<T>(
 	);
 }
 
-/** The prompt section of `part`, rendered for a request in `conversation` with `env`, the sections `shown` in effect. */
+/**
+ * The prompt section of `part`, rendered for a request in `conversation` with `env`, the sections `shown` in effect.
+ *
+ */
 function rendered(
 	part: HarnessPart,
 	conversation: number,
@@ -181,13 +182,14 @@ function rendered(
 }
 
 /**
- * The harness plugin's `SessionHarness`: with `location`, an open harness whose every conversation works there; none
- * open without.
+ * The harness plugin's kinds' parts' registries and its `SessionHarness`: with `location`, an open harness whose every
+ * conversation works there; none open without.
  */
 function harnessAt(location: HarnessLocation | undefined): PluginFacet<P4Principal> {
 	return {
 		name: "pi.harness",
 		facet: defineFacet((host, self) => {
+			serveHarnessParts(host);
 			host.serve(SessionHarness, { compose: (table) => table[0]?.value });
 			// Only `location` is read: where a conversation works.
 			if (location !== undefined)
@@ -504,7 +506,7 @@ describe("This device's modes on the worker", () => {
 		);
 		workers.splice(workers.indexOf(built), 1);
 		await built.close(context);
-		await assert.rejects(program.exited, /SIGKILL/);
+		await assert.rejects(program.exited, /lost with its machine.s programs/);
 	});
 
 	it("is Node with the daemon's listFiles without the flag: commands run in the worker's own process, programs through the daemon", async () => {

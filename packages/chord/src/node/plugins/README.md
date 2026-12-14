@@ -14,7 +14,8 @@ were made. esbuild is an optional peer dependency of `@earendil-works/chord`, im
 ```ts
 const plugins = createPlugins({
   roots: [{ path: "./plugins", required: true }, join(dataDir, "plugins")], base: ["./src"], onError,
-  api: { name: "@acme/app", versions: ["v3", "v2"] },                                   // newest first
+  api: { name: "@acme/app", versions: ["v3", "v2"],                                     // newest first
+         files: { dir: appDir, modules: ["server", "worker", "web"], conditions: ["source"] } },  // published files
   kinds: { server: { platform: "node", hostPackages: ["@acme/app/v3", "@acme/app/v3/server", "@acme/app/v2"] },
            worker: { platform: "node", hostPackages: ["@acme/app/v3", "@acme/app/v3/worker", "@acme/app/v2"] },
            web: { platform: "browser", hostPackages: ["@acme/app/v3", "@acme/app/v3/web", "@acme/app/v2", "react"] } },
@@ -70,14 +71,23 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   resolves the Node way and must be in the `dependencies` of that file's nearest `package.json` inside its repository,
   its files lying, by their real paths, in a `node_modules` at or above that `package.json` up to its install top (a
   `file:` link out, a package's relative import or link leaving them, a stray copy above the install top: refused), each
-  checked against that file's own `package.json`, never another file's; a package's own imports, once the build ends,
+  checked against that file's own `package.json`, never another file's (another path of a host package's package than
+  the kind lists, `react-dom/client` beside `react-dom`, is refused wherever it is imported: bundled, it would be a
+  second copy; the error names the paths the app shares); a package's own imports, once the build ends,
   against every `package.json` that admitted it (one copy serves them all); the result's `tops` name every install top a
   package was admitted from. A relative path leaving the root and a package outside those `dependencies` are build
   errors naming the file; a facet file linked elsewhere must be its plugin's. With `api` (slice 12 §1): an API import at
   a version the app does not list, a module the kind's `hostPackages` lack, two versions in one facet, and Chord itself
-  (`@earendil-works/chord`, but `/plugins`) are refused. A plugin's root may lie under a `node_modules` (an app
+  (`@earendil-works/chord`, but `/plugins`) are refused. With `api.files` (`ApiFiles`: the API package's real `dir`,
+  its own `modules` below a version, the `conditions` the build resolves with), a subpath of a listed version that is
+  none of those modules (`@acme/app/v3/notes`: a plugin's contract the app publishes through an `exports` pattern)
+  resolves from `dir` through the package's `exports` as Node resolves them (an exact key, else the most specific
+  pattern, every `*` of the target replaced; under `conditions`, then `import` and `default`), never the importer's
+  `node_modules`, and is inlined as a copy:
+  in `copied` and `inputs`, with the files it imports by relative path, so an edit rebuilds every importer, whichever
+  root it lies in; it counts as that version's import, and its own bare imports must be host packages. A plugin's root may lie under a `node_modules` (an app
   installed from npm with its plugins): only the path below the root counts. A single-file plugin imports host packages
-  only. External: host packages, `@earendil-works/chord/plugins`, the plugin's `chord.external` packages and Node
+  only (and the API's published files, whose own relative imports are the API's). External: host packages, `@earendil-works/chord/plugins`, the plugin's `chord.external` packages and Node
   builtins (Node builds; a browser build refuses both). Browser builds collect CSS into one stylesheet (`css`; a
   `*.module.css` file scoped to its plugin and file: its classes renamed `chord_<hash>_<file>_<class>`, its import
   esbuild's mapping, `composes` and escaped names included, `css-modules.ts`; a stylesheet's `url()` is an asset, an

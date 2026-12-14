@@ -3,7 +3,8 @@
 // list behind `SubagentsBar`, a subagent's breadcrumb behind `SubagentTitle`, and the `subagent` tool's card.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { Components, componentOf, pluginTitle, SmartToyIcon, thingPage, toolCard } from "@earendil-works/p4/v1/web";
+import { Components, componentOf, pluginTitle, SmartToyIcon, thingPage } from "@earendil-works/p4/v1/web";
+import { toolCard } from "@earendil-works/p4/v1/web/transcript";
 import { subagentCard } from "./card.tsx";
 import { SubagentToolsKind } from "./contract.ts";
 import { SubagentsBar, SubagentTitle } from "./contract.web.ts";
@@ -14,11 +15,12 @@ import { SubagentTitleView } from "./subagent-title.tsx";
 import { SubagentsBarView } from "./subagents-bar.tsx";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: subagentsPlugin.name, title: messages.message("plugin"), Icon: SmartToyIcon });
+	pluginTitle(self, { plugin: subagentsPlugin.name, title: messages.message("plugin"), icon: SmartToyIcon });
 	thingPage(self, SubagentToolsKind, {
 		title: messages.message("kindTitle"),
-		Icon: SmartToyIcon,
+		icon: SmartToyIcon,
 		views: [],
+		configuration: true,
 		hiddenLine: messages.message("hiddenLine"),
 	});
 	self.contribute(Components, [

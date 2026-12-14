@@ -8,9 +8,9 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, pageWorld } from "@earendil-works/p4/v1/testing";
+import { onEveryPage, recordFrames, sentFrames, sentHolds, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { closeSheet, memberSheet, withKids } from "./group-page.ts";
-import { onEveryPage, pageWorld, recordFrames, sentFrames, sentHolds } from "./page-world.ts";
 import { marksNoAccess } from "./share-page.ts";
 
 describe("a group's page on every page", { skip: BROWSER_SKIP }, () => {
@@ -43,7 +43,7 @@ describe("a group's page on every page", { skip: BROWSER_SKIP }, () => {
 describe("a group's hold", { skip: BROWSER_SKIP }, () => {
 	// ERNDL-1476: the page's hold names the group's members, so its first answer carries them.
 	it("names its members: no follow of its own", async () => {
-		const w = await pageWorld({ as: "owner" });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner" });
 		try {
 			const { kids, leo } = await withKids(w);
 			await recordFrames(w.page);

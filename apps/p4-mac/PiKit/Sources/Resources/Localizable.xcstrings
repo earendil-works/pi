@@ -1,0 +1,178 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Debug": {
+      "comment": "The menu with the app's development switches",
+      "extractionState": "manual"
+    },
+    "Full-Screen Bar": {
+      "comment": "Debug menu: how the bar with the window buttons behaves over a full-screen window",
+      "extractionState": "manual"
+    },
+    "Transparent, Page Bar in Its Row": {
+      "comment": "Debug › Full-Screen Bar: the bar is see-through and the page keeps its top bar in the bar's row",
+      "extractionState": "manual"
+    },
+    "Opaque, Page Bar Below": {
+      "comment": "Debug › Full-Screen Bar: macOS's own opaque bar; the page lays out its top bar below it",
+      "extractionState": "manual"
+    },
+    "Check for Updates…": {
+      "comment": "App menu, after About Pi: checks for a new version of the app now, in the updater's window",
+      "extractionState": "manual"
+    },
+    "Restart to Update": {
+      "comment": "App menu, and a button of the alert that an update is ready: installs the downloaded update and opens the app again",
+      "extractionState": "manual"
+    },
+    "An update is ready. Restart Pi to update?": {
+      "comment": "The alert after a downloaded update has waited a week; its buttons are Restart to Update and Later",
+      "extractionState": "manual"
+    },
+    "Later": {
+      "comment": "A button of the alert that an update is ready: asks again a week later",
+      "extractionState": "manual"
+    },
+    "OK": {
+      "comment": "A button of the page's alert, confirm and prompt dialogs",
+      "extractionState": "manual"
+    },
+    "Cancel": {
+      "comment": "A button of the page's confirm and prompt dialogs",
+      "extractionState": "manual"
+    },
+    "An embedded page at %@ says:": {
+      "comment": "Heads a dialog (alert, confirm, prompt) of a frame embedded in Pi's page from another site; %@ is that site's origin, as https://example.com",
+      "extractionState": "manual"
+    },
+    "An embedded page says:": {
+      "comment": "Heads a dialog (alert, confirm, prompt) of a frame embedded in Pi's page whose site has no name (a sandboxed frame)",
+      "extractionState": "manual"
+    },
+    "Signed out of Pi": {
+      "comment": "Says on the window's cover that Pi's page has no sign-in: the person is signed out of Pi",
+      "extractionState": "manual"
+    },
+    "Sign In": {
+      "comment": "A button on the window's cover when Pi's page is signed out: signs the window in to Pi again",
+      "extractionState": "manual"
+    },
+    "Reload": {
+      "comment": "A button on the window's cover when Pi's page failed or is slow: signs in again and loads the page anew",
+      "extractionState": "manual"
+    },
+    "Show Anyway": {
+      "comment": "A button on the window's cover when Pi's page failed or is slow: shows the page as it is",
+      "extractionState": "manual"
+    },
+    "The page stopped working.": {
+      "comment": "Says on the window's cover that Pi's page crashed again before it was shown",
+      "extractionState": "manual"
+    },
+    "Pi isn't reachable.": {
+      "comment": "Says on the window's cover that Pi could not be reached again after a wait",
+      "extractionState": "manual"
+    },
+    "Couldn't sign in.": {
+      "comment": "Says on the window's cover that Pi refused the app's sign-in twice",
+      "extractionState": "manual"
+    },
+    "The page isn't responding.": {
+      "comment": "Says on the window's cover that Pi's page did not say it is ready",
+      "extractionState": "manual"
+    },
+    "Move Pi to Applications?": {
+      "comment": "Heads the alert at launch when Pi runs from its disk image or a read-only place: offers to move the app to the Applications folder",
+      "extractionState": "manual"
+    },
+    "Pi is running from its disk image. In Applications it starts in seconds and stays when the disk image is ejected.": {
+      "comment": "The text of the alert offering to move Pi to the Applications folder",
+      "extractionState": "manual"
+    },
+    "Move to Applications": {
+      "comment": "A button of the alert at launch: moves Pi to the Applications folder and opens it from there",
+      "extractionState": "manual"
+    },
+    "Not Now": {
+      "comment": "A button of the alert at launch: Pi runs from where it is, and asks again at its next launch from there",
+      "extractionState": "manual"
+    },
+    "Pi couldn't be moved to Applications.": {
+      "comment": "Heads an alert when moving Pi to the Applications folder failed; the reason follows",
+      "extractionState": "manual"
+    },
+    "Pi was moved to Applications, but couldn't reopen automatically.": {
+      "comment": "Heads an alert when Pi was copied to the Applications folder but the copy there could not be set to open by itself once this one quits; this copy keeps running",
+      "extractionState": "manual"
+    },
+    "Pi keeps running from where it is now. Next time, open Pi from Applications.": {
+      "comment": "Says in the alert that Pi couldn't reopen from the Applications folder after the move: this copy keeps running from where it was opened",
+      "extractionState": "manual"
+    },
+    "Moving Pi to Applications…": {
+      "comment": "Says on the window's cover that the app copies itself to the Applications folder",
+      "extractionState": "manual"
+    },
+    "Setting up Pi…": {
+      "comment": "Says on the window's cover that the app prepares the Pi it carries (copies it out of the app), before it starts it",
+      "extractionState": "manual"
+    },
+    "Starting Pi…": {
+      "comment": "Says on the window's cover that the app starts the Pi on this Mac",
+      "extractionState": "manual"
+    },
+    "Pi isn't answering.": {
+      "comment": "Says on the window's cover that the Pi on this Mac does not answer, and the app is not starting it",
+      "extractionState": "manual"
+    },
+    "Start Pi": {
+      "comment": "A button on the window's cover: starts the Pi on this Mac",
+      "extractionState": "manual"
+    },
+    "Pi didn't start.": {
+      "comment": "Says on the window's cover that starting the Pi on this Mac failed; the reason follows",
+      "extractionState": "manual"
+    },
+    "Try Again": {
+      "comment": "A button on the window's cover after the Pi failed to start: starts it again",
+      "extractionState": "manual"
+    },
+    "Show Log": {
+      "comment": "A button on the window's cover after the Pi failed to start: opens the Pi's log in Console",
+      "extractionState": "manual"
+    },
+    "Start a Pi with p4 to see it here.": {
+      "comment": "Says on the window's cover of a development build, which carries no Pi of its own, that no Pi runs: p4 is the command that starts one",
+      "extractionState": "manual"
+    },
+    "Pi's files couldn't be set up.": {
+      "comment": "Says on the window's cover why Pi didn't start: the app could not copy the Pi it carries out of itself",
+      "extractionState": "manual"
+    },
+    "Pi's Node couldn't run.": {
+      "comment": "Says on the window's cover why Pi didn't start: the Node program the app carries for Pi did not run",
+      "extractionState": "manual"
+    },
+    "Pi's start command couldn't be run.": {
+      "comment": "Says on the window's cover why Pi didn't start: the app could not run the command that starts Pi",
+      "extractionState": "manual"
+    },
+    "Pi took too long to start.": {
+      "comment": "Says on the window's cover why Pi didn't start: starting it did not finish in time",
+      "extractionState": "manual"
+    },
+    "Quit the Pi in %@ first.": {
+      "comment": "Says in the alert why Pi couldn't be moved to Applications: a Pi app there is open; %@ is that folder, as /Applications",
+      "extractionState": "manual"
+    },
+    "Pi stopped while starting, without saying why.": {
+      "comment": "Says on the window's cover why Pi didn't start: starting it ended without a reason from Pi",
+      "extractionState": "manual"
+    },
+    "Another app is at %@. It was left as it is.": {
+      "comment": "Says in the alert why Pi couldn't be moved to Applications: another app (not a copy of this one) has its name there; %@ is its path, as /Applications/Pi.app",
+      "extractionState": "manual"
+    }
+  },
+  "version": "1.0"
+}

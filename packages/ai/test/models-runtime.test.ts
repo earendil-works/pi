@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { InMemoryCredentialStore } from "../src/auth/credential-store.ts";
-import type { ApiKeyAuth, CredentialStore, OAuthAuth, ProviderAuth } from "../src/auth/types.ts";
+import type {
+	ApiKeyAuth,
+	AuthRedirectRequest,
+	CredentialStore,
+	OAuthAuth,
+	OAuthCredential,
+	ProviderAuth,
+	ProviderAuthInteraction,
+} from "../src/auth/types.ts";
 import { calculateCost, createModels, createProvider, hasApi, type Provider } from "../src/models.ts";
 import { InMemoryModelsStore, type ModelsStore, type ModelsStoreEntry } from "../src/models-store.ts";
 import type { Api, AssistantMessage, Context, Model, SimpleStreamOptions, StreamOptions, Usage } from "../src/types.ts";
@@ -999,6 +1007,41 @@ describe("Models runtime", () => {
 		expect((await models.getAvailable("ambient")).map((model) => model.provider)).toEqual(["ambient"]);
 	});
 
+	// #11692: a second read inside the check could find an expired OAuth credential written after the
+	// first read and refresh it.
+	it("checks API key auth with the credential it read, without reading it again", async () => {
+		const stored = new InMemoryCredentialStore();
+		await stored.modify("both", async () => ({ type: "oauth", access: "expired", refresh: "refresh", expires: 0 }));
+		let reads = 0;
+		const credentials: CredentialStore = {
+			// The first read misses the OAuth credential, as when it is written between two reads.
+			read: async (providerId, options) => (reads++ === 0 ? undefined : stored.read(providerId, options)),
+			list: (options) => stored.list(options),
+			modify: (providerId, fn, options) => stored.modify(providerId, fn, options),
+			delete: (providerId, options) => stored.delete(providerId, options),
+		};
+		let refreshes = 0;
+		const models = createModels({ credentials });
+		models.setProvider(
+			testProvider({
+				id: "both",
+				auth: {
+					apiKey: envKeyAuth("env-key"),
+					oauth: testOAuth({
+						refresh: async (credential) => {
+							refreshes++;
+							return credential;
+						},
+					}),
+				},
+			}),
+		);
+
+		expect(await models.checkAuth("both")).toEqual({ source: "env", type: "api_key" });
+		expect(reads).toBe(1);
+		expect(refreshes).toBe(0);
+	});
+
 	it("runs provider login and logout through the credential store", async () => {
 		const credentials = new InMemoryCredentialStore();
 		const apiKey = envKeyAuth(undefined);
@@ -1015,6 +1058,33 @@ describe("Models runtime", () => {
 
 		await models.logout("p1");
 		expect(await credentials.read("p1")).toBeUndefined();
+	});
+
+	it("forwards the app's redirect catcher to the login flow, bound to the interaction", async () => {
+		class AppInteraction {
+			readonly requests: AuthRedirectRequest[] = [];
+			prompt = async () => "unused";
+			notify = () => {};
+			async catchRedirect(request: AuthRedirectRequest) {
+				this.requests.push(request);
+				return undefined;
+			}
+		}
+		const seen: boolean[] = [];
+		const models = createModels();
+		const login = async (interaction: ProviderAuthInteraction): Promise<OAuthCredential> => {
+			seen.push(interaction.catchRedirect !== undefined);
+			await interaction.catchRedirect?.({ accepts: { type: "loopback" }, signal: interaction.signal });
+			return { type: "oauth", access: "a", refresh: "r", expires: Date.now() + 60_000 };
+		};
+		models.setProvider(testProvider({ id: "p1", auth: { oauth: testOAuth({ login }) } }));
+
+		const app = new AppInteraction();
+		await models.login("p1", "oauth", app);
+		await models.login("p1", "oauth", { prompt: async () => "unused", notify: () => {} });
+
+		expect(app.requests.map((request) => request.accepts)).toEqual([{ type: "loopback" }]);
+		expect(seen).toEqual([true, false]);
 	});
 
 	it("a stored credential without a matching handler blocks ambient fallback", async () => {

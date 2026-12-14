@@ -48,16 +48,24 @@ export const messages = transcriptPlugin.messages({
 		sessionView: "Conversation",
 		denied: "You can't read this conversation.",
 		missing: "This conversation isn't here.",
+		/** Where the composer goes when the session's agent thing isn't there for the reader (no reason given). */
+		composerUnavailable: "You can't send to this conversation here.",
 		loading: "Loading…",
 		loadingConversation: "Loading the conversation",
 		earlier: "Earlier messages",
 		loadingEarlier: "Loading earlier messages…",
 		start: "Start of conversation",
 		gap: "Load more",
+		/** A load that failed: the conversation's view, an earlier page, a gap's page; each with Retry. */
+		conversationFailed: "Couldn't load the conversation.",
+		earlierFailed: "Couldn't load earlier messages.",
+		gapFailed: "Couldn't load these messages.",
 		toEnd: "Scroll to the end",
 		copyAnswer: "Copy answer",
 		copied: "Copied",
 		thought: "Thought",
+		/** At detail 1, an answer's text that calls follow, a step of its run. */
+		note: "Note",
 		compacted: "Context compacted",
 		handoff: "Context handed off",
 		reset: "New context",
@@ -66,16 +74,32 @@ export const messages = transcriptPlugin.messages({
 		answerFailed: "The answer failed",
 		runFailed: "The run ended without an answer",
 		pickModel: "Pick a model",
-		used: (count: number) => (count === 1 ? "Used a tool" : `Used ${count} tools`),
+		/** A run's summary for a tool without its own: its name and count ("used web_fetch 3 times"). */
+		used: (tool: string, count: number) => (count === 1 ? `used ${tool}` : `used ${tool} ${count} times`),
 		failures: (count: number) => (count === 1 ? "1 failed" : `${count} failed`),
 		/** A run's line: before its first step, a thought being written, the count of its steps, its time. */
 		working: "Working…",
 		thinking: "Thinking…",
 		steps: (count: number) => (count === 1 ? "1 step" : `${count} steps`),
+		/** How long a step's call ran: milliseconds below a second, tenths below ten, then whole seconds and minutes. */
+		stepTime: (ms: number) =>
+			ms < 1000
+				? `${Math.round(ms)}ms`
+				: ms < 10_000
+					? `${(Math.floor(ms / 100) / 10).toFixed(1)}s`
+					: ms < 60_000
+						? `${Math.floor(ms / 1000)}s`
+						: `${Math.floor(ms / 60_000)}m ${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}s`,
 		elapsed: (seconds: number) =>
 			seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`,
-		/** A summary's parts joined: "Ran 4 commands, edited 2 files". */
-		joined: (parts: readonly string[]) => parts.join(", "),
+		/** A summary's parts joined, the first capitalized and the rest not: "Ran 4 commands, edited 2 files". */
+		joined: (parts: readonly string[]) =>
+			parts
+				.map(
+					(part, index) =>
+						(index === 0 ? part.charAt(0).toUpperCase() : part.charAt(0).toLowerCase()) + part.slice(1),
+				)
+				.join(", "),
 		running: (tool: string) => `Running ${tool}`,
 		statusRunning: "Running",
 		statusParked: "Waiting",
@@ -90,12 +114,33 @@ export const messages = transcriptPlugin.messages({
 			`${count === 1 ? "1 call" : `${count} calls`}${failed === 0 ? "" : `, ${failed} failed`}`,
 		script: "Script",
 		output: "Output",
+		/** The steps view: its title, what it says without a run, a step's sections. */
+		stepsTitle: "Steps",
+		stepsEmpty: "Press a run of the agent's work in the transcript to see its steps.",
+		/** A run the steps view's address names that the loaded entries don't hold: further back, or not there. */
+		runFurther: "This run is further back in the conversation.",
+		loadEarlier: "Load earlier messages",
+		runGone: "This run isn't in this conversation.",
+		input: "Input",
+		error: "Error",
+		images: (count: number): string => (count === 1 ? "Image" : "Images"),
+		noOutput: "No output.",
+		outputNotKept: "This call's output isn't kept after it ends.",
+		runningNow: "Running…",
+		copy: "Copy",
+		/** The detail level on /me: its title and each level's name. */
+		detail: "Transcript detail",
+		detailLevel: (level: number): string =>
+			level === 1 ? "Answers only" : level === 2 ? "Standard" : level === 3 ? "With thinking" : "Every step",
 		message: "Message",
 		placeholder: "Message the agent…",
 		placeholderTo: (name: string) => `Message ${name}…`,
 		// Above an archived subagent's composer: a send brings it back.
 		restoresSubagent: "Sending restores this subagent",
 		send: "Send",
+		// Send's menu: how the message reaches an agent that is working (at its next step, or once its run ended).
+		steer: "Steer",
+		queue: "Queue",
 		stop: "Stop",
 		close: "Close",
 		draftNotSaved: "This draft can't be saved on this device: the browser's storage is full or turned off.",
@@ -131,6 +176,11 @@ export const messages = transcriptPlugin.messages({
 				? `${failed[0]?.name} didn't upload: ${sentence(failed[0]?.why ?? "")}`
 				: `${failed.length} files didn't upload: ${failed.map(({ name, why }) => `${name} (${why})`).join(", ")}.`,
 		retry: "Retry",
+		/** A send holding uploads the code before a reload of the plugin started, still under way: it didn't go. */
+		uploadStranded: (names: readonly string[]) =>
+			names.length === 1
+				? `Not sent: ${names[0]} started uploading before an update. Send once it has landed, or remove it.`
+				: `Not sent: ${names.join(", ")} started uploading before an update. Send once they have landed, or remove them.`,
 		leftOut: (names: readonly string[], limit: string) =>
 			`${names.length === 1 ? "1 file wasn't" : `${names.length} files weren't`} attached: ${names
 				.map((name) => `${name} is larger than ${limit}`)
@@ -159,6 +209,15 @@ export const messages = transcriptPlugin.messages({
 		showLess: "Show less",
 		imageOf: (index: number, count: number) => `Image ${index} of ${count}`,
 		morePictures: (count: number) => `+${formatNumber(count)}`,
+		/** A picture whose bytes couldn't be had, on its cell with Retry. */
+		pictureFailed: "Couldn't load the picture.",
+		/** The picture viewer: where the picture is, its buttons. */
+		pictureCount: (index: number, count: number) => `${formatNumber(index)} of ${formatNumber(count)}`,
+		pictureActions: "Actions",
+		pictureDownload: "Download",
+		pictureClose: "Close",
+		picturePrevious: "Previous image",
+		pictureNext: "Next image",
 		queuedSteer: "Queued (steer)",
 		queuedFollowUp: "Queued (follow-up)",
 		/** The reader's own queued message: back into the composer, or dropped; and when it was no longer queued. */
@@ -173,6 +232,8 @@ export const messages = transcriptPlugin.messages({
 				? `Context: ${formatNumber(used)} tokens`
 				: `Context: ${formatNumber(used)} of ${formatNumber(size)} tokens used`,
 		contextName: "Context",
+		/** The context figure's name while its size isn't known: the measure is in an answer not loaded yet. */
+		contextUnknownName: "Context: not known until earlier messages load",
 		contextShare: (share: number) => `${formatNumber(share, PERCENT)} used`,
 		contextUsed: "Used",
 		contextFree: "Free",

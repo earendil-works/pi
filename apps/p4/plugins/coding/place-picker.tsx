@@ -4,25 +4,28 @@
 // with its kind's icon, its name and its path above it (the root, Global, named but left out of the paths: every path
 // starts there), the chosen one ✓; in the one picker frame (`PickerShell`: a
 // popover on a desktop, a sheet on a phone, Back closing it first). A pick hands the place on and closes the list. The
-// trigger reads only the chosen place (its hold's info); the list is held only while it shows, so the places below the
-// root and their changes reach the page only then.
+// trigger reads only the chosen place (its hold's info; "Not available" or the failure's words when it can't be read);
+// the list is held only while it shows, so the places below the root and their changes reach the page only then; a list
+// refused or failed says so in place of its rows.
 
 import { Button, Stack } from "@earendil-works/elanor-react";
-import { type KindName, Pi, SessionWorkspace, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type KindName, matchesWords, Pi, type WorkspaceId } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	CheckIcon,
 	ChoiceList,
 	ChoiceRow,
+	ErrorLine,
 	KeyboardArrowDownIcon,
-	matchesWords,
+	NotAvailable,
 	PickerShell,
 	SearchField,
 	useKindIcon,
 	useMessages,
 	useNames,
 	useRolePlaces,
-	useWatch,
 	useWorkspace,
+	type WholeHold,
 } from "@earendil-works/p4/v1/web";
 import { useMemo, useState } from "react";
 import styles from "./coding.module.css";
@@ -40,6 +43,9 @@ type Place = {
 	readonly text: string;
 };
 
+/** What the trigger reads of the chosen place. */
+const INFO = ["info"] as const;
+
 /** The picker (see the file's head): `value` the chosen place, `root` the top of the list. */
 export function PlacePicker({
 	root,
@@ -52,10 +58,18 @@ export function PlacePicker({
 }) {
 	const { t } = useMessages(messages);
 	const names = useNames();
-	const held = useWorkspace(value);
-	const chosen = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const held = useWorkspace(value, INFO);
+	const chosen = held.kind === "ready" ? held.held.data.info : undefined;
 	const iconOf = useKindIcon();
 	const Icon = chosen === undefined ? undefined : iconOf(chosen.kind);
+	const shown =
+		chosen !== undefined
+			? names.place(chosen.kind, chosen.name)
+			: held.kind === "unavailable"
+				? t("notAvailable")
+				: held.kind === "failed"
+					? held.error
+					: "";
 	return (
 		<PickerShell
 			data={{ "data-coding-where-popup": "" }}
@@ -69,9 +83,7 @@ export function PlacePicker({
 					iconEnd={<KeyboardArrowDownIcon />}
 					iconStart={Icon === undefined ? undefined : <Icon />}
 				>
-					<span className={styles.whereName}>
-						{chosen === undefined ? "" : names.place(chosen.kind, chosen.name)}
-					</span>
+					<span className={styles.whereName}>{shown}</span>
 				</Button>
 			}
 		>
@@ -89,16 +101,19 @@ export function PlacePicker({
 	);
 }
 
+/** What `makes` asks the places of: where a session may be made. */
+const MAKES_SESSION = { makes: SessionWorkspace } as const;
+
 /**
  * The places at and below `root` where the person may make a session (`useRolePlaces` with the session kind's make
- * rule over their role there): the root first, the rest by path and name.
+ * rule over their role there): the root first, the rest by path and name; the list's state while it has none.
  */
-function usePlaces(root: WorkspaceId): readonly Place[] {
-	const held = useRolePlaces(root, { makes: SessionWorkspace });
-	const rows = held.kind === "ready" ? held.rows : undefined;
+function usePlaces(root: WorkspaceId): WholeHold<Place> {
+	const held = useRolePlaces(root, MAKES_SESSION);
 	const names = useNames();
 	return useMemo(() => {
-		const places = (rows ?? []).map((row): Place => {
+		if (held.kind !== "ready") return held;
+		const places = held.rows.map((row): Place => {
 			// The path from Pi down to the place, itself last: shown without Pi, where every path starts.
 			const path = row.path
 				.slice(1, -1)
@@ -115,8 +130,8 @@ function usePlaces(root: WorkspaceId): readonly Place[] {
 		});
 		// The root first, the rest by path and name.
 		const top = (place: Place) => (place.kind === Pi.name ? 0 : 1);
-		return places.sort((a, b) => top(a) - top(b) || a.text.localeCompare(b.text));
-	}, [rows, names]);
+		return { kind: "ready", rows: places.sort((a, b) => top(a) - top(b) || a.text.localeCompare(b.text)) };
+	}, [held, names]);
 }
 
 /**
@@ -136,7 +151,10 @@ function PlaceList({
 	const places = usePlaces(root);
 	const iconOf = useKindIcon();
 	const [query, setQuery] = useState("");
-	const shown = places.filter((place) => matchesWords(place.text, query));
+	if (places.kind === "loading") return null;
+	if (places.kind === "denied") return <NotAvailable />;
+	if (places.kind === "failed") return <ErrorLine failure={places.error} />;
+	const shown = places.rows.filter((place) => matchesWords(place.text, query));
 	return (
 		<Stack gap="small">
 			<SearchField

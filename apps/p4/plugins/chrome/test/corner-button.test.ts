@@ -9,8 +9,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { setTitlebarArea, titlebarAreas, token } from "../../../test/titlebar-area.ts";
 import { at, chromePage, ERROR_TEXT, failSignOut, restoreSignOut, SIGN_OUT_FAILED } from "./chrome-page.ts";
-import { setTitlebarArea, titlebarAreas, token } from "./titlebar-area.ts";
 
 describe("the corner button", { skip: BROWSER_SKIP }, () => {
 	it("stands alone over a whole-page view: Home, the apps and the account in its menu", async () => {

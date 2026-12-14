@@ -1,9 +1,10 @@
 // The packages probe (`test/host-packages.test.ts`, `test/check-value.test.ts`): a web facet with no packages of its
-// own that imports every host package the page shares beside React and Elanor (React DOM, Marked, the six Base UI
-// parts) and the icons `/v1/web` offers for Max roam, and renders each; it builds only while each is a host package and
-// loads only while the page hands each out. What one shared instance makes possible is shown on the page: React DOM's
-// `createPortal` is `/v1/web`'s, Base UI's collapsible parts are Elanor's (its trigger and panel open inside Elanor's
-// root), and `checkValue` of `/v1` answers on the page. Test code: plain elements where Elanor's would add nothing.
+// own that imports every host package the page shares beside React and Elanor (React DOM, Marked, Elanor's Markdown, the six
+// Base UI parts) and the icons from `/v1/web`, and renders each; it builds only while each is a host
+// package and loads only while the page hands each out. What one shared instance makes possible is shown on the page:
+// React DOM's `createPortal` is `/v1/web`'s, Base UI's collapsible parts are Elanor's (its trigger and panel open
+// inside Elanor's root), Elanor's Markdown parses and renders with the page's Elanor, and `checkValue` of `/v1` answers
+// on the page. Test code: plain elements where Elanor's would add nothing.
 
 import { Accordion } from "@base-ui/react/accordion";
 import { Button } from "@base-ui/react/button";
@@ -11,6 +12,8 @@ import { Collapsible } from "@base-ui/react/collapsible";
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { Popover } from "@base-ui/react/popover";
 import { Tooltip } from "@base-ui/react/tooltip";
+import { parse } from "@earendil-works/elanor-markdown/core";
+import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { Collapsible as ElanorCollapsible, mergeProps, useRender } from "@earendil-works/elanor-react";
 import { checkValue, defineFacet, int, obj } from "@earendil-works/p4/v1";
 import {
@@ -39,6 +42,7 @@ import {
 import { lexer } from "marked";
 import type { ReactElement } from "react";
 import { createPortal } from "react-dom";
+import { createRoot } from "react-dom/client";
 
 export default defineFacet((_host, self) => {
 	self.contribute(PageRoot, PackagesProbe);
@@ -75,7 +79,12 @@ function PackagesProbe() {
 	return (
 		<main data-packages-probe>
 			<p data-react-dom={String(createPortal === webPortal)} />
+			<p data-react-dom-client={typeof createRoot} />
 			<p data-marked={lexer("# Title")[0]?.type} />
+			<p data-markdown-core={parse("# Title")[0]?.type} />
+			<div data-markdown-react>
+				<Markdown text="**bold**" />
+			</div>
 			<p data-shared-collapsible={String(Collapsible.Root === ElanorCollapsible.Root)} />
 			<ElanorCollapsible.Root>
 				<Collapsible.Trigger data-collapsible-trigger>more</Collapsible.Trigger>

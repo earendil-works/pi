@@ -3,25 +3,22 @@
 // a child M; Anna in A, Kim only in C, Lea only in O) on a page whose root is the chrome. The World serves its lists:
 // `Locate` (where each workspace sits for the reader, its path from Pi) and a person's roots (Anna's A, Kim's C, Lea's
 // O). Also a page signed in as the machine's owner with the plugins a test names (`ownerPage`), and the frame helpers
-// the chrome's tests share (`holdFrames`, `PAINTED`, `press`).
+// the chrome's tests share (`holdFrames`, `press`).
 
 import assert from "node:assert/strict";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { type Browser, type OpenedPage, openPage, owner, type Viewport } from "@earendil-works/p4/v1/testing";
-import { WITHOUT_APPS } from "../../../test/support.ts";
-import type { StoreWrites } from "../../things/test/page-world.ts";
 import {
-	at,
-	historyMoves,
-	paging,
-	pathTo,
-	personOf,
-	recordHistory,
-	type Tree,
-	type Who,
-} from "../../things/test/test-app-page.ts";
-
-export { at, historyMoves, pathTo, personOf, recordHistory, type StoreWrites, type Tree, type Who };
+	type Browser,
+	type OpenedPage,
+	openPage,
+	owner,
+	type StoreWrites,
+	type Viewport,
+} from "@earendil-works/p4/v1/testing";
+import { at, historyMoves, PAINTED, pathTo, recordHistory } from "../../../test/page-tools.ts";
+import { WITHOUT_APPS } from "../../../test/support.ts";
+import { paging, personOf, type Tree, type Who } from "../../../test/test-app-page.ts";
+export { at, historyMoves, PAINTED, pathTo, personOf, recordHistory, type StoreWrites, type Tree, type Who };
 
 /** A page signed in as `who`, its root the chrome; closed however `fn` ends. */
 export function chromePage(
@@ -93,9 +90,6 @@ export async function holdFrames(browser: Browser, when = "true"): Promise<void>
 		};
 	})()`);
 }
-
-/** Resolves once the page has painted its next frame. */
-export const PAINTED = "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))";
 
 /** What the chrome says when signing out failed, and when the server refused to end the sign-in. */
 export const SIGN_OUT_FAILED = "Signing out didn't work. Check the connection and try again.";

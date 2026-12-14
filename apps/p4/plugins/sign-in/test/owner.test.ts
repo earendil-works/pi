@@ -9,8 +9,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context, type PersonId } from "@earendil-works/p4/v1";
 import { ServerCommands } from "@earendil-works/p4/v1/server";
-import { ids, owner as machineOwner } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../things/contract.server.ts";
+import { ids, owner as machineOwner, thingsStore } from "@earendil-works/p4/v1/testing";
 import { SignIns } from "../contract.server.ts";
 import { OWNER_PATH } from "../owner.ts";
 import { request, type SignInWorld, signInWorld } from "./support.ts";
@@ -100,14 +99,14 @@ describe("a refused owner link in a browser still signed in", () => {
 			{ status: 403, body: { signedIn: owner.name } },
 			"a refused owner link names the person still signed in",
 		);
-		const store = await w.host.get(ThingsStore, {}, context);
+		const store = await thingsStore(w.host, context);
 		await store.renamePerson({ person: owner.person, name: "Petr" }, context);
 		assert.deepEqual(await answer(w, token, kept.token), { status: 403, body: { signedIn: "Petr" } }, "renamed");
 	});
 
 	it("names another person signed in too: they gain nothing but the way into Pi", async () => {
 		w = await signInWorld(context);
-		const store = await w.host.get(ThingsStore, {}, context);
+		const store = await thingsStore(w.host, context);
 		const leo = await store.createPerson(
 			{ name: "Leo", madeBy: { kind: "plugin", plugin: ids.plugin("test.maker") } },
 			context,
@@ -127,7 +126,7 @@ describe("a refused owner link in a browser still signed in", () => {
 
 	it("a valid link still signs the owner in anew, whoever the browser is signed in as", async () => {
 		w = await signInWorld(context);
-		const store = await w.host.get(ThingsStore, {}, context);
+		const store = await thingsStore(w.host, context);
 		const leo = await store.createPerson(
 			{ name: "Leo", madeBy: { kind: "plugin", plugin: ids.plugin("test.maker") } },
 			context,

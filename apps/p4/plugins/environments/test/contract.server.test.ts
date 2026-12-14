@@ -17,6 +17,7 @@ import {
 	plugin,
 	until,
 } from "@earendil-works/p4/v1";
+import { ids, refused, within } from "@earendil-works/p4/v1/testing";
 import {
 	checkMachine,
 	MachineConnections,
@@ -24,10 +25,7 @@ import {
 	MachineHosts,
 	machineAvailable,
 	machineTick,
-} from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { within } from "../../../test/until.ts";
-import { refused } from "../../things/test/kind-server.ts";
+} from "../contract.server.ts";
 import { serveHosts } from "../hosts.ts";
 
 const LEO: Caller = { kind: "person", person: ids.person("leo") };

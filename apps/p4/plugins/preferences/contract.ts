@@ -1,4 +1,5 @@
-// Personal preferences: a plugin's declaration and the signed-in person's object for one key.
+// The preferences plugin's contract (`@earendil-works/p4/v1/preferences`): a plugin's personal preference, declared,
+// and the signed-in person's object for one key.
 
 import {
 	checkValue,
@@ -7,7 +8,7 @@ import {
 	method,
 	obj,
 	PersonId,
-	type Schema,
+	type Preference,
 	Server,
 	str,
 	unknown,
@@ -15,14 +16,8 @@ import {
 } from "@earendil-works/p4/v1";
 import { preferencesPlugin } from "./plugin.ts";
 
-/** A personal preference's schema, default and stored-value migration. */
-export type Preference<T extends JsonValue = JsonValue> = {
-	readonly name: string;
-	readonly version: number;
-	readonly schema: Schema<T>;
-	readonly default: T;
-	readonly migrate?: (old: unknown, from: number) => T;
-};
+// The plugin's message catalog, for translations (`translations-de`).
+export { messages } from "./messages.ts";
 
 /** Reads a preference's wire value only at its declared version and schema. */
 export function readPreferenceValue<T extends JsonValue>(

@@ -1,0 +1,551 @@
+// The page's holds as a component reads them (`useHeld`, `useThing`: `src/api/v1/web/held.ts`, `access.ts`), on page
+// stand-ins: a read member with no value yet loads (never a failure per read), then the hold is ready with it; an
+// unavailable hold keeps its identity over re-renders; a denial drops the data (no `held` while unavailable); a grant
+// withdrawn reaches a `memo` child given `held.can`, while a tick still granted keeps its snapshot. A list of holds
+// (`useHeldEach`) naming the same params twice takes the reference once and gives it back at the unmount, so it lingers
+// and drains; one that changes gives back only the keys that leave, so the kept ones keep their reference past the
+// linger's cap; StrictMode's replayed mount takes each reference once (the store keeps its cap at the turn's end); an
+// unmount gives every take back at once (a drain right after it finds them), in the order readers left; a refusal is
+// attempted anew by a reader after an empty commit. Each case ends with the
+// page's errors empty: an answer made anew per snapshot would loop React ("Maximum update depth exceeded").
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import {
+	constant,
+	BACKGROUND_CONTEXT as context,
+	type EpochMs,
+	epochNow,
+	type FollowAttachment,
+	type FollowObserver,
+	type ListHandle,
+	ordered,
+	plugin,
+	TargetNames,
+	Workspace,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { Note, type NoteId, NotesKind } from "@earendil-works/p4/v1/notes";
+import { ids } from "@earendil-works/p4/v1/testing";
+import { type PageStandIns, pageStandIns, standIn, standInRows } from "@earendil-works/p4/v1/testing/page";
+import { type Hold, HostProvider, useHeld, useHeldEach, useThing } from "@earendil-works/p4/v1/web";
+import { waitFor } from "@testing-library/dom";
+import { memo, StrictMode, useEffect, useLayoutEffect, useState } from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
+import { heldStoreOf, paramsKey } from "../src/api/v1/web/held-store.ts";
+import { TARGET_NAMES_TEXT } from "../src/things/target-names.ts";
+
+const pi = ids.workspace("pi");
+const notebook = ids.thing("plans", NotesKind);
+
+/** The notebook's notes, the newest first. */
+const NoteOrder = ordered(Note, { key: ["note"], order: ["writtenAt", "note"], direction: "desc" });
+
+/** What the probe reads of the notebook: its list, a followed member. */
+const LIST = ["list"] as const;
+
+/** The notebook's hold as the probe reads it. */
+type NotebookHold = Hold<typeof NotesKind.contract, typeof LIST>;
+
+/** Every answer the probe got, in order, the renders of its `memo` child, and each render's Read snapshot. */
+const seen = { answers: [] as NotebookHold[], writes: [] as boolean[], reads: [] as unknown[] };
+
+/** The notebook held reading its list; a bump re-renders it with nothing changed. */
+function Probe() {
+	const hold = useThing(NotesKind, pi, notebook, LIST);
+	const [bumps, setBumps] = useState(0);
+	seen.answers.push(hold);
+	if (hold.kind === "ready") seen.reads.push(hold.held.can.read);
+	return (
+		<section data-kind={hold.kind} data-rows={hold.kind === "ready" ? hold.held.data.list.rows.length : ""}>
+			<button type="button" onClick={() => setBumps(bumps + 1)}>
+				bump {bumps}
+			</button>
+			<Writes can={hold.kind === "ready" ? hold.held.can : undefined} />
+		</section>
+	);
+}
+
+/** A `memo` child given the hold's `can`: whether Write is there, each render recorded. */
+const Writes = memo(function Writes({ can }: { readonly can: { readonly write?: object } | undefined }) {
+	seen.writes.push(can?.write !== undefined);
+	return <p data-write={String(can?.write !== undefined)} />;
+});
+
+/** The notebook's section. */
+function shown(): HTMLElement {
+	return document.querySelector("section")!;
+}
+
+describe("a hold as a component reads it", () => {
+	let page: PageStandIns;
+
+	beforeEach(async () => {
+		seen.answers = [];
+		seen.writes = [];
+		seen.reads = [];
+		const author = { kind: "server" } as const;
+		const notes = standInRows("notes", NoteOrder, [
+			{ note: "n1" as NoteId, text: "one", writtenAt: epochNow() as EpochMs, author },
+		]);
+		page = await pageStandIns(
+			{
+				tree: {
+					workspace: pi,
+					kind: ids.kind("pi.things.pi"),
+					name: "Root",
+					things: [{ thing: notebook, kind: NotesKind.name, name: "Plans", ticks: ["read", "write"] }],
+				},
+				serve: [
+					notes,
+					standIn(NotesKind, ({ self, answer }) => {
+						let loaded: ListHandle<Note> | undefined;
+						return {
+							order: () => constant("newest"),
+							list: () => {
+								loaded = notes.list(self, "list", { first: 50 });
+								return loaded.value;
+							},
+							more: (ctx) => loaded!.more(ctx),
+							page: (args, ctx) => answer("page", args, ctx),
+							add: (args, ctx) => answer("add", args, ctx),
+							edit: (args, ctx) => answer("edit", args, ctx),
+							remove: (args, ctx) => answer("remove", args, ctx),
+							setOrder: (args, ctx) => answer("setOrder", args, ctx),
+						};
+					}),
+				],
+			},
+			context,
+		);
+	});
+
+	afterEach(() => page.close(context));
+
+	it("a read member with no value yet loads, then the hold is ready with it", async () => {
+		page.render(<Probe />);
+		await waitFor(() => assert.equal(shown().dataset.rows, "1"));
+		assert.deepEqual(
+			seen.answers.filter((answer) => answer.kind === "failed"),
+			[],
+			"no read of a member without its value is a failure",
+		);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("an unavailable hold keeps its identity, and drops the data", async () => {
+		page.render(<Probe />);
+		await waitFor(() => assert.equal(shown().dataset.kind, "ready"));
+		page.behavior.setTicks(notebook, []);
+		await waitFor(() => assert.equal(shown().dataset.kind, "unavailable"));
+		assert.equal(shown().dataset.rows, "", "nothing of the list shows once unavailable");
+		const before = seen.answers.at(-1);
+		for (let bump = 1; bump <= 3; bump++) {
+			await page.user.click(page.screen.getByText(/^bump/));
+			await waitFor(() => assert.ok(page.screen.queryByText(`bump ${bump}`) !== null));
+		}
+		const after = seen.answers.slice(seen.answers.indexOf(before!));
+		assert.ok(
+			after.every((answer) => answer === before),
+			"every render after it got the same unavailable answer",
+		);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("a grant withdrawn reaches a memo child given held.can", async () => {
+		page.render(<Probe />);
+		await waitFor(() => assert.equal(document.querySelector("[data-write]")?.getAttribute("data-write"), "true"));
+		page.behavior.setTicks(notebook, ["read"]);
+		await waitFor(() => assert.equal(document.querySelector("[data-write]")?.getAttribute("data-write"), "false"));
+		assert.equal(shown().dataset.kind, "ready", "Read still reads the list");
+		const reads = new Set(seen.reads);
+		assert.equal(reads.size, 1, "Read's snapshot stays the same object while Read stays granted");
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+/** A source of the notebook's notes whose first attach fails: its list's first run fails, its retry heals it. */
+const FailingNotes = plugin("test").local("failing-notes", { version: 1, params: {}, members: { rows: NoteOrder } });
+
+/** What the notebook's name member reads. */
+const NAME = ["name"] as const;
+
+/** The notebook held reading its name only, as text. */
+function NameText() {
+	const hold = useThing(NotesKind, pi, notebook, NAME);
+	return <p>{hold.kind === "ready" ? `named ${hold.held.data.name}` : hold.kind}</p>;
+}
+
+/** The notebook's list as text: the hold's kind, and the notes' texts once ready. */
+function ListText() {
+	const hold = useThing(NotesKind, pi, notebook, LIST);
+	return (
+		<p>{hold.kind === "ready" ? `ready ${hold.held.data.list.rows.map((row) => row.text).join(",")}` : hold.kind}</p>
+	);
+}
+
+// ERNDL-1797: a list whose first run failed made Chord's watch reject, and the hold never heard of the list again: it
+// stayed "failed" after the list healed, and missed every change after.
+describe("a held list whose first run fails", () => {
+	let page: PageStandIns;
+	let attaches = 0;
+	let observer: FollowObserver<unknown> | undefined;
+	const author = { kind: "server" } as const;
+	const note = (id: string, text: string): Note => ({ note: id as NoteId, text, writtenAt: 1 as EpochMs, author });
+
+	beforeEach(async () => {
+		attaches = 0;
+		observer = undefined;
+		const attach = async (given: FollowObserver<unknown>): Promise<FollowAttachment<Note[]>> => {
+			attaches++;
+			if (attaches === 1) throw new Error("the notes are down");
+			observer = given;
+			return { value: [note("n1", "one")], detach: () => {} };
+		};
+		page = await pageStandIns(
+			{
+				tree: {
+					workspace: pi,
+					kind: ids.kind("pi.things.pi"),
+					name: "Root",
+					things: [{ thing: notebook, kind: NotesKind.name, name: "Plans", ticks: ["read", "write"] }],
+				},
+				serve: [
+					{ serve: (host) => host.serve(FailingNotes, (_params, self) => ({ rows: self.ordered(attach) })) },
+					standIn(NotesKind, ({ self, answer }) => {
+						const loaded = self.list("list", self.get(FailingNotes, {}).rows, { first: 50 });
+						return {
+							order: () => constant("newest"),
+							list: () => loaded.value,
+							more: (ctx) => loaded.more(ctx),
+							page: (args, ctx) => answer("page", args, ctx),
+							add: (args, ctx) => answer("add", args, ctx),
+							edit: (args, ctx) => answer("edit", args, ctx),
+							remove: (args, ctx) => answer("remove", args, ctx),
+							setOrder: (args, ctx) => answer("setOrder", args, ctx),
+						};
+					}),
+				],
+			},
+			context,
+		);
+	});
+
+	afterEach(() => page.close(context));
+
+	// The audit's trace: the notebook is held and live (a reader of none of its lists), then a reader of its list comes,
+	// which follows the list from then on: the list's first run fails on a live reference.
+	it("shows the list once its retry heals it, and every change after", async () => {
+		page.render(<NameText />);
+		await waitFor(() => assert.ok(document.body.textContent === "named Plans"));
+		page.render(
+			<>
+				<NameText />
+				<ListText />
+			</>,
+		);
+		await waitFor(() => assert.ok(attaches === 1 && document.body.textContent === "named Plansfailed"));
+		// The source attaches again after its backoff (1 s): the hold hears of the healed list.
+		await waitFor(() => assert.ok(document.body.textContent === "named Plansready one"), { timeout: 5_000 });
+		assert.ok(attaches === 2);
+		const rows = [note("n2", "two"), note("n1", "one")];
+		observer!.advance({ kind: "value", value: rows, ops: [["p", [], 0, 0, [rows[0]!]]], retired: false }, context);
+		await waitFor(() => assert.ok(document.body.textContent === "named Plansready two,one"));
+		// The page's only error is the failed attach, reported once.
+		assert.ok(page.errors.length === 1 && (page.errors[0] as { kind?: string }).kind === "follow_failed");
+	});
+});
+
+/** Pi with one place, A, for the list of holds. */
+const place = ids.workspace("place-a");
+
+/** Holds each of `places`' `Workspace`, the kinds shown. */
+function Places({ places }: { readonly places: readonly WorkspaceId[] }) {
+	const holds = useHeldEach(
+		Workspace,
+		places.map((workspace) => ({ workspace })),
+		NO_READ,
+	);
+	return <p>{holds.map((hold) => hold.kind).join(",")}</p>;
+}
+
+/** A hold reading no member. */
+const NO_READ = [] as const;
+
+describe("a list of holds", () => {
+	let page: PageStandIns;
+	beforeEach(async () => {
+		page = await pageStandIns(
+			{
+				tree: {
+					workspace: pi,
+					kind: ids.kind("pi.things.pi"),
+					name: "Root",
+					children: [{ workspace: place, kind: ids.kind("pi.coding.project"), name: "A" }],
+				},
+			},
+			context,
+		);
+	});
+	afterEach(() => page.close(context));
+
+	// Astra, ERNDL-1744 review round 1: two takes for one params kept one give, so the other user never left.
+	it("naming the same params twice takes the reference once and gives it back at the unmount", async () => {
+		page.render(<Places places={[place, place]} />);
+		await page.screen.findByText("ready,ready");
+		const store = heldStoreOf(page.host);
+		const key = paramsKey({ workspace: place });
+		const ref = store.peek(Workspace, key);
+		assert.ok(ref !== undefined);
+		page.render(<p>gone</p>);
+		await page.screen.findByText("gone");
+		// Unused, it lingers; drained, it is released: no user is left over.
+		await waitFor(() => assert.equal(store.lingering > 0, true));
+		store.drain();
+		assert.equal(store.peek(Workspace, key), undefined, "no take outlives its component");
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+describe("a list of holds that changes", () => {
+	/** 40 places right below Pi, more than the linger's cap. */
+	const many = Array.from({ length: 40 }, (_, at) => ids.workspace(`p${at}`));
+	let page: PageStandIns;
+	beforeEach(async () => {
+		page = await pageStandIns(
+			{
+				tree: {
+					workspace: pi,
+					kind: ids.kind("pi.things.pi"),
+					name: "Root",
+					children: many.map((workspace) => ({ workspace, kind: ids.kind("pi.coding.project"), name: workspace })),
+				},
+			},
+			context,
+		);
+	});
+	afterEach(() => page.close(context));
+
+	// Giving back the whole list and taking it again at each params change released, past the linger's cap, the oldest
+	// references still in use.
+	it("gives back only the keys that leave: the kept ones keep their reference, past the linger's cap too", async () => {
+		const store = heldStoreOf(page.host);
+		const refOf = (workspace: WorkspaceId) => store.peek(Workspace, paramsKey({ workspace }));
+		page.render(<Places places={many.slice(0, 35)} />);
+		await page.screen.findByText(Array.from({ length: 35 }, () => "ready").join(","));
+		const before = many.slice(0, 35).map(refOf);
+		// One more, and five gone: the 30 kept keep their reference, none of them lingers.
+		page.render(<Places places={[...many.slice(5, 35), many[35]!]} />);
+		await page.screen.findByText(Array.from({ length: 31 }, () => "ready").join(","));
+		for (const [at, workspace] of many.entries())
+			if (at >= 5 && at < 35) assert.equal(refOf(workspace), before[at], `${workspace} kept`);
+		assert.equal(store.lingering, 5, "only the five that left linger");
+		page.render(<p>gone</p>);
+		await page.screen.findByText("gone");
+		await waitFor(() =>
+			assert.equal(store.lingering, 32, "every take given back at the unmount (the cap's worth lingers)"),
+		);
+		assert.deepEqual(page.errors, []);
+	});
+
+	// A page's close unmounts, then drains: every take is given back by the unmount itself, so the drain finds them.
+	it("gives every take back at the unmount itself: a drain right after it leaves nothing lingering", async () => {
+		const store = heldStoreOf(page.host);
+		const shown = many.slice(0, 3);
+		page.render(<Places places={shown} />);
+		await page.screen.findByText("ready,ready,ready");
+		flushSync(() => page.render(<p>gone</p>));
+		assert.equal(store.lingering, 3, "given back at the unmount");
+		store.drain();
+		assert.equal(store.lingering, 0, "drained");
+		for (const workspace of shown) assert.equal(store.peek(Workspace, paramsKey({ workspace })), undefined);
+		assert.deepEqual(page.errors, []);
+	});
+
+	// The linger is oldest first in the order readers left: a reader unmounted in one commit left before the keys a list
+	// drops in the next, so at the cap it goes first.
+	it("releases at the cap the reference that left first: an unmounted reader's before a list's later drops", async () => {
+		const store = heldStoreOf(page.host);
+		const show = (phase: number) =>
+			page.render(
+				<>
+					{phase === 0 ? <Places places={many.slice(0, 1)} /> : null}
+					<Places places={phase === 2 ? [] : many.slice(1, 33)} />
+				</>,
+			);
+		show(0);
+		await page.screen.findByText("ready");
+		await page.screen.findByText(Array.from({ length: 32 }, () => "ready").join(","));
+		flushSync(() => show(1));
+		flushSync(() => show(2));
+		await Promise.resolve();
+		assert.equal(store.lingering, 32);
+		const released = many
+			.slice(0, 33)
+			.filter((workspace) => store.peek(Workspace, paramsKey({ workspace })) === undefined);
+		assert.deepEqual(released, [many[0]], "the first to leave released first");
+		assert.deepEqual(page.errors, []);
+	});
+
+	// StrictMode replays a mount's effects (cleanup, then setup) in development: the replay gives every reference back
+	// into the linger, past its cap, and takes each again before the queued eviction runs, so none is released and held
+	// anew (a flicker). A root of its own, whose StrictMode replays effects (the stand-in's page root doesn't).
+	it("takes each reference once through StrictMode's replayed mount: nothing lingers, nothing is held twice", async () => {
+		const store = heldStoreOf(page.host);
+		let holds = 0;
+		const hold = page.host.hold.bind(page.host);
+		Object.assign(page.host, {
+			hold: (...args: Parameters<typeof hold>) => {
+				if (args[0] === Workspace) holds++;
+				return hold(...args);
+			},
+		});
+		let setups = 0;
+		/** Counts its effect's setups: two at a replayed mount. */
+		function Replayed() {
+			useEffect(() => {
+				setups++;
+			}, []);
+			return null;
+		}
+		const container = document.createElement("div");
+		document.body.append(container);
+		const root = createRoot(container);
+		try {
+			root.render(
+				<StrictMode>
+					<HostProvider host={page.host}>
+						<Replayed />
+						<Places places={many.slice(0, 35)} />
+					</HostProvider>
+				</StrictMode>,
+			);
+			await waitFor(() => assert.equal(container.textContent, Array.from({ length: 35 }, () => "ready").join(",")));
+			assert.equal(setups, 2, "the mount's effects were replayed");
+			await waitFor(() => assert.equal(store.lingering, 0, "no take of the replay left lingering"));
+			assert.equal(holds, 35, "each reference held once");
+		} finally {
+			root.unmount();
+			container.remove();
+		}
+		await waitFor(() => assert.equal(store.lingering, 32, "every take given back at the unmount"));
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("keeps its takes through StrictMode and a new array of the same params; takes anew for another read set or host", async () => {
+		const other = await pageStandIns(
+			{
+				tree: {
+					workspace: pi,
+					kind: ids.kind("pi.things.pi"),
+					name: "Root",
+					children: many.map((workspace) => ({
+						workspace,
+						kind: ids.kind("pi.coding.project"),
+						name: `B${workspace}`,
+					})),
+				},
+			},
+			context,
+		);
+		try {
+			const store = heldStoreOf(page.host);
+			const refOf = (workspace: WorkspaceId) => store.peek(Workspace, paramsKey({ workspace }));
+			const shown = many.slice(0, 35);
+			/** The places' holds under `host`, reading their info (`named`) or nothing. */
+			const render = async (host: PageStandIns, named: boolean) => {
+				page.render(
+					<StrictMode>
+						<HostProvider host={host.host}>
+							<Named named={named} places={[...shown]} />
+						</HostProvider>
+					</StrictMode>,
+				);
+				const prefix = host === page ? "" : "B";
+				await page.screen.findByText(
+					shown.map((workspace) => (named ? `${prefix}${workspace}` : "ready")).join(","),
+				);
+			};
+			await render(page, true);
+			const before = shown.map(refOf);
+			await render(page, true);
+			await render(page, false);
+			await render(page, true);
+			for (const [at, workspace] of shown.entries()) assert.equal(refOf(workspace), before[at], `${workspace} kept`);
+			// Under another host: this one's takes all given back (the cap's worth lingers), the other's taken there.
+			await render(other, true);
+			await waitFor(() => assert.equal(store.lingering, 32));
+			page.render(<p>gone</p>);
+			await page.screen.findByText("gone");
+			await waitFor(() => assert.equal(heldStoreOf(other.host).lingering, 32));
+			assert.deepEqual(page.errors, []);
+		} finally {
+			await other.close(context);
+		}
+	});
+});
+
+/** Holds each of `places`' `Workspace`, one list reading `info` (`named`: shows the names) or nothing (its kinds). */
+function Named({ places, named }: { readonly places: readonly WorkspaceId[]; readonly named: boolean }) {
+	const holds = useHeldEach(
+		Workspace,
+		places.map((workspace) => ({ workspace })),
+		named ? INFO : NO_READ,
+	);
+	const shown = holds.map((hold) =>
+		hold.kind === "ready" && named
+			? (hold.held.data as { readonly info: { readonly name: string } }).info.name
+			: hold.kind,
+	);
+	return <p>{shown.join(",")}</p>;
+}
+
+/** What `Named` reads of a place: its info. */
+const INFO = ["info"] as const;
+
+describe("a refused hold", () => {
+	let page: PageStandIns;
+	beforeEach(async () => {
+		page = await pageStandIns({ allowWarnings: "the refused holds are reported" }, context);
+	});
+	afterEach(() => page.close(context));
+
+	// A refusal is shared only while one reads it: a reader that comes after an empty commit attempts the hold anew,
+	// whether it mounts in a layout effect of that commit, in a synchronous render after it, or in a later turn.
+	for (const when of ["a layout effect", "a synchronous render", "a later turn"] as const)
+		it(`is attempted anew by a reader mounting after an empty commit, in ${when}`, async () => {
+			let attempts = 0;
+			const hold = page.host.hold.bind(page.host);
+			Object.assign(page.host, {
+				hold: (...args: Parameters<typeof hold>) => {
+					if (args[0] === TargetNames) attempts++;
+					return hold(...args);
+				},
+			});
+			let set!: (step: number) => void;
+			/** One reader of a hold the host refuses (a text past its bound), then none, then another. */
+			function Steps() {
+				const [step, update] = useState(0);
+				set = update;
+				useLayoutEffect(() => {
+					if (when === "a layout effect" && step === 1) update(2);
+				}, [step]);
+				return step === 1 ? <p>none</p> : <Refused name={step === 0 ? "first" : "second"} />;
+			}
+			page.render(<Steps />);
+			await page.screen.findByText("first failed");
+			assert.equal(attempts, 1);
+			flushSync(() => set(1));
+			if (when === "a later turn") await Promise.resolve();
+			if (when !== "a layout effect") flushSync(() => set(2));
+			await page.screen.findByText("second failed");
+			assert.equal(attempts, 2, "the second reader attempted the hold anew");
+		});
+});
+
+/** A reader of a `TargetNames` the host refuses (its text past the bound), showing `name` and its hold's kind. */
+function Refused({ name }: { readonly name: string }) {
+	const hold = useHeld(TargetNames, { workspaces: "x".repeat(TARGET_NAMES_TEXT + 1), things: "" }, ["workspaces"]);
+	return <p>{`${name} ${hold.kind}`}</p>;
+}

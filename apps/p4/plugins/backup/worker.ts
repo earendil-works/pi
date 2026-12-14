@@ -13,19 +13,20 @@
 // (paused, or stopped), a pause past 30 days drops its pending commits (`pause.ts`); resuming then uploads a full copy.
 // An upload in flight and a state report on its way to the server keep the worker alive (`WorkerBusy`).
 
-import { BACKGROUND_CONTEXT, contribute, defineFacet, INPUT_ENTRY } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, contribute, defineFacet } from "@earendil-works/p4/v1";
+import { INPUT_ENTRY } from "@earendil-works/p4/v1/harness";
 import {
 	FileSyncStateStore,
 	FlushScheduler,
 	type Harness,
 	NodeExecutionEnv,
-	SessionHarness,
 	uploadSession,
 	WorkerBusy,
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
+import { SessionHarness } from "@earendil-works/p4/v1/worker/harness";
 import { ChunkedRemote } from "./chunked-remote.ts";
-import { SessionBackup } from "./contract.ts";
+import { SessionBackup } from "./own.ts";
 import { backupPlugin } from "./plugin.ts";
 import { StoreUploads } from "./store-uploads.ts";
 import { BackupUploader } from "./uploader.ts";

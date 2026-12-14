@@ -1,51 +1,46 @@
-// The rail's data, held by the app's frame for the app's whole life (target §20, "An app holds what its persistent
-// chrome shows"), and the rail's model over it (`useRailModel`, `railModelOf`). The frame holds: the root's `Workspace`
-// and every level row's below it, with that level's `children` watched (so followed) only while it is expanded (an
-// inert level always: its children are the way to the reader's places), a folded one's not at all; with things on, each
-// expanded present level's management listing, and an expanded session's `Workspace` and listing; while a row's menu,
-// or a dialog it opened, is open: the `Workspace`s its items need that no level holds (the row's own, its level's or
-// its parent's: a session, a row a plugin's section draws below a folded level); and each plugin section's `Hold`. The rail, on the desktop's sidebar or in the
-// phone's drawer, only renders from the model (`useRail`), so closing and reopening the drawer sends nothing. Holders
-// are components that render nothing but nested holders, each publishing what it holds into the frame's maps. Expansion
-// is page state: a level on the address's path opens when the path first reaches it, then only the person's folds and
-// expansions decide.
+// The rail's data (target §20, "The rail"): the app's frame keeps what outlives the rail's components (the things
+// switch, which levels are open, the composed registries) and makes the rail's model of it (`useRailModel`,
+// `railModelOf`); the rail's components hold what they draw, through the model's level source, the frame's here
+// (`FRAME_LEVELS`): a level while it is open (the root's and an inert level's `Workspace` reading its `children`; a
+// present place's, which its row holds already, watching them, so a fold stops them; an open level reads only what it
+// draws: whether the reader is present there, and its children), a present place row's own `Workspace` while the row
+// shows (its `info` and `makes`: its "+" and the app it opens in), with things on an open level's management listing
+// and the kinds' data their groups are made from, and an open menu's levels; each answers its hold's states, so a
+// refused or failed level says so. The rail stays mounted (the phone's drawer keeps it while closed), so closing and
+// reopening the drawer sends nothing. Expansion is page state (a page slot per rail root and level, so it outlives a
+// reload of the coding plugin): a level on the address's path opens when the path first reaches it, then only the
+// person's folds and expansions decide. What the main area shows is matched
+// to the rows as a workspace, or as a thing at the place it is shown in (`RailSelection`).
 
-import {
-	forbidden,
-	type KindName,
-	type ManagedRow,
-	type PathRow,
-	type Reference,
-	SessionWorkspace,
-	type Workspace,
-	type WorkspaceId,
-	withTicks,
-} from "@earendil-works/p4/v1";
+import type { KindName, PathRow, Workspace, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type AppChoice,
 	Apps,
-	navigate,
+	type Held,
+	type Hold,
+	plugin,
+	slotOf,
 	type Target,
+	useHost,
+	useKindGrouping,
 	useKindIcon,
-	useLinkHref,
+	useLinks,
 	useManagedThings,
 	useMessageText,
 	useNames,
+	usePageSlot,
 	useRegistry,
 	useWatch,
 	useWorkspace,
-	type WholeHold,
 } from "@earendil-works/p4/v1/web";
 import {
 	createContext,
-	memo,
-	type ReactNode,
 	useCallback,
 	useContext,
-	useEffect,
+	useLayoutEffect,
 	useMemo,
-	useRef,
 	useState,
+	useSyncExternalStore,
 } from "react";
 import {
 	CodingRailActions,
@@ -53,105 +48,69 @@ import {
 	CodingRailRows,
 	type CodingRailSection,
 	CodingRailSections,
-	type RailRow,
 } from "./contract.web.ts";
-import { messages } from "./messages.ts";
 import {
 	type HeldLevel,
+	isSelected,
+	type LevelAnswer,
+	type LevelFacts,
 	type LevelMay,
+	type LevelSource,
+	type Opening,
 	type RailActs,
 	type RailModel,
-	type RailSwitches,
+	type RailSelection,
+	type RailState,
+	railMenusOf,
 	railModelOf,
 } from "./rail-model.ts";
 import { useRailSwitches } from "./rail-switches.ts";
 
-/** The frame's rail model (see the file's head). */
-const RailContext = createContext<RailModel | undefined>(undefined);
+/** The rail's root, where the app's frame draws one. */
+const RailRoot = createContext<WorkspaceId | undefined>(undefined);
 
-/** The rail model of the app's frame around the caller. */
-export function useRail(): RailModel {
-	// The rail renders only inside the app's frame, which provides it.
-	return useContext(RailContext)!;
-}
+/** Provides the rail's root to the app's main area (the start composer's Where starts there). */
+export const RailRootProvider = RailRoot.Provider;
 
-/** The rail's root where the app's frame provides the rail; `undefined` outside the app (a view drawn alone). */
+/** The rail's root where the app's frame draws a rail; `undefined` outside the app (a view drawn alone). */
 export function useRailRoot(): WorkspaceId | undefined {
-	return useContext(RailContext)?.root;
+	return useContext(RailRoot);
 }
-
-/** Holds the rail's data for the app rooted at `root` and provides its model to `children` (see the file's head). */
-export function RailProvider({
-	root,
-	choice,
-	path,
-	focus,
-	children,
-}: {
-	readonly root: WorkspaceId;
-	/** How the address names the app (`AppProps.choice`): what its rows' links move from. */
-	readonly choice: AppChoice;
-	readonly path: readonly PathRow[];
-	readonly focus: Target | null;
-	readonly children: ReactNode;
-}) {
-	const { model, holds } = useRailModel(root, choice, path, focus);
-	return (
-		<RailContext.Provider value={model}>
-			{holds}
-			{children}
-		</RailContext.Provider>
-	);
-}
-
-/** A held level as the frame keeps it: what the model reads, and its reference for the rail's calls. */
-type Held = { readonly level: HeldLevel; readonly ref: Reference<typeof Workspace> | undefined };
-
-/** Publishes a holder's level (`undefined`: it went). */
-type Publish = (workspace: WorkspaceId, held: Held | undefined) => void;
-
-/** Publishes a level's things listing (`undefined`: no longer held). */
-type PublishThings = (workspace: WorkspaceId, things: WholeHold<ManagedRow> | undefined) => void;
 
 /**
- * Gathers the rail's inputs at the frame (`root`, how the address names the app, the address's `path` and `focus`) and
- * computes its model; `holds` is what the frame renders to hold them.
+ * The rail's model for the app rooted at `root` (`choice`: how the address names the app; the address's `path` and
+ * `focus`): one object while what it is made of stays (see the file's head).
  */
 export function useRailModel(
 	root: WorkspaceId,
 	choice: AppChoice,
 	path: readonly PathRow[],
 	focus: Target | null,
-): { readonly model: RailModel; readonly holds: ReactNode } {
+): RailModel {
 	const [switches, setSwitches] = useRailSwitches();
-	const [levels, setLevels] = useState<ReadonlyMap<WorkspaceId, Held>>(new Map());
-	const [things, setThings] = useState<ReadonlyMap<WorkspaceId, WholeHold<ManagedRow>>>(new Map());
-	const [opened, setOpened] = useState<ReadonlyMap<WorkspaceId, boolean>>(
-		() => new Map(path.map((row) => [row.workspace, true])),
-	);
-	const [menuRow, setMenuRow] = useState<RailRow | undefined>(undefined);
-	const [menuHeld, setMenuHeld] = useState<ReadonlyMap<WorkspaceId, Held>>(new Map());
-	// A level on the address's path opens the first time the path reaches it; from then on only the person's folds and
-	// expansions decide (leaving the path folds nothing). Set while rendering, so the first frame already shows it.
-	const unseen = path.filter((row) => !opened.has(row.workspace));
-	if (unseen.length > 0) setOpened(new Map([...opened, ...unseen.map((row) => [row.workspace, true] as const)]));
-	const expanded = useCallback((workspace: WorkspaceId) => opened.get(workspace) === true, [opened]);
+	// The address's choice by value: each navigation names it afresh, the model stays.
+	const chosen = choice.app;
+	const app = useMemo((): AppChoice => ({ kind: "app", app: chosen }), [chosen]);
+	const selected = useSelection(focus);
+	const host = useHost();
+	// What the main area shows, mirrored from the address for the rows (each reads whether it is the one): made with
+	// the address it starts at, so the first frame already shows it.
+	const [frame] = useState(() => new Selected(selected));
+	useLayoutEffect(() => frame.select(selected), [frame, selected]);
+	// A level on the address's path opens the first time the path reaches it (from then on only the person's folds and
+	// expansions decide: leaving the path folds nothing); before the browser draws.
+	useLayoutEffect(() => {
+		for (const row of path) {
+			const opening = slotOf(host, RailOpenings, openingKey(root, row.workspace));
+			if (opening.read() === undefined) opening.set("path");
+		}
+	}, [host, root, path]);
 	const toggle = useCallback(
-		(workspace: WorkspaceId, open: boolean) => setOpened((before) => new Map(before).set(workspace, open)),
-		[],
+		(workspace: WorkspaceId, open: boolean) =>
+			slotOf(host, RailOpenings, openingKey(root, workspace)).set(open ? "person" : "folded"),
+		[host, root],
 	);
-	const publish = useCallback<Publish>(
-		(workspace, held) => setLevels((before) => updated(before, workspace, held)),
-		[],
-	);
-	const publishThings = useCallback<PublishThings>(
-		(workspace, listed) => setThings((before) => updated(before, workspace, listed)),
-		[],
-	);
-	const publishMenu = useCallback<Publish>(
-		(workspace, held) => setMenuHeld((before) => updated(before, workspace, held)),
-		[],
-	);
+	const state = useMemo(() => stateOf(frame, root), [frame, root]);
 	const sections = useRegistry(CodingRailSections) ?? NO_SECTIONS;
 	const rows = useRegistry(CodingRailRows) ?? NO_ROWS;
 	const actions = useRegistry(CodingRailActions) ?? NO_ACTIONS;
@@ -159,51 +118,31 @@ export function useRailModel(
 	const iconOf = useKindIcon();
 	const names = useNames();
 	const appTitle = useMessageText();
-	const linkHref = useLinkHref();
-	const { showThings } = switches;
-	// The references the rail's calls go through, read when a call is made (the latest, not a render's).
-	const refs = useRef({ levels, menuHeld });
-	refs.current = { levels, menuHeld };
+	const links = useLinks();
 	const act = useMemo<RailActs>(
-		() => actsOf(setSwitches, toggle, setMenuRow, linkHref, () => refs.current),
-		[setSwitches, toggle, linkHref],
+		() => ({
+			setSwitches,
+			toggle,
+			copyLink: (href) => navigator.clipboard.writeText(new URL(href, location.href).href),
+		}),
+		[setSwitches, toggle],
 	);
-	// A level with its listing, the same object while both are (the model keeps a level's rows by it).
-	const withThings = useRef(
-		new WeakMap<HeldLevel, { readonly listed: WholeHold<ManagedRow>; readonly level: HeldLevel }>(),
+	const rootPath = useSameIds(
+		useMemo(() => {
+			const at = path.findIndex((row) => row.workspace === root);
+			return at === -1 ? [root] : path.slice(0, at + 1).map((row) => row.workspace);
+		}, [path, root]),
 	);
-	const heldLevels = useMemo(() => {
-		const out = new Map<WorkspaceId, HeldLevel>();
-		for (const [workspace, held] of levels) {
-			const listed = things.get(workspace);
-			if (listed === undefined) {
-				out.set(workspace, held.level);
-				continue;
-			}
-			const kept = withThings.current.get(held.level);
-			const level = kept?.listed === listed ? kept.level : { ...held.level, things: listed };
-			withThings.current.set(held.level, { listed, level });
-			out.set(workspace, level);
-		}
-		return out;
-	}, [levels, things]);
-	const menuLevels = useMemo(
-		() => new Map([...menuHeld].map(([workspace, held]) => [workspace, held.level] as const)),
-		[menuHeld],
+	const menus = useMemo(
+		() => railMenusOf({ root, choice: app, rows, actions, apps, appTitle, links, source: FRAME_LEVELS, act }),
+		[root, app, rows, actions, apps, appTitle, links, act],
 	);
-	const selected =
-		focus === null
-			? undefined
-			: focus.kind === "workspace"
-				? focus.workspace
-				: focus.kind === "thing"
-					? focus.thing
-					: undefined;
-	const model = useMemo(
+	return useMemo(
 		() =>
 			railModelOf({
 				root,
-				choice,
+				rootPath,
+				choice: app,
 				sections,
 				rows,
 				actions,
@@ -212,91 +151,86 @@ export function useRailModel(
 				thingName: names.thing,
 				appTitle,
 				switches,
-				levels: heldLevels,
-				expanded,
-				selected,
-				menuLevels,
-				linkHref,
+				state,
+				links,
+				source: FRAME_LEVELS,
 				act,
+				menus,
 			}),
-		[
-			root,
-			choice,
-			sections,
-			rows,
-			actions,
-			iconOf,
-			apps,
-			names,
-			appTitle,
-			switches,
-			heldLevels,
-			expanded,
-			selected,
-			menuLevels,
-			linkHref,
-			act,
-		],
+		[root, rootPath, app, sections, rows, actions, iconOf, apps, names, appTitle, switches, state, links, act, menus],
 	);
-	const rootPath = useSameIds(
-		useMemo(() => {
-			const at = path.findIndex((row) => row.workspace === root);
-			return at === -1 ? [root] : path.slice(0, at + 1).map((row) => row.workspace);
-		}, [path, root]),
-	);
-	// Each needed path the same array while the menu's row is (a holder's path), those no level holds held for it.
-	const needs = useMemo(() => (menuRow === undefined ? NO_NEEDS : needsOf(menuRow, root)), [menuRow, root]);
-	const menuNeeds = needs.filter((needed) => !levels.has(needed.at(-1)!));
-	const holds = (
-		<>
-			<LevelHolder
-				expanded={expanded}
-				listChildren
-				listThings={showThings}
-				path={rootPath}
-				publish={publish}
-				publishThings={publishThings}
-				showThings={showThings}
-				workspace={root}
-			/>
-			{menuNeeds.map((needed) => (
-				<LevelHolder
-					expanded={expanded}
-					key={needed.at(-1)}
-					listChildren={false}
-					listThings={false}
-					path={needed}
-					publish={publishMenu}
-					publishThings={publishThings}
-					showThings={false}
-					workspace={needed.at(-1)!}
-				/>
-			))}
-			{sections.map((section) =>
-				section.Hold === undefined ? null : <section.Hold key={section.id} root={root} />,
-			)}
-		</>
-	);
-	return { model, holds };
 }
 
-const NO_SECTIONS: readonly CodingRailSection[] = [];
-const NO_ROWS: ReadonlyMap<KindName, CodingRailRow> = new Map();
-const NO_ACTIONS: readonly never[] = [];
-const NO_NEEDS: readonly (readonly WorkspaceId[])[] = [];
+/** What `focus` shows as the rail's rows match it (`RailSelection`): one object while its ids stay. */
+function useSelection(focus: Target | null): RailSelection | undefined {
+	const kind = focus?.kind;
+	const workspace = focus?.workspace;
+	const thing = focus?.kind === "thing" ? focus.thing : undefined;
+	return useMemo(
+		(): RailSelection | undefined =>
+			workspace === undefined
+				? undefined
+				: kind === "workspace"
+					? { kind, workspace }
+					: thing !== undefined
+						? { kind: "thing", workspace, thing }
+						: undefined,
+		[kind, workspace, thing],
+	);
+}
 
 /**
- * The paths of the `Workspace`s `row`'s menu reads its ticks from (see `menuOf`): a workspace row's own and its
- * parent's (none above the rail's `root`), a thing row's level.
+ * How each level stands in the rail (`Opening`), per rail root and level: page state, so a reload of the coding plugin
+ * keeps the folds (none yet: folded, or opened when the address's path reaches it).
  */
-function needsOf(row: RailRow, root: WorkspaceId): readonly (readonly WorkspaceId[])[] {
-	if (row.kind === "thing") return [row.path];
-	return row.workspace === root ? [row.path] : [row.path.slice(0, -1), row.path];
+const RailOpenings = plugin("pi.coding").pageSlot<Opening | undefined>("rail-opening", { initial: undefined });
+
+/** The part of `RailOpenings` level `workspace` of the rail rooted at `root` keeps. */
+function openingKey(root: WorkspaceId, workspace: WorkspaceId): string {
+	return `${root}:${workspace}`;
+}
+
+/**
+ * What the main area shows, for one frame: the address's focus mirrored where each row reads its own answer (a copy of
+ * the prop kept on purpose: a click renders only the two rows whose answer changed, never the whole rail).
+ */
+class Selected {
+	#selected: RailSelection | undefined;
+	readonly #listeners = new Set<() => void>();
+
+	constructor(selected: RailSelection | undefined) {
+		this.#selected = selected;
+	}
+
+	/** Follows every change until the returned call (`useSyncExternalStore`). */
+	readonly subscribe = (changed: () => void): (() => void) => {
+		this.#listeners.add(changed);
+		return () => this.#listeners.delete(changed);
+	};
+
+	readonly selected = (): RailSelection | undefined => this.#selected;
+
+	/** The main area shows `selected` now. */
+	select(selected: RailSelection | undefined): void {
+		if (selected === this.#selected) return;
+		this.#selected = selected;
+		for (const changed of this.#listeners) changed();
+	}
+}
+
+/** The frame's state as the rows read it (see `RailState`): each answer one row's. */
+function stateOf(frame: Selected, root: WorkspaceId): RailState {
+	return {
+		useSelected: (row) => useSyncExternalStore(frame.subscribe, () => isSelected(row, frame.selected())),
+		useSelectedAmong: (rows) =>
+			useSyncExternalStore(frame.subscribe, () => rows.some((row) => isSelected(row, frame.selected()))),
+		useOpening: (workspace) => usePageSlot(RailOpenings, openingKey(root, workspace))[0] ?? "folded",
+	};
 }
 
 /**
  * `ids`, or the array given before while it holds the same ids in the same order: a navigation's new path rows give
- * the root's holder the same path, so its levels publish nothing new.
+ * the root level the same path, so its rows stay the same objects.
  */
 function useSameIds(ids: readonly WorkspaceId[]): readonly WorkspaceId[] {
 	const [kept, setKept] = useState(ids);
@@ -305,167 +239,109 @@ function useSameIds(ids: readonly WorkspaceId[]): readonly WorkspaceId[] {
 	return same ? kept : ids;
 }
 
-/** `map` with `key` set to `value`, or deleted for `undefined`; the same map when nothing changes. */
-function updated<K, V>(map: ReadonlyMap<K, V>, key: K, value: V | undefined): ReadonlyMap<K, V> {
-	if (map.get(key) === value) return map;
-	const next = new Map(map);
-	if (value === undefined) next.delete(key);
-	else next.set(key, value);
-	return next;
-}
+const NO_SECTIONS: readonly CodingRailSection[] = [];
+const NO_ROWS: ReadonlyMap<KindName, CodingRailRow> = new Map();
+const NO_ACTIONS: readonly never[] = [];
 
-/** The rail's calls, each through the reference it needs as held when it is made (see `RailActs`). */
-function actsOf(
-	setSwitches: (switches: RailSwitches) => void,
-	toggle: (workspace: WorkspaceId, open: boolean) => void,
-	openMenu: (row: RailRow | undefined) => void,
-	linkHref: (path: string) => string,
-	current: () => {
-		readonly levels: ReadonlyMap<WorkspaceId, Held>;
-		readonly menuHeld: ReadonlyMap<WorkspaceId, Held>;
+/** What an open level no row holds reads: its info (whether the reader is present there) and its children. */
+const INFO_CHILDREN = ["info", "children"] as const;
+
+/** What a workspace's facts read (a place row's own, an open menu's levels): its info; its `makes` watched. */
+const INFO = ["info"] as const;
+
+/** The frame's level source (see the file's head): every rail component holds what it draws through it. */
+export const FRAME_LEVELS: LevelSource = {
+	useLevel: (workspace, path) => {
+		const hold = useWorkspace(workspace, INFO_CHILDREN);
+		const held = hold.kind === "ready" ? hold.held : undefined;
+		return useAnswer(hold, useHeldLevel(path, held?.data.info.present, held?.data.children.rows));
 	},
-): RailActs {
-	const refOf = (workspace: WorkspaceId | undefined) => {
-		if (workspace === undefined) return undefined;
-		const { levels, menuHeld } = current();
-		return levels.get(workspace)?.ref ?? menuHeld.get(workspace)?.ref;
-	};
-	// Offered by its tick, gone since (a role changed while the menu was open): said, never silently dropped.
-	const gone = (): never => {
-		throw forbidden("coding: a rail action whose tick went", { message: messages.message("notAllowed") });
-	};
-	const parentOf = (row: RailRow) => refOf(row.path.at(-2));
-	return {
-		setSwitches,
-		toggle,
-		openMenu,
-		navigate,
-		copyLink: (path) => navigator.clipboard.writeText(new URL(linkHref(path), location.href).href),
-		rename: (row, name, ctx) => {
-			if (row.kind === "workspace")
-				return (withTicks(refOf(row.workspace), "rename") ?? gone()).setName({ name }, ctx);
-			return (withTicks(refOf(row.workspace), "rename") ?? gone()).renameThing({ thing: row.thing, name }, ctx);
-		},
-		hide: (row, shown, ctx) =>
-			(withTicks(refOf(row.workspace), "hide") ?? gone()).hideThing({ thing: row.thing, shown }, ctx),
-		archive: (row, ctx) =>
-			(withTicks(parentOf(row), "move") ?? gone()).archiveWorkspace(
-				{ workspace: row.workspace, archived: true },
-				ctx,
-			),
-		remove: (row, ctx) => {
-			if (row.kind === "workspace")
-				return (withTicks(parentOf(row), "move") ?? gone()).removeWorkspace({ workspace: row.workspace }, ctx);
-			return (withTicks(refOf(row.workspace), "move") ?? gone()).removeThing({ thing: row.thing }, ctx);
-		},
-	};
-}
-
-/** What a level's hold follows: nothing by the hold (its plain members always come; `children` while watched). */
-const NO_FOLLOW = {} as const;
+	useRowLevel: (workspace, path) => {
+		const hold = useWorkspace(workspace, INFO);
+		const held = hold.kind === "ready" ? hold.held : undefined;
+		// Watched, not read: its row holds the reference for as long as it shows, and a read would follow `children`
+		// that long; a watch ends with the fold.
+		const children = useWatch(held?.plain.children)?.rows;
+		return useAnswer(hold, useHeldLevel(path, held?.data.info.present, children));
+	},
+	usePathLevel: (workspace, path) => {
+		const hold = useWorkspace(workspace, INFO_CHILDREN);
+		const held = hold.kind === "ready" ? hold.held : undefined;
+		return useAnswer(hold, useHeldLevel(path, held?.data.info.present, held?.data.children.rows));
+	},
+	useFacts: (workspace) => {
+		const hold = useWorkspace(workspace, INFO);
+		const held = hold.kind === "ready" ? hold.held : undefined;
+		// An inert reader has no `makes` (Present gives it): read only where granted, the hold stays ready without it.
+		return useAnswer(hold, useFactsOf(held, useWatch(held?.can.present?.makes)));
+	},
+	useThings: useManagedThings,
+	useGrouping: useKindGrouping,
+};
 
 /**
- * Holds `workspace` (its `children` followed while `listChildren`; its listing while `listThings`), publishes it, and
- * holds its level rows below (an inert one always open, a present one while expanded) and, with things on, its
- * expanded sessions.
+ * `hold`'s answer (see `LevelAnswer`), ready with `value` once it is made (`undefined` meanwhile: loading): one object
+ * while the hold's state and `value` stay.
  */
-const LevelHolder = memo(function LevelHolder({
-	workspace,
-	path,
-	listChildren,
-	listThings,
-	showThings,
-	expanded,
-	publish,
-	publishThings,
-}: {
-	readonly workspace: WorkspaceId;
-	readonly path: readonly WorkspaceId[];
-	readonly listChildren: boolean;
-	readonly listThings: boolean;
-	readonly showThings: boolean;
-	readonly expanded: (workspace: WorkspaceId) => boolean;
-	readonly publish: Publish;
-	readonly publishThings: PublishThings;
-}) {
-	// `children` are followed only while watched, so only while the level is open: a hold naming them would follow
-	// them until it is released, a folded level's changes still sent (its folding the person's statement that the rail
-	// needs none of them).
-	const hold = useWorkspace(workspace, NO_FOLLOW);
-	const ref = hold.kind === "ready" ? hold.ref : undefined;
-	const info = useWatch(ref?.info);
-	const makes = useWatch(ref?.makes);
-	const children = useWatch(listChildren ? ref?.children : undefined)?.rows;
-	const [rename, move, hide, share] = [
-		withTicks(ref, "rename") !== undefined,
-		withTicks(ref, "move") !== undefined,
-		withTicks(ref, "hide") !== undefined,
-		withTicks(ref, "share") !== undefined,
-	];
-	const may = useMemo<LevelMay | undefined>(
-		() => (ref === undefined ? undefined : { rename, move, hide, share }),
-		[ref, rename, move, hide, share],
+function useAnswer<T>(hold: HoldStates, value: T | undefined): LevelAnswer<T> {
+	const notReady = hold.kind === "ready" ? undefined : hold;
+	return useMemo((): LevelAnswer<T> => {
+		switch (notReady?.kind) {
+			case undefined:
+				return value === undefined ? LOADING : { kind: "ready", value };
+			case "loading":
+				return LOADING;
+			case "unavailable":
+				return { kind: "unavailable", why: notReady.why };
+			case "failed":
+				return { kind: "failed", error: notReady.error };
+		}
+	}, [notReady, value]);
+}
+
+/** A `Workspace` hold's states, whatever it reads (only its state is looked at). */
+type HoldStates = { readonly kind: "ready" } | Exclude<Hold<typeof Workspace>, { readonly kind: "ready" }>;
+
+const LOADING = { kind: "loading" } as const;
+
+/** A held level at `path` (`present` and `children` once read): one object while all three stay. */
+function useHeldLevel(
+	path: readonly WorkspaceId[],
+	present: boolean | undefined,
+	children: HeldLevel["children"],
+): HeldLevel | undefined {
+	return useMemo(() => (present === undefined ? undefined : { path, present, children }), [path, present, children]);
+}
+
+/** A held `Workspace` reading its `info` (and maybe more), as the facts use it. */
+type InfoHeld = Held<typeof Workspace, readonly ["info"]>;
+
+/**
+ * The facts of `held` (none while it isn't ready), with what the reader may make there (`makes`; none where they may
+ * make nothing): one object while what the rail reads of them stays, so a report of the level's own activity changes
+ * nothing.
+ */
+function useFactsOf(held: InfoHeld | undefined, makes: readonly KindName[] | undefined): LevelFacts | undefined {
+	const info = held?.data.info;
+	const { rename, move, hide, share } = held?.can ?? NO_TICKS;
+	const may = useMemo<LevelMay>(
+		() => ({ rename, move, hide, share: share !== undefined }),
+		[rename, move, hide, share],
 	);
+	// Only what the rail reads of `info`. The root is named by its word, never its stored name.
 	const names = useNames();
-	// Only what the rail reads of `info`: a report of the level's own activity publishes nothing. The root is named by
-	// its word, never its stored name.
 	const [kind, opensWith, present] = [info?.kind, info?.opensWith, info?.present === true];
 	const name = info === undefined ? undefined : names.place(info.kind, info.name);
-	const held = useMemo<Held>(
-		() => ({
-			level: { path, kind, name, opensWith, present, makes, may, children, things: undefined },
-			ref,
-		}),
-		[path, kind, name, opensWith, present, makes, may, children, ref],
+	return useMemo(
+		() =>
+			kind === undefined || name === undefined || opensWith === undefined
+				? undefined
+				: { kind, name, opensWith, present, makes: makes ?? NO_MAKES, may },
+		[kind, name, opensWith, present, makes, may],
 	);
-	useEffect(() => publish(workspace, held), [workspace, held, publish]);
-	useEffect(() => () => publish(workspace, undefined), [workspace, publish]);
-	return (
-		<>
-			{listThings && present ? <ThingsHolder publishThings={publishThings} workspace={workspace} /> : null}
-			{children?.map((row) => {
-				const open = expanded(row.workspace);
-				const session = row.kind === SessionWorkspace.name;
-				const inert = row.presence.kind === "inert";
-				if (session && !(showThings && open && !inert)) return null;
-				return (
-					<ChildHolder
-						expanded={expanded}
-						key={row.workspace}
-						listChildren={!session && (inert || open)}
-						listThings={showThings && open && !inert}
-						parent={path}
-						publish={publish}
-						publishThings={publishThings}
-						showThings={showThings}
-						workspace={row.workspace}
-					/>
-				);
-			})}
-		</>
-	);
-});
-
-/** A level row's holder: its path built once per parent path, so a parent's render publishes nothing new. */
-const ChildHolder = memo(function ChildHolder({
-	parent,
-	workspace,
-	...rest
-}: Omit<Parameters<typeof LevelHolder>[0], "path"> & { readonly parent: readonly WorkspaceId[] }) {
-	const path = useMemo(() => [...parent, workspace], [parent, workspace]);
-	return <LevelHolder path={path} workspace={workspace} {...rest} />;
-});
-
-/** Holds `workspace`'s management listing, whole and live, and publishes it. */
-function ThingsHolder({
-	workspace,
-	publishThings,
-}: {
-	readonly workspace: WorkspaceId;
-	readonly publishThings: PublishThings;
-}) {
-	const listed = useManagedThings(workspace);
-	useEffect(() => publishThings(workspace, listed), [workspace, listed, publishThings]);
-	useEffect(() => () => publishThings(workspace, undefined), [workspace, publishThings]);
-	return null;
 }
+
+/** No tick granted: a hold not ready. */
+const NO_TICKS: Partial<Held<typeof Workspace>["can"]> = {};
+
+const NO_MAKES: readonly KindName[] = [];

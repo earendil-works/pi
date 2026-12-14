@@ -1,13 +1,11 @@
-// `admitBySessionAccess` (`src/api/v1/admit-by-session-access.ts`): a worker object admitted from its caller's answer
-// on the session's agent thing (a stand-in server serves `SessionAccess` as the test sets it): a person granted exactly
-// the answer's ticks the object declares, denied on `null`, following the answer live; the session's own worker and the
-// server granted every declared tick; another session's worker denied.
+// `admitBySessionAccess` (`src/api/v1/worker/admit-by-session-access.ts`): a worker object admitted from its caller's
+// answer on the session's agent thing (a stand-in server serves `SessionAccess` as the test sets it): a person granted
+// exactly the answer's ticks the object declares, denied on `null`, following the answer live; the session's own worker
+// and the server granted every declared tick; another session's worker denied.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import {
-	AgentKind,
-	type AgentThingId,
 	BACKGROUND_CONTEXT as context,
 	contribute,
 	createHost,
@@ -24,11 +22,10 @@ import {
 	until,
 	type Writable,
 } from "@earendil-works/p4/v1";
-import { SessionAccess } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
+import { AgentKind, type AgentThingId } from "@earendil-works/p4/v1/sessions";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import { admitBySessionAccess, WorkerRuntime } from "@earendil-works/p4/v1/worker";
-import { callerKey } from "../src/app.ts";
-import { within } from "./until.ts";
 
 const testNames = plugin("test");
 

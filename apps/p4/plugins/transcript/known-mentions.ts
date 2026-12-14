@@ -1,16 +1,19 @@
 // A shown conversation's mentions known by label, live (`KnownLabels`: the session's people and the inputs' mentions),
-// for its answers (`answer-mentions.ts`). A store the answers' blocks follow with `useSyncExternalStore`, one per shown
+// for its answers (`answer-mentions.ts`). A store the answers' parts follow with `useSyncExternalStore`, one per shown
 // conversation and the same object for its life, so a change of the labels (the people list arriving, an input with a
-// new mention) draws again only the blocks that may name a mention by label (`namesByLabel`), never every answer.
+// new mention) draws again only the parts that may name a mention by label (a text with an `@`, a code span:
+// `answer-markdown.tsx`), never every answer.
 
-import type { ConversationKey, MentionWhere, SessionId } from "@earendil-works/p4/v1";
+import type { SessionId } from "@earendil-works/p4/v1";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
+import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
 import { type TranscriptItem, usePeople } from "@earendil-works/p4/v1/web";
-import { useLayoutEffect, useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import {
 	type Known,
 	type KnownLabels,
 	knownLabels,
-	mentionsOf,
+	mentionsAfter,
 	NO_LABELS,
 	type Person,
 	sameMentions,
@@ -50,6 +53,12 @@ export class KnownMentions {
 	}
 }
 
+/** No items read yet. */
+const NO_MENTIONS: { readonly items: readonly TranscriptItem[]; readonly mentions: readonly Known[] } = {
+	items: [],
+	mentions: [],
+};
+
 /**
  * The mentions known in session `session`'s `conversation`, whose entries are `items`: its people (the page's one hold
  * of the session's list) and its inputs' mentions, taken after each render that changed either.
@@ -73,7 +82,13 @@ export function useKnownMentions(
 			),
 		[rows],
 	);
-	const mentions = useMemo(() => mentionsOf(items), [items]);
+	// The last items and their mentions: a commit reads only the items it added.
+	const kept = useRef<{ readonly items: readonly TranscriptItem[]; readonly mentions: readonly Known[] }>(NO_MENTIONS);
+	const mentions = useMemo(() => {
+		const next = mentionsAfter(items, kept.current.items, kept.current.mentions);
+		kept.current = { items, mentions: next };
+		return next;
+	}, [items]);
 	useLayoutEffect(() => known.update(people, mentions), [known, people, mentions]);
 	return known;
 }

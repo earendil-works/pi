@@ -7,16 +7,11 @@
 // when the entry's object ends opens nothing afterwards.
 
 import type { Context, WorkspaceId } from "@earendil-works/p4/v1";
-import type {
-	Connection,
-	ExecutionEnv,
-	HarnessLocation,
-	MachineProcess,
-	MachineProcessOptions,
-	openProcess,
-	RemoteExecutionEnv,
-} from "@earendil-works/p4/v1/worker";
-import { filesOf, type RadiusMachineId, type RadiusTarget } from "./contract.ts";
+import type { Connection, ExecutionEnv, openProcess, RemoteExecutionEnv } from "@earendil-works/p4/v1/worker";
+import type { MachineProcess, MachineProcessOptions } from "@earendil-works/p4/v1/worker/environments";
+import type { HarnessLocation } from "@earendil-works/p4/v1/worker/harness";
+import type { RadiusMachineId } from "./contract.ts";
+import { filesOf, type RadiusTarget } from "./own.ts";
 import { relayed } from "./relayed.ts";
 
 /**

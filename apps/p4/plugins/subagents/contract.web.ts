@@ -1,9 +1,10 @@
-// The subagents plugin's contract for web facets (target §9 "Subagents", §18; `/v1/web` re-exports it): the tokens a
-// host that shows a session's conversations places (the session's own view, the coding app's frame), so the subagents'
-// look is this plugin's and a host only decides where it goes. Tokens only: the components behind them are the plugin's
-// web facet's (`web.tsx`).
+// The subagents plugin's contract for web facets (`@earendil-works/p4/v1/web/subagents`, target §9 "Subagents", §18):
+// the tokens a host that shows a session's conversations places (the session's own view, the coding app's frame), so
+// the subagents' look is this plugin's and a host only decides where it goes. Tokens only: the components behind them
+// are the plugin's web facet's (`web.tsx`).
 
-import type { ConversationKey, SessionId } from "@earendil-works/p4/v1";
+import type { SessionId } from "@earendil-works/p4/v1";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { plugin } from "@earendil-works/p4/v1/web";
 
 /** The plugin's names on the page: its component tokens. */
@@ -20,8 +21,9 @@ export const SubagentsBar = subagentsWeb.component<{ readonly session: SessionId
 
 /**
  * The title of a session view bound to a subagent's conversation, a breadcrumb: back to the main conversation (the
- * host's `useOpenConversation`), then the session's name (which goes back too) and the subagent's (not editable here). The host places it
- * where its header names what it shows, with the conversation's location (`SessionLocation` for it) beside or under it.
+ * host's `useOpenConversation`), then the session's name (which goes back too) and the subagent's (not editable here).
+ * The host places it where its header names what it shows, with the conversation's location (`SessionLocation` for it)
+ * beside or under it.
  */
 export const SubagentTitle = subagentsWeb.component<{
 	readonly session: SessionId;

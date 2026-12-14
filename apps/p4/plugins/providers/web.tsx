@@ -1,37 +1,48 @@
-// The providers plugin's web facet (target §5, §7): the "Model provider" heading of the add dialog (the interface's
-// owner's), each built-in kind's page entry (its provider's name as its title, its make step the sign-in form, its
-// Settings part), the model picker's and the sign-in form's components (their tokens are `contract.web.ts`'s,
-// `/v1/web`), the coding app's Model providers settings section, the `@` mentions of models and thinking levels
-// (`model-mention-web.ts`), and its texts.
+// The providers plugin's web facet (target §5, §7): the add dialog's "Model provider" heading, each built-in kind's
+// Make and Settings parts over Auth's sign-in form, the model picker, the models row, and `@` mentions of models and
+// thinking levels.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
+import { flowOf } from "@earendil-works/p4/v1/auth";
 import { Components, componentOf, interfaceHeading, KeyIcon, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
-import { BUILT_IN_MODEL_PROVIDERS, flowOf, ModelProviderV1 } from "./contract.ts";
-import { ModelPicker, SignInForm } from "./contract.web.ts";
+import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1 } from "./contract.ts";
+import { ModelPicker, ModelsRow } from "./contract.web.ts";
 import { BUILT_IN_PROVIDERS } from "./kinds.ts";
 import { messages } from "./messages.ts";
 import { modelMentionPage } from "./model-mention-web.ts";
 import { ModelPickerView } from "./model-picker.tsx";
-import { ModelProviderStatus, modelProviderSettings } from "./model-provider-settings.tsx";
+import {
+	ModelProviderStatus,
+	ModelsRowView,
+	modelProviderSettings,
+	SETTINGS_READ,
+	STATUS_READ,
+} from "./model-provider-settings.tsx";
 import { providersPlugin } from "./plugin.ts";
-import { SignInFormView, signInMake } from "./sign-in-form.tsx";
+import { signInMake } from "./sign-in-make.tsx";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { plugin: providersPlugin.name, title: messages.message("plugin"), Icon: KeyIcon });
-	interfaceHeading(self, ModelProviderV1, { title: messages.message("modelProvider"), Icon: KeyIcon });
+	pluginTitle(self, { plugin: providersPlugin.name, title: messages.message("plugin"), icon: KeyIcon });
+	// A login is configuration: shared through its place, never on its own (no Share on its face, no invite to it).
+	interfaceHeading(self, ModelProviderV1, {
+		title: messages.message("modelProvider"),
+		icon: KeyIcon,
+		face: { share: false },
+	});
 	for (const [at, Kind] of BUILT_IN_MODEL_PROVIDERS.entries()) {
 		// The kinds are declared from `BUILT_IN_PROVIDERS`, in its order.
 		const { name } = BUILT_IN_PROVIDERS[at]!;
 		thingPage(self, Kind, {
 			title: messages.message("providerText", name),
-			Icon: KeyIcon,
+			icon: KeyIcon,
 			views: [],
-			Make: signInMake(flowOf(Kind), name),
-			Settings: modelProviderSettings(flowOf(Kind)),
-			Status: ModelProviderStatus,
+			configuration: true,
+			make: { component: signInMake(flowOf(Kind), name) },
+			settings: { component: modelProviderSettings(flowOf(Kind)), read: SETTINGS_READ },
+			status: { component: ModelProviderStatus, read: STATUS_READ },
 		});
 	}
-	self.contribute(Components, [componentOf(ModelPicker, ModelPickerView), componentOf(SignInForm, SignInFormView)]);
+	self.contribute(Components, [componentOf(ModelPicker, ModelPickerView), componentOf(ModelsRow, ModelsRowView)]);
 	modelMentionPage(self);
 	self.contribute(Translations, messages.translations);
 });

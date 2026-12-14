@@ -22,6 +22,7 @@ export {
 	openWhenValued,
 	Source,
 	type Subscriber,
+	startable,
 	valueless,
 	type WatchStart,
 } from "./watchable.ts";

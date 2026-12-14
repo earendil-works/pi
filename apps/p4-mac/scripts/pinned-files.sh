@@ -7,7 +7,10 @@
 set -euo pipefail
 cd "${1:?usage: pinned-files.sh <parent folder> <folder in it>}"
 folder="${2:?usage: pinned-files.sh <parent folder> <folder in it>}"
-{ find "$folder" ! -type d; find "$folder" -type d | sed 's|$|/|'; } | LC_ALL=C sort | while IFS= read -r path; do
+{
+	find "$folder" ! -type d
+	find "$folder" -type d | sed 's|$|/|'
+} | LC_ALL=C sort | while IFS= read -r path; do
 	if [ -L "$path" ]; then
 		echo "link $(readlink "$path") $path"
 	elif [ -d "$path" ]; then

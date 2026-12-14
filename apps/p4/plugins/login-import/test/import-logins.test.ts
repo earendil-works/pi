@@ -1,9 +1,11 @@
 // The login import card (`import-logins.tsx`) in a browser, on the home app of a fresh Pi with every built-in plugin,
-// the server's environment a stand-in (`environment.ts`: two keys, and pi's auth.json with a key and a subscription):
-// the owner looks, gets a row per distinct credential with where it was and its last four characters, never a
-// secret, the API keys ticked (two different OpenAI keys are two rows), the subscription not, with its warning;
-// imports the ticked ones, and Pi has a login of each provider, so the first-login card goes; looking again offers
-// the same rows ticked the same way; a member present in Pi gets no card. Desktop and phone.
+// the server's machine a stand-in (`environment.ts`: a key in the login shell's startup file, one in the server's own
+// environment, and pi's auth.json with a key and a subscription): the owner looks, gets a row per distinct key with
+// where it was and its last four characters, never a secret, every row ticked (two different OpenAI keys are two rows),
+// the login shell's variable's named by it and said to follow it, the server's own variable's and auth.json's said to
+// be copies, the subscription not offered; imports them, and Pi has a login of each provider, so the
+// first-login card goes; looking again offers the same rows ticked the same way; a member present in Pi gets no card.
+// Desktop and phone.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -11,16 +13,18 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, type KindName, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
+import { BUILT_IN_MODEL_PROVIDERS, BUILT_IN_PROVIDERS } from "@earendil-works/p4/v1/providers";
 import {
-	BUILT_IN_MODEL_PROVIDERS,
-	BUILT_IN_PROVIDERS,
-	BACKGROUND_CONTEXT as context,
-	type KindName,
-	PI_WORKSPACE,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage, PHONE, person } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../things/contract.server.ts";
+	BROWSER_SKIP,
+	DESKTOP,
+	owner as machineOwner,
+	type OpenedPage,
+	openPage,
+	PHONE,
+	person,
+	thingsStore,
+} from "@earendil-works/p4/v1/testing";
 import { standIn } from "./environment.ts";
 
 let dir: string;
@@ -37,8 +41,10 @@ before(async () => {
 			anthropic: { type: "oauth", access: "access", refresh: "refresh-oauth-7777", expires: 1 },
 		}),
 	);
-	// The in-process server's environment: the home and two keys.
-	restore = standIn({ HOME: home, ANTHROPIC_API_KEY: "sk-ant-env-1234", OPENAI_API_KEY: "sk-env-openai-9999" });
+	// The login shell's startup file: Anthropic's key, followed. The in-process server's environment: the home and
+	// OpenAI's key, which no login shell has: a copy.
+	await writeFile(join(home, ".profile"), "export ANTHROPIC_API_KEY=sk-ant-env-1234\n");
+	restore = standIn({ HOME: home, OPENAI_API_KEY: "sk-env-openai-9999" });
 });
 
 after(async () => {
@@ -57,12 +63,12 @@ async function freshPi(
 			plugins: [],
 			viewport,
 			as: async (server, ctx) => {
-				const store = await server.host.get(ThingsStore, {}, ctx);
-				const top = (await store.workspaces.children.page({ parent: PI_WORKSPACE }, 1, ctx)).items[0];
+				const store = await thingsStore(server.host, ctx);
+				const top = (await store.children(PI_WORKSPACE, ctx))[0];
 				assert.ok(top !== undefined, "Pi");
 				pi = top.workspace;
 				if (who === "owner")
-					return { kind: "person", person: (await store.machineOwner({}, ctx)).person, name: "Anna" };
+					return { kind: "person", person: (await machineOwner(server, ctx)).person, name: "Anna" };
 				return person(server, { name: "Leo", in: [pi] }, ctx);
 			},
 		},
@@ -83,7 +89,8 @@ function kindName(providerType: string): KindName {
 	return kind.name;
 }
 
-describe("the login import card", { skip: BROWSER_SKIP }, () => {
+// POSIX only besides: on Windows the server's login shell is the machine's registry, which no test stands in for.
+describe("the login import card", { skip: BROWSER_SKIP || process.platform === "win32" }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		const form = viewport.phone ? "phone" : "desktop";
 
@@ -97,30 +104,26 @@ describe("the login import card", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(
 					`${present('[data-login-import-row="anthropic"]')} && ${present('[data-login-import-row="openai"]')}`,
 				);
-				// Two different OpenAI keys are two rows, both ticked: an API key comes ticked.
+				// Two different OpenAI keys are two rows, both ticked, both copies: the server's own variable's, auth.json's.
 				assert.deepEqual(
 					await browser.evaluate(
-						`[...document.querySelectorAll('[data-login-import-row="openai"]')].map((row) => [row.innerText.includes("9999"), row.querySelector('[role="checkbox"]')?.getAttribute("aria-checked")])`,
+						`[...document.querySelectorAll('[data-login-import-row="openai"]')].map((row) => [row.innerText.includes("9999"), row.innerText.includes("From OPENAI_API_KEY"), row.querySelector("[data-login-import-follows]") !== null, row.querySelector('[role="checkbox"]')?.getAttribute("aria-checked")])`,
 					),
 					[
-						[true, "true"],
-						[false, "true"],
+						[true, true, false, "true"],
+						[false, false, false, "true"],
 					],
-					"two OpenAI rows, both ticked",
+					"two OpenAI rows, both ticked: the server's variable's named by it, a copy; auth.json's a copy",
 				);
-				// Anthropic's key ticked; its subscription not, with the warning.
+				// Anthropic's key in its variable only: its subscription in auth.json is not offered.
 				assert.deepEqual(
 					await browser.evaluate(
-						`[...document.querySelectorAll('[data-login-import-row="anthropic"]')].map((row) => [row.querySelector('[role="checkbox"]')?.getAttribute("aria-checked"), row.querySelector("[data-login-import-warning]") !== null])`,
+						`[...document.querySelectorAll('[data-login-import-row="anthropic"]')].map((row) => [row.innerText.includes("From ANTHROPIC_API_KEY"), row.querySelector('[role="checkbox"]')?.getAttribute("aria-checked")])`,
 					),
-					[
-						["true", false],
-						["false", true],
-					],
-					"the API key ticked, the subscription unticked with its warning",
+					[[true, "true"]],
+					"the variable's key, ticked; no subscription",
 				);
 				const text = String(await browser.evaluate("document.body.innerText"));
-				assert.equal(text.includes("ANTHROPIC_API_KEY"), true, "a row names the variable its key was in");
 				assert.equal(text.includes("…1234") && text.includes("…5678"), true, "a row shows a key's last characters");
 				assert.equal(
 					text.includes("sk-ant-env-1234") ||
@@ -138,8 +141,8 @@ describe("the login import card", { skip: BROWSER_SKIP }, () => {
 					"every ticked login imported",
 				);
 				const kinds = await page.server.host.root(async (ctx) => {
-					const store = await ctx.get(ThingsStore, {});
-					return (await store.places.here.page({ workspace: pi }, 100, ctx)).items.map(({ kind }) => kind);
+					const store = await thingsStore(page.server.host, ctx);
+					return (await store.placesIn(pi, ctx)).map(({ kind }) => kind);
 				}, context);
 				assert.ok(
 					kinds.includes(kindName("anthropic")) && kinds.includes(kindName("openai")),
@@ -157,7 +160,6 @@ describe("the login import card", { skip: BROWSER_SKIP }, () => {
 						["true", false],
 						["true", false],
 						["true", false],
-						["false", false],
 					],
 					"looking again: every row offered, ticked as the first time",
 				);

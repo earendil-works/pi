@@ -1,0 +1,140 @@
+# Builds the unsigned macOS app of p4 (apps/p4-mac) for one commit, with what it carries, Node and that commit's p4
+# (ERNDL-1375): the build both p4-mac-ci.yml and p4-mac-release.yml run, called by them as a job.
+#
+#   build  payload.sh with the released pi-env's daemons, build-app.sh: the unsigned app, its contents report and diff
+#          against the newest signed nightly (scripts/contents.sh) before it is uploaded, then the app as
+#          scripts/app-zip.sh's zip (file modes kept, GitHub's own zips drop them), uploaded as it is
+#          (`archive: false`).
+#          No key, no environment, no secret.
+#
+# The caller decides what differs: the commit (never a branch, which could move before the job starts), and for a build
+# that is to be signed the update channel's feed and Sparkle key, which build-app.sh writes into the app and
+# sign-app.sh checks later; without them the app has no updater. A caller grants the build job `contents: read` and
+# `actions: read` at least: a called workflow can't have more than its caller gave.
+
+name: p4-mac-build
+
+on:
+  workflow_call:
+    inputs:
+      sha:
+        description: Full SHA of the commit to build
+        required: true
+        type: string
+      feed:
+        description: "The update channel's feed the app follows (default: none, no updater)"
+        type: string
+      public-key:
+        description: "The public half of the channel's Sparkle key the app trusts (default: none)"
+        type: string
+    outputs:
+      sha256:
+        description: The sha256 of the app's zip, which a job checks before it unpacks it (scripts/app-zip.sh)
+        value: ${{ jobs.build.outputs.sha256 }}
+      artifact:
+        description: The name of the artifact that holds the app's zip
+        # The file's name, as `archive: false` names the artifact after it.
+        value: Pi-unsigned.zip
+
+permissions: {}
+
+env:
+  # Xcode 27.2 (27B52), the one the app is developed with, on the runner image `xcode-27` (actions/runner-images'
+  # xcode-27-arm64 image); xcrun and xcodebuild follow DEVELOPER_DIR. The build runs on macOS 27 only; a second runner
+  # on macOS 26.2, the deployment target, is a follow-up (ERNDL-1746).
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+
+defaults:
+  run:
+    shell: bash
+    working-directory: apps/p4-mac
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read # the newest signed nightly's contents report
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      # The Node the payload carries also installs the checkout: one Node in the build.
+      - name: Read the payload's Node version
+        id: node
+        run: |
+          source scripts/node.env
+          echo "version=${NODE_VERSION#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+
+      - name: Install the checkout
+        working-directory: .
+        run: |
+          npm ci --ignore-scripts
+          npm run hydrate:model-data
+
+      # pi-env's daemons, which p4's release ships: those of the released pi-env that scripts/pi-env-daemons.txt pins,
+      # every file by sha256 and mode, which payload.sh and sign-app.sh check (ERNDL-1375, decision 7).
+      - name: Get pi-env's daemons
+        working-directory: .
+        run: |
+          version="$(sed -n 's/^version //p' apps/p4-mac/scripts/pi-env-daemons.txt)"
+          mkdir "$RUNNER_TEMP/pi-env"
+          npm pack "@earendil-works/pi-env@$version" --pack-destination "$RUNNER_TEMP/pi-env"
+          tar -xzf "$RUNNER_TEMP/pi-env/earendil-works-pi-env-$version.tgz" -C "$RUNNER_TEMP/pi-env"
+          mkdir -p packages/env/bin
+          ditto "$RUNNER_TEMP/pi-env/package/bin" packages/env/bin
+          chmod -R 755 packages/env/bin
+
+      - name: Build the payload
+        run: ./scripts/payload.sh
+
+      - name: Build the app, unsigned
+        env:
+          PI_FEED_URL: ${{ inputs.feed }}
+          PI_SPARKLE_PUBLIC_KEY: ${{ inputs.public-key }}
+        run: ./scripts/build-app.sh
+
+      # The unsigned app's contents and their diff against the newest signed nightly's build report, before anything
+      # of it is uploaded: native code no list pins stops the run here, before any job signs, notarizes or uploads it.
+      - name: Report the contents
+        id: contents
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/contents.sh build/Pi.app "$RUNNER_TEMP/contents" Pi-contents-build
+
+      # Also when the report failed, so it can be read. It holds no app. A signed nightly's is the next build's
+      # baseline (scripts/previous-contents.sh), so every build's is kept 90 days.
+      - name: Upload the contents report
+        if: ${{ !cancelled() && steps.contents.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Pi-contents-build
+          path: ${{ runner.temp }}/contents
+          retention-days: 90
+          if-no-files-found: warn
+
+      - name: Pack the app
+        id: pack
+        run: |
+          sha256="$(./scripts/app-zip.sh pack build/Pi.app "$RUNNER_TEMP/out/Pi-unsigned.zip")"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/out/Pi-unsigned.zip
+          archive: false
+          retention-days: 7
+          if-no-files-found: error

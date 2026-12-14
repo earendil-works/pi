@@ -11,9 +11,9 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
-import { Place } from "../../../test/plugins/places/contract.ts";
-import { BY, closeChecked, type HooksWorld, hooksWorld } from "./hooks-world.ts";
+import { BROWSER_SKIP, Place } from "@earendil-works/p4/v1/testing";
+import { closeChecked, type HooksWorld, hooksWorld } from "../../../test/hooks-world.ts";
+import { BY } from "../../../test/things/kind-server.ts";
 
 let w: HooksWorld;
 
@@ -68,7 +68,7 @@ describe("useNames and useAgentName, in a browser", { skip: BROWSER_SKIP }, () =
 		const elsewhere = await session("Secret run", false);
 		await w.probe("agent", { s: elsewhere, watch: "1" });
 		// The session's hold, shared with the agent's name, is denied: the name stays unsaid.
-		await w.shows(`[data-workspace="denied"]`);
+		await w.shows(`[data-workspace="unavailable"]`);
 		await named("an agent");
 		const s = await session("Deploy fix", true);
 		await w.probe("agent", { s });

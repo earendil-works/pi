@@ -5,8 +5,11 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { EpochMs, Location, MachineId } from "@earendil-works/p4/v1";
-import type { TerminalId, TerminalRow, TerminalScreen } from "../contract.ts";
+import type { EpochMs } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import type { Location } from "@earendil-works/p4/v1/harness";
+import type { TerminalId } from "../contract.ts";
+import type { TerminalRow, TerminalScreen } from "../own.ts";
 import { GRACE_MS, type Looked, noteLooked, unseenOf } from "../unseen.ts";
 
 const at = (ms: number) => ms as EpochMs;
@@ -31,7 +34,7 @@ function row(terminal: string, ended?: number): TerminalRow {
 
 /** A running terminal's screen, its program last printing at `outputAt`. */
 function screen(terminal: string, outputAt: number): TerminalScreen {
-	return { terminal: id(terminal), title: "", cols: 80, rows: 24, reachable: true, outputAt: at(outputAt) };
+	return { terminal: id(terminal), title: "", reachable: true, outputAt: at(outputAt) };
 }
 
 describe("what the person hasn't seen", () => {

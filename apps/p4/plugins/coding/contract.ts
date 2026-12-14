@@ -1,23 +1,15 @@
-// The coding plugin's workspace kind (target §8, §20): a project, with a start folder. Data only: no app is named here
-// (the coding app is a global app, `web.tsx`), the hooks are `server.ts`'s and the looks `web.tsx`'s.
+// The coding plugin's contract (`@earendil-works/p4/v1/coding`, target §8, §20): its workspace kind, a project, with a
+// start folder. Data only: no app is named here (the coding app is a global app, `web.tsx`), the hooks are
+// `server.ts`'s and the looks `web.tsx`'s.
 
-import {
-	bool,
-	editor,
-	FolderPath,
-	type MachineId,
-	ModelChoiceOrNull,
-	obj,
-	opt,
-	type Static,
-	str,
-} from "@earendil-works/p4/v1";
-import { codingPlugin, ProjectView } from "./plugin.ts";
+import { bool, editor, FolderPath, obj, opt, type Static, str } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { ModelChoiceOrNull } from "@earendil-works/p4/v1/sessions";
+import { codingPlugin } from "./plugin.ts";
 
-/**
- * The coding app's and the project view's tokens (`plugin.ts`, beside the maker, so `/v1` promises them without loading
- * this one first).
- */
+// The plugin's message catalog, for translations (`translations-de`).
+export { messages } from "./messages.ts";
+/** The coding app's and the project view's tokens (made in `plugin.ts`, beside the maker). */
 export { CodingApp, ProjectView } from "./plugin.ts";
 
 /** A project's make input (see `Project`). */
@@ -41,5 +33,4 @@ export const Project = codingPlugin.workspace("project", {
 	leaf: false,
 	make: { atLeast: editor },
 	input: ProjectInput,
-	views: [ProjectView],
 });

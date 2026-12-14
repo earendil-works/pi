@@ -14,15 +14,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import {
-	type ConversationKey,
-	BACKGROUND_CONTEXT as context,
-	type InputAuthor,
-	ReadAt,
-	type SessionId,
-	until,
-	Workspace,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type SessionId, until, Workspace } from "@earendil-works/p4/v1";
+import type { ConversationKey, InputAuthor } from "@earendil-works/p4/v1/harness";
+import { ReadAt } from "@earendil-works/p4/v1/sessions";
 import {
 	BROWSER_SKIP,
 	callAnswer,
@@ -34,12 +28,12 @@ import {
 	SHOTS,
 	testModelProvider,
 	type Viewport,
+	within,
 } from "@earendil-works/p4/v1/testing";
+import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
-import { within } from "../../../test/until.ts";
-import { type CodingWorld, codingWorld } from "../../coding/test/world.ts";
-import { AgentStore } from "../../sessions/store.ts";
-import { beforeLoad, COUNT_RENDERS, frames } from "../../transcript/test/page-tools.ts";
+import { asAgents } from "../../../test/sessions-server.ts";
+import { beforeLoad, COUNT_RENDERS, frames } from "../../../test/transcript-page.ts";
 import { ANSWER, archive, crowd, HOSTS, shown, subagent } from "./page-world.ts";
 
 /** Waits until the signed-in person's stored read mark on Deploy fix is `value` (their row in p3's children). */
@@ -120,7 +114,7 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 					const before = (await browser.history()).index;
 					const look = `${host.root === HOSTS[0]!.root ? "view" : "frame"}-${viewport.phone ? "phone" : "desktop"}`;
 					await browser.click(`${host.root} [data-subagents-chip="reviewer"]`);
-					await browser.wait(shown(`${host.root} [data-subagent-title="${reviewer}"]`));
+					await browser.wait(shown(`${host.header} [data-subagent-title="${reviewer}"]`));
 					await browser.wait(`location.pathname.endsWith("/-/~c/${reviewer}")`);
 					assert.equal(
 						await browser.evaluate(`document.querySelector("[data-subagent-name]").textContent`),
@@ -154,29 +148,29 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 					assert.equal((await browser.history()).index, before + 1);
 					// Back: the main conversation again.
 					await browser.back();
-					await browser.wait(`document.querySelector("${host.root} [data-subagent-title]") === null`);
+					await browser.wait(`document.querySelector("${host.header} [data-subagent-title]") === null`);
 					await browser.wait(shown(`${host.root} [data-subagents-bar]`));
 					// ‹ in its header goes back the same way.
 					await w.page.open(host.address(w, `/-/~c/${reviewer}`));
-					await browser.wait(shown(`${host.root} [data-subagent-back]`));
-					await browser.click(`${host.root} [data-subagent-back]`);
-					await browser.wait(`document.querySelector("${host.root} [data-subagent-title]") === null`);
+					await browser.wait(shown(`${host.header} [data-subagent-back]`));
+					await browser.click(`${host.header} [data-subagent-back]`);
+					await browser.wait(`document.querySelector("${host.header} [data-subagent-title]") === null`);
 					await browser.wait(`!location.pathname.includes("~c")`);
 					// The session's name in its breadcrumb goes back too: a step back to the main one it came from.
 					const atMain = (await browser.history()).index;
 					// Back on main the composer mounts (moving the bar up): click once it is there.
 					await browser.wait(shown(`${host.root} [data-composer-state]`));
 					await browser.click(`${host.root} [data-subagents-chip="reviewer"]`);
-					await browser.wait(shown(`${host.root} [data-subagent-session]`));
-					await browser.click(`${host.root} [data-subagent-session]`);
-					await browser.wait(`document.querySelector("${host.root} [data-subagent-title]") === null`);
+					await browser.wait(shown(`${host.header} [data-subagent-session]`));
+					await browser.click(`${host.header} [data-subagent-session]`);
+					await browser.wait(`document.querySelector("${host.header} [data-subagent-title]") === null`);
 					await browser.wait(`!location.pathname.includes("~c")`);
 					assert.equal((await browser.history()).index, atMain, "back to the entry it came from");
 					// Opened by its address (no main entry before it): the name goes to the main one all the same.
 					await w.page.open(host.address(w, `/-/~c/${reviewer}`));
-					await browser.wait(shown(`${host.root} [data-subagent-session]`));
-					await browser.click(`${host.root} [data-subagent-session]`);
-					await browser.wait(`document.querySelector("${host.root} [data-subagent-title]") === null`);
+					await browser.wait(shown(`${host.header} [data-subagent-session]`));
+					await browser.click(`${host.header} [data-subagent-session]`);
+					await browser.wait(`document.querySelector("${host.header} [data-subagent-title]") === null`);
 					await browser.wait(`!location.pathname.includes("~c")`);
 					assert.deepEqual(browser.errors, []);
 					assert.deepEqual(w.page.server.errors, []);
@@ -206,9 +200,11 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`${pressed} === "true"`);
 				// The subagent's view: one header, its breadcrumb, its location; the same items; its own area, Files shut.
 				await w.page.open(host.address(w, `/-/~c/${reviewer}`));
-				await browser.wait(shown(`${host.root} [data-subagent-title="${reviewer}"]`));
+				await browser.wait(shown(`${host.header} [data-subagent-title="${reviewer}"]`));
 				assert.equal(
-					await browser.evaluate(`document.querySelectorAll("${host.root} [data-coding-session-header]").length`),
+					await browser.evaluate(
+						`document.querySelectorAll("${host.header} [data-coding-session-header]").length`,
+					),
 					1,
 					"one header",
 				);
@@ -226,14 +222,14 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`location.pathname.endsWith("/-/~c/${reviewer}")`);
 				await browser.wait(`${pressed} === "true"`);
 				// ‹ to main: main's area as it was, Files open there.
-				await browser.click(`${host.root} [data-subagent-back]`);
-				await browser.wait(`document.querySelector("${host.root} [data-subagent-title]") === null`);
+				await browser.click(`${host.header} [data-subagent-back]`);
+				await browser.wait(`document.querySelector("${host.header} [data-subagent-title]") === null`);
 				await browser.wait(`${pressed} === "true"`);
 				// Main's Files closed; a reload of the subagent's view shows its own area again, Files open.
 				await browser.click('[data-coding-side-toggle="pi.files.pane"]');
 				await browser.wait(`${pressed} === "false"`);
 				await w.page.open(host.address(w, `/-/~c/${reviewer}`));
-				await browser.wait(shown(`${host.root} [data-subagent-title="${reviewer}"]`));
+				await browser.wait(shown(`${host.header} [data-subagent-title="${reviewer}"]`));
 				await browser.wait(`${pressed} === "true"`);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
@@ -390,17 +386,17 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 					const before = (await browser.history()).index;
 					await browser.click(sender);
 					await browser.wait(`location.pathname.endsWith("/-/~c/${reviewer}")`);
-					await browser.wait(shown(`${host.root} [data-subagent-title="${reviewer}"]`));
+					await browser.wait(shown(`${host.header} [data-subagent-title="${reviewer}"]`));
 					assert.equal((await browser.history()).index, before + 1, "one step");
 					await browser.back();
-					await browser.wait(`document.querySelector("${host.root} [data-subagent-title]") === null`);
+					await browser.wait(`document.querySelector("${host.header} [data-subagent-title]") === null`);
 					// Archived: it opens all the same, its composer saying a send restores it.
 					await archive(w, w.deployFix, reviewer);
 					await browser.wait(`document.querySelector("${host.root} [data-subagents-bar]") === null`);
 					// The transcript grew where the bar went: the sender line moves until it settles.
 					await browser.settled(sender);
 					await browser.click(sender);
-					await browser.wait(shown(`${host.root} [data-subagent-title="${reviewer}"]`));
+					await browser.wait(shown(`${host.header} [data-subagent-title="${reviewer}"]`));
 					await browser.wait(
 						`document.querySelector("${host.root} [data-composer-state]")?.textContent.includes("Sending restores this subagent")`,
 					);
@@ -496,12 +492,13 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 						},
 						context,
 					);
-					await w.page.server.host.root(async (ctx) => {
-						const store = await ctx.get(AgentStore, {});
-						const [row] = (await store.agents.ofSession.page({ session: w.deployFix }, 1, ctx)).items;
-						const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
-						await store.setModel({ agentThing: row!.agentThing, model }, ctx);
-					}, context);
+					const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+					await asAgents(
+						w.page.server.host,
+						w.deployFix,
+						(agent, ctx) => agent.setModel!({ model }, ctx),
+						context,
+					);
 					await beforeLoad(browser, COUNT_RENDERS);
 					await answer(w, w.deployFix, 1000);
 					await answer(w, w.deployFix, 2000);
@@ -541,7 +538,7 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 			});
 
 	for (const host of HOSTS)
-		it(`a call's card opens the conversation it resolved, though a later subagent took its name: a spawn's, a send's (${host.name})`, async () => {
+		it(`a call's result opens the conversation it resolved, though a later subagent took its name: a spawn's, a send's (${host.name})`, async () => {
 			const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
 			try {
 				const { browser } = w.page;
@@ -569,20 +566,19 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 					},
 					context,
 				);
-				await w.page.server.host.root(async (ctx) => {
-					const store = await ctx.get(AgentStore, {});
-					const [row] = (await store.agents.ofSession.page({ session: w.deployFix }, 1, ctx)).items;
-					const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
-					await store.setModel({ agentThing: row!.agentThing, model }, ctx);
-				}, context);
+				const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+				await asAgents(w.page.server.host, w.deployFix, (agent, ctx) => agent.setModel!({ model }, ctx), context);
 				/** The conversations named helper (archived ones too). */
 				const helpers = () =>
-					w.page.server.host.root(async (ctx) => {
-						const store = await ctx.get(AgentStore, {});
-						const [row] = (await store.agents.ofSession.page({ session: w.deployFix }, 1, ctx)).items;
-						const rows = (await store.settings.ofAgentThing.page({ agentThing: row!.agentThing }, 50, ctx)).items;
-						return rows.filter(({ name }) => name === "helper").map(({ conversation }) => conversation);
-					}, context);
+					asAgents(
+						w.page.server.host,
+						w.deployFix,
+						async (agent, ctx) =>
+							(await until(agent.settings, () => true, ctx)).rows
+								.filter(({ name }) => name === "helper")
+								.map(({ conversation }) => conversation),
+						context,
+					);
 				await answer(w, w.deployFix, 1000);
 				await answer(w, w.deployFix, 2000);
 				await w.page.open(host.address(w, ""));
@@ -600,28 +596,20 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 				await archive(w, w.deployFix, first!);
 				await ask("Spawn another helper", "Noted again.");
 				const second = (await helpers()).find((conversation) => conversation !== first)!;
-				// The send's turn's activity and the second spawn's opened (a turn's activity row is keyed after the input that
-				// began it): each call's card is a row of its own, with its words, naming helper.
-				const card = (words: string) =>
-					`[...document.querySelectorAll('${host.root} [data-subagent-card-open="helper"]')].find((e) => e.closest("[data-row-key]")?.textContent.includes("${words}"))`;
-				const activity = (asked: string) =>
-					`document.querySelector('${host.root} [data-row-key="act:' + [...document.querySelectorAll('${host.root} [data-row-key^="e:"]')].find((e) => e.textContent.includes("${asked}"))?.dataset.rowKey + '"] [data-transcript-activity]')`;
-				for (const [asked, words] of [
-					["Send the helper more", "Messaged helper"],
-					["Spawn another helper", "Started subagent helper"],
-				] as const) {
-					await browser.wait(`${activity(asked)} !== null`);
-					await browser.evaluate(`(${activity(asked)}.click(), true)`);
-					await browser.wait(`${card(words)} !== undefined`);
-				}
-				const opened = async (words: string, conversation: string) => {
-					await browser.evaluate(`(${card(words)}.click(), true)`);
+				// Each call's result is a row right after its call (the card's `inline`): the name of the subagent it
+				// resolved, the first one after the input that began its turn.
+				const card = (asked: string) =>
+					`(() => { const input = [...document.querySelectorAll('${host.root} [data-row-key^="e:"]')].find((e) => e.textContent.includes("${asked}")); return input === undefined ? undefined : [...document.querySelectorAll('${host.root} [data-transcript-results] [data-subagent-card-open="helper"]')].find((e) => input.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING); })()`;
+				for (const asked of ["Send the helper more", "Spawn another helper"])
+					await browser.wait(`${card(asked)} !== undefined`);
+				const opened = async (asked: string, conversation: string) => {
+					await browser.evaluate(`(${card(asked)}.click(), true)`);
 					await browser.wait(`location.pathname.endsWith("~c/${conversation}")`);
 				};
-				await opened("Messaged helper", first!);
+				await opened("Send the helper more", first!);
 				await browser.back();
-				await browser.wait(`${card("Started subagent helper")} !== undefined`);
-				await opened("Started subagent helper", second);
+				await browser.wait(`${card("Spawn another helper")} !== undefined`);
+				await opened("Spawn another helper", second);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {
@@ -648,7 +636,7 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 				// Back on the main conversation, its next answer is the mark: had the subagent's been written, the mark
 				// (which only rises) would have stayed at 5000.
 				await browser.back();
-				await browser.wait(`document.querySelector("${host.root} [data-subagent-title]") === null`);
+				await browser.wait(`document.querySelector("${host.header} [data-subagent-title]") === null`);
 				await answer(w, w.deployFix, 2000);
 				await readMarkIs(w, 2000);
 				assert.deepEqual(browser.errors, []);

@@ -1,19 +1,20 @@
 // The invite sheet on rows (`invite-dialog.tsx`, target §10, §18) and Share's open links as rows (`link-rows.tsx`) in
 // a browser, on the real store, at both widths: the role picked (Admin too, with its warning for a link of more than
-// one use), To (this place or one thing here, in its sheet), uses (one, a number, unlimited), how long it is valid, the
-// group (in its sheet), the preview per thing (a thing living here at the rung, one from above at most Participant:
-// Pi's Defaults read only for an Editor link; what the group gives), the link redeemed as chosen; the open links' rows
-// and their sheets with their facts and the people who came through each, Revoke removing them too or leaving them; a
-// note typed at once as the sheet opens is kept. A session's agents' machines: `invite-machines.test.ts`; every look
-// and reader: `invite-every-page.test.ts`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// one use), To (this place or one thing here, in its sheet; never a thing whose kind's face shows no Share), uses (one,
+// a number, unlimited), how long it is valid, the group (in its sheet), the preview per thing (a thing living here at
+// the rung, one from above at most Participant: Pi's Defaults read only for an Editor link; what the group gives), the
+// link redeemed as chosen; the open links' rows and their sheets with their facts and the people who came through
+// each, Revoke removing them too or leaving them; a note typed at once as the sheet opens is kept. A session's agents'
+// machines: `invite-machines.test.ts`; every look and reader: `invite-every-page.test.ts`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { PersonId } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
-import { partyKey } from "../contract.ts";
-import { type PageWorld, pageWorld } from "./page-world.ts";
-import { holder, makeLink, openInvite, pick, press } from "./share-page.ts";
+import { partyKey } from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { BROWSER_SKIP, DESKTOP, ids, type PageWorld, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
+import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { holder, makeLink, openInvite, pick } from "./share-page.ts";
 
 /** The preview's lines, each its text. */
 function previewLines(w: PageWorld): Promise<readonly string[]> {
@@ -43,9 +44,9 @@ for (const [form, viewport] of [
 ] as const) {
 	describe(`the invite sheet (${form})`, { skip: BROWSER_SKIP }, () => {
 		it("previews per thing what the rung gives, a thing from above at most Participant's", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
-				await w.thing("Plan");
+				await w.thing("Plan", { kind: NotesKind.name });
 				await w.store((store, ctx) =>
 					store.make(
 						{
@@ -87,10 +88,10 @@ for (const [form, viewport] of [
 		});
 
 		it("makes the link as chosen: Admin of one thing for three uses, valid an hour, into a group", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
-				const plan = await w.thing("Plan");
-				await w.thing("Other");
+				const plan = await w.thing("Plan", { kind: NotesKind.name });
+				await w.thing("Other", { kind: NotesKind.name });
 				const crew = await w.store((store, ctx) =>
 					store.makeWorkspaceGroup({ workspace: w.team, name: "Crew" }, ctx),
 				);
@@ -126,7 +127,8 @@ for (const [form, viewport] of [
 				);
 				const row = await w.page.browser.text(`[data-things-link="${invite}"]`);
 				assert.match(row, /^for Kim/);
-				assert.match(row, /Admin · 0 of 3 · expires within the hour/);
+				// Its expiry by its date and time, not a count from now that goes stale.
+				assert.match(row, /Admin · 0 of 3 · expires /);
 				const facts = await linkSheet(w, invite);
 				assert.match(facts, /Points to\s*Plan/);
 				assert.match(facts, /Their role\s*Admin/);
@@ -144,7 +146,7 @@ for (const [form, viewport] of [
 		});
 
 		it("lists the open links with the people who came through each; Revoke removing them too, then leaving them", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				const anna = w.page.as.person;
 				const made = (note: string) =>
@@ -210,9 +212,9 @@ for (const [form, viewport] of [
 
 		// Astra, step 3 round 1, must 3: the preview left out what the group gives.
 		it("previews what the group the link joins gives too", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
-				const plan = await w.thing("Plan");
+				const plan = await w.thing("Plan", { kind: NotesKind.name });
 				const crew = await w.store((s, c) => s.makeWorkspaceGroup({ workspace: w.team, name: "Crew" }, c));
 				await w.role({ kind: "group", group: crew }, "admin");
 				await w.probe("share");
@@ -232,10 +234,10 @@ for (const [form, viewport] of [
 
 		// Astra, step 3 round 1, must 8: a place above held cold left its things out of the targets.
 		it("offers a thing from above as a target once the reader's Share there is known", async () => {
-			const w = await pageWorld({ as: "owner", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport });
 			try {
 				const lab = await w.workspace("Lab", w.team);
-				const above = await w.thing("Above");
+				const above = await w.thing("Above", { kind: NotesKind.name });
 				await w.probe("share", { w: lab });
 				await holder(w);
 				await openInvite(w);
@@ -246,8 +248,33 @@ for (const [form, viewport] of [
 				await w.close();
 			}
 		});
+		// ERNDL-1699: a configuration thing is shared through its place, never invited to.
+		it("offers no thing whose kind's face shows no Share", async () => {
+			const w = await pageWorld({
+				as: "owner",
+				viewport,
+				plugins: ["test/plugins/things-probe", "test/plugins/chrome-kinds"],
+			});
+			try {
+				const plan = await w.thing("Plan", { kind: NotesKind.name });
+				const tag = await w.thing("Tag", { kind: ids.kind("p4-test-chrome-kinds.tag") });
+				await w.probe("share");
+				await holder(w);
+				await openInvite(w);
+				await press(w, "[data-things-invite-target]");
+				await w.shows(`[data-things-pick-sheet="target"] [data-things-pick="${plan}"]`);
+				assert.ok(
+					await w.gone(`[data-things-pick-sheet="target"] [data-things-pick="${tag}"]`),
+					"no invite to a configuration thing",
+				);
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
 		it("keeps a note typed at once after it opens", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				await w.probe("share");
 				await holder(w);

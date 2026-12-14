@@ -17,7 +17,7 @@ export const PICTURE_VIEWER: FileViewer = {
 	title: messages.message("viewerPicture"),
 	extensions: mediaExtensions("image"),
 	holds: "bytes",
-	Viewer: PictureViewer,
+	component: PictureViewer,
 };
 
 /** Picture `file` (see the file's head). */

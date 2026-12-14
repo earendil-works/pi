@@ -1,5 +1,5 @@
 // The Radius machines' cases' server: p4's real server (`testServer`, every built-in plugin, the Radius plugin among
-// them) whose Radius is the stand-in (`radius.ts`, `P4_RADIUS_GATEWAY`), signed in through the real plugin; with what
+// them) whose Radius is the stand-in (`radius.ts`, `P4_RADIUS_GATEWAY`), connected through the real plugin; with what
 // the cases do there: hold the Radius thing as someone, run a sync pass and wait for it, read the Radius machines
 // living in Pi, delete or rename one by hand as the owner, give a party a role, and hold a Radius machine.
 
@@ -20,16 +20,22 @@ import {
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { OneThing, RadiusAccess, type RadiusAccessValue, Things } from "@earendil-works/p4/v1/server";
-import { owner as machineOwner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
-import { Place } from "../../../test/plugins/places/contract.ts";
-import { within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { BY } from "../../things/test/kind-server.ts";
+import { OneThing, Things } from "@earendil-works/p4/v1/server";
+import {
+	owner as machineOwner,
+	Place,
+	TEST_PLACES,
+	type TestServer,
+	testServer,
+	thingsStore,
+	within,
+} from "@earendil-works/p4/v1/testing";
+import { signInRadius } from "../../../test/radius-stand-in.ts";
+import { BY } from "../../../test/things/kind-server.ts";
+import { RadiusAccess, type RadiusAccessValue } from "../contract.server.ts";
 import { RadiusAccount, RadiusMachine, type RadiusMachineId } from "../contract.ts";
 import { RadiusStore } from "../store.ts";
 import { RadiusSync } from "../sync.ts";
-import { signInRadius } from "./oauth-stand-in.ts";
 import { type StandInRadius, startRadius } from "./radius.ts";
 
 /** A person's principal. */
@@ -47,7 +53,7 @@ export type RadiusWorld = {
 	readonly radius: StandInRadius;
 	readonly pi: WorkspaceId;
 	readonly owner: Person;
-	/** Signs the Pi in (the owner's command, approved at once): the access then. */
+	/** Connects the Pi (the owner's command, approved at once): the access then. */
 	signIn(): Promise<RadiusAccessValue>;
 	/** Runs `fn` with the Radius thing held as `principal` (the owner by default) with Manage. */
 	managing<T>(fn: (account: Managed, ctx: Ctx<P4Principal>) => Promise<T>, principal?: P4Principal): Promise<T>;
@@ -73,17 +79,17 @@ export type RadiusWorld = {
 	close(): Promise<void>;
 };
 
-/** Starts the stand-in and a server whose Radius it is (signed out). */
+/** Starts the stand-in and a server whose Radius it is (not connected). */
 export async function radiusWorld(): Promise<RadiusWorld> {
 	const radius = await startRadius();
 	process.env.P4_RADIUS_GATEWAY = radius.gateway;
-	const t = await testServer({ plugins: ["test/plugins/places"] }, context).catch(async (error: unknown) => {
+	const t = await testServer({ plugins: [TEST_PLACES] }, context).catch(async (error: unknown) => {
 		await radius.close();
 		throw error;
 	});
 	const owner = await machineOwner(t, context);
 	const pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
-	const store = await t.host.get(ThingsStore, {}, context);
+	const store = await thingsStore(t.host, context);
 	const inPi = () => machinesIn(t.host, pi);
 	return {
 		t,
@@ -153,9 +159,9 @@ export async function syncNow(host: Host<P4Principal>): Promise<void> {
 
 /** The Radius machines living in workspace `pi` of the server `host`, by name. */
 export async function machinesIn(host: Host<P4Principal>, pi: WorkspaceId): Promise<readonly InPi[]> {
-	const store = await host.get(ThingsStore, {}, context);
+	const store = await thingsStore(host, context);
 	const machines = await host.get(RadiusStore, {}, context);
-	const here = (await store.places.here.page({ workspace: pi }, 1000, context)).items;
+	const here = await store.placesIn(pi, context);
 	const found: InPi[] = [];
 	for (const place of here) {
 		if (place.kind !== RadiusMachine.name) continue;

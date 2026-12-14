@@ -6,8 +6,9 @@
 // A new `read` (the conversation moved to another folder or machine) asks every followed path again; a failed ask
 // keeps nothing, so the path's next follower asks again.
 
-import type { JsonValue, MentionTypeName } from "@earendil-works/p4/v1";
-import type { PathRead } from "@earendil-works/p4/v1/web";
+import type { JsonValue } from "@earendil-works/p4/v1";
+import type { MentionTypeName } from "@earendil-works/p4/v1/mentions";
+import type { PathRead } from "@earendil-works/p4/v1/web/mentions";
 import { createContext } from "react";
 
 /** What a path names: a mention's type and subject. */

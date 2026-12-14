@@ -11,9 +11,9 @@ import {
 	str,
 	until,
 } from "@earendil-works/p4/v1";
-import { Preferences } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { world } from "../../things/test/world.ts";
+import { world } from "../../../test/things/world.ts";
+import { Preferences } from "../contract.server.ts";
 import { MyPreferences, readPreferenceValue } from "../contract.ts";
 import preferences from "../server.ts";
 

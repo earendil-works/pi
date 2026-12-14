@@ -8,16 +8,11 @@
 // `useSessionModels` of a new session's agents in the workspace from two components, and of the session's own.
 
 import { Button, Fieldset } from "@earendil-works/elanor-react";
-import {
-	defineFacet,
-	type ModelChoice,
-	type ModelId,
-	type ProviderId,
-	type SessionId,
-	Translations,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
-import { appView, FolderIcon, ModelPicker, SheetFrame, useSessionModels, useSheet } from "@earendil-works/p4/v1/web";
+import { defineFacet, type SessionId, Translations, type WorkspaceId } from "@earendil-works/p4/v1";
+import type { ModelChoice } from "@earendil-works/p4/v1/harness";
+import type { ModelId, ProviderId } from "@earendil-works/p4/v1/providers";
+import { appView, FolderIcon, SheetFrame, useSheet } from "@earendil-works/p4/v1/web";
+import { ModelPicker, useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import { useRef, useState } from "react";
 import { providersPickerPlugin } from "./plugin.ts";
 
@@ -34,6 +29,7 @@ const COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 const ROWS = [
 	{
 		provider: providerId("a"),
+		name: "Anthropic",
 		providerName: "Anthropic",
 		models: [
 			{ model: modelId("haiku"), name: "Claude Haiku", reasoning: false, contextWindow: 200_000, cost: COST },
@@ -42,6 +38,7 @@ const ROWS = [
 	},
 	{
 		provider: providerId("b"),
+		name: "OpenAI",
 		providerName: "OpenAI",
 		models: [{ model: modelId("gpt"), name: "GPT", reasoning: false, contextWindow: 128_000, cost: COST }],
 	},
@@ -50,10 +47,10 @@ const ROWS = [
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	appView(self, {
-		app: providersPickerPlugin.app("home"),
+		id: providersPickerPlugin.app("home"),
 		title: messages.message("home"),
-		Icon: FolderIcon,
-		View: Pickers,
+		icon: FolderIcon,
+		component: Pickers,
 	});
 });
 

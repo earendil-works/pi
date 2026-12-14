@@ -8,11 +8,21 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE, type WorkspaceId } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, INVITE_PATH, SIGN_IN_STORAGE, type WorkspaceId } from "@earendil-works/p4/v1";
 import { ServerCommands } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, Browser, DESKTOP, ids, PHONE, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
-import { Place } from "../../../test/plugins/places/contract.ts";
-import { INVITE_PATH, ThingsStore } from "../../things/contract.server.ts";
+import {
+	BROWSER_SKIP,
+	Browser,
+	DESKTOP,
+	ids,
+	owner as machineOwner,
+	PHONE,
+	Place,
+	TEST_PLACES,
+	type TestServer,
+	testServer,
+	thingsStore,
+} from "@earendil-works/p4/v1/testing";
 import { SignIns } from "../contract.server.ts";
 import { signInOf } from "../contract.ts";
 
@@ -20,7 +30,7 @@ let server: TestServer;
 let browser: Browser;
 
 beforeEach(async () => {
-	server = await testServer({ plugins: ["test/plugins/places"] }, context);
+	server = await testServer({ plugins: [TEST_PLACES] }, context);
 	browser = await Browser.start();
 });
 
@@ -35,9 +45,9 @@ afterEach(async () => {
 /** Family under Pi and a one-use member link into it made by the owner, noted "for Leo". */
 async function invited(): Promise<{ readonly pi: WorkspaceId; readonly family: WorkspaceId; readonly link: string }> {
 	return server.host.root(async (ctx) => {
-		const store = await ctx.get(ThingsStore, {});
-		const pi = (await store.workspaces.children.page({ parent: ids.workspace("") }, 1, ctx)).items[0]!.workspace;
-		const owner = (await store.machineOwner({}, ctx)).person;
+		const store = await thingsStore(server.host, ctx);
+		const pi = store.pi;
+		const owner = (await machineOwner(server, ctx)).person;
 		const by = { kind: "person", person: owner } as const;
 		const family = await store.makeWorkspace({ kind: Place.name, workspace: pi, name: "Family", input: {}, by }, ctx);
 		const { link } = await store.createInvite({ workspace: family, note: "for Leo", role: "editor", by }, ctx);
@@ -95,10 +105,7 @@ describe("a refused owner link's page", { skip: BROWSER_SKIP }, () => {
 			await browser.size(viewport);
 			const link = await ownerLink();
 			const signedIn = await signInWith(link);
-			const name = await server.host.root(
-				async (ctx) => (await (await ctx.get(ThingsStore, {})).machineOwner({}, ctx)).name,
-				context,
-			);
+			const name = await server.host.root(async (ctx) => (await machineOwner(server, ctx)).name, context);
 			await reopen(link);
 			await browser.wait(stillSignedIn(USED_UP, name));
 			const height = await browser.evaluate<number>(
@@ -117,8 +124,8 @@ describe("a refused owner link's page", { skip: BROWSER_SKIP }, () => {
 			await signInWith(await ownerLink());
 			const markup = "<img src=x onerror=alert(1)>";
 			await server.host.root(async (ctx) => {
-				const store = await ctx.get(ThingsStore, {});
-				await store.renamePerson({ person: (await store.machineOwner({}, ctx)).person, name: markup }, ctx);
+				const store = await thingsStore(server.host, ctx);
+				await store.renamePerson({ person: (await machineOwner(server, ctx)).person, name: markup }, ctx);
 			}, context);
 			await reopen(`http://127.0.0.1:${server.port}/_p4/sign-in/owner/#wrong`);
 			await browser.wait(stillSignedIn(USED_UP, markup));
@@ -135,7 +142,7 @@ describe("a refused owner link's page", { skip: BROWSER_SKIP }, () => {
 			const link = await ownerLink();
 			const signedIn = await signInWith(link);
 			await server.host.root(async (ctx) => {
-				const owner = (await (await ctx.get(ThingsStore, {})).machineOwner({}, ctx)).person;
+				const owner = (await machineOwner(server, ctx)).person;
 				await (await ctx.get(SignIns, {})).revoke({ person: owner, signIn: signInOf(signedIn)! }, ctx);
 			}, context);
 			// Kept again: the page at `/` forgets a sign-in the server refuses.
@@ -187,13 +194,10 @@ describe("an invite link's page", { skip: BROWSER_SKIP }, () => {
 			await browser.call("Input.insertText", { text: "Leonardo" });
 			await browser.click("#join button");
 			await browser.wait(`location.pathname === "/w/${pi}/${family}"`);
-			const people = await server.host.root(
-				async (ctx) => (await ctx.get(ThingsStore, {})).persons.all.page({}, 10, ctx),
-				context,
-			);
-			assert.equal(people.items.length, 2, "the owner and the newcomer");
+			const people = await (await thingsStore(server.host, context)).persons(context);
+			assert.equal(people.length, 2, "the owner and the newcomer");
 			assert.ok(
-				people.items.some((row) => row.name === "Leonardo"),
+				people.some((row) => row.name === "Leonardo"),
 				"named as they typed",
 			);
 			// The link was for one use: opened again, the page says it is used up, and that Leonardo is still signed in.
@@ -215,10 +219,9 @@ describe("an invite link's page", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await browser.evaluate(`document.getElementById("join").hidden`), true);
 			// A link into a workspace out of the tree (archived).
 			const gone = await server.host.root(async (ctx) => {
-				const store = await ctx.get(ThingsStore, {});
-				const by = { kind: "person", person: (await store.machineOwner({}, ctx)).person } as const;
-				const pi = (await store.workspaces.children.page({ parent: ids.workspace("") }, 1, ctx)).items[0]!
-					.workspace;
+				const store = await thingsStore(server.host, ctx);
+				const by = { kind: "person", person: (await machineOwner(server, ctx)).person } as const;
+				const pi = (await store.children(ids.workspace(""), ctx))[0]!.workspace;
 				const club = await store.makeWorkspace(
 					{ kind: Place.name, workspace: pi, name: "Club", input: {}, by },
 					ctx,

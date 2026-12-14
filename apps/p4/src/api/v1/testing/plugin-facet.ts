@@ -1,0 +1,135 @@
+// Another plugin loaded as a plugin in a test (`pluginFacet`, `builtInPlugin`): a test that runs a plugin's facet beside
+// others on a host of its own (`kindServer`'s `beside`, a stand-in server) gets each other plugin's facet built and
+// evaluated as a Pi builds it, never by importing that plugin's files: a test reaches another plugin only through its
+// contracts, as its production code does.
+
+import { mkdtemp, realpath, rm, symlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
+import type { Context } from "@earendil-works/chord/context";
+import { buildFacet, discoverPlugins, evaluateFacet, type Plugin } from "@earendil-works/chord/plugins";
+import type { P4Principal, PluginFacet } from "@earendil-works/p4/v1";
+import { KINDS } from "../../../app.ts";
+import { PLUGIN_API, PLUGINS } from "../../../install.ts";
+import { SERVER_MODULES } from "../../../server.ts";
+import { WORKER_MODULES } from "../../../worker.ts";
+
+/** The API modules each facet kind's process has. */
+const MODULES = { server: SERVER_MODULES, worker: WORKER_MODULES } as const;
+
+/** The folder of built-in plugin `name` (`"environments"`, its folder's name): what `pluginFacet` and `testPlugin` take. */
+export function builtInPlugin(name: string): string {
+	return join(PLUGINS, name);
+}
+
+/** Where `pluginFacet` discovers a plugin: the root a Pi's plugins root is for it (see `pluginFacet`). */
+export type PluginFacetOptions = { readonly root?: string };
+
+/**
+ * The facet of `kind` of the plugin in `dir` (a relative one from the working directory), built and evaluated as a Pi
+ * builds it, with the API modules that kind's process has, to load on a test's host. The plugin is discovered as a Pi
+ * discovers it in the root holding it, named and its imports bounded as there: `root` when the caller names it (as
+ * `workerScripts(root)` finds it: a plugin of a repository named `<repository>/<plugin>`, a scoped one
+ * `@scope/<repository>/<plugin>`, its files importing the repository's), the built-in plugins' root for a built-in
+ * (`builtInPlugin`), else the plugin's folder as a repository of its own (named as its folder). Built once per test
+ * process, root and folder (a test process never edits a plugin it loads: a test edits a copy), the same facet for
+ * every host. Rejects naming the problem when `dir` is no plugin of its root or its build fails.
+ */
+export async function pluginFacet(
+	dir: string,
+	kind: "server" | "worker",
+	context: Context,
+	options: PluginFacetOptions = {},
+): Promise<PluginFacet<P4Principal>> {
+	return builtFacet(dir, kind, MODULES[kind], context, options);
+}
+
+/**
+ * The facet of `kind` of the plugin in `dir`, as `pluginFacet` builds it, evaluated with `modules`, the API modules and
+ * host packages that kind's process has: a page stand-in's web facets (`/v1/testing/page`) with the page's.
+ */
+export async function builtFacet(
+	dir: string,
+	kind: keyof typeof KINDS,
+	modules: Readonly<Record<string, unknown>>,
+	context: Context,
+	options: PluginFacetOptions = {},
+): Promise<PluginFacet<P4Principal>> {
+	const real = await realpath(dir);
+	const root = options.root === undefined ? undefined : await realpath(options.root);
+	const key = `${kind} ${root ?? ""} ${real}`;
+	let built = BUILT.get(key);
+	if (built === undefined) {
+		built = build(real, root, kind, modules, context);
+		BUILT.set(key, built);
+		// A failed build is not kept: the next call builds again.
+		built.catch(() => BUILT.delete(key));
+	}
+	return built;
+}
+
+/**
+ * The facets built in this test process, by kind, root and folder. Module-level by design: tests never reload this
+ * module, and a test process loads each plugin it runs from the one build.
+ */
+const BUILT = new Map<string, Promise<PluginFacet<P4Principal>>>();
+
+/**
+ * Builds and evaluates the facet of `kind` of the plugin in `real`, found in `root`, with `modules` (see
+ * `pluginFacet`).
+ */
+async function build(
+	real: string,
+	root: string | undefined,
+	kind: keyof typeof KINDS,
+	modules: Readonly<Record<string, unknown>>,
+	context: Context,
+): Promise<PluginFacet<P4Principal>> {
+	return discovered(real, root, context, async (plugin, plugins) => {
+		const built = await buildFacet(
+			plugin,
+			kind,
+			{ hostPackages: Object.keys(modules), platform: KINDS[kind].platform, plugins, api: PLUGIN_API },
+			context,
+		);
+		if (built.kind === "failed") throw new Error(`pluginFacet: ${real} failed to build:\n${built.errors.join("\n")}`);
+		return { name: plugin.name, facet: evaluateFacet<P4Principal>(built, { hostPackages: modules, plugin }) };
+	});
+}
+
+/**
+ * Runs `withPlugin` with the plugin in `real` as its root discovers it and the plugins of that discovery: `root`, the
+ * built-in plugins' root for a built-in, else a root of its own linking the plugin's folder (removed after), as
+ * `testServer` links a plugin under test.
+ */
+async function discovered<T>(
+	real: string,
+	root: string | undefined,
+	context: Context,
+	withPlugin: (plugin: Plugin, plugins: readonly Plugin[]) => Promise<T>,
+): Promise<T> {
+	if (root !== undefined) return foundIn(real, root, context, withPlugin);
+	const builtIn = await realpath(PLUGINS);
+	if (dirname(real) === builtIn) return foundIn(real, builtIn, context, withPlugin);
+	const own = await mkdtemp(join(tmpdir(), "p4-plugin-facet-"));
+	try {
+		await symlink(real, join(own, basename(real)), "dir");
+		return await foundIn(real, own, context, withPlugin);
+	} finally {
+		await rm(own, { recursive: true, force: true });
+	}
+}
+
+/** Discovers `root`, then runs `withPlugin` with the plugin in `real` there; rejects naming the problem when none is. */
+async function foundIn<T>(
+	real: string,
+	root: string,
+	context: Context,
+	withPlugin: (plugin: Plugin, plugins: readonly Plugin[]) => Promise<T>,
+): Promise<T> {
+	const { plugins, problems } = await discoverPlugins([root], { kinds: Object.keys(KINDS) }, context);
+	const plugin = plugins.find((each) => each.dir === real);
+	if (plugin !== undefined) return withPlugin(plugin, plugins);
+	const problem = problems.find(({ path }) => path === real)?.error;
+	throw new Error(`pluginFacet: ${real} is no plugin of ${root}${problem === undefined ? "" : `: ${problem}`}`);
+}

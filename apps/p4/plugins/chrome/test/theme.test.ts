@@ -3,15 +3,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type PersonId, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
-import { SignIns } from "@earendil-works/p4/v1/server";
+import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { BROWSER_SKIP, Browser, DESKTOP, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
 import { Theme } from "../preferences.ts";
+import { REMEMBERED_THEME } from "../remembered-theme.ts";
 import { chromePage } from "./chrome-page.ts";
 
 const trigger = `[data-preference-choice="${Theme.name}"]`;
 const html = "document.documentElement";
 
 async function pick(page: OpenedPage, value: "system" | "light" | "dark") {
+	// The person's groups draw above the editors once their hold answers: wait for them, or the click aims at the
+	// trigger's box and lands on what the groups pushed there.
+	await page.browser.wait(`document.querySelector("[data-things-person-groups]") !== null`);
 	await page.browser.click(trigger);
 	await page.browser.wait(
 		`document.querySelector(${JSON.stringify(trigger)})?.getAttribute("aria-expanded") === "true"`,
@@ -72,6 +76,27 @@ describe("personal theme", { skip: BROWSER_SKIP }, () => {
 			);
 		});
 	}
+
+	it("remembers the theme for the next start, and the person's preference replaces a stale one", async () => {
+		await chromePage(
+			"anna",
+			async (page) => {
+				const { browser } = page;
+				const kept = `localStorage.getItem(${JSON.stringify(REMEMBERED_THEME)})`;
+				await page.open("/me");
+				await pick(page, "dark");
+				await browser.wait(`${kept} === "dark"`);
+				await pick(page, "system");
+				await browser.wait(`${kept} === "system" && ${html}.dataset.colorScheme === undefined`);
+				// Another sign-in's choice on this browser: drawn at the start, replaced once the preference answers.
+				await browser.evaluate(`localStorage.setItem(${JSON.stringify(REMEMBERED_THEME)}, "dark")`);
+				await browser.reload();
+				await browser.wait('document.querySelector("[data-this-browser]") !== null');
+				await browser.wait(`${kept} === "system" && ${html}.dataset.colorScheme === undefined`);
+			},
+			{ colorScheme: "light" },
+		);
+	});
 
 	it("updates another open sign-in of the same person, not another person", async () => {
 		await chromePage("anna", async (page, { person }) => {

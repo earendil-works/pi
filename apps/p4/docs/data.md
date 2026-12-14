@@ -12,6 +12,7 @@ owning object fails `broken`, its data unread. For the things store that stops t
 | a table (`<plugin>Plugin.table`) | `version`; columns, key and indexes are in its fingerprint | `evolveTable(previous, (t) => …)` |
 | a `json(...)` column | its own `version` | `t.json(name, json(schema, { version, migrate }))` in `evolveTable` |
 | a document (`<plugin>Plugin.document`) | `version`; its schema is in the fingerprint | a higher `version` with `migrate(old, from)` |
+| a thing value (`<plugin>Plugin.thingValue`) | `version`; its schema is in the fingerprint (a document's) | a higher `version` with `migrate(old, from)` |
 | pending makes' input | the kind's `version` | `Prev.evolve(…)`, `accepts` for older holders |
 | a contract (`local`, `remote`) | the wire's `version` | `evolve`: nothing stored migrates with it |
 
@@ -22,6 +23,10 @@ A brand changes nothing stored: `str<ThingId>()` is `str()` in the fingerprint, 
 (names.md "Ids, keys and fields") bumps no version, and it is checked wherever the column is named (a key in
 `tx.get`, `update`, `delete` or a cache lookup, a condition such as `eq` or `inArray`): a swapped or plain id there
 doesn't compile. Renaming a column changes the fingerprint: an `evolveTable` step.
+
+Ids are opaque too: a new id format is no stored-data change. New UUID ids are UUIDv7s (`uuidv7()`, `/v1`), whose
+mint order gives new keys locality in their index; the UUIDv4s stored before stay as they are (target §2, "Typed
+ids").
 
 A name is stored data too: a table's or a document's name is its SQL table's, a kind's name is in its things' rows, a
 mark's and a Selection's in theirs, and a plugin's declared name in the rows it made or manages (`madeBy`, `managedBy`).
@@ -65,10 +70,65 @@ The edits, in the order the editor's types enforce (`packages/chord/src/store/ta
 | `index(name, columns)`, `dropIndex(name)` | an index over non-`opt` `str`, `int` or `bool` columns, ending with the key |
 
 - One `evolveTable` per version. Keep every version in code and never change a shipped step: a store or backup of any
-  older version replays them all.
+  older version replays them all. The one exception: a `rows` patch that threw is fixed in place, at its version
+  ("A patch that threw", below).
 - A key column can only be renamed; a different key is a new table whose rows code of your own moves: a design
   question, settled before building.
 - Runnable: `packages/chord/test/examples/22-migrations.ts` (rename, add, `rows`, drop, index over two deployments).
+
+### A `rows` patch never throws
+
+A version's data step runs when its object activates, after the new code is already in place, and commits in chunks
+of 100 rows. A patch that throws on one row stops there: the chunks before it are committed at the new version, the
+table is recorded `migrating`, the object fails `broken`, and the old code refuses the store (below). So a patch
+answers for every row any store may hold, old and odd ones included, and returns only values its version's columns
+take; guard a value instead of assuming it:
+
+```ts
+// wrong: a title without a space throws at that row, and the store is left half-migrated
+t.add("first", str({ default: "" })).rows((row) => ({ first: row.title.split(" ")[1].toUpperCase() }))
+// right: every row has an answer
+t.add("first", str({ default: "" })).rows((row) => ({ first: row.title.split(" ")[1]?.toUpperCase() ?? "" }))
+```
+
+Its test writes the odd rows too (an empty value, an absent `opt` column, the oldest shape) with the old definition
+and opens the store with the new code ("The test every change needs").
+
+### A patch that threw
+
+Fix that version's patch and ship it in a new release of the plugin; the table's version stays. A store recorded
+`migrating` at version 2 resumes version 2's step before any later one, so a version 3 on top would run the broken
+patch again first; the table's fingerprint covers its columns, not the patch, so the edited step is accepted at the
+same version. The resumed step patches only the rows not yet at version 2:
+
+```ts
+// shipped, threw on some stores
+const RowsV2 = evolveTable(RowsV1, (t) => t.add("first", str({ default: "" })).rows((row) => ({ first: row.title.split(" ")[1].toUpperCase() })));
+// the next release: the same version 2, its patch total
+const RowsV2 = evolveTable(RowsV1, (t) => t.add("first", str({ default: "" })).rows((row) => ({ first: row.title.split(" ")[1]?.toUpperCase() ?? "" })));
+```
+
+Rows the first patch already wrote keep its output, and stores where it finished never run the new one. If those rows
+need the new rule too, a later version with a repair step fixes them
+(`evolveTable(RowsV2, (t) => t.rows((row) => ({ first: … })))`). This is the one allowed edit of a shipped step.
+
+### No way back past a stored change
+
+A plugin can't go back to a version older than a change its stores recorded: the old code refuses a newer store ("the
+store has version 2, newer than the code's 1"), and its object fails `broken`, also on stores the new code migrated
+cleanly. There are no down-migrations:
+
+```text
+apply v2   the server's store and each session's store record the table at version 2 as they activate
+revert v1  every one of them refuses: "the store has version 2, newer than the code's 1"
+```
+
+p4 has no rollback. A broken migration is fixed forward ("A patch that threw"), or the whole Pi is restored by hand
+from a copy taken with the old version: stop it, set its data directory aside, and bring back a copy of the data
+directory made before the update while the Pi was stopped. The backup plugin's backup follows the stores as they
+change, so it holds the migrated data too. (An automatic restore point before such an update was prototyped and
+parked: [ERNDL-1712 Roll back a plugin update that migrated stored data: an automatic restore point before the
+update](https://linear.app/earendil/issue/ERNDL-1712).)
 
 ## A `json` column or a document
 
@@ -88,6 +148,20 @@ export const Prefs = notesPlugin.document("prefs", {
 	version: 2,
 	initial: () => ({ newestFirst: true }),
 	migrate: (old) => ({ newestFirst: old.order === "newest" }),
+});
+```
+
+A thing value (target-api §4, "A value per thing") is a keyed document of the base's: its next version is declared the
+same way, `migrate` getting the stored value itself. Keep the old declaration only for the test that opens the old
+store (`test/things/thing-value.test.ts`, "migrates a value the old version stored when its new owner reads it"):
+
+```ts
+/** Version 2: the count and who counted last. */
+const Count = counterPlugin.thingValue(CounterKind, "count", {
+	version: 2,
+	schema: obj({ n: int(), by: str() }),
+	empty: { n: 0, by: "" },
+	migrate: (old) => ({ n: old as number, by: "" }), // version 1 stored an int
 });
 ```
 
@@ -137,7 +211,7 @@ its `home`) is a new version, so a reader or contributor built against the old o
 Write rows with the old definition, close the store, open it with the new code, and read them back. Here notes'
 version 2 adds `pinned` (`evolveTable(RowsV1, (t) => t.add("pinned", bool({ default: false })))`); this one
 type-checks and passes (on main, the things store's `pi.things.invites` version 2 has one:
-`plugins/things/test/people.test.ts`, "an old store's invite links"):
+`test/things/people.test.ts`, "an old store's invite links"):
 
 ```ts
 // test/store.test.ts: version 1 writes through an object of the store's own name, so the table is the same one
@@ -210,8 +284,13 @@ const Rows = evolveTable(RowsV1, (t) => t.add("pinned", bool({ default: false })
 
 // A shipped step edited: stores that ran the old step and stores that run the new one now differ
 const RowsV2 = evolveTable(RowsV1, (t) => t.rows((row) => ({ dir: newRule(row) })));
-// right: a new version with its own step
+// right: a new version with its own step (unless version 2's patch threw: then fix it at 2, "A patch that threw")
 const RowsV3 = evolveTable(RowsV2, (t) => t.rows((row) => ({ dir: newRule(row) })));
+
+// A patch that throws on some row: the store stays half-migrated and the old code refuses it
+t.rows((row) => ({ first: row.title.split(" ")[1].toUpperCase() }))
+// right: an answer for every row
+t.rows((row) => ({ first: row.title.split(" ")[1]?.toUpperCase() ?? "" }))
 ```
 
 ## Where to read next

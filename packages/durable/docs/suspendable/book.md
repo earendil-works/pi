@@ -856,7 +856,7 @@ recognized and becomes an error result.
 None left. Decided: an `afterTools` task can end the run with `{ terminate: true }`, as a `terminate` round ends;
 `RunEndTask` and `runEndTask` (released in 1.5.0) are renamed `HookTask` and `hookTask`, a task spawned by a hook; `run.yield` stays in
 `pi.live`; a model request cannot sleep yet (deferred); code mode parking its VM is separate work
-(earendil-works/pi#11981).
+(earendil-works/pi#11981). (Built since: code mode parks on its scripts' parked calls, spec §7.6 "Parking".)
 
 # Examples to Build {.appendix}
 

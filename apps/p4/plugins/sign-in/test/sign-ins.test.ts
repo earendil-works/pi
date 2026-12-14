@@ -12,10 +12,9 @@ import { createHook } from "node:async_hooks";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context, type Reference, type SignInId } from "@earendil-works/p4/v1";
-import { Authenticators, LinkOpened } from "@earendil-works/p4/v1/server";
+import { Authenticators, LinkOpened, PersonsRemoved } from "@earendil-works/p4/v1/server";
 import { ids, person } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { SignOuts } from "../../things/contract.server.ts";
 import { SignIns } from "../contract.server.ts";
 import { URL_TOKEN_MS, URL_TOKEN_PARAM } from "../sign-ins.ts";
 import { request, type SignInWorld, signInWorld } from "./support.ts";
@@ -73,11 +72,11 @@ describe("a sign-in's token", () => {
 		assert.deepEqual(w.closed, [ada.signIn]);
 	});
 
-	it("ends with a cleanup's sign-outs: every sign-in of its persons", async () => {
+	it("ends with its step for removed persons: every sign-in of its persons", async () => {
 		const ada = await signedIn("Ada");
 		const kim = await signedIn("Kim");
-		const end = (await w.host.registry(SignOuts, context)).value!;
-		await end([ada.person], context);
+		const [end] = (await w.host.registry(PersonsRemoved, context)).value.values();
+		await end!.value([ada.person], context);
 		assert.equal(await status(request("/_p4/signed-in", { token: ada.token })), 401);
 		assert.equal(await status(request("/_p4/signed-in", { token: kim.token })), 200);
 		assert.deepEqual(w.closed, [ada.signIn]);

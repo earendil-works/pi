@@ -1,11 +1,11 @@
 #!/usr/bin/python3 -I
 # A stand-in of dl.earendil.com and of GitHub's OIDC token endpoint on the loopback, for the publishing scripts' tests
-# (scripts/test/appcast.sh, channel.sh, publish.sh; ERNDL-1384). It serves the folder <root> and writes its port to
+# (scripts/test/appcast.sh and publish.sh; ERNDL-1384). It serves the folder <root> and writes its port to
 # <port file> once it listens; it ends when the shell that started it does.
 #
 #   GET /token?…&audience=<origin>   {"value": "token-<n>"}, a new token each time
-#   GET <path>                       <root>/<path>.serve if there is one, else <root>/<path>, with the status in
-#                                    <root>/<path>.status (200 without one); 404 {"error": "Not found"} for no file
+#   GET <path>                       <root>/<path>.serve if there is one, else <root>/<path>; 404
+#                                    {"error": "Not found"} for no file
 #   PUT <path>?sha=<commit>          stores the body at <root>/<path> unless <root>/failures.json names the file with a
 #                                    status still to answer (then answers it, once); 400 when the body is not its
 #                                    x-content-sha256; a feed (.xml) answers {"sha", "version"} from <root>/winner
@@ -56,7 +56,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         body = read(name + ".serve", read(name))
         if body is None or os.path.isdir(os.path.join(ROOT, name)):
             return self.answer(404, {"error": "Not found"})
-        self.answer(int(read(name + ".status", b"200")), body)
+        self.answer(200, body)
 
     def do_PUT(self):
         url = urllib.parse.urlparse(self.path)

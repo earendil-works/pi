@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { InMemoryModelsStore } from "@earendil-works/pi-ai";
+import { DEFAULT_RADIUS_GATEWAY, getRadiusAllModelsFromConfig } from "@earendil-works/pi-ai/providers/radius-config";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthStorage } from "../src/core/auth-storage.ts";
 import { ModelRuntime } from "../src/core/model-runtime.ts";
@@ -49,20 +50,40 @@ afterEach(() => {
 });
 
 describe("Radius provider", () => {
-	it("restores the legacy credential catalog without network access", async () => {
-		const runtime = await ModelRuntime.create({
-			credentials: AuthStorage.inMemory({
-				[RADIUS_PROVIDER_ID]: radiusOAuthCredential("https://radius.example.com/v1"),
-			}),
+	it("does not restore the catalog of a credential from before the gateway was recorded; the network refresh fetches it", async () => {
+		// The catalog a pre-ModelsStore credential carries names no gateway, so it is discarded.
+		const credentials = AuthStorage.inMemory({
+			[RADIUS_PROVIDER_ID]: radiusOAuthCredential("https://radius.example.com/v1"),
+		});
+		const offline = await ModelRuntime.create({
+			credentials,
 			modelsStore: new InMemoryModelsStore(),
 			modelsPath: null,
 			allowModelNetwork: false,
 		});
 
-		const model = runtime.getModel(RADIUS_PROVIDER_ID, "auto");
-		expect(model).toMatchObject({ api: "pi-messages", baseUrl: "https://radius.example.com/v1" });
-		expect(runtime.getProvider(RADIUS_PROVIDER_ID)?.name).toBe("Radius");
-		expect(runtime.hasConfiguredAuth(RADIUS_PROVIDER_ID)).toBe(true);
+		expect(offline.getModel(RADIUS_PROVIDER_ID, "auto")).toBeUndefined();
+		expect(offline.getProvider(RADIUS_PROVIDER_ID)?.name).toBe("Radius");
+		expect(offline.hasConfiguredAuth(RADIUS_PROVIDER_ID)).toBe(true);
+
+		vi.spyOn(globalThis, "fetch").mockImplementation(
+			async () =>
+				new Response(JSON.stringify(radiusConfig("https://radius.example.com/v1")), {
+					status: 200,
+					headers: { "content-type": "application/json" },
+				}),
+		);
+		const online = await ModelRuntime.create({
+			credentials,
+			modelsStore: new InMemoryModelsStore(),
+			modelsPath: null,
+			allowModelNetwork: true,
+		});
+
+		expect(online.getModel(RADIUS_PROVIDER_ID, "auto")).toMatchObject({
+			api: "pi-messages",
+			baseUrl: "https://radius.example.com/v1",
+		});
 	});
 
 	it("fetches and stores the catalog for configured Radius auth", async () => {
@@ -99,11 +120,23 @@ describe("Radius provider", () => {
 
 	it("does not refresh catalogs over the network by default", async () => {
 		const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("unexpected catalog fetch"));
+		const modelsStore = new InMemoryModelsStore();
+		await modelsStore.write(RADIUS_PROVIDER_ID, {
+			models: getRadiusAllModelsFromConfig(RADIUS_PROVIDER_ID, radiusConfig("https://radius.example.com/v1")),
+			checkedAt: Date.now(),
+			source: DEFAULT_RADIUS_GATEWAY,
+		});
 		const runtime = await ModelRuntime.create({
 			credentials: AuthStorage.inMemory({
-				[RADIUS_PROVIDER_ID]: radiusOAuthCredential("https://radius.example.com/v1"),
+				[RADIUS_PROVIDER_ID]: {
+					type: "oauth",
+					access: "access-token",
+					refresh: "refresh-token",
+					expires: Date.now() + 60 * 60 * 1000,
+					gateway: DEFAULT_RADIUS_GATEWAY,
+				},
 			}),
-			modelsStore: new InMemoryModelsStore(),
+			modelsStore,
 			modelsPath: null,
 		});
 

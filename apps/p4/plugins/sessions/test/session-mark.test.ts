@@ -1,18 +1,18 @@
 // A session row's status mark (`session-mark.tsx`, `SessionMark`; target §20) in a browser on the real store, at the
 // phone's and the desktop's widths, light and dark, in a Selection's rows and a level's children: each status drawn
-// (failed before working, working before unread, unread, idle as an empty slot), named by its status for assistive
-// technology, a failure's reason as its name and its tooltip under a pointer, nothing interactive in it; the reader's
-// read mark set to the newest answer turns unread to idle live; a list that takes the component once reads the
-// components' registry once however many rows it draws (Astra, round 1). Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// (failed before working, working before unread, unread, idle as an empty slot) and named, the failure's reason as its
+// tooltip under a real pointer, each look's screenshot. Its rules on page stand-ins, in milliseconds (the names, nothing
+// interactive, a read mark turning unread to idle live, the registry read once a list): `session-mark.test.tsx`.
+// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { type Attention, ReadAt, type SessionId, SessionWorkspace, sessionOf } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, ids, SHOTS } from "@earendil-works/p4/v1/testing";
-import { LOOKS, type PageWorld, pageWorld } from "../../things/test/page-world.ts";
+import { type Attention, type SessionId, sessionOf } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, ids, type PageWorld, pageWorld, SHOTS } from "@earendil-works/p4/v1/testing";
+import { LOOKS } from "../../../test/page-tools.ts";
 import type { SessionSummary } from "../contract.ts";
+import { ReadAt, SessionWorkspace } from "../contract.ts";
 
 const PLUGINS = ["test/plugins/session-marks-probe"];
 
@@ -94,14 +94,6 @@ describe("a session row's status mark", { skip: BROWSER_SKIP }, () => {
 					await w.shows(`[data-row="${idle}"] [data-session-mark]`);
 					for (const [id, mark] of expected) assert.deepEqual(await markIn(w, id), mark, `${probe}: ${id}`);
 				}
-				// Nothing in a mark is interactive (a row may be one button with the mark inside): no focus stop, no
-				// button.
-				assert.equal(
-					await w.page.browser.evaluate(
-						`document.querySelector("[data-marks-probe] [tabindex], [data-marks-probe] button") === null`,
-					),
-					true,
-				);
 				if (!viewport.phone) {
 					// The failure's reason as the mark's tooltip under a resting pointer.
 					const box = await w.page.browser.box(`[data-row="${failed}"] [data-session-mark]`);
@@ -111,32 +103,9 @@ describe("a session row's status mark", { skip: BROWSER_SKIP }, () => {
 					assert.equal(await w.page.browser.text("[data-session-mark-reason]"), "model_error");
 				}
 				await w.page.browser.screenshot(join(SHOTS, `session-mark-${look.replace(", ", "-")}.png`));
-				// Read up to the newest answer: unread turns idle, live.
-				await setRead(w, unread, 1200);
-				await w.page.browser.wait(
-					`document.querySelector('[data-row="${unread}"] [data-session-mark]')?.dataset.sessionMark === "idle"`,
-				);
 			} finally {
 				await w.close();
 			}
 		});
 	}
-
-	it("reads the components' registry once for a list, not once per row (Astra, round 1)", async () => {
-		const w = await pageWorld({ plugins: PLUGINS });
-		try {
-			const first = await w.workspace("First", w.team, ids.kind("pi.sessions.session"));
-			await w.probe("selection");
-			await w.shows(`[data-row="${first}"] [data-session-mark]`);
-			const reads = () => w.page.browser.evaluate("Number(document.body.dataset.componentReads)");
-			const before = await reads();
-			for (const name of ["Second", "Third", "Fourth"]) {
-				const id = await w.workspace(name, w.team, ids.kind("pi.sessions.session"));
-				await w.shows(`[data-row="${id}"] [data-session-mark]`);
-			}
-			assert.equal(await reads(), before);
-		} finally {
-			await w.close();
-		}
-	});
 });

@@ -1,26 +1,21 @@
-// p4's API v1 for worker facets (`@earendil-works/p4/v1/worker`): the worker's process values (`WorkerRuntime`) and
-// what keeps it alive (`WorkerBusy`), both served by the base, and the parts of Durable and pi-ai worker plugins build
-// on (one instance per worker, the versions p4 ships: a plugin inlines neither). The built-in plugins' worker contracts
-// (target-api.md §2): the things layer's (`thingHarness`, `thingTools`, `HeldThing`, `SessionObjects`, `HarnessPart`,
-// ...) and the harness's (`HarnessPlugins`, `HarnessSettings`, `againWhen`, `chord`, `hold`, ...) and the environments
-// plugin's machine kinds' environments and programs (`MachineEnvs`, `MachineProcesses`), with pi-env's client
-// (`Connection`, `LocalExecutionEnv`, `RemoteExecutionEnv`, `openProcess`) and the daemons the base finds
-// (`piEnvDaemons`) to make them; later items add theirs. Durable's
-// harness, its store storage and registry, pi-ai's `createModels` and the image fitting are here for the harness
-// plugin, which must share the worker's one Durable; its task tokens (`ToolTask`, ...) for an always-installed
-// extension's hooks; its agent document (`AgentDoc`) for reading a conversation's agent in a commit; code mode
-// (Durable's extension and pi-codemode's worker sandbox) for the harness, which installs it (its scripts' threads start
-// from `WorkerRuntime.codemode`). `defineTool` is the things layer's: Durable's, typed `CodeModeTool` or `DirectTool`.
+// p4's API v1 for worker facets (`@earendil-works/p4/v1/worker`): the base's names for a session's worker and the
+// packages it pins, one instance per worker (a plugin inlines none of them). The worker's process values
+// (`WorkerRuntime`) and what keeps it alive (`WorkerBusy`), both served by the base; Durable's and pi-ai's roots whole
+// with Durable's store storage, environments, image fitting and code mode (pi-codemode's worker sandbox), for the
+// harness plugin, which must share the worker's one Durable; pi-env's client and the daemons the base finds
+// (`piEnvDaemons`), pi-mcp's tool helpers; Chord's sync layer for uploads from a store's outbox; `chord` and `hold` (a
+// tool's Chord scope). Built-in plugins' worker contracts (the harness's `thingHarness`, `SessionObjects`,
+// `HarnessPlugins`, ...) are `@earendil-works/p4/v1/worker/<plugin>`.
 
 import { type ChordStore, defineRegistry, type Host } from "@earendil-works/chord";
 import type { Context } from "@earendil-works/chord/context";
 import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
 import type { P4Principal } from "../../app.ts";
-import type { SessionId } from "./ids.ts";
-// `/v1` evaluates first: the plugin files this module re-exports import it and call its `plugin()` at their top level,
-// so a module whose first import is this one finds `/v1` loaded.
-import "./index.ts";
+import type { SessionId } from "./shared/ids.ts";
 
+// Chord's `uuidv7`, `/v1`'s: it takes the place of pi-ai's (its root is re-exported whole below), so every `/v1*` entry
+// gives the same function, one generator for the ids p4 and its plugins mint (pi-ai and Durable keep their own).
+export { uuidv7 } from "@earendil-works/chord";
 // Chord's sync layer, for the backup plugin's worker facet: uploads from a store's outbox.
 export {
 	FileSyncStateStore,
@@ -32,70 +27,14 @@ export {
 	type UploadResult,
 	uploadSession,
 } from "@earendil-works/chord/sync";
-export {
-	// For the subagents' part: a subagent's thinking level, clamped to its model.
-	clampThinkingLevel,
-	// For the harness: the session's models, composed from the providers its model-provider things give.
-	createModels,
-	// pi-ai's faux provider, for plugins' tests: a model provider that answers what the test scripts.
-	fauxAssistantMessage,
-	fauxProvider,
-	fauxText,
-	fauxToolCall,
-	// For the providers plugin's worker facet: a model provider's requests, their request code loaded on the first one.
-	lazyStream,
-	type Message,
-	type Models,
-	type ModelThinkingLevel,
-	type Provider,
-} from "@earendil-works/pi-ai";
+// Both roots name a JSON object type: pi-ai's (the same shape as Durable's).
+export type { JsonObject } from "@earendil-works/pi-ai";
+// Durable's and pi-ai's roots whole, tied to the versions p4 pins.
+export * from "@earendil-works/pi-ai";
 export { CodemodeSandbox, type CodemodeSandboxBase, toCodemodeIdentifier } from "@earendil-works/pi-codemode";
-export {
-	type AfterToolsDecision,
-	type Agent,
-	type AgentChange,
-	AgentDoc,
-	AssistantEntry,
-	CompactionTask,
-	type Conversation,
-	type ConversationHandle,
-	type ConversationId,
-	type ConversationRecord,
-	type ConversationView,
-	configure,
-	createRegistry,
-	defineDoc,
-	defineExtension,
-	defineSignal,
-	defineTask,
-	type EntryId,
-	type EntryRecord,
-	type Extension,
-	GenerationTask,
-	Harness,
-	hook,
-	hookTask,
-	LiveDoc,
-	type LiveState,
-	type PromptSection,
-	type Registry,
-	ROOT_CONVERSATION_ID,
-	type SettledSubmissionRecord,
-	type Submission,
-	type SubmissionId,
-	SubmissionSettled,
-	section,
-	type TaskGraph,
-	type TaskId,
-	type TaskRuntime,
-	type ToolExecutionApi,
-	type ToolNamespace,
-	ToolTask,
-	type Tx,
-	type Wake,
-} from "@earendil-works/pi-durable";
-// `namespacesOf`: the namespace of each tool an agent's extensions bring, what `api()` lists a tool under (the things
-// plugin's lookup says which kinds have tools in the calling conversation).
+export * from "@earendil-works/pi-durable";
+// `namespacesOf`: the namespace of each tool an agent's extensions bring, what `api()` lists a tool under (the
+// harness's lookup says which kinds have tools in the calling conversation).
 export { CODEMODE_TOOL_NAME, createCodemodeExtension, namespacesOf } from "@earendil-works/pi-durable/codemode";
 export type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 export { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
@@ -118,97 +57,33 @@ export {
 } from "@earendil-works/pi-env";
 // pi-mcp's tool helpers, for the MCP servers' tools in code mode (the mcp plugin's part): a tool's name as pi names it,
 // a server's one-line summary, a tool's input schema as a tool declares it, its result's schema, and its result as
-// model content.
+// model content. Its client over a program's pipes, for the stdio servers of `mcp.json` files the worker starts where
+// the agents work, with the errors a failed connect tells apart (all those the server's API has, so the mcp plugin's
+// problems read the same on both sides); and the check of an `mcpServers` entry.
 export {
 	type CallToolResult,
 	createMcpResultSchema,
 	createMcpToolName,
+	isMcpServerOverride,
+	McpClient,
+	McpConnectionClosedError,
+	McpError,
+	McpHttpError,
+	McpInitializeRejectedError,
+	type McpPipe,
+	McpSessionExpiredError,
+	McpTimeoutError,
 	mcpServerSummary,
 	normalizeMcpInputSchema,
+	PipeTransport,
+	STATELESS_PROTOCOL_VERSION,
 	toMcpModelContent,
+	validateMcpServerConfig,
 } from "@earendil-works/pi-mcp";
-export {
-	type MachineEnvironment,
-	MachineEnvs,
-	type MachineProcess,
-	MachineProcesses,
-	type MachineProcessOptions,
-	type MachineProcessStarter,
-} from "../../../plugins/environments/contract.worker.ts";
-export { againWhen } from "../../../plugins/harness/again-when.ts";
-export {
-	type Deadline,
-	HarnessPlugins,
-	HarnessSettings,
-	HeldThings,
-	type Holding,
-	type KnownSettings,
-	type OpenHarness,
-	type RunSettings,
-	SessionHarness,
-	SessionSettings,
-	shownText,
-	topLevel,
-} from "../../../plugins/harness/contract.worker.ts";
-// The mentions plugin's worker side (target §6): mention types' worker registry and its registration, what an
-// expansion takes and answers, the expansion of a send's mentions, and thing kinds opting in.
-export {
-	type Availability,
-	type Budget,
-	type ExpandAt,
-	type Expanded,
-	Expansion,
-	type MentionExpanderEntry,
-	MentionExpanders,
-	type MentionTypeWorker,
-	mentionExpander,
-	type ToolsAt,
-} from "../../../plugins/mentions/contract.worker.ts";
-export { type ThingMentionWorker, thingMention } from "../../../plugins/mentions/things-type.ts";
-// The providers plugin's request code by kind: a model provider kind's requests on the worker (target §7, §19).
-export { ModelProviderCode, type ModelProviderRequests } from "../../../plugins/providers/contract.worker.ts";
-export { PlaceInput, placeOf } from "../../../plugins/sessions/place.ts";
-export { StopsDoc, stopConversation } from "../../../plugins/sessions/stop.ts";
-export {
-	answered,
-	type CodeModeTool,
-	type DirectTool,
-	defineTool,
-	type ExactPart,
-	type GivenAnswer,
-	getThing,
-	getThingWith,
-	type HarnessEffects,
-	type HarnessLocation,
-	type HarnessPart,
-	type HarnessTool,
-	type HeldThing,
-	type InterfaceHarness,
-	InterfaceHarnessParts,
-	type InterfaceHeld,
-	inEffectAt,
-	interfaceSlot,
-	type KindPart,
-	type KindTool,
-	KindTools,
-	type KindToolsDeclaration,
-	type KindToolsEntry,
-	MAKER_NOTE,
-	makeAsAgents,
-	makeWorkspaceAsAgents,
-	noPlace,
-	type SessionObjects,
-	type ThingHarness,
-	ThingHarnessParts,
-	thingHarness,
-	thingTools,
-	WORKSPACE_FROM,
-	workspaceTools,
-} from "../../../plugins/things/contract.worker.ts";
 export { type PiEnvDaemons, piEnvDaemons } from "../../daemons.ts";
-export { admitBySessionAccess } from "./admit-by-session-access.ts";
-export { chord, hold, withChordHost } from "./chord-scope.ts";
-export { loadProvider } from "./providers.ts";
+export { loadProvider } from "./shared/providers.ts";
+export { admitBySessionAccess } from "./worker/admit-by-session-access.ts";
+export { chord, hold, withChordHost } from "./worker/chord-scope.ts";
 
 /** A session worker's process values, for plugins: what only the base has. */
 export type WorkerRuntime = {
@@ -251,7 +126,10 @@ export type WorkerRuntime = {
 	 * between always waits for it.
 	 */
 	atEnd(step: (context: Context) => Promise<void>): () => void;
-	/** Whether the worker is ending (`end` was called): it starts nothing new, and its next session runs on a new one. */
+	/**
+	 * Whether the worker is ending (`end` was called): it starts nothing new, and its next session runs on a new one.
+	 *
+	 */
 	readonly ending: boolean;
 };
 

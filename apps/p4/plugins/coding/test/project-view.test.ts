@@ -5,11 +5,11 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
-import { Place } from "../../../test/plugins/places/contract.ts";
-import { pathTo } from "../../things/test/test-app-page.ts";
+import { BROWSER_SKIP, DESKTOP, Place } from "@earendil-works/p4/v1/testing";
+import { codingWorld } from "../../../test/coding-world.ts";
+import { pathTo } from "../../../test/page-tools.ts";
+import { BY } from "../../../test/things/kind-server.ts";
 import { Project } from "../contract.ts";
-import { BY, codingWorld } from "./world.ts";
 
 describe("the project's own view", { skip: BROWSER_SKIP }, () => {
 	it("draws a project in a workspace by the view order, and hosted in the coding app (desktop)", async () => {

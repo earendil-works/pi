@@ -12,12 +12,11 @@ import { createHost, defineRegistry, type HostError } from "@earendil-works/chor
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { defineFacet, type P4Principal, plugin, until } from "@earendil-works/p4/v1";
 import type { ServerRuntime } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import { inOneDirectory } from "../src/files.ts";
 import { PLUGINS, WORKER } from "../src/install.ts";
 import { SERVER_MODULE, serverCoreFacet, startServer } from "../src/server.ts";
 import { starting } from "./support.ts";
-import { within } from "./until.ts";
 
 describe("This device's home (the server option `home`)", () => {
 	it("is the option's folder as a real path, handed to the plugins through `ServerRuntime`", async (t) => {

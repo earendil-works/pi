@@ -65,7 +65,9 @@ With `keep: { scope, tag? }`, the program outlives the connection, as under `dta
 keeps it and the last 4 MiB of its output. `listTerminals(connection, scope)` lists a scope's kept terminals,
 `attachTerminal(connection, { scope, id, from, onData })` reattaches and replays the output from an offset (`onData`
 gets each chunk's offset), `terminal.detach()` ends an attachment and `closeTerminal` (or `terminal.close()`) kills the
-program. A daemon released before it, or on Windows, reports `not_supported` (`hello.features` lacks `keptPty`).
+program. When discarding a scope, stop opening terminals in it, then use `await closeTerminal(connection, scope, id)`
+for each listed terminal, including ended ones. Closing the connection only detaches. A daemon released before kept
+terminals, or on Windows, reports `not_supported` (`hello.features` lacks `keptPty`).
 
 ```ts
 const terminal = await openTerminal(connection, { cwd, cols: 80, rows: 24, keep: { scope: "p4" }, onData });
@@ -94,10 +96,10 @@ server.write(`${JSON.stringify(initialize)}\n`);
 A `Connection` starts its daemon with a command (`command`, which gets `serve --token <hex>` appended) or opens a byte
 stream to one some other way (`transport`): a function of the token that resolves to `{ write, close }` and reports the
 daemon's bytes, diagnostic text and the stream's end through the events it is given. The stream is what the daemon's
-stdout is: its sync line `PI-ENV <token>\n`, then frames, chunked anyhow; closing it ends everything the daemon started
-for it, as stdin EOF does; a `close` returning a promise tells when the stream is gone. Both get a signal that aborts
+stdout is: its sync line `PI-ENV <token>\n`, then frames, chunked anyhow; closing it ends the daemon's work except
+kept terminals, as stdin EOF does; a `close` returning a promise tells when the stream is gone. Both get a signal that aborts
 when the connection closes, so a start in flight (a detection, an upload) stops, and `await connection.close()`
-resolves once nothing the connection started is left. Framing, keepalive and lost-connection handling are the same for
+resolves once the start and the connection's transports have stopped. Framing, keepalive and lost-connection handling are the same for
 both. p2 uses it for a
 machine running `pi-env agent`, reached through a relayed channel:
 

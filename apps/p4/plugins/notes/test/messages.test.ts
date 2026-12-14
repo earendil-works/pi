@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createLanguage, formatTime } from "@earendil-works/p4/v1";
-import { checkCatalog } from "../../things/test/catalog.ts";
+import { checkCatalog } from "../../../test/things/catalog.ts";
 import { messages } from "../messages.ts";
 
 /** A language of `locale` with no catalog of its own (texts fall back to the first catalog, times follow the locale). */

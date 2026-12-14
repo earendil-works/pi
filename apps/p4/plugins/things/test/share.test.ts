@@ -9,24 +9,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Party } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
-import { Place } from "../../../test/plugins/places/contract.ts";
-import { partyKey } from "../contract.ts";
-import { pageWorld } from "./page-world.ts";
+import { BACKGROUND_CONTEXT as context, partyKey } from "@earendil-works/p4/v1";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
 import {
-	choose,
-	fits,
-	holder,
-	openParty,
-	person,
-	pick,
-	press,
-	reads,
-	rowOf,
-	rows,
-	sheetOf,
-	why,
-} from "./share-page.ts";
+	BROWSER_SKIP,
+	DESKTOP,
+	ids,
+	owner as machineOwner,
+	PHONE,
+	Place,
+	pageWorld,
+} from "@earendil-works/p4/v1/testing";
+import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { choose, fits, holder, openParty, person, pick, reads, rowOf, rows, sheetOf, why } from "./share-page.ts";
 
 for (const [form, viewport] of [
 	["desktop", DESKTOP],
@@ -34,9 +29,9 @@ for (const [form, viewport] of [
 ] as const) {
 	describe(`Share (${form})`, { skip: BROWSER_SKIP }, () => {
 		it("says why: who set the deciding row, the system, a plugin, an invite link and its maker", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
-				const owner = (await w.store((store, ctx) => store.machineOwner({}, ctx))).person;
+				const owner = (await machineOwner(w.page.server, context)).person;
 				const kim = await w.person("Kim");
 				const anna = w.page.as.person;
 				// A link Anna made, redeemed by Ben.
@@ -61,7 +56,7 @@ for (const [form, viewport] of [
 				await choose(w, kimKey, "participant");
 				await reads(w, kimKey, "Participant");
 				assert.equal(await why(w, kimKey), "Participant, set here by Anna");
-				assert.equal(await why(w, partyKey(person(owner))), "Admin, set at Global by the system, as the owner");
+				assert.equal(await why(w, partyKey(person(owner))), "Admin, set at Global by the system, as an owner");
 				assert.equal(await why(w, partyKey(person(ben))), "Viewer, set here through an invite link from Anna");
 				await w.probe("share", { w: lab });
 				await holder(w);
@@ -73,7 +68,7 @@ for (const [form, viewport] of [
 		});
 
 		it("adds a person, a group and a session's agents with the rung picked; a role on one thing", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				const kim = await w.person("Kim", w.pi);
 				const crew = await w.group("Crew", w.pi);
@@ -104,7 +99,7 @@ for (const [form, viewport] of [
 				// Their own Editor row in their session, the one added here.
 				assert.equal(await rows(w, agents, { [chat]: "chat" }), "chat editor, team participant");
 				// One thing: Leo made an Admin of the board alone.
-				const board = await w.thing("Board");
+				const board = await w.thing("Board", { kind: NotesKind.name });
 				const leo = await w.person("Leo", w.pi);
 				await w.probe("share-thing", { t: board });
 				await holder(w);
@@ -118,7 +113,7 @@ for (const [form, viewport] of [
 		});
 
 		it("shows who stops coming in before going Private, then writes it", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				const leo = await w.person("Leo", w.pi);
 				const max = await w.person("Max", w.pi);
@@ -138,13 +133,7 @@ for (const [form, viewport] of [
 				await w.page.browser.wait(
 					`document.querySelector(${JSON.stringify(rowOf(w.team, partyKey(person(leo))))}) === null`,
 				);
-				assert.equal(
-					await w.store(
-						async (store, ctx) =>
-							(await store.workspaces.one.page({ workspace: w.team }, 1, ctx)).items[0]?.private,
-					),
-					true,
-				);
+				assert.equal(await w.store(async (store, ctx) => (await store.workspace(w.team, ctx))?.private), true);
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();
@@ -152,7 +141,7 @@ for (const [form, viewport] of [
 		});
 
 		it("words a refusal: a party picked while offered, no longer offered when added", async () => {
-			const w = await pageWorld({ as: "admin", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });
 			try {
 				const kim = await w.person("Kim");
 				await w.probe("share");
@@ -180,7 +169,7 @@ for (const [form, viewport] of [
 
 describe("Share for a reader without Share", { skip: BROWSER_SKIP }, () => {
 	it("lists every party with its role and why, with no Role pick, removal, Add people, invite or Private", async () => {
-		const w = await pageWorld();
+		const w = await pageWorld({ plugins: [THINGS_PROBE] });
 		try {
 			const leo = await w.person("Leo", w.pi);
 			await w.store((store, ctx) => store.createInvite({ workspace: w.team, role: "viewer", by: BY }, ctx));

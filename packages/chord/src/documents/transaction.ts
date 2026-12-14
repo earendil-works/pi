@@ -401,6 +401,9 @@ export class Transaction implements Tx {
 		const writes = this.#writes;
 		this.#adoptions = adoptions;
 		if (writes === undefined) {
+			// Marked before the adoption: its flush may seal the attempt (a change of the caller's admission), and the call
+			// has passed the fence by then. One that changed nothing commits nothing.
+			if (adoptions.length > 0 || this.#staged !== undefined) this.#documents.committed(this.#context);
 			this.#adopt(adoptions);
 			this.#state = "committed";
 			return;
@@ -418,6 +421,7 @@ export class Transaction implements Tx {
 			admit: () => {
 				if (this.#state !== "committing" || this.token.sealed) return false;
 				this.#state = "stepping";
+				this.#documents.committed(this.#context);
 				return true;
 			},
 			adopt: (_seq: number, _ids: readonly number[], rows: number) => {

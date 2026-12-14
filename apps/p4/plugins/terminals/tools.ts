@@ -14,22 +14,18 @@ import {
 	type FolderPath,
 	int,
 	invalid,
-	type Location,
 	obj,
 	opt,
 	type Reference,
 	type SessionId,
 	str,
 } from "@earendil-works/p4/v1";
-import {
-	type ConversationId,
-	chord,
-	defineTool,
-	type HarnessTool,
-	type TaskId,
-	type ToolExecutionApi,
-} from "@earendil-works/p4/v1/worker";
-import { type TerminalId, TerminalName, TerminalTools, type ToolRead, WindowName } from "./contract.ts";
+import type { Location } from "@earendil-works/p4/v1/harness";
+import { type ConversationId, chord, type TaskId, type ToolExecutionApi } from "@earendil-works/p4/v1/worker";
+import type { HarnessTool } from "@earendil-works/p4/v1/worker/harness";
+import { defineTool } from "@earendil-works/p4/v1/worker/harness";
+import type { TerminalId } from "./contract.ts";
+import { TerminalName, TerminalTools, type ToolRead, WindowName } from "./own.ts";
 import { CaptureAnswer, CloseAnswer, ListAnswer, ReadAnswer } from "./tool-answers.ts";
 import { CAPTURE_TOOL, CLOSE_TOOL, LIST_TOOL, OPEN_TOOL, READ_TOOL, SEND_TOOL } from "./tool-names.ts";
 import { captureText, closeText, listText, readText } from "./tool-text.ts";

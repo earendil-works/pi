@@ -42,9 +42,15 @@
 # signature needs is checked before the first one; a run that fails later (codesign, the timestamp service) leaves the
 # app half signed, and Node no longer the pinned binary: sign the build job's artifact again, never the half-signed one.
 set -euo pipefail
-[ $# = 1 ] || { echo "usage: sign-app.sh <Pi.app> (the identity: scripts/release-env.sh)" >&2; exit 1; }
+[ $# = 1 ] || {
+	echo "usage: sign-app.sh <Pi.app> (the identity: scripts/release-env.sh)" >&2
+	exit 1
+}
 given="$1"
-fail() { echo "sign-app: $*" >&2; exit 1; }
+fail() {
+	echo "sign-app: $*" >&2
+	exit 1
+}
 # The app itself is no link either (the walk below starts inside it): one would have this script sign whatever it
 # points to.
 [ ! -L "${given%/}" ] || fail "$given is a link"

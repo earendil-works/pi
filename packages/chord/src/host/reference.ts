@@ -41,7 +41,7 @@ import {
 	handedOut,
 	openWhenValued,
 	Source,
-	valueless,
+	startable,
 } from "../state/internal.ts";
 import { storedText } from "../store/text.ts";
 import type { NativeWatchable, Watch, Watchable } from "../watch.ts";
@@ -1144,7 +1144,9 @@ export class Binding implements Holder, UnboundRequest {
 	/**
 	 * A watch of `member` that ends when this reference is released, through its member (`ReferenceSource`): opened at
 	 * once once it has a value (its last one while its object is not live, frames again when it is); before its first
-	 * value it waits for its object's (`firstValues`: through failures, until the reference ends or `context` aborts).
+	 * value it waits for its object's (`firstValues`: through failures, until the reference ends or `context` aborts),
+	 * then for the member's own (`openWhenValued`: a followed member's first run, a member failed or not granted before
+	 * it had a value, waited through until the reference ends or `context` aborts).
 	 */
 	async watch(member: string, context: Context): Promise<Watch<JsonValue>> {
 		const state = this.#state;
@@ -1155,8 +1157,10 @@ export class Binding implements Holder, UnboundRequest {
 		const source = this.#memberSource(member);
 		// Never had a value: it waits for its object's, as before the first binding.
 		if (source.unbound) await this.firstValues(context);
-		// A followed member has a value once followed (ERNDL-1242): it waits for it.
-		if (valueless(source)) return this.follow(await openWhenValued(source, () => source.openWatch(context), context));
+		// A followed member has a value once followed (ERNDL-1242), a member failed before its first value once it
+		// recovers (ERNDL-1797): it waits for it.
+		if (!startable(source))
+			return this.follow(await openWhenValued(source, () => source.openWatch(context), context));
 		return this.follow(source.openWatch(context));
 	}
 
@@ -1247,11 +1251,26 @@ export class Binding implements Holder, UnboundRequest {
 		const state = this.#state;
 		if (state.kind === "released") return;
 		state.batch.assertOutside("release");
+		this.#letGo(state, this.#released());
+	}
+
+	/**
+	 * Its wake by a reload's publication threw (a fault in Chord), maybe after it bound: it lets go of its target and
+	 * ends with `error`, as a release does with its own error.
+	 */
+	wakeFailed(error: ChordError): void {
+		const state = this.#state;
+		if (state.kind === "released") return;
+		this.#letGo(state, error);
+	}
+
+	/** Lets go of its target (if bound) and ends with `error`. */
+	#letGo(state: Unended, error: ChordError): void {
 		// Taken before it lets go: a local object may end at once, a remote one drop its replicas.
 		const last = this.#lastState(state);
 		// First: an object over a link rejects the calls itself and sends no cancel for them.
 		if (state.kind === "bound") state.target.unhold(this);
-		this.#end(state, this.#released(), last);
+		this.#end(state, error, last);
 	}
 
 	/**

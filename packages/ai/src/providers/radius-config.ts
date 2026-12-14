@@ -40,6 +40,11 @@ export type RadiusGatewayConfig = {
 
 export type RadiusOAuthCredential = OAuthCredential & {
 	gatewayConfig?: RadiusGatewayConfig;
+	/**
+	 * Origin of the gateway that issued the tokens, e.g. `https://radius.pi.dev`. Absent in credentials from before
+	 * it was recorded.
+	 */
+	gateway?: string;
 };
 
 function isRadiusGatewayClassifierModel(value: unknown): value is RadiusGatewayClassifierModel {
@@ -106,6 +111,18 @@ function sanitizeRadiusGatewayConfig(config: unknown): RadiusGatewayConfig | und
 export function normalizeRadiusGatewayUrl(value: string): string {
 	const withScheme = /^https?:\/\//iu.test(value) ? value : `https://${value}`;
 	return withScheme.replace(/\/+$/u, "");
+}
+
+/**
+ * Throws when another gateway than `gateway` issued `credential`, so its tokens are never sent to this one. A
+ * credential without a recorded gateway passes: it predates the record.
+ */
+export function assertRadiusCredentialGateway(credential: OAuthCredential, gateway: string): void {
+	const issuer = (credential as RadiusOAuthCredential).gateway;
+	const origin = new URL(gateway).origin;
+	if (issuer !== undefined && issuer !== origin) {
+		throw new Error(`This Radius sign-in is from ${issuer}, not ${origin}. Sign in to Radius again.`);
+	}
 }
 
 export function getRadiusCredentialConfig(credential: OAuthCredential | undefined): RadiusGatewayConfig | undefined {

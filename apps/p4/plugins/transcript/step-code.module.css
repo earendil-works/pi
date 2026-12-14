@@ -1,0 +1,49 @@
+/*
+ * A labelled block of code in a step or a call's card: the label's row with the copy button at its end, the code's
+ * lines whole (a long one scrolls sideways in Elanor's snippet), cut to its first 12 lines with its end faded out until
+ * opened; a failure's error with its label in the negative colour and its code on the negative fill, as Elanor's
+ * negative notice. Elanor's tokens only.
+ */
+
+.section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.label {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+/* The code's font, so `lh` is a line of code. */
+.box {
+	min-inline-size: 0;
+	font: var(--semantic-typography-code-primary);
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.box[data-step-code="cut"] {
+	mask-image: linear-gradient(to bottom, black calc(100% - 3lh), transparent);
+}
+
+.section[data-step-error] .label {
+	color: var(--semantic-color-text-negative);
+}
+
+.section[data-step-error] .snippet {
+	background: var(--semantic-color-background-fill-secondary-negative);
+	color: var(--semantic-color-text-on-secondary-fill-negative);
+}
+
+.toggle {
+	align-self: flex-start;
+}

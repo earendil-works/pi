@@ -1,64 +1,86 @@
-// The one header row of the coding app's main area (target §20; the crumb mock's A), every screen's: `TitleRow` with,
-// on a phone, the rail's ☰ first; then what the main area shows named (its mark or icon and its name, "· Settings"
-// muted after it while its Settings show) with an optional line beside it (under it on a phone: a session's machine and
-// folder); then the screen's own buttons (a session's header items and side toggles); then ⚙ (the main area's Settings,
-// `SettingsRoute`); last, on a phone, the chrome's `ChromeMenu`: the app's one bar (on a desktop the rail's head has
-// it). The title is no control: no way up, no menu (the rail is the map; rename is the row's ⋯ and Settings).
+// An ordinary screen's title and actions, in the window's title bar or a placed session frame's own row.
+// Settings has a separate title with a path and a close action (settings-header.tsx).
 
-import { ChromeMenu, TitleRow, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
-import { type ReactNode, useContext } from "react";
-import { RailButton } from "./app-frame.tsx";
+import { IconButton, Tooltip } from "@earendil-works/elanor-react";
+import { SettingsIcon, TitleRow, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
+import { ChromeMenu, TitleBarItem, TitleBarTitle } from "@earendil-works/p4/v1/web/chrome";
+import { createContext, type ReactNode, useContext } from "react";
+import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
-import { SettingsRoute } from "./settings-route.tsx";
+import { OpenSettings } from "./settings-route.tsx";
 
-/**
- * A main-area header: `mark` before the `name` (drawn as `title` where given: a thing's name renamed in place while its
- * Settings show), `line` beside it (under it on a phone), `actions` before the gear; `gear` "toggle" (its Settings open
- * and close), "only" (Settings is all it has: shown pressed, inert) or "none"; `data` its test hooks.
- */
-export function MainHeader({
-	mark,
-	name,
-	title,
-	line,
-	actions,
-	gear,
-	data,
-}: {
+/** Where a screen's header draws: in the window's title bar (the coding app's own screens), or in the frame itself. */
+export const HeaderPlace = createContext<"title-bar" | "frame">("title-bar");
+
+type HeaderProps = {
 	readonly mark: ReactNode;
 	readonly name: string | undefined;
 	readonly title?: ReactNode;
 	readonly line?: ReactNode;
 	readonly actions?: ReactNode;
-	readonly gear: "toggle" | "only" | "none";
+	readonly settingsFor?: string;
 	readonly data: Readonly<Record<`data-${string}`, string>>;
-}) {
-	const { t } = useMessages(messages);
-	const settings = useContext(SettingsRoute);
-	const narrow = useNarrowViewport();
-	const on = gear === "only" || settings.shown;
+};
+
+/** A screen's name, optional subtitle and actions, with settings named for the kind they apply to. */
+export function MainHeader({ mark, name, title, line, actions, settingsFor, data }: HeaderProps) {
+	const buttons = (
+		<>
+			{actions}
+			{settingsFor === undefined ? null : <SettingsButton scope={settingsFor} />}
+		</>
+	);
+	if (useContext(HeaderPlace) === "frame")
+		return (
+			<div className={styles.frameHead}>
+				<TitleRow actions={buttons} data={data} level={2} line={line} mark={mark} name={name ?? ""} title={title} />
+			</div>
+		);
 	return (
-		<TitleRow
-			actions={actions}
-			data={data}
-			end={narrow ? <ChromeMenu /> : undefined}
-			gear={
-				gear === "none"
-					? undefined
-					: {
-							label: name === undefined ? t("settings") : t("settingsOf", name),
-							shown: settings.shown,
-							only: gear === "only",
-							onToggle: settings.shown ? settings.close : () => settings.open(),
-							data: { "data-coding-settings-gear": on ? "on" : "off" },
-						}
-			}
-			lead={<RailButton />}
-			level={2}
-			line={line}
-			mark={mark}
-			name={name ?? ""}
-			title={title}
-		/>
+		<>
+			<TitleBarTitle icon={mark} subtitle={line} title={<span className={styles.titleName}>{title ?? name}</span>} />
+			<BarActions data={data}>{buttons}</BarActions>
+		</>
+	);
+}
+
+/** The screen's buttons, followed on a phone by the chrome's statuses. */
+export function BarActions({ data, children }: { readonly data?: HeaderProps["data"]; readonly children: ReactNode }) {
+	const narrow = useNarrowViewport();
+	return (
+		<TitleBarItem slot="trailing">
+			<span className={styles.barItems} {...data}>
+				{children}
+				{narrow ? <ChromeMenu /> : null}
+			</span>
+		</TitleBarItem>
+	);
+}
+
+function SettingsButton({ scope }: { readonly scope: string }) {
+	const { t } = useMessages(messages);
+	const open = useContext(OpenSettings);
+	const label = t("settingsOf", scope);
+	return (
+		<Tooltip.Root>
+			<Tooltip.Trigger
+				render={
+					<IconButton
+						aria-label={label}
+						className={styles.gear}
+						data-coding-settings-gear="off"
+						hierarchy="tertiary"
+						onClick={open}
+					/>
+				}
+			>
+				<SettingsIcon />
+			</Tooltip.Trigger>
+			<Tooltip.Portal>
+				<Tooltip.Positioner>
+					<Tooltip.Popup>{label}</Tooltip.Popup>
+				</Tooltip.Positioner>
+			</Tooltip.Portal>
+		</Tooltip.Root>
 	);
 }

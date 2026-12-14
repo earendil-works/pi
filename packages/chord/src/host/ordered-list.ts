@@ -43,7 +43,7 @@ export class OrderedList extends ListLifecycle implements Reading<OrderedSource>
 	 * the window has rows, then switches in one frame. Resolves once the window settled.
 	 */
 	read(source: OrderedSource, context: Context): Promise<void> {
-		if (this.detached) return Promise.resolve();
+		if (this.ended) return Promise.resolve();
 		this.inGap = false;
 		this.#next?.close();
 		this.#settle();
@@ -112,7 +112,7 @@ export class OrderedList extends ListLifecycle implements Reading<OrderedSource>
 	 * and the requests served.
 	 */
 	shown(window: OrderedWindow, change: OrderedChange): void {
-		if (this.detached) return;
+		if (this.ended) return;
 		if (window === this.#next) this.#takeNext(window);
 		else if (window !== this.#current) return;
 		const value: ListValue = { rows: window.rows!, moreAfter: window.moreAfter };
@@ -132,7 +132,7 @@ export class OrderedList extends ListLifecycle implements Reading<OrderedSource>
 	 * window's failure fails the list too: the previous target's window closes, it may not heal it.
 	 */
 	failed(window: OrderedWindow, failure: WindowFailure): void {
-		if (this.detached) return;
+		if (this.ended) return;
 		if (window === this.#next) this.#takeNext(window);
 		else if (window !== this.#current) return;
 		const { error } = failure;
@@ -162,7 +162,7 @@ export class OrderedList extends ListLifecycle implements Reading<OrderedSource>
 	 * with another pending keeps nothing (the requests are the pending one's). Its value stays until the new rows.
 	 */
 	restarted(window: OrderedWindow): void {
-		if (this.detached) return;
+		if (this.ended) return;
 		const read = this.#readOf(window.source);
 		if (window === (this.#next ?? this.#current)) window.restart(read, this.requests.reading(read));
 		else if (window === this.#current) window.restart(read, 0);

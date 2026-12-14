@@ -6,12 +6,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { ProviderRows } from "../contract.ts";
-import { modelOffer } from "../contract.web.ts";
+import { modelOffer } from "../model-offer.ts";
 
 /** A model provider `provider` offering `models` (by id). */
 function rows(provider: string, ...models: string[]): ProviderRows {
 	return {
 		provider: ids.thing(provider) as never,
+		name: provider,
 		providerName: provider,
 		models: models.map((model) => ({
 			model: model as never,

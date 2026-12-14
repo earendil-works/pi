@@ -3,8 +3,8 @@
 // trigger's character merge into one list (a conflicting entry was left out where the registry composes,
 // `composer-parts.ts`). A mentions entry renders the `Source` of every mention type it completes (purpose `insert`)
 // once per place the completions look in (`scopes`: the composer's own first, then those its chips add,
-// `chip-scopes.ts`), an item two places found shown once (by its key); a plain entry renders its own once; each source
-// reports per query. A report for another query than the current one (a late answer)
+// `chip-scopes.ts`), an item two places found shown once (by its key); a plain entry renders its own once, in the
+// composer's own place; each source reports per query. A report for another query than the current one (a late answer)
 // or from a source no longer rendered (one from before a reload) is obsolete and dropped. The list answers the current
 // query once every source has reported for it (a server source reports `done: false` at once), and keeps the last list
 // (stale) until then. Groups come in a
@@ -29,18 +29,16 @@ import {
 	type ComposerSuggestionsChangeReason,
 	type ComposerSuggestionTrigger,
 } from "@earendil-works/elanor-react";
-import type { JsonValue, MentionScope, MentionTypeName, MentionWhere, TableItem } from "@earendil-works/p4/v1";
+import type { JsonValue, TableItem } from "@earendil-works/p4/v1";
+import type { MentionScope, MentionTypeName, MentionWhere } from "@earendil-works/p4/v1/mentions";
 import {
-	byRank,
 	ChevronRightIcon,
-	type Found,
-	type MentionTypeEntry,
-	MentionTypes,
 	useMessages,
 	useMessageText,
 	useNarrowViewport,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
+import { byRank, type Found, type MentionTypeEntry, MentionTypes } from "@earendil-works/p4/v1/web/mentions";
 import {
 	type ComponentType,
 	memo,
@@ -52,6 +50,7 @@ import {
 	useReducer,
 	useState,
 } from "react";
+import type { Scopes } from "./chip-scopes.ts";
 import type { MessageChip } from "./chips.tsx";
 import styles from "./composer.module.css";
 import { type ComposerPart, ComposerParts, type TextItem, type TextSourceProps } from "./contract.web.ts";
@@ -79,7 +78,7 @@ export type TriggerNamed = { readonly at: TriggerText; readonly chip: MessageChi
  */
 export function MessageSuggestions(props: {
 	readonly where: MentionWhere;
-	readonly scopes: readonly MentionScope[];
+	readonly scopes: Scopes;
 	readonly named: RefObject<TriggerNamed | undefined>;
 }) {
 	const parts = useRegistry(ComposerParts);
@@ -145,7 +144,10 @@ type Group = {
 	readonly sources: readonly Source[];
 };
 
-/** A source a group renders, by key: a mention type's in one place (`scope`, the composer's own if `base`). */
+/**
+ * A source a group renders, by key: a mention type's in one place (`scope`, the composer's own if `base`), or a plain
+ * completion's, in the composer's own place.
+ */
 type Source =
 	| {
 			readonly kind: "mention";
@@ -154,7 +156,12 @@ type Source =
 			readonly scope: MentionScope;
 			readonly base: boolean;
 	  }
-	| { readonly kind: "text"; readonly key: string; readonly Source: ComponentType<TextSourceProps> };
+	| {
+			readonly kind: "text";
+			readonly key: string;
+			readonly Source: ComponentType<TextSourceProps>;
+			readonly scope: MentionScope;
+	  };
 
 /** An item of the list: a mention to insert as a chip, or a plain completion's text. */
 type Item =
@@ -200,7 +207,7 @@ function Matching(props: {
 	readonly match: ComposerSuggestionMatch;
 	readonly parts: readonly TableItem<SuggestionPart>[];
 	readonly where: MentionWhere;
-	readonly scopes: readonly MentionScope[];
+	readonly scopes: Scopes;
 	readonly named: RefObject<TriggerNamed | undefined>;
 	readonly onClosed: (at: number, reason: ComposerSuggestionsChangeReason) => void;
 }) {
@@ -323,6 +330,7 @@ const isMention = (item: Item): item is MentionItem => item.kind === "mention";
 
 /** A new chip of the mention `item`. */
 function chipOf({ label, type, subject }: MentionItem): MessageChip {
+	// The editor's id of the chip: a key within the draft, never sent nor a stored record's id.
 	return { kind: "mention", id: crypto.randomUUID(), label, type, subject };
 }
 
@@ -334,9 +342,10 @@ function goesOn(event: MouseEvent | KeyboardEvent): boolean {
 
 /**
  * Elanor's list for `match`: `shown` (none yet: empty), "Searching…" until `done`, then "Nothing found", or why a
- * search failed (`error`); for a query holding a space, none of the three, and no list once it answered with nothing.
+ * search failed (`error`); for a query holding a space, none of the three, and no list once it answered with nothing. A
+ * memo: a source's report that changes nothing shown (one of several still answering) renders not the list or its rows.
  */
-function SuggestionsPopup(props: {
+const SuggestionsPopup = memo(function SuggestionsPopup(props: {
 	readonly match: ComposerSuggestionMatch;
 	readonly shown: ShownList | undefined;
 	readonly done: boolean;
@@ -394,7 +403,7 @@ function SuggestionsPopup(props: {
 			</Composer.SuggestionPortal>
 		</Composer.Suggestions>
 	);
-}
+});
 
 /** A group as the list shows it: its heading and items. */
 type ShownGroup = { readonly key: string; readonly title: string; readonly items: readonly Item[] };
@@ -449,14 +458,14 @@ function onceEach(items: readonly Item[]): Item[] {
 /**
  * The groups of `parts`: for a mentions entry, people and agents, things here (every opted-in kind's source in one
  * group) and each other type with a source its own, each mention source once per place in `scopes`; for a plain
- * entry, its own. In the fixed order: people, things,
+ * entry, its own, in the composer's own place (the first of `scopes`). In the fixed order: people, things,
  * then the others by plugin.
  */
 function groupsOf(
 	parts: readonly TableItem<SuggestionPart>[],
 	types: ReadonlyMap<string, TableItem<MentionTypeEntry>> | undefined,
 	text: (message: MentionTypeEntry["page"]["title"]) => string,
-	scopes: readonly MentionScope[],
+	scopes: Scopes,
 ): readonly Group[] {
 	const groups = new Map<string, { key: string; title: string; rank: number; plugin: string; sources: Source[] }>();
 	const add = (key: string, rank: number, title: string, plugin: string, source: Source) => {
@@ -467,11 +476,16 @@ function groupsOf(
 	for (const { value: part, plugin } of parts) {
 		const completes = part.completes;
 		if (completes.kind === "text") {
-			add(part.part, 2, text(completes.title), plugin, { kind: "text", key: part.part, Source: completes.Source });
+			add(part.part, 2, text(completes.title), plugin, {
+				kind: "text",
+				key: part.part,
+				Source: completes.source,
+				scope: scopes[0],
+			});
 			continue;
 		}
 		for (const { value: entry, plugin: owner } of types?.values() ?? []) {
-			if (entry.page.Source === undefined) continue;
+			if (entry.page.source === undefined) continue;
 			if (completes.types !== "all" && !completes.types.includes(entry.type.name)) continue;
 			const title = text(entry.page.title);
 			for (const [at, scope] of scopes.entries()) {
@@ -503,7 +517,8 @@ const RenderedSource = memo(function RenderedSource(props: {
 	readonly report: (found: Reported) => void;
 }) {
 	const { source, query, where, report } = props;
-	if (source.kind === "text") return <TextSource Source={source.Source} query={query} where={where} report={report} />;
+	if (source.kind === "text")
+		return <TextSource Source={source.Source} query={query} report={report} scope={source.scope} where={where} />;
 	return (
 		<MentionSource
 			base={source.base}
@@ -526,7 +541,7 @@ function MentionSource(props: {
 	readonly report: (found: Reported) => void;
 }) {
 	const { entry, query, where, scope, base, report } = props;
-	const Source = entry.page.Source!;
+	const Source = entry.page.source!;
 	const mapped = useCallback(
 		(found: Found<JsonValue>) =>
 			report({
@@ -541,7 +556,7 @@ function MentionSource(props: {
 					subject: item.subject,
 					label: item.label,
 					hint: item.hint,
-					Icon: item.Icon ?? entry.page.Icon,
+					Icon: item.icon ?? entry.page.icon,
 					score: item.score,
 					continueWith: item.continueWith,
 					typed: item.typed,
@@ -557,9 +572,10 @@ function TextSource(props: {
 	readonly Source: ComponentType<TextSourceProps>;
 	readonly query: string;
 	readonly where: MentionWhere;
+	readonly scope: MentionScope;
 	readonly report: (found: Reported) => void;
 }) {
-	const { Source, query, where, report } = props;
+	const { Source, query, where, scope, report } = props;
 	const mapped = useCallback(
 		(found: { query: string; items: readonly TextItem[]; done: boolean }) =>
 			report({
@@ -569,7 +585,7 @@ function TextSource(props: {
 			}),
 		[report],
 	);
-	return <Source query={query} report={mapped} where={where} />;
+	return <Source query={query} report={mapped} scope={scope} where={where} />;
 }
 
 /**

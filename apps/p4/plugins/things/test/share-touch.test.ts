@@ -6,10 +6,10 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, PHONE } from "@earendil-works/p4/v1/testing";
-import { partyKey } from "../contract.ts";
-import { pageWorld } from "./page-world.ts";
-import { closeParty, holder, openParty, person, press } from "./share-page.ts";
+import { partyKey } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
+import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { closeParty, holder, openParty, person } from "./share-page.ts";
 
 /** The row of each of `selector`'s elements (its list item's first child: what a press lands on) as `selector WxH`. */
 const SIZES = (selector: string) =>
@@ -20,7 +20,7 @@ const TARGET = 48;
 
 describe("Share's phone targets (Opus M2)", { skip: BROWSER_SKIP }, () => {
 	it("are 48 px each way: Share's rows, the links, the party and link sheets, the Role's choices, the invite sheet", async () => {
-		const w = await pageWorld({ as: "admin", viewport: PHONE });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport: PHONE });
 		try {
 			const kim = partyKey(person(await w.person("Kim")));
 			const crew = await w.store((s, c) => s.makeWorkspaceGroup({ workspace: w.team, name: "Crew" }, c));

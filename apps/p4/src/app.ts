@@ -4,7 +4,7 @@
 // read live by admissions. The API's modules ship this file.
 
 import { lit, obj, opt, type Static, str, union } from "@earendil-works/chord";
-import { type CallerKey, PersonId, SessionId, SignInId } from "./api/v1/ids.ts";
+import { type CallerKey, PersonId, SessionId, SignInId } from "./api/v1/shared/ids.ts";
 
 /**
  * Who someone is in p4: a person (an owner is one: their row in the things store has the owner flag), a session's
@@ -27,12 +27,14 @@ export const API = { name: "@earendil-works/p4", versions: ["v1"] } as const;
  * The facet kinds a plugin may have: one file per kind (`server.ts`, `worker.ts`, `web.tsx`), each with its host
  * packages. A web facet gets React and Elanor from the page (one instance each, the versions p4 ships), so a third
  * party's plugin type-checks against them and inlines neither. Icons are not a host package: the whole set would be
- * 695 KB gzipped in every page; `/v1/web` re-exports the icons p4 offers by name. React DOM and the Base UI parts
+ * 695 KB gzipped in every page; `/v1/web` exports the icons p4 offers by name. React DOM and the Base UI parts
  * Elanor is built on (Elanor's own copy, the version p4 pins with it) come from the page too: a plugin's own copy of
  * either has its own React contexts, which Elanor's components around it cannot reach (a Base UI part from a second
  * copy inside an Elanor collapsible or dropdown finds no root). Marked, the markdown lexer, too: a built-in plugin has
- * no packages of its own. A further Base UI part or React DOM entry point is never a plugin's own dependency (bundled,
- * it is a second copy): it is added here, a base change.
+ * no packages of its own. Elanor's Markdown too (its components and its parser, which take the page's Marked as their
+ * peer), which holds Elanor's components and React's contexts the same way. A further Base UI part or React DOM entry
+ * point is never a plugin's own dependency (bundled, it is a second copy; Chord's build refuses it): it is added here, a
+ * base change.
  */
 export const KINDS = {
 	server: { platform: "node", hostPackages: ["@earendil-works/p4/v1", "@earendil-works/p4/v1/server"] },
@@ -45,8 +47,11 @@ export const KINDS = {
 			"react",
 			"react/jsx-runtime",
 			"react-dom",
+			"react-dom/client",
 			"@earendil-works/elanor-react",
 			"marked",
+			"@earendil-works/elanor-markdown/core",
+			"@earendil-works/elanor-markdown/react",
 			"@base-ui/react/accordion",
 			"@base-ui/react/button",
 			"@base-ui/react/collapsible",
@@ -116,6 +121,12 @@ export const LINK_PROTOCOL = "p4";
 
 /** The prefix of the subprotocol that carries a page's token: `pi.token.<token>`. */
 export const TOKEN_PROTOCOL = "pi.token.";
+
+/**
+ * Where an invite link points (`Workspace.invite` answers it, the secret after `#`): the base's address of an invite;
+ * the sign-in plugin serves the page behind it and the redemption it posts.
+ */
+export const INVITE_PATH = "/_p4/invite/";
 
 /** The base's route a page asks whether its token still signs it in, before it reconnects: 401 once it doesn't. */
 export const SIGNED_IN_PATH = "/_p4/signed-in";

@@ -1,5 +1,15 @@
 import { EventEmitter } from "node:events";
-import { chmodSync, existsSync, mkdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	statSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { PassThrough } from "node:stream";
@@ -601,6 +611,21 @@ Content`,
 	});
 
 	describe("resolveExtensionSources", () => {
+		// A Unicode space inside a name is part of it (U+3000 in Japanese and Chinese names); outer whitespace is trimmed.
+		it("keeps a Unicode space inside an extension path, and trims outer whitespace", async () => {
+			for (const name of ["test\u3000code.ts", "\u3000code.ts"]) {
+				writeFileSync(join(tempDir, name), "");
+			}
+			writeFileSync(join(tempDir, "code.ts"), "");
+			for (const [given, expected] of [
+				["test\u3000code.ts", "test\u3000code.ts"],
+				["\u3000code.ts", "code.ts"],
+			]) {
+				const result = await packageManager.resolveExtensionSources([given], { temporary: true });
+				expect(result.extensions.map((resource) => resource.path)).toEqual([join(tempDir, expected)]);
+			}
+		});
+
 		it("should resolve local paths", async () => {
 			const extPath = join(tempDir, "ext.ts");
 			writeFileSync(extPath, "export default function() {}");
@@ -3208,6 +3233,32 @@ export default function(api) { api.registerTool({ name: "test", description: "te
 			const updates = await packageManager.checkForAvailableUpdates();
 			expect(updates).toEqual([]);
 		});
+
+		// https://github.com/earendil-works/pi/issues/8417
+		it.skipIf(process.platform === "win32")(
+			"stops ssh from prompting for a passphrase while checking git packages for updates",
+			async () => {
+				const parsed = (packageManager as any).parseSource("git:github.com/example/repo");
+				mkdirSync((packageManager as any).getGitInstallPath(parsed, "project") as string, { recursive: true });
+				settingsManager.setProjectPackages(["git:github.com/example/repo"]);
+
+				const binDir = join(tempDir, "bin");
+				const envLog = join(tempDir, "ls-remote-env");
+				mkdirSync(binDir, { recursive: true });
+				writeFileSync(
+					join(binDir, "git"),
+					`#!/bin/sh\ncase "$1" in\n  ls-remote) echo "prompt=$GIT_TERMINAL_PROMPT ssh=$GIT_SSH_COMMAND" > "${envLog}"; printf '%s\\tHEAD\\n' ${"b".repeat(40)} ;;\n  rev-parse) [ "$2" = HEAD ] && echo ${"a".repeat(40)} || exit 128 ;;\nesac\n`,
+				);
+				chmodSync(join(binDir, "git"), 0o755);
+				vi.stubEnv("PATH", `${binDir}:${process.env.PATH ?? ""}`);
+				vi.stubEnv("GIT_SSH_COMMAND", undefined);
+
+				const updates = await packageManager.checkForAvailableUpdates();
+
+				expect(updates.map((update) => update.source)).toEqual(["git:github.com/example/repo"]);
+				expect(readFileSync(envLog, "utf-8").trim()).toBe("prompt=0 ssh=ssh -o BatchMode=yes");
+			},
+		);
 
 		it("should skip pinned packages when checking for updates", async () => {
 			const installedNpmPath = join(tempDir, ".pi", "npm", "node_modules", "example");

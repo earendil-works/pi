@@ -6,7 +6,8 @@
 // top-level call ends with its result entry (its details), not before; only the tools asked for are followed.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { InputAuthor, SessionId } from "@earendil-works/p4/v1";
+import type { SessionId } from "@earendil-works/p4/v1";
+import type { InputAuthor } from "@earendil-works/p4/v1/harness";
 import type { EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
 import { Arrivals } from "../arrivals.ts";
 import type { ArrivedCall } from "../contract.web.ts";
@@ -70,6 +71,17 @@ describe("arrivals", () => {
 		a.live(script(), nested({ status: "done", details: DETAILS, summary: { isError: false } }));
 		a.live(script(), nested({ status: "done", details: DETAILS, summary: { isError: false } }));
 		assert.deepEqual(told, [{ name: OPEN, session: SESSION, args: { thing: "t1" }, details: DETAILS, turn: ANNA }]);
+	});
+
+	it("tells a call seen running with details with them when its ended slot has none (Durable clears progress)", () => {
+		const { a, told } = arrivals();
+		a.items([]);
+		a.live(script(), nested({ details: DETAILS }));
+		a.live(script(), nested({ status: "done", summary: { isError: false } }));
+		assert.deepEqual(
+			told.map((call) => call.details),
+			[DETAILS],
+		);
 	});
 
 	it("tells one that ended with its script in one moment from the script's result, its details the last seen", () => {

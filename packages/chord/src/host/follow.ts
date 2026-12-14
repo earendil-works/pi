@@ -173,16 +173,32 @@ export class FollowSource extends Source {
 		this.endWatches();
 	}
 
+	/** Whether nothing reaches its watches any more: the runtime ended it (what it gave delivered), or it detached. */
+	override get ended(): boolean {
+		const { kind } = this.#state;
+		return (kind === "ended" && this.#ending === "none") || kind === "detached";
+	}
+
+	/**
+	 * A watch; before it attached it throws its `not_ready` at once (`openWatch`): a use before the attachment is an
+	 * activation-order error (an opener awaiting it would wait for its own activation), not a first failure to wait
+	 * through (ERNDL-1797).
+	 */
+	override async watch(context: Context): Promise<Watch<JsonValue>> {
+		if (this.#state.kind === "attaching") return this.openWatch(context);
+		return super.watch(context);
+	}
+
 	/** A watch of an ended source opens at its value and ends `ended` at once. */
 	override openWatch(context: Context): Watch<JsonValue> {
 		const watch = super.openWatch(context);
-		if (this.#over) watch.end(ENDED);
+		if (this.ended) watch.end(ENDED);
 		return watch;
 	}
 
 	/** A subscriber of an ended source (a reference's watch through its member) ends `ended` at once. */
 	override subscribe(subscriber: Subscriber): void {
-		if (this.#over) subscriber.end(ENDED);
+		if (this.ended) subscriber.end(ENDED);
 		else super.subscribe(subscriber);
 	}
 
@@ -199,12 +215,6 @@ export class FollowSource extends Source {
 			this.#ending = "none";
 			this.endWatchesAfterDelivery();
 		}
-	}
-
-	/** Whether nothing reaches its watches any more: ended by the runtime (what it gave delivered) or detached. */
-	get #over(): boolean {
-		const { kind } = this.#state;
-		return (kind === "ended" && this.#ending === "none") || kind === "detached";
 	}
 
 	/**

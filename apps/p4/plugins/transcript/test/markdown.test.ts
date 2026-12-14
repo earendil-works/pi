@@ -6,12 +6,12 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, SessionWorkspace, type Source, sessionOf } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
+import { BACKGROUND_CONTEXT as context, type Source, sessionOf } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { BROWSER_SKIP, ids, type PageWorld, pageWorld } from "@earendil-works/p4/v1/testing";
 import { hrefIs } from "../../../test/plugins/framing-host/href-is.ts";
 import { changeBase, LINK_BASE } from "../../../test/plugins/framing-host/link-base.ts";
 import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
-import { type PageWorld, pageWorld } from "../../things/test/page-world.ts";
 
 const PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", import.meta.url));
 const FRAMING_HOST = fileURLToPath(new URL("../../../test/plugins/framing-host/", import.meta.url));

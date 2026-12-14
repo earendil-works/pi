@@ -11,11 +11,10 @@ import { mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type SessionId, type WorkspaceId } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, thingsStore } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { SessionBackup } from "../contract.ts";
 import { Deletions } from "../deletions.ts";
+import { SessionBackup } from "../own.ts";
 import { BackupStore } from "../store.ts";
 import {
 	asOwner,
@@ -77,7 +76,7 @@ describe("a deleted session's backup", () => {
 	it("goes from the target when the session is removed, then its rows; another session keeps everything", async () => {
 		await withBackedUp(async (world, [one, two]) => {
 			assert.equal(await synced(world), 2);
-			await (await world.t.host.get(ThingsStore, {}, context)).removeWorkspace({ workspace: one }, context);
+			await (await thingsStore(world.t.host, context)).removeWorkspace({ workspace: one }, context);
 			await eventually(
 				() => existsSync(join(world.folder, one)),
 				(there) => !there,
@@ -106,7 +105,7 @@ describe("a deleted session's backup", () => {
 				},
 			);
 			await mkdir(join(world.folder, session, "slots"), { recursive: true });
-			await (await world.t.host.get(ThingsStore, {}, context)).removeWorkspace({ workspace: session }, context);
+			await (await thingsStore(world.t.host, context)).removeWorkspace({ workspace: session }, context);
 			await eventually(
 				() => existsSync(join(world.folder, session)),
 				(there) => !there,

@@ -1,7 +1,7 @@
 // German catalog for pi.home.
 
 import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
-import type { messages } from "../../home/messages.ts";
+import type { messages } from "@earendil-works/p4/v1/home";
 
 export const catalog = {
 	namespace: "pi.home",
@@ -10,8 +10,14 @@ export const catalog = {
 		plugin: "Startseite",
 		app: "Startseite",
 		apps: "Apps",
+		machinesTitle: "Rechner",
+		machinesWhy:
+			"Wo deine Agenten arbeiten: dieser Computer, andere, die du über SSH erreichst, und deine Radius-Rechner. Weitere fügst du später in den Einstellungen hinzu.",
+		machineReady: "Bereit",
+		machineUnavailable: "Nicht erreichbar",
+		addMachine: "Rechner hinzufügen",
+		radiusMachines: "Bei Radius anmelden für deine Radius-Rechner",
 		aboutRadius: "Über Radius",
-		aboutRadiusText:
-			"Radius verbindet dieses Pi mit dem Internet: Du erreichst es von überall, meldest dich mit deinem Konto an und teilst Arbeitsbereiche mit anderen.",
+		aboutRadiusText: "Erreiche dieses Pi von überall, melde dich mit deinem Konto an und teile Arbeitsbereiche.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

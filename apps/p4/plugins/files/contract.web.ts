@@ -1,20 +1,19 @@
-// The files plugin's web contract (`/v1/web`, target §18): what it offers other plugins' pages, as tokens the base
-// bundle carries; their implementations come with its web facet (`Components`). `FileLink`: a path a tool card (or any
-// part of a session view) names, opening it in the File pane beside the conversation; `FilePreview`: a file shown in
-// place by its viewers; `FileViewers`: the ways files show, which any plugin adds to (`fileViewer`).
+// The files plugin's web contract (`@earendil-works/p4/v1/web/files`, target §18): what it offers other plugins' pages,
+// as tokens; their implementations come with its web facet (`Components`). `FilePreview`: a file shown in place by its
+// viewers; `FileViewers`: the ways files show, which any plugin adds to (`fileViewer`).
 
-import type {
-	Context,
-	FacetSelf,
-	MachineId,
-	MessageData,
-	SessionId,
-	TableItem,
-	WorkspaceId,
+import {
+	type Context,
+	collect,
+	type FacetSelf,
+	type MessageData,
+	type SessionId,
+	type TableItem,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { plugin } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
-import { collect } from "../things/collect.ts";
 import type { DownloadLasts } from "./contract.ts";
 import { filesPlugin } from "./plugin.ts";
 import type { FilesSpot } from "./spot.ts";
@@ -27,27 +26,25 @@ export const FilesPane = filesWeb.sidePart<FilesSpot | undefined>("pane");
 
 /**
  * The File pane, a side entry of `SessionParts` showing one file by its viewers
- * (`~side/pi.files.file/<machine>/<path…>`): the Files pane and `FileLink` open it, no toggle does.
+ * (`~side/pi.files.file/<machine>/<path…>`): the Files pane and a file's chip open it, no toggle does.
  */
 export const FilePane = filesWeb.sidePart<FilesSpot | undefined>("file");
 
 /**
- * Path `path` of session `session` (full, or relative to the session's location), as a link that opens it in the File
- * pane; the path as plain text where there is no pane to open (a session's own view) or it can't be placed.
- */
-export const FileLink = filesWeb.component<{ readonly session: SessionId; readonly path: string }>("file-link");
-
-/**
- * Path `path` of session `session`, placed as `FileLink` places it, shown in place (a tool card's file) by the viewers
- * its name has, cut to the card's height with Show more; nothing for a file only the text viewer shows (its text is
- * the card's already), nor for a reader without Use on its machine or a path that can't be placed.
+ * Path `path` of session `session` (full, or relative to the session's location; a relative one in its location's
+ * folder), placed on the session's start machine, shown in place (a tool card's file) by the viewers its name has, cut
+ * to the card's height with Show more; nothing for a file only the text viewer shows (its text is the card's already),
+ * nor for a reader without Use on its machine or a path that can't be placed.
  */
 export const FilePreview = filesWeb.component<{ readonly session: SessionId; readonly path: string }>("file-preview");
 
 /** Where a file shows: in its own pane (the File pane: the whole file), or `inline` in a card (cut, Show more). */
 export type FilePlace = "pane" | "inline";
 
-/** A file as a viewer gets it: its name, full path and size, and how its bytes are read (as the reader, its `Files`). */
+/**
+ * A file as a viewer gets it: its name, full path and size, and how its bytes are read (as the reader, its `Files`).
+ *
+ */
 export type ViewedFile = {
 	readonly name: string;
 	readonly path: string;
@@ -85,7 +82,7 @@ export type FileViewer = {
 	readonly title: MessageData;
 	readonly extensions: readonly string[];
 	readonly holds: "text" | "bytes";
-	readonly Viewer: ComponentType<FileViewerProps>;
+	readonly component: ComponentType<FileViewerProps>;
 };
 
 /**
@@ -120,17 +117,17 @@ export type PickerProps = {
 	readonly frame?: "sheet" | "inline";
 };
 
-/** The folder picker (`picker.tsx`, ERNDL-1438): a machine's folders, one at a time; "Use ~/code" picks the one shown. */
+/** The folder picker (`picker.tsx`): a machine's folders, one at a time; "Use ~/code" picks the one shown. */
 export const FolderPicker = filesWeb.component<PickerProps>("folder-picker");
 
-/** The file picker (`picker.tsx`, ERNDL-1438): a machine's folders and files; a tap on a file picks it. */
+/** The file picker (`picker.tsx`): a machine's folders and files; a tap on a file picks it. */
 export const FilePicker = filesWeb.component<PickerProps>("file-picker");
 
 /** What Browse takes: as the folder picker, less its close and frame (Browse owns its sheet). */
 export type BrowseProps = Omit<PickerProps, "onClose" | "frame">;
 
 /**
- * Browse (`picker.tsx`, ERNDL-1438): a button beside a form's folder field that opens the folder picker over the form's
+ * Browse (`picker.tsx`): a button beside a form's folder field that opens the folder picker over the form's
  * sheet, the pick handed to `onPick`; nothing while the files plugin isn't installed (the token has no implementation).
  */
 export const FolderBrowse = filesWeb.component<BrowseProps>("folder-browse");

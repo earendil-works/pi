@@ -17,17 +17,12 @@
 
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
-import {
-	BACKGROUND_CONTEXT as context,
-	ModelProviderV1,
-	type P4Principal,
-	type SessionId,
-	until,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type P4Principal, type SessionId, until } from "@earendil-works/p4/v1";
+import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
 import { callerKey, SessionAccess, Things } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { OwnAgent, type Report } from "../plugins/sessions/contract.ts";
 import { FactsPublisher, healFacts } from "../plugins/sessions/facts.ts";
+import { OwnAgent, type Report } from "../plugins/sessions/own.ts";
 import { SESSIONS as PLUGIN, sessionsServer } from "../plugins/sessions/test/sessions.ts";
 import { eventually } from "../test/until.ts";
 import { benchResults } from "./support/result.ts";

@@ -10,27 +10,24 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import type { MachineRow } from "@earendil-works/p4/v1";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	Machines,
 	type P4Principal,
 	type Reference,
 	type Static,
 	type ThingId,
-	ThisDevice,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { within } from "../../../test/until.ts";
-import { BY, type KindServer, kindServer, refused } from "../../things/test/kind-server.ts";
-import { Board } from "../../things/test/kinds.ts";
+import { ids, type KindServer, kindServer, refused, within } from "@earendil-works/p4/v1/testing";
+import { BOXES, TestBox } from "../../../test/test-machine.ts";
+import { BY } from "../../../test/things/kind-server.ts";
+import { BOARD, Board } from "../../../test/things/kinds.ts";
+import { type MachineRow, Machines, ThisDevice } from "../contract.ts";
 import environmentsServer from "../server.ts";
-import { BOXES, TestBox } from "./test-machine.ts";
 
 /** The environments plugin's root. */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -46,7 +43,10 @@ let n: KindServer<typeof ThisDevice>;
 let device: ThingId;
 
 beforeEach(async () => {
-	n = await kindServer({ name: ENVIRONMENTS, root: ROOT, server: environmentsServer }, ThisDevice, context, [BOXES]);
+	n = await kindServer({ name: ENVIRONMENTS, root: ROOT, server: environmentsServer }, ThisDevice, context, [
+		BOXES,
+		BOARD,
+	]);
 	const one = await n.host.get(OneThing, { kind: ThisDevice.name }, context);
 	device = await until(one.thing, (thing) => thing !== "", within("This device", context));
 	one.release();
@@ -70,7 +70,7 @@ function picking<T>(
 ): Promise<T> {
 	return n.host.root(
 		async (ctx) => {
-			const picker = await ctx.get(Machines, { workspace }, { readyTimeout: 500 });
+			const picker = await ctx.get(Machines, { workspace });
 			return fn(picker, ctx);
 		},
 		context,
@@ -96,15 +96,19 @@ describe("the rows", () => {
 		});
 	});
 
-	it("are in id order, whatever order the machines were made in", async () => {
-		const made = [device];
-		// Made until the order they were made in is not their ids' order, so the order shown can only be the sort's.
-		while (made.length < 3 || made.every((id, i) => i === 0 || made[i - 1]! < id)) made.push(await box(n.pi, "box"));
+	it("are in id order, whatever order the machines came into the workspace in", async () => {
+		// Ids grow with time (UUIDv7): the box made first, elsewhere, and moved here after the second came, arrives last
+		// with the smaller id, so the order shown can only be the sort's.
+		const other = await n.workspace(ids.session("s2"));
+		const first = await box(other, "first");
+		const second = await box(n.pi, "second");
+		await n.things.move({ workspace: n.pi, from: other, thing: first }, context);
+		assert.ok(first < second, "the box moved here last has the smaller id");
 		const leo = await n.person("Leo");
 		await picking(leo, n.pi, async (picker) => {
 			assert.deepEqual(
 				picker.machines.value.map(({ machine }) => machine),
-				[...made].sort(),
+				[device, first, second].sort(),
 				"the machines by id",
 			);
 		});

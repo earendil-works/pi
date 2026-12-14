@@ -2,18 +2,13 @@
 // written into it on its worker (the test plugin `transcript-answer`) and registered on A, their archive, the hosts a
 // case runs in (the session's own view, the coding app's frame) and a visibility check.
 
-import {
-	type ConversationKey,
-	BACKGROUND_CONTEXT as context,
-	type InputAuthor,
-	type SessionId,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type SessionId, until } from "@earendil-works/p4/v1";
+import type { ConversationKey, InputAuthor } from "@earendil-works/p4/v1/harness";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
+import type { CodingWorld } from "../../../test/coding-world.ts";
+import { pathTo } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
-import type { CodingWorld } from "../../coding/test/world.ts";
-import { AgentStore } from "../../sessions/store.ts";
-import { pathTo } from "../../things/test/test-app-page.ts";
-
+import { asAgents } from "../../../test/sessions-server.ts";
 /** The test plugin that writes answers and inputs into a session's conversations. */
 export const ANSWER = "test/plugins/transcript-answer";
 
@@ -27,14 +22,21 @@ export async function subagent(
 	name: string,
 	folder?: string,
 ): Promise<ConversationKey> {
-	return await w.page.server.host.root(async (ctx) => {
+	const { host } = w.page.server;
+	return await host.root(async (ctx) => {
 		const writer = await ctx.get(TranscriptAnswer, { session });
 		const conversation = await writer.branch({}, ctx);
-		const store = await ctx.get(AgentStore, {});
-		const [row] = (await store.agents.ofSession.page({ session }, 1, ctx)).items;
-		const location =
-			folder === undefined ? {} : { location: { machine: row!.location!.machine, folder: ids.folder(folder) } };
-		await store.addAgent({ agentThing: row!.agentThing, agent: { conversation, name, ...location } }, ctx);
+		await asAgents(
+			host,
+			session,
+			async (agent, actx) => {
+				const machine = (await until(agent.location, () => true, actx))?.machine;
+				const location =
+					folder === undefined ? {} : { location: { machine: machine!, folder: ids.folder(folder) } };
+				await agent.addAgent!({ conversation, name, ...location }, actx);
+			},
+			ctx,
+		);
 		const main: InputAuthor = { kind: "conversation", conversation: ROOT_CONVERSATION, name: "main", main: true };
 		await writer.input({ text: "Review the diff in auth.ts", author: main, conversation }, ctx);
 		await writer.answer({ text: "Found 3 issues in auth.ts.", conversation }, ctx);
@@ -54,16 +56,15 @@ export async function crowd(
 	count: number,
 	running: number,
 ): Promise<readonly ConversationKey[]> {
-	return await w.page.server.host.root(async (ctx) => {
+	const { host } = w.page.server;
+	return await host.root(async (ctx) => {
 		const writer = await ctx.get(TranscriptAnswer, { session });
-		const store = await ctx.get(AgentStore, {});
-		const [row] = (await store.agents.ofSession.page({ session }, 1, ctx)).items;
 		const made: ConversationKey[] = [];
 		const now = Date.now();
 		for (let at = 0; at < count; at++) {
 			const conversation = await writer.branch({}, ctx);
 			const name = `agent-${String(at + 1).padStart(2, "0")}`;
-			await store.addAgent({ agentThing: row!.agentThing, agent: { conversation, name } }, ctx);
+			await asAgents(host, session, (agent, actx) => agent.addAgent!({ conversation, name }, actx), ctx);
 			await writer.answer({ text: `${name} answered.`, at: now - (count - at) * 60_000, conversation }, ctx);
 			if (at < running) await writer.run({ conversation, running: true }, ctx);
 			made.push(conversation);
@@ -74,11 +75,14 @@ export async function crowd(
 
 /** Archives subagent `conversation` of `session` on A. */
 export function archive(w: CodingWorld, session: SessionId, conversation: ConversationKey): Promise<void> {
-	return w.page.server.host.root(async (ctx) => {
-		const store = await ctx.get(AgentStore, {});
-		const [row] = (await store.agents.ofSession.page({ session }, 1, ctx)).items;
-		await store.archive({ agentThing: row!.agentThing, conversation, archived: true }, ctx);
-	}, context);
+	return asAgents(
+		w.page.server.host,
+		session,
+		async (agent, ctx) => {
+			await agent.archiveAgent!({ conversation, archived: true }, ctx);
+		},
+		context,
+	);
 }
 
 /** Whether the element `selector` finds is shown: rendered, visible and opaque. */
@@ -86,10 +90,14 @@ export function shown(selector: string): string {
 	return `document.querySelector(${JSON.stringify(selector)})?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) === true`;
 }
 
-/** The host a case runs in: the session's own view, or the coding app's frame. */
+/**
+ * The host a case runs in: the session's own view, or the coding app's frame; `header` where its header (the
+ * subagent's breadcrumb) is: in the view, or in the window's title bar.
+ */
 export type Host = {
 	readonly name: string;
 	readonly root: string;
+	readonly header: string;
 	readonly address: (w: CodingWorld, piece: string) => string;
 };
 
@@ -97,11 +105,13 @@ export const HOSTS: readonly Host[] = [
 	{
 		name: "the session's own view",
 		root: "[data-transcript-session]",
+		header: "[data-transcript-session]",
 		address: (w, piece) => pathTo([w.pi, w.p3, w.deployFix], `${piece}?view=pi.transcript.session`),
 	},
 	{
 		name: "the coding app's frame",
 		root: "[data-coding-session]",
+		header: "[data-title-bar]",
 		address: (w, piece) => pathTo([w.pi, w.p3, w.deployFix], `${piece}?app=pi.coding.app`),
 	},
 ];

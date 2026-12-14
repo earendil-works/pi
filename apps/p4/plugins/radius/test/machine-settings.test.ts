@@ -1,4 +1,4 @@
-// A Radius machine's Settings part (`machine-settings.tsx`) in a browser on the real server, signed in to a stand-in
+// A Radius machine's Settings part (`machine-settings.tsx`) in a browser on the real server, connected to a stand-in
 // Radius through the real plugin, its machine made by the sync, at the phone's and the desktop's widths, light and
 // dark: the owner sees the status line under the name, the machine (its Radius id and its state at Radius) and removes it from Radius
 // after confirming in the one confirm (the sync on, its thing goes too); Anna as a Participant (Use only) sees the
@@ -9,11 +9,11 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, type PageWorld, pageWorld, SHOTS } from "@earendil-works/p4/v1/testing";
+import { LOOKS, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { signInRadius } from "../../../test/radius-stand-in.ts";
 import { eventually } from "../../../test/until.ts";
-import { LOOKS, type PageWorld, pageWorld } from "../../things/test/page-world.ts";
 import type { RadiusMachineId } from "../contract.ts";
-import { signInRadius } from "./oauth-stand-in.ts";
 import { type StandInRadius, startRadius } from "./radius.ts";
 import { machinesIn, syncNow } from "./radius-world.ts";
 
@@ -37,7 +37,7 @@ function visible(w: PageWorld, selector: string): Promise<boolean> {
 	);
 }
 
-/** Signs `w`'s Pi in and syncs: the Radius machine of Radius server `server`, living in Pi. */
+/** Connects `w`'s Pi and syncs: the Radius machine of Radius server `server`, living in Pi. */
 async function synced(w: PageWorld, server: string): Promise<RadiusMachineId> {
 	await signInRadius(w.page.server.host, context);
 	await syncNow(w.page.server.host);
@@ -51,7 +51,7 @@ describe("a Radius machine's Settings", { skip: BROWSER_SKIP }, () => {
 		const look = `${viewport.phone ? "phone" : "desktop"}-${colorScheme}`;
 		it(`shows the owner the machine and removes it from Radius once confirmed (${look})`, async () => {
 			const server = radius.add(`Laptop ${look}`);
-			const w = await pageWorld({ viewport, colorScheme, as: "owner" });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport, colorScheme, as: "owner" });
 			try {
 				const box = await synced(w, server);
 				await w.probe("settings-thing", { w: w.pi, t: box });
@@ -84,7 +84,7 @@ describe("a Radius machine's Settings", { skip: BROWSER_SKIP }, () => {
 
 	it("shows the owner the machine read only from a place below Pi, with no Remove from Radius", async () => {
 		const server = radius.add("Below");
-		const w = await pageWorld({ ...LOOKS[2]!, as: "owner" });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], ...LOOKS[2]!, as: "owner" });
 		try {
 			const box = await synced(w, server);
 			await w.probe("settings-thing", { t: box });
@@ -100,7 +100,7 @@ describe("a Radius machine's Settings", { skip: BROWSER_SKIP }, () => {
 
 	it("shows Anna as a Participant, with Use only, the status line and no part", async () => {
 		const server = radius.add("Shared");
-		const w = await pageWorld({ ...LOOKS[0]!, as: "participant" });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], ...LOOKS[0]!, as: "participant" });
 		try {
 			const box = await synced(w, server);
 			await w.probe("settings-thing", { t: box });

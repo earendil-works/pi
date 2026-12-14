@@ -29,7 +29,7 @@ for file in scripts/test/*.sh; do
 		else
 			failed=$((failed + 1))
 			echo "FAIL $(basename "$file" .sh) $test"
-			sed 's/^/     /' <<<"$output"
+			while IFS= read -r line; do printf '     %s\n' "$line"; done <<<"$output"
 		fi
 	done
 done

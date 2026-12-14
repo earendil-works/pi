@@ -8,7 +8,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import {
-	AgentKind,
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
@@ -25,6 +24,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { callerKey, openNodeSqliteDatabase } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { AgentKind } from "../contract.ts";
 import { sessionsPlugin } from "../plugin.ts";
 import { Agents, AgentsV1, NO_MACHINE, NO_PROVIDER } from "../tables.ts";
 

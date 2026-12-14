@@ -4,29 +4,38 @@
 // backup on, picks a folder of This device in the folder picker (Browse… and Use), the pick saved at once; a folder
 // that does not open (gone between the listing and the pick) is refused with why, nothing chosen; the counts by state
 // show, a state folds open its sessions, each by its name; Clear chooses nowhere. Read only (seen from a place below
-// Pi), the same rows with nothing to change. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// Pi), the same rows with nothing to change (no sessions' states while no place is chosen). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
-	BackupKind,
 	BACKGROUND_CONTEXT as context,
 	epochNow,
 	type KindName,
 	sessionOf,
 	type ThingId,
-	ThisDevice,
 	until,
 } from "@earendil-works/p4/v1";
+import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
-import { eventually, within } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { BY } from "../../things/test/kind-server.ts";
-import { LOOKS, type PageWorld, pageWorld } from "../../things/test/page-world.ts";
-import { SessionBackup } from "../contract.ts";
+import {
+	BROWSER_SKIP,
+	DESKTOP,
+	ids,
+	type PageWorld,
+	PHONE,
+	pageWorld,
+	SHOTS,
+	thingsStore,
+	within,
+} from "@earendil-works/p4/v1/testing";
+import { LOOKS, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { BY } from "../../../test/things/kind-server.ts";
+import { eventually } from "../../../test/until.ts";
+import { BackupKind } from "../contract.ts";
+import { SessionBackup } from "../own.ts";
 import { BackupStore } from "../store.ts";
 
 /** The where-backups-go row's picker. */
@@ -47,7 +56,7 @@ describe("the backup plugin's page side", { skip: BROWSER_SKIP }, () => {
 	for (const { viewport, colorScheme } of LOOKS) {
 		const look = `${viewport.phone ? "phone" : "desktop"}, ${colorScheme}`;
 		it(`the owner turns backup on and chooses a folder in its Settings (${look})`, async () => {
-			const w = await pageWorld({ as: "owner", viewport, colorScheme });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport, colorScheme });
 			const { browser } = w.page;
 			const folder = join(w.page.server.home, "backups");
 			try {
@@ -87,7 +96,7 @@ describe("the backup plugin's page side", { skip: BROWSER_SKIP }, () => {
 				assert.deepEqual(chosen?.settings, { machine: device, path: folder });
 				// A session backed up: its fold opens on its name, read through the session's own hold.
 				const session = await w.page.server.host.root(async (ctx) => {
-					const things = await ctx.get(ThingsStore, {});
+					const things = await thingsStore(w.page.server.host, ctx);
 					const input = { model: null, location: null };
 					return sessionOf(
 						await things.makeWorkspace(
@@ -146,7 +155,7 @@ describe("the backup plugin's page side", { skip: BROWSER_SKIP }, () => {
 describe("the backup thing's Settings part read only", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		it(`shows the owner its rows with nothing to change (${viewport.phone ? "phone" : "desktop"})`, async () => {
-			const w = await pageWorld({ as: "owner", viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport });
 			try {
 				const backup = await one(w, BackupKind.name);
 				// Team, a place below Pi: the backup comes down from Pi, its part read only here.
@@ -159,9 +168,9 @@ describe("the backup thing's Settings part read only", { skip: BROWSER_SKIP }, (
 					true,
 					"the switch read only",
 				);
-				for (const absent of [PICKER, "[data-backup-radius]", "[data-backup-clear]"])
+				// No place chosen: no sessions' states to show (a state is a place's).
+				for (const absent of [PICKER, "[data-backup-radius]", "[data-backup-clear]", "[data-backup-state]"])
 					assert.equal(await w.gone(absent), true, absent);
-				await w.shows('[data-backup-state="synced"]');
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();

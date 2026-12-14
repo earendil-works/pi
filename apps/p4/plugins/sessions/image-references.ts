@@ -10,7 +10,8 @@
 // reads by position, user images keep their index). An emptied block says what it held, never its text (`Emptied`: a
 // text's characters, or an image), so the page's context estimate counts what the model was sent.
 
-import { inputMentions, invalid, type JsonValue, mapShared } from "@earendil-works/p4/v1";
+import { invalid, type JsonValue, mapShared } from "@earendil-works/p4/v1";
+import { inputMentions } from "@earendil-works/p4/v1/harness";
 import type { ConversationView, EntryRecord } from "@earendil-works/p4/v1/worker";
 import type { ImageRef, ImageReference } from "./contract.ts";
 import { imageSize } from "./image-size.ts";
@@ -47,14 +48,15 @@ export function viewMapper(): ViewMapper {
 	let lastInbox: Inbox | undefined;
 	let mappedInbox: Inbox | undefined;
 	return (view) => {
+		// Each key is kept once its mapping is made: a mapping that threw is made again at the next view, never skipped.
 		if (view.entries !== lastEntries) {
-			lastEntries = view.entries;
 			mappedEntries = entries(view.entries);
+			lastEntries = view.entries;
 		}
 		const inbox = view.docs["pi.inbox"] as Inbox | undefined;
 		if (inbox !== lastInbox) {
-			lastInbox = inbox;
 			mappedInbox = inbox === undefined ? undefined : shownInbox(inbox);
+			lastInbox = inbox;
 		}
 		const docs = mappedInbox === inbox ? view.docs : { ...view.docs, "pi.inbox": mappedInbox };
 		// The view is plain JSON (Durable's own calls carry it in their ops); typed readonly, as Durable keeps it.

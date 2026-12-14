@@ -7,14 +7,22 @@ WebView2, unpackaged and self-contained, Windows 11 on x64 and ARM64, Release bu
 are packed as MSIX from the published app (below, "The package"; ERNDL-1387), and update themselves through Windows
 (below, "Updates"; ERNDL-1388).
 
-**For now the Pi is a stand-in.** The app shows the host bridge's shared stand-in pages (`stand-in.html` with
+**The Pi is the default Pi on this PC, else a stand-in.** Once p4 made the default Pi's data directory
+(`%LOCALAPPDATA%\Pi\Pis\default`: `p4` started it once), the app shows that Pi: it asks the Pi's server for its
+origin and owner links over p4's command channel on Windows, the server's named pipe, and believes an answer only once
+the pipe's holder proved it holds the key the server wrote into its data directory (`Pi.Core/LocalPiChannel.cs`; p4's
+`apps/p4/src/local-pipe.ts`, ERNDL-1059); the app never starts or stops that Pi (`p4 start` does). Another Pi on this
+PC is chosen on the command line, as the macOS app's `-PiDataDirectory`: `Pi.exe -PiDataDirectory
+%LOCALAPPDATA%\Pi\Pis\dev` shows the Pi in that data directory (`p4 --pi dev`'s, or `p4 --dir <path>`'s;
+`Pi.Core/PiChoice.cs`), never the stand-in: one that isn't running is a Pi that isn't reachable. A packaged app gets no
+command line from Start yet (an app execution alias is open: `PiChoice.cs`). Without the default Pi, the app
+shows the host bridge's shared stand-in pages (`stand-in.html` with
 `stand-in.js`, and the page with no sign-in, `stand-in-signed-out.html` with `stand-in-signed-out.js`, from
 `apps/p4/plugins/host-bridge/spec/fixture/`, ERNDL-1474, section 8, copied into the app's `StandIn` folder by the
 build), answered by `Pi/StandInChannel.cs`. The page is p4's real page bridge in a small page (the page with no sign-in:
 p4's signed-out script): a top bar marked for dragging with a control in it, and the values it applied. Remote Pis come
-first (owner, 2026-12-01): the channel to a remote Pi takes the stand-in's place as the window's channel (ERNDL-1088,
-its Windows part ERNDL-1227; `IPiChannel`: the model of the page knows no other). A Pi on this PC waits for p4's command
-channel to be safe on Windows (ERNDL-1059).
+first (owner, 2026-12-01): the channel to a remote Pi comes beside them as a window's channel (ERNDL-1088, its Windows
+part ERNDL-1227; `IPiChannel`: the model of the page knows no other).
 
 **Signing in** is p4's own (`Pi.Core/PageSignIn.cs`; the window's states in `Pi.Core/WindowState.cs`, shared with the
 macOS app on ERNDL-1474): the web view keeps one sign-in per Pi in the origin's storage, as a p4 browser does. The
@@ -122,7 +130,8 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
   read as `conformance.json` expects, and every trace for any host and for the apps run through the model of the page,
   its state machine and the bridge's numbers and scripts), the safe areas and their JSON, the host bridge's messages and
   scripts and from which origin a message is taken, its calls into a web view (`WebViewBridgeTests.cs`: the scripts in
-  order, a failure holding up nothing after it, the pointer's latest, the numbers), the Pi's origin, the pointer the
+  order, a failure holding up nothing after it, the pointer's latest, the numbers), the Pi the command line chooses
+  (`PiChoice`), the Pi's origin, the pointer the
   page hears of and where the window may drag, the window's caption and what a resize makes anew, when the page is shown
   (the cover: a `ready` to the latest `hello`), where a link goes (only a person opens another app), the window's table
   with its recovery rows (`WindowStateTests.cs`, every row as the shared traces have it), the crash log's line, the

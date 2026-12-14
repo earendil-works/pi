@@ -16,7 +16,10 @@
 #
 # Each job runs on a fresh runner and gets only the secrets of the environment it names:
 #   pick      the commit every other job checks out, its update channel and whether it publishes (scripts/channel.sh)
-#   test      PiKit's tests (scripts/test-pikit.sh) and the release scripts' (scripts/test-scripts.sh)
+#   test      the scripts linted (shellcheck, shfmt), PiKit's tests (scripts/test-pikit.sh, which also fails on any
+#             swift-format finding), the app, its UI tests and the packaged app's tests compiled (xcodebuild
+#             build-for-testing: every test plan of the scheme), contents.ts checked (scripts/check-ts.sh) and the
+#             release scripts' tests (scripts/test-scripts.sh)
 #   build     payload.sh with the released pi-env's daemons, build-app.sh: the unsigned app, its contents report and
 #             diff against the newest signed nightly (scripts/contents.sh) before it is uploaded. No key.
 #   smoke     the unsigned path only: the app signed ad hoc, smoke-app.sh without a team, dmg.sh's size limit. No key.
@@ -90,7 +93,8 @@ concurrency:
 
 env:
   # Xcode 27.2 (27B52), the one the app is developed with, on the runner image `xcode-27` (actions/runner-images'
-  # xcode-27-arm64 image); xcrun and xcodebuild follow DEVELOPER_DIR.
+  # xcode-27-arm64 image); xcrun and xcodebuild follow DEVELOPER_DIR. Every macOS job runs on macOS 27 only; a second
+  # runner on macOS 26.2, the deployment target, to run the tests on too is a follow-up (ERNDL-1746).
   DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
   # The Apple team a release is signed by and verified against, and the kind of its certificate (ERNDL-1089): Armin's
   # team for now, Earendil's once it exists (ERNDL-1611). The steps that need them set them as DEVELOPMENT_TEAM and
@@ -206,9 +210,42 @@ jobs:
           ref: ${{ needs.pick.outputs.sha }}
           persist-credentials: false
 
+      # The scripts as .shellcheckrc and .editorconfig say. Neither tool is on the runner image: the releases pinned here,
+      # each checked by its sha256, which is GitHub's digest of the release asset (`gh api
+      # repos/koalaman/shellcheck/releases/tags/v<version>`, and `repos/mvdan/sh/…` for shfmt: the asset's `digest`).
+      - name: Lint the scripts
+        env:
+          SHELLCHECK_VERSION: 0.12.0
+          SHELLCHECK_SHA256: 4ea9ce683eb2a3350fb87940161b0c2c15e5d98dff3f410860401c9c9664c11a
+          SHFMT_VERSION: 3.15.0
+          SHFMT_SHA256: f47c095e05b61181986ae2043ff5025b6b7232ac194a75f519ab3f8e364653a9
+        run: |
+          bin="$RUNNER_TEMP/lint-bin"
+          mkdir -p "$bin"
+          shellcheck="shellcheck-v$SHELLCHECK_VERSION.darwin.aarch64.tar.xz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$shellcheck" \
+            "https://github.com/koalaman/shellcheck/releases/download/v$SHELLCHECK_VERSION/$shellcheck"
+          echo "$SHELLCHECK_SHA256  $RUNNER_TEMP/$shellcheck" | shasum -a 256 -c -
+          tar -xJf "$RUNNER_TEMP/$shellcheck" -C "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/shellcheck-v$SHELLCHECK_VERSION/shellcheck" "$bin/shellcheck"
+          curl -fsSL --retry 3 -o "$bin/shfmt" \
+            "https://github.com/mvdan/sh/releases/download/v$SHFMT_VERSION/shfmt_v${SHFMT_VERSION}_darwin_arm64"
+          echo "$SHFMT_SHA256  $bin/shfmt" | shasum -a 256 -c -
+          chmod +x "$bin/shfmt"
+          "$bin/shellcheck" scripts/*.sh scripts/test/*.sh
+          "$bin/shfmt" -d scripts
+
       # `swift test` alone can exit 0 with tests left unrun; the script fails unless Swift Testing reported a passed run.
       - name: PiKit's tests
         run: ./scripts/test-pikit.sh
+
+      # The app, its UI tests and the packaged app's tests (every test plan of the scheme), compiled as the scheme's
+      # Test action builds them (Debug), without running them: they take the screen, and each UI test class starts its
+      # own p4 (UITests/Support/P4.swift).
+      - name: Build the app and its tests
+        run: |
+          xcodebuild build-for-testing -quiet -scheme Pi -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO \
+            -destination 'platform=macOS,arch=arm64'
 
       # The contents report's tests run scripts/contents.ts on the payload's Node, as build and verify do.
       - name: Read the payload's Node version
@@ -222,6 +259,13 @@ jobs:
         with:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
+
+      # contents.ts's types, lint and format, with the checkout's tsc and Biome. It goes when F4 moves contents.ts to
+      # Swift.
+      - name: Check contents.ts
+        run: |
+          (cd ../.. && npm ci --ignore-scripts)
+          ./scripts/check-ts.sh
 
       - name: The release scripts' tests
         run: ./scripts/test-scripts.sh
@@ -286,8 +330,7 @@ jobs:
         run: ./scripts/build-app.sh
 
       # The unsigned app's contents and their diff against the newest signed nightly's build report, before anything
-      # of it is uploaded: native code no list pins or a component over its budget stops the run here, before any job
-      # signs, notarizes or uploads it.
+      # of it is uploaded: native code no list pins stops the run here, before any job signs, notarizes or uploads it.
       - name: Report the contents
         id: contents
         env:
@@ -577,10 +620,9 @@ jobs:
           DEVELOPMENT_TEAM: ${{ env.RELEASE_TEAM }}
         run: ./scripts/smoke-app.sh "$RUNNER_TEMP/app/Pi.app"
 
-      # What the release holds, file by file, checked against scripts/payload-budget.txt and the lists of pinned code,
-      # and its diff against the nightly before, in the job's summary with the DMG's and the zip's sizes. Also after a
-      # failed step, so a failed nightly still says what changed. Kept 90 days: the next nightly diffs against it
-      # (scripts/previous-contents.sh).
+      # What the release holds, file by file, checked against the lists of pinned code, and its diff against the
+      # nightly before, in the job's summary with the DMG's and the zip's sizes. Also after a failed step, so a failed
+      # nightly still says what changed. Kept 90 days: the next nightly diffs against it (scripts/previous-contents.sh).
       - name: Report the contents
         id: contents
         if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}

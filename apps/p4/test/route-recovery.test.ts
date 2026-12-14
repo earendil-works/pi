@@ -23,9 +23,9 @@ import {
 	str,
 	until,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import { RouteRecovery } from "../src/route-recovery.ts";
-import { collected, within } from "./until.ts";
+import { collected } from "./until.ts";
 
 const testNames = plugin("test");
 

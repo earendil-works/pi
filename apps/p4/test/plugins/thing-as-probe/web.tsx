@@ -11,7 +11,6 @@ import {
 	type RouteShape,
 	thingPage,
 	useThingAs,
-	useWatch,
 	type WorkspaceViewProps,
 	workspaceView,
 } from "@earendil-works/p4/v1/web";
@@ -21,11 +20,26 @@ import { thingAsProbePlugin } from "./plugin.ts";
 
 export default defineFacet((_host, self) => {
 	thingPage(self, Box);
-	workspaceView(self, { view: thingAsProbePlugin.view("answer"), title: label("answer"), View: Answer, route: ASKED });
+	workspaceView(self, {
+		id: thingAsProbePlugin.view("answer"),
+		title: label("answer"),
+		component: Answer,
+		route: ASKED,
+	});
 	interfaceViews(self, GaugeV1, [
-		{ view: thingAsProbePlugin.view("face"), title: label("face"), area: "main", View: Face, route: NAME },
+		{
+			id: thingAsProbePlugin.view("face"),
+			title: label("face"),
+			area: "main",
+			component: Face,
+			route: NAME,
+			read: READING,
+		},
 	]);
 });
+
+/** What the probe reads of a gauge. */
+const READING = ["reading"] as const;
 
 /** What the answer view asks: a thing, and the gauge's version to hold it as. */
 type Asked = { readonly thing: string; readonly version: 1 | 2 };
@@ -73,20 +87,19 @@ function Held({
 	readonly thing: string;
 }) {
 	// The address's ids, made here.
-	const hold = useThingAs(Interface, workspace as WorkspaceId, thing as IdOf<typeof Interface>);
-	const reading = useWatch(hold.kind === "ready" ? hold.ref.reading : undefined);
+	const hold = useThingAs(Interface, workspace as WorkspaceId, thing as IdOf<typeof Interface>, READING);
 	return (
 		<p
 			data-answer={hold.kind}
-			data-code={hold.kind === "unavailable" ? hold.error.code : ""}
-			data-reading={reading ?? ""}
+			data-why={hold.kind === "unavailable" ? (hold.why ?? "") : ""}
+			data-reading={hold.kind === "ready" ? hold.held.data.reading : ""}
 		/>
 	);
 }
 
 /** The gauge's interface view: the reading and the piece, and a step to another name. */
-function Face({ ref, route }: InterfaceViewProps<typeof GaugeV1, string | undefined>) {
-	const reading = useWatch(ref.reading);
+function Face({ held, route }: InterfaceViewProps<typeof GaugeV1, typeof READING, string | undefined>) {
+	const { reading } = held.data;
 	return (
 		<div data-face={route.value ?? ""} data-reading={reading ?? ""}>
 			<button data-face-go type="button" onClick={() => route.go("second")}>

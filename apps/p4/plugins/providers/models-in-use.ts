@@ -30,18 +30,12 @@ import {
 	type Watchable,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { hold, type InterfaceHeld, type SessionObjects, type SessionSettings } from "@earendil-works/p4/v1/worker";
-import {
-	type ModelId,
-	type ModelInfo,
-	ModelProviderModels,
-	type ModelProviderV1,
-	NOT_OFFERED,
-	type ProviderId,
-	SessionModels,
-} from "./contract.ts";
+import { hold } from "@earendil-works/p4/v1/worker";
+import type { InterfaceHeld, SessionObjects, SessionSettings } from "@earendil-works/p4/v1/worker/harness";
+import { type ModelId, type ModelInfo, type ModelProviderV1, type ProviderId, SessionModels } from "./contract.ts";
 import type { ModelProviderRequests } from "./contract.worker.ts";
 import { heldProvider } from "./held-provider.ts";
+import { ModelProviderModels, NOT_OFFERED } from "./own.ts";
 import { providersPlugin } from "./plugin.ts";
 
 /** A model provider held as the interface. */
@@ -300,7 +294,7 @@ export class ModelsInUse {
 		state.stop = cancel;
 		state.offered = undefined;
 		const rows = hold(ModelProviderModels, { provider: provider }, context).models;
-		this.#watch(rows, context, (value: readonly ModelInfo[]) => {
+		this.#watch(rows, context, ({ rows: value }: { readonly rows: readonly ModelInfo[] }) => {
 			// The same rows as before (a new hold's first frame, say) keep the definitions fetched against them.
 			if (state.seen === undefined || !sameRows(state.seen, value)) {
 				state.seen = value;

@@ -7,17 +7,17 @@
 // run ends after that round without another request, whatever else the round called: the extension's `afterTools` hook
 // asks for `ReplyGiven`, which ends it (Durable's tool `terminate` ends a round only when every call of it asks to).
 
-import type { ConversationKey } from "@earendil-works/p4/v1";
 import {
 	type AfterToolsDecision,
 	defineExtension,
 	defineTask,
-	defineTool,
 	type Extension,
 	GenerationTask,
 	hook,
 	hookTask,
 } from "@earendil-works/p4/v1/worker";
+import type { ConversationKey } from "./contract.ts";
+import { defineTool } from "./harness-part.ts";
 import { harnessPlugin } from "./plugin.ts";
 
 /** The reply tool's name: every one-shot subagent's own. */

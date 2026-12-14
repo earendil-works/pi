@@ -10,7 +10,8 @@
 // focused view (`~c/7`, `~c/7/~side/pi.files.pane/…`). Anything else starting with `~settings`, `~side`, `~thing` or
 // `~c` is malformed: the page replaces it with the main area.
 
-import { ConversationKey, checkValue, type ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import { checkValue, type ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import { ConversationKey } from "@earendil-works/p4/v1/harness";
 import type { RouteShape } from "@earendil-works/p4/v1/web";
 
 /**

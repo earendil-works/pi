@@ -1,29 +1,31 @@
-// Server code that sets a place up: a team (the team recipe's workspace kind) below Pi for a person, with a notebook,
-// and a session in a workspace with a model chosen. Trusted: it checks no caller (the things layer checks the makes).
+// Server code that sets a place up: a project (the coding plugin's workspace kind) below Pi for a person, with a
+// notebook, and a session in a workspace with a model chosen. Trusted: it checks no caller (the things layer checks the
+// makes).
 import {
 	type Context,
-	type ModelChoice,
-	type NotebookId,
-	NotesKind,
+	type FolderPath,
 	type PersonId,
 	type Reference,
 	type SessionId,
-	SessionWorkspace,
 	sessionOf,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { Project } from "@earendil-works/p4/v1/coding";
+import type { ModelChoice } from "@earendil-works/p4/v1/harness";
+import { type NotebookId, NotesKind } from "@earendil-works/p4/v1/notes";
 import { makeThing, makeWorkspace, type Things } from "@earendil-works/p4/v1/server";
-import { Team } from "../rc-team/contract.ts";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 
-/** Makes "Home" below Pi for person `owner`, with the notebook "Groceries"; their ids. */
+/** Makes the project "Home" below Pi for person `owner`, working in `folder`, with the notebook "Groceries"; their ids. */
 export async function setUpHome(
 	things: Reference<typeof Things>,
-	owner: PersonId,
+	{ owner, folder }: { owner: PersonId; folder: FolderPath },
 	ctx: Context,
 ): Promise<{ readonly home: WorkspaceId; readonly notebook: NotebookId }> {
 	const pi = await things.pi({}, ctx);
 	const by = { kind: "person", person: owner } as const; // made for them: their maker's row makes them its Admin
-	const { workspace: home } = await makeWorkspace(things, Team, { workspace: pi, name: "Home", input: {}, by }, ctx);
+	const input = { folder }; // the project's sessions start there, on this device
+	const { workspace: home } = await makeWorkspace(things, Project, { workspace: pi, name: "Home", input, by }, ctx);
 	const { thing: notebook } = await makeThing(
 		things,
 		NotesKind,

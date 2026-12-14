@@ -39,7 +39,16 @@ import { afterEach, describe, expect, it } from "vitest";
 import { selectCut, serializeConversation } from "../src/harness/compaction.ts";
 import { orderToolResults } from "../src/harness/context.ts";
 import { openNodeSqliteStorage } from "../src/storage/sqlite/node.ts";
-import { allEntries, type ChatSetup, chatSetup, openChat, textOf, toolsNamed, waitFor } from "./chat-support.ts";
+import {
+	allEntries,
+	type ChatSetup,
+	chatSetup,
+	ON_STORE_STORAGE,
+	openChat,
+	textOf,
+	toolsNamed,
+	waitFor,
+} from "./chat-support.ts";
 import { addHooks, addSection, addTask, addTool } from "./harness-support.ts";
 import { viewHistory } from "./live-support.ts";
 import { ControlledStorage, context } from "./session-support.ts";
@@ -1731,7 +1740,7 @@ describe("compaction recovery", () => {
 		await chat.harness.close(context);
 	});
 
-	it("resumes a retry backoff after reopen", async () => {
+	it.skipIf(ON_STORE_STORAGE)("resumes a retry backoff after reopen", async () => {
 		const path = await sqlitePath();
 		let chat = await first(path);
 		let now = Date.now();

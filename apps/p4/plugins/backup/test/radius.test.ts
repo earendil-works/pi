@@ -7,8 +7,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type SessionId } from "@earendil-works/p4/v1";
-import type { RadiusAccessValue } from "@earendil-works/p4/v1/server";
-import type { DeviceId } from "../contract.ts";
+import type { RadiusAccessValue } from "@earendil-works/p4/v1/server/radius";
+import type { DeviceId } from "../own.ts";
 import { radiusTarget } from "../radius.ts";
 
 const DEVICE = "01234567-89ab-4def-8123-456789abcdef" as DeviceId;
@@ -16,7 +16,12 @@ const ORGANIZATION = "org_one";
 
 /** The owner's Radius access to `organization`. */
 function access(organization: string): RadiusAccessValue {
-	return { gateway: "https://radius.example", organization, token: async () => "radius-token" };
+	return {
+		gateway: "https://radius.example",
+		principal: "principal-1",
+		organization,
+		token: async () => "radius-token",
+	};
 }
 
 /** The type with `now` as this Pi's access. */

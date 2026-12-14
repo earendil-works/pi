@@ -6,7 +6,7 @@
 // server"). A close of an older link (it may come after a newer link was greeted) clears nothing.
 
 import type { Link } from "@earendil-works/p4/v1";
-import type { SessionId } from "./api/v1/ids.ts";
+import type { SessionId } from "./api/v1/shared/ids.ts";
 import { ClosingLink } from "./closing-link.ts";
 
 /** The current worker of each session with a greeted link: its incarnation, by session id. */

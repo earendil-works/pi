@@ -6,7 +6,16 @@ import { type AssistantMessage, createModels, fauxAssistantMessage, type Message
 import { AssistantEntry, type Harness, LiveDoc, type TaskId } from "@earendil-works/pi-durable";
 import { afterEach, describe, expect, it } from "vitest";
 import { openNodeSqliteStorage } from "../src/storage/sqlite/node.ts";
-import { allEntries, type ChatSetup, chatSetup, openChat, textOf, unanswered, waitFor } from "./chat-support.ts";
+import {
+	allEntries,
+	type ChatSetup,
+	chatSetup,
+	ON_STORE_STORAGE,
+	openChat,
+	textOf,
+	unanswered,
+	waitFor,
+} from "./chat-support.ts";
 import { addSection } from "./harness-support.ts";
 import { context, onValue } from "./session-support.ts";
 import { aborted, deferred, eventually } from "./task-support.ts";
@@ -164,7 +173,7 @@ describe("generation recovery", () => {
 		await opened.harness.close(context);
 	});
 
-	it("resumes a retry backoff after reopen", async () => {
+	it.skipIf(ON_STORE_STORAGE)("resumes a retry backoff after reopen", async () => {
 		const path = await sqlitePath();
 		const setup = chatSetup();
 		let now = 1_000;
@@ -211,7 +220,7 @@ describe("generation recovery", () => {
 		await opened.harness.close(context);
 	});
 
-	it("sleeps again for a retry stored as a running phase by an earlier version", async () => {
+	it.skipIf(ON_STORE_STORAGE)("sleeps again for a retry stored as a running phase by an earlier version", async () => {
 		const path = await sqlitePath();
 		const setup = chatSetup();
 		let now = 1_000;
@@ -289,7 +298,7 @@ describe("generation recovery", () => {
 		await opened.harness.close(context);
 	});
 
-	it("polls a checkpoint stored without a thinking level and records none", async () => {
+	it.skipIf(ON_STORE_STORAGE)("polls a checkpoint stored without a thinking level and records none", async () => {
 		const path = await sqlitePath();
 		const setup = chatSetup({ deferred: { pollAfterMs: 60_000 } });
 		let now = 1_000;

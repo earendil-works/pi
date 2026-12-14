@@ -7,15 +7,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import type {
-	Connection,
-	MachineProcess,
-	openProcess,
-	RemoteExecutionEnv,
-	SshConnectOptions,
-} from "@earendil-works/p4/v1/worker";
-import { SshHost, type SshTarget } from "../contract.ts";
+import type { Connection, openProcess, RemoteExecutionEnv, SshConnectOptions } from "@earendil-works/p4/v1/worker";
+import type { MachineProcess } from "@earendil-works/p4/v1/worker/environments";
+import { SshHost } from "../contract.ts";
 import { type HostConnecting, HostConnections } from "../host-connections.ts";
+import type { SshTarget } from "../own.ts";
 
 const BOX = ids.thing("box", SshHost);
 const WORKSPACE = ids.workspace("w1");

@@ -1,7 +1,8 @@
 // The coding app's page tests' second machine kind (test code): `p4-test-coding-box.box`, implementing
 // `pi.environments.machine`, made by people, so a project's machine can be picked and then go away.
 
-import { MachineV1, obj } from "@earendil-works/p4/v1";
+import { obj } from "@earendil-works/p4/v1";
+import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import { codingBoxPlugin } from "./plugin.ts";
 
 /** A box: a machine kind of this test plugin. */

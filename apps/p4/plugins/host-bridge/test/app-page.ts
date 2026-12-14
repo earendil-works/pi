@@ -27,7 +27,10 @@ export function expected(value: Values | undefined): Record<string, string> {
 		"--safe-area-inset-left": px(value?.insets.left),
 		"--titlebar-area-x": px(value?.titlebarArea.x),
 		"--titlebar-area-y": px(value?.titlebarArea.y),
-		"--titlebar-area-width": px(value?.titlebarArea.width),
+		"--titlebar-area-width":
+			value?.titlebarAreaInsetRight === undefined
+				? px(value?.titlebarArea.width)
+				: `calc(100vw - ${value.titlebarArea.x}px - ${value.titlebarAreaInsetRight}px)`,
 		"--titlebar-area-height": px(value?.titlebarArea.height),
 	};
 }

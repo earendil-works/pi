@@ -111,13 +111,18 @@ workerMain(async ({ address, start, parent, plugins, onClose }, ctx) => {
   call it makes), from its link's handshake on (the route's `opened`): before its first call is handled, also one
   its startup makes long before `ready`; absent before the handshake. For data kept across worker runs: store
   `ctx.incarnation` with a report and compare with the state's.
-- **Failures stay** (R2): a crash (an exit nobody asked for), a `fatal` or a failed start leaves the address `failed`
-  (`worker_failed` once, `worker_exited` for the exit) until `retry` or a rollout reaching workers.
-- **A lost link is recovered from** (decision "A lost worker link is recovered from"): a link closed by this side (the
-  heartbeat, a protocol error: the child is stopped, grace 5 s, then killed) or by the child while it lives on (killed
-  after the grace). After `ready` its exit is a stop: `worker_link_lost { address, error }`, and the held route
-  resolves again, a new worker. A second within a minute of the address's last recovery fails it (public error
-  `worker lost its link`), as does one before `ready`.
+- **Failures stay** (R2): a crash (a non-zero exit, or an exit by a signal, that nobody asked for), a `fatal` or a
+  failed start leaves the address `failed` (`worker_failed` once, `worker_exited` for the exit) until `retry` or a
+  rollout reaching workers.
+- **A lost link is recovered from** (decisions "A lost worker link is recovered from", "A running worker's own close
+  of its link is a lost link"): a link closed by this side (the heartbeat, a protocol error: the child is stopped,
+  grace 5 s, then killed), or by the child: it lives on (killed after the grace), or it exits 0 (its heartbeat found
+  the server silent and `workerMain` shut down at the disconnect). Any exit 0 of a running child nobody here asked for
+  counts so: also a `SIGTERM` or `SIGINT` someone sent it, which `workerMain` handles and exits 0 (an exit by a signal
+  it did not handle is a crash). After `ready` its exit is a stop: `worker_link_lost { address, error }`, and the held
+  route resolves again, a new worker. A second within a minute of the address's last recovery fails it (public error
+  `worker lost its link`), also when nobody held it in between (its record stays for that minute), as does one
+  before `ready`.
 - **Keep-alive:** the child reports when its idleness flips: `host.activity`'s `references`, `jobs` and `lingering` and
   the app's `busy` (a JSON watchable of a record of numbers) all zero, no reload running; local calls send nothing.
   The server stops a worker idle since `idleMs()` (checked every second, from `ready`). A stop: `shutdown`; the child

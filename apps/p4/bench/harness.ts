@@ -38,14 +38,9 @@ import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { agentTool, BACKGROUND_CONTEXT as context, plugin, type TableItem } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import {
-	createRegistry,
-	defineTool,
-	type HarnessEffects,
-	type Holding as Held,
-	type HeldThing,
-	type ThingHarness,
-} from "@earendil-works/p4/v1/worker";
+import { createRegistry } from "@earendil-works/p4/v1/worker";
+import type { HarnessEffects, Holding as Held, HeldThing, ThingHarness } from "@earendil-works/p4/v1/worker/harness";
+import { defineTool } from "@earendil-works/p4/v1/worker/harness";
 import { obj } from "@earendil-works/pi-schema";
 import { build } from "esbuild";
 import { AgentParts } from "../plugins/harness/agent-parts.ts";

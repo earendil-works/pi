@@ -11,14 +11,10 @@ export const TestAppApp = testAppPlugin.app("app");
 
 /** The app `p4-test-app.nested`, which `TestNested` workspaces open with. */
 export const TestNestedApp = testAppPlugin.app("nested");
-/** An app that draws the chrome only for editors at its root (`chrome: "editors"`), not listed. */
+/** An app that decides whether the chrome shows (`frame: "app"`), not listed. */
 export const TestKioskApp = testAppPlugin.app("kiosk");
-/** An app that draws its own bar (`bar: "own"`) but leaves the account to the chrome's menu, not listed. */
-export const TestOwnBarApp = testAppPlugin.app("own-bar");
-/** An app that draws its own bar and places the account itself (`account: "own"`), as the coding app, not listed. */
-export const TestOwnAccountApp = testAppPlugin.app("own-account");
-/** An app that draws its own bar and decides on the chrome (`chrome: "app"`), not listed. */
-export const TestOwnKioskApp = testAppPlugin.app("own-kiosk");
+/** An app that places the chrome's items in the title bar itself (`frame: "own"`), as the coding app, not listed. */
+export const TestOwnApp = testAppPlugin.app("own");
 
 /** A kind whose workspaces open with the app `p4-test-app.app`: it and everything below draw in it. */
 export const TestApp = testAppPlugin.workspace("app", {
@@ -32,7 +28,6 @@ export const TestChild = testAppPlugin.workspace("child", {
 	make: { atLeast: "editor", for: "people" },
 	leaf: false,
 	input: obj({}),
-	views: [testAppPlugin.view("child")],
 });
 
 /** A kind with no views of its own. */

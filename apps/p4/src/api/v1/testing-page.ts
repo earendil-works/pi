@@ -1,0 +1,37 @@
+// p4's API v1 for a plugin's page tests (`@earendil-works/p4/v1/testing/page`): page stand-ins, a plugin's own page
+// components and hooks on a page in jsdom against a stand-in server (`pageStandIns`, testing.md "The page, stand-ins").
+// Loaded first with `node --import @earendil-works/p4/v1/testing/page` (its register, `testing/page/dom.ts`, before
+// anything loads React DOM, and before the test's `.tsx` files load), then imported by the test files (`*.test.tsx`).
+// Its parts live in `testing/page/`.
+
+import "./testing/page/dom.ts";
+
+export type { SentFrame, SentHold } from "./testing/frames.ts";
+export type { StandInAnswers, StandInCall } from "./testing/page/calls.ts";
+export type { StandInFrames } from "./testing/page/frames.ts";
+export { insertText } from "./testing/page/insert-text.ts";
+export type {
+	PlaceTick,
+	StandInFacts,
+	StandInPlace,
+	StandInPreference,
+	StandInSelection,
+	StandInThing,
+	Standing,
+} from "./testing/page/model.ts";
+export {
+	type PageStandIns,
+	type PageStandInsOptions,
+	pageStandIns,
+	type StandInBehavior,
+} from "./testing/page/page-stand-ins.ts";
+export type { Move } from "./testing/page/recorded-window.ts";
+export type { StandInRows, StandInValue } from "./testing/page/sources.ts";
+export {
+	type StandIn,
+	type StandInList,
+	type StandInThingArgs,
+	standIn,
+	standInRows,
+	standInValue,
+} from "./testing/page/stand-in.ts";

@@ -7,9 +7,8 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Context, SIGN_IN_STORAGE, until } from "@earendil-works/p4/v1";
-import { SignIns } from "@earendil-works/p4/v1/server";
-import { Browser, owner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
-import { within } from "../../../test/until.ts";
+import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
+import { Browser, owner, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 
 /**
  * The guard of a setup or a case whose work is builds (a Pi's start, an apply): seconds in a checkout, about 170 s in

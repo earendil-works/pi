@@ -1,6 +1,7 @@
-// The `ctx` a method handler gets (§8): its call's context, who called, the calling host's incarnation, call-scoped
-// references and child spans (`ctx.trace`, slice 9), its node of the call chain (old work during a reload); and the
-// abort signal of a call's context, linked to long-lived sources until it settles.
+// The `ctx` a method handler gets (§8): its call's context, who called, the calling host's incarnation and the origin
+// its link was admitted from, call-scoped references and child spans (`ctx.trace`, slice 9), its node of the call chain
+// (old work during a reload, whether a commit under it passed the seal fence); and the abort signal of a call's context,
+// linked to long-lived sources until it settles.
 
 import type { SpanAttributes, TelemetrySpan } from "@earendil-works/pi-telemetry";
 import { abortFrom } from "../context/abort-origin.ts";
@@ -8,8 +9,8 @@ import { type Context, type ContextKey, withAbortSignal, withoutAbortSignal, wit
 import type { Contract, ParamsOf } from "../contracts/index.ts";
 import { ChordError, type Principal } from "../data/index.ts";
 import { ended, untraced } from "../telemetry.ts";
+import { CALL_CHAIN, type CallNode, type OldWorkSource } from "./call-chain.ts";
 import type { AnyHost, GetOptions } from "./host.ts";
-import { CALL_CHAIN, type CallNode, type OldWorkSource } from "./old-work.ts";
 import type { Binding, Reference } from "./reference.ts";
 
 /** A handler's context. */
@@ -18,6 +19,12 @@ export interface Ctx<P extends Principal = Principal> extends Context {
 	readonly principal: P | undefined;
 	/** The calling host's incarnation over a link, this host's otherwise (R20). */
 	readonly incarnation: string;
+	/**
+	 * The web origin an entry point admitted the link this call arrived on from (`accept`'s `admittedOrigin`: the HTTP
+	 * links endpoint's `request.origin`); none for any other call: this host's own, a local object's handler, over a parent
+	 * or route link, a hold relayed from another host, a root, a routine.
+	 */
+	readonly admittedOrigin: string | undefined;
 	/**
 	 * A reference as the caller (`principal`) sees it, released when the handler settles; afterwards `get` throws
 	 * `released`.
@@ -32,8 +39,15 @@ export interface Ctx<P extends Principal = Principal> extends Context {
 	trace<T>(name: string, attributes: SpanAttributes, fn: (ctx: Ctx<P>) => Promise<T>): Promise<T>;
 }
 
-/** Who makes a call: the principal it acts as and its host's incarnation. */
-export type Caller = { readonly principal: Principal | undefined; readonly incarnation: string };
+/**
+ * Who makes a call: the principal it acts as, its host's incarnation, and the web origin its link was admitted from
+ * (only for a hold arriving on an accepted link: never sent, never part of a sharing key).
+ */
+export type Caller = {
+	readonly principal: Principal | undefined;
+	readonly incarnation: string;
+	readonly admittedOrigin?: string;
+};
 
 /**
  * The ctx of one handler run (or root scope): its references are released by `settle` when it settled. A method
@@ -42,6 +56,7 @@ export type Caller = { readonly principal: Principal | undefined; readonly incar
 export class CallContext implements Ctx, CallNode {
 	readonly principal: Principal | undefined;
 	readonly incarnation: string;
+	readonly admittedOrigin: string | undefined;
 	readonly #context: Context;
 	readonly #host: AnyHost;
 	/** The attempt a method call runs on; `undefined` for a root scope, a routine or a job run (no chain node). */
@@ -50,11 +65,14 @@ export class CallContext implements Ctx, CallNode {
 	#references: Binding[] | undefined = [];
 	/** Aborted when the handler settles: a `get` still waiting gives up and releases its reference. By the first. */
 	#settling: AbortController | undefined;
+	/** Set once a commit under this call passed the seal fence (`commit`). */
+	#committed = false;
 
 	constructor(context: Context, caller: Caller, host: AnyHost, on?: OldWorkSource) {
 		this.#context = context;
 		this.principal = caller.principal;
 		this.incarnation = caller.incarnation;
+		this.admittedOrigin = caller.admittedOrigin;
 		this.#host = host;
 		this.#on = on;
 	}
@@ -81,6 +99,22 @@ export class CallContext implements Ctx, CallNode {
 	/** The chain of the call that made this one. */
 	up(): CallNode | undefined {
 		return this.#context.value(CALL_CHAIN);
+	}
+
+	/**
+	 * A commit under this call passed the seal fence: this call and the calls above it on this host are committed, so a
+	 * change of their objects' admission answers them with their results (§6, "Admission"). Stops at a call marked
+	 * already: the calls above it were marked with it.
+	 */
+	commit(): void {
+		if (this.#committed) return;
+		this.#committed = true;
+		this.up()?.commit();
+	}
+
+	/** Whether a commit under this call passed the seal fence. */
+	get committed(): boolean {
+		return this.#committed;
 	}
 
 	toString(): string {
@@ -189,6 +223,10 @@ export class SpanCtx implements Ctx {
 		return this.#parent.incarnation;
 	}
 
+	get admittedOrigin(): string | undefined {
+		return this.#parent.admittedOrigin;
+	}
+
 	get abortSignal(): AbortSignal | undefined {
 		return this.#context.abortSignal;
 	}
@@ -240,11 +278,43 @@ export function withLinkedAbortSignal(
 ): { readonly context: Context; release(): void } {
 	const caller = context.abortSignal;
 	if (caller === undefined) return { context: withAbortSignal(signal, context), release: NOTHING };
-	const linked = new AbortController();
-	const listeners = [caller, signal].map((source) => {
+	return linkTo(new AbortController(), [caller, signal], context);
+}
+
+const NOTHING = (): void => {};
+
+/**
+ * A child of `context` aborted by its own `abort` and by the caller's signal until `release()`, which the call runs
+ * when its answer settles; it remembers which aborted it (`abortOrigin`). A call on an admitted attempt: the attempt
+ * aborts each such call itself, so a change of its admission can pass by the calls that committed. When the attempt
+ * aborts it, the link to the caller stays until the answer settles (`release`); a caller's abort meanwhile changes
+ * nothing (`abortFrom`: the first cause stays).
+ */
+export function withOwnAbortSignal(context: Context): {
+	readonly context: Context;
+	readonly abort: AbortController;
+	release(): void;
+} {
+	const abort = new AbortController();
+	const caller = context.abortSignal;
+	if (caller === undefined) return { context: withAbortSignal(abort.signal, context), abort, release: NOTHING };
+	const { context: linked, release } = linkTo(abort, [caller], context);
+	return { context: linked, abort, release };
+}
+
+/**
+ * `context` under `controller`'s signal, aborted by the first of `sources` to abort (with its reason, named as the
+ * origin), which detaches the others; `release()` detaches them all.
+ */
+function linkTo(
+	controller: AbortController,
+	sources: readonly AbortSignal[],
+	context: Context,
+): { readonly context: Context; release(): void } {
+	const listeners = sources.map((source) => {
 		const forward = (): void => {
 			release();
-			abortFrom(linked, source);
+			abortFrom(controller, source);
 		};
 		return [source, forward] as const;
 	});
@@ -252,9 +322,7 @@ export function withLinkedAbortSignal(
 		for (const [source, forward] of listeners) source.removeEventListener("abort", forward);
 	};
 	const aborted = listeners.find(([source]) => source.aborted);
-	if (aborted !== undefined) abortFrom(linked, aborted[0]);
+	if (aborted !== undefined) abortFrom(controller, aborted[0]);
 	else for (const [source, forward] of listeners) source.addEventListener("abort", forward, { once: true });
-	return { context: withAbortSignal(linked.signal, withoutAbortSignal(context)), release };
+	return { context: withAbortSignal(controller.signal, withoutAbortSignal(context)), release };
 }
-
-const NOTHING = (): void => {};

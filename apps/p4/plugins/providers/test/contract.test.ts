@@ -1,25 +1,17 @@
 // The model provider interface and its built-in kinds (`contract.ts`; target §7): one kind per built-in provider,
-// `pi.providers.<id>`, each implementing `pi.providers.model-provider` with the
-// interface's members and ticks only (`info` plain; Use for agents giving `authorize`, Manage for people giving
-// `signInAgain`), made by people only, with the make input `{ attempt }`; no kind is named like the interface. The
-// plugin's own ids are brands named `pi.providers.<noun>`, so another plugin's id of the same noun
-// (backup's device id) never passes for one of them.
+// `pi.providers.<id>`, each implementing `pi.providers.model-provider` with the interface's members and ticks (`info`
+// plain; Use for agents giving `authorize`, Manage for people giving `signInAgain`) and its own plain `source` only
+// (version 4: stored or a variable's), made by people with the make input `{ attempt }`. The
+// provider and sign-in ids have their own brands, so another plugin's id of the same noun (backup's device id) never
+// passes for one of them.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { type Brand, memberNames } from "@earendil-works/p4/v1";
-import type { DeviceId as BackupDeviceId } from "../../backup/contract.ts";
-import type { DeviceId } from "../contract.server.ts";
-import {
-	type AttemptId,
-	BUILT_IN_MODEL_PROVIDERS,
-	type FlowName,
-	type ModelId,
-	ModelProviderV1,
-	type PromptId,
-	type ProviderTypeId,
-} from "../contract.ts";
+import type { AttemptId, FlowName, PromptId } from "@earendil-works/p4/v1/auth";
+import { BUILT_IN_MODEL_PROVIDERS, type ModelId, ModelProviderV1, type ProviderTypeId } from "../contract.ts";
 import { BUILT_IN_PROVIDERS } from "../kinds.ts";
+import type { DeviceId } from "../own.server.ts";
 
 describe("the built-in kinds", () => {
 	it("are one per built-in provider, named pi.providers.<id>, none named like the interface", () => {
@@ -30,11 +22,13 @@ describe("the built-in kinds", () => {
 		assert.ok(BUILT_IN_MODEL_PROVIDERS.every(({ name }) => name !== ModelProviderV1.name));
 	});
 
-	it("each implements the interface with its members and ticks only, made by people from Editor", () => {
+	it("each implements the interface with its members and ticks and its own plain source only, made by people from Editor", () => {
 		for (const Kind of BUILT_IN_MODEL_PROVIDERS) {
 			assert.equal(Kind.info.interface?.name, ModelProviderV1.name);
+			assert.equal(Kind.contract.version, 4);
 			assert.deepEqual(Kind.info.make, { atLeast: { people: "editor", agents: "editor" }, for: "people" });
-			assert.deepEqual(memberNames(Kind.contract), memberNames(ModelProviderV1.contract));
+			const face = memberNames(ModelProviderV1.contract);
+			assert.deepEqual(memberNames(Kind.contract), { ...face, state: [...face.state, "source"] });
 			assert.deepEqual(Kind.info.for, { read: "people", use: "agents", manage: "people" });
 			assert.deepEqual(
 				[
@@ -48,8 +42,10 @@ describe("the built-in kinds", () => {
 	});
 });
 
-describe("the plugin's own ids", () => {
-	it("are brands of their own, named pi.providers.<noun>: another plugin's id of the same noun passes for none (type checks; never run)", () => {
+describe("provider and sign-in ids", () => {
+	it("have their own brands: another plugin's id of the same noun passes for none (type checks; never run)", () => {
+		// The backup plugin's device id, as it brands it (its own name, not in its contract).
+		type BackupDeviceId = Brand<string, "pi.backup.device">;
 		const check = (device: DeviceId, backup: BackupDeviceId, other: Brand<string, "note">) => {
 			// @ts-expect-error the providers' device id is no backup device id
 			const asBackup: BackupDeviceId = device;

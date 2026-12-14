@@ -1,7 +1,7 @@
 // German catalog for pi.subagents.
 
 import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
-import type { messages } from "../../subagents/messages.ts";
+import type { messages } from "@earendil-works/p4/v1/subagents";
 
 export const catalog = {
 	namespace: "pi.subagents",
@@ -31,6 +31,7 @@ export const catalog = {
 		more: (name: string) => `Mehr zu ${name}`,
 		archive: "Archivieren",
 		restore: "Wiederherstellen",
+		unavailable: "Nicht verfügbar",
 		back: "Zurück zum Hauptgespräch",
 		spawned: "Subagent gestartet",
 		spawning: "Starte Subagent",

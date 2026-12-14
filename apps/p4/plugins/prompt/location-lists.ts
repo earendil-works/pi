@@ -1,0 +1,184 @@
+// What the prompt plugin's server lists of a location share (`AgentsFilesList`, `SkillsList`, `TemplatesList`): one
+// server-local object per location finds what is there once for every holder (`followLocation`), however many people,
+// places and sessions hold the list, and each list admits by the machine rule (`admitByMachineRule`, for people and
+// agents `admitPartiesByMachineRule`). Following a location: the machine is
+// reached through the keeper (`MachineConnections`); what a look reads is watched before the look, and looked at again
+// after each report (a file created, changed or removed, a watcher started anew after a lost connection, one that
+// stopped for good) and each change of the keeper's machines. A watcher stops for good when the keeper drops its
+// connection (the machine's data changed, its plugin reloaded): the next reach gives a new host, which is watched anew;
+// on the same host the list stays as last found until the keeper changes, as where a machine can't watch. A machine
+// that can't be reached shows `failed` until the keeper's next change. The objects linger a minute after their last
+// holder, so Settings or the composer opened again finds them warm.
+
+import {
+	type Admission,
+	type AdmitSelf,
+	allow,
+	awaitWithContext,
+	BACKGROUND_CONTEXT,
+	type Caller,
+	type Context,
+	constant,
+	deny,
+	type FolderPath,
+	type KindName,
+	type NativeWatchable,
+	type P4Principal,
+	type Watchable,
+	type WorkspaceId,
+	type Writable,
+} from "@earendil-works/p4/v1";
+import { type MachineId, MachineV1 } from "@earendil-works/p4/v1/environments";
+import { callerOfPrincipal, type ExecutionEnv, givesTo } from "@earendil-works/p4/v1/server";
+import { type MachineHost, type MachineKeep, machineDenial } from "@earendil-works/p4/v1/server/environments";
+import { HOME_FOLDER } from "./listed-location.ts";
+import type { WatchTarget } from "./project-context.ts";
+
+/** How long a location's object stays followed after its last holder: opened again soon, it is warm. */
+export const LINGER_MS = 60_000;
+
+/** A look's outcome: before the first look, the machine can't be reached now, or what it found. */
+export type Looked<F extends { readonly kind: "found" }> =
+	| { readonly kind: "reading" }
+	| { readonly kind: "failed" }
+	| F;
+
+/** How to look at one location on its machine's host, `folder` a full path there. */
+export type Look<F extends { readonly kind: "found" }> = {
+	/** Starts watching what a look reads, calling `poke` at every report; the watchers' stops. */
+	readonly watch: (
+		host: MachineHost,
+		folder: string,
+		poke: () => void,
+		context: Context,
+	) => Promise<readonly (() => Promise<void>)[]>;
+	/** What is there; rejects when the machine can't answer. */
+	readonly look: (host: MachineHost, folder: string, context: Context) => Promise<F>;
+	/** Whether two looks found the same, field by field: an unchanged look keeps its value (no frame for holders). */
+	readonly same: (a: F, b: F) => boolean;
+};
+
+/** Where to look, and where to show what was found. */
+export type Followed<F extends { readonly kind: "found" }> = {
+	readonly machine: MachineId;
+	readonly kind: KindName;
+	/** A full path, or `HOME_FOLDER`: the host's home. */
+	readonly folder: FolderPath | typeof HOME_FOLDER;
+	readonly keep: NativeWatchable<MachineKeep>;
+	readonly shown: Writable<Looked<F>>;
+};
+
+/** Before the first look. */
+export const READING = { kind: "reading" } as const;
+
+/** The machine can't be reached now. */
+const FAILED = { kind: "failed" } as const;
+
+/** Looks, and again at every report of the watchers or change of the keeper (see the file's head), until `ctx` ends. */
+export async function followLocation<F extends { readonly kind: "found" }>(
+	at: Followed<NoInfer<F>>,
+	look: Look<F>,
+	ctx: Context,
+): Promise<void> {
+	let wake = Promise.withResolvers<void>();
+	const poke = () => wake.resolve();
+	const keeper = await at.keep.watch(ctx);
+	keeper.start(async () => poke());
+	let watched: Watched | undefined;
+	try {
+		let last: Looked<F> = READING;
+		for (;;) {
+			// A fresh wake before the look: a change while it runs looks again after it.
+			wake = Promise.withResolvers<void>();
+			let next: Looked<F>;
+			try {
+				const host = await at.keep.value.reach(at.machine, at.kind, ctx);
+				if (host === undefined) next = FAILED;
+				else {
+					const folder = at.folder === HOME_FOLDER ? host.home : at.folder;
+					if (watched?.host !== host) {
+						await stop(watched);
+						watched = { host, stops: await look.watch(host, folder, poke, ctx) };
+					}
+					next = await look.look(host, folder, ctx);
+				}
+			} catch (error) {
+				if (ctx.abortSignal?.aborted === true) throw error;
+				next = FAILED;
+			}
+			if (!sameLooked(next, last, look)) at.shown.set(next);
+			last = next;
+			await awaitWithContext(wake.promise, ctx);
+		}
+	} finally {
+		await keeper.stop();
+		await stop(watched);
+	}
+}
+
+/** The machine's host the watchers were started for, and the watchers. */
+type Watched = { readonly host: MachineHost; readonly stops: readonly (() => Promise<void>)[] };
+
+/** Stops `watched`'s watchers. */
+async function stop(watched: Watched | undefined): Promise<void> {
+	await Promise.all(watched?.stops.map((stopIt) => stopIt()) ?? []);
+}
+
+/** Whether two looks found the same: the same state, and for two finds, the same by `look`. */
+function sameLooked<F extends { readonly kind: "found" }>(a: Looked<F>, b: Looked<F>, look: Look<F>): boolean {
+	if (a.kind !== "found" || b.kind !== "found") return a.kind === b.kind;
+	// Both found: `F` is the only variant of that kind.
+	return look.same(a as F, b as F);
+}
+
+/** Watches `targets` on `fs`, calling `poke` at every report; its stop, none where `fs` can't watch them. */
+export async function watchOn(
+	fs: ExecutionEnv,
+	targets: readonly WatchTarget[],
+	poke: () => void,
+	context: Context,
+): Promise<readonly (() => Promise<void>)[]> {
+	if (targets.length === 0) return [];
+	const started = await fs.watch(targets, poke, context);
+	return started.ok ? [() => started.value.stop(BACKGROUND_CONTEXT)] : [];
+}
+
+/** A location list's admission: the machine's kind, from the server's answer. */
+export type MachineAdmission = { readonly kind: KindName };
+
+/**
+ * A list's admission for `caller` (a person or a session's agents): the machine rule gives the machine at the workspace
+ * (a person Use, the agents Work), live, with the machine's kind; else denied with the rule's message. An answer on a
+ * thing that is no machine is none.
+ */
+export function admitByMachineRule(
+	{ workspace, machine }: { readonly workspace: WorkspaceId; readonly machine: MachineId },
+	caller: Extract<Caller, { readonly kind: "person" | "agent" }>,
+	self: AdmitSelf,
+): Watchable<Admission<MachineAdmission>> {
+	// The first admission, kept: a thing's kind never changes, and an unchanged admission re-admits nobody.
+	let admitted: Admission<MachineAdmission> | undefined;
+	return self.derive([givesTo(self, workspace, caller)], ([answers]) => {
+		// `machine` is the caller's text: an inherited property of the answers is no answer.
+		const answer = Object.hasOwn(answers, machine) ? answers[machine] : undefined;
+		const denial = machineDenial(machine, caller, answer?.implements === MachineV1.name ? answer : undefined);
+		if (denial !== undefined) return deny(denial.text, denial.message);
+		// The denial above is none only for an answer.
+		admitted ??= allow({ kind: answer!.kind });
+		return admitted;
+	});
+}
+
+/**
+ * A list's admission for a person or a session's agents by the machine rule (`admitByMachineRule`); the server itself,
+ * no party, is denied with `denial`.
+ */
+export function admitPartiesByMachineRule(
+	params: { readonly workspace: WorkspaceId; readonly machine: MachineId },
+	principal: P4Principal,
+	self: AdmitSelf,
+	denial: Admission<never>,
+): Watchable<Admission<MachineAdmission>> {
+	const caller = callerOfPrincipal(principal);
+	return caller.kind === "server" ? constant(denial) : admitByMachineRule(params, caller, self);
+}

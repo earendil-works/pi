@@ -10,9 +10,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
-import { within } from "../../../test/until.ts";
-import { type PageWorld, pageWorld } from "../../things/test/page-world.ts";
+import { BROWSER_SKIP, DESKTOP, ids, type PageWorld, PHONE, pageWorld, within } from "@earendil-works/p4/v1/testing";
+import { THINGS_PROBE } from "../../../test/page-tools.ts";
 import { type SessionDefaults, SessionDefaultsKind } from "../contract.ts";
 import { DefaultsStore } from "../defaults.ts";
 
@@ -56,7 +55,7 @@ async function made(
 
 describe("the session defaults' make form", { skip: BROWSER_SKIP }, () => {
 	it("starts from the nearest defaults above; with `overrides`, from that one", async () => {
-		const w = await pageWorld({ as: "owner" });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner" });
 		try {
 			const pi = await piKeeps(w);
 			const team = await made(w, { w: w.team });
@@ -76,7 +75,7 @@ describe("the session defaults' make form", { skip: BROWSER_SKIP }, () => {
 
 	for (const viewport of [DESKTOP, PHONE]) {
 		it(`keeps what it read of the one it overrides once that can't be read any more (${viewport.phone ? "phone" : "desktop"})`, async () => {
-			const w = await pageWorld({ viewport });
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				const { browser } = w.page;
 				const pi = await piKeeps(w);
@@ -105,7 +104,7 @@ describe("the session defaults' make form", { skip: BROWSER_SKIP }, () => {
 	}
 
 	it("in a quiet place starts from the kind's defaults; one it can't read from the empty ones", async () => {
-		const w = await pageWorld({ as: "owner" });
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner" });
 		try {
 			await piKeeps(w);
 			const quiet = await w.workspace("Quiet", w.team);
