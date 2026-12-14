@@ -8,6 +8,7 @@
 import { BACKGROUND_CONTEXT, type FacetSelf, type SessionId, withAbortSignal } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
+import { mentionPart } from "@earendil-works/p4/v1/mentions";
 import { useErrorText, useMessages } from "@earendil-works/p4/v1/web";
 import { type Attach, type AttacherProps, composerPart } from "@earendil-works/p4/v1/web/transcript";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
@@ -93,10 +94,7 @@ function uploads(files: FilesAccess, machine: MachineId, why: (error: unknown) =
 			try {
 				const { url, path } = await files.attach({ name: file.name }, withAbortSignal(signal, BACKGROUND_CONTEXT));
 				await putFile(url, file, progress, signal);
-				return {
-					kind: "landed",
-					mention: { kind: "mention", type: FileMention.name, subject: { machine, path }, label: file.name },
-				};
+				return { kind: "landed", mention: mentionPart(FileMention, { machine, path }, file.name) };
 			} catch (error) {
 				// An abort is the composer's own: the chip is gone.
 				if (signal.aborted) throw error;

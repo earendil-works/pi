@@ -3,7 +3,9 @@
 // reads it once while shown and again after an upload landed in it), folders expanding in place (an expand holds that
 // folder's listing; a collapse lets go of it and of every folder below it), More a row of its own widening a folder's
 // list. The open file is the tree's current row. A file or a link a tap opens (`onOpen`: the pane opens it where it
-// leads); a folder a tap expands. Each folder row has a menu with "Upload here…", and takes files dropped from the
+// leads); a folder a tap expands. Each entry's row drags as a mention of it (`FileMention`, labelled by its name, a
+// folder's ending in a slash; its full path as the drag's text): dropped on a conversation's view it goes into the
+// composer as its chip (`AttachDrop`). Each folder row has a menu with "Upload here…", and takes files dropped from the
 // device (it highlights while they are over it); files dropped on the tree's free space go to its root. An upload's
 // card stands first under its folder (the root's first in the tree) until it landed. The tree's rows are made of the
 // listings and the uploads under way (grouped by folder once per change), never of how an upload stands: a byte sent
@@ -13,6 +15,7 @@
 import { FileTree, IconButton, Menu, Text } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { mentionPart } from "@earendil-works/p4/v1/mentions";
 import {
 	FolderIcon,
 	LinkIcon,
@@ -23,8 +26,10 @@ import {
 	usePopup,
 } from "@earendil-works/p4/v1/web";
 import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
+import { dragMentions } from "@earendil-works/p4/v1/web/mentions";
 import { createContext, type DragEvent, use, useCallback, useMemo, useState } from "react";
 import type { FileEntry } from "./contract.ts";
+import { FileMention } from "./file-mention.ts";
 import styles from "./files.module.css";
 import { type ListingCalls, type Shown, useListings } from "./folders.ts";
 import { messages } from "./messages.ts";
@@ -128,6 +133,14 @@ export function FilesTree({
 		},
 		[],
 	);
+	const drag = useCallback(
+		(entry: FileEntry) => (event: DragEvent) => {
+			const label = entry.kind === "directory" ? `${entry.name}/` : entry.name;
+			const mention = mentionPart(FileMention, { machine, path: entry.path }, label);
+			dragMentions(event.dataTransfer, [mention], entry.path);
+		},
+		[machine],
+	);
 	// One function while nothing a row draws with changes: the tree renders only the rows whose node changed.
 	const row = useCallback(
 		({ node }: { readonly node: TreeNode }) => (
@@ -135,6 +148,7 @@ export function FilesTree({
 				actions={actions}
 				node={node}
 				onDragOver={dragging}
+				onDragStart={drag}
 				onDrop={dropped}
 				onOpen={onOpen}
 				onRetry={retry}
@@ -142,7 +156,7 @@ export function FilesTree({
 				over={over}
 			/>
 		),
-		[actions, dragging, dropped, onOpen, retry, onUpload, over],
+		[actions, dragging, drag, dropped, onOpen, retry, onUpload, over],
 	);
 	const rootView = shown[0]?.view;
 	return (
@@ -268,6 +282,7 @@ function Row({
 	onOpen,
 	onRetry,
 	onUpload,
+	onDragStart,
 	onDragOver,
 	onDrop,
 }: {
@@ -277,6 +292,8 @@ function Row({
 	readonly onOpen: (entry: FileEntry) => void;
 	readonly onRetry: (calls: ListingCalls) => void;
 	readonly onUpload: (folder: string) => void;
+	/** Puts the entry's mention on a drag starting from its row. */
+	readonly onDragStart: (entry: FileEntry) => (event: DragEvent) => void;
 	readonly onDragOver: (folder: string) => (event: DragEvent) => void;
 	readonly onDrop: (folder: string) => (event: DragEvent) => void;
 }) {
@@ -286,7 +303,13 @@ function Row({
 			const { entry } = node;
 			if (entry.kind !== "directory")
 				return (
-					<FileTree.Item {...PANE_OPENS} data-files-entry={entry.name} onClick={() => onOpen(entry)}>
+					<FileTree.Item
+						{...PANE_OPENS}
+						data-files-entry={entry.name}
+						draggable
+						onClick={() => onOpen(entry)}
+						onDragStart={onDragStart(entry)}
+					>
 						<FileTree.ItemIcon>{entry.kind === "symlink" ? <LinkIcon /> : undefined}</FileTree.ItemIcon>
 						<FileTree.ItemLabel>{entry.name}</FileTree.ItemLabel>
 					</FileTree.Item>
@@ -296,7 +319,9 @@ function Row({
 					className={styles.folderRow}
 					data-files-drop-over={over === entry.path ? "" : undefined}
 					data-files-entry={entry.name}
+					draggable
 					onDragOver={onDragOver(entry.path)}
+					onDragStart={onDragStart(entry)}
 					onDrop={onDrop(entry.path)}
 				>
 					<FileTree.ItemIcon />

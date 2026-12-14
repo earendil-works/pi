@@ -3022,6 +3022,32 @@ import { TallyKind } from "./contract.ts";
   so key items by what they name; a type naming a place gives `scope`, so a chip of it widens where the others look
   (§18, "Scopes: where a source looks").
 
+To let a person drag one of your things into a conversation (a row of your list onto its view: its composer takes it
+as the thing's chip), put its mention on the drag as the row's drag starts, with its address as the text other
+targets take (target §18, "Mentions on a drag"):
+
+```tsx
+// rc-tally/tally-row.tsx (a row of your list)
+import { mentionPart, thingMentionType } from "@earendil-works/p4/v1/mentions";
+import { useLinks } from "@earendil-works/p4/v1/web";
+import { dragMentions } from "@earendil-works/p4/v1/web/mentions";
+import { TallyKind } from "./contract.ts";
+
+  const links = useLinks();
+  // …
+  <li
+    draggable
+    onDragStart={(event) => {
+      const target = { kind: "thing", workspace, thing: row.thing } as const;
+      const mention = mentionPart(thingMentionType(TallyKind), { workspace, thing: row.thing }, row.name);
+      dragMentions(event.dataTransfer, [mention], new URL(links.href(target), location.href).href);
+    }}
+  >
+```
+
+A row a pointer already drags (a move) can't also drag its mention; a drop target of your own takes mentions with
+`carriesMentions(data, [type.name])` while they are over it and `droppedMentions(data)` at the drop.
+
 Test: `apps/p4/plugins/mentions/test/things-type.test.ts` (a kind mentionable alone, never held, its agents taken out,
 the hard rule), `apps/p4/plugins/mentions/test/worker.test.ts` (budgets, failures) and `rc-tally/test/worker.test.ts`
 ("a mentioned tally"). See: target

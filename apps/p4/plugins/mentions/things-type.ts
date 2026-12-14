@@ -19,9 +19,8 @@ import {
 } from "@earendil-works/p4/v1";
 import { getThing } from "@earendil-works/p4/v1/worker/harness";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
-import { defineMentionType } from "./contract.ts";
+import { type ThingSubject, thingMentionType } from "./contract.ts";
 import { type Availability, type Budget, mentionExpander } from "./contract.worker.ts";
-import { ThingSubject } from "./thing-subject.ts";
 
 /** A thing kind as `thingMention` takes it: the parts of `ThingKind` `getThing` reads. */
 type MentionableKind = Pick<ThingKind, "kind" | "name" | "contract" | "info" | "~input">;
@@ -69,7 +68,7 @@ export function thingMention<K extends MentionableKind>(
 			throw error;
 		}
 	};
-	mentionExpander(self, defineMentionType(Kind.name, ThingSubject), {
+	mentionExpander(self, thingMentionType(Kind), {
 		available: async (subject, _at, ctx) => ((await opened(subject, ctx)) === undefined ? UNAVAILABLE : READABLE),
 		expand: async (subject, _at, budget, ctx) => {
 			const ref = await opened(subject, ctx);

@@ -16,7 +16,8 @@
 // picked with Attach (the first of the controls) goes in as an upload chip at the caret and uploads at once
 // (`uploads.ts`); a send holding uploads under way leaves the field at once and goes once they landed, one holding a
 // failed upload sends nothing. A mention still typed as text at the open `@` sends as its chip where the list names it
-// (`TriggerNamed`, `suggestions.tsx`). Given `check`, it marks the mentions the agent can't read (`mention-marks.ts`).
+// (`TriggerNamed`, `suggestions.tsx`). Mentions dropped on the view go in as chips at the caret
+// (`ComposerHandle.insert`). Given `check`, it marks the mentions the agent can't read (`mention-marks.ts`).
 // The completions look where the composer is and in the places its chips add (`chip-scopes.ts`).
 
 import {
@@ -196,8 +197,12 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 				// Not `focusText`: focus on a touch screen too, as the person asked to reply (spec, "Focus and keyboard").
 				composer.focus({ at: "caret" });
 			},
+			insert: (value) => {
+				const content = typeof value === "string" ? value : [...value];
+				if (actions.current?.insert(content, { space: true })) focusText();
+			},
 		}),
-		[attachable],
+		[attachable, focusText],
 	);
 	// A queued message taken back to edit: the focus to the field, on a touch screen too, as the person asked to edit.
 	useEffect(() => store.onTakenBack(() => actions.current?.focus({ at: "end" })), [store]);

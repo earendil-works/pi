@@ -194,11 +194,17 @@ export type ComposerHandle = {
 	 * one for its place): a drop zone around it (`AttachDrop`) then shows nothing.
 	 */
 	readonly attach?: ((files: readonly File[]) => void) | undefined;
+	/**
+	 * Inserts `value` at the caret (after any selected text), as a composer button's `insert` does (a person's insert,
+	 * spaced where the text needs it), and focuses the text after it, but on a touch screen: mentions dropped on the
+	 * view (`AttachDrop`).
+	 */
+	readonly insert: (value: string | readonly ComposerSegment[]) => void;
 };
 
 /**
- * What a drop zone takes: the composer the files go to (its handle, read when files are dragged over), and what it
- * covers: the conversation's view, its transcript and its composer.
+ * What a drop zone takes: the composer the files and mentions go to (its handle, read when they are dragged over),
+ * and what it covers: the conversation's view, its transcript and its composer.
  */
 export type AttachDropProps = {
 	readonly to: RefObject<ComposerHandle | null>;
@@ -209,7 +215,9 @@ export type AttachDropProps = {
  * The conversation's view as a drop zone for files (Max's Composer spec, "Files dragged over the view"): while files
  * are dragged over it and its composer can attach (`ComposerHandle.attach`), a scrim over it with "Drop files to
  * attach" in a dashed outline; dropped, they go to the composer at its caret (dropped on the field, Elanor's own drop
- * takes them). Dragged text shows nothing. It lays its children out as a column filling its place (`data-attach-drop`).
+ * takes them). Mentions dragged from this page's origin (`dragMentions`, a file's row in the Files pane) show "Drop to
+ * mention" the same way and go in as chips at the caret, also dropped on the field. Dragged text shows nothing. It lays
+ * its children out as a column filling its place (`data-attach-drop`).
  */
 export const AttachDrop = transcriptWeb.component<AttachDropProps>("attach-drop");
 

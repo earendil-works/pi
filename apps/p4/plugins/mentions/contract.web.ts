@@ -5,7 +5,8 @@
 // path an answer wrote is read as a mention of it (`PathReader`), and the place a chip of it adds to where the
 // composer's sources look (`scope`: a workspace, a folder). `MentionTypes` holds them by type name, each with its
 // group: people and agents, things here (every kind opted in with `thingMention`, one group), or a group of its own. A
-// mention as the composer holds it (`MentionChip`, in drafts). Types, schemas and registrations only.
+// mention as the composer holds it (`MentionChip`, in drafts). Types, schemas and registrations only; mentions on a
+// drag (`mention-drag.ts`) and a source's search (`mention-search.ts`) come from their own files.
 
 import {
 	collect,
@@ -26,6 +27,7 @@ import type { ComponentType, ReactElement, ReactNode } from "react";
 import { LABEL_MAX, type MentionScope, type MentionType, MentionTypeName, type MentionWhere } from "./contract.ts";
 import { mentionsPlugin } from "./plugin.ts";
 
+export { carriesMentions, dragMentions, droppedMentions } from "./mention-drag.ts";
 export { useMentionSearch } from "./mention-search.ts";
 export { byRank } from "./rank.ts";
 export { type ThingMentionPage, thingMention } from "./things-web.ts";
