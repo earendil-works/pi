@@ -4,7 +4,8 @@
 // stay in this object's memory, never in its state, a reply or a log, until `hold` turns the picked ones into the
 // caller's finished sign-ins through Auth (`CredentialSignIns.hold`): a key from a variable with that
 // variable as its source, its login following it (the providers plugin follows the variables of its logins from their
-// commit on), one from auth.json as a copy. The object lives while the page holds it (the card on screen), so
+// commit on), one from auth.json as a copy; what `find` read is used once, once every pick is held (a hold failing
+// halfway keeps it, so the card's retry finds it). The object lives while the page holds it (the card on screen), so
 // what `find` read goes with the card. The page then makes each login with its attempt, as after any sign-in.
 
 import { randomUUID } from "node:crypto";
@@ -42,8 +43,6 @@ export default defineFacet((host) => {
 				hold: async ({ find, rows }, ctx) => {
 					// Picks of another find (an older one, another tab's) take nothing, and leave the latest as it is.
 					const found = kept?.find === find ? kept.found : undefined;
-					// Used once: what was read goes now, picked or not.
-					if (found !== undefined) kept = undefined;
 					// Admitted by `admitOwner`: the caller is a person.
 					const { person } = principal as Extract<P4Principal, { kind: "person" }>;
 					const signIns = await ctx.get(CredentialSignIns, { person });
@@ -62,6 +61,8 @@ export default defineFacet((host) => {
 							first?.kind === "shell" ? { kind: "env" as const, variable: first.variable } : undefined;
 						held.push({ kind: "held", row, attempt: await signIns.hold({ flow, credential, source }, ctx) });
 					}
+					// Used once, once every pick is held: a hold that failed halfway leaves the find for a retry.
+					if (found !== undefined && kept?.find === find) kept = undefined;
 					return held;
 				},
 			};
