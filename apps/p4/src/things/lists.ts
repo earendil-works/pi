@@ -37,6 +37,7 @@ import {
 	type Static,
 	str,
 	ThingId,
+	ThingOrWorkspaceId,
 	union,
 	type ViewId,
 	WorkspaceId,
@@ -358,7 +359,7 @@ export type LinkPerson = Static<typeof LinkPerson>;
  * row on one, the rung or None, and the plugin roles it adds.
  */
 export const PersonRoleRow = obj({
-	at: str(),
+	at: ThingOrWorkspaceId,
 	workspace: WorkspaceId,
 	place: str(),
 	thing: union([obj({ thing: ThingId, name: str() }), nul()]),
@@ -528,10 +529,10 @@ export const PrivatePreview = thingsPlugin.remote("private-preview", {
 
 /**
  * What a party would have at a place, or on a thing there, without its own row on that target (target §14, an editable
- * party sheet's "Use inherited (Editor from P)"): its rung from above and the workspace whose row decides it; `null`:
- * nothing from above.
+ * party sheet's "Use inherited (Editor from P)"): its rung and where the row deciding it sits, a workspace, or `null`
+ * for a row on the thing itself (a group's: "here", as `ShareRow.from` says); `null` for nothing.
  */
-export const InheritedRole = union([obj({ role: Rung, from: WorkspaceId }), nul()]);
+export const InheritedRole = union([obj({ role: Rung, from: union([WorkspaceId, nul()]) }), nul()]);
 
 /** What a party would have without its own row (see `InheritedRole`). */
 export type InheritedRole = Static<typeof InheritedRole>;

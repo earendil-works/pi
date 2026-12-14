@@ -11,6 +11,7 @@ import type { GroupId, PersonId, ThingOrWorkspaceId } from "@earendil-works/p4/v
 import { asThing, asWorkspace, type Caller, partyKey } from "./contract.ts";
 import type { ListReads } from "./list-rows.ts";
 import type { PersonRoleRow, PiPersonRow } from "./lists.ts";
+import { isLive } from "./tree.ts";
 import type { Computed } from "./world-rows.ts";
 
 /** Which All people list: for whom (an owner; the object admits no one else). */
@@ -56,11 +57,13 @@ function placeOf(
 	at: ThingOrWorkspaceId,
 ): Pick<PersonRoleRow, "workspace" | "place" | "thing"> | undefined {
 	const here = r.c.workspaces.get({ workspace: asWorkspace(at) });
-	if (here !== undefined) return { workspace: here.workspace, place: here.name, thing: null };
+	// A line below a removed workspace stays until the sweep: it is no live place (`isLive`).
+	if (here !== undefined)
+		return isLive(r.c, here.workspace) ? { workspace: here.workspace, place: here.name, thing: null } : undefined;
 	const placed = r.c.places.get({ thing: asThing(at) });
 	const thing = r.c.things.get({ thing: asThing(at) });
 	const where = placed === undefined ? undefined : r.c.workspaces.get({ workspace: placed.workspace });
-	if (thing === undefined || where === undefined) return undefined;
+	if (thing === undefined || where === undefined || !isLive(r.c, where.workspace)) return undefined;
 	return { workspace: where.workspace, place: where.name, thing: { thing: thing.thing, name: thing.name } };
 }
 

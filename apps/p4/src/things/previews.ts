@@ -9,7 +9,7 @@
 // World asks each again when what it reads may have changed: anything available at its workspace, presence (a role
 // row, a group, a member) or a name anywhere (`world.ts`). Few are held at once: one per open sheet. A move's
 // preview reads its report from the store instead (`move-preview.ts`); the World only tells it when to read again
-// (its pulse, `MovePulseSource`).
+// (`pulses.ts`).
 
 import {
 	type GroupId,
@@ -24,7 +24,7 @@ import { type Caller, partyOf } from "./contract.ts";
 import { inviteRefusal, makeCheck } from "./invites.ts";
 import { labelled, labelOf } from "./labels.ts";
 import { hereOf, type ListReads, onThing, personOf } from "./list-rows.ts";
-import type { AgentsThing, PreviewedThing, PrivateLeaving } from "./lists.ts";
+import type { AgentsThing, InheritedRole, PreviewedThing, PrivateLeaving } from "./lists.ts";
 import type { Rung } from "./rungs.ts";
 import type { Computed, ComputedValue } from "./world-rows.ts";
 
@@ -117,32 +117,22 @@ export type InheritedSource = {
 	readonly party: PartyKey;
 };
 
-/** What a party would have without its own row on a Share list's target (see `PartyInherited`). */
-export type Inherited = { readonly role: Rung; readonly from: WorkspaceId } | null;
-
 /**
  * What `source.party` would have at its workspace, or on its thing there, without its own row on that target: its
- * rung from above and where the row deciding it sits (`null`: nothing from above), as Share's row has it
- * (`inheritedRole`); `null` too for a caller not present there or a thing not shown to them there.
+ * rung and where the row deciding it sits (`InheritedRole`: a workspace, or `null` for a row on the thing itself, a
+ * group's), as Share's row has it (`inheritedRole`); `null` for nothing, and for a caller not present there or a thing
+ * not shown to them there.
  */
-export function partyInherited(r: ListReads, source: InheritedSource): ComputedValue<Inherited> {
+export function partyInherited(r: ListReads, source: InheritedSource): ComputedValue<InheritedRole> {
 	const here = hereOf(r, source.workspace, source.asker);
 	const on = here === undefined || source.thing === "" ? undefined : onThing(r, here, source.thing);
-	if (here === undefined || (source.thing !== "" && on === undefined)) return { value: null, named: [] };
+	if (here === undefined || (source.thing !== "" && on === undefined)) return NO_INHERITED;
 	const answer = r.rules.inheritedRole(r.rules.partiesOfKey(source.party), source.workspace, on);
-	const value =
-		answer.role === "none" || answer.decided === null
-			? null
-			: { role: answer.role, from: answer.decided.at as WorkspaceId };
-	return { value, named: [] };
+	if (answer.role === "none" || answer.decided === null) return NO_INHERITED;
+	const { at } = answer.decided;
+	// The walks keep places as text (`role-at.ts`); a deciding row not on the thing is on a workspace of its path.
+	return { value: { role: answer.role, from: at === source.thing ? null : (at as WorkspaceId) }, named: [] };
 }
 
-/**
- * Which move's pulse (`MovePreview`): the workspace moved (where it is filed), where it would go, for whom. Its value is
- * only a count of the World's asks: each tells its preview to read the whole report again (`world.ts`, `#movePulses`).
- */
-export type MovePulseSource = {
-	readonly workspace: WorkspaceId;
-	readonly asker: Caller;
-	readonly to: WorkspaceId;
-};
+/** Nothing inherited. */
+const NO_INHERITED: ComputedValue<InheritedRole> = { value: null, named: [] };

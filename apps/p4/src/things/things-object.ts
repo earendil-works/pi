@@ -4,7 +4,7 @@
 // whether workspaces are archived, puts the Pi in a restore and ends it (`beginRestore`, `endRestore`: no change taken
 // meanwhile, `restores.ts`), offers its app as the install's default (`offerDefaultApp`), `thingIdFor` (the id
 // of a thing kept with a key, `keyed-make.ts`), and `People`, persons'
-// names (a facade over the store's named query, ERNDL-1290) and the people writes of a sign-in; and `WorkspaceOfKind`,
+// names (a facade over the store's named query, ERNDL-1290) and the people writes of a sign-in; and `HasWorkspaceOfKind`,
 // `hasWorkspaceOfKind` live (one object per kind, read again at the World's pulses, `pulse-reads.ts`). All trusted,
 // server code only: the store they forward to checks no caller.
 
@@ -22,12 +22,12 @@ import type {
 import {
 	AccessHandles,
 	attachToWorld,
+	HasWorkspaceOfKind,
 	People,
 	type RowFactsArgs,
 	Things,
 	ThingsStore,
 	WorkspaceKindOf,
-	WorkspaceOfKind,
 } from "./contract.server.ts";
 import type { Source } from "./contract.ts";
 import { derivedId } from "./keyed-make.ts";
@@ -35,7 +35,7 @@ import type { IdOf, ThingKind } from "./kind.ts";
 import { attachPulsed } from "./pulse-reads.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
-/** Serves `Things`, `People`, `WorkspaceKindOf` and `WorkspaceOfKind` on `host`. */
+/** Serves `Things`, `People`, `WorkspaceKindOf` and `HasWorkspaceOfKind` on `host`. */
 export function serveThingsObjects(host: FacetHost<P4Principal>): void {
 	host.serve(Things, (_params, self) => {
 		const store = self.get(ThingsStore, {});
@@ -73,7 +73,7 @@ export function serveThingsObjects(host: FacetHost<P4Principal>): void {
 		const line = self.liveQuery(self.get(ThingsStore, {}).workspaces.one, { workspace }, { first: 1 });
 		return { kind: self.derive([line], ([{ rows }]) => rows[0]?.kind ?? null) };
 	});
-	host.serve(WorkspaceOfKind, ({ kind }, self) => {
+	host.serve(HasWorkspaceOfKind, ({ kind }, self) => {
 		const handles = self.registry(AccessHandles);
 		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
 		self.retryOn(handles);

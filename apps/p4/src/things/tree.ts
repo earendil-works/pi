@@ -204,8 +204,11 @@ export class TreeWrites {
 		if (line.parent === NO_PARENT) return invalid("args", "things: Pi is never removed");
 		tx.delete(this.#t.workspaces, { workspace });
 		changes.cut.push({ workspace, kind: line.kind });
-		// An archived one leaves the archive lists at and above its parent.
-		if (line.archivedAt !== NOT_ARCHIVED) changes.archivedUnder.add(line.parent);
+		// An archived one leaves the archive lists at and above its parent, and the pulses reading archived lines.
+		if (line.archivedAt !== NOT_ARCHIVED) {
+			changes.archivedUnder.add(line.parent);
+			changes.archivedRemoved.add(line.parent);
+		}
 		return null;
 	}
 
@@ -576,6 +579,11 @@ function lineOf(c: Pick<Reads, "workspaces">, workspace: WorkspaceId): LineFound
 		at = up.parent;
 	}
 	return { kind: "live", line };
+}
+
+/** Whether workspace `workspace` and every workspace on its path exist in `c` (see `lineOf`). */
+export function isLive(c: Pick<Reads, "workspaces">, workspace: WorkspaceId): boolean {
+	return lineOf(c, workspace).kind === "live";
 }
 
 /** Throws (`invalid`) unless `workspace` and every workspace on its path exist in `c`; answers its line. */

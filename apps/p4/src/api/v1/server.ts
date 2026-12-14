@@ -161,6 +161,7 @@ export {
 	abortWhenLost,
 	Gives,
 	givesTo,
+	HasWorkspaceOfKind,
 	OneThing,
 	OwnerAccess,
 	People,
@@ -178,7 +179,6 @@ export {
 	ThingRecords,
 	Things,
 	WorkspaceKindOf,
-	WorkspaceOfKind,
 } from "../../things/contract.server.ts";
 export { NEW_AGENTS } from "../../things/contract.ts";
 export type {

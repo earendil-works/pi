@@ -53,12 +53,7 @@ export function serveMovePreview(host: FacetHost<P4Principal>): void {
 				attachToWorld(
 					handles,
 					(handle) =>
-						attachPulsed(
-							(pulses) => handle.value({ kind: "movePulse", workspace, asker: caller, to }, pulses, ctx),
-							read,
-							observer,
-							ctx,
-						),
+						attachPulsed((pulses) => handle.movePulse({ workspace, to }, pulses, ctx), read, observer, ctx),
 					ctx,
 				),
 			) as Watchable<MoveReport>,

@@ -869,7 +869,7 @@ function holdingPreview(
 ): Promise<void> {
 	return w.host.root(
 		async (ctx) => {
-			const ref = await ctx.get(MovePreview, params, { readyTimeout: 500 });
+			const ref = await ctx.get(MovePreview, params);
 			const first = Promise.withResolvers<unknown>();
 			const failures = { all: [] as unknown[], first: first.promise };
 			(await ref.report.watch(ctx)).start(async (call) => {
@@ -949,6 +949,127 @@ describe("the move's preview, held", () => {
 			await store.createInvite({ workspace: moved, role: "viewer", group, by: party }, context);
 			await until(report, (now) => now.groupUses.invites === 1, within("the invite's group use", ctx));
 			assert.deepEqual(failures.all, []);
+		});
+	});
+
+	// Astra, M2 review: the stored choices read the things below the workspace moved, which a thing leaving changes.
+	it("reads again when a thing below the workspace moved leaves it or comes back", async () => {
+		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
+		const party = { kind: "person", person: ada } as const;
+		const a = await make(pi, "A");
+		const b = await make(pi, "B");
+		const moved = await make(a, "W");
+		const inner = await make(moved, "Inner");
+		const other = await make(pi, "Other");
+		for (const at of [a, b])
+			await store.setRole({ workspace: at, party, role: "editor", source: BY, by: BY }, context);
+		const lost = await store.make({ kind: Board.name, workspace: a, name: "Lost", input: {}, by: BY }, context);
+		const referring = await store.make(
+			{ kind: Board.name, workspace: inner, name: "Choice", input: {}, by: BY },
+			context,
+		);
+		byKey = "boards";
+		CHOICES.set(referring, lost);
+		try {
+			await holdingPreview(ada, { parent: a, workspace: moved, to: b }, async (report, _failures, ctx) => {
+				assert.equal(report.value.choices[0]?.count, 1);
+				await store.move({ workspace: other, from: inner, thing: referring }, context);
+				await until(report, (now) => now.choices.length === 0, within("the referring thing left W", ctx));
+				await store.move({ workspace: inner, from: other, thing: referring }, context);
+				await until(report, (now) => now.choices[0]?.count === 1, within("the referring thing came back", ctx));
+			});
+		} finally {
+			byKey = undefined;
+		}
+	});
+
+	// Astra, M2 review: a read a change overtook answers a moment already past (losses before it, choices after it).
+	it("tells no report a change overtook while it was read: never a mix of two moments", async () => {
+		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
+		const party = { kind: "person", person: ada } as const;
+		const a = await make(pi, "A");
+		const b = await make(pi, "B");
+		const moved = await make(a, "W");
+		for (const at of [a, b])
+			await store.setRole({ workspace: at, party, role: "editor", source: BY, by: BY }, context);
+		const lost = await store.make({ kind: Defaults.name, workspace: a, name: "Before", input: {}, by: BY }, context);
+		await holdingPreview(ada, { parent: a, workspace: moved, to: b }, async (report, _failures, ctx) => {
+			assert.deepEqual([report.value.things.length, report.value.choices.length], [1, 0]);
+			const told: (readonly [number, number])[] = [];
+			const replaced = Promise.withResolvers<void>();
+			(await report.watch(ctx)).start(async (call) => {
+				if (call.kind !== "value") return;
+				told.push([call.value.things.length, call.value.choices.length]);
+				if (call.value.things.length === 0) replaced.resolve();
+			});
+			const start = Promise.withResolvers<void>(),
+				finish = Promise.withResolvers<void>();
+			waiting = { started: start.resolve, wait: finish.promise };
+			try {
+				// A rename starts a read; while it waits at the contribution, B gets its own Defaults (A's is no loss now)
+				// and a choice naming A's is stored: that read's losses and its choices are of two moments.
+				await store.rename({ thing: lost, name: "Renamed" }, context);
+				await start.promise;
+				await store.make({ kind: Defaults.name, workspace: b, name: "B's", input: {}, by: BY }, context);
+				CHOICES.set(moved, lost);
+				finish.resolve();
+				await replaced.promise;
+				assert.deepEqual(told, [[0, 0]], "never a choice naming a loss that is no loss any more");
+			} finally {
+				waiting = undefined;
+				finish.resolve();
+			}
+		});
+	});
+
+	it("tells no failure a change overtook either: the next read's answer instead", async () => {
+		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
+		const party = { kind: "person", person: ada } as const;
+		const a = await make(pi, "A");
+		const b = await make(pi, "B");
+		const moved = await make(a, "W");
+		for (const at of [a, b])
+			await store.setRole({ workspace: at, party, role: "editor", source: BY, by: BY }, context);
+		const box = await store.make({ kind: Board.name, workspace: a, name: "Box", input: {}, by: BY }, context);
+		await holdingPreview(ada, { parent: a, workspace: moved, to: b }, async (report, failures, ctx) => {
+			const told: string[] = [];
+			(await report.watch(ctx)).start(async (call) => {
+				told.push(call.kind);
+			});
+			const start = Promise.withResolvers<void>(),
+				finish = Promise.withResolvers<void>();
+			waiting = { started: start.resolve, wait: finish.promise };
+			try {
+				await store.rename({ thing: box, name: "Renamed" }, context);
+				await start.promise;
+				await store.setRole({ workspace: b, party, role: "viewer", source: BY, by: BY }, context);
+				finish.resolve();
+				await failures.first;
+				assert.deepEqual(told, ["failed"], "the read the rename started is past: only the refusal");
+			} finally {
+				waiting = undefined;
+				finish.resolve();
+			}
+		});
+	});
+
+	// Astra, M2 review: a restore tells the World through its lines coming back; the write's own ask is the archive lists'.
+	it("reads once for a restore below the workspace moved", async () => {
+		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
+		const party = { kind: "person", person: ada } as const;
+		const a = await make(pi, "A");
+		const b = await make(pi, "B");
+		const moved = await make(a, "W");
+		const inner = await make(moved, "Inner");
+		for (const at of [a, b])
+			await store.setRole({ workspace: at, party, role: "editor", source: BY, by: BY }, context);
+		await store.setArchived({ parent: moved, workspace: inner, archived: true }, context);
+		await holdingPreview(ada, { parent: a, workspace: moved, to: b }, async (report, _failures, ctx) => {
+			assert.equal(report.value.archivedLeftOut, true);
+			const before = w.count("pi.things.move-report-reads");
+			await store.setArchived({ parent: moved, workspace: inner, archived: false }, context);
+			await until(report, (now) => !now.archivedLeftOut, within("Inner restored", ctx));
+			assert.equal(w.count("pi.things.move-report-reads") - before, 1, "one restore, one report read");
 		});
 	});
 

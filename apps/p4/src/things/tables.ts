@@ -391,6 +391,11 @@ export type Changes = {
 	 * the archive lists at and above them are asked after it (the caches tell nothing of an archived row).
 	 */
 	readonly archivedUnder: Set<WorkspaceId>;
+	/**
+	 * The live workspaces right below which the write removed archived workspaces: the World's pulses reading archived
+	 * lines are told after it (`pulses.ts`; a restore's lines coming back tell them through the caches).
+	 */
+	readonly archivedRemoved: Set<WorkspaceId>;
 	readonly retiring: Retiring;
 };
 

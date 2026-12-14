@@ -68,7 +68,6 @@ import {
 	type InvitePreviewSource,
 	inviteAgents,
 	invitePreview,
-	type MovePulseSource,
 	type PrivatePreviewSource,
 	privateLeaving,
 } from "./previews.ts";
@@ -639,8 +638,7 @@ const NO_MEETING: GroupMeeting = { kind: "none" };
 export type KeyedSource =
 	| ({ readonly kind: "locate" } & LocateSource)
 	| ({ readonly kind: "place" } & PlaceSource)
-	| ({ readonly kind: "inherited" } & InheritedSource)
-	| ({ readonly kind: "movePulse" } & MovePulseSource);
+	| ({ readonly kind: "inherited" } & InheritedSource);
 
 /** A computed list's source as its object names it: which list, where, for whom, filtered how. */
 export type ComputedSource =
