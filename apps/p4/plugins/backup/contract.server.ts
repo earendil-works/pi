@@ -8,11 +8,12 @@ import type { Ctx, JsonValue, P4Principal, TableItem } from "@earendil-works/p4/
 import { backupPlugin } from "./plugin.ts";
 
 /**
- * When a carried record applies after the restart, in this order: `vault` (the secrets plugin's key custody, so the
- * rest can keep secrets), `sign-ins` (accounts and logins: the owner's browser sign-in, Radius, model providers), then
- * `machines` (what may need a sign-in to reach).
+ * When a carried record applies after the restart, in this order: `browser` (the owner's browser sign-in, which keeps
+ * no secret, so the owner can answer what a later stage asks), `vault` (the secrets plugin's key custody, which may wait
+ * for the owner's choice, so the rest can keep secrets), `sign-ins` (accounts and logins: Radius, model providers),
+ * then `machines` (what may need a sign-in to reach).
  */
-export const CARRY_OVER_STAGES = ["vault", "sign-ins", "machines"] as const;
+export const CARRY_OVER_STAGES = ["browser", "vault", "sign-ins", "machines"] as const;
 
 /** When a carried record applies after the restart (`CARRY_OVER_STAGES`). */
 export type CarryOverStage = (typeof CARRY_OVER_STAGES)[number];
@@ -34,10 +35,21 @@ export type RestoreCarryOver = {
 	apply(record: JsonValue, ctx: Ctx<P4Principal>): Promise<void>;
 	/**
 	 * Cleanup that must wait for every other record (the vault's: the new Pi's key, which opens every record, removed once
-	 * unused): runs once every carried record applied, with this one's record, in reverse stage order, after the record
-	 * left the file, so at most once (a throw or a crash leaves what it would clean up).
+	 * unused), once every carried record applied (`CarryOverFinish`).
 	 */
-	finish?(record: JsonValue, ctx: Ctx<P4Principal>): Promise<void>;
+	readonly finish?: CarryOverFinish;
+};
+
+/**
+ * A carry-over's cleanup, in two steps so that it survives a crash and a throw. Once every carried record applied, each
+ * finishing record is opened and `checkpoint` answers what its cleanup needs, with no secret in it: the checkpoints
+ * replace the records in the carry-over file in one durable write, so none needs the key that opened them again. Then
+ * `run` runs each, in reverse stage order, each checkpoint leaving the file once it ran: a throw or a crash runs it
+ * again at the next pass, so `run` gives the same result run again.
+ */
+export type CarryOverFinish = {
+	checkpoint(record: JsonValue, ctx: Ctx<P4Principal>): Promise<JsonValue>;
+	run(checkpoint: JsonValue, ctx: Ctx<P4Principal>): Promise<void>;
 };
 
 /** The carry-overs by name: one entry per name; the first by plugin name wins, a duplicate is reported. */

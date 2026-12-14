@@ -1,25 +1,51 @@
 // The native filesystem implementation of the built-in `pi.secrets.file` kind: key generation, storage, validation and
-// retrieval, the write of a key the owner pastes back (`writeFileVaultKey`) and the removal of one no vault uses
-// (`removeFileVaultKey`). Secret values and ciphertext never enter the file vault. The key file is protected by the
-// system's own file protection, by one set of rules per system: on POSIX an owner and modes it checks
-// (`POSIX_KEY_FILES`); on Windows the profile's access list, which Node can neither read nor set (`WINDOWS_KEY_FILES`).
+// retrieval, and the two writes only the file vault has (`FileVaultBackend`): a key the owner pastes back
+// (`restoreKey`) and the removal of one no vault uses (`removeKey`). Secret values and ciphertext never enter the file
+// vault. The key file is protected by the system's own file protection, by one set of rules per system: on POSIX an
+// owner and modes it checks (`POSIX_KEY_FILES`); on Windows the profile's access list, which Node can neither read nor
+// set (`WINDOWS_KEY_FILES`).
 
 import { createHash, randomBytes } from "node:crypto";
 import { constants, type Stats } from "node:fs";
-import { chmod, type FileHandle, lstat, mkdtemp, open, rename, rm } from "node:fs/promises";
+import { chmod, type FileHandle, link, lstat, mkdtemp, open, rename, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { Context, ThingId } from "@earendil-works/p4/v1";
 import { FileVaultKind } from "./contract.ts";
 import { SECRET_KEY_BYTES, sanitizeVaultError, secretError, type VaultBackend } from "./vault-backends.ts";
 
-/** The built-in file vault's key custody (`VaultBackends`' entry for `FileVaultKind`), its keys beside `dataDir()`. */
-export function fileVaultBackend(dataDir: () => string): VaultBackend {
+/**
+ * The built-in file vault's key custody: `VaultBackends`' entry for `FileVaultKind`, with the writes only a vault whose
+ * key the owner can hold has. Key files beside the data directory are written and removed only through it.
+ */
+export type FileVaultBackend = VaultBackend & {
+	/**
+	 * Durably writes `key` as vault `vault`'s key, the owner's recovery key typed back after a restore: refused with
+	 * `recovery-key-wrong` before anything is written unless its fingerprint is `fingerprint`; a key already there is
+	 * never replaced, and answers `key-missing` when it is another one.
+	 */
+	restoreKey(vault: ThingId, fingerprint: string, key: Uint8Array, context: Context): Promise<void>;
+	/** Durably removes vault `vault`'s key and its folder, once no vault here uses it; safe to repeat. */
+	removeKey(vault: ThingId, context: Context): Promise<void>;
+};
+
+/** The built-in file vault's key custody, its keys beside `dataDir()`. */
+export function fileVaultBackend(dataDir: () => string): FileVaultBackend {
 	const custodian = new FileVaults(dataDir);
 	return {
 		kind: FileVaultKind.name,
 		provisionKey: (vault) => provisionFileVaultKey(dataDir(), vault),
 		loadKey: (vault, fingerprint, ctx) => custodian.loadKey(vault, fingerprint, ctx),
+		restoreKey: (vault, fingerprint, key, ctx) => custodian.restoreKey(vault, fingerprint, key, ctx),
+		removeKey: (vault, ctx) => custodian.removeKey(vault, ctx),
 	};
+}
+
+/** Vault backend `backend` as the built-in file vault's; refused with `no-recovery-key` for another kind's, which keeps its own key. */
+export function fileVaultOf(backend: VaultBackend): FileVaultBackend {
+	if (backend.kind !== FileVaultKind.name) throw secretError("no-recovery-key");
+	// The lookup answers the backend the kind's own plugin contributed (`vaultBackendByKind`): for `FileVaultKind`, this
+	// plugin's, made by `fileVaultBackend`.
+	return backend as FileVaultBackend;
 }
 
 /** The built-in file key custodian, which returns fresh key buffers and keeps no in-memory cache. */
@@ -41,23 +67,41 @@ export class FileVaults {
 			throw sanitizeVaultError(error);
 		}
 	}
+
+	/** See `FileVaultBackend.restoreKey`. */
+	async restoreKey(vault: ThingId, fingerprint: string, key: Uint8Array, _context: Context): Promise<void> {
+		// Checked before anything is written: a wrong or mistyped key leaves no file.
+		if (createHash("sha256").update(key).digest("hex") !== fingerprint) throw secretError("recovery-key-wrong");
+		if ((await writeKey(this.#dataDir(), vault, key)) !== fingerprint) throw secretError("key-missing");
+	}
+
+	/** See `FileVaultBackend.removeKey`. */
+	async removeKey(vault: ThingId, _context: Context): Promise<void> {
+		const dataDir = this.#dataDir();
+		try {
+			await rm(dirname(fileVaultKeyPath(dataDir, vault)), { recursive: true, force: true });
+			await keyFileRules().syncDirectory(dirname(dataDir));
+		} catch (error) {
+			throw sanitizeVaultError(error);
+		}
+	}
 }
 
 /** Durably provisions a vault's key if absent and returns its fingerprint. */
 export async function provisionFileVaultKey(dataDir: string, vault: ThingId): Promise<string> {
 	const key = randomBytes(SECRET_KEY_BYTES);
 	try {
-		return await writeFileVaultKey(dataDir, vault, key);
+		return await writeKey(dataDir, vault, key);
 	} finally {
 		key.fill(0);
 	}
 }
 
 /**
- * Durably writes `key` as vault `vault`'s key if it has none here (a key the owner pasted back after a restore), and
- * returns the fingerprint of the key it has then: a key already there is never replaced.
+ * Durably writes `key` as vault `vault`'s key if it has none here, and returns the fingerprint of the key it has then:
+ * a key already there is never replaced.
  */
-export async function writeFileVaultKey(dataDir: string, vault: ThingId, key: Uint8Array): Promise<string> {
+async function writeKey(dataDir: string, vault: ThingId, key: Uint8Array): Promise<string> {
 	try {
 		const path = fileVaultKeyPath(dataDir, vault);
 		await createKey(path, key);
@@ -65,16 +109,6 @@ export async function writeFileVaultKey(dataDir: string, vault: ThingId, key: Ui
 		value.fill(0);
 		await keyFileRules().syncDirectory(dirname(dataDir));
 		return fingerprint;
-	} catch (error) {
-		throw sanitizeVaultError(error);
-	}
-}
-
-/** Durably removes vault `vault`'s key and its folder, when no vault here uses it any more; safe to repeat. */
-export async function removeFileVaultKey(dataDir: string, vault: ThingId): Promise<void> {
-	try {
-		await rm(dirname(fileVaultKeyPath(dataDir, vault)), { recursive: true, force: true });
-		await keyFileRules().syncDirectory(dirname(dataDir));
 	} catch (error) {
 		throw sanitizeVaultError(error);
 	}
@@ -119,6 +153,11 @@ type KeyFileRules = {
 	 * its directory is absent, with `access-denied` when either is not as the file vault made it.
 	 */
 	readonly read: (path: string, keyFile: Buffer) => Promise<number>;
+	/**
+	 * The key's directory `path` as the file vault made it: refused with `key-missing` when it is absent, with
+	 * `access-denied` when it is not as the file vault made it.
+	 */
+	readonly directory: (path: string) => Promise<Stats>;
 	/** Makes the entries of the directory `path` durable. */
 	readonly syncDirectory: (path: string) => Promise<void>;
 };
@@ -133,7 +172,8 @@ function keyFileRules(): KeyFileRules {
  * opened without following a link, the directory checked again after the file is opened.
  */
 const POSIX_KEY_FILES: KeyFileRules = {
-	read: readPosixKeyFile,
+	read: async (path, keyFile) => readPosixKeyFileIn(path, await posixDirectory(dirname(path)), keyFile),
+	directory: posixDirectory,
 	syncDirectory: async (path) => {
 		const directory = await open(path, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
 		try {
@@ -144,15 +184,13 @@ const POSIX_KEY_FILES: KeyFileRules = {
 	},
 };
 
-async function readPosixKeyFile(path: string, keyFile: Buffer): Promise<number> {
-	const directory = await openVaultPath(dirname(path), constants.O_DIRECTORY);
+async function posixDirectory(path: string): Promise<Stats> {
+	const directory = await openVaultPath(path, constants.O_DIRECTORY);
 	if (directory === undefined) throw secretError("key-missing");
 	try {
-		const directoryInfo = await directory.stat();
-		if (directoryInfo.uid !== process.getuid?.() || (directoryInfo.mode & 0o7777) !== 0o700) {
-			throw secretError("access-denied");
-		}
-		return await readPosixKeyFileIn(path, directoryInfo, keyFile);
+		const info = await directory.stat();
+		if (info.uid !== process.getuid?.() || (info.mode & 0o7777) !== 0o700) throw secretError("access-denied");
+		return info;
 	} finally {
 		await directory.close();
 	}
@@ -204,6 +242,7 @@ async function openVaultPath(path: string, flags: number) {
  */
 const WINDOWS_KEY_FILES: KeyFileRules = {
 	read: readWindowsKeyFile,
+	directory: (path) => realEntry(path, (info) => info.isDirectory()),
 	// Windows has no fsync of a directory (Node's fails there); a rename's entry is the file system's journal's.
 	syncDirectory: async () => {},
 };
@@ -268,7 +307,8 @@ function openRefusal(error: unknown): undefined {
 
 async function createKey(path: string, key: Uint8Array): Promise<void> {
 	const directory = dirname(path);
-	if ((await vaultPathInfo(directory)) !== undefined) return;
+	// A directory left without its key file (the key removed by hand, a restore's copy cut short) takes it in place.
+	if ((await vaultPathInfo(directory)) !== undefined) return publishKey(path, key);
 	const staged = await mkdtemp(join(dirname(directory), ".secrets-key-"));
 	try {
 		await chmod(staged, 0o700);
@@ -283,6 +323,29 @@ async function createKey(path: string, key: Uint8Array): Promise<void> {
 	} finally {
 		await rm(staged, { recursive: true, force: true }).catch(() => {});
 	}
+}
+
+/**
+ * Publishes `key` at `path` in its existing directory when no key file is there: the directory checked first, the file
+ * written beside it under a name of its own and linked into place, which neither replaces an existing file nor follows
+ * a link. A key file already there stays; the caller reads which key it is.
+ */
+async function publishKey(path: string, key: Uint8Array): Promise<void> {
+	if ((await vaultPathInfo(path)) !== undefined) return;
+	const directory = dirname(path);
+	const rules = keyFileRules();
+	await rules.directory(directory);
+	const staged = join(directory, `.${KEY_FILE_NAME}-${randomBytes(6).toString("hex")}`);
+	try {
+		await writeKeyFile(staged, key);
+		await link(staged, path).catch((error: unknown) => {
+			// Another write won the race: its key stays.
+			if (fsCode(error) !== "EEXIST") throw error;
+		});
+	} finally {
+		await rm(staged, { force: true }).catch(() => {});
+	}
+	await rules.syncDirectory(directory);
 }
 
 async function writeKeyFile(path: string, key: Uint8Array): Promise<void> {

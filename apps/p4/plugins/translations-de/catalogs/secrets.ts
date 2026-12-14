@@ -19,12 +19,12 @@ export const catalog = {
 		recoveryKey: "Wiederherstellungsschlüssel",
 		recoveryKeyShow: "Anzeigen",
 		recoveryKeyWhy:
-			"Deine Anmeldungen sind mit diesem Schlüssel verschlüsselt, der nie in einem Backup liegt. Bewahre ihn sicher auf: Wer diesen Pi auf einem anderen Rechner wiederherstellt, braucht ihn, um die Anmeldungen zurückzubekommen.",
+			"Deine Anmeldungen sind mit diesem Schlüssel verschlüsselt, der nie in einer Sicherung liegt. Bewahre ihn sicher auf: Wer dieses Pi auf einem anderen Rechner wiederherstellt, braucht ihn, um die Anmeldungen zurückzubekommen.",
 		recoveryKeyCopy: "Kopieren",
 		recoveryKeyCopied: "Kopiert",
 		restoreKeyTitle: "Hol deine Anmeldungen zurück",
 		restoreKeyWhy:
-			"Dieser Pi wurde aus einem Backup wiederhergestellt. Seine Anmeldungen sind mit seinem Wiederherstellungsschlüssel verschlüsselt, der nicht auf diesem Rechner liegt. Füge ihn ein, um sie zu behalten, oder mach ohne sie weiter und melde dich erneut an.",
+			"Dieses Pi wurde aus einer Sicherung wiederhergestellt. Seine Anmeldungen sind mit seinem Wiederherstellungsschlüssel verschlüsselt, der nicht auf diesem Rechner liegt. Füge ihn ein, um sie zu behalten, oder mach ohne sie weiter und melde dich erneut an.",
 		restoreKeyField: "Wiederherstellungsschlüssel",
 		restoreKeyUse: "Anmeldungen wiederherstellen",
 		restoreKeyWithout: "Ich habe ihn nicht",

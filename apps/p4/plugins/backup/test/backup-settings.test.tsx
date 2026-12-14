@@ -3,8 +3,9 @@
 // changing draws that session's line alone (the list keeps an unchanged row's object), its problem in the reader's
 // words with its details apart. Each loaded session named by one
 // names hold per page (`useTargetNames`), none holding a `Workspace`: one the reader may not hold keeps the generic
-// label, a rename draws its line alone, More to 100 and 150 names every row in the list's order. The part in a browser
-// on the real server: `web.test.ts`.
+// label, a rename draws its line alone, More to 100 and 150 names every row in the list's order. While backups are on,
+// the note to keep the recovery key and the secrets plugin's row show for Pi's owner only, not while off or read only.
+// The part in a browser on the real server: `web.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -27,7 +28,9 @@ import {
 	standInRows,
 	standInValue,
 } from "@earendil-works/p4/v1/testing/page";
-import { useThing } from "@earendil-works/p4/v1/web";
+import { componentOf, useThing } from "@earendil-works/p4/v1/web";
+import { RecoveryKeyRow } from "@earendil-works/p4/v1/web/secrets";
+import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
 import { waitFor } from "@testing-library/dom";
 import { BackupSettings, SETTINGS_READ } from "../backup-settings.tsx";
 import { BackupKind, type BackupTargetId, type Counts } from "../contract.ts";
@@ -45,11 +48,11 @@ const TEXTS = defineFacet((_host, self) => {
 /** A part's route: none. */
 const NO_ROUTE = { value: undefined, inner: [], go: () => {}, replace: () => {} };
 
-/** The part, held as its host holds it. */
-function Part() {
+/** The part, held as its host holds it, read only unless `readOnly` says otherwise. */
+function Part({ readOnly = true }: { readonly readOnly?: boolean }) {
 	const hold = useThing(BackupKind, pi, backup, SETTINGS_READ);
 	return hold.kind === "ready" ? (
-		<BackupSettings held={hold.held} readOnly route={NO_ROUTE} thing={backup} workspace={pi} />
+		<BackupSettings held={hold.held} readOnly={readOnly} route={NO_ROUTE} thing={backup} workspace={pi} />
 	) : null;
 }
 
@@ -208,5 +211,83 @@ describe("the backup's sessions sheet on the page", () => {
 		await waitFor(() => assert.equal(nameOf(120), "Renamed"));
 		assert.deepEqual(page.rendered("SessionLine"), [ids.session("s120")], "only the renamed session's line");
 		assert.deepEqual(page.errors, []);
+	});
+});
+
+/** The secrets plugin's recovery key row, stood in for: its own test is the secrets plugin's. */
+function FakeRecoveryKeyRow() {
+	return <span data-test-recovery-key-row="" />;
+}
+
+/** The part on page stand-ins for Anna, Pi's owner or not, backups on as `enabled` says, read only as `readOnly` says. */
+async function settingsFor(owner: boolean, enabled: boolean, readOnly: boolean): Promise<PageStandIns> {
+	const page = await pageStandIns(
+		{
+			builtIns: ["things"],
+			facets: [{ name: "backup-test-texts", facet: TEXTS }],
+			components: [componentOf(RecoveryKeyRow, FakeRecoveryKeyRow), componentOf(LocationPicker, () => null)],
+			as: { person: ids.person("anna"), name: "Anna", owner },
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Pi",
+				things: [{ thing: backup, kind: BackupKind.name, name: "Backup", ticks: ["manage"] }],
+			},
+			serve: [
+				standIn(BackupKind, ({ answer }) => ({
+					enabled: () => constant(enabled),
+					target: () => constant({ target: "target-1" as BackupTargetId, type: "radius", settings: {} }),
+					server: () => constant(null),
+					counts: () => constant({ synced: 0, retrying: 0, paused: 0, stopped: 0 }),
+					setEnabled: (args, ctx) => answer("setEnabled", args, ctx),
+					setTarget: (args, ctx) => answer("setTarget", args, ctx),
+					isNew: (args, ctx) => answer("isNew", args, ctx),
+					backupsIn: (args, ctx) => answer("backupsIn", args, ctx),
+					restore: (args, ctx) => answer("restore", args, ctx),
+					restoring: () => constant({ kind: "idle" }),
+					cancelRestore: (args, ctx) => answer("cancelRestore", args, ctx),
+				})),
+			],
+		},
+		context,
+	);
+	page.render(<Part readOnly={readOnly} />);
+	// Drawn once its counts are in, Me read by then (the things list that drew the part reads it first).
+	await waitFor(() => assert.equal(document.querySelector('[data-backup-count="synced"]')?.textContent, "0"));
+	return page;
+}
+
+/** Whether the note to keep the recovery key and the secrets plugin's row show. */
+const noteShown = () => ({
+	note: document.querySelector("[data-backup-save-recovery-key]") !== null,
+	row: document.querySelector("[data-test-recovery-key-row]") !== null,
+});
+
+describe("the note to keep the recovery key", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	it("shows the owner the note and the recovery key's row while backups are on", async () => {
+		page = await settingsFor(true, true, false);
+		await waitFor(() => assert.deepEqual(noteShown(), { note: true, row: true }));
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("shows no note to anyone but the owner, nor while backups are off or the part is read only", async () => {
+		for (const [owner, enabled, readOnly] of [
+			[false, true, false],
+			[true, false, false],
+			[true, true, true],
+		] as const) {
+			page = await settingsFor(owner, enabled, readOnly);
+			assert.deepEqual(
+				noteShown(),
+				{ note: false, row: false },
+				`owner ${owner}, on ${enabled}, read only ${readOnly}`,
+			);
+			assert.deepEqual(page.errors, []);
+			await page.close(context);
+			page = undefined;
+		}
 	});
 });

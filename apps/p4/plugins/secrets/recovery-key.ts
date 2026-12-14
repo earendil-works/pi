@@ -1,57 +1,67 @@
-// The recovery key: a file vault's 32 key bytes as text the owner can keep and paste back after a restore onto another
-// machine (base64url, in groups of four joined by `-` for reading: `ABCD-EFGH-…`). Never the key file itself, whose
-// header is the file vault's own.
+// The recovery key: a file vault's 32 key bytes as text the owner can keep on paper and type back after a restore onto
+// another machine: Crockford base32 (digits and capitals without I, L, O and U, so nothing reads as another
+// character), in groups of four joined by `-` for reading (`7K2M-Q9XD-…`). Never the key file itself, whose header is
+// the file vault's own.
 
 import { SECRET_KEY_BYTES } from "./vault-backends.ts";
 
-/** Characters per group. */
-const GROUP = 4;
+/** Crockford's base32 alphabet: a character's value is its index. */
+const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
-/** The key's base64url length, unpadded: 43 for 32 bytes. */
-const KEY_TEXT = Math.ceil((SECRET_KEY_BYTES * 4) / 3);
+/** Bits per character. */
+const BITS = 5;
 
-/** The grouped text's length: the key's characters and one `-` between each two groups. */
-const GROUPED_TEXT = KEY_TEXT + Math.ceil(KEY_TEXT / GROUP) - 1;
+/** The key's characters: 52 for 32 bytes, the last one's low 4 bits zero. */
+const KEY_TEXT = Math.ceil((SECRET_KEY_BYTES * 8) / BITS);
 
-const BASE64URL = /^[A-Za-z0-9_-]+$/;
+/** The text's groups: four characters each, the last one what is left. */
+const GROUPS = /.{1,4}/g;
 
-/** Key `key` as the owner reads it: base64url in groups of four. */
+/** Key `key` as the owner reads it: Crockford base32 in groups of four. */
 export function recoveryKeyText(key: Uint8Array): string {
-	const bytes = Buffer.from(key);
-	try {
-		const text = bytes.toString("base64url");
-		const groups: string[] = [];
-		for (let at = 0; at < text.length; at += GROUP) groups.push(text.slice(at, at + GROUP));
-		return groups.join("-");
-	} finally {
-		bytes.fill(0);
+	let text = "";
+	let buffer = 0;
+	let bits = 0;
+	for (const byte of key) {
+		buffer = ((buffer << 8) | byte) & 0xfff;
+		bits += 8;
+		while (bits >= BITS) {
+			bits -= BITS;
+			text += ALPHABET[(buffer >> bits) & 31];
+		}
 	}
+	if (bits > 0) text += ALPHABET[(buffer << (BITS - bits)) & 31];
+	return text.match(GROUPS)?.join("-") ?? "";
 }
 
+/** What a typed character means: lower case as upper case, and the look-alikes Crockford reads (I and L as 1, O as 0). */
+const READ_AS: Readonly<Record<string, string>> = { I: "1", L: "1", O: "0" };
+
 /**
- * The key bytes of recovery key `text` as the owner pasted it (spaces and line breaks ignored, grouped or not);
- * `undefined` when it is no key's text. base64url has `-` in its alphabet, so the groups' `-` are told apart by place.
+ * The key bytes of recovery key `text` as the owner typed or pasted it (the groups' `-`, spaces and line breaks
+ * ignored wherever they are, any case); `undefined` when it is no key's text.
  */
 export function recoveryKeyBytes(text: string): Uint8Array | undefined {
-	const pasted = text.replace(/\s+/g, "");
-	const key = pasted.length === GROUPED_TEXT ? ungrouped(pasted) : pasted;
-	if (key === undefined || key.length !== KEY_TEXT || !BASE64URL.test(key)) return undefined;
-	const bytes = Buffer.from(key, "base64url");
-	// Only the text `recoveryKeyText` writes for these bytes: a changed last character decodes to the same bytes.
-	if (bytes.length !== SECRET_KEY_BYTES || bytes.toString("base64url") !== key) {
+	const typed = text.replace(/[\s-]+/g, "").toUpperCase();
+	if (typed.length !== KEY_TEXT) return undefined;
+	const bytes = new Uint8Array(SECRET_KEY_BYTES);
+	let buffer = 0;
+	let bits = 0;
+	let at = 0;
+	for (const character of typed) {
+		const value = ALPHABET.indexOf(READ_AS[character] ?? character);
+		if (value < 0) return undefined;
+		buffer = ((buffer << BITS) | value) & 0x1fff;
+		bits += BITS;
+		if (bits >= 8) {
+			bits -= 8;
+			bytes[at++] = (buffer >> bits) & 0xff;
+		}
+	}
+	// Only the text `recoveryKeyText` writes: a last character with its unused bits set is a typo, not the key.
+	if ((buffer & ((1 << bits) - 1)) !== 0) {
 		bytes.fill(0);
 		return undefined;
 	}
 	return bytes;
-}
-
-/** Grouped text `text` without its separators; `undefined` when one is not where `recoveryKeyText` puts it. */
-function ungrouped(text: string): string | undefined {
-	let key = "";
-	for (let at = 0; at < text.length; at += GROUP + 1) {
-		const end = at + GROUP;
-		if (end < text.length && text[end] !== "-") return undefined;
-		key += text.slice(at, end);
-	}
-	return key;
 }

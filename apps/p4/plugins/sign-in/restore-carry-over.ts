@@ -1,10 +1,11 @@
-// The sign-in plugin's part of a restore's carry-over (`RestoreCarryOvers`, stage `sign-ins`): the owner's sign-ins. A
-// restore replaces the server store, and with it the sign-ins table: the token the owner's browser keeps names a
-// sign-in only the new Pi had, so the browser would be signed out of the Pi it just restored. The new Pi's owner's
-// sign-ins are carried as their rows hold them (the secret only as its hash, as the table keeps it) and written again
-// for the restored Pi's owner, the owner on one mapped to the owner on the other: the browser's token then signs in as
-// the restored owner. The owner link's identity names the owner's person as its subject, so it is the restored owner's
-// there; another provider's subject (Radius's principal) is the same on both Pis and stays.
+// The sign-in plugin's part of a restore's carry-over (`RestoreCarryOvers`, stage `browser`, the first: the owner can
+// then answer what the vault's stage asks): the owner's sign-ins. A restore replaces the server store, and with it the
+// sign-ins table: the token the owner's browser keeps names a sign-in only the new Pi had, so the browser would be
+// signed out of the Pi it just restored. The new Pi's owner's sign-ins are carried as their rows hold them (the secret
+// only as its hash, as the table keeps it) and written again for the restored Pi's owner, the owner on one mapped to
+// the owner on the other: the browser's token then signs in as the restored owner. The owner link's identity names the
+// owner's person as its subject, so it is the restored owner's there; another provider's subject (Radius's principal)
+// is the same on both Pis and stays.
 
 import {
 	arr,
@@ -60,7 +61,7 @@ export type CarriedSignIns = {
 export function signInsCarryOver(signIns: CarriedSignIns): RestoreCarryOver {
 	return {
 		name: signInPlugin.id("owner-sign-ins"),
-		stage: "sign-ins",
+		stage: "browser",
 		exported: async (ctx) => {
 			const owner = await (await ctx.get(People, {})).owner({}, ctx);
 			const rows = await signIns.ofPerson(owner.person, ctx);

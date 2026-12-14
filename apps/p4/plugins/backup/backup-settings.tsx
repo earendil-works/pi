@@ -11,7 +11,8 @@
 // One column on a phone and a desktop alike. Nothing without Manage (the part's reads are Manage's: its registration's
 // `read`, so the page host draws a failed hold and leaves out a refused one). Read only (shown from above), the same
 // rows with nothing to change: the switch drawn disabled, where backups go as words, no Use Radius or Clear. While
-// backups are on, a note to keep the recovery key, with the secrets plugin's row showing it (`RecoveryKeyRow`).
+// backups are on, for Pi's owner, a note to keep the recovery key, with the secrets plugin's row showing it
+// (`RecoveryKeyRow`).
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import type { FolderPath, WorkspaceId } from "@earendil-works/p4/v1";
@@ -29,6 +30,7 @@ import {
 	useAction,
 	useComponent,
 	useHeld,
+	useMe,
 	useMessages,
 	useMessageText,
 	useScreenId,
@@ -129,12 +131,15 @@ export function BackupSettings({
 }
 
 /**
- * While backups are on: keep the recovery key (a backup never holds it, and a restore on another machine needs it for
- * the logins), with the secrets plugin's row showing it.
+ * While backups are on, for Pi's owner: keep the recovery key (a backup never holds it, and a restore on another machine
+ * needs it for the logins), with the secrets plugin's row showing it. Nothing for anyone else: only the owner can read
+ * the key.
  */
 function SaveRecoveryKey() {
 	const { t } = useMessages(messages);
 	const Row = useComponent(RecoveryKeyRow);
+	const me = useMe();
+	if (me?.kind !== "person" || !me.owner) return null;
 	return (
 		<>
 			<RowNote>

@@ -8,8 +8,10 @@
 //   staged and lets changes in again, a staged one can't be cancelled, and a used Pi is refused once changes are held;
 // - end to end on p4's real server: a Pi backs up a session to a folder; a fresh Pi restores it through its backup
 //   thing, and once restarted (the base's `takeStaged`) it is that Pi, the session there; what the fresh Pi set up
-//   before the restore is carried over and applied once (`carry-over.ts`), and the restored Pi, its own vault key on
-//   another machine and the owner going on without it, keeps secrets with the fresh Pi's.
+//   before the restore is carried over and applied once (`carry-over.ts`): the owner's browser, signed in on the fresh
+//   Pi, is signed in on the restored Pi while the vault waits for the owner's choice; the secrets and backup plugins
+//   reloaded while it waits, the new ones ask again; the owner going on without the vault key (on another machine), the
+//   restored Pi keeps secrets with the fresh Pi's, no error reported.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -61,6 +63,7 @@ import {
 	uploadSession,
 } from "@earendil-works/p4/v1/server";
 import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
+import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	builtInPlugin,
@@ -912,7 +915,7 @@ async function folderOn(t: TestServer, path: string): Promise<TargetChoice> {
 }
 
 describe("a new Pi restored and restarted", () => {
-	it("is the backed-up Pi, its session there", async () => {
+	it("is the backed-up Pi, its session there", async (t) => {
 		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-onboarding-")));
 		const folder = join(dir, "backups");
 		await mkdir(folder);
@@ -952,8 +955,24 @@ describe("a new Pi restored and restarted", () => {
 			// Its vault made, as the server starts: the restore seals what it carries with its key first.
 			const vault = await fresh.host.get(OneThing, { kind: FileVaultKind.name }, context);
 			await until(vault.thing, (thing) => thing !== "", within("the fresh Pi's vault", context));
-			// What the fresh Pi's first start set up, before the restore.
+			// What the fresh Pi's first start set up, before the restore: the probe's text, and the owner's browser signed in.
 			await fresh.host.root(async (ctx) => (await ctx.get(CarryProbe, {})).set("first start", ctx), context);
+			const freshOwner = await machineOwner(fresh, context);
+			const browser = await fresh.host.root(
+				async (ctx) =>
+					(await ctx.get(SignIns, {})).issue(
+						{
+							person: freshOwner.person,
+							name: freshOwner.name,
+							provider: "test",
+							subject: freshOwner.person,
+							label: "the owner's browser",
+							kind: "browser",
+						},
+						ctx,
+					),
+				context,
+			);
 			const target = await folderOn(fresh, folder);
 			await heldByOwner(fresh, async (backup) => {
 				assert.equal(await backup.isNew({}, context), true, "a fresh Pi is new");
@@ -968,6 +987,7 @@ describe("a new Pi restored and restarted", () => {
 				await supervise(fresh!.host);
 				await backup.restore({ target, device }, context);
 			});
+			const caught = catchLoads(t);
 			fresh = await fresh.restart(context);
 			const things = await fresh.host.get(Things, {}, context);
 			const found = await things.archivedOf({ workspaces: [session] }, context);
@@ -978,17 +998,48 @@ describe("a new Pi restored and restarted", () => {
 			);
 			assert.equal(existsSync(stagedDir(fresh.dataDir)), false, "the staged data was taken");
 			const restored = fresh;
-			// The restored Pi's own vault key is on another machine: the carry-over waits for the owner's choice, here
-			// "I don't have it" (the fresh Pi's vault adopted), before anything after the vault applies.
-			const owner = await machineOwner(restored, context);
+			// The restored Pi's own vault key is on another machine: the carry-over waits for the owner's choice before
+			// anything after the vault applies. The owner's browser, carried at the stage before, signs in meanwhile.
+			assert.equal(
+				await eventually(
+					async () =>
+						(
+							await fetch(`http://127.0.0.1:${restored.port}/_p4/signed-in`, {
+								headers: { authorization: `Bearer ${browser.token}` },
+							})
+						).status,
+					(status) => status === 200,
+				),
+				200,
+				"the browser's token signs in on the restored Pi",
+			);
+			const signedIn = await (await restored.host.get(SignIns, {}, context)).verify(browser.token, context);
+			assert.ok(signedIn !== null);
 			await restored.host.root(
 				async (ctx) => {
 					const recovery = await ctx.get(VaultRecovery, {});
-					await until(recovery.asking, (asking) => asking, within("the ask for the recovery key", ctx));
+					await until(recovery.asking, (asks) => asks, within("the ask for the recovery key", ctx));
+				},
+				context,
+				{ principal: signedIn },
+			);
+			// Reloaded while it asks: the old pass ends, and the new objects ask again.
+			const reloaded = await Promise.all(
+				["secrets", "backup"].map((name) => pluginFacet(builtInPlugin(name), "server", context)),
+			);
+			const facets = caught(restored.host).map(
+				(each) => reloaded.find((fresher) => fresher.name === each.name) ?? each,
+			);
+			assert.deepEqual((await restored.host.reload(facets, context)).failed, [], "both plugins reloaded");
+			// "I don't have it": the fresh Pi's vault adopted.
+			await restored.host.root(
+				async (ctx) => {
+					const recovery = await ctx.get(VaultRecovery, {});
+					await until(recovery.asking, (asks) => asks, within("the ask again after the reload", ctx));
 					await recovery.withoutKey({}, ctx);
 				},
 				context,
-				{ principal: owner },
+				{ principal: signedIn },
 			);
 			assert.equal(
 				await eventually(
@@ -1009,6 +1060,7 @@ describe("a new Pi restored and restarted", () => {
 				return withSecret(secrets, { thing, token }, (bytes) => [...bytes], ctx);
 			}, context);
 			assert.deepEqual(value, [7, 8, 9], "the restored Pi keeps secrets with the fresh Pi's vault key");
+			assert.deepEqual(restored.errors, [], "no error reported");
 		} finally {
 			await (fresh ?? old).close(context).catch(() => {});
 			await rm(dir, { recursive: true, force: true });

@@ -5,16 +5,20 @@
 // - the restored Pi's own key missing (restored onto another machine), applying waits for the owner's choice:
 //   - "I don't have it": the carried vault is adopted, the restored values, unreadable here, dropped (missing, so their
 //     things ask to sign in again), new secrets kept; applying again changes nothing; finishing keeps its key;
-//   - the recovery key the old Pi's Settings showed, pasted: the restored vault is kept, the old secret opens, what the
-//     new Pi sealed still opens and new secrets are kept; finishing removes the new Pi's key, unused now;
+//   - the recovery key the old Pi's Settings showed, typed: the restored vault is kept, the old secret opens, what the
+//     new Pi sealed still opens and new secrets are kept; finishing removes the new Pi's key, unused now, and finishing
+//     again changes nothing;
 //   - a wrong recovery key is refused, nothing written, the carry-over still asking;
+//   - two choices at once: the first is taken, the other refused while the typed key is written;
+//   - the kept key gone again (its file only), the next pass asks again, and the typed key goes back into its folder;
 // - the restored Pi's own key here (restored on the machine it ran on), applying keeps its vault and its values;
 // - a record that is no vault, or a vault whose key is not here, is refused, the selection unchanged.
+
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, realpath, rm, stat } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, realpath, rm, stat, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { it } from "node:test";
 import { encodeSnapshot } from "@earendil-works/chord/sync";
 import {
@@ -31,6 +35,7 @@ import { FileSystemSyncRemote, NodeExecutionEnv, OneThing, ServerRuntime } from 
 import { RestoreCarryOvers } from "@earendil-works/p4/v1/server/backup";
 import { owner, refused, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { restoreServerStore } from "../../../test/server-restore.ts";
+import { gateKeyRead } from "../../../test/vault-key.ts";
 import { type Sealed, Secrets, withSecret } from "../contract.server.ts";
 import { FileVaultKind, VaultRecovery } from "../contract.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
@@ -136,10 +141,19 @@ async function apply(server: TestServer, record: JsonValue): Promise<void> {
 	await server.host.root((ctx) => carryOver.apply(record, ctx), context);
 }
 
-/** Finishes `record` as the vault's carry-over on `server`, as the backup does once every record applied. */
+/**
+ * Finishes `record` as the vault's carry-over on `server`, as the backup does once every record applied: its checkpoint
+ * taken, then its cleanup run, twice (a crash after the cleanup, before its checkpoint left the file, runs it again).
+ */
 async function finish(server: TestServer, record: JsonValue): Promise<void> {
 	const carryOver = await vaultCarryOver(server);
-	await server.host.root((ctx) => carryOver.finish?.(record, ctx) ?? Promise.resolve(), context);
+	assert.ok(carryOver.finish !== undefined, "the vault's carry-over finishes");
+	const { checkpoint, run } = carryOver.finish;
+	await server.host.root(async (ctx) => {
+		const taken = await checkpoint(record, ctx);
+		await run(taken, ctx);
+		await run(taken, ctx);
+	}, context);
 }
 
 /** Runs `fn` with `server`'s `VaultRecovery` as its owner. */
@@ -214,7 +228,11 @@ it("keeps the restored vault with the recovery key the old Pi showed, and remove
 		assert.deepEqual(value, [...OLD_VALUE], "the old secret opens");
 		assert.deepEqual([...(await secrets.unseal({ sealed }, context))], [1, 2, 3], "carried records still open");
 		assert.deepEqual(await roundTrip(server, Uint8Array.of(4, 5)), [4, 5], "new secrets are kept, in the old vault");
-		assert.equal((await stat(fileVaultKeyPath(server.dataDir, old.vault))).mode & 0o777, 0o600, "written private");
+		// Windows keeps the key private through the profile's access list: Node reads fixed modes there.
+		if (process.platform !== "win32") {
+			const { mode } = await stat(fileVaultKeyPath(server.dataDir, old.vault));
+			assert.equal(mode & 0o777, 0o600, "written private");
+		}
 		assert.equal(
 			await asOwner(server, (recovery, ctx) => recovery.recoveryKey({}, ctx)),
 			old.recoveryKey,
@@ -244,6 +262,58 @@ it("refuses a wrong recovery key, writing nothing, and keeps asking", async () =
 		assert.equal(await asOwner(server, async (recovery) => recovery.asking.value), true, "still asking");
 		await asOwner(server, (recovery, ctx) => recovery.withoutKey({}, ctx));
 		await applying.done;
+	});
+});
+
+it("takes the first of two choices at once: the other is refused while the typed key is written", async (t) => {
+	await withRestore(async ({ server, old, carried }) => {
+		const applying = await applyAsking(server, carried);
+		const writing = Promise.withResolvers<void>();
+		const resume = Promise.withResolvers<void>();
+		// The key file's open, the first since the ask: the typed key's write (the server's plugins are built, so the file
+		// vault's own functions can't be stood in for).
+		gateKeyRead(t, async () => {
+			writing.resolve();
+			await resume.promise;
+		});
+		const typed = asOwner(server, (recovery, ctx) => recovery.restoreKey({ key: old.recoveryKey }, ctx));
+		await writing.promise;
+		const notAsked = { code: secretsPlugin.id("not-asked") };
+		await assert.rejects(
+			asOwner(server, (recovery, ctx) => recovery.withoutKey({}, ctx)),
+			notAsked,
+		);
+		await assert.rejects(
+			asOwner(server, (recovery, ctx) => recovery.restoreKey({ key: old.recoveryKey }, ctx)),
+			notAsked,
+		);
+		assert.equal(
+			await asOwner(server, async (recovery) => recovery.asking.value),
+			false,
+			"no ask while it is written",
+		);
+		resume.resolve();
+		await typed;
+		await applying.done;
+		assert.equal((await selection(server)).primaryVault?.vault, old.vault, "the restored vault is kept");
+	});
+});
+
+it("asks again at the next pass once the kept key is gone, and takes it back into the folder left", async () => {
+	await withRestore(async ({ server, old, carried }) => {
+		const first = await applyAsking(server, carried);
+		await asOwner(server, (recovery, ctx) => recovery.restoreKey({ key: old.recoveryKey }, ctx));
+		await first.done;
+		const path = fileVaultKeyPath(server.dataDir, old.vault);
+		await unlink(path);
+		assert.equal(existsSync(dirname(path)), true, "its folder stays");
+		const again = await applyAsking(server, carried);
+		await asOwner(server, (recovery, ctx) => recovery.restoreKey({ key: old.recoveryKey }, ctx));
+		await again.done;
+		assert.equal((await selection(server)).primaryVault?.vault, old.vault, "the restored vault is kept");
+		const secrets = await server.host.get(Secrets, {}, context);
+		const value = await withSecret(secrets, { thing: old.thing, token: old.token }, (b) => [...b], context);
+		assert.deepEqual(value, [...OLD_VALUE], "the old secret opens");
 	});
 });
 

@@ -24,11 +24,12 @@ export const FileVaultKind = secretsPlugin.thing("file", {
 
 /**
  * The owner's recovery key, for the owner only (`admitOwner`): `recoveryKey()` answers the primary vault's key as text
- * (`recovery-key.ts`), read on the server at each call, never in state; refused for a vault that keeps its own key (not
- * the built-in file vault). `asking`: a restored Pi whose vault key is not on this machine waits for the owner's choice
- * (`restore-carry-over.ts`): `restoreKey` with the pasted key (checked against the restored vault's fingerprint before
- * anything is written; then the key is written and the restored vault kept), or `withoutKey` (the new Pi's vault
- * adopted, the old logins dropped).
+ * (`recovery-key.ts`), read on the server at each call, never in state; refused with `no-recovery-key` for a vault that
+ * keeps its own key (not the built-in file vault) or no vault. `asking`: a restored Pi whose vault key is not on this
+ * machine waits for the owner's choice (`restore-carry-over.ts`): `restoreKey` with the typed key (checked against the
+ * restored vault's fingerprint before anything is written; then the key is written and the restored vault kept), or
+ * `withoutKey` (the new Pi's vault adopted, the old logins dropped). Each is refused with `not-asked` while nothing
+ * asks or the other choice is under way.
  */
 export const VaultRecovery = secretsPlugin.remote("recovery", {
 	version: 1,

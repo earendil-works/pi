@@ -1,9 +1,10 @@
-// The file vault's key file: private provisioning, exact lookup and refusal of unsafe filesystem entries, by POSIX's
+// The file vault's key file: private provisioning (also into a key folder left without its key), exact lookup and
+// refusal of unsafe filesystem entries, a typed key restored only for its fingerprint and a key removed, by POSIX's
 // rules (an owner and modes) and by Windows' (no modes; real entries only), the latter on every system, Windows
 // stood in for by `process.platform`.
 
 import assert from "node:assert/strict";
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { chmod, lstat, mkdir, mkdtemp, readFile, rename, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -148,6 +149,49 @@ describe("the file vault key store", { skip: ON_WINDOWS }, () => {
 		// Restoring the exact private directory and key file restores access without provisioning another key.
 		const recovered = await custodian.loadKey(VAULT, fingerprint, context);
 		recovered.fill(0);
+	});
+
+	it("publishes a key into its folder left without one, never replacing a key there, following a link or using an exposed folder", async (t) => {
+		const { dataDir, path, custodian } = await setup(t);
+		const first = await provisionFileVaultKey(dataDir, VAULT);
+		await unlink(path);
+		const second = await provisionFileVaultKey(dataDir, VAULT);
+		assert.notEqual(second, first, "a new key in the folder left");
+		assert.equal((await lstat(path)).mode & 0o7777, 0o600);
+		assert.equal(await provisionFileVaultKey(dataDir, VAULT), second, "the key there stays");
+		(await custodian.loadKey(VAULT, second, context)).fill(0);
+
+		await rename(path, `${path}.saved`);
+		await symlink(`${path}.saved`, path);
+		await refused(provisionFileVaultKey(dataDir, VAULT), "access-denied");
+		assert.ok((await lstat(path)).isSymbolicLink(), "the link is neither followed nor replaced");
+		await unlink(path);
+
+		await chmod(dirname(path), 0o755);
+		await refused(provisionFileVaultKey(dataDir, VAULT), "access-denied");
+		await assert.rejects(lstat(path), { code: "ENOENT" }, "nothing written into an exposed folder");
+	});
+
+	it("restores a typed key only for its fingerprint, keeps one there, and removes it again", async (t) => {
+		const { dataDir, path, custodian } = await setup(t);
+		const backend = fileVaultBackend(() => dataDir);
+		const key = Buffer.alloc(SECRET_KEY_BYTES, 7);
+		const fingerprint = createHash("sha256").update(key).digest("hex");
+		await assert.rejects(backend.restoreKey(VAULT, "0".repeat(64), key, context), {
+			code: secretsPlugin.id("recovery-key-wrong"),
+		});
+		await assert.rejects(lstat(dirname(path)), { code: "ENOENT" }, "a wrong key leaves no file");
+		await backend.restoreKey(VAULT, fingerprint, key, context);
+		(await custodian.loadKey(VAULT, fingerprint, context)).fill(0);
+		const other = Buffer.alloc(SECRET_KEY_BYTES, 8);
+		await refused(
+			backend.restoreKey(VAULT, createHash("sha256").update(other).digest("hex"), other, context),
+			"key-missing",
+		);
+		(await custodian.loadKey(VAULT, fingerprint, context)).fill(0);
+		await backend.removeKey(VAULT, context);
+		await backend.removeKey(VAULT, context);
+		await assert.rejects(lstat(dirname(path)), { code: "ENOENT" }, "removed, and again with nothing to remove");
 	});
 
 	it("sanitizes provisioning failures without exposing filesystem diagnostics", async (t) => {
