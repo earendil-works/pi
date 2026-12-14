@@ -26,7 +26,7 @@ function TeamsSection({ root, model }: { readonly root: WorkspaceId; readonly mo
 		case "loading":
 			return null;
 		case "unavailable":
-			return <Text>{level.why ?? t("denied")}</Text>;
+			return <Text>{level.why ?? t("notAvailable")}</Text>;
 		case "failed":
 			return <ErrorLine text={level.error} />;
 		case "ready":

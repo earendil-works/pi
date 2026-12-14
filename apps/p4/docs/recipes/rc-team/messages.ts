@@ -16,7 +16,7 @@ export const messages = teamPlugin.messages({
 		make: "Make",
 		more: "More",
 		loading: "Loading…",
-		denied: "You can't open this.",
+		notAvailable: "This isn't available.",
 		invite: "Invite",
 		hub: "Hub",
 		pickOne: (hub: string) => `${hub}: pick a team.`,

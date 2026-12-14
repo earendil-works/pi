@@ -44,7 +44,7 @@ function Workspaces({ workspace }: { readonly workspace: WorkspaceId }) {
 		case "loading":
 			return <Text>{t("loading")}</Text>;
 		case "unavailable":
-			return <Text>{t("denied")}</Text>;
+			return <Text>{t("notAvailable")}</Text>;
 		case "failed":
 			return <ErrorLine text={hold.error} />;
 		case "ready":

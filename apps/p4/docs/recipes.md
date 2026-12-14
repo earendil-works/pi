@@ -1141,7 +1141,7 @@ function TeamsSection({ root, model }: { readonly root: WorkspaceId; readonly mo
 		case "loading":
 			return null;
 		case "unavailable":
-			return <Text>{level.why ?? t("denied")}</Text>;
+			return <Text>{level.why ?? t("notAvailable")}</Text>;
 		case "failed":
 			return <ErrorLine text={level.error} />;
 		case "ready":
@@ -1821,7 +1821,7 @@ export function TeamBoard({ workspace }: WorkspaceViewProps) {
         </IconButton>
       </Stack>
       {notebooks.kind === "unavailable" ? (
-        <Text>{t("denied")}</Text>
+        <Text>{t("notAvailable")}</Text>
       ) : notebooks.kind === "failed" ? (
         <ErrorLine text={notebooks.error} />
       ) : notebooks.kind === "loading" ? (
@@ -1922,7 +1922,7 @@ function Workspaces({ workspace }: { readonly workspace: WorkspaceId }) {
     case "loading":
       return <Text>{t("loading")}</Text>;
     case "unavailable":
-      return <Text>{t("denied")}</Text>;
+      return <Text>{t("notAvailable")}</Text>;
     case "failed":
       return <ErrorLine text={hold.error} />;
     case "ready":
@@ -2095,7 +2095,7 @@ export function Sessions({ workspace }: WorkspaceViewProps) {
   const action = useAction();
   const { t } = useMessages(messages);
   if (rows.kind === "loading") return null;
-  if (rows.kind === "unavailable") return <Text>{t("denied")}</Text>;
+  if (rows.kind === "unavailable") return <Text>{t("notAvailable")}</Text>;
   if (rows.kind === "failed") return <ErrorLine text={rows.error} />;
   return (
     <Stack gap="xSmall">

@@ -41,7 +41,7 @@ export function TeamBoard({ workspace }: WorkspaceViewProps) {
 				</IconButton>
 			</Stack>
 			{notebooks.kind === "unavailable" ? (
-				<Text>{t("denied")}</Text>
+				<Text>{t("notAvailable")}</Text>
 			) : notebooks.kind === "failed" ? (
 				<ErrorLine text={notebooks.error} />
 			) : notebooks.kind === "loading" ? (

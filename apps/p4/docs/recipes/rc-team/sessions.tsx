@@ -23,7 +23,7 @@ export function Sessions({ workspace }: WorkspaceViewProps) {
 	const action = useAction();
 	const { t } = useMessages(messages);
 	if (rows.kind === "loading") return null;
-	if (rows.kind === "unavailable") return <Text>{t("denied")}</Text>;
+	if (rows.kind === "unavailable") return <Text>{t("notAvailable")}</Text>;
 	if (rows.kind === "failed") return <ErrorLine text={rows.error} />;
 	return (
 		<Stack gap="xSmall">
