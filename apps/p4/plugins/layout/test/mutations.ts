@@ -72,6 +72,30 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${L}/test/pane-focus.test.tsx`],
 		fails: "only the primary button presses",
 	},
+	{
+		rule: "ERNDL-1790: a tab dropped on a band lands before the drawn tab under the pointer (by its pane, not an index)",
+		file: `${L}/pane-drag.ts`,
+		find: 'return { kind: "tabs", paneGroup, before: (before?.dataset.paneTab as PaneId | undefined) ?? null };',
+		replace: 'return { kind: "tabs", paneGroup, before: null };',
+		tests: [`${L}/test/pane-edits.test.tsx`],
+		fails: "the drop lands before the drawn tab under the pointer",
+	},
+	{
+		rule: "ERNDL-1790: a drag under way when the layout unmounts hands nothing at release",
+		file: `${L}/pane-splits.tsx`,
+		find: "for (const detach of running) detach();",
+		replace: "",
+		tests: [`${L}/test/pane-edits.test.tsx`],
+		fails: "no edit after the unmount",
+	},
+	{
+		rule: "ERNDL-1790: a group the host gives no pane of takes no room",
+		file: `${L}/pane-splits.tsx`,
+		find: "const shown = split.children.flatMap((child, index) => (shows(child, shared.panes) ? [index] : []));",
+		replace: "const shown = split.children.map((_, index) => index);",
+		tests: [`${L}/test/pane-focus.test.tsx`],
+		fails: "no group of no given pane",
+	},
 ];
 
 await mutate(MUTATIONS);

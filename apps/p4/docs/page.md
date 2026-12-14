@@ -454,7 +454,9 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
 - A sheet shown at one width only (a phone drawer) is closed with `sheet.close()` when the viewport crosses, so no
   invisible sheet keeps a history entry (`plugins/coding/app-frame.tsx`).
 - Panes: `PaneLayout` (splits and tabs on a desktop, chips on a phone), a host's grid in a stored page slot of its own
-  (`parsePaneTree` reads it back).
+  (`parsePaneTree` reads it back). Hand the layout your whole tree and the panes you have (it hides the rest, never
+  filter the tree) and apply each edit it hands to your tree as it is then: `onChange={(edit) => setTree((now) =>
+  applyPaneEdit(now, edit))}` (target §21, "The pane grid").
 
 ## Installable and offline
 

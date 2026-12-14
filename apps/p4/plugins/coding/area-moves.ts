@@ -21,7 +21,7 @@
 import type { ThingId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { type SidePartToken, useNarrowViewport, useScreenId, type ViewRoute } from "@earendil-works/p4/v1/web";
-import { groupOf, keepPanes, type PaneFocus, type PaneId, type PaneNode } from "@earendil-works/p4/v1/web/layout";
+import { groupOf, type PaneEdit, type PaneFocus, type PaneId } from "@earendil-works/p4/v1/web/layout";
 import type { SessionSide, SideOpenOptions, SidePlacement } from "@earendil-works/p4/v1/web/transcript";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { type CodingRoute, MAIN } from "./app-route.ts";
@@ -44,7 +44,10 @@ import type { SidePart } from "./session-parts.ts";
 
 /** What the frame draws the area from, and how it moves. */
 export type AreaMoves = {
-	/** The area as shown: the stored one with the focused view in it, without views of entries the registry lacks. */
+	/**
+	 * The area as shown: the stored one with the focused view in it, its whole tree (the layout hides the views of entries
+	 * the registry lacks, which keep their place).
+	 */
 	readonly grid: AreaGrid;
 	/** The focused view's pane: the address's (the transcript when it names none). */
 	readonly focused: PaneId;
@@ -67,8 +70,8 @@ export type AreaActions = {
 	focus(pane: PaneId, how: PaneFocus): void;
 	/** Closes the views `panes`; when the focus moves, the address is replaced (no Back step). */
 	close(panes: readonly PaneId[]): void;
-	/** The person's arrangement (a drag, a split, a resize, a tab shown): the area only, never the focus. */
-	arrange(tree: PaneNode): void;
+	/** The person's arrangement (a drag, a split, a resize, a tab shown), by ids: the area only, never the focus. */
+	arrange(edit: PaneEdit): void;
 	/** The view `pane` moved inside itself (`how`: a push or a replace). */
 	piece(pane: PaneId, piece: readonly string[], how: "push" | "replace"): void;
 	/** The view `pane` was shown to the person: no longer unseen. */
@@ -145,21 +148,13 @@ export function useAreaMoves(
 		}),
 		[],
 	);
-	const shown = useMemo(() => {
-		const known = (pane: PaneId) => {
-			const view = grid.views[pane];
-			return view?.kind === "thing" || entries.some((entry) => entry.part === view?.part);
-		};
-		const tree = keepPanes(grid.tree, (pane) => pane === TRANSCRIPT || known(pane)) ?? grid.tree;
-		return tree === grid.tree ? grid : { ...grid, tree };
-	}, [grid, entries]);
 	const openParts = useMemo(
-		() => new Set(Object.values(shown.views).flatMap((view) => (view.kind === "part" ? [view.part] : []))),
-		[shown],
+		() => new Set(Object.values(grid.views).flatMap((view) => (view.kind === "part" ? [view.part] : []))),
+		[grid],
 	);
 	return useMemo(
-		() => ({ grid: shown, focused, narrow, side, openParts, act }),
-		[shown, focused, narrow, side, openParts, act],
+		() => ({ grid, focused, narrow, side, openParts, act }),
+		[grid, focused, narrow, side, openParts, act],
 	);
 }
 
@@ -204,7 +199,7 @@ function areaActions(latest: { current: Latest }): AreaActions {
 			const view = closed.focus === TRANSCRIPT || narrow ? undefined : closed.grid.views[closed.focus];
 			moveTo(latest.current, view, "replace");
 		},
-		arrange: (tree) => write((grid) => arranged(grid, tree)),
+		arrange: (edit) => write((grid) => arranged(grid, edit)),
 		piece: (pane, piece, how) => {
 			const { grid, focused, pending, narrow } = latest.current;
 			const view = grid.views[pane];

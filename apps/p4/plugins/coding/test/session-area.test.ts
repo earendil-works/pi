@@ -542,6 +542,49 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			await w.close();
 		}
 	});
+
+	// The contexts report's C3: the area handed the grid a tree without the views of entries the registry lacked, and
+	// stored the tree a resize handed back, so the entry's view was gone when its plugin came back.
+	it("keeps an entry whose plugin went in its group across a resize of the views shown", async () => {
+		const { w, deployFix, file } = await goneWorld(DESKTOP);
+		try {
+			const { page } = w;
+			const files = "pi.files.pane";
+			await page.browser.click(`[data-coding-side-toggle='${GONE}']`);
+			await at(page, address(deployFix, ["~side", GONE]));
+			await page.browser.click(`[data-coding-side-toggle='${files}']`);
+			await at(page, address(deployFix, ["~side", files]));
+			await rm(file);
+			await page.server.apply(context);
+			await gone(page, `[data-coding-area] [data-pane-tab='${sidePane(GONE)}']`);
+			await settledArea(page);
+			const shares = await page.browser.evaluate<string>(SHARES_TEXT);
+			await page.browser.evaluate(`document.querySelector("[data-coding-area] [data-pane-divider]").focus()`);
+			for (const type of ["keyDown", "keyUp"])
+				await page.browser.call("Input.dispatchKeyEvent", {
+					type,
+					key: "ArrowLeft",
+					code: "ArrowLeft",
+					windowsVirtualKeyCode: 37,
+				});
+			await page.browser.wait(`${SHARES_TEXT} !== ${JSON.stringify(shares)}`);
+			await writeFile(file, GONE_PLUGIN);
+			await page.server.apply(context);
+			await page.browser.wait(
+				`document.querySelector("[data-coding-area] [data-pane-tab='${sidePane(GONE)}']") !== null`,
+			);
+			assert.equal(
+				await page.browser.evaluate(
+					`document.querySelector("[data-coding-area] [data-pane-tab='${sidePane(GONE)}']").closest("[data-pane-group]") === document.querySelector("[data-coding-area] [data-pane-tab='${sidePane(files)}']").closest("[data-pane-group]")`,
+				),
+				true,
+				"the entry back in its group, beside Files",
+			);
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
 });
 
 /** An app placing a session frame for each session right in the address's place. */

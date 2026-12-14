@@ -1,27 +1,30 @@
 // The layout plugin's contract for web facets (`@earendil-works/p4/v1/web/layout`, target §18, §21, "The pane grid"):
 // the pane layout every view places (`PaneLayout`: its panes, and a tree of splits and tab groups the host keeps as
-// JSON), what a host does with that tree itself (plain data and pure functions: make one, open, activate, move, split
-// or close panes, keep only known ones, read one back from storage), how a component outside a layout starts a drag a
-// layout may accept (`startPaneDrag`). A host keeps its tree where it wants it to last (a stored page slot of its own,
-// read back with `parsePaneTree`). Dragging and resizing are the component's; which panes close, and what the history
-// does then, is the host's (`onClose`).
+// JSON), the edits the layout hands its host (`PaneEdit`: what the person changed, by ids, which the host applies to
+// its whole tree with `applyPaneEdit`), what a host does with that tree itself (plain data and pure functions: make
+// one, open, activate, split or close panes, keep only known ones, read one back from storage), how a component
+// outside a layout starts a drag a layout may accept (`startPaneDrag`). A host keeps its tree where it wants it to last
+// (a stored page slot of its own, read back with `parsePaneTree`). Dragging and resizing are the component's; which
+// panes close, and what the history does then, is the host's (`onClose`).
 
 import type { ComponentType, ReactNode } from "react";
 import type { PaneDrop } from "./pane-drag.ts";
 import { layoutPlugin } from "./plugin.ts";
-import type { PaneEdge, PaneGroupId, PaneId, PaneNode } from "./tree.ts";
+import type { PaneEdge, PaneEdit, PaneGroupId, PaneId, PaneNode } from "./tree.ts";
 
 // The plugin's message catalog, for translations (`translations-de`).
 export { messages } from "./messages.ts";
 export { type PaneDrop, startPaneDrag } from "./pane-drag.ts";
 export {
 	activatePane,
+	applyPaneEdit,
 	closePanes,
 	groupOf,
 	groupsOf,
 	keepPanes,
 	openPane,
 	type PaneEdge,
+	type PaneEdit,
 	type PaneGroup,
 	type PaneGroupId,
 	type PaneId,
@@ -37,7 +40,7 @@ export {
  * A pane: its id (as the tree names it), its tab's title and icon (`icon`, before the title on its tab and on the
  * drag's ghost; none: the title alone), whether the person may close it, a header row of its own under its tab (a
  * view's controls; on a phone, under the chips), whether it is new to the person (`unseen`: a dot on its tab or chip
- * until the host clears it), and its content.
+ * until the host clears it), and its content (drawn while its group shows it).
  */
 export type Pane = {
 	readonly pane: PaneId;
@@ -46,7 +49,7 @@ export type Pane = {
 	readonly closable: boolean;
 	readonly unseen?: boolean;
 	readonly header?: ReactNode;
-	readonly render: () => ReactNode;
+	readonly content: ReactNode;
 };
 
 /**
@@ -76,17 +79,20 @@ export type PaneFocus = { readonly by: "tab" | "press" };
 export type PaneDropAt = { readonly paneGroup: PaneGroupId; readonly edge: PaneEdge | "center" };
 
 /**
- * What a pane layout takes: the host's panes (a pane the tree names without one here is not shown), the tree, which the
- * host keeps (`onChange` gets every move, split and resize: a drag changes the arrangement only, never the focus, so
- * never the history), the focused pane (the one the host's route names) and its change (`onFocus`: the person chose
- * another pane, by its tab or by a press in it, `PaneFocus`), the panes the person closes (`onClose`: by ×, middle click
- * or the close menu; the host closes them with `closePanes` and replaces its address when the focus moved), and, where
- * the host accepts them, drops from outside the layout (`onExternalDrop`, a payload `startPaneDrag` began).
+ * What a pane layout takes: the host's panes (a pane the tree names without one here is not shown: a group or split
+ * left with none takes no room, and nothing of it is changed), the host's whole tree, which the host keeps (`onChange`
+ * gets each tab shown, move, split and resize as an edit by ids, which the host applies to its tree as it is then,
+ * `applyPaneEdit`: a drag changes the arrangement only, never the focus, so never the history; a drag ends when the
+ * layout unmounts, editing nothing), the focused pane (the one the host's route names) and its change (`onFocus`: the
+ * person chose another pane, by its tab or by a press in it, `PaneFocus`), the panes the person closes (`onClose`: by
+ * ×, middle click or the close menu; the host closes them with `closePanes` and replaces its address when the focus
+ * moved), and, where the host accepts them, drops from outside the layout (`onExternalDrop`, a payload
+ * `startPaneDrag` began).
  */
 export type PaneLayoutProps = {
 	readonly panes: readonly Pane[];
 	readonly tree: PaneNode;
-	readonly onChange: (tree: PaneNode) => void;
+	readonly onChange: (edit: PaneEdit) => void;
 	readonly focused: PaneId | undefined;
 	readonly onFocus: (pane: PaneId, how: PaneFocus) => void;
 	readonly onClose: (panes: readonly PaneId[]) => void;

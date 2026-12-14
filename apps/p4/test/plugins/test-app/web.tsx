@@ -52,6 +52,7 @@ import {
 } from "@earendil-works/p4/v1/web/chrome";
 import {
 	activatePane,
+	applyPaneEdit,
 	closePanes,
 	groupOf,
 	type PaneId,
@@ -483,7 +484,7 @@ function Items({ workspace, route }: WorkspaceViewProps<string | undefined>) {
 		title: pane,
 		icon: pane === "p1" ? FolderIcon : undefined,
 		closable: true,
-		render: () => <p data-item={pane} />,
+		content: <p data-item={pane} />,
 	}));
 	// The address's piece names one of the items: a pane's id, read back as one.
 	const focused = route.value as PaneId | undefined;
@@ -499,7 +500,7 @@ function Items({ workspace, route }: WorkspaceViewProps<string | undefined>) {
 			<PaneLayout
 				panes={panes}
 				tree={tree}
-				onChange={setTree}
+				onChange={(edit) => setTree(applyPaneEdit(tree, edit))}
 				focused={focused}
 				// A tab is a step, a press inside a pane moves the focus in place.
 				onFocus={(pane, { by }) => (by === "tab" ? route.go(pane) : route.replace(pane))}
@@ -587,7 +588,7 @@ function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
 			pane: tabPane(key),
 			title: key,
 			closable: true,
-			render: () => (
+			content: (
 				<HostedView
 					target={{ kind: "workspace", workspace: key as WorkspaceId }}
 					view={tab.view as ViewId}
@@ -627,7 +628,10 @@ function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
 			<PaneLayout
 				panes={panes}
 				tree={grid.tree}
-				onChange={(tree) => setGrid({ ...grid, tree })}
+				onChange={(edit) => {
+					kept.current = { ...kept.current, tree: applyPaneEdit(kept.current.tree, edit) };
+					setGrid(kept.current);
+				}}
 				onExternalDrop={(_at, drop) => route.go({ workspace: drop.key, view: testAppPlugin.view("items") }, [])}
 				focused={focusedKey === undefined ? undefined : tabPane(focusedKey)}
 				onFocus={(key, { by }) => {

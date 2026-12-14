@@ -343,10 +343,19 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1314: a view dragged into a group makes it the one that last took a view",
 		file: `${C}/area-grid.ts`,
-		find: "lastThing: moved?.paneGroup ?? grid.lastThing",
+		find: "lastThing: moved ? into : grid.lastThing",
 		replace: "lastThing: grid.lastThing",
 		tests: AREA_GRID,
 		fails: "the drop's group took the last view",
+	},
+	{
+		rule: "ERNDL-1790: an edit applies to the whole stored area, a view the layout hides kept",
+		file: `${C}/area-grid.ts`,
+		find: "const tree = applyPaneEdit(grid.tree, edit);",
+		replace:
+			'const tree = applyPaneEdit(keepPanes(grid.tree, (pane) => pane === TRANSCRIPT || !pane.startsWith("side:")) ?? grid.tree, edit);',
+		tests: AREA_GRID,
+		fails: "terms kept",
 	},
 	{
 		rule: "ERNDL-1314: an open without the focus moves no history",
