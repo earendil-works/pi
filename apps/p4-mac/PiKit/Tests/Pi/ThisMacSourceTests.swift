@@ -73,7 +73,7 @@ import Testing
 	}
 
 	@Test func aPiWhoseDataDirectoryHoldsANulIsLeftOut() async throws {
-		// Astra, ERNDL-1693 v2 review round 1: the file system's calls end a path at a NUL, `/tmp\0/other` at `/tmp`.
+		// The file system's calls end a path at a NUL: `/tmp\0/other` is `/tmp`.
 		let answer = Self.answer(
 			#"{"name":"dev","state":"running","port":1,"dataDir":"/tmp\u0000/other"}"#,
 			#"{"name":"test","state":"stopped","port":null,"dataDir":"/pis/test"}"#)

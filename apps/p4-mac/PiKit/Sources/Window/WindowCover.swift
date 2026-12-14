@@ -1,7 +1,7 @@
 // The cover over the page while it is not on screen (PiPage.swift): the page's background colour, the window's state
 // and what the person can do about it. While the window waits for its Pi, the cover says why: for the default Pi, which
-// the app starts, where its start is (ERNDL-1198); for another Pi, what the directory of Pis says of it (ERNDL-1693,
-// decision A2: the app starts no named Pi, it shows the command that does).
+// the app starts, where its start is; for another Pi, what the directory of Pis says of it (the app starts no named Pi,
+// it shows the command that does).
 
 import AppKit
 import SwiftUI
@@ -128,7 +128,7 @@ private struct LocalPiLine: View {
 }
 
 /// What the cover says of a Pi the app does not start while the window waits for it, from what the directory of Pis
-/// says of it (ERNDL-1693, decision A2; the words proposals until ERNDL-1213).
+/// says of it (the words proposals until ERNDL-1213).
 enum NamedPiLine: Equatable {
 	/// "Starting dev…"
 	case starting(name: String)

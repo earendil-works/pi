@@ -1,10 +1,10 @@
-// The p4 command the app runs to ask about this Mac's Pis (`p4 list --json`, ThisMacSource.swift; decision B1-a: p4
-// owns what a Pi is). A Release app runs its runtime copy's p4 with the copy's Node: the copy the start of the Pi makes
+// The p4 command the app runs to ask about this Mac's Pis (`p4 list --json`, ThisMacSource.swift: p4 owns what a Pi
+// is). A Release app runs its runtime copy's p4 with the copy's Node: the copy the start of the Pi makes
 // (RuntimeCopies.swift), made when first needed. A Debug build carries no payload: it runs its checkout's
 // `apps/p4/src/bin.ts` from source with the first Node on the login shell's `PATH` (LoginEnvironment.swift: an
-// interactive shell, so a Node nvm sets up in `.zshrc` too), else Homebrew's (decision D5: a developer's Node without
-// setup, from code the app has). It knows its checkout from its Info.plist's `PiCheckout`, which only a Debug build
-// sets (Config/App.xcconfig): the build, not a mode, says where its sources are, and a Release app carries none.
+// interactive shell, so a Node nvm sets up in `.zshrc` too), else Homebrew's (a developer's Node without setup, from
+// code the app has). It knows its checkout from its Info.plist's `PiCheckout`, which only a Debug build sets
+// (Config/App.xcconfig): the build, not a mode, says where its sources are, and a Release app carries none.
 //
 // Every run is bounded (ChildProcess.swift), from the home folder. A Release app's p4 runs in the app's own
 // environment: a list starts no program, and the login shell (a second, the person's profile) is not worth reading per
@@ -12,9 +12,9 @@
 // checkout's p4, the Node on the `PATH`) run off the main actor.
 //
 // Every p4 the app runs, this one and the start's (LocalPi.swift), has `HOME` set to the app's home folder
-// (`p4Environment`): the app finds the default Pi under `URL.homeDirectory`, which `CFFIXED_USER_HOME` moves, while
-// p4 reads `HOME`, which the app's and the login shell's environments keep at the real one. So both agree on where
-// this Mac's Pis are, also for an app given a home of its own (the UI tests' temporary home).
+// (`p4Environment`): the app finds the default Pi under `URL.homeDirectory`, which `CFFIXED_USER_HOME` moves, while p4
+// reads `HOME`, which the app's and the login shell's environments keep at the real one. So both agree on where this
+// Mac's Pis are, also for an app given a home of its own (the UI tests' temporary home).
 
 import Darwin
 import Foundation

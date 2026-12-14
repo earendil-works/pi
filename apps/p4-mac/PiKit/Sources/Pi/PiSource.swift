@@ -1,10 +1,10 @@
-// A source of Pis (ERNDL-1693, "Sources"): one place the app learns of Pis from, with a title the menus show over its
-// section, its listing and a refresh. This Mac's Pis are one (ThisMacSource.swift); Pis added by a link and a relay
-// account's Pis come as others. The app's directory (PiDirectory.swift) holds the sources in order, merges their Pis
-// and decides when each refreshes, one run at a time.
+// A source of Pis: one place the app learns of Pis from, with a title the menus show over its section, its listing and
+// a refresh. This Mac's Pis are one (ThisMacSource.swift); Pis added by a link and a relay account's Pis come as
+// others. The app's directory (PiDirectory.swift) holds the sources in order, merges their Pis and decides when each
+// refreshes, one run at a time.
 //
-// A source's listing is one value (decision D2b): it is loading, loaded its Pis, or failed with the Pis it had before,
-// so its state and its Pis never disagree.
+// A source's listing is one value: it is loading, loaded its Pis, or failed with the Pis it had before, so its state
+// and its Pis never disagree.
 
 import Observation
 

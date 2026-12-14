@@ -1,8 +1,7 @@
-// The File menu's windows (ERNDL-1693, part A): New Window (⌘N) opens a window on the Pi of the window in front, else
-// on the default Pi (ERNDL-1107, open decision 2); New Window for Pi lists the Pis (PiMenuContent.swift), a pick
-// opening a new window on it. The directory refreshes as File opens (any menu's tracking, PiDirectory.swift): SwiftUI
-// tells the commands nothing of it (the menu spike, row 2a). Commands are outside every window's environment: they get
-// the directory and the open windows through their initializer.
+// The File menu's windows: New Window (⌘N) opens a window on the Pi of the window in front, else on the default Pi; New
+// Window for Pi lists the Pis (PiMenuContent.swift), a pick opening a new window on it. The directory refreshes as File
+// opens (any menu's tracking, PiDirectory.swift): SwiftUI tells the commands nothing of it. Commands are outside every
+// window's environment: they get the directory and the open windows through their initializer.
 
 import SwiftUI
 

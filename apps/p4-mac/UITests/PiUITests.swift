@@ -199,7 +199,7 @@ final class PiUITests: XCTestCase {
 		// Owner, 2026-12-02: Pi is a multi-window app; it had one window and no File menu.
 		pageShown()
 		app.menuBars.menuBarItems["File"].click()
-		// On the front window's Pi (ERNDL-1693).
+		// On the front window's Pi.
 		app.menuBars.menuItems["New Window"].click()
 		XCTAssertTrue(app.windows.element(boundBy: 1).waitForExistence(timeout: 10), "no second window")
 		for index in 0..<2 {
@@ -211,7 +211,7 @@ final class PiUITests: XCTestCase {
 	}
 
 	func testTheSwitcherSwitchesTheWindowsPiAndWithOptionOpensANewWindow() throws {
-		// ERNDL-1693, decision A1: the window's Pi is the switcher's; ⌥ opens the pick in a new window.
+		// The window's Pi is the switcher's; ⌥ opens the pick in a new window.
 		pageShown()
 		XCTAssertEqual(window.title, "default")
 		let switcher = window.descendants(matching: .any)["Switch Pi"].firstMatch
@@ -239,7 +239,7 @@ final class PiUITests: XCTestCase {
 	}
 
 	func testAStoppedNamedPisCoverSaysSoWithTheCommandThatStartsItAndCopy() throws {
-		// ERNDL-1693, decision A2: the app starts only the default Pi; a stopped named Pi's cover shows `p4 --pi`.
+		// The app starts only the default Pi; a stopped named Pi's cover shows `p4 --pi`.
 		app.terminate()
 		// A Pi of the home that started once and is stopped: its data directory and its config, as p4 left them.
 		let files = FileManager.default

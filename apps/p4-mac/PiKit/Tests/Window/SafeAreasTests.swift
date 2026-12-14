@@ -189,8 +189,8 @@ import Testing
 	}
 
 	@Test func aSwitcherReachingPastTheMiddleStillLeavesTheRestToThePage() {
-		// Astra, review round 1: told by its midpoint, a wide switcher (x 96 to 396 in a 480-point window) counted as
-		// the right edge's, and the titlebar area shrank to x 80 to 88.
+		// Told by its midpoint, a wide switcher (x 96 to 396 in a 480-point window) would count as the right edge's,
+		// and the titlebar area shrink to x 80 to 88.
 		let viewport = CGSize(width: 480, height: 360)
 		let bar = CGRect(x: 0, y: 0, width: 480, height: 52)
 		let wide = CGRect(x: 96, y: 8, width: 300, height: 36)

@@ -1,15 +1,14 @@
-// The content of every menu of Pis (ERNDL-1693, decision D3): the switcher's (PiSwitcher.swift), File › New Window for
-// Pi (PiCommands.swift) and the Dock's (PiAppDelegate.swift, through `NSHostingMenu`). One SwiftUI view: a section per
-// source, in the directory's order, titled as the source, with a line while it has no answer yet or its last refresh
-// failed (its Pis then the ones it had), and each Pi by its state dot and name. SwiftUI keeps the menu AppKit draws in
-// step with the directory, also while it is open (the menu spike): when it opens, the directory refreshes by itself
-// (any menu's tracking, PiDirectory.swift), and an answer that comes meanwhile shows in place.
+// The content of every menu of Pis: the switcher's (PiSwitcher.swift), File › New Window for Pi (PiCommands.swift) and
+// the Dock's (PiAppDelegate.swift, through `NSHostingMenu`). One SwiftUI view: a section per source, in the directory's
+// order, titled as the source, with a line while it has no answer yet or its last refresh failed (its Pis then the ones
+// it had), and each Pi by its state dot and name. SwiftUI keeps the menu AppKit draws in step with the directory, also
+// while it is open: when it opens, the directory refreshes by itself (any menu's tracking, PiDirectory.swift), and an
+// answer that comes meanwhile shows in place.
 //
 // A pick either sets the window's Pi, through an inline picker that checks the window's Pi (the switcher), or opens a
 // Pi in a window (File, the Dock). ⌥ held as an item is picked opens a new window instead: read from the pick's own
 // event (`NSApp.currentEvent`), as an item's action runs once the menu closed, when the keys may be released already
-// (the menu spike: `NSEvent.modifierFlags` missed a quick ⌥ every time). No alternate items: the item stays as it is
-// while ⌥ is held (decision A1).
+// (`NSEvent.modifierFlags` misses a quick ⌥). No alternate items: the item stays as it is while ⌥ is held.
 
 import AppKit
 import SwiftUI

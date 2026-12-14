@@ -1,10 +1,9 @@
 // A window of the app (PiWindow.swift). Its value comes back as it was stored (restoration), and two windows of one Pi
 // stay apart. In a real window on two stand-in Pis (TestPi.swift) listed by a stand-in source: the window's title is
 // its Pi's name; switching makes a new page on the other Pi, its own data store and command channel, and frees the one
-// before with its page (decision A3), also when it was still connecting or loading, once its requests end (decision
-// D4); switching back loads the route the window last showed of that Pi, also after the page left the Pi's documents;
-// the app's open windows hold the window's value while it is open, its new Pi once it switched, and none once it
-// closed.
+// before with its page, also when it was still connecting or loading, once its requests end; switching back loads the
+// route the window last showed of that Pi, also after the page left the Pi's documents; the app's open windows hold the
+// window's value while it is open, its new Pi once it switched, and none once it closed.
 
 import AppKit
 import Foundation
@@ -127,10 +126,9 @@ extension OnScreen {
 				let page = try await page(of: one, in: window)
 				_ = try await page.evaluateJavaScript("history.pushState(null, '', '/w/one?tab=2'); true;")
 				try await until("the page's address moved") { page.url?.path == "/w/one" }
-				// The page leaves the Pi's documents before the switch (Astra, ERNDL-1693 v2 recheck: it came back at
-				// its root).
+				// The page leaves the Pi's documents before the switch (it must not come back at its root).
 				_ = try await page.evaluateJavaScript("location.href = 'about:blank'; true;")
-				// By the history's entry: `url` names a load's destination before it committed (Astra, recheck).
+				// By the history's entry: `url` names a load's destination before it committed.
 				try await until("the page left the Pi") {
 					page.backForwardList.currentItem?.url.absoluteString == "about:blank"
 				}
@@ -139,8 +137,7 @@ extension OnScreen {
 				#expect(two.pages.last == "/", "the other Pi had none: its root")
 				_ = try await other.evaluateJavaScript("history.pushState(null, '', '/w/two'); true;")
 				try await until("the other page's address moved") { other.url?.path == "/w/two" }
-				// By the new page's history entry: a load from the store's cache may ask the Pi nothing (Astra, review
-				// round 47).
+				// By the new page's history entry: a load from the store's cache may ask the Pi nothing.
 				@MainActor func shows(_ pi: TestPi, _ route: String) -> Bool {
 					guard let url = window.contentView?.anyWebView?.backForwardList.currentItem?.url else {
 						return false
@@ -165,7 +162,7 @@ extension OnScreen {
 				weak var before = window.contentView?.anyWebView
 				scene.value.pi = .local(name: "two")
 				_ = try await page(of: two, in: window)
-				// Its question ends within its 5 s (decision D4), its page with it.
+				// Its question ends within its 5 s, its page with it.
 				try await until("the page before freed") { before == nil && window.contentView?.anyWebView != nil }
 				#expect(one.pages.isEmpty, "nothing loaded of the Pi left")
 			}

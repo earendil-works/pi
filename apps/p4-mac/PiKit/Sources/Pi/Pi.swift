@@ -1,11 +1,11 @@
-// A Pi as the app knows it (ERNDL-1693, structure v2): one per Pi, whatever lists it. Sources list Pis
-// (PiSource.swift), the app's directory merges them by their identity (PiDirectory.swift); the windows and menus read
-// Pis, never where they come from. A Pi's identity is what a window keeps across launches (its restored value,
-// PiWindow.swift); its state is its source's last word on it; its routes say how a window reaches it, best first.
+// A Pi as the app knows it: one per Pi, whatever lists it. Sources list Pis (PiSource.swift), the app's directory
+// merges them by their identity (PiDirectory.swift); the windows and menus read Pis, never where they come from. A Pi's
+// identity is what a window keeps across launches (its restored value, PiWindow.swift); its state is its source's last
+// word on it; its routes say how a window reaches it, best first.
 //
-// This Mac's Pis are named by p4's names (`p4 --pi <name>`; the default Pi is `default`), their data directories in
-// the Pis folder (`packages/env/docs/paths.md`). A Pi's name is p4's rule wherever the app reads one (`p4 list`'s
-// answer) or uses one (the command a cover offers to copy): it holds nothing a shell reads.
+// This Mac's Pis are named by p4's names (`p4 --pi <name>`; the default Pi is `default`), their data directories in the
+// Pis folder (`packages/env/docs/paths.md`). A Pi's name is p4's rule wherever the app reads one (`p4 list`'s answer)
+// or uses one (the command a cover offers to copy): it holds nothing a shell reads.
 
 import Foundation
 

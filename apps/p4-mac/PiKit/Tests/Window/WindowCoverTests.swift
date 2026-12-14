@@ -1,9 +1,8 @@
-// The cover's lines about a Pi the app does not start (WindowCover.swift's `NamedPiLine`, ERNDL-1693, decision A2):
-// from what the directory says of the Pi, starting, stopped with its command, not answering; gone once its source
-// answered without it; nothing while it runs, is unknown, or its source has not answered or failed. Each says its
-// words, and Copy puts the stopped Pi's command alone on the pasteboard. That the cover draws the line while the window
-// waits for a Pi the app does not start is checked by hand (SwiftUI's accessibility nodes answer nothing outside an
-// assistive app).
+// The cover's lines about a Pi the app does not start (WindowCover.swift's `NamedPiLine`): from what the directory says
+// of the Pi, starting, stopped with its command, not answering; gone once its source answered without it; nothing while
+// it runs, is unknown, or its source has not answered or failed. Each says its words, and Copy puts the stopped Pi's
+// command alone on the pasteboard. That the cover draws the line while the window waits for a Pi the app does not start
+// is checked by hand (SwiftUI's accessibility nodes answer nothing outside an assistive app).
 
 import AppKit
 import Testing
@@ -48,7 +47,7 @@ import Testing
 	}
 
 	@Test func copyPutsTheCommandAloneOnThePasteboard() {
-		// Astra, review round 2: a test of the general pasteboard overwrote the person's clipboard meanwhile.
+		// A pasteboard of the test's own: the general one is the person's clipboard.
 		let pasteboard = NSPasteboard.withUniqueName()
 		defer { pasteboard.releaseGlobally() }
 		pasteboard.setString("before", forType: .URL)

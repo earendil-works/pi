@@ -1,7 +1,7 @@
-// The app's open windows (ERNDL-1693, structure v2), by their values only: each window tells its value as it appears
-// and as it switches its Pi, and takes it back as it goes (PiWindow.swift). Opening a Pi asks it which window to open
-// (OpenPiAction.swift): one already showing the Pi, which `openWindow` then brings forward, or a new one. It holds no
-// window: SwiftUI finds the window by its value.
+// The app's open windows, by their values only: each window tells its value as it appears and as it switches its Pi,
+// and takes it back as it goes (PiWindow.swift). Opening a Pi asks it which window to open (OpenPiAction.swift): one
+// already showing the Pi, which `openWindow` then brings forward, or a new one. It holds no window: SwiftUI finds the
+// window by its value.
 
 import Observation
 

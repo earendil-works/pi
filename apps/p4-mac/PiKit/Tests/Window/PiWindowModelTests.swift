@@ -375,7 +375,7 @@ extension OnScreen {
 		}
 
 		@Test func windowsWaitingForAnotherWindowsPostShareItAndOneSwitchedAwayGoesAtOnce() async throws {
-			// ERNDL-1693, decision D4b: one sign-in in flight per Pi; a window waiting for it holds nothing of its own.
+			// One sign-in in flight per Pi; a window waiting for it holds nothing of its own.
 			let pi = try TestPi()
 			defer { pi.close() }
 			pi.holdRedeems(true)
@@ -415,7 +415,7 @@ extension OnScreen {
 		}
 
 		@Test func aWindowWhoseSharedSignInWasRefusedSignsInWithAFlightOfItsOwn() async throws {
-			// ERNDL-1693, decision D4b: a new flight only once the one a window waited for failed.
+			// A new flight only once the one a window waited for failed, without spending the table's one recovery.
 			let pi = try TestPi()
 			defer { pi.close() }
 			pi.useUpNextLink()
@@ -440,8 +440,8 @@ extension OnScreen {
 		}
 
 		@Test func windowsThatSawTheirSharedSignInFailShareTheNextOne() async throws {
-			// Opus and Astra, ERNDL-1693's last review round: each waiting window started its own, one more link each.
-			// One more flight, shared. (A window waiting for a flight goes at once when switched away:
+			// The windows that waited for a flight that failed share one more flight, not one each (a link each). (A
+			// window waiting for a flight goes at once when switched away:
 			// windowsWaitingForAnotherWindowsPostShareItAndOneSwitchedAwayGoesAtOnce.)
 			let pi = try TestPi()
 			defer { pi.close() }
@@ -472,8 +472,8 @@ extension OnScreen {
 		}
 
 		@Test func aWindowSwitchedAwayWhileItsPostIsUnderWayStillGivesTheOthersItsSignIn() async throws {
-			// A post sent finishes, with the window that posted it, which goes after (decision D4b). The window is held
-			// to the post's end deliberately: the post needs only its page, and this passes either way.
+			// A post sent finishes, with the window that posted it, which goes after. The window is held to the post's
+			// end deliberately: the post needs only its page, and this passes either way.
 			let pi = try TestPi()
 			defer { pi.close() }
 			pi.holdRedeems(true)
@@ -503,7 +503,7 @@ extension OnScreen {
 		}
 
 		@Test func aWindowSwitchedAwayWhileItsLinkIsAskedForGoesBeforeTheAnswerAndPostsNothing() async throws {
-			// Opus and Astra, ERNDL-1693's last review round: the flight held the page through the ask and the post.
+			// While its link is asked for, a flight holds the Pi's connection, not the window's page.
 			let pi = try TestPi()
 			defer { pi.close() }
 			pi.holdOwnerLinks(true)
@@ -538,8 +538,8 @@ extension OnScreen {
 		}
 
 		@Test func aRunStartedAgainWhileItsLinkIsAskedForPostsNoStaleLink() async throws {
-			// Astra, ERNDL-1693's recheck: the link that comes after its run was given up is posted for nothing; the
-			// run started again waits for that flight's end, then asks a link of its own.
+			// The link that comes after its run was given up is not posted: the run started again waits for that
+			// flight's end, then asks a link of its own.
 			let pi = try TestPi()
 			defer { pi.close() }
 			pi.holdOwnerLinks(true)
@@ -561,9 +561,9 @@ extension OnScreen {
 		}
 
 		@Test func aSignInFoundOnceTheWindowsSignInNoLongerCountsIsNotKeptForThePisWindows() async throws {
-			// Astra, ERNDL-1693's last review round: a check answered after the last window left wrote the cache. A
-			// test of the guard itself (`keepForWindows` internal for it): the late check could not be staged, the
-			// windows of one Pi sharing one store's storage.
+			// A check answered after the last window left keeps nothing for the Pi's windows. A test of the guard
+			// itself (`keepForWindows` internal for it): the late check could not be staged, the windows of one Pi
+			// sharing one store's storage.
 			let pi = try TestPi()
 			defer { pi.close() }
 			let store = piDataStoreID(for: piDataDirectory(pi.dataDirectory))
@@ -1588,7 +1588,7 @@ extension OnScreen {
 		}
 
 		@Test func eachTimeThePiStopsAnsweringTheDirectoryIsAskedOnceNotAtEachSecondsWait() async throws {
-			// Astra, ERNDL-1693 v2 review round 1: told from the states a view rendered, a loss could go unseen.
+			// Told at the transition itself: from the states a view rendered, a loss could go unseen.
 			let pi = try TestPi()
 			defer { pi.close() }
 			let source = StandInSource()
@@ -1612,8 +1612,7 @@ extension OnScreen {
 		}
 
 		@Test func theCoversReloadWhileTheWindowWaitsAsksThePiAtOnce() async throws {
-			// Astra, ERNDL-1693 v2 review round 1: a named Pi not answering had no Reload; the table takes no sign-in
-			// while it waits.
+			// A named Pi not answering gets a Reload that asks at once; the table takes no sign-in while it waits.
 			let pi = try TestPi()
 			defer { pi.close() }
 			pi.answerStarting(true)
@@ -1627,7 +1626,7 @@ extension OnScreen {
 		}
 
 		@Test func aRouteRecordedAsASignInStartsIsTheOneShownNotTheOneThePageLeftBefore() async throws {
-			// Astra, ERNDL-1693 v2 recheck: /a, then /b, then Sign in while the Pi is away gave /a back to the window.
+			// /a, then /b, then Sign in while the Pi is away: the window keeps /b, the route the table recorded last.
 			let pi = try TestPi()
 			defer { pi.close() }
 			try await running(pi) { model, _ in

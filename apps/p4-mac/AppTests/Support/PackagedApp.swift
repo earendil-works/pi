@@ -8,15 +8,15 @@ import XCTest
 ///
 /// The home is a short root `/private/tmp/p4app-XXXX`, as a socket's path has at most 103 bytes. The app is launched
 /// with `CFFIXED_USER_HOME` set to it, so its runtime copy, its WebKit data and its default Pi go there: every p4 the
-/// app runs gets its home folder as `HOME` (ERNDL-1693, D1), so its `p4 start` starts the default Pi of the root, never
-/// the person's, its data, config, log and cache in the root (`<root>/Library/Application Support/Pi/Pis/default`,
+/// app runs gets its home folder as `HOME`, so its `p4 start` starts the default Pi of the root, never the person's,
+/// its data, config, log and cache in the root (`<root>/Library/Application Support/Pi/Pis/default`,
 /// `<root>/.config/pi/pis/default`, `<root>/Library/Logs/Pi/Pis/default`, `<root>/Library/Caches/Pi/Pis/default`). Its
 /// config, written before the first launch, gives it a free port of its own: a default Pi keeps 8799 otherwise, which
-/// the person's own default Pi listens on. The root is `/tmp`'s real path because
-/// `proc_pidpath` gives a process's executable by its real path, which `server()` compares. The app names the root
-/// without `/private` (Foundation drops it from the home folder): what it runs from the copy (`p4 start`, `p4 list`,
-/// Node's first run) has `/tmp/…` as its first argument; what those start (the Pi's supervisor, server and workers,
-/// esbuild) and the test's own `p4 status` have `/private/tmp/…`.
+/// the person's own default Pi listens on. The root is `/tmp`'s real path because `proc_pidpath` gives a process's
+/// executable by its real path, which `server()` compares. The app names the root without `/private` (Foundation drops
+/// it from the home folder): what it runs from the copy (`p4 start`, `p4 list`, Node's first run) has `/tmp/…` as its
+/// first argument; what those start (the Pi's supervisor, server and workers, esbuild) and the test's own `p4 status`
+/// have `/private/tmp/…`.
 ///
 /// A bash wrapper whose stdin the runner holds ends them: when the runner closes the pipe or ends in any way, SIGKILL
 /// included, the wrapper kills the root's own processes and removes the root. Those are the processes whose first

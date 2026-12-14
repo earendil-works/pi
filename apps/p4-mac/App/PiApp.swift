@@ -1,10 +1,9 @@
 // The app target: only the entry point and the app's assets (the icon, the accent colour). Everything else is in the
-// PiKit package (PiKit/). Windows showing the page of a Pi (ERNDL-1084), each on its Pi, its scene value, which SwiftUI
-// restores at relaunch (ERNDL-1693): a new window shows the default Pi; File › New Window opens another (owner,
-// 2026-12-02: Pi is a multi-window app), the windows of one Pi sharing its one sign-in (owner, 2026-12-04). At launch
-// the app starts the default Pi when none answers (ERNDL-1198, PiAppDelegate.swift), lists this Mac's Pis
-// (PiDirectory.swift), and updates itself through Sparkle when its build has a feed (PiKit's Updater.swift,
-// ERNDL-1383).
+// PiKit package (PiKit/). Windows showing the page of a Pi, each on its Pi, its scene value, which SwiftUI restores at
+// relaunch: a new window shows the default Pi; File › New Window opens another (Pi is a multi-window app), the windows
+// of one Pi sharing its one sign-in. At launch the app starts the default Pi when none answers (PiAppDelegate.swift),
+// lists this Mac's Pis (PiDirectory.swift), and updates itself through Sparkle when its build has a feed (PiKit's
+// Updater.swift).
 
 import AppKit
 import PiKit
@@ -13,7 +12,7 @@ import SwiftUI
 @main
 struct PiApp: App {
 	/// Offers the move to Applications from a disk image, then starts the default Pi when none runs and lists this
-	/// Mac's Pis, at launch (ERNDL-1198, ERNDL-1693).
+	/// Mac's Pis, at launch.
 	@NSApplicationDelegateAdaptor(PiAppDelegate.self) private var delegate
 
 	init() {

@@ -22,7 +22,7 @@ final class RuntimeCopies {
 		self.root = root
 	}
 
-	/// The copies the app makes, in `~/Library/Application Support/Pi/Runtime/` (ERNDL-1375, decision 3).
+	/// The copies the app makes, in `~/Library/Application Support/Pi/Runtime/`.
 	static func forApp() -> RuntimeCopies {
 		let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
 		return RuntimeCopies(root: support.appending(path: "Pi/Runtime", directoryHint: .isDirectory))

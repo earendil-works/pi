@@ -1,8 +1,8 @@
-// How a window reaches a Pi and signs in to it (ERNDL-1693, structure v2): one connection per kind of route, the shape
-// of the Windows app's `IPiChannel`. The window's table (WindowState.swift, shared with the Windows app) asks only
-// these two things: the origin of the Pi's page (`ask`), and a fresh one-time link that signs its data store in as the
-// owner (`redeem`). A Pi on this Mac is reached through its command channel (CommandChannel.swift); Pis reached over
-// HTTP or through a relay come as other connections.
+// How a window reaches a Pi and signs in to it: one connection per kind of route, the shape of the Windows app's
+// `IPiChannel`. The window's table (WindowState.swift, shared with the Windows app) asks only these two things: the
+// origin of the Pi's page (`ask`), and a fresh one-time link that signs its data store in as the owner (`redeem`). A Pi
+// on this Mac is reached through its command channel (CommandChannel.swift); Pis reached over HTTP or through a relay
+// come as other connections.
 
 import Foundation
 

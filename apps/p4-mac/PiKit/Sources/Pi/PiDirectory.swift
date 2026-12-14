@@ -1,13 +1,12 @@
-// The app's one directory of Pis (ERNDL-1693, structure v2): its sources in order, their Pis merged by identity (one
-// Pi, its routes best first, whatever lists it), and when each source refreshes (decision D2). The delegate owns it for
-// the app's life; the windows and menus read it from the environment and update by themselves as it changes
-// (`@Observable`): no view runs a refresh. Anything that knows the Pis may have changed asks through the environment's
-// `refreshPis` (RefreshPisAction.swift).
+// The app's one directory of Pis: its sources in order, their Pis merged by identity (one Pi, its routes best first,
+// whatever lists it), and when each source refreshes. The delegate owns it for the app's life; the windows and menus
+// read it from the environment and update by themselves as it changes (`@Observable`): no view runs a refresh. Anything
+// that knows the Pis may have changed asks through the environment's `refreshPis` (RefreshPisAction.swift).
 //
 // It runs its table (PiDirectoryState.swift): the launch's end (`launched`, once the app runs where it stays), then the
-// triggers it follows itself: the app becoming active, any menu beginning to track (one app-wide observer: AppKit
-// tells no more, the menu spike; the Dock's menu as it opens, `dockMenuOpened`), and the end of its own start of the
-// default Pi (LocalPi.swift). Each effect is a source's refresh, run in a task whose end tells the table.
+// triggers it follows itself: the app becoming active, any menu beginning to track (one app-wide observer: AppKit tells
+// no more; the Dock's menu as it opens, `dockMenuOpened`), and the end of its own start of the default Pi
+// (LocalPi.swift). Each effect is a source's refresh, run in a task whose end tells the table.
 
 import Foundation
 import Observation

@@ -1,20 +1,19 @@
-// The model that gets this Mac's default Pi running (ERNDL-1198, part A): it runs the effects of the start's table
-// (LocalPiState.swift) and tells their results as its events. One, made with the app: the app starts only the default
-// Pi (ERNDL-1693, decision A2: named Pis are listed, never started), and the windows showing it share it, their covers
-// showing its state while they wait for the Pi (WindowCover.swift); the directory of Pis refreshes once it started
-// (PiDirectory.swift).
+// The model that gets this Mac's default Pi running: it runs the effects of the start's table (LocalPiState.swift) and
+// tells their results as its events. One, made with the app: the app starts only the default Pi (named Pis are listed,
+// never started), and the windows showing it share it, their covers showing its state while they wait for the Pi
+// (WindowCover.swift); the directory of Pis refreshes once it started (PiDirectory.swift).
 //
 // The effects:
 // - `ask`: the Pi's command channel (CommandChannel.swift): only a running Pi is used as it is;
 // - `copy`: the copy of the bundle's payload in the runtime root, made once per run and shared with the p4 that lists
-//   this Mac's Pis (RuntimeCopies.swift; decision 3, owner 2026-12-09: a start runs the copy of the app's own payload;
-//   `Current`, backups and pruning are the updater's, ERNDL-1385), and meanwhile the login shell's environment
-//   (LoginEnvironment.swift, decision 2: about a second, measured);
+//   this Mac's Pis (RuntimeCopies.swift: a start runs the copy of the app's own payload; `Current`, backups and pruning
+//   are the updater's, ERNDL-1385), and meanwhile the login shell's environment (LoginEnvironment.swift: about a
+//   second, measured);
 // - `warm`: the copy's `node --version`;
 // - `start`: the copy's `p4 start` in that environment with the app's home folder as `HOME` (P4Command.swift's
 //   `p4Environment`), from the home folder: the default Pi, as a person's `p4` starts it. Its standard output carries
-//   an owner link: never read. A failure shows p4's last line, and the log it names (`… see <path>`): the app
-//   hardcodes no path of the Pi's files.
+//   an owner link: never read. A failure shows p4's last line, and the log it names (`… see <path>`): the app hardcodes
+//   no path of the Pi's files.
 // Each step's failure of the app's own is logged with its details; the cover says it in its words.
 
 import Foundation

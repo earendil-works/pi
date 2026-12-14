@@ -1,12 +1,12 @@
 // The app's delegate: it holds the move to Applications (AppMove.swift), the start of the default Pi (LocalPi.swift),
-// the directory of Pis (PiDirectory.swift, ERNDL-1693) and the app's updater (Updater.swift, ERNDL-1383) for the app's
-// life, and runs the launch's steps in their order once the app finished launching (ERNDL-1198: at launch, Q5), where
-// the move's alert can show: first the move; then, unless the app moved and quits, the updater's start, only where the
-// app stays unasked (a writable volume: from a read-only one Sparkle cannot replace the app, yet a failed check counts
-// as its last), the Pi's start and the directory's first refresh (nothing lists Pis before: from a disk image it would
-// copy the runtime before the move). It gives the Dock its menu of Pis (PiMenuContent.swift): a pick brings forward a
-// window showing that Pi, else opens one (HIG, Dock menus); with ⌥, a new one. AppKit asks for it as the menu opens,
-// which the directory takes as a menu opening (AppKit may tell no menu's tracking for the Dock's).
+// the directory of Pis (PiDirectory.swift) and the app's updater (Updater.swift) for the app's life, and runs the
+// launch's steps in their order once the app finished launching, where the move's alert can show: first the move; then,
+// unless the app moved and quits, the updater's start, only where the app stays unasked (a writable volume: from a
+// read-only one Sparkle cannot replace the app, yet a failed check counts as its last), the Pi's start and the
+// directory's first refresh (nothing lists Pis before: from a disk image it would copy the runtime before the move). It
+// gives the Dock its menu of Pis (PiMenuContent.swift): a pick brings forward a window showing that Pi, else opens one
+// (HIG, Dock menus); with ⌥, a new one. AppKit asks for it as the menu opens, which the directory takes as a menu
+// opening (AppKit may tell no menu's tracking for the Dock's).
 
 import AppKit
 import SwiftUI

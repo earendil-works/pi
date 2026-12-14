@@ -62,7 +62,7 @@ struct SafeAreas: Equatable, Encodable {
 
 	/// The region id of the window buttons.
 	static let windowControls = "window-controls"
-	/// The region id of the Pi switcher (ERNDL-1693, decision A1: as Radius's shell names its own).
+	/// The region id of the Pi switcher, as Radius's shell names its own.
 	static let piSwitcher = "pi-switcher"
 
 	/// The edge of the bar the app's controls start from: the left in a left-to-right layout, the right in a
@@ -75,10 +75,10 @@ struct SafeAreas: Equatable, Encodable {
 	/// `leading` edge, the window buttons (`buttons`, drawn `shown` opaque, from 0 to 1) and the Pi switcher
 	/// (`switcher`, the toolbar item's rectangle), the page keeping its top bar in the bar's row.
 	///
-	/// The titlebar area starts after both controls, from the leading edge (Astra, review round 1: told by each one's
-	/// midpoint, a wide switcher counted as the other edge's): after the buttons as far as they are shown (as macOS
-	/// fades them in over a full-screen window, the page's top bar makes room for them in step, as a browser's toolbar
-	/// does), after the switcher wholly (a toolbar item, never faded). Each control in the viewport is a region.
+	/// The titlebar area starts after both controls, from the leading edge (told by each one's midpoint, a wide
+	/// switcher would count as the other edge's): after the buttons as far as they are shown (as macOS fades them in
+	/// over a full-screen window, the page's top bar makes room for them in step, as a browser's toolbar does), after
+	/// the switcher wholly (a toolbar item, never faded). Each control in the viewport is a region.
 	static func measured(
 		viewport: CGSize, bar: CGRect?, buttons: CGRect?, shown: CGFloat, switcher: CGRect?, leading edge: Leading
 	) -> SafeAreas {

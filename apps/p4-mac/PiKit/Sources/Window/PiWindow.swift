@@ -1,19 +1,19 @@
-// A window of the app (ERNDL-1693, part A): its value, the window and its Pi, which SwiftUI keeps for state
-// restoration and gives back at relaunch ("SwiftUI persists the value of the binding for the purposes of state
-// restoration, and reapplies the same value when restoring the window", WindowGroup's documentation), so each window
-// comes back on its Pi; the page of that Pi (PiPage.swift), made anew for each Pi the window switches to (`.id`), the
-// page before dropped (decision A3); the transparent bar with the Pi switcher at its leading edge, after the window
-// buttons (PiSwitcher.swift); its title, the Pi's name (the Window menu, Mission Control, the Dock's window list),
-// hidden in the bar. The bar holds a flexible space after the switcher, which makes it 52 points tall, as it will be
-// with the native controls to come (Home, Share), so the page's top bar fits in it (owner, 2026-11-28); the space lets
-// left clicks through to the page but takes right-clicks across the middle of the bar (measured in the spike).
+// A window of the app: its value, the window and its Pi, which SwiftUI keeps for state restoration and gives back at
+// relaunch ("SwiftUI persists the value of the binding for the purposes of state restoration, and reapplies the same
+// value when restoring the window", WindowGroup's documentation), so each window comes back on its Pi; the page of that
+// Pi (PiPage.swift), made anew for each Pi the window switches to (`.id`), the page before dropped; the transparent bar
+// with the Pi switcher at its leading edge, after the window buttons (PiSwitcher.swift); its title, the Pi's name (the
+// Window menu, Mission Control, the Dock's window list), hidden in the bar. The bar holds a flexible space after the
+// switcher, which makes it 52 points tall, as it will be with the native controls to come (Home, Share), so the page's
+// top bar fits in it; the space lets left clicks through to the page but takes right-clicks across the middle of the
+// bar (measured in the spike).
 //
-// The window's own UUID is in its value because SwiftUI brings forward a window that already has the value
-// `openWindow` is given (same page: "If a window with a binding to the same value … already appears … the system brings
-// the existing window to the front"), and a Pi may have several windows (owner, 2026-12-02). Switching the window's Pi
-// changes `pi` only. The window remembers, in memory, the last route it showed of each Pi: switching back loads it. It
-// tells the app's open windows (OpenWindows.swift) its value while it is open, and its Pi to the menu bar's commands
-// while it is in front (`windowPi`).
+// The window's own UUID is in its value because SwiftUI brings forward a window that already has the value `openWindow`
+// is given (same page: "If a window with a binding to the same value … already appears … the system brings the existing
+// window to the front"), and a Pi may have several windows. Switching the window's Pi changes `pi` only. The window
+// remembers, in memory, the last route it showed of each Pi: switching back loads it. It tells the app's open windows
+// (OpenWindows.swift) its value while it is open, and its Pi to the menu bar's commands while it is in front
+// (`windowPi`).
 
 import SwiftUI
 

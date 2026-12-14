@@ -55,7 +55,7 @@ import Testing
 	}
 
 	@Test func aStartingPiIsToldFromARunningOneByItsDotsWords() async throws {
-		// Green both: the words tell them apart (the owner's dots, 2026-12-14).
+		// Green both: the words tell them apart.
 		let directory = PiDirectory(sources: [
 			Self.source("This Mac", .loaded([.standIn("default"), .standIn("dev", .starting)]))
 		])

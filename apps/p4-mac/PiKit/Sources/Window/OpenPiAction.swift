@@ -1,8 +1,8 @@
-// The environment's action that opens a Pi in a window (ERNDL-1693, structure v2), as SwiftUI's own actions are made:
-// data (SwiftUI's `openWindow` and the app's open windows) and `callAsFunction`, no stored closure. A new window (⌥ in
-// the switcher, File › New Window for Pi), or the window already showing the Pi, which `openWindow` brings forward when
-// given its value (the Dock's menu: SwiftUI's WindowGroup documentation, "If a window with a binding to the same value
-// … already appears … the system brings the existing window to the front"), else a new one.
+// The environment's action that opens a Pi in a window, as SwiftUI's own actions are made: data (SwiftUI's `openWindow`
+// and the app's open windows) and `callAsFunction`, no stored closure. A new window (⌥ in the switcher, File › New
+// Window for Pi), or the window already showing the Pi, which `openWindow` brings forward when given its value (the
+// Dock's menu: SwiftUI's WindowGroup documentation, "If a window with a binding to the same value … already appears …
+// the system brings the existing window to the front"), else a new one.
 
 import SwiftUI
 

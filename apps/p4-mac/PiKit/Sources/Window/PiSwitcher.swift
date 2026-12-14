@@ -1,8 +1,8 @@
-// The Pi switcher (ERNDL-1693, decision A1): a toolbar menu at the window's leading edge, after the window buttons
-// (`ToolbarItem(placement: .navigation)`, PiWindow.swift), always shown, also with one Pi: the window's Pi's state dot,
-// its name and a chevron. It opens the menu of Pis (PiMenuContent.swift) with the window's Pi checked: a pick switches
-// the window to that Pi; ⌥ held as it is picked opens it in a new window instead. It is the bar's, above the page and
-// its cover, so a window whose Pi does not answer can switch.
+// The Pi switcher: a toolbar menu at the window's leading edge, after the window buttons (`ToolbarItem(placement:
+// .navigation)`, PiWindow.swift), always shown, also with one Pi: the window's Pi's state dot, its name and a chevron.
+// It opens the menu of Pis (PiMenuContent.swift) with the window's Pi checked: a pick switches the window to that Pi; ⌥
+// held as it is picked opens it in a new window instead. It is the bar's, above the page and its cover, so a window
+// whose Pi does not answer can switch.
 //
 // The pick goes through a binding of its own, not one to the window's value by key path: its setter reads the pick's
 // event first, and with ⌥ opens a window rather than setting anything (`pick(_:in:with:)`).
@@ -11,8 +11,7 @@
 // AppKit lays the toolbar out, so the app reads the frame of the toolbar item that holds the switcher
 // (`NSWindow.piSwitcher`), found by a marker view on the menu, through public API only (`NSToolbarItem.view`; an item
 // named by `ToolbarItem(id:)` would need a toolbar the person can customize). The marker is on the menu, not in its
-// label: SwiftUI draws a menu's label as the button's title and image, and puts no view of it in the window (the menu
-// spike, row 5).
+// label: SwiftUI draws a menu's label as the button's title and image, and puts no view of it in the window.
 
 import AppKit
 import SwiftUI
@@ -58,7 +57,7 @@ struct PiSwitcher: View {
 	}
 
 	/// What accessibility says of the switcher, closed: its Pi's name and its state's words, "dev, Starting" (the dots
-	/// of a starting and a running Pi are both green: Astra, ERNDL-1693's last review round).
+	/// of a starting and a running Pi are both green).
 	static func value(_ name: String, _ state: Pi.State) -> String {
 		String(
 			localized: "Pi switcher's value", defaultValue: "\(name), \(state.words)", bundle: .module,

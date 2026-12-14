@@ -74,8 +74,8 @@ import Testing
 
 	@Test func everyP4RunsWithItsHomeFolderAsHome() async throws {
 		// The app finds the default Pi under its home folder (`CFFIXED_USER_HOME` moves it), p4 under `HOME`: a login
-		// shell's HOME elsewhere is not p4's. A home of the test's own: the release's p4 ran with the app's own (Astra,
-		// ERNDL-1693 v2 review round 1).
+		// shell's HOME elsewhere is not p4's. A home of the test's own, for both programs: the one given, not the
+		// app's.
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }
 		let home = fixture.folder.appending(path: "home", directoryHint: .isDirectory)

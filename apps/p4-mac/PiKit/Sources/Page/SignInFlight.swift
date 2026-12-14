@@ -1,20 +1,20 @@
-// The windows of one Pi signing in at the same time (ERNDL-1474, the `redeem` effect; ERNDL-1693, decision D4b): one
-// sign-in in flight per Pi, which its windows share ("single flight"). Each new owner link uses up the one before, so
-// two windows redeeming at once would spend each other's links, and one would be refused twice (Opus, review round 37).
-// So the first window of a Pi (by its data store) that needs a sign-in asks for a link and posts it; the windows that
-// need one meanwhile wait for that same post and keep the sign-in it gave in their own documents; once the one they
-// waited for failed, they share one more (the first of them starts it), each window retrying once. A window waiting
-// holds nothing in the flight: one switched away goes at once, its model and page with it, no cancellation needed; the
-// window that starts one holds only the Pi's connection while it asks for the link, and itself, its page with it, only
-// once it posts it; a post sent finishes, with the page that posted it. A Pi's flights run one at a time, also to
-// another origin (the Pi started again on another port): a link asked for uses up the one before; a window waits for
-// the one under way holding nothing, then asks again.
+// The windows of one Pi signing in at the same time (ERNDL-1474, the window's states: the `redeem` effect): one sign-in
+// in flight per Pi, which its windows share ("single flight"). Each new owner link uses up the one before, so two
+// windows redeeming at once would spend each other's links, and one would be refused twice. So the first window of a Pi
+// (by its data store) that needs a sign-in asks for a link and posts it; the windows that need one meanwhile wait for
+// that same post and keep the sign-in it gave in their own documents; once the one they waited for failed, they share
+// one more (the first of them starts it), each window retrying once. A window waiting holds nothing in the flight: one
+// switched away goes at once, its model and page with it, no cancellation needed; the window that starts one holds only
+// the Pi's connection while it asks for the link, and itself, its page with it, only once it posts it; a post sent
+// finishes, with the page that posted it. A Pi's flights run one at a time, also to another origin (the Pi started
+// again on another port): a link asked for uses up the one before; a window waits for the one under way holding
+// nothing, then asks again.
 //
 // The sign-in a flight gave last, or a window found valid, is kept for the Pi's windows signing in meanwhile: a
 // window's copy of the origin's storage may not have it yet (WebKit hands a change to the other web content processes
-// later; Astra, review round 39); a window checks it with the Pi before it uses it. It is kept while a window of the Pi
-// signs in or a flight runs (a post under way ends even if its window went: Astra, review round 40), no longer: a
-// window signing in later, after a sign-out say, finds none.
+// later); a window checks it with the Pi before it uses it. It is kept while a window of the Pi signs in or a flight
+// runs (a post under way ends even if its window went), no longer: a window signing in later, after a sign-out say,
+// finds none.
 
 import Foundation
 
@@ -36,7 +36,7 @@ enum SignInFlights {
 	private static var signing: [UUID: Int] = [:]
 
 	/// The sign-in the Pi with each data store last gave or a window found valid, and the origin it is a sign-in of: a
-	/// Pi started again on another port has the same data store, not the same sign-in (Astra, review round 38).
+	/// Pi started again on another port has the same data store, not the same sign-in.
 	static var kept: [UUID: (origin: URL, token: String)] = [:]
 
 	/// What a window needing a sign-in gets of its Pi's flights.

@@ -1,11 +1,11 @@
 // The window's page of one Pi: the page fills all of the window, in SwiftUI's `WebView`, under the window's transparent
 // bar (PiWindow.swift, which holds the bar, the Pi switcher and the window's Pi, and makes a new page for each Pi the
-// window switches to), whose window buttons float over the page (the page learns where through the safe areas). In
-// full screen the bar stays, as a browser's toolbar does (owner, 2026-12-01: as Safari); macOS reveals its window
-// buttons in place while the menu bar shows, and the page's top bar makes room for them in step (ChromeTracker.swift).
-// Until the page is ready, the cover in the page's background colour covers it (WindowCover.swift), saying the
-// window's state; the page is out of the accessibility tree then, and out of the keyboard (PageKeyboard.swift). The
-// window drags from the parts of the titlebar area the page marks for dragging and answers free (TitlebarDrag.swift).
+// window switches to), whose window buttons float over the page (the page learns where through the safe areas). In full
+// screen the bar stays, as a browser's toolbar does (as Safari's); macOS reveals its window buttons in place while the
+// menu bar shows, and the page's top bar makes room for them in step (ChromeTracker.swift). Until the page is ready,
+// the cover in the page's background colour covers it (WindowCover.swift), saying the window's state; the page is out
+// of the accessibility tree then, and out of the keyboard (PageKeyboard.swift). The window drags from the parts of the
+// titlebar area the page marks for dragging and answers free (TitlebarDrag.swift).
 //
 // The page reaches its Pi by the best route the directory of Pis knows (PiDirectory.swift), else where p4 keeps a Pi of
 // that name; the default Pi's start (LocalPi.swift) on its cover. As it goes (the window switching away), it tells the
@@ -17,11 +17,10 @@ import SwiftUI
 import WebKit
 
 /// The window's page of the Pi `pi` names, or the cover over it (one Pi per window; several windows may show one Pi,
-/// owner, 2026-12-02, sharing its one sign-in as a browser's tabs do: owner, 2026-12-04).
+/// sharing its one sign-in as a browser's tabs do).
 ///
-/// The Pi is the view's for its life: another Pi is another `PiPage` (Opus, review round 24); the one before stops
-/// following the window as it goes (`PiWindowModel.detach`), its page and model dropped (ERNDL-1693, decision A3) once
-/// their requests to the Pi end (decision D4: within 5 s).
+/// The Pi is the view's for its life: another Pi is another `PiPage`; the one before stops following the window as it
+/// goes (`PiWindowModel.detach`), its page and model dropped once their requests to the Pi end (within 5 s).
 struct PiPage: View {
 	private let pi: Pi.ID
 	/// The route the window last showed of the Pi: loaded once signed in, and the one the page shows as it goes.
@@ -84,8 +83,7 @@ struct PiPage: View {
 
 extension PiPage {
 	/// What starts the Pi `pi` names: the app's start (`localPi`) for the default Pi, the one the app starts; none for
-	/// another (ERNDL-1693, decision A2: the app starts only the default Pi; a stopped named Pi's cover shows the
-	/// command that starts it).
+	/// another (a stopped named Pi's cover shows the command that starts it).
 	static func start(of pi: Pi.ID, _ localPi: LocalPi?) -> LocalPi? {
 		pi == .defaultPi ? localPi : nil
 	}

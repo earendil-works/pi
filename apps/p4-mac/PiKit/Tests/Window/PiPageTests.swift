@@ -5,10 +5,9 @@
 // also after it focused a field and with another web view (another data store's, as a docked Web Inspector's) first in
 // the window; the keys before and after do. The cover (WindowCover.swift) is drawn in the page's light or dark
 // preference. Each page is given its Pi through a directory of its own, listing the stand-in Pi, not through anything
-// the process shares (Astra, review round 20: two tests setting a user default at once overwrote each other's); in
-// `OnScreen`, as the real windows take the keyboard and the accessibility client's attention. A page passes the
-// directory's refreshPis on to its model, which asks it when the page's Pi does not answer. Only the default Pi's page
-// gets the app's start.
+// the process shares (two tests setting a user default at once would overwrite each other's); in `OnScreen`, as the
+// real windows take the keyboard and the accessibility client's attention. A page passes the directory's refreshPis on
+// to its model, which asks it when the page's Pi does not answer. Only the default Pi's page gets the app's start.
 
 import AppKit
 import Foundation
@@ -20,7 +19,7 @@ import WebKit
 
 @Suite @MainActor struct PiPageStartTests {
 	@Test func aNamedPisPageGetsNoStartTheDefaultPisGetsTheApps() throws {
-		// ERNDL-1693, decision A2: the app starts only the default Pi.
+		// The app starts only the default Pi.
 		let folder = try temporaryDirectory()
 		defer { try? FileManager.default.removeItem(at: folder) }
 		let localPi = LocalPi(dataDirectory: folder, payload: nil, copies: RuntimeCopies(root: folder))

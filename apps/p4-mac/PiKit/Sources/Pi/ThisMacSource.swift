@@ -1,12 +1,12 @@
-// The source "This Mac" (ERNDL-1693, step B1): the Pis of this Mac, as `p4 list --json` gives them (decision B1-a: p4
-// owns what a Pi is), run through P4Command.swift. Its answer is wire input, a trust boundary: version 1 only, a state
-// p4 has no code for is `unknown` (the codes, not the text's words), a Pi without its data directory or with a name p4
-// does not take (`Pi.isPiName`: the name goes into the cover's command) is left out and logged; a bad answer, or a run
-// that failed, keeps the Pis before in the listing `failed` and is logged.
+// The source "This Mac": the Pis of this Mac, as `p4 list --json` gives them (p4 owns what a Pi is), run through
+// P4Command.swift. Its answer is wire input, a trust boundary: version 1 only, a state p4 has no code for is `unknown`
+// (the codes, not the text's words), a Pi without its data directory or with a name p4 does not take (`Pi.isPiName`:
+// the name goes into the cover's command) is left out and logged; a bad answer, or a run that failed, keeps the Pis
+// before in the listing `failed` and is logged.
 //
-// The default Pi is always listed, first: the app starts it (ERNDL-1198), and no other (decision A2). Its data
-// directory is the one the app's start asks (`Pi.ID.presumedRoute`, LocalPi.swift), whatever p4 says, so its windows
-// and its start reach the same Pi; its state is as p4 lists it, else `unknown`.
+// The default Pi is always listed, first: the app starts it, and no other. Its data directory is the one the app's
+// start asks (`Pi.ID.presumedRoute`, LocalPi.swift), whatever p4 says, so its windows and its start reach the same Pi;
+// its state is as p4 lists it, else `unknown`.
 
 import Foundation
 import OSLog

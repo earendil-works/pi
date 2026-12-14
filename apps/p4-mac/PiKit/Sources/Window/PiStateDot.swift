@@ -1,9 +1,9 @@
-// A Pi's state as the switcher and the menus of Pis show it beside its name (ERNDL-1693; the owner's dots, 2026-12-14):
-// a solid dot, told by its colour: green while it runs, also while it starts, grey while it is stopped or its state is
-// unknown, amber while it does not answer. The directory's state, not the window's. In the switcher's label a starting
-// Pi's dot pulses (its opacity), unless Reduce Motion is on; a menu's item cannot animate, so there it stays green. A
-// palette symbol image, so the menus AppKit draws from SwiftUI keep its colour, with the state's words for
-// accessibility: they tell a starting Pi from a running one where the colours alone do not.
+// A Pi's state as the switcher and the menus of Pis show it beside its name: a solid dot, told by its colour: green
+// while it runs, also while it starts, grey while it is stopped or its state is unknown, amber while it does not
+// answer. The directory's state, not the window's. In the switcher's label a starting Pi's dot pulses (its opacity),
+// unless Reduce Motion is on; a menu's item cannot animate, so there it stays green. A palette symbol image, so the
+// menus AppKit draws from SwiftUI keep its colour, with the state's words for accessibility: they tell a starting Pi
+// from a running one where the colours alone do not.
 
 import AppKit
 import SwiftUI

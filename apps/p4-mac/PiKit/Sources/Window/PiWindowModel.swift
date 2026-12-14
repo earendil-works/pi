@@ -148,7 +148,7 @@ final class PiWindowModel {
 	/// What starts the Pi this window shows, if anything.
 	@ObservationIgnored private(set) var localPi: LocalPi?
 	/// Asks the app's directory of Pis anew: when the Pi stops answering, the cover says what the directory then knows
-	/// of it (ERNDL-1693).
+	/// of it.
 	@ObservationIgnored private let refreshPis: RefreshPisAction
 	/// Whether the Pi answered since the window last began to wait for it, or the window opened: the next wait asks the
 	/// directory anew.
@@ -357,7 +357,7 @@ final class PiWindowModel {
 	/// retries once). Its result counts only in the sign-in and the run that asked.
 	///
 	/// In a task of its own, which holds the model only while it does a step: while it waits for a flight, a window
-	/// switched away goes at once, with its page (ERNDL-1693, decision D4b).
+	/// switched away goes at once, with its page.
 	private func redeem(_ origin: URL) {
 		let (signIn, run) = (signIns, runs)
 		Task { [weak self] in
@@ -444,8 +444,7 @@ final class PiWindowModel {
 	}
 
 	/// Keeps `token`, a sign-in of `origin` this window found valid, for the Pi's windows, while the sign-in numbered
-	/// `signIn` of the run numbered `run` still counts: a late check keeps nothing once its window went (Astra,
-	/// ERNDL-1693's last review round).
+	/// `signIn` of the run numbered `run` still counts: a late check keeps nothing once its window went.
 	func keepForWindows(_ token: String, of origin: URL, _ signIn: Int, _ run: Int) {
 		guard counts(signIn, run) else { return }
 		SignInFlights.kept[storeID] = (origin, token)
@@ -463,17 +462,17 @@ final class PiWindowModel {
 	/// longer counts.
 	///
 	/// Its own holds only the connection while it asks for the link: a window switched away meanwhile goes, and posts
-	/// nothing. Once its post starts, it holds the window, its page with it, to the post's end, deliberately (decision
-	/// D4b: a sign-in already sent finishes, with its window; bounded by the post): a window switched away meanwhile
-	/// still gives the Pi's windows the sign-in the Pi gave, and goes with the post's end.
+	/// nothing. Once its post starts, it holds the window, its page with it, to the post's end, deliberately (a sign-in
+	/// already sent finishes, with its window; bounded by the post): a window switched away meanwhile still gives the
+	/// Pi's windows the sign-in the Pi gave, and goes with the post's end.
 	private func flight(to origin: URL, _ signIn: Int, _ run: Int) -> SignInFlights.Taken? {
 		guard counts(signIn, run) else { return nil }
 		let connection = connection
 		let taken = SignInFlights.flight(storeID, to: origin) { [weak self] () -> Redemption in
 			guard let link = try? await connection.signInLink(for: origin) else { return .failed }
-			// From here the window, its page with it, is held to its post's end, deliberately (decision D4b: a sign-in
-			// already sent finishes, with its window). The post alone needs only the page: it finishes without the
-			// window held too (aWindowSwitchedAwayWhileItsPostIsUnderWay… passes either way).
+			// From here the window, its page with it, is held to its post's end, deliberately (a sign-in already sent
+			// finishes, with its window). The post alone needs only the page: it finishes without the window held too
+			// (aWindowSwitchedAwayWhileItsPostIsUnderWay… passes either way).
 			guard let self, let page = pageToPost(signIn, run) else { return .failed }
 			let redemption = await PiKit.redeem(link, on: origin, in: page)
 			extendLifetime(self)
@@ -501,7 +500,7 @@ final class PiWindowModel {
 	}
 
 	/// This window's own post under way: a run started again waits for it, so the sign-in the Pi gives is kept in its
-	/// document (owner, 2026-12-05), not for another window's (Astra, review round 52).
+	/// document, not for another window's.
 	@ObservationIgnored private var post: Task<Redemption, Never>?
 
 	/// The page's navigations followed for the model's life (`follow`).
@@ -523,7 +522,7 @@ final class PiWindowModel {
 	}
 
 	/// Keeps `token`, a sign-in of the Pi's windows the Pi accepted, over what the document held (`over`), while the
-	/// sign-in still counts: one given up meanwhile writes nothing (Astra, review round 41).
+	/// sign-in still counts: one given up meanwhile writes nothing.
 	///
 	/// Another one there by then is checked: a valid one is kept; else `token` is kept over it, at most a few times
 	/// (another page may remove or refuse what it holds meanwhile: Opus and Astra, review round 42).
@@ -692,16 +691,15 @@ final class PiWindowModel {
 	var shownRoute: String? { route ?? lastRoute ?? machine.route }
 
 	/// The latest route the window knew of its Pi's page while the page shows none: the one the page showed last, as
-	/// its address changed (also within a document) and as it began a navigation away from a document of the Pi, or the
-	/// one the table recorded since (a sign-in started, the Pi lost), whichever came last (Astra, ERNDL-1693 v2
-	/// rechecks).
+	/// its address changed (also within a document), or the one the table recorded since (a sign-in started, the Pi
+	/// lost), whichever came last.
 	@ObservationIgnored private var lastRoute: String?
 
 	/// Keeps the page's route as its address changes, for the model's life.
 	///
 	/// It follows what `route` reads, the history's current entry (and the page's address, which moves with it).
 	/// WebPage's navigation events come after the address moved: read there, the page may have gone on (to
-	/// `about:blank`, say: Astra, ERNDL-1693 v2 recheck).
+	/// `about:blank`, say).
 	private func followAddress() {
 		withObservationTracking {
 			_ = page.backForwardList.currentItem?.url

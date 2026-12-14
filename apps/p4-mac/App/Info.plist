@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- The keys of the app's Info.plist the build cannot generate, merged with the generated ones (Config/App.xcconfig):
-     Sparkle's (ERNDL-1383) and the app's own. The feed and the key come from App.xcconfig's PI_FEED_URL and
+     Sparkle's and the app's own. The feed and the key come from App.xcconfig's PI_FEED_URL and
      PI_SPARKLE_PUBLIC_KEY, empty unless the build is given them (scripts/build-app.sh); with no feed the app has no
      updater (Updater.swift). -->
 <plist version="1.0">

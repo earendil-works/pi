@@ -1,6 +1,6 @@
-// When the app's directory of Pis (PiDirectory.swift) refreshes its sources (ERNDL-1693, decisions D2 and D2b), as one
-// explicit state machine: a pure function from a state and an event to the next state and its effects, as the start's
-// (LocalPiState.swift). The directory runs the effects and tells their results as events.
+// When the app's directory of Pis (PiDirectory.swift) refreshes its sources, as one explicit state machine: a pure
+// function from a state and an event to the next state and its effects, as the start's (LocalPiState.swift). The
+// directory runs the effects and tells their results as events.
 //
 // The directory's phase:
 // - `waiting`: the app has not decided where it runs yet (the move to Applications, AppMove.swift): nothing refreshes.
@@ -8,12 +8,12 @@
 // - `loading`: every source's first refresh runs. The app becoming active and a menu opening are covered by it; an ask
 //   (`RefreshPisAction`) and the end of the app's own start of the default Pi may know of a change it began too early
 //   for, and ask each source once more. Once each source's first refresh ended: `ready`.
-// - `ready`: the app becoming active, any menu opening (decision B1-b: AppKit tells only that a menu began tracking,
-//   not which), an ask and the end of the app's own start refresh every source. Nothing refreshes by a timer.
+// - `ready`: the app becoming active, any menu opening (AppKit tells only that a menu began tracking, not which), an
+//   ask and the end of the app's own start refresh every source. Nothing refreshes by a timer.
 //
 // Each source refreshes one run at a time: `idle`, or `refreshing`, `stale` once a request came during the run, which
-// then runs once more as it ends (the request may know of a change the run began too early to see). A burst of
-// requests during a run is one more run.
+// then runs once more as it ends (the request may know of a change the run began too early to see). A burst of requests
+// during a run is one more run.
 
 /// The directory's refreshes: its phase and each source's.
 struct PiDirectoryMachine: Equatable {

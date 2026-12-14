@@ -190,8 +190,7 @@ the fallback. A Debug build carries no payload and shows the checkout's p4, as b
 
 ## Starting the Pi
 
-The packaged app starts the default Pi when none runs (ERNDL-1198, part A; named Pis are listed, never started:
-ERNDL-1693, decision A2), as an explicit table of its own
+The packaged app starts the default Pi when none runs (named Pis listed, never started), as an explicit table of its own
 (`LocalPiState.swift`, run by `LocalPi.swift`) beside the window's, which it leaves as it is: that table is shared with
 the Windows app, and a start is the Pi's, which all its windows share.
 
@@ -413,28 +412,27 @@ extended attribute holding a code signature makes no delta at all (only Mach-O f
 
 ## Several Pis
 
-Each window shows one Pi and can be switched to another in place (ERNDL-1693; the structure decided 2026-12-13, D1 to
-D5):
+Each window shows one Pi and can be switched to another in place:
 
 - **The directory of Pis** (`PiDirectory.swift`, which the app's delegate owns and the windows read from the
-  environment): its sources' Pis (`Pi.swift`: an identity, a state, routes best first, whether the app starts it),
-  merged by identity. One source now, This Mac (`ThisMacSource.swift`): `p4 list --json` run by the app's p4
-  (`P4Command.swift`: a Release app's runtime copy, a Debug build's checkout), its answer read as wire input; the
-  default Pi always listed, the one the app starts. When it refreshes is an explicit table (`PiDirectoryState.swift`):
-  nothing before the launch's steps ended (the move to Applications), then every source at once; after, the app
-  becoming active, any menu opening (AppKit tells no more than that a menu began tracking), the Dock's menu, the end of
-  the app's own start and an ask (`RefreshPisAction` in the environment: a window whose Pi stopped answering asks once
-  per wait). One run per source at a time, a request meanwhile one more after it; no timer.
+  environment): its sources' Pis (`Pi.swift`: an identity, a state, routes best first), merged by identity. One source
+  now, This Mac (`ThisMacSource.swift`): `p4 list --json` run by the app's p4 (`P4Command.swift`: a Release app's
+  runtime copy, a Debug build's checkout), its answer read as wire input; the default Pi always listed, the one the app
+  starts. When it refreshes is an explicit table (`PiDirectoryState.swift`): nothing before the launch's steps ended
+  (the move to Applications), then every source at once; after, the app becoming active, any menu opening (AppKit tells
+  no more than that a menu began tracking), the Dock's menu, the end of the app's own start and an ask
+  (`RefreshPisAction` in the environment: a window whose Pi stopped answering asks once per wait). One run per source at
+  a time, a request meanwhile one more after it; no timer.
 - **The window** (`PiWindow.swift`): its value, the window's UUID and its Pi's identity, which SwiftUI restores at
-  relaunch; the page of its Pi (`PiPage.swift`) made anew for each Pi it switches to, the page before dropped (decision
-  A3); the route it last showed of each Pi kept in memory, loaded when it comes back; its title the Pi's name, hidden in
-  the bar. A page reaches its Pi through the connection of the Pi's best route (`PiConnection.swift`: the command
-  channel for this Mac's Pis). The app's open windows (`OpenWindows.swift`, values only) and `openPi`
-  (`OpenPiAction.swift`) open a Pi in a new window, or bring forward the window showing it.
-- **The menus** (decision D3): one SwiftUI view of the Pis (`PiMenuContent.swift`: a section per source, a line while it
-  loads or failed, each Pi's state dot and name) in the switcher (`PiSwitcher.swift`: a toolbar menu after the window
-  buttons, the window's Pi checked; the page gets it as the region `pi-switcher`, its titlebar area after it), in File ›
-  New Window for Pi (`PiCommands.swift`, beside New Window ⌘N, on the front window's Pi) and in the Dock's menu
+  relaunch; the page of its Pi (`PiPage.swift`) made anew for each Pi it switches to, the page before dropped; the route
+  it last showed of each Pi kept in memory, loaded when it comes back; its title the Pi's name, hidden in the bar. A
+  page reaches its Pi through the connection of the Pi's best route (`PiConnection.swift`: the command channel for this
+  Mac's Pis). The app's open windows (`OpenWindows.swift`, values only) and `openPi` (`OpenPiAction.swift`) open a Pi in
+  a new window, or bring forward the window showing it.
+- **The menus**: one SwiftUI view of the Pis (`PiMenuContent.swift`: a section per source, a line while it loads or
+  failed, each Pi's state dot and name) in the switcher (`PiSwitcher.swift`: a toolbar menu after the window buttons,
+  the window's Pi checked; the page gets it as the region `pi-switcher`, its titlebar area after it), in File › New
+  Window for Pi (`PiCommands.swift`, beside New Window ⌘N, on the front window's Pi) and in the Dock's menu
   (`NSHostingMenu` from the delegate: a pick brings forward a window showing the Pi, else opens one). ⌥ held as a Pi is
   picked opens it in a new window, read from the pick's own event (`NSApp.currentEvent`). A Pi's dot
   (`PiStateDot.swift`) is solid and told by its colour: green while it runs, also while it starts (then pulsing in the
@@ -442,16 +440,15 @@ D5):
   unknown; VoiceOver says its state's words, which tell starting from running.
 - **The cover** of a window waiting for a named Pi says what the directory says of it (`WindowCover.swift`): starting,
   not running with the command that starts it (`p4 --pi dev`) and Copy, not answering, no longer on this Mac. The
-  default Pi's cover says where the app's start of it is, as before.
+  default Pi's cover says where the app's start of it is.
 
 ## Known limits
 
-- A page switched away from ends with its requests to its Pi, each bounded: within 5 s (ERNDL-1693, decision D4). A
-  silent Pi keeps a model and an empty page that long; a Pi that answers its socket but not HTTP keeps its small
-  sign-in page's process (about 30 MB) that long. One waiting for another window's sign-in goes at once: the windows
-  of a Pi share one sign-in in flight (decision D4b, `SignInFlight.swift`); the page that posts it stays until its post
-  ends.
-- The app starts only the default Pi; a stopped named Pi's cover shows the command that starts it (decision A2).
+- A page switched away from ends with its requests to its Pi, each bounded: within 5 s. A silent Pi keeps a model and an
+  empty page that long; a Pi that answers its socket but not HTTP keeps its small sign-in page's process (about 30 MB)
+  that long. One waiting for another window's sign-in goes at once: the windows of a Pi share one sign-in in flight
+  (`SignInFlight.swift`); the page that posts it stays until its post ends.
+- The app starts only the default Pi; a stopped named Pi's cover shows the command that starts it.
 - The directory knows a Pi changed only at its refreshes (the app becoming active, a menu opening, its own start, a
   window whose Pi stopped answering): a Pi started or stopped in Terminal while the app stays in front shows at the
   next of them.
