@@ -1,15 +1,12 @@
-// Reading the environment of the login shell on the server's machine: the values of some variables as a terminal the
-// person opens would have them (`shellValues`), and with them the startup files that made them (`readLoginShell`, what
-// `env-watch.ts` watches). The shell runs as an interactive login shell (`$SHELL -l -i -c`), else as a login shell (`-l
-// -c`), started with a minimal environment (`loginShellEnv`: what a terminal starts its shell with, so a variable
-// exported where the server was started masks no startup file's), its input closed, killed after five seconds; its
-// command writes the values asked for to private files (`runLoginShell`), never to its output. Only `readLoginShell`
-// traces, and only zsh, which names the files it sources (`SOURCE_TRACE`: file names, never a command). bash is not
-// traced: its trace (`-x`) prints every command expanded, values included, to a descriptor a startup file may send
-// anywhere (its standard error, or a descriptor 3 it opens itself for `BASH_XTRACEFD`), so its known startup files are
-// watched alone, and a file one of them sources is not followed. fish's files are known. The values asked for are read
-// in memory, and nothing of them is logged, thrown or kept. nushell is not read. Windows has no login shell: the user's
-// and the system's variables come from the registry (`reg query`), the user's first.
+// Reading the environment of the login shell on the server's machine, as a terminal the person opens would have it.
+// The shell starts with a minimal environment (what a terminal starts its shell with), so a variable exported where the
+// server was started masks no startup file's. Its command writes the values to private files, never to its output;
+// they are read in memory, and nothing of them is logged, thrown or kept.
+//
+// Only zsh is traced, for the files it sources (`SOURCE_TRACE`: file names, never a command). bash's trace (`-x`)
+// prints every command expanded, values included, to a descriptor a startup file may send anywhere, so its known
+// startup files are watched alone and a file one of them sources is not followed. nushell is not read. Windows has no
+// login shell: the user's and the system's variables come from the registry, the user's first.
 
 import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
