@@ -44,12 +44,14 @@ import {
 import {
 	type Attempt,
 	type AttemptId,
+	type Chose,
 	CredentialSignIn,
 	type FlowName,
 	type LoginSource,
 	type Notice,
 	type Prompt,
 	type PromptId,
+	type SignInWay,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { publicText } from "./pi-ai-texts.ts";
@@ -159,7 +161,7 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>, returns: OA
 			};
 			return {
 				attempt: self.derive([attempt], ([value]) => value),
-				start: ({ flow: name, method, thing, browserOrigin }, ctx) =>
+				start: ({ flow: name, method, way = BY_DEFAULT, thing, browserOrigin }, ctx) =>
 					move(async () => {
 						const checkStart = () => {
 							ctx.abortSignal?.throwIfAborted();
@@ -171,10 +173,10 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>, returns: OA
 						// A start may lose its caller or its requested flow while waiting its turn or for the old attempt.
 						const flow = checkStart();
 						// A new attempt's id, made here.
-						const running = new Running(uuidv7() as AttemptId, flow, lifetime.signal);
+						const running = new Running(uuidv7() as AttemptId, flow, way, lifetime.signal);
 						current = running;
 						const base = { attempt: running.attempt, flow: name, method, thing: thing ?? null };
-						let state: Attempt = { status: "working", ...base, prompt: null, notices: [] };
+						let state: Attempt = { status: "working", ...base, chose: null, prompt: null, notices: [] };
 						const update = (next: Attempt) => {
 							state = next;
 							if (current === running) show(next);
@@ -194,20 +196,21 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>, returns: OA
 								const credential = await signIn(flow, options, running, returns, ctx, {
 									prompt: ask,
 									answered: () => ask(null),
+									chose: (chose) => update({ ...state, chose }),
 									notice: (notice) => update({ ...state, notices: [...state.notices, notice] }),
 								});
 								// A flow ended meanwhile or replaced by a reload keeps nothing.
 								if (flows.value.get(name)?.value !== flow) running.interrupt();
 								running.signal.throwIfAborted();
 								keep(running.attempt, { flow: name, thing: base.thing, credential, implementation: flow });
-								update({ status: "done", ...base, notices: state.notices });
+								update({ status: "done", ...base, chose: state.chose, notices: state.notices });
 							} catch (error) {
 								const why = running.why();
 								// Replaced or cancelled: nothing of it is shown any more (the next start or the cancel drops it).
 								if (why === "ended") return;
 								if (why === "failed") reportError(`auth: a sign-in of ${name} failed`, nameOf(error), ctx);
 								const message = why === "failed" ? failedMessage(error, flow) : messages.message(why);
-								update({ status: "ended", ...base, message, notices: state.notices });
+								update({ status: "ended", ...base, chose: state.chose, message, notices: state.notices });
 							} finally {
 								running.close();
 								if (current === running) current = undefined;
@@ -310,12 +313,16 @@ function admitPerson(_params: object, principal: P4Principal, _self: AdmitSelf):
 	return constant(principal.kind === "person" ? PERSON : NOT_A_PERSON);
 }
 
-/** What a flow tells its attempt. */
+/** What a flow tells its attempt: a question open, then answered; its choice of way as answered; a step. */
 type Reports = {
 	readonly prompt: (prompt: Prompt) => void;
 	readonly answered: () => void;
+	readonly chose: (chose: Chose) => void;
 	readonly notice: (notice: Notice) => void;
 };
+
+/** A start that names no way: the flow's choice of way answered by its default. */
+const BY_DEFAULT: SignInWay = { kind: "default" };
 
 /** Why a flow ended: replaced or cancelled, or (a message key, as the person reads it) the rest. */
 type Ending = "ended" | "failed" | "expired" | "stopped";
@@ -325,6 +332,8 @@ class Running {
 	readonly attempt: AttemptId;
 	/** The flow it runs: one its plugin replaced or removed interrupts it (`interrupt`). */
 	readonly flow: CredentialFlow;
+	/** How its start answers the flow's choice of way. */
+	readonly way: SignInWay;
 	readonly signal: AbortSignal;
 	done: Promise<void> = Promise.resolve();
 	readonly #lifetime: AbortSignal;
@@ -335,9 +344,10 @@ class Running {
 	#interrupted = false;
 	#question: { readonly prompt: Prompt; readonly resolve: (value: string) => void } | undefined;
 
-	constructor(attempt: AttemptId, flow: CredentialFlow, lifetime: AbortSignal) {
+	constructor(attempt: AttemptId, flow: CredentialFlow, way: SignInWay, lifetime: AbortSignal) {
 		this.attempt = attempt;
 		this.flow = flow;
+		this.way = way;
 		this.#lifetime = lifetime;
 		this.signal = AbortSignal.any([lifetime, this.#controller.signal]);
 		this.#deadline = setTimeout(() => {
@@ -360,10 +370,19 @@ class Running {
 		this.#controller.abort();
 	}
 
-	/** Asks `input`; resolves with the person's answer, rejects when the flow or the prompt ends first. */
+	/**
+	 * Asks `input`; resolves with the person's answer, rejects when the flow or the prompt ends first. A choice of way
+	 * the start's `way` answers is answered at once, never asked; either answer is told (`reports.chose`).
+	 */
 	ask(input: AuthPrompt, reports: Reports): Promise<string> {
 		const signal = input.signal === undefined ? this.signal : AbortSignal.any([this.signal, input.signal]);
 		const prompt = promptOf(input);
+		const own = prompt.type === "select" ? answerOf(prompt, this.way) : undefined;
+		if (prompt.type === "select" && own !== undefined) {
+			if (signal.aborted) return Promise.reject(signal.reason);
+			reports.chose(choseOf(prompt, own));
+			return Promise.resolve(own);
+		}
 		return new Promise<string>((resolve, reject) => {
 			if (signal.aborted) return reject(signal.reason);
 			const abort = () => {
@@ -378,6 +397,7 @@ class Running {
 				resolve: (value) => {
 					signal.removeEventListener("abort", abort);
 					this.#question = undefined;
+					if (prompt.type === "select") reports.chose(choseOf(prompt, value));
 					reports.answered();
 					resolve(value);
 				},
@@ -481,6 +501,24 @@ function promptOf(input: AuthPrompt): Prompt {
 		type: input.type,
 		message: input.message,
 		...(input.placeholder === undefined ? {} : { placeholder: input.placeholder }),
+	};
+}
+
+/** What `way` answers choice `choice` with: its default, the option asked for where it offers it; none to ask. */
+function answerOf(choice: Extract<Prompt, { readonly type: "select" }>, way: SignInWay): string | undefined {
+	if (way.kind === "ask") return undefined;
+	if (way.kind === "option" && choice.options.some(({ option }) => option === way.option)) return way.option;
+	return choice.default;
+}
+
+/** Choice `choice` answered with `option`: the option, the choice's default, its other options. */
+function choseOf(choice: Extract<Prompt, { readonly type: "select" }>, option: string): Chose {
+	return {
+		option,
+		...(choice.default === undefined ? {} : { default: choice.default }),
+		others: choice.options
+			.filter((offered) => offered.option !== option)
+			.map(({ option: other, label }) => ({ option: other, label })),
 	};
 }
 

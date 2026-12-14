@@ -234,6 +234,17 @@ describe("the form's own calls and hold", () => {
 		out.resolve(null);
 	});
 
+	// Page audit round 2 (auth-small-1 M4): every form showing the attempt answered the flow's choice itself, so with two
+	// tabs the second's answer was refused under its form. The start names its way; a choice shown is the person's.
+	it("starts with its way and never answers the flow's choice itself", async () => {
+		const on = await pressed("https://pi.example.test/");
+		assert.deepEqual(
+			on.log.calls.flatMap(({ method, args }) => (method === "start" ? [args] : [])),
+			[{ flow: FLOW, method: "oauth", way: { kind: "default" } }],
+		);
+		assert.deepEqual(answers(on), [], "nothing answered by the form");
+	});
+
 	// Page audit round 2 (auth-small-1 P2): leaving between Sign in and the start's answer left the attempt running.
 	it("cancels the attempt a press started when the form left before the start answered", async () => {
 		const attempt = standInValue<Attempt | null>(null);

@@ -59,6 +59,31 @@ const OTHER = defineFacet((_host, self) =>
 	]),
 );
 
+/** A flow whose login asks its choice of way first (pi-ai's "browser or a code", the browser its default), then a code. */
+const CHOOSING = defineFacet((_host, self) =>
+	self.contribute(CredentialFlows, [
+		{
+			flow: own.flow("test.choosing"),
+			methods: [{ method: "oauth", label: { namespace: "test", key: "oauth", params: [] } }],
+			run: async (interaction) => {
+				const way = await interaction.prompt({
+					type: "select",
+					message: "How do you sign in?",
+					options: [
+						{ id: "browser", label: "In this browser" },
+						{ id: "code", label: "With a code" },
+					],
+					default: "browser",
+				});
+				return {
+					way,
+					code: await interaction.prompt({ type: "manual_code", message: "Paste the code" }),
+				} as JsonValue;
+			},
+		},
+	]),
+);
+
 let s: ProvidersServer | undefined;
 
 afterEach(async () => {
@@ -159,6 +184,51 @@ describe("signing in", () => {
 			"invalid",
 			"noAttempt",
 		);
+	});
+
+	// Page audit round 2 (auth-small-1 M4): every page showing the attempt answered the choice itself, so with two tabs
+	// the second's answer was refused under its form.
+	it("answers the flow's choice of way by the start's way on the server, asking the person only for `ask`", async () => {
+		s = await providersServer([], [{ name: "test-choosing", facet: CHOOSING }]);
+		const ann = await s.person("Ann");
+		const flow = own.flow("test.choosing");
+		await s.signInAs(ann, async (sign, ctx) => {
+			const byDefault = await sign.start({ flow, method: "oauth", way: { kind: "default" } }, ctx);
+			const coded = await until(
+				sign.attempt,
+				(value) => at(value, byDefault, "working"),
+				within("the code", context),
+			);
+			assert.equal(coded?.status === "working" ? coded.prompt?.type : undefined, "manual_code", "no choice asked");
+			assert.deepEqual(coded?.chose, {
+				option: "browser",
+				default: "browser",
+				others: [{ option: "code", label: "With a code" }],
+			});
+			const other = await sign.start({ flow, method: "oauth", way: { kind: "option", option: "code" } }, ctx);
+			const otherWay = await until(
+				sign.attempt,
+				(value) => at(value, other, "working"),
+				within("the other", context),
+			);
+			assert.equal(otherWay?.chose?.option, "code", "the option asked for");
+			const asking = await sign.start({ flow, method: "oauth", way: { kind: "ask" } }, ctx);
+			const asked = await until(
+				sign.attempt,
+				(value) => at(value, asking, "working"),
+				within("the choice", context),
+			);
+			const choice = asked?.status === "working" ? asked.prompt : null;
+			assert.equal(choice?.type, "select", "asked of the person");
+			assert.equal(asked?.chose, null, "nothing answered yet");
+			await sign.answer({ prompt: choice!.prompt, value: "code" }, ctx);
+			const answered = await until(
+				sign.attempt,
+				(value) => value?.attempt === asking && value.chose !== null,
+				within("the person's answer", context),
+			);
+			assert.equal(answered?.chose?.option, "code", "the person's answer, told");
+		});
 	});
 
 	it("lets only a person sign in", async () => {

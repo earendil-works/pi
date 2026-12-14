@@ -177,7 +177,7 @@ The contracts' names now (each described in its section):
 
 | Plugin | `/v1/<plugin>` (every host) | `/v1/server/<plugin>` | `/v1/worker/<plugin>` | `/v1/web/<plugin>` |
 |---|---|---|---|---|
-| auth | `Attempt`, `AttemptId`, `CredentialSignIn`, `FlowName`, `flowOf`, `LoginSource`, `messages`, `Notice`, `Prompt`, `PromptId` | `Adopted`, `CredentialFlow`, `CredentialFlows`, `CredentialInteraction`, `CredentialMethod`, `CredentialSignIns`, `OAUTH_CALLBACK_PATH`, `OAuthReturn`, `OAuthReturnHandler`, `OAuthReturnReceiver` |  | `SignInForm`, `SignInFormProps`, `SignInForThing` |
+| auth | `Attempt`, `AttemptId`, `Chose`, `CredentialSignIn`, `FlowName`, `flowOf`, `LoginSource`, `messages`, `Notice`, `Prompt`, `PromptId`, `SignInWay` | `Adopted`, `CredentialFlow`, `CredentialFlows`, `CredentialInteraction`, `CredentialMethod`, `CredentialSignIns`, `OAUTH_CALLBACK_PATH`, `OAuthReturn`, `OAuthReturnHandler`, `OAuthReturnReceiver` |  | `SignInForm`, `SignInFormProps`, `SignInForThing` |
 | backup | `BackupId`, `BackupKind`, `BackupNow`, `BackupState`, `BackupStatus`, `BackupTargetId`, `ChosenTarget`, `Counts`, `messages`, `PiBackup`, `RestoreProgress`, `TargetChoice` |  |  | `RestoreBackup` |
 | chrome |  |  |  | `Account`, `AppSwitcher`, `AppTiles`, `ChromeChoice`, `ChromeMenu`, `ChromeVariant`, `messages`, `PersonInitial`, `PluginsPage`, `Theme`, `TitleBarItem`, `TitleBarSlotName`, `TitleBarTitle`, `TopBarSlot`, `useChrome` |
 | coding | `CodingApp`, `messages`, `Project`, `ProjectInput`, `ProjectView` |  |  | `CodingRailActions`, `CodingRailRow`, `CodingRailRows`, `CodingRailSection`, `CodingRailSections`, `RailAction`, `RailModel`, `RailRow`, `RailRowView`, `RailView` |
@@ -1966,7 +1966,7 @@ login is `piAiFlow(flow, { oauth?, apiKey?, deviceCode? }, load)` (`/v1/server/p
 offers, OAuth first, the provider loaded when a sign-in starts, pi-ai's failures), each model provider kind's and the
 Pi's Radius sign-in's (the page's form and the `radius-login` command run the same flow). `thing` is the thing this
 attempt signs in for (an MCP server's sign-in, its OAuth at the server's address), else `null`. A page starts a sign-in
-one way, over its link: one for no thing through `CredentialSignIn.start({ flow, method })` (a person only), one for a
+one way, over its link: one for no thing through `CredentialSignIn.start({ flow, method, way? })` (a person only), one for a
 thing through the thing, whose kind's server code starts it behind the thing's own tick (`CredentialSignIns.start({
 flow, method, thing })`: the MCP server's `startSignIn`, Edit), so a flow checks no person. Either passes the origin
 Chord admitted the page's link from (the call's `ctx.admittedOrigin`: `http://127.0.0.1:<port>` or
@@ -1980,8 +1980,10 @@ and `press` its press, a button or a row; `forThing` starts it through the thing
 presses Sign in: the press starts the attempt and, for a method whose sign-in starts at the provider's page
 (`CredentialMethod.browser`), opens that page in a new tab (a blank tab opened in the click, pointed at the address when
 it comes, closed when the flow shows anything else first; the address's link row stays for a browser that refuses the
-tab). A choice the flow asks with a default (pi-ai's `select` prompt's `default`: a browser login over a headless one)
-is answered with it, never shown. Once the sign-in waits in the browser, the form asks whether this browser comes back
+tab). The flow's choice of way (pi-ai's `select` prompt, its `default` a browser login over a headless one) is answered on
+the server as the flow asks it, by the start's `way` (`SignInWay`: `default`, the choice's default, also when left out;
+`option`, that option where the choice offers it; `ask`, shown to the person), so no page answers it however many show
+the attempt; the attempt's `chose` says how it was answered (the option, the default, the other options), wherever. Once the sign-in waits in the browser, the form asks whether this browser comes back
 to the address the flow waits on (the redirect address its pasted-code question gives as placeholder;
 `plugins/auth/browser-return.ts`, the redirect catcher's rule): an address on the page's own origin, or a loopback one
 (`localhost`, `127.0.0.1`) from a page on a loopback origin, the browser being on Pi's machine. Where it does, the
@@ -1991,10 +1993,10 @@ Anthropic's among them, on a phone or another computer reaching Pi's public addr
 from, with Sign in. What is pasted for an address (the address, its query, `code#state`, a bare code) goes to the flow
 as that address, which checks its state. "Doesn't work?" opens a sheet: the address the browser ended on, pasted (where
 it isn't a step already), and the choice's other way in the person's words ("Use a code on another device", "Paste a
-code instead": the attempt started again on it, its pasted code then asked in place). The form answers the choice of way
-by one rule: by its default after the press, by the way asked for after "Doesn't work?", and after a failure by what the
-failure allows: Try again repeats the way this page answered where the same way may work again (an old or wrong paste,
-time running out), Sign in another way beside it, which, as Try again after any other failure, asks the person the way.
+code instead": the attempt started again on it, its pasted code then asked in place). The form starts with one way: its
+default after the press, the way asked for after "Doesn't work?", and after a failure what the failure allows: Try
+again repeats the ended attempt's `chose` where the same way may work again (an old or wrong paste, time running out),
+Sign in another way beside it, which, as Try again after any other failure, asks the person the way.
 The first in plugin order wins a flow, so a plugin adds its own or stands in for a built-in kind's (a test's scripted
 flow, `test/plugins/flows-probe`). A flow that throws ends the attempt; its `failures` says whose words the error's text
 is. `"own"` (the MCP server's): written for the person, it is the person's message as it is ("Signing in failed." when

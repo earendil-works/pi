@@ -73,6 +73,33 @@ export const Prompt = union([
 /** A question a sign-in waits for (see `Prompt`). */
 export type Prompt = Static<typeof Prompt>;
 
+/**
+ * How a start answers the flow's choice of way (pi-ai's "browser or a code"), should the flow ask one: by its default,
+ * by `option` where the choice offers it (else its default), or by asking the person (`ask`). Answered on the server
+ * as the flow asks it, so no page answers it, however many show the attempt.
+ */
+export const SignInWay = union([
+	obj({ kind: lit("default") }),
+	obj({ kind: lit("option"), option: str() }),
+	obj({ kind: lit("ask") }),
+]);
+
+/** How a start answers the flow's choice of way (see `SignInWay`). */
+export type SignInWay = Static<typeof SignInWay>;
+
+/**
+ * The flow's choice of way as an attempt answered it (by its start's way, or by the person): the option, the choice's
+ * default (if it had one) and its other options, for Try again the same way and "Doesn't work?"'s other ways.
+ */
+export const Chose = obj({
+	option: str(),
+	default: opt(str()),
+	others: arr(obj({ option: str(), label: str() })),
+});
+
+/** The flow's choice of way as an attempt answered it (see `Chose`). */
+export type Chose = Static<typeof Chose>;
+
 /** What a sign-in told the person so far: information, an address to open, a device code, progress. */
 export const Notice = union([
 	obj({ type: lit("info"), message: str(), links: opt(arr(obj({ url: str(), label: opt(str()) }))) }),
@@ -94,7 +121,8 @@ export type Notice = Static<typeof Notice>;
  * A person's sign-in (one per person at a time), tagged by `status`: `working` (perhaps waiting for an answer to
  * `prompt`), `done` (its credential waits on the server for the make or sign-in again that hands over `attempt`, for a
  * while), or `ended` (failed, expired, interrupted), with its message. `thing` is the thing it signs in for, when its
- * kind started it for one (an MCP server's), else `null`.
+ * kind started it for one (an MCP server's), else `null`; `chose`, the flow's choice of way as it was answered (`null`:
+ * none asked yet).
  */
 export const Attempt = union([
 	obj({
@@ -103,6 +131,7 @@ export const Attempt = union([
 		flow: FlowName,
 		method: str(),
 		thing: union([ThingId, nul()]),
+		chose: union([Chose, nul()]),
 		prompt: union([Prompt, nul()]),
 		notices: arr(Notice),
 	}),
@@ -112,6 +141,7 @@ export const Attempt = union([
 		flow: FlowName,
 		method: str(),
 		thing: union([ThingId, nul()]),
+		chose: union([Chose, nul()]),
 		notices: arr(Notice),
 	}),
 	obj({
@@ -120,6 +150,7 @@ export const Attempt = union([
 		flow: FlowName,
 		method: str(),
 		thing: union([ThingId, nul()]),
+		chose: union([Chose, nul()]),
 		message: MessageSchema,
 		notices: arr(Notice),
 	}),
@@ -140,9 +171,9 @@ const FlowChoice = obj({
  * credential stays on the server, with the person who signed in, until then.
  */
 export const CredentialSignIn = authPlugin.remote("credential-sign-in", {
-	// 2: an attempt's `thing` (a sign-in its kind started for it); 3: a choice's `default`, a method's `browser`. A page
-	// from before reloads.
-	version: 3,
+	// 2: an attempt's `thing` (a sign-in its kind started for it); 3: a choice's `default`, a method's `browser`; 4:
+	// `start`'s `way`, an attempt's `chose`. A page from before reloads.
+	version: 4,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -150,10 +181,11 @@ export const CredentialSignIn = authPlugin.remote("credential-sign-in", {
 	methods: {
 		/**
 		 * Starts a sign-in of `flow` by `method`, for no thing (one for a thing starts through the thing), ending the
-		 * caller's unfinished one; answers its id. The attempt returns the browser to Pi on the origin Chord admitted the
-		 * caller's link from (`ctx.admittedOrigin`), where the flow's provider accepts that address.
+		 * caller's unfinished one, the flow's choice of way answered by `way` (left out: by its default); answers its id.
+		 * The attempt returns the browser to Pi on the origin Chord admitted the caller's link from
+		 * (`ctx.admittedOrigin`), where the flow's provider accepts that address.
 		 */
-		start: method(obj({ flow: FlowName, method: str() }), AttemptId),
+		start: method(obj({ flow: FlowName, method: str(), way: opt(SignInWay) }), AttemptId),
 		/** Answers the current sign-in's question `prompt`. */
 		answer: method(obj({ prompt: PromptId, value: str({ max: 100_000 }) })),
 		/** Ends the caller's sign-in `attempt` (a finished one's credential is dropped). */
