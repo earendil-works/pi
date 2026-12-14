@@ -219,10 +219,8 @@ export type InviteUses = Static<typeof InviteUses>;
 /**
  * An open invite link of a workspace, as Share lists it for its Admins (target §10, §18): its id (`revokeInvite`'s),
  * the inviter's note, the rung it gives and its target (`null`: the workspace; else one thing there, named), how often
- * it may be used and has been, the group it joins (`null`: none), when it expires, who made it (`ShareSetter`), and the
- * people who came through it (each with a role row or a group membership whose source is the link, or made by the
- * link: what `removePeople` takes), each with `goes`: such a revoke removes them from the Pi too (the link made them
- * and nothing else names them).
+ * it may be used and has been, the group it joins (`null`: none), when it expires and who made it (`ShareSetter`). The
+ * people who came through it are its own object, held for an open link only (`InviteLink`).
  */
 export const LinkRow = obj({
 	invite: str<InviteId>(),
@@ -234,7 +232,6 @@ export const LinkRow = obj({
 	group: union([obj({ group: GroupId, name: str() }), nul()]),
 	expiresAt: EpochMs,
 	by: ShareSetter,
-	people: arr(obj({ person: PersonId, name: str(), opens: bool(), goes: bool() })),
 });
 
 /** An open invite link (see `LinkRow`). */
@@ -463,11 +460,12 @@ export const ShareList = thingsPlugin.remote("share-list", {
 
 /**
  * The open invite links of `workspace`, for its Share holders (Admin) there (target §10, §18; Share's links list):
- * whole and live (a place's links are few), each with the people it brought; a link leaves it when it is revoked,
- * used up or expired.
+ * whole and live (a place's links are few; an open link's people are `InviteLink`'s); a link leaves it when it is
+ * revoked, used up or expired.
  */
 export const InviteLinks = thingsPlugin.remote("invite-links", {
-	version: 1,
+	// 2: a row without its people (`InviteLink`).
+	version: 2,
 	params: { workspace: WorkspaceId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -568,7 +566,8 @@ export const PersonRoles = thingsPlugin.remote("person-roles", {
  * as its workspace's Share lists it, with where it was made; a link leaves it when it is revoked, used up or expired.
  */
 export const AllInviteLinks = thingsPlugin.remote("all-invite-links", {
-	version: 1,
+	// 2: a row's link without its people (`InviteLink`).
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

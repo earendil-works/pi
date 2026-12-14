@@ -114,7 +114,8 @@ const ShareRows = thingsPlugin.local("share-rows", {
 
 /** A workspace's open invite links, for one caller holding Share there (`InviteLinks`). */
 const LinkRows = thingsPlugin.local("link-rows", {
-	version: 1,
+	// 2: rows without their people.
+	version: 2,
 	params: { workspace: WorkspaceId, callerKey: CallerKey },
 	members: { rows: LinkRowOrder },
 });
@@ -142,7 +143,8 @@ const ArchivedRows = thingsPlugin.local("archived-rows", {
 
 /** Every open invite link in the Pi, for one owner (`AllInviteLinks`). */
 const PiLinkRows = thingsPlugin.local("pi-link-rows", {
-	version: 1,
+	// 2: rows without their people.
+	version: 2,
 	params: { callerKey: CallerKey },
 	members: { rows: PiLinkRowOrder },
 });

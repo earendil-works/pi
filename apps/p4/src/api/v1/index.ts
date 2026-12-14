@@ -568,6 +568,7 @@ export {
 	ChildPresence,
 	ChildRow,
 	InviteUses,
+	LinkPerson,
 	LinkRow,
 	ManagedRow,
 	ManagedThingsList,

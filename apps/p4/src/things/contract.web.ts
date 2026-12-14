@@ -62,6 +62,7 @@ export {
 	useAllInviteLinks,
 	useAllPeople,
 	useArchived,
+	useInviteLink,
 	useInviteLinks,
 	useLocate,
 	useManagedThings,

@@ -43,7 +43,6 @@ import { hereOf, shareList, shareRow } from "../../src/things/list-rows.ts";
 import {
 	InviteAgents,
 	InviteLink,
-	InviteLinks,
 	InvitePreview,
 	type LinkPerson,
 	PartyInherited,
@@ -1009,15 +1008,21 @@ describe("a computed list's upkeep", () => {
 			{ workspace: team, role: "viewer", group: crew, uses: "unlimited", by: ann.party },
 			context,
 		);
-		let seen: readonly LinkRow[] = [];
-		const held = (await engine.attachList({ list: "links", workspace: team, asker: ann.caller }, {
+		let seen: readonly LinkPerson[] = [];
+		const source = {
+			list: "linkPeople",
+			workspace: team,
+			asker: ann.caller,
+			invite: link.invite as InviteId,
+		} as const;
+		const held = (await engine.attachList(source, {
 			advance: (change: { readonly kind: string; readonly value?: unknown }) => {
-				if (change.kind === "value") seen = change.value as readonly LinkRow[];
+				if (change.kind === "value") seen = change.value as readonly LinkPerson[];
 			},
 			end: () => {},
 		} as never))!;
-		seen = held.value as readonly LinkRow[];
-		const people = () => seen.find(({ invite }) => invite === link.invite)?.people.map(({ name }) => name);
+		seen = held.value as readonly LinkPerson[];
+		const people = () => seen.map(({ name }) => name);
 		const memberships = () => w.rows("group-members").filter((m) => m.person === bob.id && m.group === crew).length;
 		try {
 			assert.deepEqual(people(), []);
@@ -1676,22 +1681,22 @@ describe("a link's people", () => {
 		assert.equal((await store.redeemInvite({ link, person: ann.id }, context)).kind, "joined");
 		// Mario's case: the row the link wrote for Bo is gone (removed in Share): he is still the link's.
 		await store.unsetRole({ workspace: family, party: { kind: "person", person: bo } }, context);
-		await holding<LinkRow>(asOwner, InviteLinks, { workspace: family }, async (held, ctx) => {
-			const people = () =>
-				Object.fromEntries(
-					held
-						.rows()
-						.find((row) => row.invite === invite)!
-						.people.map(({ name, goes }) => [name, goes]),
+		await holdingRows<LinkPerson>(
+			asOwner,
+			InviteLink,
+			{ workspace: family, invite },
+			"people",
+			async (rows, list, ctx) => {
+				const people = () => Object.fromEntries(rows().map(({ name, goes }) => [name, goes]));
+				assert.deepEqual(
+					people(),
+					{ Mia: true, Bo: true, Ann: false },
+					"its rows' people and those it made, each with goes",
 				);
-			assert.deepEqual(
-				people(),
-				{ Mia: true, Bo: true, Ann: false },
-				"its rows' people and those it made, each with goes",
-			);
-			await role(other, { kind: "person", person: mia }, "viewer");
-			await until(held.ref.list, () => people().Mia === false, within("Mia kept by a role elsewhere", ctx));
-		});
+				await role(other, { kind: "person", person: mia }, "viewer");
+				await until(list, () => people().Mia === false, within("Mia kept by a role elsewhere", ctx));
+			},
+		);
 	});
 });
 

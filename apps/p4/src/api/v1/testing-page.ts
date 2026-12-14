@@ -14,6 +14,7 @@ export type {
 	PlaceTick,
 	StandInFacts,
 	StandInGroup,
+	StandInLink,
 	StandInPlace,
 	StandInPreference,
 	StandInSelection,

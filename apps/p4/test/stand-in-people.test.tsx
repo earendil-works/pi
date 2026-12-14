@@ -95,7 +95,6 @@ function link(invite: string, note: string): LinkRow {
 		group: null,
 		expiresAt: 1 as EpochMs,
 		by: { kind: "system", as: "owner" },
-		people: [],
 	};
 }
 

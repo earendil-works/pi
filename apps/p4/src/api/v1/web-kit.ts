@@ -46,6 +46,7 @@ export {
 	useAllGroups,
 	useAllInviteLinks,
 	useAllPeople,
+	useInviteLink,
 	useInviteLinks,
 	usePicker,
 } from "../../things/lists-page.ts";

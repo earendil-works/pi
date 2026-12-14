@@ -49,7 +49,9 @@ import {
 	AllPeople,
 	ArchivedList,
 	type ArchivedRow,
+	InviteLink,
 	InviteLinks,
+	type LinkPerson,
 	type LinkRow,
 	type ManagedRow,
 	ManagedThingsList,
@@ -67,6 +69,7 @@ import {
 	ThingsList,
 } from "./lists.ts";
 import { Locate, type LocateAnswer, NOT_ASKED } from "./locate.ts";
+import type { InviteId } from "./people.ts";
 import type { Selection, SelectionRow } from "./selection-spec.ts";
 import { type ChunkState, type Chunks, NO_CHUNKS, nextChunks, releasedChunks } from "./target-chunks.ts";
 import { TargetNames, type TargetThing, type TargetWorkspace } from "./target-names.ts";
@@ -174,6 +177,18 @@ export function useAllGroups(): WholeHold<PiGroupRow> {
 export function useInviteLinks(workspace: WorkspaceId): WholeHold<LinkRow> {
 	return useWhole<LinkRow, typeof InviteLinks>(InviteLinks, { workspace });
 }
+
+/**
+ * The people open link `invite` of `workspace` brought (`InviteLink`), whole and live, for its Admins: a link's sheet
+ * and its Revoke (whether a revoke removes each from the Pi, `goes`).
+ */
+export function useInviteLink(workspace: WorkspaceId, invite: InviteId): WholeHold<LinkPerson> {
+	const hold = useHeld(InviteLink, { workspace, invite }, PEOPLE);
+	return hold.kind === "ready" ? (wholeOf(hold.held.data.people) as WholeHold<LinkPerson>) : hold;
+}
+
+/** What a link's people's hold reads. */
+const PEOPLE = ["people"] as const;
 
 /**
  * The live workspaces at or below `under` where the caller has a role (`RolePlaces`), with `containers` only those of a

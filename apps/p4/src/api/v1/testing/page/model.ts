@@ -55,6 +55,8 @@ import type { GroupInfo } from "../../../../things/group.ts";
 import {
 	ArchivedRowOrder,
 	ChildRowOrder,
+	type LinkPerson,
+	LinkPersonOrder,
 	LinkRowOrder,
 	ManagedRowOrder,
 	PickerRowOrder,
@@ -114,8 +116,9 @@ export type StandInFacts = {
  * as at the place above; at Pi, every tick); its line (Opens with, Private, things from above shown); its facts and the
  * person's marks on it; what the person may make there (`make` granted while it offers anything); the person's own role
  * row there (`role`: `RolePlaces` lists this place and those below it with the nearest such rung on their way); the
- * parties with a role there as Share lists them (`people`), its open invite links (`invites`) and the archived places
- * below it as its archive lists them (`archived`); its things; the places right below.
+ * parties with a role there as Share lists them (`people`), its open invite links (`invites`, each with the people it
+ * brought, `InviteLink`'s) and the archived places below it as its archive lists them (`archived`); its things; the
+ * places right below.
  */
 export type StandInPlace = {
 	readonly workspace: WorkspaceId;
@@ -130,11 +133,14 @@ export type StandInPlace = {
 	readonly makes?: Makes;
 	readonly role?: Rung;
 	readonly people?: readonly ShareRow[];
-	readonly invites?: readonly LinkRow[];
+	readonly invites?: readonly StandInLink[];
 	readonly archived?: readonly ArchivedRow[];
 	readonly things?: readonly StandInThing[];
 	readonly children?: readonly StandInPlace[];
 };
+
+/** An open invite link of a place as Share lists it, and the people it brought as its sheet lists them (`InviteLink`). */
+export type StandInLink = LinkRow & { readonly people?: readonly LinkPerson[] };
 
 /**
  * A thing living at a place, as its rows show it (`ThingListRow`'s fields, each left out as a plain thing has it: no
@@ -222,7 +228,7 @@ type Place = {
 	makes: Makes;
 	readonly role: Rung | undefined;
 	people: readonly ShareRow[];
-	invites: readonly LinkRow[];
+	invites: readonly StandInLink[];
 	archived: readonly ArchivedRow[];
 	things: StandInThing[];
 	children: WorkspaceId[];
@@ -513,14 +519,26 @@ export class StandInModel {
 	/** Place `workspace`'s open invite links, live, by key. */
 	invites(workspace: WorkspaceId): StandInRows<typeof LinkRowOrder.schema> {
 		const id = this.resolved(workspace);
-		return this.#rowsOf(`invites:${id}`, LinkRowOrder, () => this.#places.get(id)?.invites ?? []);
+		return this.#rowsOf(`invites:${id}`, LinkRowOrder, () =>
+			(this.#places.get(id)?.invites ?? []).map(({ people: _, ...link }) => link),
+		);
+	}
+
+	/** The people open link `invite` of place `workspace` brought (none for a link not open there), live, by key. */
+	linkPeople(workspace: WorkspaceId, invite: string): StandInRows<typeof LinkPersonOrder.schema> {
+		const id = this.resolved(workspace);
+		return this.#rowsOf(
+			`link-people:${id}:${invite}`,
+			LinkPersonOrder,
+			() => this.#places.get(id)?.invites.find((link) => link.invite === invite)?.people ?? [],
+		);
 	}
 
 	/** Every place's open invite links, each with the place it was made at and its name, live, by key. */
 	allInvites(): StandInRows<typeof PiLinkRowOrder.schema> {
 		return this.#rowsOf("all-invites", PiLinkRowOrder, () =>
 			[...this.#places.values()].flatMap(({ workspace, name, invites }) =>
-				invites.map((link): PiLinkRow => ({ invite: link.invite, link, workspace, place: name })),
+				invites.map(({ people: _, ...link }): PiLinkRow => ({ invite: link.invite, link, workspace, place: name })),
 			),
 		);
 	}
@@ -768,8 +786,8 @@ export class StandInModel {
 		this.#changed();
 	}
 
-	/** Sets place `workspace`'s open invite links. */
-	setInvites(workspace: WorkspaceId, invites: readonly LinkRow[]): void {
+	/** Sets place `workspace`'s open invite links, each with the people it brought. */
+	setInvites(workspace: WorkspaceId, invites: readonly StandInLink[]): void {
 		this.#places.get(this.resolved(workspace))!.invites = invites;
 		this.#changed();
 	}

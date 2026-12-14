@@ -1924,8 +1924,8 @@ const REVIEW_1503: readonly Mutation[] = [
 	{
 		rule: "the links list leaves out a link whose thing isn't available there",
 		file: "src/things/invite-links.ts",
-		find: "\t\tif (link.target !== NO_TARGET && !here.access.things.has(link.target)) continue;\n\t\tconst row = linkRow(r, link, here);\n\t\trows.push(row);",
-		replace: "\t\tconst row = linkRow(r, link, here);\n\t\trows.push(row);",
+		find: "\t\tif (link.target !== NO_TARGET && !here.access.things.has(link.target)) continue;\n\t\trows.push(linkRow(r, link, here));",
+		replace: "\t\trows.push(linkRow(r, link, here));",
 		tests: ["test/things/list-objects.test.ts"],
 	},
 	{
@@ -2199,8 +2199,8 @@ const REVIEW_1503: readonly Mutation[] = [
 	{
 		rule: "the links list names the parties who made its links",
 		file: "src/things/invite-links.ts",
-		find: "\tfor (const maker of setterOf(link.by)) named.add(maker);\n",
-		replace: "",
+		find: "\t\trows.push(linkRow(r, link, here));\n\t\tfor (const maker of setterOf(link.by)) named.add(maker);\n",
+		replace: "\t\trows.push(linkRow(r, link, here));\n",
 		tests: ["test/things/list-objects.test.ts"],
 	},
 ];
@@ -4015,6 +4015,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "\t\tif (this.source.makes === undefined) return;\n",
 		tests: ["test/things/role-places.test.ts"],
 		fails: "a room is no container once its kind is gone",
+	},
+	{
+		rule: "a link's sheet lists the people the link brought from its own object (page audit)",
+		file: "plugins/things/link-rows.tsx",
+		find: "{people === undefined || people.length === 0 ? null : (",
+		replace: "{people === undefined || true ? null : (",
+		tests: ["plugins/things/test/link-rows.test.tsx"],
+		fails: "Leo listed from the link's own object",
 	},
 	{
 		rule: "a removal's sweep that cleared archived places tells the moves' pulses at its end (page audit)",
