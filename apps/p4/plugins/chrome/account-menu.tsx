@@ -113,7 +113,10 @@ function PhoneAccount({
 	);
 }
 
-/** The account sheet while open: only then does it read the plugins' state its rows say (a drawer kept mounted reads none). */
+/**
+ * The account sheet while open: only then does it read the plugins' state its rows say (a drawer kept mounted reads
+ * none).
+ */
 function OpenAccountSheet({ sheet }: { readonly sheet: Sheet }) {
 	return <AccountSheet chip={usePluginsChip()} sheet={sheet} />;
 }
@@ -160,9 +163,9 @@ function AccountPopup({
 }
 
 /**
- * The account's entries in a menu: the person's own page (a link item) and Sign out through `action`. Sign out leaves the menu open
- * (a success loads the page anew), so its failure shows under it, whole, with Sign out beside it to try again;
- * reopened, the menu still shows it.
+ * The account's entries in a menu: the person's own page (a link item) and Sign out through `action`. Sign out leaves
+ * the menu open (a success loads the page anew), so its failure shows under it, whole, with Sign out beside it to try
+ * again; reopened, the menu still shows it.
  */
 export function AccountItems({ action }: { readonly action: Action }) {
 	const { t } = useMessages(messages);

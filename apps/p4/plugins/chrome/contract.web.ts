@@ -60,8 +60,8 @@ export const AppSwitcher = chromeWeb.component<{ readonly variant?: ChromeVarian
 
 /**
  * The apps of the switcher of the page the chrome's frame draws as a grid of tiles (the home app's main area,
- * `AppCannotShow`'s ways on): the same apps in the same order, each a link to where its switcher entry goes, but for the
- * app drawing the page; nothing outside the chrome's frame.
+ * `AppCannotShow`'s ways on): the same apps in the same order, each a link to where its switcher entry goes, but for
+ * the app drawing the page; nothing outside the chrome's frame.
  */
 export const AppTiles = chromeWeb.component<Record<never, never>>("app-tiles");
 

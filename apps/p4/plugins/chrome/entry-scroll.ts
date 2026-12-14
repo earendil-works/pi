@@ -45,11 +45,12 @@ export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainS
 	const arrival = useRef<Arrival | undefined>(undefined);
 	// Whether the main area last showed a whole-page view: its offset from before is kept, out of use, until set again.
 	const clipped = useRef(false);
-	// Whether the main area takes the focus once the page's document gets it: an arrival's, the document lacking it then.
+	// Whether the main area takes the focus once the page's document gets it: an arrival's, the document lacking it
+	// then.
 	const owed = useRef(false);
-	// Whether the body holds the focus, focused by a script that made it focusable: the active element also where nothing
-	// is focused, it says neither by itself, nor by `:focus` at the window's focus event (the browser gives the element
-	// that has the focus its own focus events, and `:focus`, only after the window's: measured in Chrome).
+	// Whether the body holds the focus, focused by a script that made it focusable: the active element also where
+	// nothing is focused, it says neither by itself, nor by `:focus` at the window's focus event (the browser gives the
+	// element that has the focus its own focus events, and `:focus`, only after the window's: measured in Chrome).
 	const bodyHeld = useRef(false);
 	// The entry the focus was decided at in this arrival: once per arrival at an entry drawn in the main area, also the
 	// entry a replace handed the arrival on to.
@@ -78,10 +79,10 @@ export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainS
 			if (event.navigationType !== "replace") leave();
 		};
 		// A replace keeping what draws the main area (the address but its piece: a view writing its route in place, as
-		// one may on mount) hands the entry's position and its arrival (a restore
-		// waiting goes on) to the new entry at once, before a step in the same task can leave it, also before the frame
-		// drew the replaced entry (a view writing its piece from a layout effect); a replace putting another target, app
-		// or view in place hands nothing on.
+		// one may on mount) hands the entry's position and its arrival (a restore waiting goes on) to the new entry at
+		// once, before a step in the same task can leave it, also before the frame drew the replaced entry (a view
+		// writing its piece from a layout effect); a replace putting another target, app or view in place hands nothing
+		// on.
 		const replaced = (event: NavigationCurrentEntryChangeEvent) => {
 			const now = navigation.currentEntry;
 			if (event.navigationType !== "replace" || now === null) return;
@@ -98,9 +99,9 @@ export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainS
 			if (!focusHeld(bodyHeld.current)) takeFocus(element);
 		};
 		// Another element took the focus (also one focused with the window away: it gets its focus events once the
-		// window is back): the main area is focusable no more. Only then: the main area that lost the focus to nothing (the
-		// window away, a host that made the document inert, the Windows app's cover, which gives it back) stays so. Heard
-		// in the capture phase: before a view's own handlers, which may stop it or take the control away.
+		// window is back): the main area is focusable no more. Only then: the main area that lost the focus to nothing
+		// (the window away, a host that made the document inert, the Windows app's cover, which gives it back) stays so.
+		// Heard in the capture phase: before a view's own handlers, which may stop it or take the control away.
 		const focused = (event: FocusEvent) => {
 			bodyHeld.current = event.target === document.body;
 			if (event.target !== element) element.removeAttribute("tabindex");
@@ -115,9 +116,9 @@ export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainS
 			if (document.hasFocus()) element.removeAttribute("tabindex");
 		};
 		// A press in the main area: it is focusable no more, so the press focuses what it would without the chrome, and
-		// the keyboard's scrolling keys scroll the pressed node's scroller (a view's own pane), not the main area; a focus
-		// owed is given up with it (the press brought the window's focus back to a framed page). Heard in the capture
-		// phase, before the browser moves the focus.
+		// the keyboard's scrolling keys scroll the pressed node's scroller (a view's own pane), not the main area; a
+		// focus owed is given up with it (the press brought the window's focus back to a framed page). Heard in the
+		// capture phase, before the browser moves the focus.
 		const pressed = () => {
 			owed.current = false;
 			element.removeAttribute("tabindex");

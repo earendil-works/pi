@@ -138,8 +138,8 @@ function TitleScope({ children }: { readonly children: ReactNode }) {
 }
 
 /**
- * What the main area shows for `page`: `/me`, a note, or the page host's rendering (`current`: `page` is the page decided
- * for the address now, not one only still drawn).
+ * What the main area shows for `page`: `/me`, a note, or the page host's rendering (`current`: `page` is the page
+ * decided for the address now, not one only still drawn).
  */
 function Shown({ page, current }: { readonly page: PageShown; readonly current: boolean }) {
 	switch (page.kind) {
