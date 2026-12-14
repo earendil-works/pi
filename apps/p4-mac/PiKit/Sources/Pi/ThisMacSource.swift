@@ -1,13 +1,11 @@
 // The source "This Mac" (ERNDL-1693, step B1): the Pis of this Mac, as `p4 list --json` gives them (decision B1-a: p4
 // owns what a Pi is), run through P4Command.swift. Its answer is wire input, a trust boundary: version 1 only, a state
-// p4 has no word for is `unknown`, a Pi without its data directory or with a name p4 does not take (`Pi.isPiName`: the
-// name goes into the cover's command) is left out and logged; a bad answer, or a run that failed, keeps the Pis before
-// in the listing `failed` and is logged.
-//
-// The default Pi is always listed, first: the app starts it (ERNDL-1198), and no other (decision A2). Its data
-// directory is the one the app's start asks (`Pi.ID.presumedRoute`, LocalPi.swift), whatever p4 says, so its windows
-// and its start reach the same Pi; its state is as p4 lists it, else `unknown`. Named Pis are listed, never started
-// (decision A2).
+// p4 has no code for is `unknown` (the codes, not the text's words), a Pi without its data directory or with a name p4
+// does not take (`Pi.isPiName`: the name goes into the cover's command) is left out and logged; a bad answer, or a run
+// that failed, keeps the Pis before in the listing `failed` and is logged.  The default Pi is always listed, first: the
+// app starts it (ERNDL-1198), and no other (decision A2). Its data directory is the one the app's start asks
+// (`Pi.ID.presumedRoute`, LocalPi.swift), whatever p4 says, so its windows and its start reach the same Pi; its state
+// is as p4 lists it, else `unknown`. Named Pis are listed, never started (decision A2).
 
 import Foundation
 import OSLog
@@ -72,7 +70,7 @@ final class ThisMacSource: PiSource {
 	///
 	/// Its shape: `{ "v": 1, "pis": [{ "name", "state", "port", "dataDir", "error"? }] }`.
 	///
-	/// A trust boundary: another version or a malformed answer throws; a state p4 has no word for is `unknown`; a Pi
+	/// A trust boundary: another version or a malformed answer throws; a state p4 has no code for is `unknown`; a Pi
 	/// without a name p4 takes, or without a data directory as an absolute path with no NUL, is left out (logged). Off
 	/// the caller's actor (`@concurrent`): it parses up to `ChildProcess.outputLimit`.
 	@concurrent static func read(_ output: Data) async throws -> [Listed] {
@@ -107,10 +105,15 @@ final class ThisMacSource: PiSource {
 		}
 	}
 
-	/// The states `p4 list` says, in its words; a supervisor that does not answer leaves the Pi not answering.
+	/// The states `p4 list --json` gives, by their codes (stable, unlike the text's words).
+	///
+	/// Something holding the Pi's channel that cannot be used leaves the Pi not answering: its server or its supervisor
+	/// that does not answer, or a process that could not prove it is the Pi's (its server's socket, or its supervisor's
+	/// pipe).
 	nonisolated private static let states: [String: Pi.State] = [
-		"running": .running, "starting": .starting, "stopped": .stopped, "not answering": .notAnswering,
-		"supervisor not answering": .notAnswering, "unknown": .unknown,
+		"running": .running, "starting": .starting, "stopped": .stopped, "notAnswering": .notAnswering,
+		"supervisorNotAnswering": .notAnswering, "unproven": .notAnswering, "supervisorUnproven": .notAnswering,
+		"unknown": .unknown,
 	]
 
 	/// The Pis of `listed`: the default Pi first, in the home folder `home`, its state as listed, else `unknown`; then

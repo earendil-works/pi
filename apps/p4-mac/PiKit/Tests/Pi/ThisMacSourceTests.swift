@@ -1,10 +1,10 @@
 // This Mac's Pis (ThisMacSource.swift). `p4 list --json`'s answer read as wire input: version 1 only, every state p4
-// says in its words, one it has no word for as unknown, a Pi without a name p4 takes or an absolute data directory (one
-// with a NUL too) left out, an answer that is no JSON object or lacks its Pis refused. The source, on a payload the
-// test makes (Support/StandInRuntime.swift) whose Node acts as `p4 list --json`: loading until its first answer; the
-// default Pi always first, in the data directory the app's start asks, its state as listed, else unknown;
-// the other Pis as listed, a name once; a failed run and a bad answer keep the Pis before in a failed
-// listing, a good answer after loads; no p4 fails it with the default Pi listed. And the real p4 of this checkout, on a
+// gives by its code, one it has no code for (the text's words too) as unknown, a Pi without a name p4 takes or an
+// absolute data directory (one with a NUL too) left out, an answer that is no JSON object or lacks its Pis refused. The
+// source, on a payload the test makes (Support/StandInRuntime.swift) whose Node acts as `p4 list --json`: loading until
+// its first answer; the default Pi always first, in the data directory the app's start asks, its state as listed, else
+// unknown; the other Pis as listed, a name once; a failed run and a bad answer keep the Pis before in a failed listing,
+// a good answer after loads; no p4 fails it with the default Pi listed. And the real p4 of this checkout, on a
 // temporary home.
 
 import Darwin
@@ -38,19 +38,24 @@ import Testing
 	}
 
 	@Test(arguments: [
-		("running", Pi.State.running), ("starting", .starting), ("stopped", .stopped), ("not answering", .notAnswering),
-		("supervisor not answering", .notAnswering), ("unknown", .unknown),
+		("running", Pi.State.running), ("starting", .starting), ("stopped", .stopped), ("notAnswering", .notAnswering),
+		("supervisorNotAnswering", .notAnswering), ("unproven", .notAnswering), ("supervisorUnproven", .notAnswering),
+		("unknown", .unknown),
 	])
-	func everyStateP4SaysIsReadInItsWords(_ word: String, _ state: Pi.State) async throws {
-		let answer = Self.answer(#"{"name":"dev","state":"\#(word)","port":null,"dataDir":"/pis/dev"}"#)
+	func everyStateP4GivesIsReadByItsCode(_ code: String, _ state: Pi.State) async throws {
+		let answer = Self.answer(#"{"name":"dev","state":"\#(code)","port":null,"dataDir":"/pis/dev"}"#)
 		#expect(try await Self.read(answer) == [Self.listed("dev", state)])
 	}
 
-	@Test func aStateP4HasNoWordForIsUnknown() async throws {
+	@Test func aStateP4HasNoCodeForIsUnknownItsTextsWordsToo() async throws {
 		let answer = Self.answer(
 			#"{"name":"dev","state":"sleeping","port":1,"dataDir":"/pis/dev"}"#,
-			#"{"name":"test","port":null,"dataDir":"/pis/test","error":"p4: it failed"}"#)
-		#expect(try await Self.read(answer) == [Self.listed("dev", .unknown), Self.listed("test", .unknown)])
+			#"{"name":"test","port":null,"dataDir":"/pis/test","error":"p4: it failed"}"#,
+			#"{"name":"words","state":"not answering","port":1,"dataDir":"/pis/words"}"#)
+		#expect(
+			try await Self.read(answer) == [
+				Self.listed("dev", .unknown), Self.listed("test", .unknown), Self.listed("words", .unknown),
+			])
 	}
 
 	@Test func aPiWithoutANameP4TakesOrAnAbsoluteDataDirectoryIsLeftOut() async throws {
