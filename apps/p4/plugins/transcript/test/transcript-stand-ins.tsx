@@ -174,6 +174,8 @@ export async function transcriptWorld(
 		readonly answers?: StandInAnswers;
 		readonly builtIns?: readonly string[];
 		readonly serve?: readonly StandIn[];
+		/** What `localStorage` holds when the page starts (a page loaded again: the last one's). */
+		readonly storage?: Readonly<Record<string, string>>;
 	},
 	context: Context,
 ): Promise<TranscriptWorld> {
@@ -232,6 +234,7 @@ export async function transcriptWorld(
 				address: `/probe${options.query}`,
 				...(options.viewport === undefined ? {} : { viewport: options.viewport }),
 				...(options.answers === undefined ? {} : { answers: options.answers }),
+				...(options.storage === undefined ? {} : { storage: options.storage }),
 			},
 			context,
 		);

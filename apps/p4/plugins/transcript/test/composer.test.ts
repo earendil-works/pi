@@ -9,7 +9,10 @@
 // leaves the model's provider out and cuts the model's name before the level, and no model to answer (none offered, or
 // the choice no longer offered) is said above the field; the reader's own queued messages taken back (Cancel drops one,
 // Edit puts one back in the composer, the rest of the queue runs); no composer for a reader without Send (Kim, a guest:
-// Read only); Leo, given Send alone, writes and reads.
+// Read only); Leo, given Send alone, writes and reads. What the composer decides without a browser's keys, input method,
+// focus or real run (the sends and the menu, the refusals' order, Stop and Escape's rule, mentions, Quote, the draft,
+// the queued messages' Cancel and Edit, who writes) is on page stand-ins (`composer.stand-ins.test.tsx`, ERNDL-1768),
+// each case here then one run.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -318,18 +321,24 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await w.world.gone(`[data-transcript-user]:nth-of-type(2)`), true);
 			});
 
-			it("a refused send comes back with its reason above the field and its text in it", async () => {
-				await w.show();
-				await w.world.shows("[data-composer] [data-message]");
-				await w.world.page.browser.click("[data-message]");
-				// Longer than a message may be (1,000,000 characters): the feed's schema refuses it.
-				await w.world.page.browser.call("Input.insertText", { text: "x".repeat(1_000_001) });
-				await w.world.page.browser.click("[data-composer-send]");
-				await w.world.shows('[data-composer] [data-notice="negative"]');
-				assert.ok((await field(w.world)).length >= 1_000_001, "the text came back");
-			});
+			// One run: the phone's is on page stand-ins (`composer.stand-ins.test.tsx`).
+			it(
+				"a refused send comes back with its reason above the field and its text in it",
+				{ skip: look.viewport.phone === true },
+				async () => {
+					await w.show();
+					await w.world.shows("[data-composer] [data-message]");
+					await w.world.page.browser.click("[data-message]");
+					// Longer than a message may be (1,000,000 characters): the feed's schema refuses it.
+					await w.world.page.browser.call("Input.insertText", { text: "x".repeat(1_000_001) });
+					await w.world.page.browser.click("[data-composer-send]");
+					await w.world.shows('[data-composer] [data-notice="negative"]');
+					assert.ok((await field(w.world)).length >= 1_000_001, "the text came back");
+				},
+			);
 
-			it("keeps the draft across a page load", async () => {
+			// One run: the phone's is on page stand-ins (`composer.stand-ins.test.tsx`).
+			it("keeps the draft across a page load", { skip: look.viewport.phone === true }, async () => {
 				await w.show();
 				await w.world.shows("[data-composer] [data-message]");
 				await w.world.page.browser.type("[data-message]", "half a thought");
@@ -354,180 +363,146 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await w.world.page.browser.wait(`document.body.textContent.includes("pasted line 11")`);
 			});
 
-			it("@ suggests the workspace's people and inserts a mention, sent as @name", async () => {
-				await w.show();
-				await w.world.shows("[data-composer] [data-message]");
-				await w.world.page.browser.type("[data-message]", "ask @An");
-				await w.world.shows('[data-suggestions] [data-suggestion="Anna"]');
-				// The list lays out over a frame or two (its popup positioned): pick once it rests.
-				await frames(w.world.page.browser, 3);
-				await w.world.page.browser.click('[data-suggestion="Anna"]');
-				await w.world.shows('[data-message] [data-chip-kind="mention"]');
-				await w.world.page.browser.click("[data-composer-send]");
-				await w.world.page.browser.wait(`document.body.textContent.includes("ask @Anna")`);
-			});
-
-			it("an answer's Quote quotes it into the composer: a short one in the text, a long one as a chip", async () => {
-				await w.writer((probe) => probe.stream({ text: "Short answer.", deltas: 1 }, context));
-				await w.show();
-				await w.world.shows("[data-transcript-quote]");
-				// The composer comes once the reader (`Me`) and its feed's Send are known, which on a fresh page can be
-				// after the rows: a Quote pressed before it has no handle to quote into (b-coding saw it under load).
-				await w.world.shows("[data-composer] [data-message]");
-				await w.world.page.browser.click("[data-transcript-quote]");
-				await w.world.page.browser.wait(
-					`document.querySelector("[data-message]")?.textContent.includes("> Short answer.")`,
-				);
-				const long = Array.from({ length: 8 }, (_, i) => `Line ${i} of a long answer.`).join("\n\n");
-				await w.writer((probe) => probe.stream({ text: long, deltas: 1 }, context));
-				await w.world.page.browser.wait(`document.querySelectorAll("[data-transcript-quote]").length === 2`);
-				await w.world.page.browser.evaluate(
-					`[...document.querySelectorAll("[data-transcript-quote]")].at(-1).click()`,
-				);
-				await w.world.shows('[data-message] [data-chip-kind="quote"]');
-			});
-
-			it("Stop while the agent works and the field is empty; Escape stops", async () => {
-				await w.show();
-				await w.world.shows("[data-composer] [data-message]");
-				await w.writer((probe) => probe.busy({ on: true }, context));
-				// Working, the field empty: Stop in Send's place.
-				await w.world.shows("[data-composer-stop]");
-				assert.equal(await w.world.gone("[data-composer-send]"), true);
-				await w.world.page.browser.type("[data-message]", "a steer");
-				await w.world.shows("[data-composer-send]");
-				assert.equal(await w.world.gone("[data-composer-stop]"), true, "Send while something is written");
-				await w.writer((probe) => probe.busy({ on: false }, context));
-			});
-
-			it("Escape stops a run (the probe's model answers only once its run is aborted)", async () => {
-				const running = await runningSession(w.world, "Running");
-				await w.world.page.open(`/probe?session=${running}`);
-				await w.world.page.browser.type("[data-message]", "run until stopped");
-				await w.world.page.browser.click("[data-composer-send]");
-				await w.world.shows("[data-composer-stop]");
-				// Ramiz's 0aadb2233 (p3): messages sent while the agent works are queued, faded, with no time; the last of
-				// a run queued the same way carries the run's note.
-				for (const text of ["queued one", "queued two"]) {
-					await w.world.page.browser.type("[data-message]", text);
+			// One run: the phone's is on page stand-ins (`composer.stand-ins.test.tsx`).
+			it(
+				"Escape stops a run (the probe's model answers only once its run is aborted)",
+				{ skip: look.viewport.phone === true },
+				async () => {
+					const running = await runningSession(w.world, "Running");
+					await w.world.page.open(`/probe?session=${running}`);
+					await w.world.page.browser.type("[data-message]", "run until stopped");
 					await w.world.page.browser.click("[data-composer-send]");
-					await w.world.page.browser.wait(`document.body.textContent.includes(${JSON.stringify(text)})`);
-				}
-				const queued = await w.world.page.browser.evaluate<{ text: string; time: boolean }[]>(
-					`[...document.querySelectorAll("[data-transcript-user]")].filter((row) => row.textContent.includes("queued")).map((row) => ({
+					await w.world.shows("[data-composer-stop]");
+					// Ramiz's 0aadb2233 (p3): messages sent while the agent works are queued, faded, with no time; the last of
+					// a run queued the same way carries the run's note.
+					for (const text of ["queued one", "queued two"]) {
+						await w.world.page.browser.type("[data-message]", text);
+						await w.world.page.browser.click("[data-composer-send]");
+						await w.world.page.browser.wait(`document.body.textContent.includes(${JSON.stringify(text)})`);
+					}
+					const queued = await w.world.page.browser.evaluate<{ text: string; time: boolean }[]>(
+						`[...document.querySelectorAll("[data-transcript-user]")].filter((row) => row.textContent.includes("queued")).map((row) => ({
 						text: row.textContent, time: row.querySelector("time") !== null }))`,
-				);
-				assert.equal(queued.length, 2);
-				assert.ok(
-					queued.every((row) => !row.time),
-					"no time on a queued message",
-				);
-				assert.doesNotMatch(queued[0]!.text, /Queued \(/, "the run's note only on its last");
-				assert.match(queued[1]!.text, /Queued \((steer|follow-up)\)/);
-				// Astra, round 2 (must 4): Escape cancelling an input method's composition stopped the run.
-				await w.world.page.browser.click("[data-message]");
-				await w.world.page.browser.call("Input.imeSetComposition", {
-					text: "かな",
-					selectionStart: 2,
-					selectionEnd: 2,
-				});
-				await w.world.page.browser.escape();
-				await frames(w.world.page.browser, 8);
-				assert.equal(await runGoesOn(w.world, running), true, "an input method's Escape stops nothing");
-				await w.world.page.browser.call("Input.insertText", { text: "" });
-				for (let i = 0; i < 2; i++) await backspace(w.world);
-				// Astra, round 1 (must 4, and its recheck): Escape with a draft written stopped the run, also a draft of
-				// one space (the button shows Send then); Stop's rule is the field Elanor calls empty.
-				for (const draft of ["a draft", " "]) {
-					await w.world.page.browser.type("[data-message]", draft);
-					await w.world.shows("[data-composer-send]");
-					await w.world.page.browser.escape();
-					await frames(w.world.page.browser, 4);
-					assert.equal(
-						await runGoesOn(w.world, running),
-						true,
-						`a written draft (${JSON.stringify(draft)}): Escape stops nothing`,
 					);
-					for (let i = 0; i < draft.length; i++) await backspace(w.world);
-				}
-				await w.world.shows("[data-composer-stop]");
-				await w.world.page.browser.escape();
-				await w.world.page.browser.wait(`document.querySelector("[data-composer-stop]") === null`);
-				await w.world.shows("[data-composer-send]");
-				assert.equal(await runGoesOn(w.world, running), false);
-			});
+					assert.equal(queued.length, 2);
+					assert.ok(
+						queued.every((row) => !row.time),
+						"no time on a queued message",
+					);
+					assert.doesNotMatch(queued[0]!.text, /Queued \(/, "the run's note only on its last");
+					assert.match(queued[1]!.text, /Queued \((steer|follow-up)\)/);
+					// Astra, round 2 (must 4): Escape cancelling an input method's composition stopped the run.
+					await w.world.page.browser.click("[data-message]");
+					await w.world.page.browser.call("Input.imeSetComposition", {
+						text: "かな",
+						selectionStart: 2,
+						selectionEnd: 2,
+					});
+					await w.world.page.browser.escape();
+					await frames(w.world.page.browser, 8);
+					assert.equal(await runGoesOn(w.world, running), true, "an input method's Escape stops nothing");
+					await w.world.page.browser.call("Input.insertText", { text: "" });
+					for (let i = 0; i < 2; i++) await backspace(w.world);
+					// Astra, round 1 (must 4, and its recheck): Escape with a draft written stopped the run, also a draft of
+					// one space (the button shows Send then); Stop's rule is the field Elanor calls empty.
+					for (const draft of ["a draft", " "]) {
+						await w.world.page.browser.type("[data-message]", draft);
+						await w.world.shows("[data-composer-send]");
+						await w.world.page.browser.escape();
+						await frames(w.world.page.browser, 4);
+						assert.equal(
+							await runGoesOn(w.world, running),
+							true,
+							`a written draft (${JSON.stringify(draft)}): Escape stops nothing`,
+						);
+						for (let i = 0; i < draft.length; i++) await backspace(w.world);
+					}
+					await w.world.shows("[data-composer-stop]");
+					await w.world.page.browser.escape();
+					await w.world.page.browser.wait(`document.querySelector("[data-composer-stop]") === null`);
+					await w.world.shows("[data-composer-send]");
+					assert.equal(await runGoesOn(w.world, running), false);
+				},
+			);
 
 			// Mario (p4.mariozechner.at): a queued follow-up could not be taken back.
-			it("the reader's own queued messages: Cancel drops one, Edit puts one back in the composer; the rest runs", async () => {
-				const running = await runningSession(w.world, "Queue");
-				const b = w.world.page.browser;
-				const probe = <T>(fn: (probe: Reference<typeof TranscriptProbe>) => Promise<T>) =>
-					w.world.page.server.host.root(
-						async (ctx) => fn(await ctx.get(TranscriptProbe, { session: running })),
-						context,
-					);
-				await w.world.page.open(`/probe?session=${running}`);
-				await b.type("[data-message]", "run until released");
-				await b.click("[data-composer-send]");
-				await w.world.shows("[data-composer-stop]");
-				for (const text of ["keep me", "drop me", "edit me "]) {
-					await b.type("[data-message]", text);
-					if (text === "edit me ") {
-						// With a mention, which Edit puts back as its chip.
-						await b.type("[data-message]", "@An");
-						await w.world.shows('[data-suggestions] [data-suggestion="Anna"]');
-						await frames(b, 3);
-						await b.click('[data-suggestion="Anna"]');
-						await w.world.shows('[data-message] [data-chip-kind="mention"]');
+			// One run, the phone's (its menu, Edit's focus, the queue running on): the desktop's on page stand-ins.
+			it(
+				"the reader's own queued messages: Cancel drops one, Edit puts one back in the composer; the rest runs",
+				{ skip: look.viewport.phone !== true },
+				async () => {
+					const running = await runningSession(w.world, "Queue");
+					const b = w.world.page.browser;
+					const probe = <T>(fn: (probe: Reference<typeof TranscriptProbe>) => Promise<T>) =>
+						w.world.page.server.host.root(
+							async (ctx) => fn(await ctx.get(TranscriptProbe, { session: running })),
+							context,
+						);
+					await w.world.page.open(`/probe?session=${running}`);
+					await b.type("[data-message]", "run until released");
+					await b.click("[data-composer-send]");
+					await w.world.shows("[data-composer-stop]");
+					for (const text of ["keep me", "drop me", "edit me "]) {
+						await b.type("[data-message]", text);
+						if (text === "edit me ") {
+							// With a mention, which Edit puts back as its chip.
+							await b.type("[data-message]", "@An");
+							await w.world.shows('[data-suggestions] [data-suggestion="Anna"]');
+							await frames(b, 3);
+							await b.click('[data-suggestion="Anna"]');
+							await w.world.shows('[data-message] [data-chip-kind="mention"]');
+						}
+						// Queued until the run ended, through Send's menu (Send itself steers).
+						await rightClick(w.world, "[data-composer-send]");
+						await b.click('[data-composer-send-menu] [data-composer-send-as="followUp"]');
+						await b.wait(`${queuedRow(text.trim())} !== undefined`);
 					}
-					// Queued until the run ended, through Send's menu (Send itself steers).
-					await rightClick(w.world, "[data-composer-send]");
-					await b.click('[data-composer-send-menu] [data-composer-send-as="followUp"]');
-					await b.wait(`${queuedRow(text.trim())} !== undefined`);
-				}
-				// Someone else's queued message: no Edit, no Cancel for the reader.
-				await probe((writer) =>
-					writer.queue(
-						{ text: "Leo's", from: { kind: "person", person: ids.person("leo"), name: "Leo" } },
-						context,
-					),
-				);
-				await b.wait(`${queuedRow("Leo's")} !== undefined`);
-				assert.equal(
-					await b.evaluate<boolean>(`${queuedRow("Leo's")}.querySelector("[data-transcript-action]") === null`),
-					true,
-				);
-				assert.equal(
-					await b.evaluate<boolean>(
-						`${queuedRow("Leo's")}.querySelector("[data-transcript-bubble-menu]") === null`,
-					),
-					true,
-					"another person's queued message has no menu",
-				);
-				await takeBack(w.world, look.viewport.phone === true, "drop me", "cancel");
-				await b.wait(`document.body.textContent.includes("drop me") === false`);
-				assert.equal((await field(w.world)).trim(), "", "Cancel puts nothing in the composer");
-				await takeBack(w.world, look.viewport.phone === true, "edit me", "edit");
-				await b.wait(`${queuedRow("edit me")} === undefined`);
-				await b.wait(`document.querySelector("[data-message]").innerText.includes("edit me")`);
-				await w.world.shows('[data-message] [data-chip-kind="mention"]');
-				assert.equal(
-					await b.evaluate<boolean>(`document.querySelector("[data-message]").contains(document.activeElement)`),
-					true,
-					"Edit gives the field the focus",
-				);
-				// The run answers; the queue left runs: "keep me" and Leo's, each answered, nothing else.
-				for (let i = 0; i < 3; i++) await probe((writer) => writer.letAnswer(context));
-				await b.wait(`(${answered("keep me")}) && (${answered("Leo's")})`);
-				await b.wait(`document.querySelectorAll('[data-transcript-answer="final"]').length === 3`);
-				assert.equal(await runGoesOn(w.world, running), false);
-				// The queue's rows follow the live tail a frame after the committed entries.
-				await b.wait(`document.querySelector("[data-transcript-user][data-pending]") === null`);
-				const said = await b.evaluate<string[]>(
-					`[...document.querySelectorAll("[data-transcript-user]")].map((row) => row.querySelector("p")?.textContent ?? "")`,
-				);
-				assert.deepEqual(said, ["run until released", "keep me", "Leo's"], "the taken back ones never ran");
-			});
+					// Someone else's queued message: no Edit, no Cancel for the reader.
+					await probe((writer) =>
+						writer.queue(
+							{ text: "Leo's", from: { kind: "person", person: ids.person("leo"), name: "Leo" } },
+							context,
+						),
+					);
+					await b.wait(`${queuedRow("Leo's")} !== undefined`);
+					assert.equal(
+						await b.evaluate<boolean>(`${queuedRow("Leo's")}.querySelector("[data-transcript-action]") === null`),
+						true,
+					);
+					assert.equal(
+						await b.evaluate<boolean>(
+							`${queuedRow("Leo's")}.querySelector("[data-transcript-bubble-menu]") === null`,
+						),
+						true,
+						"another person's queued message has no menu",
+					);
+					await takeBack(w.world, look.viewport.phone === true, "drop me", "cancel");
+					await b.wait(`document.body.textContent.includes("drop me") === false`);
+					assert.equal((await field(w.world)).trim(), "", "Cancel puts nothing in the composer");
+					await takeBack(w.world, look.viewport.phone === true, "edit me", "edit");
+					await b.wait(`${queuedRow("edit me")} === undefined`);
+					await b.wait(`document.querySelector("[data-message]").innerText.includes("edit me")`);
+					await w.world.shows('[data-message] [data-chip-kind="mention"]');
+					assert.equal(
+						await b.evaluate<boolean>(
+							`document.querySelector("[data-message]").contains(document.activeElement)`,
+						),
+						true,
+						"Edit gives the field the focus",
+					);
+					// The run answers; the queue left runs: "keep me" and Leo's, each answered, nothing else.
+					for (let i = 0; i < 3; i++) await probe((writer) => writer.letAnswer(context));
+					await b.wait(`(${answered("keep me")}) && (${answered("Leo's")})`);
+					await b.wait(`document.querySelectorAll('[data-transcript-answer="final"]').length === 3`);
+					assert.equal(await runGoesOn(w.world, running), false);
+					// The queue's rows follow the live tail a frame after the committed entries.
+					await b.wait(`document.querySelector("[data-transcript-user][data-pending]") === null`);
+					const said = await b.evaluate<string[]>(
+						`[...document.querySelectorAll("[data-transcript-user]")].map((row) => row.querySelector("p")?.textContent ?? "")`,
+					);
+					assert.deepEqual(said, ["run until released", "keep me", "Leo's"], "the taken back ones never ran");
+				},
+			);
 
 			// Mario (p4.mariozechner.at): taking back queued messages while the agent worked left their room as an empty
 			// gap above the composer until the run ended.
@@ -761,101 +736,52 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				}
 			});
 
-			it("Send and Enter steer, Alt+Enter queues; Send's menu sends either way, none with nothing written", async () => {
-				await w.show("&controlled=1");
-				const b = w.world.page.browser;
-				const phone = look.viewport.phone === true;
-				const sentAs = async (text: string) => {
-					await b.wait(`window.sentAs?.[${JSON.stringify(text)}] !== undefined`);
-					return b.evaluate<string>(`window.sentAs[${JSON.stringify(text)}]`);
-				};
-				await w.world.shows("[data-composer] [data-message]");
-				await b.type("[data-message]", "pressed");
-				await b.click("[data-composer-send]");
-				assert.equal(await sentAs("pressed"), "steer", "Send steers");
-				if (!phone) {
-					await b.type("[data-message]", "entered");
-					await b.enter();
-					assert.equal(await sentAs("entered"), "steer", "Enter steers");
-					await b.type("[data-message]", "alt entered");
-					await altEnter(w.world);
-					assert.equal(await sentAs("alt entered"), "followUp", "Alt+Enter queues");
-				}
-				await rightClick(w.world, "[data-composer-send]");
-				await frames(b, 4);
-				assert.equal(await w.world.gone("[data-composer-send-menu]"), true, "no menu with nothing written");
-				for (const [text, item] of [
-					["queued", "followUp"],
-					["steered", "steer"],
-				] as const) {
-					await b.type("[data-message]", text);
+			// One run: the phone's is on page stand-ins (`composer.stand-ins.test.tsx`).
+			it(
+				"Send and Enter steer, Alt+Enter queues; Send's menu sends either way, none with nothing written",
+				{ skip: look.viewport.phone === true },
+				async () => {
+					await w.show("&controlled=1");
+					const b = w.world.page.browser;
+					const phone = look.viewport.phone === true;
+					const sentAs = async (text: string) => {
+						await b.wait(`window.sentAs?.[${JSON.stringify(text)}] !== undefined`);
+						return b.evaluate<string>(`window.sentAs[${JSON.stringify(text)}]`);
+					};
+					await w.world.shows("[data-composer] [data-message]");
+					await b.type("[data-message]", "pressed");
+					await b.click("[data-composer-send]");
+					assert.equal(await sentAs("pressed"), "steer", "Send steers");
+					if (!phone) {
+						await b.type("[data-message]", "entered");
+						await b.enter();
+						assert.equal(await sentAs("entered"), "steer", "Enter steers");
+						await b.type("[data-message]", "alt entered");
+						await altEnter(w.world);
+						assert.equal(await sentAs("alt entered"), "followUp", "Alt+Enter queues");
+					}
 					await rightClick(w.world, "[data-composer-send]");
-					await w.world.shows(`[data-composer-send-menu] [data-composer-send-as="${item}"]`);
-					assert.equal(
-						await b.evaluate<number>(`document.querySelectorAll("[data-composer-send-menu] kbd kbd").length`),
-						phone ? 0 : 3,
-						"the items' keys on a desktop, none on a touch screen",
-					);
-					await b.click(`[data-composer-send-menu] [data-composer-send-as="${item}"]`);
-					assert.equal(await sentAs(text), item, `the menu's ${item}`);
-					await b.wait(`document.querySelector("[data-composer-send-menu]") === null`);
-					assert.equal((await field(w.world)).trim(), "", "the field emptied");
-				}
-			});
-
-			it("no Send menu where no session is: nothing works there to steer", async () => {
-				await w.show("&controlled=1&noSession=1");
-				const b = w.world.page.browser;
-				await w.world.shows("[data-composer] [data-message]");
-				await b.type("[data-message]", "first message");
-				await rightClick(w.world, "[data-composer-send]");
-				await frames(b, 4);
-				assert.equal(await w.world.gone("[data-composer-send-menu]"), true);
-			});
-
-			// Astra, round 2 (must 3): two refused sends came back in the reverse order.
-			it("refused sends come back in the order they were sent, before what was written since", async () => {
-				await w.show("&controlled=1");
-				const b = w.world.page.browser;
-				await w.world.shows("[data-composer] [data-message]");
-				for (const text of ["first send", "second send"]) {
-					await b.type("[data-message]", text);
-					await b.click("[data-composer-send]");
-					await b.wait(`window.answerSend?.[${JSON.stringify(text)}] !== undefined`);
-				}
-				await b.type("[data-message]", "third unsent");
-				await b.evaluate(`window.answerSend["first send"](true)`);
-				await b.evaluate(`window.answerSend["second send"](true)`);
-				await b.wait(
-					`["first send", "second send", "third unsent"].every((s) => document.querySelector("[data-message]").innerText.includes(s))`,
-				);
-				assert.match(
-					await b.evaluate<string>(`document.querySelector("[data-message]").innerText`),
-					/first send\s+second send\s+third unsent/,
-				);
-			});
-
-			// Astra, round 2 recheck (item 3): refusals answered out of order came back in the order they were answered.
-			it("refused sends come back in the order sent, also when answered out of order", async () => {
-				await w.show("&controlled=1");
-				const b = w.world.page.browser;
-				await w.world.shows("[data-composer] [data-message]");
-				for (const text of ["ONE", "TWO"]) {
-					await b.type("[data-message]", text);
-					await b.click("[data-composer-send]");
-					await b.wait(`window.answerSend?.[${JSON.stringify(text)}] !== undefined`);
-				}
-				await b.type("[data-message]", "THREE");
-				await b.evaluate("window.answerSend.TWO(true)");
-				await b.wait(`document.querySelector("[data-message]").innerText.includes("TWO")`);
-				await b.evaluate("window.answerSend.ONE(true)");
-				await b.wait(`document.querySelector("[data-message]").innerText.includes("ONE")`);
-				assert.equal(
-					await b.evaluate(`document.querySelector("[data-message]").innerText.trim()`),
-					"ONE\nTWO\nTHREE",
-					"the refusals back in the order sent",
-				);
-			});
+					await frames(b, 4);
+					assert.equal(await w.world.gone("[data-composer-send-menu]"), true, "no menu with nothing written");
+					for (const [text, item] of [
+						["queued", "followUp"],
+						["steered", "steer"],
+					] as const) {
+						await b.type("[data-message]", text);
+						await rightClick(w.world, "[data-composer-send]");
+						await w.world.shows(`[data-composer-send-menu] [data-composer-send-as="${item}"]`);
+						assert.equal(
+							await b.evaluate<number>(`document.querySelectorAll("[data-composer-send-menu] kbd kbd").length`),
+							phone ? 0 : 3,
+							"the items' keys on a desktop, none on a touch screen",
+						);
+						await b.click(`[data-composer-send-menu] [data-composer-send-as="${item}"]`);
+						assert.equal(await sentAs(text), item, `the menu's ${item}`);
+						await b.wait(`document.querySelector("[data-composer-send-menu]") === null`);
+						assert.equal((await field(w.world)).trim(), "", "the field emptied");
+					}
+				},
+			);
 
 			/**
 			 * Sends `first` and TWO through the controlled composer, types THREE, refuses `first`, types `typed` at the
@@ -892,38 +818,53 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				getSelection().removeAllRanges(); getSelection().addRange(end); })()`;
 
 			// Astra, round 2 recheck 2 (item 4): an edit between two refusals put the second before the first.
-			it("an edit between refusals keeps them in the order sent", async () => {
-				assert.equal(
-					await refusalsAroundEdit("ONE", atEnd, "!", "THREE!"),
-					"ONE\nTWO\nTHREE!",
-					"an edit kept the refusals in the order sent",
-				);
-			});
+			// One run: the phone's is on page stand-ins (`composer.stand-ins.test.tsx`).
+			it(
+				"an edit between refusals keeps them in the order sent",
+				{ skip: look.viewport.phone === true },
+				async () => {
+					assert.equal(
+						await refusalsAroundEdit("ONE", atEnd, "!", "THREE!"),
+						"ONE\nTWO\nTHREE!",
+						"an edit kept the refusals in the order sent",
+					);
+				},
+			);
 
 			// Astra, round 2 recheck 3: an emoji in the first refused send lost its place (code points against UTF-16
 			// units).
-			it("a refused send with an emoji keeps its place across an edit", async () => {
-				assert.equal(
-					await refusalsAroundEdit("ONE🚀", atEnd, "!", "THREE!"),
-					"ONE🚀\nTWO\nTHREE!",
-					"an emoji kept the refusals in the order sent",
-				);
-			});
+			// One run: the phone's is on page stand-ins (`composer.stand-ins.test.tsx`).
+			it(
+				"a refused send with an emoji keeps its place across an edit",
+				{ skip: look.viewport.phone === true },
+				async () => {
+					assert.equal(
+						await refusalsAroundEdit("ONE🚀", atEnd, "!", "THREE!"),
+						"ONE🚀\nTWO\nTHREE!",
+						"an emoji kept the refusals in the order sent",
+					);
+				},
+			);
 
 			// Opus, round 2 recheck 3: an edit of a refused send's own text makes it the person's; the next refusal goes
 			// before.
-			it("an edit of a refused send makes it the person's text: the next refusal goes before it, nothing twice", async () => {
-				const afterOne = `(() => { const field = document.querySelector("[data-message]"); field.focus();
+			// One run: the phone's is on page stand-ins (`composer.stand-ins.test.tsx`).
+			it(
+				"an edit of a refused send makes it the person's text: the next refusal goes before it, nothing twice",
+				{ skip: look.viewport.phone === true },
+				async () => {
+					const afterOne = `(() => { const field = document.querySelector("[data-message]"); field.focus();
 					const walker = document.createTreeWalker(field, NodeFilter.SHOW_TEXT); let node;
 					while ((node = walker.nextNode()) && !node.data.includes("ONE")); const at = document.createRange();
 					at.setStart(node, node.data.indexOf("ONE") + 3); at.collapse(true); getSelection().removeAllRanges();
 					getSelection().addRange(at); })()`;
-				assert.equal(
-					await refusalsAroundEdit("ONE", afterOne, "x", "ONEx"),
-					"TWO\nONEx\nTHREE",
-					"an edited refused send became the person's text",
-				);
-			});
+					assert.equal(
+						await refusalsAroundEdit("ONE", afterOne, "x", "ONEx"),
+						"TWO\nONEx\nTHREE",
+						"an edited refused send became the person's text",
+					);
+				},
+			);
 
 			// Astra, round 2 (must 6): an open model list stayed open over the entry Back landed on.
 			it("an open model list closes when the page goes Back; a pick gives the focus back to the text", async () => {
@@ -974,15 +915,21 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await closing(leo?.world);
 			});
 
-			it("Kim, a guest with Read only, reads and has no composer", async () => {
-				kim = await composerWorld(look, "guest", "Kim");
-				await kim.writer((probe) => probe.say({ text: "for Kim to read" }, context));
-				await kim.show();
-				await kim.world.page.browser.wait(`document.body.textContent.includes("for Kim to read")`);
-				assert.equal(await kim.world.gone("[data-composer]"), true);
-			});
+			// One run: the phone's is on page stand-ins (`composer.stand-ins.test.tsx`).
+			it(
+				"Kim, a guest with Read only, reads and has no composer",
+				{ skip: look.viewport.phone === true },
+				async () => {
+					kim = await composerWorld(look, "guest", "Kim");
+					await kim.writer((probe) => probe.say({ text: "for Kim to read" }, context));
+					await kim.show();
+					await kim.world.page.browser.wait(`document.body.textContent.includes("for Kim to read")`);
+					assert.equal(await kim.world.gone("[data-composer]"), true);
+				},
+			);
 
-			it("Leo, a Participant, writes and reads", async () => {
+			// One run: the phone's is on page stand-ins (`composer.stand-ins.test.tsx`).
+			it("Leo, a Participant, writes and reads", { skip: look.viewport.phone === true }, async () => {
 				leo = await composerWorld(look, "participant", "Leo");
 				await leo.writer((probe) => probe.say({ text: "for Leo to read" }, context));
 				await leo.show();
