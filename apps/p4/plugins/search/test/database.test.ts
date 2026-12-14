@@ -59,6 +59,27 @@ describe("search index", () => {
 		);
 	});
 
+	it("trims a recovered empty conversation only if its bookmark still matches", () => {
+		const start = db.bookmark(SESSION, MAIN)!;
+		const branch = db.bookmark(SESSION, BRANCH);
+		const batch = {
+			session: SESSION,
+			conversation: MAIN,
+			generation: start.generation,
+			after: start.through,
+			through: MESSAGE.entry,
+			messages: [MESSAGE],
+		};
+		const bookmark = db.index(batch)!;
+		const trim = { session: SESSION, conversation: MAIN, through: 0 as const };
+		assert.equal(db.trim({ ...trim, bookmark: start }), null, "don't trim another scan's work");
+		assert.equal(db.matches(PAGE).length, 1);
+		assert.equal(db.trim({ ...trim, bookmark })?.through, 0);
+		assert.deepEqual(db.matches(PAGE), []);
+		assert.equal(db.index(batch), null);
+		assert.deepEqual(db.bookmark(SESSION, BRANCH), branch);
+	});
+
 	it("treats punctuated terms as phrases and does not interpret FTS syntax", () => {
 		const start = db.bookmark(SESSION, MAIN);
 		assert.ok(start);

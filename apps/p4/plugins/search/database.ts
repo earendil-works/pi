@@ -6,7 +6,8 @@ import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { invalid, type SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import type { Batch, Bookmark, Candidate, MatchQuery } from "./own.server.ts";
+import type { Batch, Candidate, MatchQuery, Trim } from "./own.server.ts";
+import type { Bookmark } from "./own.ts";
 
 type OpenPhase = "startup" | "running";
 
@@ -14,6 +15,8 @@ type OpenPhase = "startup" | "running";
 export class SearchDatabase {
 	readonly #database: DatabaseSync;
 	readonly #generation = randomUUID();
+	// Only repaired conversations need a different fence. Reopening the connection fences all conversations.
+	readonly #repaired = new Map<SessionId, Map<ConversationKey, string>>();
 
 	constructor(path: string, phase: OpenPhase) {
 		this.#database = openDatabase(path, phase);
@@ -27,18 +30,21 @@ export class SearchDatabase {
 			.get(session, conversation, session);
 		if (row === undefined) return null;
 		// The cursor is zero until the batch's schema-checked entry bound is written.
-		return { generation: this.#generation, through: row.through as Bookmark["through"] };
+		return {
+			generation: this.#repaired.get(session)?.get(conversation) ?? this.#generation,
+			through: row.through as Bookmark["through"],
+		};
 	}
 
 	/** Commits a scanned range once. A replay or a gap answers with the cursor already stored. */
 	index({ session, conversation, generation, after, through, messages }: Batch): Bookmark | null {
-		if (generation !== this.#generation) return null;
+		const current = this.bookmark(session, conversation);
+		if (current === null || generation !== current.generation) return null;
 		// The batch schema checks its fields, not the relationship between their entry bounds.
 		if (through < after || messages.some(({ entry }) => entry <= after || entry > through)) {
 			throw invalid("args", "search: messages must be within the indexed range");
 		}
-		const current = this.bookmark(session, conversation);
-		if (current === null || after > current.through || through <= current.through) return current;
+		if (after > current.through || through <= current.through) return current;
 		const db = this.#database;
 		write(db, () => {
 			const insert = db.prepare(
@@ -57,20 +63,38 @@ export class SearchDatabase {
 		return { generation, through };
 	}
 
+	/** Discards a lost transcript tail, but only from the same bookmark the worker compared. */
+	trim({ session, conversation, bookmark, through }: Trim): Bookmark | null {
+		const current = this.bookmark(session, conversation);
+		if (current === null || current.generation !== bookmark.generation || current.through !== bookmark.through) {
+			return null;
+		}
+		if (through >= current.through) throw invalid("args", "search: the trim must move the bookmark back");
+		const generation = randomUUID();
+		const db = this.#database;
+		write(db, () => {
+			db.prepare("DELETE FROM messages WHERE session = ? AND conversation = ? AND entry > ?").run(
+				session,
+				conversation,
+				through,
+			);
+			db.prepare("UPDATE cursors SET through = ? WHERE session = ? AND conversation = ?").run(
+				through,
+				session,
+				conversation,
+			);
+		});
+		const repaired = this.#repaired.get(session) ?? new Map<ConversationKey, string>();
+		repaired.set(conversation, generation);
+		this.#repaired.set(session, repaired);
+		return { generation, through };
+	}
+
 	/** Reads ranked candidates, with the newest messages first among equal scores. */
 	matches({ query, offset, limit }: MatchQuery): Candidate[] {
-		// A NUL would end SQLite's MATCH expression mid-quote. Treat it as whitespace.
-		const terms = query.replaceAll("\0", " ").match(/\S+/g);
-		if (terms === null) return [];
-		// Quote each term so MATCH treats it as literal text and tokenizes filenames like auth.ts as phrases.
-		const match = terms.map((term) => `"${term.replaceAll('"', '""')}"`).join(" AND ");
-		const rows = this.#database
-			.prepare(`SELECT m.session, m.conversation, m.entry, m.role, m.messageAt,
-				substr(snippet(message_search, 0, '', '', '…', 24), 1, 300) AS snippet
-				FROM message_search JOIN messages m ON m.rowid = message_search.rowid
-				WHERE message_search MATCH ?
-				ORDER BY rank, m.messageAt DESC, m.session, m.entry DESC LIMIT ? OFFSET ?`)
-			.all(match, limit, offset);
+		const match = matchExpression(query);
+		if (match === undefined) return [];
+		const rows = this.#database.prepare(`${MATCH_FIELDS} ${MATCH_ORDER} LIMIT ? OFFSET ?`).all(match, limit, offset);
 		// The private, versioned schema only accepts the strict message columns written by index(); SQLite adds the snippet.
 		return rows as unknown as Candidate[];
 	}
@@ -83,12 +107,25 @@ export class SearchDatabase {
 			db.prepare("DELETE FROM cursors WHERE session = ?").run(session);
 			db.prepare("INSERT INTO deleted_sessions (session) VALUES (?) ON CONFLICT DO NOTHING").run(session);
 		});
+		this.#repaired.delete(session);
 	}
 
 	/** Closes the connection without discarding indexed history. */
 	close(): void {
 		if (this.#database.isOpen) this.#database.close();
 	}
+}
+
+const MATCH_FILTER = `FROM message_search JOIN messages m ON m.rowid = message_search.rowid WHERE message_search MATCH ?`;
+const MATCH_SNIPPET = `substr(snippet(message_search, 0, '', '', '…', 24), 1, 300) AS snippet`;
+const MATCH_FIELDS = `SELECT m.session, m.conversation, m.entry, m.role, m.messageAt, ${MATCH_SNIPPET} ${MATCH_FILTER}`;
+const MATCH_ORDER = `ORDER BY rank, m.messageAt DESC, m.session, m.entry DESC`;
+
+/** Quotes literal search terms for FTS, retaining punctuation within a term as a phrase. */
+function matchExpression(query: string): string | undefined {
+	// A NUL would end SQLite's MATCH expression mid-quote. Treat it as whitespace.
+	const terms = query.replaceAll("\0", " ").match(/\S+/g);
+	return terms?.map((term) => `"${term.replaceAll('"', '""')}"`).join(" AND ");
 }
 
 /** Bump when the schema or the selection of indexed text changes. Derived data is rebuilt, not migrated. */

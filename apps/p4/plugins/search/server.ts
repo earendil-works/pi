@@ -1,13 +1,39 @@
-// Owns the separate, rebuildable SQLite index. No other plugin depends on the index.
+// Owns the rebuildable SQLite index and purges it as part of permanent session removal.
 
 import { join } from "node:path";
-import { defineFacet } from "@earendil-works/p4/v1";
+import { allow, constant, defineFacet, deny } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
+import { SessionRemoved } from "@earendil-works/p4/v1/server/sessions";
 import { SearchDatabase } from "./database.ts";
 import { SearchIndex } from "./own.server.ts";
+import { SearchFeed } from "./own.ts";
 
-export default defineFacet((host) => {
-	// Chord starts this parameterless local during host load, before p4 publishes its listening address.
+export default defineFacet((host, self) => {
+	self.contribute(SessionRemoved, async (session, ctx) => {
+		await (await ctx.get(SearchIndex, {})).remove({ session }, ctx);
+	});
+	host.serve(
+		SearchFeed,
+		(_params, _principal, { session }, self) => {
+			const index = self.get(SearchIndex, {});
+			return {
+				bookmark: ({ conversation }, ctx) => index.bookmark({ session, conversation }, ctx),
+				index: (batch, ctx) => index.index({ ...batch, session }, ctx),
+				trim: (args, ctx) => index.trim({ ...args, session }, ctx),
+			};
+		},
+		{
+			admit: (_params, principal) =>
+				constant(
+					principal.kind === "worker"
+						? allow({ session: principal.session })
+						: deny("search: a session's worker only"),
+				),
+		},
+	);
+
+	// startServer loads host-lifetime locals before publishing its listening address. A later activation or retry
+	// can only reopen an existing compatible index; a missing or incompatible one needs the next server start.
 	host.serve(
 		SearchIndex,
 		(_params, self) => {
@@ -24,6 +50,7 @@ export default defineFacet((host) => {
 			return {
 				bookmark: async ({ session, conversation }) => database.value.bookmark(session, conversation),
 				index: async (batch) => database.value.index(batch),
+				trim: async (args) => database.value.trim(args),
 				remove: async ({ session }) => {
 					database.value.remove(session);
 					return null;
@@ -31,6 +58,7 @@ export default defineFacet((host) => {
 				matches: async (query) => database.value.matches(query),
 			};
 		},
+		// Feed calls already have spans; don't add a second method span for each indexed batch.
 		{ untraced: true },
 	);
 });

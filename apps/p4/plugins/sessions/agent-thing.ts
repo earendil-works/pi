@@ -2,7 +2,7 @@
 // not), model, location and choices. The main conversation's model and location are the session's default too.
 // Reading it never starts the worker. A subagent's tools allowlist only agents set. A move stores the folder as the
 // machine spells it. Its `deleted` also runs when the session's make was refused after A's `making`: it stops the
-// session's worker and deletes what it kept, then A's rows.
+// session's worker and deletes what it kept, runs the plugins' cleanup, then deletes A's rows.
 
 import {
 	type Caller,

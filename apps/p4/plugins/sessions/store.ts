@@ -39,6 +39,7 @@ import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { ConversationKey, Location, ToolsAllowlist } from "@earendil-works/p4/v1/harness";
 import type { ProviderId } from "@earendil-works/p4/v1/providers";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
+import { SessionRemoved } from "./contract.server.ts";
 import {
 	AddAgent,
 	AgentThingId,
@@ -184,8 +185,8 @@ export const AgentStore = sessionsPlugin.local("store", {
 		 */
 		remember: method(obj({ agentThing: AgentThingId, person: PersonId, location: Location })),
 		/**
-		 * Removes agent thing `agentThing`'s rows, after its session's worker stopped and its data was deleted (a failure
-		 * rejects, its rows kept, so a retry finds the session again; no runner now: the sweep finds the data later).
+		 * Removes agent thing `agentThing`'s rows after worker removal and the plugins' cleanup. Keeps the rows on
+		 * failure so a retry still knows the session. If the runner is absent, its next sweep removes the worker data.
 		 * Safe to repeat.
 		 */
 		remove: method(obj({ agentThing: AgentThingId })),
@@ -255,12 +256,14 @@ export const AgentStore = sessionsPlugin.local("store", {
 
 /** Serves `AgentStore` on `host`. */
 export function serveStore(host: FacetHost<P4Principal>): void {
+	host.serve(SessionRemoved, { compose: (table) => table.map(({ value }) => value) });
 	host.serve(AgentStore, (_params, self) => {
 		const agents = self.table(Agents);
 		const settings = self.table(Settings);
 		const conversations = self.table(Conversations);
 		const recent = self.table(Recent);
 		const runtime = self.registry(ServerRuntime);
+		const sessionRemoved = self.registry(SessionRemoved);
 		/** Runs `change` over agent thing `agentThing`'s row while it is there (it went: nothing written). */
 		const onRow = (
 			agentThing: AgentThingId,
@@ -428,10 +431,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			remove: async ({ agentThing }, ctx) => {
 				const row = await agents.get({ agentThing }, ctx);
 				if (row === undefined) return null;
-				// The worker stopped and its data deleted before the rows go: a failure keeps them, so a retry knows the
-				// session. The runner the route uses (its wraps: one running the worker elsewhere removes its own); none now
-				// (its plugin reloading): the sweep at the next runner finds the data.
 				await (await runtime.value.runner(ctx))?.remove(row.session, ctx);
+				for (const step of sessionRemoved.value) await step(row.session, ctx);
 				return self.tx(async (tx) => {
 					tx.delete(agents, { agentThing });
 					// The keys' prefix: one statement each.

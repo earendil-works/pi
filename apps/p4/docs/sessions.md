@@ -72,7 +72,7 @@ parent (`archiveWorkspace`), never a tick on A.
   (`self.list` without options), followed only while watched: a holder names them in its `read` (`useSessionAgent`'s),
   so its first answer carries them.
 - **One store, keyed by thing** (`store.ts`): A's row, each conversation's choices, each reported conversation. A's
-  `making` writes its row; `deleted` stops the worker, then the rows. A person's make (A's `made`, after the commit,
+  `making` writes its row; `deleted` retires it in the order below. A person's make (A's `made`, after the commit,
   from the make's own values: a refused make writes none, a retry nothing new) or move also writes their recent folder
   there (`pi.sessions.recent`, five per person and machine), which the folder picker's Recent reads through
   `RecentFolders { machine }` (the person's own only, a list). The server's readers of A's desired state (its own
@@ -82,6 +82,17 @@ parent (`archiveWorkspace`), never a tick on A.
   a `SessionId` (`sessionOf(workspace)` where a session's workspace is known as one); a defaults thing's a
   `SessionDefaultsId`, its row's `sessionDefaults`; times are `lastMessageAt`, `lastActivityAt`, a busy run's
   `startedAt`.
+
+### Permanent removal
+
+`AgentStore.remove` runs as part of A's `deleted` hook. It removes the worker and its data first (or leaves the data
+for the runner's next sweep if no runner is available), runs each `SessionRemoved` cleanup step in plugin order,
+then deletes A's row and its conversation and settings rows. A failing step leaves those rows, so the things layer
+can retry `deleted` with the same session id. Retrying starts from the first step, so every step must be safe to run
+again. Archiving runs none of these steps. Plugins absent when cleanup runs do not get a later call for that removal.
+
+The search plugin uses `SessionRemoved` to purge a session's indexed text. The registry and its step type are in the
+sessions server contract; their public API status and names are pending Mario's decision.
 
 ### Models and locations
 
