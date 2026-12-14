@@ -13,7 +13,7 @@
 // row's change renders this row's line only for its own. The fold after the name (`RowFold`) is every rail fold's that
 // opens rows below a row: a place's, a session's, a group of things' (`rail-sections.tsx`).
 import { IconButton, SideNavigation, Tooltip } from "@earendil-works/elanor-react";
-import type { MessageData } from "@earendil-works/p4/v1";
+import type { MessageData, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	AddIcon,
 	AddThing,
@@ -100,7 +100,6 @@ const RowLine = memo(function RowLine({
 	const text = useMessageText();
 	const narrow = useNarrowViewport();
 	const [adding, setAdding] = useState(false);
-	const newSession = useNewSession();
 	// The row's icon as a component of its own, for its menu's sheet: one per row and look.
 	const SheetIcon = useMemo(
 		() =>
@@ -170,17 +169,20 @@ const RowLine = memo(function RowLine({
 			</RowActions>
 			{/* The sheet sits beside the row, not in it: its events never reach the row's menu triggers. */}
 			{adding && row.kind === "workspace" ? (
-				<AddThing
-					instead={newSession}
-					onAdded={() => setAdding(false)}
-					onClose={() => setAdding(false)}
-					opens
-					workspace={row.workspace}
-				/>
+				<AddAt onDone={() => setAdding(false)} workspace={row.workspace} />
 			) : null}
 		</>
 	);
 });
+
+/**
+ * The add sheet at a row's place, "New session" opening the start screen there: the start opener is read only while the
+ * sheet shows (it changes with each move in the app, so a row reading it would render at every move).
+ */
+function AddAt({ workspace, onDone }: { readonly workspace: WorkspaceId; readonly onDone: () => void }) {
+	const newSession = useNewSession();
+	return <AddThing instead={newSession} onAdded={onDone} onClose={onDone} opens workspace={workspace} />;
+}
 
 /**
  * A row's fold, after its name: open (▴) or folded (▾), "Show what is in <name>" / "Hide what is in <name>";

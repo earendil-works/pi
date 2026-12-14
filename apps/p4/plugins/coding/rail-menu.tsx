@@ -26,6 +26,7 @@ import {
 	MoreHorizIcon,
 	MoveUpIcon,
 	PersonAddIcon,
+	type Popup,
 	RowList,
 	RowSheet,
 	SettingsIcon,
@@ -65,13 +66,17 @@ export function RowActions({
 	readonly children: ReactNode;
 }) {
 	const [dialog, setDialog] = useState<RailDialog | undefined>(undefined);
+	// The phone's sheet open; the desktop's menus' open states are their popups' (Back closes them, and so lets go of
+	// what they hold).
 	const [open, setOpen] = useState(false);
+	const context = usePopup();
+	const more = usePopup();
 	const names = useNames();
 	const kind = names.kind(row.kind === "workspace" ? row.workspaceKind : row.thingKind);
 	// The row's head in its sheets: its icon, and its kind (a name that is its kind's title says the kind already).
 	const head = { Icon, line: kind === name ? null : kind };
 	// Held while the menu or a dialog it opened is open: what an item's call goes through stays held until it closes.
-	const held = open || dialog !== undefined;
+	const held = open || context.open || more.open || dialog !== undefined;
 	const levels = menus.levelsOf(row);
 	const own = menus.source.useFacts(held ? levels.own : undefined);
 	const parent = menus.source.useFacts(held ? levels.parent : undefined);
@@ -86,7 +91,7 @@ export function RowActions({
 					{children}
 				</PhoneActions>
 			) : (
-				<DesktopActions menu={menu} name={name} onDialog={setDialog} onOpen={setOpen}>
+				<DesktopActions context={context} menu={menu} more={more} name={name} onDialog={setDialog}>
 					{children}
 				</DesktopActions>
 			)}
@@ -98,35 +103,26 @@ export function RowActions({
 /** A menu closed: no items asked for. */
 const LOADING: RowMenu = { kind: "loading" };
 
-/** The menu's open state: `usePopup`'s, telling the row whether it is open (it holds what the items need then). */
-function useRowPopup(onOpen: (open: boolean) => void) {
-	const popup = usePopup();
-	return {
-		open: popup.open,
-		onOpenChange: (open: boolean) => {
-			popup.onOpenChange(open);
-			onOpen(open);
-		},
-	};
-}
-
-/** The desktop's row: right click opens the menu, and so does its ⋯. */
+/**
+ * The desktop's row: right click opens the menu (`context`'s popup), and so does its ⋯ (`more`'s); the row holds what
+ * the items need while either is open.
+ */
 function DesktopActions({
 	menu: items,
 	name,
 	onDialog,
-	onOpen,
+	context,
+	more: menu,
 	children,
 }: {
 	readonly menu: RowMenu;
 	readonly name: string;
 	readonly onDialog: (dialog: RailDialog) => void;
-	readonly onOpen: (open: boolean) => void;
+	readonly context: Popup;
+	readonly more: Popup;
 	readonly children: ReactNode;
 }) {
 	const { t } = useMessages(messages);
-	const context = useRowPopup(onOpen);
-	const menu = useRowPopup(onOpen);
 	// An item that opened a dialog: the menu's close leaves the focus to the dialog, not to its trigger.
 	const toDialog = useRef(false);
 	const dialogOf = (dialog: RailDialog) => {

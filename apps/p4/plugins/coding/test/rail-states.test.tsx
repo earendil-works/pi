@@ -1,21 +1,30 @@
 // The rail's views (`rail-view.tsx`, `rail-sections.tsx`, `rail-row-view.tsx`, `rail-menu.tsx`) over its fixtures on
-// page stand-ins, with the things' and the coding plugin's real page facets (the row token, the rows' sheets), no Pi
-// behind them. Page audit round 2: an open level refused says "Not available" and one failed its words, never nothing
+// page stand-ins, with the things' real page facet (the rows' sheets) and the row token drawn by the test's own row
+// view, no Pi behind them. Page audit round 2: an open level refused says "Not available" and one failed its words, never nothing
 // (D8); a fixed thing's row has its lock (D12, target §20); a plugin action answering after its menu was dismissed
-// closes no menu opened since (D11).
+// closes no menu opened since (D11); a menu Back closed lets go of the levels it held (round 1, contexts C10); the
+// start opener changing with a move in the app renders no row (round 1, contexts P6).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
+import type { WorkspaceId } from "@earendil-works/p4/v1";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { DESKTOP } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
+import { componentOf, navigate } from "@earendil-works/p4/v1/web";
 import { fireEvent, waitFor } from "@testing-library/dom";
-import type { RailAction } from "../contract.web.ts";
+import { act, useMemo, useState } from "react";
+import { type RailAction, RailRowView } from "../contract.web.ts";
 import { RAIL, type RailFixture, railFixtures } from "../fixtures/rail.ts";
 import { messages } from "../messages.ts";
-import { type RailInputs, railMenusOf, railModelOf } from "../rail-model.ts";
+import { type LevelSource, type RailInputs, railMenusOf, railModelOf } from "../rail-model.ts";
+import { RailRowViewImpl } from "../rail-row-view.tsx";
 import { PlacesSection } from "../rail-sections.tsx";
 import { RailViewImpl } from "../rail-view.tsx";
+import { StartOpener } from "../start.tsx";
+
+/** The row token drawn by this test's own row view (the test's module graph: its contexts are the test's). */
+const ROW_VIEW = [componentOf(RailRowView, RailRowViewImpl)];
 
 let page: PageStandIns | undefined;
 
@@ -26,15 +35,20 @@ afterEach(async () => {
 
 /** The rail over `fixture`'s state, the coding plugin's Places section in its place, its inputs changed by `over`. */
 async function rail(fixture: RailFixture, over: Partial<RailInputs> = {}): Promise<PageStandIns> {
+	const model = modelOf(fixture, over);
+	const opened = await pageStandIns({ builtIns: ["things"], components: ROW_VIEW, viewport: DESKTOP }, context);
+	opened.render(<RailViewImpl model={model} />);
+	return opened;
+}
+
+/** The model of `fixture`'s state, the coding plugin's Places section in its place, its inputs changed by `over`. */
+function modelOf(fixture: RailFixture, over: Partial<RailInputs> = {}) {
 	const inputs: RailInputs = {
 		...fixture.inputs,
 		sections: [{ id: "pi.coding.places", order: 50, section: PlacesSection }],
 		...over,
 	};
-	const model = railModelOf({ ...inputs, menus: railMenusOf(inputs) });
-	const opened = await pageStandIns({ builtIns: ["things", "coding"], viewport: DESKTOP }, context);
-	opened.render(<RailViewImpl model={model} />);
-	return opened;
+	return railModelOf({ ...inputs, menus: railMenusOf(inputs) });
 }
 
 /** The text of the nested level under `workspace`'s row. */
@@ -86,5 +100,61 @@ describe("the rail's menu", () => {
 		// The late answer's continuations are microtasks, React's render a task: two macrotask turns run them all.
 		for (let turn = 0; turn < 2; turn++) await new Promise((settle) => setImmediate(settle));
 		assert.equal(more()?.getAttribute("aria-expanded"), "true", "the late answer closed the menu opened since");
+	});
+});
+
+describe("the rail's menu and Back", () => {
+	it("lets go of the levels an open menu held once Back closed it", async () => {
+		const fixture = railFixtures.tree();
+		// Every workspace the rows' facts were asked for, in order (`undefined`: nothing held).
+		const asked: (string | undefined)[] = [];
+		const { source } = fixture.inputs;
+		const spied: LevelSource = {
+			...source,
+			useFacts: (workspace) => {
+				asked.push(workspace);
+				return source.useFacts(workspace);
+			},
+		};
+		page = await rail(fixture, { source: spied });
+		// A step to go Back from.
+		navigate("/?second=1");
+		const more = () => document.querySelector(`[data-coding-item="${RAIL.fixDeploy}"] [data-coding-more]`);
+		await waitFor(() => assert.ok(more() !== null));
+		await page.user.click(more()!);
+		await waitFor(() => assert.ok(document.querySelector("[data-coding-menu]") !== null));
+		// Only an open menu asks for a session's own level (its row holds none).
+		assert.ok(asked.includes(RAIL.fixDeploy), "the open menu holds the session's level");
+		const since = asked.length;
+		page.back();
+		await waitFor(() => assert.ok(document.querySelector("[data-coding-menu]") === null, "Back closed the menu"));
+		// The row draws again once it learns its menu closed: its facts asked anew.
+		await waitFor(() => assert.ok(asked.length > since, "the row learns its menu closed"));
+		assert.ok(!asked.slice(since).includes(RAIL.fixDeploy), "the closed menu holds nothing");
+	});
+});
+
+describe("the rail's rows and the start opener", () => {
+	it("renders no row when the start opener changes (each move in the app makes a new one)", async () => {
+		const model = modelOf(railFixtures.tree());
+		let move: () => void = () => {};
+		function Moving() {
+			const [moves, setMoves] = useState(0);
+			move = () => setMoves((now) => now + 1);
+			// A new opener per move, as the app's frame makes one per route.
+			const open = useMemo(() => (_place: WorkspaceId) => void moves, [moves]);
+			return (
+				<StartOpener.Provider value={open}>
+					<RailViewImpl model={model} />
+				</StartOpener.Provider>
+			);
+		}
+		page = await pageStandIns({ builtIns: ["things"], components: ROW_VIEW, viewport: DESKTOP }, context);
+		page.render(<Moving />);
+		await waitFor(() => assert.ok(document.querySelector(`[data-coding-row="${RAIL.project}"]`) !== null));
+		page.rendered("RowLine");
+		act(() => move());
+		await waitFor(() => assert.ok(page!.rendered("RailViewImpl").length > 0, "the rail drew again"));
+		assert.deepEqual(page.rendered("RowLine"), [], "no row");
 	});
 });
