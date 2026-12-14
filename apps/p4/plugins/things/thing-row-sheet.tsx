@@ -9,7 +9,7 @@
 //   Hide here (Hide's tick: hidden here and below; it stays where it lives; for an override kind none of the kind
 //   from above applies here and below, its note in the kind's words: `thingPage`'s `hiddenLine`).
 
-import type { ManagedRow, WorkspaceId } from "@earendil-works/p4/v1";
+import type { KindName, ManagedRow, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	AddThing,
@@ -80,7 +80,7 @@ export function ThingRowSheet({
 	const hiddenLine = pageOfKind?.hiddenLine === undefined ? t("hiddenOverride") : text(pageOfKind.hiddenLine);
 	const note = here
 		? row.fixed
-			? fixedLine
+			? fixedLine?.line
 			: move === undefined
 				? undefined
 				: t("deleteNote")
@@ -217,15 +217,21 @@ export function ThingRowSheet({
 	);
 }
 
-/** Why a fixed thing has no Move or Delete: its workspace kind's words (`fixedLine`), else the things layer's. */
-function useFixedLine(workspace: WorkspaceId): string {
+/**
+ * Why a fixed thing of `workspace` has no Move or Delete (target §8, "Things a workspace is made with"): worded by the
+ * kind of `workspace`, the workspace it belongs to (`workspacePage`'s `fixedLine`), else the things layer's generic
+ * one, with that kind; `undefined` until the kind is known, so the line never changes its words. The row sheet's note
+ * and the thing's Settings face both say it so.
+ */
+export function useFixedLine(workspace: WorkspaceId): { readonly kind: KindName; readonly line: string } | undefined {
 	const { t } = useMessages(page);
 	const text = useMessageText();
 	const pages = useRegistry(WorkspacePages);
 	const held = useWorkspace(workspace, INFO);
 	const info = held.kind === "ready" ? held.held.data.info : undefined;
-	const line = info === undefined ? undefined : pages?.get(info.kind)?.value.fixedLine;
-	return line === undefined ? t("fixedLine") : text(line);
+	if (info === undefined || pages === undefined) return undefined;
+	const line = pages.get(info.kind)?.value.fixedLine;
+	return { kind: info.kind, line: line === undefined ? t("fixedLine") : text(line) };
 }
 
 /** A hold reading no member. */
