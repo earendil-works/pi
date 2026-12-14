@@ -32,14 +32,14 @@ import { RegisteredVault } from "./vault-selection.ts";
 
 /**
  * The file, in the staging folder and then in the data directory, that says this restore was given the old Pi's key:
- * the restored primary vault it opened (its id and fingerprint, no secret) and the vault this Pi had when the key was
- * checked (`carried`: the one the restore's vault record carries), so a decision an earlier restore left is never
- * taken as a later one's.
+ * the restored primary vault it opened (its id and fingerprint, no secret) and the restore attempt it was made for (the
+ * id the vault's carried record holds, `VaultCarryOver`), so a decision another attempt left is never taken as this
+ * one's.
  */
 export const STAGED_KEY_FILE = "secrets-restore-key.json";
 
 /** A restore's decision on the old Pi's key (`STAGED_KEY_FILE`). */
-const StagedKey = obj({ vault: ThingId, fingerprint: str({ pattern: "^[a-f0-9]{64}$" }), carried: ThingId });
+const StagedKey = obj({ vault: ThingId, fingerprint: str({ pattern: "^[a-f0-9]{64}$" }), attempt: str({ min: 1 }) });
 
 /** A restore's decision on the old Pi's key. */
 export type StagedKey = Static<typeof StagedKey>;
@@ -47,7 +47,7 @@ export type StagedKey = Static<typeof StagedKey>;
 /**
  * Checks recovery key `key` against the server store a restore staged in the staging folder `staged`: it must be the
  * staged Pi's primary vault's key and open one of that vault's values. Then stages the decision (`STAGED_KEY_FILE`,
- * for this Pi's vault now, `carried()`; first, so a key is never published without it) and writes the key through
+ * for this restore attempt, `attempt()`; first, so a key is never published without it) and writes the key through
  * `files` as that vault's key (a key it published is removed again when its write fails after). Refused with
  * `recovery-key-wrong` when it is not that key or opens none of its values, nothing written; nothing when the store
  * keeps no value. Answers the vault whose key file it wrote, for a restore that fails after it to remove again
@@ -56,7 +56,7 @@ export type StagedKey = Static<typeof StagedKey>;
 export async function stageRecoveryKey(
 	staged: string,
 	key: string,
-	carried: () => Promise<ThingId>,
+	attempt: () => Promise<string>,
 	files: FileVaultBackend,
 	context: Context,
 ): Promise<ThingId | null> {
@@ -75,10 +75,12 @@ export async function stageRecoveryKey(
 		await writeStaged(join(staged, STAGED_KEY_FILE), {
 			vault: primary.vault,
 			fingerprint: primary.fingerprint,
-			carried: await carried(),
+			attempt: await attempt(),
 		});
 		const here = await present(files, primary, context);
-		if (!here) await files.restoreKey(primary.vault, fingerprint, bytes, context);
+		// A key here already is kept as it is, not claimed: only what a cut-off write left beside it goes.
+		if (here) await files.clearTemporaries(primary.vault, context);
+		else await files.restoreKey(primary.vault, fingerprint, bytes, context);
 		// A key here already (restored on its own machine, or copied over) is not this restore's to remove later.
 		return here ? null : primary.vault;
 	} finally {

@@ -4419,14 +4419,16 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   is no refusal). A key that is not, or opens none, refuses the restore ("That key doesn't open this backup's logins"),
   nothing staged; a staged Pi with no value (no table, or an empty one) checks nothing. As the restore's last step
   before its mark, the decision is staged beside the restored stores (`secrets-restore-key.json`: the vault, its
-  fingerprint, and the vault this Pi had then, the one the restore carries; no secret), which the start moves into the
-  data directory with them, and then the key is written as that vault's key beside the data directory (the file vault's
-  `restoreKey`, which removes a key it published if its write fails after, and clears what an earlier write cut off
-  left); a restore that fails or is cancelled before the mark removes the key file it wrote with what it staged
+  fingerprint, and the restore attempt, a fresh id the vault's carried record holds, exported before the pull; no
+  secret), which the start moves into the data directory with them, and then the key is written as that vault's key
+  beside the data directory (the file vault's `restoreKey`, which removes a key it published if its write fails after,
+  and clears what an earlier write cut off left; a key already there is kept as it is, only those leftovers cleared); a
+  restore that fails or is cancelled before the mark removes the key file it wrote with what it staged
   (`Secrets.unstageRecoveryKey`); a stuck one keeps it, as its next start may take the staged Pi. After the restart
   nothing waits. The restored primary file vault is kept only for the key this restore was given (the staged decision
-  names it and the carried vault, so one an earlier restore left is no decision); given it but its key gone, the record
-  fails and stays for the next pass, the old values kept; a vault that keeps its own key is kept whenever it is
+  names it and this attempt, so one a cut-off attempt left, even for a keyless retry of the same backup, is no decision;
+  checked before anything else, also when the restored vault is the carried one's own); given it but its key gone, the
+  record fails and stays for the next pass, the old values kept; a vault that keeps its own key is kept whenever it is
   readable; what the later carry-overs store goes into the kept vault, and a backup taken during a migration keeps its
   source vault's values only if that key is here too, else drops them and ends the migration
   (`EncryptedValueStore.dropSource`). Otherwise a key file of the restored vault left here (a restore cut off after
@@ -4435,12 +4437,13 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   ask to sign in again: a file's presence is no decision. Its `finish` removes the staged decision and the new Pi's key
   file once no vault uses it (the restored vault kept): no backup needs it, as a new Pi uploads none before its restore,
   and the old key was checked at the restore, the one place it is entered. A key's removal checks its folder without
-  following a link (one swapped for a link or junction is refused, nothing removed), unlinks its file and what a write
-  cut off left (`<folder>.tmp-…` beside it, `.key-…` in it), and its folder only when nothing else is in it. The
-  recovery key is the built-in file vault's 32 key bytes in Crockford base32, groups of four joined by `-` (separators,
-  spaces and case ignored as typed, I and L read as 1, O as 0), shown to the owner in Settings' This Pi
-  (`RecoveryKeyRow`, `VaultRecovery.recoveryKey`, also beside the backup settings' note while backups are on); a vault
-  that keeps its own key, or no vault, has none (`no-recovery-key`).
+  following a link (one swapped for a link or junction is refused, nothing removed; a real one goes whoever owns it and
+  whatever its mode, as those rules are for reading the key), unlinks its file and what a write cut off left by the
+  writers' exact names (`<folder>.tmp-` and six characters beside it, `.key-` and twelve hex digits in it), and its
+  folder only when nothing else is in it. The recovery key is the built-in file vault's 32 key bytes in Crockford
+  base32, groups of four joined by `-` (separators, spaces and case ignored as typed, I and L read as 1, O as 0), shown
+  to the owner in Settings' This Pi (`RecoveryKeyRow`, `VaultRecovery.recoveryKey`, also beside the backup settings'
+  note while backups are on); a vault that keeps its own key, or no vault, has none (`no-recovery-key`).
 - **Deferred pluggability:** changing custody is a whole-Pi migration problem, not plugin registration or workspace
   selection. Key transfer, re-encryption, crash recovery and retirement are tracked in
   [ERNDL-1521](https://linear.app/earendil/issue/ERNDL-1521).

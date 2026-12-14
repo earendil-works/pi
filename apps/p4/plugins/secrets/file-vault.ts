@@ -9,9 +9,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { constants, type Stats } from "node:fs";
 import { chmod, type FileHandle, link, lstat, mkdtemp, open, readdir, rename, rm, rmdir } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { type Context, PluginError, type ThingId } from "@earendil-works/p4/v1";
+import type { Context, ThingId } from "@earendil-works/p4/v1";
 import { FileVaultKind } from "./contract.ts";
-import { secretsPlugin } from "./plugin.ts";
 import { SECRET_KEY_BYTES, sanitizeVaultError, secretError, type VaultBackend } from "./vault-backends.ts";
 
 /**
@@ -28,6 +27,8 @@ export type FileVaultBackend = VaultBackend & {
 	restoreKey(vault: ThingId, fingerprint: string, key: Uint8Array, context: Context): Promise<void>;
 	/** Durably removes vault `vault`'s key file and its folder if nothing else is in it; safe to repeat. */
 	removeKey(vault: ThingId, context: Context): Promise<void>;
+	/** Removes what a key write for vault `vault` cut off left (`clearTemporaries`), its key untouched. */
+	clearTemporaries(vault: ThingId, context: Context): Promise<void>;
 };
 
 /** The built-in file vault's key custody, its keys beside `dataDir()`. */
@@ -39,6 +40,13 @@ export function fileVaultBackend(dataDir: () => string): FileVaultBackend {
 		loadKey: (vault, fingerprint, ctx) => custodian.loadKey(vault, fingerprint, ctx),
 		restoreKey: (vault, fingerprint, key, ctx) => custodian.restoreKey(vault, fingerprint, key, ctx),
 		removeKey: (vault, ctx) => custodian.removeKey(vault, ctx),
+		clearTemporaries: async (vault) => {
+			try {
+				await clearTemporaries(dirname(fileVaultKeyPath(dataDir(), vault)));
+			} catch (error) {
+				throw sanitizeVaultError(error);
+			}
+		},
 	};
 }
 
@@ -96,7 +104,7 @@ export class FileVaults {
 
 	/**
 	 * See `FileVaultBackend.removeKey`: the key's folder checked first without following a link (a folder swapped for
-	 * a link or junction is refused, nothing removed); then only the key file the vault published and the temporaries a
+	 * a link or junction is refused, nothing removed; a real one is removed whoever owns it and whatever its mode); then only the key file the vault published and the temporaries a
 	 * write cut off left (`clearTemporaries`), then its folder if nothing else is in it (a file someone put beside the
 	 * key stays, its folder with it).
 	 */
@@ -106,14 +114,11 @@ export class FileVaults {
 		const directory = dirname(path);
 		try {
 			const rules = keyFileRules();
-			const here = await rules.directory(directory).then(
-				() => true,
-				(error: unknown) => {
-					if (error instanceof PluginError && error.code === secretsPlugin.id("key-missing")) return false;
-					throw error;
-				},
-			);
-			if (here) {
+			const info = await vaultPathInfo(directory);
+			// A real folder, whoever owns it and whatever its mode (one copied by hand): only a link or junction in its
+			// place is refused. The owner and mode rules are for reading the key.
+			if (info !== undefined && !info.isDirectory()) throw secretError("access-denied");
+			if (info !== undefined) {
 				await rm(path, { force: true });
 				await clearTemporaries(directory);
 				await rules.syncDirectory(directory);
@@ -131,28 +136,43 @@ export class FileVaults {
 }
 
 /**
- * Removes what a key write cut off left for the key folder `directory`: a new folder staged beside it
- * (`<folder>.tmp-…`, `createKey`) and a file staged in it (`.key-…`, `publishKey`). Only for a vault no write is
- * under way for: a restore writing its key, or a key removed.
+ * Removes what a key write cut off left for the key folder `directory`, by the writers' exact names only: a folder
+ * staged beside it (`<folder>.tmp-` and mkdtemp's six characters, `createKey`: its key file, then the folder if that
+ * empties it) and a file staged in it (`.key-` and twelve hex digits, `publishKey`). Only for a vault no write is under
+ * way for: a restore writing its key, or a key removed. Never read through a link: only real folders and files go.
  */
 async function clearTemporaries(directory: string): Promise<void> {
 	const parent = dirname(directory);
 	const staged = `${basename(directory)}${STAGED_FOLDER}`;
 	for (const name of await readdir(parent)) {
-		if (name.startsWith(staged)) await rm(join(parent, name), { recursive: true, force: true });
+		if (!name.startsWith(staged) || !MKDTEMP_SUFFIX.test(name.slice(staged.length))) continue;
+		const folder = join(parent, name);
+		if ((await vaultPathInfo(folder))?.isDirectory() !== true) continue;
+		const file = join(folder, KEY_FILE_NAME);
+		if ((await vaultPathInfo(file))?.isFile() === true) await rm(file, { force: true });
+		await rmdir(folder).catch((error: unknown) => {
+			if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(String(fsCode(error)))) throw error;
+		});
 	}
-	// Inside only a real folder: one swapped for a link or junction is never read through.
 	if ((await vaultPathInfo(directory))?.isDirectory() !== true) return;
 	for (const name of await readdir(directory)) {
-		if (name.startsWith(STAGED_FILE)) await rm(join(directory, name), { force: true });
+		if (!STAGED_FILE.test(name)) continue;
+		const file = join(directory, name);
+		if ((await vaultPathInfo(file))?.isFile() === true) await rm(file, { force: true });
 	}
 }
 
-/** The suffix of a key folder staged beside its final place (`createKey`), before its random part. */
+/** The suffix of a key folder staged beside its final place (`createKey`), before mkdtemp's random part. */
 const STAGED_FOLDER = ".tmp-";
 
+/** mkdtemp's random part: six characters of `[A-Za-z0-9]`. */
+const MKDTEMP_SUFFIX = /^[A-Za-z0-9]{6}$/;
+
 /** The prefix of a key file staged in its folder (`publishKey`), before its random part. */
-const STAGED_FILE = ".key-";
+const STAGED_FILE_PREFIX = ".key-";
+
+/** A key file staged in its folder (`publishKey`): the prefix and six random bytes in hex. */
+const STAGED_FILE = /^\.key-[0-9a-f]{12}$/;
 
 /** Durably provisions a vault's key if absent and returns its fingerprint. */
 export async function provisionFileVaultKey(dataDir: string, vault: ThingId): Promise<string> {
@@ -402,7 +422,7 @@ async function publishKey(path: string, key: Uint8Array): Promise<void> {
 	const directory = dirname(path);
 	const rules = keyFileRules();
 	await rules.directory(directory);
-	const staged = join(directory, `${STAGED_FILE}${randomBytes(6).toString("hex")}`);
+	const staged = join(directory, `${STAGED_FILE_PREFIX}${randomBytes(6).toString("hex")}`);
 	try {
 		await writeKeyFile(staged, key);
 		await link(staged, path).catch((error: unknown) => {

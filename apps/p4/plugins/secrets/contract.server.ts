@@ -81,7 +81,7 @@ export const Secrets = secretsPlugin.local("secrets", {
 		/**
 		 * Checks the owner's recovery key `key` against the Pi a restore staged in the staging folder `staged`: it must be
 		 * the staged Pi's primary vault's key and open one of that vault's values. Stages the decision (that vault, for
-		 * this restore: bound to this Pi's vault now, the one the restore carries), then writes the key as that vault's key
+		 * this restore attempt: the one the vault's carried record names), then writes the key as that vault's key
 		 * beside the data directory, before the restore is marked: the restored Pi keeps its logins only for this
 		 * restore's key. Refused with `recovery-key-wrong` when it
 		 * is not that key or opens none of its values, nothing written; nothing to check when the staged Pi keeps no

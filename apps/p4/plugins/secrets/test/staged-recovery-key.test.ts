@@ -51,17 +51,22 @@ it("removes the key file it wrote for a restore that failed, never the new Pi's 
 	});
 });
 
-it("removes the key it published when its write fails after, staging the decision first", async (t) => {
-	await withRestore(async () => {}, {
-		stage: async (newPi, staged, old) => {
-			// The last step of the key's write, the flush of the folder beside the data directory, fails once.
-			failOpenOnce(t, dirname(newPi.dataDir));
-			await assert.rejects(stageKey(newPi, staged, old.recoveryKey), { code: secretsPlugin.id("vault-failed") });
-			assert.equal(existsSync(dirname(fileVaultKeyPath(newPi.dataDir, old.vault))), false, "no key left behind");
-			assert.equal(existsSync(join(staged, STAGED_KEY_FILE)), true, "the decision was staged first");
-		},
-	});
-});
+// POSIX only: the failure stood in for is the folder's flush, which Windows doesn't do (its journal keeps the entry).
+it(
+	"removes the key it published when its write fails after, staging the decision first",
+	{ skip: process.platform === "win32" },
+	async (t) => {
+		await withRestore(async () => {}, {
+			stage: async (newPi, staged, old) => {
+				// The last step of the key's write, the flush of the folder beside the data directory, fails once.
+				failOpenOnce(t, dirname(newPi.dataDir));
+				await assert.rejects(stageKey(newPi, staged, old.recoveryKey), { code: secretsPlugin.id("vault-failed") });
+				assert.equal(existsSync(dirname(fileVaultKeyPath(newPi.dataDir, old.vault))), false, "no key left behind");
+				assert.equal(existsSync(join(staged, STAGED_KEY_FILE)), true, "the decision was staged first");
+			},
+		});
+	},
+);
 
 /** Fails the next open of `path` during case `t` (a filesystem's flush failing), in the server's code too. */
 function failOpenOnce(t: TestContext, path: string): void {

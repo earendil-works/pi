@@ -1,7 +1,6 @@
-// The recovery key: a file vault's 32 key bytes as text the owner can keep on paper and type back after a restore onto
-// another machine: Crockford base32 (digits and capitals without I, L, O and U, so nothing reads as another
-// character), in groups of four joined by `-` for reading (`7K2M-Q9XD-…`). Never the key file itself, whose header is
-// the file vault's own.
+// The recovery key: a file vault's 32 key bytes as text the owner can keep on paper and type back at a restore of this
+// Pi: Crockford base32 (digits and capitals without I, L, O and U, so nothing reads as another character), in groups
+// of four joined by `-` for reading (`7K2M-Q9XD-…`). Never the key file itself, whose header is the file vault's own.
 
 import { SECRET_KEY_BYTES } from "./vault-backends.ts";
 

@@ -27,7 +27,7 @@ import { EncryptedValueStore, serveEncryptedValueStore } from "./encrypted-value
 import { fileVaultBackend, fileVaultOf } from "./file-vault.ts";
 import { SECRETS_OWNER } from "./own.server.ts";
 import { secretsPlugin } from "./plugin.ts";
-import { serveVaultCarryOver } from "./restore-carry-over.ts";
+import { serveVaultCarryOver, VaultCarryOver } from "./restore-carry-over.ts";
 import {
 	decrypt,
 	encryptForVault,
@@ -123,6 +123,7 @@ export default defineFacet((host) => {
 			const runtime = self.registry(ServerRuntime);
 			const backends = vaultBackendLookup(self);
 			const builtInVault = self.get(OneThing, { kind: FileVaultKind.name });
+			const carryOver = self.get(VaultCarryOver, {});
 			self.open(
 				(ctx) => recoverWrites(things, values, ctx),
 				() => {},
@@ -199,7 +200,12 @@ export default defineFacet((host) => {
 					stageRecoveryKey(
 						staged,
 						key,
-						async () => (await requiredVault(values, context)).vault,
+						async () => {
+							// The attempt the vault's record carries: exported at this restore's start.
+							const attempt = await carryOver.attempt({}, context);
+							if (attempt === null) throw secretError("vault-failed");
+							return attempt;
+						},
 						fileVaultOf(backends.byKind(FileVaultKind.name)),
 						context,
 					),
