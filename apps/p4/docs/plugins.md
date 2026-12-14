@@ -410,7 +410,8 @@ function noNote(notebook: NotebookId, note: NoteId) {
 ```
 
 `invalid("args", …)` for a bad argument or a refusing state; `forbidden(…)` for a caller who may not use another thing;
-`reportError("<plugin>: …", error, ctx)` for a failure nobody awaits; `reportWarning("<plugin>: …", ctx)` for code
+`reportError("<plugin>: …", error, ctx)` for a failure nobody awaits (page code, which has no context outside a
+`useAction` run, leaves `ctx` out: [page.md](page.md)); `reportWarning("<plugin>: …", ctx)` for code
 that works but costs or misleads (the page's tests fail on one). Texts start with `<plugin>: `. Secrets never
 reach an error, log or state. Tests assert the code and the key.
 

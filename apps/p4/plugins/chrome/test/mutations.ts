@@ -611,7 +611,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the view's boundary reports a view that throws",
 		file: `${C}/view-boundary.tsx`,
-		find: 'reportError("chrome: the page\'s view failed", error, BACKGROUND_CONTEXT);',
+		find: 'reportError("chrome: the page\'s view failed", error);',
 		replace: "void error;",
 		tests: [`${C}/test/view-boundary.test.tsx`],
 	},
