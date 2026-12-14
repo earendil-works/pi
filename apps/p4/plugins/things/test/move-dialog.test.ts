@@ -3,8 +3,8 @@
 // level itself), the moved workspace never a destination nor entered; opened on the destination given, at its level,
 // chosen; where it is now and a leaf never a destination (a leaf held for nothing); the report read for the destination
 // (nothing lost, a thing that stops coming named); the kinds' options as checkboxes on at first as they say, run after
-// the move; Move commits through the parent's `Workspace` and the sheet closes; Back closes the sheet first. Desktop
-// and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// the move; Move commits through the parent's `Workspace` and the sheet closes; Back closes the sheet first; another
+// level entered drops the destination chosen. Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -69,6 +69,27 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 	}
+
+	// Page audit round 2 (things-a P2): a destination chosen, then another level entered: no row showed it, Move still
+	// went there.
+	it("drops the destination chosen when another level is entered: Move waits for a choice the rows show", async () => {
+		const w = await pageWorld({ as: "owner", plugins: PLUGINS });
+		try {
+			const a = await w.workspace("A", w.team);
+			const b = await w.workspace("B", w.team);
+			const moved = await w.workspace("W", ids.workspace(a));
+			await w.probe("dialog", { w: a, ws: moved });
+			await w.page.browser.click("[data-things-move-up]");
+			await w.page.browser.click(`[data-things-move-here="${w.team}"]`);
+			await w.page.browser.wait(`document.querySelector("[data-things-move-confirm]")?.disabled === false`);
+			await w.page.browser.click(`[data-things-move-into="${b}"]`);
+			await w.shows(`[data-things-move-here="${b}"]`);
+			assert.equal(await disabled(w, "[data-things-move-confirm]"), true, "no destination shown, no Move");
+			assert.deepEqual(w.page.browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
 
 	it("says when nothing is lost, offers the kinds' options on at first, runs them after the move", async () => {
 		const w = await pageWorld({ as: "owner", plugins: PLUGINS });
