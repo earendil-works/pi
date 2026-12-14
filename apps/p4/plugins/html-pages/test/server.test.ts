@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, type Reference, until } from "@earendil-works/p4/v1";
 import { makeThing, ThingKinds, Things } from "@earendil-works/p4/v1/server";
-import { type KindServer, kindServer, refused, within } from "@earendil-works/p4/v1/testing";
+import { ids, type KindServer, kindServer, refused, within } from "@earendil-works/p4/v1/testing";
 import { kindHooks } from "../../../test/things/kind-hooks.ts";
 import { eventually } from "../../../test/until.ts";
 import { HtmlPagesKind, PAGE_BYTES_MAX, PAGE_ERRORS_MAX, type PageId } from "../contract.ts";
@@ -25,10 +25,19 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const PAGES = "pi.html-pages";
 
 /** What Read grants: the tick and the members it gives. */
-const READ = ["errors", "frame", "newest", "read", "readVersion", "report"];
+const READ = ["errors", "frame", "newest", "read", "report"];
+
+/** What Source grants, agents only: the tick and the member it gives. */
+const SOURCE = ["readVersion", "source"];
 
 /** What Write grants: the tick and the members it gives. */
 const WRITE = ["edit", "write", "writeVersion"];
+
+/** Version `version` of page `page` (its newest when left out), read from the store: people get no HTML. */
+async function htmlOf(page: PageId, version?: number): Promise<string> {
+	const store = await n.host.get(HtmlPagesStore, {}, context);
+	return (await store.read({ page, ...(version === undefined ? {} : { version }) }, context)).html;
+}
 
 /** A small page. */
 const HTML = "<!doctype html><html><head><title>t</title></head><body><p>one</p></body></html>";
@@ -107,15 +116,25 @@ describe("who gets what in a page", () => {
 		await n.holding(leo, n.pi, page, async (ref, ctx) => {
 			assert.deepEqual([...ref.granted].sort(), READ);
 			assert.deepEqual([ref.writeVersion, ref.edit], [undefined, undefined]);
-			assert.equal((await ref.readVersion!({}, ctx)).html, HTML);
+			assert.equal(ref.readVersion, undefined, "no HTML for people: only the sandboxed frame runs it");
 			await ref.report!({ version: 1, errors: ["x is not defined"] }, ctx);
 			await until(ref.errors!, ({ errors }) => errors.length === 1, within("his report", ctx));
 		});
 	});
 
-	it("gives an Editor of Pi Read and Write", async () => {
+	it("gives an Editor of Pi Read and Write, and no Source (agents' only)", async () => {
 		const page = await pageIn();
 		assert.deepEqual(await n.granted(await n.person("Ann"), n.pi, page), [...READ, ...WRITE].sort());
+	});
+
+	it("gives the session's agents Source besides Read and Write: the HTML as text, for their tools", async () => {
+		const session = ids.session("s1");
+		const s1 = await n.workspace(session);
+		const page = await n.thingIn(s1, "Theirs", { html: HTML });
+		const agents = { kind: "worker", session } as const;
+		assert.deepEqual(await n.granted(agents, s1, page), [...READ, ...SOURCE, ...WRITE].sort());
+		const read = await n.holding(agents, s1, page, (ref, ctx) => ref.readVersion!({}, ctx));
+		assert.deepEqual([read.version, read.html], [1, HTML]);
 	});
 });
 
@@ -126,10 +145,12 @@ describe("versions", () => {
 			assert.equal(ref.newest!.value.version, 1);
 			assert.equal(await ref.writeVersion!({ html: "<p>two</p>" }, ctx), 2);
 			await until(ref.newest!, ({ version }) => version === 2, within("version 2", ctx));
-			assert.equal((await ref.readVersion!({ version: 1 }, ctx)).html, HTML);
-			assert.deepEqual(await ref.readVersion!({}, ctx), { ...(await ref.readVersion!({ version: 2 }, ctx)) });
-			await refused(ref.readVersion!({ version: 3 }, ctx), "invalid");
 		});
+		assert.deepEqual(
+			[await htmlOf(page, 1), await htmlOf(page, 2), await htmlOf(page)],
+			[HTML, "<p>two</p>", "<p>two</p>"],
+		);
+		await refused(htmlOf(page, 3), "invalid");
 		assert.deepEqual(await stored(page), [2, 1]);
 	});
 
@@ -146,7 +167,7 @@ describe("versions", () => {
 				ctx,
 			);
 			assert.equal(version, 2);
-			assert.match((await ref.readVersion!({}, ctx)).html, /<title>T<\/title><\/head><body><p>two<\/p><p>two<\/p>/);
+			assert.match(await htmlOf(page), /<title>T<\/title><\/head><body><p>two<\/p><p>two<\/p>/);
 			await refused(ref.edit!({ edits: [{ old: "<p>two</p>", new: "" }] }, ctx), "invalid");
 			await refused(
 				ref.edit!(

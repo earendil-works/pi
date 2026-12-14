@@ -149,8 +149,10 @@ async function framed(request: HttpRequest, ctx: Ctx): Promise<HttpResponse> {
 		throw error;
 	}
 	try {
-		if (page.readVersion === undefined) return { kind: "error", status: 403 };
-		const read = await page.readVersion({ version }, ctx);
+		// Read lets a person in: its `frame` is the person's way to a version. The HTML comes from the store, as Read
+		// gives no person the HTML itself (Source is agents').
+		if (page.frame === undefined) return { kind: "error", status: 403 };
+		const read = await (await ctx.get(HtmlPagesStore, {})).read({ page: named as PageId, version }, ctx);
 		return { kind: "html", body: framedPage(read.html), headers: frameHeaders(request.framer) };
 	} catch (error) {
 		if (isChordError(error) && error.code === "invalid") return { kind: "error", status: 404 };

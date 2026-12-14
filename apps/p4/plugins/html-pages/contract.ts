@@ -1,11 +1,11 @@
-// The page kind (`pi.html-pages.page`): an HTML page the agent or a person writes (a chart, a report, a prototype, a tool for
-// one person), every version kept. A page lives in one workspace (its home); people and agents with Editor there may
-// make one (its maker is Admin of it). Read (at Viewer) sees its newest version and what it reported going wrong,
-// reads any version, opens one in a sandboxed frame (`frame`: a one-time address of the page route, served under a CSP
-// of its own with an origin of its own) and reports what an open page hit (`report`); Write (at Participant) includes
-// Read and writes the next version, whole or by exact replacements. A page has no state shared between its viewers:
-// what several people use at once is a plugin's kind with a view of its own. Data only
-// (`@earendil-works/p4/v1/html-pages`): every facet imports it.
+// The page kind (`pi.html-pages.page`): an HTML page the agent or a person writes (a chart, a report, a prototype, a
+// tool for one person), every version kept. A page lives in one workspace (its home); people and agents with Editor
+// there may make one (its maker is Admin of it). Read (at Viewer) sees its newest version and what it reported going
+// wrong, opens any version in a sandboxed frame (`frame`: a one-time address of the page route, served under a CSP of
+// its own with an origin of its own) and reports what an open page hit (`report`); Source (agents only, at Viewer)
+// reads a version's HTML; Write (at Participant) includes Read and writes the next version, whole or by exact
+// replacements. A page has no state shared between its viewers: what several people use at once is a plugin's kind
+// with a view of its own. Data only (`@earendil-works/p4/v1/html-pages`): every facet imports it.
 
 import {
 	arr,
@@ -90,8 +90,11 @@ export const PageErrors = obj({ version: PageVersion, errors: arr(PageError) });
 export type PageErrors = Static<typeof PageErrors>;
 
 /**
- * A page: Read sees its newest version and its errors, reads and frames any version and reports
- * what an open page hit; Write includes Read and writes the next version.
+ * A page: Read sees its newest version and its errors, frames any version (`frame`: a one-time address of the page
+ * route, sandboxed) and reports what an open page hit; Source, agents' only, reads a version's HTML (`readVersion`);
+ * Write includes Read and writes the next version. People get a page's HTML only as the sandboxed frame runs it:
+ * HTML the Pi's page put into itself would run on the Pi's origin, with the person's sign-in, which is what the sandbox
+ * keeps a page from.
  */
 export const HtmlPagesKind = htmlPagesPlugin.thing("page", {
 	version: 1,
@@ -127,11 +130,9 @@ export const HtmlPagesKind = htmlPagesPlugin.thing("page", {
 	ticks: {
 		// Reporting comes with reading: whoever opens a page runs it, so whoever opens it says what it hit (bounded per
 		// version by `PAGE_ERRORS_MAX`).
-		read: {
-			label: messages.message("tickRead"),
-			gives: ["newest", "errors", "readVersion", "frame", "report"],
-			atLeast: viewer,
-		},
+		read: { label: messages.message("tickRead"), gives: ["newest", "errors", "frame", "report"], atLeast: viewer },
+		// The HTML as text, for agents only (their read tool, a mention): a person's page has it only through the frame.
+		source: { label: messages.message("tickSource"), for: "agents", gives: ["readVersion"], atLeast: viewer },
 		// An editing tick gives the reading one (target §3): nobody writes a page they can't see.
 		write: { label: messages.message("tickWrite"), gives: ["read", "writeVersion", "edit"], atLeast: participant },
 	},
