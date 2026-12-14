@@ -1,0 +1,82 @@
+// The windows of one Pi signing in at the same time (ERNDL-1474, the `redeem` effect; ERNDL-1693, decision D4b): one
+// sign-in in flight per Pi, which its windows share ("single flight"). Each new owner link uses up the one before, so
+// two windows redeeming at once would spend each other's links, and one would be refused twice (Opus, review round 37).
+// So the first window of a Pi (by its data store) that needs a sign-in asks for a link and posts it; the windows that
+// need one meanwhile wait for that same post and keep the sign-in it gave in their own documents; a window starts a new
+// flight only once the one it waited for failed. A window waiting holds nothing in the flight: one switched away goes
+// at once, its model and page with it, no cancellation needed; a post sent finishes, with the page that posted it. A
+// Pi's flights run one at a time, also to another origin (the Pi started again on another port): a link asked for uses
+// up the one before.
+//
+// The sign-in a flight gave last, or a window found valid, is kept for the Pi's windows signing in meanwhile: a
+// window's copy of the origin's storage may not have it yet (WebKit hands a change to the other web content processes
+// later; Astra, review round 39); a window checks it with the Pi before it uses it. It is kept while a window of the Pi
+// signs in or a flight runs (a post under way ends even if its window went: Astra, review round 40), no longer: a
+// window signing in later, after a sign-out say, finds none.
+
+import Foundation
+
+/// The sign-ins in flight, one per Pi, and the sign-in each Pi gave last.
+@MainActor
+enum SignInFlights {
+	/// A Pi's sign-in in flight: the origin it signs in to, its number and its post's outcome.
+	private struct Flight {
+		let origin: URL
+		let number: Int
+		let outcome: Task<Redemption, Never>
+	}
+
+	/// The flights under way, by data store.
+	private static var flights: [UUID: Flight] = [:]
+	/// How many flights started: a flight ends only its own entry.
+	private static var started = 0
+	/// How many windows of each Pi sign in.
+	private static var signing: [UUID: Int] = [:]
+
+	/// The sign-in the Pi with each data store last gave or a window found valid, and the origin it is a sign-in of: a
+	/// Pi started again on another port has the same data store, not the same sign-in (Astra, review round 38).
+	static var kept: [UUID: (origin: URL, token: String)] = [:]
+
+	/// The flight of the Pi with data store `id` to `origin`: the one under way, joined (`started` false), unless not
+	/// `joining`, else a new one running `post` (`started`) once any under way ended, which it takes the place of.
+	///
+	/// A flight is gone once it ended, before those waiting for it go on: one that failed is not joined again. A
+	/// sign-in it gave is `kept`.
+	static func flight(
+		_ id: UUID, to origin: URL, joining: Bool = true, post: @escaping @MainActor () async -> Redemption
+	) -> (outcome: Task<Redemption, Never>, started: Bool) {
+		if joining, let flight = flights[id], flight.origin == origin { return (flight.outcome, false) }
+		started += 1
+		let number = started
+		// One post at a time per data store, also to another origin: a link asked for uses up the one before.
+		let before = flights[id]?.outcome
+		let outcome = Task { () -> Redemption in
+			_ = await before?.value
+			let redemption = await post()
+			if flights[id]?.number == number { flights[id] = nil }
+			if case .kept(let token) = redemption { kept[id] = (origin, token) }
+			endIfIdle(id)
+			return redemption
+		}
+		flights[id] = Flight(origin: origin, number: number, outcome: outcome)
+		return (outcome, true)
+	}
+
+	/// A window of the Pi with data store `id` starts signing in.
+	static func join(_ id: UUID) {
+		signing[id, default: 0] += 1
+	}
+
+	/// A window of the Pi with data store `id` stops signing in.
+	static func leave(_ id: UUID) {
+		let left = (signing[id] ?? 1) - 1
+		signing[id] = left > 0 ? left : nil
+		endIfIdle(id)
+	}
+
+	/// Forgets the Pi's kept sign-in once no window of it signs in and no flight of it runs.
+	private static func endIfIdle(_ id: UUID) {
+		guard signing[id] == nil, flights[id] == nil else { return }
+		kept[id] = nil
+	}
+}

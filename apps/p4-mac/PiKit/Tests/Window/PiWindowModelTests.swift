@@ -374,6 +374,46 @@ extension OnScreen {
 			}
 		}
 
+		@Test func windowsWaitingForAnotherWindowsPostShareItAndOneSwitchedAwayGoesAtOnce() async throws {
+			// ERNDL-1693, decision D4b: one sign-in in flight per Pi; a window waiting for it holds nothing of its own.
+			let pi = try TestPi()
+			defer { pi.close() }
+			pi.holdRedeems(true)
+			defer { pi.holdRedeems(false) }
+			try await holding(pi) { held in
+				let windows = [held, held.another(pi)]
+				/// Whether `model` waits for the post or posts.
+				@MainActor func redeeming(_ model: PiWindowModel) -> Bool {
+					if case .redeeming = model.state { return true }
+					return false
+				}
+				windows[0].attach(testWindow())
+				windows[0].run()
+				try await until("the first link posted, held") { pi.posts == 1 }
+				windows[1].attach(testWindow())
+				windows[1].run()
+				try await until("the second waits for it") { redeeming(windows[1].model) }
+				// The third, switched away while it waits: its run given up, nothing else holding it.
+				weak var model: PiWindowModel?
+				weak var page: WebPage?
+				var run: Task<Void, Never>?
+				do {
+					let third = PiWindowModel(
+						route: .socket(dataDirectory: pi.dataDirectory), open: { Issue.record("opened \($0)") })
+					model = third
+					page = third.page
+					run = Task { await third.run() }
+					try await until("the third waits for it") { redeeming(third) }
+				}
+				run?.cancel()
+				try await until("the third's model and page gone") { model == nil && page == nil }
+				#expect(pi.posts == 1 && pi.redeemed.isEmpty, "the first post still held")
+				pi.holdRedeems(false)
+				for window in windows { try await loaded(window.model, pi) }
+				#expect(pi.counts.links == 1 && pi.counts.signIns == 1, "one owner link for all: \(pi.counts)")
+			}
+		}
+
 		@Test func aSignInKeptOnAnotherOriginOfTheSameStoreIsNotUsed() async throws {
 			// Opus and Astra, review round 39: a Pi started again on another port has the same data store, not the same
 			// sign-in; its token must not go to the other origin.
@@ -2316,10 +2356,10 @@ extension OnScreen {
 			}
 		}
 
-		@Test func aTurnKeepsTheGroupsSignInAlsoWhenItsDocumentsStorageChangesUnderIt() async throws {
+		@Test func aWindowKeepsThePisSignInAlsoWhenItsDocumentsStorageChangesUnderIt() async throws {
 			// Opus and Astra, review rounds 42 and 43: a change under the turn (another page of the Pi writing or
-			// removing the sign-in) is no unreachable Pi. The group's sign-in, as another window signing in holds it,
-			// is checked while the document's storage changes; the turn keeps it over what is there then.
+			// removing the sign-in) is no unreachable Pi. The Pi's windows' sign-in, as another window kept it, is
+			// checked while the document's storage changes; the window keeps it over what is there then.
 			let pi = try TestPi()
 			defer { pi.close() }
 			try await running(pi) { model, _ in
@@ -2327,14 +2367,14 @@ extension OnScreen {
 				try await ready(model)
 				pi.revoke(TestPi.signIn(for: try #require(pi.redeemed.first)))
 				let elsewhere = pi.signInElsewhere()
-				let group = SignInGroup.join(piDataStoreID(for: piDataDirectory(pi.dataDirectory)))
-				defer { group.leave() }
-				group.kept = (pi.origin, elsewhere)
+				let store = piDataStoreID(for: piDataDirectory(pi.dataDirectory))
+				SignInFlights.kept[store] = (pi.origin, elsewhere)
+				defer { SignInFlights.kept[store] = nil }
 				pi.holdChecks(of: elsewhere)
 				defer { pi.holdChecks(of: nil) }
 				let links = pi.counts.links
 				model.signIn()
-				try await until("the group's sign-in asked about, held") { pi.checks.contains(elsewhere) }
+				try await until("the windows' sign-in asked about, held") { pi.checks.contains(elsewhere) }
 				_ = try await model.page.callJavaScript("localStorage.setItem('pi.sign-in', 'stranger')")
 				pi.holdChecks(of: nil)
 				try await until("signed in with it, the root loaded") {

@@ -55,8 +55,9 @@
 //   and the window picks up where it is (`run()`).
 // - The person's Reload (on the fallback or a slow cover) and Sign in (on a signed-out one) are `signInStarted`, Show
 //   anyway is `showAnyway`.
-// - The Pi's windows signing in at the same time redeem owner links one at a time, and a window whose turn comes
-//   reuses a sign-in another kept meanwhile (SignInGroup.swift).
+// - The Pi's windows needing a sign-in at the same time share one owner link's post (SignInFlight.swift): the first
+//   posts, the others wait for it, holding nothing of their own (a window switched away goes at once), and keep the
+//   sign-in it gave; a window also reuses a sign-in another kept before.
 
 import AppKit
 import OSLog
@@ -68,7 +69,7 @@ import WebKit
 final class PiWindowModel {
 	/// The window's table: its state, and what recovery reads.
 	private(set) var machine: WindowMachine
-	/// How many runs started: only the latest does the window's effects and ends its sign-in (`follow(signing:)`).
+	/// How many runs started: only the latest does the window's effects.
 	@ObservationIgnored private(set) var runs = 0
 	/// How many sign-ins started: an effect's result counts only in the sign-in that asked.
 	@ObservationIgnored private var signIns = 0
@@ -84,7 +85,7 @@ final class PiWindowModel {
 	let page: WebPage
 	/// The Pi's own data store.
 	@ObservationIgnored private let store: WKWebsiteDataStore
-	/// The Pi's data store's identifier: its windows redeem owner links one at a time by it.
+	/// The Pi's data store's identifier: its windows share one sign-in in flight by it.
 	@ObservationIgnored private let storeID: UUID
 	@ObservationIgnored private let connection: any PiConnection
 	@ObservationIgnored private let bridge: HostBridge
@@ -105,6 +106,7 @@ final class PiWindowModel {
 
 	isolated deinit {
 		follower?.cancel()
+		if signing { SignInFlights.leave(storeID) }
 		if let localFollower { localPi?.unfollow(localFollower) }
 	}
 
@@ -331,10 +333,8 @@ final class PiWindowModel {
 			(try? await connection.origin()).map { .connected(origin: $0) } ?? .noPi
 		case .check(let origin):
 			.checked(checked(await checkKeptSignIn(on: origin, in: page)))
-		case .redeem(let origin):
-			.redeemed(await redeemed(origin, signIn))
-		// The wait is `Pending.wait`'s, numbered; the rest are done at once.
-		case .wait, .open, .load, .reload, .hello, .giveAgain:
+		// The wait is `Pending.wait`'s, numbered, the redeem `redeem(_:)`'s; the rest are done at once.
+		case .wait, .redeem, .open, .load, .reload, .hello, .giveAgain:
 			nil
 		}
 	}
@@ -349,110 +349,158 @@ final class PiWindowModel {
 		}
 	}
 
-	/// Redeems a fresh owner link of `origin` in the page's document of `/_p4/signed-in`, for the sign-in numbered
-	/// `signIn`, in its turn among the Pi's windows signing in (SignInGroup.swift): reusing a sign-in kept meanwhile.
-	private func redeemed(_ origin: URL, _ signIn: Int) async -> WindowState.Redeemed {
-		// Joined while signing in (`follow`): always there.
-		guard let group else { return .failed }
-		let turn = group.turn { [weak self] () -> Turn in await self?.redeemInTurn(origin, signIn, group) ?? .failed }
-		let outcome = await withTaskCancellationHandler {
-			await turn.value
-		} onCancel: {
-			turn.cancel()
-		}
-		// Measured as the result is applied: a measurement while redeeming went to no state (Astra, review round 38).
-		switch outcome {
-		case .kept: return .kept(measured: tracker.current != nil)
-		case .refused: return .refused
-		case .failed: return .failed
+	/// Signs the page's document of `/_p4/signed-in` in to `origin` for the `redeem` effect of the current sign-in.
+	///
+	/// With the sign-in its document keeps, else the one the Pi's windows kept, while the Pi accepts it; else with the
+	/// one a post of a fresh owner link gives, the Pi's one sign-in in flight (SignInFlight.swift), this window's own
+	/// or another window's it waits for; a new one only if the one it waited for failed. Its result counts only in the
+	/// sign-in and the run that asked.
+	///
+	/// In a task of its own, which holds the model only while it does a step: while it waits for a flight, a window
+	/// switched away goes at once, with its page (ERNDL-1693, decision D4b).
+	private func redeem(_ origin: URL) {
+		let (signIn, run) = (signIns, runs)
+		Task { [weak self] in
+			var rejoin = true
+			while true {
+				guard let found = await self?.foundSignIn(origin, signIn, run) else { return }
+				guard case .needed(let held) = found else {
+					if case .done(let turn) = found { self?.redeemed(turn, signIn, run) }
+					return
+				}
+				guard let flight = self?.flight(to: origin, signIn, run, rejoin: rejoin) else { return }
+				// Nothing of the window held while the post goes on.
+				let redemption = await flight.outcome.value
+				guard let self else { return }
+				if post == flight.outcome { post = nil }
+				guard counts(signIn, run) else { return }
+				switch (redemption, flight.started) {
+				case (.kept, true): return redeemed(.kept, signIn, run)
+				case (.refused, true): return redeemed(.refused, signIn, run)
+				case (.failed, true): return redeemed(.failed, signIn, run)
+				case (.kept(let token), false):
+					return redeemed(await reuse(token, over: held, origin, signIn, run), signIn, run)
+				case (.refused, false), (.failed, false):
+					// Another window's flight failed: this window's own, once.
+					guard rejoin else { return redeemed(.failed, signIn, run) }
+					rejoin = false
+				}
+			}
 		}
 	}
 
-	/// This window's owner link post under way: a run started again waits for it, so the sign-in the Pi gives is kept
-	/// in its document (owner, 2026-12-05), not for the turns queued before it (Astra, review round 52).
+	/// What a window found of a sign-in before it posts a link: done (kept, or failed), or one needed over the one its
+	/// document holds (`held`, refused), if any.
+	private enum Found {
+		case done(Turn)
+		case needed(held: String?)
+	}
+
+	/// Whether the sign-in numbered `signIn` of the run numbered `run` still counts: no sign-in anew, a run going on.
+	private func counts(_ signIn: Int, _ run: Int) -> Bool {
+		signIn == signIns && run == runs && pending != nil
+	}
+
+	/// The sign-in the page's document keeps, or the one the Pi's windows kept, or that one is needed.
+	///
+	/// The document's while the Pi accepts it; else the Pi's windows', once the Pi accepts it (a refused one is never
+	/// written over this document's); else one is needed. None if the sign-in no longer counts. A failed check fails
+	/// it. What it finds valid is the Pi's windows' (`SignInFlights.kept`).
+	private func foundSignIn(_ origin: URL, _ signIn: Int, _ run: Int) async -> Found? {
+		guard counts(signIn, run) else { return nil }
+		let held: String?
+		switch await checkKeptSignIn(on: origin, in: page) {
+		case .valid(let token):
+			SignInFlights.kept[storeID] = (origin, token)
+			return .done(.kept)
+		case .failed: return .done(.failed)
+		case .none: held = nil
+		case .refused(let token): held = token
+		}
+		if let kept = SignInFlights.kept[storeID], kept.origin == origin {
+			guard counts(signIn, run) else { return nil }
+			switch await checkSignIn(kept.token, on: origin, in: page) {
+			case .valid: return .done(await reuse(kept.token, over: held, origin, signIn, run))
+			case .failed: return .done(.failed)
+			case .none, .refused:
+				if SignInFlights.kept[storeID]?.token == kept.token { SignInFlights.kept[storeID] = nil }
+			}
+		}
+		guard counts(signIn, run) else { return nil }
+		return .needed(held: held)
+	}
+
+	/// The Pi's sign-in in flight to `origin`: the one under way (unless `rejoin` is false: the one this window waited
+	/// for failed), else this window's own, which asks for a fresh owner link and posts it in this page's document;
+	/// none if the sign-in no longer counts.
+	///
+	/// The post, once under way, ends: a window gone meanwhile still gives the Pi's windows the sign-in the Pi gave.
+	private func flight(
+		to origin: URL, _ signIn: Int, _ run: Int, rejoin: Bool
+	) -> (outcome: Task<Redemption, Never>, started: Bool)? {
+		guard counts(signIn, run) else { return nil }
+		let (connection, page) = (connection, page)
+		let post: @MainActor () async -> Redemption = {
+			guard let link = try? await connection.signInLink(for: origin) else { return .failed }
+			return await PiKit.redeem(link, on: origin, in: page)
+		}
+		let flight = SignInFlights.flight(storeID, to: origin, joining: rejoin, post: post)
+		// A run started again waits for this window's own post (`run()`).
+		if flight.started { self.post = flight.outcome }
+		return flight
+	}
+
+	/// Applies how the sign-in numbered `signIn` of the run numbered `run` redeemed, if it still counts.
+	private func redeemed(_ turn: Turn, _ signIn: Int, _ run: Int) {
+		guard counts(signIn, run) else { return }
+		// Measured as the result is applied: a measurement while redeeming went to no state (Astra, review round 38).
+		switch turn {
+		case .kept: apply(.redeemed(.kept(measured: tracker.current != nil)))
+		case .refused: apply(.redeemed(.refused))
+		case .failed: apply(.redeemed(.failed))
+		}
+	}
+
+	/// This window's own post under way: a run started again waits for it, so the sign-in the Pi gives is kept in its
+	/// document (owner, 2026-12-05), not for another window's (Astra, review round 52).
 	@ObservationIgnored private var post: Task<Redemption, Never>?
 
 	/// The page's navigations followed for the model's life (`follow`).
 	@ObservationIgnored private var follower: Task<Void, Never>?
 
-	/// The Pi's windows signing in with this one, while it does and a run does its steps.
-	@ObservationIgnored private var group: SignInGroup?
+	/// Whether the window counts among its Pi's windows signing in (`SignInFlights.join`).
+	@ObservationIgnored private var signing = false
 
-	/// Joins the Pi's windows signing in while this one does (`signing`), else leaves them.
+	/// Counts the window among its Pi's windows signing in while it does (`signing`), else no more.
 	private func follow(signing: Bool) {
-		if signing, group == nil {
-			group = SignInGroup.join(storeID)
-		} else if !signing, let group {
-			group.leave()
-			self.group = nil
-		}
+		guard signing != self.signing else { return }
+		self.signing = signing
+		if signing { SignInFlights.join(storeID) } else { SignInFlights.leave(storeID) }
 	}
 
-	/// What a window's turn did.
+	/// How a window's sign-in redeemed.
 	private enum Turn {
 		case kept, refused, failed
 	}
 
-	/// The window's turn: the sign-in its document keeps is reused while the Pi accepts it, then the one the group
-	/// kept, once the Pi accepts it (a refused one is never written over this document's); only then is a fresh link
-	/// asked for and posted, while the sign-in still counts.
-	///
-	/// A failed check fails the turn. What it finds valid or keeps is the group's for the next turns.
-	private func redeemInTurn(_ origin: URL, _ signIn: Int, _ group: SignInGroup) async -> Turn {
-		guard !Task.isCancelled, signIn == signIns else { return .failed }
-		let held: String?
-		switch await checkKeptSignIn(on: origin, in: page) {
-		case .valid(let token):
-			group.kept = (origin, token)
-			return .kept
-		case .failed: return .failed
-		case .none: held = nil
-		case .refused(let token): held = token
-		}
-		if let kept = group.kept, kept.origin == origin {
-			guard !Task.isCancelled, signIn == signIns else { return .failed }
-			switch await checkSignIn(kept.token, on: origin, in: page) {
-			case .valid: return await reuse(kept.token, over: held, origin, signIn, group)
-			case .failed: return .failed
-			case .none, .refused: if group.kept?.token == kept.token { group.kept = nil }
-			}
-		}
-		guard !Task.isCancelled, signIn == signIns, let link = try? await connection.signInLink(for: origin),
-			!Task.isCancelled, signIn == signIns
-		else { return .failed }
-		// The post, once under way, ends: a window closed meanwhile still gives the group the sign-in the Pi gave.
-		let page = page
-		let posting = Task { await redeem(link, on: origin, in: page) }
-		post = posting
-		defer { if post == posting { post = nil } }
-		switch await posting.value {
-		case .kept(let token):
-			group.kept = (origin, token)
-			return .kept
-		case .refused: return .refused
-		case .failed: return .failed
-		}
-	}
-
-	/// Keeps `token`, the group's sign-in the Pi accepted, over what the document held (`over`), while the sign-in
-	/// still counts: a turn given up meanwhile writes nothing (Astra, review round 41).
+	/// Keeps `token`, a sign-in of the Pi's windows the Pi accepted, over what the document held (`over`), while the
+	/// sign-in still counts: one given up meanwhile writes nothing (Astra, review round 41).
 	///
 	/// Another one there by then is checked: a valid one is kept; else `token` is kept over it, at most a few times
 	/// (another page may remove or refuse what it holds meanwhile: Opus and Astra, review round 42).
-	private func reuse(_ token: String, over: String?, _ origin: URL, _ signIn: Int, _ group: SignInGroup) async -> Turn
-	{
+	private func reuse(_ token: String, over: String?, _ origin: URL, _ signIn: Int, _ run: Int) async -> Turn {
 		var over = over
 		for _ in 0..<Self.keepTries {
-			guard !Task.isCancelled, signIn == signIns else { return .failed }
+			guard counts(signIn, run) else { return .failed }
 			switch await keep(token, over: over, on: origin, in: page) {
 			case .kept: return .kept
 			case .failed: return .failed
 			case .other: break
 			}
-			guard !Task.isCancelled, signIn == signIns else { return .failed }
+			guard counts(signIn, run) else { return .failed }
 			switch await checkKeptSignIn(on: origin, in: page) {
 			case .valid(let found):
-				group.kept = (origin, found)
+				SignInFlights.kept[storeID] = (origin, found)
 				return .kept
 			case .failed: return .failed
 			case .none: over = nil
@@ -462,7 +510,7 @@ final class PiWindowModel {
 		return .failed
 	}
 
-	/// How many times a turn keeps a sign-in over a document's storage that changed under it.
+	/// How many times a sign-in is kept over a document's storage that changed under it.
 	private static let keepTries = 3
 
 	private func measured(_ areas: SafeAreas) {
@@ -526,8 +574,11 @@ final class PiWindowModel {
 			case .wait:
 				waits += 1
 				pending?.yield(.wait(wait: waits, signIn: signIns, run: runs))
-			case .ask, .check, .redeem:
+			case .ask, .check:
 				pending?.yield(.effect(effect, signIn: signIns, run: runs))
+			// Outside the run's tasks: a window waiting for another's post holds nothing (`redeem(_:)`).
+			case .redeem(let origin):
+				if pending != nil { redeem(origin) }
 			}
 		}
 	}

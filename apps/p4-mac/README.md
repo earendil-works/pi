@@ -442,7 +442,9 @@ D5):
 
 - A page switched away from ends with its requests to its Pi, each bounded: within 5 s (ERNDL-1693, decision D4). A
   silent Pi keeps a model and an empty page that long; a Pi that answers its socket but not HTTP keeps its small
-  sign-in page's process (about 30 MB) that long.
+  sign-in page's process (about 30 MB) that long. One waiting for another window's sign-in goes at once: the windows
+  of a Pi share one sign-in in flight (decision D4b, `SignInFlight.swift`); the page that posts it stays until its post
+  ends.
 - The app starts only the default Pi; a stopped named Pi's cover shows the command that starts it (decision A2).
 - The directory knows a Pi changed only at its refreshes (the app becoming active, a menu opening, its own start, a
   window whose Pi stopped answering): a Pi started or stopped in Terminal while the app stays in front shows at the
