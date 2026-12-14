@@ -6,7 +6,7 @@
 // and for a session's agents apart, each with its label from the kind's data (`KindView.roles`).
 
 import type { KindName, RoleValue, WorkspaceId } from "@earendil-works/p4/v1";
-import { type Audience, covers, type KindView, ThingKindsView, type Workspace } from "@earendil-works/p4/v1";
+import { type Audience, pluginRolesOf, ThingKindsView, type Workspace } from "@earendil-works/p4/v1";
 import { type Access, useHeld, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 
@@ -30,10 +30,10 @@ export function useShareTicks(workspace: WorkspaceId, shares: boolean): ShareTic
 export type PluginRoles = Readonly<Record<Audience, readonly RoleValue[]>>;
 
 /**
- * The plugin roles "More roles" offers at `at.workspace`: the server's (`Workspace.roles`, given with `share`: the kinds
- * of the things there and from above, the rule `setRole` checks); on a thing (`at.kind`, a thing's Share) that one
- * kind's (`ThingKindsView`'s). A reader without Share gets every kind's roles, for their rows' labels alone (no menu).
- * `at` undefined: none asked (a reader with no menu and no row naming a plugin role holds nothing for them).
+ * The plugin roles "More roles" offers at `at.workspace`: the server's (`Workspace.roles`, given with `share`: the
+ * kinds of the things there and from above, the rule `setRole` checks); on a thing (`at.kind`, a thing's Share) that
+ * one kind's (`ThingKindsView`'s). A reader without Share gets every kind's roles, for their rows' labels alone (no
+ * menu). `at` undefined: none asked (a reader with no menu and no row naming a plugin role holds nothing for them).
  */
 export function usePluginRoles(
 	at: { readonly workspace: WorkspaceId; readonly kind: KindName | undefined } | undefined,
@@ -49,20 +49,16 @@ export function usePluginRoles(
 		const names = kind !== undefined ? [kind] : Object.keys(kinds);
 		const of = (audience: Audience) => {
 			const roles = new Map<string, RoleValue>();
-			for (const name of names) for (const role of rolesOf(kinds[name], audience)) roles.set(role.name, role);
-			return [...roles.values()].sort((a, b) => a.name.localeCompare(b.name));
+			for (const name of names) {
+				const view = kinds[name];
+				if (view === undefined) continue;
+				for (const role of pluginRolesOf(view.ticks, view.roles, audience)) roles.set(role.name, role);
+			}
+			// A role's name is its id: by code unit, as the server orders them (`plugin-roles.ts`).
+			return [...roles.values()].sort((a, b) => (a.name < b.name ? -1 : 1));
 		};
 		return { people: of("people"), agents: of("agents") };
 	}, [offered, kinds, kind]);
-}
-
-/** The plugin roles `audience`'s ticks of `kind` name, with their labels (none for a kind not known). */
-function rolesOf(kind: KindView | undefined, audience: Audience): readonly RoleValue[] {
-	if (kind === undefined) return [];
-	const named = new Set(
-		kind.ticks.filter((tick) => covers(tick.for, audience)).flatMap((tick) => tick.atLeast[audience].roles),
-	);
-	return kind.roles.filter((role) => named.has(role.name));
 }
 
 /** What the roles read of the kinds' data. */

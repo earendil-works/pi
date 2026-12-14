@@ -1,15 +1,22 @@
-// An owner's management of one person (target §10, §20 "This Pi"; the one rule of row sheets): the rows of the
-// person's sheet in All people (`PersonManageRows`) and, roles and acts, of their page for an owner (`PersonRoles`,
+// An owner's management of one person (target §10, §20 "This Pi"; the one rule of row sheets): the rows of the person's
+// sheet in All people (`PersonManageRows`) and, roles and acts, of their page for an owner (`PersonRoles`,
 // `PersonActs`; the page lists their groups itself). Their roles by place (`PersonRoles`, held for the one person while
 // shown), each opening a question that removes that role through the place's Share (they stay in the Pi); their groups
-// (`Person.groups`, held likewise), each opening the group's page; their sign-ins in a few words (`PeopleSignIns`); then the acts, each through a question saying what it
-// does: Make owner or Remove as owner (`OwnerAct`, `AllPeople`'s `setOwner`; Share's person sheet has it too), then for
-// a person who is no owner End sign-ins (`PeopleSignIns`' method) and Remove from this Pi last in the danger colour
-// (`AllPeople`'s method: a call over the person's own `Person` could not answer once the removal ends every hold of
-// them). No act on the reader's own row; the machine's owner's a line saying they stay one; another owner's a line
-// saying they are removed as owner first.
+// (`Person.groups`, held likewise), each opening the group's page; their sign-ins in a few words (`PeopleSignIns`);
+// then the acts, each through a question saying what it does: Make owner or Remove as owner (`OwnerAct`, `AllPeople`'s
+// `setOwner`; Share's person sheet has it too), then for a person who is no owner End sign-ins (`PeopleSignIns`'
+// method) and Remove from this Pi last in the danger colour (`AllPeople`'s method: a call over the person's own
+// `Person` could not answer once the removal ends every hold of them). No act on the reader's own row; the machine's
+// owner's a line saying they stay one; another owner's a line saying they are removed as owner first.
 
-import { AllPeople, type PersonId, type PersonRoleRow, PI_WORKSPACE, type PiPersonRow } from "@earendil-works/p4/v1";
+import {
+	AllPeople,
+	comparePersonRoles,
+	type PersonId,
+	type PersonRoleRow,
+	PI_WORKSPACE,
+	type PiPersonRow,
+} from "@earendil-works/p4/v1";
 import { PeopleSignIns, type PersonSignIns } from "@earendil-works/p4/v1/sign-in";
 import {
 	ActionRow,
@@ -28,6 +35,7 @@ import {
 import { usePersonRoles, usePlaceAt } from "@earendil-works/p4/v1/web/kit";
 import { useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
+import { HoldError } from "./hold-error.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { joinedBy } from "./people-lines.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";
@@ -94,16 +102,12 @@ export function PersonRoles({ row }: { readonly row: PiPersonRow }) {
 	const placeAt = usePlaceAt();
 	const held = usePersonRoles(row.person);
 	const rows = held.kind === "ready" ? held.rows : undefined;
-	// Named and sorted once per change of the roles, not at every render.
+	// In the order of the summary's first role (`comparePersonRoles`), then named, once per change of the roles.
 	const roles = useMemo(
-		() =>
-			rows
-				?.map((role) => ({ ...role, place: placeAt(role.workspace, role.place) }))
-				.sort((a, b) => a.place.localeCompare(b.place) || (a.thing?.name ?? "").localeCompare(b.thing?.name ?? "")),
+		() => rows?.toSorted(comparePersonRoles).map((role) => ({ ...role, place: placeAt(role.workspace, role.place) })),
 		[rows, placeAt],
 	);
-	if (held.kind === "failed") return <ErrorLine text={held.error} />;
-	if (roles === undefined) return null;
+	if (roles === undefined) return <HoldError hold={held} />;
 	if (roles.length === 0) return <RowNote>{t("noRoles")}</RowNote>;
 	return (
 		<RowList data={{ "data-things-person-roles": String(roles.length) }}>

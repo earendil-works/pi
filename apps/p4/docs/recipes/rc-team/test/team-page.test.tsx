@@ -146,6 +146,7 @@ describe("the may write switch", () => {
 		set: "viewer",
 		rowHere: false,
 		opens: true,
+		extrasHere: [],
 		owner: false,
 		...fields,
 	});

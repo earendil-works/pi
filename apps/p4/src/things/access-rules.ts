@@ -104,11 +104,6 @@ export type InviteLink = {
 /** A thing an invite's preview names, with the ticks the newcomer would have on it. */
 export type PreviewedThing = { readonly thing: ThingId; readonly ticks: string[] };
 
-/**
- * An invite's preview: the newcomer's ticks per thing, and the things implementing `agentsOn` the place's own agents
- * work on now (a session's; none elsewhere).
- */
-
 /** The party key the invite preview reads the newcomer's row under: no stored row has it. */
 const NEWCOMER = partyKey({ kind: "person", person: NO_PERSON });
 
@@ -156,8 +151,8 @@ export type Asks = {
 	 */
 	mayChange(group: GroupId, caller: Caller): boolean;
 	/**
-	 * The plugin roles offered at `workspace` (the kinds of every thing living there or coming down), or on `thing` there
-	 * (its own kind's): `plugin-roles.ts`.
+	 * The plugin roles offered at `workspace` (the kinds of every thing living there or coming down, hidden there too),
+	 * or on `thing` there (its own kind's): `plugin-roles.ts`.
 	 */
 	rolesAt(workspace: WorkspaceId, thing: ThingId | undefined): OfferedRoles;
 };
@@ -218,6 +213,10 @@ export class AccessRules implements Asks {
 		}
 		const here = new Set<KindName>();
 		for (const { kind } of this.accessOf(workspace).things.values()) here.add(kind);
+		// Hidden here (by a switch here, or a quiet place) still counts: what the workspace right above has, before this
+		// place's switches (as a Hide holder's listing reads it); what stops higher up doesn't.
+		const parent = this.#line(workspace)?.parent ?? NO_PARENT;
+		if (parent !== NO_PARENT) for (const { kind } of this.accessOf(parent).things.values()) here.add(kind);
 		return offeredRoles(here, info);
 	}
 

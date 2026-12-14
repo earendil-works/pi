@@ -3,10 +3,11 @@
 // as the caller may hold them, live. A workspace is named where an ordinary `Workspace` hold admits the caller
 // (present, or inert on their way to where they are present: named, never opened); a thing where `ThingPlace` admits
 // them, at the place it lives, else, with `at`, at `at` where the caller is let in on it there (a guest's session a
-// thing comes down to: the home first, the session only as the fallback). Every other id is left out, one way for every case (missing, archived, not let in), so
-// it is no existence oracle. One object per chunk of ids (`TARGET_NAMES_CHUNK`): the page's hook (`useTargetNames`,
-// `lists-page.ts`) keeps each id in its chunk until it leaves (`target-chunks.ts`), so a list that changes asks only for
-// what changed. Served by the things layer's World (`target-names-view.ts`, `list-objects.ts`).
+// thing comes down to: the home first, the session only as the fallback). Every other id is left out, one way for every
+// case (missing, archived, not let in), so it is no existence oracle. One object per chunk of ids
+// (`TARGET_NAMES_CHUNK`): the page's hook (`useTargetNames`, `lists-page.ts`) keeps each id in its chunk until it
+// leaves (`target-chunks.ts`), so a list that changes asks only for what changed. Served by the things layer's World
+// (`target-names-view.ts`, `list-objects.ts`).
 //
 // Import order: `/v1` is the entry (see `contract.ts`).
 

@@ -28,6 +28,7 @@ import {
 import { useInviteLink, useInviteLinks } from "@earendil-works/p4/v1/web/kit";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
+import { HoldError } from "./hold-error.tsx";
 import styles from "./link-rows.module.css";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { PersonRow } from "./person-row.tsx";
@@ -231,7 +232,7 @@ function LinkSheetOf({
 							<ValueRow Icon={GroupIcon} label={t("linkJoins")} value={shown.group.name} />
 						)}
 					</RowList>
-					{held.kind === "failed" ? <ErrorLine text={held.error} /> : null}
+					<HoldError hold={held} />
 					{people === undefined || people.length === 0 ? null : (
 						<>
 							<RowHeading>{t("linkCame")}</RowHeading>

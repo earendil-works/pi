@@ -192,9 +192,9 @@ export function roleRowRefusal(
 }
 
 /**
- * Refuses `extras` naming a role twice, or one `asks.rolesAt` doesn't offer `party`'s audience at `workspace` (on `thing`
- * there: its kind's) that the party's row there doesn't hold already (`roleUnknown`): a row adds only plugin roles a kind
- * there names, and a rung change keeps the ones it has whatever was uninstalled or removed since.
+ * Refuses `extras` naming a role twice, or one `asks.rolesAt` doesn't offer `party`'s audience at `workspace` (on
+ * `thing` there: its kind's) that the party's row there doesn't hold already (`roleUnknown`): a row adds only plugin
+ * roles a kind there names, and a rung change keeps the ones it has whatever was uninstalled or removed since.
  */
 export function extrasRefusal(
 	asks: Pick<Asks, "rolesAt" | "reads">,

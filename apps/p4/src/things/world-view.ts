@@ -963,9 +963,10 @@ export class View {
 	}
 
 	/**
-	 * The row a children list shows for `line` (a children view holds lines only), with whether it holds no workspaces by
-	 * the catalog now (a catalog change builds every view again: `Views.redeclared`): present, with its facts and every
-	 * mark its viewer has on it, where its viewer sees it; else inert (it leads toward their presence), with no fact.
+	 * The row a children list shows for `line` (a children view holds lines only), with whether it holds no workspaces
+	 * by the catalog now (a catalog change builds every view again: `Views.redeclared`): present, with its facts and
+	 * every mark its viewer has on it, where its viewer sees it; else inert (it leads toward their presence), with no
+	 * fact.
 	 */
 	projectChild(line: WorkspaceLine): ChildRow {
 		const { workspace, kind, name } = line;

@@ -7,6 +7,7 @@
 // them): the same rows, keyed by where each is set; their groups are `Person.groups`.
 import type { PersonId, ThingOrWorkspaceId } from "@earendil-works/p4/v1";
 import { asThing, asWorkspace, type Caller, partyKey } from "./contract.ts";
+import { comparePersonRoles } from "./fold.ts";
 import type { ListReads } from "./list-rows.ts";
 import type { PersonRoleRow, PiPersonRow } from "./lists.ts";
 import { isLive } from "./tree.ts";
@@ -24,7 +25,7 @@ export function allPeople(r: ListReads, _source: AllPeopleSource): Computed<PiPe
 		let roleCount = 0;
 		for (const role of rolesOf(r, person)) {
 			roleCount++;
-			if (firstRole === null || byPlace(role, firstRole) < 0) firstRole = role;
+			if (firstRole === null || comparePersonRoles(role, firstRole) < 0) firstRole = role;
 		}
 		rows.push({ person, name, owner: owner === 1, machineOwner: person === machineOwner, firstRole, roleCount });
 	}
@@ -41,11 +42,6 @@ function* rolesOf(r: ListReads, person: PersonId): Generator<PersonRoleRow> {
 		const placed = placeOf(r, at);
 		if (placed !== undefined) yield { at, ...placed, role, extras };
 	}
-}
-
-/** Two role rows in their summary's order: by place name, then by thing name (a place's own row first). */
-function byPlace(a: PersonRoleRow, b: PersonRoleRow): number {
-	return a.place.localeCompare(b.place) || (a.thing?.name ?? "").localeCompare(b.thing?.name ?? "");
 }
 
 /**

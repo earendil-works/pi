@@ -5,12 +5,12 @@
 // groups for a put-in there, also put in nowhere; its check (`offers`, at a put-in's turn) is the same rule, read by
 // key (present at the caller's topmost places, put in where they see people, or come down to one of their places below
 // such a put-in), so a stale pick is refused there. The agents picker pages the World's live view of the agents offered
-// (found from the agents' rows on the caller's places' paths and below, never every session: its reads counted),
-// newest first or by name from what is searched (only those the reader may name match a name). A party's put-ins are read one at a time, the first that offers
-// it ending the walk. A party the picker never offered (no such session's agents, person or group) is refused at its
-// turn. After random commits a fresh search of every open picker equals a fresh `offeredTo` over the same caches.
-// "inviteGroup" offers the groups managed at or above the workspace whose manager check the caller passes (an owner
-// also `people`'s).
+// (found from the agents' rows on the caller's places' paths and below, never every session: its reads counted), newest
+// first or by name from what is searched (only those the reader may name match a name). A party's put-ins are read one
+// at a time, the first that offers it ending the walk. A party the picker never offered (no such session's agents,
+// person or group) is refused at its turn. After random commits a fresh search of every open picker equals a fresh
+// `offeredTo` over the same caches. "inviteGroup" offers the groups managed at or above the workspace whose manager
+// check the caller passes (an owner also `people`'s).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";

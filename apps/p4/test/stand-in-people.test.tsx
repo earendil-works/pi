@@ -4,14 +4,14 @@
 // paged by 50 with `more` recorded (`useArchived`, `setArchived`), for a person inert there too; the places the person
 // has a role in under a place, with their nearest rung and path, filtered by kinds and by what they make
 // (`useRolePlaces`); the pickers (`usePicker`: people and groups, or groups for an invite; `useAgentsPicker` over the
-// seeded agents, searched, newest first or by folded name); the owners' lists (`useAllPeople`, `useAllGroups` with each group's place and count,
-// `useAllInviteLinks` with each link's place), unavailable to anyone else; a person (`usePerson`: info and groups,
-// Rename for themself) and a group (`Group`: info, members, the seed's ticks). The Pi's people and groups change live
-// (`setPiPeople`, `setGroups`) in every list showing them; a person the Pi's people don't have is no `Person`, the
-// signed-in one neither, and their own row is who `Me` says they are (a seed naming them otherwise than `as` refused).
-// Share's lists and the pickers take a place's id as given (`PI_WORKSPACE` refused, as the things layer's admissions
-// look it up), the archive and `RolePlaces` resolve it; a thing's parties are seen from a place on its path only
-// (ERNDL-1738 review, Opus and Astra).
+// seeded agents, searched, newest first or by folded name); the owners' lists (`useAllPeople`, `useAllGroups` with each
+// group's place and count, `useAllInviteLinks` with each link's place), unavailable to anyone else; a person
+// (`usePerson`: info and groups, Rename for themself) and a group (`Group`: info, members, the seed's ticks). The Pi's
+// people and groups change live (`setPiPeople`, `setGroups`) in every list showing them; a person the Pi's people don't
+// have is no `Person`, the signed-in one neither, and their own row is who `Me` says they are (a seed naming them
+// otherwise than `as` refused). Share's lists and the pickers take a place's id as given (`PI_WORKSPACE` refused, as
+// the things layer's admissions look it up), the archive and `RolePlaces` resolve it; a thing's parties are seen from a
+// place on its path only (ERNDL-1738 review, Opus and Astra).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -77,6 +77,7 @@ function shared(person: PersonId, name: string): ShareRow {
 		set: "editor",
 		rowHere: true,
 		opens: true,
+		extrasHere: [],
 		owner: false,
 	};
 }

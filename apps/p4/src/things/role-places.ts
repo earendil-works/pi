@@ -13,9 +13,9 @@
 // Private flag or its kind, computes the roots again and rebuilds the subtrees of the roots it touches (a new root
 // built, a gone one dropped); a change of the caller's groups rebuilds every root, and so does a change of the kinds'
 // catalog when `makes` or `containers` asks (a kind's make rule, and whether a place's kind holds workspaces, are the
-// catalog's: a workspace kind uninstalled leaves its places holding none); a rename patches the names on the paths of the rows below
-// it. The rows are told as row diffs by key (`RowsSource.patch`): the list is ordered by key,
-// and a reader sorts it by path. Cost is counted in three parts: the role rows of the caller's parties read
+// catalog's: a workspace kind uninstalled leaves its places holding none); a rename patches the names on the paths of
+// the rows below it. The rows are told as row diffs by key (`RowsSource.patch`): the list is ordered by key, and a
+// reader sorts it by path. Cost is counted in three parts: the role rows of the caller's parties read
 // (`ROLE_PLACES_GRANTS`, a thing's and a None row too), the subtree lines read with one role read each
 // (`ROLE_PLACES_LINES`), the path elements built (`ROLE_PLACES_PATHS`).
 

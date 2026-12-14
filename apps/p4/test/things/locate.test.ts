@@ -84,6 +84,7 @@ const party = {
 	set: "editor",
 	rowHere: true,
 	opens: true,
+	extrasHere: [],
 	owner: false,
 };
 
@@ -340,6 +341,7 @@ describe("Locate, served by the World", () => {
 				set: "admin",
 				rowHere: false,
 				opens: true,
+				extrasHere: [],
 				owner: true,
 			},
 			null,
@@ -492,6 +494,7 @@ describe("Locate, served by the World", () => {
 				set: "editor",
 				rowHere: false,
 				opens: true,
+				extrasHere: [],
 				owner: false,
 			},
 		]);

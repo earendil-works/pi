@@ -1,13 +1,13 @@
 // Workspaces on the page (target §18, "Mentions on the page"): a group of their own in the `@` list, the workspaces the
 // person has a role in, anywhere (`useRolePlaces` under Pi: held whole, once per page, filtered at each keystroke: no
 // request), of the workspace kinds that hold workspaces (`containers`: the server's catalog decides, so sessions,
-// leaves, never reach the page), the composer's own place left out. Each is labelled by its place name (`useNames().place`: the root as
-// "Global"), its hint the path above it without the root, where every path starts ("webshop › api"), its icon its
-// kind's. A bare `@` lists them (the best by label), a typed query only those it matches by a word, a prefix or a
-// substring (`rankLabel` 50 or more), never letters merely in order. A chip of one (the generic chip) adds the
-// workspace to where the composer's sources look (`scope`); a click opens it. Only in the composer's own place: a place a
-// chip added holds nothing and finds nothing. A failed list says why in the suggestions; a refused one is nothing
-// found.
+// leaves, never reach the page), the composer's own place left out. Each is labelled by its place name
+// (`useNames().place`: the root as "Global"), its hint the path above it without the root, where every path starts
+// ("webshop › api"), its icon its kind's. A bare `@` lists them (the best by label), a typed query only those it
+// matches by a word, a prefix or a substring (`rankLabel` 50 or more), never letters merely in order. A chip of one
+// (the generic chip) adds the workspace to where the composer's sources look (`scope`); a click opens it. Only in the
+// composer's own place: a place a chip added holds nothing and finds nothing. A failed list says why in the
+// suggestions; a refused one is nothing found.
 
 import {
 	type FacetSelf,

@@ -112,7 +112,7 @@ const ThingRows = thingsPlugin.local("thing-rows", {
 
 /** The parties with a role at a workspace, or on a thing there (`""`: none), as one caller sees them (`ShareList`). */
 const ShareRows = thingsPlugin.local("share-rows", {
-	// 2: rows without `inherited` and `whenPrivate`.
+	// 2: rows without `inherited` and `whenPrivate`, with `extrasHere`.
 	version: 2,
 	params: { workspace: WorkspaceId, callerKey: CallerKey, thing: ThingId },
 	members: { rows: ShareRowOrder },
@@ -455,7 +455,8 @@ function serveRolePlaces(host: FacetHost<P4Principal>): void {
 
 /** Where one target sits for one caller (`Locate`): the World's keyed answer, followed. */
 const Located = thingsPlugin.local("located", {
-	// 3: its answer's `group` placement (`Locate` 3). 4: a people row without `inherited` and `whenPrivate` (`Locate` 4).
+	// 3: its answer's `group` placement (`Locate` 3). 4: a people row without `inherited` and `whenPrivate`, with
+	// `extrasHere` (`Locate` 4).
 	version: 4,
 	params: {
 		workspace: WorkspaceId,

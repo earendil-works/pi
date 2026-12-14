@@ -17,11 +17,17 @@ const RESTORES = "test/things/restores.test.ts";
 /** The move dialog's read for one destination: its live report and the options' offers (`useMoveRead`, page audit). */
 const MOVE_READ = "test/use-move-read.test.tsx";
 
+/** The things plugin's new reads in their four states (page audit, M2b review). */
+const READ_STATES = "plugins/things/test/read-states.test.tsx";
+
 /** The pickers, the agents picker's live view among them (`picker.ts`, page audit). */
 const PICKER = "test/things/picker.test.ts";
 
 /** The plugin roles a place offers and `setRole`'s check of `extras` (`Workspace.roles`, page audit). */
 const WORKSPACE_ROLES = "test/things/workspace-roles.test.ts";
+
+/** Share's pure rules, what a role choice writes among them (`plugins/things/share.ts`, page audit). */
+const SHARE_RULES = "plugins/things/test/share-rules.test.ts";
 
 /** The page hooks' identity: each the same answer while nothing changed, the next one when something did. */
 const IDENTITY = "test/hook-identity.test.ts";
@@ -3978,12 +3984,45 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "N hidden in the session: no name there",
 	},
 	{
-		rule: "TargetNames' things are patched by a switch of theirs (page audit)",
+		rule: "MovePreview refuses an unregistered moved kind in words at admission (page audit, M2b review)",
+		file: "src/things/move-preview.ts",
+		find: "\t\treturn kindNow !== null && !kinds.has(kindNow) ? UNREGISTERED : MOVER;\n",
+		replace: "\t\treturn MOVER;\n",
+		tests: ["test/things/move-workspace.test.ts"],
+		fails: "the preview of an unregistered kind's move refused in words",
+	},
+	{
+		rule: "TargetNames' things sides at `at` are patched by a switch at or above it (page audit, M2b review)",
 		file: "src/things/world.ts",
-		find: "\t\tfor (const { before, after } of changes.switches) things.add(thingOfItemKey((after ?? before)!.itemKey));\n",
+		find: "\t\tfor (const { before, after } of changes.switches) changed.add((after ?? before)!.workspace);\n",
 		replace: "",
 		tests: ["test/things/target-names-view.test.ts"],
-		fails: "N hidden in the session: no name there",
+		fails: "the held side follows an override hidden above",
+	},
+	{
+		rule: "TargetNames' things sides at `at` are patched by a place made, moved or gone at or above it (page audit, M2b review)",
+		file: "src/things/world.ts",
+		find: "\t\t\tif (before !== undefined) changed.add(before.workspace);\n",
+		replace: "",
+		tests: ["test/things/target-names-view.test.ts"],
+		fails: "the held side follows a hidden override moved away",
+	},
+	{
+		rule: "TargetNames' things sides at `at` are patched by showsThings at or above it (page audit, M2b review)",
+		file: "src/things/world.ts",
+		find: "\t\t\tif (before !== undefined && after !== undefined && before.showsThings !== after.showsThings)\n",
+		replace: "\t\t\tif (false)\n",
+		tests: ["test/things/target-names-view.test.ts"],
+		fails: "the held side follows a quiet place",
+	},
+	{
+		rule: "TargetNames' sides without `at` aren't patched by switches (page audit, M2b review)",
+		file: "src/things/world.ts",
+		find: "\t\tfor (const { before, after } of changes.places) {\n\t\t\tif (before?.workspace === after?.workspace) continue;\n",
+		replace:
+			"\t\tfor (const { before, after } of changes.switches) things.add((after ?? before)!.itemKey.slice(6) as ThingId);\n\t\tfor (const { before, after } of changes.places) {\n\t\t\tif (before?.workspace === after?.workspace) continue;\n",
+		tests: ["test/things/target-names-view.test.ts"],
+		fails: "a switch below the board's home patched it",
 	},
 	{
 		rule: "TargetNames' things sides asking with `at` are filed at `at` (page audit)",
@@ -4020,8 +4059,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "All people's row names a person's first role by place name (page audit)",
 		file: "src/things/all-people.ts",
-		find: "if (firstRole === null || byPlace(role, firstRole) < 0) firstRole = role;",
-		replace: "if (firstRole === null || byPlace(role, firstRole) > 0) firstRole = role;",
+		find: "if (firstRole === null || comparePersonRoles(role, firstRole) < 0) firstRole = role;",
+		replace: "if (firstRole === null || comparePersonRoles(role, firstRole) > 0) firstRole = role;",
 		tests: ["test/things/all-people.test.ts"],
 		fails: "the first by place, the place's own row first",
 	},
@@ -4160,7 +4199,39 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\tfor (const { kind } of this.accessOf(workspace).things.values()) here.add(kind);\n",
 		replace: "",
 		tests: [WORKSPACE_ROLES],
-		fails: "a thread from above",
+		fails: "the thread's Moderator",
+	},
+	{
+		rule: "a place's plugin roles count its hidden things (page audit, M2b review)",
+		file: "src/things/access-rules.ts",
+		find: "\t\tif (parent !== NO_PARENT) for (const { kind } of this.accessOf(parent).things.values()) here.add(kind);\n",
+		replace: "",
+		tests: [WORKSPACE_ROLES],
+		fails: "the thread switched off at Team",
+	},
+	{
+		rule: "Share's write keeps a row's roles a row on its target may hold (page audit, M2b review)",
+		file: "plugins/things/share.ts",
+		find: "\treturn row.extras.filter((name) => row.extrasHere.includes(name) || offered.some((role) => role.name === name));",
+		replace: "\treturn [...row.extras];",
+		tests: [SHARE_RULES],
+		fails: "a role set elsewhere, not offered on the board",
+	},
+	{
+		rule: "Share's write keeps the roles the party's own row holds (page audit, M2b review)",
+		file: "plugins/things/share.ts",
+		find: "\treturn row.extras.filter((name) => row.extrasHere.includes(name) || offered.some((role) => role.name === name));",
+		replace: "\treturn row.extras.filter((name) => offered.some((role) => role.name === name));",
+		tests: [SHARE_RULES],
+		fails: "the role Kim's own row holds",
+	},
+	{
+		rule: "a share row says the roles its own row on the target adds (page audit, M2b review)",
+		file: "src/things/list-rows.ts",
+		find: "\t\textrasHere: own === undefined ? NO_EXTRAS : own.extras,\n",
+		replace: "\t\textrasHere: NO_EXTRAS,\n",
+		tests: [WORKSPACE_ROLES],
+		fails: "the roles Kim's own Team row adds",
 	},
 	{
 		rule: "a thing's plugin roles are its own kind's (page audit)",
@@ -4289,6 +4360,63 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "if (offered === undefined) return LOADING;",
 		tests: [MOVE_READ],
 		fails: "no earlier reading's offers once A is chosen again",
+	},
+	{
+		rule: "Share's party sheet says Use inherited's read failed (page audit, M2b review)",
+		file: "plugins/things/share-rows.tsx",
+		find: "\t\t\t\t\t<HoldError hold={inheritedHold} />\n",
+		replace: "",
+		tests: [READ_STATES],
+		fails: "the party sheet says Use inherited's read failed",
+	},
+	{
+		rule: "an open link's sheet says its people are refused (page audit, M2b review)",
+		file: "plugins/things/link-rows.tsx",
+		find: "\t\t\t\t\t<HoldError hold={held} />\n",
+		replace: '\t\t\t\t\t{held.kind === "failed" ? <ErrorLine text={held.error} /> : null}\n',
+		tests: [READ_STATES],
+		fails: "the link sheet says its people are not available",
+	},
+	{
+		rule: "a person's roles say their refusal (page audit, M2b review)",
+		file: "plugins/things/person-manage.tsx",
+		find: "\tif (roles === undefined) return <HoldError hold={held} />;\n",
+		replace: "\tif (roles === undefined) return null;\n",
+		tests: [READ_STATES],
+		fails: "a person's roles refused, in words",
+	},
+	{
+		rule: "the invite sheet says the agents' read was refused (page audit, M2b review)",
+		file: "plugins/things/invite-dialog.tsx",
+		find: "\t\t\t\t<HoldError hold={agents} />\n",
+		replace: "",
+		tests: [READ_STATES],
+		fails: "the invite preview's two reads, each in words",
+	},
+	{
+		rule: "a refusal without words reads Not available (page audit, M2b review)",
+		file: "plugins/things/hold-error.tsx",
+		find: 'hold.why ?? text(messages.message("notAvailable"))',
+		replace: "hold.why",
+		tests: [READ_STATES],
+		fails: "the invite preview refused, worded",
+	},
+	{
+		rule: "Private's question says its read failed (page audit, M2b review)",
+		file: "plugins/things/private-switch.tsx",
+		find: '\tif (preview.kind !== "ready") return <HoldError hold={preview} />;\n',
+		replace: '\tif (preview.kind !== "ready") return null;\n',
+		tests: [READ_STATES],
+		fails: "Private's question failed, in words",
+	},
+	{
+		rule: "a move's read takes the report before the offers' branches (page audit, M2b review)",
+		file: "src/things/use-move.ts",
+		find: '\t\tconst report = preview.held.data.report;\n\t\tif (offered === undefined || offered.request !== request) return LOADING;\n\t\tconst { answer } = offered;\n\t\tif (answer.kind === "failed") return answer;\n',
+		replace:
+			'\t\tif (offered === undefined || offered.request !== request) return LOADING;\n\t\tconst { answer } = offered;\n\t\tif (answer.kind === "failed") return answer;\n\t\tconst report = preview.held.data.report;\n',
+		tests: [MOVE_READ],
+		fails: 'reads "report" but never uses it',
 	},
 	{
 		rule: "a move's read drops an aborted read's offers (page audit)",

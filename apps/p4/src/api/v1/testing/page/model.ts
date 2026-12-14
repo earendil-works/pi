@@ -161,7 +161,9 @@ export type StandInShareRow = ShareRow & {
 	readonly whenPrivate?: Role | null;
 };
 
-/** An open invite link of a place as Share lists it, and the people it brought as its sheet lists them (`InviteLink`). */
+/**
+ * An open invite link of a place as Share lists it, and the people it brought as its sheet lists them (`InviteLink`).
+ */
 export type StandInLink = LinkRow & { readonly people?: readonly LinkPerson[] };
 
 /**
@@ -564,7 +566,9 @@ export class StandInModel {
 		);
 	}
 
-	/** What party `party` would have at place `workspace`, or on `thing` there, without its own row (its row's), live. */
+	/**
+	 * What party `party` would have at place `workspace`, or on `thing` there, without its own row (its row's), live.
+	 */
 	inherited(workspace: WorkspaceId, thing: ThingId | "", party: PartyKey): StandInValue<InheritedRole> {
 		const id = this.resolved(workspace);
 		return this.#value(
@@ -618,8 +622,8 @@ export class StandInModel {
 
 	/**
 	 * The places at or below `under` where the person is present and has a rung (the nearest own role row on their way,
-	 * `role`), of `kind` (`""`: every kind), with `containers` (the stand-ins' workspace kinds holding workspaces) only of
-	 * one of those, and where `makes` names a kind, only those making it, each with its path from Pi, live, by key.
+	 * `role`), of `kind` (`""`: every kind), with `containers` (the stand-ins' workspace kinds holding workspaces) only
+	 * of one of those, and where `makes` names a kind, only those making it, each with its path from Pi, live, by key.
 	 */
 	rolePlaces(
 		under: WorkspaceId,

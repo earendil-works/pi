@@ -1,11 +1,11 @@
 // The rows of the things layer's computed lists (target §14), for one caller in one workspace, from the World's access
 // rules over its caches: the things living there or coming down (`ThingsList`), the parties with a role there and on a
 // thing there (`ShareList`, the people list and Share's), the workspace's open invite links (`InviteLinks`, for its
-// Admins); and the pickers (`PickerList`, `AgentsPicker`'s view, `picker.ts`). Each is computed whole, in its list's order (`lists.ts`),
-// whenever the World asks its source again (`world.ts`: a change at or above the workspace, a role row of the caller's
-// parties there, the caller's person, the kinds); the source diffs it into splices. A change that leaves access as it
-// was (a thing's name or view; a party's label) re-rows only its key, through the row function the list's last whole
-// computation left (`Computed`).
+// Admins); and the pickers (`PickerList`, `AgentsPicker`'s view, `picker.ts`). Each is computed whole, in its list's
+// order (`lists.ts`), whenever the World asks its source again (`world.ts`: a change at or above the workspace, a role
+// row of the caller's parties there, the caller's person, the kinds); the source diffs it into splices. A change that
+// leaves access as it was (a thing's name or view; a party's label) re-rows only its key, through the row function the
+// list's last whole computation left (`Computed`).
 //
 // The rules a row follows: one visibility rule for every list: a caller lists only what they can open (target §14:
 // a thing they are let in on; hidden rows only for a Hide holder there, as they would be let in on them shown); a
@@ -418,6 +418,9 @@ export function shareRow(
 	return shareEntry(r, here, key, on)?.row;
 }
 
+/** A share row's `extrasHere` without a row of the party's own on the target: one array every such row shares. */
+const NO_EXTRAS: string[] = [];
+
 /**
  * Party `key`'s share row (`shareRow`) and the parties it names besides its own: who set its deciding row (a person or a
  * session's agents), whether its label shows now or not (one removed or not seen comes back: its row is re-rowed then).
@@ -447,6 +450,7 @@ export function shareEntry(
 	const decided = r.c.roles.get(deciding);
 	// The deciding row's own rung (a None row decides no listed row: an Admin's passes it).
 	const set = decided === undefined || decided.role === "none" ? role.role : decided.role;
+	const own = r.c.roles.get({ at: target, partyKey: key });
 	const row: ShareRow = {
 		partyKey: key,
 		party,
@@ -457,9 +461,10 @@ export function shareEntry(
 		from: deciding.at === target ? null : (deciding.at as WorkspaceId),
 		by: whyOf(r, decided, here.who),
 		set,
-		rowHere: r.c.roles.get({ at: target, partyKey: key }) !== undefined,
+		rowHere: own !== undefined,
 		// A workspace's list names parties with a row of their own on its path, present there: their pages open (no walk).
 		opens: party.kind !== "agent" && (on === undefined || opensHere(r, here, party)),
+		extrasHere: own === undefined ? NO_EXTRAS : own.extras,
 		owner,
 	};
 	return { row, named: setterOf(decided?.by) };
@@ -563,6 +568,7 @@ export function memberThrough(
 		unnamed: false,
 		rowHere: false,
 		opens: true,
+		extrasHere: NO_EXTRAS,
 		owner: false,
 	};
 	return { row, through: best.group, named: best.named };

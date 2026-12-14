@@ -31,6 +31,7 @@ import {
 	ShareRowOrder,
 	ThingRowOrder,
 } from "../../src/things/lists.ts";
+import { serveWorkspace } from "../../src/things/workspace-object.ts";
 import { TestArea } from "./kinds.ts";
 
 /** A person's party key, from their id's text. */
@@ -76,6 +77,7 @@ describe("the lists' orders", () => {
 			set: "viewer" as const,
 			rowHere: true,
 			opens: true,
+			extrasHere: [],
 			owner: false,
 		});
 		assert.deepEqual(
@@ -184,10 +186,11 @@ describe("the rows", () => {
 // 15 adds `fixed` to `make`, writing the existing column from the first commit. Version 16: `beginRestore`,
 // `endRestore`, `markRestoreStuck` and `stuckRestore`, a restore holding the things layer still; no stored member
 // changed. `Workspace` 4: a row's facts leave `info` for `activity`, given by `present`; no stored member changed.
-// `ShareList` 2 and `Locate` 4: a share row without `inherited` and `whenPrivate` (`PartyInherited`, `PrivatePreview`).
-// `Workspace` 5: the plugin roles offered (`roles`, given by `share`), which `setRole` checks; `moveReport` and
-// `invitePreview` leave for `MovePreview`, `InvitePreview` and `InviteAgents` (the store's `invitePreview` with them:
-// version 17); a child row's `leaf`; no stored member changed.
+// `ShareList` 2 and `Locate` 4: a share row without `inherited` and `whenPrivate` (`PartyInherited`, `PrivatePreview`),
+// with `extrasHere` (what Share's write keeps). `Workspace` 5: the plugin roles offered (`roles`, given by `share`),
+// which `setRole` checks; `moveReport` and `invitePreview` leave for `MovePreview`, `InvitePreview` and `InviteAgents`
+// (the store's `invitePreview` with them, and its share rows' `extrasHere`: version 17); a child row's `leaf`; no
+// stored member changed.
 describe("the lists' contracts", () => {
 	it("change their declaration only with their version", () => {
 		const pinned = [ThingsList, ManagedThingsList, ShareList, Locate, Workspace, ThingsStore, ArchivedList].map(
@@ -196,10 +199,10 @@ describe("the lists' contracts", () => {
 		assert.deepEqual(pinned, [
 			["pi.things.things-list", 2, "1d1cbd22f9c92cfd"],
 			["pi.things.managed-things-list", 2, "1d1cbd22f9c92cfd"],
-			["pi.things.share-list", 2, "9888cb7e1f5e56ad"],
-			["pi.things.locate", 4, "458c66dd6cbbdcb4"],
+			["pi.things.share-list", 2, "6415a0605eaad009"],
+			["pi.things.locate", 4, "af202b5d0a005dae"],
 			["pi.things.workspace", 5, "ddefd3eb7bc7908c"],
-			["pi.things.store", 17, "b0efe41ef835a983"],
+			["pi.things.store", 17, "e5bd28d36441b596"],
 			["pi.things.archived-list", 2, "24f9a72bd0638b38"],
 		]);
 	});
@@ -227,10 +230,32 @@ describe("the lists' sources' contracts", () => {
 		assert.deepEqual(
 			served.filter(([name]) => sources.includes(name)),
 			[
-				["pi.things.located", 4, "669228a52c184414"],
+				["pi.things.located", 4, "678a445d59767b9e"],
 				["pi.things.archived-rows", 2, "fdd1d5ae600e649d"],
 				["pi.things.thing-rows", 2, "758886128d6cca81"],
 				["pi.things.managed-rows", 2, "758886128d6cca81"],
+			],
+		);
+	});
+});
+
+// The `Workspace` object's own sources (local contracts, `workspace-object.ts`) likewise: the children's source moved
+// to version 2 with a row's `leaf`.
+describe("the workspace object's sources' contracts", () => {
+	it("change their declaration only with their version", () => {
+		const served: [string, number, string][] = [];
+		const host = {
+			serve: ({ name, version, fingerprint }: { name: string; version: number; fingerprint: string }) =>
+				void served.push([name, version, fingerprint]),
+		};
+		serveWorkspace(host as unknown as Parameters<typeof serveWorkspace>[0]);
+		assert.deepEqual(
+			served.filter(([name]) => name !== Workspace.name),
+			[
+				["pi.things.pi-workspace", 1, "23324de51924863e"],
+				["pi.things.workspace-line", 2, "266f6634b6cc90df"],
+				["pi.things.place-roles", 1, "0a3085388c19a3a1"],
+				["pi.things.child-rows", 2, "0cd254a9e9a06578"],
 			],
 		);
 	});

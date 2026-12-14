@@ -4,12 +4,13 @@
 // workspace holding others gone into, any other chosen; ✓ on the chosen one), opened on the level where it is now; a
 // destination enabled by the move's rule (`mayGo`: Move there, not where it is now, holding workspaces: the row's
 // `leaf`, from the server's catalog), never the moved workspace nor below it (the levels never enter it), Move there
-// read once a destination is chosen (nothing held per row). A workspace: then what the move would take (`MovePreview`, held per destination and live, refused exactly
-// as the move would be: `useMoveRead`) as muted lines, the kinds' options (`MoveOptions`) as check rows, and Move:
-// `moveWorkspace` on the parent, then each chosen option's step in order; a failed step is shown and the move stands. A
-// thing: any workspace with Move there (a session too), and Move: `moveThing` on the destination, which checks the rest
-// (let in on it where it lives, one of an `override` kind per place). The token `MoveDialog`'s component (another
-// plugin may replace it); the kinds' options are its extension point.
+// read once a destination is chosen (nothing held per row). A workspace: then what the move would take (`MovePreview`,
+// held per destination and live, refused exactly as the move would be: `useMoveRead`) as muted lines, the kinds'
+// options (`MoveOptions`) as check rows, and Move: `moveWorkspace` on the parent, then each chosen option's step in
+// order; a failed step is shown and the move stands. A thing: any workspace with Move there (a session too), and Move:
+// `moveThing` on the destination, which checks the rest (let in on it where it lives, one of an `override` kind per
+// place). The token `MoveDialog`'s component (another plugin may replace it); the kinds' options are its extension
+// point.
 
 import { Button, Stack } from "@earendil-works/elanor-react";
 import {

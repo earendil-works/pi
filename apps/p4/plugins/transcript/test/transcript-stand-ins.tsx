@@ -60,9 +60,8 @@ export function party(person: PersonId, name: string): ShareRow {
 		by: { kind: "system", as: "maker" },
 		set: "editor",
 		rowHere: true,
-		inherited: null,
-		whenPrivate: null,
 		opens: true,
+		extrasHere: [],
 		owner: false,
 	};
 }

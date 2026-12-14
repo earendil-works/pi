@@ -117,8 +117,8 @@ export type ChildPresence = Static<typeof ChildPresence>;
 /**
  * A workspace right below, as `Workspace.children` shows it: its id, workspace kind, name, whether it holds no
  * workspaces (`leaf`: a leaf kind's, or one no plugin registers now; a move takes nothing into it), decided from the
- * server's catalog and live as a kind is installed or uninstalled, and how the caller stands there (`presence`). Whether
- * it is archived is the archive list's: a workspace anyone holds is live.
+ * server's catalog and live as a kind is installed or uninstalled, and how the caller stands there (`presence`).
+ * Whether it is archived is the archive list's: a workspace anyone holds is live.
  */
 export const ChildRow = obj({
 	workspace: WorkspaceId,
@@ -188,13 +188,15 @@ export type ShareBy = Static<typeof ShareBy>;
  * to Participant here"), whether the party has its own row on the list's target (`rowHere`: what Use inherited removes;
  * what it would have without it is `PartyInherited`'s, and who Private would stop `PrivatePreview`'s), whether
  * its page opens for the reader here (`opens`: as `Locate` admits it, by its own row on the path or, for a person,
- * through a group whose members the reader may see; never a session's agents), and whether it is an owner (`owner`: the locked Admin row at Pi, listed for every reader).
+ * through a group whose members the reader may see; never a session's agents), the plugin roles its own row on the
+ * target adds (`extrasHere`, none without one: what a write there keeps beside the roles offered there, as `setRole`
+ * checks), and whether it is an owner (`owner`: the locked Admin row at Pi, listed for every reader).
  */
-export const ShareRow = obj({ ...shareRowFields(), owner: bool() });
+export const ShareRow = obj({ ...shareRowFields(), extrasHere: arr(str()), owner: bool() });
 
 /**
- * A share row's fields but `owner` (see `ShareRow`), which a move's lost party has too, with its own two more
- * (`moves.ts`: no owner is lost).
+ * A share row's fields but `extrasHere` and `owner` (see `ShareRow`), which a move's lost party has too (`moves.ts`: a
+ * lost party has no row of its own at the workspace, and no owner is lost).
  */
 export function shareRowFields() {
 	return {
@@ -270,8 +272,8 @@ export type PiGroupRow = Static<typeof PiGroupRow>;
 
 /**
  * A role row naming one person, as an owner reads them (target §10, `PersonRoles`): its key (`at`: the workspace it is
- * set at or the thing it is set on), the workspace it is set at or the thing's place, that place's name, the thing for a
- * row on one, the rung or None, and the plugin roles it adds.
+ * set at or the thing it is set on), the workspace it is set at or the thing's place, that place's name, the thing for
+ * a row on one, the rung or None, and the plugin roles it adds.
  */
 export const PersonRoleRow = obj({
 	at: ThingOrWorkspaceId,
@@ -289,8 +291,8 @@ export type PersonRoleRow = Static<typeof PersonRoleRow>;
  * A person of the Pi, as the owners' All people lists them (target §10, §14, §20 "This Pi"): their id, name, whether
  * they are an owner and whether they are the machine's owner (`machineOwner`: the person the owner link signs in as,
  * who stays an owner), and a summary of the role rows naming them at a live place: the first by place name, then
- * thing name (`firstRole`, `null`: none) and how many (`roleCount`). Every row is `PersonRoles`'; their groups are
- * `Person.groups`.
+ * thing name (`firstRole`, `null`: none; `comparePersonRoles`, the person's sheet's order, folded and with no locale)
+ * and how many (`roleCount`). Every row is `PersonRoles`'; their groups are `Person.groups`.
  */
 export const PiPersonRow = obj({
 	person: PersonId,
@@ -445,11 +447,12 @@ export const ManagedThingsList = thingsPlugin.remote("managed-things-list", {
 /**
  * Every live workspace at or below `under` (`PI_WORKSPACE`: Pi) where the caller is present (a rung other than none),
  * of workspace kind `kind` (`""`: every kind), with `containers` only those of a registered kind holding workspaces
- * (the server's catalog decides, live as kinds come and go), and with `makes` (a kind's name; `""`: none asked) only where the caller may make that kind (`mayMakeKind` over their role there, inherited or their own:
- * the make commit's rule but the one-here check, which the make itself answers), whole and live, by key (a
- * reader orders them by their paths); for a caller present or inert at `under` (target §14). Found from the caller's
- * own role rows (the places they give a role at, the topmost of those below `under`), never by a walk from Pi or from
- * above `under`: what a session's agents and a person may reach, each with their role and path.
+ * (the server's catalog decides, live as kinds come and go), and with `makes` (a kind's name; `""`: none asked) only
+ * where the caller may make that kind (`mayMakeKind` over their role there, inherited or their own: the make commit's
+ * rule but the one-here check, which the make itself answers), whole and live, by key (a reader orders them by their
+ * paths); for a caller present or inert at `under` (target §14). Found from the caller's own role rows (the places they
+ * give a role at, the topmost of those below `under`), never by a walk from Pi or from above `under`: what a session's
+ * agents and a person may reach, each with their role and path.
  */
 export const RolePlaces = thingsPlugin.remote("role-places", {
 	// 3: `kind` and `containers` for the page-made `kinds` set.
@@ -466,7 +469,7 @@ export const RolePlaces = thingsPlugin.remote("role-places", {
  * the thing) that is present there, the owners always among them; kept live as rows, groups, names and Private change.
  */
 export const ShareList = thingsPlugin.remote("share-list", {
-	// 2: a row without `inherited` and `whenPrivate` (`PartyInherited`, `PrivatePreview`).
+	// 2: a row without `inherited` and `whenPrivate` (`PartyInherited`, `PrivatePreview`), with `extrasHere`.
 	version: 2,
 	params: { workspace: WorkspaceId, thing: ThingId },
 	hostAddress: () => Server(),

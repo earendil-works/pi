@@ -1197,4 +1197,34 @@ describe("the move's preview, held", () => {
 		);
 		await assert.rejects(holdingPreview(ada, { parent: a, workspace: moved, to: b }, async () => {}));
 	});
+
+	// M2b review (Astra must 4): the move's check refuses every destination while the moved workspace's kind is gone; a
+	// first read refused is a start retried, which the page shows as loading, so the refusal is the admission's.
+	it("is refused in words while the moved workspace's kind is not registered, admitted once it is back", async () => {
+		const Gone = testNames.workspace("gone-kind", { leaf: false, make: { atLeast: "editor" }, input: obj({}) });
+		const gone = defineFacet((host) => workspaceServer(host, Gone, {}));
+		await w.close(context);
+		w = await world(context, [REFERENCES, FIXED_FACET, { name: "test-gone-kind", facet: gone }]);
+		store = await w.host.get(ThingsStore, {}, context);
+		pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+		const owner = await store.machineOwner({}, context);
+		const a = await make(pi, "A");
+		const b = await make(pi, "B");
+		const params = { parent: a, workspace: await make(a, "W", Gone.name), to: b };
+		await w.reload(
+			"test-gone-kind",
+			context,
+			defineFacet(() => {}),
+		);
+		await assert.rejects(
+			holdingPreview(owner.person, params, async () => {}),
+			(error: unknown) =>
+				isChordError(error) && error.code === "forbidden" && /is not registered/.test(error.message),
+			"the preview of an unregistered kind's move refused in words",
+		);
+		await w.reload("test-gone-kind", context, gone);
+		await holdingPreview(owner.person, params, async (report) => {
+			assert.deepEqual(report.value.parties, [], "the preview admitted with its kind back");
+		});
+	});
 });

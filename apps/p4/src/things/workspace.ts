@@ -117,13 +117,13 @@ const MakeArgs = obj({ kind: KindName, name: Name, input: unknown() });
  * right below (`children`: whole and live, followed only while watched: watching it is expanding the node), its row's
  * facts (`activity`, followed only while watched: a turn changes them, and no reader of `info` gets them), and every
  * change one of its ticks gives; held inert on a path to where they are present (`info`, `children` toward their
- * presence). `workspace` `""` holds Pi, whatever its id (`useWorkspace(PI_WORKSPACE)`). Method names
- * differ from tick names (decision 173): Move gives `removeThing`, `moveThing` (things), `archiveWorkspace`,
- * `removeWorkspace` and `moveWorkspace` (a workspace right below; what a move would take is `MovePreview`'s); Rename
- * `setName` and `setOpensWith` (the workspace itself), `renameThing` and `setView` (things here); Hide `hideThing` and
- * `setShowsThings`; Share the plugin roles offered here (`roles`) and the people calls (`setRole`, `unsetRole`, `setPrivate`, `invite`,
- * `revokeInvite`, `makeGroup`, `removeGroup`; whom to give a role is `PickerList`'s, what a link would give
- * `InvitePreview`'s); the internal tick `make` gives `makeThing` and `makeWorkspace`.
+ * presence). `workspace` `""` holds Pi, whatever its id (`useWorkspace(PI_WORKSPACE)`). Method names differ from tick
+ * names (decision 173): Move gives `removeThing`, `moveThing` (things), `archiveWorkspace`, `removeWorkspace` and
+ * `moveWorkspace` (a workspace right below; what a move would take is `MovePreview`'s); Rename `setName` and
+ * `setOpensWith` (the workspace itself), `renameThing` and `setView` (things here); Hide `hideThing` and
+ * `setShowsThings`; Share the plugin roles offered here (`roles`) and the people calls (`setRole`, `unsetRole`,
+ * `setPrivate`, `invite`, `revokeInvite`, `makeGroup`, `removeGroup`; whom to give a role is `PickerList`'s, what a
+ * link would give `InvitePreview`'s); the internal tick `make` gives `makeThing` and `makeWorkspace`.
  */
 export const Workspace = thingsPlugin.remote("workspace", {
 	// 2: `makeWorkspace` takes no starter things. 3: `removeGroup`. 4: the row facts leave `info` for `activity`. 5: the
@@ -198,9 +198,9 @@ export const Workspace = thingsPlugin.remote("workspace", {
 		 * Sets `party`'s row here, or on `thing` (living or coming down here: Admin on it too): `role` a rung, or `none`
 		 * (Remove from here); `extras` plugin roles. One row per party and place or thing, replaced. Refused: a party
 		 * the caller's pickers don't offer, a workspace-managed group outside its subtree, the owner's row at Pi, an
-		 * `extras` name `roles` doesn't offer the party's audience here (on `thing`: its kind's), named twice
-		 * (`roleUnknown`). A row for a session's agents outside their session makes that session Private in the same
-		 * commit.
+		 * `extras` name named twice or one `roles` doesn't offer the party's audience here (on `thing`: its kind's)
+		 * unless the party's row there holds it already (`roleUnknown`: a rung change keeps a role whose kind went). A
+		 * row for a session's agents outside their session makes that session Private in the same commit.
 		 */
 		setRole: method(obj({ party: Party, role: Role, extras: opt(arr(str({ max: 200 }))), thing: opt(ThingId) })),
 		/** Removes `party`'s row here, or on `thing` ("Use inherited"). */

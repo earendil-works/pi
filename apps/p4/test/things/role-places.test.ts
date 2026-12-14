@@ -388,7 +388,8 @@ describe("RolePlaces, held", () => {
 		makers.detach();
 	});
 
-	// Page audit round 2 (base-things M2, auth-small-2 M2): the page made a kinds set from its catalog; the server decides.
+	// Page audit round 2 (base-things M2, auth-small-2 M2): the page made a kinds set from its catalog; the server
+	// decides.
 	it("with `containers`, keeps the places of a kind holding workspaces, live as a kind is uninstalled and comes back", async (t) => {
 		const kinds: { -readonly [K in keyof ProbeKinds]: ProbeKinds[K] } = probeKinds([TestLeaf, Room]);
 		const { role, write, put, held, world: engine } = await places(t, [["p", "pi"]], kinds);

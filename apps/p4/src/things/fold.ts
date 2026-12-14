@@ -71,6 +71,31 @@ export function compareNames(a: Named, b: Named): number {
 	return p < q ? -1 : p > q ? 1 : 0;
 }
 
+/**
+ * Orders two of a person's role rows (`PersonRoleRow`) as their summary and their sheet list them, with no locale: by
+ * the folded place name, then the folded thing name (a place's own row first), the row's key breaking ties.
+ */
+export function comparePersonRoles(a: RoleAt, b: RoleAt): number {
+	return (
+		compareFolded(a.place, b.place) ||
+		compareFolded(a.thing?.name ?? "", b.thing?.name ?? "") ||
+		(a.at < b.at ? -1 : a.at > b.at ? 1 : 0)
+	);
+}
+
+/** What `comparePersonRoles` reads of a role row: its place's name, its thing's, and its key. */
+type RoleAt = {
+	readonly at: string;
+	readonly place: string;
+	readonly thing: { readonly name: string } | null;
+};
+
+/** Two names by their folded forms, by code unit. */
+function compareFolded(a: string, b: string): number {
+	const [x, y] = [foldName(a), foldName(b)];
+	return x < y ? -1 : x > y ? 1 : 0;
+}
+
 /** `row`'s own id or key (see `Named`): its own id before its kind (a thing row carries both). */
 function keyOf(row: Named): string {
 	const keys: KeyFields = row;

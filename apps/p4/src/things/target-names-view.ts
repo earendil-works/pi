@@ -7,8 +7,9 @@
 //
 // The World asks it as a commit reaches it (`#askTargetNames`): whole when whom its asker counts as or what they hold
 // changed (a role row of their parties, their groups, a thing of their rows moved), and by key when a line it asks
-// about, or one above or below it, a thing it asks about or that thing's place changed. The rows are told as row diffs
-// by key (`RowsSource.patch`): an unchanged row keeps its object and sends nothing.
+// about, or one above or below it, a thing it asks about or that thing's place changed, or, for a things side's `at`,
+// what comes down there (a switch, a thing's place or a place showing things from above, at or above it). The rows are
+// told as row diffs by key (`RowsSource.patch`): an unchanged row keeps its object and sends nothing.
 
 import {
 	type Context,

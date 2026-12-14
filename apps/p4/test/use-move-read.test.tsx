@@ -1,9 +1,9 @@
 // What moving a workspace to one destination would take, as the move dialog reads it (`useMoveRead`, target §8; page
 // audit round 2, base-things M3): the destination's `MovePreview` held and live, the move options' offers read once per
 // choice of a destination, ready only with both; a destination chosen again (A, B, A) shows nothing of its earlier
-// reading's offers, so Move is never enabled with options read for another choice. On page stand-ins: the preview served
-// by a `StandIn` of the test's own over a value it sets, the options by a page facet whose offers wait until the test
-// lets each go. Run with `node --import @earendil-works/p4/v1/testing/page`.
+// reading's offers, so Move is never enabled with options read for another choice. On page stand-ins: the preview
+// served by a `StandIn` of the test's own over a value it sets, the options by a page facet whose offers wait until the
+// test lets each go. Run with `node --import @earendil-works/p4/v1/testing/page`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -124,5 +124,41 @@ describe("a move's read for one destination", () => {
 		shown.set(report(3));
 		await waitFor(() => assert.equal(text(), `3 ${A}#3`, "the aborted read of B shows nothing"));
 		assert.deepEqual(page.errors, []);
+	});
+
+	// M2b review (Astra should): a failed offer answered before the report was taken left the read member unused.
+	it("answers an offer's failure with the report it read used, whatever the offers do", async () => {
+		const options = defineFacet((_host, self) =>
+			moveOption(self, {
+				kinds: [Place.name],
+				offer: async () => {
+					throw new Error("an offer failed");
+				},
+			}),
+		);
+		page = await pageStandIns(
+			{
+				facets: [{ name: "move-options", facet: options }],
+				serve: [
+					{
+						serve: (host) =>
+							host.serve(MovePreview, () => ({ report: constant(report(0)) }), {
+								admit: () => constant(allow({})),
+							}),
+					},
+				],
+			},
+			context,
+		);
+		function Probe() {
+			const read = useMoveRead(MOVED, A);
+			return <p data-read={read.kind}>{read.kind === "failed" ? read.error : ""}</p>;
+		}
+		page.render(<Probe />);
+		await waitFor(() => assert.ok(document.querySelector('[data-read="failed"]'), "the offers' failure"));
+		// The read member's use is checked as the hold is given back: a member read and never used fails the close.
+		const closing = page;
+		page = undefined;
+		await closing.close(context);
 	});
 });

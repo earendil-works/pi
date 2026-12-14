@@ -11,18 +11,15 @@ import {
 	int,
 	KindName,
 	MessageSchema,
-	nul,
 	obj,
 	Server,
 	type Static,
 	str,
 	ThingId,
-	union,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { shareRowFields } from "./lists.ts";
 import { thingsPlugin } from "./plugin.ts";
-import { Role, Rung } from "./rungs.ts";
 
 /** How many uses of groups managed by a workspace it leaves a move removed: role rows, invites. */
 export const MovedUses = obj({ roles: int(), invites: int() });
@@ -44,14 +41,9 @@ export type ChoiceCount = Static<typeof ChoiceCount>;
 
 /**
  * A party a move takes the workspace from, as the caller's share list at the parent shows it, but without `owner` (an
- * owner never loses a workspace: their Admin row at Pi holds everywhere), with what it would have there without its own
- * row (`inherited`) and keep were the parent Private (`whenPrivate`).
+ * owner never loses a workspace: their Admin row at Pi holds everywhere).
  */
-export const LostParty = obj({
-	...shareRowFields(),
-	inherited: union([obj({ role: Rung, from: WorkspaceId }), nul()]),
-	whenPrivate: union([Role, nul()]),
-});
+export const LostParty = obj(shareRowFields());
 
 /** A party a move takes away (see `LostParty`). */
 export type LostParty = Static<typeof LostParty>;
@@ -79,7 +71,8 @@ export type MoveReport = Static<typeof MoveReport>;
  * places below), so it is never a mix of two moments (`move-preview.ts`).
  */
 export const MovePreview = thingsPlugin.remote("move-preview", {
-	version: 1,
+	// 2: a lost party without `inherited` and `whenPrivate` (nothing read them).
+	version: 2,
 	params: { parent: WorkspaceId, workspace: WorkspaceId, to: WorkspaceId },
 	hostAddress: () => Server(),
 	admission: obj({}),

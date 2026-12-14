@@ -530,7 +530,10 @@ export {
 	callerKeyOf,
 	GroupView,
 	ManagedBy,
+	NO_GROUP,
 	NO_KIND,
+	NO_THING,
+	NO_WORKSPACE,
 	OpensWith,
 	Party,
 	PersonView,
@@ -542,7 +545,15 @@ export {
 export { covers } from "../../things/declaration.ts";
 export { DefaultApp } from "../../things/default-app.ts";
 // Names sorted and matched by words, one rule on every host.
-export { compareNames, foldName, matches, matchesWords, type Named, wordsOf } from "../../things/fold.ts";
+export {
+	compareNames,
+	comparePersonRoles,
+	foldName,
+	matches,
+	matchesWords,
+	type Named,
+	wordsOf,
+} from "../../things/fold.ts";
 export { Group, GroupMember } from "../../things/group.ts";
 export type { MakeFields } from "../../things/held-make.ts";
 export {
@@ -603,6 +614,7 @@ export { Me, type MeValue } from "../../things/me.ts";
 export { messages as thingsMessages } from "../../things/messages.ts";
 export { MovePreview, MoveReport } from "../../things/moves.ts";
 export { Person, PersonGroup } from "../../things/person.ts";
+export { pluginRolesOf } from "../../things/plugin-roles.ts";
 export type { Audience } from "../../things/rung-table.ts";
 export {
 	admin,

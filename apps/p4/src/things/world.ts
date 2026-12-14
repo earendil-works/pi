@@ -64,16 +64,7 @@ import {
 import type { ArchivedRead, ArchivedSource } from "./archived-lists.ts";
 import type { Caches, PlaceLine, RoleLine, SwitchLine, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Asker } from "./callers.ts";
-import {
-	asThing,
-	asWorkspace,
-	type Caller,
-	callerKeyOf,
-	partyKey,
-	partyOf,
-	sessionOf,
-	thingOfItemKey,
-} from "./contract.ts";
+import { asThing, asWorkspace, type Caller, callerKeyOf, partyKey, partyOf, sessionOf } from "./contract.ts";
 import { personOf } from "./entries.ts";
 import { Expiries, type WorldClock } from "./expiries.ts";
 import { FiledBelow } from "./filed-below.ts";
@@ -1693,7 +1684,8 @@ export class World {
 
 	/**
 	 * The ids a commit patches in the `TargetNames` sides, and the sides to file again: by its lines
-	 * (`#targetNamesByLines`) and by its things (`#targetNamesByThings`).
+	 * (`#targetNamesByLines`), by its things (`#targetNamesByThings`) and by what it changed of what comes down to a
+	 * things side's `at` (`#targetNamesAvailable`).
 	 */
 	#targetNamesPatches(changes: TargetNamesChanges): {
 		readonly patches: ReadonlyMap<AnyTargetNamesView, ReadonlySet<RowKey>>;
@@ -1703,6 +1695,7 @@ export class World {
 		const refiled = new Set<AnyTargetNamesView>();
 		this.#targetNamesByLines(changes.lines, patches, refiled);
 		this.#targetNamesByThings(changes, patches, refiled);
+		this.#targetNamesAvailable(changes, patches);
 		return { patches, refiled };
 	}
 
@@ -1757,8 +1750,6 @@ export class World {
 		for (const { before, after } of changes.things)
 			if (before === undefined || after === undefined || before.name !== after.name)
 				things.add((after ?? before)!.thing);
-		// A switch decides whether a thing is hidden where a side's `at` names it.
-		for (const { before, after } of changes.switches) things.add(thingOfItemKey((after ?? before)!.itemKey));
 		for (const { before, after } of changes.places) {
 			if (before?.workspace === after?.workspace) continue;
 			const { thing } = (after ?? before)!;
@@ -1766,6 +1757,30 @@ export class World {
 			for (const view of this.#targetThings.get(thing) ?? []) refiled.add(view);
 		}
 		for (const thing of things) for (const view of this.#targetThings.get(thing) ?? []) addTo(patches, view, thing);
+	}
+
+	/**
+	 * The ids a commit's changes of what comes down reach, into `patches`: every id of the things sides whose `at` is at
+	 * or below a workspace where a switch, a thing's place (made, moved or gone: both ends, an `override` kind's thing
+	 * there replacing one from above) or whether it shows things from above changed. A side without `at` reads none of
+	 * it (a thing's home doesn't hang on switches).
+	 */
+	#targetNamesAvailable(changes: TargetNamesChanges, patches: Map<AnyTargetNamesView, Set<RowKey>>): void {
+		const changed = new Set<WorkspaceId>();
+		for (const { before, after } of changes.switches) changed.add((after ?? before)!.workspace);
+		for (const { before, after } of changes.places) {
+			if (before !== undefined) changed.add(before.workspace);
+			if (after !== undefined) changed.add(after.workspace);
+		}
+		for (const { before, after } of changes.lines)
+			if (before !== undefined && after !== undefined && before.showsThings !== after.showsThings)
+				changed.add(after.workspace);
+		for (const workspace of changed)
+			for (const at of [workspace, ...this.#targetNamesBelow.under(workspace)])
+				for (const view of this.#targetNamesAt.get(at) ?? []) {
+					if (view.at !== at) continue;
+					for (const key of this.#targetAnchors.get(view)!.get(at)!) addTo(patches, view, key);
+				}
 	}
 
 	/** Asks `TargetNames` side `view` again whole (counted: `TARGET_NAMES_ASKS`), unless its holder let go of it. */

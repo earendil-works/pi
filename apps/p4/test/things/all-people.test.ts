@@ -1,13 +1,13 @@
 // The owners' All people (`all-people.ts`, `AllPeople`; target §10, §14): every person in the Pi, an owner among them,
 // with a summary of the role rows naming them at a live place (a workspace, or a thing at the workspace it lives in,
 // None rows too: the first by place, how many), their every row held alone (`PersonRoles`); whole and live (a person
-// made, renamed, given or taken a role anywhere, removed); owners only. Its acts: `removePerson` takes in one commit every role row, membership, mark and
-// invite link of the person with them (the rows they set for others, the things they made and whom they brought in
-// stay) and runs the plugins' steps for them after it (their sign-ins end); the store refuses a caller who is no owner,
-// and any owner as the person (the caller included), at the write's turn. `setOwner` gives a person the owner flag with
-// their Admin row at Pi in one commit, or takes both (their other rows stay); one already so writes nothing; it refuses
-// a caller who is no owner and taking the flag from the machine's owner (the last owner too), at the write's turn; the
-// machine's owner's row says so (`machineOwner`).
+// made, renamed, given or taken a role anywhere, removed); owners only. Its acts: `removePerson` takes in one commit
+// every role row, membership, mark and invite link of the person with them (the rows they set for others, the things
+// they made and whom they brought in stay) and runs the plugins' steps for them after it (their sign-ins end); the
+// store refuses a caller who is no owner, and any owner as the person (the caller included), at the write's turn.
+// `setOwner` gives a person the owner flag with their Admin row at Pi in one commit, or takes both (their other rows
+// stay); one already so writes nothing; it refuses a caller who is no owner and taking the flag from the machine's
+// owner (the last owner too), at the write's turn; the machine's owner's row says so (`machineOwner`).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";

@@ -57,6 +57,7 @@ function person(person: PersonId, name: string): ShareRow {
 		set: "editor",
 		rowHere: false,
 		opens: true,
+		extrasHere: [],
 		owner: false,
 	};
 }

@@ -49,10 +49,11 @@ export async function moveThingTo(
 }
 
 /**
- * Whether workspace `moved.workspace`, right below `moved.parent`, may go into `destination`, as a level's row shows it:
- * Move there, a workspace holding workspaces (`leaf` false: the server's catalog decides, a kind no plugin registers
- * holding none), not where it is now, never itself. Whether the destination is below the moved workspace the picker
- * answers itself (the dialog's levels never enter it); the rest the move's own check refuses (its report says so).
+ * Whether workspace `moved.workspace`, right below `moved.parent`, may go into `destination`, as a level's row shows
+ * it: Move there, a workspace holding workspaces (`leaf` false: the server's catalog decides, a kind no plugin
+ * registers holding none), not where it is now, never itself. Whether the destination is below the moved workspace the
+ * picker answers itself (the dialog's levels never enter it); the rest the move's own check refuses (its report says
+ * so).
  */
 export function mayGo(
 	moved: { readonly workspace: WorkspaceId; readonly parent: WorkspaceId },

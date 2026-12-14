@@ -1,8 +1,8 @@
-// Share's names and parties (ERNDL-1503 step 3, review rounds 1 and 2: Astra 7, should 3 and item 27), in a browser
-// at both widths: a party no page of here admits has no Open in its sheet (a guest of one thing) and a link's
-// newcomer to one thing is a row that opens nothing, while a person the reader may see through a group opens from
-// both; a party's sheet offers an agents' plugin role on an agents' row only, and only one a kind here offers. Adding people and invite targets:
-// `share-adding.test.ts`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// Share's names and parties (ERNDL-1503 step 3, review rounds 1 and 2: Astra 7, should 3 and item 27), in a browser at
+// both widths: a party no page of here admits has no Open in its sheet (a guest of one thing) and a link's newcomer to
+// one thing is a row that opens nothing, while a person the reader may see through a group opens from both; a party's
+// sheet offers an agents' plugin role on an agents' row only, and only one a kind here offers. Adding people and invite
+// targets: `share-adding.test.ts`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -86,8 +86,8 @@ for (const [form, viewport] of [
 			}
 		});
 
-		// Page audit round 2 (things-b M1): the page read the roles of every kind it listed; the server's `Workspace.roles`
-		// now offers those of the kinds here, the ones `setRole` accepts, live.
+		// Page audit round 2 (things-b M1): the page read the roles of every kind it listed; the server's
+		// `Workspace.roles` now offers those of the kinds here, the ones `setRole` accepts, live.
 		it("offers no plugin role of a kind with no thing here, and offers it once one comes", async () => {
 			const w = await pageWorld({
 				as: "admin",

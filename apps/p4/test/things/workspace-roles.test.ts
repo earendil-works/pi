@@ -10,6 +10,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	isChordError,
+	NO_THING,
 	type P4Principal,
 	type PluginFacet,
 	plugin,
@@ -23,6 +24,7 @@ import {
 import { thingServer } from "@earendil-works/p4/v1/server";
 import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
+import { ShareList } from "../../src/things/lists.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { Board, TestArea } from "./kinds.ts";
 import { type World, world } from "./world.ts";
@@ -107,6 +109,41 @@ describe("the roles a place offers", () => {
 		);
 	});
 
+	it("count a thing hidden here (its switch, a quiet place), for the menu and setRole alike, not one stopped higher up", async () => {
+		const team = await make(pi, "Team");
+		const quiet = await make(pi, "Quiet");
+		const below = await make(team, "Below");
+		const owner = await store.machineOwner({}, context);
+		const kim = await store.createPerson({ name: "Kim", madeBy: BY }, context);
+		const thread = await store.make({ kind: Thread.name, workspace: pi, name: "T", input: {}, by: BY }, context);
+		await store.setSwitch({ workspace: team, item: { kind: "thing", thing: thread }, shown: false }, context);
+		await store.setDefaults({ workspace: quiet, showsThings: false }, context);
+		const offered = async (workspace: WorkspaceId) =>
+			await w.host.root(
+				async (ctx) => (await ctx.get(Workspace, { workspace })).roles!.value.people.map(({ name }) => name),
+				context,
+				{ principal: { kind: "person", person: owner.person, name: "Owner" } },
+			);
+		assert.deepEqual(await offered(team), [Moderator.name], "the thread switched off at Team");
+		assert.deepEqual(await offered(quiet), [Moderator.name], "the thread at a quiet place");
+		assert.deepEqual(await offered(below), [], "the thread stopped above Below");
+		const put = (workspace: WorkspaceId) =>
+			store.setRole(
+				{
+					workspace,
+					party: { kind: "person", person: kim },
+					role: "viewer",
+					extras: [Moderator.name],
+					source: BY,
+					by: BY,
+				},
+				context,
+			);
+		await put(team);
+		await put(quiet);
+		await unknownRole(put(below), "a role of a thing stopped above");
+	});
+
 	it("follow a kind's uninstall and its return without a thing made or removed", async () => {
 		const team = await make(pi, "Team");
 		const owner = await store.machineOwner({}, context);
@@ -171,6 +208,44 @@ describe("the roles a place offers", () => {
 				context,
 			),
 			"a role no kind here offers any more, on a row without it",
+		);
+	});
+
+	it("are what a share row's `extrasHere` tells apart: the roles its own row on the target adds, none without one", async () => {
+		const team = await make(pi, "Team");
+		const owner = await store.machineOwner({}, context);
+		const kim = await store.createPerson({ name: "Kim", madeBy: BY }, context);
+		await store.make({ kind: Thread.name, workspace: team, name: "T", input: {}, by: BY }, context);
+		const board = await store.make({ kind: Board.name, workspace: team, name: "B", input: {}, by: BY }, context);
+		await store.setRole(
+			{
+				workspace: team,
+				party: { kind: "person", person: kim },
+				role: "viewer",
+				extras: [Moderator.name],
+				source: BY,
+				by: BY,
+			},
+			context,
+		);
+		await w.host.root(
+			async (ctx) => {
+				const kimsRow = async (thing: typeof board) => {
+					const list = await ctx.get(ShareList, { workspace: team, thing });
+					const ready = await until(list.list, (now) => now !== undefined, within("the Share list", ctx));
+					const row = ready.rows.find(({ partyKey }) => partyKey === `person/${kim}`)!;
+					return [row.rowHere, row.extras, row.extrasHere];
+				};
+				assert.deepEqual(
+					await kimsRow(NO_THING),
+					[true, [Moderator.name], [Moderator.name]],
+					"the roles Kim's own Team row adds",
+				);
+				// On the board Moderator comes down from Team: Kim has it, no row of hers adds it there.
+				assert.deepEqual(await kimsRow(board), [false, [Moderator.name], []], "Kim's Moderator on the board");
+			},
+			context,
+			{ principal: { kind: "person", person: owner.person, name: "Owner" } },
 		);
 	});
 });

@@ -32,7 +32,7 @@ import { managedByKey, partyKey, sourceKey } from "../../src/things/contract.ts"
 import type { PathAsker } from "../../src/things/presence-paths.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { TARGET_NAMES_ASKS, TARGET_NAMES_PATCHES } from "../../src/things/target-names-view.ts";
-import { Board, TestArea } from "./kinds.ts";
+import { Board, Defaults, TestArea } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 import { probe } from "./world-probe.ts";
 
@@ -590,6 +590,72 @@ describe("TargetNames, the object", () => {
 			},
 			context,
 			{ principal: { kind: "person", person: kim, name: "Kim" } },
+		);
+	});
+
+	// M2b review (Astra must 1): what comes down to `at` changed without a change of the thing named there.
+	for (const change of ["a quiet place", "an override hidden above", "a hidden override moved away"] as const) {
+		it(`names at \`at\` as what comes down there changes: ${change}`, async () => {
+			const a = await plain(pi, "A");
+			const s = await plain(a, "S");
+			const other = await plain(pi, "Other");
+			const outer = await store.make(
+				{ kind: Defaults.name, workspace: pi, name: "Outer", input: {}, by: BY },
+				context,
+			);
+			const inner = await store.make(
+				{ kind: Defaults.name, workspace: a, name: "Inner", input: {}, by: BY },
+				context,
+			);
+			const kim = await store.createPerson({ name: "Kim", madeBy: BY }, context);
+			await store.setRole(
+				{ workspace: s, party: { kind: "person", person: kim }, role: "editor", source: BY, by: BY },
+				context,
+			);
+			// Inner, an override at A, stops Outer above it; switched off at S, Outer comes down to S again.
+			const hideInner = () =>
+				store.setSwitch({ workspace: s, item: { kind: "thing", thing: inner }, shown: false }, context);
+			if (change === "a hidden override moved away") await hideInner();
+			await w.host.root(
+				async (ctx) => {
+					const namesOf = async (things: string) => {
+						const names = await ctx.get(TargetNames, { workspaces: "", things, at: s });
+						// Followed throughout: an unfollowed list detaches between waits.
+						(await names.things.watch(ctx)).start(async () => {});
+						await until(names.things, (list) => list !== undefined, within("Kim's thing rows", ctx));
+						return () => names.things.value!.rows.filter((row) => row.thing === outer).map((row) => row.name);
+					};
+					const held = await namesOf(outer);
+					const before = change === "a hidden override moved away" ? [] : ["Outer"];
+					assert.deepEqual(held(), before, "Outer as held first");
+					if (change === "a quiet place") await store.setDefaults({ workspace: s, showsThings: false }, context);
+					else if (change === "an override hidden above") await hideInner();
+					else await store.move({ workspace: other, thing: inner, from: a }, context);
+					const fresh = await namesOf(`${outer},${inner}`);
+					assert.notDeepEqual(fresh(), before, "a fresh side's Outer changed");
+					assert.deepEqual(held(), fresh(), `the held side follows ${change}`);
+				},
+				context,
+				{ principal: { kind: "person", person: kim, name: "Kim" } },
+			);
+		});
+	}
+
+	it("patches no side without `at` for a switch: a thing's home doesn't hang on it", async () => {
+		const other = await plain(pi, "Other");
+		const board = await store.make({ kind: Board.name, workspace: pi, name: "Board", input: {}, by: BY }, context);
+		const owner = await store.machineOwner({}, context);
+		await w.host.root(
+			async (ctx) => {
+				const names = await ctx.get(TargetNames, { workspaces: "", things: board, at: NO_AT });
+				(await names.things.watch(ctx)).start(async () => {});
+				await until(names.things, (list) => list?.rows.length === 1, within("the owner's board", ctx));
+				const patches = w.count(TARGET_NAMES_PATCHES);
+				await store.setSwitch({ workspace: other, item: { kind: "thing", thing: board }, shown: false }, context);
+				assert.equal(w.count(TARGET_NAMES_PATCHES) - patches, 0, "a switch below the board's home patched it");
+			},
+			context,
+			{ principal: { kind: "person", person: owner.person, name: "Owner" } },
 		);
 	});
 });

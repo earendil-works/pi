@@ -13,6 +13,7 @@
 
 import {
 	matchesWords,
+	NO_THING,
 	PartyInherited,
 	type PersonId,
 	RUNGS,
@@ -51,6 +52,7 @@ import { type ComponentType, createElement, memo, useMemo, useState } from "reac
 import { AddPeople } from "./add-people.tsx";
 import { ErrorLine } from "./error-line.tsx";
 import { useFromWords } from "./from-label.tsx";
+import { HoldError } from "./hold-error.tsx";
 import { LinkRows } from "./link-rows.tsx";
 import { MakeGroup } from "./make-group.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
@@ -346,7 +348,7 @@ function PartySheet({
 	// One write at a time (`run`: a second is busy): each is built from the row as last drawn, so a second one sent before
 	// the first's answer would undo it (a second extra role dropping the first).
 	const choose = (choice: RoleChoice) =>
-		share === undefined ? undefined : action.run((ctx) => write(share, row, choice, thing, ctx));
+		share === undefined ? undefined : action.run((ctx) => write(share, row, choice, offered, thing, ctx));
 	const labels = labelsOf(roles);
 	const role = row.owner ? t("owner") : roleText(row, labels, t(RUNG_WORD[row.role]), text);
 	const line = row.from === null ? t("roleIn", role, placeName) : `${role} · ${fromWords(origins.get(row.from))}`;
@@ -429,6 +431,8 @@ function PartySheet({
 								))
 							: null}
 					</RowList>
+					{/* Use inherited's read: its words where it failed or was refused, while it is asked. */}
+					<HoldError hold={inheritedHold} />
 					<RowNote>
 						<WhyLine onThing={onThing} origins={origins} roles={labels} row={row} />
 					</RowNote>
@@ -473,6 +477,3 @@ const INHERIT = "inherit";
 
 /** What a party sheet reads of `PartyInherited`. */
 const INHERITED = ["inherited"] as const;
-
-/** `PartyInherited`'s thing for a place's own list. */
-const NO_THING = "" as ThingId;

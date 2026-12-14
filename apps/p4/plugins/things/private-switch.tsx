@@ -9,6 +9,7 @@ import { ConfirmSheet, RowNote, useAction, useMessages, useWorkspace, ValueRow }
 import { usePrivatePreview } from "@earendil-works/p4/v1/web/kit";
 import { useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
+import { HoldError } from "./hold-error.tsx";
 import { page } from "./page-messages.ts";
 import { usePartyLabel, usePartyMark } from "./party-label.ts";
 import { RowList, SwitchRow } from "./rows.tsx";
@@ -57,9 +58,8 @@ function PrivateAsk({
 	readonly onClose: () => void;
 }) {
 	const preview = usePrivatePreview(workspace);
-	if (preview.kind === "failed") return <ErrorLine text={preview.error} />;
-	if (preview.kind === "unavailable") return <ErrorLine text={preview.why} />;
-	return preview.kind === "ready" ? <PrivateConfirm leaving={preview.rows} onClose={onClose} share={share} /> : null;
+	if (preview.kind !== "ready") return <HoldError hold={preview} />;
+	return <PrivateConfirm leaving={preview.rows} onClose={onClose} share={share} />;
 }
 
 /** The question before going Private: who stops coming in (`leaving`), then Make private. */

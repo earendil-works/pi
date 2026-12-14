@@ -20,8 +20,8 @@ import { MovePreview, type MoveReport } from "./moves.ts";
 import { Workspace } from "./workspace.ts";
 
 /**
- * A destination as a picker's row names it: its id, whether it holds no workspaces (`ChildRow.leaf`), whether the reader
- * has Move there.
+ * A destination as a picker's row names it: its id, whether it holds no workspaces (`ChildRow.leaf`), whether the
+ * reader has Move there.
  */
 export type MoveDestination = { readonly workspace: WorkspaceId; readonly leaf: boolean; readonly move: boolean };
 
@@ -52,8 +52,8 @@ export type Move = {
 	 */
 	readonly owner: Owned | undefined;
 	/**
-	 * Whether `destination` may take what is moved: a workspace into one holding workspaces, with Move there, not where it
-	 * is now and never into itself (`mayGo`); a thing anywhere with Move there but where it lives now. Whether a
+	 * Whether `destination` may take what is moved: a workspace into one holding workspaces, with Move there, not where
+	 * it is now and never into itself (`mayGo`); a thing anywhere with Move there but where it lives now. Whether a
 	 * destination lies below a moved workspace the picker answers itself (the dialog's levels never enter it).
 	 */
 	check(destination: MoveDestination): boolean;
@@ -135,10 +135,11 @@ export function useMoveRead(moved: Moving, to: WorkspaceId | undefined): MoveRea
 	return useMemo((): MoveRead => {
 		if (moved.moving === "thing") return to === undefined ? LOADING : THING_READ;
 		if (preview.kind !== "ready") return preview.kind === "loading" ? LOADING : preview;
+		// Read as soon as the report is in, whatever the offers do (a read member is used where it is read).
+		const report = preview.held.data.report;
 		if (offered === undefined || offered.request !== request) return LOADING;
 		const { answer } = offered;
 		if (answer.kind === "failed") return answer;
-		const report = preview.held.data.report;
 		return { kind: "ready", report, offers: answer.value, takesNothing: takesNothing(report) };
 	}, [moved, to, preview, offered, request]);
 }

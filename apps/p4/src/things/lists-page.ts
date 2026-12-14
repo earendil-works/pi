@@ -16,6 +16,8 @@ import {
 	type Context,
 	type Contract,
 	type KindName,
+	NO_THING,
+	NO_WORKSPACE,
 	type ParamsOf,
 	type PersonId,
 	type SelectionRowKey,
@@ -157,7 +159,7 @@ export function useManagedThings(
  * list and Share's, whole.
  */
 export function usePeople(workspace: WorkspaceId, options: { readonly thing?: ThingId } = {}): WholeHold<ShareRow> {
-	return useWhole<ShareRow, typeof ShareList>(ShareList, { workspace, thing: options.thing ?? ("" as ThingId) });
+	return useWhole<ShareRow, typeof ShareList>(ShareList, { workspace, thing: options.thing ?? NO_THING });
 }
 
 /** Every open invite link in the Pi (`AllInviteLinks`), whole, for its owners: This Pi's All invite links. */
@@ -185,33 +187,45 @@ export function useInviteLinks(workspace: WorkspaceId): WholeHold<LinkRow> {
  * and its Revoke (whether a revoke removes each from the Pi, `goes`).
  */
 export function useInviteLink(workspace: WorkspaceId, invite: InviteId): WholeHold<LinkPerson> {
-	const hold = useHeld(InviteLink, { workspace, invite }, PEOPLE);
-	return hold.kind === "ready" ? (wholeOf(hold.held.data.people) as WholeHold<LinkPerson>) : hold;
+	return useWholeMember<LinkPerson, typeof InviteLink>(InviteLink, { workspace, invite }, PEOPLE);
 }
-
-/** What a link's people's hold reads. */
-const PEOPLE = ["people"] as const;
 
 /** Every role row naming `person` at a live place (`PersonRoles`), whole and live, for the owners: a person's sheet. */
 export function usePersonRoles(person: PersonId): WholeHold<PersonRoleRow> {
-	const hold = useHeld(PersonRoles, { person }, ROLES);
-	return hold.kind === "ready" ? (wholeOf(hold.held.data.roles) as WholeHold<PersonRoleRow>) : hold;
+	return useWholeMember<PersonRoleRow, typeof PersonRoles>(PersonRoles, { person }, ROLES);
 }
-
-/** What a person's roles' hold reads. */
-const ROLES = ["roles"] as const;
 
 /**
  * The parties Private would stop coming in at `workspace` (`PrivatePreview`), whole and live, for its Share holders:
  * Share's Private confirm, held while it asks.
  */
 export function usePrivatePreview(workspace: WorkspaceId): WholeHold<PrivateLeaving> {
-	const hold = useHeld(PrivatePreview, { workspace }, LEAVING);
-	return hold.kind === "ready" ? (wholeOf(hold.held.data.leaving) as WholeHold<PrivateLeaving>) : hold;
+	return useWholeMember<PrivateLeaving, typeof PrivatePreview>(PrivatePreview, { workspace }, LEAVING);
 }
 
-/** What Private's preview's hold reads. */
+/** The objects held whole by the one list member they have besides `list` (a confirmation's, a selected row's). */
+type MemberContract = typeof InviteLink | typeof PersonRoles | typeof PrivatePreview;
+
+/** What those objects' holds read: their one list member (a constant, the same read set at every render). */
+const PEOPLE = ["people"] as const;
+const ROLES = ["roles"] as const;
 const LEAVING = ["leaving"] as const;
+
+/**
+ * `Type(params)` held as a whole list of `R` by its one list member, `read` (its first answer carries it). Through
+ * `unknown`: a generic `C`'s read set and data map to no member TypeScript knows; each caller names `Type`'s own member
+ * and row.
+ */
+function useWholeMember<R, C extends MemberContract>(
+	Type: C,
+	params: ParamsOf<C>,
+	read: readonly [string],
+): WholeHold<R> {
+	const hold = useHeld(Type, params, read as unknown as Read<C>);
+	if (hold.kind !== "ready") return hold;
+	const data = hold.held.data as unknown as Readonly<Record<string, { readonly rows: readonly unknown[] }>>;
+	return wholeOf(data[read[0]]!) as WholeHold<R>;
+}
 
 /**
  * The live workspaces at or below `under` where the caller has a role (`RolePlaces`), with `containers` only those of a
@@ -337,14 +351,14 @@ export type TargetNamesAnswer = {
 /**
  * The workspaces of `asked.workspaces` and the things of `asked.things` the caller may hold, by id (`TargetNames`):
  * each workspace's kind, name and whether they are present there (else inert: named, never opened); each thing's place,
- * kind and name, or, for a thing the caller isn't let in on at home, `asked.at` where they are let in on it (a session a
- * guest's things come down to; changing `at` asks the things again). Live and whole. The ids are held in chunks of up to `TARGET_NAMES_CHUNK`, one object each
- * (`target-chunks.ts`): an id keeps its chunk until it leaves, new ids fill free room first, order means nothing, the
- * count stays near `ceil(n / 50)`; the chunks a commit showed are React state of this page's host (an abandoned render
- * leaves nothing, another host starts from none). A chunk whose ids change is a new object, and its old one is kept
- * until the new one has settled (make-before-break): its ids keep their names meanwhile, from a live hold. A caller may
- * pass a new array each render; the same ids, one by one, change nothing. The same answer while it shows the same (each
- * id's row object, `loading`), a release included.
+ * kind and name, or, for a thing the caller isn't let in on at home, `asked.at` where they are let in on it (a session
+ * a guest's things come down to; changing `at` asks the things again). Live and whole. The ids are held in chunks of up
+ * to `TARGET_NAMES_CHUNK`, one object each (`target-chunks.ts`): an id keeps its chunk until it leaves, new ids fill
+ * free room first, order means nothing, the count stays near `ceil(n / 50)`; the chunks a commit showed are React state
+ * of this page's host (an abandoned render leaves nothing, another host starts from none). A chunk whose ids change is
+ * a new object, and its old one is kept until the new one has settled (make-before-break): its ids keep their names
+ * meanwhile, from a live hold. A caller may pass a new array each render; the same ids, one by one, change nothing. The
+ * same answer while it shows the same (each id's row object, `loading`), a release included.
  */
 export function useTargetNames(asked: {
 	readonly workspaces?: readonly WorkspaceId[];
@@ -354,7 +368,7 @@ export function useTargetNames(asked: {
 	const host = useHost();
 	const workspaceIds = asked.workspaces ?? NO_IDS;
 	const thingIds = asked.things ?? NO_IDS;
-	const at = asked.at ?? NO_PLACE;
+	const at = asked.at ?? NO_WORKSPACE;
 	const thingsSide = useMemo(() => thingsAt(at), [at]);
 	// The chunks this page committed are state; each render derives the chunks of the ids asked now from them (a pure
 	// step, `nextChunks`), and a commit stores what it showed. A render React abandons stores nothing, so no hold is
@@ -446,15 +460,12 @@ type Side<S extends SideRead> = {
 	readonly read: S;
 };
 
-/** No `at` (`TargetNames`' `""`). */
-const NO_PLACE = "" as WorkspaceId;
-
 const WORKSPACES: Side<readonly ["workspaces"]> = {
-	params: (text) => ({ workspaces: text, things: "", at: NO_PLACE }),
+	params: (text) => ({ workspaces: text, things: "", at: NO_WORKSPACE }),
 	read: ["workspaces"],
 };
 
-/** The things side asked with `at` (`NO_PLACE`: none). */
+/** The things side asked with `at` (`NO_WORKSPACE`: none). */
 function thingsAt(at: WorkspaceId): Side<readonly ["things"]> {
 	return { params: (text) => ({ workspaces: "", things: text, at }), read: ["things"] };
 }

@@ -19,6 +19,8 @@ import {
 	InviteAgents,
 	InvitePreview,
 	type InviteUses,
+	NO_GROUP,
+	NO_THING,
 	RUNGS,
 	type Rung,
 	type ThingId,
@@ -49,6 +51,7 @@ import {
 import { useDialog, usePicker, useThingFaces } from "@earendil-works/p4/v1/web/kit";
 import { useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
+import { HoldError } from "./hold-error.tsx";
 import styles from "./invite.module.css";
 import { previewLines } from "./invite-preview.ts";
 import { useKindsData } from "./kinds-data.ts";
@@ -493,10 +496,9 @@ function Preview({
 		<>
 			<RowHeading>{t("previewTitle")}</RowHeading>
 			<div className={styles.summary} data-things-invite-preview="">
-				{previewed.kind === "failed" ? <ErrorLine text={previewed.error} /> : null}
-				{previewed.kind === "unavailable" ? <ErrorLine text={previewed.why} /> : null}
-				{agents.kind === "failed" ? <ErrorLine text={agents.error} /> : null}
-				{listed.kind === "failed" ? <ErrorLine text={listed.error} /> : null}
+				<HoldError hold={previewed} />
+				<HoldError hold={agents} />
+				<HoldError hold={listed} />
 				{lines !== undefined && lines.length === 0 ? <p>{t("previewNothing")}</p> : null}
 				{lines === undefined
 					? null
@@ -520,12 +522,6 @@ const THINGS = ["things"] as const;
 
 /** What the agents' machines' hold reads. */
 const AGENTS = ["agents"] as const;
-
-/** No thing: a link to the place (`InvitePreview`'s `thing`). */
-const NO_THING = "" as ThingId;
-
-/** No group: a link joining none (`InvitePreview`'s `group`). */
-const NO_GROUP = "" as GroupId;
 
 /**
  * For a session, the machines its own agents work on now (the World's answer, `InviteAgents`, the things
