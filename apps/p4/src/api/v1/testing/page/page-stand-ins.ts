@@ -62,6 +62,7 @@ import { CodeTokenizerContext } from "../../web/code-colors.ts";
 import { heldStoreOf } from "../../web/held-store.ts";
 import type { HistoryWindow } from "../../web/page-history.ts";
 import { startHistoryOf } from "../../web/route.ts";
+import { sheetsOf } from "../../web/sheet.ts";
 import { DESKTOP, type Viewport } from "../browser.ts";
 import { builtFacet, builtInPlugin } from "../plugin-facet.ts";
 import { ids } from "../test-ids.ts";
@@ -304,9 +305,11 @@ export async function pageStandIns(options: PageStandInsOptions, context: Contex
 		);
 		closers.push(() => language.stop());
 		const root = pageRoot(dom, errors);
-		// Unmounted first: its holds given back, then drained (`HeldStore.drain`), so no linger outlives the page.
+		// Unmounted first: its holds given back, then drained (`HeldStore.drain`), so no linger outlives the page; its
+		// sheets released now, not at the end of the turn (`useSheet`), so none is released after the page.
 		closers.push(() => {
 			root.unmount();
+			sheetsOf(dom.window as unknown as HistoryWindow).settle();
 			heldStoreOf(host).drain();
 		});
 		// One set of engines for the page's life, as the page's entry makes it.

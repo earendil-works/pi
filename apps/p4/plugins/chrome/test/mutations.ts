@@ -284,8 +284,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an unmounted owner takes all its sheets",
 		file: "src/api/v1/web/sheet.ts",
-		find: "useEffect(() => () => sheets.release(owner), [sheets, owner]);",
-		replace: "useEffect(() => () => sheets.close(owner), [sheets, owner]);",
+		find: "\t\t\tthis.release(owner);\n",
+		replace: "\t\t\tthis.close(owner);\n",
 		tests: ["test/sheet.test.ts"],
 	},
 	{

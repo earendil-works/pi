@@ -285,6 +285,8 @@ export function navigate(path: string): void {
  * same screen (`useScreenId`), its lists kept, and a sheet open on it stays its sheet.
  */
 export function redirect(path: string): void {
+	// A sheet whose component went this turn closes first, so this replace lands on the entry its close goes back to.
+	sheetsOf(window).settle();
 	// Where the entry already is, with its key, nothing is written: an effect that corrects the address may run again
 	// before the page renders the corrected one (StrictMode's replayed mount, a dependency changed meanwhile).
 	historyOf(window).replace(path, (state) =>

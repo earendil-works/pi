@@ -12,18 +12,21 @@
 // preference set from the page, stored and shown; every call recorded once as it is made (a kind's method answered by
 // its stand-in or refused, a Selection's `more` with its params), one the test doesn't answer refused; `navigate` and
 // `redirect` logged as a push and a replace, a redirect to where the page is writing nothing (an effect's replayed
-// correction one replace), the person's Back and Forward, the history's entries; a sheet's open
-// pushing its entry, Back closing it; the viewport's form following `setViewport`; storage, colour scheme, default app
-// and preferences seeded, a preference set; a stand-in of another plugin's component token; a kind's stand-in admitted
-// with the thing's ticks and denied once they go; any other contract served by a `StandIn` of the test's own; the
-// language followed; a session's worker contract served on its stand-in worker host, a session no stand-in names
-// refused; a real built-in page facet (the layout's `PaneLayout`); renders of a `memo` with a comparison under its key,
-// also inside another `memo`; every page under StrictMode (a write in render runs twice, a mount's effect is replayed,
-// one render counted); a React error in `errors`; the close: no reference lingers, the page, its hosts, window and
-// document collectable, the history ended first (no traversal lands while a facet closes, or after), no media listener
-// fires in the next page, every closer runs when one throws, and a start that fails closes what it opened; the entry's
-// names (`test/entry-points.test.ts` pins the other entries': this one installs a page's window in the process that
-// imports it). Run with `node --import @earendil-works/p4/v1/testing/page` (testing.md, "The page, stand-ins").
+// correction one replace), the person's Back and Forward, the history's entries; a sheet's open pushing its entry, Back
+// closing it; a sheet opened at its mount kept through StrictMode's replay, closed once its component goes for good (a
+// parent's opened by its child's mount effect kept too; sheets of components gone in one turn in the order they went,
+// before a navigation or a redirect in that turn); the viewport's form following `setViewport`; storage, colour scheme,
+// default app and preferences seeded, a preference set; a stand-in of another plugin's component token; a kind's
+// stand-in admitted with the thing's ticks and denied once they go; any other contract served by a `StandIn` of the
+// test's own; the language followed; a session's worker contract served on its stand-in worker host, a session no
+// stand-in names refused; a real built-in page facet (the layout's `PaneLayout`); renders of a `memo` with a comparison
+// under its key, also inside another `memo`; every page under StrictMode (a write in render runs twice, a mount's
+// effect is replayed, one render counted); a React error in `errors`; the close: no reference lingers, the page, its
+// hosts, window and document collectable, the history ended first (no traversal lands while a facet closes, or after),
+// no media listener fires in the next page, every closer runs when one throws, and a start that fails closes what it
+// opened; the entry's names (`test/entry-points.test.ts` pins the other entries': this one installs a page's window in
+// the process that imports it). Run with `node --import @earendil-works/p4/v1/testing/page` (testing.md, "The page,
+// stand-ins").
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -86,6 +89,7 @@ import { PaneLayout } from "@earendil-works/p4/v1/web/layout";
 import { usePreference } from "@earendil-works/p4/v1/web/preferences";
 import { waitFor } from "@testing-library/dom";
 import { memo, useEffect } from "react";
+import { flushSync } from "react-dom";
 import { turn } from "../src/api/v1/testing/page/recorded-window.ts";
 import { heldStoreOf } from "../src/api/v1/web/held-store.ts";
 import { conversationStandIn } from "./conversation-stand-in.ts";
@@ -509,6 +513,84 @@ describe("page stand-ins: the address and sheets", () => {
 		await waitFor(() => assert.ok(page!.screen.queryByText("the help sheet") === null));
 		assert.deepEqual(page.errors, []);
 	});
+
+	it("keeps a sheet opened at its mount through StrictMode's replay: one push; gone for good, one traverse back", async () => {
+		page = await pageStandIns({ tree: TREE }, context);
+		const ended: string[] = [];
+		const before = page.log.moves.length;
+		page.render(<MountedSheet ended={ended} name="a" />);
+		await page.screen.findByText("a open");
+		assert.deepEqual(kinds(page, before), ["push"], "one push, nothing closed by the replay");
+		assert.deepEqual(ended, []);
+		flushSync(() => page!.render(<p>gone</p>));
+		// Released within the turn, no timer: its opener told by the next task.
+		await Promise.resolve();
+		assert.deepEqual(ended, ["a"], "told once, within the turn");
+		await waitFor(() => assert.deepEqual(kinds(page!, before), ["push", "traverse"]));
+		assert.deepEqual(ended, ["a"]);
+		assert.deepEqual(page.errors, []);
+	});
+
+	// Astra, §5.9 milestone 1: under a root StrictMode, the replayed child's open came before its parent kept its sheets.
+	it("opens a parent's sheet from its child's mount effect through StrictMode's replay", async () => {
+		page = await pageStandIns({ tree: TREE }, context);
+		let opens = 0;
+		function Child({ open }: { readonly open: (id: string) => void }) {
+			useEffect(() => {
+				opens += 1;
+				open("child");
+			}, [open]);
+			return null;
+		}
+		function Parent() {
+			const sheet = useSheet();
+			return (
+				<>
+					<Child open={sheet.open} />
+					{sheet.isOpen("child") ? <p>the child's sheet</p> : null}
+				</>
+			);
+		}
+		page.render(<Parent />);
+		await page.screen.findByText("the child's sheet");
+		assert.equal(opens, 2, "the child's effect ran and was replayed");
+		await new Promise((turn) => setTimeout(turn, 0));
+		assert.ok(page.screen.queryByText("the child's sheet") !== null, "still open after the turn");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("closes the sheets of components gone in one turn in the order they went", async () => {
+		page = await pageStandIns({ tree: TREE }, context);
+		const ended: string[] = [];
+		page.render([<MountedSheet ended={ended} key="a" name="a" />]);
+		await page.screen.findByText("a open");
+		const before = page.log.moves.length;
+		// b's sheet opens above a's, b's component before a's: b goes first.
+		page.render([<MountedSheet ended={ended} key="b" name="b" />, <MountedSheet ended={ended} key="a" name="a" />]);
+		await page.screen.findByText("b open");
+		flushSync(() => page!.render(<p>gone</p>));
+		await waitFor(() => assert.deepEqual(kinds(page!, before), ["traverse"]));
+		assert.deepEqual(ended, ["b", "a"]);
+		assert.deepEqual(page.errors, []);
+	});
+
+	for (const move of ["navigate", "redirect"] as const) {
+		it(`closes a sheet whose component went before a ${move} in the same turn: its traverse back lands first`, async () => {
+			page = await pageStandIns({ tree: TREE, address: `/w/${pi}` }, context);
+			const ended: string[] = [];
+			page.render(<MountedSheet ended={ended} name="a" />);
+			await page.screen.findByText("a open");
+			const before = page.log.moves.length;
+			flushSync(() => page!.render(<p>gone</p>));
+			(move === "navigate" ? navigate : redirect)(`/w/${pi}/${webshop}`);
+			await waitFor(() =>
+				assert.deepEqual(kinds(page!, before), ["traverse", move === "navigate" ? "push" : "replace"]),
+			);
+			assert.equal(location.pathname, `/w/${pi}/${webshop}`);
+			assert.deepEqual(ended, ["a"]);
+			assert.deepEqual(page.errors, []);
+		});
+	}
 
 	it("draws the viewport's form, following it across", async () => {
 		page = await pageStandIns({ tree: TREE, viewport: PHONE }, context);
@@ -1275,6 +1357,19 @@ describe("page stand-ins: renders", () => {
 		assert.deepEqual(page.rendered("Row"), ["r"]);
 	});
 });
+
+/** A component whose sheet opens at its mount (as a dialog's does), `ended` told `name` once it ends. */
+function MountedSheet({ name, ended }: { readonly name: string; readonly ended: string[] }) {
+	const sheet = useSheet();
+	const { open } = sheet;
+	useEffect(() => open("sheet", { ended: () => ended.push(name) }), [open, name, ended]);
+	return sheet.isOpen("sheet") ? <p>{`${name} open`}</p> : null;
+}
+
+/** The kinds of the page's moves since `from`. */
+function kinds(page: PageStandIns, from: number): string[] {
+	return page.log.moves.slice(from).map(({ kind }) => kind);
+}
 
 /** A button opening the sheet "help", "open" while it is. */
 function HelpSheet() {
