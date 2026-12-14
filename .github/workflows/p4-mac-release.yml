@@ -15,14 +15,14 @@
 # Each job runs on a fresh runner and gets only the secrets of the environment it names:
 #   pick        the commit every other job checks out, its update channel and whether it publishes (scripts/channel.sh)
 #   build       p4-mac-build.yml: the unsigned app with the channel's feed and key, its contents report and diff
-#               against the newest signed nightly (scripts/contents.sh) before it is uploaded. No key.
+#               against the last signed build, any channel (scripts/contents.sh) before it is uploaded. No key.
 #   p4-release  p4-release.yml: p4's release test on the picked commit; release waits for it, so no commit whose p4
 #               fails its release test is signed (owner, 2026-12-12).
 #   release     the release environment (the certificate and the notary key): sign-app.sh, the app notarized and
 #               stapled, dmg.sh's DMG of the stapled app signed, notarized and stapled. It runs only Apple's tools and
 #               this checkout's scripts: no npm, no build, nothing of the app.
 #   verify      verify-release.sh (Gatekeeper's view of both), smoke-app.sh (each signature, then the app's Pi), the
-#               contents report and its diff against the nightly before (scripts/contents.sh). No key.
+#               contents report and its diff against the last signed build (scripts/contents.sh). No key.
 #   publish     the channel's Sparkle key: channel.sh asks again under the channel's lock, appcast.sh makes the
 #               channel's next appcast and the deltas from its builds and checks them, publish.sh uploads them to
 #               dl.earendil.com. It runs only Sparkle's tools (sparkle-tools.sh, pinned), Apple's and this checkout's
@@ -206,7 +206,7 @@ jobs:
       public-key: ${{ needs.pick.outputs.public-key }}
     permissions:
       contents: read
-      actions: read # the newest signed nightly's contents report
+      actions: read # the last signed build's contents report
 
   # p4's release test on the picked commit (p4-release.yml); release signs nothing unless it passed. Its daemons are
   # artifacts of this run named `pi-env-*`.
@@ -353,7 +353,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      actions: read # the nightly before's contents report
+      actions: read # the last signed build's contents report
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -420,9 +420,10 @@ jobs:
           DEVELOPMENT_TEAM: ${{ env.RELEASE_TEAM }}
         run: ./scripts/smoke-app.sh "$RUNNER_TEMP/app/Pi.app"
 
-      # What the release holds, file by file, checked against the lists of pinned code, and its diff against the
-      # nightly before, in the job's summary with the DMG's and the zip's sizes. Also after a failed step, so a failed
-      # nightly still says what changed. Kept 90 days: the next nightly diffs against it (scripts/previous-contents.sh).
+      # What the release holds, file by file, checked against the lists of pinned code, and its diff against the last
+      # signed build (any channel), in the job's summary with the DMG's and the zip's sizes. Also after a failed step,
+      # so a failed run still says what changed. Kept 90 days: the next build diffs against it
+      # (scripts/previous-contents.sh).
       - name: Report the contents
         id: contents
         if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}

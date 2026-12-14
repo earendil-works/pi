@@ -124,7 +124,7 @@ type Report = {
 	readonly notices: readonly string[];
 };
 
-/** The version of the report's files: a diff refuses another, so an old nightly's report is never misread. */
+/** The version of the report's files: a diff refuses another, so an old build's report is never misread. */
 const FORMAT = 2;
 
 const FILE_COLUMNS = ["path", "kind", "component", "package", "size", "mode", "sha256"] as const;

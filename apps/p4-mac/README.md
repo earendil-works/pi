@@ -249,9 +249,7 @@ Three workflows (ERNDL-1089) run these scripts in jobs of their own, each job on
   Gatekeeper sees them (`verify-release.sh`) and runs the smoke test with the expected team. `publish` waits for
   `verify` and puts the DMG on its channel ("Publishing an update").
 
-Every automatic trigger is paused until the Mac app's CI is fully working and robust (owner, 2026-12-10):
-`p4-mac-ci.yml`'s pull requests and pushes to main that touch the app, p4 or the packages, and `p4-mac-release.yml`'s
-nightly. Both run only when dispatched.
+Pull requests, pushes and the nightly schedule are paused; both workflows run only when dispatched.
 
 `pick` takes the newest commit that meets all of these, so a signed build has passed the Mac app's tests, which the
 release does not run (owner, 2026-12-12):
@@ -260,19 +258,26 @@ release does not run (owner, 2026-12-12):
 - its `ci.yml` run for a push to main succeeded;
 - its `p4-mac-ci.yml` run for a push or a dispatch, from any branch, succeeded (a pull request's run does not count).
 
-It reads only the newest 100 successful runs of each workflow, and fails when no commit meets them. A dispatch's `sha`,
-a full commit SHA (40 lowercase hex digits), names the commit instead, which must meet the same. Then only a commit
-newer than the channel's, in git's history and by its version (`scripts/channel.sh`), goes on: a night with nothing
-newer builds nothing, a dispatch of a commit not newer fails at once. `publish` asks `channel.sh` again once it holds
-the channel's lock, and publishes nothing when another run published since, even though `release` has notarized.
+It fails when no commit meets them. A dispatch's `sha`, a full commit SHA (40 lowercase hex digits), names the commit
+instead, which must meet the same. Each query reads at most 100 runs: with a `sha`, that commit's runs; without one,
+`ci.yml`'s newest 100 successful push runs on main and `p4-mac-ci.yml`'s newest 100 successful runs, whose pull-request
+runs are left out only after that limit. Then only a commit newer than the channel's, in git's history and by its
+version (`scripts/channel.sh`), goes on: a night with nothing newer builds nothing, a dispatch of a commit not newer
+fails at once. `publish` asks `channel.sh` again under the channel's lock ("Publishing an update"), so a notarized
+build is not always published.
 
 With the triggers paused, a signed build of one commit is two dispatches. The commit's `ci.yml` run for its push to main
 must have passed too:
 
 ```sh
-gh workflow run p4-mac-ci.yml --ref main          # main's tip, or --ref a branch whose head is the commit
-gh workflow run p4-mac-release.yml --ref main -f sha=<full SHA> -f channel=test   # test: the trial; nightly ships
+git fetch origin main && sha=$(git rev-parse origin/main)
+gh workflow run p4-mac-ci.yml --ref main
+# once that run passed (gh run watch):
+gh workflow run p4-mac-release.yml --ref main -f sha="$sha" -f channel=test
 ```
+
+`channel=test` is no dry run: it signs, notarizes and publishes to the `test` channel; `channel=nightly` ships to the
+installed nightlies.
 
 Only `release` and `publish` hold keys, both in the environment `p2-mac-release`: `release` the certificate and the
 notary key, `publish` the channel's Sparkle key and GitHub's OIDC tokens for dl. They run only Apple's and Sparkle's
@@ -294,8 +299,8 @@ says that, file by file, and what changed since the last signed build (`scripts/
 job writes it for the unsigned app before uploading anything (`Pi-contents-build`), verify for the signed app
 (`Pi-contents`); both keep it 90 days and show it in the job's summary. Each is compared with the report of its own
 kind (signing alone adds the app's code seal and the payload's MANIFEST) from the newest successful run of
-`p4-mac-release.yml` on main that started before this run and whose report has not expired, of either channel: a
-`test` release can be the baseline (`scripts/previous-contents.sh`). Without such a run there is no diff.
+`p4-mac-release.yml` on main that started before this run and whose report has not expired, of either channel
+(`scripts/previous-contents.sh`). Without such a run there is no diff.
 
 - `files.tsv`, `packages.tsv`, `native.tsv`, `report.json` and `summary.md`, as `scripts/contents.ts`'s header
   describes them.
