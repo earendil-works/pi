@@ -78,6 +78,8 @@ export class ReferenceHost {
 			case "appearance":
 			case "pointer":
 			case "route":
+			case "drag":
+			case "download":
 				return [];
 		}
 	}

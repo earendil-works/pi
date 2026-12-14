@@ -189,7 +189,7 @@ The contracts' names now (each described in its section):
 | layout |  |  |  | `activatePane`, `closePanes`, `groupOf`, `groupsOf`, `keepPanes`, `messages`, `openPane`, `Pane`, `PaneDrop`, `PaneDropAt`, `PaneEdge`, `PaneFocus`, `PaneGroup`, `PaneGroupId`, `PaneId`, `PaneLayout`, `PaneLayoutProps`, `PaneNode`, `panesOf`, `PaneSplit`, `paneTree`, `parsePaneTree`, `splitPane`, `startPaneDrag` |
 | login-import | `messages` |  |  | `ImportLogins` |
 | mcp | `McpServerId`, `McpServerInput`, `McpServerKind`, `McpStatus`, `McpTool`, `McpToolCall`, `McpTransport`, `McpUrl`, `messages` | `McpSignInSource`, `McpSignInSources` |  |  |
-| mentions | `defineMentionType`, `LABEL_MAX`, `MentionAvailability`, `MentionPart`, `mentionPart`, `Mentions`, `MENTIONS_MAX`, `MentionScope`, `MentionType`, `MentionTypeName`, `MentionWhere`, `messages`, `PartyMention`, `PartySubject`, `rankLabel`, `thingMentionType`, `ThingSubject`, `WorkspaceMention`, `WorkspaceSubject` |  | `Availability`, `Budget`, `ExpandAt`, `Expanded`, `Expansion`, `mentionExpander`, `MentionExpanderEntry`, `MentionExpanders`, `MentionTypeWorker`, `Said`, `SlashRewrite`, `SlashRewrites`, `thingMention`, `ThingMentionWorker`, `ToolsAt` | `byRank`, `carriesMentions`, `ChipProps`, `ChipTooltipProps`, `dragMentions`, `droppedMentions`, `Found`, `MentionChip`, `MentionGroup`, `MentionOutcome`, `mentionType`, `MentionTypeEntry`, `MentionTypePage`, `MentionTypes`, `OpenAt`, `PathRead`, `PathReaderProps`, `SourceItem`, `SourceProps`, `thingMention`, `ThingMentionPage`, `useMentionSearch` |
+| mentions | `defineMentionType`, `LABEL_MAX`, `MentionAvailability`, `MentionPart`, `mentionPart`, `Mentions`, `MENTIONS_MAX`, `MentionScope`, `MentionType`, `MentionTypeName`, `MentionWhere`, `messages`, `PartyMention`, `PartySubject`, `rankLabel`, `thingMentionType`, `ThingSubject`, `WorkspaceMention`, `WorkspaceSubject` |  | `Availability`, `Budget`, `ExpandAt`, `Expanded`, `Expansion`, `mentionExpander`, `MentionExpanderEntry`, `MentionExpanders`, `MentionTypeWorker`, `Said`, `SlashRewrite`, `SlashRewrites`, `thingMention`, `ThingMentionWorker`, `ToolsAt` | `byRank`, `carriesMentions`, `ChipProps`, `ChipTooltipProps`, `DraggedMentions`, `DragFile`, `dragMentions`, `droppedMentions`, `Found`, `MentionChip`, `MentionGroup`, `MentionOutcome`, `mentionType`, `MentionTypeEntry`, `MentionTypePage`, `MentionTypes`, `OpenAt`, `PathRead`, `PathReaderProps`, `SourceItem`, `SourceProps`, `thingMention`, `ThingMentionPage`, `useMentionSearch` |
 | notes | `Author`, `messages`, `Note`, `NotebookId`, `NoteId`, `NotesKind`, `NotesOrder`, `NotesPage`, `NotesView`, `NoteText` |  |  |  |
 | preferences | `messages`, `MyPreferences`, `PreferenceKey`, `readPreferenceValue` | `Preferences` |  | `PreferenceView`, `preferenceView`, `PreferenceViews`, `usePreference` |
 | prompt | `AgentsFilesId`, `AgentsFilesKind`, `AgentsFilesSwitches`, `InstructionsId`, `InstructionsKind`, `InstructionsText`, `messages`, `SkillsId`, `SkillsKind`, `SkillsSwitches`, `SomeSkillsSwitches`, `SomeSwitches`, `SomeTemplatesSwitches`, `TemplatesId`, `TemplatesKind`, `TemplatesSwitches` |  |  |  |
@@ -4991,6 +4991,7 @@ which path an answer wrote names one of its subjects.
   open?: (subject: R, label: string, where: MentionWhere) => OpenAt | undefined;  // { kind: "target", target, face? } | { kind: "side", show }
   describe?: (subject: R) => MessageData;              // what a screen reader says it is; none: the title
   dragText?: (subject: R, label: string) => string;    // a sent chip dragged out, for other targets; none: its address, else @label
+  dragFile?: (subject: R, label: string, from: WorkspaceId) => DragFile | undefined;  // the file it is, in the apps
   scope?: (subject: R, label: string, where: MentionWhere) => MentionScope | undefined;  // the place a chip adds
   pathReader?: ComponentType<PathReaderProps<R>> }     // reads answers' paths; none: the type takes no path
 // SourceProps<R>: { query, where, scope, base, purpose: "insert" | "open", report(found: { query, items, done }) }
@@ -5062,8 +5063,10 @@ which path an answer wrote names one of its subjects.
   `pi.files.file` mention, labelled by its name (a folder's ending in a slash); every sent chip in a transcript drags
   as its mention, its text the type's `dragText` (a file's full path), else the address a click on it opens, else
   `@<label>` (the composer's chips are Elanor's to drag); `AttachDrop` takes any mention into the
-  composer (section 18, the transcript's extension points). A mention dragged out of the browser is its text there: a
-  file's bytes (Chromium's `DownloadURL`, the apps' file promises through the host bridge) are not built yet.
+  composer (section 18, the transcript's extension points). A mention dragged out of a browser is its text there (Chromium's
+  `DownloadURL` for a file's bytes is not built); in the apps a type's `dragFile` (a file's mention: `{ name, url }`,
+  read in the workspace the drag started in, `DraggedMentions.from`) makes the drag carry the file itself, through the
+  host bridge's `fileDrag` (`plugins/host-bridge/spec/README.md`).
 - **Chips** (the transcript's): the type's `chip` or the generic one; in a sent message a chip with `open` is a button
   named by the said words, what it is and the warning ("@Leo, person"), taking at most three quarters of the message's
   width (a chip inside takes the button's). A chip's text, as copied and read aloud, is `@<label>` (the generic chip's

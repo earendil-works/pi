@@ -118,7 +118,8 @@ function Known(
 	const drag = (event: DragEvent) => {
 		const address = at?.kind === "target" ? new URL(links.href(at.target, at.to), location.href).href : undefined;
 		const words = entry.page.dragText?.(subject, label) ?? address ?? `@${label}`;
-		dragMentions(event.dataTransfer, [mentionPart(entry.type, subject, label)], words);
+		const mentions = [mentionPart(entry.type, subject, label)];
+		dragMentions(event.dataTransfer, { from: where.workspace, mentions }, words);
 	};
 	// A side entry opens only where the session shows with a side pane.
 	if (at === undefined || (at.kind === "side" && side === undefined))

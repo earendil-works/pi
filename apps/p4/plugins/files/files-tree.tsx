@@ -137,9 +137,9 @@ export function FilesTree({
 		(entry: FileEntry) => (event: DragEvent) => {
 			const label = entry.kind === "directory" ? `${entry.name}/` : entry.name;
 			const mention = mentionPart(FileMention, { machine, path: entry.path }, label);
-			dragMentions(event.dataTransfer, [mention], entry.path);
+			dragMentions(event.dataTransfer, { from: workspace, mentions: [mention] }, entry.path);
 		},
-		[machine],
+		[workspace, machine],
 	);
 	// One function while nothing a row draws with changes: the tree renders only the rows whose node changed.
 	const row = useCallback(

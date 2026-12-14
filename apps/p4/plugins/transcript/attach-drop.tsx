@@ -45,7 +45,7 @@ export function AttachDropZone({ to, children }: AttachDropProps) {
 			}}
 			onDropCapture={(event) => {
 				const composer = to.current;
-				const mentions = composer === null ? undefined : droppedMentions(event.dataTransfer);
+				const mentions = composer === null ? undefined : droppedMentions(event.dataTransfer)?.mentions;
 				if (mentions === undefined) return;
 				// Taken before Elanor's field, whose own drop would insert the drag's text.
 				event.preventDefault();
