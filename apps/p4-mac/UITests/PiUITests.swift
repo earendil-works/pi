@@ -26,11 +26,6 @@ final class PiUITests: XCTestCase {
 
 	override func setUp() async throws {
 		continueAfterFailure = false
-		// User defaults do not follow `CFFIXED_USER_HOME`: a stored data directory would show another Pi.
-		guard UserDefaults(suiteName: "com.earendil.pi.dev")?.string(forKey: "PiDataDirectory") == nil else {
-			throw P4.Failure(
-				"the dev app shows a stored data directory: `defaults delete com.earendil.pi.dev PiDataDirectory`")
-		}
 		if Self.p4 == nil { Self.p4 = try await P4.start(pis: ["default"]) }
 		root = Self.p4?.root
 		launch()
@@ -45,10 +40,11 @@ final class PiUITests: XCTestCase {
 		super.tearDown()
 	}
 
-	/// Launches the app in p4's home, so it shows p4's default Pi, with `arguments` (user defaults) too.
-	private func launch(_ arguments: [String] = []) {
+	/// Launches the app in p4's home, so it shows and lists p4's Pis (else in `home`), with `arguments` (user defaults)
+	/// too.
+	private func launch(_ arguments: [String] = [], home: URL? = nil) {
 		app = XCUIApplication()
-		app.launchEnvironment["CFFIXED_USER_HOME"] = root.path
+		app.launchEnvironment["CFFIXED_USER_HOME"] = (home ?? root).path
 		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"] + arguments
 		app.launch()
 	}
@@ -119,7 +115,10 @@ final class PiUITests: XCTestCase {
 
 	func testWithNoPiTheWindowShowsTheLoadingViewAndSaysItWaits() throws {
 		app.terminate()
-		launch(["-PiDataDirectory", root.appending(path: "no-pi").path])
+		// A home of its own, with no Pi.
+		let home = root.appending(path: "no-pi", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: home, withIntermediateDirectories: false)
+		launch(home: home)
 		XCTAssertTrue(window.waitForExistence(timeout: 10))
 		// The cover's debug line says the window's state (WindowState.swift).
 		XCTAssertTrue(window.groups["loading"].staticTexts["waiting for Pi"].waitForExistence(timeout: 10))
