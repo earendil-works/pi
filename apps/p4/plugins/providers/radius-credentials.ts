@@ -26,6 +26,7 @@ export function serveRadiusCredentials(host: FacetHost<P4Principal>): void {
 						throw invalid("args", "providers: this Radius sign-in is no longer current");
 					return store.authorize({ provider: selected.provider, signIn }, ctx);
 				},
+				credential: ({ signIn }, ctx) => store.radiusCredential({ signIn }, ctx),
 			};
 		},
 		{ untraced: true },

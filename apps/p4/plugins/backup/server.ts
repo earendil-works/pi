@@ -8,10 +8,11 @@
 // backed up too, and goes before each session's slot (`server-backup.ts`). A session deleted here has its backup
 // deleted at the target too, and leaves the counts, the lists and the catch-up (the kind's `workspaceGone`,
 // `deletions.ts`). A new Pi is restored from a backup through the thing too: staged, then the server restarts into it
-// (`onboarding.ts`).
+// (`onboarding.ts`), with what the new Pi's first start set up carried over on top of it (`carry-over.ts`).
 
 import { allow, constant, defineFacet, deny } from "@earendil-works/p4/v1";
 import { callerOfPrincipal, givesTo, thingServer } from "@earendil-works/p4/v1/server";
+import { serveCarryOvers } from "./carry-over.ts";
 import { CatchUp, serveCatchUp } from "./catch-up.ts";
 import { serveCommands } from "./commands.ts";
 import { BackupKind } from "./contract.ts";
@@ -43,6 +44,7 @@ export default defineFacet((host) => {
 	serveDeletions(host);
 	serveServerBackup(host);
 	serveOnboarding(host);
+	serveCarryOvers(host);
 	serveCommands(host);
 
 	thingServer(host, BackupKind, {

@@ -1,6 +1,8 @@
 // Global Radius owns the Pi's OAuth credential. Auth hands the same pi-ai login to a browser and the commands;
 // Secrets binds it to the seeded Radius thing. The providers plugin refreshes it even with no model provider.
 // A sign-in pins the gateway, principal and organization. Every new bearer is checked against them before use.
+// A restore carries the sign-in, credential included (`carried`), and the restored Pi signs in with it again (`adopt`):
+// the restored credential was sealed with the old machine's key.
 
 import { createHash } from "node:crypto";
 import {
@@ -24,6 +26,7 @@ import {
 	type Static,
 	str,
 	union,
+	unknown,
 	until,
 	uuidv7,
 } from "@earendil-works/p4/v1";
@@ -46,9 +49,29 @@ const Access = obj({ signIn: str(), gateway: str(), principal: str(), organizati
 /** The sign-in server code may use now, or no access. */
 export type AccountAccess = Static<typeof Access> | null;
 
-/** Server-only. The Radius thing checks ownership before forwarding a page's call. */
+/**
+ * A sign-in as a restore carries it: whom it is (as `/v1/context` named them at sign-in) and pi-ai's credential, the
+ * token set. A file brings it back (a trust boundary): the credential is checked again as a sign-in's is.
+ */
+export const CarriedSignIn = obj({
+	gateway: str({ min: 1 }),
+	principal: str(),
+	organization: str(),
+	organizationName: str(),
+	user: str(),
+	credential: unknown(),
+});
+
+/** A sign-in as a restore carries it (see the schema). */
+export type CarriedSignIn = Static<typeof CarriedSignIn>;
+
+/**
+ * Server-only. The Radius thing checks ownership before forwarding a page's call. `carried` and `adopt` are a
+ * restore's carry-over (`restore-carry-over.ts`).
+ */
 export const RadiusAccountSignIn = radiusPlugin.local("account-sign-in", {
-	version: 2,
+	// 3: `carried`, `adopt`.
+	version: 3,
 	params: {},
 	members: {
 		account: AccountState,
@@ -58,6 +81,13 @@ export const RadiusAccountSignIn = radiusPlugin.local("account-sign-in", {
 		signOut: method(obj({})),
 		startCommandSignIn: method(obj({})),
 		token: method(obj({ signIn: str() }), str()),
+		/** The current sign-in with its credential; `null` signed out, asked to sign in again, or unreadable here. */
+		carried: method(obj({}), union([CarriedSignIn, nul()])),
+		/**
+		 * Signs the Pi in with carried sign-in `signIn` as its owner, as the commands' sign-in does, in place of the one
+		 * it has; nothing when it is signed in with that credential already.
+		 */
+		adopt: method(CarriedSignIn),
 	},
 });
 
@@ -188,6 +218,18 @@ export function serveAccountSignIn(host: FacetHost<P4Principal>): void {
 					return null;
 				},
 				token: ({ signIn }, ctx) => flow.token(signIn, ctx),
+				carried: (_args, ctx) => flow.carried(ctx),
+				adopt: async (carried, ctx) => {
+					const now = await flow.carried(ctx);
+					if (now !== null && sameSignIn(now, carried)) return null;
+					command.stop();
+					const claim = flow.choose();
+					const person = await (await ctx.get(Things, {})).owner({}, ctx);
+					const signIns = await ctx.get(CredentialSignIns, { person });
+					const attempt = await signIns.hold({ flow: LOGIN_FLOW, credential: carried.credential }, ctx);
+					await flow.signIn(person, attempt, claim, ctx);
+					return null;
+				},
 			};
 		},
 		{ untraced: true },
@@ -285,6 +327,18 @@ class SignInFlow {
 		});
 	}
 
+	/** The current sign-in with its credential (see `RadiusAccountSignIn.carried`). */
+	async carried(ctx: Ctx<P4Principal>): Promise<CarriedSignIn | null> {
+		const { state } = this.#kept.value;
+		const current = this.#credentials.current.value;
+		if (state.kind !== "signedIn" || current?.status !== "signedIn" || state.identity.signIn !== current.signIn)
+			return null;
+		const credential = await this.#credentials.credential({ signIn: current.signIn }, ctx);
+		if (credential === null) return null;
+		const { signIn: _signIn, ...who } = state.identity;
+		return { ...who, credential };
+	}
+
 	signOut(context: Context): Promise<void> {
 		this.choose();
 		return this.#inLine(async () => {
@@ -368,6 +422,21 @@ async function initialBearer(credential: Credential, gateway: string): Promise<s
 		throw radiusError(messages.message("accountFailed"), nameOf(error));
 	}
 	throw radiusError(messages.message("accountFailed"), "");
+}
+
+/**
+ * Whether two carried sign-ins are the same login: the same person at the same gateway with the same refresh token
+ * (the access token changes at each refresh). Field by field, never serialized.
+ */
+function sameSignIn(a: CarriedSignIn, b: CarriedSignIn): boolean {
+	const refresh = (carried: CarriedSignIn) => (carried.credential as { refresh?: unknown } | null)?.refresh;
+	return (
+		a.gateway === b.gateway &&
+		a.principal === b.principal &&
+		a.organization === b.organization &&
+		refresh(a) !== undefined &&
+		refresh(a) === refresh(b)
+	);
 }
 
 /** Only the hash, never the verified bearer, survives the request. */

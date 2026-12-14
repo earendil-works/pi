@@ -178,7 +178,7 @@ The contracts' names now (each described in its section):
 | Plugin | `/v1/<plugin>` (every host) | `/v1/server/<plugin>` | `/v1/worker/<plugin>` | `/v1/web/<plugin>` |
 |---|---|---|---|---|
 | auth | `Attempt`, `AttemptId`, `CredentialSignIn`, `FlowName`, `flowOf`, `LoginSource`, `messages`, `Notice`, `Prompt`, `PromptId` | `Adopted`, `CredentialFlow`, `CredentialFlows`, `CredentialInteraction`, `CredentialMethod`, `CredentialSignIns`, `OAUTH_CALLBACK_PATH`, `OAuthReturn`, `OAuthReturnHandler`, `OAuthReturnReceiver` |  | `SignInForm`, `SignInFormProps`, `SignInForThing` |
-| backup | `BackupId`, `BackupKind`, `BackupNow`, `BackupState`, `BackupStatus`, `BackupTargetId`, `ChosenTarget`, `Counts`, `messages`, `PiBackup`, `TargetChoice` |  |  | `RestoreBackup` |
+| backup | `BackupId`, `BackupKind`, `BackupNow`, `BackupState`, `BackupStatus`, `BackupTargetId`, `ChosenTarget`, `Counts`, `messages`, `PiBackup`, `TargetChoice` | `CARRY_OVER_STAGES`, `CarryOverStage`, `RestoreCarryOver`, `RestoreCarryOvers` |  | `RestoreBackup` |
 | chrome |  |  |  | `Account`, `AppSwitcher`, `AppTiles`, `ChromeChoice`, `ChromeMenu`, `ChromeVariant`, `messages`, `PersonInitial`, `PluginsPage`, `Theme`, `TitleBarItem`, `TitleBarSlotName`, `TitleBarTitle`, `TopBarSlot`, `useChrome` |
 | coding | `CodingApp`, `messages`, `Project`, `ProjectInput`, `ProjectView` |  |  | `CodingRailActions`, `CodingRailRow`, `CodingRailRows`, `CodingRailSection`, `CodingRailSections`, `RailAction`, `RailModel`, `RailRow`, `RailRowView`, `RailView` |
 | control | `ControlPlugins`, `ControlPluginsV1`, `failingPlugins`, `messages`, `PluginState`, `pluginState` |  |  |  |
@@ -195,7 +195,7 @@ The contracts' names now (each described in its section):
 | prompt | `AgentsFilesId`, `AgentsFilesKind`, `AgentsFilesSwitches`, `InstructionsId`, `InstructionsKind`, `InstructionsText`, `messages`, `SkillsId`, `SkillsKind`, `SkillsSwitches`, `SomeSkillsSwitches`, `SomeSwitches`, `SomeTemplatesSwitches`, `TemplatesId`, `TemplatesKind`, `TemplatesSwitches` |  |  |  |
 | providers | `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `builtInKindOf`, `LoginSource`, `LoginSourceInfo`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelProviderInput`, `ModelProviderV1`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `SignInMethod` | `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `ModelProviderType`, `ModelProviderTypes`, `piAiFlow`, `RadiusCredentials`, `RadiusProviderAccess`, `RadiusProviderAccessValue` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `useModelNotice`, `useSessionModels` |
 | radius | `AccountState`, `InPi`, `ListedMachine`, `Listing`, `MachineFacts`, `messages`, `RadiusAccount`, `RadiusAccountId`, `RadiusMachine`, `RadiusMachineId`, `RadiusMachineInput`, `RadiusMachineRow`, `RadiusServerId`, `RemoteStatus`, `SignInAgainWhy` | `RadiusAccess`, `RadiusAccessValue` |  | `RadiusSetup` |
-| secrets | `FileVaultKind`, `messages`, `VaultV1` | `MAX_SECRET_VALUE_BYTES`, `SECRET_KEY_BYTES`, `secretError`, `Secrets`, `VaultBackend`, `VaultBackends`, `withSecret` |  |  |
+| secrets | `FileVaultKind`, `messages`, `VaultV1` | `MAX_SECRET_VALUE_BYTES`, `SECRET_KEY_BYTES`, `Sealed`, `secretError`, `Secrets`, `VaultBackend`, `VaultBackends`, `withSecret` |  |  |
 | shell-env |  | `ShellEnv`, `ShellVariableFollower`, `ShellVariableFollowers` |  |  |
 | sessions | `AddAgent`, `AgentConversation`, `AgentKind`, `AgentKindV1`, `AgentKindV2`, `AgentKindV3`, `AgentThingId`, `CompactionOrNull`, `CompactionSettings`, `ConversationInfo`, `ConversationSetting`, `DefaultsFields`, `EntriesPage`, `EntriesQuery`, `FIRST_DEFAULTS`, `FIRST_HERE`, `ImageRef`, `ImageReference`, `LocationOrNull`, `messages`, `ModelChoiceOrNull`, `PresentPerson`, `ReadAt`, `ReplySchema`, `RunState`, `SAID_MAX`, `Send`, `SendPart`, `SessionDefaults`, `SessionDefaultsId`, `SessionDefaultsKind`, `SessionHere`, `SessionPresence`, `SessionStart`, `SessionSummary`, `SessionWorkspace`, `StartLocation`, `Step`, `ViewOrNull`, `Withdraw`, `Withdrawal`, `Work` | `modelOfferedCheck`, `nearestDefaults` | `PlaceInput`, `placeOf`, `stopConversation`, `StopsDoc` | `FirstLogin`, `LocationPicker`, `LocationPickerProps`, `markOf`, `RowStatus`, `SessionLocation`, `SessionMark`, `SessionMarkProps`, `SessionStatus`, `StartLocationPicker`, `TimeAgo`, `useConversationLocation`, `useMainConversation`, `useNearestDefaults`, `useSessionAgent` |
 | sign-in | `messages`, `MySignIn`, `MySignIns`, `PeopleSignIns`, `PersonSignIns`, `signInOf` | `SIGN_IN_PREFIX`, `SignInFlow`, `SignInProvider`, `SignInProviders`, `SignInRoute`, `SignIns`, `UrlTokenLasts` |  | `pageSignIn`, `signOut` |
@@ -4361,6 +4361,24 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
 - **Backup separation:** ordinary Chord backup carries the things store's records, pending recovery metadata, authenticated
   ciphertext and vault key fingerprints, but never the file key. Restoring only Chord data leaves the value unreadable;
   the exact separately retained key file restores it. Secrets are never present in plaintext backup data.
+- **Sealed values:** `Secrets.seal({ value })` encrypts bytes with the primary vault's key for a caller that keeps them
+  outside the table (`Sealed`: the vault, its key's fingerprint, nonce, ciphertext and tag; AES-256-GCM authenticates
+  the vault, apart from any row); `Secrets.unseal({ sealed })` opens one with the exact key it names, also a vault no
+  thing here records (the file vault's key path, as for a seed interrupted before its thing). Nothing is stored.
+- **A restore's carry-over** (the backup plugin's `RestoreCarryOvers`, section 19): a restore replaces the new Pi whole
+  and restarts into it; what the new Pi's first start set up would be gone. Before the restore marks its staged data
+  complete, each contributed carry-over exports its record (`null`: nothing to carry), sealed with the new Pi's key into
+  `restore-carry-over.json` in the staging folder (a carry-over that throws refuses the restore, nothing marked); the
+  start moves it into the data directory with the stores (never uploaded: a backup sends stores only). Once live, the
+  restored Pi applies the records in stage order, `vault`, `sign-ins`, `machines`, each opened with `unseal` (the new
+  Pi's key lives outside the data directory and survives) and dropped from the file once applied, the file with the
+  last. A record whose carry-over is not contributed yet waits, the ones after it with it, until the registry changes;
+  one whose apply throws stays for the next pass; a damaged file is dropped. `apply` matches what the restored Pi has
+  first (the model provider of the same type and account, the host at the same address) and changes it, adding only
+  what has no match, so a rerun after a crash ends the same. The secrets plugin's own record, applied first, is the new
+  Pi's vault selection: a restored Pi whose own key is here (restored on its old machine, or the key copied over
+  first) keeps its vault and its values; one whose key isn't adopts the new Pi's vault (no migration) and drops every
+  value of another vault, unreadable here anyway, so their things see `item-missing` and ask to sign in again.
 - **Deferred pluggability:** changing custody is a whole-Pi migration problem, not plugin registration or workspace
   selection. Key transfer, re-encryption, crash recovery and retirement are tracked in
   [ERNDL-1521](https://linear.app/earendil/issue/ERNDL-1521).
@@ -5053,6 +5071,7 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | server | `MachineHosts` (`pi.environments.hosts`) | a machine kind's connector to a machine's host (`{ kind, connect }`, answering `{ host, close }`), read only by the keeper | kept, fed by each machine kind's connector |
 | server | `MachineConnections` (`pi.environments.connections`) | the environments plugin's keeper alone (`MachineKeep`: a machine's kept host, its status), read through `reachMachine` by the backup's folder target, Files and Terminals, and through `machineStatus` by machine kinds (new) | |
 | server | `BackupTargets` (`pi.backup.targets`, the backup plugin's) | a backup target type: its name, its settings' schema, how to open a target with them, and whether two settings name the same place (another place is another target, its sessions uploaded whole); the folder first, one Pi's alone (two Pis never share a backup folder: a folder is on a machine's own disk, and a Pi restored on a new machine backs up to its own); the first in plugin order wins a name (not in the backup plugin's contract yet: a `contract.server.ts` exports it with its first other contributor) | kept |
+| server | `RestoreCarryOvers` (`pi.backup.restore-carry-overs`, the backup plugin's, `/v1/server/backup`) | what a plugin's first-start step set up, carried over a restore: its name, its stage (`vault`, `sign-ins`, `machines`), `exported` (on the new Pi before the restore is staged; a throw refuses the restore) and `apply` (on the restored Pi after the restart, matching what was restored first; idempotent); the secrets plugin's vault, then the sign-ins and logins, then the machines (section 15, "A restore's carry-over") (new) | |
 | web | `MachineSettingsParts` (`pi.environments.machine-settings-parts`) | what other plugins add at the end of every machine's Settings part (`MachineSettingsExtras` draws them; the terminals plugin's running terminals) | new |
 | server | `SignInProviders` (`pi.sign-in.providers`, the sign-in plugin's) | a sign-in provider: its name, title and routes under `/_p4/sign-in/<name>/` (new) | |
 | server | `Authenticators` (`chord.http.authenticators`) | how a request is signed in; the sign-in plugin's reads its tokens | kept |
@@ -5142,7 +5161,9 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   the app shows, and the app never shows the Settings face inside itself. A tab never applies an app.
 - **The backup restores only a new Pi** (a restore replaces the Pi whole), offered at the very start of its first use:
   new means no session anywhere, archived ones too (`Things.hasWorkspaceOfKind`); a workspace of another kind leaves
-  it new.
+  it new. What the first start set up before the restore (a provider's login, the Radius sign-in, a
+  machine, the owner's browser sign-in) is carried over and applied on top of the restored Pi (section 15, "A restore's
+  carry-over").
 - **An app's persistent chrome stays mounted for the app's whole life, each part holding what it draws:** whatever
   stays on screen across the app's navigations (the coding app's rail, on the desktop's sidebar or in the phone's
   drawer) is never unmounted while the app shows: a collapsed sidebar hides it, the phone's drawer keeps it while closed

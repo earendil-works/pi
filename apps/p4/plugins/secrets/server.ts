@@ -1,4 +1,5 @@
-// The secrets plugin's server facet: server-only value operations, VaultV1's owner and the built-in file vault's key custody.
+// The secrets plugin's server facet: server-only value operations, VaultV1's owner, the built-in file vault's key custody
+// and the vault's part of a restore's carry-over (`restore-carry-over.ts`).
 
 import {
 	BACKGROUND_CONTEXT,
@@ -25,7 +26,16 @@ import { EncryptedValueStore, serveEncryptedValueStore } from "./encrypted-value
 import { fileVaultBackend } from "./file-vault.ts";
 import { SECRETS_OWNER } from "./own.server.ts";
 import { secretsPlugin } from "./plugin.ts";
-import { decrypt, encryptForVault, provisionVault, type ValueBinding, withVaultKey } from "./secret-encryption.ts";
+import { contributeCarryOver } from "./restore-carry-over.ts";
+import {
+	decrypt,
+	encryptForVault,
+	provisionVault,
+	seal,
+	unseal,
+	type ValueBinding,
+	withVaultKey,
+} from "./secret-encryption.ts";
 import {
 	sanitizeVaultError,
 	secretError,
@@ -65,6 +75,7 @@ export default defineFacet((host) => {
 	serveEncryptedValueStore(host);
 	serveVaultMigration(host);
 	serveVaultBackends(host);
+	contributeCarryOver(host);
 	contribute(host, secretsPlugin.id("file-backend"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		self.contribute(
@@ -169,6 +180,17 @@ export default defineFacet((host) => {
 					await removeAllBut(things, values, thing, token, context);
 					return null;
 				},
+				seal: async ({ value }, context) => {
+					const vault = await requiredVault(values, context);
+					return withVaultKey(backends.forKey(vault.vault, context), vault, context, (key) => ({
+						fingerprint: vault.fingerprint,
+						...seal(vault.vault, value, key),
+					}));
+				},
+				// The key the sealed value names, through the file vault's path for one no thing here records (the new
+				// Pi's, once a restore replaced its store): only that exact key opens it.
+				unseal: ({ sealed }, context) =>
+					withVaultKey(backends.forKey(sealed.vault, context), sealed, context, (key) => unseal(sealed, key)),
 			};
 		},
 		{ untraced: true },

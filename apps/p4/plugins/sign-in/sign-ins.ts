@@ -7,7 +7,8 @@
 // 60 s, or any request within an hour or a day for a media element's ranged reads). A link
 // is recorded under its sign-in by the base before any hook; this plugin's hook only checks that the
 // sign-in still exists, and a revoke deletes the row, then closes the sign-in's links (`ServerRuntime.closeLinks`).
-// Tokens are random, kept only as SHA-256 hashes, compared in constant time.
+// Tokens are random, kept only as SHA-256 hashes, compared in constant time. The owner's sign-ins are carried over a
+// restore (`restore-carry-over.ts`), written for the restored Pi's owner.
 
 import {
 	and,
@@ -41,9 +42,11 @@ import {
 	PersonsRemoved,
 	ServerRuntime,
 } from "@earendil-works/p4/v1/server";
+import { RestoreCarryOvers } from "@earendil-works/p4/v1/server/backup";
 import { SignIns, type UrlTokenLasts } from "./contract.server.ts";
 import { signInOf } from "./contract.ts";
 import { signInPlugin } from "./plugin.ts";
+import { type CarriedSignIn, signInsCarryOver } from "./restore-carry-over.ts";
 
 /** How long a sign-in lives unused: 400 days. */
 const SIGN_IN_IDLE_MS = 400 * 24 * 60 * 60_000;
@@ -230,6 +233,32 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 		});
 		// The persons removed from the Pi: their sign-ins end (the things store's job calls it after the commit).
 		self.contribute(PersonsRemoved, async (persons, ctx) => void (await revokeOf(persons, ctx)));
+		// The table's part of the owner's carry-over: here, where the table is.
+		self.contribute(RestoreCarryOvers, [
+			signInsCarryOver({
+				ofPerson: async (person, ctx) => {
+					const rows: CarriedSignIn[] = [];
+					// Index `by_person_last_used`: one person's (their devices: few), read whole.
+					const theirs = query(SignInsTable)
+						.where((r) => eq(r.person, person))
+						.orderBy((r) => r.lastUsedAt, "desc")
+						.orderBy((r) => r.signIn, "desc");
+					for await (const row of table.rows(theirs, ctx)) {
+						const { signIn, hash, provider, subject, label, kind, createdAt, lastUsedAt } = row;
+						rows.push({ signIn, hash, provider, subject, label, kind, createdAt, lastUsedAt });
+					}
+					return rows;
+				},
+				write: (rows, ctx) =>
+					self.tx(async (tx) => {
+						for (const row of rows) {
+							const held = await tx.get(table, { signIn: row.signIn });
+							// An id another person's sign-in holds is theirs: never taken over.
+							if (held === undefined || held.person === row.person) tx.put(table, row);
+						}
+					}, ctx),
+			}),
+		]);
 		return {
 			rows: self.queries(
 				table,

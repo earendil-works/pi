@@ -109,8 +109,9 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   stops: `ServerRuntime.supervised` says which (the server has its supervisor's IPC channel), and the owner's Restart on
   the Plugins page (`pi.control.plugins`' `restart()`) is offered and accepted only where it is true. Each start first
   takes the data staged to replace the Pi's (`stagedDir`): once marked complete (`completeStaged`, written last) each
-  staged entry (`server/`, `workers/`) replaces its namesake; unmarked staged data is dropped, so a restore cut off
-  leaves the Pi as it was. The backup's restore uses it (`plugins/backup/onboarding.ts`).
+  staged entry (`server/`, `workers/`, a restore's carry-over file) replaces its namesake; unmarked staged data is
+  dropped, so a restore cut off leaves the Pi as it was. The backup's restore uses it (`plugins/backup/onboarding.ts`,
+  its carry-over `plugins/backup/carry-over.ts`).
 
 A command is a plugin's contribution, never the base's (the control plugin's):
 

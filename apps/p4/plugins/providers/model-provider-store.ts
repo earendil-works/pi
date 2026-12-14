@@ -66,7 +66,15 @@ import {
 	SignInMethod,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { DeviceId, ModelProviderStore, type ProviderChange, type ProviderSignIn, STORED } from "./own.server.ts";
+import {
+	type CarriedLogin,
+	DeviceId,
+	type LoginPlace,
+	ModelProviderStore,
+	type ProviderChange,
+	type ProviderSignIn,
+	STORED,
+} from "./own.server.ts";
 import { providersPlugin } from "./plugin.ts";
 import { Turns } from "./turns.ts";
 
@@ -363,6 +371,18 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				await secrets.remove({ thing: provider, token: selected ? row.token : token }, context).catch(() => {});
 				return selected;
 			};
+			/**
+			 * Model provider `provider`'s credential at `token`, for a restore's carry-over; `undefined` when it can't be
+			 * used here: missing, unreadable, no longer bound, or sealed with a key this machine lacks (a restored Pi's).
+			 */
+			const readable = async (provider: ThingId, token: string, context: Context) => {
+				try {
+					return await withSecret(secrets, { thing: provider, token }, decodeCredential, context);
+				} catch (error) {
+					if (unusable(error) || lost(error)) return undefined;
+					throw error;
+				}
+			};
 			const signedIn = async (providerType: ProviderTypeId, credential: Credential) => {
 				const pi = await providerOf(providerType);
 				let models: ModelId[] | null;
@@ -604,10 +624,59 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						tx.put(device, { slot: PI_SLOT, device: made });
 						return made;
 					}, ctx),
+				logins: async (_args, ctx) => {
+					const found: CarriedLogin[] = [];
+					for await (const { provider, providerType, token, variable, linked, signIn } of rows.rows(
+						query(Rows),
+						ctx,
+					)) {
+						// Only logins of their own: a linked provider has no credential, the Radius thing's sign-in is the
+						// Radius plugin's to carry.
+						if (linked || signIn !== "") continue;
+						const credential = await readable(provider, token, ctx);
+						if (credential !== undefined)
+							found.push({ provider: ownLogin(provider), providerType, variable, credential });
+					}
+					return found;
+				},
+				radiusCredential: async ({ signIn }, ctx) => {
+					// Index `by_sign_in`: the Pi's own Radius row, the only one with a sign-in.
+					for await (const row of rows.rows(radius, ctx)) {
+						if (row.signIn !== signIn) return null;
+						return (await readable(row.provider, row.token, ctx)) ?? null;
+					}
+					return null;
+				},
+				placeOf: async ({ providerType, variable, credential }, ctx) => {
+					const carried = credential as Credential;
+					let place: LoginPlace = { kind: "none" };
+					// The whole table, in key order: a Pi's model providers are few, and none is indexed by provider type.
+					for await (const row of rows.rows(query(Rows), ctx)) {
+						if (row.providerType !== providerType || row.linked || row.signIn !== "") continue;
+						const stored = await readable(row.provider, row.token, ctx);
+						if (stored !== undefined) {
+							if (sameCredential(stored, carried)) return { kind: "holds", provider: ownLogin(row.provider) };
+							continue;
+						}
+						// The first that can't be used, unless a later one follows the same variable.
+						if (place.kind === "none" || (row.variable === variable && variable !== "")) {
+							place = { kind: "signInAgain", provider: ownLogin(row.provider) };
+						}
+					}
+					return place;
+				},
 			};
 		},
 		{ untraced: true },
 	);
+}
+
+/**
+ * A row's thing as the model provider it is: a row with a login of its own (neither linked nor the Radius thing's
+ * sign-in, which the carry-over's reads leave out) is a model provider's, made through the providers' make path.
+ */
+function ownLogin(provider: ThingId): ProviderId {
+	return provider as ProviderId;
 }
 
 /** Saves a rotation through a fresh reference that outlives an old Providers object or cancelled caller. */
@@ -634,6 +703,23 @@ function unusable(error: unknown): boolean {
 		(error.code === "pi.secrets.item-missing" ||
 			error.code === "pi.secrets.item-unreadable" ||
 			error.code === providersPlugin.id("credential-invalid"))
+	);
+}
+
+/**
+ * Whether two credentials are the same login: the same API key, or the same OAuth refresh token (an OAuth login's
+ * access token changes at each refresh). Field by field, never serialized.
+ */
+function sameCredential(a: Credential, b: Credential): boolean {
+	if (a.type === "api_key") return b.type === "api_key" && a.key === b.key;
+	return b.type === "oauth" && a.refresh === b.refresh;
+}
+
+/** Whether `error` says the credential's secret is not bound here or its vault's key is not on this machine. */
+function lost(error: unknown): boolean {
+	return (
+		error instanceof PluginError &&
+		(error.code === "pi.secrets.access-denied" || error.code === "pi.secrets.key-missing")
 	);
 }
 

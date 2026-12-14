@@ -75,6 +75,34 @@ export const ProviderChange = obj({
 /** A conditional provider metadata update (see `ProviderChange`). */
 export type ProviderChange = Static<typeof ProviderChange>;
 
+/**
+ * A model provider's login as a restore carries it (`ModelProviderStore.logins`): its thing, its pi-ai provider, the
+ * variable its key follows (`""`: none) and its credential, plaintext (pi-ai's, JSON).
+ */
+export const CarriedLogin = obj({
+	provider: ProviderId,
+	providerType: ProviderTypeId,
+	variable: str(),
+	credential: unknown(),
+});
+
+/** A model provider's login as a restore carries it (see `CarriedLogin`). */
+export type CarriedLogin = Static<typeof CarriedLogin>;
+
+/**
+ * Where a carried login goes on a restored Pi (`ModelProviderStore.placeOf`): a model provider of its provider type that
+ * holds it already (`holds`), one of that type whose credential can't be used (`signInAgain`: the carried login goes
+ * there), or none (`none`: a new model provider gets it).
+ */
+export const LoginPlace = union([
+	obj({ kind: lit("holds"), provider: ProviderId }),
+	obj({ kind: lit("signInAgain"), provider: ProviderId }),
+	obj({ kind: lit("none") }),
+]);
+
+/** Where a carried login goes on a restored Pi (see `LoginPlace`). */
+export type LoginPlace = Static<typeof LoginPlace>;
+
 /** A person's finished, unbound sign-in of the provider kind's flow. */
 const ProviderSignInInput = obj({
 	provider: ProviderId,
@@ -95,8 +123,9 @@ export type ProviderSignIn = Static<typeof ProviderSignInInput>;
 export const ModelProviderStore = providersPlugin.local("model-providers", {
 	// 5: a row's `source`, the variables not followed; 6: `create` and `replace` take a finished sign-in's attempt;
 	// 7: `keyChanged` says what failed, `rows.following` the rows following a variable.
-	// 8: Global Radius's own credential and a provider linked to it.
-	version: 8,
+	// 8: Global Radius's own credential and a provider linked to it. 9: `logins`, `placeOf` and `radiusCredential`, a
+	// restore's carry-over.
+	version: 9,
 	params: {},
 	members: {
 		/** The variables whose changes are not picked up now (`setNotFollowed`), in memory only. */
@@ -135,6 +164,22 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 		setNotFollowed: method(obj({ variables: arr(str()) })),
 		/** This Pi's device id, made at its first use (an OAuth sign-in that sends one). */
 		device: method(obj({}), DeviceId),
+		/**
+		 * Every model provider's login whose credential can be read, plaintext: what a restore carries over (the
+		 * carry-over seals it). Server code of this plugin only, never answered to anyone else.
+		 */
+		logins: method(obj({}), arr(CarriedLogin)),
+		/**
+		 * Where carried login `credential` of `providerType` (following `variable`, `""`: none) goes on this Pi, a restored
+		 * one (see `LoginPlace`): one already holding it first, then one whose credential can't be used, following the same
+		 * variable before the others. A working model provider with another credential is never chosen: a new one is made.
+		 */
+		placeOf: method(obj({ providerType: ProviderTypeId, variable: str(), credential: unknown() }), LoginPlace),
+		/**
+		 * The Pi's own Radius credential of sign-in `signIn`, plaintext, for a restore's carry-over
+		 * (`RadiusCredentials.credential`); `null` when it isn't current or can't be read here.
+		 */
+		radiusCredential: method(obj({ signIn: str({ min: 1 }) }), union([unknown(), nul()])),
 	},
 });
 

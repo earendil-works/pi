@@ -7,12 +7,15 @@
 // staged data before it opens anything. A restore cut off leaves no mark: its staged data is dropped at the next start,
 // and the Pi stays the new one it was. One restore at a time, and none once one is staged: the staging folder is one.
 // Only a supervised server restores (`p4 start`): a foreground one (`p4 server`) would only stop at the restart.
+// What the new Pi's first start set up before the restore is read and sealed first, staged with it, and applied on top
+// of the restored Pi after the restart (`carry-over.ts`).
 
 import { rm } from "node:fs/promises";
 import {
 	arr,
 	bool,
 	type Context,
+	type Ctx,
 	type FacetHost,
 	invalid,
 	method,
@@ -24,6 +27,8 @@ import {
 } from "@earendil-works/p4/v1";
 import { completeStaged, NodeExecutionEnv, ServerRuntime, stagedDir, Things } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { exportCarryOver, stageCarryOver } from "./carry-over.ts";
+import { type RestoreCarryOver, RestoreCarryOvers } from "./contract.server.ts";
 import { PiBackup, TargetChoice } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { backupPlugin } from "./plugin.ts";
@@ -54,6 +59,7 @@ export function serveOnboarding(host: FacetHost<P4Principal>): void {
 		const things = self.get(Things, {});
 		const targets = self.registry(BackupTargets);
 		const runtime = self.registry(ServerRuntime);
+		const carryOvers = self.registry(RestoreCarryOvers);
 		// Set by the restore that starts; cleared only when it fails: what a success staged is taken at the restart.
 		let restoring = false;
 		return {
@@ -77,7 +83,8 @@ export function serveOnboarding(host: FacetHost<P4Principal>): void {
 					if (await used(things, ctx)) {
 						throw invalid("args", "backup: this Pi is not new", { message: messages.message("notNewPi") });
 					}
-					await restoreStaged(target, device, targets.value, runtime.value.dataDir, ctx);
+					const staging = { targets: targets.value, carryOvers: carryOvers.value };
+					await restoreStaged(target, device, staging, runtime.value.dataDir, ctx);
 				} catch (error) {
 					restoring = false;
 					throw error;
@@ -95,18 +102,28 @@ function used(things: Reference<typeof Things>, context: Context): Promise<boole
 	return things.hasWorkspaceOfKind({ kind: SessionWorkspace.name }, context);
 }
 
+/** What a restore stages with: the target types and the carry-overs. */
+type Staging = {
+	readonly targets: ReadonlyMap<string, TableItem<BackupTargetType>>;
+	readonly carryOvers: ReadonlyMap<string, TableItem<RestoreCarryOver>>;
+};
+
 /**
- * Restores device `device`'s Pi from the target `choice` into the staging folder of data directory `dataDir`, emptied
- * first (what a restore cut off left there), and marks it complete. Refused when the target holds no backup of that
- * device, or (`UNREACHABLE`, `INVALID_TARGET`) when it does not open.
+ * Exports the carry-overs' records, then restores device `device`'s Pi from the target `choice` into the staging folder
+ * of data directory `dataDir`, emptied first (what a restore cut off left there), writes the records beside it, and
+ * marks it complete. Refused
+ * when the target holds no backup of that device, or (`UNREACHABLE`, `INVALID_TARGET`) when it does not open; a
+ * carry-over that fails to export refuses it too, nothing marked.
  */
 async function restoreStaged(
 	choice: TargetChoice,
 	device: string,
-	targets: ReadonlyMap<string, TableItem<BackupTargetType>>,
+	{ targets, carryOvers }: Staging,
 	dataDir: string,
-	context: Context,
+	ctx: Ctx<P4Principal>,
 ): Promise<void> {
+	// What the new Pi set up, read and sealed first: a carry-over that fails refuses the restore before any pull.
+	const carried = await exportCarryOver(carryOvers, ctx);
 	const staged = stagedDir(dataDir);
 	await rm(staged, { recursive: true, force: true });
 	await withTarget(
@@ -114,14 +131,15 @@ async function restoreStaged(
 		targets,
 		async (target) => {
 			try {
-				await restorePi(staged, target.remote, new NodeExecutionEnv({ cwd: dataDir }), context, device);
+				await restorePi(staged, target.remote, new NodeExecutionEnv({ cwd: dataDir }), ctx, device);
 			} catch (error) {
 				if (!(error instanceof RestoreRefused)) throw error;
 				throw invalid("args", `backup: ${error.message}`, { message: messages.message("noBackupThere", device) });
 			}
 		},
-		context,
+		ctx,
 	);
+	await stageCarryOver(staged, carried);
 	await completeStaged(dataDir);
 }
 

@@ -5,6 +5,7 @@ import {
 	type FacetHost,
 	lit,
 	method,
+	ne,
 	nul,
 	obj,
 	opt,
@@ -53,13 +54,20 @@ const InsertResult = union([
 
 /** Local encrypted-value storage. Neither plaintext nor encryption keys are accepted by this contract. */
 export const EncryptedValueStore = secretsPlugin.local("encrypted-value-store", {
-	version: 1,
+	// 2: `adopt`.
+	version: 2,
 	params: {},
 	members: {
 		rows: queries(EncryptedValue, { all: obj({}) }),
 		vaultSelection: method(obj({}), VaultSelection),
 		advance: method(VaultSelectionChange, VaultSelection),
 		registerKey: method(RegisteredVault),
+		/**
+		 * Makes `key` the primary vault, no migration, and drops every value of another vault: a restored Pi whose own
+		 * key is not on this machine adopting the new Pi's (a restore's carry-over). The values dropped could never be
+		 * read here; their things ask to sign in again, as for a missing value.
+		 */
+		adopt: method(RegisteredVault),
 		insert: method(obj({ row: EncryptedValue }), InsertResult),
 		read: method(obj(ASSOCIATION), union([EncryptedValue, nul()])),
 		replace: method(obj({ row: EncryptedValue }), bool()),
@@ -108,6 +116,14 @@ export function serveEncryptedValueStore(host: FacetHost<P4Principal>): void {
 						) {
 							throw secretError("key-missing");
 						}
+						return null;
+					}, context),
+				adopt: (key, context) =>
+					self.tx(async (tx) => {
+						const state = await tx.draft(selection);
+						state.primaryVault = key;
+						state.activeMigration = null;
+						tx.deleteWhere(values, (row) => ne(row.vault, key.vault));
 						return null;
 					}, context),
 				insert: ({ row }, context) =>

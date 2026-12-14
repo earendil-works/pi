@@ -5,7 +5,9 @@
 //   running Pi's own data untouched, then asks for the restart; a second restore is refused once one is staged; a
 //   server no supervisor runs is refused before anything is staged (its restart would only stop it);
 // - end to end on p4's real server: a Pi backs up a session to a folder; a fresh Pi restores it through its backup
-//   thing, and once restarted (the base's `takeStaged`) it is that Pi, the session there.
+//   thing, and once restarted (the base's `takeStaged`) it is that Pi, the session there; what the fresh Pi set up
+//   before the restore is carried over and applied once (`carry-over.ts`), and the restored Pi, its own vault key on
+//   another machine, keeps secrets with the fresh Pi's.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -14,18 +16,21 @@ import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type P4Principal, sessionOf, withTicks } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type P4Principal, sessionOf, until, withTicks } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
+import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import {
 	FileSyncStateStore,
 	FileSystemSyncRemote,
 	makeWorkspace,
 	NodeExecutionEnv,
+	OneThing,
 	ServerRuntime,
 	stagedDir,
 	Things,
 	uploadSession,
 } from "@earendil-works/p4/v1/server";
+import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	ids,
@@ -34,12 +39,14 @@ import {
 	type TestServer,
 	testServer,
 	thingsStore,
+	within,
 } from "@earendil-works/p4/v1/testing";
-import { BackupProbe } from "../../../test/plugins/backup-probe/contract.ts";
+import { BackupProbe, CarryProbe } from "../../../test/plugins/backup-probe/contract.ts";
 import { storeWithWriter } from "../../../test/store-with-writer.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { SPACES, TestArea } from "../../../test/things/kinds.ts";
 import { eventually } from "../../../test/until.ts";
+import { CARRY_OVER_FILE } from "../carry-over.ts";
 import type { TargetChoice } from "../contract.ts";
 import { BackupKind } from "../contract.ts";
 import { BackupDevice } from "../device.ts";
@@ -290,6 +297,11 @@ describe("a new Pi restored and restarted", () => {
 			await old.close(context);
 
 			fresh = await testServer({ plugins: [PROBE] }, context);
+			// Its vault made, as the server starts: the restore seals what it carries with its key first.
+			const vault = await fresh.host.get(OneThing, { kind: FileVaultKind.name }, context);
+			await until(vault.thing, (thing) => thing !== "", within("the fresh Pi's vault", context));
+			// What the fresh Pi's first start set up, before the restore.
+			await fresh.host.root(async (ctx) => (await ctx.get(CarryProbe, {})).set("first start", ctx), context);
 			const target = await folderOn(fresh, folder);
 			await heldByOwner(fresh, async (backup) => {
 				assert.equal(await backup.isNew({}, context), true, "a fresh Pi is new");
@@ -313,6 +325,26 @@ describe("a new Pi restored and restarted", () => {
 				"the restarted Pi has the old Pi's session",
 			);
 			assert.equal(existsSync(stagedDir(fresh.dataDir)), false, "the staged data was taken");
+			const restored = fresh;
+			assert.equal(
+				await eventually(
+					() => restored.host.root(async (ctx) => (await ctx.get(CarryProbe, {})).applied({}, ctx), context),
+					(applied) => applied !== null,
+				),
+				"first start",
+				"what the fresh Pi set up is applied on the restored Pi",
+			);
+			await eventually(
+				() => existsSync(join(restored.dataDir, CARRY_OVER_FILE)),
+				(left) => !left,
+			);
+			const value = await restored.host.root(async (ctx) => {
+				const secrets = await ctx.get(Secrets, {});
+				const thing = await oneOf(restored, BackupKind.name);
+				const token = await secrets.put({ thing, value: Uint8Array.of(7, 8, 9) }, ctx);
+				return withSecret(secrets, { thing, token }, (bytes) => [...bytes], ctx);
+			}, context);
+			assert.deepEqual(value, [7, 8, 9], "the restored Pi keeps secrets with the fresh Pi's vault key");
 		} finally {
 			await (fresh ?? old).close(context).catch(() => {});
 			await rm(dir, { recursive: true, force: true });

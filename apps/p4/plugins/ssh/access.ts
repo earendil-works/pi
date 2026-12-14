@@ -53,7 +53,7 @@ import { fingerprintOf } from "./fingerprint.ts";
 import { makeManagedKey } from "./managed-key.ts";
 import { mastersSupported } from "./master.ts";
 import { messages } from "./messages.ts";
-import { SshTarget, TestArgs, TestRun } from "./own.ts";
+import { CarriedSignIn, SshTarget, TestArgs, TestRun } from "./own.ts";
 import { sshPlugin } from "./plugin.ts";
 import { type RouteAuth, writeRoute } from "./route.ts";
 import { HostRuntime } from "./runtime.ts";
@@ -66,7 +66,8 @@ const StagedKey = obj({ handle: SecretHandle, publicKey: str(), type: str(), fin
 
 /** The SSH hosts' one writer: see the file's head. */
 export const SshAccess = sshPlugin.local("access", {
-	version: 3,
+	// 4: `adopt`.
+	version: 4,
 	params: {},
 	members: {
 		/** Each person's last Test connection (`null`: none), by person, in memory. */
@@ -101,6 +102,13 @@ export const SshAccess = sshPlugin.local("access", {
 		),
 		/** Changes SSH host `machine`'s sign-in, taking a staged secret of `person` (see `SshHost.setSignIn`). */
 		changeSignIn: method(obj({ machine: SshHostId, signIn: SignInChoice, person: opt(PersonId) })),
+		/**
+		 * Puts what a restore carried over on SSH host `machine` (`restore-carry-over.ts`): its address, its trusted keys
+		 * (none: the ones it has) and its sign-in, the secrets themselves taken into the vault; the sign-in it had is
+		 * retired. Server code only, no person: the new Pi's owner chose it before the restore. A host gone meanwhile
+		 * changes nothing.
+		 */
+		adopt: method(obj({ machine: SshHostId, address: SshAddress, hostKeys: SshHostKeys, signIn: CarriedSignIn })),
 		/** Prepares SSH host `machine` for a connection and answers what the connection needs. */
 		prepare: method(obj({ machine: SshHostId }), SshTarget),
 		/** Records SSH host `machine`'s last connection problem (`null`: it worked). */
@@ -354,6 +362,27 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 					const stored = await signInOf(machine, signIn, person, ctx);
 					const next: StoredHost = {
 						...old,
+						signIn: stored,
+						revision: old.revision + 1,
+						retired: [...old.retired, ...retiredOf(old.signIn)],
+					};
+					await store.set({ thing: machine, host: next }, ctx);
+					await runtime.value.drop(machine);
+					await cleanUp(machine, next, ctx);
+					return null;
+				}),
+			adopt: ({ machine, address, hostKeys, signIn }, ctx) =>
+				locked(machine, async () => {
+					const old = await store.hosts.get(machine, ctx);
+					if (old === undefined) return null;
+					oneKeyPerType(hostKeys);
+					if (signIn.kind === "password" && !mastersSupported()) throw noPasswordHere();
+					const stored = await carried(secrets, machine, signIn, ctx);
+					const pins = hostKeys.length > 0 ? hostKeys : old.hostKeys;
+					if (pins.length > 0) await trust(machine, address, pins);
+					const next: StoredHost = {
+						address,
+						hostKeys: pins,
 						signIn: stored,
 						revision: old.revision + 1,
 						retired: [...old.retired, ...retiredOf(old.signIn)],
@@ -626,6 +655,29 @@ async function vaulted(
 	const passphrase =
 		staged.passphrase === undefined ? "" : await secrets.put({ thing: machine, value: staged.passphrase }, ctx);
 	return { kind, token, publicKey: staged.publicKey, passphrase };
+}
+
+/** A carried sign-in put into the vault for host `machine`: its stored sign-in. */
+async function carried(
+	secrets: Reference<typeof Secrets>,
+	machine: SshHostId,
+	signIn: CarriedSignIn,
+	ctx: Ctx<P4Principal>,
+): Promise<StoredSignIn> {
+	const put = (value: Uint8Array) => secrets.put({ thing: machine, value }, ctx);
+	switch (signIn.kind) {
+		case "system":
+			return signIn;
+		case "password":
+			return { kind: "password", token: await put(signIn.password) };
+		case "managed":
+			return { kind: "managed", token: await put(signIn.privateKey), publicKey: signIn.publicKey };
+		case "pasted": {
+			const token = await put(signIn.privateKey);
+			const passphrase = signIn.passphrase === undefined ? "" : await put(signIn.passphrase);
+			return { kind: "pasted", token, publicKey: signIn.publicKey, passphrase };
+		}
+	}
 }
 
 /** The vault tokens (with a key's public key) a replaced sign-in leaves to clean up. */

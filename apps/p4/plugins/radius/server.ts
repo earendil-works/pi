@@ -8,7 +8,8 @@
 // `machine-channels.ts`, its connector for the keeper `connector.ts`, its forward carrier `machine-forwards.ts`, and
 // its workers' way to their machines `targets.ts`), Radius's MCP server kept in Pi (`mcp-sync.ts`), and remote access:
 // this Pi's link to Radius's relay and its sign-in through it (`remote.ts`), with This device's port forwards it
-// carries (`device-forwards.ts`, `device-carrier.ts`).
+// carries (`device-forwards.ts`, `device-carrier.ts`); and the sign-in carried over a restore
+// (`restore-carry-over.ts`).
 
 import { contribute, defineFacet, type Reference } from "@earendil-works/p4/v1";
 import { type Connection, ServerCommands } from "@earendil-works/p4/v1/server";
@@ -29,6 +30,7 @@ import { radiusPlugin } from "./plugin.ts";
 import { serveProviderSync } from "./provider-sync.ts";
 import { serveApi } from "./radius-api.ts";
 import { serveRemote } from "./remote.ts";
+import { contributeCarryOver } from "./restore-carry-over.ts";
 import { serveStore } from "./store.ts";
 import { serveSync } from "./sync.ts";
 import { serveTargets } from "./targets.ts";
@@ -36,6 +38,7 @@ import { serveTargets } from "./targets.ts";
 export default defineFacet((host, self) => {
 	self.contribute(CredentialFlows, [RADIUS_SIGN_IN]);
 	serveAccountSignIn(host);
+	contributeCarryOver(host);
 	serveAccount(host);
 	serveApi(host);
 	serveSync(host);

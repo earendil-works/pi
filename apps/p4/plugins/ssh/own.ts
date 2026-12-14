@@ -3,6 +3,7 @@
 
 import {
 	arr,
+	bytes,
 	int,
 	lit,
 	MessageSchema,
@@ -155,3 +156,23 @@ export const SshTargets = sshPlugin.remote("targets", {
 		target: method(undefined, SshTarget),
 	},
 });
+
+/**
+ * A sign-in a restore carries over (`restore-carry-over.ts`), with its secrets themselves: a password, Pi's key or a
+ * pasted key (with its passphrase) as bytes, or this machine's own SSH setup. Server only, never stored as such: the
+ * hosts' writer puts the secrets into the vault (`SshAccess.adopt`).
+ */
+export const CarriedSignIn = union([
+	obj({ kind: lit("password"), password: bytes({ max: 1024 }) }),
+	obj({ kind: lit("managed"), privateKey: bytes({ max: 32_768 }), publicKey: str() }),
+	obj({
+		kind: lit("pasted"),
+		privateKey: bytes({ max: 32_768 }),
+		publicKey: str(),
+		passphrase: opt(bytes({ max: 1024 })),
+	}),
+	obj({ kind: lit("system"), identityFile: opt(str()) }),
+]);
+
+/** A sign-in a restore carries over (see `CarriedSignIn`). */
+export type CarriedSignIn = Static<typeof CarriedSignIn>;

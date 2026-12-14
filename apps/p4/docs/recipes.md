@@ -2175,7 +2175,8 @@ describe("a secret", () => {
   does not become eligible by being installed.
 - Secrets stores authenticated ciphertext and the vault's expected key fingerprint; the file vault stores its one
   32-byte key. A Chord backup carries ciphertext and the fingerprint, not the key. Keep and restore the key file
-  separately.
+  separately; a Pi restored without it adopts the new Pi's vault and drops what it can't read (target §15, "A
+  restore's carry-over").
 - A successful write promotes pending Things metadata only after its ciphertext exists. Before going live Secrets
   removes abandoned reservations and provisional ciphertext and sweeps encrypted rows with no committed `things.secrets`
   record.

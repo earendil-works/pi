@@ -21,6 +21,7 @@ import {
 	type TableItem,
 	ThingId,
 	union,
+	unknown,
 } from "@earendil-works/p4/v1";
 import { type ModelId, type ProviderId, type ProviderTypeId, RequestAuth } from "./contract.ts";
 import { providersPlugin } from "./plugin.ts";
@@ -34,7 +35,8 @@ export { listOffers } from "./list-offers.ts";
  * Server code only, after the owner's check. `current` never carries a token.
  */
 export const RadiusCredentials = providersPlugin.local("radius-credentials", {
-	version: 1,
+	// 2: `credential`.
+	version: 2,
 	params: {},
 	members: {
 		current: union([obj({ signIn: str(), status: oneOf("signedIn", "signInAgain") }), nul()]),
@@ -42,6 +44,11 @@ export const RadiusCredentials = providersPlugin.local("radius-credentials", {
 		signIn: method(obj({ thing: ThingId, token: str({ min: 1 }), signIn: str({ min: 1 }) })),
 		signOut: method(obj({})),
 		authorize: method(obj({ signIn: str({ min: 1 }) }), RequestAuth),
+		/**
+		 * Sign-in `signIn`'s stored pi-ai credential, plaintext, for a restore to carry over; `null` once it is not
+		 * current or can't be read here (a restored Pi's, sealed with the old machine's key).
+		 */
+		credential: method(obj({ signIn: str({ min: 1 }) }), union([unknown(), nul()])),
 	},
 });
 

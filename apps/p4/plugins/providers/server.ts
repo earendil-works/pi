@@ -3,7 +3,7 @@
 // flows it contributes to Auth (one per built-in kind, `credential-flows.ts`), the following of the environment
 // variables logins come from (`env-follow.ts`), each model provider's account and models
 // (`model-provider-account.ts`, `model-provider-models.ts`), and which model providers reach a session's agent or a new
-// session's agents (`session-models.ts`). pi-ai's providers are declared from the built-in list and each loaded at its
+// session's agents (`session-models.ts`), and the logins a restore carries over (`restore-carry-over.ts`). pi-ai's providers are declared from the built-in list and each loaded at its
 // first use (a sign-in, a request's auth, an account read): the server holds only the providers of its model providers.
 
 import { defineFacet, type Provider } from "@earendil-works/p4/v1";
@@ -26,6 +26,7 @@ import { serveModelProviderModels } from "./model-provider-models.ts";
 import { serveModelProviderStore } from "./model-provider-store.ts";
 import { serveRadiusCredentials } from "./radius-credentials.ts";
 import { firstByKey } from "./registries.ts";
+import { contributeCarryOver } from "./restore-carry-over.ts";
 import { serveSessionModels } from "./session-models.ts";
 
 export default defineFacet((host, self) => {
@@ -38,6 +39,7 @@ export default defineFacet((host, self) => {
 	serveModelProviderAccount(host);
 	serveModelProviderModels(host);
 	serveSessionModels(host);
+	contributeCarryOver(host);
 	// The kinds are declared from `BUILT_IN_PROVIDERS` (pinned to pi-ai's providers by a test), each with its type,
 	// loaded once per load of this facet at its first use.
 	const types: ModelProviderType[] = [];
