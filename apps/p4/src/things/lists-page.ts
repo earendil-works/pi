@@ -20,6 +20,7 @@ import {
 	type PersonId,
 	type Reference,
 	reportError,
+	type SelectionRowKey,
 	type ThingId,
 	type WorkspaceId,
 	withAbortSignal,
@@ -219,13 +220,14 @@ export function useArchived(workspace: WorkspaceId, options: ListScreen = {}): P
  * the hold names its list, so its first answer carries the rows. The page merges the rows it keeps open (its open
  * sessions) with these itself.
  */
-export function useSelection(
-	selection: Pick<Selection, "name">,
+export function useSelection<K extends SelectionRowKey>(
+	selection: Pick<Selection<K>, "name" | "~row">,
 	options: { readonly workspace: WorkspaceId } & ListScreen,
-): PagedHold<SelectionRow> {
+): PagedHold<SelectionRow<K>> {
 	const screen = useView(options);
 	const params = { screen, selection: selection.name, workspace: options.workspace };
-	return usePagedHold<SelectionRow>(useHeld(SelectionList, params, LIST));
+	// The server's rows are of the Selection's kinds (`rowsOf`), so their keys are `K`s.
+	return usePagedHold<SelectionRow<K>>(useHeld(SelectionList, params, LIST));
 }
 
 /**

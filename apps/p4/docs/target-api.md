@@ -4152,7 +4152,7 @@ export const OtherSessions = codingPlugin.selection("other-sessions", {
 // server: registered while the plugin is installed (`Selections`, the first in plugin order wins a name)
 serveSelections(host, [OtherSessions]);
 // page: one list object per screen (`SelectionList { screen, selection, workspace }`), the viewer the caller
-const rows = useSelection(OtherSessions, { workspace: project });   // PagedHold<SelectionRow>
+const rows = useSelection(OtherSessions, { workspace: project });   // PagedHold<SelectionRow<WorkspaceId>>
 // server code: the same list object, held as the server (the backup's catch-up, section 9)
 const list = await ctx.get(SelectionList,
   { screen: backupPlugin.id("catch-up"), selection: LiveSessions.name, workspace: PI_WORKSPACE });
@@ -4182,7 +4182,9 @@ const list = await ctx.get(SelectionList,
   params share the World's view of that key. There is no list of kept ids: a screen that also shows rows it has open
   (a session's tab) merges them with the Selection's rows itself.
 - **A row** (`SelectionRow`) is `{ row, kind, name, parent, touchedAt, attention, summary, marks, g, m1, n1, s1, m2, n2,
-  s2, t }`: its key `row` (a workspace's id or a thing's, a `SelectionRowKey`: the ids share one space), its kind and
+  s2, t }`: its key `row` (a workspace's id or a thing's, a `SelectionRowKey`: the ids share one space; typed by the
+  Selection's kinds, `SelectionRow<WorkspaceId>` over workspace kinds only, `SelectionRow<ThingId>` over thing kinds
+  only, either over both, an interface or every kind), its kind and
   name, the workspace it sits in (`parent`), its facts, its summary in its kind's current shape, the marks the viewer
   has stored on it, and its place in the order as fields of its own (`SelectionRowOrder`: `g`, `m1`, `n1`, `s1`, `m2`,
   `n2`, `s2`, `t`, `row`), so a list's kept end is restored exactly after a restart: `g` the group, each fact, summary
