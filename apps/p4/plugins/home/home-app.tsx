@@ -6,23 +6,36 @@
 // a new Pi (the backup plugin's `RestoreBackup`); then every app the reader can reach as tiles: the chrome's
 // `AppTiles`, the app switcher's own entries, so new apps show up by themselves and the set and order are the
 // switcher's. Its piece is none (`appView` without `route`); it reads no path or focus: at home both are empty, and
-// named on a workspace (`?app=pi.home.app`) it draws the same launcher, its tiles keeping that path.
+// named on a workspace (`?app=pi.home.app`) it draws the same launcher, its tiles keeping that path. A new Pi's first
+// start opens with the Pi Roam intro (`intro.tsx`) before all of this: when home opens for a reader present in Pi while
+// no model provider reaches a new session there (the first-use flow will show); the launcher draws once it ends, its
+// sections rising in one after another as the intro fades.
 
 import { Container, Heading, Stack } from "@earendil-works/elanor-react";
-import { PI_WORKSPACE } from "@earendil-works/p4/v1";
-import { type AppProps, useComponent, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
+import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
+import { SessionModels } from "@earendil-works/p4/v1/providers";
+import { type AppProps, useComponent, useHeld, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
 import { RestoreBackup } from "@earendil-works/p4/v1/web/backup";
 import { AppTiles } from "@earendil-works/p4/v1/web/chrome";
 import { ImportLogins } from "@earendil-works/p4/v1/web/login-import";
 import { RadiusSetup } from "@earendil-works/p4/v1/web/radius";
 import { FirstLogin } from "@earendil-works/p4/v1/web/sessions";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { AboutRadius } from "./about-radius.tsx";
 import styles from "./home.module.css";
+import { RoamIntro } from "./intro.tsx";
 import { messages } from "./messages.ts";
 
-/** Home: the setup cards while they apply, then the app tiles. */
+/** Home: the intro on a new Pi's first start, then the setup cards while they apply, then the app tiles. */
 export function HomeAppView(_props: AppProps) {
+	const intro = useIntro();
+	if (intro.kind === "deciding") return null;
+	if (intro.kind === "play") return <RoamIntro onDone={intro.done} />;
+	return <Launcher entering={intro.kind === "played"} />;
+}
+
+/** The setup cards while they apply, then the app tiles; `entering`: right after the intro, its sections rise in. */
+function Launcher({ entering }: { readonly entering: boolean }) {
 	const { t } = useMessages(messages);
 	const Tiles = useComponent(AppTiles);
 	const Import = useComponent(ImportLogins);
@@ -30,7 +43,7 @@ export function HomeAppView(_props: AppProps) {
 	const Radius = useComponent(RadiusSetup);
 	return (
 		<Container className={styles.home} data-home-app="">
-			<Stack align="stretch" direction="column" gap="large">
+			<Stack align="stretch" className={entering ? styles.entering : undefined} direction="column" gap="large">
 				{Radius === undefined ? null : <Radius />}
 				<PiFirstLogin importCard={Import === undefined ? undefined : <Import />} />
 				{Restore === undefined ? null : <Restore />}
@@ -58,3 +71,41 @@ function PiFirstLogin({ importCard }: { readonly importCard: ReactNode }) {
 	const info = held.kind === "ready" ? held.held.data.info : undefined;
 	return info?.present === true ? <FirstLogin importCard={importCard} workspace={info.workspace} /> : null;
 }
+
+/**
+ * Whether the intro plays: `deciding` while what decides it loads, `play` with its end, `played` once it ended here,
+ * `skip` when it is not to.
+ */
+type Intro =
+	| { readonly kind: "deciding" }
+	| { readonly kind: "play"; readonly done: () => void }
+	| { readonly kind: "played" }
+	| { readonly kind: "skip" };
+
+/**
+ * Whether the intro plays here: once per opening of home, for a reader present in Pi while no model provider reaches
+ * a new session there (what the first-login ask reads: the first-use flow will show).
+ */
+function useIntro(): Intro {
+	const [played, setPlayed] = useState(false);
+	const held = useWorkspace(PI_WORKSPACE, INFO);
+	const info = held.kind === "ready" ? held.held.data.info : undefined;
+	const pending = useFirstUse(played || info?.present !== true ? undefined : info.workspace);
+	if (played) return { kind: "played" };
+	if (held.kind === "ready" && info !== undefined && !info.present) return { kind: "skip" };
+	if (pending === undefined) return { kind: "deciding" };
+	if (!pending) return { kind: "skip" };
+	return { kind: "play", done: () => setPlayed(true) };
+}
+
+/** Whether no model provider reaches a new session at `workspace` (`undefined`: none given, or not known yet). */
+function useFirstUse(workspace: WorkspaceId | undefined): boolean | undefined {
+	const list = useHeld(SessionModels, workspace === undefined ? undefined : { workspace, agents: "new" }, MODELS);
+	const models = list.kind === "ready" ? list.held.data : undefined;
+	if (models === undefined) return undefined;
+	if (models.providers.length > 0) return false;
+	return models.complete ? true : undefined;
+}
+
+/** What the intro reads of the models a new session's agents are offered: whether the list is whole, its providers. */
+const MODELS = ["complete", "providers"] as const;

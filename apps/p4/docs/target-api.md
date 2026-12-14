@@ -6293,7 +6293,13 @@ in Pi offers a model provider kind gets "Models", "Sign in to a model provider t
 in, one line and a button each (Sign in, which opens `AddThing` over `ModelProviderV1` in Pi; the login import's
 "Import logins"); Home keeps every card to a short heading, at most one line of words and its buttons; anyone else present in Pi (a reader inert there, a guest below,
 gets no card) a line that the owner signs in; it goes once a provider reaches the reader (such as the linked Radius
-provider), and the owner's restore of a new Pi (the backup plugin's `RestoreBackup`). Not yet: the app and plugin
+provider), and the owner's restore of a new Pi (the backup plugin's `RestoreBackup`). Before all of this, a new Pi's
+first start opens with the Pi Roam intro (`intro.tsx`, [ERNDL-1752](https://linear.app/earendil/issue/ERNDL-1752)):
+when home opens for a reader present in Pi while that same list is complete and lists no provider (the first-use flow
+will show), about three seconds of pi.dev's block logo built from the corners into "Pi", which takes the Pi symbol's
+colors and moves left as "Roam" appears beside it, set as the Pi logo's lockup sets "PI" (the brand's lettering,
+outlines drawn from path data in the logo tokens' colors, no font), fading out as the launcher's sections rise in; a
+click or a key skips to the fade; reduced motion shows the last frame alone. Not yet: the app and plugin
 builder, tiles for providers, people and groups, a tour of the tiles.
 
 Start in (section 16) redirects only a page load that starts at `/`; navigating to `/` inside the page (the
