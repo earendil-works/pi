@@ -1,7 +1,7 @@
 // What the coding app renders again, counted in the page (React's commits walked through its devtools hook, each
 // function component's render filed under the first `data-*` attribute it draws and that attribute's value): another
 // session's report renders that session's rail item alone, no other row's; the shown session's own facts (its header's
-// mark) render none of its area; a click on a rail row renders each open level at most once, and no row's item but
+// mark) render none of its area, nor its frame; a click on a rail row renders each open level at most once, and no row's item but
 // the two whose selection changed; a fold renders the folded row alone. Skipped without `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
 
@@ -101,6 +101,9 @@ describe("what the coding app renders again", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector("[data-coding-title-mark='working']") !== null`);
 			await frames(browser, 4);
 			assert.deepEqual(await rendersOf(w, "data-coding-area"), {}, "the area draws nothing again");
+			// Page audit round 2 (coding-2 P2): the frame held `info` at its top, so every fact rendered it whole, with
+			// every header item; only the header, which draws the facts, holds them now.
+			assert.deepEqual(await rendersOf(w, "data-coding-session"), {}, "the frame draws nothing again");
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {

@@ -5,7 +5,7 @@
 // notebook made in another session, sees "Showed something", "Not available" and no Open; one made above the session
 // (coming down to it) is shown to them, and Open shows it in the session's area; one hidden in the session opens for
 // the owner from its home, where they read it (a hidden row is no way in). Things · N in the session's
-// header counts the session's things but its fixed parts (its agent thing; `session-things-rows.test.ts` for another
+// header counts the session's things but its fixed parts (its agent thing; `session-things.test.tsx` for another
 // kind's) and lists them as Settings does, a popover on a desktop and a sheet on a phone; Settings, its own
 // path, lists a place's fixed part of another kind (a crew's badge, `test/plugins/fixed-probe`). Shots of each, looked
 // at.
