@@ -450,7 +450,8 @@ export function ChoiceRow({ Icon, name, end, onChoose, href, current, depth, dis
 		"data-more": more === undefined ? undefined : "",
 		"data-current": current === true ? "" : undefined,
 		"data-iconless": Icon === undefined ? "" : undefined,
-		"aria-current": current === true ? ("page" as const) : undefined,
+		// The chosen option, not the page shown: "true", never "page".
+		"aria-current": current === true ? ("true" as const) : undefined,
 		style: depth === undefined ? undefined : ({ "--row-depth": depth } as CSSProperties),
 		...data,
 	};
