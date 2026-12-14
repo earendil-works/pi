@@ -4,10 +4,6 @@
  * prose and its foot (Ramiz's 4d05188c9, max-roam's `chat.module.css`; in its run's line's place when alone), a thought
  * as a row of its own, a standalone tool call's card (its line, its detail), what calls made for the reader under
  * their heading. Elanor's tokens only.
- *
- * What was said and done is content, selectable (the page's default is none, reset.css): a message's text, a
- * thought, a call's card, a failure's notice. The rows' lines, foots and headings are the transcript's chrome; an
- * answer's text opts in with its Markdown (answer-markdown.module.css).
  */
 
 .edge {
@@ -69,8 +65,6 @@
 	transform: rotate(180deg);
 }
 
-/* A card's words (a command, a path) and its detail are what the call was; a control in it follows the card unless it
- * sets its own selection (Elanor's buttons do), its pictures never (images.module.css). */
 .card {
 	display: flex;
 	flex-direction: column;
@@ -115,7 +109,6 @@
 	min-inline-size: 0;
 }
 
-/* A failed run's or answer's notice: its words and the provider's reason; its action stays a button. */
 .failure {
 	cursor: auto;
 	-webkit-user-select: text;
@@ -127,11 +120,6 @@
 	--semantic-dimension-travel-press: 0;
 }
 
-/*
- * A message's text (`Message.Text`, said words or another agent's Markdown, `.agentText` below): its words, quotes and
- * chips are selectable, so a copy gives the said text. Its sender line, pictures, time and Show more are the bubble's
- * chrome, beside it.
- */
 .saidText,
 .agentText {
 	cursor: auto;

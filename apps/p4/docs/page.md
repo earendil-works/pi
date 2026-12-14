@@ -445,13 +445,9 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
 - Styles: a CSS module beside the component, Elanor's tokens only (`var(--semantic-color-text-secondary)`,
   `var(--semantic-dimension-space-gap-small)`, `--semantic-font-family-ui`/`-prose`), never a fixed colour or size.
   Safe areas with a fallback: `var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))`.
-- **Selection is off by default, as in a native app** (`src/web/reset.css`): a drag or a long press never catches the
-  chrome (bars, tabs, labels, row labels), whose text shows the arrow. Selectable already: fields (inputs that take
-  text, `textarea`, an editable element, read-only ones too, a `[role="textbox"]`) and code (`pre`, `code`, `samp`,
-  but not inside a link, a button, a label, a `summary`, a menu's item, an option or a tab: there it is the control's
-  label). Content opts in in its own CSS module, on the class that already styles it (a class added where it has none),
-  a region rather than each text (a message's text, a note's body, a call's card), with both properties, as Safari
-  (macOS and iOS) reads only the prefixed one and Chord's build adds no prefixes:
+- **Selection is off by default** (`src/web/reset.css`); fields and code (`pre`, `code`, `samp`, but not inside a link or
+  a button) are selectable there. Content opts in in its own CSS module with both properties, as Safari (macOS and
+  iOS) reads only the prefixed one:
   ```css
   .body {
   	cursor: auto;
@@ -459,20 +455,9 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   	user-select: text;
   }
   ```
-  Content is what a person would copy: what was said and answered, a thought, a call's card, a note, an error
-  (`ErrorLine`'s line opts in; a failure line of your own opts in too), a read-only row's value (`ValueRow`,
-  `TextRow`), a path, an address, an id, a fact found. A screen's title, a row's label, a button's words and a picture
-  are chrome. **New content text opts in in the change that adds it**; a review checks for it, and a browser test of
-  the view pins one case per kind of content (`plugins/transcript/test/transcript-view.test.ts`, "selects what was
-  said and answered…").
-  Inside an opted-in region, a control follows the region unless it sets its own selection. Elanor's `Button`,
-  `IconButton` (`CopyButton` among them), `Menu.Item`, `SideNavigation`'s trigger, `Notice`'s action and close,
-  `FileTree`'s item and `Ticker`'s line set none (`ContextMenu`'s trigger on touch screens); its `Chip`,
-  `Collapsible.Trigger`, `Timeline.Trigger`, `ImageViewer.Trigger`, `Tabs`, `Link` and `Message`'s Show more don't, nor
-  does a plain `button`. A mention's chip follows its message on purpose: a copy leaves out what can't be selected, and
-  its words are part of the said text. A control or a picture in content that must not be caught turns selection off
-  in its own module (the transcript's picture grid, `rows/images.module.css`; a command's `$` in its code block,
-  `plugins/tools/code-block.module.css`); elsewhere it is off already.
+  A control inside content that must not be copied turns selection off in its own module (the transcript's picture
+  grid, a command's `$`). **New content text opts in in the change that adds it** (pinned by "selects what was said and
+  answered…" in `plugins/transcript/test/transcript-view.test.ts`).
 - Design desktop and phone before building; Max's specs are the target:
   [Message](https://radius.earendil.com/artifact/01m8eyjht2e1d8anth59tfaf6c),
   [Chip](https://radius.earendil.com/artifact/01m8965m20evav64f0kaxyznek),

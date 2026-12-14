@@ -154,9 +154,8 @@ export function FailedRow({ entry }: { readonly entry: EntryRecord }) {
 }
 
 /**
- * A row's failure: negative, its detail shown below it (selectable: a provider's error is copied into a report), and
- * the way out when there is one (`action`). Never live: rows mount and unmount as the reader scrolls, and each would be
- * announced again.
+ * A row's failure: negative, its detail shown below it, and the way out when there is one (`action`). Never live: rows
+ * mount and unmount as the reader scrolls, and each would be announced again.
  */
 function FailureNotice({
 	text,

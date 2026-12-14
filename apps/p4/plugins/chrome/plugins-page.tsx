@@ -234,7 +234,7 @@ function Plugins({
 					<RowHeading>{t("problems")}</RowHeading>
 					{problems.rows.map((problem) => (
 						<RowNote data={{ "data-chrome-plugins-problem": problem.path }} key={problem.path}>
-							<span className={styles.problem}>
+							<span className={styles.error}>
 								<InlineCode>{problem.path}</InlineCode>: {problem.error}
 							</span>
 						</RowNote>

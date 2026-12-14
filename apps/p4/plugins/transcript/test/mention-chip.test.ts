@@ -98,8 +98,7 @@ describe("a mention's chip", { skip: BROWSER_SKIP }, () => {
 				})()`);
 				// Elanor's chips are flex boxes, which a copy sets apart with line breaks: the words are the said text's.
 				assert.equal(copied.replace(/\s+/g, " ").trim(), "@Leo and @Card", "the said text's words");
-				// A chip that opens what it names is a button, yet selectable with the message's text (rows.module.css,
-				// `.saidText`): a copy leaves out what can't be selected.
+				// Chips stay selectable: a copy leaves out what can't be selected.
 				const selects = await w.world.page.browser.evaluate<string[]>(
 					`[...document.querySelectorAll("[data-transcript-user] [data-mention-open]")].map((chip) => getComputedStyle(chip).userSelect)`,
 				);

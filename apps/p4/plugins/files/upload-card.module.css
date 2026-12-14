@@ -1,6 +1,5 @@
 /* An upload's card (upload-card.tsx): as wide as the pane; its progress bar a row of its own under the header, across
-   the card; a failure in the danger colour, selectable (the page's default is none, reset.css). Elanor's tokens
-   only. */
+   the card; a failure in the danger colour. Elanor's tokens only. */
 
 .card {
 	flex: 1 1 auto;

@@ -92,8 +92,7 @@
 	align-self: flex-start;
 }
 
-/* Under a block: why a command failed, in the negative colour; a quiet note (its output's file). Both selectable, as
- * the code above them is (the page's default is none, reset.css): a failure's words and a file's path get copied. */
+/* Under a block: why a command failed, in the negative colour; a quiet note (its output's file). */
 .error,
 .note {
 	margin: 0;

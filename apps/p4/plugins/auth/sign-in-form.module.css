@@ -16,8 +16,7 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
-/* A note between the rows, wrapping: the provider's words or why the attempt ended, selectable (the page's default is
- * none, reset.css), as an address or a server's answer in them gets copied. */
+/* A note between the rows, wrapping. */
 .note {
 	list-style: none;
 	overflow-wrap: anywhere;
@@ -72,7 +71,6 @@
 	min-inline-size: 0;
 }
 
-/* The provider's question, its words selectable as a note's. */
 .promptMessage {
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
