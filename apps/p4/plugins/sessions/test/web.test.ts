@@ -1,6 +1,7 @@
-// The sessions plugin's page side (`web.tsx`, `defaults-form.tsx`) in a browser on the real store, at the phone's and
-// the desktop's widths, light and dark: Pi's session defaults in their Settings part, each row applied at once (a
-// folder picked in the folder picker: Browse… and Use; people from above not seeing new sessions), a change writing only
+// The sessions plugin's page side (`web.tsx`, `defaults-form.tsx`) in a browser on the real store: Pi's session
+// defaults in their Settings part, each row applied at once and stored (a folder picked in the folder picker: Browse…
+// and Use; people from above not seeing new sessions; one run, on the phone, where the form's late model line moves the
+// controls below it), a change writing only
 // its own field (another editor's change to a field left alone stays), and two pages changing different fields at once
 // both keeping theirs (a change carries only its field, merged in the store's commit). Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -66,53 +67,50 @@ async function piDefaults(w: PageWorld, sessionDefaults: SessionDefaultsId) {
 }
 
 describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
-	for (const { viewport, colorScheme } of LOOKS) {
-		const look = `${viewport.phone ? "phone" : "desktop"}, ${colorScheme}`;
-		it(`Pi's session defaults in their Settings, each row applied at once (${look})`, async () => {
-			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport, colorScheme });
-			try {
-				const { browser } = w.page;
-				const { home } = w.page.server;
-				await mkdir(join(home, "code"), { recursive: true });
-				const [defaults, device] = [await one(w, SessionDefaultsKind), await one(w, ThisDevice)];
-				await w.probe("settings-thing", { w: w.pi, t: defaults });
-				await formDrawn(browser);
-				assert.equal(
-					await browser.evaluate(`document.querySelector(${JSON.stringify(FOLDER)}).textContent`),
-					"~ · This device",
-				);
-				await browser.click(FOLDER);
-				await browser.click("[data-sessions-location-browse]");
-				await browser.wait(listed(home));
-				await browser.click('[data-files-entry="code"]');
-				await browser.wait(listed(join(home, "code")));
-				await browser.click("[data-files-use]");
-				await eventually(
-					() => piDefaults(w, defaults),
-					(value) => value?.location?.folder === join(home, "code"),
-				);
-				await browser.wait(
-					`document.querySelector(${JSON.stringify(FOLDER)})?.textContent === "~/code · This device"`,
-				);
-				await browser.click("[data-sessions-shared]");
-				const saved = await eventually(
-					() => piDefaults(w, defaults),
-					(value) => value?.shared === false,
-				);
-				await browser.screenshot(join(SHOTS, `sessions-defaults-${look.replace(", ", "-")}.png`));
-				assert.deepEqual(saved, {
-					model: null,
-					location: { machine: device, folder: ids.folder(join(home, "code")) },
-					shared: false,
-					opensWith: null,
-				});
-				assert.deepEqual(browser.errors, []);
-				assert.deepEqual(w.page.server.errors, []);
-			} finally {
-				await w.close();
-			}
-		});
-	}
+	it("Pi's session defaults in their Settings, each row applied at once and stored (phone)", async () => {
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport: PHONE, colorScheme: "light" });
+		try {
+			const { browser } = w.page;
+			const { home } = w.page.server;
+			await mkdir(join(home, "code"), { recursive: true });
+			const [defaults, device] = [await one(w, SessionDefaultsKind), await one(w, ThisDevice)];
+			await w.probe("settings-thing", { w: w.pi, t: defaults });
+			await formDrawn(browser);
+			assert.equal(
+				await browser.evaluate(`document.querySelector(${JSON.stringify(FOLDER)}).textContent`),
+				"~ · This device",
+			);
+			await browser.click(FOLDER);
+			await browser.click("[data-sessions-location-browse]");
+			await browser.wait(listed(home));
+			await browser.click('[data-files-entry="code"]');
+			await browser.wait(listed(join(home, "code")));
+			await browser.click("[data-files-use]");
+			await eventually(
+				() => piDefaults(w, defaults),
+				(value) => value?.location?.folder === join(home, "code"),
+			);
+			await browser.wait(
+				`document.querySelector(${JSON.stringify(FOLDER)})?.textContent === "~/code · This device"`,
+			);
+			await browser.click("[data-sessions-shared]");
+			const saved = await eventually(
+				() => piDefaults(w, defaults),
+				(value) => value?.shared === false,
+			);
+			await browser.screenshot(join(SHOTS, "sessions-defaults-phone-light.png"));
+			assert.deepEqual(saved, {
+				model: null,
+				location: { machine: device, folder: ids.folder(join(home, "code")) },
+				shared: false,
+				opensWith: null,
+			});
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
 
 	// Astra, ERNDL-1250 non-core round: a save of the folder alone wrote back the shared switch as the form first read
 	// it, reversing another editor's change.
