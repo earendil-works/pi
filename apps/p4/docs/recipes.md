@@ -1091,16 +1091,23 @@ rail to the other groups.
 
 ```tsx
 // rc-team/coding.tsx
-/** What the group reads of the root, and a team row's line of its team: the children, whole and live. */
-const CHILDREN = ["children"] as const;
-
-/** The teams right below the root, each a rail row. */
+/** The teams right below the root, each a rail row: the root's level as the rail holds it, its rows the rail's own. */
 function TeamsSection({ root, model }: { readonly root: WorkspaceId; readonly model: RailModel }) {
-	const hold = useWorkspace(root, CHILDREN);
-	if (hold.kind !== "ready") return null;
-	return hold.held.data.children.rows
-		.filter((child) => child.kind === Team.name)
-		.map((child) => <RailRowView key={child.workspace} model={model} row={teamRow(root, child)} />);
+	const { t } = useMessages(messages);
+	const level = model.source.useLevel(root, model.rootPath);
+	switch (level.kind) {
+		case "loading":
+			return null;
+		case "unavailable":
+			return <Text>{level.why ?? t("notAvailable")}</Text>;
+		case "failed":
+			return <ErrorLine text={level.error} />;
+		case "ready":
+			return model
+				.level(level.value)
+				.places.filter((row) => row.kind === "workspace" && row.workspaceKind === Team.name)
+				.map((row) => <RailRowView key={row.workspace} model={model} row={row} />);
+	}
 }
 export const TEAMS_SECTION: CodingRailSection = {
 	id: teamPlugin.id("teams"),
@@ -1113,8 +1120,12 @@ export const TEAMS_SECTION: CodingRailSection = {
 ```
 
 - The section holds what it draws: the rail stays mounted for the app's life (a phone's drawer keeps it while closed),
-  so its hold stays and a drawer reopened sends nothing.
-- Draw rows through `RailRowView` with the model: they get the row look, the link (Opens with included) and the menu.
+  so its hold stays and a drawer reopened sends nothing. `model.source.useLevel(root, model.rootPath)` holds the root's
+  level as the rail's own tree does (one reference for both) and answers its states: draw nothing while it loads, a
+  refusal's words (or "not available"), a failure's line (`ErrorLine`), so a failure never looks like no teams.
+- `model.level(held)` gives the level's rows as the rail draws them (the same objects while they stay, each with its
+  path from Pi): draw yours through `RailRowView` with the model, for the row look, the link (Opens with included) and
+  the menu.
 
 See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The coding app's own registries", "The rail"),
 [apps.md "The rail's extension points"](apps.md#the-rails-extension-points).
