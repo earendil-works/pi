@@ -8,7 +8,9 @@
 // changes, never for a call's output or a streamed token: a streaming thought and a streaming call's words are
 // components of their own over the streaming answer. A thought that arrives while the reader watches is written in
 // letter by letter (`WrittenIn`, the Text reveal spec); one there before shows at once. A line waiting for its run's
-// first step shows itself to `WaitingLines`, for an answer that takes its place (`in-place.ts`).
+// first step shows itself to `WaitingLines`, for an answer that takes its place (`in-place.ts`). While the run goes on,
+// a braille comet (pi's terminal loader, smoothed) starts the line in the place of its steps' icons: a stand-in until
+// the design's own sign of a working agent.
 
 import { Ticker } from "@earendil-works/elanor-react";
 import type { EpochMs, SessionId, TableItem } from "@earendil-works/p4/v1";
@@ -51,6 +53,7 @@ import { useRunShown } from "../steps-shown.ts";
 import { type StreamingStep, streamingCallPart, streamingId, useStreamingSteps } from "../streaming-steps.ts";
 import { useLiveSelection, useLiveSlice, useTranscript } from "../transcript-context.ts";
 import { WrittenIn } from "../written-in.tsx";
+import styles from "./rows.module.css";
 
 /** No steps: the run's line before anything of it is committed. */
 export const NO_STEPS: readonly Step[] = [];
@@ -162,6 +165,7 @@ export function ActivityRow(props: {
 							)
 				}
 			>
+				{going ? <span aria-hidden className={styles.working} data-transcript-working="" /> : null}
 				<Ticker.Viewport>{items}</Ticker.Viewport>
 				<Ticker.End aria-hidden>
 					<RunTime from={startOf(steps, streaming)} to={going ? undefined : endOf(steps, streaming)} />

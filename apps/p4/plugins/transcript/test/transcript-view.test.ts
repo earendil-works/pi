@@ -953,6 +953,14 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				const line = `document.querySelector("[data-transcript-activity]")`;
 				await w.page.browser.wait(`${line}?.dataset.active !== undefined`);
 				await frames(w.page.browser, 4);
+				// The going run's comet starts the line, in the place of the step's icon.
+				assert.deepEqual(
+					await read<{ mark: boolean; icon: boolean }>(
+						w,
+						`({ mark: ${line}.querySelector("[data-transcript-working]") !== null, icon: ${line}.querySelector("[data-current] > svg").checkVisibility() })`,
+					),
+					{ mark: true, icon: false },
+				);
 				const key = await read<string>(w, `${line}.closest("[data-row-key]").dataset.rowKey`);
 				const before = new Set((await scrolled(w.page.browser)).rows.map((row) => row.key));
 				await read(w, "(window.rowUpdates = {}, window.lineUpdates = {}, window.thoughtUpdates = {})");
