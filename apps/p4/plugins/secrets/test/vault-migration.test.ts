@@ -129,7 +129,6 @@ describe("the private file migration", () => {
 			const vaultRows = () => server.w.rows("things").filter((row) => row.kind === FileVaultKind.name);
 			assert.equal(vaultRows().length, 2);
 			assert.equal(vaultRows().find((row) => row.thing === vault)?.fixed, 1);
-			assert.equal(vaultRows().find((row) => row.thing === target)?.fixed, 0);
 			assert.equal((await server.host.get(OneThing, { kind: FileVaultKind.name }, context)).thing.value, vault);
 			await rename(`${path}.retained`, path);
 			await migration.switchVault({}, context);
@@ -174,46 +173,26 @@ describe("the private file migration", () => {
 		}
 	});
 
-	it("refuses to switch when the destination is deleted after its key is loaded", async (t) => {
-		const server = await secretsServer();
-		try {
-			const { migration, vault } = await storesOf(server);
-			const ready = await prepareVault(server, migration);
-			assertPrepared(ready);
-			const target = ready.activeMigration.target.vault;
-			const load = FileVaults.prototype.loadKey;
-			t.mock.method(
-				FileVaults.prototype,
-				"loadKey",
-				async function (this: FileVaults, ...args: Parameters<typeof load>) {
-					const key = await load.call(this, ...args);
-					if (args[0] === target) await server.things.remove({ workspace: server.pi, thing: target }, context);
-					return key;
-				},
-			);
-			await assert.rejects(migration.switchVault({}, context), { code: "pi.secrets.vault-failed" });
-			assert.deepEqual(await migration.status({}, context), ready);
-			await migration.cancel({}, context);
-			assert.equal((await migration.status({}, context)).primaryVault?.vault, vault);
-		} finally {
-			await server.close();
-		}
-	});
-
 	it("a lost reply to destination creation leaves the primary vault unchanged", async (t) => {
 		const server = await secretsServer();
 		try {
 			const stores = await storesOf(server);
 			const thing = await server.thing();
 			const token = await stores.secrets.put({ thing, value: VALUE }, context);
-			const ordinaryVaults = () =>
-				server.w.rows("things").filter((row) => row.kind === FileVaultKind.name && row.fixed === 0);
-			const interrupted = interruptAfterCommit(t, () => ordinaryVaults().length === 1);
+			const destination = () =>
+				server.w.rows("things").find((row) => row.kind === FileVaultKind.name && row.thing !== stores.vault);
+			const interrupted = interruptAfterCommit(t, () => destination() !== undefined);
 			await assert.rejects(prepareVault(server, stores.migration, interrupted), /interrupted after commit/);
-			const abandoned = ordinaryVaults()[0];
+			const abandoned = destination();
 			assert.ok(typeof abandoned?.thing === "string");
+			const vault = ids.thing(abandoned.thing);
+			await assert.rejects(
+				server.things.remove({ workspace: server.pi, thing: vault }, context),
+				/fixed in its workspace/,
+				"destination was not fixed in its first commit",
+			);
 			assert.equal((await stores.migration.status({}, context)).activeMigration, null);
-			await assert.rejects(stat(fileVaultKeyPath(stores.dataDir, ids.thing(abandoned.thing))), { code: "ENOENT" });
+			await assert.rejects(stat(fileVaultKeyPath(stores.dataDir, vault)), { code: "ENOENT" });
 			await readSaved(stores, thing, token);
 			const ready = await prepareVault(server, stores.migration);
 			assertPrepared(ready);

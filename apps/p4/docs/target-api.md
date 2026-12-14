@@ -2186,7 +2186,7 @@ make(Kind, { name, input }, ctx)   // a thing kind; a workspace kind is made wit
 
 | Host | Call |
 |---|---|
-| server | `makeThing(things, Kind, { workspace, name, input, by }, ctx)`, calling the local `Things.make` with names (a local contract takes data, not tokens); `makeWorkspace(things, WorkspaceKind, { workspace, name, input, by }, ctx)` makes a workspace right below `workspace`, answering `{ workspace }`. Trusted (section 10). A fixed thing is never made this way: only by its workspace's own make ("Things a workspace is made with", below) |
+| server | `makeThing(things, Kind, { workspace, name, input, by }, ctx)`, calling the local `Things.make` with names (a local contract takes data, not tokens); `makeWorkspace(things, WorkspaceKind, { workspace, name, input, by }, ctx)` makes a workspace right below `workspace`, answering `{ workspace }`. Trusted (section 10). `makeThing` takes `fixed: true` only in Pi and without `key` ("Things a workspace is made with", below) |
 | page | `makeIn(workspace, Kind, args, ctx)` from `useMakeIn()`, typed by the kind's input, for any workspace; calls the wire method `Workspace.makeThing({ kind, name, input })`; a workspace kind's make step calls `Workspace.makeWorkspace({ kind, name, input })` |
 | worker | `makeAsAgents(here, workspace?, Kind, args, ctx)` and `makeWorkspaceAsAgents(here, workspace, Kind, args, ctx)`: as the session's agents, in the session or at a place where they have a role (section 6) |
 
@@ -2445,8 +2445,12 @@ making: async ({ workspace, parent, name, input, by }, ctx) => ({ ...,   // mode
   knows the session holds its agent in one step, `useThing(AgentKind, session, session, read)` (server:
   `self.get(AgentKind.contract, { workspace: session, thing: session })`), with no list read to find it; thing ids and
   workspace ids never share a key anywhere (lists, rows, marks, indexes), so the same id names both.
-- **Only this way for fixed things:** `makeThing` and the wire's makes never make a fixed thing; besides a workspace
-  kind's `making`, the things layer makes a kind's seeded thing fixed in Pi (below). In the target: a
+- **Fixed creation:** only a workspace kind's `making`, a kind's seed in Pi (below), or a server make can fix a thing
+  from its first commit. A server make (`makeThing` or `Things.make`, version 6) takes `fixed: true` only directly in Pi
+  and without a `key`. The wire's makes do not take it. Secrets fixes each new destination of its private vault migration,
+  even when returning to the same backend kind. A destination stays fixed after cutover, cancellation, or a lost creation
+  reply before Secrets records it.
+- **Fixed things in the target:** a
   session's agent thing, a project's Defaults ([ERNDL-1275 The coding and project workspace kinds and the app
   view](https://linear.app/earendil/issue/ERNDL-1275)); Pi's coding tools are a seeded thing (below), and its subagents
   come with ERNDL-1266 (planned).

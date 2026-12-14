@@ -241,11 +241,7 @@ const MAKE_FIELDS = {
 /** What a make hands over (target §8, server code): see `ThingsStore.make`. */
 export const MakeArgs = obj(MAKE_FIELDS);
 
-/**
- * The key a thing kept by server code is made with (`keyed-make.ts`): its id derives from it, the same after a delete
- * and a make again.
- */
-const KEY_FIELD = { key: opt(str({ min: 1, max: 200 })) };
+const SERVER_MAKE_OPTIONS = { key: opt(str({ min: 1, max: 200 })), fixed: opt(lit(true)) };
 
 /** A committed make whose `made` has not succeeded yet: its thing, how often its hooks failed, the last error. */
 export const MadePending = obj({ thing: ThingOrWorkspaceId, attempts: int(), error: opt(str()) });
@@ -313,8 +309,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// records plugins bind to things (`records`, `*Record`), each with its owner, for the secrets' own; no `endSignIns`
 	// (the sign-in plugin's `PeopleSignIns.endSignIns`). 9: `checkRecordThing` (named for what it checks). 10:
 	// `renameGroup` and `removeGroup`. 11: `removeMember` takes the caller, checked at the write's turn. 12: a person's
-	// group row's `home`. 13: `make`'s `key`. 14: `setOwner`.
-	version: 14,
+	// group row's `home`. 13: `make`'s `key`. 14: `setOwner`. 15: `make`'s `fixed`.
+	version: 15,
 	params: {},
 	members: {
 		things: queries(ThingRow, {
@@ -355,9 +351,10 @@ export const ThingsStore = thingsPlugin.local("store", {
 		 * retried until it succeeds. A commit refused after `making` runs its `deleted`. With `caller`
 		 * (`Workspace.makeThing`'s, not the server), only a kind the caller's `makes` offers in `workspace` at the commit
 		 * (`mayNotMake`), the caller's own rung read there. With `key` (server code only, no `caller`), its id derives from
-		 * the key (`keyed-make.ts`): a live thing of that id is answered and nothing made. Answers its id.
+		 * the key (`keyed-make.ts`): a live thing of that id is answered and nothing made. With `fixed: true`, only
+		 * server code, in Pi and without a key: a fresh thing fixed from its first commit. Answers its id.
 		 */
-		make: method(obj({ ...MAKE_FIELDS, ...KEY_FIELD, caller: opt(Caller) }), ThingId),
+		make: method(obj({ ...MAKE_FIELDS, ...SERVER_MAKE_OPTIONS, caller: opt(Caller) }), ThingId),
 		/**
 		 * Makes a workspace of workspace kind `kind` right below `workspace` (see `make`): its `making`, then one commit:
 		 * its line, its maker's row (`(W, maker, Admin)`), its own agents' row for a kind with a session's agents, Private
@@ -685,15 +682,16 @@ export const ThingRecords = thingsPlugin.local("thing-records", {
  */
 export const Things = thingsPlugin.local("things", {
 	// 2: `remove`, `rename`, `nameOf`, `owner`. 3: `makeWorkspace` takes no starter things. 4: `kindOf`. 5: `make`'s
-	// `key`.
-	version: 5,
+	// `key`. 6: `make`'s `fixed`.
+	version: 6,
 	params: {},
 	members: {
 		/**
 		 * Makes a thing (see `ThingsStore.make`); answers its id. With `key`, its id derives from the key, so a thing
-		 * deleted and made again comes back under the same id; a live one is answered and nothing made.
+		 * deleted and made again comes back under the same id; a live one is answered and nothing made. With
+		 * `fixed: true`, only in Pi and without a key: a fresh thing that cannot be moved or removed.
 		 */
-		make: method(obj({ ...MAKE_FIELDS, ...KEY_FIELD }), obj({ thing: ThingId })),
+		make: method(obj({ ...MAKE_FIELDS, ...SERVER_MAKE_OPTIONS }), obj({ thing: ThingId })),
 		/** Makes a workspace (see `ThingsStore.makeWorkspace`); answers its id. */
 		makeWorkspace: method(MakeArgs, obj({ workspace: WorkspaceId })),
 		/**
