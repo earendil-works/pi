@@ -1292,16 +1292,16 @@ describe("the reporter's locations", () => {
 			(await s.store.conversations.ofAgentThing.page({ agentThing: agent }, 2, context)).items[0];
 		await eventually(reported, (row) => row?.conversation === ROOT_CONVERSATION);
 		const { location } = (await s.store.agents.one.page({ agentThing: agent }, 1, context)).items[0]!;
-		const to = { machine: location!.machine, folder: ids.folder("/work") };
+		const to = { machine: location!.machine, folder: await s.folder("/work") };
 		const ann = await s.n.person("Ann");
 		await s.n.holding(ann, session, agent, (ref, ctx) =>
 			ref.moveLocation!({ conversation: ROOT_CONVERSATION, location: to }, ctx),
 		);
 		await eventually(
 			() => harness.location(ROOT_CONVERSATION, context),
-			(at) => at?.folder === "/work",
+			(at) => at?.folder === to.folder,
 		);
-		await eventually(reported, (row) => row?.location?.folder === "/work");
+		await eventually(reported, (row) => row?.location?.folder === to.folder);
 	});
 });
 

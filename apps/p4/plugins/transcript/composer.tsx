@@ -92,8 +92,9 @@ export function MessageComposer(props: ComposerProps) {
  */
 function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	const { t } = useMessages(messages);
-	// The calls the composer makes (a send, a stop): their refusals in the reader's words go to the draft.
-	const { run } = useAction();
+	// The calls the composer makes (a send, a stop): each one counts, a send while the one before is out included (they
+	// overlap, never busy); their refusals in the reader's words go to the draft.
+	const { overlap } = useAction();
 	const touch = useTouch();
 	const store = useDraftStore(props.person, props.draft);
 	const uploads = useDraftUploads(props.person, props.draft, store);
@@ -101,16 +102,16 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	useEffect(() => uploads.follow(), [uploads]);
 	const actions = useRef<ComposerActions<MessageChip>>(null);
 	// The latest props for the handlers below, so the handlers keep their identity and the memoized parts do not render.
-	const latest = useRef({ props, run });
+	const latest = useRef({ props, overlap });
 	useLayoutEffect(() => {
-		latest.current = { props, run };
+		latest.current = { props, overlap };
 	});
 	const stoppable = props.stop !== undefined;
 	const stop = useCallback(() => {
-		const { props, run } = latest.current;
+		const { props, overlap } = latest.current;
 		const { stop } = props;
 		if (stop === undefined) return;
-		void run(stop).then((result) => {
+		void overlap(stop).then((result) => {
 			if (result.kind === "failed") store.failed(result.error);
 		});
 	}, [store]);
@@ -141,8 +142,8 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			const sendNumber = store.sent();
 			uploads.dismissLeftOut();
 			const send = (sent: Message, sentParts: readonly SendPart[]) => {
-				const { props, run } = latest.current;
-				void run((ctx) => props.send(sentParts, whenBusy, ctx)).then((result) => {
+				const { props, overlap } = latest.current;
+				void overlap((ctx) => props.send(sentParts, whenBusy, ctx)).then((result) => {
 					if (result.kind === "failed") store.refused(sent, result.error, sendNumber);
 				});
 			};

@@ -15,7 +15,6 @@
 	display: flex;
 	flex: none;
 	min-inline-size: 0;
-	user-select: none;
 }
 
 /* Elanor's tabs' root: the band's room but for "+n" and ⋯ at its end. */

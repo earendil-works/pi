@@ -7,7 +7,8 @@
 // before the bridge runs first) is window.ts's to state, not pinned here. The window's own listening methods are the
 // process's, called bare as a page's code calls them; the Navigation API's entries are named as a browser names them
 // (their addresses in full, an id each, a replace making a new entry in the same slot, `currententrychange` telling
-// the entry left), as the chrome's entry positions read them.
+// the entry left), as the chrome's entry positions read them. An element a test sized answers its `clientHeight` and
+// `clientWidth`; nothing else is laid out by it.
 
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
@@ -68,6 +69,30 @@ describe("Node's signals on the page stand-ins' DOM", () => {
 });
 
 describe("the page stand-ins' window as a page's code reads it", () => {
+	it("gives the elements a test sized their size, and every other element none: sizes, no layout", async (t) => {
+		const page = await pageStandIns(
+			{
+				sizes: [
+					{ selector: "[data-scroller]", height: 800, width: 600 },
+					{ selector: "[data-wide]", width: 300 },
+				],
+			},
+			context,
+		);
+		t.after(() => page.close(context));
+		const scroller = document.createElement("div");
+		scroller.dataset.scroller = "";
+		const row = document.createElement("div");
+		scroller.append(row);
+		const wide = document.createElement("div");
+		wide.dataset.wide = "";
+		document.body.append(scroller, wide);
+		assert.deepEqual([scroller.clientHeight, scroller.clientWidth], [800, 600], "the scroller's size");
+		assert.deepEqual([wide.clientHeight, wide.clientWidth], [0, 300], "a side left out is 0");
+		assert.deepEqual([row.clientHeight, row.getBoundingClientRect().height], [0, 0], "nothing laid out by it");
+		assert.equal(scroller.scrollHeight, 0, "its scroll as jsdom has it");
+	});
+
 	it("takes the window's own listeners bare: addEventListener and dispatchEvent of the window", async (t) => {
 		const page = await pageStandIns({}, context);
 		t.after(() => page.close(context));

@@ -24,7 +24,7 @@ import { Http, type HttpRequest, type HttpResponse, Things } from "@earendil-wor
 import { MachineConnections, type MachineKeep } from "@earendil-works/p4/v1/server/environments";
 import { isPage, mediaOf } from "./file-type.ts";
 import { DOWNLOAD_PATH, PAGE_PATH } from "./own.ts";
-import { must, placed } from "./places.ts";
+import { must, realPathOn } from "./places.ts";
 import { filesPlugin } from "./plugin.ts";
 import { onEnd, startTransfer } from "./transfer.ts";
 
@@ -87,7 +87,9 @@ async function download(
 	// What the request opened, closed once at its end, or at once when it fails before it answers.
 	let close: (() => void) | undefined;
 	try {
-		const reader = must(await at.env.openBinaryReader(await placed(at, path, working), { noFollow: true }, working));
+		const reader = must(
+			await at.env.openBinaryReader(await realPathOn(at, path, working), { noFollow: true }, working),
+		);
 		// The close runs past the request's scope.
 		close = () => void reader.close(BACKGROUND_CONTEXT);
 		const { name, size } = must(await reader.info(working));

@@ -29,7 +29,7 @@ export function PrivateSwitch({
 	const { t } = useMessages(page);
 	// The place's own hold, the one its Settings face holds: that face draws its loading, refusal and failure.
 	const held = useWorkspace(workspace, INFO);
-	const action = useAction();
+	const action = useAction(share);
 	const [asking, setAsking] = useState(false);
 	if (held.kind !== "ready") return null;
 	const { info } = held.held.data;

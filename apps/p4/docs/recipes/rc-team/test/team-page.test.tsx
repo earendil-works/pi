@@ -1,18 +1,27 @@
 // The team plugin's page parts on page stand-ins: New notebook's sheet starts fresh at each opening and a make that
 // answers after its sheet closed acts on no later opening; Invite makes one link per press and says why one was
-// refused; a team row's line holds nothing; the "may write" switch is changeable only where its own row gives Write.
+// refused; a team row's line holds nothing; the "may write" switch is changeable only where its own row gives Write; the
+// message of the day writes a text typed back to it while the write before is out.
 // Run with `node --conditions=source --import @earendil-works/p4/v1/testing/page --test ./test/team-page.test.tsx`.
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, invalid, type ShareRow, Workspace } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { type PageStandIns, pageStandIns, type StandInAnswers } from "@earendil-works/p4/v1/testing/page";
+import {
+	type PageStandIns,
+	pageStandIns,
+	type StandInAnswers,
+	standIn,
+	standInValue,
+} from "@earendil-works/p4/v1/testing/page";
+import { useThing } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import type { ReactNode } from "react";
 import { TEAM_ROWS } from "../coding.tsx";
-import { Team } from "../contract.ts";
+import { MotdKind, Team } from "../contract.ts";
 import { InviteButton } from "../invite-button.tsx";
+import { MOTD_READ, MotdSettings } from "../motd-settings.tsx";
 import { NewNotebook } from "../new-notebook.tsx";
 import { switchOf } from "../write-switches.tsx";
 
@@ -152,5 +161,75 @@ describe("the may write switch", () => {
 		const ownParticipant = row({ role: "participant", set: "participant", rowHere: true });
 		assert.deepEqual(switchOf(ownParticipant), { on: true, fixed: false }, "the row this switch writes");
 		assert.deepEqual(switchOf(row({})), { on: false, fixed: false }, "a Viewer: on gives Participant here");
+	});
+});
+
+/** The message of the day's Settings part, held as its host holds it. */
+function Motd() {
+	const hold = useThing(MotdKind, team, motd, MOTD_READ);
+	return hold.kind === "ready" ? (
+		<MotdSettings
+			held={hold.held}
+			readOnly={false}
+			route={{ value: undefined, inner: [], go: () => {}, replace: () => {} }}
+			thing={motd}
+			workspace={team}
+		/>
+	) : null;
+}
+
+const motd = ids.thing("motd", MotdKind);
+
+describe("the message of the day", () => {
+	// Astra, ERNDL-1793 round 2: typed back to the text while the write before was out, the revert sent nothing.
+	it("writes a text typed back to the message while the write before is out (a revert)", async () => {
+		const first = Promise.withResolvers<void>();
+		const text = standInValue<string>("1");
+		const sent: string[] = [];
+		page = await pageStandIns(
+			{
+				builtIns: ["things"],
+				tree: {
+					workspace: pi,
+					kind: ids.kind("pi.things.pi"),
+					name: "Pi",
+					children: [
+						{
+							workspace: team,
+							kind: Team.name,
+							name: "Crew",
+							things: [{ thing: motd, kind: MotdKind.name, name: "Message", ticks: ["read", "edit"] }],
+						},
+					],
+				},
+				serve: [
+					standIn(MotdKind, ({ self }) => ({
+						text: () => text.watch(self),
+						setText: async ({ text: next }) => {
+							sent.push(next);
+							if (sent.length === 1) await first.promise;
+							text.set(next);
+							return null;
+						},
+					})),
+				],
+			},
+			context,
+		);
+		page.render(<Motd />);
+		const field = () => document.querySelector<HTMLInputElement>("[data-team-motd]");
+		try {
+			await waitFor(() => assert.equal(field()?.value, "1"));
+			await page.user.type(field()!, "2");
+			await page.user.tab();
+			await waitFor(() => assert.deepEqual(sent, ["12"]));
+			await page.user.click(field()!);
+			await page.user.keyboard("{End}{Backspace}");
+			await page.user.tab();
+			await waitFor(() => assert.deepEqual(sent, ["12", "1"], "the revert went, after the first"));
+		} finally {
+			first.resolve();
+		}
+		assert.deepEqual(page.errors, []);
 	});
 });

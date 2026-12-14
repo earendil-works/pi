@@ -61,6 +61,7 @@ function underBase(url: URL, base: string): string | undefined {
 	if (url.origin !== at.origin) return undefined;
 	// A checked base has no trailing `/`, but a bare origin's path is `/`: its addresses start right after the origin.
 	const path = at.pathname === "/" ? "" : at.pathname;
+	// machine-paths: an address's path, never a machine's.
 	if (url.pathname !== path && !url.pathname.startsWith(`${path}/`)) return undefined;
 	return (url.pathname.slice(path.length) || "/") + url.search;
 }

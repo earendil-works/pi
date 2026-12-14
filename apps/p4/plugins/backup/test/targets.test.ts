@@ -18,7 +18,6 @@ const earlier = {
 				label: { namespace: "a-folder", key: "label", params: [] },
 				settings: obj({}),
 				open: async () => ({ kind: "unreachable", message: { namespace: "a-folder", key: "never", params: [] } }),
-				complete: async (settings) => settings,
 				samePlace: () => true,
 			}),
 		),

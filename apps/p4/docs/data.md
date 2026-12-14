@@ -24,6 +24,12 @@ A brand changes nothing stored: `str<ThingId>()` is `str()` in the fingerprint, 
 `tx.get`, `update`, `delete` or a cache lookup, a condition such as `eq` or `inArray`): a swapped or plain id there
 doesn't compile. Renaming a column changes the fingerprint: an `evolveTable` step.
 
+A stored column (a `json(...)` cell's schema too) carries no pattern and no bounds: the wire's schemas check what is
+written, so a changed rule there changes nothing stored. The location columns show why: their version 1 kept
+`FolderPath`'s `^/`, so taking a Windows folder (`C:\Users\anna`) needed a version and a `migrate` per table; from
+version 2 they store `{ machine: str<MachineId>(), folder: FolderColumn }` (`plugins/sessions/tables.ts`,
+`StoredLocationOrNull`).
+
 Ids are opaque too: a new id format is no stored-data change. New UUID ids are UUIDv7s (`uuidv7()`, `/v1`), whose
 mint order gives new keys locality in their index; the UUIDv4s stored before stay as they are (target §2, "Typed
 ids").

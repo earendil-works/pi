@@ -1,7 +1,7 @@
 // The SSH host's connector on the server (`MachineHosts`, target §7): the keeper calls it for an SSH host's first reach
 
 import type { Context, FolderPath, Reference } from "@earendil-works/p4/v1";
-import { piEnvDaemons, RemoteExecutionEnv, sshConnection } from "@earendil-works/p4/v1/server";
+import { piEnvDaemons, placedFolder, RemoteExecutionEnv, sshConnection } from "@earendil-works/p4/v1/server";
 import {
 	keptTerminals,
 	type MachineConnection,
@@ -36,9 +36,15 @@ async function connectHost(
 	const { revision } = target;
 	let opened: ReturnType<typeof connectTo> | undefined;
 	let home: FolderPath;
+	let env: RemoteExecutionEnv;
 	try {
 		opened = connectTo(target, { sshConnection, piEnvDaemons });
-		home = (await opened.connection.info(context.abortSignal)).home as FolderPath;
+		const said = (await opened.connection.info(context.abortSignal)).home;
+		env = new RemoteExecutionEnv({ connection: opened.connection, id: filesOf(machine), cwd: ROOT });
+		// The account's home as the host spells it (`$HOME` can name it through a link), once per connect.
+		const placed = await placedFolder(env, said, context);
+		if (!placed.ok) throw placed.error;
+		home = placed.value;
 	} catch (error) {
 		opened?.connection.close();
 		await access.report({ machine, revision, problem: problemOf(error) }, context);
@@ -46,7 +52,6 @@ async function connectHost(
 	}
 	await access.report({ machine, revision, problem: null }, context);
 	const { connection, remote } = opened;
-	const env = new RemoteExecutionEnv({ connection, id: filesOf(machine), cwd: ROOT });
 	// The connection started, so pi-env detected the host's system.
 	const platform = remote()?.platform === "windows" ? "windows" : "posix";
 	const terminals = keptTerminals(connection);

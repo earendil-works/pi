@@ -19,6 +19,7 @@ import { useState } from "react";
 import { codingRoute, SETTINGS as SETTINGS_ROUTE } from "../app-route.ts";
 import { CodingApp, Project } from "../contract.ts";
 import { RailFoot } from "../rail-foot.tsx";
+import { at, codingStandIns, DEPLOY_FIX, P3, PI } from "./coding-stand-ins.tsx";
 
 const pi = ids.workspace("pi");
 const p3 = ids.workspace("p3");
@@ -216,5 +217,32 @@ describe("the rail's foot", () => {
 		await waitFor(() => assert.ok(gear() !== null, "⚙ drawn"));
 		assert.ok(thingsSwitch() === null);
 		assert.deepEqual(page.errors, []);
+	});
+});
+
+// The browser's `rail-foot.test.ts` keeps the phone's run (the real drawer twice); the desktop's in the coding app's
+// world, its session returned to (ERNDL-1768).
+describe("the rail's foot in the coding app", () => {
+	let shown: PageStandIns | undefined;
+	afterEach(() => shown?.close(context));
+
+	it("the gear goes from session settings to Global, then closes back to the session (desktop)", async () => {
+		const session = at([PI, P3, DEPLOY_FIX]);
+		shown = await codingStandIns({ address: session, viewport: DESKTOP }, context);
+		const present = (selector: string) =>
+			waitFor(() => {
+				const found = document.querySelector<HTMLElement>(selector);
+				assert.ok(found !== null, `${selector} there`);
+				return found;
+			});
+		await shown.user.click(await present("[data-coding-settings-gear]"));
+		await present(`[data-coding-place-settings="${DEPLOY_FIX}"]`);
+		const gear = "[data-coding-sidebar] [data-coding-rail-foot] [data-coding-pi-settings]";
+		await shown.user.click(await present(`${gear}[aria-pressed="false"]`));
+		await present(`[data-coding-place-settings="${PI}"]`);
+		await shown.user.click(await present(`${gear}[aria-pressed="true"]`));
+		await waitFor(() => assert.equal(shown!.history.url, session));
+		await present("[data-coding-session]");
+		assert.deepEqual(shown.errors, []);
 	});
 });

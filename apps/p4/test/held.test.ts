@@ -1,6 +1,8 @@
 // `useHeld`'s store (`src/api/v1/web/held-store.ts`), on a real host: two takes of one contract and params get one
 // reference and one object; one giving back keeps it; with no user it lingers, and a take inside the linger gets the
-// same reference with no new object; after the linger it is released and filed no more; past the cap the oldest
+// same reference with no new object; after the linger it is released and filed no more; a call out on a reference
+// (`keep`) keeps it past the linger, the cap and a drain until its give, then it lingers (nothing for a reference filed
+// no more or in another store); past the cap the oldest
 // lingering reference is released at the turn's end (a burst giving back and taking again keeps every reference), a
 // take of a lingering one takes it off the lingering list, and references in use never count; drained, every lingering
 // reference is released at once (one in use stays); other params hold apart; a reference that ended is left to its
@@ -137,6 +139,51 @@ describe("held references", () => {
 			(kind) => kind === "ended",
 		);
 		assert.equal(used.ref.state.value.kind, "live");
+	});
+
+	it("keeps a reference while a call is out: off the linger and out of the cap; its give lingers it again, once", async (t) => {
+		const { host } = await counting(t);
+		const store = new HeldStore(host, { lingerMs: 2_000, cap: 1 });
+		const kept = await take(store, "kept");
+		kept.give();
+		assert.equal(store.lingering, 1);
+		const give = store.keep(kept.ref);
+		assert.equal(store.lingering, 0, "a call out uses it: it lingers no more");
+		const other = await take(store, "other");
+		const more = await take(store, "more");
+		other.give();
+		more.give();
+		await eventually(
+			() => other.ref.state.value.kind,
+			(kind) => kind === "ended",
+		);
+		store.drain();
+		assert.equal(store.peek(Counted, "kept"), kept.ref, "neither the cap nor a drain releases a kept one");
+		const second = store.keep(kept.ref);
+		give();
+		give();
+		assert.equal(store.lingering, 0, "one give per keep: the second keep still holds it");
+		second();
+		assert.equal(store.lingering, 1, "given back: it lingers as any reference just left");
+		store.drain();
+		assert.equal(store.peek(Counted, "kept"), undefined);
+	});
+
+	it("keeps nothing for a reference filed no more (released) or never (another store's)", async (t) => {
+		const { host } = await counting(t);
+		const store = new HeldStore(host, { lingerMs: 2_000, cap: 4 });
+		const gone = await take(store, "gone");
+		gone.give();
+		store.drain();
+		store.keep(gone.ref)();
+		assert.equal(store.lingering, 0);
+		assert.equal(store.peek(Counted, "gone"), undefined, "nothing filed again");
+		const elsewhere = new HeldStore(host, { lingerMs: 2_000, cap: 4 });
+		const theirs = await take(elsewhere, "theirs");
+		store.keep(theirs.ref)();
+		assert.equal(elsewhere.lingering, 0, "the other store's take untouched");
+		assert.equal(store.peek(Counted, "theirs"), undefined);
+		theirs.give();
 	});
 
 	it("keeps the cap once per turn: a burst giving back past it and taking again finds every reference", async (t) => {

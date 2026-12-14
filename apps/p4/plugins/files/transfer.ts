@@ -10,6 +10,7 @@ import {
 	checkValue,
 	isChordError,
 	type Reference,
+	segmentsPath,
 	WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
@@ -51,8 +52,10 @@ export async function startTransfer(
 	ctx: Ctx,
 ): Promise<Started> {
 	const { workspace: asked, machine: named, "*": names } = params;
-	const path = `/${names ?? ""}`;
-	if (!valid(WorkspaceId, asked) || !valid(MachineId, named) || !valid(FilePath, path)) return refused(400);
+	// No path after the machine is its root, as `uploadPath` and `downloadPath` spell it (`pathSegments` of `/`: none).
+	const path = segmentsPath(names === undefined || names === "" ? [] : names.split("/"));
+	if (path === undefined || !valid(WorkspaceId, asked) || !valid(MachineId, named) || !valid(FilePath, path))
+		return refused(400);
 	// Each checked against its brand's schema just above.
 	const workspace = asked as WorkspaceId;
 	const machine = named as MachineId;

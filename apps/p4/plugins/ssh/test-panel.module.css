@@ -1,0 +1,11 @@
+/*
+ * Test connection's steps (test-panel.tsx): what a step says and the facts it found (a host, a user, a port) are
+ * selectable, the page's default being none (reset.css): they get copied into a terminal or a question. The steps'
+ * labels and their marks are the panel's chrome; ssh's own words and the fingerprints are code, selectable already.
+ */
+
+.content {
+	cursor: auto;
+	-webkit-user-select: text;
+	user-select: text;
+}

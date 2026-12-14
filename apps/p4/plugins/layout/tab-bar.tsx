@@ -21,17 +21,19 @@ import type { PaneGroup, PaneId } from "./tree.ts";
 export type TabBarProps = {
 	readonly group: PaneGroup;
 	readonly panes: ReadonlyMap<PaneId, Pane>;
+	/** The tab in use as drawn: the group's active one where the host lists it, else its first listed tab. */
+	readonly inUse: PaneId | undefined;
 	/** Whether the layout's focused pane is in this group: only then the tab in use reads at full strength. */
 	readonly focused: boolean;
-	/** Where a tab dragged over this band would drop (an index among its tabs), shown as a mark. */
-	readonly insertAt: number | undefined;
+	/** Where a tab dragged over this band would drop (before that tab; `null`: after the last), shown as a mark. */
+	readonly insertBefore: PaneId | null | undefined;
 	readonly onShow: (pane: PaneId) => void;
 	readonly onClose: (panes: readonly PaneId[]) => void;
 	readonly onDrag: (pane: PaneId, event: ReactPointerEvent) => void;
 };
 
 /** A group's band (see the file's head). */
-export function TabBar({ group, panes, focused, insertAt, onShow, onClose, onDrag }: TabBarProps) {
+export function TabBar({ group, panes, inUse, focused, insertBefore, onShow, onClose, onDrag }: TabBarProps) {
 	const { t } = useMessages(messages);
 	const scroller = useRef<HTMLDivElement>(null);
 	// The tabs drawn: the group's whose panes the host supplies (one array while both stay: the band renders on every
@@ -40,7 +42,7 @@ export function TabBar({ group, panes, focused, insertAt, onShow, onClose, onDra
 	const hidden = useHiddenTabs(scroller, shown, panes);
 	// Whether a tab has a closable one to its right, from one walk: the band renders on every drag move.
 	const lastClosable = shown.findLastIndex((tab) => panes.get(tab)!.closable);
-	const active = group.active === null ? -1 : shown.indexOf(group.active);
+	const active = inUse === undefined ? -1 : shown.indexOf(inUse);
 	const insert = <span className={styles.insert} data-pane-insert="" />;
 	return (
 		<div
@@ -49,18 +51,18 @@ export function TabBar({ group, panes, focused, insertAt, onShow, onClose, onDra
 			data-pane-solo={shown.length === 1 ? shown[0] : undefined}
 			data-pane-tabs=""
 		>
-			<Tabs.Root className={styles.tabs} value={group.active}>
+			<Tabs.Root className={styles.tabs} value={inUse ?? null}>
 				<div className={styles.scroller} ref={scroller}>
 					<Tabs.List aria-label={t("tabs")} className={styles.list}>
 						{shown.map((tab, index) => (
 							<Fragment key={tab}>
-								{insertAt === index ? insert : null}
+								{insertBefore === tab ? insert : null}
 								<PaneTab
 									pane={tab}
 									index={index}
 									shown={shown}
 									panes={panes}
-									active={tab === group.active}
+									active={tab === inUse}
 									closesRight={index < lastClosable}
 									onShow={onShow}
 									onClose={onClose}
@@ -68,7 +70,7 @@ export function TabBar({ group, panes, focused, insertAt, onShow, onClose, onDra
 								/>
 							</Fragment>
 						))}
-						{insertAt !== undefined && insertAt >= shown.length ? insert : null}
+						{insertBefore === null ? insert : null}
 					</Tabs.List>
 				</div>
 			</Tabs.Root>

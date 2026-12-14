@@ -683,7 +683,7 @@ function StartAppSheet({
 	const { t } = useMessages(page);
 	const text = useMessageText();
 	const { sheet, open } = useDialog(onClose);
-	const action = useAction();
+	const action = useAction(setter);
 	if (!open) return null;
 	const pick = async (app: ViewId) => {
 		const result = await action.run((ctx) => setter.setApp({ app }, ctx));
@@ -766,6 +766,8 @@ function Manage({
 	const rename = ready?.can.rename;
 	const move = parentHeld.kind === "ready" ? parentHeld.held.can.move : undefined;
 	const action = useAction(ready);
+	// Archive is the parent's call (its Move tick): its own action on that object, so a call out keeps the parent held.
+	const archiving = useAction(move);
 	const links = useLinks();
 	const [open, setOpen] = useState<"move" | "delete" | undefined>(undefined);
 	const target = { kind: "workspace", workspace } as const;
@@ -789,7 +791,7 @@ function Manage({
 								onChoose={
 									rename === undefined
 										? undefined
-										: (next) => action.run((ctx) => rename.setOpensWith({ opensWith: next }, ctx))
+										: (next) => action.overlap((ctx) => rename.setOpensWith({ opensWith: next }, ctx))
 								}
 								opensWith={opensWith}
 								target={target}
@@ -807,10 +809,12 @@ function Manage({
 							<ActionRow
 								danger
 								data={{ "data-things-archive": "archive" }}
-								disabled={action.pending}
+								disabled={archiving.pending}
 								Icon={ArchiveIcon}
 								label={t("archive")}
-								onChoose={() => action.run((ctx) => move.archiveWorkspace({ workspace, archived: true }, ctx))}
+								onChoose={() =>
+									archiving.run((ctx) => move.archiveWorkspace({ workspace, archived: true }, ctx))
+								}
 							/>
 						) : null}
 						{deletes ? (
@@ -831,6 +835,7 @@ function Manage({
 				</RowNote>
 			) : null}
 			<ErrorLine text={action.error} />
+			<ErrorLine text={archiving.error} />
 			{open === "move" && info.parent !== null ? (
 				<MoveDialog
 					kind={info.kind}

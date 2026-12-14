@@ -17,6 +17,7 @@ import {
 	SessionId,
 	type Static,
 	str,
+	TypedPath,
 	union,
 	unknown,
 } from "@earendil-works/p4/v1";
@@ -61,13 +62,23 @@ export const ToolsAllowlist = arr(str({ min: 1, max: 200 }));
 export type ToolsAllowlist = Static<typeof ToolsAllowlist>;
 
 /**
- * Where a conversation works: a machine (its thing's id) and a full folder path on it (POSIX: starting with `/`), so
- * every writer (a move, a session's input, session defaults) gets the rule from the schema's check at the wire.
+ * Where a conversation works: a machine (its thing's id) and a placed folder on it (`FolderPath`: as the machine spells
+ * it, POSIX or Windows), as every location is stored and answered; two are one place exactly when their fields are
+ * `===`. A request names one as `LocationInput`, which the server places at the write.
  */
 export const Location = obj({ machine: str<MachineId>({ min: 1, max: 200 }), folder: FolderPath });
 
 /** Where a conversation works (see `Location`). */
 export type Location = Static<typeof Location>;
+
+/**
+ * A location as a request names it: a machine and a full path on it as typed (`TypedPath`), which the server places on
+ * that machine (`placedFolder`) before it stores the `Location`.
+ */
+export const LocationInput = obj({ machine: str<MachineId>({ min: 1, max: 200 }), folder: TypedPath });
+
+/** A location as a request names it (see `LocationInput`). */
+export type LocationInput = Static<typeof LocationInput>;
 
 /** The thinking levels, in order (Durable's): what a picker offers. */
 export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;

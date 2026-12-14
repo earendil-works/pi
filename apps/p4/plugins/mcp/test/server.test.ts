@@ -38,7 +38,13 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import type { Person } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
-import { type McpServerId, McpServerKind, type McpStatus, type McpTransport } from "../contract.ts";
+import {
+	type McpServerId,
+	McpServerKind,
+	type McpStatus,
+	type McpTransport,
+	type McpTransportInput,
+} from "../contract.ts";
 import { mcpPlugin } from "../plugin.ts";
 import mcpServer from "../server.ts";
 import { McpStore } from "../store.ts";
@@ -69,7 +75,12 @@ beforeEach(async () => {
 			host.serve(ServerRuntime, {
 				// The things plugin reads the machine, This device and the connection the data directory and home.
 				compose: () =>
-					({ machine: { user: "ann", hostname: "test" }, dataDir: dir, home }) as unknown as ServerRuntime,
+					({
+						machine: { user: "ann", hostname: "test" },
+						dataDir: dir,
+						stateDir: dir,
+						home,
+					}) as unknown as ServerRuntime,
 			}),
 		),
 	};
@@ -92,7 +103,7 @@ afterEach(async () => {
 });
 
 /** Makes an MCP server named "Fake" reached through `transport` in `where` (Pi by default), as `person`. */
-function makeAs(person: Person, transport: McpTransport, where = k.pi): Promise<McpServerId> {
+function makeAs(person: Person, transport: McpTransportInput, where = k.pi): Promise<McpServerId> {
 	// The make made a thing of the MCP server kind.
 	return k.things.make(
 		{
@@ -161,12 +172,12 @@ describe("connecting", () => {
 		});
 	});
 
-	it("starts a stdio server's program in its folder, else in This device's home", async () => {
+	it("starts a stdio server's program in its folder (placed: as This device spells it), else in its home", async () => {
 		const ann = await k.person("Ann");
 		const session = ids.session("s1");
 		const here = await k.workspace(session);
 		const agents: P4Principal = { kind: "worker", session };
-		const where = async (transport: McpTransport) => {
+		const where = async (transport: McpTransportInput) => {
 			const server = await makeAs(ann, transport, here);
 			return k.holding(agents, here, server, async (ref, ctx) => {
 				const use = withTicks(ref, "use")!;
@@ -177,9 +188,14 @@ describe("connecting", () => {
 		assert.deepEqual(await where(stdio()), { content: [{ type: "text", text: home }] }, "the home folder");
 		const folder = await realpath(tmpdir());
 		assert.deepEqual(
-			await where({ ...stdio(), folder: folder as FolderPath }),
+			await where({ ...stdio(), folder: `${folder}/./` }),
 			{ content: [{ type: "text", text: folder }] },
-			"its own folder",
+			"its own folder, as typed with a `.` and a trailing `/`: placed",
+		);
+		await assert.rejects(
+			makeAs(ann, { ...stdio(), folder: join(dir, "missing") }, here),
+			/can't be placed/,
+			"a missing folder refused",
 		);
 	});
 

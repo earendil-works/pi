@@ -34,9 +34,8 @@ import {
 	useTargetNames,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
-import { memo, useState } from "react";
+import { memo, useRef, useState } from "react";
 import styles from "./backup.module.css";
 import type { BackupId, BackupKind, BackupNow, BackupState, BackupTargetId, ChosenTarget, Counts } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -61,14 +60,29 @@ export function BackupSettings({
 	const { enabled, target, counts } = held.data;
 	const action = useAction(held);
 	const { t } = useMessages(messages);
+	// The newest pick of where backups go: an older one's refusal (the store refuses a pick a newer one overtook) is no
+	// one's to read.
+	const latestPick = useRef(0);
 	const manage = held.can.manage;
 	// The reads are Manage's: a holder without it has no part (its hold is refused before it draws).
 	if (manage === undefined) return null;
 	const folder = folderOf(target);
-	const choose = (location: Location) =>
-		action.run((ctx) =>
-			manage.setTarget({ type: "folder", settings: { machine: location.machine, path: location.folder } }, ctx),
-		);
+	// A pick while the one before is out goes too (`overlap`); the latest wins: the store orders the saves, the part drops
+	// an overtaken pick's answer.
+	const choose = (location: Location) => {
+		const pick = ++latestPick.current;
+		return action.overlap(async (ctx) => {
+			try {
+				await manage.setTarget(
+					{ type: "folder", settings: { machine: location.machine, path: location.folder } },
+					ctx,
+				);
+			} catch (error) {
+				if (pick !== latestPick.current) return;
+				throw error;
+			}
+		});
+	};
 	return (
 		<div className={styles.part} data-backup-settings="">
 			<RowList>
@@ -138,10 +152,7 @@ function Sessions({ counts, ...place }: Place & { readonly counts: Counts }) {
 			<RowList>
 				{STATES.map((each) => (
 					<ValueRow
-						// Only a row that opens its sheet is an open: a zero count's row is plain.
-						data={
-							counts[each] === 0 ? { "data-backup-state": each } : { ...PANE_OPENS, "data-backup-state": each }
-						}
+						data={{ "data-backup-state": each }}
 						key={each}
 						label={t(each)}
 						onChoose={
@@ -178,7 +189,7 @@ const SESSIONS = "sessions";
 /** A folder target's place, as the part reads it from the chosen target (another type's: none). */
 function folderOf(target: ChosenTarget | null): Location | undefined {
 	if (target?.type !== "folder") return undefined;
-	// The store checked them against the folder type's schema when they were chosen (a full path).
+	// machine-paths: stored as the folder target's open placed it (a placed folder), checked against its schema then.
 	const { machine, path } = target.settings as { machine: MachineId; path: FolderPath };
 	return { machine, folder: path };
 }

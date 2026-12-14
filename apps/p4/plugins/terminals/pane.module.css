@@ -296,6 +296,10 @@
 	color: var(--semantic-color-text-secondary);
 }
 
+/* Why the pane can't show terminals, selectable (the page's default is none, reset.css): it gets copied. */
 .error {
 	color: var(--semantic-color-text-negative);
+	cursor: auto;
+	-webkit-user-select: text;
+	user-select: text;
 }

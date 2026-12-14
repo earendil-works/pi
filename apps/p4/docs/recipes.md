@@ -158,7 +158,8 @@ function CounterScreen({ held }: ThingViewProps<typeof CounterKind, ["count"]>) 
 - `read: ["count"]` is what the view reads: its hold follows it from the first answer, and the view renders only once
   the hold is ready, with the count in `held.data`. `thingPage` draws loading, "Not available" and a failure itself.
 - `held.can.write` is what Write lets the reader do (`undefined` without it): a new object when the grant changes, so
-  the +1 goes the moment Write is taken away. `useAction(held)` runs the call and keeps its pending state and refusal.
+  the +1 goes the moment Write is taken away. `useAction(held)` runs the call and keeps its pending state and refusal;
+  `run` takes one call at a time (a double press answers `busy`), so the button disables on `pending` for looks only.
 - The view needs no layout of its own for a phone: Elanor's `Stack` fits both.
 
 ```ts
@@ -438,10 +439,12 @@ export function TallySettings({ held, readOnly }: ThingSettingsProps<typeof Tall
   const [draft, setDraft] = useState<string>();
   const save = async () => {
     if (edit === undefined || draft === undefined) return;
-    // Typed back to the goal: nothing to write, and the field follows the goal again.
-    if (draft === String(goal)) return setDraft(undefined);
+    // Typed back to the goal: nothing to write, and the field follows the goal again; unless a write is out (a
+    // revert of it is a write of its own).
+    if (draft === String(goal) && !action.pending) return setDraft(undefined);
     const sent = draft;
-    const result = await action.run((ctx) => edit.setGoal({ goal: Number(sent) }, ctx));
+    // A save while the last one is out goes too (`overlap`): each text typed counts.
+    const result = await action.overlap((ctx) => edit.setGoal({ goal: Number(sent) }, ctx));
     // Taken: the field follows the goal again, unless the person typed on since.
     if (result.kind === "done") setDraft((now) => (now === sent ? undefined : now));
   };
@@ -959,8 +962,8 @@ self.contribute(SessionParts, [
   `useSessionSide()` is `undefined` where a session shows without an area (its own view, a hosted view): offer
   nothing there.
 - A control in the entry that opens something (`route.go`, `useSessionSide()?.open`, a link's `open`, a first sheet)
-  is a link or carries `PANE_OPENS` (`/v1/web/layout`, spread on it): a press on it in a pane not focused is then that
-  open alone. Unmarked, the press focuses the entry's pane first, and Back from the open skips the view shown before.
+  is a link or a button: a press on it in a pane not focused is then that open alone. A plain element with a click
+  handler focuses the entry's pane first, and Back from the open skips the view shown before.
 
 See: target [§18](target-api.md#18-reusing-built-ins) (`SessionParts`), [§20](target-api.md#20-writing-an-app-the-coding-app)
 ("The session frame", "The session's area").
@@ -1049,7 +1052,8 @@ and those coming down from above, each opening its own face with its kind's Sett
 registry: a setting is a thing. Declare a thing kind with a Settings part, and it appears in Things like any other.
 A thing made at the place (+ New here) shows its name alone; an inherited one adds `(from <place>)`. An `override`
 kind shows only the one in effect, with Override here and Disable here on one from above. A row of your part that
-opens a sheet or another page carries `PANE_OPENS` in its `data`: a thing's face can show in a pane.
+opens a sheet or another page is a row with `onChoose` or `href` (a button or a link): a thing's face can show in a
+pane, where a press on it is then that open alone.
 
 ```tsx
 // rc-team/web.tsx
@@ -1075,7 +1079,7 @@ export function MotdSettings({ held, readOnly }: ThingSettingsProps<typeof MotdK
   ("Model provider", "Machines").
 - Each control needs its tick: without it a row is read only, never hidden.
 - A Settings face can show in a pane (a session's area shows a kind with no view of its own by its face): a row that
-  opens a sheet or another page carries `PANE_OPENS` in its `data`, so a press on it there is that open alone.
+  opens a sheet or another page is a button or a link (`onChoose`, `href`), so a press on it there is that open alone.
 - An install-wide setting of Pi's own, not a thing, is a row in This Pi: `PiSettings` (`/v1/web`), owners only.
 
 See: target [§20 "A place's Settings"](target-api.md#a-places-settings), [apps.md "Settings
@@ -1784,7 +1788,6 @@ import {
   useThings,
   type WorkspaceViewProps,
 } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { memo, useMemo } from "react";
 import { InviteButton } from "./invite-button.tsx";
 import { messages } from "./messages.ts";
@@ -1804,7 +1807,6 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
         <NewNotebook workspace={workspace} />
         <InviteButton workspace={workspace} />
         <IconButton
-          {...PANE_OPENS}
           aria-label={t("settings")}
           data-team-settings=""
           onClick={() => links.open({ kind: "workspace", workspace }, { kind: "settings" })}
@@ -2000,7 +2002,7 @@ export function useMarkSeen(workspace: WorkspaceId, tally: TallyId): MarkSeen {
   useEffect(() => {
     if (marks === undefined || seen?.tally !== tally) return;
     const { shown } = seen;
-    action.run(async (ctx) => {
+    action.overlap(async (ctx) => {
       try {
         await marks.plain.set({ workspace, row: tally, mark: SeenAt.name, value: shown }, ctx);
       } catch (error) {
@@ -2008,7 +2010,7 @@ export function useMarkSeen(workspace: WorkspaceId, tally: TallyId): MarkSeen {
         if (!(isChordError(error, "invalid") && messageOf(error)?.key === "markBelow")) throw error;
       }
     });
-  }, [marks, seen, workspace, tally, action.run]);
+  }, [marks, seen, workspace, tally, action.overlap]);
   const onShown = useCallback(
     (shown: number) =>
       setSeen((before) => (before?.tally === tally && before.shown >= shown ? before : { tally, shown })),
@@ -2025,6 +2027,8 @@ export function useMarkSeen(workspace: WorkspaceId, tally: TallyId): MarkSeen {
   refusal (`action.error`), which the hook hands back as `error` for the caller to show (`<ErrorLine text={error} />`):
   a hook that makes an action answers its error too, or nobody can draw it (test: `rc-tally/test/tally-page.test.tsx`,
   "the seen mark").
+- The write goes through `action.overlap`: a higher count while the lower one's write is out goes at once, never
+  `busy` (each mark counts; the server keeps the highest).
 - `MyMarks` has no state and no ticks: `useHeld(MyMarks, {}, [])` reads nothing, and its `set` is in `held.plain`.
 
 See: target [§14 "Row facts, summaries and marks"](target-api.md#row-facts-summaries-and-marks).
@@ -2059,7 +2063,7 @@ import {
   useSelection,
   type WorkspaceViewProps,
 } from "@earendil-works/p4/v1/web";
-import { markOf, SessionMark } from "@earendil-works/p4/v1/web/sessions";
+import { markOf, reasonOf, SessionMark } from "@earendil-works/p4/v1/web/sessions";
 import { memo } from "react";
 import { TeamSessions } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -2088,16 +2092,18 @@ export function Sessions({ workspace }: WorkspaceViewProps<undefined>) {
 
 /** One session: a link to it, its mark and name, bold while unread. */
 const SessionRow = memo(function SessionRow({ row, href }: { readonly row: SelectionRow; readonly href: string }) {
+  const status = markOf(row);
   return (
-    <ButtonLink hierarchy="tertiary" className={markOf(row) === "unread" ? styles.unread : undefined} href={href}>
-      <SessionMark row={row} /> {row.name}
+    <ButtonLink hierarchy="tertiary" className={status === "unread" ? styles.unread : undefined} href={href}>
+      <SessionMark reason={reasonOf(row)} status={status} /> {row.name}
     </ButtonLink>
   );
 });
 ```
 
-- A level's children carry them too: `<SessionMark row={child.presence} />` for each present child. A token reads the
-  `Components` registry on its first render already, so each row draws it as it is.
+- A level's children carry them too: `<SessionMark reason={reasonOf(child.presence)} status={markOf(child.presence)} />`
+  for each present child. A token reads the `Components` registry on its first render already, so each row draws it
+  as it is.
 - A session known by its id is a link (`useLinks().href({ kind: "workspace", workspace })`): no read per row; the
   page finds its path on arrival.
 - A row never marked is never unread: no mark is written when a session is made.
@@ -2628,7 +2634,6 @@ export const TallyRoute: RouteShape<TallyMode> = {
 // rc-tally/tally-view.tsx
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import { ErrorLine, type ThingViewProps, useAction, useEvents, useMessages } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { useState } from "react";
 import type { TallyKind } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -2666,7 +2671,6 @@ export function TallyScreen({ held, route }: ThingViewProps<typeof TallyKind, ty
         </Button>
       )}
       <Button
-        {...PANE_OPENS}
         hierarchy="tertiary"
         data-tally-mode
         onClick={() => route.go(route.value === "goal" ? "count" : "goal")}
@@ -2686,13 +2690,14 @@ export function TallyScreen({ held, route }: ThingViewProps<typeof TallyKind, ty
 - Read what you show from `held.data`; what a tick lets the reader do from `held.can.<tick>` (`undefined` without it;
   a new object when the grant changes, so a `memo` child given it renders again); a member only some readers have
   (here the `counted` event, Read's) through `held.can.<tick>?.member` with `useWatch` or `useEvents`.
-- Call through `useAction(held)` from handlers, never in render: `run` answers the call's result (`done` or `failed`),
-  never throws, and its `pending` and `error` belong to this thing, so a late answer for another tally shows nothing
-  here.
+- Call through `useAction(held)` from handlers, never in render: `run` answers the call's result (`done`, `failed`, or
+  `busy` while a call is out), never throws, and its `pending` and `error` belong to this thing, so a late answer for
+  another tally shows nothing here. A child that only calls takes the tick (`useAction(held.can.write)`), not the
+  whole `held`.
 - A malformed piece (parse answers `undefined`) falls back to the view's start with a replace.
 - A control that opens something (a `route.go`, `useSessionSide()?.open`, a link's `open`, a first sheet) is a link or
-  carries `PANE_OPENS` (`/v1/web/layout`): in a session's area, where any kind's view can show, a press on it is then
-  that open alone. Unmarked, the press focuses its pane first, and Back from the open skips the view shown before.
+  a button: in a session's area, where any kind's view can show, a press on it is then that open alone. A plain
+  element with a click handler focuses its pane first, and Back from the open skips the view shown before.
 - `data-<plugin>…` attributes on what a test finds.
 
 Test: `rc-tally/test/tally-route.test.ts`.
@@ -2838,9 +2843,33 @@ See: target [§18](target-api.md#18-reusing-built-ins), [§21 "The chrome"](targ
 a drawer below; the rules are [`page.md`](page.md)'s. `NewNotebook` ([make a thing from the
 page](#i-want-to-make-a-thing-from-the-page)) opens its sheet with `sheet.open("new-notebook")`, draws it while
 `sheet.isOpen("new-notebook")`, and navigates to the new notebook before `sheet.close()`. The control that opens the
-first sheet carries `PANE_OPENS` (`/v1/web/layout`): inside a pane a press on it is then that open alone.
+first sheet is a button: inside a pane a press on it is then that open alone.
 
 See: target [§21 "Back, reload, links"](target-api.md#back-reload-links).
+
+### I want my pane's scroll position kept on Back
+
+Nothing to write: the chrome keeps every scroller inside the main area per history entry, as a browser keeps a
+document's ([`page.md`](page.md) "Phone and desktop", "Back keeps your own scrollers too"). A list scrolled in its own
+pane, the reader opening a row (a step) and coming Back, finds the list where it was, from the first frame, though your
+view mounted again:
+
+```tsx
+// Kept as it is: an ordinary scroller, its class from your CSS module.
+<div className={styles.list}>{rows.map((row) => <Row key={row.id} row={row} />)}</div>
+```
+
+- The chrome knows the element by its place: from the main area down, each element's tag, `class` and index among
+  like siblings. Draw the same tree at the same entry; put state on a wrapper in a data attribute, not a class.
+- Rows that come after the view mounts are waited for (until 500 ms pass with no growth), as for the main area.
+- A scroller that places itself as it mounts (follows its end, jumps to the chosen row) checks
+  `element.dataset.restoring` first: while it is set, the chrome is putting it back, and a scroll then is the reader's
+  place (`"end"`: to its end) (`plugins/transcript/list/virtual-list.tsx`, `putBackAway`).
+
+Test it in the browser: scroll, step away (`navigate` or a link), `browser.back()`, then read the scroller's
+`scrollTop` at every frame (`plugins/chrome/test/entry-scrollers.test.ts`).
+
+See: target [§21 "The chrome"](target-api.md#the-chrome) ("Scrolling").
 
 ### I want the built-in Settings and Share
 

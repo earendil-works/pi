@@ -112,7 +112,7 @@ export function Invite({
 	const [group, setGroup] = useState<Joins | undefined>(initialGroup);
 	// The link made, and the note it was made with.
 	const [made, setMade] = useState<{ readonly url: string; readonly note: string } | undefined>(undefined);
-	const action = useAction();
+	const action = useAction(share);
 	if (!open) return null;
 	const count = usesOf(uses);
 	// A link being made: the form stays as it was sent until its answer, never showing a link it doesn't make.

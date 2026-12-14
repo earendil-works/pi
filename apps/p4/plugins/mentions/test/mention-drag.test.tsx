@@ -1,5 +1,5 @@
 // Mentions on a drag (`mention-drag.ts`), on a page stand-in's window (its origin): what a source puts on the drag
-// reads back at the drop as it was put, its text for any other target, copying; while the drag is over a target it
+// reads back at the drop as it was put, with the workspace it started in, its text for any other target, copying; while the drag is over a target it
 // says that it carries mentions, and which types; a drag from another origin, or one whose data doesn't fit, reads as
 // none.
 
@@ -34,10 +34,10 @@ describe("mentions on a drag", () => {
 
 	afterEach(() => page.close(context));
 
-	it("reads back at the drop as put, its text for other targets, copying", () => {
+	it("reads back at the drop as put, with the workspace it started in, its text for other targets, copying", () => {
 		const data = dragData();
-		dragMentions(data as DataTransfer, [NOTEBOOK, TEAM], "Ideas, Team");
-		assert.deepEqual(droppedMentions(data as DataTransfer), [NOTEBOOK, TEAM]);
+		dragMentions(data as DataTransfer, { from: team, mentions: [NOTEBOOK, TEAM] }, "Ideas, Team");
+		assert.deepEqual(droppedMentions(data as DataTransfer), { from: team, mentions: [NOTEBOOK, TEAM] });
 		assert.equal(data.getData("text/plain"), "Ideas, Team");
 		assert.equal(data.effectAllowed, "copy");
 		assert.ok(page.errors.length === 0);
@@ -46,7 +46,7 @@ describe("mentions on a drag", () => {
 	it("says while dragged that it carries mentions, and which types", () => {
 		const data = dragData();
 		assert.equal(carriesMentions(data as DataTransfer), false, "nothing put yet");
-		dragMentions(data as DataTransfer, [NOTEBOOK, TEAM], "Ideas, Team");
+		dragMentions(data as DataTransfer, { from: team, mentions: [NOTEBOOK, TEAM] }, "Ideas, Team");
 		assert.equal(carriesMentions(data as DataTransfer), true);
 		assert.equal(carriesMentions(data as DataTransfer, [thingMentionType(NotesKind).name]), true, "a notebook");
 		assert.equal(carriesMentions(data as DataTransfer, [PartyMention.name, WorkspaceMention.name]), true);
@@ -61,10 +61,18 @@ describe("mentions on a drag", () => {
 			return droppedMentions(data as DataTransfer);
 		};
 		const mentions: readonly MentionPart[] = [TEAM];
-		assert.deepEqual(put(JSON.stringify({ origin: location.origin, mentions })), mentions, "the wire as written");
-		assert.equal(put(JSON.stringify({ origin: "https://other.example", mentions })), undefined, "another origin");
-		assert.equal(put(JSON.stringify({ origin: location.origin, mentions: [] })), undefined, "no mention");
-		assert.equal(put(JSON.stringify({ origin: location.origin, mentions: [{ type: "" }] })), undefined);
+		assert.deepEqual(
+			put(JSON.stringify({ origin: location.origin, from: team, mentions })),
+			{ from: team, mentions },
+			"the wire as written",
+		);
+		assert.equal(
+			put(JSON.stringify({ origin: "https://other.example", from: team, mentions })),
+			undefined,
+			"another origin",
+		);
+		assert.equal(put(JSON.stringify({ origin: location.origin, from: team, mentions: [] })), undefined, "no mention");
+		assert.equal(put(JSON.stringify({ origin: location.origin, from: team, mentions: [{ type: "" }] })), undefined);
 		assert.equal(put("{"), undefined, "not JSON");
 		assert.equal(droppedMentions(dragData() as DataTransfer), undefined, "nothing put");
 	});

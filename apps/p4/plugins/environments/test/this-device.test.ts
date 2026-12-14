@@ -6,10 +6,12 @@
 // without `listFiles`, and under the flag the server doesn't start (the environments plugin's setup throws). The daemon
 // is this checkout's (`npm run build:daemon` in packages/env) or `P4_PI_ENV_DAEMONS`'s. Its kept terminals go through
 // the daemon in both modes that have one, and none on Node without one; a kept terminal's program outlives the
-// keeper's connection: the next connection lists it and attaches to it.
+// keeper's connection: the next connection lists it and attaches to it. On Windows the same, but what it can't show
+// there: a command's parent (its shells don't name it: `$PPID` reads 1), kept terminals (pi-env's daemon keeps none on
+// Windows yet), and a failing daemon (its stand-in is a shell script).
 
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -25,6 +27,7 @@ import {
 	Things,
 } from "@earendil-works/p4/v1/server";
 import { ids, type KindServer, kindServer, within } from "@earendil-works/p4/v1/testing";
+import { deviceRuntime } from "../../../test/device-runtime.ts";
 import { closeTerminalScope } from "../../../test/kept-terminals.ts";
 import { eventually } from "../../../test/until.ts";
 import { MachineConnections, type MachineHost, reachMachine, reconnectMachine } from "../contract.server.ts";
@@ -67,7 +70,8 @@ function daemon(): string {
 
 /** The environments plugin's server beside the things plugin's, started with the variables as they are now. */
 async function start(): Promise<KindServer<typeof ThisDevice>> {
-	n = await kindServer({ name: "pi.environments", root: ROOT, server: environmentsServer }, ThisDevice, context);
+	const plugin = { name: "pi.environments", root: ROOT, server: environmentsServer };
+	n = await kindServer(plugin, ThisDevice, context, [deviceRuntime(dir)]);
 	return n;
 }
 
@@ -97,7 +101,10 @@ async function tree(): Promise<string> {
 	return root;
 }
 
-/** The parent process of a shell `env` runs a command in: the server itself, or the daemon. */
+/** Whether this machine runs Windows, where some of the cases can't show what they pin (the file's head). */
+const WINDOWS = process.platform === "win32";
+
+/** The parent process of a shell `env` runs a command in: the server itself, or the daemon (never asked on Windows). */
 async function parentOf(env: ExecutionEnv): Promise<number> {
 	const output: string[] = [];
 	const ran = await env.exec("echo $PPID", { onOutput: (text) => output.push(text) }, context);
@@ -106,6 +113,14 @@ async function parentOf(env: ExecutionEnv): Promise<number> {
 }
 
 describe("This device's host", () => {
+	it("hides Pi's data and state folders as This device spells them: a link to one, its target", async () => {
+		// Opus and Astra B, round 1: the backup's check compares placed folders with these, so they are placed too.
+		await mkdir(join(dir, "real-data"));
+		await symlink(join(dir, "real-data"), join(dir, "data"));
+		const { hidden } = await reach(await start());
+		assert.deepEqual(hidden, [join(dir, "real-data"), join(dir, "state")], "placed at the connect");
+	});
+
 	it("is Node without a daemon (P4_PI_ENV_DAEMONS on a directory without one): no listFiles", async () => {
 		process.env.P4_PI_ENV_DAEMONS = dir;
 		delete process.env.P4_LOCAL_PI_ENV;
@@ -113,7 +128,7 @@ describe("This device's host", () => {
 		assert.equal(terminals, undefined, "no kept terminals without a daemon");
 		assert.equal(env.listFiles, undefined, "no listFiles without a daemon");
 		assert.ok(env instanceof NodeExecutionEnv && !(env instanceof LocalExecutionEnv), "Node, no daemon");
-		assert.equal(await parentOf(env), process.pid);
+		if (!WINDOWS) assert.equal(await parentOf(env), process.pid);
 	});
 
 	it("is Node with the daemon's listFiles without the flag: commands run in the server's own process tree", async () => {
@@ -122,7 +137,7 @@ describe("This device's host", () => {
 		const { env, terminals } = await reach(await start());
 		assert.ok(terminals !== undefined, "kept terminals through the daemon");
 		assert.ok(env instanceof LocalExecutionEnv, "Node with the daemon's listing on the server");
-		assert.equal(await parentOf(env), process.pid, "a command runs under the server");
+		if (!WINDOWS) assert.equal(await parentOf(env), process.pid, "a command runs under the server");
 		const listed = await env.listFiles!(await tree(), {}, context);
 		assert.ok(listed.ok);
 		assert.deepEqual(
@@ -137,7 +152,7 @@ describe("This device's host", () => {
 		const { env, terminals } = await reach(await start());
 		assert.ok(terminals !== undefined, "kept terminals through the daemon");
 		assert.ok(env instanceof RemoteExecutionEnv, "the remote path");
-		assert.notEqual(await parentOf(env), process.pid, "a command runs under the daemon");
+		if (!WINDOWS) assert.notEqual(await parentOf(env), process.pid, "a command runs under the daemon");
 		const root = await tree();
 		const read = await env.readTextFile(join(root, "src", "a.ts"), context);
 		assert.ok(read.ok && read.value === "a");
@@ -146,72 +161,90 @@ describe("This device's host", () => {
 });
 
 describe("This device's kept terminals", () => {
-	it("keep a program across the keeper's connection: the next one lists it and attaches to it", async (test) => {
-		daemon();
-		const server = await start();
-		const scope = `test:${server.pi}`;
-		// A timeout can stop the keeper before the case gets to close its terminal.
-		test.after(() => closeTerminalScope(scope));
-		const { terminals } = await reach(server);
-		assert.ok(terminals !== undefined);
-		const opened = await terminals.open({
-			cwd: dir,
-			argv: ["/bin/sh"],
-			cols: 80,
-			rows: 24,
-			keep: { scope, tag: { case: 1 } },
-			onData: () => {},
-		});
-		const id = opened.kept as string;
-		try {
-			opened.write("MARK=kept-$((20+1)); echo $MARK\r");
-			await server.host.root(async (ctx) => reconnectMachine(await thisDevice(server), ctx), context);
-			const again = await reach(server);
-			assert.notEqual(again.terminals, terminals, "a new connection");
-			const [listed] = await again.terminals!.list(scope);
-			assert.deepEqual([listed?.id, listed?.tag, listed?.exitCode], [id, { case: 1 }, null]);
-			let output = "";
-			const attached = await again.terminals!.attach({
-				scope,
-				id,
+	const keeps = { skip: WINDOWS && "pi-env's daemon keeps no terminals on Windows yet" };
+	it(
+		"keep a program across the keeper's connection: the next one lists it and attaches to it",
+		keeps,
+		async (test) => {
+			daemon();
+			const server = await start();
+			const scope = `test:${server.pi}`;
+			// A timeout can stop the keeper before the case gets to close its terminal.
+			test.after(() => closeTerminalScope(scope));
+			const { terminals } = await reach(server);
+			assert.ok(terminals !== undefined);
+			let first = "";
+			const opened = await terminals.open({
+				cwd: dir,
+				argv: ["/bin/sh"],
+				cols: 80,
+				rows: 24,
+				keep: { scope, tag: { case: 1 } },
 				onData: (bytes) => {
-					output += new TextDecoder().decode(bytes);
+					first += new TextDecoder().decode(bytes);
 				},
 			});
-			attached.write("echo still-$MARK\r");
-			await eventually(
-				() => output,
-				(text) => text.includes("still-kept-21"),
-			);
-		} finally {
-			await (await reach(server)).terminals!.close(scope, id);
-		}
-	});
+			const id = opened.kept as string;
+			try {
+				opened.write("MARK=kept-$((20+1)); echo $MARK\r");
+				// The shell ran it before the connection goes: a write still in flight would go with it.
+				await eventually(
+					() => first,
+					(text) => text.includes("kept-21"),
+				);
+				await server.host.root(async (ctx) => reconnectMachine(await thisDevice(server), ctx), context);
+				const again = await reach(server);
+				assert.notEqual(again.terminals, terminals, "a new connection");
+				const [listed] = await again.terminals!.list(scope);
+				assert.deepEqual([listed?.id, listed?.tag, listed?.exitCode], [id, { case: 1 }, null]);
+				let output = "";
+				const attached = await again.terminals!.attach({
+					scope,
+					id,
+					onData: (bytes) => {
+						output += new TextDecoder().decode(bytes);
+					},
+				});
+				attached.write("echo still-$MARK\r");
+				await eventually(
+					() => output,
+					(text) => text.includes("still-kept-21"),
+				);
+			} finally {
+				await (await reach(server)).terminals!.close(scope, id);
+			}
+		},
+	);
 });
 
 describe("This device's status", () => {
-	it("is unavailable after its daemon failed to start, and ready once it started at the next reach", async () => {
-		const real = daemon();
-		const { platform, arch } = process;
-		const named = join(dir, "daemons");
-		const script = join(named, `pi-env-${platform === "win32" ? "windows" : platform}-${arch}`, "pi-env");
-		await mkdir(join(script, ".."), { recursive: true });
-		await writeFile(script, "#!/bin/sh\nexit 3\n");
-		await chmod(script, 0o755);
-		process.env.P4_PI_ENV_DAEMONS = named;
-		process.env.P4_LOCAL_PI_ENV = "1";
-		const server = await start();
-		const leo = await server.person("Leo");
-		const device = await thisDevice(server);
-		await server.holding(leo, server.pi, device, async (held, ctx) => {
-			assert.equal(held.status.value, "ready", "before any connect");
-			await assert.rejects(reach(server), /exited with code 3 before it was ready/);
-			await until(held.status, (status) => status === "unavailable", within("unavailable", ctx));
-			await writeFile(script, `#!/bin/sh\nexec '${real}' "$@"\n`);
-			await reach(server);
-			await until(held.status, (status) => status === "ready", within("ready again", ctx));
-		});
-	});
+	const stood = { skip: WINDOWS && "the failing daemon's stand-in is a shell script" };
+	it(
+		"is unavailable after its daemon failed to start, and ready once it started at the next reach",
+		stood,
+		async () => {
+			const real = daemon();
+			const { platform, arch } = process;
+			const named = join(dir, "daemons");
+			const script = join(named, `pi-env-${platform === "win32" ? "windows" : platform}-${arch}`, "pi-env");
+			await mkdir(join(script, ".."), { recursive: true });
+			await writeFile(script, "#!/bin/sh\nexit 3\n");
+			await chmod(script, 0o755);
+			process.env.P4_PI_ENV_DAEMONS = named;
+			process.env.P4_LOCAL_PI_ENV = "1";
+			const server = await start();
+			const leo = await server.person("Leo");
+			const device = await thisDevice(server);
+			await server.holding(leo, server.pi, device, async (held, ctx) => {
+				assert.equal(held.status.value, "ready", "before any connect");
+				await assert.rejects(reach(server), /exited with code 3 before it was ready/);
+				await until(held.status, (status) => status === "unavailable", within("unavailable", ctx));
+				await writeFile(script, `#!/bin/sh\nexec '${real}' "$@"\n`);
+				await reach(server);
+				await until(held.status, (status) => status === "ready", within("ready again", ctx));
+			});
+		},
+	);
 });
 
 describe("the flag without a daemon", () => {

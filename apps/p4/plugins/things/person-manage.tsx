@@ -25,7 +25,6 @@ import {
 	useWorkspace,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { useMemo, useState } from "react";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";
@@ -181,7 +180,7 @@ export function PersonActs({ row, signIns }: PersonPartProps) {
 				{people === undefined || row.machineOwner ? null : <OwnerAct people={people} row={row} />}
 				{manage === undefined || signIns === undefined || signIns === null ? null : (
 					<ActionRow
-						data={{ ...PANE_OPENS, "data-things-person-end": row.person }}
+						data={{ "data-things-person-end": row.person }}
 						label={`${t("endSignIns")}…`}
 						onChoose={() => setAsking("end")}
 					/>
@@ -189,7 +188,7 @@ export function PersonActs({ row, signIns }: PersonPartProps) {
 				{manage === undefined ? null : (
 					<ActionRow
 						danger
-						data={{ ...PANE_OPENS, "data-things-person-remove": row.person }}
+						data={{ "data-things-person-remove": row.person }}
 						label={`${t("removeFromPi")}…`}
 						onChoose={() => setAsking("remove")}
 					/>
@@ -293,7 +292,7 @@ function RoleValueRow({
 	return (
 		<>
 			<ValueRow
-				data={{ ...PANE_OPENS, "data-things-person-role": `${role.workspace}/${thing ?? ""}` }}
+				data={{ "data-things-person-role": `${role.workspace}/${thing ?? ""}` }}
 				label={place}
 				onChoose={removable ? () => setAsking(true) : undefined}
 				value={role.role === "none" ? t("roleNone") : t(RUNG_WORD[role.role])}

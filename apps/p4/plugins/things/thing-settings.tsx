@@ -61,7 +61,6 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { type RefObject, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SettingsNavigation, ThingTitleScope, useThingTitleScope } from "./contract.web.ts";
 import { ErrorLine } from "./error-line.tsx";
@@ -294,7 +293,7 @@ function FromLine({
 	const makes = useWatch(held.kind === "ready" ? held.held.can.present?.makes : undefined);
 	const kinds = useKindsData(["kinds"])?.kinds;
 	const links = useLinks();
-	const action = useAction();
+	const action = useAction(hide);
 	const [overriding, setOverriding] = useState(false);
 	const kind = kinds?.[row.kind];
 	if (kind === undefined || row.from === null) return null;
@@ -438,7 +437,7 @@ function Manage({
 							rename === undefined
 								? undefined
 								: (next) =>
-										action.run((ctx) =>
+										action.overlap((ctx) =>
 											rename.setView(
 												{ thing: row.thing, view: next?.kind === "view" ? next.view : null },
 												ctx,
@@ -451,7 +450,7 @@ function Manage({
 				) : null}
 				{moves ? (
 					<ActionRow
-						data={{ ...PANE_OPENS, "data-things-move-open": "" }}
+						data={{ "data-things-move-open": "" }}
 						label={t("moveOpen")}
 						onChoose={() => setOpen("move")}
 						plain
@@ -460,7 +459,7 @@ function Manage({
 				{deletes ? (
 					<ActionRow
 						danger
-						data={{ ...PANE_OPENS, "data-things-delete": "" }}
+						data={{ "data-things-delete": "" }}
 						label={t("delete")}
 						onChoose={() => setOpen("delete")}
 					/>

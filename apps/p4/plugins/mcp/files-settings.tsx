@@ -40,7 +40,6 @@ import {
 	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { memo, useMemo, useState } from "react";
 import type { McpStatus } from "./contract.ts";
 import { McpFileStatus, type PlaceStatus } from "./file-status.ts";
@@ -263,7 +262,7 @@ function Refused({
 		<>
 			<ValueRow
 				control={<NotLoaded />}
-				data={{ ...PANE_OPENS, "data-mcp-file-refused": server }}
+				data={{ "data-mcp-file-refused": server }}
 				label={server}
 				onChoose={() => sheet.open(REFUSED)}
 			/>
@@ -304,7 +303,7 @@ const ServerRow = memo(function ServerRow({
 	return (
 		<ValueRow
 			control={<StatusLine count={count} status={status} />}
-			data={{ ...PANE_OPENS, "data-mcp-file-server": name }}
+			data={{ "data-mcp-file-server": name }}
 			label={name}
 			onChoose={() => open(SERVER)}
 		/>

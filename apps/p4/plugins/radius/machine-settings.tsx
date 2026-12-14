@@ -25,7 +25,6 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { MachineSettingsExtras } from "@earendil-works/p4/v1/web/environments";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { useState } from "react";
 import type { Listing, RadiusMachine, RadiusMachineRow } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -146,7 +145,7 @@ function Listed({
 				{readOnly || listed === "gone" ? null : (
 					<ActionRow
 						danger
-						data={{ ...PANE_OPENS, "data-radius-remove": "" }}
+						data={{ "data-radius-remove": "" }}
 						label={t("remove")}
 						onChoose={() => setConfirming(true)}
 					/>

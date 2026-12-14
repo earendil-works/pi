@@ -17,9 +17,9 @@
 // means "nothing there": any other failure fails the look (`machine-paths.ts`). Each path is full, as the agent reads
 // the file.
 
-import type { Context } from "@earendil-works/p4/v1";
+import { appendedPath, type Context, lastName, parentPath, pathBelow } from "@earendil-works/p4/v1";
 import type { ExecutionEnv } from "@earendil-works/p4/v1/server";
-import { answered, entriesOf, fromRoot, pathParts, present, type Where } from "./machine-paths.ts";
+import { answered, entriesOf, fromRoot, present, type Where } from "./machine-paths.ts";
 import type { WatchTarget } from "./project-context.ts";
 import { skillFile } from "./skill-file.ts";
 import type { FoundSkills, Skill, SkillSource, Skipped } from "./skills-list.ts";
@@ -40,7 +40,7 @@ export async function foundSkills(at: Where, context: Context): Promise<FoundSki
 	const walked = await Promise.all(
 		roots.map(async (root) => {
 			const real = present(await at.env.canonicalPath(root.path, context));
-			return real === undefined ? [] : filesIn(at.env, root.path, pathParts(real), root, true, linked, context);
+			return real === undefined ? [] : filesIn(at.env, root.path, real, root, true, linked, context);
 		}),
 	);
 	const files = walked.flatMap((paths, i) => paths.map((path) => ({ path, source: roots[i]!.source })));
@@ -127,7 +127,7 @@ async function upToGitRoot(env: ExecutionEnv, folder: string, context: Context):
 }
 
 /**
- * The skill files in `dir` of skills folder `root` (`top`: `dir` is its top; `real`: `dir`'s real path, by parts): its
+ * The skill files in `dir` of skills folder `root` (`top`: `dir` is its top; `real`: `dir`'s real path): its
  * `SKILL.md` when it has one, else those of each folder in it and its loose `.md` files that count (see the file's
  * head), in name order. Each link followed goes into `linked` (a watch target of its own); a link to a folder holding
  * `dir` is not followed (it would list itself without end), one to anywhere else is.
@@ -135,7 +135,7 @@ async function upToGitRoot(env: ExecutionEnv, folder: string, context: Context):
 async function filesIn(
 	env: ExecutionEnv,
 	dir: string,
-	real: readonly string[],
+	real: string,
 	root: Root,
 	top: boolean,
 	linked: WatchTarget[],
@@ -154,9 +154,11 @@ async function filesIn(
 		entries.map(async (entry) => {
 			if (entry.name.startsWith(".") || entry.name === "node_modules") return [];
 			if (entry.kind === "directory") {
-				const into = entry.real === undefined ? [...real, entry.name] : pathParts(entry.real);
+				// A name appended to a real path by its machine's rules: a path again.
+				const into = entry.real ?? appendedPath(real, entry.name)!;
 				if (entry.real !== undefined) {
-					if (holds(into, real)) return [];
+					// A link to the folder or one above it would list itself without end.
+					if (pathBelow(entry.real, real) !== undefined) return [];
 					linked.push({ path: entry.real, recursive: true, exclude: EXCLUDED });
 				}
 				return filesIn(env, entry.path, into, root, false, linked, context);
@@ -167,11 +169,6 @@ async function filesIn(
 		}),
 	);
 	return found.flat();
-}
-
-/** Whether the folder of parts `outer` holds (or is) the folder of parts `inner`. */
-function holds(outer: readonly string[], inner: readonly string[]): boolean {
-	return outer.length <= inner.length && outer.every((part, i) => part === inner[i]);
 }
 
 /** Whether two lists of paths are the same, path by path. */
@@ -192,10 +189,11 @@ const SKILL_FILE = "SKILL.md";
 
 /** Whether `path` is a `SKILL.md` (not a loose `.md` file). */
 function isSkillFile(path: string): boolean {
-	return pathParts(path).at(-1) === SKILL_FILE;
+	return lastName(path) === SKILL_FILE;
 }
 
 /** The name of the folder holding the file at `path`: a skill's name when its frontmatter gives none. */
 function folderName(path: string): string {
-	return pathParts(path).at(-2) ?? "";
+	// An entry's path is full on its machine: it has a folder.
+	return lastName(parentPath(path)!);
 }

@@ -9,7 +9,6 @@
 // another thing, one line says a nearer one applies.
 
 import {
-	type FolderPath,
 	type KindName,
 	type SessionId,
 	sessionOf,
@@ -36,7 +35,7 @@ export type PlaceLocation =
 	| { readonly kind: "nowhere" }
 	| { readonly kind: "denied" }
 	| { readonly kind: "failed"; readonly error: string }
-	| { readonly kind: "at"; readonly machine: MachineId; readonly folder: FolderPath | typeof HOME_FOLDER };
+	| { readonly kind: "at"; readonly machine: MachineId; readonly folder: string };
 
 const READING: PlaceLocation = { kind: "reading" };
 
@@ -103,10 +102,7 @@ export function useHomeHere(workspace: WorkspaceId): PlaceLocation {
 }
 
 /** `machine`'s `folder` as a location, one object while both stay; `undefined` without a machine. */
-function usePlaced(
-	machine: MachineId | undefined,
-	folder: FolderPath | typeof HOME_FOLDER | undefined,
-): PlaceLocation | undefined {
+function usePlaced(machine: MachineId | undefined, folder: string | undefined): PlaceLocation | undefined {
 	return useMemo(
 		() => (machine === undefined || folder === undefined ? undefined : { kind: "at", machine, folder }),
 		[machine, folder],
@@ -120,7 +116,7 @@ type ListedKind = typeof AgentsFilesKind | typeof SkillsKind | typeof TemplatesK
 export type ListAt = {
 	readonly workspace: WorkspaceId;
 	readonly machine: MachineId;
-	readonly folder: FolderPath | typeof HOME_FOLDER;
+	readonly folder: string;
 	readonly heading: "session" | "new";
 };
 

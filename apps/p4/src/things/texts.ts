@@ -2,7 +2,7 @@
 // plugin's message as text in the page's language, what a failed call says (the message the server sent with it),
 // and that message read off an error, a trust boundary (it came over a link).
 
-import { hostLanguage, type Language, type MessageData, renderMessage } from "@earendil-works/p4/v1";
+import { hostLanguage, type Language, type MessageData, renderMessage, thingsMessages } from "@earendil-works/p4/v1";
 import { useHost } from "@earendil-works/p4/v1/web";
 import { useCallback, useSyncExternalStore } from "react";
 
@@ -23,16 +23,23 @@ export function messageText(message: MessageData, language: Language | undefined
 }
 
 /**
- * What a failed call says to the person: the message the server sent with it, else the error's own text. One function
- * per language, as `useMessageText`'s.
+ * What a failed call says to the person: the message the server sent with it, else the error's own text, else (a value
+ * whose text can't be read: `Object.create(null)`, a throwing `message` getter) "Something went wrong.". Never throws,
+ * so a call answering a refusal always settles. One function per language, as `useMessageText`'s.
  */
 export function useErrorText(): (error: unknown) => string {
 	const text = useMessageText();
 	return useCallback(
 		(error: unknown) => {
-			const message = messageOf(error);
-			if (message !== undefined) return text(message);
-			return error instanceof Error ? error.message : String(error);
+			// Anything may be thrown (a trust boundary): a value with no `toString`, a `message` or `details` getter that
+			// throws. Reading it fails into the fallback words.
+			try {
+				const message = messageOf(error);
+				if (message !== undefined) return text(message);
+				return error instanceof Error ? error.message : String(error);
+			} catch {
+				return text(thingsMessages.message("unknownError"));
+			}
 		},
 		[text],
 	);

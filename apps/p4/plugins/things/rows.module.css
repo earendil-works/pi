@@ -198,6 +198,14 @@ a.row:hover {
 	white-space: nowrap;
 }
 
+/* A read-only row's value and text are content, selectable (the page's default is none, reset.css): an address, an id,
+ * a path, a date. A row that is a button or a link is a control, its words its label. */
+.row:not(button, a) :is(.value, .text) {
+	cursor: auto;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
 /* A text row's text: muted, up to two lines (all of them with `whole`, below). */
 .text {
 	display: -webkit-box;

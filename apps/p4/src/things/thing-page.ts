@@ -389,13 +389,15 @@ function holding<K extends AnyKind, P>(
 	return function HeldThingView({ workspace, thing, route }: HostedThingProps & { readonly route: ViewRoute<P> }) {
 		// The view host draws a kind's view only for a thing of that kind.
 		const own = thing as IdOf<K>;
-		return drawn(useNamedHeld(name, Kind.contract, paramsOf<K>(workspace, own), read), (held) =>
-			createElement(View, {
-				workspace,
-				thing: own,
-				held,
-				route,
-			}),
+		return drawn(
+			useNamedHeld<K["contract"], Read<K["contract"]>>(name, Kind.contract, paramsOf<K>(workspace, own), read),
+			(held) =>
+				createElement(View, {
+					workspace,
+					thing: own,
+					held,
+					route,
+				}),
 		);
 	};
 }
@@ -416,7 +418,7 @@ function holdingSettings<K extends AnyKind, R extends Read<K["contract"]>>(
 	return function HeldSettings({ workspace, thing, readOnly }: SettingsPartTarget) {
 		// A kind's Settings part is drawn only for a thing of that kind.
 		const own = thing as IdOf<K>;
-		const hold = useNamedHeld(name, Kind.contract, paramsOf<K>(workspace, own), read);
+		const hold = useNamedHeld<K["contract"], R>(name, Kind.contract, paramsOf<K>(workspace, own), read);
 		if (hold.kind === "unavailable") return null;
 		return drawn(hold, (held) =>
 			createElement(part.component, {

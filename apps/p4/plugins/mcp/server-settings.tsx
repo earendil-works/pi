@@ -15,7 +15,6 @@ import {
 	type Access,
 	ActionRow,
 	ErrorLine,
-	type Held,
 	KeyIcon,
 	LogoutIcon,
 	RefreshIcon,
@@ -31,7 +30,6 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { SignInForm } from "@earendil-works/p4/v1/web/auth";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { memo, useMemo, useState } from "react";
 import type { McpServerId, McpServerKind, McpStatus, McpTool, McpTransport } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -96,7 +94,7 @@ export function McpServerSettings({ thing, held, readOnly }: ThingSettingsProps<
 			{problem === null ? null : <ProblemLines problem={problem} retrying={status.kind === "failed"} />}
 			<RowList>
 				<ValueRow
-					data={{ ...PANE_OPENS, "data-mcp-tools-open": "" }}
+					data={{ "data-mcp-tools-open": "" }}
 					label={t("tools")}
 					onChoose={() => sheet.open(TOOLS_SHEET)}
 					value={String(tools.length)}
@@ -107,14 +105,12 @@ export function McpServerSettings({ thing, held, readOnly }: ThingSettingsProps<
 					{t("signedInThrough", text(source.label))}
 				</Text>
 			)}
-			{edit === undefined || source === undefined || source === null ? null : (
-				<Reconnecting edit={edit} held={held} />
-			)}
+			{edit === undefined || source === undefined || source === null ? null : <Reconnecting edit={edit} />}
 			{readOnly && source === null && transport !== undefined && transport !== null ? (
 				<TransportRows transport={transport} />
 			) : null}
 			{edit === undefined || source !== null || transport === undefined || transport === null ? null : (
-				<Editing edit={edit} held={held} signIn={signIn} thing={thing} transport={transport} />
+				<Editing edit={edit} signIn={signIn} thing={thing} transport={transport} />
 			)}
 			{sheet.isOpen(TOOLS_SHEET) ? (
 				<SheetFrame onClose={sheet.close} title={t("tools")}>
@@ -151,9 +147,6 @@ export function ProblemLines({ problem, retrying }: { readonly problem: Problem;
 /** The server as Edit gives it. */
 type Edit = Access<typeof McpServerKind.contract, "edit">;
 
-/** The server as the Settings part holds it: what its calls act on. */
-type HeldServer = Held<typeof McpServerKind.contract>;
-
 /**
  * Which sign-in rows Settings shows: Sign in (the server asks for one), Sign in again with Sign out (one is kept), or
  * none.
@@ -167,18 +160,16 @@ type SignInRow = "ask" | "again" | "none";
 function Editing({
 	thing,
 	edit,
-	held,
 	transport,
 	signIn,
 }: {
 	readonly thing: McpServerId;
 	readonly edit: Edit;
-	readonly held: HeldServer;
 	readonly transport: McpTransport;
 	readonly signIn: SignInRow;
 }) {
 	const { t } = useMessages(messages);
-	const action = useAction(held);
+	const action = useAction(edit);
 	// What the person typed; none: the server's transport, as it changes.
 	const [edited, setEdited] = useState<ReturnType<typeof draftOf> | undefined>(undefined);
 	const saved = useMemo(() => draftOf(transport), [transport]);
@@ -206,7 +197,7 @@ function Editing({
 			</div>
 			<RowList>
 				{transport.kind !== "http" || signIn === "none" ? null : (
-					<SignIn edit={edit} held={held} signIn={signIn} thing={thing} transport={transport} />
+					<SignIn edit={edit} signIn={signIn} thing={thing} transport={transport} />
 				)}
 				{signIn === "again" ? (
 					<ActionRow
@@ -239,19 +230,17 @@ function Editing({
 function SignIn({
 	thing,
 	edit,
-	held,
 	transport,
 	signIn,
 }: {
 	readonly thing: McpServerId;
 	readonly edit: Edit;
-	readonly held: HeldServer;
 	readonly transport: Extract<McpTransport, { readonly kind: "http" }>;
 	readonly signIn: Exclude<SignInRow, "none">;
 }) {
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
-	const action = useAction(held);
+	const action = useAction(edit);
 	// A sign-in starts through the thing (Edit); the server reads the page's origin from Chord's admission of its link.
 	const forThing = useMemo(
 		() => ({ thing, start: (method: string, context: Context) => edit.startSignIn({ method }, context) }),
@@ -260,7 +249,7 @@ function SignIn({
 	return (
 		<>
 			<ActionRow
-				data={{ ...PANE_OPENS, "data-mcp-sign-in": signIn }}
+				data={{ "data-mcp-sign-in": signIn }}
 				Icon={KeyIcon}
 				label={t(signIn === "ask" ? "signInAction" : "signInAgainAction")}
 				onChoose={() => sheet.open(SIGN_IN_SHEET)}
@@ -287,9 +276,9 @@ function SignIn({
 }
 
 /** Reconnect alone, for a server whose address and sign-in its source keeps. */
-function Reconnecting({ edit, held }: { readonly edit: Edit; readonly held: HeldServer }) {
+function Reconnecting({ edit }: { readonly edit: Edit }) {
 	const { t } = useMessages(messages);
-	const action = useAction(held);
+	const action = useAction(edit);
 	return (
 		<Stack align="stretch" gap="small">
 			<RowList>

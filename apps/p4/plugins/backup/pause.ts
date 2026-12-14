@@ -9,6 +9,7 @@
 // check due when uploads resume lands before the resume and never marks a running store paused again; a commit's
 // check is asked once while one is queued (no work per ordinary commit). `settled` waits for what is queued.
 
+// machine-paths: this worker's own data folder, on the server's machine (never a machine's path).
 import { join } from "node:path";
 import { type ChordStore, type Context, type EpochMs, epochNow } from "@earendil-works/p4/v1";
 import type { SyncFileSystem } from "@earendil-works/p4/v1/worker";

@@ -148,9 +148,11 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
   `SessionParts`, things) in the layout plugin's pane grid, stored per session in the coding plugin's page slot
   `pi.coding.area` (`area-grid.ts`), the focused view
   and its piece in the app's piece (`~side/<part>/…`, `~thing/<thing>/…`); on a phone one view under a strip of chips,
-  Back from a view landing on Chat (target §20, "The session's area"). Another app keeps its own grids the same way: a
-  stored page slot of its own, a part per what it shows (read back with `parsePaneTree`), removing a part whose target
-  it meets denied.
+  Back from a view landing on Chat (target §20, "The session's area"). The area hands the grid its whole stored tree
+  (a view whose entry's plugin is away keeps its place, hidden) and applies each edit the grid hands to it by id
+  (`arranged`, `applyPaneEdit`). Another app keeps its own grids the same way: a stored page slot of its own, a part
+  per what it shows (read back with `parsePaneTree`), its whole tree to the grid and the grid's edits applied to it,
+  removing a part whose target it meets denied.
 
 ### Where a move goes
 

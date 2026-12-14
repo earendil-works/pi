@@ -159,4 +159,9 @@ describe("typed ids", () => {
 			["w", "s", "t", "m", 5, "a.b"],
 		);
 	});
+
+	it("a test's folder is minted as a placed one: joined, its schema checked, a folder of no full path refused", () => {
+		assert.deepEqual([ids.folder("/home/ann/w/"), ids.folder("C:/Users/ann")], ["/home/ann/w", "C:\\Users\\ann"]);
+		assert.throws(() => ids.folder("relative/w"), /no full path/);
+	});
 });

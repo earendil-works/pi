@@ -133,7 +133,11 @@ describe("the plans of the sign-in plugin's reads", () => {
 					),
 			]) {
 				for (const plan of await plansOf(write)) {
-					for (const step of plan.filter((each) => !/^(LIST SUBQUERY|SCAN json_each)/.test(each))) {
+					// The count by person's cache reads its written rows back with their keys bound as one JSON array
+					// (`json_each`, aliased `j`): a scan of that array only, each row searched by the key.
+					for (const step of plan.filter(
+						(each) => !/^(LIST SUBQUERY|SCAN json_each|SCAN j VIRTUAL TABLE)/.test(each),
+					)) {
 						// A completion's issue wakes the idle check: its ordered walk of `by_last_used` from the start.
 						const walk = step.startsWith(`SCAN t USING INDEX ${S}:by_last_used`);
 						assert.ok(

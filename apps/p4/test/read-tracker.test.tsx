@@ -20,7 +20,7 @@ import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/p
 import { type Hold, pageHold, useHeldEach, useWorkspace } from "@earendil-works/p4/v1/web";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { type ReactNode, StrictMode, useEffect, useState } from "react";
-import { type AnyHeld, heldOf, resourceOf } from "../src/api/v1/web/access.ts";
+import { heldOf, RESOURCE } from "../src/api/v1/web/access.ts";
 import { namedHolder, ReadTracker } from "../src/api/v1/web/read-tracker.ts";
 
 const pi = ids.workspace("pi");
@@ -243,11 +243,11 @@ describe("a hook call's tracker", () => {
 		}
 	});
 
-	it("files a wrapper under the shared Held's reference (useAction's resource)", () => {
+	it("carries the shared Held's Resource on its wrapper (what useAction owns its calls by)", () => {
 		const tracker = new ReadTracker({}, namedHolder("probe"));
 		const first = answer({ name: "Pi" });
 		const [wrapped] = tracker.wrap([first]);
-		assert.equal(resourceOf((wrapped as typeof first).held as AnyHeld), resourceOf(first.held));
+		assert.equal((wrapped as typeof first).held[RESOURCE], first.held[RESOURCE], "the wrapper names the held object");
 	});
 
 	it("checks nothing for a remount in one commit (an unmount and a mount before the microtask)", async () => {

@@ -57,7 +57,8 @@ import { terminalsPlugin } from "./plugin.ts";
  * `kill` ends one (see `kill`), then reads them again, after any read under way, while a list reads them.
  */
 const KeptRows = terminalsPlugin.local("kept-rows", {
-	version: 1,
+	// 2: a row's folder in either system's spelling (`FolderPath`: a Windows one too).
+	version: 2,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	members: { rows: MachineTerminalOrder, kill: method(obj({ kept: KeptId })) },
 });

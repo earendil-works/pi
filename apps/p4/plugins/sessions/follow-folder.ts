@@ -27,7 +27,6 @@ import type { Location } from "@earendil-works/p4/v1/harness";
 import type { MoveOfferArgs, MoveOption } from "@earendil-works/p4/v1/web";
 import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { moveWork } from "./move-work.ts";
 
 /** The folder option for moves of sessions (see the file's head). */
 export const followFolder: MoveOption = {
@@ -98,7 +97,8 @@ export const followFolder: MoveOption = {
 						}
 						// A's answer of its main conversation (it has one once its row is read).
 						const main = (await until(configured.main, (key) => key !== null, ctx))!;
-						await moveWork(configured, main, location, ctx);
+						// The main conversation's move moves the session's default too (the store's rule).
+						await configured.moveLocation({ conversation: main, location }, ctx);
 					},
 					ctx,
 				),

@@ -171,7 +171,10 @@ function Steps({
 	readonly onAdded: (added: Added) => void;
 }) {
 	const { t } = useMessages(page);
-	const action = useAction();
+	// The sheet's one action, on the workspace whose Make the steps call (held here as well: the same reference), so a
+	// make out keeps it held.
+	const place = useWorkspace(workspace, NO_READ);
+	const action = useAction(place.kind === "ready" ? place.held.can.make : undefined);
 	const [made, setMade] = useState(false);
 	// The kind being made, kept as it was chosen: a `makes` that drops it meanwhile (another page made the one override
 	// thing here first) leaves the form and the make's refusal in place.
@@ -736,3 +739,6 @@ export function NameInPlace({
 
 /** What the recommendations read of the place. */
 const INFO_MAKES = ["info", "makes"] as const;
+
+/** The sheet's own hold of the workspace reads nothing: Make is a grant, in `held.can`. */
+const NO_READ = [] as const;

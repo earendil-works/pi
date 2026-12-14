@@ -29,18 +29,20 @@ import {
 	Server,
 	type Static,
 	str,
+	TypedPath,
 	union,
 	WorkspaceId,
 	whileFollowed,
 } from "@earendil-works/p4/v1";
 import { MachineId } from "@earendil-works/p4/v1/environments";
+import { PlacedFilePath } from "./file-mention.ts";
 import { filesPlugin } from "./plugin.ts";
 
 // The plugin's message catalog, for translations (`translations-de`).
 export { messages } from "./messages.ts";
 
-/** A full path on a machine (POSIX: starting with `/`), a file's or a folder's, checked at the wire. */
-export const FilePath = str({ min: 1, max: 4096, pattern: "^/" });
+/** A full path on a machine as typed (`TypedPath`: either system's spelling), a file's or a folder's. */
+export const FilePath = TypedPath;
 
 /**
  * A name of an entry in a folder: no `/`, `\\` or NUL, never `.` or `..` (what the routes' addresses take as a name),
@@ -147,11 +149,20 @@ export const FilesFound = obj({
 export type FilesFound = Static<typeof FilesFound>;
 
 /**
- * What a completion found in a folder: its best entries by name (dotted ones last unless the start typed is dotted,
- * then folders first, then by rank; a link as a file), and whether a bound cut the folder's read (`partial`).
+ * What a completion found in a folder: the folder as the machine spells it (placed: what the entries' paths start
+ * with), its best entries by name (dotted ones last unless the start typed is dotted, then folders first, then by rank;
+ * a link as what it leads to, with `placed`: that file or folder as the machine spells it, so a link and its target
+ * are one file), and whether a bound cut the folder's read (`partial`).
  */
 export const FilesCompleted = obj({
-	entries: arr(obj({ name: str(), kind: oneOf("file", "directory") })),
+	folder: FolderPath,
+	entries: arr(
+		obj({
+			name: str(),
+			kind: oneOf("file", "directory"),
+			placed: opt(PlacedFilePath),
+		}),
+	),
 	partial: bool(),
 });
 
@@ -181,8 +192,9 @@ export const FILES_PAGE = 200;
  */
 export const Files = filesPlugin.remote("files", {
 	// 2: `search`; 3: `complete`; 4: `page`; 5: `attach`; 6: `home` followed state (no method), a folder's entries a
-	// `FolderListing` of its own. An older holder gets `contract_mismatch` (a page from before reloads).
-	version: 6,
+	// `FolderListing` of its own; 7: paths in either system's spelling (`FilePath`: a Windows one too), `folder`,
+	// `complete`'s placed folder. An older holder gets `contract_mismatch` (a page from before reloads).
+	version: 7,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	hostAddress: () => Server(),
 	// An admitted person's admission carries no data.
@@ -194,6 +206,11 @@ export const Files = filesPlugin.remote("files", {
 	methods: {
 		/** Reads the machine's home folder again (a Retry after a failure). */
 		refresh: method(obj({})),
+		/**
+		 * Folder `path` placed: as the machine spells it, links resolved (`placedFolder`), what a page stores as a
+		 * location's folder (a picked one); refused when it is missing or no folder.
+		 */
+		folder: method(obj({ path: FilePath }), FolderPath),
 		/** What `path` names, resolved through links (never `symlink`): a one-off probe (a link's target, a place). */
 		info: method(obj({ path: FilePath }), FileEntry),
 		/**
@@ -206,7 +223,7 @@ export const Files = filesPlugin.remote("files", {
 		 * Folder `folder`'s entries whose names best match `prefix` (all for an empty one), read once within a bound,
 		 * folders first: the `@` path completion's one step.
 		 */
-		complete: method(obj({ folder: FilePath, prefix: str({ max: 255, pattern: "^[^/]*$" }) }), FilesCompleted),
+		complete: method(obj({ folder: FilePath, prefix: str({ max: 255, pattern: "^[^/\\\\]*$" }) }), FilesCompleted),
 		/** File `path`'s content: its text when it is UTF-8 of at most `FILES_TEXT_MAX` bytes, else only its size. */
 		read: method(obj({ path: FilePath }), FileContent),
 		/**
@@ -255,7 +272,8 @@ export const FILES_UPLOAD_MAX = 2 * 1024 * 1024 * 1024;
  * failure with its words (so a holder never takes a failed read for an empty folder), and `refresh` reads again.
  */
 export const FolderListing = filesPlugin.remote("folder", {
-	version: 1,
+	// 2: a path in either system's spelling (`FilePath`: a Windows one too).
+	version: 2,
 	params: { workspace: WorkspaceId, machine: MachineId, path: FilePath, folders: bool(), screen: str({ max: 200 }) },
 	hostAddress: () => Server(),
 	// An admitted person's admission carries no data.
@@ -275,7 +293,8 @@ export const FolderListing = filesPlugin.remote("folder", {
  * of reach, is its failure with its words. Admitted as `Files` is.
  */
 export const FileShown = filesPlugin.remote("file", {
-	version: 1,
+	// 2: a path in either system's spelling (`FilePath`: a Windows one too).
+	version: 2,
 	params: { workspace: WorkspaceId, machine: MachineId, path: FilePath },
 	hostAddress: () => Server(),
 	// An admitted person's admission carries no data.

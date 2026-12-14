@@ -29,7 +29,8 @@ import { promptPlugin } from "./plugin.ts";
 
 /** The files at one location, found once for every holder (see the file's head). Server only. */
 export const AgentsFilesAt = promptPlugin.local("agents-files-at", {
-	version: 2,
+	// 3: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
+	version: 3,
 	params: { machine: ListedMachine, kind: KindName, folder: ListedFolder },
 	members: { status: LookStatus, files: FileOrder },
 });

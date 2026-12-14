@@ -20,6 +20,11 @@ its schemas, `conformance.ts` its cases, and `fixture/` the pages hosts test aga
 | page → host | `route` | `key`, `title`, `entry` | capability `route`: where the page is; whether its move added a history entry (`push`) or not (`replace`) |
 | host → page | `navigate` | `key`, `entry` | capability `route`: the route to show, in a new history entry or in place of the current one |
 | page → host | `signedOut` | `sequence` | capability `signIn`: the page has no sign-in |
+| page → host | `drag` | `files` | capability `fileDrag`: the drag starting in this document carries these files, each `{ file, name }` |
+| host → page | `download` | `ask`, `file` | capability `fileDrag`: the download address of file `file` of the page's latest drag, please |
+| page → host | `download` | `ask`, `url` | capability `fileDrag`: that file's single-use download address, or `null` |
+| host → page | `over` | `at` | capability `fileDrag`: the page's own drag the host carries is over the page at `at`, or `null`: it left |
+| host → page | `drop` | `at` | capability `fileDrag`: the page's own drag the host carries was dropped on the page at `at` |
 
 - Every message says `version` (1). A message in another version is ignored quietly, and so is a kind the reader does
   not know (a capability's message reaching a side that does not speak it). A known kind that does not fit is ignored
@@ -89,6 +94,24 @@ it says `signedOut`, numbered as the `hello` it answers, before its `ready`. The
   once spelled so is refused as a key that isn't the page's (`'/me?q=' + 'é'.repeat(341)` is 347 code points as
   sent, 2,052 spelled); a `navigate` to where the page is, in that spelling, reports the route again.
 - **`signIn`**: see "Signed out".
+- **`fileDrag`** (the apps): a drag out of the page carries text, which another app takes as words (Finder: a text
+  clipping); with this capability it carries the files the page offers too, as the files themselves. In `dragstart`,
+  where a drag carries files the page can give (a file's mention: its row in the Files pane, its chip), the page sends
+  `drag` with them: at most 100, each by an id of its own (1 to 64 code points) and the name the host writes it as
+  (1 to 255 code points, no `/` or NUL, never `.` or `..`). WebKit hands the app the drag a moment after it got the
+  message on the same connection: the host takes the latest `drag` for a drag that starts within 2 s of it, and none
+  for one that starts later. The host offers each file to where the drag is dropped (a promise, macOS's
+  `NSFilePromiseProvider`) and, once the destination asks for it, sends `download` numbered `ask` naming the file; the
+  page answers `download` with that `ask` and the file's single-use download address (`Files.download`, `once`), or
+  `null` when it can't give one (the file gone, the person's Use withdrawn, an id of no drag). It answers for its
+  latest drag's files until its next `drag` or the visit's end. The host fetches the address only on the page's
+  origin (another address is `null`), with nothing of its own (the address signs in), writes the file under the name
+  in the folder the destination gave, with the person's default permissions, and removes what it wrote when the
+  download fails. Over the page itself such a drag would show only files (WebKit offers a drag carrying promises as
+  files, and would write them into a folder of its own for a drop: an upload), so the host keeps it from the page's
+  web view and tells the page instead: `over` with the point while it moves over the page (`null` once it left), and
+  `drop` with the point it was dropped at. The page plays its own drag there with the data its source put on it: the
+  drag's enter, over and leave events on the elements under those points, and the drop, as a browser would.
 
 ## Transports
 

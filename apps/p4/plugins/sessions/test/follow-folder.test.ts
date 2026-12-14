@@ -19,6 +19,7 @@ import {
 import { type MachineId, Machines, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { callerKey, OneThing, SessionAccess } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, ids, type PageWorld, pageWorld, ROOT_CONVERSATION, within } from "@earendil-works/p4/v1/testing";
+import { homeFolder } from "../../../test/home-folder.ts";
 import { EditBox } from "../../../test/plugins/box-machine/contract.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
@@ -102,17 +103,19 @@ describe("the folder option", { skip: BROWSER_SKIP }, () => {
 			const a = await w.workspace("A", w.team);
 			const b = await w.workspace("B", w.team);
 			const c = await w.workspace("C", b);
-			await defaultsIn(w, b, machine, "/srv/b");
-			await defaultsIn(w, c, machine, "/srv/c");
+			// Real folders: the move places the folder it follows.
+			const [srvB, srvC] = [await homeFolder(w.page.server, "srv/b"), await homeFolder(w.page.server, "srv/c")];
+			await defaultsIn(w, b, machine, srvB);
+			await defaultsIn(w, c, machine, srvC);
 			const session = sessionOf(await w.workspace("S", a, SessionWorkspace.name));
 			await w.probe("dialog", { w: a, ws: session, kind: SessionWorkspace.name, to: c });
 			await w.shows(`[data-things-move-option="followFolder"][data-checked]`);
 			await w.page.browser.wait(
-				`document.querySelector("[data-things-move-report]").textContent.includes("This device:/srv/c") === true`,
+				`document.querySelector("[data-things-move-report]").textContent.includes(${JSON.stringify(`This device:${srvC}`)}) === true`,
 			);
 			await w.page.browser.click("[data-things-move-confirm]");
 			await w.page.browser.wait(`document.querySelector("[data-closed]").textContent === "closed"`);
-			const at = { machine, folder: ids.folder("/srv/c") };
+			const at = { machine, folder: ids.folder(srvC) };
 			const moved = await eventually(
 				() => locations(w, session),
 				(found) => found.main !== undefined,

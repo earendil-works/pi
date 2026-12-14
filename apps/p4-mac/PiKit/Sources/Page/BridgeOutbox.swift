@@ -43,8 +43,9 @@ final class BridgeOutbox {
 	var origin: Origin? {
 		didSet {
 			connectionGeneration += 1
-			// A pointer or values waiting behind one on its way are the connection's before too.
+			// A pointer, a drag's point or values waiting behind one on its way are the connection's before too.
 			nextPointer = nil
+			nextOver = nil
 			waitingValues = nil
 			isHelloInFlight = false
 		}
@@ -64,6 +65,7 @@ final class BridgeOutbox {
 			guard oldValue, !isSpeaking else { return }
 			connectionGeneration += 1
 			nextPointer = nil
+			nextOver = nil
 			waitingValues = nil
 			if isHelloInFlight {
 				isHelloInFlight = false
@@ -91,6 +93,11 @@ final class BridgeOutbox {
 	private var nextPointer: Pointer?
 	/// Whether a pointer given to the page is on its way.
 	private var isPointerInFlight = false
+	/// Where the page's own drag is over the page still to tell it (`nil` inside: it left), while one told before is
+	/// on its way.
+	private var nextOver: CGPoint??
+	/// Whether a drag's point told the page is on its way.
+	private var isOverInFlight = false
 
 	/// A pointer to give the page: its number, and its point in the titlebar area (`nil`: it left it).
 	private struct Pointer {
@@ -103,6 +110,8 @@ final class BridgeOutbox {
 		case hello(sequence: Int)
 		case values(sequence: Int)
 		case pointer(ask: Int, at: CGPoint?)
+		/// A message carrying no values (a drag's).
+		case plain(HostMessage)
 
 		/// The message on the wire with `values`, the latest; none for one carrying values when there are none (only
 		/// values given make the outbox send a `hello` or `values`).
@@ -111,6 +120,7 @@ final class BridgeOutbox {
 			case .hello(let sequence): values.map { .hello(sequence: sequence, values: $0) }
 			case .values(let sequence): values.map { .values(sequence: sequence, values: $0) }
 			case .pointer(let ask, let at): .pointer(ask: ask, at: at)
+			case .plain(let message): message
 			}
 		}
 	}
@@ -171,6 +181,55 @@ final class BridgeOutbox {
 		send(.pointer(ask: next.ask, at: next.at), isolation: isolation) { [weak self] in
 			self?.isPointerInFlight = false
 			self?.flushPointer(isolation: isolation)
+		}
+	}
+
+	/// Asks the page for the download address of file `file` of its latest drag (FileDrag.swift), numbered `ask`.
+	///
+	/// - Parameters:
+	///   - ask: The ask's number, which the page's answer says.
+	///   - file: The file's id in the page's `drag`.
+	///   - isolation: The caller's actor, on which the script's run comes back.
+	/// - Returns: Whether the ask goes out: none while the app is silent or before it connected.
+	func sendDownload(ask: Int, file: String, isolation: isolated any Actor = #isolation) -> Bool {
+		guard page != nil, origin != nil, isSpeaking else { return false }
+		send(.plain(.download(ask: ask, file: file)), isolation: isolation)
+		return true
+	}
+
+	/// Tells the page where its own drag the app carries is over it (`nil`: it left).
+	///
+	/// The latest only goes out, once the one before was delivered, as the pointer's (a drag moves faster than the page
+	/// needs to hear of it).
+	///
+	/// - Parameters:
+	///   - at: The drag's point in the page, or `nil`.
+	///   - isolation: The caller's actor, on which the script's run comes back.
+	func sendOver(at: CGPoint?, isolation: isolated any Actor = #isolation) {
+		guard isSpeaking else { return }
+		nextOver = .some(at)
+		if !isOverInFlight { flushOver(isolation: isolation) }
+	}
+
+	/// Tells the page its own drag the app carries was dropped on it at `at`, after every point told before.
+	///
+	/// - Parameters:
+	///   - at: Where the drag was dropped, in the page.
+	///   - isolation: The caller's actor, on which the script's run comes back.
+	func sendDrop(at: CGPoint, isolation: isolated any Actor = #isolation) {
+		// A point still waiting would come after the drop: the drop is the drag's last word.
+		nextOver = nil
+		send(.plain(.drop(at: at)), isolation: isolation)
+	}
+
+	/// Sends the drag's point still to tell the page, if any, and the next one once it was run.
+	private func flushOver(isolation: isolated any Actor) {
+		guard let next = nextOver else { return }
+		nextOver = nil
+		isOverInFlight = true
+		send(.plain(.over(at: next)), isolation: isolation) { [weak self] in
+			self?.isOverInFlight = false
+			self?.flushOver(isolation: isolation)
 		}
 	}
 

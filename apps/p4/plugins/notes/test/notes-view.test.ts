@@ -1,7 +1,7 @@
 // The notes page's rows (`notes-view.tsx`) in a browser (skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), at
 // both widths, light and dark, on a copy of the plugin that counts each row's renders: with many notes loaded, a note
-// the writer adds renders only its row, an edit only that row (moved to the top), a removal none. The same rule on
-// page stand-ins, in milliseconds: `notes-view.test.tsx`; here it holds in the page's production build.
+// the writer adds renders only its row, an edit only that row (moved to the top), a removal only its own row. The same
+// rule on page stand-ins, in milliseconds: `notes-view.test.tsx`; here it holds in the page's production build.
 
 import assert from "node:assert/strict";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -44,7 +44,7 @@ const NOTES = 40;
 describe("the notes page's rows, in a browser", { skip: BROWSER_SKIP }, () => {
 	for (const look of LOOKS) {
 		const at = `${look.viewport.phone ? "phone" : "desktop"}, ${look.colorScheme}`;
-		it(`with ${NOTES} notes loaded, an add renders only its row, an edit only that row (moved up), a removal none (${at})`, async () => {
+		it(`with ${NOTES} notes loaded, an add renders only its row, an edit only that row (moved up), a removal only its own (${at})`, async () => {
 			const copy = await countedCopy();
 			try {
 				const w = await hooksWorld({ plugins: [copy.dir], leaveOut: ["notes"], ...look });
@@ -102,10 +102,10 @@ async function rows(w: HooksWorld, look: Look): Promise<void> {
 	await w.page.browser.click("[data-host] li textarea + button");
 	await first("note 10 edited");
 	assert.deepEqual([...new Set(await rendered())], [ids[10]]);
-	// A removal of "note 20": no row renders.
+	// A removal of "note 20": only its own row renders (its Delete's call out, on the row's own action), no other.
 	await w.page.browser.click(`${await row("note 20")} button:last-of-type`);
 	await count(NOTES);
-	assert.deepEqual(await rendered(), []);
+	assert.deepEqual([...new Set(await rendered())], [ids[20]]);
 	const name = `notes-rows-${look.viewport.phone ? "phone" : "desktop"}-${look.colorScheme}.png`;
 	await w.page.browser.screenshot(join(SHOTS, name));
 }

@@ -25,7 +25,6 @@ import {
 	useMessages,
 	useNames,
 } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { type CardCall, type ToolCard, useSessionSide } from "@earendil-works/p4/v1/web/transcript";
 import { messages } from "./messages.ts";
 import styles from "./open-card.module.css";
@@ -173,7 +172,7 @@ function Line({
 			<FileCard.Title
 				render={
 					href === undefined ? (
-						<button {...PANE_OPENS} onClick={open} type="button" />
+						<button onClick={open} type="button" />
 					) : (
 						// biome-ignore lint/a11y/useAnchorContent: Elanor's FileCard.Title renders the thing's name inside it.
 						<a href={href} />
@@ -186,7 +185,7 @@ function Line({
 			<FileCard.Description>{shown}</FileCard.Description>
 			<FileCard.Actions>
 				{href === undefined ? (
-					<Button {...PANE_OPENS} data-things-shown-open="" density="compact" hierarchy="secondary" onClick={open}>
+					<Button data-things-shown-open="" density="compact" hierarchy="secondary" onClick={open}>
 						{t("cardOpen")}
 					</Button>
 				) : (

@@ -150,7 +150,10 @@ describe("the Files pane's tree", () => {
 			assert.equal(row?.getAttribute("draggable"), "true", `${name}'s row drags`);
 			const data = dragData();
 			fireEvent.dragStart(row as Element, { dataTransfer: data });
-			assert.deepEqual(droppedMentions(data as DataTransfer), [mentionPart(FileMention, { machine, path }, label)]);
+			assert.deepEqual(droppedMentions(data as DataTransfer), {
+				from: pi,
+				mentions: [mentionPart(FileMention, { machine, path }, label)],
+			});
 			assert.equal(data.getData("text/plain"), path);
 			assert.equal(data.effectAllowed, "copy");
 		}

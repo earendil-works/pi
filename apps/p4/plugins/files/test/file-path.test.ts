@@ -1,7 +1,8 @@
 // A path an answer wrote as the file mention it names (`file-path.ts`), over a stand-in `Files`: placed as the tools
 // place it (full; relative in the working folder, else home; `~/…` in home), a subject only once the machine answers;
 // the machine's "not there" names nothing; any other failure rejects, a machine unreachable for a moment too (page audit
-// P3: it was a miss for good); a path no subject can hold is never asked.
+// P3: it was a miss for good); a path no subject can hold is never asked; a subject is the path the machine answered,
+// none for one no subject can hold. On a Windows machine the same by its rules: `~\…` in home, `\` or `/` between names.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -50,6 +51,60 @@ describe("a written path", () => {
 			machine: MACHINE,
 			path: "/home/anna/notes.md",
 		});
+	});
+
+	it("names the file as the machine answered it, its spelling, whatever the case written", async () => {
+		// Astra B, round 1: the subject kept the written `c:\work\a.md` where the machine spells `C:\Work\A.md`.
+		const held = {
+			info: async () => ({ name: "A.md", path: "C:\\Work\\A.md", kind: "file", size: 1, modified: 0 }) as FileEntry,
+		};
+		assert.deepEqual(
+			await filePathRead(held, MACHINE, "C:\\Work", "C:\\Users\\anna")("c:/work/a.md"),
+			{ machine: MACHINE, path: "C:\\Work\\A.md" },
+			"the machine's spelling",
+		);
+	});
+
+	it("names nothing for a file the machine answers past what a mention carries", async () => {
+		// Astra A and B, round 2: a short link's 4,511-character target became an invalid subject.
+		const long = `C:\\${"projects\\".repeat(500)}file.txt`;
+		const held = {
+			info: async () => ({ name: "file.txt", path: long, kind: "file", size: 1, modified: 0 }) as FileEntry,
+		};
+		assert.equal(await filePathRead(held, MACHINE, "C:\\", "C:\\")("C:/link"), undefined, "no invalid subject");
+	});
+
+	it("names a file on a Windows machine by its rules: full, relative, `~/` or `~\\` in home", async () => {
+		const home = "C:\\Users\\anna";
+		const held = files(["C:\\work\\src\\app.ts", "C:\\Users\\anna\\notes.md"]);
+		const read = filePathRead(held, MACHINE, "C:\\work", home);
+		const app = { machine: MACHINE, path: "C:\\work\\src\\app.ts" };
+		assert.deepEqual(await read("src\\app.ts"), app);
+		assert.deepEqual(await read("src/app.ts"), app);
+		assert.deepEqual(await read("C:/work/src/app.ts"), app);
+		assert.deepEqual(await read("~\\notes.md"), { machine: MACHINE, path: "C:\\Users\\anna\\notes.md" });
+		assert.deepEqual(await read("~/notes.md"), { machine: MACHINE, path: "C:\\Users\\anna\\notes.md" });
+	});
+
+	it("names the file as the machine answered it, its spelling, whatever the case written", async () => {
+		// Astra B, ERNDL-1769 round 1: the subject kept the written `c:\work\a.md` where the machine spells `C:\Work\A.md`.
+		const held = {
+			info: async () => ({ name: "A.md", path: "C:\\Work\\A.md", kind: "file", size: 1, modified: 0 }) as FileEntry,
+		};
+		assert.deepEqual(
+			await filePathRead(held, MACHINE, "C:\\Work", "C:\\Users\\anna")("c:/work/a.md"),
+			{ machine: MACHINE, path: "C:\\Work\\A.md" },
+			"the machine's spelling",
+		);
+	});
+
+	it("names nothing for a file the machine answers past what a mention carries", async () => {
+		// Astra A and B, ERNDL-1769 round 2: a short link's 4,511-character target became an invalid subject.
+		const long = `C:\\${"projects\\".repeat(500)}file.txt`;
+		const held = {
+			info: async () => ({ name: "file.txt", path: long, kind: "file", size: 1, modified: 0 }) as FileEntry,
+		};
+		assert.equal(await filePathRead(held, MACHINE, "C:\\", "C:\\")("C:/link"), undefined, "no invalid subject");
 	});
 
 	it("names nothing the machine says isn't there", async () => {

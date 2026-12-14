@@ -14,7 +14,6 @@ import { Chip, Tooltip, type TooltipHandle } from "@earendil-works/elanor-react"
 import { checkValue, type JsonValue, type TableItem } from "@earendil-works/p4/v1";
 import { type MentionTypeName, type MentionWhere, mentionPart } from "@earendil-works/p4/v1/mentions";
 import { useLinks, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import {
 	type ChipProps,
 	dragMentions,
@@ -118,7 +117,8 @@ function Known(
 	const drag = (event: DragEvent) => {
 		const address = at?.kind === "target" ? new URL(links.href(at.target, at.to), location.href).href : undefined;
 		const words = entry.page.dragText?.(subject, label) ?? address ?? `@${label}`;
-		dragMentions(event.dataTransfer, [mentionPart(entry.type, subject, label)], words);
+		const mentions = [mentionPart(entry.type, subject, label)];
+		dragMentions(event.dataTransfer, { from: where.workspace, mentions }, words);
 	};
 	// A side entry opens only where the session shows with a side pane.
 	if (at === undefined || (at.kind === "side" && side === undefined))
@@ -146,7 +146,6 @@ function Known(
 		);
 	return (
 		<button
-			{...PANE_OPENS}
 			aria-label={name}
 			className={styles.open}
 			data-mention-open={entry.type.name}

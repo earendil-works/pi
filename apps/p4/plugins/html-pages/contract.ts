@@ -118,6 +118,9 @@ export const PageErrors = obj({ version: PageVersion, errors: arr(PageError) });
 /** What a page's newest version reported going wrong (see `PageErrors`). */
 export type PageErrors = Static<typeof PageErrors>;
 
+/** The page kind's one view (`pi.html-pages.page`): the token other plugins name it by ("Opens with", `Recommended`). */
+export const PageView = htmlPagesPlugin.view("page");
+
 /**
  * A page: Read sees its newest version and its errors, frames any version (`frame`: a one-time address of the page
  * route, sandboxed) and reports what an open page hit; Source, agents' only, reads a version's HTML (`readVersion`);

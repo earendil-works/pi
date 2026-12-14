@@ -349,7 +349,7 @@ export { type Move, type MoveDestination, type MoveRead, useMove } from "../../t
 export { useOpensWith } from "../../things/use-opens-with.ts";
 export { useOpenThing } from "../../things/use-view-order.ts";
 export { useDrawingApp } from "../../things/view-host.ts";
-export type { Access, Held, PlainAccess, Read, ReadData, StateName, ValueOf } from "./web/access.ts";
+export type { Access, Held, Owned, PlainAccess, Read, ReadData, StateName, ValueOf } from "./web/access.ts";
 export { type Action, type Result, useAction } from "./web/action.ts";
 export { type CodeColors, type ShownLines, useCodeColors, useWarmCodeColors } from "./web/code-colors.ts";
 export { codeLanguage } from "./web/code-language.ts";

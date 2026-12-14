@@ -18,6 +18,7 @@ import type { WorkspaceId } from "@earendil-works/p4/v1";
 import { useHeld, useMessages, useMessageText } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 import { type DraftOf, type PresentedRow, type ShownRun, SshDraft, type StepFacts, type StepRow } from "./own.ts";
+import styles from "./test-panel.module.css";
 
 /** The step labels, by step. */
 const STEP_LABELS = {
@@ -98,7 +99,9 @@ function Steps({
 						{step.message === null ? null : step.status === "failed" ? (
 							<Notice.Root defaultOpen live={false} semantic="negative">
 								<Notice.Icon />
-								<Notice.Title data-ssh-step-message>{text(step.message)}</Notice.Title>
+								<Notice.Title className={styles.content} data-ssh-step-message>
+									{text(step.message)}
+								</Notice.Title>
 								{step.details === "" ? null : (
 									<Notice.Detail>
 										<Details details={step.details} />
@@ -106,7 +109,9 @@ function Steps({
 								)}
 							</Notice.Root>
 						) : (
-							<Text data-ssh-step-message>{text(step.message)}</Text>
+							<Text className={styles.content} data-ssh-step-message>
+								{text(step.message)}
+							</Text>
 						)}
 						<Facts facts={step.facts} />
 						{step.step === "hostKey" && trustable ? (
@@ -145,7 +150,7 @@ function Facts({ facts }: { readonly facts: StepFacts }) {
 	return shown.map(([label, value]) => (
 		<KeyValue.Inline key={label}>
 			<KeyValue.Key>{label}</KeyValue.Key>
-			<KeyValue.Value>{value}</KeyValue.Value>
+			<KeyValue.Value className={styles.content}>{value}</KeyValue.Value>
 		</KeyValue.Inline>
 	));
 }

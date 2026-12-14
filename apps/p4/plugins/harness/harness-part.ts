@@ -11,7 +11,6 @@
 import type {
 	AnyKind,
 	Context,
-	FolderPath,
 	IdOf,
 	IdOfEither,
 	InterfaceRef,
@@ -92,8 +91,8 @@ export type InterfaceHeld<I extends ThingInterface = ThingInterface> = Omit<Held
 	readonly ref: InterfaceRef<I>;
 };
 
-/** Where a conversation works: a machine (its thing's id) and a folder on it. */
-export type HarnessLocation = { readonly machine: ThingId; readonly folder: FolderPath };
+/** Where a conversation works, as the env asked for it names it: a machine (its thing's id) and a full path on it. */
+export type HarnessLocation = { readonly machine: ThingId; readonly folder: string };
 
 /**
  * A tool behind code mode (Durable's, its `deferred` and `callers` the harness's: never offered to the model, callable

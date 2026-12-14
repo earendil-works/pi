@@ -26,7 +26,7 @@ import {
 	unknown,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ConversationKey, type Location } from "@earendil-works/p4/v1/harness";
+import { ConversationKey, type LocationInput } from "@earendil-works/p4/v1/harness";
 import { mentionsPlugin } from "./plugin.ts";
 
 // The plugin's message catalog, for translations (`translations-de`).
@@ -75,7 +75,7 @@ export function defineMentionType<R extends JsonValue>(name: string, subject: Sc
  */
 export type MentionScope = {
 	readonly workspace: WorkspaceId;
-	readonly location?: Location | null | undefined;
+	readonly location?: LocationInput | null | undefined;
 };
 
 /** Where a source looks and where a chip shows: the workspace, and inside a session its id and conversation. */

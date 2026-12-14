@@ -8,7 +8,7 @@
 // forward carrier (`machine-forwards.ts`). The keeper closes what a connect opened.
 
 import { BACKGROUND_CONTEXT, type Context, type FolderPath, type Reference } from "@earendil-works/p4/v1";
-import { Connection, RemoteExecutionEnv } from "@earendil-works/p4/v1/server";
+import { Connection, placedFolder, RemoteExecutionEnv } from "@earendil-works/p4/v1/server";
 import {
 	keptTerminals,
 	type MachineConnection,
@@ -48,17 +48,20 @@ async function connectMachine(
 		transport: async (token, events) =>
 			relayed(await channels.target({ machine, holder }, BACKGROUND_CONTEXT), token, events),
 	});
+	const env = new RemoteExecutionEnv({ connection, id: filesOf(machine), cwd: ROOT });
 	let os: string;
 	let home: FolderPath;
 	try {
 		const info = await connection.info(context.abortSignal);
 		os = info.os;
-		home = info.home as FolderPath;
+		// The account's home as the machine spells it (`$HOME` can name it through a link), once per connect.
+		const placed = await placedFolder(env, info.home, context);
+		if (!placed.ok) throw placed.error;
+		home = placed.value;
 	} catch (error) {
 		connection.close();
 		throw error;
 	}
-	const env = new RemoteExecutionEnv({ connection, id: filesOf(machine), cwd: ROOT });
 	const host: MachineHost = {
 		env,
 		hidden: [],

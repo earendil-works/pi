@@ -143,7 +143,8 @@ export function DefaultsSettings({
 			<DefaultsRows
 				disabled={action.pending}
 				onChange={
-					edit === undefined ? undefined : (changed) => void action.run((ctx) => edit.setFields(changed, ctx))
+					// Live picks: one while the last is out goes too (`overlap`), the latest wins.
+					edit === undefined ? undefined : (changed) => void action.overlap((ctx) => edit.setFields(changed, ctx))
 				}
 				value={held.data.defaults}
 				workspace={workspace}

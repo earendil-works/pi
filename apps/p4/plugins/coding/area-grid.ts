@@ -8,18 +8,21 @@
 // group split under the transcript's, the transcript keeping `TRANSCRIPT_ABOVE_SHARE` of the height; one placed `apart`
 // (an open file) in a group split under the group that last took a view, halving it; every other view beside the
 // transcript. Where the person moves a view afterwards is kept. Plain data and pure functions: where a view opens
-// (`openView`, the placement rule), what a drag changes (`arranged`), what a close leaves (`closeViews`), what the
-// address's focused view makes of the grid (`withFocused`).
+// (`openView`, the placement rule), what the layout's edit changes (`arranged`, applied to the whole stored tree,
+// views whose entry the registry lacks included), what a close leaves (`closeViews`), what the address's focused view
+// makes of the grid (`withFocused`).
 
 import type { SessionId, ThingId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import {
 	activatePane,
+	applyPaneEdit,
 	closePanes,
 	groupOf,
 	groupsOf,
 	keepPanes,
 	openPane,
+	type PaneEdit,
 	type PaneGroupId,
 	type PaneId,
 	type PaneNode,
@@ -183,16 +186,18 @@ function withTab(tree: PaneNode, group: PaneGroupId, pane: PaneId, active: boole
 }
 
 /**
- * `grid` with the person's arrangement `tree` (a drag, a split, a resize, a tab shown): a view other than the transcript
- * that moved into another group makes that group the one that last took a view; the transcript moving changes nothing
- * of that.
+ * `grid` with the person's arrangement `edit` (a tab shown, a drag, a split, a resize) applied by id to its whole
+ * tree (a view hidden from the layout, its entry's plugin away, keeps its place): a view other than the transcript
+ * moved into another group makes that group the one that last took a view; the transcript moving changes nothing of
+ * that. `grid` itself when the edit changes nothing (it no longer fits the tree).
  */
-export function arranged(grid: AreaGrid, tree: PaneNode): AreaGrid {
-	const before = new Map(groupsOf(grid.tree).flatMap((group) => group.tabs.map((pane) => [pane, group.paneGroup])));
-	const moved = groupsOf(tree).find((group) =>
-		group.tabs.some((pane) => pane !== TRANSCRIPT && before.get(pane) !== group.paneGroup),
-	);
-	return { ...grid, tree, lastThing: moved?.paneGroup ?? grid.lastThing };
+export function arranged(grid: AreaGrid, edit: PaneEdit): AreaGrid {
+	const tree = applyPaneEdit(grid.tree, edit);
+	if (tree === grid.tree) return grid;
+	if ((edit.kind !== "move" && edit.kind !== "split") || edit.pane === TRANSCRIPT) return { ...grid, tree };
+	const into = groupOf(tree, edit.pane)?.paneGroup;
+	const moved = into !== undefined && into !== groupOf(grid.tree, edit.pane)?.paneGroup;
+	return { ...grid, tree, lastThing: moved ? into : grid.lastThing };
 }
 
 /**

@@ -1,7 +1,8 @@
 /*
  * The notes plugin's page parts (the notebook view, its Settings part): the add box, the notes' rows with their text,
  * who wrote them and their controls, a note being edited. Elanor's tokens only; a row's controls stay beside its text
- * at every width, its text wrapping.
+ * at every width, its text wrapping. A note's text and who wrote it are content, selectable (the page's default is
+ * none, reset.css); its controls beside them are not.
  */
 
 .part {
@@ -45,6 +46,9 @@
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-x-small);
 	min-inline-size: 0;
+	cursor: auto;
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 .text {

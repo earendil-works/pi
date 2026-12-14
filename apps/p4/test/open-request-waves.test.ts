@@ -34,6 +34,7 @@ import {
 	thingsStore,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
+import { homeFolder } from "./home-folder.ts";
 import { starterOpensWith } from "./starter-coding.ts";
 
 /**
@@ -130,7 +131,7 @@ async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: 
 							kind: Project.name,
 							workspace: team,
 							name: "Project",
-							input: { folder: "/home/anna/project" },
+							input: { folder: await homeFolder(server, "project") },
 							by: BY,
 						},
 						r,

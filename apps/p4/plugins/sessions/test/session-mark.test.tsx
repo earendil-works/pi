@@ -21,7 +21,7 @@ import { type PageStandIns, pageStandIns, type StandInPlace } from "@earendil-wo
 import { Components, componentOf, useSelection, useWorkspace } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { ReadAt, type SessionSummary, SessionWorkspace } from "../contract.ts";
-import { SessionMark } from "../contract.web.ts";
+import { markOf, reasonOf, SessionMark } from "../contract.web.ts";
 import { SessionMarkView } from "../session-mark.tsx";
 
 const pi = ids.workspace("pi");
@@ -102,7 +102,7 @@ function Sessions() {
 		<ul data-rows="selection">
 			{rows.rows.map((row) => (
 				<li key={row.row} data-row={row.row}>
-					<SessionMark row={row} />
+					<SessionMark reason={reasonOf(row)} status={markOf(row)} />
 					<span>{row.name}</span>
 				</li>
 			))}
@@ -122,7 +122,7 @@ function Children() {
 			{children.rows.map((child) =>
 				child.presence.kind === "present" ? (
 					<li key={child.workspace} data-row={child.workspace}>
-						<SessionMark row={child.presence} />
+						<SessionMark reason={reasonOf(child.presence)} status={markOf(child.presence)} />
 						<span>{child.name}</span>
 					</li>
 				) : null,

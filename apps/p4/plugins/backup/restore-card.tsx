@@ -18,7 +18,7 @@
 // machine first, and the card says so, pointing at Add a machine while This device is the only one.
 
 import { Button, Card, Heading, Stack, Text } from "@earendil-works/elanor-react";
-import { idOf, PI_WORKSPACE, type Problem, type WorkspaceId } from "@earendil-works/p4/v1";
+import { idOf, PI_WORKSPACE, type Problem, type WorkspaceId, withAbortSignal } from "@earendil-works/p4/v1";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import type { Location } from "@earendil-works/p4/v1/harness";
 import {
@@ -40,7 +40,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type BackupId, BackupKind, type PiBackup, type TargetChoice } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -132,6 +132,10 @@ function Steps({
 	const action = useAction(held);
 	// The restore's own call: a refusal after it began is `restoring`'s (failed, with why), one before it is this one's.
 	const restoring = useAction(held);
+	// The looks for backups: a place picked while the last look is out looks too (`overlap`), the earlier one aborted
+	// and its answer, refusal or pending dropped: only the latest pick's backups are offered.
+	const looking = useAction(held);
+	const latestLook = useRef<AbortController | undefined>(undefined);
 	const { run } = action;
 	const [isNew, setIsNew] = useState<boolean>();
 	const [step, setStep] = useState<Step>({ kind: "where" });
@@ -144,13 +148,25 @@ function Steps({
 		});
 	}, [manage, run]);
 	if (manage === undefined || isNew !== true) return null;
-	if (progress.kind === "pulling")
-		return <Pulling done={progress.done} held={held} manage={manage} total={progress.total} />;
+	if (progress.kind === "pulling") return <Pulling done={progress.done} manage={manage} total={progress.total} />;
 	if (progress.kind === "staged") return <Restored />;
 	if (progress.kind === "stuck") return <Stuck problem={progress.problem} />;
 	const look = async (target: TargetChoice) => {
-		const found = await action.run((ctx) => manage.backupsIn(target, ctx));
-		if (found.kind === "done") setStep({ kind: "whose", target, backups: found.value });
+		latestLook.current?.abort();
+		const mine = new AbortController();
+		latestLook.current = mine;
+		const found = await looking.overlap(async (ctx) => {
+			try {
+				return await manage.backupsIn(target, withAbortSignal(mine.signal, ctx));
+			} catch (error) {
+				// Overtaken by a later pick (aborted: its call ends at once): its refusal is no one's to read.
+				if (latestLook.current !== mine) return [];
+				throw error;
+			}
+		});
+		// Only the latest pick's answer is offered.
+		if (found.kind === "done" && latestLook.current === mine)
+			setStep({ kind: "whose", target, backups: found.value });
 	};
 	const fromFolder = (location: Location) =>
 		look({ type: "folder", settings: { machine: location.machine, path: location.folder } });
@@ -177,7 +193,7 @@ function Steps({
 							/>
 							<Button
 								data-backup-restore-radius=""
-								disabled={action.pending}
+								disabled={looking.pending}
 								onClick={() => look({ type: "radius", settings: {} })}
 							>
 								{t("radius")}
@@ -196,7 +212,7 @@ function Steps({
 							{step.backups.map(({ device, name, backedUpAt, sessions }) => (
 								<Button
 									data-backup-restore-device={device}
-									disabled={action.pending || restoring.pending}
+									disabled={looking.pending || restoring.pending}
 									key={device}
 									onClick={() => restore(step.target, device)}
 								>
@@ -213,7 +229,7 @@ function Steps({
 						</Stack>
 					</>
 				)}
-				<ErrorLine text={action.error} />
+				<ErrorLine text={action.error ?? looking.error} />
 				{progress.kind === "failed" ? null : <ErrorLine text={restoring.error} />}
 			</Stack>
 		</Card>
@@ -224,16 +240,14 @@ function Steps({
 function Pulling({
 	done,
 	total,
-	held,
 	manage,
 }: {
 	readonly done: number;
 	readonly total: number;
-	readonly held: Held<typeof BackupKind.contract, typeof RESTORING>;
 	readonly manage: Access<typeof BackupKind.contract, "manage">;
 }) {
 	const { t } = useMessages(messages);
-	const cancelling = useAction(held);
+	const cancelling = useAction(manage);
 	return (
 		<Card data-backup-restore="pulling">
 			<Stack gap="medium">

@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import type { MentionPart, MentionTypeName } from "@earendil-works/p4/v1/mentions";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { dragMentions } from "@earendil-works/p4/v1/web/mentions";
 import { fireEvent, waitFor } from "@testing-library/dom";
@@ -89,7 +90,7 @@ describe("the view's drop zone", () => {
 	/** A drag carrying `mentions` as a row of this page puts them on it. */
 	const carrying = (...mentions: MentionPart[]): DragData => {
 		const data = dragData();
-		dragMentions(data as DataTransfer, mentions, "/w/a.txt");
+		dragMentions(data as DataTransfer, { from: ids.workspace("s1"), mentions }, "/w/a.txt");
 		return data;
 	};
 
@@ -143,7 +144,7 @@ describe("the view's drop zone", () => {
 		// The wire's type and shape (`mention-drag.ts`), as another Pi's page writes them.
 		data.setData(
 			"application/x-pi-mentions+json",
-			JSON.stringify({ origin: "https://other.example", mentions: [FILE] }),
+			JSON.stringify({ origin: "https://other.example", from: ids.workspace("s1"), mentions: [FILE] }),
 		);
 		fireEvent.drop(field, { dataTransfer: data });
 		assert.equal(fieldDrops(), 1);

@@ -355,7 +355,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a location's folder is a full path",
 		file: "src/api/v1/shared/ids.ts",
-		find: 'str<FolderPath>({ min: 1, max: 4096, pattern: "^/" })',
+		find: "str<FolderPath>({ min: 1, max: 4096, pattern: PLACED_PATH_PATTERN })",
 		replace: "str<FolderPath>({ min: 1, max: 4096 })",
 		tests: LOCATION,
 	},
@@ -370,8 +370,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "This device's home is the server option's",
 		file: `${E}/this-device.ts`,
-		find: "\t\thome,\n\t\thidden: [dataDir, stateDir],",
-		replace: "\t\thome: dataDir,\n\t\thidden: [dataDir, stateDir],",
+		find: "\t\tenv,\n\t\thome,\n\t\thidden,",
+		replace: "\t\tenv,\n\t\thome: dataDir,\n\t\thidden,",
 		tests: HOSTS,
 		fails: "This device's home: the server option's",
 	},
@@ -397,6 +397,14 @@ const MUTATIONS: readonly Mutation[] = [
 		find: '? shownText(shown, "machine") : undefined',
 		replace: "? undefined : undefined",
 		tests: [`${E}/test/worker.test.ts`],
+	},
+	{
+		rule: "the keeper's place refuses a folder the machine doesn't have",
+		file: `${E}/keeper.ts`,
+		find: "if (placed.ok) return placed.value;",
+		replace: "return placed.ok ? placed.value : (path as never);",
+		tests: ["plugins/sessions/test/session-tools.test.ts"],
+		fails: "a folder missing on the machine refused",
 	},
 ];
 

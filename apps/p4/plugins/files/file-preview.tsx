@@ -4,7 +4,7 @@
 // the card already. Nothing while it loads, for a path that can't be placed, for a reader without Use on the machine
 // (the card's chip names the file) and for a path that names no file now.
 
-import type { SessionId, WorkspaceId } from "@earendil-works/p4/v1";
+import { lastName, type SessionId, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { useHeld, useRegistry } from "@earendil-works/p4/v1/web";
 import { FileShown } from "./contract.ts";
@@ -18,7 +18,7 @@ import { listedViewers } from "./viewer-pick.ts";
 /** Path `path` of session `session`, previewed in place (see the file's head). */
 export function FilePreviewPart({ session, path }: { readonly session: SessionId; readonly path: string }) {
 	const registered = useRegistry(FileViewers);
-	const name = path.slice(path.lastIndexOf("/") + 1);
+	const name = lastName(path);
 	if (listedViewers(name, registered).length === 0) return null;
 	return <Placed path={path} session={session} />;
 }

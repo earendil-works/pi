@@ -1,0 +1,10 @@
+/*
+ * A problem's notice (problem-notice.tsx): its plain words are selectable, the page's default being none (reset.css),
+ * as a problem gets copied into a question; its details are code, selectable already, and Details is a control.
+ */
+
+.said {
+	cursor: auto;
+	-webkit-user-select: text;
+	user-select: text;
+}

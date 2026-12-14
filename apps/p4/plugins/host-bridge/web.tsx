@@ -1,11 +1,14 @@
 // The host bridge's page facet: starts the signed-in bridge at once with the theme this browser saw last, follows the
-// person's preference, stops it at a reload or removal, and contributes the host's link base to the base's LinkBase. A
-// browser tab has no host.
+// person's preference, stops it at a reload or removal, contributes the host's link base to the base's LinkBase, and
+// offers a host that takes files those a drag starting on the page carries (`drag-files.ts`). A browser tab has no
+// host.
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/p4/v1/preferences";
 import { LinkBase } from "@earendil-works/p4/v1/web";
 import { rememberedTheme, Theme } from "@earendil-works/p4/v1/web/chrome";
+import { MentionTypes } from "@earendil-works/p4/v1/web/mentions";
+import { dragData, dragFiles } from "./drag-files.ts";
 import { hostBridgePlugin } from "./plugin.ts";
 import { removeSafeAreas } from "./safe-areas.ts";
 import { SignedInBridge } from "./signed-in.ts";
@@ -38,6 +41,23 @@ export default defineFacet((host) => {
 			bridge.setAppearance(readPreferenceValue(Theme, watch.value));
 			const end = await watch.closed;
 			if (end.kind === "failed" || end.kind === "listener_error") throw end.error;
+		});
+		const types = self.registry(MentionTypes);
+		self.onLive(async (ctx) => {
+			const bridge = opened.value;
+			// Each drag's files, while the host takes them: their addresses are made with this live context.
+			const dragging = (event: DragEvent) => {
+				if (bridge.takesFiles && event.dataTransfer !== null)
+					bridge.offerFiles(dragFiles(event.dataTransfer, types.value, ctx), dragData(event.dataTransfer));
+			};
+			addEventListener("dragstart", dragging);
+			try {
+				await new Promise<void>((ended) =>
+					ctx.abortSignal?.addEventListener("abort", () => ended(), { once: true }),
+				);
+			} finally {
+				removeEventListener("dragstart", dragging);
+			}
 		});
 	});
 });

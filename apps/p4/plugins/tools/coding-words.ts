@@ -9,7 +9,7 @@
 // its file's language (a read's output too), an edit's changes (Durable's diff once done, else the replacements asked
 // for, read as Durable reads them) in its file's, a failure's error. The cards are joined in `coding-cards.tsx`.
 
-import type { MessageData } from "@earendil-works/p4/v1";
+import { lastName, type MessageData } from "@earendil-works/p4/v1";
 import { codeLanguage } from "@earendil-works/p4/v1/web";
 import type { CallStatus, CardCall, Label, StepCode, ToolCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
 import type { DiffForm } from "./diff-lines.tsx";
@@ -203,7 +203,7 @@ function fileLabel(
 	kind: Label["kind"],
 	verb: "cardRead" | "cardReading" | "cardWrote" | "cardWriting" | "cardEdited" | "cardEditing",
 ): Label {
-	const name = path?.split("/").findLast((part) => part !== "");
+	const name = path === undefined ? undefined : lastName(path) || undefined;
 	return { kind, verb: messages.message(verb), ...(name === undefined ? {} : { object: name }) };
 }
 

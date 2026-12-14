@@ -3,9 +3,9 @@
 // text a transport shows as (`draftOf`), and the name a transport suggests for a new server (`nameOf`). A command line
 // is quoted as a shell reads it (`command-line.ts`).
 
-import type { FolderPath } from "@earendil-works/p4/v1";
+import { isFullPath, lastName } from "@earendil-works/p4/v1";
 import { formatCommandLine, parseCommandLine } from "./command-line.ts";
-import type { McpTransport } from "./contract.ts";
+import type { McpTransport, McpTransportInput } from "./contract.ts";
 
 /** How a server is reached, as the fields hold it. */
 export type TransportDraft = {
@@ -30,7 +30,7 @@ export function draftOf(transport: McpTransport): TransportDraft {
 
 /** What the fields give: a transport, or the message key saying what is missing. */
 export type Checked =
-	| { readonly kind: "ready"; readonly transport: McpTransport }
+	| { readonly kind: "ready"; readonly transport: McpTransportInput }
 	| { readonly kind: "missing"; readonly key: "missingUrl" | "missingCommand" | "badFolder" };
 
 /** The transport `draft` gives, or what is missing (see `Checked`). */
@@ -45,10 +45,11 @@ export function checkedTransport(draft: TransportDraft): Checked {
 		case "stdio": {
 			const words = parseCommandLine(draft.command);
 			if (words === undefined) return { kind: "missing", key: "missingCommand" };
-			const folder = draft.folder.trim();
-			if (folder !== "" && !folder.startsWith("/")) return { kind: "missing", key: "badFolder" };
-			// A full path, the brand's value (the server checks it against its schema).
-			const at = folder === "" ? {} : { folder: folder as FolderPath };
+			// As typed, every character: a name may end in a space (`C:\会議　`); empty is none.
+			const { folder } = draft;
+			if (folder !== "" && !isFullPath(folder)) return { kind: "missing", key: "badFolder" };
+			// A full path as typed: the server places it on This device.
+			const at = folder === "" ? {} : { folder };
 			return { kind: "ready", transport: { kind: "stdio", command: words.command, args: [...words.args], ...at } };
 		}
 	}
@@ -60,7 +61,7 @@ export function checkedTransport(draft: TransportDraft): Checked {
  * one-word host whole); the last part of the command's first argument that is no option (the package or script a
  * runner starts), else the program's own name.
  */
-export function nameOf(transport: McpTransport): string {
+export function nameOf(transport: McpTransportInput): string {
 	switch (transport.kind) {
 		case "http": {
 			const host = new URL(transport.url).hostname;
@@ -71,12 +72,7 @@ export function nameOf(transport: McpTransport): string {
 		}
 		case "stdio": {
 			const named = transport.args.find((arg) => !arg.startsWith("-")) ?? transport.command;
-			return (
-				named
-					.split("/")
-					.filter((part) => part !== "")
-					.at(-1) ?? named
-			);
+			return lastName(named) || named;
 		}
 	}
 }

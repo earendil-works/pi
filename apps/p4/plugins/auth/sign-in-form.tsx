@@ -71,6 +71,7 @@ export function SignInFormView({
 	const flows = held?.data.flows;
 	const attempt = held?.data.attempt;
 	const action = useAction(held);
+	const cancelling = useAction(held);
 	const methods = flows
 		?.find((offered) => offered.flow === flow)
 		?.methods.filter(({ method }) => only?.includes(method) ?? true);
@@ -136,7 +137,8 @@ export function SignInFormView({
 	};
 	// "Doesn't work?"'s other way: the attempt again, its choice answered with `other`.
 	const startOther = (by: string, other: string) => begin(by, { kind: "option", option: other });
-	const cancel = (id: AttemptId) => action.run((ctx) => sign!.cancel({ attempt: id }, ctx));
+	// Cancel runs its own calls: pressed while a start or an answer is out, it still goes.
+	const cancel = (id: AttemptId) => cancelling.run((ctx) => sign!.cancel({ attempt: id }, ctx));
 	const asked = shown?.status === "working" ? shown.prompt : null;
 	// The person's answer: a paste for an address goes as one.
 	const answer = (prompt: PromptId, value: string) => {
@@ -148,7 +150,7 @@ export function SignInFormView({
 	// action's call outlives the component (`run` holds its own context, and its answer sets nothing shown).
 	const cancelRunning = useEffectEvent(() => {
 		const running = mine?.status === "working" ? mine.attempt : undefined;
-		if (running !== undefined) void action.run((ctx) => sign!.cancel({ attempt: running }, ctx));
+		if (running !== undefined) void cancelling.run((ctx) => sign!.cancel({ attempt: running }, ctx));
 	});
 	useEffect(() => {
 		mounted.current = true;
@@ -258,7 +260,7 @@ export function SignInFormView({
 					</Button>
 				</div>
 			)}
-			<ErrorLine text={action.error} />
+			<ErrorLine text={action.error ?? cancelling.error} />
 		</div>
 	);
 }

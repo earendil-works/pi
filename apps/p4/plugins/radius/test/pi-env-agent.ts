@@ -3,8 +3,9 @@
 // protocol.md`: the sync line, then frames) with `hello` (its `features` naming `forwards` unless a case says the agent
 // is older) and the forward operations as the agent answers them (`agent.md`, "Forwards": `forwards`, `forwardSet` by
 // id or else by port and an equal tag, `forwardRemove` by id or tag), over the machine's own list, which outlives a
-// connection as `forwards.json` does and which a case changes freely (a forward made by hand, another Pi's).
-// Everything else is refused as unknown.
+// connection as `forwards.json` does and which a case changes freely (a forward made by hand, another Pi's); and the
+// file operations a connect places its home with (`realpath`, `lstat`: its one folder). Everything else is refused as
+// unknown.
 
 import { isDeepStrictEqual } from "node:util";
 
@@ -77,6 +78,11 @@ function answer(agent: ScriptedAgent, json: Record<string, unknown>, fresh: () =
 				pid: 1,
 				features: agent.withForwards ? ["forwards"] : [],
 			};
+		// Its one folder is its home: the connect places it there (`placedFolder`: a realpath, then the folder's kind).
+		case "realpath":
+			return { path: json.path };
+		case "lstat":
+			return { name: "agent", kind: "directory", size: 0, mtimeSec: 0, mtimeNsec: 0 };
 		case "forwards":
 			if (!agent.withForwards) throw unknownOp(json.op);
 			return { origin: ORIGIN, forwards: agent.forwards.map(view) };

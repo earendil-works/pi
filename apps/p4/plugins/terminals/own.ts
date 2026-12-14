@@ -20,11 +20,12 @@ import {
 	SessionId,
 	type Static,
 	str,
+	TypedPath,
 	union,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { MachineId } from "@earendil-works/p4/v1/environments";
-import { Location } from "@earendil-works/p4/v1/harness";
+import { Location, LocationInput } from "@earendil-works/p4/v1/harness";
 import { TerminalId } from "./contract.ts";
 import { terminalsPlugin } from "./plugin.ts";
 
@@ -88,7 +89,7 @@ export const TerminalScreenOrder = ordered(TerminalScreen, { key: ["terminal"] }
  * Where a person opens a terminal elsewhere than a conversation works: a machine, and a folder on it (the machine's
  * home folder when left out).
  */
-export const TerminalPlace = obj({ machine: MachineId, folder: opt(FolderPath) });
+export const TerminalPlace = obj({ machine: MachineId, folder: opt(TypedPath) });
 
 /** Where a person opens a terminal (see `TerminalPlace`). */
 export type TerminalPlace = Static<typeof TerminalPlace>;
@@ -113,7 +114,9 @@ export type Closed = Static<typeof Closed>;
  * its place (`at`), never the server's choice.
  */
 export const Terminals = terminalsPlugin.remote("terminals", {
-	version: 2,
+	// 3: a terminal's location and `open`'s `at` in either system's spelling (`FolderPath` answered, `LocationInput`
+	// asked).
+	version: 3,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	// A present caller's admission carries no data.
@@ -231,7 +234,8 @@ export type WindowTarget = Static<typeof WindowTarget>;
  * conversations works. Writes take a `key`: a call with a key the server has seen answers the first call's result.
  */
 export const TerminalTools = terminalsPlugin.remote("terminal-tools", {
-	version: 1,
+	// 2: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
+	version: 2,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -249,7 +253,7 @@ export const TerminalTools = terminalsPlugin.remote("terminal-tools", {
 		open: method(
 			obj({
 				key: CallKey,
-				location: Location,
+				location: LocationInput,
 				name: opt(TerminalName),
 				command: opt(str({ max: 64 * 1024 })),
 				wait: opt(TerminalWait),
@@ -336,7 +340,8 @@ export const MachineTerminalOrder = ordered(MachineTerminalRow, { key: ["kept"],
  * names the reader's own.
  */
 export const MachineTerminals = terminalsPlugin.remote("machine-terminals", {
-	version: 2,
+	// 3: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
+	version: 3,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	hostAddress: () => Server(),
 	// An admitted person's admission carries no data.

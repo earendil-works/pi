@@ -59,7 +59,12 @@ beforeEach(async () => {
 			host.serve(ServerRuntime, {
 				// The things plugin reads the machine, Secrets the data directory, the connection the home.
 				compose: () =>
-					({ machine: { user: "ann", hostname: "test" }, dataDir: dir, home: dir }) as unknown as ServerRuntime,
+					({
+						machine: { user: "ann", hostname: "test" },
+						dataDir: dir,
+						stateDir: dir,
+						home: dir,
+					}) as unknown as ServerRuntime,
 			}),
 		),
 	};

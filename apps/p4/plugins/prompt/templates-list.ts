@@ -67,7 +67,8 @@ export const TemplateOrder = ordered(TemplateRow, { key: ["source", "path"], ord
  */
 export const TemplatesList = promptPlugin.remote("templates-list", {
 	// 2: `templates` is a list, how the look stands `status` (version 1's holders are refused).
-	version: 2,
+	// 3: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
+	version: 3,
 	params: { workspace: WorkspaceId, machine: ListedMachine, folder: ListedFolder },
 	hostAddress: () => Server(),
 	// The machine's kind, from the server's answer: which connector reaches it.

@@ -5,17 +5,25 @@
 // only time bounds them); a reader opened after the deadline is closed. Its names are ranked on the composer's one
 // scale (`rankLabel` of the prefix against each name; an empty prefix keeps every name). A link is resolved before the
 // best are taken, the best ones only (`LINKS_MAX`, under the caller's context, outside the read's deadline: the read is
-// what a large folder makes slow), so a link to a folder ranks as the folder it is: one leading nowhere is left out,
-// one to a folder is a folder (it can be gone into), any other a file. Dotted names (`dotted`) last unless the start
-// typed is dotted itself, then by rank, folders first only among equals (a folder the typed start barely matches
-// never goes before the file it names), the best `COMPLETE_MAX` answered. Never a walk: the person goes deeper by
-// picking a folder, one step each.
+// what a large folder makes slow), so a link to a folder ranks as the folder it is: one leading nowhere (or to a path
+// no answer carries) is left out, one to a folder is a folder (it can be gone into), any other a file, each with its
+// target as the machine spells it. Dotted names (`dotted`) last unless the start typed is dotted itself, then by rank,
+// folders first only among equals (a folder the typed start barely matches never goes before the file it names), the
+// best `COMPLETE_MAX` answered. Never a walk: the person goes deeper by picking a folder, one step each.
 
-import { awaitWithContext, BACKGROUND_CONTEXT, type Context, withCancel } from "@earendil-works/p4/v1";
+import {
+	awaitWithContext,
+	BACKGROUND_CONTEXT,
+	type Context,
+	checkValue,
+	resolvedPath,
+	withCancel,
+} from "@earendil-works/p4/v1";
 import { rankLabel } from "@earendil-works/p4/v1/mentions";
 import type { MachineHost } from "@earendil-works/p4/v1/server/environments";
 import type { FilesCompleted } from "./contract.ts";
 import { dotted } from "./dotted.ts";
+import { PlacedFilePath } from "./file-mention.ts";
 import { must } from "./places.ts";
 
 /** How many of a folder's entries one step reads at most. */
@@ -51,7 +59,7 @@ export async function completeIn(
 	folder: string,
 	prefix: string,
 	context: Context,
-): Promise<FilesCompleted> {
+): Promise<Omit<FilesCompleted, "folder">> {
 	const { context: bound, cancel } = withCancel(context);
 	const timer = setTimeout(() => cancel(PAST_DEADLINE), COMPLETE_MS);
 	try {
@@ -150,6 +158,7 @@ async function offered(
 	const chosen: {
 		readonly name: string;
 		readonly kind: "file" | "directory";
+		readonly placed?: string;
 		readonly score: number;
 		readonly last: boolean;
 	}[] = [];
@@ -164,8 +173,8 @@ async function offered(
 		}
 		if (links >= LINKS_MAX) continue;
 		links += 1;
-		const target = await linkKind(at, entry.path, context);
-		if (target !== undefined) chosen.push({ ...entry, kind: target });
+		const target = await linkTarget(at, entry.path, context);
+		if (target !== undefined) chosen.push({ ...entry, ...target });
 	}
 	chosen.sort(
 		(a, b) =>
@@ -174,14 +183,27 @@ async function offered(
 			(a.kind === b.kind ? 0 : a.kind === "directory" ? -1 : 1) ||
 			(a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
 	);
-	return chosen.slice(0, COMPLETE_MAX).map(({ name, kind }) => ({ name, kind }));
+	return chosen
+		.slice(0, COMPLETE_MAX)
+		.map(({ name, kind, placed }) => ({ name, kind, ...(placed === undefined ? {} : { placed }) }));
 }
 
-/** What link `path` leads to: a folder, a file, or `undefined` (nowhere). */
-async function linkKind(at: MachineHost, path: string, context: Context): Promise<"file" | "directory" | undefined> {
+/**
+ * What link `path` leads to: a folder or a file, and its path as the machine spells it (its realpath, joined); or
+ * `undefined` (nowhere).
+ */
+async function linkTarget(
+	at: MachineHost,
+	path: string,
+	context: Context,
+): Promise<{ readonly kind: "file" | "directory"; readonly placed: string } | undefined> {
 	const real = await at.env.canonicalPath(path, context);
 	if (!real.ok) return undefined;
 	const info = await at.env.fileInfo(real.value, context);
 	if (!info.ok) return undefined;
-	return info.value.kind === "directory" ? "directory" : "file";
+	// A realpath is full on its machine; one no answer can carry (a short link to a path past 4,096 characters) is left
+	// out, as a link leading nowhere is.
+	const placed = resolvedPath(real.value, "")!;
+	if (checkValue(PlacedFilePath, placed) !== undefined) return undefined;
+	return { kind: info.value.kind === "directory" ? "directory" : "file", placed };
 }

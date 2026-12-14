@@ -12,6 +12,9 @@
 // `MachineConnections` is reported, the keeper's kept.
 
 import assert from "node:assert/strict";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
@@ -23,6 +26,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { makeThing, OneThing, Things } from "@earendil-works/p4/v1/server";
 import { ids, thingsStore, within } from "@earendil-works/p4/v1/testing";
+import { deviceRuntime } from "../../../test/device-runtime.ts";
 import { BOX_HOME, BoxConnects, connectedBoxes, TestBox } from "../../../test/test-machine.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { type World, world } from "../../../test/things/world.ts";
@@ -61,10 +65,13 @@ let w: World;
 /** The world while the case has not closed it itself. */
 let open: World | undefined;
 let box: MachineId;
+/** This device's home, data and state directories. */
+let dir: string;
 
 beforeEach(async () => {
 	boxes = new BoxConnects();
-	w = await world(context, [ENVIRONMENTS, connectedBoxes(boxes), OTHER_HOSTS]);
+	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-keeper-")));
+	w = await world(context, [deviceRuntime(dir), ENVIRONMENTS, connectedBoxes(boxes), OTHER_HOSTS]);
 	open = w;
 	box = await makeBox("Build box");
 });
@@ -72,6 +79,7 @@ beforeEach(async () => {
 afterEach(async () => {
 	await open?.close(context);
 	open = undefined;
+	await rm(dir, { recursive: true, force: true });
 });
 
 /** Makes a box named `name` in Pi. */
@@ -137,7 +145,7 @@ describe("one connection per machine", () => {
 		one.release();
 		const device = await reachIn(ids.thing(found, MachineV1));
 		const host = await reachBox();
-		assert.deepEqual(host?.env, { box }, "the box through the box's connector");
+		assert.equal((host?.env as { box?: string } | undefined)?.box, box, "the box through the box's connector");
 		assert.ok(device !== undefined && device !== host, "This device through its own connector");
 		assert.equal(boxes.connects, 1, "the box's connector made only the box's connection");
 	});

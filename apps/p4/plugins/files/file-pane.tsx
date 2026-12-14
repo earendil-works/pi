@@ -9,7 +9,6 @@
 import { Button, Text } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
 import { useMessages } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { type SidePartProps, useSessionSide } from "@earendil-works/p4/v1/web/transcript";
 import { HeldPart, Spot } from "./answer.tsx";
 import { FilesPane } from "./contract.web.ts";
@@ -49,7 +48,6 @@ function SessionFile({ session, spot }: { readonly session: SessionId; readonly 
 									<Text className={styles.faded}>{t("isFolder")}</Text>
 									{side === undefined ? null : (
 										<Button
-											{...PANE_OPENS}
 											data-files-show-folder=""
 											hierarchy="secondary"
 											onClick={() => side.open(FilesPane, spot)}

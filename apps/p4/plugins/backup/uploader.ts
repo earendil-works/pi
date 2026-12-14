@@ -7,6 +7,7 @@
 // signed out); any other failure `retrying` with the plugin's message and the failure's words as details.
 
 import { randomBytes } from "node:crypto";
+// machine-paths: this worker's own data folder, on the server's machine (never a machine's path).
 import { join } from "node:path";
 import {
 	BACKGROUND_CONTEXT,

@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, invalid } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { byRank } from "@earendil-works/p4/v1/web/mentions";
 import type { FilesCompleted, FilesFound } from "../contract.ts";
 import { type FileScope, fileSearch } from "../file-source.ts";
@@ -27,7 +28,7 @@ const HOME = "/Users/anna";
 /** A stand-in `Files`: a search answered by `search` (none: finding `src/app.ts`), a step answered by `complete`. */
 function files(options: {
 	readonly search?: () => Promise<FilesFound>;
-	readonly complete?: () => Promise<FilesCompleted>;
+	readonly complete?: () => Promise<Omit<FilesCompleted, "folder">>;
 }) {
 	const asked: string[] = [];
 	return {
@@ -42,9 +43,10 @@ function files(options: {
 					}
 				);
 			},
-			complete: async (): Promise<FilesCompleted> => {
+			// The stand-in machine spells every folder as asked: its answer's folder is the one asked.
+			complete: async ({ folder }: { folder: string }): Promise<FilesCompleted> => {
 				asked.push("complete");
-				return (await options.complete?.()) ?? { entries: [], partial: false };
+				return { folder: ids.folder(folder), ...((await options.complete?.()) ?? { entries: [], partial: false }) };
 			},
 		} as never,
 	};
@@ -78,6 +80,18 @@ describe("a search's items", () => {
 			["/srv/notes/todo", "src/to-do-list.ts", "docs/tools/odd.md"],
 			"one scale across places",
 		);
+	});
+});
+
+describe("a share's root typed without its last separator", () => {
+	// Astra B, ERNDL-1769 round 2: its row was typed `\\server\share\`, so the text as typed named no chip at Space.
+	it("names the share's folder row by the text as typed", async () => {
+		const stand = files({});
+		const search = fileSearch(stand.files, MACHINE, WORK, "C:\\Users\\anna", "Mention this folder");
+		for (const typed of ["\\\\server\\share", "\\\\server/share", "\\\\server\\share\\"]) {
+			const row = (await search(typed, context)).find(({ subject }) => subject.path === "\\\\server\\share\\");
+			assert.equal(row?.typed ?? row?.label, typed, typed);
+		}
 	});
 });
 

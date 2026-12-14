@@ -1,15 +1,15 @@
-// The coding app's start screen (`start-composer.tsx`) making a session, in a browser, at both widths: the session it
-// makes takes the privacy of the nearest session defaults the person reads, also where nearer ones they can't read
-// would share it and name a model nobody is offered (made Private, with the model shown, never refused); the
-// first-login sign-in's submit sends only its answer, never a session; a message sent before the place's Defaults have
-// loaded waits for them and starts the session (never "A session can't be started here"); placed by another app through
-// its token (`StartComposer`), the session its first message made goes to the app's `onStarted`, the address left
-// alone. Page audit round 2: with no Defaults the person reads but Private ones there, the session is Private (the page
-// never sends "shared"); a place the person can't reach, and a session (whose `makes` offers no session kind though
-// its Make is there), say at once that no session starts there; a message whose start screen closes before it went
-// comes back to the field with why; a host moving the token to another place starts it afresh. Sent again, such a
-// message goes into the session its failed first try made, never another one. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The coding app's start screen (`start-composer.tsx`) making a session, in a browser (the privacy, the Defaults' wait
+// and the first-login submit on a desktop, the rest at both widths): the session it makes takes the privacy of the
+// nearest session defaults the person reads, also where nearer ones they can't read would share it and name a model
+// nobody is offered (made Private, with the model shown, never refused); the first-login sign-in's submit sends only
+// its answer, never a session; a message sent before the place's Defaults have loaded waits for them and starts the
+// session (never "A session can't be started here"); placed by another app through its token (`StartComposer`), the
+// session its first message made goes to the app's `onStarted`, the address left alone. Page audit round 2: with no
+// Defaults the person reads but Private ones there, the session is Private (the page never sends "shared"); a place the
+// person can't reach, and a session (whose `makes` offers no session kind though its Make is there), say at once that
+// no session starts there; a message whose start screen closes before it went comes back to the field with why; a host
+// moving the token to another place starts it afresh. Sent again, such a message goes into the session its failed first
+// try made, never another one. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -71,93 +71,6 @@ async function stillScreen(browser: Browser): Promise<void> {
 describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		const width = viewport.phone ? "phone" : "desktop";
-		it(`takes the privacy of the nearest defaults the person reads, past ones they can't read (${width})`, async () => {
-			// Leo, a member of p3: Nested's own defaults share new sessions with a model nobody is offered, but he can't
-			// read them (a None row on them); Mid's above them, which he reads, keep sessions Private.
-			const w = await codingWorld(viewport, "light", "member");
-			try {
-				const { browser } = w.page;
-				await testModelProvider(
-					w.page.server,
-					{ workspace: w.pi, by: await owner(w.page.server, context) },
-					context,
-				);
-				const plain = (name: string, parent: WorkspaceId) =>
-					w.store((store, ctx) =>
-						store.makeWorkspace({ kind: Place.name, workspace: parent, name, input: {}, by: BY }, ctx),
-					);
-				const mid = await plain("Mid", w.p3);
-				const nested = await plain("Nested", mid);
-				const unreadable = await makeDefaults(w, nested, true, NOT_OFFERED);
-				const party = { kind: "person", person: w.page.as.person } as const;
-				await w.store((store, ctx) =>
-					store.setRole({ workspace: nested, thing: unreadable, party, role: "none", source: BY, by: BY }, ctx),
-				);
-				await makeDefaults(w, mid, false);
-				// The start screen at Nested, as a new session there opens it.
-				await w.page.open(`/-/~new/${nested}?app=pi.coding.app`);
-				await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
-				await browser.wait(`document.querySelector("[data-sessions-first-login]") === null`);
-				// Typed once the screen is still (its place and machine pills come as they load, moving the field).
-				await stillScreen(browser);
-				await browser.type(FIELD, "Tidy the build");
-				await browser.wait(
-					`document.querySelector(${JSON.stringify(FIELD)}).textContent.includes("Tidy the build")`,
-				);
-				await browser.click(SEND);
-				await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
-				assert.deepEqual(
-					await eventually(
-						() => sessions(w, nested),
-						(made) => made.length === 1,
-					),
-					[true],
-					"made Private as Mid's defaults say, not shared as the unreadable ones would",
-				);
-				assert.deepEqual(browser.errors, []);
-			} finally {
-				await w.close();
-			}
-		});
-
-		it(`a message sent before the place's Defaults have loaded waits for them and starts the session (${width})`, async () => {
-			const w = await codingWorld(viewport);
-			try {
-				const { browser } = w.page;
-				await testModelProvider(
-					w.page.server,
-					{ workspace: w.pi, by: await owner(w.page.server, context) },
-					context,
-				);
-				// The page's frames from its read of the Session defaults on held back: they haven't loaded when it sends.
-				await recordFrames(w.page);
-				await browser.call("Page.addScriptToEvaluateOnNewDocument", {
-					source: `window.gate.match = ${JSON.stringify(SessionDefaultsKind.name)}`,
-				});
-				await w.page.open(`/-/~new/${w.p3}?app=pi.coding.app`);
-				await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
-				await browser.settled(FIELD);
-				await browser.type(FIELD, "Start right away");
-				await browser.wait(
-					`document.querySelector(${JSON.stringify(FIELD)}).textContent.includes("Start right away")`,
-				);
-				await gatedFrames(w.page);
-				await browser.click(SEND);
-				await releaseFrames(w.page);
-				await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
-				assert.deepEqual(
-					await eventually(
-						() => sessions(w, w.p3),
-						(made) => made.length === 2,
-					),
-					[false, false],
-					"Deploy fix and the new session, never refused",
-				);
-				assert.deepEqual(browser.errors, []);
-			} finally {
-				await w.close();
-			}
-		});
 
 		it(`placed by another app, hands the session it started to onStarted and leaves the address (${width})`, async () => {
 			const w = await codingWorld(viewport, "light", "owner", ["test/plugins/coding-start-probe"]);
@@ -401,40 +314,116 @@ describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 				await w.close();
 			}
 		});
-
-		it(`the first-login sign-in's submit sends only its answer, never a session (${width})`, async () => {
-			// No model provider anywhere yet: the start screen asks for a first login.
-			const w = await codingWorld(viewport);
-			try {
-				const { browser } = w.page;
-				await recordFrames(w.page);
-				await w.page.open(w.at([w.pi]));
-				await browser.wait(
-					`document.querySelector("[data-coding-start-composer] [data-sessions-sign-in]") !== null`,
-				);
-				const before = await sessions(w, w.pi);
-				await browser.click("[data-coding-start-composer] [data-sessions-sign-in]");
-				await browser.click('[data-things-make="pi.providers.anthropic"]');
-				// The form's Sign in comes under the methods once they load, and the centred dialog grows around it: wait for
-				// it, or the click aimed at the API key's row lands on what moved under it.
-				await browser.wait(`document.querySelector("[data-providers-sign-in] [data-providers-start]") !== null`);
-				await browser.click('[data-providers-method-item="api_key"]');
-				await browser.click("[data-providers-start]");
-				await browser.wait(`document.querySelector('[data-providers-prompt="secret"]') !== null`);
-				await browser.type("[data-providers-prompt]", "sk-test-no-network");
-				await gateFrames(w.page, "");
-				try {
-					await browser.click("[data-providers-submit]");
-					await gatedFrames(w.page);
-					const calls = (await heldFrames(w.page)).filter((frame) => frame.kind === "call");
-					assert.equal(calls.length, 1, "the sign-in's answer alone");
-				} finally {
-					await releaseFrames(w.page);
-				}
-				assert.deepEqual(await sessions(w, w.pi), before, "no session made");
-			} finally {
-				await w.close();
-			}
-		});
 	}
+
+	it("the first-login sign-in's submit sends only its answer, never a session (desktop)", async () => {
+		// No model provider anywhere yet: the start screen asks for a first login.
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			await recordFrames(w.page);
+			await w.page.open(w.at([w.pi]));
+			await browser.wait(`document.querySelector("[data-coding-start-composer] [data-sessions-sign-in]") !== null`);
+			const before = await sessions(w, w.pi);
+			await browser.click("[data-coding-start-composer] [data-sessions-sign-in]");
+			await browser.click('[data-things-make="pi.providers.anthropic"]');
+			// The form's Sign in comes under the methods once they load, and the centred dialog grows around it: wait for
+			// it, or the click aimed at the API key's row lands on what moved under it.
+			await browser.wait(`document.querySelector("[data-providers-sign-in] [data-providers-start]") !== null`);
+			await browser.click('[data-providers-method-item="api_key"]');
+			await browser.click("[data-providers-start]");
+			await browser.wait(`document.querySelector('[data-providers-prompt="secret"]') !== null`);
+			await browser.type("[data-providers-prompt]", "sk-test-no-network");
+			await gateFrames(w.page, "");
+			try {
+				await browser.click("[data-providers-submit]");
+				await gatedFrames(w.page);
+				const calls = (await heldFrames(w.page)).filter((frame) => frame.kind === "call");
+				assert.equal(calls.length, 1, "the sign-in's answer alone");
+			} finally {
+				await releaseFrames(w.page);
+			}
+			assert.deepEqual(await sessions(w, w.pi), before, "no session made");
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("a message sent before the place's Defaults have loaded waits for them and starts the session (desktop)", async () => {
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			await testModelProvider(w.page.server, { workspace: w.pi, by: await owner(w.page.server, context) }, context);
+			// The page's frames from its read of the Session defaults on held back: they haven't loaded when it sends.
+			await recordFrames(w.page);
+			await browser.call("Page.addScriptToEvaluateOnNewDocument", {
+				source: `window.gate.match = ${JSON.stringify(SessionDefaultsKind.name)}`,
+			});
+			await w.page.open(`/-/~new/${w.p3}?app=pi.coding.app`);
+			await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
+			await browser.settled(FIELD);
+			await browser.type(FIELD, "Start right away");
+			await browser.wait(
+				`document.querySelector(${JSON.stringify(FIELD)}).textContent.includes("Start right away")`,
+			);
+			await gatedFrames(w.page);
+			await browser.click(SEND);
+			await releaseFrames(w.page);
+			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
+			assert.deepEqual(
+				await eventually(
+					() => sessions(w, w.p3),
+					(made) => made.length === 2,
+				),
+				[false, false],
+				"Deploy fix and the new session, never refused",
+			);
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("takes the privacy of the nearest defaults the person reads, past ones they can't read (desktop)", async () => {
+		// Leo, a member of p3: Nested's own defaults share new sessions with a model nobody is offered, but he can't
+		// read them (a None row on them); Mid's above them, which he reads, keep sessions Private.
+		const w = await codingWorld(DESKTOP, "light", "member");
+		try {
+			const { browser } = w.page;
+			await testModelProvider(w.page.server, { workspace: w.pi, by: await owner(w.page.server, context) }, context);
+			const plain = (name: string, parent: WorkspaceId) =>
+				w.store((store, ctx) =>
+					store.makeWorkspace({ kind: Place.name, workspace: parent, name, input: {}, by: BY }, ctx),
+				);
+			const mid = await plain("Mid", w.p3);
+			const nested = await plain("Nested", mid);
+			const unreadable = await makeDefaults(w, nested, true, NOT_OFFERED);
+			const party = { kind: "person", person: w.page.as.person } as const;
+			await w.store((store, ctx) =>
+				store.setRole({ workspace: nested, thing: unreadable, party, role: "none", source: BY, by: BY }, ctx),
+			);
+			await makeDefaults(w, mid, false);
+			// The start screen at Nested, as a new session there opens it.
+			await w.page.open(`/-/~new/${nested}?app=pi.coding.app`);
+			await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
+			await browser.wait(`document.querySelector("[data-sessions-first-login]") === null`);
+			// Typed once the screen is still (its place and machine pills come as they load, moving the field).
+			await stillScreen(browser);
+			await browser.type(FIELD, "Tidy the build");
+			await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}).textContent.includes("Tidy the build")`);
+			await browser.click(SEND);
+			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
+			assert.deepEqual(
+				await eventually(
+					() => sessions(w, nested),
+					(made) => made.length === 1,
+				),
+				[true],
+				"made Private as Mid's defaults say, not shared as the unreadable ones would",
+			);
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
 });

@@ -24,7 +24,6 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import type { MachineSettingsPartProps } from "@earendil-works/p4/v1/web/environments";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { memo, useMemo, useState } from "react";
 import { folderWords, useHome } from "./location-words.ts";
 import styles from "./machine-terminals.module.css";
@@ -139,7 +138,6 @@ const KeptRow = memo(function KeptRow({
 			control={
 				onKill === undefined ? undefined : (
 					<Button
-						{...PANE_OPENS}
 						className={styles.kill}
 						data-narrow={narrow ? "" : undefined}
 						data-terminals-kept-kill={row.kept}

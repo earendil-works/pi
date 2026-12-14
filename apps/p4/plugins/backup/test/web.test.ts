@@ -70,7 +70,8 @@ describe("the backup plugin's page side", { skip: BROWSER_SKIP }, () => {
 				await browser.evaluate(`document.querySelector(${JSON.stringify(PICKER)}).textContent`),
 				"Choose",
 			);
-			// A folder gone between its listing and the pick: refused with why, nothing chosen.
+			// A folder gone between its listing and the pick: its machine refuses to place it, the sheet says why under the
+			// picker, nothing chosen.
 			await mkdir(folder);
 			await browser.click(PICKER);
 			await browser.click("[data-sessions-location-browse]");
@@ -79,15 +80,10 @@ describe("the backup plugin's page side", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(listed(folder));
 			await rm(folder, { recursive: true });
 			await browser.click("[data-files-use]");
-			await w.shows("[data-backup-settings] [role=alert]");
+			await w.shows("[data-sessions-location-browsing] [data-error-line]");
 			assert.equal(store.target.value, null);
-			// The folder there again, picked the same way: saved at once.
+			// The folder there again, picked from the same listing: saved at once.
 			await mkdir(folder);
-			await browser.click(PICKER);
-			await browser.click("[data-sessions-location-browse]");
-			await browser.wait(listed(w.page.server.home));
-			await browser.click('[data-files-entry="backups"]');
-			await browser.wait(listed(folder));
 			await browser.click("[data-files-use]");
 			const chosen = await until(store.target, (target) => target !== null, within("the target", context));
 			assert.deepEqual(chosen?.settings, { machine: device, path: folder });
@@ -130,9 +126,9 @@ describe("the backup plugin's page side", { skip: BROWSER_SKIP }, () => {
 				await browser.evaluate(`document.querySelector(${JSON.stringify(PICKER)}).textContent`),
 				"~/backups · This device",
 			);
-			// The refusal goes with the next good pick.
+			// The refusal goes with the next good pick (the sheet closes with it).
 			await eventually(
-				() => w.gone("[data-backup-settings] [role=alert]"),
+				() => w.gone("[data-sessions-location-browsing] [data-error-line]"),
 				(gone) => gone,
 			);
 			// Back closes the sessions' sheet; Clear chooses nowhere.
