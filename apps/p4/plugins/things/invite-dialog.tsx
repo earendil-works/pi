@@ -115,6 +115,8 @@ export function Invite({
 	const action = useAction();
 	if (!open) return null;
 	const count = usesOf(uses);
+	// A link being made: the form stays as it was sent until its answer, never showing a link it doesn't make.
+	const frozen = action.pending;
 	return (
 		<SheetFrame
 			onClose={sheet.close}
@@ -127,7 +129,7 @@ export function Invite({
 							<InputRow
 								data={{ "data-things-invite-note": "" }}
 								label={t("inviteNoteLabel")}
-								onChange={setNote}
+								onChange={(text) => (frozen ? undefined : setNote(text))}
 								placeholder={t("inviteNotePlaceholder")}
 								value={note}
 							/>
@@ -137,23 +139,23 @@ export function Invite({
 							<PickRow
 								data={{ "data-things-invite-role": role }}
 								label={t("inviteRole")}
-								onPick={setRole}
+								onPick={frozen ? undefined : setRole}
 								options={RUNGS.map((rung) => ({ value: rung, label: t(RUNG_WORD[rung]) }))}
 								value={role}
 							/>
-							<TargetRow chosen={chosen} onTarget={setTarget} targets={targets} />
-							<UsesRows onUses={setUses} uses={uses} />
+							<TargetRow chosen={chosen} frozen={frozen} onTarget={setTarget} targets={targets} />
+							<UsesRows frozen={frozen} onUses={setUses} uses={uses} />
 							<PickRow
 								data={{ "data-things-invite-valid": valid }}
 								label={t("expiresIn")}
-								onPick={setValid}
+								onPick={frozen ? undefined : setValid}
 								options={VALID.map(({ key }) => ({
 									value: key,
 									label: key === "hour" ? t("hour") : t("days", Number(key)),
 								}))}
 								value={valid}
 							/>
-							<GroupRow group={group} onGroup={setGroup} workspace={workspace} />
+							<GroupRow frozen={frozen} group={group} onGroup={setGroup} workspace={workspace} />
 						</RowList>
 						{role === "admin" && count !== 1 ? (
 							<RowNote data={{ "data-things-invite-admin-many": "" }}>{t("inviteAdminMany")}</RowNote>
@@ -211,10 +213,13 @@ export function Invite({
 function TargetRow({
 	targets,
 	chosen,
+	frozen,
 	onTarget,
 }: {
 	readonly targets: Targets;
 	readonly chosen: ThingId | undefined;
+	/** A link being made: read only. */
+	readonly frozen: boolean;
 	readonly onTarget: (target: ThingId | undefined) => void;
 }) {
 	const { t } = useMessages(page);
@@ -234,7 +239,7 @@ function TargetRow({
 			<ValueRow
 				data={{ "data-things-invite-target": chosen ?? "" }}
 				label={t("inviteTarget")}
-				onChoose={() => sheet.open(TO)}
+				onChoose={frozen ? undefined : () => sheet.open(TO)}
 				value={value}
 			/>
 			{chosen !== undefined && row === undefined && rows !== undefined ? (
@@ -266,15 +271,29 @@ function TargetRow({
 }
 
 /** Uses: one, a number (its field inline under it, starting empty: Create waits for one typed), or unlimited. */
-function UsesRows({ uses, onUses }: { readonly uses: Uses; readonly onUses: (uses: Uses) => void }) {
+function UsesRows({
+	uses,
+	frozen,
+	onUses,
+}: {
+	readonly uses: Uses;
+	/** A link being made: read only. */
+	readonly frozen: boolean;
+	readonly onUses: (uses: Uses) => void;
+}) {
 	const { t } = useMessages(page);
 	return (
 		<>
 			<PickRow
 				data={{ "data-things-invite-uses": uses.kind }}
 				label={t("inviteUses")}
-				onPick={(kind) =>
-					onUses(kind === "count" ? { kind, text: "" } : kind === "unlimited" ? { kind } : { kind: "one" })
+				onPick={
+					frozen
+						? undefined
+						: (kind) =>
+								onUses(
+									kind === "count" ? { kind, text: "" } : kind === "unlimited" ? { kind } : { kind: "one" },
+								)
 				}
 				options={[
 					{ value: "one", label: t("usesOne") },
@@ -288,7 +307,7 @@ function UsesRows({ uses, onUses }: { readonly uses: Uses; readonly onUses: (use
 					autoFocus
 					data={{ "data-things-invite-count": "" }}
 					label={t("usesCount")}
-					onChange={(text) => onUses({ kind: "count", text })}
+					onChange={(text) => (frozen ? undefined : onUses({ kind: "count", text }))}
 					placeholder="5"
 					value={uses.text}
 				/>
@@ -305,10 +324,13 @@ function UsesRows({ uses, onUses }: { readonly uses: Uses; readonly onUses: (use
 function GroupRow({
 	workspace,
 	group,
+	frozen,
 	onGroup,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly group: Joins | undefined;
+	/** A link being made: read only. */
+	readonly frozen: boolean;
 	readonly onGroup: (group: Joins | undefined) => void;
 }) {
 	const { t } = useMessages(page);
@@ -328,7 +350,7 @@ function GroupRow({
 			<ValueRow
 				data={{ "data-things-invite-group": group?.group ?? "" }}
 				label={t("inviteGroup")}
-				onChoose={() => sheet.open(GROUP)}
+				onChoose={frozen ? undefined : () => sheet.open(GROUP)}
 				value={
 					group === undefined
 						? t("groupNone")
@@ -458,6 +480,7 @@ function Preview({
 			<RowHeading>{t("previewTitle")}</RowHeading>
 			<div className={styles.summary} data-things-invite-preview="">
 				{previewed.kind === "failed" ? <ErrorLine failure={previewed.error} /> : null}
+				{listed.kind === "failed" ? <ErrorLine failure={listed.error} /> : null}
 				{lines !== undefined && lines.length === 0 ? <p>{t("previewNothing")}</p> : null}
 				{lines === undefined
 					? null
@@ -489,8 +512,8 @@ type Previewed =
 	  };
 
 /**
- * Asks `share.invitePreview` for the link as it stands, again when it changes; its answer only for the link it was
- * asked for. The agents' machines are the same whatever the link: asked until an answer brings them, then kept.
+ * Asks `share.invitePreview` for the link as it stands, again when it changes; its answer only for the asking it
+ * answers. The agents' machines are the same whatever the link: asked until an answer brings them, then kept.
  */
 function usePreviewed(
 	share: ShareTicks | undefined,
@@ -503,21 +526,26 @@ function usePreviewed(
 	// The target by value (a thing's is a new object each render): undecided, this place, or the thing.
 	const undecided = target === undefined;
 	const thing = target?.kind === "thing" ? target.thing : undefined;
+	// One object per link asked: the same link asked again after another (A, B, A) is a new one.
+	const request = useMemo(
+		(): Request | undefined => (share === undefined || undecided ? undefined : { share, role, thing, group }),
+		[share, role, undecided, thing, group],
+	);
 	useEffect(() => {
-		if (share === undefined || undecided) return;
+		if (request === undefined) return;
 		const abort = new AbortController();
 		const context = withAbortSignal(abort.signal, BACKGROUND_CONTEXT);
 		const answer = (previewed: Previewed) => {
-			if (!abort.signal.aborted) setAnswered({ share, role, thing, group, previewed });
+			if (!abort.signal.aborted) setAnswered({ request, previewed });
 		};
 		const args = {
-			role,
-			...(thing === undefined ? {} : { target: { thing } }),
-			...(group === undefined ? {} : { group }),
+			role: request.role,
+			...(request.thing === undefined ? {} : { target: { thing: request.thing } }),
+			...(request.group === undefined ? {} : { group: request.group }),
 			// A session's agents' machines, shown apart.
 			...(agents.current === undefined ? { agentsOn: MachineV1.name } : {}),
 		};
-		share.invitePreview(args, context).then(
+		request.share.invitePreview(args, context).then(
 			(preview) => {
 				agents.current ??= preview.agents;
 				answer({ kind: "ready", things: preview.things, agents: agents.current });
@@ -525,26 +553,21 @@ function usePreviewed(
 			(error: unknown) => answer({ kind: "failed", error }),
 		);
 		return () => abort.abort();
-	}, [share, role, undecided, thing, group]);
-	// An answer shows only for the link it was asked for: another link is loading at once.
-	const current =
-		share !== undefined &&
-		!undecided &&
-		answered?.share === share &&
-		answered.role === role &&
-		answered.thing === thing &&
-		answered.group === group;
-	return current ? answered.previewed : LOADING;
+	}, [request]);
+	// An answer shows only for the asking it answers: another link, or one asked again, is loading at once.
+	return request !== undefined && answered?.request === request ? answered.previewed : LOADING;
 }
 
-/** A preview and the link it was asked for. */
-type Answered = {
+/** A preview asked: the link as it stood. */
+type Request = {
 	readonly share: ShareTicks;
 	readonly role: Rung;
 	readonly thing: ThingId | undefined;
 	readonly group: GroupId | undefined;
-	readonly previewed: Previewed;
 };
+
+/** A preview and the asking it answers. */
+type Answered = { readonly request: Request; readonly previewed: Previewed };
 
 const LOADING: Previewed = { kind: "loading" };
 

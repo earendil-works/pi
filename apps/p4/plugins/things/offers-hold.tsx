@@ -19,6 +19,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useCallback } from "react";
 import { type Above, type Offer, offersFrom } from "./add-offers.ts";
+import { ErrorLine } from "./error-line.tsx";
 
 /**
  * Hands `children` the offers at `workspace` narrowed to `kind` (`undefined` while `makes`, the kinds view, the page
@@ -70,6 +71,10 @@ export function OffersHold({
 			: list === undefined
 				? undefined
 				: { kind: "rows", rows: list.rows };
+	// What it can't read says why, never loads forever; a place the reader isn't present at offers nothing.
+	if (held.kind === "failed") return <ErrorLine text={held.error} />;
+	if (view.kind === "failed") return <ErrorLine text={view.error} />;
+	if (held.kind === "unavailable") return children(NOTHING, elsewhere);
 	// The titles wait for the page registries: a make's default name is the kind's title, never its id.
 	if (makes === undefined || kinds === undefined || workspaceKinds === undefined || above === undefined)
 		return children(undefined, elsewhere);
@@ -86,6 +91,9 @@ const KINDS = ["kinds", "workspaceKinds"] as const;
 
 /** A hold reading no member: `makes` is the Present tick's, watched through it. */
 const NO_READ = [] as const;
+
+/** No offers: the place isn't the reader's to make in. */
+const NOTHING: readonly Offer[] = [];
 
 const NONE_ABOVE: Above = { kind: "rows", rows: [] };
 
