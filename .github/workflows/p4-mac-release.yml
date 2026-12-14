@@ -422,7 +422,7 @@ jobs:
 
       # What the release holds, file by file, checked against the lists of pinned code, and its diff against the last
       # signed build (any channel), in the job's summary with the DMG's and the zip's sizes. Also after a failed step,
-      # so a failed run still says what changed. Kept 90 days: the next build diffs against it
+      # so a failed run still says what changed. Kept 90 days: a successful run's report is a later build's baseline
       # (scripts/previous-contents.sh).
       - name: Report the contents
         id: contents

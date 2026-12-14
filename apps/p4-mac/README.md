@@ -249,10 +249,11 @@ Three workflows (ERNDL-1089) run these scripts in jobs of their own, each job on
   Gatekeeper sees them (`verify-release.sh`) and runs the smoke test with the expected team. `publish` waits for
   `verify` and puts the DMG on its channel ("Publishing an update").
 
-Pull requests, pushes and the nightly schedule are paused; both workflows run only when dispatched.
+Pull requests, pushes and the nightly schedule are paused; `p4-mac-ci.yml` and `p4-mac-release.yml` run only when
+dispatched.
 
 `pick` takes the newest commit that meets all of these, so a signed build has passed the Mac app's tests, which the
-release does not run (owner, 2026-12-12):
+release does not run:
 
 - main holds it (its tip or behind it);
 - its `ci.yml` run for a push to main succeeded;
@@ -266,15 +267,20 @@ version (`scripts/channel.sh`), goes on: a night with nothing newer builds nothi
 fails at once. `publish` asks `channel.sh` again under the channel's lock ("Publishing an update"), so a notarized
 build is not always published.
 
-With the triggers paused, a signed build of one commit is two dispatches. The commit's `ci.yml` run for its push to main
-must have passed too:
+With the triggers paused, a signed build of one commit is two dispatches: the release signs the commit the
+`p4-mac-ci.yml` run tested, which main may have moved past by then. The commit's `ci.yml` run for its push to main must
+have passed too:
 
 ```sh
-git fetch origin main && sha=$(git rev-parse origin/main)
-gh workflow run p4-mac-ci.yml --ref main
-# once that run passed (gh run watch):
+url=$(gh workflow run p4-mac-ci.yml --ref main)   # the new run's URL
+run=${url##*/}
+gh run watch "$run" --exit-status
+sha=$(gh run view "$run" --json headSha -q .headSha)
 gh workflow run p4-mac-release.yml --ref main -f sha="$sha" -f channel=test
 ```
+
+`gh workflow run` prints the URL only when GitHub returns the run; without it, take the newest dispatched run:
+`gh run list -w p4-mac-ci.yml -e workflow_dispatch -L 1 --json databaseId -q '.[0].databaseId'`.
 
 `channel=test` is no dry run: it signs, notarizes and publishes to the `test` channel; `channel=nightly` ships to the
 installed nightlies.
@@ -299,7 +305,7 @@ says that, file by file, and what changed since the last signed build (`scripts/
 job writes it for the unsigned app before uploading anything (`Pi-contents-build`), verify for the signed app
 (`Pi-contents`); both keep it 90 days and show it in the job's summary. Each is compared with the report of its own
 kind (signing alone adds the app's code seal and the payload's MANIFEST) from the newest successful run of
-`p4-mac-release.yml` on main that started before this run and whose report has not expired, of either channel
+`p4-mac-release.yml` on main created before this run (its `created_at`) whose report has not expired, of either channel
 (`scripts/previous-contents.sh`). Without such a run there is no diff.
 
 - `files.tsv`, `packages.tsv`, `native.tsv`, `report.json` and `summary.md`, as `scripts/contents.ts`'s header

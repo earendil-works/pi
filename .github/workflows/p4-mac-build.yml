@@ -106,16 +106,17 @@ jobs:
           PI_SPARKLE_PUBLIC_KEY: ${{ inputs.public-key }}
         run: ./scripts/build-app.sh
 
-      # The unsigned app's contents and their diff against the last signed build's unsigned report, before anything
-      # of it is uploaded: native code no list pins stops the run here, before any job signs, notarizes or uploads it.
+      # The unsigned app's contents and their diff against the last signed build's Pi-contents-build report, before
+      # anything of it is uploaded: native code no list pins stops the run here, before any job signs, notarizes or
+      # uploads it.
       - name: Report the contents
         id: contents
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/contents.sh build/Pi.app "$RUNNER_TEMP/contents" Pi-contents-build
 
-      # Also when the report failed, so it can be read. It holds no app. A signed build's is the next build's
-      # baseline (scripts/previous-contents.sh), so every build's is kept 90 days.
+      # Also when the report failed, so it can be read. It holds no app. Kept 90 days: a successful p4-mac-release.yml
+      # run's report is a later build's baseline (scripts/previous-contents.sh).
       - name: Upload the contents report
         if: ${{ !cancelled() && steps.contents.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
