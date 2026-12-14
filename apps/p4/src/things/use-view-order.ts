@@ -12,7 +12,6 @@ import { useCallback, useMemo } from "react";
 import { NO_READ } from "../api/v1/web/access.ts";
 import { type NotReady, useLocate } from "./lists-page.ts";
 import { locatedThing } from "./locate.ts";
-import { locateOf } from "./path-rows.ts";
 import {
 	type HostedThingProps,
 	type InterfaceViewSet,
@@ -176,7 +175,7 @@ const SETTINGS = { kind: "settings" } as const;
  * nothing.
  */
 function useFacts(owner: Target | undefined, asked: string | undefined): Facts {
-	const located = useLocate(owner === undefined || owner.kind === "workspace" ? undefined : locateOf(owner));
+	const located = useLocate(owner === undefined || owner.kind === "workspace" ? undefined : owner);
 	const bare = owner?.kind === "thing" && locatedThing(located)?.letIn === false;
 	// A workspace owner's own workspace, read for its info; a bare row's, whose workspace ticks there decide its
 	// Settings face, read for nothing.

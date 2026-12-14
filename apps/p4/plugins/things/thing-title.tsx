@@ -17,7 +17,7 @@ import { INFO } from "./workspace-info.ts";
  * header's type, pressed (where the workspace gives Rename) a text field in place, as the face's own title.
  */
 export function ThingTitle({ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing: ThingId }) {
-	const located = useLocate({ workspace, thing });
+	const located = useLocate({ kind: "thing", workspace, thing });
 	const row = locatedThing(located);
 	return row === undefined ? null : <Name inline row={row} workspace={workspace} />;
 }

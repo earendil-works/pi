@@ -83,7 +83,9 @@ export const ShareRows = memo(function ShareRows({
 	const people = usePeople(workspace, { thing });
 	// The place (or the thing there) located: its path names where inherited roles come from, the same hold a Settings
 	// face holds for its own path (no other read, no later wave).
-	const located = useLocate(thing === undefined ? { workspace } : { workspace, thing });
+	const located = useLocate(
+		thing === undefined ? { kind: "workspace", workspace } : { kind: "thing", workspace, thing },
+	);
 	const placed = locatedThing(located);
 	const share = useShareTicks(workspace, thing === undefined || placed?.shares === true);
 	const kind = placed?.kind;

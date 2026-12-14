@@ -1,7 +1,7 @@
 // The page host (target §21): what the page shows for the address, decided once, by the chrome's frame
 // (`usePageView()`), and rendered by `PageView` (`page-view.tsx`). Home (`/`) shows the app `pickHomeApp` picks
 // (`?app=`, the install's default, the first app) with its piece. A target first needs its address to name its real
-// path: the path rows (`usePathRows`) from Pi down to its workspace, id by id; any other path is "Not available", as a
+// path: the path rows (`useLocate`'s) from Pi down to its workspace, id by id; any other path is "Not available", as a
 // denied target, never rewritten. Its Settings face is the generic Settings view with no app, whatever app the path
 // picks (an arrival naming the app it came `from` reaches that app's Settings piece instead: `arrivalOf`); otherwise
 // the app `pickApp` picks (`?view=` meaning none, `?app=`, an app Opens with on the path) or, with none, the view the
@@ -46,8 +46,7 @@ import { type Face, targetPath, useAddress } from "../api/v1/web/route.ts";
 import { type AppPick, appNamed, arrivalOf, pickApp, pickHomeApp } from "./app-order.ts";
 import { Apps, type RegisteredApp, type RegisteredApps } from "./apps.ts";
 import { DefaultApp } from "./default-app.ts";
-import type { NotReady } from "./lists-page.ts";
-import { isPathOf, usePathRows } from "./path-rows.ts";
+import { type NotReady, useLocate } from "./lists-page.ts";
 import { showedAt, wasShownAt } from "./shown-targets.ts";
 import { sameTarget } from "./target-key.ts";
 import { type Shown, useAskedThingHold, useViewOrder, type ViewPick } from "./use-view-order.ts";
@@ -223,26 +222,33 @@ function drawsAt(page: AppPage, route: Route): boolean {
 	);
 }
 
+/** Whether `rows` are exactly the workspaces `path` names, id by id: an address names its target's real path. */
+function isPathOf(rows: readonly PathRow[], path: readonly string[]): boolean {
+	return rows.length === path.length && rows.every(({ workspace }, at) => workspace === path[at]);
+}
+
 /** What the page decided for its address (see the file's head). */
 function useDecided(): Decided {
 	const asked = useRoute();
 	const target = asked.kind === "target" || asked.kind === "at" ? asked.target : undefined;
-	const rows = usePathRows(target);
+	const located = useLocate(target);
 	const apps = useRegistry(Apps);
 	// An arrival address, once its rows and the apps are in: the full address's route it resolves to, decided as any.
 	const route = useMemo(
 		(): Route =>
-			asked.kind === "at" && rows.kind === "ready" && apps !== undefined ? arrivalOf(asked, rows.rows, apps) : asked,
-		[asked, rows, apps],
+			asked.kind === "at" && located.kind === "ready" && apps !== undefined
+				? arrivalOf(asked, located.path, apps)
+				: asked,
+		[asked, located, apps],
 	);
 	const installDefault = useInstallDefault(route.kind === "home");
-	const real = route.kind === "target" && rows.kind === "ready" && isPathOf(rows.rows, route.path);
+	const real = route.kind === "target" && located.kind === "ready" && isPathOf(located.path, route.path);
 	// An address naming a path the page showed its target at, whose rows now differ: the target moved.
-	const follows = route.kind === "target" && rows.kind === "ready" && !real && wasShownAt(route.target, route.path);
+	const follows = route.kind === "target" && located.kind === "ready" && !real && wasShownAt(route.target, route.path);
 	// Denied at a path the page showed it at: gone while shown, so the page goes up.
-	const gone = route.kind === "target" && rows.kind === "unavailable" && wasShownAt(route.target, route.path);
+	const gone = route.kind === "target" && located.kind === "unavailable" && wasShownAt(route.target, route.path);
 	const up = useWayUp(gone ? route : undefined);
-	const pathRows = rows.kind === "ready" ? rows.rows : undefined;
+	const pathRows = located.kind === "ready" ? located.path : undefined;
 	const app = useMemo(
 		(): AppPick =>
 			route.kind === "home"
@@ -263,20 +269,20 @@ function useDecided(): Decided {
 	// The address's own objects, held beside `Locate` until it rejects the path (unavailable or failed, or another path
 	// than the target's real one: Not available, so they linger or go).
 	const rejected =
-		rows.kind === "unavailable" ||
-		rows.kind === "failed" ||
-		(route.kind === "target" && rows.kind === "ready" && !real);
+		located.kind === "unavailable" ||
+		located.kind === "failed" ||
+		(route.kind === "target" && located.kind === "ready" && !real);
 	// A workspace's own object, which the order reads (its kind, its Opens with) and every face of it shows: held from
 	// the first render, with the order's params, so the order finds it held; never where an app will draw it.
 	const own = target?.kind === "workspace" && !rejected && !appDraws(route);
 	useHeld(Workspace, own ? { workspace: target.workspace } : undefined, NO_READ);
 	useHoldAskedView(rejected ? undefined : target, view, pick);
 	return useMemo(() => {
-		const decided = up ?? decide(route, rows, real, follows, apps, app, pick);
+		const decided = up ?? decide(route, located, real, follows, apps, app, pick);
 		// An arrival address decided: replaced, once, with the full address it resolved to.
 		if (asked.kind !== "at" || route.kind !== "target" || decided.kind !== "shown") return decided;
 		return { kind: "replace", path: targetPath(route.path, route.target, route.face, route.piece) };
-	}, [up, asked, route, rows, real, follows, apps, app, pick]);
+	}, [up, asked, route, located, real, follows, apps, app, pick]);
 }
 
 /**
@@ -307,23 +313,19 @@ function useWayUp(route: Extract<Route, { readonly kind: "target" }> | undefined
 	// up.
 	const [walk, setWalk] = useState<{ readonly route: typeof route; readonly at: number }>({ route, at: start });
 	const at = walk.route === route ? walk.at : start;
-	const rows = useWorkspaceRows(route !== undefined && at >= 0 ? route.path[at] : undefined);
+	const place = route !== undefined && at >= 0 ? route.path[at] : undefined;
+	const located = useLocate(place === undefined ? undefined : { kind: "workspace", workspace: place });
 	if (route === undefined || at < 0) return undefined;
-	if (rows.kind === "ready") {
-		const ids = rows.rows.map(({ workspace }) => workspace);
+	if (located.kind === "ready") {
+		const ids = located.path.map(({ workspace }) => workspace);
 		const workspace = ids.at(-1)!;
 		return { kind: "replace", path: targetPath(ids, { kind: "workspace", workspace }, appNamed(route.face) ?? NONE) };
 	}
-	if (rows.kind === "unavailable" && at > 0) {
+	if (located.kind === "unavailable" && at > 0) {
 		setWalk({ route, at: at - 1 });
 		return WAIT;
 	}
-	return rows.kind === "loading" ? WAIT : undefined;
-}
-
-/** `workspace`'s path rows (none asked: loading). */
-function useWorkspaceRows(workspace: WorkspaceId | undefined): ReturnType<typeof usePathRows> {
-	return usePathRows(workspace === undefined ? undefined : { kind: "workspace", workspace });
+	return located.kind === "loading" ? WAIT : undefined;
 }
 
 /**
@@ -374,7 +376,7 @@ const SETTINGS = { kind: "settings" } as const;
 /** The page's decision for `route` (see the file's head). */
 function decide(
 	route: Route,
-	rows: ReturnType<typeof usePathRows>,
+	located: ReturnType<typeof useLocate>,
 	real: boolean,
 	follows: boolean,
 	apps: RegisteredApps | undefined,
@@ -389,20 +391,23 @@ function decide(
 			return fromHome(route, app);
 		case "at":
 			// Resolved once its rows and the apps are in (`useDecided`); unavailable or failed: said here.
-			return rows.kind === "unavailable" || rows.kind === "failed" ? shown(rows) : WAIT;
-		case "target":
-			if (rows.kind === "loading") return WAIT;
-			if (rows.kind === "unavailable" || rows.kind === "failed") return shown(rows);
-			if (!real) return follows ? followed(route, rows.rows, apps) : shown(UNAVAILABLE);
-			if (route.face.kind === "settings") return settingsFace(route, rows.rows, rows.end, pick);
+			return located.kind === "unavailable" || located.kind === "failed" ? shown(located) : WAIT;
+		case "target": {
+			if (located.kind === "loading") return WAIT;
+			if (located.kind === "unavailable" || located.kind === "failed") return shown(located);
+			if (!real) return follows ? followed(route, located.path, apps) : shown(UNAVAILABLE);
+			// A thing's, person's or group's own name; none for a workspace (its path's last row names it).
+			const end = located.placement === "workspace" ? undefined : located.row.name;
+			if (route.face.kind === "settings") return settingsFace(route, located.path, end, pick);
 			switch (app.kind) {
 				case "loading":
 					return WAIT;
 				case "app":
-					return fromApp(route, rows.rows, rows.end, app);
+					return fromApp(route, located.path, end, app);
 				case "none":
-					return fromPick(route, rows.rows, rows.end, pick);
+					return fromPick(route, located.path, end, pick);
 			}
+		}
 	}
 }
 

@@ -360,9 +360,9 @@ describe("page stand-ins: lists", () => {
 	it("locates a place and a thing: the path rows and its placement", async () => {
 		page = await pageStandIns({ tree: TREE }, context);
 		function Located() {
-			const place = useLocate({ workspace: s1 });
-			const thing = useLocate({ workspace: s1, thing: bell });
-			const gone = useLocate({ workspace: s1, thing: ids.thing("gone") });
+			const place = useLocate({ kind: "workspace", workspace: s1 });
+			const thing = useLocate({ kind: "thing", workspace: s1, thing: bell });
+			const gone = useLocate({ kind: "thing", workspace: s1, thing: ids.thing("gone") });
 			if (place.kind !== "ready" || thing.kind !== "ready") return null;
 			return (
 				<p>

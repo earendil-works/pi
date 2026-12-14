@@ -63,12 +63,12 @@ import {
 	useKindGrouping,
 	useKindIcon,
 	useLinks,
+	useLocate,
 	useManagedThings,
 	useMe,
 	useMessages,
 	useMessageText,
 	useNames,
-	usePathRows,
 	useRegistry,
 	useWorkspace,
 	ValueRow,
@@ -131,11 +131,11 @@ function Face({
 	const info = ready?.data.info;
 	const managed = useManagedThings(workspace);
 	// The same path as Opens with, not another Workspace hold per origin.
-	const path = usePathRows({ kind: "workspace", workspace });
+	const located = useLocate({ kind: "workspace", workspace });
 	const origins = useMemo(() => {
-		if (path.kind !== "ready") return undefined;
-		return new Map(path.rows.map((step) => [step.workspace, names.place(step.kind, step.name)]));
-	}, [path, names]);
+		if (located.kind !== "ready") return undefined;
+		return new Map(located.path.map((step) => [step.workspace, names.place(step.kind, step.name)]));
+	}, [located, names]);
 	const kindsView = useHeld(ThingKindsView, {}, KINDS);
 	const kinds = kindsView.kind === "ready" ? kindsView.held.data.kinds : undefined;
 	const pages = useRegistry(WorkspacePages);

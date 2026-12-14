@@ -19,9 +19,9 @@ import {
 	type OnPiece,
 	Settings,
 	type Target,
+	useLocate,
 	useMessages,
 	useMessageText,
-	usePathRows,
 	useViewOrder,
 } from "@earendil-works/p4/v1/web";
 import { type Pane, type PaneId, PaneLayout } from "@earendil-works/p4/v1/web/layout";
@@ -143,18 +143,20 @@ function ThingName({
 }) {
 	const { t } = useMessages(messages);
 	const place = useThingPlace(session, thing);
-	const rows = usePathRows(place.kind === "ready" ? { kind: "thing", workspace: place.workspace, thing } : undefined);
+	const located = useLocate(place.kind === "ready" ? { kind: "thing", workspace: place.workspace, thing } : undefined);
 	const name =
 		place.kind === "unavailable"
 			? t("notAvailable")
 			: place.kind === "failed"
 				? place.error
-				: rows.kind === "ready"
-					? (rows.end ?? rows.rows.at(-1)?.name)
-					: rows.kind === "unavailable"
+				: located.kind === "ready"
+					? located.placement === "workspace"
+						? located.path.at(-1)?.name
+						: located.row.name
+					: located.kind === "unavailable"
 						? t("notAvailable")
-						: rows.kind === "failed"
-							? rows.error
+						: located.kind === "failed"
+							? located.error
 							: undefined;
 	useEffect(() => onName(pane, name), [pane, name, onName]);
 	useEffect(() => () => onName(pane, undefined), [pane, onName]);

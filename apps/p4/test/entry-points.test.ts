@@ -593,7 +593,6 @@ describe("the entry points", () => {
 				"useOverriddenStart",
 				"usePageSlot",
 				"usePageView",
-				"usePathRows",
 				"usePeople",
 				"usePerson",
 				"usePopup",

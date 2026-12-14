@@ -12,10 +12,10 @@ import type { FacetSelf, MessageData, ThingKind, ThingListRow, WorkspaceId } fro
 import {
 	type Target,
 	useErrorText,
+	useLocate,
 	useMessages,
 	useMessageText,
 	useNames,
-	usePathRows,
 	useThings,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, useEffect, useMemo } from "react";
@@ -116,8 +116,8 @@ const NO_ROWS: readonly ThingListRow[] = [];
  */
 function usePlaceNames(workspace: WorkspaceId): ReadonlyMap<string, string> {
 	const target = useMemo<Target>(() => ({ kind: "workspace", workspace }), [workspace]);
-	const path = usePathRows(target);
-	const rows = path.kind === "ready" ? path.rows : undefined;
+	const located = useLocate(target);
+	const rows = located.kind === "ready" ? located.path : undefined;
 	const names = useNames();
 	return useMemo(() => new Map(rows?.map((row) => [row.workspace, names.place(row.kind, row.name)])), [rows, names]);
 }

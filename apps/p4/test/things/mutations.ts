@@ -257,7 +257,7 @@ const ROLES_1503: readonly Mutation[] = [
 const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1409 the page host: an address names its target's real path, no ancestor more",
-		file: "src/things/path-rows.ts",
+		file: "src/things/page-view.ts",
 		find: "rows.length === path.length && rows.every",
 		replace: "rows.every",
 		tests: ["plugins/things/test/page-view.test.ts"],
@@ -265,7 +265,7 @@ const APPS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1409 the page host: an address names its target's real path, id by id",
-		file: "src/things/path-rows.ts",
+		file: "src/things/page-view.ts",
 		find: "rows.every(({ workspace }, at) => workspace === path[at])",
 		replace: "rows.every(() => true)",
 		tests: ["plugins/things/test/page-view.test.ts"],
@@ -420,7 +420,7 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1550 an app that can't show a place names the place",
 		file: "plugins/things/app-cannot-show.tsx",
-		find: "const place = rows.end ?? names.place(last.kind, last.name);",
+		find: 'const place = located.placement === "workspace" ? names.place(last.kind, last.name) : located.row.name;',
 		replace: "const place = names.place(last.kind, last.name);",
 		tests: ["plugins/things/test/app-cannot-show.test.ts"],
 		fails: "App can't show Plans.",
@@ -428,7 +428,7 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "a denied arrival shows Not available at its own address (in a browser)",
 		file: "src/things/page-view.ts",
-		find: 'return rows.kind === "unavailable" || rows.kind === "failed" ? shown(rows) : WAIT;',
+		find: 'return located.kind === "unavailable" || located.kind === "failed" ? shown(located) : WAIT;',
 		replace: "return WAIT;",
 		tests: ["test/app-links.test.ts"],
 		fails: "[data-things-not-available]",
@@ -1682,8 +1682,8 @@ const MAKING_4A: readonly Mutation[] = [
 	{
 		rule: "a target gone while shown goes up to the nearest place left (in a browser)",
 		file: "src/things/page-view.ts",
-		find: "const decided = up ?? decide(route, rows, real, follows, apps, app, pick);",
-		replace: "const decided = decide(route, rows, real, follows, apps, app, pick);",
+		find: "const decided = up ?? decide(route, located, real, follows, apps, app, pick);",
+		replace: "const decided = decide(route, located, real, follows, apps, app, pick);",
 		tests: ["plugins/coding/test/back-stack.test.ts"],
 	},
 	{
@@ -1858,8 +1858,8 @@ const MAKING_4A: readonly Mutation[] = [
 	{
 		rule: "4a As above names the app pickApp draws with the own Opens with cleared",
 		file: "src/things/use-opens-with.ts",
-		find: "[...rows.rows.slice(0, -1), { ...own, opensWith: null }]",
-		replace: "rows.rows",
+		find: "[...located.path.slice(0, -1), { ...own, opensWith: null }]",
+		replace: "located.path",
 		tests: ["plugins/things/test/settings-opens-with.test.ts"],
 		fails: "Default at A reads past its own app",
 	},
@@ -6283,7 +6283,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1476: a path Locate rejects lets go of the address's own objects (in a browser)",
 		file: "src/things/page-view.ts",
-		find: 'const rejected =\n\t\trows.kind === "unavailable" ||\n\t\trows.kind === "failed" ||\n\t\t(route.kind === "target" && rows.kind === "ready" && !real);',
+		find: 'const rejected =\n\t\tlocated.kind === "unavailable" ||\n\t\tlocated.kind === "failed" ||\n\t\t(route.kind === "target" && located.kind === "ready" && !real);',
 		replace: "const rejected = false;",
 		tests: ["plugins/things/test/page-view.test.ts"],
 	},

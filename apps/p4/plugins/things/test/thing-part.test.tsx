@@ -59,7 +59,7 @@ const facet = defineFacet((_host, self) => {
 
 /** `ThingPart` showing `thing`'s view, the second bell held and located beside it all along (a warm switch). */
 function Embedding({ thing }: { readonly thing: typeof first }) {
-	const located = useLocate({ workspace: pi, thing: second });
+	const located = useLocate({ kind: "thing", workspace: pi, thing: second });
 	const held = useThing(BellKind, pi, second, NO_READ);
 	return (
 		<>

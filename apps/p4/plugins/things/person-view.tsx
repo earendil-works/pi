@@ -35,7 +35,7 @@ import titles from "./thing-title.module.css";
 export function PersonScreen({ workspace, person }: PersonViewProps) {
 	const { t } = useMessages(page);
 	const href = useLinkHref();
-	const located = useLocate({ workspace, person });
+	const located = useLocate({ kind: "person", workspace, person });
 	const me = useMe();
 	const names = useNames();
 	const fromWords = useFromWords();
@@ -112,7 +112,7 @@ export function PersonScreen({ workspace, person }: PersonViewProps) {
 /** The group a person is present through, named from its row here (the reader sees it: they may see its members). */
 function Through({ group, workspace }: { readonly group: GroupId; readonly workspace: WorkspaceId }) {
 	const { t } = useMessages(page);
-	const located = useLocate({ workspace, group });
+	const located = useLocate({ kind: "group", workspace, group });
 	if (located.kind !== "ready" || located.placement !== "people") return null;
 	return <span data-things-person-through={group}>{t("throughGroup", located.row.name)}</span>;
 }

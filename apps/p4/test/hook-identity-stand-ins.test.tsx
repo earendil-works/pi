@@ -151,7 +151,6 @@ describe("the page hooks' identity on page stand-ins", () => {
 			useManagedThings: "ready",
 			useSelection: "ready",
 			useLocate: "ready",
-			usePathRows: "ready",
 			useMe: "person",
 		});
 		assertSame(await quietRound(page!));

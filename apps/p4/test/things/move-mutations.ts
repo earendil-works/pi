@@ -173,7 +173,7 @@ export const MOVES: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1343: a page that showed a target follows its live path when it moved",
 		file: "src/things/page-view.ts",
-		find: 'const follows = route.kind === "target" && rows.kind === "ready" && !real && wasShownAt(route.target, route.path);',
+		find: 'const follows = route.kind === "target" && located.kind === "ready" && !real && wasShownAt(route.target, route.path);',
 		replace: "const follows = false && wasShownAt(route.target, route.path);",
 		tests: ["plugins/things/test/page-follow.test.ts"],
 	},

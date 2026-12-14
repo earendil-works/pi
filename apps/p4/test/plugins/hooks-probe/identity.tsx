@@ -49,7 +49,6 @@ import {
 	useOverriddenStart,
 	usePageSlot,
 	usePageView,
-	usePathRows,
 	usePeople,
 	usePerson,
 	usePopup,
@@ -226,7 +225,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useKindIcon: () => useKindIcon(),
 	useLinkHref: () => useLinkHref(),
 	useLinks: () => useLinks(),
-	useLocate: ({ w, t }) => useLocate({ workspace: w, thing: t }),
+	useLocate: ({ w, t }) => useLocate({ kind: "thing", workspace: w, thing: t }),
 	useMachines: ({ w }) => useMachines(w),
 	useMainConversation: ({ session }) => useMainConversation(session),
 	useMakeIn: () => useMakeIn(),
@@ -250,7 +249,6 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 		return usePageStep(page.kind === "app" || page.kind === "target" ? page : NO_PAGE, true);
 	},
 	usePageView: () => usePageView(),
-	usePathRows: ({ target }) => usePathRows(target),
 	usePeople: ({ w }) => usePeople(w),
 	usePerson: () => {
 		const me = useMe();

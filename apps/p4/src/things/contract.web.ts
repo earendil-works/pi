@@ -1,5 +1,5 @@
 // The things layer's contract for web facets (target §5): `thingPage`, `workspacePage` and `pluginTitle`
-// (`thing-page.ts`), apps (`appView`, `apps.ts`), a target's path rows (`path-rows.ts`), the view host
+// (`thing-page.ts`), apps (`appView`, `apps.ts`), the view host
 // (`view-host.ts`), the hooks a kind's views use (`useThing`, `useWorkspace`; `useErrorText`,
 // `useMessageText`; `useNames`; making a thing, `useMakeIn`; a make form's start from the thing it overrides,
 // `useOverriddenStart`), and the types they take (`ThingViewProps`, `MakeProps`, `MakeState`). The page components'
@@ -95,7 +95,6 @@ export {
 	usePageStep,
 	usePageView,
 } from "./page-view.ts";
-export { type PathRows, usePathRows } from "./path-rows.ts";
 export { useMe, usePerson } from "./people-page.ts";
 export { type PiSetting, PiSettings } from "./pi-settings.ts";
 export { Recommended, type RecommendedByPlace, type RecommendedEntry } from "./recommended.ts";

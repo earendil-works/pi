@@ -80,7 +80,7 @@ export function GroupScreen({ workspace, group }: GroupViewProps) {
 	const info = ready?.data.info;
 	const change = ready?.can.change;
 	// The page's own answer for the group here (one hold per page): its path names the managing workspace at its home.
-	const located = useLocate({ workspace, group });
+	const located = useLocate({ kind: "group", workspace, group });
 	return (
 		<div className={styles.face} data-things-group={group}>
 			{info === undefined ? null : (
@@ -272,7 +272,7 @@ function MemberSheet({
 	const links = useLinks();
 	const action = useAction();
 	const person = joined.row.person;
-	const located = useLocate({ workspace, person });
+	const located = useLocate({ kind: "person", workspace, person });
 	const opens = located.kind !== "unavailable" && located.kind !== "failed";
 	// Nothing to offer: one line says where their page opens, in place of an empty list.
 	const note =
@@ -336,7 +336,7 @@ function MemberSheet({
  */
 function UsedIn({ group, workspace }: { readonly group: GroupId; readonly workspace: WorkspaceId }) {
 	const { t } = useMessages(page);
-	const located = useLocate({ workspace, group });
+	const located = useLocate({ kind: "group", workspace, group });
 	const held = useWorkspace(workspace, INFO);
 	const ready = held.kind === "ready" ? held.held : undefined;
 	const info = ready?.data.info;
@@ -439,7 +439,7 @@ function GroupInvites({ at, group }: { readonly at: WorkspaceId; readonly group:
 	const { t } = useMessages(page);
 	const { info } = group.data;
 	const share = useShareTicks(at, true);
-	const located = useLocate({ workspace: at, group: info.group });
+	const located = useLocate({ kind: "group", workspace: at, group: info.group });
 	const [inviting, setInviting] = useState(false);
 	if (share === undefined) return null;
 	const role = located.kind === "ready" && located.placement === "people" ? located.row.role : NONE;

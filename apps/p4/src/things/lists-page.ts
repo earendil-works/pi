@@ -14,17 +14,23 @@ import {
 	BACKGROUND_CONTEXT,
 	type Context,
 	type Contract,
-	type GroupId,
 	type KindName,
 	type ParamsOf,
-	type PersonId,
 	type Reference,
 	type SelectionRowKey,
 	type ThingId,
 	type WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
-import { type Hold, type Read, useHeld, useHeldEach, useHost, useScreenId } from "@earendil-works/p4/v1/web";
+import {
+	type Hold,
+	type Read,
+	type Target,
+	useHeld,
+	useHeldEach,
+	useHost,
+	useScreenId,
+} from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useState } from "react";
 import { NO_READ } from "../api/v1/web/access.ts";
 import { answerCache } from "../api/v1/web/answer-cache.ts";
@@ -233,37 +239,31 @@ export function useSelection<K extends SelectionRowKey>(
 }
 
 /**
- * Where one target sits, by id (`Locate`): `thing`, `person` or `group` (at most one) as seen from `workspace`, or the
- * workspace itself; under `under` when it is given. In a hold's words: loading, unavailable (one answer, naming
- * nothing, for every case no list would show), failed (the hold refused, its words), or where it sits. No target:
- * nothing held, loading (for a component that locates only some of what it shows).
+ * Where `target` sits, by its ids (`Locate`): a thing, a person or a group as seen from its workspace, or the workspace
+ * itself; the path rows from Pi down to its workspace and its row. In a hold's words: loading, unavailable (one answer,
+ * naming nothing, for every case no list would show), failed (the hold refused, its words), or where it sits. No
+ * target: nothing held, loading (for a component that locates only some of what it shows).
  */
-export function useLocate(
-	target:
-		| {
-				readonly workspace: WorkspaceId;
-				readonly thing?: ThingId;
-				readonly person?: PersonId;
-				readonly group?: GroupId;
-				readonly under?: WorkspaceId;
-		  }
-		| undefined,
-): NotReady | Extract<LocateAnswer, { readonly kind: "ready" }> {
-	const params =
-		target === undefined
-			? undefined
-			: {
-					workspace: target.workspace,
-					thing: target.thing ?? NOT_ASKED.thing,
-					person: target.person ?? NOT_ASKED.person,
-					group: target.group ?? NOT_ASKED.group,
-					under: target.under ?? NOT_ASKED.under,
-				};
-	const hold = useHeld(Locate, params, LOCATED);
+export function useLocate(target: Target | undefined): NotReady | Extract<LocateAnswer, { readonly kind: "ready" }> {
+	const hold = useHeld(Locate, target === undefined ? undefined : locateParams(target), LOCATED);
 	if (hold.kind !== "ready") return hold;
 	const { located } = hold.held.data;
 	// `Locate`'s one denial for every case no list would show: unavailable, naming nothing.
 	return located.kind === "denied" ? UNAVAILABLE : located;
+}
+
+/** What `Locate` is asked for `target`: its workspace and its own id, nothing else named. */
+function locateParams(target: Target): ParamsOf<typeof Locate> {
+	switch (target.kind) {
+		case "workspace":
+			return { ...NOT_ASKED, workspace: target.workspace };
+		case "thing":
+			return { ...NOT_ASKED, workspace: target.workspace, thing: target.thing };
+		case "person":
+			return { ...NOT_ASKED, workspace: target.workspace, person: target.person };
+		case "group":
+			return { ...NOT_ASKED, workspace: target.workspace, group: target.group };
+	}
 }
 
 /**

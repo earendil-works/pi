@@ -36,12 +36,12 @@ export function useThingPlace(session: SessionId, thing: ThingId): Placed {
 	const place = useHeld(ThingPlace, { thing }, WORKSPACE);
 	// The frame that denies carries no place (`""`): never asked as one.
 	const home = place.kind === "ready" && place.held.data.workspace !== "" ? place.held.data.workspace : undefined;
-	const fromHome = useLocate(home === undefined ? undefined : { workspace: home, thing });
+	const fromHome = useLocate(home === undefined ? undefined : { kind: "thing", workspace: home, thing });
 	// The session is asked only once the thing's home settled without a usable row.
 	const refused =
 		place.kind !== "loading" &&
 		(home === undefined || (fromHome.kind !== "loading" && !usable(locatedThing(fromHome))));
-	const fromSession = useLocate(refused ? { workspace: session, thing } : undefined);
+	const fromSession = useLocate(refused ? { kind: "thing", workspace: session, thing } : undefined);
 	const seen = seenFrom(place.kind === "loading", home, fromHome, session, fromSession);
 	const workspace = seen.kind === "ready" ? seen.workspace : undefined;
 	const ready = useMemo(

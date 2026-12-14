@@ -1417,7 +1417,7 @@ import { messages } from "./messages.ts";
   personView(self, { id: BadgeView, title: messages.message("badge"), component: Badge });
 ```
 
-- The badge (`rc-team/badge.tsx`) reads their row with `useLocate({ workspace, person })`; one present only
+- The badge (`rc-team/badge.tsx`) reads their row with `useLocate({ kind: "person", workspace, person })`; one present only
   through a group is located through it (`located.through`).
 - `usePerson(person, read)` is the person's own object (`info`, `groups`, `renamePerson`) for themself and the owners; hold
   it only for them (`useMe()`), as `PersonDetails` does.
@@ -1948,8 +1948,8 @@ See: target [§14](target-api.md#14-lists-finding-things),
 
 `useThing(Kind, workspace, thing, read)` and `useWorkspace(workspace, read)` answer a `Hold`: `loading`,
 `unavailable`, `failed` (its words in `error`) or `ready` with `held` (the members `read` names in `held.data`, what
-each granted tick lets the person do in `held.can`); `useLocate({ workspace, thing? })` answers where a target sits
-(its path and row) for a deep link, one identical `denied` for everything no list would show. `NewNotebook` above
+each granted tick lets the person do in `held.can`); `useLocate(target)` answers where a target sits
+(its path and row) for a deep link, one identical `unavailable` for everything no list would show. `NewNotebook` above
 holds its workspace so; a thing id of `undefined` holds nothing (`loading`).
 
 - Never page through lists to find one id: `useLocate` is a keyed read.

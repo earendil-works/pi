@@ -100,7 +100,7 @@ function Face({
 	readonly titled: "host" | undefined;
 	readonly manage: readonly SettingsManage[];
 }) {
-	const located = useLocate({ workspace, thing });
+	const located = useLocate({ kind: "thing", workspace, thing });
 	if (located.kind !== "ready") return null;
 	const row = locatedThing(located);
 	if (row === undefined) return null;
@@ -369,7 +369,7 @@ function FromLine({
 function EditWhereItLives({ from, thing }: { readonly from: WorkspaceId; readonly thing: ThingId }) {
 	const { t } = useMessages(page);
 	const links = useLinks();
-	const home = useLocate({ workspace: from, thing });
+	const home = useLocate({ kind: "thing", workspace: from, thing });
 	if (home.kind !== "ready") return null;
 	return (
 		<ButtonLink

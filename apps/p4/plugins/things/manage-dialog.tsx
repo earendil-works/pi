@@ -22,7 +22,7 @@ export function ManageDialog({
 	const { t } = useMessages(page);
 	const names = useNames();
 	const { sheet, open } = useDialog(onClose);
-	const located = useLocate(thing === undefined ? undefined : { workspace, thing });
+	const located = useLocate(thing === undefined ? undefined : { kind: "thing", workspace, thing });
 	if (!open) return null;
 	const row = locatedThing(located);
 	const named = row === undefined ? undefined : names.thing(row.kind, row.name);

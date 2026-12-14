@@ -241,7 +241,7 @@ function PlacesProbe({ w }: { readonly w: WorkspaceId }) {
 }
 
 function Located({ w, t }: { readonly w: WorkspaceId; readonly t: ThingId }) {
-	return <p data-answer>{JSON.stringify(useLocate({ workspace: w, thing: t }))}</p>;
+	return <p data-answer>{JSON.stringify(useLocate({ kind: "thing", workspace: w, thing: t }))}</p>;
 }
 
 /** `KindMake` of `kind`, and what its step handed over. */

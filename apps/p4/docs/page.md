@@ -717,7 +717,7 @@ navigate(path); // right, from inside the open sheet
 **A link that reads while it renders:** one hold per row.
 
 ```tsx
-const located = usePathRows({ kind: "workspace", workspace: session }); // wrong, in each row: a Locate per row
+const located = useLocate({ kind: "workspace", workspace: session }); // wrong, in each row: a Locate per row
 <a href={links.href({ kind: "workspace", workspace: session })}>{name}</a>; // right: the arrival address, no read
 const hold = useWorkspace(session, ["info"]); // wrong, in each row: a Workspace per row for its name
 const names = useTargetNames({ workspaces: sessions }); // right: once, over the rows' ids

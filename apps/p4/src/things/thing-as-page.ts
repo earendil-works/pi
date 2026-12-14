@@ -39,7 +39,7 @@ export function useThingAs<I extends ThingInterface, const R extends Read<I["con
 	thing: IdOf<I> | undefined,
 	read: R,
 ): Hold<I["contract"], R> {
-	const located = useLocate(thing === undefined ? undefined : { workspace, thing });
+	const located = useLocate(thing === undefined ? undefined : { kind: "thing", workspace, thing });
 	const pages = useRegistry(ThingPages);
 	const kinds = useKindsView();
 	const kind = locatedThing(located)?.kind;

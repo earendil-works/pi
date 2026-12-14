@@ -146,7 +146,7 @@ export function PlaceList(props: PlaceListProps) {
  * No request of its own: every Settings part is drawn by `ThingPart`, which holds this same Locate.
  */
 function useSessionHere(workspace: WorkspaceId, thing: ThingId): SessionId | undefined {
-	const located = useLocate({ workspace, thing });
+	const located = useLocate({ kind: "thing", workspace, thing });
 	return located.kind === "ready" && located.path.at(-1)?.kind === SessionWorkspace.name
 		? sessionOf(workspace)
 		: undefined;

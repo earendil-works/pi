@@ -5,7 +5,7 @@ import { PersonDetails, type PersonViewProps, useLocate } from "@earendil-works/
 
 /** A person's badge: their name where the reader sees them, and their details for themself and the owners. */
 export function Badge({ workspace, person }: PersonViewProps) {
-	const located = useLocate({ workspace, person }); // their row as Share shows it (the page host's hold)
+	const located = useLocate({ kind: "person", workspace, person }); // their row as Share shows it (the page host's hold)
 	if (located.kind !== "ready" || located.placement !== "people") return null;
 	return (
 		<Stack gap="small">
