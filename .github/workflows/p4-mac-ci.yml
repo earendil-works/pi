@@ -101,7 +101,7 @@ jobs:
       - name: Read the payload's Node version
         id: node
         run: |
-          source scripts/node.env
+          source scripts/pins/pins.env
           echo "version=${NODE_VERSION#v}" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js
@@ -161,7 +161,7 @@ jobs:
       - name: Read the payload's Node version
         id: node
         run: |
-          source scripts/node.env
+          source scripts/pins/pins.env
           echo "version=${NODE_VERSION#v}" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js

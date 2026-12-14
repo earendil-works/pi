@@ -45,11 +45,11 @@ small file:
   binary unchanged (Node signs its macOS binaries); and `bin/esbuild`, the native binary of the esbuild version p4
   depends on (`apps/p4/package.json`), for the platform. No npm: p4 never runs it, and starts every process of its own
   with `process.execPath` (the supervisor in `src/bin.ts`, the workers in `plugins/runner/worker-process.ts`). The
-  Node version is the one `apps/p4-mac/scripts/node.env` pins with each platform's hashes (the unsuffixed ones
+  Node version is the one `apps/p4-mac/scripts/pins/pins.env` pins with each platform's hashes (the unsuffixed ones
   darwin-arm64's, the Mac app's): the Mac app and the command run one Node.
 - **pi-env:** one system's daemon in the layout of pi-env's `bin/`, `pi-env-<system>/pi-env`, so the pieces of one
   version unpack into one folder, which the p4 piece reaches as pi-env's `bin/` (below). The version and the daemons are
-  the ones `apps/p4-mac/scripts/pi-env-daemons.txt` pins. A server needs every system's daemon, because it deploys
+  the ones `apps/p4-mac/scripts/pins/pi-env-daemons.txt` pins. A server needs every system's daemon, because it deploys
   them to SSH hosts; a machine needs its own.
 - **p4:** the `node_modules` of `npm run release:p4:local`'s install (`scripts/release-local.ts`), without npm's `.bin`
   links and hidden lock, pi-env's `bin/` and the `@esbuild/<platform>` package: what is left is JavaScript and the
@@ -163,7 +163,7 @@ environment, no key) runs steps 1 and 2 when the run publishes the nightly, and 
 
 1. `npm run pieces:p4:local -- --out <dir>` (`scripts/install-pieces.ts`) writes the pieces and the manifest into a
    folder laid out as the channel (`manifest.json`, `files/<file>`):
-   - the Node pieces from nodejs.org's archives, checked against `node.env`, with esbuild's binary of p4's version for
+   - the Node pieces from nodejs.org's archives, checked against `pins.env`, with esbuild's binary of p4's version for
      each platform from npm, checked against the repository's `package-lock.json` integrity;
    - the pi-env pieces from the pinned pi-env release, its `bin/` checked against `pi-env-daemons.txt`;
    - the p4 piece from `release:p4:local` built by the pinned Node, which keeps refusing to build without every daemon

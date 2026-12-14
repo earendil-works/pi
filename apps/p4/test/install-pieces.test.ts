@@ -20,7 +20,7 @@ import {
 } from "../scripts/install-pieces.ts";
 import type { TarEntry } from "../scripts/tar-gz.ts";
 
-const MAC_SCRIPTS = fileURLToPath(new URL("../../p4-mac/scripts/", import.meta.url));
+const MAC_PINS = fileURLToPath(new URL("../../p4-mac/scripts/pins/", import.meta.url));
 
 /** A folder of test `t`'s own, removed after it. */
 async function tempDir(t: TestContext): Promise<string> {
@@ -81,8 +81,8 @@ describe("the manifest", () => {
 });
 
 describe("the pins", () => {
-	it("reads every Node platform's hashes from node.env, darwin-arm64's unsuffixed", async () => {
-		const text = await readFile(join(MAC_SCRIPTS, "node.env"), "utf8");
+	it("reads every Node platform's hashes from pins.env, darwin-arm64's unsuffixed", async () => {
+		const text = await readFile(join(MAC_PINS, "pins.env"), "utf8");
 		const pins = nodePins(text);
 		assert.equal(pins.version, /^NODE_VERSION=(.*)$/m.exec(text)?.[1]);
 		assert.deepEqual(Object.keys(pins.hashes), [...NODE_PLATFORMS]);
@@ -94,15 +94,15 @@ describe("the pins", () => {
 		}
 	});
 
-	it("refuses a node.env without a platform's hash", () => {
+	it("refuses a pins.env without a platform's hash", () => {
 		assert.throws(
 			() => nodePins("NODE_VERSION=v1\nNODE_ARCHIVE_SHA256=a\nNODE_BINARY_SHA256=b\n"),
-			/node.env has no NODE_ARCHIVE_SHA256_DARWIN_X64/,
+			/pins.env has no NODE_ARCHIVE_SHA256_DARWIN_X64/,
 		);
 	});
 
 	it("reads the pinned pi-env release and each system's daemon from pi-env-daemons.txt", async () => {
-		const pins = daemonPins(await readFile(join(MAC_SCRIPTS, "pi-env-daemons.txt"), "utf8"));
+		const pins = daemonPins(await readFile(join(MAC_PINS, "pi-env-daemons.txt"), "utf8"));
 		assert.match(pins.version, /^\d+\.\d+\.\d+$/);
 		assert.equal(pins.listing[0], "folder 755 bin/");
 		assert.deepEqual(

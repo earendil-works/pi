@@ -14,11 +14,11 @@
 //   report.json    the build (runtime/build.json), the app's team, the totals and each component's, failures, notices
 //   summary.md     all of it for people
 // It fails (exit 1, after writing everything) on native code that no list pins (the app's executable,
-// scripts/payload-code.txt, the files of scripts/pi-env-daemons.txt and scripts/sparkle-files.txt) or that lipo cannot
-// read. sign-app.sh refuses unlisted Mach-O files in the payload already; ELF and PE files anywhere, and Mach-O files
-// outside the payload and Sparkle, only this sees. Sizes and file counts are tracked, not limited (owner, 2026-12-12):
-// the diff says how each component moved. It notes the third-party packages at versions the checkout's lock does not
-// hold, which release:p4:local's install at the lock's versions should leave none of.
+// scripts/pins/payload-code.txt, the files of scripts/pins/pi-env-daemons.txt and scripts/pins/sparkle-files.txt) or
+// that lipo cannot read. sign-app.sh refuses unlisted Mach-O files in the payload already; ELF and PE files anywhere,
+// and Mach-O files outside the payload and Sparkle, only this sees. Sizes and file counts are tracked, not limited: the
+// diff says how each component moved. It notes the third-party packages at versions the checkout's lock does not hold,
+// which release:p4:local's install at the lock's versions should leave none of.
 //
 // `diff` writes <out>/diff.md and warns (exit 0) on what a person should look at, native code first: the app's team
 // changing; native code or wasm added or removed, signed otherwise, or changed in a third-party package at the same
@@ -264,9 +264,9 @@ async function pinnedNatives(): Promise<Set<string>> {
 	return pinned;
 }
 
-/** A list of scripts/ without its comments and blank lines. */
+/** A list of scripts/pins/ without its comments and blank lines. */
 async function listLines(name: string): Promise<string[]> {
-	const text = await readFile(join(SCRIPTS, name), "utf8");
+	const text = await readFile(join(SCRIPTS, "pins", name), "utf8");
 	return text.split("\n").filter((line) => line !== "" && !line.startsWith("#"));
 }
 

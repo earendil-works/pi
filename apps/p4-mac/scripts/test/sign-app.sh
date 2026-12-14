@@ -20,7 +20,7 @@ test_an_app_as_built_reaches_the_payload_check() {
 }
 
 test_a_link_besides_the_list_fails() {
-	expect_failure "the bundle's links are not scripts/bundle-links.txt's" sign ln -s /tmp Contents/Resources
+	expect_failure "the bundle's links are not scripts/pins/bundle-links.txt's" sign ln -s /tmp Contents/Resources
 }
 
 test_a_listed_link_pointing_elsewhere_fails() {
@@ -33,20 +33,20 @@ test_a_special_file_fails() {
 }
 
 test_a_changed_sparkle_file_fails() {
-	expect_failure "Sparkle.framework is not what scripts/sparkle-files.txt pins" \
+	expect_failure "Sparkle.framework is not what scripts/pins/sparkle-files.txt pins" \
 		sign bash -c "printf x >>$framework/Versions/B/Updater.app/Contents/Info.plist"
 }
 
 test_a_sparkle_file_with_another_mode_fails() {
-	expect_failure "Sparkle.framework is not what scripts/sparkle-files.txt pins" \
+	expect_failure "Sparkle.framework is not what scripts/pins/sparkle-files.txt pins" \
 		sign chmod 644 "$framework/Versions/B/Autoupdate"
 }
 
 test_a_missing_or_extra_sparkle_file_fails() {
-	expect_failure "Sparkle.framework is not what scripts/sparkle-files.txt pins" \
+	expect_failure "Sparkle.framework is not what scripts/pins/sparkle-files.txt pins" \
 		sign rm -r "$framework/Versions/B/Resources/de.lproj"
 	rm -rf "$scratch/Pi.app"
-	expect_failure "Sparkle.framework is not what scripts/sparkle-files.txt pins" \
+	expect_failure "Sparkle.framework is not what scripts/pins/sparkle-files.txt pins" \
 		sign touch "$framework/Versions/B/Resources/extra"
 }
 
@@ -142,8 +142,8 @@ sign_payload() {
 	cp -R scripts Config "$tree/"
 	cp App/Info.plist App/Pi.entitlements "$tree/App/"
 	sed -i '' "s/^NODE_BINARY_SHA256=.*/NODE_BINARY_SHA256=$(shasum -a 256 <"$runtime/node/bin/node" | cut -c1-64)/" \
-		"$tree/scripts/node.env"
-	scripts/pi-env-daemons.sh "$pi_env" >"$tree/scripts/pi-env-daemons.txt"
+		"$tree/scripts/pins/pins.env"
+	scripts/pi-env-daemons.sh "$pi_env" >"$tree/scripts/pins/pi-env-daemons.txt"
 	(cd "$scratch/Pi.app" && "$@")
 	"$tree/scripts/sign-app.sh" "$scratch/Pi.app"
 }
@@ -158,6 +158,6 @@ test_a_changed_node_fails() {
 }
 
 test_a_changed_daemon_fails() {
-	expect_failure "pi-env's daemons are not those scripts/pi-env-daemons.txt pins" sign_payload bash -c \
+	expect_failure "pi-env's daemons are not those scripts/pins/pi-env-daemons.txt pins" sign_payload bash -c \
 		"printf x >>Contents/Resources/runtime/p4/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-arm64/pi-env"
 }

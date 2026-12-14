@@ -129,8 +129,8 @@ scripts/dmg.sh build/Pi.app  # build/dist/Pi.dmg from the signed app, at most 10
 
 It needs the checkout installed (at the root: `npm ci --ignore-scripts`, then `npm run hydrate:model-data`), Xcode,
 perl, the npm registry and nodejs.org (Node's archive, kept in `build/cache/`), and in `packages/env/bin/` the daemons
-of the pi-env release `scripts/pi-env-daemons.txt` pins (every file by sha256), which `release:p4:local` requires and
-ships: `npm pack @earendil-works/pi-env@<version>`, then the tarball's `package/bin/` into `packages/env/bin/`, each
+of the pi-env release `scripts/pins/pi-env-daemons.txt` pins (every file by sha256), which `release:p4:local` requires
+and ships: `npm pack @earendil-works/pi-env@<version>`, then the tarball's `package/bin/` into `packages/env/bin/`, each
 file mode 0755. `payload.sh` and `sign-app.sh` refuse any other daemon. The pinned release need not be the checkout's
 pi-env version: every release bumps that before its daemons are on npm, and the daemons speak a versioned protocol. The
 pins move by hand, when the app should get newer daemons (the list's header says how).
@@ -151,7 +151,7 @@ Developer ID Application certificate and a clean checkout of the app's commit: a
 identity, for a local trial of the hardened runtime) signs, but fails the smoke test. Only these scripts sign a
 release; Xcode's own builds stay ad hoc without the hardened runtime (ERNDL-1326, decision 1). The app's entitlements
 (`App/Pi.entitlements`) are the camera and the microphone, which the hardened runtime refuses without them; Node's
-(`scripts/node.entitlements`) are V8's JIT. Notarizing and stapling are CI's (ERNDL-1089). A release also needs the
+(`scripts/pins/node.entitlements`) are V8's JIT. Notarizing and stapling are CI's (ERNDL-1089). A release also needs the
 update channel in the environment, `PI_FEED_URL` and `PI_SPARKLE_PUBLIC_KEY`, for the build, which puts them into the
 app, and for the signature, which checks them ("Updates").
 
@@ -159,8 +159,8 @@ The app carries its own Node and this commit's p4 (ERNDL-1375) in `Contents/Reso
 four scripts, one per step of CI's jobs (ERNDL-1089), then the `PackagedApp` test plan ("Starting the Pi", below):
 
 - `scripts/payload.sh` builds the payload: Node v26.13.1, the official build checked against its pinned sha256
-  (`scripts/node.env`); the `node_modules` of `npm run release:p4:local`'s isolated install, built by that Node (p4, its
-  dependencies, esbuild, pi-env with every system's daemon); and `build.json`, which build this is.
+  (`scripts/pins/pins.env`); the `node_modules` of `npm run release:p4:local`'s isolated install, built by that Node
+  (p4, its dependencies, esbuild, pi-env with every system's daemon); and `build.json`, which build this is.
 - `scripts/build-app.sh` makes the Release app without signing it and puts the payload in. `PI_FEED_URL` and
   `PI_SPARKLE_PUBLIC_KEY` in the environment, the update channel's appcast and EdDSA public key, go into its
   `Info.plist`: both, or neither for an app with no updater; one alone fails the build. Its version is the commit's
@@ -168,8 +168,8 @@ four scripts, one per step of CI's jobs (ERNDL-1089), then the `PackagedApp` tes
   Sparkle orders builds by, the short version that day (`2026.12.10`).
 - `scripts/sign-app.sh <app>` first checks the artifact against the checkout, before anything in it changes, and
   refuses what no list pins: links, Sparkle's files, the update policy, the bundle id, Node, pi-env's daemons, a Mach-O
-  file of the payload not in `scripts/payload-code.txt`. Then it signs from the innermost code outwards, writing the
-  payload's `MANIFEST` (each file's sha256 and size) before it seals the app. Its header lists every check and step.
+  file of the payload not in `scripts/pins/payload-code.txt`. Then it signs from the innermost code outwards, writing
+  the payload's `MANIFEST` (each file's sha256 and size) before it seals the app. Its header lists every check and step.
 - `scripts/smoke-app.sh <app>` checks that the app runs its own Pi: each signature and its entitlements (with
   `DEVELOPMENT_TEAM`, CI's, that they are that team's Developer ID with the hardened runtime and a secure timestamp),
   the payload copied with the app's own code and checked against every hash, that p4 started in a bare environment and
@@ -329,7 +329,7 @@ scanning covers, and from npm, which is public; the build job has no secret.
 
 To compare two releases by hand: `gh run download <run> -n Pi-contents -D <folder>` for each, then
 `node scripts/contents.ts diff <older> <newer>`; to report on a local build: `scripts/contents.sh build/Pi.app
-<folder> Pi-contents-build` (the diff needs `gh`'s sign-in). Both need Node 26 (CI's, from `scripts/node.env`), and
+<folder> Pi-contents-build` (the diff needs `gh`'s sign-in). Both need Node 26 (CI's, from `scripts/pins/pins.env`), and
 so do the scripts' tests (`scripts/test-scripts.sh`).
 
 ## Updates
@@ -373,8 +373,8 @@ A channel holds its feed (`<channel>/appcast.xml`) and its files (`<channel>/fil
 as JSON (`<channel>`). The job holds the channel's Sparkle key and its OIDC tokens for dl, nothing else, and runs:
 
 - `scripts/sparkle-tools.sh`: Sparkle's command-line tools of the version the app embeds, from Sparkle's Swift package
-  artifact checked against the sha256 in `scripts/sparkle.env` (one version with `PiKit/Package.swift` and
-  `scripts/sparkle-files.txt`);
+  artifact checked against the sha256 in `scripts/pins/pins.env` (one version with `PiKit/Package.swift` and
+  `scripts/pins/sparkle-files.txt`);
 - `scripts/appcast.sh`: reads the channel's feed, which must be in the state the job found the channel in, checks its
   signature and every build it lists, downloads the DMGs of the 7 newest and checks each against its item, and refuses a
   build not newer than those, following another feed or for another minimum macOS (Sparkle would then keep the older

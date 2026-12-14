@@ -69,7 +69,7 @@ jobs:
       - name: Read the payload's Node version
         id: node
         run: |
-          source scripts/node.env
+          source scripts/pins/pins.env
           echo "version=${NODE_VERSION#v}" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js
@@ -84,12 +84,12 @@ jobs:
           npm ci --ignore-scripts
           npm run hydrate:model-data
 
-      # pi-env's daemons, which p4's release ships: those of the released pi-env that scripts/pi-env-daemons.txt pins,
-      # every file by sha256 and mode, which payload.sh and sign-app.sh check (ERNDL-1375, decision 7).
+      # pi-env's daemons, which p4's release ships: those of the released pi-env that scripts/pins/pi-env-daemons.txt
+      # pins, every file by sha256 and mode, which payload.sh and sign-app.sh check.
       - name: Get pi-env's daemons
         working-directory: .
         run: |
-          version="$(sed -n 's/^version //p' apps/p4-mac/scripts/pi-env-daemons.txt)"
+          version="$(sed -n 's/^version //p' apps/p4-mac/scripts/pins/pi-env-daemons.txt)"
           mkdir "$RUNNER_TEMP/pi-env"
           npm pack "@earendil-works/pi-env@$version" --pack-destination "$RUNNER_TEMP/pi-env"
           tar -xzf "$RUNNER_TEMP/pi-env/earendil-works-pi-env-$version.tgz" -C "$RUNNER_TEMP/pi-env"

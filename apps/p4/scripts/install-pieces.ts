@@ -1,9 +1,9 @@
 // The pieces of the command-line install (docs/install.md "The pieces", "The manifest") for this checkout, written into
 // a folder laid out as a dl channel: `manifest.json` and `files/<file>`. The Node pieces come from nodejs.org's official
-// archives checked against apps/p4-mac/scripts/node.env, each with esbuild's binary of p4's version from npm, checked
-// against the repository's package-lock.json; the pi-env pieces from the pinned pi-env release, checked against
-// apps/p4-mac/scripts/pi-env-daemons.txt; the p4 piece from `release:p4:local`'s install, built by the pinned Node,
-// with what is not the same on every platform taken out and replaced by relative links into the build's folder
+// archives checked against apps/p4-mac/scripts/pins/pins.env, each with esbuild's binary of p4's version from npm,
+// checked against the repository's package-lock.json; the pi-env pieces from the pinned pi-env release, checked against
+// apps/p4-mac/scripts/pins/pi-env-daemons.txt; the p4 piece from `release:p4:local`'s install, built by the pinned
+// Node, with what is not the same on every platform taken out and replaced by relative links into the build's folder
 // (`pi-env`, `node`), which the installer makes. Downloads are cached in the system's temporary folder and checked
 // again at every use; every download and command has a time limit. Run from the repository root (this machine must be
 // one of the Node pieces' platforms, and packages/env/bin must hold every daemon, as release:p4:local requires):
@@ -94,8 +94,8 @@ export type NodePins = {
 };
 
 /**
- * node.env's pins (`KEY=VALUE` lines): the unsuffixed hashes are darwin-arm64's (the Mac app's), the others' carry the
- * platform as a suffix (`NODE_ARCHIVE_SHA256_LINUX_X64`).
+ * pins.env's Node pins (`KEY=value` lines, other keys ignored): the unsuffixed hashes are darwin-arm64's (the Mac
+ * app's), the others' carry the platform as a suffix (`NODE_ARCHIVE_SHA256_LINUX_X64`).
  */
 export function nodePins(text: string): NodePins {
 	const values = new Map<string, string>();
@@ -105,7 +105,7 @@ export function nodePins(text: string): NodePins {
 	}
 	const value = (key: string): string => {
 		const found = values.get(key);
-		if (found === undefined || found === "") throw new Error(`install-pieces: node.env has no ${key}`);
+		if (found === undefined || found === "") throw new Error(`install-pieces: pins.env has no ${key}`);
 		return found;
 	};
 	const suffix = (platform: NodePlatform): string =>
@@ -466,9 +466,9 @@ if (import.meta.main) {
 		process.exit(values.help ? 0 : 2);
 	}
 	const platform = hostPlatform();
-	const mac = join(REPOSITORY, "apps", "p4-mac", "scripts");
-	const node = nodePins(await readFile(join(mac, "node.env"), "utf8"));
-	const daemons = daemonPins(await readFile(join(mac, "pi-env-daemons.txt"), "utf8"));
+	const pins = join(REPOSITORY, "apps", "p4-mac", "scripts", "pins");
+	const node = nodePins(await readFile(join(pins, "pins.env"), "utf8"));
+	const daemons = daemonPins(await readFile(join(pins, "pi-env-daemons.txt"), "utf8"));
 	const p4 = JSON.parse(await readFile(join(P4, "package.json"), "utf8")) as {
 		readonly dependencies: Readonly<Record<string, string>>;
 	};

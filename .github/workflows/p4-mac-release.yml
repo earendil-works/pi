@@ -408,7 +408,7 @@ jobs:
         id: node
         if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
         run: |
-          source scripts/node.env
+          source scripts/pins/pins.env
           echo "version=${NODE_VERSION#v}" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js
@@ -578,7 +578,7 @@ jobs:
       - name: Read the pinned Node version
         id: node
         run: |
-          source apps/p4-mac/scripts/node.env
+          source apps/p4-mac/scripts/pins/pins.env
           echo "version=${NODE_VERSION#v}" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js
@@ -597,7 +597,7 @@ jobs:
       # pi-env pieces are the pinned release's. The same release here, as p4-mac-build.yml gets it.
       - name: Get pi-env's daemons
         run: |
-          version="$(sed -n 's/^version //p' apps/p4-mac/scripts/pi-env-daemons.txt)"
+          version="$(sed -n 's/^version //p' apps/p4-mac/scripts/pins/pi-env-daemons.txt)"
           mkdir "$RUNNER_TEMP/pi-env"
           npm pack "@earendil-works/pi-env@$version" --pack-destination "$RUNNER_TEMP/pi-env"
           tar -xzf "$RUNNER_TEMP/pi-env/earendil-works-pi-env-$version.tgz" -C "$RUNNER_TEMP/pi-env"
