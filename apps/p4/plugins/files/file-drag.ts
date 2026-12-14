@@ -1,7 +1,6 @@
-// A file's mention dragged out of the page (target §18, "Mentions on a drag"), for a host that puts files where a drag
-// is dropped (the apps: the file itself in Finder): its name, and its single-use download address, made when the host
-// asks, through `Files { workspace, machine }` held as the person in the workspace the drag started in (the machine
-// rule judged there) for that one call. A folder's (its label ends in a slash) carries only its text.
+// A file's mention dragged out of the page (target §18, "Mentions on a drag"), for a host that takes dropped files.
+// Its single-use download address is made only when the host asks, through `Files` held as the person in the workspace
+// the drag started in (the machine rule judged there) for that one call. A folder's carries only its text.
 
 import { type Ctx, lastName, type P4Principal, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { DragFile } from "@earendil-works/p4/v1/web/mentions";

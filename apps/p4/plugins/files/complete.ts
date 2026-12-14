@@ -1,15 +1,10 @@
-// One step of the `@` path completion (`Files.complete`, ERNDL-710): a folder's entries best matching the start of a
-// name, as a shell completes one folder at a time. The folder is opened and read once (`openDirReader`) within two
-// bounds: at most `COMPLETE_ENTRIES` entries returned, and one cancellable deadline (`COMPLETE_MS`) from the open on,
-// which also ends a read of entries the machine skips itself (a FIFO, a socket: the reader returns none of them, so
-// only time bounds them); a reader opened after the deadline is closed. Its names are ranked on the composer's one
-// scale (`rankLabel` of the prefix against each name; an empty prefix keeps every name). A link is resolved before the
-// best are taken, the best ones only (`LINKS_MAX`, under the caller's context, outside the read's deadline: the read is
-// what a large folder makes slow), so a link to a folder ranks as the folder it is: one leading nowhere (or to a path
-// no answer carries) is left out, one to a folder is a folder (it can be gone into), any other a file, each with its
-// target as the machine spells it. Dotted names (`dotted`) last unless the start typed is dotted itself, then by rank,
-// folders first only among equals (a folder the typed start barely matches never goes before the file it names), the
-// best `COMPLETE_MAX` answered. Never a walk: the person goes deeper by picking a folder, one step each.
+// One step of the `@` path completion (`Files.complete`): a folder's entries best matching the start of a name.
+// Never a walk: the person goes deeper by picking a folder, one step each, as a shell completes.
+//
+// The read has one cancellable deadline from the open on, since only time bounds the entries the reader skips itself
+// (a FIFO, a socket); a reader opened after it is closed. Links are resolved for the best ones only, outside that
+// deadline (the read is what a large folder makes slow), so a link to a folder ranks as the folder it is. Folders go
+// first only among equals: a folder the typed start barely matches never goes before the file it names.
 
 import {
 	awaitWithContext,

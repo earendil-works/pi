@@ -1,8 +1,7 @@
-// The sound and video viewers: a sound or a video (`file-type.ts`) plays in its element straight from a download
-// address that lasts a day, as the element reads it in ranged requests, each seek one of its own (a page left open
-// longer needs the file opened again); the page CSP's `media-src 'self'` (`server.ts`) lets it load. Its player shows
-// once the address is known (a phone may read nothing before a press). One the element can't play (a format the
-// browser lacks, its address expired) says so.
+// The sound and video viewers: a sound or a video plays in its element straight from a download address.
+// The address lasts a day, as the element reads it in ranged requests, each seek one of its own (a page left open
+// longer needs the file opened again); the page CSP's `media-src 'self'` lets it load. The player shows once the
+// address is known (a phone may read nothing before a press).
 
 import type { Context } from "@earendil-works/p4/v1";
 import { useMessages } from "@earendil-works/p4/v1/web";

@@ -1,11 +1,6 @@
-// `Files { workspace, machine }` on the server: admitted by the machine rule for a person, live (one derive over what
-// the workspace gives the caller, `givesTo`), and each call reaching the machine anew, then placing its path
-// (`places.ts`); its `home` read once while followed (a failure its value, read again at `refresh`); a search asks the
-// machine's daemon search, kept per object (`file-index.ts`; the object lingers a minute so typing pauses and a closed
-// list keep it), else lists the folder within bounds (`search.ts`); a completion reads one folder (`complete.ts`); a
-// download's or a page's address is signed in for its file only, as an upload's is, into any folder or the workspace's
-// uploads folder (`attach`, `attachments.ts`). A folder's entries and a shown path are objects of their own
-// (`folder-listing.ts`), admitted by the same rule.
+// `Files { workspace, machine }` on the server: admitted by the machine rule for a person, live.
+// Each call reaches the machine anew. The machine's daemon search is kept per object, which lingers a minute so typing
+// pauses and a closed list keep it. A download's, a page's or an upload's address is signed in for its file only.
 
 import {
 	type Admission,

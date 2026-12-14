@@ -1,9 +1,6 @@
-// What a file is, read from its name (never the bytes): its extension (`extensionOf`, which viewers are listed by);
-// media (`mediaOf`): a picture (raster formats an `img` draws), a sound or a video (formats an `audio` or `video`
-// element plays), each with its MIME type, which the download route types these files by (every other file is
-// `application/octet-stream`), all of them inert: an element decodes them, nothing runs them (SVG is left out: it is a
-// document, not a picture), and the extensions of each kind; and a page (`isPage`): HTML, which the page route serves
-// into a sandboxed frame.
+// What a file is, read from its name (never the bytes): its extension, its media kind and MIME type, or a page.
+// Media are all inert: an element decodes them, nothing runs them (SVG is left out: it is a document, not a picture).
+// The download route types only these by their MIME type; every other file is `application/octet-stream`.
 
 /** A file shown as media: its element and its MIME type. */
 export type Media = { readonly kind: "image" | "audio" | "video"; readonly type: string };

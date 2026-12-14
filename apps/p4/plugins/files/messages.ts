@@ -1,5 +1,4 @@
-// The files plugin's texts people see: the side panes' (the Files pane's uploads too, the File pane's), the viewers',
-// what a refused path or a failing machine says, and what a file mention is. Imported by the server's refusals and by every facet that renders.
+// The files plugin's texts people see, imported by the server's refusals and by every facet that renders.
 
 import { formatNumber } from "@earendil-works/p4/v1";
 import { filesPlugin } from "./plugin.ts";

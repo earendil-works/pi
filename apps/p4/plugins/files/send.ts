@@ -1,11 +1,8 @@
-// How a file's bytes reach a machine (the seam an upload's engine plugs in at, ERNDL-1558): `sendFile` lands one file
-// whole as `target.name` in folder `target.folder`, reporting the bytes sent, until `signal` aborts it, its call made in
-// the caller's context (a page's `useAction` run); `putFile` sends
-// one to an upload address already had (a composer's attachment, `attach.tsx`). The Files pane's uploads (`uploads.ts`)
-// call only `sendFile`: what comes before it (the name's check, Replace) and after it (the folder read again) is
-// theirs. Today it is one request: the address `Files.upload` answers (single use, for that target only), then the
-// whole file `PUT` to it with `XMLHttpRequest` (its upload progress, its abort). A chunked, resumable engine replaces
-// these functions' bodies and keeps their contracts.
+// How a file's bytes reach a machine: the seam an upload engine plugs in at.
+// Today one request: the single-use address `Files.upload` answers, then the whole file `PUT` with `XMLHttpRequest`
+// (for its upload progress and abort). A chunked, resumable engine replaces these functions' bodies and keeps their
+// contracts. The Files pane's uploads call only `sendFile`: the name's check, Replace and the folder read again are
+// theirs.
 
 import { type Context, reportError, withAbortSignal } from "@earendil-works/p4/v1";
 import type { FilesAccess } from "./machine-files.ts";

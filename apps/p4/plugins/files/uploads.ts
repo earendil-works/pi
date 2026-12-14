@@ -1,14 +1,9 @@
-// The Files pane's uploads (`useUploads`), into any folder of one machine: each file has its own abort from its
-// selection on. First its name is checked in its folder (its last component not followed): confirmed absent and no
-// other upload of the pane's checking or sending that name, it is sent at once; there already (a link too), or another
-// upload of the name under way (two picks of one name, or one dropped while the first is sent), it asks first (Replace
-// or Cancel); a failed check shows the failure. Then its bytes go through `sendFile` (`send.ts`, the one seam an upload
-// engine plugs in at). One name in one folder has one upload under way at a time: a Replace while another of its name
-// is under way waits (shown as checking) until that one settled, then sends, so the later choice lands last. Cancel at
-// any step ends it, and every step after an await checks it, so a cancelled upload never lands; the pane's end cancels
-// every upload under way, as Cancel does (nothing would show it or its failure). A landing needs nothing more here: the
-// server reads the folder's listings again (`FolderListing`); a failure stays until dismissed (Cancel) or tried again
-// (Retry: from the name's check).
+// The Files pane's uploads (`useUploads`), into any folder of one machine.
+// A name there already, or with another upload of it under way, asks first (Replace or Cancel). One name in one folder
+// has one upload under way at a time: a Replace waits until the other settled, so the later choice lands last. Every
+// step after an await checks Cancel, so a cancelled upload never lands; the pane's end cancels every upload under way
+// (nothing would show it or its failure). A landing needs nothing more here: the server reads the folder's listings
+// again.
 
 import { withAbortSignal } from "@earendil-works/p4/v1";
 import { useAction, useMessages } from "@earendil-works/p4/v1/web";

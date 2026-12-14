@@ -1,16 +1,6 @@
-// Files' contract (`@earendil-works/p4/v1/files`, target §4, "Calls naming another thing"): a person's view of one
-// machine's files from a workspace, the whole machine as its connection reaches it. `Files { workspace, machine }`
-// shows the machine's home folder (followed), and answers what a path names, the files below a folder best matching a
-// query (`search`: the `file` mention type's source), a folder's entries best matching a name's start (`complete`: the
-// `@` path completion's step), a text file's content, and the addresses of a download, a page and an upload (into any
-// folder, or into the workspace's uploads folder for a file attached to a message: `attach`): the download route
-// streams a file's bytes, with ranges; the page route shows an HTML file in a sandboxed frame; the upload route lands a
-// file whole. A folder's entries are a list of their own (`FolderListing`, one per screen: the folder read once while
-// followed, read again after an upload landed in it or at `refresh`), what a shown path names a followed object
-// (`FileShown`: an upload landing on it shows). A followed read that fails answers why as its value (`ReadFailure`),
-// with a `refresh` to read again. For a person with Use on the machine there (the machine rule), live:
-// no Files kind, no ticks of its own. The routes' paths are the plugin's own (`own.ts`): others get the addresses from
-// `Files`.
+// Files' contract (`@earendil-works/p4/v1/files`): a person's view of one machine's files from a workspace.
+// Live, for a person with Use on the machine there (the machine rule): no Files kind, no ticks of its own. The routes'
+// paths are the plugin's own (`own.ts`): others get the addresses from `Files`.
 
 import {
 	arr,

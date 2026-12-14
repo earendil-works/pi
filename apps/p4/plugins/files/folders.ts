@@ -1,8 +1,5 @@
-// A folder's entries as a pane or a picker shows them (`useListings`): one `FolderListing { workspace, machine, path,
-// folders, screen }` per folder shown, held while it shows (the server reads the folder once while it is followed and
-// again after an upload landed in it, telling only the rows that changed; More widens the list's window, no read), as
-// what it shows now (`FolderView`): loading, why not (a failed read with its Retry, `refresh`), or its rows with More
-// while the list goes on. A failed read is never an empty folder.
+// A folder's entries as a pane or a picker shows them (`useListings`): one `FolderListing` held per folder shown.
+// More widens the list's window, no read. A failed read is never an empty folder.
 
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";

@@ -1,14 +1,9 @@
-// A folder's entries and what a shown path names, on the server: `FolderListing { workspace, machine, path, folders,
-// screen }` lists a private source per folder (`FolderRows { workspace, machine, path, folders }`, shared by every
-// screen of it), attached only while a list reads it: the folder read whole once (`openDirReader`, every batch),
-// sorted (folders first, then by name), and read again after an upload landed in it (`FileChanges`, told by the upload
-// route) or at `refresh`, each new read told as the splices of the rows that changed (`sortedSplices`); a screen shows
-// `FILES_PAGE` of it at first and `more` as many again (Chord's list window: no read per page). How the read stands is
-// the source's `status`: a read that fails is a value there (`ReadFailure`), the rows kept as the last read left them,
-// so a holder shows the failure and its Retry, never an empty folder and never a load that doesn't end.
-// `FileShown { workspace, machine, path }` follows what a shown path names (`fileInfo` of it placed: links resolved),
-// read again when an upload landed on it or at `refresh`, a failure its value too. Both are admitted as `Files` is
-// (the machine rule, live).
+// A folder's entries (`FolderListing`) and what a shown path names (`FileShown`), on the server.
+// One private source per folder (`FolderRows`), shared by every screen of it, attached only while a list reads it: the
+// folder is read whole once, again only after an upload landed in it or at `refresh`, each read told as the splices of
+// the rows that changed; `more` widens Chord's list window, no read per page. A read that fails is a value
+// (`ReadFailure`), the rows kept as the last read left them, so a holder shows the failure and its Retry, never an
+// empty folder and never a load that doesn't end. Both are admitted as `Files` is (the machine rule, live).
 
 import {
 	type Admission,

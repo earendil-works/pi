@@ -1,8 +1,6 @@
-// `FilePreview`'s implementation: a file a tool card names, shown in place by its viewers (`file-view.tsx`, cut to the
-// card's height), placed on the session's start machine (a relative path in its location's folder). Only for a file a
-// viewer lists (`listedViewers`: a picture, a sound, a PDF, a page): a file only the text viewer shows has its text in
-// the card already. Nothing while it loads, for a path that can't be placed, for a reader without Use on the machine
-// (the card's chip names the file) and for a path that names no file now.
+// `FilePreview`'s implementation: a file a tool card names, shown in place by its viewers, cut to the card's height.
+// Only for a file a viewer lists: a file only the text viewer shows has its text in the card already. Nothing for a
+// reader without Use on the machine: the card's chip names the file.
 
 import { lastName, type SessionId, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";

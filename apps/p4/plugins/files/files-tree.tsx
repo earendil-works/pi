@@ -1,16 +1,7 @@
-// The Files pane's tree on a desktop (Elanor's `FileTree`): one folder as its root, each folder shown (the root and
-// every expanded folder whose folders above are expanded too) a `FolderListing` of its own (`useListings`: the server
-// reads it once while shown and again after an upload landed in it), folders expanding in place (an expand holds that
-// folder's listing; a collapse lets go of it and of every folder below it), More a row of its own widening a folder's
-// list. The open file is the tree's current row. A file or a link a tap opens (`onOpen`: the pane opens it where it
-// leads); a folder a tap expands. Each entry's row drags as a mention of it (`FileMention`, labelled by its name, a
-// folder's ending in a slash; its full path as the drag's text): dropped on a conversation's view it goes into the
-// composer as its chip (`AttachDrop`). Each folder row has a menu with "Upload here…", and takes files dropped from the
-// device (it highlights while they are over it); files dropped on the tree's free space go to its root. An upload's
-// card stands first under its folder (the root's first in the tree) until it landed. The tree's rows are made of the
-// listings and the uploads under way (grouped by folder once per change), never of how an upload stands: a byte sent
-// renders its card alone (`UploadStates`), not the tree. A failed listing is a row saying why; a tap on it reads the
-// folder again (`refresh`).
+// The Files pane's tree on a desktop (Elanor's `FileTree`): one folder as its root, folders expanding in place.
+// Each folder shown holds a `FolderListing` of its own; a collapse lets go of it and of every folder below it. The rows
+// are made of the listings and the uploads under way (grouped by folder once per change), never of how an upload
+// stands: a byte sent renders its card alone (`UploadStates`), not the tree.
 
 import { FileTree, IconButton, Menu, Text } from "@earendil-works/elanor-react";
 import { appendedPath, pathBelow, type WorkspaceId } from "@earendil-works/p4/v1";

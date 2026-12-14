@@ -1,6 +1,4 @@
-// What the plugin's panes show while they wait or can't: what a path names (`Spot`: `FileShown`, followed, so an upload
-// landing on it shows; its failure with Retry), a failure in the panes' words (`Failure`), and a machine's `Files` as a
-// pane holds them (`HeldPart`: why it can't, said).
+// What the plugin's panes show while they wait or can't: what a path names, a failure, a machine's `Files` as held.
 
 import { Button, Text } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/p4/v1";

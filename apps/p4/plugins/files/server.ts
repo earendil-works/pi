@@ -1,6 +1,5 @@
-// The files plugin on the server: `Files { workspace, machine }` (`files-object.ts`), the download and page routes
-// (`download.ts`) and the upload route (`upload.ts`), all over a machine's host reached anew for each use
-// (`places.ts`, `transfer.ts`), and the page's permission to show the viewers' media and frames.
+// The files plugin on the server: `Files`, the download, page and upload routes, and the page's permission to show the
+// viewers' media and frames.
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
 import { Http } from "@earendil-works/p4/v1/server";

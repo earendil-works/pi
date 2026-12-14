@@ -1,7 +1,5 @@
-// Where the Files pane shows, as its piece of the address (`~side/pi.files.pane/<machine>/<path…>`): a machine and a
-// full path on it, the path's segments one each (`pathSegments`: its names, a Windows path's root first, `C:`;
-// `[machine]` alone: the POSIX root). No piece is the pane's start (the session's location, else This device's home),
-// never written into the address.
+// Where the Files pane shows, as its piece of the address (`~side/pi.files.pane/<machine>/<path…>`).
+// No piece is the pane's start (the session's location, else This device's home), never written into the address.
 
 import { checkValue, fileUrlPath, isFullPath, pathSegments, resolvedPath, segmentsPath } from "@earendil-works/p4/v1";
 import { MachineId } from "@earendil-works/p4/v1/environments";

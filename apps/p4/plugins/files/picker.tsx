@@ -1,22 +1,12 @@
-// The folder and file pickers (ERNDL-1438; the tokens `FolderPicker`, `FilePicker` in `contract.web.ts`): one machine
-// browsed through Files' server object (`Files { workspace, machine }`: the machine rule), at the caller's folder
-// resolved through `info` (a link, a trailing `/`, `..`), else at the machine's home (`Files`' followed `home`), so
-// every folder shown is resolved. A folder's entries are its `FolderListing` (`folders.ts`: read once by the server
-// while shown, a page shown at first, More widening it; folders first, then by name); the folder picker's lists only
-// its folders (a link sorts with the files, so a linked folder is not offered: a folder reached only through a link is
-// picked by browsing to where the link leads). Moving between folders is the picker's own state, never a history step
-// (a navigation from inside a sheet would take its entry); its close button and Back close it, Back with the sheets
-// under it (the base's stack). The folder picker picks the folder shown, the file picker a file by a tap (a link
-// resolved first: to a folder it opens). Every answer belongs to the machine, the place and the open picker it was
-// asked for: one that comes after any of them changed is dropped (each place is shown by its own part, so its crumbs
-// never show over the place before's rows), and a link's lookup to the person's latest pick.
+// The folder and file pickers (`FolderPicker`, `FilePicker`): one machine browsed through `Files`.
+// The caller's folder is resolved through `info` (a link, a trailing `/`, `..`), so every folder shown is resolved. The
+// folder picker lists only folders; a link sorts with the files, so a folder reached only through a link is picked by
+// browsing to where the link leads. Moving between folders is the picker's own state, never a history step: a
+// navigation from inside a sheet would take its entry.
 //
-// Its look is the folder picker's of the sessions plugin (`LocationPicker`, whose Browse… embeds it with `frame`
-// `"inline"`): the path as crumbs (`~ › code` below the machine's home, else `/ › srv`), each a tap back up; a filter
-// over the names loaded; the folder picker's first row "Use ~/code", picking the folder shown; then the entries as
-// choice rows (a folder with its ›), More while the listing goes on; loading, an empty folder and a failure (with
-// Retry) as notes. Its own sheet (`SheetFrame`: a full-screen sheet on a phone, a modal on a desktop) unless the
-// caller's popover or sheet holds it.
+// Every answer belongs to the machine, the place and the open picker it was asked for: one that comes after any of
+// them changed is dropped (each place is shown by its own part, so its crumbs never show over the place before's rows),
+// and a link's lookup to the person's latest pick.
 
 import { Button, Input, Stack, Text } from "@earendil-works/elanor-react";
 import { fromHome, isFullPath, matchesWords, type WorkspaceId, withAbortSignal } from "@earendil-works/p4/v1";

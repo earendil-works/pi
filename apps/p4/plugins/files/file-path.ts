@@ -1,12 +1,7 @@
-// A path an answer wrote as the file mention it names (target §18, "An answer's mentions"): placed as the coding tools
-// place it (`fullPath`: full, or in the conversation's working folder, else the machine's home; `~/…` and `~\…` in the
-// home folder, `Files`' followed `home`), then asked of the machine (`Files.info`, as the reader: without Use there no
-// `Files` is held), so a path becomes a mention only once it names a file or a folder the reader may open, its subject
-// the path the machine answered (its spelling; the label stays as written). The machine's answer that it names nothing
-// (not there, not a folder on its way: `namesNothing`) is a miss; any other failure (the machine unreachable for a
-// moment, Use gone, an I/O failure, a lost link) rejects, so the transcript asks again later and a passing failure
-// never marks a path as naming nothing. Each ask goes through the reader's `useAction` `overlap` (its latest, so a
-// language change asks nothing again; several paths are asked together). The transcript keeps the answers per path (`path-mentions.ts`).
+// A path an answer wrote as the file mention it names (target §18, "An answer's mentions"), placed as the coding tools
+// place it. It becomes a mention only once the machine, asked as the reader, says it names a file or a folder the
+// reader may open. Only the machine's answer that it names nothing is a miss; any other failure rejects, so the
+// transcript asks again later and a passing failure never marks a path as naming nothing.
 
 import { checkValue, isFullPath, type Reference } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";

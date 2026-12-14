@@ -1,10 +1,6 @@
-// A file as a file card (`FileCard`, Max's spec): its name, its size, its viewers' tabs (when it has several) and
-// Download in the header; below it the file itself in the card's media, drawn by the viewer chosen (`FileViewers`,
-// `viewer-pick.ts`: the first at the start), whose status the card shows: its placeholder while loading, the
-// viewer's text in place of the media when it fails. In the File pane (`pane`) the media starts whole; in place
-// (`inline`) it is cut to the card's height with Show more. Download asks `Files.download` for its single-use address
-// and lets the browser save it through a download link, only while the card that asked still shows: a card gone
-// meanwhile saves nothing, and an address that fails (the file gone since) never navigates Pi away.
+// A file as a file card (`FileCard`, Max's spec): name, size, viewers' tabs and Download, the file drawn below.
+// Download saves only while the card that asked still shows, and an address that fails (the file gone since) never
+// navigates Pi away.
 
 import { FileCard, IconButton, SegmentedControl, Text } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/p4/v1";

@@ -1,14 +1,12 @@
-// The download route (`GET /x/pi.files/download/<workspace>/<machine>/<path…>`, `downloadPath`) and the page route
-// (`GET /x/pi.files/page/…`, `pagePath`): a file's bytes, with ranges, for the person the request is signed in as (a
-// bearer token, or the URL `Files.download` or `Files.page` answers, which signs in for that address only: once, or
-// every request within an hour or a day). Each starts as every transfer does (`transfer.ts`: Files held as that
-// person, 403 when refused), places the path as every member does, opens the file without following its last
-// component, and reads it piece by piece as the browser pulls. Use withdrawn while it runs ends the hold and cuts the
-// reads; the request's end (a disconnect included) closes the file and releases the hold.
-// A download is an attachment: a navigation to it saves it. Media is typed by its name (`file-type.ts`: pictures,
-// sounds, videos, all inert), so an `audio` or `video` element plays it in every browser; every other file is
-// `application/octet-stream`. A page is an HTML file (404 for any other) shown inline in a frame of the page's own
-// origin, under a CSP of its own (`PAGE_CSP`), sandboxed: an origin of its own, no scripts.
+// The download and page routes (`downloadPath`, `pagePath`): a file's bytes, with ranges, for the signed-in person.
+// The URL `Files.download` or `Files.page` answers signs in for that address only (once, or every request within an
+// hour or a day). Each holds Files as that person (403 when refused) and opens the file without following its last
+// component. Use withdrawn while it runs ends the hold and cuts the reads; the request's end (a disconnect included)
+// closes the file and releases the hold.
+//
+// A download is an attachment. Media is typed by its name (all inert types), so an `audio` or `video` element plays it
+// in every browser; any other file is `application/octet-stream`. A page (HTML only) is shown inline in a frame of the
+// page's own origin, under a CSP of its own (`PAGE_CSP`), sandboxed: an origin of its own, no scripts.
 
 import {
 	BACKGROUND_CONTEXT,

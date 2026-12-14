@@ -1,6 +1,5 @@
-// The files plugin's web contract (`@earendil-works/p4/v1/web/files`, target §18): what it offers other plugins' pages,
-// as tokens; their implementations come with its web facet (`Components`). `FilePreview`: a file shown in place by its
-// viewers; `FileViewers`: the ways files show, which any plugin adds to (`fileViewer`).
+// The files plugin's web contract (`@earendil-works/p4/v1/web/files`, target §18): what it offers other plugins' pages.
+// Tokens only: their implementations come with its web facet (`Components`).
 
 import {
 	type Context,

@@ -1,9 +1,5 @@
-// How a file attached in a session's composer uploads (the transcript's `attach` part, target §18): to the machine the
-// composer's conversation works on (`ConversationStart`: its location, else This device's home), into the session's
-// uploads folder there (`Files.attach`: `~/.pi/p4/uploads/<session>/`, made when missing, a random prefix before the
-// file's name), sent whole (`putFile`); landed, it is a mention of the file (`FileMention`, labelled by the person's
-// name of it, never the stored one), which a send expands for the agent as any file mention (an image as an image
-// block). Outside a session, with nowhere to start, or for a reader without Use on that machine, nothing attaches.
+// How a file attached in a session's composer uploads (the transcript's `attach` part, target §18).
+// Landed, it is a file mention labelled by the person's name of the file, never the stored one.
 
 import { type FacetSelf, type SessionId, withAbortSignal } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";

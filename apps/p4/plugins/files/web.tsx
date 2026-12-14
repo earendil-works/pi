@@ -1,9 +1,6 @@
-// The files plugin's web facet: the Files pane and the File pane as side entries of a session view (`SessionParts`,
-// piece `<machine>/<path…>`; the File pane opened only by what opens a file, apart from the views before it), the
-// registry of viewers (`FileViewers`, by name, the first by plugin name keeping one) with its own (text, picture,
-// sound, video, PDF, page), the tokens' implementations (`FilePreview`: a file shown in place; the pickers),
-// the `file` mention type's page side (`file-mention-web.tsx`: `@` lists files), the composer's `attach` part
-// (`attach.tsx`: a file from the browser uploaded to the session's uploads folder), and the plugin's texts.
+// The files plugin's web facet: its panes, the viewers' registry, the `file` mention's page side and the `attach` part.
+// The File pane is opened only by what opens a file. Viewers are registered by name, the first by plugin name keeping
+// one.
 
 import { collectedByKey, defineFacet, Translations } from "@earendil-works/p4/v1";
 import { Components, componentOf, DescriptionIcon, FolderIcon } from "@earendil-works/p4/v1/web";

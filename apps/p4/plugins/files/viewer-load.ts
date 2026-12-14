@@ -1,8 +1,6 @@
-// What a viewer loads of its file before it draws it (`useViewerLoad`): asked once per file through the viewer's
-// `useAction`, in a context aborted when the viewer leaves or the file changes (never for another language or another
-// `onStatus`: a download asked again would restart a sound and fetch a picture again); an answer that comes after is
-// dropped (and released), a failure reported to the card (`onStatus`, the latest one) in the error's words; and a
-// file's bytes as the viewers fetch them (`bytesOf`).
+// What a viewer loads of its file before it draws it (`useViewerLoad`), and a file's bytes as the viewers fetch them.
+// Asked once per file, never again for another language or `onStatus`: a download asked again would restart a sound
+// and fetch a picture again. An answer that comes after the viewer left or the file changed is dropped and released.
 
 import { type Context, withAbortSignal } from "@earendil-works/p4/v1";
 import { useAction } from "@earendil-works/p4/v1/web";

@@ -1,6 +1,4 @@
-// One upload as a file card (`FileCard`, Max's spec) under the folder it goes to: its name, its size, and a progress bar
-// while it is sent; asking first when the name is there already ("Replace?", Replace or ×); its failure in place of
-// the size with Retry and ×. × cancels it at any step (a failed one: dismisses it).
+// One upload as a file card (`FileCard`, Max's spec) under the folder it goes to.
 
 import { Button, FileCard, IconButton, Meter } from "@earendil-works/elanor-react";
 import { CloseIcon, RefreshIcon, UploadFileIcon, useMessages } from "@earendil-works/p4/v1/web";
