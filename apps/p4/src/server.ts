@@ -216,7 +216,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		await takeStaged(dataDir);
 		await privateDirectory(join(dataDir, "server"));
 		// Made now, so the plugin watcher watches a root nobody created yet (the user's): a plugin added later is seen.
-		for (const { path } of options.roots) await mkdir(path, { recursive: true });
+		// Private when made: a root others may write to is refused at the next open (`openCodeDir`), whatever the umask.
+		for (const { path } of options.roots) await mkdir(path, { recursive: true, mode: 0o700 });
 		const store = await openPrivateStore(join(dataDir, "server", "store.sqlite"), context);
 		closers.push((ctx) => store.close(ctx));
 		const listen = { host: "127.0.0.1", port: options.port };

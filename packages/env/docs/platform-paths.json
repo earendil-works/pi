@@ -15,7 +15,8 @@
 			"expect": {
 				"pis": "/Users/ada/Library/Application Support/Pi/Pis",
 				"pi": {
-					"config": "/Users/ada/.config/pi/pis/work",
+					"config": "/Users/ada/.config/pi/server/work",
+					"plugins": ["/Users/ada/.config/pi/server/work/plugins", "/Users/ada/.config/pi/plugins"],
 					"data": "/Users/ada/Library/Application Support/Pi/Pis/work",
 					"state": "/Users/ada/Library/Logs/Pi/Pis/work",
 					"cache": "/Users/ada/Library/Caches/Pi/Pis/work"
@@ -36,7 +37,8 @@
 			"expect": {
 				"pis": "/home/ada/.local/share/pi/pis",
 				"pi": {
-					"config": "/home/ada/.config/pi/pis/default",
+					"config": "/home/ada/.config/pi/server/default",
+					"plugins": ["/home/ada/.config/pi/server/default/plugins", "/home/ada/.config/pi/plugins"],
 					"data": "/home/ada/.local/share/pi/pis/default",
 					"state": "/home/ada/.local/state/pi/pis/default",
 					"cache": "/home/ada/.cache/pi/pis/default"
@@ -62,7 +64,8 @@
 			"expect": {
 				"pis": "/srv/ada/share/pi/pis",
 				"pi": {
-					"config": "/srv/ada/config/pi/pis/work",
+					"config": "/srv/ada/config/pi/server/work",
+					"plugins": ["/srv/ada/config/pi/server/work/plugins", "/srv/ada/config/pi/plugins"],
 					"data": "/srv/ada/share/pi/pis/work",
 					"state": "/srv/ada/state/pi/pis/work",
 					"cache": "/srv/ada/cache/pi/pis/work"
@@ -88,7 +91,8 @@
 			"expect": {
 				"pis": "/home/ada/.local/share/pi/pis",
 				"pi": {
-					"config": "/home/ada/.config/pi/pis/default",
+					"config": "/home/ada/.config/pi/server/default",
+					"plugins": ["/home/ada/.config/pi/server/default/plugins", "/home/ada/.config/pi/plugins"],
 					"data": "/home/ada/.local/share/pi/pis/default",
 					"state": "/home/ada/.local/state/pi/pis/default",
 					"cache": "/home/ada/.cache/pi/pis/default"
@@ -109,7 +113,8 @@
 			"expect": {
 				"pis": "/data/data/com.termux/files/usr/share/pi/pis",
 				"pi": {
-					"config": "/data/data/com.termux/files/home/.config/pi/pis/default",
+					"config": "/data/data/com.termux/files/home/.config/pi/server/default",
+					"plugins": ["/data/data/com.termux/files/home/.config/pi/server/default/plugins", "/data/data/com.termux/files/home/.config/pi/plugins"],
 					"data": "/data/data/com.termux/files/usr/share/pi/pis/default",
 					"state": "/data/data/com.termux/files/home/.local/state/pi/pis/default",
 					"cache": "/data/data/com.termux/files/home/.cache/pi/pis/default"
@@ -134,7 +139,8 @@
 			"expect": {
 				"pis": "D:\\Profiles\\ada\\Local\\Pi\\Pis",
 				"pi": {
-					"config": "D:\\Profiles\\ada\\Roaming\\Pi\\Pis\\work",
+					"config": "D:\\Profiles\\ada\\Roaming\\Pi\\Server\\work",
+					"plugins": ["D:\\Profiles\\ada\\Roaming\\Pi\\Server\\work\\plugins", "D:\\Profiles\\ada\\Roaming\\Pi\\plugins"],
 					"data": "D:\\Profiles\\ada\\Local\\Pi\\Pis\\work",
 					"state": "D:\\Profiles\\ada\\Local\\Pi\\Logs\\Pis\\work",
 					"cache": "D:\\Profiles\\ada\\Local\\Pi\\Cache\\Pis\\work"
@@ -155,7 +161,8 @@
 			"expect": {
 				"pis": "C:\\Users\\ada\\AppData\\Local\\Pi\\Pis",
 				"pi": {
-					"config": "C:\\Users\\ada\\AppData\\Roaming\\Pi\\Pis\\default",
+					"config": "C:\\Users\\ada\\AppData\\Roaming\\Pi\\Server\\default",
+					"plugins": ["C:\\Users\\ada\\AppData\\Roaming\\Pi\\Server\\default\\plugins", "C:\\Users\\ada\\AppData\\Roaming\\Pi\\plugins"],
 					"data": "C:\\Users\\ada\\AppData\\Local\\Pi\\Pis\\default",
 					"state": "C:\\Users\\ada\\AppData\\Local\\Pi\\Logs\\Pis\\default",
 					"cache": "C:\\Users\\ada\\AppData\\Local\\Pi\\Cache\\Pis\\default"
