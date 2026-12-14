@@ -25,7 +25,6 @@ import {
 	useMessages,
 	usePopup,
 } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { dragMentions } from "@earendil-works/p4/v1/web/mentions";
 import { createContext, type DragEvent, use, useCallback, useMemo, useState } from "react";
 import type { FileEntry } from "./contract.ts";
@@ -304,7 +303,6 @@ function Row({
 			if (entry.kind !== "directory")
 				return (
 					<FileTree.Item
-						{...PANE_OPENS}
 						data-files-entry={entry.name}
 						draggable
 						onClick={() => onOpen(entry)}

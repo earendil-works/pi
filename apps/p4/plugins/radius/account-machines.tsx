@@ -21,7 +21,6 @@ import {
 	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { memo, useMemo, useRef, useState } from "react";
 import type { HeldAccount, Managed } from "./account-settings.tsx";
 import type { Enrollment, RadiusMachineRow } from "./contract.ts";
@@ -81,7 +80,7 @@ export function AccountMachines({
 				/>
 				{owner ? (
 					<ActionRow
-						data={{ ...PANE_OPENS, "data-radius-enroll": "" }}
+						data={{ "data-radius-enroll": "" }}
 						label={t("addMachine")}
 						onChoose={() => {
 							sheet.open(ENROLL);

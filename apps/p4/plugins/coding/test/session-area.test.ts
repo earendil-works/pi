@@ -5,7 +5,7 @@
 // `go` pushes and its `replace` replaces, its × closes in place (the transcript whole again) and Back reopens it; a thing
 // opens with the focus (`~thing/<thing>`, a push) shown where it lives, a second as a tab in that pane, a drag of it to
 // the pane's edge splits it off and the next open goes where it landed; a press on a card in the transcript while a
-// thing is focused is that card's open alone (the card marked `PANE_OPENS`: one push, no focus of the transcript before
+// thing is focused is that card's open alone (the card a button: one push, no focus of the transcript before
 // it), so Back returns to the thing, and a press in the transcript that opens nothing focuses it in place (a replace);
 // a view's open pressed while a press's move waits behind a traversal is that open alone too, Back returning where the
 // press left the page, and so is a sheet opened from a thing's Settings face (a kind with no view of its own); a press
@@ -354,8 +354,11 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 					await page.browser.evaluate(`document.querySelector("[data-side-replace]").focus()`);
 					await page.browser.enter();
 				} else {
-					// A press in Notes (its focus waits behind the traversal) on its own replace.
-					await page.browser.click("[data-side-replace]");
+					// A press in Notes (its focus waits behind the traversal), then its own replace. A press on the replace
+					// itself is that button's act alone, focusing nothing (a control).
+					await page.browser.click(`[data-coding-area] [data-pane='${sidePane(NOTES)}']`);
+					await page.browser.evaluate(`document.querySelector("[data-side-replace]").focus()`);
+					await page.browser.enter();
 				}
 				await page.browser.evaluate("window.releaseTraversals()");
 				await page.browser.evaluate(TRAVERSALS_SETTLED);

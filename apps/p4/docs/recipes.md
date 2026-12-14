@@ -959,8 +959,8 @@ self.contribute(SessionParts, [
   `useSessionSide()` is `undefined` where a session shows without an area (its own view, a hosted view): offer
   nothing there.
 - A control in the entry that opens something (`route.go`, `useSessionSide()?.open`, a link's `open`, a first sheet)
-  is a link or carries `PANE_OPENS` (`/v1/web/layout`, spread on it): a press on it in a pane not focused is then that
-  open alone. Unmarked, the press focuses the entry's pane first, and Back from the open skips the view shown before.
+  is a link or a button: a press on it in a pane not focused is then that open alone. A plain element with a click
+  handler focuses the entry's pane first, and Back from the open skips the view shown before.
 
 See: target [§18](target-api.md#18-reusing-built-ins) (`SessionParts`), [§20](target-api.md#20-writing-an-app-the-coding-app)
 ("The session frame", "The session's area").
@@ -1049,7 +1049,8 @@ and those coming down from above, each opening its own face with its kind's Sett
 registry: a setting is a thing. Declare a thing kind with a Settings part, and it appears in Things like any other.
 A thing made at the place (+ New here) shows its name alone; an inherited one adds `(from <place>)`. An `override`
 kind shows only the one in effect, with Override here and Disable here on one from above. A row of your part that
-opens a sheet or another page carries `PANE_OPENS` in its `data`: a thing's face can show in a pane.
+opens a sheet or another page is a row with `onChoose` or `href` (a button or a link): a thing's face can show in a
+pane, where a press on it is then that open alone.
 
 ```tsx
 // rc-team/web.tsx
@@ -1075,7 +1076,7 @@ export function MotdSettings({ held, readOnly }: ThingSettingsProps<typeof MotdK
   ("Model provider", "Machines").
 - Each control needs its tick: without it a row is read only, never hidden.
 - A Settings face can show in a pane (a session's area shows a kind with no view of its own by its face): a row that
-  opens a sheet or another page carries `PANE_OPENS` in its `data`, so a press on it there is that open alone.
+  opens a sheet or another page is a button or a link (`onChoose`, `href`), so a press on it there is that open alone.
 - An install-wide setting of Pi's own, not a thing, is a row in This Pi: `PiSettings` (`/v1/web`), owners only.
 
 See: target [§20 "A place's Settings"](target-api.md#a-places-settings), [apps.md "Settings
@@ -1784,7 +1785,6 @@ import {
   useThings,
   type WorkspaceViewProps,
 } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { memo, useMemo } from "react";
 import { InviteButton } from "./invite-button.tsx";
 import { messages } from "./messages.ts";
@@ -1804,7 +1804,6 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
         <NewNotebook workspace={workspace} />
         <InviteButton workspace={workspace} />
         <IconButton
-          {...PANE_OPENS}
           aria-label={t("settings")}
           data-team-settings=""
           onClick={() => links.open({ kind: "workspace", workspace }, { kind: "settings" })}
@@ -2626,7 +2625,6 @@ export const TallyRoute: RouteShape<TallyMode> = {
 // rc-tally/tally-view.tsx
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import { ErrorLine, type ThingViewProps, useAction, useEvents, useMessages } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { useState } from "react";
 import type { TallyKind } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -2664,7 +2662,6 @@ export function TallyScreen({ held, route }: ThingViewProps<typeof TallyKind, ty
         </Button>
       )}
       <Button
-        {...PANE_OPENS}
         hierarchy="tertiary"
         data-tally-mode
         onClick={() => route.go(route.value === "goal" ? "count" : "goal")}
@@ -2689,8 +2686,8 @@ export function TallyScreen({ held, route }: ThingViewProps<typeof TallyKind, ty
   here.
 - A malformed piece (parse answers `undefined`) falls back to the view's start with a replace.
 - A control that opens something (a `route.go`, `useSessionSide()?.open`, a link's `open`, a first sheet) is a link or
-  carries `PANE_OPENS` (`/v1/web/layout`): in a session's area, where any kind's view can show, a press on it is then
-  that open alone. Unmarked, the press focuses its pane first, and Back from the open skips the view shown before.
+  a button: in a session's area, where any kind's view can show, a press on it is then that open alone. A plain
+  element with a click handler focuses its pane first, and Back from the open skips the view shown before.
 - `data-<plugin>…` attributes on what a test finds.
 
 Test: `rc-tally/test/tally-route.test.ts`.
@@ -2836,7 +2833,7 @@ See: target [§18](target-api.md#18-reusing-built-ins), [§21 "The chrome"](targ
 a drawer below; the rules are [`page.md`](page.md)'s. `NewNotebook` ([make a thing from the
 page](#i-want-to-make-a-thing-from-the-page)) opens its sheet with `sheet.open("new-notebook")`, draws it while
 `sheet.isOpen("new-notebook")`, and navigates to the new notebook before `sheet.close()`. The control that opens the
-first sheet carries `PANE_OPENS` (`/v1/web/layout`): inside a pane a press on it is then that open alone.
+first sheet is a button: inside a pane a press on it is then that open alone.
 
 See: target [§21 "Back, reload, links"](target-api.md#back-reload-links).
 

@@ -4,7 +4,6 @@
 
 import { Button } from "@earendil-works/elanor-react";
 import { ChevronRightIcon } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import styles from "./crumbs.module.css";
 
 /** How the home reads. */
@@ -39,7 +38,6 @@ export function Crumbs({
 				) : (
 					<span className={styles.crumbStep} key={step.path}>
 						<Button
-							{...PANE_OPENS}
 							data-files-crumb={step.path}
 							density="compact"
 							hierarchy="tertiary"

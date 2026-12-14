@@ -10,7 +10,6 @@
 import { Button, ImageGrid, ImageViewer, type ImageViewerItem } from "@earendil-works/elanor-react";
 import type { ImageReference } from "@earendil-works/p4/v1/sessions";
 import { useMessages } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { messages } from "../messages.ts";
 import { useTranscript } from "../transcript-context.ts";
@@ -67,7 +66,6 @@ function Grid({ images }: { readonly images: readonly ImageReference[] }) {
 								<div />
 							) : (
 								<ImageViewer.Trigger
-									{...PANE_OPENS}
 									handle={viewer}
 									pictures={gallery}
 									index={gallery.indexOf(picture)}

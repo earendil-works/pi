@@ -14,7 +14,6 @@ import { Chip, Tooltip, type TooltipHandle } from "@earendil-works/elanor-react"
 import { checkValue, type JsonValue, type TableItem } from "@earendil-works/p4/v1";
 import { type MentionTypeName, type MentionWhere, mentionPart } from "@earendil-works/p4/v1/mentions";
 import { useLinks, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import {
 	type ChipProps,
 	dragMentions,
@@ -147,7 +146,6 @@ function Known(
 		);
 	return (
 		<button
-			{...PANE_OPENS}
 			aria-label={name}
 			className={styles.open}
 			data-mention-open={entry.type.name}

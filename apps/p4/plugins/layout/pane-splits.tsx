@@ -12,8 +12,8 @@
 // layout that can't close, so the layout always names what it shows. Which group holds the focused pane shows only on
 // its band (its tab in use at full strength), so a lone group has no mark of its own. A press on a tab focuses its pane
 // as a step (`onFocus` with `by: "tab"`), a press in a group's active pane (its header or body) focuses it in place
-// (`by: "press"`, the primary button's alone), one in the focused pane moves nothing, and one on an open (a link, a
-// control marked `PANE_OPENS`) is that open alone. Drops land only on this layout's own groups
+// (`by: "press"`, the primary button's alone), one in the focused pane moves nothing, and one on a control (a link, a
+// button, a control's role: `CONTROLS`) is that control's act alone. Drops land only on this layout's own groups
 // (`dropAt` with this layout's root), so a drag never crosses into a nested layout; a drag from outside
 // (`startPaneDrag`) is previewed and taken where the host accepts outside drops. A drag under way when the layout
 // unmounts stops there, handing nothing. Each group's active pane (its first listed tab where the host doesn't list the
@@ -379,8 +379,16 @@ function Divider(props: {
 	);
 }
 
-/** Where a press focuses no pane: a nested layout's band or divider (that layout's), an open (a link, `PANE_OPENS`). */
-const NOT_A_PRESS = "[data-pane-tabs], [data-pane-divider], a[href], [data-pane-opens]";
+/**
+ * The controls a press inside a pane acts on alone, focusing no pane (target §21, "The pane grid"): a link, a button,
+ * an element with a control's role (Elanor's file tree rows are `treeitem`s). A press on one is that control's act, so
+ * an open's step is the only one and Back returns to what was shown.
+ */
+const CONTROLS =
+	'a[href], button, [role="button"], [role="link"], [role="treeitem"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="switch"], [role="radio"]';
+
+/** Where a press focuses no pane: a nested layout's band or divider (that layout's), a control (`CONTROLS`). */
+const NOT_A_PRESS = ["[data-pane-tabs]", "[data-pane-divider]", CONTROLS].join(", ");
 
 /**
  * The focus calls of the groups a press is in, gathered as it passes them from the outside in (the capture phase) and
@@ -417,8 +425,8 @@ function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }
 	// the focus. Presses on this group's band are its tabs' own (`show`), and so are a nested layout's band and dividers:
 	// a nested tab's click focuses through its host's step, a nested drag or resize moves nothing. A press in nested
 	// panes focuses from the inside out (`pressed`), so the host of an outer pane focuses it once, with what the inner
-	// pane's host made of its piece. A press on an open (a link, a control marked `PANE_OPENS`) focuses nothing: it is that
-	// open alone, its step the only one, whenever the open lands (target §21).
+	// pane's host made of its piece. A press on a control (`CONTROLS`) focuses nothing: it is that control's act alone, an
+	// open's step the only one, whenever the open lands (target §21).
 	const section = useRef<HTMLElement>(null);
 	const header = useRef<HTMLDivElement>(null);
 	useEffect(() => {

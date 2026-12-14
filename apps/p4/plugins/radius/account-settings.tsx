@@ -16,7 +16,6 @@ import {
 	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { useState } from "react";
 import { AccountMachines } from "./account-machines.tsx";
 import { AccountRemote } from "./account-remote.tsx";
@@ -87,7 +86,7 @@ function SignOut({ manage }: { readonly manage: Managed }) {
 			<RowList>
 				<ActionRow
 					danger
-					data={{ ...PANE_OPENS, "data-radius-sign-out": "" }}
+					data={{ "data-radius-sign-out": "" }}
 					label={t("signOut")}
 					onChoose={() => setConfirming(true)}
 				/>

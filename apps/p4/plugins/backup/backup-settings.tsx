@@ -34,7 +34,6 @@ import {
 	useTargetNames,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
 import { memo, useState } from "react";
 import styles from "./backup.module.css";
@@ -138,10 +137,7 @@ function Sessions({ counts, ...place }: Place & { readonly counts: Counts }) {
 			<RowList>
 				{STATES.map((each) => (
 					<ValueRow
-						// Only a row that opens its sheet is an open: a zero count's row is plain.
-						data={
-							counts[each] === 0 ? { "data-backup-state": each } : { ...PANE_OPENS, "data-backup-state": each }
-						}
+						data={{ "data-backup-state": each }}
 						key={each}
 						label={t(each)}
 						onChoose={

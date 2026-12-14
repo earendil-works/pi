@@ -15,7 +15,6 @@ import {
 	useMessages,
 	useSheet,
 } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { useRef, useState } from "react";
 import { PromptField, saidText } from "./attempt-steps.tsx";
 import type { Chose, Prompt, PromptId } from "./contract.ts";
@@ -62,7 +61,6 @@ export function DoesntWork({
 	return (
 		<>
 			<Button
-				{...PANE_OPENS}
 				data-providers-doesnt-work=""
 				density="compact"
 				hierarchy="tertiary"

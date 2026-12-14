@@ -26,7 +26,6 @@ import {
 	useTargetNames,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { createContext, memo, type ReactNode, useContext, useMemo } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { page } from "./page-messages.ts";
@@ -195,7 +194,7 @@ const GroupRow = memo(function GroupRow({
 	const { group, home } = joined.row;
 	return (
 		<ValueRow
-			data={{ ...PANE_OPENS, "data-things-person-group": group }}
+			data={{ "data-things-person-group": group }}
 			Icon={GroupIcon}
 			label={joined.row.name}
 			onChoose={() => links.open({ kind: "group", workspace: home, group })}

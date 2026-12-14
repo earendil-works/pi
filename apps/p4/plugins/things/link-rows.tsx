@@ -25,7 +25,6 @@ import {
 	useMessages,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import styles from "./link-rows.module.css";
@@ -135,7 +134,7 @@ export const LinkRowView = memo(function LinkRowView({
 	const line = useLinkLine();
 	return (
 		<ValueRow
-			data={{ ...PANE_OPENS, "data-things-link": link.invite }}
+			data={{ "data-things-link": link.invite }}
 			Icon={LinkIcon}
 			label={
 				<span className={styles.lines}>
