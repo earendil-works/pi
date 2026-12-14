@@ -14,10 +14,11 @@
 // doesn't); on a phone the file is a view of its own. Uploads: a file picked or dropped on the tree's free space lands
 // in its folder, a name already there (a dangling link too) asked first; Cancel during the name's check or the
 // upload's address lands nothing. A file's row and a folder's dragged onto the composer's field go in as their chips,
-// the drop zone saying "Drop to mention". On page stand-ins (`pane-stand-ins.test.tsx`, ERNDL-1768): a spot naming a file shows
-// its folder, a folder in the File pane opens in the Files pane, a refused path says so, and without a location the
-// pane starts at This device's home or says no machine is there; the tree's More too. A drop on a folder's row and
-// Retry are `files-tree.test.ts`'s; "Upload here…" on a phone `files-rows.test.ts`'s. Screenshots go to `SHOTS`.
+// the drop zone saying "Drop to mention", and so does a written file's chip, its path the text for other targets. On
+// page stand-ins (`pane-stand-ins.test.tsx`, ERNDL-1768): a spot naming a file shows its folder, a folder in the File
+// pane opens in the Files pane, a refused path says so, and without a location the pane starts at This device's home
+// or says no machine is there; the tree's More too. A drop on a folder's row and Retry are `files-tree.test.ts`'s;
+// "Upload here…" on a phone `files-rows.test.ts`'s. Screenshots go to `SHOTS`.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -477,6 +478,34 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 				"no path inserted as text",
 			);
 			await page.browser.wait(`!document.querySelector(${JSON.stringify(scrim)}).hasAttribute("data-shown")`);
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("drags a written file's chip from the results onto the composer's field as its chip, its path the text", async () => {
+		const w = await filesWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await written(w);
+			await page.open(address(w.path));
+			await results(w);
+			const field = "[data-coding-session] [data-message]";
+			await page.browser.wait(`document.querySelector(${JSON.stringify(field)}) !== null`);
+			const text = await page.browser.evaluate<string>(`(() => {
+				const data = new DataTransfer();
+				const chip = document.querySelector(${JSON.stringify(SECOND_CHIP)});
+				chip.dispatchEvent(new DragEvent("dragstart", { dataTransfer: data, bubbles: true, cancelable: true }));
+				const on = document.querySelector(${JSON.stringify(field)});
+				for (const phase of ["dragover", "drop"])
+					on.dispatchEvent(new DragEvent(phase, { dataTransfer: data, bubbles: true, cancelable: true }));
+				return data.getData("text/plain");
+			})()`);
+			assert.equal(text, join(w.dir, MEMO), "the full path for other targets");
+			const chip = `${field} [data-mention-type="pi.files.file"]`;
+			await page.browser.wait(`document.querySelector(${JSON.stringify(chip)}) !== null`);
+			assert.equal(await page.browser.text(chip), `@${MEMO}`);
 			noErrors(w);
 		} finally {
 			await w.close();

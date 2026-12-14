@@ -4990,6 +4990,7 @@ which path an answer wrote names one of its subjects.
   chip?: ComponentType<ChipProps<R>>;                  // none: the generic chip (icon, label, `describe` in the tooltip)
   open?: (subject: R, label: string, where: MentionWhere) => OpenAt | undefined;  // { kind: "target", target, face? } | { kind: "side", show }
   describe?: (subject: R) => MessageData;              // what a screen reader says it is; none: the title
+  dragText?: (subject: R, label: string) => string;    // a sent chip dragged out, for other targets; none: its address, else @label
   scope?: (subject: R, label: string, where: MentionWhere) => MentionScope | undefined;  // the place a chip adds
   pathReader?: ComponentType<PathReaderProps<R>> }     // reads answers' paths; none: the type takes no path
 // SourceProps<R>: { query, where, scope, base, purpose: "insert" | "open", report(found: { query, items, done }) }
@@ -5058,7 +5059,9 @@ which path an answer wrote names one of its subjects.
   none from another origin (another Pi's page, which Chromium shows a page's own type to) or that don't fit, each
   subject checked against its type's schema where it is used, as a draft's chips are. A row a pointer already drags
   (a move, `move-drag.ts`) can't also drag its mention. The Files pane's tree drags a file's or a folder's row as its
-  `pi.files.file` mention, labelled by its name (a folder's ending in a slash); `AttachDrop` takes any mention into the
+  `pi.files.file` mention, labelled by its name (a folder's ending in a slash); every sent chip in a transcript drags
+  as its mention, its text the type's `dragText` (a file's full path), else the address a click on it opens, else
+  `@<label>` (the composer's chips are Elanor's to drag); `AttachDrop` takes any mention into the
   composer (section 18, the transcript's extension points). A mention dragged out of the browser is its text there: a
   file's bytes (Chromium's `DownloadURL`, the apps' file promises through the host bridge) are not built yet.
 - **Chips** (the transcript's): the type's `chip` or the generic one; in a sent message a chip with `open` is a button

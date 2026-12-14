@@ -49,6 +49,11 @@ export type MentionTypePage<R extends JsonValue> = {
 	/** What a screen reader says a chip of `subject` is ("person"); none: the title. */
 	readonly describe?: (subject: R) => MessageData;
 	/**
+	 * The text a sent chip of `subject` (labelled `label`) dragged out carries for targets other than this origin's page
+	 * (a field, a terminal, another app): a file's full path. None: the address a click on it opens, else `@<label>`.
+	 */
+	readonly dragText?: (subject: R, label: string) => string;
+	/**
 	 * The place a chip of `subject` (labelled `label`) adds to where the composer's sources look (a workspace, a
 	 * folder); `where` is the composer's own. None, or `undefined` for a subject: the chip adds none.
 	 */
