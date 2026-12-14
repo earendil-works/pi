@@ -69,6 +69,7 @@ export const catalog = {
 		retry: "Erneut versuchen",
 		noFolders: "Hier gibt es keine Ordner.",
 		showHidden: "Versteckte Dateien zeigen",
+		hideHidden: "Versteckte Dateien ausblenden",
 		fileMention: "Datei",
 		mentionFolder: "Diesen Ordner erwähnen",
 	} satisfies Partial<MessagesOf<typeof messages>>,
