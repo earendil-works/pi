@@ -1,13 +1,13 @@
 // One model provider's models on the server (`model-provider-models.ts`): its rows follow the thing's own `models`
-// list; after a failure the next value is told whole, also with the same rows; a list that fails before its first
-// value leaves nothing running once its last holder goes, and its waits don't grow while readers come and go (at most
-// one per object); a thing removed before its rows attach lists none without a failure; a thing whose place is
-// archived lists none (also read first during the archive) and its models again once restored; a keyed thing remade
-// under its id lists its models again.
+// list; after a failure the next value is told whole, also with the same rows; a list that fails before its first value
+// leaves nothing running once its last holder goes, and its waits don't grow while readers come and go (at most one per
+// object); a thing removed before its rows attach lists none without a failure; a thing whose place is archived lists
+// none (also read first during the archive) and its models again once restored; a keyed thing remade under its id lists
+// its models again; its place's hold is let go when its last holder goes before the place answered.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it, type TestContext } from "node:test";
-import { BACKGROUND_CONTEXT as context, until, withCancel } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type Reference, ThingPlace, until, withCancel } from "@earendil-works/p4/v1";
 import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import { ids, testModelProvider, within } from "@earendil-works/p4/v1/testing";
 import { FauxModelProvider, fauxServer } from "../../../test/faux-model-provider.ts";
@@ -173,5 +173,30 @@ describe("ModelProviderModels' rows", () => {
 			await until(ref.models, ({ rows }) => rows.length === 2, within("models restored under the same key", ctx));
 			await watch.stop();
 		}, context);
+	});
+
+	it("let go of the thing's place when their last holder goes before it answered", { timeout: 30_000 }, async (t) => {
+		s = await providersServer();
+		const ann = await s.person("Ann");
+		const thing = await s.make(ann, s.pi, Anthropic);
+		// The real hold, only told to the test when it is the place's.
+		const hold = s.host.hold.bind(s.host);
+		const placed = Promise.withResolvers<Reference<typeof ThingPlace>>();
+		t.mock.method(s.host, "hold", ((...args: Parameters<typeof hold>) => {
+			const ref = hold(...args);
+			if (args[0].name === ThingPlace.name) placed.resolve(ref as unknown as Reference<typeof ThingPlace>);
+			return ref;
+		}) as typeof hold);
+		const models = hold(ModelProviderModels, { provider: thing }, context);
+		const place = await placed.promise;
+		// The object's open is given up while it waits for the place's first answer.
+		models.release();
+		// Its state's watch ends with it: read the state until it says so (a case that times out names the wait).
+		within("the place let go", context);
+		await eventually(
+			() => place.state.value.kind,
+			(kind) => kind === "ended",
+		);
+		assert.deepEqual(s.host.references(ThingPlace).value, []);
 	});
 });

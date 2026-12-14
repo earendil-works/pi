@@ -451,6 +451,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the rows gone with the place archived",
 	},
 	{
+		rule: "the place's hold of an open given up before its first answer is let go",
+		file: `${P}/model-provider-models.ts`,
+		find: "\t\t\t\t\tplace.release();\n\t\t\t\t\tthrow error;",
+		replace: "\t\t\t\t\tthrow error;",
+		tests: [`${P}/test/model-provider-models.test.ts`],
+		fails: "the place let go",
+	},
+	{
 		rule: "a provider given again (restored, or remade under its id) lists its models again",
 		file: `${P}/model-provider-models.ts`,
 		find: "rows: self.ordered(given, async (isGiven, observer, ctx) => {",

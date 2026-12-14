@@ -6,9 +6,10 @@
 // nothing; while the thing is removed or its place archived (its place, `ThingPlace`, denied to the server) it lists no
 // models, no failure, and lists them again once the thing is restored or remade under its id. It holds the thing twice,
 // on purpose: once for its `info` (the provider's name, for the object's life) and once for the rows (only while read),
-// so the list's demand stays apart from the object's. Admitted to the server, sessions' workers and any signed-in
-// person: its rows carry no secret and name no workspace or thing (`providerName` is the provider's name, never the
-// thing's). Which model providers a session may use is `SessionModels`'.
+// so the list's demand stays apart from the object's; and the thing's place (`ThingPlace`) for the object's life,
+// because the server's hold of the thing itself isn't denied while its place is archived. Admitted to the server,
+// sessions' workers and any signed-in person: its rows carry no secret and name no workspace or thing (`providerName`
+// is the provider's name, never the thing's). Which model providers a session may use is `SessionModels`'.
 
 import {
 	type Admission,
@@ -93,23 +94,30 @@ export function serveModelProviderModels(host: FacetHost<P4Principal>): void {
 		self.open(
 			async (context) => {
 				const place = runtime.value.host.hold(ThingPlace, { thing: provider }, context);
-				const answered = Promise.withResolvers<void>();
-				const seen = (state: RefState) => {
-					if (state.kind === "live") given.set(true);
-					else if (state.kind === "failed" && state.cause.kind === "denied") {
-						given.set(false);
-						// No longer given: an attach waiting for the thing's first models is let go now.
-						waiting?.();
-					} else return;
-					answered.resolve();
-				};
-				const watch = await place.state.watch(context);
-				seen(watch.value);
-				watch.start(async (call) => {
-					if (call.kind === "value") seen(call.value);
-				});
-				await awaitWithContext(answered.promise, context);
-				return place;
+				try {
+					const answered = Promise.withResolvers<void>();
+					const seen = (state: RefState) => {
+						if (state.kind === "live") given.set(true);
+						else if (state.kind === "failed" && state.cause.kind === "denied") {
+							given.set(false);
+							// No longer given: an attach waiting for the thing's first models is let go now.
+							waiting?.();
+						} else return;
+						answered.resolve();
+					};
+					const watch = await place.state.watch(context);
+					seen(watch.value);
+					watch.start(async (call) => {
+						if (call.kind === "value") seen(call.value);
+					});
+					await awaitWithContext(answered.promise, context);
+					return place;
+				} catch (error) {
+					// The open given up before its first answer (its last reader gone): the close below never gets the hold,
+					// and ending its context ends the watch, not the hold.
+					place.release();
+					throw error;
+				}
 			},
 			(place) => place.release(),
 		);
