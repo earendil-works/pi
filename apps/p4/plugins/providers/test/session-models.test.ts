@@ -21,7 +21,9 @@ import {
 	type SessionId,
 	until,
 } from "@earendil-works/p4/v1";
+import { thingServer } from "@earendil-works/p4/v1/server";
 import { ids, refused, testModelProvider, within } from "@earendil-works/p4/v1/testing";
+import { FauxModelProvider } from "../../../src/api/v1/testing/faux-model-provider/contract.ts";
 import { fauxServer } from "../../../test/faux-model-provider.ts";
 import { collected } from "../../../test/until.ts";
 import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1, SessionModels } from "../contract.ts";
@@ -200,6 +202,28 @@ describe("a model provider whose kind is uninstalled", () => {
 			assert.equal((await s.things.thing(thing, context)) === undefined ? 0 : 1, 1, "its thing stays");
 			await s.w.reload("pi.test-model-provider", context, fauxServer);
 			await until(ref.providers, (providers) => providers.includes(thing), within("the kind back", context));
+		});
+	});
+});
+
+describe("a model provider whose object fails", () => {
+	it("is left out, so the session's list completes without it instead of waiting for good", async () => {
+		await s.close();
+		// The provider's object can't be made (its module won't load, say): its models never come.
+		const broken = defineFacet((host) =>
+			thingServer(host, FauxModelProvider, {
+				implement: () => {
+					throw new Error("the provider's module won't load");
+				},
+			}),
+		);
+		s = await providersServer([], [{ name: "pi.test-model-provider", facet: broken }]);
+		const ann = await s.person("Ann");
+		const s1 = await s.workspace("s1");
+		const near = await s.make(ann, s1, Anthropic, "Near");
+		await testModelProvider(s, { workspace: s1, by: ann }, context);
+		await holding(worker(s1), SessionModels, { workspace: s1, agents: "own" }, async (ref) => {
+			assert.deepEqual(await completed(ref, "the list without the broken one"), [near]);
 		});
 	});
 });

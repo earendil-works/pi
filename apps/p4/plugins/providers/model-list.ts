@@ -78,7 +78,7 @@ export function listedProviders(
 const NO_GROUPS: readonly ModelGroup[] = [];
 
 /** By name, the model's id breaking ties. */
-function byName(a: ModelInfo, b: ModelInfo): number {
+export function byName(a: ModelInfo, b: ModelInfo): number {
 	return a.name.localeCompare(b.name) || a.model.localeCompare(b.model);
 }
 

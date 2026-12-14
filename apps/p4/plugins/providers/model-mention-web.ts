@@ -23,7 +23,7 @@ import { useEffect } from "react";
 import type { ProviderRows } from "./contract.ts";
 import { useSessionModels } from "./contract.web.ts";
 import { messages } from "./messages.ts";
-import { listedProviders } from "./model-list.ts";
+import { byName } from "./model-list.ts";
 import { ModelMention, type ModelSubject, ThinkingMention, type ThinkingSubject } from "./model-mention.ts";
 
 /** Registers the model choice's mention types on the page: models, then thinking levels. */
@@ -101,11 +101,12 @@ export function matchingModels(rows: readonly ProviderRows[], query: string): re
 /** Every model of `rows` in the picker's order (nearest provider first, its models by name), the first 20. */
 function everyModel(rows: readonly ProviderRows[]): readonly SourceItem<ModelSubject>[] {
 	const items: SourceItem<ModelSubject>[] = [];
-	for (const group of listedProviders(rows).toReversed()) {
-		for (const { info } of group.models) {
+	// Sorted here, not through the picker's listing, which also folds every model's words for its search.
+	for (const { provider, name, models } of rows.toReversed()) {
+		for (const info of models.toSorted(byName)) {
 			if (items.length === ITEMS_MAX) return items;
 			// One whole score for all, each nudged below the one before it, so the group keeps this order.
-			items.push(modelItem(group.provider, group.providerLabel, info, 1 - items.length / 1_000));
+			items.push(modelItem(provider, name, info, 1 - items.length / 1_000));
 		}
 	}
 	return items;

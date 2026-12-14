@@ -145,6 +145,8 @@ type Held = {
 	models: readonly ModelInfo[] | undefined;
 	/** Its rows as last published (kept while its name and models are the same objects). */
 	rows: ProviderRows | undefined;
+	/** Its object failed or ended before its rows (its module won't load, say): left out, the list not waiting for it. */
+	failed: boolean;
 };
 
 /**
@@ -204,42 +206,52 @@ class ProviderHolding {
 	/** Holds `provider`'s `ModelProviderModels` and follows its name and rows. */
 	#hold(provider: ProviderId): Held {
 		const ref = this.#host.hold(ModelProviderModels, { provider }, this.#context);
-		const held: Held = { ref, name: undefined, models: undefined, rows: undefined };
-		this.#follow(ref.providerName, (name) => {
+		const held: Held = { ref, name: undefined, models: undefined, rows: undefined, failed: false };
+		this.#follow(held, ref.providerName, (name) => {
 			held.name = name;
 		});
 		// `models` is computed and sent only while followed: this follow is what keeps it.
-		this.#follow(ref.models, (models) => {
+		this.#follow(held, ref.models, (models) => {
 			held.models = models.rows;
 		});
 		return held;
 	}
 
-	/** Follows `member`, telling each value to `seen` and publishing, until the holding ends or the reference goes. */
-	#follow<V>(member: Watchable<V>, seen: (value: V) => void): void {
+	/**
+	 * Follows `held`'s `member`, telling each value to `seen` and publishing, until the holding ends or the reference
+	 * goes. A failure (its object refused, ended or failed: its thing gone, its module not loading) marks `held` failed,
+	 * so the list is published without it rather than waiting for it for good; a value after it takes it back.
+	 */
+	#follow<V>(held: Held, member: Watchable<V>, seen: (value: V) => void): void {
 		const take = (value: V) => {
 			if (this.#ended) return;
+			held.failed = false;
 			seen(value);
 			this.#publish();
 		};
-		member.watch(this.#context).then(
-			(watch) => {
-				// A watch made as the holding ended is stopped already.
-				if (this.#ended) return;
-				take(watch.value);
-				watch.start(async (call) => {
-					if (call.kind === "value") take(call.value);
-				});
-			},
-			// Its object refused or ended before a value (its thing gone meanwhile): the next answers drop it.
-			() => undefined,
-		);
+		const fail = () => {
+			if (this.#ended) return;
+			held.failed = true;
+			this.#publish();
+		};
+		member.watch(this.#context).then((watch) => {
+			// A watch made as the holding ended is stopped already.
+			if (this.#ended) return;
+			take(watch.value);
+			watch.start(async (call) => {
+				if (call.kind === "value") take(call.value);
+				else fail();
+			});
+		}, fail);
 	}
 
 	#publish(): void {
 		if (this.#ended) return;
 		const before = this.#out.value;
-		const pending = !this.#synced || this.#providers.some((thing) => !this.#ready(thing));
+		// A provider that failed is left out, as one not given: never waited for.
+		const pending =
+			!this.#synced ||
+			this.#providers.some((thing) => !this.#ready(thing) && this.#held.get(thing)?.failed !== true);
 		// While pending, only the providers listed before that are still given and have their rows.
 		const listed = pending ? new Set(before.providers) : undefined;
 		const providers: ProviderId[] = [];
