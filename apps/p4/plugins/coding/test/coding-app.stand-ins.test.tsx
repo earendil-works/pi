@@ -173,20 +173,13 @@ describe("the coding app's focus", () => {
 				builtIns: ["chrome", "coding", "preferences", "things"],
 				address: targetPath([pi, p3], { kind: "workspace", workspace: p3 }, APP),
 				viewport: DESKTOP,
-				allowWarnings: "a hold the test breaks is reported",
 			},
 			context,
 		);
-		const hold = page.host.hold.bind(page.host);
-		Object.assign(page.host, {
-			hold: (...args: Parameters<typeof hold>) => {
-				if (args[0].name === Workspace.name) throw new Error("test hold down");
-				return hold(...args);
-			},
-		});
+		page.behavior.failHolds(Workspace, "P3 can't be held.");
 		page.render(<Page />);
 		await waitFor(() =>
-			assert.match(document.querySelector("[data-coding-hosted]")?.textContent ?? "", /test hold down/),
+			assert.match(document.querySelector("[data-coding-hosted]")?.textContent ?? "", /P3 can't be held\./),
 		);
 		assert.ok(document.querySelector("[data-coding-hosted] [data-things-not-available]") === null);
 	});

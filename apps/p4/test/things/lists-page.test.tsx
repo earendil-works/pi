@@ -115,22 +115,11 @@ describe("useLocate", () => {
 
 	// The plan's base-things finding: a broken Locate was folded into "denied".
 	it("answers a broken hold as failed, in its words, not as unavailable", async () => {
-		page = await pageStandIns(
-			{
-				tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
-				allowWarnings: "a hold the test breaks is reported",
-			},
-			context,
-		);
-		const hold = page.host.hold.bind(page.host);
-		Object.assign(page.host, {
-			hold: (...args: Parameters<typeof hold>) => {
-				if (args[0].name === Locate.name) throw new Error("test hold down");
-				return hold(...args);
-			},
-		});
+		page = await pageStandIns({ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" } }, context);
+		page.behavior.failHolds(Locate, "Locate is down.");
 		page.render(<Located />);
-		await page.screen.findByText(/failed: .*test hold down/);
+		await page.screen.findByText(/failed: .*Locate is down\./);
+		assert.deepEqual(page.errors, []);
 	});
 });
 

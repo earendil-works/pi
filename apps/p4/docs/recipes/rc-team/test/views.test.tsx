@@ -56,21 +56,9 @@ async function teamPage(ticks?: Standing): Promise<PageStandIns> {
 			},
 			builtIns: ["things"],
 			facets: [{ name: "rc-team", facet: teamWeb }],
-			allowWarnings: "a failed list",
 		},
 		context,
 	);
-}
-
-/** Makes every hold of `Type` the page takes fail with "test hold down". */
-function failing(page: PageStandIns, Type: { readonly name: string }): void {
-	const hold = page.host.hold.bind(page.host);
-	Object.assign(page.host, {
-		hold: (...args: Parameters<typeof hold>) => {
-			if (args[0].name === Type.name) throw new Error("test hold down");
-			return hold(...args);
-		},
-	});
 }
 
 describe("the team's lists say why they can't show", () => {
@@ -80,10 +68,11 @@ describe("the team's lists say why they can't show", () => {
 	for (const [name, View, List] of VIEWS) {
 		it(`${name}: a failed list shows its words, never a refusal`, async () => {
 			page = await teamPage();
-			failing(page, List);
+			// The stand-ins fail every new hold of the list's contract with these words (`behavior.failHolds`).
+			page.behavior.failHolds(List, "The list is down.");
 			page.render(<Hosted View={View} />);
 			await waitFor(() =>
-				assert.match(document.querySelector("[data-error-line]")?.textContent ?? "", /test hold down/),
+				assert.match(document.querySelector("[data-error-line]")?.textContent ?? "", /The list is down\./),
 			);
 			assert.ok(document.querySelector("[data-things-not-available]") === null, "a failure is never Not available");
 		});

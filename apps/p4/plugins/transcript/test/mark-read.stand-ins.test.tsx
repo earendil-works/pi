@@ -22,12 +22,9 @@ function Reader() {
 }
 
 /** A page over Pi alone. */
-function opened(allowWarnings?: string): Promise<PageStandIns> {
+function opened(): Promise<PageStandIns> {
 	return pageStandIns(
-		{
-			tree: { workspace: ids.workspace("pi"), kind: ids.kind("pi.things.pi"), name: "Root" },
-			...(allowWarnings === undefined ? {} : { allowWarnings }),
-		},
+		{ tree: { workspace: ids.workspace("pi"), kind: ids.kind("pi.things.pi"), name: "Root" } },
 		context,
 	);
 }
@@ -46,18 +43,13 @@ describe("useMarkRead", () => {
 
 	// Astra, milestone 3: a failed hold of the marks left no error, the mark waiting for good.
 	it("says why where the marks can't be held", async () => {
-		page = await opened("a hold the test breaks is reported");
-		const hold = page.host.hold.bind(page.host);
-		Object.assign(page.host, {
-			hold: (...args: Parameters<typeof hold>) => {
-				if (args[0].name === MyMarks.name) throw new Error("test hold down");
-				return hold(...args);
-			},
-		});
+		page = await opened();
+		page.behavior.failHolds(MyMarks, "Your marks can't be held.");
 		page.render(<Reader />);
 		await waitFor(() =>
-			assert.match(document.querySelector("[data-mark-error]")?.textContent ?? "", /test hold down/),
+			assert.match(document.querySelector("[data-mark-error]")?.textContent ?? "", /Your marks can't be held\./),
 		);
 		assert.equal(page.log.calls.filter((call) => call.contract === MyMarks.name).length, 0);
+		assert.deepEqual(page.errors, []);
 	});
 });

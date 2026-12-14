@@ -36,13 +36,12 @@ const facet = defineFacet((_host, self) => {
 
 /**
  * A page over Pi with `team` (plain things in it, of a kind with no view, one a bare row) and the probe's workspace
- * view; `allowWarnings`, why the case lets the page warn; `components`, stand-ins of tokens.
+ * view; `components`, stand-ins of tokens.
  */
-function open(allowWarnings?: string, components: readonly ComponentEntry[] = []): Promise<PageStandIns> {
+function open(components: readonly ComponentEntry[] = []): Promise<PageStandIns> {
 	return pageStandIns(
 		{
 			components,
-			...(allowWarnings === undefined ? {} : { allowWarnings }),
 			tree: {
 				workspace: pi,
 				kind: ids.kind("pi.things.pi"),
@@ -114,22 +113,23 @@ describe("HostedView without a view id", () => {
 		{ kind: "thing", workspace: team, thing: bare },
 	] as const) {
 		it(`draws a failed hold's words for a ${target.kind === "workspace" ? "workspace" : "bare thing"}`, async () => {
-			page = await open("a hold the test breaks is reported");
-			failHolds(page, Workspace.name);
+			page = await open();
+			page.behavior.failHolds(Workspace, "The team can't be held.");
 			page.render(<Hosted target={target} />);
 			await waitFor(() =>
 				assert.ok(document.querySelector("[data-error-line], [data-things-not-available]") !== null),
 			);
 			assert.ok(
-				/test hold down/.test(document.querySelector("[data-error-line]")?.textContent ?? ""),
+				/The team can't be held\./.test(document.querySelector("[data-error-line]")?.textContent ?? ""),
 				"a failed hold draws its own words, not Not available",
 			);
+			assert.deepEqual(page.errors, []);
 		});
 	}
 
 	// Astra, milestone 2: a replaced Settings face kept one thing's state for the next.
 	it("keys the Settings face it falls back to by its target", async () => {
-		page = await open(undefined, [componentOf(Settings, StatefulSettings, { replaces: true })]);
+		page = await open([componentOf(Settings, StatefulSettings, { replaces: true })]);
 		const thing = (each: ThingId) => ({ kind: "thing", workspace: team, thing: each }) as const;
 		// The next target held already, so its order answers at once: no loading between the two faces.
 		page.render(<Prehold target={thing(plain)} />);
@@ -165,14 +165,3 @@ function StatefulSettings({ target }: ComponentProps<typeof Settings>) {
 
 /** The target the Settings face is given now. */
 const shownProp = () => document.querySelector("[data-stateful-settings]")?.textContent;
-
-/** Makes every hold of `contract` on `page`'s host throw ("test hold down"): the hold's failed answer. */
-function failHolds(page: PageStandIns, contract: string): void {
-	const hold = page.host.hold.bind(page.host);
-	Object.assign(page.host, {
-		hold: (...args: Parameters<typeof hold>) => {
-			if (args[0].name === contract) throw new Error("test hold down");
-			return hold(...args);
-		},
-	});
-}

@@ -148,17 +148,6 @@ const ACT: AreaActions = {
 	conversation: () => {},
 };
 
-/** Makes every hold of `contract` on `page`'s host throw ("test hold down"): the hold's failed answer. */
-function failHolds(page: PageStandIns, contract: string): void {
-	const hold = page.host.hold.bind(page.host);
-	Object.assign(page.host, {
-		hold: (...args: Parameters<typeof hold>) => {
-			if (args[0].name === contract) throw new Error("test hold down");
-			return hold(...args);
-		},
-	});
-}
-
 describe("a session area's thing", () => {
 	let page: PageStandIns | undefined;
 	afterEach(() => page?.close(context));
@@ -181,7 +170,6 @@ describe("a session area's thing", () => {
 					],
 				},
 				builtIns: ["things"],
-				allowWarnings: "a hold the test breaks is reported",
 				serve: [
 					{
 						serve: (host) =>
@@ -193,7 +181,7 @@ describe("a session area's thing", () => {
 			},
 			context,
 		);
-		failHolds(page, Locate.name);
+		page.behavior.failHolds(Locate, "The thing's place can't be looked up.");
 		page.render(
 			<ViewContent
 				act={ACT}
@@ -206,8 +194,12 @@ describe("a session area's thing", () => {
 			/>,
 		);
 		await waitFor(() =>
-			assert.match(document.querySelector("[data-error-line]")?.textContent ?? "", /test hold down/),
+			assert.match(
+				document.querySelector("[data-error-line]")?.textContent ?? "",
+				/The thing's place can't be looked up\./,
+			),
 		);
 		assert.ok(document.querySelector("[data-things-not-available]") === null);
+		assert.deepEqual(page.errors, []);
 	});
 });

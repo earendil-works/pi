@@ -157,9 +157,9 @@ describe("the open card", () => {
 	});
 
 	// Astra, milestone 3: a failure at home fell through to the session as though refused.
-	for (const [what, contract, where] of [
-		["its place's hold", ThingPlace.name, undefined],
-		["its home's Locate", Locate.name, p3],
+	for (const [what, fail] of [
+		["its place's hold", (page: PageStandIns) => page.behavior.failHolds(ThingPlace, "test hold down")],
+		["its home's Locate", (page: PageStandIns) => failLocateAt(page, p3)],
 	] as const) {
 		it(`says ${what} failing in its words, never the session's card`, async () => {
 			page = await pageStandIns(
@@ -172,15 +172,7 @@ describe("the open card", () => {
 				},
 				context,
 			);
-			const hold = page.host.hold.bind(page.host);
-			Object.assign(page.host, {
-				hold: (...args: Parameters<typeof hold>) => {
-					const params = args[1] as { readonly workspace?: string };
-					if (args[0].name === contract && (where === undefined || params.workspace === where))
-						throw new Error("test hold down");
-					return hold(...args);
-				},
-			});
+			fail(page);
 			const Result = OPEN_CARD.result!;
 			page.render(<Result call={call(false)} inline={false} />);
 			await waitFor(() =>
@@ -203,3 +195,19 @@ describe("the open card", () => {
 		);
 	}
 });
+
+/**
+ * Fails `page`'s holds of `Locate` at `workspace` only ("test hold down"). The stand-ins' `behavior.failHolds` fails a
+ * contract everywhere; this case needs the session's `Locate` to stay open, so that falling through to the session
+ * (the rule broken) answers its row, not failed.
+ */
+function failLocateAt(page: PageStandIns, workspace: WorkspaceId): void {
+	const hold = page.host.hold.bind(page.host);
+	Object.assign(page.host, {
+		hold: (...args: Parameters<typeof hold>) => {
+			const params = args[1] as { readonly workspace?: string };
+			if (args[0].name === Locate.name && params.workspace === workspace) throw new Error("test hold down");
+			return hold(...args);
+		},
+	});
+}

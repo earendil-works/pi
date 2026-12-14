@@ -91,10 +91,9 @@ function Page() {
 }
 
 /** A page at `address` over Pi with `team` (two places in it) and the probe's views; see `pageStandIns`'s. */
-function open(address: string, allowWarnings?: string): Promise<PageStandIns> {
+function open(address: string): Promise<PageStandIns> {
 	return pageStandIns(
 		{
-			...(allowWarnings === undefined ? {} : { allowWarnings }),
 			tree: {
 				workspace: pi,
 				kind: ids.kind("pi.things.pi"),
@@ -167,19 +166,14 @@ describe("a workspace's view", () => {
 	});
 
 	it("draws a failed hold's words, not the view", async () => {
-		page = await open(`/w/${pi}`, "a hold the test breaks is reported");
-		const hold = page.host.hold.bind(page.host);
-		Object.assign(page.host, {
-			hold: (...args: Parameters<typeof hold>) => {
-				if (args[0].name === Workspace.name) throw new Error("test hold down");
-				return hold(...args);
-			},
-		});
+		page = await open(`/w/${pi}`);
+		page.behavior.failHolds(Workspace, "The team can't be held.");
 		page.render(<HostedView onPiece={() => {}} piece={[]} target={TEAM} view={CHILDREN_VIEW} />);
 		await waitFor(() =>
-			assert.match(document.querySelector("[data-error-line]")?.textContent ?? "", /test hold down/),
+			assert.match(document.querySelector("[data-error-line]")?.textContent ?? "", /The team can't be held\./),
 		);
 		assert.ok(document.querySelector("[data-children]") === null);
+		assert.deepEqual(page.errors, []);
 	});
 });
 
@@ -217,13 +211,7 @@ describe("a person's and a group's registered view", () => {
 
 		it(`draws a failed Locate's words for the ${what}`, async () => {
 			page = await open(`/w/${pi}`);
-			const hold = page.host.hold.bind(page.host);
-			Object.assign(page.host, {
-				hold: (...args: Parameters<typeof hold>) => {
-					if (args[0].name === Locate.name) throw new Error(`${what} lookup down`);
-					return hold(...args);
-				},
-			});
+			page.behavior.failHolds(Locate, `${what} lookup down`);
 			page.render(<Wrapper />);
 			await waitFor(() =>
 				assert.match(

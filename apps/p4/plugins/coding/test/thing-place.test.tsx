@@ -143,9 +143,9 @@ describe("where a thing in a session's area is seen from", () => {
 
 	// Astra, milestone 3: a failure at home fell through to the session as though refused (the fallback is for a
 	// refusal or an unusable row only).
-	for (const [what, contract, where] of [
-		["its place's hold", ThingPlace.name, undefined],
-		["its home's Locate", Locate.name, p3],
+	for (const [what, fail] of [
+		["its place's hold", (page: PageStandIns) => page.behavior.failHolds(ThingPlace, "test hold down")],
+		["its home's Locate", (page: PageStandIns) => failLocateAt(page, p3)],
 	] as const) {
 		it(`answers ${what} failing as failed, never the session's row`, async () => {
 			page = await pageStandIns(
@@ -157,15 +157,7 @@ describe("where a thing in a session's area is seen from", () => {
 				},
 				context,
 			);
-			const hold = page.host.hold.bind(page.host);
-			Object.assign(page.host, {
-				hold: (...args: Parameters<typeof hold>) => {
-					const params = args[1] as { readonly workspace?: string };
-					if (args[0].name === contract && (where === undefined || params.workspace === where))
-						throw new Error("test hold down");
-					return hold(...args);
-				},
-			});
+			fail(page);
 			page.render(<Placed thing={plan} />);
 			await waitFor(() =>
 				assert.equal(document.querySelector<HTMLElement>("[data-placed]")?.dataset.placed, "failed"),
@@ -173,3 +165,19 @@ describe("where a thing in a session's area is seen from", () => {
 		});
 	}
 });
+
+/**
+ * Fails `page`'s holds of `Locate` at `workspace` only ("test hold down"). The stand-ins' `behavior.failHolds` fails a
+ * contract everywhere; this case needs the session's `Locate` to stay open, so that falling through to the session
+ * (the rule broken) answers its row, not failed.
+ */
+function failLocateAt(page: PageStandIns, workspace: WorkspaceId): void {
+	const hold = page.host.hold.bind(page.host);
+	Object.assign(page.host, {
+		hold: (...args: Parameters<typeof hold>) => {
+			const params = args[1] as { readonly workspace?: string };
+			if (args[0].name === Locate.name && params.workspace === workspace) throw new Error("test hold down");
+			return hold(...args);
+		},
+	});
+}
