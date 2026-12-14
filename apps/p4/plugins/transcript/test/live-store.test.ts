@@ -116,13 +116,13 @@ describe("closing", () => {
 		});
 		const busy = { "pi.live": { run: { taskId: 1, inputs: [], turns: 1 } } };
 		live.set(busy);
-		live.close();
+		live.settle();
 		live.set(busy);
 		frame?.();
 		assert.equal(live.get("busy"), true);
 		const ended = { "pi.live": {} };
 		live.set(ended);
-		live.close();
+		live.settle();
 		live.set(ended);
 		assert.equal(live.get("busy"), false);
 	});

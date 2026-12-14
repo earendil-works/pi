@@ -37,8 +37,8 @@ type FeedWatch = {
 };
 
 /**
- * What the model has: nothing yet, a conversation that isn't there, the view's watch failed (until it is followed
- * again: the next first subscriber), or the conversation.
+ * What the model has: nothing yet, a conversation that isn't there, the view's watch failed or its latest value did
+ * (until a value comes again, or it is followed again: Retry, the next first subscriber), or the conversation.
  */
 export type ModelState = "waiting" | "missing" | "failed" | "ready";
 
@@ -63,11 +63,13 @@ export class ConversationModel {
 	/** The gaps whose last load failed: each waits for `retryGap`, a press (a drawn gap would load again at once). */
 	readonly #failedGaps = new WeakSet<Gap>();
 	readonly #listeners = new Set<() => void>();
+	/** The model's listeners and the live store's together: the view is followed while there is one. */
+	#followers = 0;
 	#watch: { readonly abort: AbortController; handle: FeedWatch | undefined } | undefined;
 
 	constructor(feed: FeedRef, schedule: Schedule) {
 		this.feed = feed;
-		this.live = new LiveStore(schedule);
+		this.live = new LiveStore(schedule, { first: () => this.#hold(), last: () => this.#release() });
 		this.#transcript = new ConversationTranscript(loaderOf(feed), { pageSize: PAGE });
 	}
 
@@ -97,16 +99,18 @@ export class ConversationModel {
 	}
 
 	/**
-	 * Calls `listener` when the items, the ledger, `state` or `earlier` change; the first subscriber starts following
-	 * the view. One function for the model's life (`useSyncExternalStore` subscribes again whenever its `subscribe`
-	 * changes: a new one per render would let go of the view and follow it again after every render).
+	 * Calls `listener` when the items, the ledger, `state` or `earlier` change; the first subscriber (this or a live
+	 * slice's) starts following the view. One function for the model's life (`useSyncExternalStore` subscribes again
+	 * whenever its `subscribe` changes: a new one per render would let go of the view and follow it again after every
+	 * render).
 	 */
 	readonly subscribe = (listener: () => void): (() => void) => {
-		this.#listeners.add(listener);
-		if (this.#listeners.size === 1) this.#follow();
+		// One entry per subscription, so the same function subscribed twice is two followers until both end.
+		const entry = () => listener();
+		this.#listeners.add(entry);
+		this.#hold();
 		return () => {
-			this.#listeners.delete(listener);
-			if (this.#listeners.size === 0) this.#unfollow();
+			if (this.#listeners.delete(entry)) this.#release();
 		};
 	};
 
@@ -116,7 +120,7 @@ export class ConversationModel {
 		this.#earlier = "loading";
 		this.#notify();
 		this.#transcript.loadEarlier(BACKGROUND_CONTEXT).then(
-			(view) => this.#take(view.items),
+			(view) => this.#take(view.items, "more"),
 			(error: unknown) => {
 				this.#earlier = "failed";
 				this.#notify();
@@ -136,7 +140,7 @@ export class ConversationModel {
 	fillGap(gap: Gap): void {
 		if (this.#failedGaps.has(gap)) return;
 		this.#transcript.fillGap(gap, BACKGROUND_CONTEXT).then(
-			(view) => this.#take(view.items),
+			(view) => this.#take(view.items, this.#earlier),
 			(error: unknown) => {
 				this.#failedGaps.add(gap);
 				this.#notify();
@@ -153,15 +157,29 @@ export class ConversationModel {
 		this.fillGap(gap);
 	}
 
-	/** Follows the view again after its watch failed (the reader's Retry). */
+	/** Follows the view again after its watch or its latest value failed (the reader's Retry). */
 	readonly retry = (): void => {
-		if (this.#state !== "failed" || this.#listeners.size === 0) return;
-		this.#state = "waiting";
-		this.#notify();
+		if (this.#state !== "failed" || this.#followers === 0) return;
 		this.#follow();
 	};
 
+	#hold(): void {
+		this.#followers++;
+		if (this.#followers === 1) this.#follow();
+	}
+
+	#release(): void {
+		this.#followers--;
+		if (this.#followers === 0) this.#unfollow();
+	}
+
+	/** Starts a watch of the view, retiring the one before (a failed one Retry replaces): one watch at a time. */
 	#follow(): void {
+		this.#stopWatch();
+		if (this.#state === "failed") {
+			this.#state = "waiting";
+			this.#notify();
+		}
 		const abort = new AbortController();
 		const watch: { abort: AbortController; handle: FeedWatch | undefined } = { abort, handle: undefined };
 		this.#watch = watch;
@@ -173,26 +191,37 @@ export class ConversationModel {
 				}
 				watch.handle = handle;
 				this.#merge(handle.value);
-				// A failed call is one the watch recovers from: its next value follows.
+				// A failed value shows as failed (the rows held are no longer current); the watch keeps listening, and
+				// its next value is current again.
 				handle.start(async (call) => {
+					if (abort.signal.aborted) return;
 					if (call.kind === "value") this.#merge(call.value);
+					else this.#fail(call.error);
 				});
 			},
 			(error: unknown) => {
 				if (abort.signal.aborted) return;
-				this.#state = "failed";
-				this.#notify();
-				reportError("transcript: the conversation's view", error, BACKGROUND_CONTEXT);
+				this.#fail(error);
 			},
 		);
 	}
 
-	#unfollow(): void {
+	#fail(error: unknown): void {
+		this.#state = "failed";
+		this.#notify();
+		reportError("transcript: the conversation's view", error, BACKGROUND_CONTEXT);
+	}
+
+	#stopWatch(): void {
 		const watch = this.#watch;
 		this.#watch = undefined;
 		watch?.abort.abort();
 		void watch?.handle?.stop();
-		this.live.close();
+	}
+
+	#unfollow(): void {
+		this.#stopWatch();
+		this.live.settle();
 	}
 
 	#merge(value: unknown): void {
@@ -210,26 +239,31 @@ export class ConversationModel {
 		const ledger = view.docs["pi.usage"] as unknown as UsageLedger | undefined;
 		const spent = ledger !== this.#ledger;
 		this.#ledger = ledger;
+		// A merge keeps where loading earlier entries stands (a load under way or failed stays so); the first view
+		// with an earlier marker has more.
+		const earlier = this.#earlier === "start" ? "more" : this.#earlier;
 		if (this.#state === "ready") {
-			if (!this.#take(merged.items) && spent) this.#notify();
+			if (!this.#take(merged.items, earlier) && spent) this.#notify();
 			return;
 		}
+		// The live slices as of this value show with the rows: a part mounting at "ready" reads them, never a frame of
+		// idle slices before them (arrivals would take a call already done as a new one).
+		this.live.settle();
 		this.#state = "ready";
 		this.#items = merged.items;
-		this.#earlier = earlierOf(merged.items, "more");
+		this.#earlier = earlierOf(merged.items, earlier);
 		this.#notify();
 	}
 
 	/**
-	 * Takes the transcript's items after a merge or a load: listeners hear of a change of the items or of `earlier`.
-	 * Answers whether they did.
+	 * Takes the transcript's items after a merge or a load, `earlier` where loading earlier entries stands unless they
+	 * reach the start: listeners hear of a change of the items or of `earlier`. Answers whether they did.
 	 */
-	#take(items: readonly TranscriptItem[]): boolean {
-		// A merge while earlier entries load keeps "loading"; the load's own items end it.
-		const earlier = earlierOf(items, items === this.#items && this.#earlier === "loading" ? "loading" : "more");
-		if (items === this.#items && earlier === this.#earlier) return false;
+	#take(items: readonly TranscriptItem[], earlier: Earlier): boolean {
+		const next = earlierOf(items, earlier);
+		if (items === this.#items && next === this.#earlier) return false;
 		this.#items = items;
-		this.#earlier = earlier;
+		this.#earlier = next;
 		this.#notify();
 		return true;
 	}
@@ -240,7 +274,7 @@ export class ConversationModel {
 }
 
 /** Where loading earlier entries stands for `items`: the start reached when nothing is earlier, else `held`. */
-function earlierOf(items: readonly TranscriptItem[], held: "more" | "loading"): Earlier {
+function earlierOf(items: readonly TranscriptItem[], held: Earlier): Earlier {
 	return items[0]?.kind === "earlier" ? held : "start";
 }
 

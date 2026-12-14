@@ -3,7 +3,9 @@
 // the items array: nothing is rebuilt per token), loads earlier pages through the feed's `entries` one at a time until
 // the conversation's start, and hands the live documents to its live store; it keeps the conversation's spend ledger
 // (`pi.usage`) and tells its subscribers once it changed, never for a value that kept it (a token); one model per feed,
-// kept weakly. A failed watch, earlier page or gap is a state of its own, which waits for the reader's Retry.
+// kept weakly. A failed watch, earlier page or gap is a state of its own, which waits for the reader's Retry; a value
+// coming meanwhile keeps it. A live slice's listener keeps the view followed as a subscriber does, and the first view's
+// live slices show with its rows.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -29,7 +31,7 @@ const view = (from: number, to: number, docs: object = {}) => ({
 
 /** A feed whose view the test pushes, its `entries` answering pages of a conversation of `total` entries. */
 function feed(total: number) {
-	let listener: ((call: { kind: "value"; value: unknown }) => void) | undefined;
+	let listener: ((call: { kind: "value"; value: unknown } | { kind: "failed"; error: unknown }) => void) | undefined;
 	const state = { watches: 0, stops: 0, queries: [] as EntriesQuery[], value: null as unknown };
 	const ref: FeedRef = {
 		view: {
@@ -55,7 +57,12 @@ function feed(total: number) {
 		},
 		image: async () => new Uint8Array(),
 	};
-	return { ref, state, push: (value: unknown) => listener?.({ kind: "value", value }) };
+	return {
+		ref,
+		state,
+		push: (value: unknown) => listener?.({ kind: "value", value }),
+		fail: (error: unknown) => listener?.({ kind: "failed", error }),
+	};
 }
 
 /** A schedule the test runs (no frames in Node). */
@@ -212,6 +219,128 @@ describe("the conversation's model, when a load fails", () => {
 		await settle();
 		assert.equal(asks, 2);
 		assert.ok(!model.items().includes(gap), "the gap loaded its first page: it shrank");
+		stop();
+	});
+
+	it("a failed earlier page stays failed when a value comes meanwhile (a token): no ask without Retry", async () => {
+		const { ref, state, push } = feed(160);
+		let asks = 0;
+		const failing: FeedRef = {
+			...ref,
+			entries: () => {
+				asks++;
+				return Promise.reject(new Error("entries refused"));
+			},
+		};
+		state.value = view(111, 160);
+		const model = new ConversationModel(failing, now);
+		const stop = model.subscribe(() => {});
+		await settle();
+		model.loadEarlier();
+		await settle();
+		assert.equal(model.earlier(), "failed");
+		push({ ...view(111, 160), docs: { "pi.live": { run: { taskId: 1, inputs: [], turns: 1 } } } });
+		push(view(111, 161));
+		assert.equal(model.earlier(), "failed", "a token and a new entry keep the failure");
+		model.loadEarlier();
+		await settle();
+		assert.equal(asks, 1);
+		stop();
+	});
+
+	it("a value failing on an open watch is `failed` (the rows held are not current); the next value is ready again", async () => {
+		const { ref, state, push, fail } = feed(2);
+		state.value = view(1, 2);
+		const model = new ConversationModel(ref, now);
+		const heard: string[] = [];
+		const stop = model.subscribe(() => heard.push(model.state()));
+		await settle();
+		assert.equal(model.state(), "ready");
+		fail(new Error("failed derive"));
+		assert.equal(model.state(), "failed");
+		push(view(1, 2));
+		assert.equal(model.state(), "ready");
+		assert.deepEqual(heard, ["ready", "failed", "ready"]);
+		stop();
+	});
+
+	it("Retry after a failed value retires the open watch: one watch at a time", async () => {
+		const { ref, state, fail } = feed(2);
+		state.value = view(1, 2);
+		const model = new ConversationModel(ref, now);
+		const stop = model.subscribe(() => {});
+		await settle();
+		fail(new Error("failed derive"));
+		model.retry();
+		await settle();
+		assert.equal(state.watches, 2);
+		assert.equal(state.stops, 1, "the first watch stopped");
+		assert.equal(model.state(), "ready");
+		stop();
+		assert.equal(state.stops, 2);
+	});
+
+	it("followed again after a failed watch, it waits again: Retry is not needed and no second watch runs", async () => {
+		const signals: AbortSignal[] = [];
+		const gate = Promise.withResolvers<void>();
+		let attempts = 0;
+		const { ref, state } = feed(2);
+		state.value = view(1, 2);
+		const model = new ConversationModel(
+			{
+				...ref,
+				view: {
+					watch: async (context) => {
+						if (++attempts === 1) throw new Error("watch refused");
+						signals.push(context.abortSignal!);
+						await gate.promise;
+						return ref.view.watch(context);
+					},
+				},
+			},
+			now,
+		);
+		const stop = model.subscribe(() => {});
+		await settle();
+		assert.equal(model.state(), "failed");
+		stop();
+		const close = model.subscribe(() => {});
+		assert.equal(model.state(), "waiting", "a fresh follow waits");
+		model.retry();
+		gate.resolve();
+		await settle();
+		close();
+		assert.equal(signals.length, 1, "one watch");
+		assert.ok(
+			signals.every((signal) => signal.aborted),
+			"and it ended with the last subscriber",
+		);
+	});
+});
+
+describe("the conversation's model and its live slices", () => {
+	it("a live slice's listener alone keeps the view followed", async () => {
+		const { ref, state } = feed(2);
+		state.value = view(1, 2, { "pi.live": { run: { taskId: 1, inputs: [], turns: 1 } } });
+		const model = new ConversationModel(ref, now);
+		const stop = model.live.subscribe("busy", () => {});
+		await settle();
+		assert.equal(state.watches, 1);
+		assert.equal(model.live.get("busy"), true);
+		stop();
+		assert.equal(state.stops, 1);
+	});
+
+	it("the first view's live slices show with its rows, before any frame", async () => {
+		const { ref, state } = feed(2);
+		const slot = { callId: "s", name: "codemode", status: "running" };
+		state.value = view(1, 2, { "pi.live": { tools: [slot] } });
+		// Frames that never come: what shows at "ready" must not wait for one.
+		const model = new ConversationModel(ref, () => () => {});
+		const seen: unknown[] = [];
+		const stop = model.subscribe(() => seen.push(model.state() === "ready" ? model.live.get("slot:s") : undefined));
+		await settle();
+		assert.deepEqual(seen, [slot]);
 		stop();
 	});
 });
