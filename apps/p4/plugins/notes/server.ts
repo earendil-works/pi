@@ -1,8 +1,7 @@
-// The notes plugin on the server: the notebooks' store (`store.ts`) and the kind (`thingServer`, target §4, §24). The
-// things layer makes, links, admits and deletes notebooks; this file says what a notebook is for one caller: its order,
-// the pages of its notes the caller loaded (one Chord list per caller) with their authors' names (`People`), a page
-// read now, and the writes. A make's first note is written before the commit that makes the notebook (`making`); its
-// notes go when the thing goes (`deleted`).
+// The notes plugin on the server: the notebooks' store and the kind (target §24).
+// The things layer makes, links, admits and deletes notebooks; this file says what a notebook is for one caller (the
+// pages it loaded are one Chord list per caller). A make's first note is written before the commit that makes the
+// notebook (`making`); its notes go when the thing goes (`deleted`).
 
 import {
 	type Ctx,
