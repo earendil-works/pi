@@ -153,9 +153,11 @@ export class AttachSocket {
 					this.#ackTimer = undefined;
 					this.#unacked = 0;
 					this.#socket = socket;
+					// What the last socket delivered goes first: the loop says connected at once, and the terminal shows
+					// connected only once this socket's snapshot is in.
+					this.#events.onOpened();
 					events.opened();
 					heard();
-					this.#events.onOpened();
 				};
 				socket.onmessage = (message) => {
 					if (abort.signal.aborted) return;

@@ -55,8 +55,9 @@ const ListView = memo(function ListView({ controls, rows, shown, names, unseen }
 			<div
 				aria-label={t("resizeList")}
 				aria-orientation="vertical"
-				aria-valuemin={0}
-				aria-valuenow={width.measured}
+				aria-valuemax={width.measured.max}
+				aria-valuemin={width.measured.min}
+				aria-valuenow={width.measured.now}
 				className={styles.splitter}
 				data-terminals-splitter=""
 				onKeyDown={width.onKeyDown}

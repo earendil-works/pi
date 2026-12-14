@@ -109,8 +109,9 @@ describe("the Terminals pane on a desktop", { skip: BROWSER_SKIP }, () => {
 	});
 
 	// Page audit: the splitter's value was measured only when the list rendered, so a pane resized under a list clamped
-	// to half of it left the value stale.
-	it("says the list's width on its splitter after the pane resized it", async () => {
+	// to half of it left the value stale. Round 2: its value is a share of the pane, its range the stylesheet's (it was
+	// pixels against an implied maximum of 100).
+	it("says the list's share of the pane on its splitter, in its range, also after the pane resized it", async () => {
 		const w = await terminalsWorld(DESKTOP);
 		try {
 			const { page } = w;
@@ -121,11 +122,15 @@ describe("the Terminals pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			await page.browser.click("[data-terminals-new]");
 			await shownLive(w);
 			const listWidth = `Math.round(document.querySelector("[data-terminals-list]").getBoundingClientRect().width)`;
-			const valueNow = `Number(document.querySelector("[data-terminals-splitter]").getAttribute("aria-valuenow"))`;
+			const share = `Math.round(document.querySelector("[data-terminals-list]").getBoundingClientRect().width / document.querySelector("[data-terminals-list]").parentElement.getBoundingClientRect().width * 100)`;
+			const aria = (name: string) =>
+				`Number(document.querySelector("[data-terminals-splitter]").getAttribute("aria-value${name}"))`;
+			const valueNow = aria("now");
+			await page.browser.wait(`${valueNow} === ${share} && ${aria("max")} === 50 && ${aria("min")} > 0`);
 			// Dragged far wider than half the pane: the stylesheet clamps it there.
 			const splitter = await page.browser.box("[data-terminals-splitter]");
 			await page.browser.drag("[data-terminals-splitter]", splitter.x - 2000, splitter.y + splitter.height / 2);
-			await page.browser.wait(`${valueNow} === ${listWidth} && ${listWidth} > 100`);
+			await page.browser.wait(`${valueNow} === 50`);
 			const wide = await page.browser.evaluate<number>(listWidth);
 			await page.browser.call("Emulation.setDeviceMetricsOverride", {
 				width: 1000,
@@ -134,7 +139,7 @@ describe("the Terminals pane on a desktop", { skip: BROWSER_SKIP }, () => {
 				mobile: false,
 			});
 			await page.browser.wait(`${listWidth} < ${wide}`);
-			await page.browser.wait(`${valueNow} === ${listWidth}`);
+			await page.browser.wait(`${valueNow} === ${share}`);
 			noErrors(w);
 		} finally {
 			await w.close();

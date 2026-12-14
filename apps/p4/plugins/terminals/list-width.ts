@@ -1,18 +1,22 @@
 // The width of the Terminals pane's list as the person drags its border (or steps it with the arrow keys), kept per
 // browser in its storage (a full storage keeps it for this page only); none kept: the list's own narrow default (its
-// stylesheet's). The border is a splitter, its value the width laid out, measured whenever the list's box changes size
-// (the pane resized clamps it too).
+// stylesheet's). The border is a splitter, its value the width laid out as a share of the pane (percent, with the range
+// the stylesheet clamps it to: its minimum width, half the pane), measured whenever the list's or the pane's box changes
+// size (the pane resized clamps it too).
 
 import { type KeyboardEvent, type PointerEvent, useLayoutEffect, useState } from "react";
 import { terminalsPlugin } from "./plugin.ts";
 
+/** The splitter's value and range: the list's width laid out and its least and most, in percent of the pane. */
+export type SplitterRange = { readonly now: number; readonly min: number; readonly max: number };
+
 /**
- * The list's width (px; `undefined`: the default), what it measures now (px, for the splitter's value: the default's
- * once laid out), and the splitter's handlers.
+ * The list's width (px; `undefined`: the default), what it measures now (`measured`, for the splitter's value: the
+ * default's once laid out), and the splitter's handlers.
  */
 export type ListWidth = {
 	readonly width: number | undefined;
-	readonly measured: number;
+	readonly measured: SplitterRange;
 	readonly onPointerDown: (event: PointerEvent<HTMLElement>) => void;
 	readonly onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
 };
@@ -26,15 +30,17 @@ const KEY_STEP = 16;
 /** The list's width and how its splitter changes it; `list` is the list's element, measured when a drag starts. */
 export function useListWidth(list: { readonly current: HTMLElement | null }): ListWidth {
 	const [width, setWidth] = useState<number | undefined>(readWidth);
-	const [measured, setMeasured] = useState(0);
+	const [measured, setMeasured] = useState<SplitterRange>(UNMEASURED);
 	// The splitter says the width laid out: the default's, or one the stylesheet clamped (also when the pane resizes).
 	useLayoutEffect(() => {
 		const element = list.current;
-		if (element === null) return;
-		const measure = () => setMeasured(Math.round(element.getBoundingClientRect().width));
+		const pane = element?.parentElement;
+		if (element === null || pane === null || pane === undefined) return;
+		const measure = () => setMeasured((before) => sameRange(before, rangeOf(element, pane)));
 		measure();
 		const observer = new ResizeObserver(measure);
 		observer.observe(element);
+		observer.observe(pane);
 		return () => observer.disconnect();
 	}, [list]);
 	const keep = (next: number) => {
@@ -76,6 +82,30 @@ export function useListWidth(list: { readonly current: HTMLElement | null }): Li
 			keep(Math.max(0, element.getBoundingClientRect().width + step));
 		},
 	};
+}
+
+/** Before the first measure: nothing laid out. */
+const UNMEASURED: SplitterRange = { now: 0, min: 0, max: 50 };
+
+/** The most the list takes of its pane, in percent: its stylesheet's `max-inline-size`. */
+const MAX_SHARE = 50;
+
+/** `element`'s width in its `pane` as the splitter says it (see `SplitterRange`). */
+function rangeOf(element: HTMLElement, pane: HTMLElement): SplitterRange {
+	const whole = pane.getBoundingClientRect().width;
+	if (whole === 0) return UNMEASURED;
+	const share = (px: number) => Math.round((px / whole) * 100);
+	const least = Number.parseFloat(getComputedStyle(element).minInlineSize);
+	return {
+		now: share(element.getBoundingClientRect().width),
+		min: Number.isFinite(least) ? Math.min(share(least), MAX_SHARE) : 0,
+		max: MAX_SHARE,
+	};
+}
+
+/** `before` when `now` says the same, else `now`. */
+function sameRange(before: SplitterRange, now: SplitterRange): SplitterRange {
+	return before.now === now.now && before.min === now.min && before.max === now.max ? before : now;
 }
 
 /** The width kept in this browser, if any. */
