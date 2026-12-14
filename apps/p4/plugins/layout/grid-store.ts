@@ -6,7 +6,7 @@
 // JSON as it wrote it; the host's own `parse` reads it into its shape (a trust boundary: storage holds whatever any
 // version of the host wrote), its `initial` where it refuses it. `useStoredGrid` is a host's hold on one key.
 
-import { type SlotValue, slotOf, useHost, usePageSlot } from "@earendil-works/p4/v1/web";
+import { type StoredSlotValue, slotOf, useHost, usePageSlot } from "@earendil-works/p4/v1/web";
 import { useMemo, useRef } from "react";
 import { layoutPlugin } from "./plugin.ts";
 
@@ -17,9 +17,9 @@ export type StoredGrid<G> = readonly [grid: G, set: (grid: G) => void, drop: () 
  * Every host's grid, by key: the JSON the host wrote (none: no grid stored). A record is JSON text, so its value is
  * a slot's data as it is; the host's `parse` checks its shape.
  */
-const GRIDS = layoutPlugin.pageSlot<SlotValue>("grids", {
-	initial: undefined,
-	stored: { version: 1, parse: (value) => value as SlotValue },
+const GRIDS = layoutPlugin.pageSlot<StoredSlotValue>("grids", {
+	initial: null,
+	stored: { version: 1, parse: (value) => value as StoredSlotValue },
 });
 
 /**
@@ -28,7 +28,7 @@ const GRIDS = layoutPlugin.pageSlot<SlotValue>("grids", {
  * page's from its first meeting on: a host met again on the key finds what the page kept, another browser tab's later
  * write counting from the next page.
  */
-export function useStoredGrid<G extends SlotValue>(
+export function useStoredGrid<G extends StoredSlotValue>(
 	key: string,
 	options: { readonly parse: (value: unknown) => G | undefined; readonly initial: G },
 ): StoredGrid<G> {
@@ -37,7 +37,7 @@ export function useStoredGrid<G extends SlotValue>(
 	// Read once per stored value: a host's inline `parse` and `initial` don't read it again.
 	const latest = useRef(options);
 	latest.current = options;
-	const grid = useMemo(() => (stored === undefined ? undefined : latest.current.parse(stored)), [stored]);
+	const grid = useMemo(() => (stored === null ? undefined : latest.current.parse(stored)), [stored]);
 	const shown = grid ?? options.initial;
 	return useMemo(() => [shown, set, handle.remove] as const, [shown, set, handle.remove]);
 }

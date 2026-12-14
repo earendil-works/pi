@@ -248,6 +248,24 @@ slotOf(host, Draft, notebook).set(""); // the same outside React: read, set, sub
   or its own `parse` (another `version`, or a value refused, starts at `initial`), written through at each set; on a
   full storage the person's least recently used records go first; what never fits stays in page state. `remove`
   takes a part back to `initial` and removes its record (a target met denied).
+- A stored slot holds JSON (`StoredSlotValue`): `null` says absence, since a record can't hold `undefined`
+  (`pageSlot<number | null>("width", { initial: null, stored: { version: 1, schema: nullable(num()) } })`).
+- `stored: { …, evict: "last" }` is for the person's own words (the composer's draft): a full storage gives up such a
+  record only once none of the person's other records is left. Layouts, widths and switches are cheap to lose; leave it
+  out for them.
+- A handle's `set` answers whether storage kept the value: `false` when the value lives in page state alone (storage
+  refused or full). Say so where losing it matters (the composer's "This draft can't be saved on this device").
+- **Across a plugin reload:** a part's live value is bound to the slot's stored `version`. The same version keeps it
+  (a draft survives an apply); another version starts each part over from its record read with the new declaration,
+  else `initial`, and the old code's handles write nothing any more. A slot without `stored` keeps its value whatever
+  the new code declares: change its shape under a new name.
+- **Every piece of browser state is a page slot** (sizes, switches, things put off, recent choices, layouts, drafts),
+  never `localStorage` of your own: a slot is per person, versioned, bounded and catches a full storage where it writes,
+  never in your handler. Slots don't follow other tabs: a change in one tab shows in another from its next page load.
+  Three things stay outside, by what they are: the theme a page draws before its connection and `Me` answer (chrome's
+  `remembered-theme.ts`: read before any person is known, so it is the origin's), the main area's scroll positions per
+  history entry (chrome's `entry-positions.ts`: the tab's `sessionStorage`, per tab), and the sign-in tokens (the base's
+  and the sign-in plugin's).
 
 ## Lists on the page
 

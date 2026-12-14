@@ -3,19 +3,30 @@
 // only (`SlotValue`: no functions or class instances, so a plugin reload never keeps old code: what acts on a slot is
 // a plain module function of the new code). Its value per part (a session, a thing; none: the one value) is kept by
 // the base per page host (base code, which a plugin reload never replaces), so a component remounted by a plugin
-// reload finds it, for the page's life. `usePageSlot` is
-// `useState`'s pair over it; `slotOf` the same outside React (an action, a module function).
+// reload finds it, for the page's life. `usePageSlot` is `useState`'s pair over it; `slotOf` the same outside React (an
+// action, a module function).
 //
-// A slot with `stored` is also kept in browser storage per person and device: one record per part,
-// `pi.page-slot:<person>:<slot>:<part>` = `{ version, lastUse, value }`, read back through the slot's schema or its
-// `parse` (a trust boundary: storage holds whatever any page wrote; another version, or a value refused, starts at
+// A part's live value is bound to its slot's name and stored version (a slot without `stored`: no version). A plugin
+// reload declaring the name again at the same version (or again without `stored`) finds the value; one declaring
+// another version retires the name's values: their handles of the old code set and remove nothing any more, so a
+// pending write of the old code never publishes the old shape again, and each part starts over from its record read
+// with the new declaration (else `initial`). Retired means for good: the old declaration met again (old code rendering
+// once more) gets parts that read `initial` and write nothing, so it can't take the name back. A slot without
+// `stored` that changes its shape takes a new name.
+//
+// A slot with `stored` (JSON values only, `StoredSlotValue`: `null` says absence, as a record can't hold `undefined`)
+// is also kept in browser storage per person and device: one record per part,
+// `pi.page-slot:<person>:<slot>:<part>` = `{ version, lastUse, value, evict? }`, read back through the slot's schema or
+// its `parse` (a trust boundary: storage holds whatever any page wrote; another version, or a value refused, starts at
 // `initial`) once per page, the first time the part is met with the person known, unless the page set or removed the
-// part already (then its value is written through, or its record removed, instead); written through at every set; a
-// part's `remove` (a host meeting its target denied) takes it back to `initial` and removes its record. Bounded without a cap: on a quota failure the
-// person's records are evicted least recently used first, one at a time, the write retried; if it never fits, the
-// evicted ones are written back and the value stays in page state alone, as it does when storage is refused. Records
-// are scanned only on a quota failure. The person is the page's `Me`, held once per page host. Browser only, exported
-// from `/v1/web`.
+// part already (then its value is written through, or its record removed, instead); written through at every set,
+// which answers whether storage kept it; a part's `remove` (a host meeting its target denied) takes it back to
+// `initial` and removes its record. Bounded without a cap: on a quota failure the person's records are evicted one at a
+// time, the write retried: least recently used first, those of slots stored with `evict: "last"` (the person's own
+// words: a draft) only once no other is left, least recently used first among them; the record says which it is, so a
+// page that never declared the slot evicts it right too. If the value never fits, the evicted ones are written back
+// and the value stays in page state alone, as it does when storage is refused. Records are scanned only on a quota
+// failure. The person is the page's `Me`, held once per page host. Browser only, exported from `/v1/web`.
 
 import { useHost } from "@earendil-works/chord/react";
 import { useMemo, useSyncExternalStore } from "react";
@@ -41,13 +52,33 @@ export type SlotValue =
 	| readonly SlotValue[]
 	| { readonly [key: string]: SlotValue };
 
+/** What a stored page slot holds: JSON, so what is read back is what was set (`null` says absence). */
+export type StoredSlotValue =
+	| string
+	| number
+	| boolean
+	| null
+	| readonly StoredSlotValue[]
+	| { readonly [key: string]: StoredSlotValue };
+
 /**
- * How a slot is kept in browser storage: its record's version, and what reads a record's value back: the slot's schema,
- * or a `parse` of its own (a recursive shape a schema doesn't say; `undefined`: refused).
+ * How a slot is kept in browser storage: its record's version, what reads a record's value back (the slot's schema, or
+ * a `parse` of its own: a recursive shape a schema doesn't say; `undefined`: refused), and `evict: "last"` for records
+ * a full storage gives up only once no other of the person's is left (the person's own words: a draft).
  */
 export type SlotStorage<T> =
-	| { readonly version: number; readonly schema: Schema<T>; readonly parse?: undefined }
-	| { readonly version: number; readonly parse: (value: unknown) => T | undefined; readonly schema?: undefined };
+	| {
+			readonly version: number;
+			readonly schema: Schema<T>;
+			readonly parse?: undefined;
+			readonly evict?: "last";
+	  }
+	| {
+			readonly version: number;
+			readonly parse: (value: unknown) => T | undefined;
+			readonly schema?: undefined;
+			readonly evict?: "last";
+	  };
 
 /** A page slot (see the file's head): its name, its first value, and how it is stored, if it is. */
 export type PageSlot<T extends SlotValue> = {
@@ -56,16 +87,20 @@ export type PageSlot<T extends SlotValue> = {
 	readonly stored: SlotStorage<T> | undefined;
 };
 
-/** What `pageSlot` takes: the first value, and `stored` to keep it in browser storage too. */
+/**
+ * What `pageSlot` takes: the first value, and `stored` to keep it in browser storage too (a `StoredSlotValue` only: the
+ * web plugin maker's `pageSlot` says so by type).
+ */
 export type PageSlotOptions<T extends SlotValue> = { readonly initial: T; readonly stored?: SlotStorage<T> };
 
 /**
- * A slot's value at one part, outside React: read it, set it (a value or a change of it), follow it, and remove it
- * (back to `initial`, its stored record removed).
+ * A slot's value at one part, outside React: read it, set it (a value or a change of it; answers whether browser
+ * storage kept it: `false` when the slot is stored and the value lives in page state alone, storage refused or full),
+ * follow it, and remove it (back to `initial`, its stored record removed).
  */
 export type SlotHandle<T> = {
 	readonly read: () => T;
-	readonly set: (next: T | ((before: T) => T)) => void;
+	readonly set: (next: T | ((before: T) => T)) => boolean;
 	readonly subscribe: (changed: () => void) => () => void;
 	readonly remove: () => void;
 };
@@ -115,8 +150,13 @@ function slotsOf<P extends Principal>(host: Host<P>): Slots {
 /** The part of the browser's `Storage` the slots use (a test hands it a fake). */
 export type SlotStorageArea = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
 
-/** One record as stored. */
-type SlotRecord = { readonly version: number; readonly lastUse: number; readonly value: unknown };
+/** One record as stored (`evict` only when `"last"`). */
+type SlotRecord = {
+	readonly version: number;
+	readonly lastUse: number;
+	readonly value: unknown;
+	readonly evict?: "last";
+};
 
 /** The prefix of every slot's record: the base's name for them (browser storage is every plugin's). */
 const RECORD = "pi.page-slot";
@@ -124,13 +164,18 @@ const RECORD = "pi.page-slot";
 /** `Me`'s params: none. */
 const NO_PARAMS = {} as const;
 
+/** A slot name's live values: the stored version they were made for (none: not stored), each part's. */
+type Named = { readonly version: number | undefined; readonly parts: Map<string, Part<unknown>> };
+
 /** One page host's slots: each part's handle, and the stored ones' records. */
 export class Slots {
 	readonly #host: HoldingHost;
 	readonly #storage: SlotStorageArea | undefined;
 	readonly #now: () => number;
-	/** Each slot's values by part, by the slot's name: a plugin reload's new declaration finds them. */
-	readonly #values = new Map<string, Map<string, Part<unknown>>>();
+	/** Each slot name's live values: a plugin reload's new declaration of the same version finds them. */
+	readonly #names = new Map<string, Named>();
+	/** Every declaration met: one met again whose version is no longer its name's is old code's. */
+	readonly #met = new WeakSet<PageSlot<SlotValue>>();
 	/** Each declaration's handles by part: its setter writes through as that declaration says. */
 	readonly #handles = new WeakMap<PageSlot<SlotValue>, Map<string, SlotHandle<never>>>();
 	/** The signed-in person, once known; `null` for a caller that is no person (nothing is stored then). */
@@ -162,12 +207,15 @@ export class Slots {
 			read: state.read,
 			subscribe: state.subscribe,
 			set: (next) => {
+				// Retired by a declaration of another version: old code's write publishes nothing.
+				if (kept.retired) return false;
 				const value = typeof next === "function" ? next(state.read()) : next;
 				kept.touched = "set";
 				state.set(value);
-				if (stored !== undefined) this.#write(slot.name, part, stored.version, value);
+				return stored === undefined || this.#write(slot.name, part, stored, value);
 			},
 			remove: () => {
+				if (kept.retired) return;
 				kept.touched = "removed";
 				state.set(slot.initial);
 				if (stored !== undefined) this.#remove(slot.name, part);
@@ -177,33 +225,45 @@ export class Slots {
 		return handle;
 	}
 
-	/** The value of `slot` at `part`, made (and, stored, met) at its first use on this page. */
+	/**
+	 * The value of `slot` at `part`, made (and, stored, met) at its first use on this page; the name's values retired
+	 * first when `slot` is a new declaration of another version, and a retired part for an old declaration met again.
+	 */
 	#value<T extends SlotValue>(slot: PageSlot<T>, part: string): Part<T> {
-		let byPart = this.#values.get(slot.name);
-		if (byPart === undefined) {
-			byPart = new Map();
-			this.#values.set(slot.name, byPart);
+		const declared = slot as PageSlot<SlotValue>;
+		const version = slot.stored?.version;
+		let named = this.#names.get(slot.name);
+		if (named !== undefined && named.version !== version) {
+			// Old code's declaration, met again after a new version took the name: its parts write nothing.
+			if (this.#met.has(declared)) return { kept: keptValue(slot.initial), touched: "no", retired: true };
+			for (const each of named.parts.values()) each.retired = true;
+			named = undefined;
 		}
-		const known = byPart.get(part);
-		// A slot's name is its declaration's: whoever names it names its type.
+		this.#met.add(declared);
+		if (named === undefined) {
+			named = { version, parts: new Map() };
+			this.#names.set(slot.name, named);
+		}
+		const known = named.parts.get(part);
+		// A slot's name and version are its declaration's: whoever names them names its type.
 		if (known !== undefined) return known as Part<T>;
-		const made: Part<T> = { kept: keptValue(slot.initial), touched: "no" };
-		byPart.set(part, made as Part<unknown>);
+		const made: Part<T> = { kept: keptValue(slot.initial), touched: "no", retired: false };
+		named.parts.set(part, made as Part<unknown>);
 		if (slot.stored !== undefined) this.#meet(slot.name, part, slot.stored, made);
 		return made;
 	}
 
 	/**
 	 * Meets a stored part once the person is known: its record read back into page state while the page hasn't set or
-	 * removed the part; else the page's value written through, or its record removed.
+	 * removed the part; else the page's value written through, or its record removed. A part retired meanwhile is left.
 	 */
 	#meet<T>(name: string, part: string, stored: SlotStorage<T>, made: Part<T>): void {
 		const met = () => {
 			const person = this.#person;
-			if (person === null || person === undefined) return;
+			if (person === null || person === undefined || made.retired) return;
 			switch (made.touched) {
 				case "set":
-					this.#write(name, part, stored.version, made.kept.read());
+					this.#write(name, part, stored, made.kept.read());
 					return;
 				case "removed":
 					this.#remove(name, part);
@@ -217,7 +277,7 @@ export class Slots {
 			const value = parsedBy(stored, record.value);
 			if (value === undefined) return;
 			made.kept.set(value);
-			this.#write(name, part, stored.version, value);
+			this.#write(name, part, stored, value);
 		};
 		// The first stored part follows the page's `Me`; who it is may be known at once (`Me` live already).
 		if (this.#person === undefined && this.#waiting === undefined) {
@@ -230,7 +290,6 @@ export class Slots {
 		}
 		this.#waiting?.push(met);
 	}
-
 	/** Follows the page's `Me` (held for the page's life, shared with every other holder) until a value tells who. */
 	#followPerson(): void {
 		const taken = heldStoreOf(this.#host).take(Me, NO_PARAMS, paramsKey(NO_PARAMS));
@@ -285,43 +344,54 @@ export class Slots {
 		}
 	}
 
-	/** Writes `value` as `name`'s record at `part`, its latest use, once the person is known (see the file's head). */
-	#write(name: string, part: string, version: number, value: unknown): void {
+	/**
+	 * Writes `value` as `name`'s record at `part`, its latest use (see the file's head); answers whether storage kept it.
+	 * Before the person is known it is written once they are (`#meet`): kept, as far as anyone can tell yet.
+	 */
+	#write<T>(name: string, part: string, stored: SlotStorage<T>, value: T): boolean {
 		const person = this.#person;
-		if (person === null || person === undefined || this.#storage === undefined) return;
-		const text = JSON.stringify({ version, lastUse: this.#now(), value } satisfies SlotRecord);
-		this.#fits(person, recordName(person, name, part), text);
+		if (person === undefined) return true;
+		if (person === null || this.#storage === undefined) return false;
+		const record: SlotRecord = { version: stored.version, lastUse: this.#now(), value };
+		const text = JSON.stringify(stored.evict === undefined ? record : { ...record, evict: stored.evict });
+		return this.#fits(person, recordName(person, name, part), text);
 	}
 
 	/**
-	 * Writes `text` as `record`; on a quota failure evicts `person`'s other records least recently used first, one at a
-	 * time, retrying, and writes the evicted back when it never fits.
+	 * Writes `text` as `record`; on a quota failure evicts `person`'s other records one at a time (`#evictionOrder`),
+	 * retrying, and writes the evicted back when it never fits. Answers whether it was written.
 	 */
-	#fits(person: PersonId, record: string, text: string): void {
+	#fits(person: PersonId, record: string, text: string): boolean {
 		const storage = this.#storage!;
-		if (tryWrite(storage, record, text) !== "full") return;
+		const first = tryWrite(storage, record, text);
+		if (first !== "full") return first === "written";
 		const evicted: (readonly [string, string])[] = [];
-		for (const victim of this.#leastRecent(person, record)) {
+		for (const victim of this.#evictionOrder(person, record)) {
 			const old = storage.getItem(victim);
 			if (old === null) continue;
 			storage.removeItem(victim);
 			evicted.push([victim, old]);
-			if (tryWrite(storage, record, text) === "written") return;
+			if (tryWrite(storage, record, text) === "written") return true;
 		}
 		for (const [victim, old] of evicted) tryWrite(storage, victim, old);
+		return false;
 	}
 
-	/** `person`'s stored records but `except`, least recently used first (a scan: only on a quota failure). */
-	#leastRecent(person: PersonId, except: string): readonly string[] {
+	/**
+	 * `person`'s stored records but `except`, in the order a full storage evicts them: least recently used first, those
+	 * stored with `evict: "last"` after every other (a scan: only on a quota failure).
+	 */
+	#evictionOrder(person: PersonId, except: string): readonly string[] {
 		const storage = this.#storage!;
 		const prefix = `${RECORD}:${person}:`;
-		const found: { readonly name: string; readonly lastUse: number }[] = [];
+		const found: { readonly name: string; readonly last: boolean; readonly lastUse: number }[] = [];
 		for (let index = 0; index < storage.length; index++) {
 			const name = storage.key(index);
 			if (name === null || name === except || !name.startsWith(prefix)) continue;
-			found.push({ name, lastUse: this.#stored(name)?.lastUse ?? 0 });
+			const record = this.#stored(name);
+			found.push({ name, last: record?.evict === "last", lastUse: record?.lastUse ?? 0 });
 		}
-		return found.sort((a, b) => a.lastUse - b.lastUse).map(({ name }) => name);
+		return found.sort((a, b) => Number(a.last) - Number(b.last) || a.lastUse - b.lastUse).map(({ name }) => name);
 	}
 
 	/** Record `name` as stored (`undefined`: none, unreadable, or storage refused). */
@@ -331,16 +401,20 @@ export class Slots {
 			// Storage holds whatever any page code wrote: a trust boundary.
 			const record: unknown = text === null || text === undefined ? undefined : JSON.parse(text);
 			if (typeof record !== "object" || record === null) return undefined;
-			const { version, lastUse, value } = record as Record<string, unknown>;
-			return typeof version === "number" && typeof lastUse === "number" ? { version, lastUse, value } : undefined;
+			const { version, lastUse, value, evict } = record as Record<string, unknown>;
+			if (typeof version !== "number" || typeof lastUse !== "number") return undefined;
+			return evict === "last" ? { version, lastUse, value, evict } : { version, lastUse, value };
 		} catch {
 			return undefined;
 		}
 	}
 }
 
-/** A slot's part: its kept value, and whether the page set or removed it (what meeting its record does then). */
-type Part<T> = { readonly kept: Kept<T>; touched: "no" | "set" | "removed" };
+/**
+ * A slot's part: its kept value, whether the page set or removed it (what meeting its record does then), and whether a
+ * declaration of another version retired it (its handles write nothing).
+ */
+type Part<T> = { readonly kept: Kept<T>; touched: "no" | "set" | "removed"; retired: boolean };
 
 /** `value` read back through `stored`'s `parse`, else its schema; `undefined`: refused. */
 function parsedBy<T>(stored: SlotStorage<T>, value: unknown): T | undefined {

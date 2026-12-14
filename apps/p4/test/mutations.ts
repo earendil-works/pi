@@ -1332,6 +1332,46 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/code-lines.test.ts"],
 		fails: "the selection kept in the long JSON",
 	},
+	{
+		rule: "page slots: a full storage evicts records stored with evict last only once no other is left",
+		file: "src/api/v1/web/page-slot.ts",
+		find: "Number(a.last) - Number(b.last) || ",
+		replace: "",
+		tests: ["test/page-slot.test.tsx"],
+		fails: "the ordinary record went first",
+	},
+	{
+		rule: "page slots: a part's live value is bound to its slot's version",
+		file: "src/api/v1/web/page-slot.ts",
+		find: "if (named !== undefined && named.version !== version) {",
+		replace: "if (named !== undefined && false) {",
+		tests: ["test/page-slot.test.tsx"],
+		fails: "the live old value not kept: initial",
+	},
+	{
+		rule: "page slots: a new version retires the old declaration's parts",
+		file: "src/api/v1/web/page-slot.ts",
+		find: "for (const each of named.parts.values()) each.retired = true;",
+		replace: "",
+		tests: ["test/page-slot.test.tsx"],
+		fails: "the old declaration's set is retired",
+	},
+	{
+		rule: "page slots: an old declaration met again can't take its name back",
+		file: "src/api/v1/web/page-slot.ts",
+		find: 'if (this.#met.has(declared)) return { kept: keptValue(slot.initial), touched: "no", retired: true };',
+		replace: "",
+		tests: ["test/page-slot.test.tsx"],
+		fails: "old code meeting a new part writes nothing",
+	},
+	{
+		rule: "page slots: set answers whether storage kept the value",
+		file: "src/api/v1/web/page-slot.ts",
+		find: 'if (first !== "full") return first === "written";',
+		replace: 'if (first !== "full") return true;',
+		tests: ["test/page-slot.test.tsx"],
+		fails: "storage refused",
+	},
 ];
 
 await mutate(MUTATIONS);
