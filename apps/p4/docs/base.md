@@ -48,19 +48,25 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
 
 - **A Pi's directories** (`files.ts`): config (`pi.json`, the owner's plugin root), data (stores, sign-ins, sockets:
   `ServerRuntime.dataDir`), state (the log: `stateDir`), cache (`cacheDir`), each where the platform puts that kind
-  (`piDirsOn`: Apple's folders on macOS, `pi/pis/<name>` in the XDG base directories elsewhere), or one directory with
-  `--dir`. The layout is shared by every Pi tool and stated once in pi-env's `docs/paths.md`; its fixture
+  (`piDirsOn`: Apple's folders on macOS, the XDG base directories elsewhere; the config in `pi/server/<name>`, the rest
+  in `pi/pis/<name>`), or one directory with `--dir`, and its plugin roots, resolved once (`PiDirs.plugins`): its
+  config's, then the family folder's (`pi/plugins`); `--dir` its own alone. The server's roots are them in order after
+  the built-ins, so a plugin of one name loads from the Pi's own (Chord's discovery takes the first root's and
+  reports the other as a problem).
+  The layout is shared by every Pi tool and stated once in pi-env's `docs/paths.md`; its fixture
   `docs/platform-paths.json` pins `piDirsOn` (`test/files.test.ts`). On macOS no variable is read: the Mac app,
   started from Finder, would not see them. The supervisor's server opens the real paths the command resolved
   (`P4_PI_DIRS`), also after a crash. Pis of the earlier layout (`~/.pi/p4/<name>`) are moved by hand (README).
 - **Private directories:** every open makes each 0700 (files 0600) and refuses the home directory, a root, another
   user's, a parent others may change, and for the data directory a path too long for its sockets even through a short
-  link (`checkSocketPaths`). The config directory and its plugin root hold code the server runs: one other users may
+  link (`checkSocketPaths`). The plugin roots and the folders holding them (the config directory, the family folder)
+  hold code the server runs: they are checked first, changing nothing (`checkPluginRoot`), and one other users may
   write to is refused (the owner checks it); its group writing is allowed, as for the parent (a umask of 002 makes a
-  cloned plugin root 0775). In a cache directory others may write to, p4's own entry (`node/`) is removed, nothing
-  else (with `--dir` it is `<dir>/cache`, a name the owner may use). Data and state are
-  declared hidden from agents by the environments plugin (`MachineHost.hidden`); the config is not, so an agent can
-  work on the owner's plugins (with `--dir` the config is in the data directory, so hidden too).
+  cloned plugin root 0775); a plugin root the server makes is 0700, whatever the umask. In a cache directory others
+  may write to, p4's own entry (`node/`) is removed, nothing else (with `--dir` it is `<dir>/cache`, a name the owner
+  may use). Data and state are declared hidden from agents by the environments plugin (`MachineHost.hidden`); the
+  config is not, so an agent can work on the owner's plugins (with `--dir` the config is in the data directory, so
+  hidden too).
 - **`server.sock` is taken first:** it is the lock (a second server on the directory fails) and the channel, one JSON
   request and answer. `{ kind: "status" }` answers `ServerStatus` (pid, workers' pids, port, version, `startedAt`);
   `{ kind: "command", name, args? }` runs that entry of `ServerCommands`, `args` the command line's (JSON, which the
