@@ -133,10 +133,12 @@ describe("an override kind in a place's Settings", { skip: BROWSER_SKIP }, () =>
 			const here = await w.thing("Team files", { kind, workspace: w.team });
 			await w.role(w.party, "none", { thing: here });
 			await w.probe("settings");
-			await w.shows(`[data-things-list] [data-things-row="${here}"] [data-things-not-in-effect]`);
-			await w.shows(`[data-things-list] [data-things-row="${above}"]`);
+			// Both of the kind: one group, folded open to them.
+			await press(w, `[data-things-list] [data-things-kind-group="${kind}"]`);
+			await w.shows(`[data-things-kind-item="${here}"] [data-things-not-in-effect]`);
+			await w.shows(`[data-things-kind-item="${above}"]`);
 			assert.ok(
-				await w.gone(`[data-things-row="${above}"] [data-things-not-in-effect]`),
+				await w.gone(`[data-things-kind-item="${above}"] [data-things-not-in-effect]`),
 				"the one above is in effect",
 			);
 			assert.deepEqual(w.page.browser.errors, []);
