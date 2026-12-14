@@ -4,12 +4,13 @@
 // breaks and more arguments), a template joining one with a separator, and a `FolderPath` minted outside `/v1` (a cast
 // across lines too); it passes a type's import of `node:path`, a server facet's `node:path`, a split of a value no path
 // name holds, comments and strings, a route constant's template, tests, the rules' own file, and a line whose
-// `machine-paths:` comment says why; it checks a plugin root or one plugin named (no `src/`); and it passes p4's own
-// code.
+// `machine-paths:` comment says why; it reads TSX as the parser does (an element inside an expression or a type
+// argument hides nothing; a split appended to any of p4's TSX files is found); it checks a plugin root or one plugin
+// named (no `src/`); and it passes p4's own code.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
@@ -145,6 +146,60 @@ describe("the machine-paths guard", () => {
 			],
 			"TSX read as TSX",
 		);
+	});
+
+	it("reads elements inside expressions and type arguments as the parser does: nested TSX hides no code", async (t) => {
+		// Astra B, ERNDL-1769 round 3: an element inside an expression ended the lexer's reading of the rest of the file.
+		const bad = 'folder.split("/")';
+		const after = 'export const probe = (folder: string) => folder.split("/");';
+		const root = await tree({
+			"plugins/acme/web.tsx": [
+				`const a = <div>{ok ? <A /> : ${bad}}</div>;`,
+				`const b = <Row title={ok ? <A>Text</A> : ${bad}} />;`,
+				"const c = <Row title={<A>Text</A>} />;",
+				"const d = <Row<Item> icon={icon} />;",
+				`const e = <Row icon={<A />}>Try ${bad}</Row>;`,
+				`const f = <><A />{${bad}}</>;`,
+				'const g = <div>{entries.map((e) => <span>{e.folder.split("/")}</span>)}</div>;',
+				after,
+			].join("\n"),
+			"plugins/acme/worker.ts": 'import { type ParsedPath as Paths, join as read } from "node:path";\n',
+		});
+		t.after(() => rm(root, { recursive: true, force: true }));
+		assert.deepEqual(
+			places(guard(root).lines),
+			[
+				"plugins/acme/web.tsx:1",
+				"plugins/acme/web.tsx:2",
+				"plugins/acme/web.tsx:6",
+				"plugins/acme/web.tsx:7",
+				"plugins/acme/web.tsx:8",
+				"plugins/acme/worker.ts:1",
+			],
+			"nested TSX read whole",
+		);
+	});
+
+	it("finds a split appended to any of p4's own TSX files", async (t) => {
+		// Astra B, round 3: appended to each plugin's TSX file, the lexer missed 148 of 255.
+		const plugins = fileURLToPath(new URL("../plugins/", import.meta.url));
+		const files = (await readdir(plugins, { recursive: true })).filter(
+			(file) => file.endsWith(".tsx") && !/(?:^|[\\/])(?:test|vendor)[\\/]/.test(file),
+		);
+		const after = '\nexport const probe = (folder: string) => folder.split("/");\n';
+		const copies: Record<string, string> = {};
+		for (const [at, file] of files.entries())
+			copies[`plugins/acme/f${at}.tsx`] = (await readFile(join(plugins, file), "utf8")) + after;
+		const root = await tree(copies);
+		t.after(() => rm(root, { recursive: true, force: true }));
+		const found = new Set(
+			guard(root)
+				.lines.filter((line) => line.endsWith(after.trim()))
+				.map((line) => line.split(":")[0]),
+		);
+		const missed = files.filter((_, at) => !found.has(`plugins/acme/f${at}.tsx`));
+		assert.ok(files.length > 200, "p4's TSX files found");
+		assert.deepEqual(missed, [], "every appended split found");
 	});
 
 	it("passes comments, strings, a type's import and a route constant's template", async (t) => {

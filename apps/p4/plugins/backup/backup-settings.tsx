@@ -189,7 +189,7 @@ const SESSIONS = "sessions";
 /** A folder target's place, as the part reads it from the chosen target (another type's: none). */
 function folderOf(target: ChosenTarget | null): Location | undefined {
 	if (target?.type !== "folder") return undefined;
-	// The store checked them against the folder type's schema when they were chosen (a full path).
+	// machine-paths: stored as the folder target's open placed it (a placed folder), checked against its schema then.
 	const { machine, path } = target.settings as { machine: MachineId; path: FolderPath };
 	return { machine, folder: path };
 }
