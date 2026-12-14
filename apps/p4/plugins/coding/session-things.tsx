@@ -1,11 +1,11 @@
 // Things · N (ERNDL-1314; target §20, "The session frame"): the things living in a session but its fixed parts, its own
 // agent thing among them (`useSessionThings` over `sessionThingRows`, read once by the frame), counted on a button
 // (none while it has none: in the header on a desktop, the last chip of the area's strip on a phone), listed as its
-// Settings face's Here lists them (`HereRows`) in a popover on a desktop and a sheet on a phone. A row's tap opens its
-// thing (in the view its row picks) in the session's area (`useSessionSide().open(thing)`, focused) and closes the
-// list, its ⋯ the row's one sheet: the rows open through a view host of its own around them; anything else a row opens
-// (a Settings face) goes to the host around the list (`useLinks().open`). Settings' Here stays the place to manage
-// them.
+// Settings face's Here lists them (`HereRows`: a group of several folds open in place) in a popover on a desktop and a
+// sheet on a phone. A row's tap opens its thing (in the view its row picks) in the session's area
+// (`useSessionSide().open(thing)`, focused) and closes the list, its ⋯ the row's one sheet: the rows open through a view
+// host of its own around them; anything else a row opens (a Settings face) goes to the host around the list
+// (`useLinks().open`). Settings' Here stays the place to manage them.
 
 import { Button, Popover } from "@earendil-works/elanor-react";
 import type { ManagedRow, SessionId, WorkspaceId } from "@earendil-works/p4/v1";

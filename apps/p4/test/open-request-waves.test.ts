@@ -9,7 +9,7 @@
 // sends nothing); a workspace's address holds its `Workspace` beside `Locate`; a thing's row opens the thing at the
 // address naming its view, whose hold leaves with `Locate`. The numbers, desktop and phone, as Anna (in Team and Team 2
 // with the management ticks): a workspace's link 2 (its `Locate` and `Workspace`, then its Settings face's lists), its
-// notebooks' list and a notebook's row sheet 0 (what the face holds already), the sheet's Open 1, a reload of the
+// notebooks' fold and a notebook's row sheet 0 (what the face holds already), the sheet's Open 1, a reload of the
 // notebook's address 1, a typed link to a notebook naming no view 2 (`Locate`, then the view's hold with its list), the
 // notebook's Settings face from its title row's ⚙ 1, Back within the linger 0, "+ New here" 1 (the place's things list
 // an override kind's offer reads); Pi opens with nothing there, so its places draw their own views. Every built-in
@@ -288,7 +288,7 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			const seen: Record<string, number> = {};
 			// A workspace's link: its `Locate` and its `Workspace` together, then its face's lists.
 			seen.link = await loaded(page, workspace(tree.team), team);
-			// Its notebooks: one row with their count, its list a sheet of what the face holds already.
+			// Its notebooks: one row with their count, folding open in place to what the face holds already.
 			seen.list = await waves(
 				page,
 				click('[data-things-kind-group="pi.notes.notes"]'),

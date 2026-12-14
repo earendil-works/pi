@@ -2,7 +2,7 @@
 // one rule for every row) in a browser, on the real store, at both widths: a thing living here whose sheet renames it
 // in place, offers Move…, opens it and deletes it behind its question; a thing from above with its origin whose
 // sheet opens it and hides it here, where it stays, and Hidden here showing it again; a kind's things past one as one
-// row with their count opening their searched list, a pick its sheet. Skipped without `P4_BROWSER_TESTS=1` and
+// row with their count folding their rows open in place, a pick its sheet. Skipped without `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -103,7 +103,7 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
-		it(`a kind's things past one: one row with their count, opening their list, a pick its sheet (${form})`, async () => {
+		it(`a kind's things past one: one row with their count, folding open in place, a pick its sheet (${form})`, async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				const plan = await w.thing("Plan", { kind: NotesKind.name });
@@ -113,13 +113,15 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.wait(`document.querySelector(${JSON.stringify(group)})?.textContent.endsWith("2")`);
 				assert.ok(await w.gone(`${FACE} [data-things-row="${plan}"]`), "no row of its own");
 				await press(w, group);
-				const list = `[data-things-kind-list="${NotesKind.name}"]`;
-				await w.page.browser.settled(list);
-				await w.page.browser.type(`${list} [data-things-kind-search]`, "pla");
-				await w.page.browser.wait(
-					`document.querySelectorAll(${JSON.stringify(`${list} [data-things-kind-item]`)}).length === 1`,
+				const items = `${FACE} [data-things-list] [data-things-kind-item]`;
+				await w.page.browser.wait(`document.querySelectorAll(${JSON.stringify(items)}).length === 2`);
+				assert.equal(
+					await w.page.browser.evaluate<string>(
+						`document.querySelector(${JSON.stringify(group)}).getAttribute("aria-expanded")`,
+					),
+					"true",
 				);
-				await press(w, `${list} [data-things-kind-item="${plan}"]`);
+				await press(w, `${items}[data-things-kind-item="${plan}"]`);
 				await w.page.browser.settled(`[data-things-thing-sheet="${plan}"]`);
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {

@@ -405,7 +405,8 @@ export function ActionRow({ label, Icon, onChoose, href, danger, plain, disabled
 /**
  * A row folding the rows below it open in place, the whole row its button: its label (a muted line under it with
  * `description`), then at its end their count while folded and ▾, or ▴ while open. The things plugin's own views draw
- * it (the add sheet's Configuration); the rows it folds are the caller's, drawn below it while `open`.
+ * it (the add sheet's Configuration, a place's kind groups on Settings and in `HereRows`); the rows it folds are the
+ * caller's, drawn below it while `open`.
  */
 export function FoldRow({
 	label,

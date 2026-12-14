@@ -1,8 +1,9 @@
 // A workspace's Settings face groups its rows (`workspace-settings.tsx`, target §20 "Workspace Settings") in a
 // browser, at both widths: kinds implementing an interface with a heading are one group under it (the add sheet's
-// rule), "Machines N" for This device and boxes of a test machine kind at Pi, opening the list of all of them (each with
-// its kind), a pick opening the thing's sheet; one group across places, with the origin only on each inherited item.
-// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// rule), "Machines N" for This device and boxes of a test machine kind at Pi, folding open in place to all of them a
+// step in (each with its kind; no sheet), a pick opening the thing's sheet; one group across places, with the origin
+// only on each inherited item. The fold's rules on page stand-ins: `workspace-settings.test.tsx`. Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -24,7 +25,7 @@ for (const [form, viewport] of [
 	["phone", PHONE],
 ] as const) {
 	describe(`a workspace's Settings groups by interface (${form})`, { skip: BROWSER_SKIP }, () => {
-		it("shows This device and two boxes as Machines 3, listing all three; one box below joins the group", async () => {
+		it("shows This device and two boxes as Machines 3, folding open to all three; one box below joins the group", async () => {
 			const w = await pageWorld({
 				as: "owner",
 				viewport,
@@ -43,11 +44,26 @@ for (const [form, viewport] of [
 				assert.ok(await w.gone(`[data-things-kind-group="${EditBox.name}"]`), "no group of the kind of its own");
 				await w.page.browser.screenshot(`${SHOTS}/settings-machines-${viewport.width}.png`);
 				await press(w, MACHINES);
-				await w.shows(`[data-things-kind-list="${MachineV1.name}"] [data-things-kind-item]`);
+				await w.shows(`[data-things-list] [data-things-kind-item]`);
 				assert.equal(
 					await w.page.browser.evaluate<number>(`document.querySelectorAll("[data-things-kind-item]").length`),
 					3,
-					"the list holds every machine",
+					"the fold holds every machine",
+				);
+				assert.equal(
+					await w.page.browser.evaluate<string>(`document.querySelector(${JSON.stringify(MACHINES)}).innerText`),
+					"Machines",
+					"open, the group's row drops its count",
+				);
+				assert.ok(
+					await w.page.browser.evaluate<boolean>(`document.querySelector("[data-sheet-close]") === null`),
+					"in place: no sheet",
+				);
+				assert.ok(
+					await w.page.browser.evaluate<boolean>(
+						`(() => { const pad = (e) => parseFloat(getComputedStyle(e).paddingInlineStart); return pad(document.querySelector("[data-things-kind-item]")) > pad(document.querySelector(${JSON.stringify(MACHINES)})); })()`,
+					),
+					"its things a step in",
 				);
 				// Each row once: This device's kind is "This device", its name too, so no kind at its end.
 				const items = await w.page.browser.evaluate<string[]>(
@@ -57,7 +73,7 @@ for (const [form, viewport] of [
 					items.includes("This device"),
 					`a name that is its kind's title shows once: ${JSON.stringify(items)}`,
 				);
-				await w.page.browser.screenshot(`${SHOTS}/settings-machines-list-${viewport.width}.png`);
+				await w.page.browser.screenshot(`${SHOTS}/settings-machines-open-${viewport.width}.png`);
 				// A shared origin still belongs on each thing, not the group.
 				await w.thing("Aardvark", { kind: NotesKind.name });
 				await w.probe("settings", { w: w.team });
@@ -82,7 +98,7 @@ for (const [form, viewport] of [
 				);
 				await w.page.browser.screenshot(`${SHOTS}/settings-machines-team-${viewport.width}.png`);
 				await press(w, MACHINES);
-				await w.page.browser.settled(`[data-things-kind-list="${MachineV1.name}"]`);
+				await w.page.browser.settled(`[data-things-list] [data-things-kind-item]`);
 				const inherited = `[data-things-kind-item] [data-things-from="${w.pi}"]`;
 				assert.deepEqual(
 					await w.page.browser.evaluate(`[...document.querySelectorAll('${inherited}')].map(e => e.textContent)`),

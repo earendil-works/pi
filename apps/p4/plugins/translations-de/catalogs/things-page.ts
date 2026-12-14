@@ -36,7 +36,6 @@ export const catalog = {
 		ownersOnly: "nur Eigentümer",
 		startApp: "Start-App",
 		startAppLine: "Was alle unter der Adresse dieses Pi sehen",
-		searchKind: (kind: string) => `${kind} suchen`,
 		noneFoundHere: "Nichts gefunden.",
 		topFixed: "Oberste Ebene dieses Pi: Kann nicht verschoben oder archiviert werden.",
 		hidden: "Deaktiviert",

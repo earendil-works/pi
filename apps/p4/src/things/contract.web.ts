@@ -284,8 +284,8 @@ export const AppCannotShow = thingsWeb.component<{ readonly target: Target; read
 
 /**
  * The things living at `workspace` as its Settings face's Here lists them (`rows`, the place's management rows living
- * there, as the caller chose them): by kind, a kind with one thing its row, one with more a row "<Kind> N" whose sheet
- * lists them with a search. A thing's row opens its one sheet (`tap: "sheet"`, the default: Settings' rule); with
+ * there, as the caller chose them): by kind, a kind with one thing its row, one with more a row "<Kind> N" folding
+ * their rows open in place below it (its own state, not stored). A thing's row opens its one sheet (`tap: "sheet"`, the default: Settings' rule); with
  * `tap: "open"` (a list for opening things: the coding app's Things · N) its tap opens the thing through the view host
  * (`useLinks().open`, so a host providing its own opens it where it shows things) and its ⋯ the sheet. Rows only: placed
  * in a `RowList`.
