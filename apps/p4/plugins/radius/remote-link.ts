@@ -15,7 +15,8 @@
 // `remote-forward.ts` says (the owner's, a public forward's visitors'), a visitor's ended once its forward is closed or
 // no longer public; every other is refused with 1008 (the browser sees 403): anyone else (a member, a guest) on p4's
 // page, a stream, and a Pi client's channel (no request). The relay's upgrade answer names the forwards' origins
-// (`relay-origins.ts`), read at each connect.
+// (`relay-origins.ts`), read at each connect. `channel_tickets=1` asks for a single-use ticket on each WebSocket
+// channel, so pairing it need not authenticate the owner again.
 
 import { setTimeout as sleep } from "node:timers/promises";
 import { type Context, type Problem, reportError, type Watchable, withAbortSignal } from "@earendil-works/p4/v1";
@@ -132,6 +133,7 @@ async function connectOnce(parts: LinkParts, claim: Claim, owner: Principal, con
 	const url = relayUrl(parts.access.gateway, `/v1/servers/${server}/connect`);
 	if (parts.name !== "") url.searchParams.set("name", parts.name);
 	url.searchParams.set("bridge", "pi-host");
+	url.searchParams.set("channel_tickets", "1");
 	if (claim === "replace") url.searchParams.set("replace", "1");
 	const socket = new WebSocket(url, HOST_SUBPROTOCOL, {
 		headers: { authorization: `Bearer ${bearer}` },
@@ -328,7 +330,7 @@ class HostLink implements ChannelSink {
 	 */
 	#open(message: ChannelOpen): void {
 		const id = message.connection_id;
-		const { request: head, public_origin: origin, kind } = message;
+		const { request: head, public_origin: origin, kind, channel_ticket: ticket } = message;
 		if (
 			this.#channels.has(id) ||
 			kind === "stream" ||
@@ -341,7 +343,7 @@ class HostLink implements ChannelSink {
 		}
 		if (message.forward !== undefined) {
 			this.#openForward(
-				{ id, kind, head, origin, forward: message.forward, window: message.window },
+				{ id, kind, head, origin, forward: message.forward, window: message.window, ticket },
 				message.principal,
 			);
 			return;
@@ -363,7 +365,7 @@ class HostLink implements ChannelSink {
 			const channel =
 				kind === "http"
 					? httpChannel({ id, head, headers, target, window: message.window ?? WINDOW_BYTES, pass: PAGE }, this)
-					: this.#socketTo({ id, head, headers, target });
+					: this.#socketTo({ id, head, headers, target, ticket });
 			this.#channels.set(id, channel);
 		} catch {
 			// The browser's subprotocols may be no tokens: the loopback WebSocket refuses them at once.
@@ -405,7 +407,7 @@ class HostLink implements ChannelSink {
 							},
 							this,
 						)
-					: this.#socketTo({ id, head, headers, target });
+					: this.#socketTo({ id, head, headers, target, ticket: open.ticket });
 			this.#channels.set(id, channel);
 			this.#forwarded.set(id, { forward, kind, visitor });
 			if (visitor) this.#visitors[kind]++;
@@ -416,7 +418,7 @@ class HostLink implements ChannelSink {
 	}
 
 	/** A WebSocket channel to `open.target`, paired on the relay's socket for it. */
-	#socketTo(open: Pick<SocketOpen, "id" | "head" | "headers" | "target">): Channel {
+	#socketTo(open: Pick<SocketOpen, "id" | "head" | "headers" | "target" | "ticket">): Channel {
 		const access = this.#parts.access;
 		const url = relayUrl(access.gateway, `/v1/servers/${this.#connected.server}/channels/${open.id}`);
 		return socketChannel({ ...open, url, bearer: (context) => access.token(context) }, this, this.#context);
@@ -477,7 +479,7 @@ class HostLink implements ChannelSink {
 	}
 }
 
-/** A channel naming a forward: its id, kind, head, public origin, the forward's id, the relay's window. */
+/** A channel naming a forward: its id, kind, head, public origin, the forward's id and the relay's window or ticket. */
 type ForwardOpen = {
 	readonly id: string;
 	readonly kind: "http" | "ws";
@@ -485,6 +487,7 @@ type ForwardOpen = {
 	readonly origin: string;
 	readonly forward: string;
 	readonly window: number | undefined;
+	readonly ticket: string | undefined;
 };
 
 /** An open channel naming a forward: which, its kind, and whether a visitor's. */
