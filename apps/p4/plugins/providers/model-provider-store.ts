@@ -415,7 +415,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					}
 					return found;
 				},
-				placeOf: async ({ providerType, variable, credential, among }, ctx) => {
+				placeOf: async ({ providerType, variable, credential, among, match }, ctx) => {
 					// `logins` of the old Pi answered it: a credential its vault held, so pi-ai's (the carry-over sealed it
 					// on the way, the schema only says JSON).
 					const carried = credential as Credential;
@@ -432,8 +432,10 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 							sameLogin ??= row.provider;
 							continue;
 						}
-						// The first that can't be used, unless a later one follows the same variable.
-						if (place.kind === "none" || (row.variable === variable && variable !== "")) {
+						// The first that can't be used (matching `own`, only one following the same variable), unless a
+						// later one follows the same variable.
+						const sameVariable = row.variable === variable && variable !== "";
+						if ((place.kind === "none" && match === "any") || sameVariable) {
 							place = { kind: "signInAgain", provider: row.provider };
 						}
 					}

@@ -12,6 +12,7 @@ import {
 	readdirSync,
 	readlinkSync,
 	realpathSync,
+	utimesSync,
 	writeFileSync,
 	writeSync,
 } from "node:fs";
@@ -28,7 +29,7 @@ import { invalid } from "../../../src/data/internal.ts";
 import { addressParam, HostData } from "../../../src/node/app/data.ts";
 import { AppInfo, type AppOptions } from "../../../src/node/app/index.ts";
 import { PluginWatcher } from "../../../src/node/plugins/watcher.ts";
-import { changesOf, flushed, rejection } from "../../support.ts";
+import { flushed, rejection } from "../../support.ts";
 import { waitFor } from "../../wait-for.ts";
 import { send } from "../http/support.ts";
 import { holdPipe, readerHolds, untilHeld } from "../pipes.ts";
@@ -314,12 +315,11 @@ describe("applying changes one after another", () => {
 			events.push("rollout");
 			return reload(host, result, ctx);
 		};
-		const marks = changesOf(await app.plugins.state.watch(context));
+		// Each apply verifies what it builds from: an edit needs no wait for its mark (the second one changes no mark: the
+		// plugin is dirty already).
 		const edit = async (text: string): Promise<void> => {
-			const seen = marks.length;
 			await writeFile(join(root, "echo", "server.ts"), ECHO_SERVER.replace('"echo"', JSON.stringify(text)));
 			await settleFileEvents();
-			await waitFor(() => expect(marks.length).toBeGreaterThan(seen));
 		};
 		try {
 			await edit("v2");
@@ -824,16 +824,20 @@ describe('restart needed (decision "A base change answers restart needed")', () 
 	it("answers a base file saved with no event-loop turn before the apply (Astra, round 2, must 1)", async () => {
 		const dir = realpathSync(await tempDir());
 		const file = join(dir, "server.ts");
+		// An old stamp, older than the racy window: a rescan trusts it.
+		const old = new Date(Math.floor(Date.now() / 1000) * 1000 - 3_600_000);
 		await writeFile(file, "v1");
+		utimesSync(file, old, old);
 		const { app } = await testApp({ base: [file] });
-		// Its event marks nothing (as when it is not delivered yet): the apply's own sweep answers.
-		const mark = vi.spyOn(PluginWatcher.prototype, "mark").mockImplementation(() => {});
+		// A rewrite of the same size that keeps the old stamp: no rescan reads it, the apply's own verify does.
 		try {
 			await app.baseWatched;
 			writeFileSync(file, "v2");
+			utimesSync(file, old, old);
+			await settleFileEvents();
+			expect(app.plugins.state.value.base).toEqual([]);
 			expect((await app.applyChanges(context)).restartNeeded).toEqual([file]);
 		} finally {
-			mark.mockRestore();
 			await app.close(context);
 		}
 	});

@@ -52,7 +52,7 @@ export function serveCarryOvers(host: FacetHost<P4Principal>): void {
 /**
  * Exports every carry-over's record on the new Pi, each sealed: the restore's first step, before anything is pulled
  * (`undefined`: nothing to carry). A carry-over that throws refuses the restore, nothing staged yet; so does a file the
- * restored Pi would not read (a carry-over's name empty or too long, its stage none of `CARRY_OVER_STAGES`).
+ * restored Pi would not read (a carry-over's name empty, its stage none of `CARRY_OVER_STAGES`).
  */
 export async function exportCarryOver(
 	carryOvers: ReadonlyMap<string, TableItem<RestoreCarryOver>>,
@@ -61,11 +61,14 @@ export async function exportCarryOver(
 	const records: CarriedRecord[] = [];
 	// Held only once there is something to seal: a Pi with nothing to carry needs no vault.
 	let secrets: Reference<typeof Secrets> | undefined;
+	// Every filing checked before any carry-over exports or anything is sealed: the restored Pi drops a file it would
+	// not read, whole.
 	for (const [name, { value: carryOver, plugin }] of carryOvers) {
-		// Checked before anything is exported or sealed: the restored Pi drops a file it would not read, whole.
 		if (checkValue(CarriedFiling, { name, stage: carryOver.stage }) !== undefined) {
 			throw new Error(`backup: plugin ${plugin} contributed a carry-over with an invalid name or stage`);
 		}
+	}
+	for (const [name, { value: carryOver }] of carryOvers) {
 		const record = await carryOver.exported(ctx);
 		if (record === null) continue;
 		secrets ??= await ctx.get(Secrets, {});

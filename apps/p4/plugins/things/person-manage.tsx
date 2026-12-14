@@ -40,7 +40,7 @@ export type SignInsByPerson =
 /** Every person's sign-ins (see `SignInsByPerson`): one answer per change of the list. */
 export function useSignInsByPerson(): SignInsByPerson {
 	const hold = useHeld(PeopleSignIns, {}, PEOPLE);
-	const people = hold.kind === "ready" ? hold.held.data.people : undefined;
+	const people = hold.kind === "ready" ? hold.held.data.people.rows : undefined;
 	const error = hold.kind === "failed" ? hold.error : hold.kind === "unavailable" ? (hold.why ?? "") : undefined;
 	return useMemo((): SignInsByPerson => {
 		if (people !== undefined) return { kind: "ready", byPerson: new Map(people.map((each) => [each.person, each])) };

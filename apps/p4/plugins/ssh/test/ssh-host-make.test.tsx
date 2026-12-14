@@ -5,77 +5,38 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { type PageStandIns, pageStandIns, standInValue } from "@earendil-works/p4/v1/testing/page";
-import { useHeld } from "@earendil-works/p4/v1/web";
+import { type PageStandIns, pageStandIns, type StandInAnswers } from "@earendil-works/p4/v1/testing/page";
+import { type MakeState, useHeld } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { StrictMode, useState } from "react";
-import { SshDraft, type TestRun } from "../own.ts";
+import type { SshHostInput } from "../contract.ts";
+import { messages } from "../messages.ts";
+import { SshDraft } from "../own.ts";
 import { SshHostMake } from "../ssh-host-make.tsx";
+import sshWeb from "../web.tsx";
+import { type DraftStandIn, draftStandIn, keyOf } from "./draft-stand-in.ts";
 
 const workspace = ids.workspace("team");
-
-/** The key the stand-in stages at its `n`th call. */
-function keyOf(n: number) {
-	return {
-		handle: `handle-${n}`,
-		publicKey: `ssh-ed25519 KEY${n} pi`,
-		type: "ssh-ed25519",
-		fingerprint: `SHA256:${n}`,
-	};
-}
 
 let page: PageStandIns | undefined;
 afterEach(() => page?.close(context));
 
-/**
- * The form on a page whose `SshDraft` stages a new key per call; `stage` holds each staging until the test lets it
- * answer (by default at once).
- */
+/** The form's page, its `SshDraft` played by `draft`, the other calls answered by `answers`. */
 async function opened(
-	stage: (n: number) => Promise<void> = async () => {},
+	draft: DraftStandIn = draftStandIn(),
+	answers: StandInAnswers = () => undefined,
 ): Promise<{ readonly on: PageStandIns; readonly staged: () => number }> {
-	const run = standInValue<TestRun | null>(null);
-	let staged = 0;
+	// The plugin's page facet: its texts.
 	const on = await pageStandIns(
-		{
-			serve: [
-				{
-					serve: (host, calls) =>
-						host.serve(
-							SshDraft,
-							(params, _principal, _admitted, self) => ({
-								run: run.watch(self),
-								stagePassword: (args, ctx) =>
-									calls.answer({ contract: SshDraft.name, params, method: "stagePassword", args }, ctx),
-								stageKey: (args, ctx) =>
-									calls.answer({ contract: SshDraft.name, params, method: "stageKey", args }, ctx),
-								stageManagedKey: async () => {
-									calls.record({
-										contract: SshDraft.name,
-										params,
-										method: "stageManagedKey",
-										args: undefined,
-									});
-									const n = ++staged;
-									await stage(n);
-									return keyOf(n);
-								},
-								test: (args, ctx) =>
-									calls.answer({ contract: SshDraft.name, params, method: "test", args }, ctx),
-							}),
-							{ admit: () => constant(allow({})) },
-						),
-				},
-			],
-		},
+		{ serve: [draft.serve], answers, builtIns: ["things"], facets: [{ name: "ssh", facet: sshWeb }] },
 		context,
 	);
 	page = on;
 	// jsdom has no animations; the install command's code snippet asks for them.
 	Element.prototype.getAnimations = () => [];
-	return { on, staged: () => staged };
+	return { on, staged: draft.staged };
 }
 
 /**
@@ -83,7 +44,7 @@ async function opened(
  * effects mount twice with the draft there, as when its hold comes back after a failure).
  */
 function Form() {
-	const held = useHeld(SshDraft, { workspace }, NO_READ);
+	const held = useHeld(SshDraft, { workspace, machine: "" }, NO_READ);
 	const [open, setOpen] = useState(false);
 	if (!open)
 		return (
@@ -128,7 +89,7 @@ describe("Pi's key in the make form", () => {
 
 	it("doesn't say Testing while it is staged", async () => {
 		const held = Promise.withResolvers<void>();
-		const { on } = await opened(() => held.promise);
+		const { on } = await opened(draftStandIn({ stage: () => held.promise }));
 		try {
 			on.render(<Form />);
 			await open(on);
@@ -139,6 +100,117 @@ describe("Pi's key in the make form", () => {
 			held.resolve();
 		}
 		await waitFor(() => assert.equal(shownKey(), keyOf(1).publicKey));
+		assert.deepEqual(on.errors, []);
+	});
+});
+
+/** The form alone, as the frame renders it (`blocked` while it makes the host); each state it tells, in `states`. */
+function Alone({
+	states,
+	blocked = false,
+}: {
+	readonly states: MakeState<SshHostInput>[];
+	readonly blocked?: boolean;
+}) {
+	return (
+		<SshHostMake
+			blocked={blocked}
+			onState={(state) => {
+				states.push(state);
+			}}
+			suggestName={() => {}}
+			workspace={workspace}
+		/>
+	);
+}
+
+/** The control `selector`, once it shows. */
+function field(selector: string): Promise<HTMLInputElement & HTMLButtonElement> {
+	return waitFor(() => {
+		const found = document.querySelector<HTMLInputElement & HTMLButtonElement>(selector);
+		assert.ok(found !== null, `${selector} shows`);
+		return found;
+	});
+}
+
+/** A failed run `run` of the host-key check, as the draft tells it. */
+function failedRun(draft: DraftStandIn, run: string): void {
+	draft.run.set({ run, status: "failed", match: null });
+}
+
+describe("the make form's draft", () => {
+	it("refused: says why and holds Make, never asking for a test it can't run", async () => {
+		const states: MakeState<SshHostInput>[] = [];
+		const { on } = await opened(draftStandIn({ refused: messages.message("noMake") }));
+		on.render(<Alone states={states} />);
+		await waitFor(() =>
+			assert.equal(document.querySelector("[data-error-line]")?.textContent, "You may not add SSH hosts here."),
+		);
+		const last = states.at(-1);
+		assert.deepEqual(last, { kind: "missing", line: "You may not add SSH hosts here." }, "Make waits for no test");
+		assert.deepEqual(on.errors, []);
+	});
+});
+
+describe("Save anyway", () => {
+	it("chooses nothing for an address changed while its sign-in stages", async () => {
+		const states: MakeState<SshHostInput>[] = [];
+		const draft = draftStandIn();
+		const staging = Promise.withResolvers<string>();
+		const { on } = await opened(draft, (call) => {
+			if (call.method === "test") return "r1";
+			if (call.method === "stagePassword") return staging.promise;
+			return undefined;
+		});
+		on.render(<Alone states={states} />);
+		await on.user.click(await field('[data-ssh-method="password"]'));
+		await on.user.type(await field("[data-ssh-password]"), "pw");
+		await on.user.type(await field("[data-ssh-host]"), "a.example");
+		// Leaving Host checks its key, with no sign-in: nothing staged yet.
+		await on.user.tab();
+		await waitFor(() => assert.ok(on.log.calls.some(({ method }) => method === "test")));
+		failedRun(draft, "r1");
+		await waitFor(() =>
+			assert.equal(document.querySelector<HTMLButtonElement>("[data-ssh-save-anyway]")?.disabled, false),
+		);
+		await on.user.click(await field("[data-ssh-save-anyway]"));
+		await waitFor(() => assert.ok(on.log.calls.some(({ method }) => method === "stagePassword")));
+		await on.user.type(await field("[data-ssh-host]"), "b");
+		staging.resolve("h1");
+		// Its staging answered: the form is free again.
+		await waitFor(() =>
+			assert.equal(document.querySelector<HTMLButtonElement>("[data-ssh-test-run]")?.disabled, false),
+		);
+		assert.ok(
+			states.every((state) => state.kind !== "ready"),
+			"no host is made from a choice made for a.example",
+		);
+		assert.deepEqual(on.errors, []);
+	});
+
+	it("isn't offered while Pi's key is to be installed with the password: only a test installs it", async () => {
+		const draft = draftStandIn();
+		const { on } = await opened(draft, (call) => (call.method === "test" ? "r1" : undefined));
+		on.render(<Alone states={[]} />);
+		await waitFor(() => assert.ok(document.querySelector("[data-ssh-public-key]") !== null));
+		await on.user.click(await field("[data-ssh-install]"));
+		await on.user.type(await field("[data-ssh-install-password]"), "pw");
+		await on.user.type(await field("[data-ssh-host]"), "a.example");
+		await on.user.tab();
+		await waitFor(() => assert.ok(on.log.calls.some(({ method }) => method === "test")));
+		failedRun(draft, "r1");
+		await field("[data-ssh-install-at-test]");
+		assert.ok(document.querySelector("[data-ssh-save-anyway]") === null, "no Save anyway");
+		assert.deepEqual(on.errors, []);
+	});
+});
+
+describe("while the frame makes the host", () => {
+	it("the fields are frozen, so what it makes is what was handed over", async () => {
+		const { on } = await opened();
+		on.render(<Alone blocked states={[]} />);
+		assert.equal((await field("[data-ssh-host]")).disabled, true, "Host frozen");
+		assert.equal((await field("[data-ssh-user]")).disabled, true, "User frozen");
 		assert.deepEqual(on.errors, []);
 	});
 });

@@ -23,9 +23,9 @@ enum HostBridgeWire {
 	/// The largest number the bridge takes: 2^53 - 1.
 	static let maxSequence = (1 << 53) - 1
 
-	/// A values number as the bridge has it: an integer from 0 to 2^53 - 1.
+	/// A values number as the bridge has it: an integer from 1 to 2^53 - 1 (the host numbers from 1).
 	static func sequence(_ value: Any?) -> Int? {
-		guard let number = number(value), let sequence = Int(exactly: number), sequence >= 0, sequence <= maxSequence
+		guard let number = number(value), let sequence = Int(exactly: number), sequence >= 1, sequence <= maxSequence
 		else { return nil }
 		return sequence
 	}

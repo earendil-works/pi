@@ -57,7 +57,12 @@ export function serveCommands(host: FacetHost<P4Principal>): void {
 					// A socket command runs for the owner (only the owner's OS user reaches the socket): the machines are
 					// the ones the owner's machine picker lists, read as the owner.
 					const machines = await runtime.value.host.root(
-						async (ctx) => (await ctx.get(Machines, { workspace: pi })).machines.value,
+						async (ctx) => {
+							// A list: followed for one look, then let go.
+							const watch = await (await ctx.get(Machines, { workspace: pi })).machines.watch(ctx);
+							await watch.stop();
+							return watch.value.rows;
+						},
 						context,
 						{ principal: owner },
 					);

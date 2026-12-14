@@ -1,10 +1,11 @@
-// The team plugin in the coding app (its own registries, `/v1/web`): a "Teams" group in the rail listing the teams
-// right below the rail's root (held by the section itself: the rail stays mounted, also in a phone's closed drawer; drawn
-// through `RailRowView`, so each row opens and has the row menu); team rows' look (a group icon, and how many places
-// they hold as the row's line); and a menu item on team rows opening the team's board. The message of the day needs nothing
-// here: a thing kind with a Settings part, it shows on a place's Settings face like any other.
-import type { ChildRow, WorkspaceId } from "@earendil-works/p4/v1";
-import { GroupIcon, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
+// The team plugin in the coding app (its own registries, `/v1/web/coding`): a "Teams" group in the rail listing the teams
+// right below the rail's root (the root's level as the rail holds it, `model.source.useLevel`: one hold the tree shares,
+// kept while the rail stays mounted, also in a phone's closed drawer; refused it says so, failed its words; drawn through
+// `RailRowView`, so each row opens and has the row menu); team rows' look (a group icon, and a line from the row's own
+// facts, holding nothing); and a menu item on team rows opening the team's board.
+import { Text } from "@earendil-works/elanor-react";
+import type { WorkspaceId } from "@earendil-works/p4/v1";
+import { ErrorLine, GroupIcon, useMessages } from "@earendil-works/p4/v1/web";
 import {
 	type CodingRailRow,
 	type CodingRailSection,
@@ -17,35 +18,32 @@ import { BoardView, Team } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { teamPlugin } from "./plugin.ts";
 
-/** What the group reads of the root, and a team row's line of its team: the children, whole and live. */
-const CHILDREN = ["children"] as const;
-
-/** The teams right below the root, each a rail row. */
+/** The teams right below the root, each a rail row (the rail's own rows of its root's level, its full paths). */
 function TeamsSection({ root, model }: { readonly root: WorkspaceId; readonly model: RailModel }) {
-	const hold = useWorkspace(root, CHILDREN);
-	if (hold.kind !== "ready") return null;
-	return hold.held.data.children.rows
-		.filter((child) => child.kind === Team.name)
-		.map((child) => <RailRowView key={child.workspace} model={model} row={teamRow(root, child)} />);
+	const { t } = useMessages(messages);
+	const level = model.source.useLevel(root, model.rootPath);
+	switch (level.kind) {
+		case "loading":
+			return null;
+		case "unavailable":
+			return <Text>{level.why ?? t("notAvailable")}</Text>;
+		case "failed":
+			return <ErrorLine text={level.error} />;
+		case "ready":
+			return model
+				.level(level.value)
+				.places.filter((row) => row.kind === "workspace" && row.workspaceKind === Team.name)
+				.map((row) => <RailRowView key={row.workspace} model={model} row={row} />);
+	}
 }
 
-/** A team below the root as a rail row (its path from Pi: the root is Pi here, or the place opening with the app). */
-function teamRow(root: WorkspaceId, child: ChildRow): RailRow {
-	return {
-		kind: "workspace",
-		workspace: child.workspace,
-		workspaceKind: child.kind,
-		name: child.name,
-		path: [root, child.workspace],
-		presence: child.presence,
-	};
-}
-
-/** A team row's line: how many places it holds (its own children, held while the row shows). */
+/**
+ * A team row's line, from the row's own facts (a line holding something would hold per row for as long as the rail
+ * shows it): "On the way" for a team the reader is only on the path through, to a team below.
+ */
 function TeamLine({ row }: { readonly row: RailRow }) {
 	const { t } = useMessages(messages);
-	const hold = useWorkspace(row.workspace, CHILDREN);
-	return hold.kind === "ready" ? <span>{t("teamCount", hold.held.data.children.rows.length)}</span> : null;
+	return row.kind === "workspace" && row.presence.kind === "inert" ? <span>{t("onTheWay")}</span> : null;
 }
 
 /** The group in the rail, after Active and before Places. */

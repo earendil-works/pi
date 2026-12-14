@@ -116,8 +116,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a start sent before the place's Defaults have loaded waits for them, never refused",
 		file: `${C}/start-composer.tsx`,
-		find: 'if (makes === undefined || nearest.kind === "loading" || models === undefined) return WAITING;',
-		replace: "if (makes === undefined || models === undefined) return WAITING;",
+		find: 'if (makes === undefined || nearest.kind === "loading" || offered.kind === "loading") return WAITING;',
+		replace: 'if (makes === undefined || offered.kind === "loading") return WAITING;',
 		tests: [`${C}/test/start-composer.test.ts`],
 		fails: "a message sent before the place's Defaults have loaded waits for them",
 	},
@@ -383,8 +383,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1314: a session met archived drops its stored area",
 		file: `${C}/session-frame.tsx`,
-		find: "if (denied) drop();",
-		replace: "if (false) drop();",
+		find: "if (denied) remove();",
+		replace: "if (false) remove();",
 		tests: AREA,
 		fails: "the stored area dropped",
 	},

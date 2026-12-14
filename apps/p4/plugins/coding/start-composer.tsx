@@ -21,8 +21,11 @@
 // gets have loaded waits for them; a place that can't be reached or makes no session for the reader (the session kind
 // not among what it offers), or whose Defaults failed, refuses at once, and says why under Where. A failed make or
 // send gives the message back to the field with its reason: also a new session whose agent thing or conversation is
-// refused, or sends nothing for the reader, and a start screen closed before the message went. Several sends may be on
-// their way at once, each into the session it made. The implementation is keyed by its place, so a host moving it to
+// refused, or sends nothing for the reader, and a start screen closed before the message went. A message that failed
+// after its session was made, sent again at the same place, goes into that session (one session per start, no empty
+// leftovers), kept for the page's life so the screen closing keeps it; a new session is made only once that one takes
+// no message from the reader (gone, archived, no longer theirs). Several sends may be on their way at once, each into
+// the session it made or tried again. The implementation is keyed by its place, so a host moving it to
 // another place starts it afresh.
 
 import { Heading } from "@earendil-works/elanor-react";
@@ -44,13 +47,16 @@ import {
 	type Held,
 	type Hold,
 	PiMark,
+	plugin,
+	slotOf,
 	useHeld,
+	useHost,
 	useLinks,
 	useMessages,
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { ModelPicker, useSessionModels } from "@earendil-works/p4/v1/web/providers";
+import { ModelPicker, type SessionModelsHold, useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import {
 	FirstLogin,
 	type NearestDefaults,
@@ -66,14 +72,37 @@ import { messages } from "./messages.ts";
 import { PlacePicker } from "./place-picker.tsx";
 import { useRailRoot } from "./rail-data.tsx";
 
-/** A first message on its way into a session just made: its parts, the context of its send, and its outcome. */
+/**
+ * How a first message ended: sent; not sent because its session takes no message from the reader (gone, archived, no
+ * longer theirs, or held without Send); or failed with why (the session may still take it: a retry goes there).
+ */
+type FirstOutcome =
+	| { readonly kind: "sent" }
+	| { readonly kind: "gone" }
+	| { readonly kind: "failed"; readonly error: unknown };
+
+/** A first message on its way into a session just made or tried again: its parts, the context of its send, its outcome. */
 type FirstMessage = {
 	readonly session: SessionId;
 	readonly parts: readonly SendPart[];
 	readonly context: Context;
-	/** Settles the send once (a later call does nothing): sent, or refused with why. */
-	readonly done: (outcome: { readonly ok: true } | { readonly ok: false; readonly error: unknown }) => void;
+	/**
+	 * Its send's request id, and its key on the page (two tries may go into one session). It only makes a retried send
+	 * count once: a key, never a row's id, so a random one serves.
+	 */
+	readonly requestId: string;
+	/** Settles the send once (a later call does nothing). */
+	readonly done: (outcome: FirstOutcome) => void;
 };
+
+/**
+ * The session the last first message that failed made, and the place it was made at, per start screen's place (see
+ * the file's head): page state, so a start screen closed with the message in flight and opened again keeps it.
+ */
+const Retry = plugin("pi.coding").pageSlot<{ readonly session: SessionId; readonly at: WorkspaceId } | undefined>(
+	"start-retry",
+	{ initial: undefined },
+);
 
 /**
  * What a send starts the session with, as a render knows it: still loading (the place, its rights, its Defaults or the
@@ -119,7 +148,8 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 	const held = useWorkspace(where, NO_READ);
 	// What the reader may make there (Present's): a session only where it offers the session kind.
 	const makes = useWatch(held.kind === "ready" ? held.held.can.present?.makes : undefined);
-	const models = useSessionModels(where, "new");
+	const offered = useSessionModels(where, "new");
+	const models = offered.kind === "ready" ? offered.rows : undefined;
 	const nearest = useNearestDefaults(where);
 	const defaults = nearest.kind === "ready" ? nearest.defaults : undefined;
 	// Untouched, the model shows the nearest readable Defaults' one, else the first one the nearest provider offers, and
@@ -130,9 +160,10 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 	// session there; another place starts again from its own.
 	const [picked, setPicked] = useState<{ readonly at: WorkspaceId; readonly location: Location | null }>();
 	const location = picked?.at === where ? picked.location : undefined;
-	// The first messages on their way, each into the session its send made (several sends may overlap).
+	// The first messages on their way, each into the session its send made or tried again (several sends may overlap).
 	const [firsts, setFirsts] = useState<readonly FirstMessage[]>([]);
-	const start = startState(held, makes, nearest, models, t("cantStartHere"), { where, model: shownModel, location });
+	const retry = slotOf(useHost(), Retry, place);
+	const start = startState(held, makes, nearest, offered, t("cantStartHere"), { where, model: shownModel, location });
 	const whenKnown = useWhenKnown(start.kind === "waiting" ? undefined : start);
 	// A session not made yet has no run to steer or wait for: `whenBusy` means nothing here.
 	const send = async (parts: readonly SendPart[], _whenBusy: WhenBusy, context: Context) => {
@@ -144,6 +175,9 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 		if (known.where !== asked) throw new Error(t("cantStartHere"));
 		// A session with no model could only fail its first run: the message stays, the picker is right there.
 		if (known.model === null) throw new Error(t("chooseModelFirst"));
+		// Tried again here: into the session the failed try made, while it takes the reader's messages.
+		const tried = retry.read();
+		if (tried?.at === known.where && (await deliver(tried.session, tried.at, parts, context))) return;
 		const { workspace } = await known.make.makeWorkspace(
 			{
 				kind: SessionWorkspace.name,
@@ -162,12 +196,18 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 			},
 			context,
 		);
-		const outcome = await new Promise<Parameters<FirstMessage["done"]>[0]>((settle) => {
+		if (!(await deliver(sessionOf(workspace), known.where, parts, context))) throw new Error(t("firstNotSent"));
+	};
+	// Sends `parts` as session `session`'s first message (made at `at`), keeping the session for a retry if it fails:
+	// whether it went (`false`: the session takes no message from the reader); throws why it failed.
+	const deliver = async (session: SessionId, at: WorkspaceId, parts: readonly SendPart[], context: Context) => {
+		const outcome = await new Promise<FirstOutcome>((settle) => {
 			let settled = false;
 			const first: FirstMessage = {
-				session: sessionOf(workspace),
+				session,
 				parts,
 				context,
+				requestId: crypto.randomUUID(),
 				done: (result) => {
 					if (settled) return;
 					settled = true;
@@ -177,7 +217,9 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 			};
 			setFirsts((now) => [...now, first]);
 		});
-		if (!outcome.ok) throw outcome.error;
+		retry.set(outcome.kind === "failed" ? { session, at } : undefined);
+		if (outcome.kind === "failed") throw outcome.error;
+		return outcome.kind === "sent";
 	};
 	// The location shown: the person's pick here, else the Defaults' (`null`: This device's home).
 	const shownLocation = location === undefined ? defaults?.location : location;
@@ -207,7 +249,7 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 			<FirstLogin workspace={where} />
 			<Composer draft={`start/${place}`} footer={footer} location={shownLocation} send={send} where={writes} />
 			{firsts.map((first) => (
-				<FirstSend first={first} key={first.session} onStarted={onStarted} />
+				<FirstSend first={first} key={first.requestId} onStarted={onStarted} />
 			))}
 		</div>
 	);
@@ -215,14 +257,14 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 
 /**
  * What a send at `where` starts with (see `StartState`): a place refused, failed or making no session for the reader
- * refuses at once, whatever still loads; failed Defaults refuse (their privacy and model are unknown); else it waits for
- * what still loads.
+ * refuses at once, whatever still loads; failed Defaults refuse (their privacy and model are unknown), and so do models
+ * refused or failed (nothing would answer); else it waits for what still loads.
  */
 function startState(
 	held: Hold<typeof Workspace, readonly []>,
 	makes: Makes | undefined,
 	nearest: NearestDefaults,
-	models: readonly ProviderRows[] | undefined,
+	offered: SessionModelsHold,
 	cantStart: string,
 	chosen: {
 		readonly where: WorkspaceId;
@@ -242,7 +284,10 @@ function startState(
 	if (make === undefined || present === undefined) return { kind: "refused", error: cantStart };
 	if (makes !== undefined && !mayMake(makes, SessionWorkspace)) return { kind: "refused", error: cantStart };
 	if (nearest.kind === "failed") return { kind: "refused", error: nearest.error };
-	if (makes === undefined || nearest.kind === "loading" || models === undefined) return WAITING;
+	// The models refused or failed: no model to answer the first message, said rather than waited for.
+	if (offered.kind === "failed") return { kind: "refused", error: offered.error };
+	if (offered.kind === "unavailable") return { kind: "refused", error: offered.why };
+	if (makes === undefined || nearest.kind === "loading" || offered.kind === "loading") return WAITING;
 	return { kind: "ready", ...chosen, make, private: nearest.defaults?.shared === false };
 }
 
@@ -284,9 +329,9 @@ function firstOffered(rows: readonly ProviderRows[] | undefined): ModelChoice | 
 }
 
 /**
- * Sends `first` as the new session's first input once its conversation is held with Send, then opens the session (or
- * hands it to `onStarted`, given); the session's agent thing or its conversation refused or failed, or held without
- * Send, ends it with why (the composer gives the message back), as does the start screen closing first.
+ * Sends `first` as the session's first input once its conversation is held with Send, then opens the session (or
+ * hands it to `onStarted`, given); the session's agent thing or its conversation refused, or held without Send, ends it
+ * as gone; either failed, or the start screen closing first, ends it with why (the composer gives the message back).
  */
 function FirstSend({
 	first,
@@ -305,36 +350,32 @@ function FirstSend({
 		NO_READ,
 	);
 	const sender = feed.kind === "ready" ? feed.held.can.send : undefined;
-	// Why the message can't go (`undefined`: it can, or it still waits for A or the conversation).
-	const refused =
-		main.kind === "failed"
-			? main.error
-			: main.kind === "unavailable" || feed.kind === "unavailable" || (feed.kind === "ready" && sender === undefined)
-				? t("firstNotSent")
-				: feed.kind === "failed"
-					? feed.error
-					: undefined;
+	// The session takes no message from the reader, or the words of a hold that failed (neither: the message can go, or
+	// it still waits for A or the conversation).
+	const gone =
+		main.kind === "unavailable" || feed.kind === "unavailable" || (feed.kind === "ready" && sender === undefined);
+	const failed = main.kind === "failed" ? main.error : feed.kind === "failed" ? feed.error : undefined;
 	const started = useEffectEvent((session: SessionId) => {
 		if (onStarted === undefined) links.open({ kind: "workspace", workspace: session });
 		else onStarted(session);
 	});
 	useEffect(() => {
-		if (refused !== undefined) first.done({ ok: false, error: new Error(refused) });
-	}, [refused, first]);
+		if (gone) first.done({ kind: "gone" });
+		else if (failed !== undefined) first.done({ kind: "failed", error: new Error(failed) });
+	}, [gone, failed, first]);
 	const sent = useRef(false);
 	useEffect(() => {
 		if (sender === undefined || sent.current) return;
 		sent.current = true;
 		sender
-			// The first input of a new conversation starts its run, steering or not. Its request id only makes a retried
-			// send count once: a key, never a row's id, so a random one serves.
-			.submit({ parts: [...first.parts], whenBusy: "steer", requestId: crypto.randomUUID() }, first.context)
+			// The first input of a new conversation starts its run, steering or not.
+			.submit({ parts: [...first.parts], whenBusy: "steer", requestId: first.requestId }, first.context)
 			.then(
 				() => {
-					first.done({ ok: true });
+					first.done({ kind: "sent" });
 					started(first.session);
 				},
-				(error: unknown) => first.done({ ok: false, error }),
+				(error: unknown) => first.done({ kind: "failed", error }),
 			);
 	}, [sender, first]);
 	// The screen closing before the send answered: the message goes back to its draft with why, never lost (a send
@@ -347,7 +388,7 @@ function FirstSend({
 		return () => {
 			mounted.current = false;
 			queueMicrotask(() => {
-				if (!mounted.current) first.done({ ok: false, error: new Error(notSent) });
+				if (!mounted.current) first.done({ kind: "failed", error: new Error(notSent) });
 			});
 		};
 	}, [first, notSent]);

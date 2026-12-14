@@ -5,21 +5,36 @@
 // another person, or of the same one with a grant revoked since) and never over a sign-out or another sign-in made
 // after it; a sign-in of another gateway is reported and dropped, the restore going on; a carried access token that
 // expired is refreshed, and a refresh naming another organization than the carried pin leaves the Pi asking for a
-// sign-in again; a record this plugin did not export fails its schema (the backup plugin drops it).
+// sign-in again; a record this plugin did not export fails its schema (the backup plugin drops it). A Pi whose sign-in
+// document is still version 1's (no record adopted yet) stays signed in as it was, and adopts a carried record.
 
 import assert from "node:assert/strict";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import {
 	type Ctx,
 	checkValue,
 	BACKGROUND_CONTEXT as context,
+	createHost,
+	defineFacet,
+	type Host,
+	lit,
+	method,
+	obj,
+	openStore,
 	type P4Principal,
+	Server,
+	type Static,
+	sqliteBackend,
+	str,
 	type ThingId,
+	union,
 	until,
 	type WithTicks,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { OneThing, ThingRecords, Things } from "@earendil-works/p4/v1/server";
+import { callerKey, OneThing, openNodeSqliteDatabase, ThingRecords, Things } from "@earendil-works/p4/v1/server";
 import { type RestoreCarryOver, RestoreCarryOvers } from "@earendil-works/p4/v1/server/backup";
 import { ids, owner as machineOwner, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import {
@@ -35,6 +50,8 @@ import {
 import type { CarriedSignIn } from "../account-sign-in.ts";
 import { RadiusAccess, type RadiusAccessValue } from "../contract.server.ts";
 import { type AccountState, RadiusAccount } from "../contract.ts";
+import { RadiusCredential } from "../credential.ts";
+import { radiusPlugin } from "../plugin.ts";
 
 /** The secrets plugin's records' owner on the things store: its name. */
 const SECRETS_OWNER = ids.plugin("pi.secrets");
@@ -269,6 +286,44 @@ describe("the Radius sign-in carried over a restore", () => {
 		assert.equal(await credentials(restored), 0, "nothing kept");
 	});
 
+	it("opens a signed-in Pi's version 1 sign-in document as signed in, nothing adopted, then adopts a carried record", async () => {
+		radius.oauth.principal = "principal-0";
+		await signIn(restored);
+		const before = await (await restored.host.get(RadiusCredential, {}, context)).current.value;
+		assert.equal(before?.status, "signedIn");
+		const access = await accessOf(restored);
+		const identity = {
+			signIn: before!.signIn,
+			gateway: access.gateway,
+			principal: access.principal,
+			organization: access.organization,
+			organizationName: ORGANIZATION_NAME,
+			user: USER,
+		};
+		await restored.stop(context);
+		await asVersion1(restored.dataDir, { kind: "signedIn", identity });
+		restored = await testServer({ dataDir: restored.dataDir }, context);
+		const account = await accountUntil(restored, (a) => a.status !== "signedOut", "the upgraded Pi's sign-in");
+		assert.deepEqual(account, {
+			status: "signedIn",
+			gateway: radius.gateway,
+			organization: ORGANIZATION_NAME,
+			user: USER,
+		});
+		const kept = await accessOf(restored);
+		assert.equal(kept.principal, "principal-0", "the identity version 1 kept");
+		assert.equal(await kept.token(context), "access-1", "its credential still works");
+		const current = await (await restored.host.get(RadiusCredential, {}, context)).current.value;
+		assert.equal(current?.signIn, identity.signIn, "the same sign-in");
+		radius.oauth.principal = PRINCIPAL;
+		await signIn(fresh);
+		await apply(restored, (await exported(fresh))!);
+		const adopted = await accessOtherThan(restored, kept);
+		assert.equal(adopted.principal, PRINCIPAL, "the carried record adopted: none was marked adopted");
+		assert.equal(await adopted.token(context), "access-2");
+		assert.equal(await credentials(restored), 1);
+	});
+
 	it("refuses a record it did not export: its schema, which the backup plugin checks before any apply", async () => {
 		const { schema } = await carryOver(restored);
 		assert.notEqual(checkValue(schema, { gateway: "" }), undefined);
@@ -287,4 +342,79 @@ function expired(record: unknown): CarriedSignIn {
 async function accessOtherThan(server: TestServer, before: RadiusAccessValue): Promise<RadiusAccessValue> {
 	const access = await server.host.registry(RadiusAccess, context);
 	return (await until(access, (value) => value !== undefined && value !== before, within("the new access", context)))!;
+}
+
+/** Version 1's sign-in schemas, as that version declared them: the identity and the state, no `consumed`. */
+const IdentityV1 = obj({
+	signIn: str(),
+	gateway: str(),
+	principal: str(),
+	organization: str(),
+	organizationName: str(),
+	user: str(),
+});
+const StateV1 = union([
+	obj({ kind: lit("signedOut") }),
+	obj({ kind: lit("signedIn"), identity: IdentityV1 }),
+	obj({ kind: lit("otherAccount"), identity: IdentityV1 }),
+]);
+const KeptV1 = radiusPlugin.document("global-sign-in", {
+	schema: obj({ state: StateV1 }),
+	version: 1,
+	initial: () => ({ state: { kind: "signedOut" as const } }),
+	persist: true,
+	checkpointWhen: () => true,
+});
+
+/** An object of the sign-in's own name writing version 1's document. */
+const OldSignIn = radiusPlugin.local("account-sign-in", {
+	version: 3,
+	params: {},
+	members: { put: method(obj({ state: StateV1 })) },
+});
+
+const oldFacet = defineFacet((host) => {
+	host.serve(OldSignIn, (_params, self) => {
+		const kept = self.document(KeptV1);
+		return {
+			put: async (value, ctx) => {
+				await kept.change((draft) => {
+					draft.state = value.state;
+				}, ctx);
+				return null;
+			},
+		};
+	});
+});
+
+/**
+ * Puts the stopped server's sign-in document at `dataDir` back to version 1's, holding `state`: today's document goes
+ * (a store refuses to open a newer version as an older one), then version 1's object writes its own.
+ */
+async function asVersion1(dataDir: string, state: Static<typeof StateV1>): Promise<void> {
+	const path = join(dataDir, "server", "store.sqlite");
+	const db = new DatabaseSync(path);
+	try {
+		const ids = "SELECT id FROM chord_documents WHERE kind LIKE '%global-sign-in'";
+		const gone = db.prepare(`DELETE FROM chord_revisions WHERE document_id IN (${ids})`).run();
+		db.prepare(`DELETE FROM chord_documents WHERE id IN (${ids})`).run();
+		assert.ok(Number(gone.changes) > 0, "today's document was there");
+	} finally {
+		db.close();
+	}
+	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
+	const host: Host<P4Principal> = createHost<P4Principal>({
+		address: Server(),
+		principal: { kind: "server" },
+		principalKey: callerKey,
+		store,
+		onError: (error) => assert.fail(error.kind),
+	});
+	try {
+		await host.load([{ name: radiusPlugin.name, facet: oldFacet }], context);
+		await (await host.get(OldSignIn, {}, context)).put({ state }, context);
+	} finally {
+		await host.close(context);
+		await store.close(context);
+	}
 }

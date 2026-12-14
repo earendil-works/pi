@@ -23,7 +23,7 @@ import {
 	unknown,
 } from "@earendil-works/p4/v1";
 import { MAX_SECRET_VALUE_BYTES, Secrets } from "@earendil-works/p4/v1/server/secrets";
-import { Attempt, AttemptId, FlowName, LoginSource, PromptId } from "./contract.ts";
+import { Attempt, AttemptId, FlowName, LoginSource, PromptId, SignInWay } from "./contract.ts";
 import { authPlugin } from "./plugin.ts";
 
 /** A browser's returned authorization code and state, with the issuer when the provider sent one. */
@@ -135,17 +135,21 @@ export const Adopted = obj({
 export const CredentialSignIns = authPlugin.local("credential-sign-ins", {
 	// 2: a sign-in for a thing (`start`'s `thing`, an attempt's); 3: a held sign-in's `source`.
 	// 4: an optional admitted browser origin on the server-only start. 5: a choice's `default` (its attempt's prompt).
-	version: 5,
+	// 6: `start`'s `way`, an attempt's `chose`, its texts said here (`Said`), an ended one's `failure`.
+	version: 6,
 	params: { person: PersonId },
 	members: {
 		/** The person's current sign-in: running, finished (its credential waiting), or ended; `null`: none. */
 		attempt: union([Attempt, nul()]),
 		/**
 		 * Starts a sign-in of `flow` by `method` (for `thing`, when the flow signs in for one: its kind's server code,
-		 * after its tick), ending the unfinished one; answers its id. `browserOrigin`: the starting page's admitted
-		 * origin.
+		 * after its tick), ending the unfinished one, the flow's choice of way answered by `way` (left out: by its
+		 * default); answers its id. `browserOrigin`: the starting page's admitted origin.
 		 */
-		start: method(obj({ flow: FlowName, method: str(), thing: opt(ThingId), browserOrigin: opt(str()) }), AttemptId),
+		start: method(
+			obj({ flow: FlowName, method: str(), way: opt(SignInWay), thing: opt(ThingId), browserOrigin: opt(str()) }),
+			AttemptId,
+		),
 		/** Answers the running sign-in's question `prompt`. */
 		answer: method(obj({ prompt: PromptId, value: str({ max: 100_000 }) })),
 		/** Ends sign-in `attempt` (a finished one's credential is dropped). */

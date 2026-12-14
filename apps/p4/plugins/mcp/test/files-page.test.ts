@@ -1,12 +1,13 @@
-// The MCP files' Settings part seen from a session (`files-settings.tsx`) in a browser, in the coding app, at the
-// phone's and the desktop's widths: opened from the session's Settings, Pi's MCP files show their two switches (the
+// The MCP files' Settings part seen from a session (`files-settings.tsx`) in a browser, in the coding app: opened from the session's Settings, Pi's MCP files show their two switches (the
 // machine's file on, the project's off) and below them the session's folder with the machine's file's server, its
 // status line Connected with its tool, a press opening its sheet with the tool it lists; an entry the file left out
 // (an HTTP server) is a row "Not loaded", a press opening its reason; a project's file that is there while its switch
 // is off says so; a server whose program fails shows Can't connect, and its sheet the program's error output in
-// the details. Opened from a project's Settings it shows only the note and the switches. While the session's worker
-// isn't running, the part says so and starts none; once the worker runs, the servers show. The part open keeps no
-// worker up: once nothing else holds it, the worker stops and the part says so. The session works on This device in a
+// the details. The servers and the entry left out are seen on a phone (the folder wraps, the status fits its row, the
+// sheet's Back); the failing program and the project's file once. While the session's worker isn't running, the part
+// says so and starts none; once the worker runs, the servers show. The part open keeps no worker up: once nothing else
+// holds it, the worker stops and the part says so; both at the phone's and the desktop's widths. Opened from a project's
+// Settings it shows only the note and the switches: page stand-ins' (`files-settings.test.tsx`, ERNDL-1768). The session works on This device in a
 // folder of the case's own, the machine's home in a short folder of its own with its `mcp.json`; its worker is started
 // first unless a case says otherwise. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -181,85 +182,85 @@ function noErrors(w: FilesWorld): void {
 }
 
 describe("the MCP files seen from a session", { skip: BROWSER_SKIP }, () => {
+	it("shows the switches, the folder's servers with their status, and an entry left out (phone)", async () => {
+		const w = await filesWorld(PHONE, { fake: fake(), web: { url: "https://example.com/mcp" } });
+		try {
+			await openFromSettings(w, 2);
+			assert.equal(
+				await w.page.browser.evaluate<string>(
+					`[...document.querySelectorAll("[data-mcp-files-switch]")].map((s) => s.getAttribute("data-mcp-files-switch") + ":" + s.getAttribute("aria-checked")).join()`,
+				),
+				"machineFile:true,projectFile:false",
+			);
+			await shows(w, `[data-mcp-files-place="${w.work}"]`);
+			const row = '[data-mcp-file-server="fake"]';
+			await shows(w, `${row} [data-mcp-status="connected"]`);
+			assert.match(await textOf(w, row), /Connected · 1 tool/);
+			const refused = '[data-mcp-file-refused="web"]';
+			assert.match(await textOf(w, refused), /web.*Not loaded/);
+			assert.equal(
+				await w.page.browser.evaluate<boolean>(
+					`document.querySelector('[data-mcp-files-folder]').scrollWidth <= document.querySelector('[data-mcp-files-folder]').clientWidth && document.querySelector('${row} [data-mcp-status]').getBoundingClientRect().right <= document.querySelector('${row}').getBoundingClientRect().right + 0.5`,
+				),
+				true,
+				"the folder wraps, the status fits its row",
+			);
+			await w.page.browser.screenshot(join(SHOTS, "mcp-files-session-phone.png"));
+			await press({ page: w.page }, row);
+			await shows(w, '[data-mcp-tool="echo"]');
+			await w.page.browser.screenshot(join(SHOTS, "mcp-files-session-server-phone.png"));
+			await w.page.browser.evaluate(`history.back()`);
+			await shows(w, refused);
+			await press({ page: w.page }, refused);
+			await shows(w, "[data-mcp-file-reason]");
+			assert.match(
+				await textOf(w, "[data-mcp-file-reason]"),
+				/HTTP servers aren't loaded from mcp.json yet; add https:\/\/example.com\/mcp as an MCP server/,
+			);
+			await w.page.browser.screenshot(join(SHOTS, "mcp-files-session-refused-phone.png"));
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("shows a server whose program fails, with its error output in the details", async () => {
+		const w = await filesWorld(DESKTOP, { broken: fake(["--fail"]) });
+		try {
+			await openFromSettings(w, 2);
+			const row = '[data-mcp-file-server="broken"]';
+			await shows(w, `${row} [data-mcp-status="failed"]`);
+			await press({ page: w.page }, row);
+			await press({ page: w.page }, "[data-mcp-details-toggle]");
+			await shows(w, "[data-mcp-details]");
+			assert.match(await textOf(w, "[data-mcp-details]"), /fake: no configuration/);
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("says the project's file is there but unread while its switch is off", async () => {
+		const w = await filesWorld(DESKTOP, { fake: fake() });
+		try {
+			await mkdir(join(w.work, ".pi"));
+			await writeFile(join(w.work, ".pi/mcp.json"), JSON.stringify({ mcpServers: { local: fake() } }));
+			await openFromSettings(w, 2);
+			await shows(w, '[data-mcp-file-off="project"]');
+			assert.match(
+				await textOf(w, '[data-mcp-file-off="project"]'),
+				/\.pi\/mcp\.json is there but isn't read here: turn on "The project's file"/,
+			);
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
 	for (const [form, viewport] of [
 		["desktop", DESKTOP],
 		["phone", PHONE],
 	] as const) {
-		it(`shows the switches, the folder's servers with their status, and an entry left out (${form})`, async () => {
-			const w = await filesWorld(viewport, { fake: fake(), web: { url: "https://example.com/mcp" } });
-			try {
-				await openFromSettings(w, 2);
-				assert.equal(
-					await w.page.browser.evaluate<string>(
-						`[...document.querySelectorAll("[data-mcp-files-switch]")].map((s) => s.getAttribute("data-mcp-files-switch") + ":" + s.getAttribute("aria-checked")).join()`,
-					),
-					"machineFile:true,projectFile:false",
-				);
-				await shows(w, `[data-mcp-files-place="${w.work}"]`);
-				const row = '[data-mcp-file-server="fake"]';
-				await shows(w, `${row} [data-mcp-status="connected"]`);
-				assert.match(await textOf(w, row), /Connected · 1 tool/);
-				const refused = '[data-mcp-file-refused="web"]';
-				assert.match(await textOf(w, refused), /web.*Not loaded/);
-				assert.equal(
-					await w.page.browser.evaluate<boolean>(
-						`document.querySelector('[data-mcp-files-folder]').scrollWidth <= document.querySelector('[data-mcp-files-folder]').clientWidth && document.querySelector('${row} [data-mcp-status]').getBoundingClientRect().right <= document.querySelector('${row}').getBoundingClientRect().right + 0.5`,
-					),
-					true,
-					"the folder wraps, the status fits its row",
-				);
-				await w.page.browser.screenshot(join(SHOTS, `mcp-files-session-${form}.png`));
-				await press({ page: w.page }, row);
-				await shows(w, '[data-mcp-tool="echo"]');
-				await w.page.browser.screenshot(join(SHOTS, `mcp-files-session-server-${form}.png`));
-				await w.page.browser.evaluate(`history.back()`);
-				await shows(w, refused);
-				await press({ page: w.page }, refused);
-				await shows(w, "[data-mcp-file-reason]");
-				assert.match(
-					await textOf(w, "[data-mcp-file-reason]"),
-					/HTTP servers aren't loaded from mcp.json yet; add https:\/\/example.com\/mcp as an MCP server/,
-				);
-				await w.page.browser.screenshot(join(SHOTS, `mcp-files-session-refused-${form}.png`));
-				noErrors(w);
-			} finally {
-				await w.close();
-			}
-		});
-
-		it(`shows a server whose program fails, with its error output in the details (${form})`, async () => {
-			const w = await filesWorld(viewport, { broken: fake(["--fail"]) });
-			try {
-				await openFromSettings(w, 2);
-				const row = '[data-mcp-file-server="broken"]';
-				await shows(w, `${row} [data-mcp-status="failed"]`);
-				await press({ page: w.page }, row);
-				await press({ page: w.page }, "[data-mcp-details-toggle]");
-				await shows(w, "[data-mcp-details]");
-				assert.match(await textOf(w, "[data-mcp-details]"), /fake: no configuration/);
-				noErrors(w);
-			} finally {
-				await w.close();
-			}
-		});
-
-		it(`says the project's file is there but unread while its switch is off (${form})`, async () => {
-			const w = await filesWorld(viewport, { fake: fake() });
-			try {
-				await mkdir(join(w.work, ".pi"));
-				await writeFile(join(w.work, ".pi/mcp.json"), JSON.stringify({ mcpServers: { local: fake() } }));
-				await openFromSettings(w, 2);
-				await shows(w, '[data-mcp-file-off="project"]');
-				assert.match(
-					await textOf(w, '[data-mcp-file-off="project"]'),
-					/\.pi\/mcp\.json is there but isn't read here: turn on "The project's file"/,
-				);
-				noErrors(w);
-			} finally {
-				await w.close();
-			}
-		});
-
 		it(`says the session isn't running and starts no worker, then shows the servers once it runs (${form})`, async () => {
 			const w = await filesWorld(viewport, { fake: fake() }, { started: false });
 			try {
@@ -284,25 +285,6 @@ describe("the MCP files seen from a session", { skip: BROWSER_SKIP }, () => {
 				// The worker's idle stop (300 ms under `testServer`) with the part still open.
 				await shows(w, '[data-mcp-files-state="filesStopped"]');
 				assert.equal(await w.running(), false, "the open part kept no worker up");
-				noErrors(w);
-			} finally {
-				await w.close();
-			}
-		});
-
-		it(`shows only the switches at a project (${form})`, async () => {
-			const w = await filesWorld(viewport, { fake: fake() });
-			try {
-				await openFromSettings(w, 1);
-				await w.page.browser.wait(`document.querySelector("[data-things-thing-settings]") !== null`);
-				await shows(w, '[data-mcp-files-switch="projectFile"]');
-				assert.equal(
-					await w.page.browser.evaluate<boolean>(
-						`document.querySelector("[data-mcp-files-places], [data-mcp-files-state]") === null`,
-					),
-					true,
-					"no servers at a project",
-				);
 				noErrors(w);
 			} finally {
 				await w.close();

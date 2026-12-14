@@ -22,13 +22,13 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { SignInForm } from "@earendil-works/p4/v1/web/auth";
 import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
-import { type ComponentType, useState } from "react";
+import { type ComponentType, useMemo, useState } from "react";
 import type { ModelInfo } from "./contract.ts";
 import type { ModelsRowProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./model-provider-settings.module.css";
 import type { BuiltInModelProvider } from "./own.ts";
-import { filteredModels } from "./search.ts";
+import { modelSearch } from "./search.ts";
 
 /** From how many models on the list offers a search field. */
 const SEARCH_FROM = 12;
@@ -155,7 +155,9 @@ export function ModelsRowView({ models, providerName }: ModelsRowProps) {
 function ModelList({ models, providerName }: { readonly models: readonly ModelInfo[]; readonly providerName: string }) {
 	const { t } = useMessages(messages);
 	const [query, setQuery] = useState("");
-	const shown = filteredModels(models, providerName, query);
+	// Each model's words folded once per list, not once per keystroke.
+	const search = useMemo(() => modelSearch(models, providerName), [models, providerName]);
+	const shown = useMemo(() => search.filter(query), [search, query]);
 	return (
 		<Stack gap="small">
 			{models.length >= SEARCH_FROM ? (

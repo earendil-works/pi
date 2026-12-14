@@ -34,7 +34,7 @@ describe("every person's sign-ins, for the owners", () => {
 			await w.host.root(
 				async (ctx) => {
 					const people = (await ctx.get(PeopleSignIns, {})).people;
-					const counted = await until(people, (rows) => rows.length === 2, ctx);
+					const counted = (await until(people, ({ rows }) => rows.length === 2, ctx)).rows;
 					assert.deepEqual(
 						counted.map(({ person: who, count }) => [who, count]).sort(),
 						[
@@ -46,9 +46,66 @@ describe("every person's sign-ins, for the owners", () => {
 					const adas = counted.find((row) => row.person === ada)!;
 					assert.ok(adas.lastUsedAt > 0, "the latest use of theirs");
 					await signIns.revoke({ person: ada, signIn: second.signIn }, ctx);
-					await until(people, (rows) => rows.find((row) => row.person === ada)?.count === 1, ctx);
+					await until(people, ({ rows }) => rows.find((row) => row.person === ada)?.count === 1, ctx);
 					await signIns.revokeOf({ persons: [bo] }, ctx);
-					await until(people, (rows) => rows.length === 1, ctx);
+					await until(people, ({ rows }) => rows.length === 1, ctx);
+				},
+				context,
+				{ principal },
+			);
+		} finally {
+			await w.close(context);
+		}
+	});
+
+	it("changes only the row of the person whose sign-in was used, by person id", async () => {
+		const w = await signInWorld(context);
+		try {
+			const me = await owner(w, context);
+			const ada = (await person(w, { name: "Ada" }, context)).person;
+			const bo = (await person(w, { name: "Bo" }, context)).person;
+			const signIns = await w.host.get(SignIns, {}, context);
+			const issue = (who: PersonId, name: string) =>
+				signIns.issue({ person: who, name, provider: "test", subject: who, label: "", kind: "browser" }, context);
+			const adas = await issue(ada, "Ada");
+			await issue(bo, "Bo");
+			const principal: P4Principal = { kind: "person", person: me.person, name: me.name };
+			await w.host.root(
+				async (ctx) => {
+					const people = (await ctx.get(PeopleSignIns, {})).people;
+					const before = (await until(people, ({ rows }) => rows.length === 2, ctx)).rows;
+					assert.deepEqual(
+						before.map((row) => row.person),
+						[ada, bo].sort(),
+						"by person id",
+					);
+					const watch = await people.watch(ctx);
+					const ops: unknown[] = [];
+					watch.start(async (call) => {
+						if (call.kind === "value") ops.push(call.ops);
+					});
+					const adasAt = before.find((row) => row.person === ada)!.lastUsedAt;
+					// Ada's sign-in used two minutes on: its last use written.
+					const now = Date.now;
+					const start = now();
+					try {
+						Date.now = () => start + 2 * 60_000;
+						await signIns.verify(adas.token, ctx);
+					} finally {
+						Date.now = now;
+					}
+					const after = await until(
+						people,
+						({ rows }) => (rows.find((row) => row.person === ada)?.lastUsedAt ?? 0) > adasAt,
+						ctx,
+					);
+					watch.stop();
+					const at = after.rows.findIndex((row) => row.person === ada);
+					assert.deepEqual(
+						ops,
+						[[["s", ["rows", at, "lastUsedAt"], after.rows[at]!.lastUsedAt]]],
+						"one change: Ada's last use, nothing of Bo's",
+					);
 				},
 				context,
 				{ principal },
@@ -76,13 +133,13 @@ describe("every person's sign-ins, for the owners", () => {
 			await w.host.root(
 				async (ctx) => {
 					const people = await ctx.get(PeopleSignIns, {});
-					await until(people.people, (rows) => rows.length === 2, ctx);
+					await until(people.people, ({ rows }) => rows.length === 2, ctx);
 					await assert.rejects(
 						people.endSignIns({ person: me.person }, ctx),
 						(error: unknown) => isChordError(error) && error.code === "invalid",
 					);
 					await people.endSignIns({ person: ada }, ctx);
-					const left = await until(people.people, (rows) => rows.length === 1, ctx);
+					const left = (await until(people.people, ({ rows }) => rows.length === 1, ctx)).rows;
 					assert.equal(left[0]!.person, me.person, "the owner's sign-in stays");
 				},
 				context,

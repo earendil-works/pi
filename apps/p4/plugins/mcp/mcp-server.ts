@@ -40,8 +40,8 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 			// Pinned for this object: loaded before it goes live, kept while it lives.
 			const stored = store.servers.at(thing);
 			/** Refuses a change of a server whose address and sign-in its source keeps. */
-			const unsourced = async (ctx: Ctx<P4Principal>) => {
-				if ((await store.servers.get(thing, ctx))?.source === "") return;
+			const unsourced = async (_ctx: Ctx<P4Principal>) => {
+				if (stored.value.source === "") return;
 				throw invalid("args", `mcp: ${thing}'s address and sign-in are its sign-in source's`, {
 					message: messages.message("sourceFixed"),
 				});

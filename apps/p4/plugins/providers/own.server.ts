@@ -12,6 +12,7 @@ import {
 	nul,
 	obj,
 	oneOf,
+	ordered,
 	PersonId,
 	queries,
 	type Static,
@@ -22,6 +23,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { AttemptId, FlowName } from "@earendil-works/p4/v1/auth";
 import {
+	ListedProvider,
 	LoginSource,
 	ModelId,
 	ModelInfo,
@@ -151,10 +153,18 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 		 * Where a carried login of `providerType` (following `variable`, `""`: none) goes among model providers `among` on
 		 * this Pi, a restored one (see `LoginPlace`): one already holding it from the same source first, then one holding
 		 * it from another (it takes the carried source), then one whose credential can't be used, following the same
-		 * variable before the others. A working model provider with another credential is never chosen: a new one is made.
+		 * variable before the others. `match` `own` takes only a place matching the login itself (holding it, or one that
+		 * can't be used following its variable); `any` also one that can't be used following another variable. A working
+		 * model provider with another credential is never chosen: a new one is made.
 		 */
 		placeOf: method(
-			obj({ providerType: ProviderTypeId, variable: str(), credential: unknown(), among: arr(ProviderId) }),
+			obj({
+				providerType: ProviderTypeId,
+				variable: str(),
+				credential: unknown(),
+				among: arr(ProviderId),
+				match: oneOf("own", "any"),
+			}),
 			LoginPlace,
 		),
 	},
@@ -190,13 +200,16 @@ export const ProviderSet = obj({
 /** Which model providers reach some agents (see `ProviderSet`). */
 export type ProviderSet = Static<typeof ProviderSet>;
 
+/** The listed providers in their order, nearest last. */
+export const ListedOrder = ordered(ListedProvider, { key: ["provider"], order: ["at"] });
+
 /**
  * The model providers some agents in `workspace` may Use (`agents`, as `SessionModels` names them): one computation
  * over one view of their answers, for every holder of `SessionModels` with the same params.
  */
 export const SessionModelSet = providersPlugin.local("session-model-set", {
-	// 2: keyed by a workspace and which agents there, the set one member.
-	version: 2,
+	// 2: keyed by a workspace and which agents there, the set one member. 3: the listed providers as an ordered member.
+	version: 3,
 	params: { workspace: WorkspaceId, agents: oneOf("own", "new") },
-	members: { set: ProviderSet },
+	members: { set: ProviderSet, listed: ListedOrder },
 });

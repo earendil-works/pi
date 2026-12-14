@@ -12,12 +12,13 @@
 // is a result, never a throw.
 
 import { createHash } from "node:crypto";
-import { lstat, readFile, realpath } from "node:fs/promises";
+import { lstat, readFile, readlink, realpath } from "node:fs/promises";
 import { isBuiltin } from "node:module";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { BuildFailure, Plugin as EsbuildPlugin, Loader, Message, OnLoadResult } from "esbuild";
 import type { Context } from "../../context/index.ts";
 import { esbuildBuild } from "../esbuild.ts";
+import { MAX_LINK_HOPS } from "../files/file-targets.ts";
 import { SCOPED_CSS, scopeCssModule } from "./css-modules.ts";
 import { inside, type Plugin, type PluginPackage, packageAbove } from "./discover.ts";
 import { PLUGINS_SPECIFIER, packageName } from "./evaluate.ts";
@@ -89,7 +90,10 @@ export type BuiltFacet =
 			readonly copied: readonly string[];
 			/** The install tops whose `node_modules` its packages were bundled from: an install there rebuilds it. */
 			readonly tops: readonly string[];
-			/** The links its relative imports went through to their files: one pointing elsewhere rebuilds it. */
+			/**
+			 * The links its relative imports, and its facet file, went through to their files: one pointing elsewhere
+			 * rebuilds it.
+			 */
 			readonly links: readonly string[];
 			/** A browser build's stylesheet, when it imports CSS. */
 			readonly css?: { readonly name: string; readonly text: string };
@@ -140,6 +144,7 @@ export async function buildFacet(
 	const rules = new ImportRules(plugin, kind, entry, options);
 	const wrongEntry = rules.checkEntry(named, entry);
 	if (wrongEntry !== undefined) return failed([wrongEntry]);
+	if (named !== entry) await rules.noteEntryLinks(named);
 	const browser = options.platform === "browser";
 	let result: Awaited<ReturnType<typeof esbuildBuild>>;
 	try {
@@ -174,6 +179,9 @@ export async function buildFacet(
 			// facet when it does not answer; `vm.Script` has no loader for a real one.
 			supported: { "dynamic-import": false },
 			logLevel: "silent",
+			// esbuild answers the path its resolution selected, links and all (`chosen.ts` linking to `first.js`): the
+			// import rules record the links on it and hand esbuild every file by its real path, as it would resolve them.
+			preserveSymlinks: true,
 			plugins: [rules.plugin],
 		});
 	} catch (error) {
@@ -346,6 +354,8 @@ class ImportRules {
 	readonly #dependencies = new Map<string, Map<string, string>>();
 	/** The links relative imports went through on the way to their files (each one's path, not its target's). */
 	readonly #links = new Set<string>();
+	/** The real path of each file a resolution selected, by the path selected. */
+	readonly #reals = new Map<string, Promise<string>>();
 	/** One `Owner` per `package.json` (by its directory): one admission, checked once, however many files it owns. */
 	readonly #ownersByPackage = new Map<string, Owner>();
 	/** The repositories of the plugins of its root lying outside the root's real path (linked into it). */
@@ -393,31 +403,46 @@ class ImportRules {
 					if (found.errors.length > 0) return { errors: found.errors };
 					// A module a package's `browser` field disables: as esbuild resolved it.
 					if (found.namespace !== "file") return found;
-					// esbuild resolves links: `found.path` is the real file.
+					// `found.path` is the path the resolution selected (links kept, `preserveSymlinks`): every check and
+					// esbuild itself take the real file, so modules are what they were without the option.
+					const path = await this.#real(found.path);
+					// A package's `sideEffects` name its files as they are spelled there: what `found` says belongs to the
+					// selected spelling, so a package file reached through a link is looked up again by its real path.
+					const effects =
+						resolved.kind === "path" || path === found.path
+							? found
+							: await builder.resolve(path, {
+									kind: args.kind,
+									resolveDir: args.resolveDir,
+									pluginData: RESOLVING,
+								});
+					if (effects.errors.length > 0) return { errors: effects.errors };
 					if (resolved.kind === "package") {
 						// Checked against the importing file's own package.json, never another importer's.
-						if (!resolved.within.modules.some((modules) => inside(modules, found.path))) {
-							return { errors: [{ text: outsideModules(args.path, this.#shown(found.path)) }] };
+						if (!resolved.within.modules.some((modules) => inside(modules, path))) {
+							return { errors: [{ text: outsideModules(args.path, this.#shown(path)) }] };
 						}
-						this.#admit(found.path, [resolved.within]);
-						return { path: found.path, sideEffects: found.sideEffects, suffix: found.suffix };
+						this.#admit(path, [resolved.within]);
+						return { path, sideEffects: effects.sideEffects, suffix: found.suffix };
 					}
 					if (resolved.kind === "dependency") {
 						// A package's import: checked against every package.json admitting the package once the build ends
 						// (one esbuild resolves each file once, whichever importer reached it first).
 						const imports = this.#dependencies.get(resolved.of) ?? new Map<string, string>();
-						imports.set(found.path, args.path);
+						imports.set(path, args.path);
 						this.#dependencies.set(resolved.of, imports);
-						this.#admit(found.path, this.#admitted.get(resolved.of) ?? []);
-						return { path: found.path, sideEffects: found.sideEffects, suffix: found.suffix };
+						this.#admit(path, this.#admitted.get(resolved.of) ?? []);
+						return { path, sideEffects: effects.sideEffects, suffix: found.suffix };
 					}
-					if (options.platform === "node" && BROWSER_ONLY.has(extname(found.path))) {
+					if (options.platform === "node" && BROWSER_ONLY.has(extname(path))) {
 						return { errors: [{ text: `"${args.path}": stylesheets and assets are for browser builds` }] };
 					}
-					const checked = this.#checkFile(found.path, args.path);
+					const checked = this.#checkFile(path, args.path);
 					if (checked !== undefined) return { errors: [{ text: checked }] };
-					await this.#noteLinks(args.resolveDir, resolved.path, found.path);
-					return { path: found.path, pluginData: resolved.asset ? ASSET : undefined };
+					// Where the resolution led depends on each link on its way: the watcher rebuilds the reader when one points
+					// elsewhere, whatever the bytes at the end.
+					if (found.path !== path) await this.#noteWay(found.path, args.resolveDir);
+					return { path, pluginData: resolved.asset ? ASSET : undefined };
 				});
 				builder.onLoad({ filter: /.*/ }, async (args) => {
 					if (args.namespace === SCOPED_CSS) {
@@ -507,29 +532,49 @@ class ImportRules {
 	}
 
 	/**
-	 * Records the links the import of `path` from `resolveDir` (a real directory) went through to its real file `real`:
-	 * where the resolution led depends on each, so the watcher rebuilds the reader when one points elsewhere (its
-	 * directory's listing names another target), whatever the bytes at the end. The path walked is the one the
-	 * resolution selected: as written, with `real`'s extension, or as a directory's index, whichever is there. None when
-	 * it is the real file.
+	 * The real path of `path`, a file a resolution selected (each looked up once per build: imports reach the same files
+	 * again and again).
 	 */
-	async #noteLinks(resolveDir: string, path: string, real: string): Promise<void> {
-		const lexical = resolve(resolveDir, path);
-		const selected = [join(lexical, basename(real)), `${lexical}${extname(real)}`, lexical];
-		if (selected.includes(real)) return;
-		let walked: string | undefined;
-		for (const each of selected) {
-			if ((await lstat(each).catch(() => undefined)) === undefined) continue;
-			walked = each;
-			break;
+	#real(path: string): Promise<string> {
+		let real = this.#reals.get(path);
+		if (real === undefined) {
+			real = realpath(path);
+			this.#reals.set(path, real);
 		}
-		// Down to the deepest folder it shares with `resolveDir`, which is real: a link lies below it.
-		for (
-			let at = walked;
-			at !== undefined && at !== resolveDir && !inside(at, resolveDir) && at !== dirname(at);
-			at = dirname(at)
-		) {
-			if ((await lstat(at).catch(() => undefined))?.isSymbolicLink() === true) this.#links.add(at);
+		return real;
+	}
+
+	/**
+	 * Records the links on the way from the plugin's folder to its facet file `named` (the facet file itself, a linked
+	 * `src/`, and every link those lead through): which file builds depends on each, as on an import's.
+	 */
+	async noteEntryLinks(named: string): Promise<void> {
+		await this.#noteWay(named, this.#own.dir);
+	}
+
+	/**
+	 * Records every link a read of `path` goes through, as the system follows them: the link nearest the root on its way
+	 * down from `real` (a real directory: `path`'s, or one of its ancestors'), then each link on the way its target leads
+	 * to, nearest the root first, a directory's too, until the path is a real file (at most `MAX_LINK_HOPS` links: a
+	 * loop).
+	 */
+	async #noteWay(path: string, real: string): Promise<void> {
+		let at = path;
+		let stop = real;
+		for (let hop = 0; hop < MAX_LINK_HOPS; hop++) {
+			let link: string | undefined;
+			// Up to `stop` or a folder above it, which are real.
+			for (let each = at; each !== stop && !inside(each, stop) && each !== dirname(each); each = dirname(each))
+				if ((await lstat(each).catch(() => undefined))?.isSymbolicLink() === true) link = each;
+			if (link === undefined) return;
+			this.#links.add(link);
+			const target = await readlink(link).catch(() => undefined);
+			if (target === undefined) return;
+			at = join(resolve(dirname(link), target), relative(link, at));
+			// The link's folder is real (no link above it was nearer the root), so is each folder above it: where its
+			// target leads is looked at from the deepest of them it lies in.
+			stop = dirname(link);
+			while (stop !== at && !inside(stop, at) && stop !== dirname(stop)) stop = dirname(stop);
 		}
 	}
 

@@ -8,22 +8,24 @@
 // the rail's foot.
 
 import { Drawer, IconButton, Sidebar } from "@earendil-works/elanor-react";
-import { MenuIcon, useMessages, useNarrowViewport, useSheet } from "@earendil-works/p4/v1/web";
+import { bool } from "@earendil-works/p4/v1";
+import { MenuIcon, useMessages, useNarrowViewport, usePageSlot, useSheet } from "@earendil-works/p4/v1/web";
 import { AppSwitcher, ChromeMenu, type ChromeVariant, TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
-import { useStoredGrid } from "@earendil-works/p4/v1/web/layout";
 import { type CSSProperties, type ReactNode, useEffect, useRef } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
-import { codingPlugin } from "./plugin.ts";
 import { useRailSwipe } from "./rail-swipe.ts";
 import { useRailWidth } from "./rail-width.ts";
+import { codingWeb } from "./web-plugin.ts";
 
 /**
- * Whether the person collapsed the desktop's sidebar: one browser-storage record per person on this device, kept as the
- * pane grid keeps a host's arrangement (`useStoredGrid`), apart from the rail's things switch, since how wide a window
- * is belongs to the device.
+ * Whether the person collapsed the desktop's sidebar, on this device: a stored page slot of its own, apart from the
+ * rail's things switch, since how wide a window is belongs to the device.
  */
-const COLLAPSED = codingPlugin.id("sidebar-collapsed");
+const Collapsed = codingWeb.pageSlot("sidebar-collapsed", {
+	initial: false,
+	stored: { version: 1, schema: bool() },
+});
 
 /** The frame: the rail and the main area by the viewport. */
 export function AppFrame({
@@ -37,7 +39,7 @@ export function AppFrame({
 	readonly children: ReactNode;
 }) {
 	const narrow = useNarrowViewport();
-	const [collapsed, setCollapsed] = useStoredGrid(COLLAPSED, { parse: parseCollapsed, initial: false });
+	const [collapsed, setCollapsed] = usePageSlot(Collapsed);
 	const sheet = useSheet();
 	const { t } = useMessages(messages);
 	const drawerOpen = sheet.isOpen("rail");
@@ -181,9 +183,4 @@ function DesktopSidebar({
 			)}
 		</>
 	);
-}
-
-/** A stored record read back (a trust boundary: storage holds whatever any version wrote); `undefined`: not one. */
-function parseCollapsed(value: unknown): boolean | undefined {
-	return typeof value === "boolean" ? value : undefined;
 }

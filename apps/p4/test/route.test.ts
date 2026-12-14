@@ -6,8 +6,9 @@
 // an arrival address (`/at/w/<ws>…`: a target by its ids alone, in a face, with `?from=` or a choice, and its piece),
 // only in the forms a link writes (one choice at most, `from` bare or with Settings, never with a piece; a Settings face
 // with no other choice; none for a person or a group); `targetPath`, `atPath` and `homePath` write them back, so every
-// address round-trips (a view's or an app's id as it is in the query, `:` as it is in a segment); a malformed escape is
-// no address; the reserved segments are the base's.
+// address round-trips (a view's or an app's id as it is in the query, `:` as it is in a segment), and they throw for a
+// segment `""`, `.` or `..`, which no address carries back; a malformed escape is no address; the reserved segments are
+// the base's.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -234,6 +235,21 @@ describe("routeOf", () => {
 		const pi = ids.workspace("pi");
 		const piece = targetPath([pi], { kind: "workspace", workspace: pi }, undefined, ["a:b", "c@d"]);
 		assert.equal(piece, "/w/pi/-/a:b/c%40d", "a segment's @ is encoded");
+	});
+
+	it("throws for a segment no address carries back: empty, `.` or `..`", () => {
+		const pi = ids.workspace("pi");
+		const workspace = { kind: "workspace", workspace: pi } as const;
+		for (const bad of ["", ".", ".."]) {
+			assert.throws(() => homePath(["tab", bad]), /an address segment can't be/, `home, "${bad}"`);
+			assert.throws(() => targetPath([pi], workspace, undefined, [bad, "tab"]), /an address segment/, `"${bad}"`);
+			assert.throws(
+				() => atPath({ kind: "at", target: workspace, face: { kind: "none" }, from: undefined, piece: [bad] }),
+				/an address segment/,
+				`arrival, "${bad}"`,
+			);
+		}
+		assert.equal(homePath(["tab", "..."]), "/-/tab/...", "three dots are a name");
 	});
 });
 

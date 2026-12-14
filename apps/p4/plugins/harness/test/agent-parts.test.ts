@@ -267,20 +267,20 @@ describe("the kinds' extensions", () => {
 		assert.equal(registry.snapshot().extension("a"), installed);
 	});
 
-	it("keeps the extension for an equivalent prompt: a section and a list of it, no prompt and an empty list", () => {
+	it("keeps the extension for an equivalent prompt: the same sections in a new list, no prompt and an empty list", () => {
 		const parts = agentParts();
 		const section = { key: "hello", render: () => "" };
-		const prompts: HarnessPart["prompt"][] = [section, [section], section, undefined, [], undefined];
+		const prompts: HarnessPart["prompt"][] = [[section], [section], undefined, [], undefined];
 		let i = 0;
 		const table = partsOf({ a: () => ({ prompt: prompts[i] }) });
 		parts.apply(holdingOf({ a: [held("0")] }), tablesOf(table, NO_INTERFACES));
 		const first = registry.snapshot().extension("a");
-		for (i = 1; i < 3; i++) parts.apply(holdingOf({ a: [held(String(i))] }), tablesOf(table, NO_INTERFACES));
+		parts.apply(holdingOf({ a: [held(String(++i))] }), tablesOf(table, NO_INTERFACES));
 		assert.equal(registry.snapshot().extension("a"), first);
-		parts.apply(holdingOf({ a: [held("3")] }), tablesOf(table, NO_INTERFACES));
+		parts.apply(holdingOf({ a: [held(String(++i))] }), tablesOf(table, NO_INTERFACES));
 		const none = registry.snapshot().extension("a");
 		assert.notEqual(none, first);
-		for (i = 4; i < 6; i++) parts.apply(holdingOf({ a: [held(String(i))] }), tablesOf(table, NO_INTERFACES));
+		for (i = 3; i < 5; i++) parts.apply(holdingOf({ a: [held(String(i))] }), tablesOf(table, NO_INTERFACES));
 		assert.equal(registry.snapshot().extension("a"), none);
 	});
 

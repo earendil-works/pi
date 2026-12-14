@@ -2,7 +2,7 @@
 // tests. Its piece of the address is the view's mode (`tally-route.ts`); the mode's button is a step, so it carries
 // `PANE_OPENS` (in a session's area a press on it is that step alone).
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
-import { type ThingViewProps, useAction, useEvents, useMessages } from "@earendil-works/p4/v1/web";
+import { ErrorLine, type ThingViewProps, useAction, useEvents, useMessages } from "@earendil-works/p4/v1/web";
 import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { useState } from "react";
 import type { TallyKind } from "./contract.ts";
@@ -17,7 +17,8 @@ export function TallyScreen({ held, route }: ThingViewProps<typeof TallyKind, ty
 	const { count, goal } = held.data;
 	const write = held.can.write; // undefined without Count
 	const [flash, setFlash] = useState(0);
-	useEvents(held.can.read?.counted, ({ value }) => setFlash(value.count)); // someone counted: flash the number
+	// Someone counted: the count they reached, on `data-tally-flash` (what a test reads; a look of yours animates it).
+	useEvents(held.can.read?.counted, ({ value }) => setFlash(value.count));
 	const action = useAction(held);
 	const { t } = useMessages(messages);
 	return (
@@ -48,7 +49,7 @@ export function TallyScreen({ held, route }: ThingViewProps<typeof TallyKind, ty
 			>
 				{t("goal")}
 			</Button>
-			{action.error && <Text role="alert">{action.error}</Text>}
+			<ErrorLine text={action.error} />
 		</Stack>
 	);
 }

@@ -238,7 +238,9 @@ describe("Try again", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("asks again after an attempt this page made no choice in, never repeating its own older one (Astra)", async () => {
+	// The choice of way is the attempt's, answered on the server (page audit round 2, auth-small-1 M4): Try again repeats
+	// the ended attempt's own answer wherever it was given, never an older attempt's this page made (Astra).
+	it("repeats the ended attempt's own choice of way, made on another device, never this page's older one", async () => {
 		const w = await pageWorld({ plugins: [THINGS_PROBE], ...LOOKS[0]! });
 		const b = w.page.browser;
 		try {
@@ -250,7 +252,7 @@ describe("Try again", { skip: BROWSER_SKIP }, () => {
 			const { person } = w.party;
 			await w.page.server.host.root(async (ctx) => {
 				const sign = await ctx.get(CredentialSignIns, { person });
-				const attempt = await sign.start({ flow: flowOf(Anthropic), method: "oauth" }, ctx);
+				const attempt = await sign.start({ flow: flowOf(Anthropic), method: "oauth", way: { kind: "ask" } }, ctx);
 				for (const [type, value] of [
 					["select", "browser"],
 					["manual_code", "code#old"],
@@ -264,10 +266,19 @@ describe("Try again", { skip: BROWSER_SKIP }, () => {
 					await sign.answer({ prompt: asked.prompt.prompt, value }, ctx);
 				}
 			}, context);
-			await w.shows(`[data-providers-retry="choose"]`);
+			await w.shows(`[data-providers-retry="same"]`);
 			assert.match(await b.text("[data-error-line]"), /^That address is from an earlier attempt to sign in\./);
-			await b.click(`[data-providers-retry="choose"]`);
-			await w.shows(`[data-providers-attempt="working"] [data-providers-option="copy_code"]`);
+			await b.click(`[data-providers-retry="same"]`);
+			await w.shows(`[data-providers-attempt="working"]`);
+			const again = await w.page.server.host.root(async (ctx) => {
+				const sign = await ctx.get(CredentialSignIns, { person });
+				return until(
+					sign.attempt,
+					(now) => now?.status === "working" && now.chose !== null,
+					within("the new attempt's choice", ctx),
+				);
+			}, context);
+			assert.equal(again?.chose?.option, "browser", "the ended attempt's own choice, not this page's copy_code");
 			assert.deepEqual(b.errors, []);
 		} finally {
 			await w.close();

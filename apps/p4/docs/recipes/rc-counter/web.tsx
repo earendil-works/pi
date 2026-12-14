@@ -2,7 +2,7 @@
 // texts.
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { AddIcon, type ThingViewProps, thingPage, useAction, useMessages } from "@earendil-works/p4/v1/web";
+import { AddIcon, ErrorLine, type ThingViewProps, thingPage, useAction, useMessages } from "@earendil-works/p4/v1/web";
 import { CounterKind, CounterView } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -35,7 +35,7 @@ function CounterScreen({ held }: ThingViewProps<typeof CounterKind, ["count"]>) 
 					{t("increment")}
 				</Button>
 			)}
-			{action.error && <Text role="alert">{action.error}</Text>}
+			<ErrorLine text={action.error} />
 		</Stack>
 	);
 }

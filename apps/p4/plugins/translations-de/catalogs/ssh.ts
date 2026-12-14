@@ -23,6 +23,7 @@ export const catalog = {
 		signInSystem: "SSH-Einstellungen dieses Rechners",
 		password: "Passwort",
 		passwordSaved: "Passwort gespeichert.",
+		passwordEntered: "Passwort eingegeben: es wird beim Speichern hinterlegt.",
 		passwordHint: "In Pis Tresor gespeichert; wird nie wieder angezeigt.",
 		replacePassword: "Passwort ersetzen",
 		publicKey: "Öffentlicher Schlüssel",
@@ -56,6 +57,8 @@ export const catalog = {
 		factSystem: "System",
 		factHome: "Benutzerordner",
 		factRoundTrip: "Antwortzeit",
+		addressPort: (address: string, port: string) => `${address}, Port ${port}`,
+		milliseconds: (ms: string) => `${ms} ms`,
 		trust: "Diesem Schlüssel vertrauen",
 		trustNew: "Dem neuen Schlüssel vertrauen",
 		keyNew: "Erster Kontakt. Vergleiche diesen Fingerabdruck mit dem des Hosts, bevor du ihm vertraust:",
@@ -69,6 +72,9 @@ export const catalog = {
 		saveAnyway: "Trotzdem speichern",
 		saveAnywayHint:
 			"Der Test war nicht erfolgreich. Speichere trotzdem, um einen derzeit nicht erreichbaren Host hinzuzufügen.",
+		installAtTest:
+			"Pis Schlüssel wird beim Verbindungstest mit dem Passwort eingerichtet: teste vor dem Speichern, oder schalte das Einrichten aus.",
+		draftUnavailable: "Verbindung testen ist dir hier nicht möglich.",
 		nameFrom: (user: string, host: string) => `${user}@${host}`,
 		scanAgain: "Der Host hat sich geändert: Teste die Verbindung und bestätige seinen Schlüssel vor dem Speichern.",
 		noMake: "Du darfst hier keine SSH-Hosts hinzufügen.",

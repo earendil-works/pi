@@ -24,7 +24,6 @@ import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { eventually } from "../../../test/until.ts";
 import { RadiusAccess } from "../contract.server.ts";
 import { type Listing, RadiusMachine, type RadiusMachineRow } from "../contract.ts";
-import { RadiusMachines } from "../own.ts";
 import { type StandInRadius, startRadius } from "./radius.ts";
 import { machinesIn, type RadiusWorld, radiusWorld, syncNow } from "./radius-world.ts";
 
@@ -211,9 +210,7 @@ describe("the sync of the owner's machines into Pi", () => {
 		await w.signIn();
 		await w.sync();
 		const box = w.radius.add("Enrolled box");
-		await w.t.host.root(async (ctx) => (await ctx.get(RadiusMachines, {})).enroll({}, ctx), context, {
-			principal: w.owner,
-		});
+		await w.managing((account, ctx) => account.enroll({}, ctx));
 		assert.deepEqual(await names(), [["Enrolled box", box]], "made by the enrollment's sync");
 	});
 
@@ -273,7 +270,7 @@ describe("the sync of the owner's machines into Pi", () => {
 describe("who may change the machines in Pi", () => {
 	eachCase();
 
-	it("is an owner: an Admin who is no owner is refused the switch and adding back", async () => {
+	it("is an owner: an Admin who is no owner is refused the switch, adding back and enrolling", async () => {
 		const box = w.radius.add("Build box");
 		await w.signIn();
 		await w.machineOf(box);
@@ -290,13 +287,12 @@ describe("who may change the machines in Pi", () => {
 			refused,
 			"adding back is an owner's",
 		);
-		assert.equal(await w.managing(async (account) => account.sync.value, admin), true, "an Admin reads the switch");
 		await assert.rejects(
-			w.t.host.root(async (ctx) => (await ctx.get(RadiusMachines, {})).enroll({}, ctx), context, {
-				principal: admin,
-			}),
-			"the owner's machines at Radius are an owner's",
+			w.managing((account, ctx) => account.enroll({}, ctx), admin),
+			refused,
+			"enrolling a machine at Radius is an owner's",
 		);
+		assert.equal(await w.managing(async (account) => account.sync.value, admin), true, "an Admin reads the switch");
 	});
 
 	it("shows the machines to Manage only: an Editor and a session's agents are denied, an Admin's taken away while held", async () => {

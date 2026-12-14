@@ -117,7 +117,11 @@ function Wired(
 				: (choice, ctx) => configure.setModel({ conversation, model: choice }, ctx),
 		[configure, conversation],
 	);
-	const models = useSessionModels(session, "own");
+	const offered = useSessionModels(session, "own");
+	const models = offered.kind === "ready" ? offered.rows : undefined;
+	// The models refused or failed: said above the field, instead of waiting for them for good.
+	const unoffered =
+		offered.kind === "failed" ? offered.error : offered.kind === "unavailable" ? offered.why : undefined;
 	const choice = useModelChoice(saved, setter, models);
 	// The choice loads with the agent thing: until then, as the models loading.
 	const shownModels = saved === undefined ? undefined : models;
@@ -133,15 +137,18 @@ function Wired(
 	const state =
 		restore?.kind === "archived"
 			? { text: t("restoresSubagent"), live: false }
-			: noModel !== undefined
-				? { text: noModel, live: answering }
-				: undefined;
+			: unoffered !== undefined
+				? { text: unoffered, live: false }
+				: noModel !== undefined
+					? { text: noModel, live: answering }
+					: undefined;
 	const picker = useRef<ModelPickerHandle>(null);
 	const field = useRef<ComposerHandle>(null);
 	useImperativeHandle(
 		props.ref,
 		(): SessionComposerHandle => ({
 			quote: (quote) => field.current?.quote(quote),
+			insert: (value) => field.current?.insert(value),
 			// Read when asked: the field's handle answers it only while files can attach there.
 			get attach() {
 				return field.current?.attach;

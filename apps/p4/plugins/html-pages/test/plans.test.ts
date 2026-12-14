@@ -1,5 +1,5 @@
-// The plans of the HTML pages store's named queries (testing.md rule 6), as SQLite runs them: `versions.ofPage` (its first
-// page and the page after a bookmark) and `errors.ofPage` read the key; neither sorts in a temporary B-tree.
+// The plans of the HTML pages store's named queries (testing.md rule 6), as SQLite runs them: `versions.ofPage` (its
+// first page and the page after a bookmark) and `errors.ofPage` read the key; neither sorts in a temporary B-tree.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -43,7 +43,17 @@ describe("the plans of the HTML pages store's queries", () => {
 			);
 			const pagesStore = await host.get(HtmlPagesStore, {}, context);
 			await pagesStore.write({ page, html: "<p>b</p>" }, context);
-			await pagesStore.report({ page, version: 2, errors: ["e"] }, context);
+			await pagesStore.report(
+				{
+					page,
+					version: 2,
+					errors: [{ kind: "console", text: "e" }],
+					by: { kind: "server" },
+					name: "",
+					writes: false,
+				},
+				context,
+			);
 			await assertPlans(recording, [
 				["versions.ofPage", pages(pagesStore.versions.ofPage, { page }), undefined],
 				["errors.ofPage", first(pagesStore.errors.ofPage, { page }), undefined],

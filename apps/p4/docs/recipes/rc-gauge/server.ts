@@ -1,8 +1,8 @@
 // The gauge plugin on the server: the meter interface's owner, the manual meter, and the alarm.
-import { defineFacet, forbidden } from "@earendil-works/p4/v1";
-import { givesTo, thingInterface, thingServer } from "@earendil-works/p4/v1/server";
+import { defineFacet, forbidden, isChordError } from "@earendil-works/p4/v1";
+import { thingAs, thingInterface, thingServer } from "@earendil-works/p4/v1/server";
 import { serveAlarm } from "./alarm.ts";
-import { ManualMeter, MeterV1 } from "./contract.ts";
+import { ManualMeter, type MeterId, MeterV1 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { GaugeStore, serveStore } from "./store.ts";
 
@@ -11,9 +11,9 @@ export default defineFacet((host) => {
 	serveStore(host);
 	serveAlarm(host);
 	thingServer(host, ManualMeter, {
-		implement: ({ thing, workspace, caller, self }) => {
+		implement: ({ thing, workspace, self }) => {
 			const store = self.get(GaugeStore, {});
-			const gives = givesTo(self, workspace, caller); // the caller's answers here, live
+			const asMeter = thingAs(self, MeterV1); // in the factory: the registries are its dependencies
 			return {
 				level: () =>
 					self.derive(
@@ -21,13 +21,19 @@ export default defineFacet((host) => {
 						([{ rows }]) => rows[0]?.level ?? 0,
 					),
 				setLevel: ({ level }, ctx) => store.setLevel({ meter: thing, level }, ctx),
-				// A method naming another thing checks the caller's answer there; its own thing needs no check.
+				// A method naming another thing holds it as the caller (`ctx`), through the interface: its own kind admits
+				// them and serves its level, whatever kind it is. Its own thing needs no check.
 				copyFrom: async ({ meter }, ctx) => {
-					if (!(gives.value[meter]?.ticks.includes("read") ?? false)) {
-						throw forbidden(`gauge: you may not read ${meter}`, { message: messages.message("mayNotRead") });
+					const other = await asMeter({ workspace, thing: meter }, ctx).catch((error: unknown) => {
+						throw isChordError(error, "forbidden") ? mayNotRead(meter) : error;
+					});
+					try {
+						const level = other.level?.value; // undefined without Read there
+						if (level === undefined) throw mayNotRead(meter);
+						return await store.setLevel({ meter: thing, level }, ctx);
+					} finally {
+						other.release();
 					}
-					const [row] = (await store.levels.one.page({ meter }, 1, ctx)).items;
-					return store.setLevel({ meter: thing, level: row?.level ?? 0 }, ctx);
 				},
 			};
 		},
@@ -36,3 +42,8 @@ export default defineFacet((host) => {
 		},
 	});
 });
+
+/** The refusal of a meter the caller may not read: English for logs and agents, a message for people. */
+function mayNotRead(meter: MeterId) {
+	return forbidden(`gauge: you may not read ${meter}`, { message: messages.message("mayNotRead") });
+}

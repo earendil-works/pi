@@ -2,8 +2,9 @@
 // that can forward (`useMachines`, each machine's forwards live through `ForwardsOn`), a section per machine headed by
 // its name. A forward's row: its name (else its port), its port and how it was opened (a person, a session's agents,
 // or not by this Pi), "Public" at its end while anyone may open it; pressed, its sheet (`forward-sheet.tsx`). A
-// machine that can't forward now says why (signed out, remote access off, offline), its forwards still listed; a kind
-// carrying no forwards (an SSH host) isn't shown. In a session's Settings it lists only what that session's agents
+// machine that can't forward now says why (signed out, remote access off, offline), its forwards still listed; one
+// whose forwards can't be read keeps its heading and says why; a kind carrying no forwards (an SSH host) isn't shown.
+// A failed read of the machines or of the place says why in place of the part. In a session's Settings it lists only what that session's agents
 // opened. An owner gets "Forward a port" on a machine that can forward (`open-sheet.tsx`); read only (shown from above)
 // nothing to press. One column on a phone and a desktop alike.
 
@@ -13,6 +14,7 @@ import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	type Access,
 	ActionRow,
+	ErrorLine,
 	RowHeading,
 	RowList,
 	RowNote,
@@ -44,14 +46,18 @@ export function ForwardsSettings({ workspace, thing, held, readOnly }: ThingSett
 	const { t } = useMessages(messages);
 	const me = useMe();
 	const machines = useMachines(workspace);
-	const session = useSessionAt(workspace);
+	const place = useWorkspace(workspace, INFO);
 	// Opening, making public and closing are an owner's, and nobody's where the part is read only.
 	const manage = readOnly || me?.kind !== "person" || !me.owner ? undefined : held.can.manage;
-	if (machines === undefined || session === undefined) return null;
+	if (machines.kind === "failed") return <ErrorLine text={machines.error} />;
+	if (place.kind === "failed") return <ErrorLine text={place.error} />;
+	if (machines.kind !== "ready" || place.kind === "loading") return null;
+	// A session's Settings lists what its agents opened; any other place (or one the reader can't read) every forward.
+	const session = place.kind === "ready" && place.held.data.info.kind === SessionWorkspace.name ? workspace : null;
 	return (
 		<div className={styles.part} data-ports-settings={session === null ? "place" : "session"}>
 			<RowNote>{session === null ? t("settingsNote") : t("sessionNote")}</RowNote>
-			{machines.map((row) => (
+			{machines.rows.map((row) => (
 				<MachineForwards
 					forwards={thing}
 					key={row.machine}
@@ -64,13 +70,6 @@ export function ForwardsSettings({ workspace, thing, held, readOnly }: ThingSett
 			))}
 		</div>
 	);
-}
-
-/** The session `workspace` is, `null` for any other place (or one the reader can't read), `undefined` while loading. */
-function useSessionAt(workspace: WorkspaceId): WorkspaceId | null | undefined {
-	const place = useWorkspace(workspace, INFO);
-	if (place.kind === "loading") return undefined;
-	return place.kind === "ready" && place.held.data.info.kind === SessionWorkspace.name ? workspace : null;
 }
 
 /** What the part reads of a place or a person: its name and kind. */
@@ -97,24 +96,31 @@ function MachineForwards({
 	const sheet = useSheet();
 	const [shown, setShown] = useState<Forward["forward"] | undefined>(undefined);
 	const forwardsOn = useHeld(ForwardsOn, { workspace, forwards, machine }, MACHINE);
-	if (forwardsOn.kind !== "ready") return null;
-	const state = forwardsOn.held.data.machine;
-	if (state.status.kind === "none") return null;
-	const rows = session === null ? state.forwards : state.forwards.filter((row) => openedBy(row.opened, session));
+	if (forwardsOn.kind === "loading" || forwardsOn.kind === "unavailable") return null;
+	if (forwardsOn.kind === "failed")
+		return (
+			<section data-ports-machine={machine}>
+				<RowHeading>{name}</RowHeading>
+				<ErrorLine text={forwardsOn.error} />
+			</section>
+		);
+	const { status, forwards: listed } = forwardsOn.held.data;
+	if (status.kind === "none") return null;
+	const rows = session === null ? listed.rows : listed.rows.filter((row) => openedBy(row.opened, session));
 	const open = rows.find((row) => row.forward === shown);
 	return (
 		<section data-ports-machine={machine}>
 			<RowHeading>{name}</RowHeading>
-			{state.status.kind === "unavailable" ? (
-				<RowNote data={{ "data-ports-unavailable": state.status.problem.message.key }}>
-					{text(state.status.problem.message)}
+			{status.kind === "unavailable" ? (
+				<RowNote data={{ "data-ports-unavailable": status.problem.message.key }}>
+					{text(status.problem.message)}
 				</RowNote>
 			) : null}
 			<RowList>
 				{rows.map((row) => (
 					<ForwardRow key={row.forward} onChoose={setShown} row={row} />
 				))}
-				{manage !== undefined && state.status.kind === "ready" && session === null ? (
+				{manage !== undefined && status.kind === "ready" && session === null ? (
 					<ActionRow
 						data={{ ...PANE_OPENS, "data-ports-forward-port": machine }}
 						label={t("forwardPort")}
@@ -133,8 +139,8 @@ function MachineForwards({
 	);
 }
 
-/** What a machine's section reads of its forwards. */
-const MACHINE = ["machine"] as const;
+/** What a machine's section reads of its forwards: whether it can forward now, and the forwards. */
+const MACHINE = ["status", "forwards"] as const;
 
 /** The sheet forwarding a port. */
 const OPEN = "open";

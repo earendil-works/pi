@@ -91,7 +91,7 @@ export type ViewRoute<R> = {
 /**
  * The shape of a view's or an app's piece: `parse` reads its own segments from the front (`[]` is the start;
  * `undefined`: malformed, a trust boundary: anything may be typed into an address) and leaves the rest as `inner`;
- * `format` writes them.
+ * `format` writes them, none `""`, `.` or `..` (no address carries those back: the formatters throw for one).
  */
 export type RouteShape<R> = {
 	parse(segments: readonly string[]): { readonly value: R; readonly inner: readonly string[] } | undefined;
@@ -367,9 +367,12 @@ function withChoice(path: string, face: Face): string {
 
 /**
  * `segments` as a path, each encoded but for `:`, which a segment carries as it is (a composed key, readable): no name
- * or id holds another character to keep.
+ * or id holds another character to keep. Throws for a segment `""`, `.` or `..`, which no address carries back (the
+ * parser drops an empty one, the browser resolves the dots): a piece's `format` broke its contract (`RouteShape`).
  */
 function pathOf(segments: readonly string[]): string {
+	const bad = segments.find((segment) => segment === "" || segment === "." || segment === "..");
+	if (bad !== undefined) throw new Error(`an address segment can't be "${bad}": ${segments.join("/")}`);
 	return `/${segments.map((segment) => encodeURIComponent(segment).replaceAll("%3A", ":")).join("/")}`;
 }
 

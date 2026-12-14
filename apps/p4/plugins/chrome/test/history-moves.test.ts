@@ -1,17 +1,16 @@
 // The chrome's history moves in a browser, made when asked (target §21 "Back, reload, links"). Each flow makes exactly
-// its calls, and no entry is left behind it: at the desktop's width a menu's pick is one push (the account menu's own
-// page, the switcher's app, π Home, the corner's app, Home and own page; a bare address (home's) and an arrival address
-// (the switcher's links, the corner menu's apps too) then resolve in place, a replace); at the phone's a sheet's open
-// is one push, its close one traversal back, and a pick from it replaces the sheet's entry with the new page (the
-// account sheet's own page, the apps sheet's app, arriving and then resolved in place, and own page). End to end at
-// both widths: from Home or a whole-page view, a sheet or a menu, a pick, Back, Back leaves the page's
-// entries (the account sheet's or menu's own page, the switcher's app, the corner's app). Forward onto a closed sheet's
-// entry after a reload at a width that mounts no sheet goes back to its base, and with an address typed while a sheet
-// was open, Back then Forward reaches the typed page. Nothing waits for a paint or a closed menu: with the page's
-// animation frames held, a pick navigates and a sheet's entry is pushed in the task of the click, and the sheet is
-// drawn with no frame painted. An open menu closes when the person goes Back. A browser's back transition (Chrome on
-// Android) may show an entry as it was last painted, a menu or sheet in it; that is accepted, and it plays only on a
-// phone (checked there by hand). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// its calls, and no entry is left behind it (at the desktop's width a menu's pick, one push then a resolve in place,
+// and an open menu closing at Back: `history-moves.test.tsx`, ERNDL-1768): at the phone's a sheet's open is one push,
+// its close one traversal back, and a pick from it replaces the sheet's entry with the new page (the account sheet's
+// own page, the apps sheet's app, arriving and then resolved in place, and own page). End to end at both widths: from
+// Home or a whole-page view, a sheet or a menu, a pick, Back, Back leaves the page's entries (the account sheet's or
+// menu's own page, the switcher's app, the corner's app). Forward onto a closed sheet's entry after a reload at a width
+// that mounts no sheet goes back to its base, and with an address typed while a sheet was open, Back then Forward
+// reaches the typed page. Nothing waits for a paint or a closed menu: with the page's animation frames held, a pick
+// navigates and a sheet's entry is pushed in the task of the click, and the sheet is drawn with no frame painted. A
+// browser's back transition (Chrome on Android) may show an entry as it was last painted, a menu or sheet in it; that
+// is accepted, and it plays only on a phone (checked there by hand). Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -30,52 +29,6 @@ async function moved(page: OpenedPage, since: number, calls: readonly HistoryMov
 const ACCOUNT_ME = ":is([data-account-popup], [data-account-sheet]) [data-account-me]";
 
 describe("the chrome's history moves", { skip: BROWSER_SKIP }, () => {
-	it("a menu's pick is one push on a wide viewport: the account menu, the switcher, π, the corner", async () => {
-		await chromePage("anna", async (page, { pi, A, C }) => {
-			const { browser } = page;
-			await recordHistory(page);
-			await page.open(`/w/${pi}/${A}/${C}?app=p4-test-app.app`);
-			await browser.wait(`document.querySelector("[data-switcher]") !== null`);
-			let seen = (await historyMoves(page)).length;
-			await browser.click("[data-account-menu]");
-			await browser.click(ACCOUNT_ME);
-			await at(page, "/me");
-			seen = await moved(page, seen, ["pushState"], "the account menu's own page");
-			await browser.back();
-			await at(page, `/w/${pi}/${A}/${C}?app=p4-test-app.app`);
-			seen = (await historyMoves(page)).length;
-			await browser.click("[data-switcher]");
-			// An app picked: its link is the place's arrival address in that app, replaced in place by the full one (the path
-			// kept, the app named).
-			await browser.click(`[data-switcher-popup] [data-switcher-app="p4-test-app.global"]`);
-			await at(page, `/w/${pi}/${A}/${C}?app=p4-test-app.global`);
-			seen = await moved(page, seen, ["pushState", "replaceState"], "the switcher's app");
-			await browser.click("[data-switcher-pi]");
-			await at(page, "/?app=p4-test-app.global");
-			seen = await moved(page, seen, ["pushState", "replaceState"], "π, Home");
-			await page.open(`/w/${pi}/${A}?view=p4-test-app.whole`);
-			await browser.wait(`document.querySelector("[data-corner-button]") !== null`);
-			seen = (await historyMoves(page)).length;
-			await browser.click("[data-corner-button]");
-			// The corner menu's apps are the switcher's links (arrival addresses), replaced in place by the full one.
-			await browser.click(`[data-corner-popup] [data-switcher-app="p4-test-app.global"]`);
-			await at(page, `/w/${pi}/${A}?app=p4-test-app.global`);
-			seen = await moved(page, seen, ["pushState", "replaceState"], "the corner's app");
-			await browser.back();
-			await browser.wait(`document.querySelector("[data-corner-button]") !== null`);
-			await browser.click("[data-corner-button]");
-			await browser.click(`[data-corner-popup] [data-switcher-home]`);
-			await at(page, "/?app=p4-test-app.global");
-			seen = await moved(page, seen, ["pushState", "replaceState"], "the corner's Home");
-			await browser.back();
-			await browser.wait(`document.querySelector("[data-corner-button]") !== null`);
-			await browser.click("[data-corner-button]");
-			await browser.click("[data-corner-popup] [data-account-me]");
-			await at(page, "/me");
-			await moved(page, seen, ["pushState"], "the corner's own page");
-		});
-	});
-
 	it("a sheet's open is a push, its close a traversal, a pick from it a replace, on a phone", async () => {
 		await chromePage(
 			"anna",
@@ -318,21 +271,5 @@ describe("the chrome's history moves, made when asked", { skip: BROWSER_SKIP }, 
 			},
 			{ viewport: PHONE },
 		);
-	});
-
-	// Astra, ERNDL-1271 polish round 2: an open menu followed the browser's Back onto another page.
-	it("an open menu closes when the person goes Back", async () => {
-		await chromePage("anna", async (page) => {
-			const { browser } = page;
-			await page.open("/?app=p4-test-app.global");
-			await browser.click("[data-switcher]");
-			await browser.click(`[data-switcher-popup] [data-switcher-app="p4-test-app.app"]`);
-			await at(page, "/?app=p4-test-app.app");
-			await browser.click("[data-account-menu]");
-			await browser.settled("[data-account-popup]");
-			await browser.back();
-			await at(page, "/?app=p4-test-app.global");
-			await browser.wait(`document.querySelector("[data-account-popup]") === null`);
-		});
 	});
 });

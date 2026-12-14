@@ -33,8 +33,11 @@ const NO_ROUTE = { value: undefined, inner: [], go: () => {}, replace: () => {} 
 let page: PageStandIns | undefined;
 afterEach(() => page?.close(context));
 
-/** The part on a page, its text "Be brief."; each save waits until the test lets it land (`landing`). */
-async function opened(): Promise<{
+/**
+ * The part on a page, its text "Be brief."; each save waits until the test lets it land (`landing`); one of a text
+ * `refused` takes is refused.
+ */
+async function opened(refused: (next: string) => boolean = () => false): Promise<{
 	readonly on: PageStandIns;
 	readonly text: ReturnType<typeof standInValue<string>>;
 	readonly sets: string[];
@@ -58,6 +61,7 @@ async function opened(): Promise<{
 					set: async ({ text: next }) => {
 						sets.push(next);
 						await new Promise<void>((resolve) => landing.push(resolve));
+						if (refused(next)) throw new Error("the store refused");
 						text.set(next);
 						return null;
 					},
@@ -126,6 +130,49 @@ describe("the instructions' editor", () => {
 		landing.shift()!();
 		await waitFor(() => assert.equal(text.value, "Be brief. Really. More. Last."));
 		assert.deepEqual(sets, ["Be brief. Really.", "Be brief. Really. More. Last."], "the latest edit lands last");
+		assert.deepEqual(on.errors, []);
+	});
+
+	it("says a refusal of the save at the close under the row, and opens again on the refused text", async () => {
+		const { on, sets, landing } = await opened((next) => next.endsWith("No."));
+		const editor = await openEditor(on, "Be brief.");
+		await on.user.type(editor, " No.");
+		await closeEditor(on);
+		await waitFor(() => assert.deepEqual(sets, ["Be brief. No."]));
+		landing.shift()!();
+		await waitFor(() =>
+			assert.ok(
+				(document.querySelector("[data-error-line]")?.textContent ?? "") !== "",
+				document.body.textContent ?? "",
+			),
+		);
+		const again = await openEditor(on, "Be brief.");
+		assert.equal(again.value, "Be brief. No.", "the refused text, not the store's");
+		// Closed again: the text goes out once more (refused again), so nothing is left waiting.
+		await closeEditor(on);
+		await waitFor(() => assert.equal(sets.length, 2));
+		landing.shift()!();
+		assert.deepEqual(on.errors, []);
+	});
+
+	it("says Saved only for the text the store holds, not for one typed since", async () => {
+		const { on, sets, landing } = await opened();
+		const editor = await openEditor(on, "Be brief.");
+		await on.user.type(editor, " A.");
+		await on.user.tab();
+		await waitFor(() => assert.deepEqual(sets, ["Be brief. A."]));
+		landing.shift()!();
+		const saving = () =>
+			document.querySelector<HTMLElement>("[data-instructions-saving]")?.dataset.instructionsSaving;
+		await waitFor(() => assert.equal(saving(), "saved"));
+		// Typed on: not sent yet (the save waits for a pause), so not saved.
+		await on.user.click(editor);
+		await on.user.type(editor, " B.");
+		assert.equal(saving(), "", "unsent text isn't saved");
+		await on.user.tab();
+		await waitFor(() => assert.equal(sets.length, 2));
+		landing.shift()!();
+		await waitFor(() => assert.equal(saving(), "saved"));
 		assert.deepEqual(on.errors, []);
 	});
 });

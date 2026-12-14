@@ -5,7 +5,8 @@
 // path an answer wrote is read as a mention of it (`PathReader`), and the place a chip of it adds to where the
 // composer's sources look (`scope`: a workspace, a folder). `MentionTypes` holds them by type name, each with its
 // group: people and agents, things here (every kind opted in with `thingMention`, one group), or a group of its own. A
-// mention as the composer holds it (`MentionChip`, in drafts). Types, schemas and registrations only.
+// mention as the composer holds it (`MentionChip`, in drafts). Types, schemas and registrations only; mentions on a
+// drag (`mention-drag.ts`) and a source's search (`mention-search.ts`) come from their own files.
 
 import {
 	collect,
@@ -26,6 +27,7 @@ import type { ComponentType, ReactElement, ReactNode } from "react";
 import { LABEL_MAX, type MentionScope, type MentionType, MentionTypeName, type MentionWhere } from "./contract.ts";
 import { mentionsPlugin } from "./plugin.ts";
 
+export { carriesMentions, dragMentions, droppedMentions } from "./mention-drag.ts";
 export { useMentionSearch } from "./mention-search.ts";
 export { byRank } from "./rank.ts";
 export { type ThingMentionPage, thingMention } from "./things-web.ts";
@@ -46,6 +48,11 @@ export type MentionTypePage<R extends JsonValue> = {
 	readonly open?: (subject: R, label: string, where: MentionWhere) => OpenAt | undefined;
 	/** What a screen reader says a chip of `subject` is ("person"); none: the title. */
 	readonly describe?: (subject: R) => MessageData;
+	/**
+	 * The text a sent chip of `subject` (labelled `label`) dragged out carries for targets other than this origin's page
+	 * (a field, a terminal, another app): a file's full path. None: the address a click on it opens, else `@<label>`.
+	 */
+	readonly dragText?: (subject: R, label: string) => string;
 	/**
 	 * The place a chip of `subject` (labelled `label`) adds to where the composer's sources look (a workspace, a
 	 * folder); `where` is the composer's own. None, or `undefined` for a subject: the chip adds none.

@@ -5,15 +5,12 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { arr, checkValue, obj, oneOf, type Static, str } from "@earendil-works/p4/v1";
 import { Sealed } from "@earendil-works/p4/v1/server/secrets";
-import { CARRY_OVER_FILE, type CarryOverStage } from "./contract.server.ts";
 
-/** Every `CarryOverStage`, in the order they apply. */
-export const CARRY_OVER_STAGES = [
-	"browser",
-	"vault",
-	"sign-ins",
-	"machines",
-] as const satisfies readonly CarryOverStage[];
+/** The carry-over file's name, in the staging folder and then in the data directory (the contract re-exports it). */
+export const CARRY_OVER_FILE = "restore-carry-over.json";
+
+/** Every `CarryOverStage` (the contract's, defined from this list), in the order they apply. */
+export const CARRY_OVER_STAGES = ["browser", "vault", "sign-ins", "machines"] as const;
 
 /** The properties of a carried record's filing (`CarriedFiling`). */
 const FILING = { name: str({ min: 1 }), stage: oneOf(...CARRY_OVER_STAGES) };

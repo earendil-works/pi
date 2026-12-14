@@ -10,8 +10,9 @@
 // provider in Pi is made with it (a working one with another credential is never replaced). Both go through the owner's
 // held sign-in, as a sign-in again and a make do, so the credential and its source are kept as any sign-in's. Each
 // model provider takes at most one carried login: two with the same key from different sources (a typed key and a copy
-// following a variable) get one each, the logins already held claiming theirs first, so a second run finds each held
-// and changes nothing, and a variable's change reaches only the login following it.
+// following a variable, or two alike) get one each, the logins already held claiming theirs first, then the ones
+// following a login's variable (whatever the logins' order), so a second run finds each held and changes nothing, and a
+// variable's change reaches only the login following it.
 
 import {
 	arr,
@@ -33,7 +34,7 @@ import { Gives, makeThing, Things } from "@earendil-works/p4/v1/server";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { RestoreCarryOvers, restoreCarryOver } from "@earendil-works/p4/v1/server/backup";
 import { BUILT_IN_PROVIDERS, builtInKindOf, ModelProviderV1, ProviderId, ProviderTypeId } from "./contract.ts";
-import { ModelProviderStore } from "./own.server.ts";
+import { type LoginPlace, ModelProviderStore } from "./own.server.ts";
 import { providersPlugin } from "./plugin.ts";
 
 /** One carried login: its model provider on the new Pi, its name there, its provider type, variable and credential. */
@@ -73,17 +74,26 @@ export function contributeCarryOver(host: FacetHost<P4Principal>): void {
 				},
 				apply: async (logins, ctx) => {
 					const among = (await providersInPi(things, ctx)).map(({ provider }) => provider);
-					// The model providers holding a carried login already, then each one a login goes to: taken.
+					// The model providers a carried login took: each takes at most one.
 					const claimed = new Set<ProviderId>();
+					const free = () => among.filter((provider) => !claimed.has(provider));
+					// First the model providers holding a carried login already, then the ones following a carried
+					// login's variable (or holding its key from another source), then any other place: a login processed
+					// first never takes the place another login matches better.
 					const pending: Carried[] = [];
 					for (const login of logins) {
-						const place = await placeOf(login, among, ctx);
+						const place = await placeOf(login, free(), "own", ctx);
 						if (place?.kind === "holds") claimed.add(place.provider);
 						else if (place !== undefined) pending.push(login);
 					}
+					const rest: Carried[] = [];
 					for (const login of pending) {
-						const free = among.filter((provider) => !claimed.has(provider));
-						claimed.add(await applyLogin(login, free, ctx));
+						const place = (await placeOf(login, free(), "own", ctx))!;
+						if (place.kind === "none") rest.push(login);
+						else claimed.add(await applyLogin(login, place, ctx));
+					}
+					for (const login of rest) {
+						claimed.add(await applyLogin(login, (await placeOf(login, free(), "any", ctx))!, ctx));
 					}
 				},
 			}),
@@ -91,24 +101,26 @@ export function contributeCarryOver(host: FacetHost<P4Principal>): void {
 	});
 }
 
-/** Where carried login `login` goes among model providers `among`; `undefined` for a provider type no kind serves. */
-async function placeOf(login: Carried, among: readonly ProviderId[], ctx: Ctx<P4Principal>) {
+/**
+ * Where carried login `login` goes among model providers `among` (`match` `any`: also to one whose credential can't be
+ * used following another variable); `undefined` for a provider type no kind serves.
+ */
+async function placeOf(login: Carried, among: readonly ProviderId[], match: "own" | "any", ctx: Ctx<P4Principal>) {
 	if (builtInKindOf(login.providerType) === undefined) return undefined;
 	const store = await ctx.get(ModelProviderStore, {});
 	const { providerType, variable, credential } = login;
-	return store.placeOf({ providerType, variable, credential, among: [...among] }, ctx);
+	return store.placeOf({ providerType, variable, credential, among: [...among], match }, ctx);
 }
 
 /**
- * Puts carried login `login` on this Pi, among model providers `among` (those no other carried login took; see the
+ * Puts carried login `login` on this Pi at `place` (among the model providers no other carried login took; see the
  * file's head). Answers the model provider that holds it.
  */
-async function applyLogin(login: Carried, among: readonly ProviderId[], ctx: Ctx<P4Principal>): Promise<ProviderId> {
+async function applyLogin(login: Carried, place: LoginPlace, ctx: Ctx<P4Principal>): Promise<ProviderId> {
 	// Only logins of a provider type a kind serves are pending.
 	const Kind = builtInKindOf(login.providerType)!;
 	const store = await ctx.get(ModelProviderStore, {});
 	const things = await ctx.get(Things, {});
-	const place = (await placeOf(login, among, ctx))!;
 	if (place.kind === "holds") return place.provider;
 	const person = await things.owner({}, ctx);
 	const flow = flowOf(Kind);

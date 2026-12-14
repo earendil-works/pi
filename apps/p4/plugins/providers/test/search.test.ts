@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { ModelProviderV1 } from "../contract.ts";
-import { filtered, filteredModels } from "../search.ts";
+import { filtered, modelSearch } from "../search.ts";
 import { own } from "./own-ids.ts";
 
 describe("search", () => {
@@ -42,7 +42,9 @@ describe("search", () => {
 		);
 		assert.equal(filtered(rows, undefined).length, 2);
 		assert.deepEqual(
-			filteredModels(rows[0]!.models, "Anthropic", "haiku").map(({ model }) => model),
+			modelSearch(rows[0]!.models, "Anthropic")
+				.filter("haiku")
+				.map(({ model }) => model),
 			["claude-haiku"],
 		);
 	});

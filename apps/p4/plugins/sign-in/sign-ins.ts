@@ -20,6 +20,7 @@ import {
 	and,
 	arr,
 	BACKGROUND_CONTEXT,
+	byEq,
 	type Context,
 	EpochMs,
 	epochNow,
@@ -59,6 +60,7 @@ import { carriedWait } from "./carried-wait.ts";
 import { SignIns, type UrlTokenLasts } from "./contract.server.ts";
 import { signInOf } from "./contract.ts";
 import { OWNER } from "./owner.ts";
+import { peopleRows } from "./people-rows.ts";
 import { signInPlugin } from "./plugin.ts";
 
 /** How long a sign-in lives unused: 400 days. */
@@ -174,6 +176,12 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 		const table = self.table(SignInsTable);
 		const imports = self.table(CarriedImportsTable);
 		const runtime = self.registry(ServerRuntime);
+		// Every sign-in's person and last use in memory (a Pi's sign-ins are its people's devices: tens to hundreds), so
+		// the count by person recounts only the persons a commit touched (index `by_person_last_used` mirrors `of`).
+		const counted = self.cache(table, {
+			columns: ["signIn", "person", "lastUsedAt"],
+			indexes: { of: byEq("person") },
+		});
 		// The URL tokens not yet expired, by their hash, one map per lifetime: each map in the order issued is in the order
 		// they expire, which `sweep` relies on.
 		const urlTokens: UrlTokens = { once: new Map(), hour: new Map(), day: new Map() };
@@ -350,7 +358,6 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				{ map: ({ hash: _hash, person: _person, ...shown }) => shown },
 				{
 					// Index `by_person_last_used`, walked backwards: one person's, the latest used first, then by id
-					// (descending, so one walk serves both). `lastUsedAt` is written at most once a minute.
 					ofPersonByLastUse: ({ person }: { person: PersonId }) => ofPerson(person),
 					// Index `by_identity`: one identity's.
 					ofIdentity: ({ provider, subject }: { provider: string; subject: string }) =>
@@ -361,6 +368,8 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 					all: (_args: Record<never, never>) => query(SignInsTable),
 				},
 			),
+			// Attached only while a list reads it.
+			people: self.ordered(peopleRows(counted)),
 			issue: async ({ person, name, provider, subject, label, kind }, ctx) => {
 				// A sign-in's id is made here.
 				const signIn = newToken(12) as SignInId;

@@ -69,7 +69,7 @@ export default defineFacet((host) => {
 		const values = self.get(EncryptedValueStore, {});
 		self.contribute(ThingCleanups, {
 			owner: SECRETS_OWNER,
-			retire: (thing, ctx) => removeAllBut(things, values, thing, undefined, ctx),
+			retire: (thing, ctx) => removeAllBut(things, values, thing, new Set(), ctx),
 		});
 	});
 	serveEncryptedValueStore(host);
@@ -355,14 +355,14 @@ async function bindingFor(
 }
 
 /**
- * Removes every value of `thing` but `kept`'s (none: every one), without using the key custodian: a deleted thing's
+ * Removes every value of `thing` but `kept`'s (empty: every one), without using the key custodian: a deleted thing's
  * retirement, and `keepOnly`.
  */
 async function removeAllBut(
 	things: SecretRecordStore,
 	values: ValueStore,
 	thing: ThingId,
-	kept: ReadonlySet<string> | undefined,
+	kept: ReadonlySet<string>,
 	context: Context,
 ): Promise<void> {
 	let after: string | undefined;
@@ -374,7 +374,7 @@ async function removeAllBut(
 			after === undefined ? {} : { after },
 		);
 		for (const { token } of page.items)
-			if (!kept?.has(token)) await removeValue(things, values, { token, thing }, context);
+			if (!kept.has(token)) await removeValue(things, values, { token, thing }, context);
 		after = page.next;
 	} while (after !== undefined);
 }

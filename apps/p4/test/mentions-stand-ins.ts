@@ -17,7 +17,7 @@ import {
 	ShareRow,
 	sessionOf,
 } from "@earendil-works/p4/v1";
-import { SessionModels } from "@earendil-works/p4/v1/providers";
+import { ListedProvider, SessionModels } from "@earendil-works/p4/v1/providers";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids, type Viewport } from "@earendil-works/p4/v1/testing";
 import {
@@ -113,20 +113,23 @@ function served(): StandIn[] {
 
 /** The session's models when a case gives none: no provider. */
 function noModels(): StandIn {
+	const listed = standInRows("listed", ordered(ListedProvider, { key: ["provider"], order: ["at"] }), []);
 	return {
-		serve: (host, calls) =>
+		serve: (host, calls) => {
+			listed.serve(host);
 			host.serve(
 				SessionModels,
-				(params) => ({
+				(params, _principal, _admitted, self) => ({
 					providers: constant([]),
-					names: constant({}),
+					listed: listed.list(self, "listed").value,
 					complete: constant(true),
 					definition: (args, ctx) =>
 						calls.answer({ contract: SessionModels.name, params, method: "definition", args }, ctx),
 					list: (args, ctx) => calls.answer({ contract: SessionModels.name, params, method: "list", args }, ctx),
 				}),
 				{ admit: () => constant(allow({})) },
-			),
+			);
+		},
 	};
 }
 

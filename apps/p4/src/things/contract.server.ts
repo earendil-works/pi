@@ -91,7 +91,7 @@ import { Role, Rung } from "./rungs.ts";
 import type { Selection } from "./selection-spec.ts";
 import type { TargetThing, TargetWorkspace } from "./target-names.ts";
 import type { TargetThingsSource, TargetWorkspacesSource } from "./target-names-view.ts";
-import type { WorkspaceKindInfo } from "./workspace.ts";
+import type { WorkspaceActivity, WorkspaceKindInfo } from "./workspace.ts";
 import type { Attachment, ChildrenSource, GroupAttachment, ViewSource } from "./world.ts";
 import type { Ref } from "./world-view.ts";
 import type { ViewHold } from "./world-views.ts";
@@ -1025,6 +1025,12 @@ export type AccessHandle = {
 		observer: FollowObserver<unknown>,
 		context: Context,
 	): Promise<FollowAttachment<LineInfo | null> | undefined>;
+	/** Attaches to `workspace`'s row facts as `Workspace.activity` shows them (`null`: none); `undefined` once ended. */
+	activity(
+		workspace: WorkspaceId,
+		observer: FollowObserver<unknown>,
+		context: Context,
+	): Promise<FollowAttachment<WorkspaceActivity | null> | undefined>;
 	/**
 	 * Attaches to an archive list (`ArchivedList`), read from the store, the newest archived first; `undefined` once
 	 * ended.

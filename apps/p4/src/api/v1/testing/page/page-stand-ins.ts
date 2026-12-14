@@ -95,10 +95,14 @@ export type PageStandInsOptions = {
 	 */
 	readonly serve?: readonly StandIn[];
 	/**
-	 * The thing kinds and workspace kinds `ThingKindsView` names, each viewed as the server registers it (`kinds.ts`;
-	 * by default none: an add sheet offers no kind, though `makes` names it).
+	 * The thing kinds `ThingKindsView` names, each viewed as the server registers it (`kinds.ts`; by default none: an
+	 * add sheet offers only the kinds both `makes` and this name).
 	 */
 	readonly kinds?: readonly AnyKind[];
+	/**
+	 * The workspace kinds `ThingKindsView` names besides Pi (always named, as every server registers it), each viewed
+	 * as the server registers it.
+	 */
 	readonly workspaceKinds?: readonly WorkspaceKind[];
 	/** How the page's calls are answered (see `StandInAnswers`; by default none is: every call is refused). */
 	readonly answers?: StandInAnswers;
@@ -116,7 +120,7 @@ export type PageStandInsOptions = {
 	readonly colorScheme?: "light" | "dark";
 	/** The device's language (by default English). */
 	readonly language?: string;
-	/** What `localStorage` holds when the page starts (a stored grid's record). */
+	/** What `localStorage` holds when the page starts (a stored slot's record). */
 	readonly storage?: Readonly<Record<string, string>>;
 	/**
 	 * Why this test lets the page warn (`reportWarning`): with it, warnings are kept in `warnings` only; without it each

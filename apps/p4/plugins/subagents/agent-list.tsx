@@ -49,7 +49,9 @@ export function AgentList({
 	readonly onOpen: (conversation: ConversationKey) => void;
 }) {
 	const { t } = useMessages(messages);
-	const models = useSessionModels(session, "own");
+	// The model names: none while the models load, are refused or fail (a row then shows the model's id).
+	const offered = useSessionModels(session, "own");
+	const models = offered.kind === "ready" ? offered.rows : undefined;
 	const action = useAction(agents.agent);
 	const { run } = action;
 	// Archive's snapshot: one object while the grant stays.

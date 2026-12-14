@@ -51,14 +51,24 @@ type Served = "download" | "page";
 
 /**
  * A page's own CSP (the route's replaces the page's): its inline styles and `data:` pictures and fonts, nothing loaded
- * from anywhere, framed only by the page's own origin; Chord's inline answer adds `sandbox` (no scripts, forms or
- * popups, an origin of its own).
+ * from anywhere; Chord's inline answer adds `sandbox` (no scripts, forms or popups, an origin of its own). Who may frame
+ * it is `pageHeaders`'.
  */
 const PAGE_CSP =
-	"default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+	"default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'";
 
-/** What a page's answer adds: its CSP, and framing by the page's own origin (the default `DENY` replaced). */
-const PAGE_HEADERS = { "Content-Security-Policy": PAGE_CSP, "X-Frame-Options": "SAMEORIGIN" } as const;
+/**
+ * What a page's answer to `request` adds: its CSP, framed by the page's own origin and by the request's framer (the
+ * Radius shell around the page: `frame-ancestors` is checked against every ancestor, so without it the shell's page
+ * can't show the frame). With a framer, `frame-ancestors` alone speaks (`X-Frame-Options` names no origin); without
+ * one, `SAMEORIGIN` replaces Chord's default `DENY`.
+ */
+function pageHeaders(request: HttpRequest): Readonly<Record<string, string>> {
+	if (request.framer === undefined) {
+		return { "Content-Security-Policy": `${PAGE_CSP}; frame-ancestors 'self'`, "X-Frame-Options": "SAMEORIGIN" };
+	}
+	return { "Content-Security-Policy": `${PAGE_CSP}; frame-ancestors 'self' ${request.framer}` };
+}
 
 /**
  * The answer to `request` on the route serving as `served`: the file's bytes, 400 for a malformed address, 403 when
@@ -98,7 +108,7 @@ async function download(
 				download: name,
 				inline: true,
 				read,
-				headers: PAGE_HEADERS,
+				headers: pageHeaders(request),
 			};
 		return {
 			kind: "bytes",

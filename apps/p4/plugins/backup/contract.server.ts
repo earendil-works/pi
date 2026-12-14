@@ -5,11 +5,11 @@
 // staged, and applies it on top of the restored Pi after the restart (`carry-over.ts`).
 
 import type { Ctx, P4Principal, Schema, Static, TableItem } from "@earendil-works/p4/v1";
-import { readCarryOverFile } from "./own.server.ts";
+import { type CARRY_OVER_STAGES, readCarryOverFile } from "./own.server.ts";
 import { backupPlugin } from "./plugin.ts";
 
 /** The carry-over file's name, in the staging folder and then in the data directory. */
-export const CARRY_OVER_FILE = "restore-carry-over.json";
+export { CARRY_OVER_FILE } from "./own.server.ts";
 
 /**
  * When a carried record applies after the restart, in this order: `browser` (the owner's browser sign-ins, first so the
@@ -17,7 +17,7 @@ export const CARRY_OVER_FILE = "restore-carry-over.json";
  * so the rest can keep secrets), `sign-ins` (accounts and logins: Radius, model providers), then `machines` (what may
  * need a sign-in to reach).
  */
-export type CarryOverStage = "browser" | "vault" | "sign-ins" | "machines";
+export type CarryOverStage = (typeof CARRY_OVER_STAGES)[number];
 
 /**
  * One plugin's part of a restore's carry-over (made with `restoreCarryOver`): its name (unique: what the record is

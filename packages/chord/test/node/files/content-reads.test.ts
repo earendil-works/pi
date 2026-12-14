@@ -1,22 +1,20 @@
-// Tests of the watcher's reads (`content-reads.ts`; decision "A base change answers restart needed", D154, D172): what a
-// read gives (the bytes' hash, nothing there, something that cannot be what ran: a pipe, a directory), a listing with
-// its links' identities and its directories, a large file hashed in steps (the whole bytes' digest, the event loop
-// turning meanwhile), at most 8 descriptors open at once whatever is asked, and a read still waiting when its context
-// ends dropped (Astra, round 4, must 5), one under way answering nothing.
-
+// Tests of a file watcher's reads (`content-reads.ts`; decision "A base change answers restart needed"): what a read
+// gives (the bytes' hash, nothing there, something that cannot be what ran: a pipe, a directory), a listing, a stat and
+// a link's target, a large file hashed in steps (the whole bytes' digest, the event loop turning meanwhile), at most 8
+// descriptors open at once whatever is asked, and a read still waiting when its context ends dropped, one under way
+// answering nothing.
 import type * as Crypto from "node:crypto";
 import { randomBytes } from "node:crypto";
-import type { BigIntStats } from "node:fs";
 import type * as FsPromises from "node:fs/promises";
 import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/context/index.ts";
+import { ContentReads } from "../../../src/node/files/content-reads.ts";
 import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
-import { ContentReads, identityOf } from "../../../src/node/plugins/content-reads.ts";
 import { waitFor } from "../../wait-for.ts";
 import { makePipe } from "../pipes.ts";
-import { tempRoot } from "./support.ts";
+import { tempRoot } from "../plugins/support.ts";
 
 /** The sizes of the steps hashes were given (`update`), while `record` is set. */
 const steps = vi.hoisted(() => ({ record: false, sizes: [] as number[] }));
@@ -93,18 +91,23 @@ function release(): void {
 }
 
 describe("what a read gives", () => {
-	it("tells bytes, nothing there, and what cannot be what ran (a pipe, a directory) apart", async () => {
+	it("tells bytes, nothing there, and what cannot be what ran (a directory) apart", async () => {
 		const dir = await tempRoot();
 		await writeFile(join(dir, "a.ts"), "one");
-		makePipe(join(dir, "pipe.ts"));
 		const reads = new ContentReads();
 		expect(await reads.read(join(dir, "a.ts"), context)).toEqual({
 			kind: "bytes",
 			hash: contentHash(new TextEncoder().encode("one")),
 		});
 		expect(await reads.read(join(dir, "none.ts"), context)).toEqual({ kind: "gone" });
-		expect(await reads.read(join(dir, "pipe.ts"), context)).toEqual({ kind: "other" });
 		expect(await reads.read(dir, context)).toEqual({ kind: "other" });
+	});
+
+	// Named pipes in the file system are POSIX's.
+	it.skipIf(process.platform === "win32")("reads a pipe put where a file was as other, without waiting", async () => {
+		const dir = await tempRoot();
+		makePipe(join(dir, "pipe.ts"));
+		expect(await new ContentReads().read(join(dir, "pipe.ts"), context)).toEqual({ kind: "other" });
 	});
 
 	it("reads a small file that grew since its fstat in steps, not a byte at a time (Astra 4, round 8)", async () => {
@@ -149,27 +152,20 @@ describe("what a read gives", () => {
 		},
 	);
 
-	it("tells two directories with one inode apart by their birth time (Opus, round 5)", () => {
-		const stats = (ino: bigint, birthtimeNs: bigint) => ({ ino, birthtimeNs }) as BigIntStats;
-		expect(identityOf(stats(5n, 1n))).not.toBe(identityOf(stats(5n, 2n)));
-		expect(identityOf(stats(5n, 1n))).toBe(identityOf(stats(5n, 1n)));
-	});
-
-	it("lists a directory with its identity and each link entry's target", async () => {
+	it("lists a directory's names, stats without following a link, and reads a link's target", async () => {
 		const dir = await tempRoot();
 		await writeFile(join(dir, "a.ts"), "");
 		await mkdir(join(dir, "target"));
 		await symlink(join(dir, "target"), join(dir, "link"), "dir");
-		const listing = await new ContentReads().list(dir, context);
-		expect(listing?.kind === "listed" ? [...listing.entries.keys()].sort() : listing).toEqual([
-			"a.ts",
-			"link",
-			"target",
-		]);
-		expect(listing?.kind === "listed" && listing.entries.get("link")).toBe(join(dir, "target"));
-		expect(listing?.kind === "listed" && listing.entries.get("a.ts")).toBe("");
-		expect(listing?.kind === "listed" && [...listing.directories]).toEqual(["target"]);
-		expect(await new ContentReads().list(join(dir, "none"), context)).toEqual({ kind: "gone" });
+		const reads = new ContentReads();
+		const listing = await reads.list(dir, context);
+		expect(listing?.kind === "listed" ? [...listing.names].sort() : listing).toEqual(["a.ts", "link", "target"]);
+		expect(await reads.list(join(dir, "none"), context)).toEqual({ kind: "gone" });
+		const stat = await reads.stat(join(dir, "link"), context);
+		expect(stat?.kind === "stats" && stat.stats.isSymbolicLink()).toBe(true);
+		expect(await reads.stat(join(dir, "none"), context)).toEqual({ kind: "gone" });
+		expect(await reads.readlink(join(dir, "link"), context)).toEqual({ kind: "link", target: join(dir, "target") });
+		expect(await reads.readlink(join(dir, "a.ts"), context)).toEqual({ kind: "gone" });
 	});
 
 	it("hashes a large file in steps: the digest of its whole bytes, the event loop turning meanwhile (Fable, round 5)", async () => {

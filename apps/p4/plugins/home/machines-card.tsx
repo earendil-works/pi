@@ -12,6 +12,7 @@ import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import { RadiusAccount } from "@earendil-works/p4/v1/radius";
 import {
 	AddThing,
+	ErrorLine,
 	RowList,
 	useAction,
 	useLinks,
@@ -69,6 +70,7 @@ function WhileNew({ pi }: { readonly pi: WorkspaceId }) {
 function Machines({ pi }: { readonly pi: WorkspaceId }) {
 	const { t } = useMessages(messages);
 	const machines = useMachines(pi);
+	const rows = machines.kind === "ready" ? machines.rows : undefined;
 	const accounts = useThings(pi, { kind: RadiusAccount });
 	const account =
 		accounts.kind === "ready" ? accounts.rows.map((row) => idOf(RadiusAccount, row)).find(Boolean) : undefined;
@@ -82,9 +84,10 @@ function Machines({ pi }: { readonly pi: WorkspaceId }) {
 					</Heading>
 					<Text>{t("machinesWhy")}</Text>
 				</Stack>
-				{machines === undefined || machines.length === 0 ? null : (
+				{machines.kind === "failed" ? <ErrorLine text={machines.error} /> : null}
+				{rows === undefined || rows.length === 0 ? null : (
 					<RowList>
-						{machines.map((machine) => (
+						{rows.map((machine) => (
 							<ValueRow
 								data={{ "data-home-machine": machine.machine }}
 								key={machine.machine}

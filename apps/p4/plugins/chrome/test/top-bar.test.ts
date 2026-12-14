@@ -3,6 +3,7 @@
 // names' length (a long workspace name only in the page's title row, truncated; the page never scrolls sideways); a
 // long account name, capped by the sidebar's width, leaves π and the switcher their share, each visible and clickable,
 // at 768 and 1280 px; the actions (the connection, the account) end at the bar's own end, on `/me` and on a workspace.
+// Home's bar (π first, the switcher, the account's name, the connection) is `top-bar.test.tsx`'s (ERNDL-1768).
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -37,23 +38,6 @@ const SHOWN = `(() => {
 })()`;
 
 describe("the desktop's bar", { skip: BROWSER_SKIP }, () => {
-	it("at home: π, the switcher on home's app, nothing naming where the page is, the account's name", async () => {
-		await chromePage("anna", async (page) => {
-			await page.open("/");
-			await page.browser.wait(`document.querySelector("[data-switcher]")?.textContent === "Global"`);
-			assert.equal(
-				await page.browser.evaluate(
-					`document.querySelector("[data-top-bar] a, [data-top-bar] button")?.hasAttribute("data-switcher-pi")`,
-				),
-				true,
-				"π comes first",
-			);
-			assert.equal(await page.browser.evaluate(`document.querySelector("[data-target-title]") === null`), true);
-			await page.browser.wait(`document.querySelector("[data-account-menu]")?.textContent === "anna"`);
-			await page.browser.wait(`document.querySelector("[data-connection]")?.textContent === "Connected"`);
-		});
-	});
-
 	// Found with Astra's round-1 must 5 (the phone's): the same name widened the desktop's bar too.
 	it("keeps one row with a long name, the page never scrolling sideways", async () => {
 		await chromePage("anna", async (page, { pi, A }, writes) => {

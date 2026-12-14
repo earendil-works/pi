@@ -1,11 +1,11 @@
 // The things layer's objects as a page stand-in's server serves them (`serveStandIns`), from its model (`model.ts`):
-// `Workspace` (its info, what the person may make there, the places right below), the things lists (`ThingsList`,
-// `ManagedThingsList`), a Selection's list (`SelectionList`, paged as the real one is), `Locate`, `TargetNames`, `Me`,
-// `MyMarks`, `DefaultApp`, `ThingKindsView` (the kinds the test names, `kinds.ts`), the person's preferences
-// (`MyPreferences`) and Chord's `LocaleChoice` (no pick). Each admits the person by the ticks the model gives them
-// there, live, as the things layer's admissions follow its answers, so a ticks change re-admits and the page sees the
-// grant change; a list is a Chord list over an ordered source of the model's rows, as the World's are. Every method
-// call is recorded (`StandInCalls`) as it is made: one writing the person's own data (`MyMarks.set`,
+// `Workspace` (its info, what the person may make there, the places right below, its row's facts), the things lists
+// (`ThingsList`, `ManagedThingsList`), a Selection's list (`SelectionList`, paged as the real one is), `Locate`,
+// `TargetNames`, `Me`, `MyMarks`, `DefaultApp`, `ThingKindsView` (the kinds the test names, `kinds.ts`), the person's
+// preferences (`MyPreferences`) and Chord's `LocaleChoice` (no pick). Each admits the person by the ticks the model
+// gives them there, live, as the things layer's admissions follow its answers, so a ticks change re-admits and the page
+// sees the grant change; a list is a Chord list over an ordered source of the model's rows, as the World's are. Every
+// method call is recorded (`StandInCalls`) as it is made: one writing the person's own data (`MyMarks.set`,
 // `MyPreferences.set`) changes the model, so the page sees it as it would its server's; `SelectionList.more` loads the
 // list's next page; every other is answered by the test.
 
@@ -215,6 +215,7 @@ function serveWorkspace(host: FacetHost<P4Principal>, model: StandInModel, calls
 				info: model.info(workspace).watch(self),
 				children: self.list("children", self.get(ChildRows, { workspace }).rows).value,
 				makes: () => model.makes(workspace).watch(self),
+				activity: () => model.activity(workspace).watch(self),
 				makeThing: answer("makeThing"),
 				makeWorkspace: answer("makeWorkspace"),
 				removeThing: answer("removeThing"),

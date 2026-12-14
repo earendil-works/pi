@@ -1,7 +1,7 @@
 // The owner's Plugins chip (`plugins-chip.tsx`) in a browser, on p4's real `pi.control.plugins`: a
 // loaded plugin of the user root edited shows "1 plugin changed" to the owner, an apply that builds it clears the chip,
-// a failed build shows "Apply failed", its accessible name; a person who isn't an owner sees no chip and never holds
-// `pi.control.plugins` (the page's link frames); a person made an owner sees it live on their open page, and it goes
+// a failed build shows "Apply failed", its accessible name (a person who isn't an owner sees no chip and never holds
+// `pi.control.plugins`: `plugins-chip.test.tsx`, ERNDL-1768); a person made an owner sees it live on their open page, and it goes
 // live when the flag is taken; under a framing host's link base the chip's `href` is under it.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -14,7 +14,6 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
-	ids,
 	type OpenedPage,
 	openPage,
 	owner,
@@ -25,7 +24,6 @@ import {
 import { recordFrames, sentHolds } from "../../../test/page-tools.ts";
 import { hrefIs } from "../../../test/plugins/framing-host/href-is.ts";
 import { LINK_BASE } from "../../../test/plugins/framing-host/link-base.ts";
-import { WITHOUT_APPS } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
 import { statusNames } from "./chrome-page.ts";
 
@@ -81,33 +79,6 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 			assert.ok((await statusNames(page)).includes("Apply failed"));
 			assert.deepEqual(page.browser.errors, []);
 			assert.deepEqual(page.server.errors, []);
-		} finally {
-			await page.close(context);
-		}
-	});
-
-	it("is not shown to a person who isn't an owner, who never holds pi.control.plugins", async () => {
-		const page = await openPage(
-			// The built-in apps left out: home has nothing to show (its own case is the Plugins page's).
-			{
-				plugins: [],
-				leaveOut: WITHOUT_APPS,
-				as: { kind: "person", person: ids.person("kim"), name: "kim" },
-				viewport: DESKTOP,
-			},
-			context,
-		);
-		try {
-			await mkdir(page.server.userRoot, { recursive: true });
-			await writeFile(join(page.server.userRoot, "probe.web.tsx"), WEB_OK);
-			await recordFrames(page);
-			await page.open("/");
-			await page.browser.wait(`document.querySelector("[data-account-menu]") !== null`);
-			await page.browser.wait(`document.querySelector("[data-note='nothingToShow']") !== null`);
-			assert.equal(await page.browser.evaluate(`${CHIP} === null`), true);
-			// Me is in (the account menu shows): the page decided, and asked for no pi.control.plugins.
-			assert.equal(await heldPlugins(page), false);
-			assert.deepEqual(page.browser.errors, []);
 		} finally {
 			await page.close(context);
 		}

@@ -81,7 +81,7 @@ export function commandErrors(call: ToolCall): string | undefined {
 export const readWords: CodingWords = {
 	describe: (call) => ({ label: fileLabel(readPath(call), "read", "cardRead") }),
 	running: (call) => fileLabel(readPath(call), "read", "cardReading"),
-	description: (call) => fileFailure(call, readPath(call)) ?? linesOf(call) ?? readPath(call),
+	description: (call) => fileFailure(call, readPath(call)) ?? readRangeOf(call) ?? readPath(call),
 	summary: (count) => ({ message: messages.message("readFiles", count), count }),
 	// Its path is its description, what it read its output.
 	input: () => null,
@@ -208,7 +208,7 @@ function fileLabel(
 }
 
 /** The lines a read asked for (`offset` 1-based, `limit` lines); none when it read the whole file. */
-function linesOf(call: ToolCall): MessageData | undefined {
+function readRangeOf(call: ToolCall): MessageData | undefined {
 	const offset = numberArg(call, "offset");
 	const limit = numberArg(call, "limit");
 	if (limit === undefined) return offset === undefined ? undefined : messages.message("readFrom", offset);

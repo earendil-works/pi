@@ -6,18 +6,18 @@
 // too: a person may name one. Ranked as `found-search.ts` says. Its chip is the generic one, opening nothing.
 
 import type { FacetSelf } from "@earendil-works/p4/v1";
-import { BuildIcon, useHeld } from "@earendil-works/p4/v1/web";
+import { BuildIcon, useHeld, useMessages } from "@earendil-works/p4/v1/web";
 import { mentionType, type SourceItem, type SourceProps } from "@earendil-works/p4/v1/web/mentions";
 import {
 	type ListedProps,
 	LocatedSource,
 	NothingFound,
-	refused,
+	useListed,
 	useReportListed,
 	useSwitchesInEffect,
 } from "./composer-place.tsx";
 import { SkillsKind } from "./contract.ts";
-import { matchingSkills } from "./found-search.ts";
+import { matchingSkills, offeredSkills } from "./found-search.ts";
 import { messages } from "./messages.ts";
 import { SkillMention, type SkillSubject } from "./skill-mention.ts";
 import { SkillsList } from "./skills-list.ts";
@@ -41,12 +41,14 @@ function SkillSource(props: SourceProps<SkillSubject>) {
 /** The skills the server finds at `at`, kept by the switches in effect at the scope's workspace. */
 function ListedSkills(props: ListedProps<SourceItem<SkillSubject>>) {
 	const { scope, at } = props;
+	const { t } = useMessages(messages);
 	const hold = useHeld(SkillsList, { workspace: scope.workspace, machine: at.machine, folder: at.folder }, SKILLS);
-	const found = hold.kind === "ready" ? hold.held.data.skills : undefined;
+	const data = hold.kind === "ready" ? hold.held.data : undefined;
 	const switches = useSwitchesInEffect(scope.workspace, SkillsKind);
-	useReportListed(props, refused(hold), found, switches, matchingSkills);
+	const listed = useListed(hold, data?.status, data?.skills.rows, switches, offeredSkills, t("skillsFailed"));
+	useReportListed(props, listed, matchingSkills);
 	return null;
 }
 
-/** What the source reads of the list: what was found. */
-const SKILLS = ["skills"] as const;
+/** What the source reads of the list: how the look stands, and the skills. */
+const SKILLS = ["status", "skills"] as const;

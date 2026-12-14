@@ -118,7 +118,8 @@ if (hold.kind !== "ready") return <Status hold={hold} />;
 const { held } = hold;
 held.data.list; // the members `read` names, all there
 held.can.write?.add; // a tick's snapshot: its members and methods, undefined without the tick
-held.plain.more; // what no tick gives, for anyone let in
+held.plain.more; // what no tick gives, for anyone let in (state, method and event members: a local contract's keyed,
+// queries, ordered and cached members are never on a snapshot)
 ```
 
 - **One reference per object per page**, shared by every component that holds it through the same contract:
@@ -247,6 +248,41 @@ slotOf(host, Draft, notebook).set(""); // the same outside React: read, set, sub
   or its own `parse` (another `version`, or a value refused, starts at `initial`), written through at each set; on a
   full storage the person's least recently used records go first; what never fits stays in page state. `remove`
   takes a part back to `initial` and removes its record (a target met denied).
+- A stored part's record is read once the page knows its person (`Me`, which the chrome holds from its start and which
+  answers after the page's first paint): a part nothing set yet answers `initial` until then, and its readers are told
+  when the record comes in. Something drawn in the page's first paint (the text size, the theme) can't wait for it:
+  that stays outside slots (below). A value you copy out once (a snapshot taken as a list opens, the model picker's
+  recent providers) is `initial` if taken that early; read it again at the next use rather than keeping the first copy.
+  A `set` before then reads back at once and wins over the stored record; it answers `true`, meaning queued, not saved,
+  with no later answer (`false` at once where storage is known absent): a caller that must know waits for `Me`.
+- A stored slot holds JSON (`StoredSlotValue`, and the compiler refuses `stored` for a slot whose whole type isn't
+  one): `null` says absence, since a record can't hold `undefined`
+  (`pageSlot<number | null>("width", { initial: null, stored: { version: 1, schema: nullable(num()) } })`).
+- `stored: { …, evict: "last" }` is for the person's own words (the composer's draft, ERNDL-1792, planned): a full
+  storage gives up such a record only once none of the person's other records is left. Layouts, widths and switches
+  are cheap to lose; leave it out for them.
+- A handle's `set` answers whether storage kept the value: `false` when the value lives in page state alone (storage
+  refused, full or absent). Say so where losing it matters (the composer's "This draft can't be saved on this device",
+  ERNDL-1792, planned: `transcript/draft.ts` still keeps its own record until then). `usePageSlot`'s setter is
+  `useState`'s and answers nothing.
+- A set is stored before the slot's readers are told, so a write a reader makes then is the one that stays.
+- **Across a plugin reload:** a part's live value is bound to the slot's stored `version`, and declarations are
+  ordered as made (a reload runs the plugin's code again, making newer ones). A newer declaration of the same version
+  keeps it (a draft survives an apply); one of another version starts each part over from its record read with the new
+  declaration, else `initial`, and every older declaration's handles read their own `initial` and write nothing from
+  then on, also after a rollback to the old version; a declaration of another version older than the newest one met
+  at the slot's version (used late, or a version a reload skipped) takes nothing back. A slot without `stored` keeps
+  its value whatever the new code declares: change its shape under a new name.
+- **Every piece of browser state is a page slot** (sizes, switches, things put off, recent choices, layouts; drafts:
+  ERNDL-1792, planned), never `localStorage` of your own: a slot is per person, versioned, bounded and catches a full
+  storage where it writes, never in your handler. Slots don't follow other tabs: a change in one tab shows in another
+  from its next page load. Four things stay outside, by what they are:
+  - the theme a page draws before its connection and `Me` answer (chrome's `remembered-theme.ts`) and the text size
+    (chrome's `text-size.tsx`, its own key per browser, followed across tabs): both drawn in the page's first paint,
+    before any person is known, so they are the origin's;
+  - the main area's scroll positions per history entry (chrome's `entry-positions.ts`: the tab's `sessionStorage`, per
+    tab);
+  - the sign-in tokens (the base's and the sign-in plugin's).
 
 ## Lists on the page
 
@@ -417,7 +453,8 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   the title bar itself are `TitleBarItem`s. Inside a hosted view both render nothing.
 - A sheet shown at one width only (a phone drawer) is closed with `sheet.close()` when the viewport crosses, so no
   invisible sheet keeps a history entry (`plugins/coding/app-frame.tsx`).
-- Panes: `PaneLayout` (splits and tabs on a desktop, chips on a phone), a host's grid in `useStoredGrid`.
+- Panes: `PaneLayout` (splits and tabs on a desktop, chips on a phone), a host's grid in a stored page slot of its own
+  (`parsePaneTree` reads it back).
 
 ## Installable and offline
 
@@ -543,7 +580,8 @@ const links = useLinks(); // one object while the drawing app, the link base and
   piece, a tab key: `~v.pi.transcript.session`): no name holds `/` or `~`. A segment read back is checked against its
   brand's schema (`checkValue(ViewId, segment)`) before it is taken as one.
 - **A view never writes the address.** Its host hands it its piece (after `-`) as `route: ViewRoute<R>`, parsed by
-  the `RouteShape<R>` it registers; `go` pushes, `replace` replaces. A view hosting others passes `route.inner` on. A
+  the `RouteShape<R>` it registers; `go` pushes, `replace` replaces. Its `format` writes no segment `""`, `.` or `..`
+  (no address carries one back: the address's formatters throw for it). A view hosting others passes `route.inner` on. A
   `PageView` replacement maps its page's piece changes with `usePageStep(page, current)`.
 
 ## Browser tests
@@ -560,6 +598,15 @@ switch that catches state carried from one target to the next.
 ```tsx
 const hold = useWorkspace(level, ["info", "children"]); // wrong: shows only the name; renders at every child's change
 const hold = useWorkspace(level, ["info"]); // right: what it shows
+```
+
+A workspace's `info` is what names it (name, kind, parent, Opens with, its defaults); its row's facts (when last
+touched, what it asks of its viewers, its summary) are `activity`, which a session's every turn changes. Only what
+draws them reads `activity`, in a component of its own (the session header's mark):
+
+```tsx
+const hold = useWorkspace(session, ["info", "activity"]); // wrong, in a header: renders at every turn for its name
+const hold = useWorkspace(session, ["activity"]); // right, in the mark alone; the header reads ["info"]
 ```
 
 **Writing before the hold is there**: [sessions.md](sessions.md) "Footguns" (the read mark).
@@ -661,7 +708,7 @@ code: "Identity").
 | `plugin(...).component`, `componentOf`, `useComponent` | `src/api/v1/web.ts` (`plugin`, `defineComponent`), `plugins/chrome/contract.web.ts` |
 | Ticks decide what is offered | `plugins/things/workspace-settings.tsx` (`Manage`: `held.can.<tick>` per row) |
 | An action's failure in the plugin's words | `plugins/chrome/sign-out.ts`, `plugins/chrome/account-menu.tsx` (`AccountItems`) |
-| The viewport's form; a persisted layout on a stored page slot (`parse` for a recursive shape, `remove` for a denied target) | `plugins/layout/pane-layout.tsx` (`PaneLayout`), `plugins/layout/tree.ts`, `plugins/layout/grid-store.ts` (`useStoredGrid`) |
+| The viewport's form; a persisted layout on a stored page slot (`parse` for a recursive shape, `remove` for a denied target) | `plugins/layout/pane-layout.tsx` (`PaneLayout`), `plugins/layout/tree.ts`, `plugins/coding/area-grid.ts` (`Areas`, `parseAreaGrid`), `plugins/coding/session-frame.tsx` |
 | The window's title bar: items rendered where declared, shown in the chrome's bar; a container taking a slot's items | `plugins/chrome/title-bar.tsx`, `plugins/chrome/title-bar-items.tsx`; a screen's items `plugins/coding/main-header.tsx`, the sidebar's and the drawer's slot `plugins/coding/app-frame.tsx` |
 | An app's chrome kept mounted (a drawer's `keepMounted`), each part holding what it draws; a sheet closed on widening | `plugins/coding/app-frame.tsx`, `plugins/coding/rail-sections.tsx` (`OwnLevel`, `RowLevel`: a component per open level), `plugins/coding/rail-data.tsx` (`FRAME_LEVELS`) |
 | A list sorted once per change | `plugins/coding/rail-model.ts` (`levelModel`, cached by its held level) |

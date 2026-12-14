@@ -53,7 +53,7 @@ import {
 import type { Scopes } from "./chip-scopes.ts";
 import type { MessageChip } from "./chips.tsx";
 import styles from "./composer.module.css";
-import { type ComposerPart, ComposerParts, type TextItem, type TextSourceProps } from "./contract.web.ts";
+import { type ComposerPart, ComposerParts, type TextSourceProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { namedAtSpace, namedBy, noneSeen, type Seen, seenWith, type TriggerText } from "./named-mention.ts";
 import { useTouch } from "./touch.ts";
@@ -577,10 +577,11 @@ function TextSource(props: {
 }) {
 	const { Source, query, where, scope, report } = props;
 	const mapped = useCallback(
-		(found: { query: string; items: readonly TextItem[]; done: boolean }) =>
+		(found: Parameters<TextSourceProps["report"]>[0]) =>
 			report({
 				query: found.query,
 				done: found.done,
+				error: found.error,
 				items: found.items.map((item) => ({ kind: "text", ...item })),
 			}),
 		[report],

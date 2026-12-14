@@ -274,6 +274,60 @@ describe("the apply", () => {
 		assert.equal(await apiKeyOf(following), "sk-rotated", "only the following login takes the variable's key");
 	});
 
+	for (const order of ["typed first", "following first"] as const) {
+		it(`gives a login following a variable the model provider following it, the typed one another (${order})`, async () => {
+			const following = await made(Anthropic, "Following key", "sk-old-following", "ANTHROPIC_API_KEY");
+			const typed = await made(Anthropic, "Typed key", "sk-old-typed");
+			await unreadable(following);
+			await unreadable(typed);
+			const login = (provider: string, key: string, variable: string) => ({
+				provider,
+				name: "First start key",
+				providerType: "anthropic",
+				variable,
+				credential: { type: "api_key", key },
+			});
+			const both = [
+				login("typed-provider", "sk-typed", ""),
+				login("following-provider", "sk-following", "ANTHROPIC_API_KEY"),
+			];
+			if (order === "following first") both.reverse();
+			await asServer(async (ctx) => (await carryOver()).apply(both, ctx));
+			assert.deepEqual(
+				[...(await providers()).keys()].sort(),
+				[following, typed].sort(),
+				"no model provider is made",
+			);
+			assert.equal(await apiKeyOf(following), "sk-following", "the one following the variable takes its login");
+			assert.equal(await apiKeyOf(typed), "sk-typed", "the typed login takes the other");
+		});
+	}
+
+	it("gives two carried logins of the same key and source one model provider each, never one between them", async () => {
+		const restored = await made(Anthropic, "Restored key", "sk-same");
+		const login = (provider: string) => ({
+			provider,
+			name: "First start key",
+			providerType: "anthropic",
+			variable: "",
+			credential: { type: "api_key", key: "sk-same" },
+		});
+		const apply = () => asServer(async (ctx) => (await carryOver()).apply([login("first"), login("second")], ctx));
+		await apply();
+		const after = await providers();
+		assert.equal(after.size, 2, "the second login gets a model provider of its own");
+		assert.ok(after.has(restored), "the restored one holds the first");
+		assert.deepEqual(
+			[...after.values()],
+			[
+				{ type: "api_key", key: "sk-same" },
+				{ type: "api_key", key: "sk-same" },
+			],
+		);
+		await apply();
+		assert.equal((await providers()).size, 2, "a second run finds each held");
+	});
+
 	it("makes a model provider in Pi for a login with none of its type to take it, never replacing a working one", async () => {
 		const working = await made(Anthropic, "Working key", "sk-working");
 		const apply = () => asServer(async (ctx) => (await carryOver()).apply(carried("sk-carried"), ctx));

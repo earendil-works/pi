@@ -16,7 +16,6 @@ import {
 	RowNote,
 	SwitchRow,
 	useAction,
-	useHeld,
 	useMessages,
 	useSheet,
 	useWatch,
@@ -25,10 +24,9 @@ import {
 import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { memo, useMemo, useRef, useState } from "react";
 import type { HeldAccount, Managed } from "./account-settings.tsx";
-import type { RadiusMachineRow } from "./contract.ts";
+import type { Enrollment, RadiusMachineRow } from "./contract.ts";
 import { EnrollmentSheet } from "./enrollment-sheet.tsx";
 import { messages } from "./messages.ts";
-import { type Enrollment, RadiusMachines } from "./own.ts";
 import { ProblemNotice } from "./problem-notice.tsx";
 import styles from "./settings.module.css";
 
@@ -46,14 +44,11 @@ export function AccountMachines({
 	const sync = useWatch(manage.sync);
 	const listing = useWatch(manage.listing);
 	const machines = useWatch(manage.machines);
-	// One per act, so each says its own: the switch, and adding a machine.
+	// One per act, so each says its own: the switch, adding a machine to Pi, and enrolling one at Radius.
 	const switching = useAction(held);
 	const adding = useAction(held);
+	const enrolling = useAction(held);
 	const sheet = useSheet();
-	// The owner's machines at Radius: an enrollment is the owner's alone.
-	const hold = useHeld(RadiusMachines, owner ? {} : undefined, NO_READ);
-	const radius = hold.kind === "ready" ? hold.held : undefined;
-	const enrolling = useAction(radius);
 	const [enrollment, setEnrollment] = useState<Enrollment | undefined>(undefined);
 	// Each ask of a code: an answer shows only while its ask is the last (a code works once: every opening asks anew).
 	const asking = useRef(0);
@@ -67,10 +62,9 @@ export function AccountMachines({
 	);
 	if (sync === undefined || listing === undefined || machines === undefined) return null;
 	const enroll = async () => {
-		if (radius === undefined) return;
 		const mine = ++asking.current;
 		setEnrollment(undefined);
-		const asked = await enrolling.run((ctx) => radius.plain.enroll({}, ctx));
+		const asked = await enrolling.run((ctx) => manage.enroll({}, ctx));
 		if (asked.kind === "done" && mine === asking.current) setEnrollment(asked.value);
 	};
 	return (
@@ -88,7 +82,6 @@ export function AccountMachines({
 				{owner ? (
 					<ActionRow
 						data={{ ...PANE_OPENS, "data-radius-enroll": "" }}
-						disabled={radius === undefined}
 						label={t("addMachine")}
 						onChoose={() => {
 							sheet.open(ENROLL);
@@ -98,7 +91,6 @@ export function AccountMachines({
 				) : null}
 			</RowList>
 			<ErrorLine text={switching.error} />
-			{hold.kind === "failed" ? <ErrorLine text={hold.error} /> : null}
 			{listing.kind === "listed" && machines.rows.length > 0 ? (
 				<RowList data={{ "data-radius-machines": listing.kind }}>
 					{machines.rows.map((machine) => (
@@ -125,9 +117,6 @@ export function AccountMachines({
 
 /** The enrollment sheet. */
 const ENROLL = "enroll";
-
-/** The owner's machines at Radius are called, not read. */
-const NO_READ = [] as const;
 
 /**
  * One machine Radius lists: its name over its state and where it is in Pi; `onAdd` adds one not in Pi (an owner's,

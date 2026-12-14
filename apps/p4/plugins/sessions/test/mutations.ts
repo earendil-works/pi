@@ -469,8 +469,16 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/follow-folder.ts`,
 		find: "return [own, main?.location ?? own];",
 		replace: "return [own, own];",
-		tests: [`${S}/test/follow-folder.test.ts`],
+		tests: [`${S}/test/follow-folder.test.tsx`],
 		fails: "the folder is offered when the main conversation works elsewhere",
+	},
+	{
+		rule: "ERNDL-1343: the folder option offers nothing where the session and its main conversation work already",
+		file: `${S}/follow-folder.ts`,
+		find: "if (now === undefined || now.every((at) => at !== null && sameLocation(at, location))) return undefined;",
+		replace: "if (now === undefined) return undefined;",
+		tests: [`${S}/test/follow-folder.test.tsx`],
+		fails: "nothing offered: the session and its main conversation work there",
 	},
 	{
 		rule: "an entry with images is sent with references, never its bytes",

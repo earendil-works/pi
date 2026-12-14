@@ -23,7 +23,7 @@ import { useEffect } from "react";
 import type { ProviderRows } from "./contract.ts";
 import { useSessionModels } from "./contract.web.ts";
 import { messages } from "./messages.ts";
-import { listedProviders } from "./model-list.ts";
+import { byName } from "./model-list.ts";
 import { ModelMention, type ModelSubject, ThinkingMention, type ThinkingSubject } from "./model-mention.ts";
 
 /** Registers the model choice's mention types on the page: models, then thinking levels. */
@@ -69,7 +69,7 @@ function ModelSource({ query, where, scope, purpose, report }: SourceProps<Model
 	// Nothing to list for cmd+K: no models held or followed for it.
 	const lists = purpose === "insert";
 	// A session's own agents in its own workspace; a new session's anywhere else (a chip names no session).
-	const rows = useSessionModels(
+	const models = useSessionModels(
 		lists ? scope.workspace : undefined,
 		scope.workspace === where.session ? "own" : "new",
 	);
@@ -78,14 +78,18 @@ function ModelSource({ query, where, scope, purpose, report }: SourceProps<Model
 			report({ query, items: [], done: true });
 			return;
 		}
-		// Still loading: the list waits for it, so its group takes its place. A hold refused looks the same (`useRows`
-		// can't tell them apart), but the composer's person is let in on the session, or present where it is made.
-		if (rows === undefined) {
-			report({ query, items: [], done: false });
-			return;
+		switch (models.kind) {
+			// Still loading: the list waits for it, so its group takes its place.
+			case "loading":
+				return report({ query, items: [], done: false });
+			case "unavailable":
+				return report({ query, items: [], done: true, error: models.why });
+			case "failed":
+				return report({ query, items: [], done: true, error: models.error });
+			case "ready":
+				return report({ query, items: matchingModels(models.rows, query), done: true });
 		}
-		report({ query, items: matchingModels(rows, query), done: true });
-	}, [query, lists, rows, report]);
+	}, [query, lists, models, report]);
 	return null;
 }
 
@@ -101,11 +105,12 @@ export function matchingModels(rows: readonly ProviderRows[], query: string): re
 /** Every model of `rows` in the picker's order (nearest provider first, its models by name), the first 20. */
 function everyModel(rows: readonly ProviderRows[]): readonly SourceItem<ModelSubject>[] {
 	const items: SourceItem<ModelSubject>[] = [];
-	for (const group of listedProviders(rows).toReversed()) {
-		for (const { info } of group.models) {
+	// Sorted here, not through the picker's listing, which also folds every model's words for its search.
+	for (const { provider, name, models } of rows.toReversed()) {
+		for (const info of models.toSorted(byName)) {
 			if (items.length === ITEMS_MAX) return items;
 			// One whole score for all, each nudged below the one before it, so the group keeps this order.
-			items.push(modelItem(group.provider, group.providerLabel, info, 1 - items.length / 1_000));
+			items.push(modelItem(provider, name, info, 1 - items.length / 1_000));
 		}
 	}
 	return items;

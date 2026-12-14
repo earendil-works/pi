@@ -15,14 +15,16 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
+	followMembers,
 	type P4Principal,
 	type ParamsOf,
 	type Reference,
 	type SessionId,
 	until,
 } from "@earendil-works/p4/v1";
+import { thingServer } from "@earendil-works/p4/v1/server";
 import { ids, refused, testModelProvider, within } from "@earendil-works/p4/v1/testing";
-import { fauxServer } from "../../../test/faux-model-provider.ts";
+import { FauxModelProvider, fauxServer } from "../../../test/faux-model-provider.ts";
 import { collected } from "../../../test/until.ts";
 import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1, SessionModels } from "../contract.ts";
 import { SessionModelSet } from "../own.server.ts";
@@ -204,6 +206,28 @@ describe("a model provider whose kind is uninstalled", () => {
 	});
 });
 
+describe("a model provider whose object fails", () => {
+	it("is left out, so the session's list completes without it instead of waiting for good", async () => {
+		await s.close();
+		// The provider's object can't be made (its module won't load, say): its models never come.
+		const broken = defineFacet((host) =>
+			thingServer(host, FauxModelProvider, {
+				implement: () => {
+					throw new Error("the provider's module won't load");
+				},
+			}),
+		);
+		s = await providersServer([], [{ name: "pi.test-model-provider", facet: broken }]);
+		const ann = await s.person("Ann");
+		const s1 = await s.workspace("s1");
+		const near = await s.make(ann, s1, Anthropic, "Near");
+		await testModelProvider(s, { workspace: s1, by: ann }, context);
+		await holding(worker(s1), SessionModels, { workspace: s1, agents: "own" }, async (ref) => {
+			assert.deepEqual(await completed(ref, "the list without the broken one"), [near]);
+		});
+	});
+});
+
 describe("SessionModels of a new session's agents", () => {
 	it("lists what a new session's agents get there, for anyone present there", async () => {
 		const ann = await s.person("Ann");
@@ -229,7 +253,15 @@ describe("SessionModels' names", () => {
 		const personal = await s.make(ann, s1, Anthropic, "Personal Anthropic");
 		await holding(worker(s1), SessionModels, { workspace: s1, agents: "own" }, async (ref, ctx) => {
 			assert.deepEqual(await completed(ref, "the list"), [work, personal]);
-			assert.deepEqual(ref.names.value, { [work]: "Work key", [personal]: "Personal Anthropic" });
+			followMembers(ref, ["listed"]);
+			const listed = await until(ref.listed, (list) => list.rows.length === 2, within("the listed names", ctx));
+			assert.deepEqual(
+				listed.rows.map(({ provider, name, at }) => [provider, name, at]),
+				[
+					[work, "Work key", 0],
+					[personal, "Personal Anthropic", 1],
+				],
+			);
 			const rows = await ref.list!({}, ctx);
 			assert.deepEqual(
 				rows.map(({ name, providerName }) => [name, providerName]),

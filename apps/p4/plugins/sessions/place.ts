@@ -28,7 +28,10 @@ export async function placeOf(
 	now: Location | null,
 	ctx: Ctx<P4Principal>,
 ): Promise<{ readonly location: Location; readonly name: string }> {
-	const rows = (await ctx.get(Machines, { workspace: here.info.value.workspace })).machines.value;
+	// A list: followed for one look, then let go.
+	const watch = await (await ctx.get(Machines, { workspace: here.info.value.workspace })).machines.watch(ctx);
+	await watch.stop();
+	const rows = watch.value.rows;
 	const wanted = to.machine ?? now?.machine;
 	if (wanted === undefined)
 		throw invalid("args", "sessions: you work nowhere now: give `location.machine` (an id or a name)");

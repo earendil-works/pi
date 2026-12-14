@@ -147,7 +147,7 @@ async function staging<T>(fn: (draft: Awaited<ReturnType<typeof draftOf>>, ctx: 
 	return k.host.root(async (ctx) => fn(await draftOf(ctx), ctx), context, { principal });
 }
 
-const draftOf = (ctx: Ctx<P4Principal>) => ctx.get(SshDraft, { workspace: k.pi });
+const draftOf = (ctx: Ctx<P4Principal>) => ctx.get(SshDraft, { workspace: k.pi, machine: "" });
 
 /** A new private key, OpenSSH format, with `passphrase`: its text. */
 function newKey(passphrase: string): string {
@@ -334,7 +334,7 @@ describe("applied", () => {
 	it("carries a password of multibyte characters", async (t) => {
 		if (process.platform === "win32") return t.skip("no password sign-in on Windows");
 		const password = "é".repeat(600);
-		const staged = await staging((draft, ctx) => draft.stagePassword({ password }, ctx));
+		const staged = await staging((draft, ctx) => draft.stagePassword({ password, use: "signIn" }, ctx));
 		const box = await make("Box", SPARE, { kind: "password", handle: staged });
 		const record = await asServer(async (ctx) => (await carryOver()).exported(ctx));
 		await k.things.remove({ workspace: k.pi, thing: box }, context);
@@ -370,7 +370,7 @@ describe("applied", () => {
 describe("applied, its edges", () => {
 	it("leaves a host carried without trusted keys untrusted, never under the restored host's pins", async (t) => {
 		if (process.platform === "win32") return t.skip("no password sign-in on Windows");
-		const staged = await staging((draft, ctx) => draft.stagePassword({ password: "secret" }, ctx));
+		const staged = await staging((draft, ctx) => draft.stagePassword({ password: "secret", use: "signIn" }, ctx));
 		const box = await make("Box", SPARE, { kind: "password", handle: staged });
 		const exported = await asServer(async (ctx) => (await carryOver()).exported(ctx));
 		// Saved before its first trust check on the new Pi: no keys carried.

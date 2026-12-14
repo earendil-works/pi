@@ -42,7 +42,8 @@ import { radiusProviderLoader } from "./radius-provider.ts";
 
 /** The Pi's Radius credential, server-only: see the file's head. */
 export const RadiusCredential = radiusPlugin.local("credential", {
-	version: 1,
+	// 2: `credential`, `credentialHeld`.
+	version: 2,
 	params: {},
 	members: {
 		/** The selected sign-in's id and whether its credential needs a sign-in again; `null`: none selected. */

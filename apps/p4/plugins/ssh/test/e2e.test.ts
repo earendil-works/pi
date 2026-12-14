@@ -74,14 +74,14 @@ describe("an SSH host", { skip: SSHD_SKIP }, () => {
 		const rows = await w.t.host.root(
 			async (ctx) => {
 				const machines = await ctx.get(Machines, { workspace: w.workspace });
-				return until(machines.machines, (now) => now.some((row) => row.machine === box), ctx);
+				return (await until(machines.machines, (now) => now.rows.some((row) => row.machine === box), ctx)).rows;
 			},
 			context,
 			{ principal: w.owner },
 		);
 		assert.deepEqual(
 			rows.find((row) => row.machine === box),
-			{ machine: box, name: "Build box", usable: true, agentsWork: true, status: "ready" },
+			{ machine: box, name: "Build box", sortName: "build box", usable: true, agentsWork: true, status: "ready" },
 			"the picker lists it, usable, the agents working there",
 		);
 

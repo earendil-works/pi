@@ -144,10 +144,10 @@ function FaceRows({
 			data-things-thing-settings={here ? "here" : "above"}
 			ref={root}
 		>
-			{/* Awaited as a part is: the face shows whole, the way up included (it reads the place's info). */}
+			{/* The way up, named from the face's path: nothing to wait for. */}
 			{navigation === "parent" ? (
-				<div className={styles.part} data-things-awaits="">
-					<SettingsUp to={workspace} />
+				<div className={styles.part}>
+					<SettingsUp to={path.at(-1)} />
 				</div>
 			) : null}
 			{titled === "host" ? (

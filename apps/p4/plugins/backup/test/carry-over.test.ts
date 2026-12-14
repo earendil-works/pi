@@ -10,7 +10,7 @@
 //   key is reported without any of it; a failed rewrite of the file leaves no temporary file, the file as it was;
 // - exporting: a record JSON can't carry (bytes, `undefined`) or not of its schema refuses the restore at the export,
 //   nothing staged, even beside a valid one, reported by a fixed reason, never where in the record; so does a
-//   carry-over with an empty name or no stage, before any export runs;
+//   carry-over with an empty name or no stage, before any export runs (a valid one before it too);
 // - refreshing: a carry-over's refreshed record, read once the pull is done, is the one applied (`null` keeps the
 //   exported one; one not of its schema refuses);
 // - plugin tier, through the backup thing: a carry-over whose export throws refuses the restore, nothing marked
@@ -416,9 +416,10 @@ describe("a restore's carry-over", () => {
 					},
 					apply: async () => {},
 				});
+			// Each after a valid carry-over, which never exports either.
 			for (const wrong of [named("", "vault"), named("nowhere", "nowhere" as CarryOverStage)]) {
 				await assert.rejects(
-					(async () => stageCarryOver(dir, await exportCarryOver(registry(wrong), ctx)))(),
+					(async () => stageCarryOver(dir, await exportCarryOver(registry(named("keys", "vault"), wrong), ctx)))(),
 					/^Error: backup: plugin p4-test contributed a carry-over with an invalid name or stage$/,
 				);
 				assert.deepEqual(await readdir(dir), [], "nothing staged");

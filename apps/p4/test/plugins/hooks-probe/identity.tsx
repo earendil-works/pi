@@ -88,7 +88,6 @@ import {
 	useWorkspaceDrag,
 } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
-import { useStoredGrid } from "@earendil-works/p4/v1/web/layout";
 import { usePreference } from "@earendil-works/p4/v1/web/preferences";
 import { useModelNotice, useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import {
@@ -178,8 +177,6 @@ const NO_PAGE: Extract<PageShown, { readonly kind: "target" }> = {
 	area: "main",
 	content: { kind: "none" },
 };
-
-const GRID = { parse: (value: unknown) => (typeof value === "number" ? value : undefined), initial: 0 };
 
 /** No value read: what `useOverriddenStart` reads from the thing (its start is then the first values, `FIRST`). */
 const useNoValue = (): number | undefined => undefined;
@@ -272,7 +269,6 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useSelection: ({ w }) => useSelection(Places, { workspace: w }),
 	useSessionSide: () => useSessionSide(),
 	useSheet: () => useSheet(),
-	useStoredGrid: () => useStoredGrid("p4-test-hooks-probe.identity", GRID),
 	// A new array of the same ids each render: the same answer.
 	useTargetNames: ({ w, t }) => useTargetNames({ workspaces: [w], things: [t] }),
 	useThing: ({ w, t }) => useThing(BellKind, w, t as IdOf<typeof BellKind>, NO_READ),

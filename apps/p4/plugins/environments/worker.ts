@@ -131,7 +131,7 @@ function machinePart(
 		const location = await locationOf(conversation, context);
 		return location !== undefined && working(location.machine)?.ref.state.value.kind === "loading";
 	};
-	const prompt = whereSection(given, loading);
+	const prompt = [whereSection(given, loading)];
 	if (things.length === 0) return { prompt };
 	return {
 		prompt,

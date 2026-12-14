@@ -17,7 +17,7 @@ import {
 	type AreaFocus,
 	type AreaGrid,
 	type AreaView,
-	areaGridKey,
+	areaPart,
 	arranged,
 	closeViews,
 	FRESH_AREA,
@@ -231,10 +231,10 @@ describe("the address's focused view", () => {
 		assert.equal(withFocused(FRESH_AREA, MAIN), FRESH_AREA, "the transcript");
 	});
 
-	it("keeps each conversation's area under its own key, the main one's as before (ERNDL-1631)", () => {
+	it("keeps each conversation's area in its own part (ERNDL-1631)", () => {
 		const session = ids.session("s1");
-		assert.equal(areaGridKey(session, null), `pi.coding.session:${session}`, "the key areas had before");
-		assert.equal(areaGridKey(session, ids.conversation("7")), `pi.coding.session:${session}:7`);
+		assert.equal(areaPart(session, null), session, "the main one's: the session's");
+		assert.equal(areaPart(session, ids.conversation("7")), `${session}:7`);
 	});
 });
 

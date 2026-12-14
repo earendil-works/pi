@@ -1,14 +1,13 @@
 // The people lists of the person and group pages (target §10): their secondary lines' words, read once per list (who
-// manages a group, how someone came into one: every source of theirs), the managing workspace named from its own hold
-// as `FromLabel` names one (a workspace off the reader's paths is denied, and the line says so in fixed words, also
-// while the hold loads), and the join of such a list's rows by id (one entry per group or person).
+// manages a group, how someone came into one: every source of theirs; the managing workspace's name is the list's to
+// give, a workspace off the reader's paths unnamed and said so in fixed words, also while its name loads), and the
+// join of such a list's rows by id (one entry per group or person).
 
 import type { PluginName } from "@earendil-works/p4/v1";
 import { compareNames, type ManagedBy, type Named, type Source } from "@earendil-works/p4/v1";
-import { PluginTitles, useMessages, useMessageText, useNames, useRegistry } from "@earendil-works/p4/v1/web";
+import { PluginTitles, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 import { page } from "./page-messages.ts";
-import { useWorkspaceInfo } from "./workspace-info.ts";
 
 /** The words of a people list's secondary lines: who manages a group, how someone came into one. */
 export type PeopleTexts = {
@@ -69,17 +68,6 @@ export function usePeopleTexts(): PeopleTexts {
 			},
 		};
 	}, [t, titles, text]);
-}
-
-/**
- * The name of the workspace managing a group, from its own hold: a workspace on the reader's own paths answers present
- * or inert with its name (the root's word for the root); `undefined` off them (denied), while it loads, and for a manager
- * that is no workspace (no hold).
- */
-export function useManagingWorkspace(managedBy: ManagedBy): string | undefined {
-	const info = useWorkspaceInfo(managedBy.kind === "workspace" ? managedBy.workspace : undefined);
-	const names = useNames();
-	return info === undefined ? undefined : names.place(info.kind, info.name);
 }
 
 /** One entry of a list joined by id: its first row and every source among its rows. */

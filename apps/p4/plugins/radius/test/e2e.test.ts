@@ -120,8 +120,8 @@ describe("a Radius machine", { skip: DAEMON_SKIP }, () => {
 			const ref = await ctx.get(RadiusMachine.contract, { workspace: h.workspace, thing: box });
 			await until(ref.status, (now) => now === "ready", within("the machine ready", ctx));
 			const machines = await ctx.get(Machines, { workspace: h.workspace });
-			const rows = await until(machines.machines, (now) => now.some((row) => row.machine === box), ctx);
-			assert.equal(rows!.find((row) => row.machine === box)?.usable, true, "the picker lists it, usable");
+			const rows = await until(machines.machines, (now) => now.rows.some((row) => row.machine === box), ctx);
+			assert.equal(rows.rows.find((row) => row.machine === box)?.usable, true, "the picker lists it, usable");
 		});
 
 		// The session's tools: the worker's own connection through the server's relay; its target holds no bearer.

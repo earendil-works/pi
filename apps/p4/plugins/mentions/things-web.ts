@@ -19,19 +19,18 @@ import {
 	useThings,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, useEffect, useMemo } from "react";
-import { defineMentionType } from "./contract.ts";
+import { type ThingSubject, thingMentionType } from "./contract.ts";
 import type { SourceItem, SourceProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { registerMentionType } from "./own.web.ts";
 import { rankLabel, topItems } from "./rank.ts";
-import { ThingSubject } from "./thing-subject.ts";
 
 /** What a thing kind gives its mentions on the page: its title and icon (its `thingPage`'s). */
 export type ThingMentionPage = { readonly title: MessageData; readonly icon: ComponentType };
 
 /** Makes things of `Kind` mentionable on the page, in the "Things here" group. */
 export function thingMention(self: FacetSelf, Kind: Pick<ThingKind, "name">, page: ThingMentionPage): void {
-	const type = defineMentionType(Kind.name, ThingSubject);
+	const type = thingMentionType(Kind);
 	const kind = Kind.name;
 	const kindTitle = page.title;
 	/** The things of the kind matching the query in one place: those linked there or coming down to it. */

@@ -62,7 +62,7 @@ function Area({ start }: { readonly start: AreaGrid }) {
 		stored = next;
 		setGrid(next);
 	};
-	const moves = useAreaMoves(route, null, ENTRIES, [grid, set, () => {}]);
+	const moves = useAreaMoves(route, null, ENTRIES, [grid, set]);
 	return <Shown act={moves.act} pane={paneOfView(X)} />;
 }
 

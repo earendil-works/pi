@@ -30,7 +30,6 @@ import {
 	type ExecutionEnv,
 	type Extension,
 	type Models,
-	type PromptSection,
 	type Registry,
 } from "@earendil-works/p4/v1/worker";
 import type { Holding } from "./contract.worker.ts";
@@ -918,7 +917,7 @@ function namespaceOf(
  * tools as the harness installs them (`installedTool`: behind code mode unless `direct`).
  */
 function extensionOf(kind: string, built: Built, tasks: HarnessPart["tasks"]): Extension {
-	const sections = sectionsOf(built.result.prompt);
+	const sections = built.result.prompt;
 	return {
 		name: kind,
 		...(built.namespace === undefined ? {} : { namespace: built.namespace }),
@@ -941,7 +940,7 @@ function sameBuilt(a: Built, b: Built): boolean {
 		sameList(a.tools, b.tools) &&
 		sameList(a.hooks, b.hooks) &&
 		sameList(a.tasks, b.tasks) &&
-		samePrompt(a.result.prompt, b.result.prompt)
+		sameList(a.result.prompt, b.result.prompt)
 	);
 }
 
@@ -956,38 +955,6 @@ function sameNamespace(a: Extension["namespace"], b: Extension["namespace"]): bo
 		a?.instructions === b?.instructions &&
 		a?.pending === b?.pending
 	);
-}
-
-/** A part's prompt sections as a list (it may give one section or several). */
-function sectionsOf(prompt: HarnessPart["prompt"]): readonly PromptSection[] | undefined {
-	return prompt === undefined || isList(prompt) ? prompt : [prompt];
-}
-
-/**
- * Whether two prompts give the same sections in the same order, without making a list of a single one: a section and
- * a list of that one section are the same, as are no prompt and an empty list.
- */
-function samePrompt(a: HarnessPart["prompt"], b: HarnessPart["prompt"]): boolean {
-	const count = sectionCount(a);
-	if (count !== sectionCount(b)) return false;
-	// A count above 0 only for a prompt given.
-	for (let i = 0; i < count; i++) if (sectionAt(a!, i) !== sectionAt(b!, i)) return false;
-	return true;
-}
-
-/** How many sections a prompt gives. */
-function sectionCount(prompt: HarnessPart["prompt"]): number {
-	return prompt === undefined ? 0 : isList(prompt) ? prompt.length : 1;
-}
-
-/** A prompt's section `i` (a single section is its section 0). */
-function sectionAt(prompt: NonNullable<HarnessPart["prompt"]>, i: number): PromptSection | undefined {
-	return isList(prompt) ? prompt[i] : prompt;
-}
-
-/** Whether a prompt is a list of sections (`Array.isArray` narrows a readonly array to `any[]`). */
-function isList(prompt: NonNullable<HarnessPart["prompt"]>): prompt is readonly PromptSection[] {
-	return Array.isArray(prompt);
 }
 
 /** Whether two lists hold the same objects in the same order (absent and empty are the same). */

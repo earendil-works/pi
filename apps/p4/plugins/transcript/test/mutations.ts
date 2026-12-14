@@ -533,7 +533,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1496: a sent chip that opens what it names shows its whole label",
 		file: `${T}/mention-chip.module.css`,
-		find: ".open > * {\n\tmax-inline-size: 100%;\n}",
+		find: ".open > *,\n.drag > * {\n\tmax-inline-size: 100%;\n}",
 		replace: "",
 		tests: [`${T}/test/mention-chip.test.ts`],
 		fails: "cut:",

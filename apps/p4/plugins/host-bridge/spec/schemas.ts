@@ -53,8 +53,8 @@ export const Values = obj({
 /** What the host gives the page. */
 export type Values = Static<typeof Values>;
 
-/** A number the host gives: a values number (`sequence`) or a pointer's (`ask`), growing, never starting again. */
-const Sequence = int({ min: 0, max: Number.MAX_SAFE_INTEGER });
+/** A number the host gives, a values number (`sequence`) or a pointer's (`ask`): from 1, growing, never restarting. */
+const Sequence = int({ min: 1, max: Number.MAX_SAFE_INTEGER });
 
 /** The most code points a route's key has (a lone surrogate one). */
 const KEY_MAX = 2_048;

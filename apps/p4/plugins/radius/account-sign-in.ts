@@ -79,8 +79,8 @@ export type CarriedSignIn = Static<typeof CarriedSignIn>;
  * are a restore's carry-over (`restore-carry-over.ts`).
  */
 export const RadiusAccountSignIn = radiusPlugin.local("account-sign-in", {
-	// 2: `carried`, `carriedHeld`, `adopt`.
-	version: 2,
+	// 3: `carried`, `carriedHeld`, `adopt`.
+	version: 3,
 	params: {},
 	members: {
 		account: AccountState,
@@ -135,6 +135,7 @@ const Kept = radiusPlugin.document("global-sign-in", {
 	schema: obj({ state: State, consumed: union([str(), nul()]) }),
 	// 2: `consumed`.
 	version: 2,
+	// The one older version, 1, is `{ state }` with this `State`, checked by its schema as it was written: read as is.
 	migrate: (old) => ({ state: (old as { state: State }).state, consumed: null }),
 	initial: () => ({ state: { kind: "signedOut" as const }, consumed: null }),
 	persist: true,
@@ -363,6 +364,7 @@ class SignInFlow {
 		const { token } = await saveSignInCredential(
 			{ person, attempt, flow: LOGIN_FLOW, thing, binding: "unbound" },
 			(credential) => {
+				// `unknown` from the file; `oauthOf` checks it is pi-ai's Radius OAuth credential, and refuses it otherwise.
 				oauthOf(credential as Credential, gateway);
 				return { value: credential, metadata: null };
 			},

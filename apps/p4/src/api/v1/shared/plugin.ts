@@ -47,7 +47,13 @@ import {
 } from "../../../things/kind.ts";
 import { defineMark, type Mark, type MarkOptions, type MarkValue } from "../../../things/marks.ts";
 import { type PluginRole, pluginRole } from "../../../things/rungs.ts";
-import { defineSelection, type Selection, type SelectionDefinition } from "../../../things/selection-spec.ts";
+import {
+	defineSelection,
+	type RowKeyOf,
+	type Selection,
+	type SelectionDefinition,
+	type SelectionKinds,
+} from "../../../things/selection-spec.ts";
 import { defineThingValue, type ThingValue, type ThingValueOptions } from "../../../things/thing-value.ts";
 import { defineWorkspace, type WorkspaceDeclaration, type WorkspaceKind } from "../../../things/workspace.ts";
 import { type PluginName, VIEW_ID_PATTERN } from "./ids.ts";
@@ -166,8 +172,14 @@ export type Plugin<P extends string> = {
 	): Mark<Static<S>>;
 	/** A personal preference (target §16). */
 	preference<T extends JsonValue>(short: string, declaration: Omit<Preference<T>, "name">): Preference<T>;
-	/** A Selection (target §14). */
-	selection(short: string, definition: SelectionDefinition): Selection;
+	/**
+	 * A Selection (target §14), its rows keyed by its kinds' ids: a workspace's over workspace kinds only, a thing's over
+	 * thing kinds only, either otherwise.
+	 */
+	selection<const K extends SelectionKinds>(
+		short: string,
+		definition: SelectionDefinition & { readonly kinds: K },
+	): Selection<RowKeyOf<K>>;
 	/** A view's id (target §21, a `ViewId`). */
 	view<const S extends string>(short: S): Brand<`${P}.${S}`, "view">;
 	/** An app's id (target §21). */

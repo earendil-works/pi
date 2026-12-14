@@ -1,6 +1,8 @@
 // The Radius machine's Settings part (`machine-settings.tsx`) on page stand-ins, for the owner with Edit: its state at
 // Radius is the sync's listing, live (online, then offline when the listing says so, then no longer listed), and a
-// listing that failed says why. The part in a browser on the real server: `machine-settings.test.ts`.
+// listing that failed says why; shown read only (from a place below Pi) it shows the machine and its state at Radius,
+// never Remove from Radius; Anna with Use only sees the status line and no part. The part in a browser on the real
+// server, the owner's Remove from Radius: `machine-settings.test.ts` (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -18,7 +20,7 @@ import { componentOf, useThing } from "@earendil-works/p4/v1/web";
 import { MachineSettingsExtras } from "@earendil-works/p4/v1/web/environments";
 import { waitFor } from "@testing-library/dom";
 import { type Listing, RadiusMachine, RadiusMachineRow } from "../contract.ts";
-import { MACHINE_READ, RadiusMachineSettings } from "../machine-settings.tsx";
+import { MACHINE_READ, RadiusMachineSettings, RadiusMachineStatus } from "../machine-settings.tsx";
 import { messages } from "../messages.ts";
 import { RadiusMachines } from "../own.ts";
 import radiusWeb from "../web.tsx";
@@ -39,12 +41,17 @@ const row = (status: RadiusMachineRow["status"]): RadiusMachineRow => ({
 	inPi: "made",
 });
 
-/** The part, held as its host holds it. */
-function Settings() {
+/** The status line and the part, held as their host holds them (`readOnly`: shown from a place below). */
+function Settings({ readOnly }: { readonly readOnly: boolean }) {
 	const hold = useThing(RadiusMachine, pi, box, MACHINE_READ);
-	return hold.kind === "ready" ? (
-		<RadiusMachineSettings held={hold.held} readOnly={false} route={NO_ROUTE} thing={box} workspace={pi} />
-	) : null;
+	if (hold.kind !== "ready") return null;
+	const props = { held: hold.held, readOnly, route: NO_ROUTE, thing: box, workspace: pi };
+	return (
+		<>
+			<RadiusMachineStatus {...props} />
+			<RadiusMachineSettings {...props} />
+		</>
+	);
 }
 
 /** A part's route: none. */
@@ -57,20 +64,33 @@ describe("a Radius machine's state at Radius", () => {
 	let page: PageStandIns | undefined;
 	afterEach(() => page?.close(context));
 
-	/** The part for the owner, the sync's listing `listing`. */
+	/**
+	 * The part for the owner (or Anna, a Participant: `participant`), the sync's listing `listing`, read only from a
+	 * place below (`readOnly`).
+	 */
 	async function opened(
 		listing: ReturnType<typeof standInValue<Listing>>,
 		machines: StandInList<typeof RadiusMachineRow>,
+		{ readOnly = false, participant = false }: { readonly readOnly?: boolean; readonly participant?: boolean } = {},
 	): Promise<PageStandIns> {
 		page = await pageStandIns(
 			{
-				as: { person: ids.person("olga"), name: "Olga", owner: true },
+				as: participant
+					? { person: ids.person("anna"), name: "Anna" }
+					: { person: ids.person("olga"), name: "Olga", owner: true },
 				builtIns: ["things"],
 				tree: {
 					workspace: pi,
 					kind: ids.kind("pi.things.pi"),
 					name: "Pi",
-					things: [{ thing: box, kind: RadiusMachine.name, name: "Build box", ticks: ["read", "use", "edit"] }],
+					things: [
+						{
+							thing: box,
+							kind: RadiusMachine.name,
+							name: "Build box",
+							ticks: participant ? ["read", "use"] : ["read", "use", "edit"],
+						},
+					],
 				},
 				components: [componentOf(MachineSettingsExtras, () => null)],
 				// The plugin's page facet: its texts.
@@ -89,8 +109,6 @@ describe("a Radius machine's state at Radius", () => {
 								(params, _principal, _admitted, self) => ({
 									listing: listing.watch(self),
 									machines: machines.list(self, "machines").value,
-									enroll: (args, ctx) =>
-										calls.answer({ contract: RadiusMachines.name, params, method: "enroll", args }, ctx),
 									remove: (args, ctx) =>
 										calls.answer({ contract: RadiusMachines.name, params, method: "remove", args }, ctx),
 								}),
@@ -101,7 +119,7 @@ describe("a Radius machine's state at Radius", () => {
 			},
 			context,
 		);
-		page.render(<Settings />);
+		page.render(<Settings readOnly={readOnly} />);
 		return page;
 	}
 
@@ -126,6 +144,35 @@ describe("a Radius machine's state at Radius", () => {
 		const on = await opened(listing, standInRows("machines", Rows, []));
 		await waitFor(() => assert.ok(document.querySelector('[data-radius-problem="radiusFailed"]') !== null));
 		assert.equal(atRadius(), undefined, "no state claimed");
+		assert.deepEqual(on.errors, []);
+	});
+
+	it("shows the owner the machine read only from a place below Pi, with no Remove from Radius", async () => {
+		const on = await opened(
+			standInValue<Listing>({ kind: "listed" }),
+			standInRows("machines", Rows, [row("online")]),
+			{
+				readOnly: true,
+			},
+		);
+		await waitFor(() => assert.equal(atRadius(), "online"));
+		assert.equal(document.querySelector("[data-radius-server]")?.textContent, server, "the machine's Radius id");
+		assert.ok(document.querySelector("[data-radius-remove]") === null, "no Remove from Radius");
+		assert.deepEqual(on.errors, []);
+	});
+
+	it("shows Anna as a Participant, with Use only, the status line and no part", async () => {
+		const on = await opened(
+			standInValue<Listing>({ kind: "listed" }),
+			standInRows("machines", Rows, [row("online")]),
+			{
+				participant: true,
+			},
+		);
+		await waitFor(() =>
+			assert.equal(document.querySelector("[data-radius-machine-status]")?.textContent, "Ready", "the status line"),
+		);
+		assert.ok(document.querySelector("[data-radius-settings]") === null, "no part");
 		assert.deepEqual(on.errors, []);
 	});
 });

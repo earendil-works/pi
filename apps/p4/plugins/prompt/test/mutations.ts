@@ -540,7 +540,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the AGENTS.md files show under the thing in effect only",
 		file: "plugins/prompt/place-location.tsx",
-		find: "inEffect !== null && inEffect.thing !== thing",
+		find: "inEffect.row !== null && inEffect.row.thing !== thing",
 		replace: "false",
 		tests: ["plugins/prompt/test/agents-files-session.test.tsx"],
 		fails: "the nearer setting's line",

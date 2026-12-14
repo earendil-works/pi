@@ -53,7 +53,7 @@ import { HOLD_TRAVERSALS, TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../
 import { at, historyMoves, recordHistory } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
-import { areaGridKey, TRANSCRIPT } from "../area-grid.ts";
+import { Areas, areaPart, TRANSCRIPT } from "../area-grid.ts";
 
 /** The shares of the area's splits, in document order, as the grid writes them. */
 const SHARES = `[...document.querySelectorAll("[data-coding-area] [data-share]")].map((cell) => cell.dataset.share)`;
@@ -68,7 +68,7 @@ function drawn(pane: string): string {
 
 /** An expression: whether session `session`'s stored area is in this browser's storage. */
 function storedArea(session: SessionId): string {
-	return `Object.keys(localStorage).some((key) => key.endsWith(${JSON.stringify(`:${areaGridKey(session, null)}`)}))`;
+	return `Object.keys(localStorage).some((key) => key.endsWith(${JSON.stringify(`:${Areas.name}:${areaPart(session, null)}`)}))`;
 }
 
 describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {

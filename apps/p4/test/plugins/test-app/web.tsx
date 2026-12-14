@@ -35,6 +35,7 @@ import {
 	Settings,
 	type Target,
 	useLinks,
+	usePageSlot,
 	useSheet,
 	type WorkspaceViewProps,
 	workspacePage,
@@ -59,7 +60,6 @@ import {
 	paneTree,
 	parsePaneTree,
 	startPaneDrag,
-	useStoredGrid,
 } from "@earendil-works/p4/v1/web/layout";
 import { type ReactNode, useRef } from "react";
 import {
@@ -73,6 +73,7 @@ import {
 	TestOwnApp,
 } from "./contract.ts";
 import { testAppPlugin } from "./plugin.ts";
+import { testAppWeb } from "./web-plugin.ts";
 
 /** The test app's titles, a catalog of its own, so a page that renders them (Settings' Opens with) reports nothing. */
 const messages = testAppPlugin.messages({
@@ -467,12 +468,15 @@ const ITEMS = ["p1", "p2"] as PaneId[];
 /** A tab's pane: the tabs host keys its tabs by the address's workspace text, its pane ids made here. */
 const tabPane = (key: string) => key as PaneId;
 
+/** The items' arrangement, per person on this device, a part per workspace. */
+const ItemsGrid = testAppWeb.pageSlot("items", {
+	initial: paneTree(ITEMS),
+	stored: { version: 1, parse: parsePaneTree },
+});
+
 /** A nested pane layout of two panes, the focused one in the route. */
 function Items({ workspace, route }: WorkspaceViewProps<string | undefined>) {
-	const [tree, setTree] = useStoredGrid<PaneNode>(`${testAppPlugin.id("items")}:${workspace}`, {
-		parse: parsePaneTree,
-		initial: paneTree(ITEMS),
-	});
+	const [tree, setTree] = usePageSlot(ItemsGrid, workspace);
 	// p1 with an icon, p2 without: a tab draws both.
 	const panes = ITEMS.map((pane) => ({
 		pane,
@@ -540,12 +544,15 @@ function parseTabs(value: unknown): TabsGrid | undefined {
 		: { tree: parsed, tabs: tabs as TabsGrid["tabs"] };
 }
 
+/** The tabs host's grid, per person on this device, a part per workspace. */
+const TabsGrids = testAppWeb.pageSlot<TabsGrid>("tabs", {
+	initial: { tree: paneTree([]), tabs: {} },
+	stored: { version: 1, parse: parseTabs },
+});
+
 /** A host of tabs by target: the focused tab's piece from the address, the others' from the stored grid. */
 function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
-	const [grid, setGrid] = useStoredGrid<TabsGrid>(`${testAppPlugin.id("tabs")}:${workspace}`, {
-		parse: parseTabs,
-		initial: { tree: paneTree([]), tabs: {} },
-	});
+	const [grid, setGrid] = usePageSlot(TabsGrids, workspace);
 	// The grid as the last write left it, ahead of the render that reads it: a press in a nested pane writes its tab's
 	// piece, then focuses the tab, in one event.
 	const kept = useRef(grid);

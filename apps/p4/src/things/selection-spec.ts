@@ -35,12 +35,14 @@ import {
 	SessionId,
 	type Static,
 	str,
+	type ThingId,
 	union,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ATTENTION, type Attention, RowMarks, RowSummary } from "./contract.ts";
 import { type Mark, MarkName, type MarkValue } from "./marks.ts";
 import type { SummaryFieldRef } from "./summary.ts";
+import type { WorkspaceKind } from "./workspace.ts";
 
 /** A number field a view compares or sorts by: a fact or a summary field. */
 const NumberField = union([
@@ -154,8 +156,16 @@ export type ViewSpec = Static<typeof ViewSpec>;
 /** What a view says besides its viewer and workspace: a registered spec, or one the things layer builds. */
 export type ViewShape = Omit<ViewSpec, "viewer" | "under">;
 
-/** A Selection as a plugin registers it and a page names it: its name (`<plugin>.<selection>`) and its spec. */
-export type Selection = { readonly name: string; readonly spec: SelectionSpec };
+/**
+ * A Selection as a plugin registers it and a page names it: its name (`<plugin>.<selection>`) and its spec; `K` its
+ * rows' key (`RowKeyOf` its kinds).
+ */
+export type Selection<K extends SelectionRowKey = SelectionRowKey> = {
+	readonly name: string;
+	readonly spec: SelectionSpec;
+	/** Type only: its rows' key (absent at runtime). */
+	readonly "~row"?: K;
+};
 
 /** Which kinds a Selection selects: these kinds (tokens), the kinds implementing an interface, or every kind. */
 export type SelectionKinds =
@@ -169,12 +179,27 @@ export type SelectionKinds =
 export type SelectionDefinition = Omit<SelectionSpec, "rows"> & { readonly kinds: SelectionKinds };
 
 /**
+ * The key of a Selection's rows over `kinds`: a workspace's id over workspace kinds only, a thing's over thing kinds
+ * only, either over both, an interface or every kind.
+ */
+export type RowKeyOf<Kinds extends SelectionKinds> = Kinds extends readonly (infer Token)[]
+	? Token extends { readonly kind: "thing" }
+		? ThingId
+		: Token extends WorkspaceKind
+			? WorkspaceId
+			: SelectionRowKey
+	: SelectionRowKey;
+
+/**
  * Defines Selection `name` (`<plugin>.<selection>`, made by `plugin(...).selection`): its spec's data from
  * `definition`'s tokens, checked here against its schema (it is code, so a wrong one is the plugin's bug, thrown at
  * load) and the sort rule the schema can't state. What the World checks when a view opens (a mark nobody declares, a
  * summary field a selected kind lacks) depends on what is installed then.
  */
-export function defineSelection(name: string, definition: SelectionDefinition): Selection {
+export function defineSelection<const K extends SelectionKinds>(
+	name: string,
+	definition: SelectionDefinition & { readonly kinds: K },
+): Selection<RowKeyOf<K>> {
 	const { kinds, ...rest } = definition;
 	const spec: SelectionSpec = { ...rest, rows: rowsOf(kinds) };
 	const reason = checkValue(SelectionSpec, spec) ?? sortRefusal(spec.sort);
@@ -277,8 +302,10 @@ export const SelectionRow = obj({
 	t: str(),
 });
 
-/** A row as a Selection shows it (see `SelectionRow`). */
-export type SelectionRow = Static<typeof SelectionRow>;
+/** A row as a Selection shows it (see `SelectionRow`), its key a `K` (the Selection's, `RowKeyOf` its kinds). */
+export type SelectionRow<K extends SelectionRowKey = SelectionRowKey> = Static<typeof SelectionRow> & {
+	readonly row: K;
+};
 
 /** A Selection's rows in its order (see `SelectionRow`): what its list declares, the row's key last. */
 export const SelectionRowOrder = ordered(SelectionRow, {

@@ -2,9 +2,10 @@
 // attempt through the person's `CredentialSignIn` (questions, their answers, the flow's notices), the credential in no
 // value the page gets; a cancel ends the attempt; a new start replaces the running one (the old id adopts nothing); a
 // flow of no model provider runs through the same attempts, and adopting it into a model provider is refused; a sign-in
-// for a thing hands the thing to its flow and names it in its attempt; only a person signs in; a failure ends the
-// attempt in the flow's own words (`failures: "own"`) or, pi-ai's (the default), without what a provider's server
-// answered: a failure no rule takes in general words with at most its status.
+// for a thing hands the thing to its flow and names it in its attempt; only a person signs in; pi-ai's texts are said
+// on the server as Auth's messages, a flow's own as it said them; a failure ends the attempt in the flow's own words
+// (`failures: "own"`) or, pi-ai's (the default), without what a provider's server answered: a failure no rule takes in
+// general words with at most its status.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -15,7 +16,14 @@ import {
 	type Provider,
 	until,
 } from "@earendil-works/p4/v1";
-import { type Attempt, type AttemptId, flowOf } from "@earendil-works/p4/v1/auth";
+import {
+	type Attempt,
+	type AttemptId,
+	type Failure,
+	flowOf,
+	type Said,
+	type SaidKey,
+} from "@earendil-works/p4/v1/auth";
 import { CredentialFlows, CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { ids, refused, within } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
@@ -58,6 +66,71 @@ const OTHER = defineFacet((_host, self) =>
 		},
 	]),
 );
+
+/** A flow whose login asks its choice of way first (pi-ai's "browser or a code", the browser its default), then a code. */
+const CHOOSING = defineFacet((_host, self) =>
+	self.contribute(CredentialFlows, [
+		{
+			flow: own.flow("test.choosing"),
+			methods: [{ method: "oauth", label: { namespace: "test", key: "oauth", params: [] } }],
+			run: async (interaction) => {
+				const way = await interaction.prompt({
+					type: "select",
+					message: "How do you sign in?",
+					options: [
+						{ id: "browser", label: "In this browser" },
+						{ id: "code", label: "With a code" },
+					],
+					default: "browser",
+				});
+				return {
+					way,
+					code: await interaction.prompt({ type: "manual_code", message: "Paste the code" }),
+				} as JsonValue;
+			},
+		},
+	]),
+);
+
+/**
+ * A flow telling pi-ai's own texts (Anthropic's login, word for word: its choice of way, its copy-code address and
+ * question, its exchange), one note of its own, then failing as pi-ai does for a code of an older sign-in.
+ */
+const PI_AI_WORDS = defineFacet((_host, self) =>
+	self.contribute(CredentialFlows, [
+		{
+			flow: own.flow("test.pi-ai-words"),
+			methods: [{ method: "oauth", label: { namespace: "test", key: "oauth", params: [] } }],
+			run: async (interaction) => {
+				await interaction.prompt({
+					type: "select",
+					message: "Select Anthropic login method:",
+					options: [
+						{ id: "browser", label: "Browser login (default)" },
+						{ id: "code", label: "Copy code login (headless)" },
+					],
+					default: "browser",
+				});
+				interaction.notify({
+					type: "auth_url",
+					url: "https://example.com/sign-in",
+					instructions: "Complete login in your browser, then copy the code Anthropic shows and paste it here.",
+				});
+				interaction.notify({ type: "info", message: "Your workspace's own note." });
+				interaction.notify({ type: "progress", message: "Exchanging authorization code for tokens..." });
+				await interaction.prompt({
+					type: "manual_code",
+					message: "Paste the code Anthropic shows after you sign in:",
+					placeholder: "code#state",
+				});
+				throw new Error("OAuth state mismatch");
+			},
+		},
+	]),
+);
+
+/** Auth's message `key` as a sign-in's text. */
+const known = (key: SaidKey): Said => ({ kind: "known", key });
 
 let s: ProvidersServer | undefined;
 
@@ -161,6 +234,99 @@ describe("signing in", () => {
 		);
 	});
 
+	// Page audit round 2 (auth-small-1 M4): every page showing the attempt answered the choice itself, so with two tabs
+	// the second's answer was refused under its form.
+	it("answers the flow's choice of way by the start's way on the server, asking the person only for `ask`", async () => {
+		s = await providersServer([], [{ name: "test-choosing", facet: CHOOSING }]);
+		const ann = await s.person("Ann");
+		const flow = own.flow("test.choosing");
+		await s.signInAs(ann, async (sign, ctx) => {
+			const byDefault = await sign.start({ flow, method: "oauth", way: { kind: "default" } }, ctx);
+			const coded = await until(
+				sign.attempt,
+				(value) => at(value, byDefault, "working"),
+				within("the code", context),
+			);
+			assert.equal(coded?.status === "working" ? coded.prompt?.type : undefined, "manual_code", "no choice asked");
+			assert.deepEqual(coded?.chose, {
+				option: "browser",
+				default: "browser",
+				others: [{ option: "code", label: { kind: "theirs", text: "With a code" } }],
+			});
+			const other = await sign.start({ flow, method: "oauth", way: { kind: "option", option: "code" } }, ctx);
+			const otherWay = await until(
+				sign.attempt,
+				(value) => at(value, other, "working"),
+				within("the other", context),
+			);
+			assert.equal(otherWay?.chose?.option, "code", "the option asked for");
+			const asking = await sign.start({ flow, method: "oauth", way: { kind: "ask" } }, ctx);
+			const asked = await until(
+				sign.attempt,
+				(value) => at(value, asking, "working"),
+				within("the choice", context),
+			);
+			const choice = asked?.status === "working" ? asked.prompt : null;
+			assert.equal(choice?.type, "select", "asked of the person");
+			assert.equal(asked?.chose, null, "nothing answered yet");
+			await sign.answer({ prompt: choice!.prompt, value: "code" }, ctx);
+			const answered = await until(
+				sign.attempt,
+				(value) => value?.attempt === asking && value.chose !== null,
+				within("the person's answer", context),
+			);
+			assert.equal(answered?.chose?.option, "code", "the person's answer, told");
+		});
+	});
+
+	// Page audit round 2 (auth-small-1 M3): pi-ai's English reached the page, which classified it again at every render.
+	it("says pi-ai's texts as Auth's messages, a flow's own as it said them, never pi-ai's English in the attempt", async () => {
+		s = await providersServer([], [{ name: "test-pi-ai-words", facet: PI_AI_WORDS }]);
+		const ann = await s.person("Ann");
+		const flow = own.flow("test.pi-ai-words");
+		await s.signInAs(ann, async (sign, ctx) => {
+			const attempt = await sign.start({ flow, method: "oauth", way: { kind: "ask" } }, ctx);
+			const choosing = await until(
+				sign.attempt,
+				(value) => at(value, attempt, "working"),
+				within("the choice", context),
+			);
+			const choice = choosing?.status === "working" ? choosing.prompt : null;
+			assert.ok(choice?.type === "select");
+			assert.deepEqual(
+				[choice.said, choice.options.map(({ label }) => label)],
+				[known("chooseMethod"), [known("withBrowser"), known("pasteCode")]],
+			);
+			await sign.answer({ prompt: choice.prompt, value: "code" }, ctx);
+			const pasting = await until(
+				sign.attempt,
+				(value) => value?.attempt === attempt && value.status === "working" && value.prompt?.type === "manual_code",
+				within("the code", context),
+			);
+			const asked = pasting?.status === "working" ? pasting.prompt : null;
+			// pi-ai's `code#state` is no example the person reads, nor an address to go back to: neither is sent.
+			assert.deepEqual(asked, { prompt: asked?.prompt, type: "manual_code", said: known("pasteProviderCode") });
+			// The copy-code instructions repeat the question: not told.
+			assert.deepEqual(pasting?.notices, [
+				{ type: "auth_url", url: "https://example.com/sign-in" },
+				{ type: "info", said: { kind: "theirs", text: "Your workspace's own note." } },
+				{ type: "progress", said: known("finishing") },
+			]);
+			assert.deepEqual(pasting?.chose?.others, [{ option: "browser", label: known("withBrowser") }]);
+			await sign.answer({ prompt: asked!.prompt, value: "old#state" }, ctx);
+			const ended = await until(
+				sign.attempt,
+				(value) => at(value, attempt, "ended"),
+				within("the failure", context),
+			);
+			// Said for a flow that asked for a code alone, Try again the same way.
+			assert.deepEqual(ended?.status === "ended" ? ended.failure : undefined, {
+				said: known("olderCode"),
+				retry: "same",
+			});
+		});
+	});
+
 	it("lets only a person sign in", async () => {
 		s = await providersServer();
 		await refused(
@@ -232,48 +398,56 @@ describe("signing in", () => {
 				]),
 			);
 
-		/** How each of `expected`'s methods ends an attempt of flow `name`: the message's key and params. */
-		async function ends(
-			name: string,
-			expected: Readonly<Partial<Record<Thrown, readonly [string, readonly string[]]>>>,
-		) {
+		/** How each of `expected`'s methods ends an attempt of flow `name`. */
+		async function ends(name: string, expected: Readonly<Partial<Record<Thrown, Failure>>>) {
 			const ann = await s!.person("Ann");
 			await s!.signInAs(ann, async (sign, ctx) => {
-				for (const [method, [key, params]] of Object.entries(expected)) {
+				for (const [method, failure] of Object.entries(expected)) {
 					const attempt = await sign.start({ flow: own.flow(name), method }, ctx);
 					const ended = await until(sign.attempt, (value) => at(value, attempt, "ended"), within(method, context));
-					const shown = ended?.status === "ended" ? ended.message : undefined;
-					assert.deepEqual([shown?.key, shown?.params], [key, params], method);
+					assert.deepEqual(ended?.status === "ended" ? ended.failure : undefined, failure, method);
 				}
 			});
 		}
 
+		/** Signing in to the provider failing, with the status it held (`detail`) where there was one. */
+		const failedTo = (detail?: string): Failure => ({
+			said: known("failedTo"),
+			...(detail === undefined ? {} : { detail }),
+			retry: "choose",
+		});
+
+		/** pi-ai's token exchange failing, its words and status kept below. */
+		const TOKEN: Failure = {
+			said: known("notCompleted"),
+			detail: "OpenAI Codex token exchange failed (400)",
+			retry: "choose",
+		};
+
 		it("is a flow's own words as they are, else that signing in failed (`failures: own`)", async () => {
 			s = await providersServer([], [{ name: "test-own", facet: failing("test.own", "own") }]);
+			const theirs = (text: string): Failure => ({ said: { kind: "theirs", text }, retry: "choose" });
 			await ends("test.own", {
-				worded: ["failedWith", ["That code was wrong: 42."]],
-				mute: ["failed", []],
-				token: ["failedWith", [THROWN.token]],
+				worded: theirs("That code was wrong: 42."),
+				mute: { said: known("failed"), retry: "choose" },
+				token: theirs(THROWN.token),
 			});
 		});
 
 		it("is pi-ai's words without a provider's answer, any other failure general words with its status at most (`failures: pi-ai`; Astra)", async () => {
 			s = await providersServer([], [{ name: "test-pi-ai", facet: failing("test.pi-ai", "pi-ai") }]);
 			await ends("test.pi-ai", {
-				token: ["failedPiAi", ["OpenAI Codex token exchange failed (400)"]],
-				teapot: ["failedPiAi", ["HTTP 418"]],
-				parse: ["failedPiAi", [""]],
-				worded: ["failedPiAi", [""]],
-				mute: ["failedPiAi", [""]],
+				token: TOKEN,
+				teapot: failedTo("HTTP 418"),
+				parse: failedTo(),
+				worded: failedTo(),
+				mute: failedTo(),
 			});
 		});
 
 		it("is pi-ai's for a flow that doesn't say: the default fails closed", async () => {
 			s = await providersServer([], [{ name: "test-default", facet: failing("test.default") }]);
-			await ends("test.default", {
-				token: ["failedPiAi", ["OpenAI Codex token exchange failed (400)"]],
-				worded: ["failedPiAi", [""]],
-			});
+			await ends("test.default", { token: TOKEN, worded: failedTo() });
 		});
 	});
 

@@ -1,25 +1,13 @@
-// The app switcher (`app-switcher.tsx`, `switcher.ts`) in a browser: π, a link Home, then the trigger naming the app
-// drawing the page, its menu every listed app in plugin order, named by its title, the drawing one marked current, the
-// same on a desktop and a phone; a pick shows the place in that app with `?app=`, the path kept (the coding app, a
-// built-in app, opening at the current place with its rail rooted at Pi, in a world that has it), also where the place
-// opens with another app, and at home goes to home with `?app=`; every entry a link, a Ctrl or middle click on it the
-// browser's; the trigger names the app drawing the page by its title, "Apps" where the page is denied; everything it
-// reads is a page-wide hold: one hold of Pi for the page across navigations, none on opening. Skipped without
+// The app switcher (`app-switcher.tsx`, `switcher.ts`) in a browser: every entry a link, a pick going there on the
+// page, a Ctrl or middle click on it the browser's; the coding app, a built-in app, opening at the current place with
+// its rail rooted at Pi, in a world that has it. Its menu's order, names and current entry, a pick keeping the path,
+// home's, Pi held once and "Apps" where the page is denied are `workspace-switcher.test.tsx`'s (ERNDL-1768). Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import {
-	BROWSER_SKIP,
-	DESKTOP,
-	type OpenedPage,
-	openPage,
-	owner,
-	PHONE,
-	thingsStore,
-} from "@earendil-works/p4/v1/testing";
-import { recordFrames, sentHolds } from "../../../test/page-tools.ts";
+import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage, owner, thingsStore } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { at, chromePage, clickElsewhere, openPages, pathTo } from "./chrome-page.ts";
 
@@ -32,59 +20,13 @@ const LAUNCHER = { plugins: ["test/plugins/test-home"] };
 /** Every app of the test world, in plugin order. */
 const EVERY = "p4-test-app.global p4-test-app.app p4-test-app.nested p4-test-home.launcher";
 
-/** The trigger's text. */
-const TRIGGER = `document.querySelector("[data-switcher]")?.textContent`;
-
 /** Opens the switcher and waits until its entries are `expected`. */
 async function entries(page: OpenedPage, expected: string): Promise<void> {
 	await page.browser.click("[data-switcher]");
 	await page.browser.wait(`${ENTRIES} === ${JSON.stringify(expected)}`);
 }
 
-/** The open switcher's entry marked current (the app drawing the page). */
-const CURRENT = `document.querySelector('[data-switcher-popup] [data-switcher-app][aria-current="page"]')?.dataset.switcherApp ?? null`;
-
 describe("the app switcher", { skip: BROWSER_SKIP }, () => {
-	for (const viewport of [DESKTOP, PHONE]) {
-		const width = viewport.phone ? "phone" : "desktop";
-		it(`lists every app in plugin order, named by its title, the drawing one current (${width})`, async () => {
-			await chromePage(
-				"anna",
-				async (page, { pi, A, C }, writes) => {
-					// Named apart from the apps' titles: the trigger names the app drawing, not its place.
-					await writes.rename(A, "Team");
-					await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
-					await page.browser.wait(`document.querySelector('[data-app="p4-test-app.app"]') !== null`);
-					await page.browser.wait(`${TRIGGER} === "App"`);
-					await entries(page, EVERY);
-					assert.equal(
-						await page.browser.evaluate(
-							`[...document.querySelectorAll("[data-switcher-popup] [data-switcher-app]")].map((e) => e.textContent).join(",")`,
-						),
-						"Global,App,Nested,Launcher",
-					);
-					assert.equal(await page.browser.evaluate(CURRENT), "p4-test-app.app");
-				},
-				{ ...LAUNCHER, viewport },
-			);
-		});
-	}
-
-	it("at home lists every app, home's the current one, a pick going home with ?app=", async () => {
-		await chromePage(
-			"kim",
-			async (page) => {
-				await page.open("/");
-				await at(page, "/?app=p4-test-app.global");
-				await entries(page, EVERY);
-				assert.equal(await page.browser.evaluate(CURRENT), "p4-test-app.global");
-				await page.browser.click(`[data-switcher-popup] [data-switcher-app="p4-test-app.app"]`);
-				await at(page, "/?app=p4-test-app.app");
-			},
-			LAUNCHER,
-		);
-	});
-
 	it("leaves a Ctrl+click or a middle click on an entry to the browser: another tab, this screen unmoved", async () => {
 		await chromePage(
 			"anna",
@@ -141,37 +83,6 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 		);
 	});
 
-	it("keeps the path for a pick, also where the place opens with another app, π goes home; Pi held once, nothing on opening", async () => {
-		await chromePage(
-			"anna",
-			async (page, { pi, A, C }) => {
-				await recordFrames(page);
-				await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
-				await page.browser.wait(`${TRIGGER} === "App"`);
-				const held = (await sentHolds(page)).length;
-				await entries(page, EVERY);
-				assert.equal((await sentHolds(page)).length, held, "opening the switcher holds nothing");
-				await page.browser.click(`[data-switcher-popup] [data-switcher-app="p4-test-home.launcher"]`);
-				await at(page, pathTo([pi, A, C], "?app=p4-test-home.launcher"));
-				await page.browser.wait(`${TRIGGER} === "Launcher"`);
-				// The nested app at C, which A opens with the test app: the switcher shows C in it.
-				await page.browser.click("[data-switcher]");
-				await page.browser.click(`[data-switcher-popup] [data-switcher-app="p4-test-app.nested"]`);
-				await at(page, pathTo([pi, A, C], "?app=p4-test-app.nested"));
-				await page.browser.wait(`document.querySelector('[data-app="p4-test-app.nested"]')?.dataset.root === ""`);
-				await page.browser.wait(`${TRIGGER} === "Nested"`);
-				await page.browser.click("[data-switcher-pi]");
-				await at(page, "/?app=p4-test-app.global");
-				// Pi held as `useWorkspace(PI_WORKSPACE)` does (`""`), once for the page.
-				const pis = (await sentHolds(page)).filter(
-					({ contract, params }) => contract === "pi.things.workspace" && JSON.parse(params).workspace === "",
-				);
-				assert.equal(pis.length, 1);
-			},
-			LAUNCHER,
-		);
-	});
-
 	it("opens the coding app, a global app, at the current place, its rail rooted at Pi", async () => {
 		// The coding app kept (Home left out): the owner on Pi with the launcher.
 		const page = await openPage(
@@ -193,13 +104,5 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 		} finally {
 			await page.close(context);
 		}
-	});
-
-	// Opus, ERNDL-1271 round 1, N5: the trigger said Home on a workspace's page until its place was known.
-	it("says Apps, not Home, on a page whose place is denied", async () => {
-		await chromePage("anna", async (page, { pi, A }) => {
-			await page.open(pathTo([pi, A], "/p/nobody"));
-			await page.browser.wait(`${TRIGGER} === "Apps"`);
-		});
 	});
 });

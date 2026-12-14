@@ -318,15 +318,17 @@ const RESTORING = ["restoring"] as const;
 function RestoreMachines({ pi }: { readonly pi: WorkspaceId }) {
 	const { t } = useMessages(messages);
 	const machines = useMachines(pi);
+	const rows = machines.kind === "ready" ? machines.rows : undefined;
 	const [adding, setAdding] = useState(false);
 	return (
 		<Stack gap="small">
 			<Text data-backup-restore-machines-line="">
-				{machines !== undefined && machines.length <= 1 ? t("restoreOnlyThisDevice") : t("restoreOnMachine")}
+				{rows !== undefined && rows.length <= 1 ? t("restoreOnlyThisDevice") : t("restoreOnMachine")}
 			</Text>
-			{machines === undefined || machines.length === 0 ? null : (
+			{machines.kind === "failed" ? <ErrorLine text={machines.error} /> : null}
+			{rows === undefined || rows.length === 0 ? null : (
 				<RowList>
-					{machines.map((machine) => (
+					{rows.map((machine) => (
 						<ValueRow
 							data={{ "data-backup-restore-machine": machine.machine }}
 							key={machine.machine}
