@@ -244,6 +244,8 @@ export const catalog = {
 		groupNote: (place: string) =>
 			`Die Admins von ${place} fügen Mitglieder hinzu und entfernen sie. Gib der Gruppe hier eine Rolle oder tritt ihr über einen Einladungslink bei.`,
 		roleHere: "Rolle hier",
+		openGroup: "Gruppe öffnen",
+		noShareHere: "Dort kannst du keine Rollen ändern.",
 		inviteRole: "Ihre Rolle",
 		inviteTarget: "Nach",
 		inviteThisPlace: "Dieser Ort",
