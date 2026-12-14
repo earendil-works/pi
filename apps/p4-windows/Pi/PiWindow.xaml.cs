@@ -181,8 +181,8 @@ public sealed partial class PiWindow : Window
 	/// in Pi.Core), else the default Pi on this PC once p4 made its data directory (<c>p4</c> started it once:
 	/// <c>%LOCALAPPDATA%\Pi\Pis\default</c>, p4's <c>piDirsOn</c>), over its command channel (LocalPiChannel in
 	/// Pi.Core), which needs nothing in the web view; else the stand-in, which serves its page there. A chosen Pi is
-	/// never the stand-in: one that isn't there is a Pi that isn't reachable. The channel to a remote Pi comes beside
-	/// them (ERNDL-1227).
+	/// never the stand-in: the window waits for one that isn't running. The channel to a remote Pi comes beside them
+	/// (ERNDL-1227).
 	/// </summary>
 	static (IPiChannel Channel, Action<CoreWebView2> Prepare) ChannelOf()
 	{
