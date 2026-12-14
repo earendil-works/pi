@@ -2,7 +2,8 @@
 // Anna in Team, Leo beside her, a session "Deploy fix" in Team with its agent, a card in Team; the mentions plugin's
 // and the providers' real page facets, the mention probes' (`test/plugins/mention-probe`, `-2`, `mention-kind`), under
 // their folders' names so the groups take the plugin order they take there. Served for the composer's sources: the
-// session's people (`ShareList`), the places Anna has a role in (`RolePlaces`), the session's models (none).
+// session's people (`ShareList`), the places Anna has a role in (`RolePlaces`), the session's models (none); and a
+// people list that fails, for the sources' own cases.
 
 import {
 	allow,
@@ -124,6 +125,18 @@ function served(): StandIn[] {
 		},
 	];
 }
+
+/** The session's people list, failing: its factory throws (`plugins/mentions/test/sources.test.tsx`). */
+export const FAILING_PEOPLE: StandIn = {
+	serve: (host) =>
+		host.serve(
+			ShareList,
+			() => {
+				throw new Error("the people list broke");
+			},
+			{ admit: () => constant(allow({})) },
+		),
+};
 
 /** The page of a case: Anna in the session's composer place, at `viewport`, with `options` added. */
 export function mentionsStandIns(

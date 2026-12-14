@@ -53,7 +53,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a changed query cancels its running search",
 		file: `${M}/mention-search.ts`,
-		find: "\t\t\tclearTimeout(timer);\n\t\t\tcancel();",
+		find: "\t\t\tclearTimeout(timer);\n\t\t\tabort.abort();",
 		replace: "\t\t\tclearTimeout(timer);",
 		tests: PAGE,
 		fails: "the old search cancelled",

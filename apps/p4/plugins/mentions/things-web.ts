@@ -5,10 +5,19 @@
 // filtered by words at each keystroke: no request), each labelled by its name, its hint the kind's title and, for a
 // thing coming down from above or living in a place a chip added, that workspace (two notebooks named alike told
 // apart). The list is split by kind once per list value (`rowsOfKind`), so a keystroke walks only the kind's own
-// things. Its chip is the kind's icon and the thing's name, the kind's title in the tooltip; a click opens the thing.
+// things. Its chip is the kind's icon and the thing's name, the kind's title in the tooltip; a click opens the thing. A
+// failed list says why in the suggestions; a refused one is nothing found.
 
 import type { FacetSelf, MessageData, ThingKind, ThingListRow, WorkspaceId } from "@earendil-works/p4/v1";
-import { type Target, useMessages, useMessageText, useNames, usePathRows, useThings } from "@earendil-works/p4/v1/web";
+import {
+	type Target,
+	useErrorText,
+	useMessages,
+	useMessageText,
+	useNames,
+	usePathRows,
+	useThings,
+} from "@earendil-works/p4/v1/web";
 import { type ComponentType, useEffect, useMemo } from "react";
 import { defineMentionType } from "./contract.ts";
 import type { SourceItem, SourceProps } from "./contract.web.ts";
@@ -33,11 +42,14 @@ export function thingMention(self: FacetSelf, Kind: Pick<ThingKind, "name">, pag
 		const list = useThings(workspace);
 		const rows = list.kind === "ready" ? rowsOfKind(list.rows, kind) : undefined;
 		const names = usePlaceNames(workspace);
+		const errorText = useErrorText();
+		const error = list.kind === "failed" ? errorText(list.error) : undefined;
 		useEffect(() => {
 			// While the page's list loads the source reports nothing, so the list waits for it (a moment: the list is the
-			// page's) and its group takes its fixed place; a list refused is nothing found.
+			// page's) and its group takes its fixed place; a list refused is nothing found, a failed one says why.
 			if (rows === undefined) {
-				if (list.kind !== "loading") report({ query, items: [], done: true });
+				if (error !== undefined) report({ query, items: [], done: true, error });
+				else if (list.kind !== "loading") report({ query, items: [], done: true });
 				return;
 			}
 			const title = text(kindTitle);
@@ -57,7 +69,7 @@ export function thingMention(self: FacetSelf, Kind: Pick<ThingKind, "name">, pag
 				});
 			}
 			report({ query, items: topItems(items), done: true });
-		}, [query, rows, names, list.kind, workspace, base, report, text, t]);
+		}, [query, rows, names, list.kind, error, workspace, base, report, text, t]);
 		return null;
 	};
 	registerMentionType(

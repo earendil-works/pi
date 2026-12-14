@@ -3,16 +3,17 @@
 // session's people list (`usePeople`: held whole, once per page, shared with the senders' names: no request per
 // keystroke); its chip is Elanor's `Mention` with the name and whether a person or an agent in the list's one tooltip
 // (`ChipProps.WithTooltip`); a click on
-// a person opens their page; the agent opens nothing.
+// a person opens their page; the agent opens nothing. Only in the composer's own place: a place a chip added holds no
+// list and finds nothing; a failed list says why in the suggestions, a refused one is nothing found.
 
 import { Mention } from "@earendil-works/elanor-react";
 import type { FacetSelf, WorkspaceId } from "@earendil-works/p4/v1";
-import { PersonIcon, SmartToyIcon, useMessages, usePeople } from "@earendil-works/p4/v1/web";
-import { useEffect } from "react";
+import { PersonIcon, SmartToyIcon, useErrorText, useMessages, usePeople } from "@earendil-works/p4/v1/web";
+import { createElement, useEffect } from "react";
 import { PartyMention, type PartySubject } from "./contract.ts";
 import type { ChipProps, SourceItem, SourceProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
-import { registerMentionType } from "./own.web.ts";
+import { NothingFound, registerMentionType } from "./own.web.ts";
 import { rankLabel, topItems } from "./rank.ts";
 
 /**
@@ -42,21 +43,25 @@ export function partyPage(self: FacetSelf): void {
 }
 
 /**
- * The people and agents matching the query, from the people list of the session (else the workspace); only in the
- * composer's own place (`base`): a place a chip added adds no people.
+ * The people and agents matching the query; only in the composer's own place (`base`): a place a chip added adds none.
+ * Exported for its stand-in test.
  */
-function PartySource({ query, where, base, report }: SourceProps<PartySubject>) {
+export function PartySource(props: SourceProps<PartySubject>) {
+	return props.base ? createElement(People, props) : createElement(NothingFound, props);
+}
+
+/** The people and agents matching the query, from the people list of the session (else the workspace). */
+function People({ query, where, report }: SourceProps<PartySubject>) {
 	const place: WorkspaceId = where.session ?? where.workspace;
 	const list = usePeople(place);
 	const rows = list.kind === "ready" ? list.rows : undefined;
+	const errorText = useErrorText();
+	const error = list.kind === "failed" ? errorText(list.error) : undefined;
 	useEffect(() => {
-		if (!base) {
-			report({ query, items: [], done: true });
-			return;
-		}
 		// While the page's list loads the source reports nothing, so the list waits for it and people come first.
 		if (rows === undefined) {
-			if (list.kind !== "loading") report({ query, items: [], done: true });
+			if (list.kind !== "loading")
+				report({ query, items: [], done: true, ...(error === undefined ? {} : { error }) });
 			return;
 		}
 		const items: SourceItem<PartySubject>[] = [];
@@ -79,7 +84,7 @@ function PartySource({ query, where, base, report }: SourceProps<PartySubject>) 
 			if (score > 0) items.push({ key: party.person, subject: party, label: name, icon: PersonIcon, score });
 		}
 		report({ query, items: topItems(items), done: true });
-	}, [query, rows, list.kind, where.session, base, report]);
+	}, [query, rows, list.kind, error, where.session, report]);
 	return null;
 }
 
