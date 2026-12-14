@@ -9,6 +9,7 @@ import { catalog as environments } from "./catalogs/environments.ts";
 import { catalog as files } from "./catalogs/files.ts";
 import { catalog as harness } from "./catalogs/harness.ts";
 import { catalog as home } from "./catalogs/home.ts";
+import { catalog as htmlPages } from "./catalogs/html-pages.ts";
 import { catalog as layout } from "./catalogs/layout.ts";
 import { catalog as loginImport } from "./catalogs/login-import.ts";
 import { catalog as mcp } from "./catalogs/mcp.ts";
@@ -45,6 +46,7 @@ export const catalogs = [
 	mcp,
 	mentions,
 	notes,
+	htmlPages,
 	ports,
 	preferences,
 	prompt,
