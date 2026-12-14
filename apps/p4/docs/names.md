@@ -20,6 +20,7 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | session | a session workspace: a leaf with one agent thing and its own worker | chat, thread |
 | thing | one record of a plugin's kind (a notebook, a login, a session's agent), with an id and a name, linked in one or more workspaces | resource, feature |
 | kind | a plugin's type of thing (`<plugin>Plugin.thing`) | type |
+| configuration | a kind someone sets up for the places below (coding tools, instructions, session defaults, a login), declared with `thingPage`'s `configuration: true` (`isConfiguration`); the rest is content (a notebook) | settings, config kind |
 | interface | a contract many kinds implement (`<plugin>Plugin.interface`: `pi.environments.machine`) | family, trait |
 | kind hooks | a kind's server hooks (`making`, `made`, `deleted`, `workspaceGone`), registry `KindHooks` | thing hooks |
 | fixed thing, starter thing | what a workspace kind's `making` answers (`WorkspaceThing`): fixed stays, a starter may go | seeds |
@@ -55,6 +56,7 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | model, provider | a language model; who offers models and signs the owner in to them | |
 | machine | a thing implementing `MachineV1`: This device, an SSH host | environment, host |
 | This device | the machine p4's server runs on | local machine, localhost |
+| Global Radius | the Radius account thing at Global (`RadiusAccount`): the Pi's Radius sign-in | Radius login, root Radius |
 | machine rule | who may use a machine: a person needs Use, an agent Work (`checkMachine`) | access check |
 | environment | where the agent's tools run: Durable's `ExecutionEnv`, from `MachineEnvs` | env, hands |
 | location | where a conversation works: a machine and a full folder path on it | place |
