@@ -66,7 +66,7 @@ extension OnScreen {
 		/// (each TestPi has a new directory), is removed and `body`'s failure thrown again. Links to other sites go to
 		/// `open`; none is expected by default.
 		private func holding(
-			_ pi: TestPi, localPi: LocalPi? = nil,
+			_ pi: TestPi, localPi: LocalPi? = nil, refreshPis: RefreshPisAction = RefreshPisAction(directory: nil),
 			open: @escaping @MainActor (URL) -> Void = { Issue.record("opened \($0)") },
 			_ body: (Held) async throws -> Void
 		) async throws {
@@ -75,7 +75,9 @@ extension OnScreen {
 			// The model, its runs and its windows end with this block: nothing holds the page and its store after it.
 			do {
 				let held = Held(
-					PiWindowModel(route: .socket(dataDirectory: pi.dataDirectory), localPi: localPi, open: open))
+					PiWindowModel(
+						route: .socket(dataDirectory: pi.dataDirectory), localPi: localPi, refreshPis: refreshPis,
+						open: open))
 				do { try await body(held) } catch { failure = error }
 				let all = [held] + held.others
 				for held in all { held.model.page.stopLoading() }
@@ -128,11 +130,11 @@ extension OnScreen {
 
 		/// A model showing `pi` in a window of its own (`body` gets both), running until `body` returns (`holding`).
 		private func running(
-			_ pi: TestPi, localPi: LocalPi? = nil,
+			_ pi: TestPi, localPi: LocalPi? = nil, refreshPis: RefreshPisAction = RefreshPisAction(directory: nil),
 			open: @escaping @MainActor (URL) -> Void = { Issue.record("opened \($0)") },
 			_ body: (PiWindowModel, NSWindow) async throws -> Void
 		) async throws {
-			try await holding(pi, localPi: localPi, open: open) { held in
+			try await holding(pi, localPi: localPi, refreshPis: refreshPis, open: open) { held in
 				let window = testWindow()
 				held.attach(window)
 				held.run()
@@ -1382,6 +1384,47 @@ extension OnScreen {
 				#expect(!model.state.isShown)
 				try await readyForAny(model)
 				#expect(!model.state.isShown, "the document of a Pi that went away is not shown")
+			}
+		}
+
+		@Test func eachTimeThePiStopsAnsweringTheDirectoryIsAskedOnceNotAtEachSecondsWait() async throws {
+			// Astra, ERNDL-1693 v2 review round 1: told from the states a view rendered, a loss could go unseen.
+			let pi = try TestPi()
+			defer { pi.close() }
+			let source = StandInSource()
+			let directory = PiDirectory(sources: [source])
+			directory.launched()
+			try await until("the directory ready") { directory.machine.phase == .ready && source.ended == 1 }
+			// Starting: no origin yet, the window waits.
+			pi.answerStarting(true)
+			try await running(pi, refreshPis: RefreshPisAction(directory: directory)) { model, _ in
+				try await until("asked once") { source.started == 2 }
+				// Two of the window's waits later.
+				try await Task.sleep(for: .seconds(2.5))
+				#expect(source.started == 2, "once for the wait")
+				pi.answerStarting(false)
+				try await loaded(model, pi)
+				try await ready(model)
+				pi.stop()
+				await #expect(throws: WebPage.NavigationError.self) { for try await _ in model.page.reload() {} }
+				try await until("asked again once the Pi answered and went") { source.started == 3 }
+			}
+		}
+
+		@Test func aRouteRecordedAsASignInStartsIsTheOneShownNotTheOneThePageLeftBefore() async throws {
+			// Astra, ERNDL-1693 v2 recheck: /a, then /b, then Sign in while the Pi is away gave /a back to the window.
+			let pi = try TestPi()
+			defer { pi.close() }
+			try await running(pi) { model, _ in
+				try await loaded(model, pi)
+				// A navigation: the page leaves its root's document for /a's.
+				_ = try? await model.page.callJavaScript("location.href = '/a'")
+				try await until("/a committed") { model.page.backForwardList.currentItem?.url.path() == "/a" }
+				_ = try await model.page.callJavaScript("history.pushState(null, '', '/b')")
+				try await until("at /b") { model.page.backForwardList.currentItem?.url.path() == "/b" }
+				pi.stop()
+				model.signIn()
+				#expect(model.shownRoute == "/b")
 			}
 		}
 

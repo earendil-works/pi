@@ -16,6 +16,8 @@ public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 	public let localPi: LocalPi
 	/// The Pis the app knows.
 	public let directory: PiDirectory
+	/// The app's open windows, by their values.
+	public let windows = OpenWindows()
 	/// The move to Applications, which the windows' covers say.
 	public let appMove: AppMove
 	/// The app's updater; none in a build with no feed (Debug, a local package).

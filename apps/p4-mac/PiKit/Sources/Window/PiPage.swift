@@ -1,0 +1,109 @@
+// The window's page of one Pi: the page fills all of the window, in SwiftUI's `WebView`, under the window's transparent
+// bar (PiWindow.swift, which holds the bar, the Pi switcher and the window's Pi, and makes a new page for each Pi the
+// window switches to), whose window buttons float over the page (the page learns where through the safe areas). In
+// full screen the bar stays, as a browser's toolbar does (owner, 2026-12-01: as Safari); macOS reveals its window
+// buttons in place while the menu bar shows, and the page's top bar makes room for them in step (ChromeTracker.swift).
+// Until the page is ready, the cover in the page's background colour covers it (WindowCover.swift), saying the
+// window's state; the page is out of the accessibility tree then, and out of the keyboard (PageKeyboard.swift). The
+// window drags from the parts of the titlebar area the page marks for dragging and answers free (TitlebarDrag.swift).
+//
+// The page reaches its Pi by the best route the directory of Pis knows (PiDirectory.swift), else where p4 keeps a Pi of
+// that name; the default Pi always where the app's start asks (LocalPi.swift), whose start it shows on its cover. It
+// tells the window the route it shows as it navigates, for the window to load again when it comes back to this Pi. When
+// its Pi stops answering, its model asks the directory anew (`refreshPis`), once per wait: the cover says what the
+// directory then knows of it.
+
+import AppKit
+import SwiftUI
+import WebKit
+
+/// The window's page of the Pi `pi` names, or the cover over it (one Pi per window; several windows may show one Pi,
+/// owner, 2026-12-02, sharing its one sign-in as a browser's tabs do: owner, 2026-12-04).
+///
+/// The Pi is the view's for its life: another Pi is another `PiPage` (Opus, review round 24); the one before stops
+/// following the window as it goes (`PiWindowModel.detach`), its page and model dropped (ERNDL-1693, decision A3) once
+/// their requests to the Pi end (decision D4: within 5 s).
+struct PiPage: View {
+	private let pi: Pi.ID
+	/// The route the window last showed of the Pi: loaded once signed in, and kept up to date as the page navigates.
+	@Binding private var route: String?
+	/// Made once for the page, in its task: a value made in `init` would be made again with each new `PiPage`.
+	@State private var model: PiWindowModel?
+	/// What starts the default Pi (the app gives it), if anything.
+	@Environment(LocalPi.self) private var localPi: LocalPi?
+	/// The app's move to Applications at launch (the app gives it), if anything.
+	@Environment(AppMove.self) private var appMove: AppMove?
+	/// The app's directory of Pis (the app gives it), if any.
+	@Environment(PiDirectory.self) private var directory: PiDirectory?
+	@Environment(\.refreshPis) private var refreshPis
+
+	/// The page of the Pi `pi` names, at `route`, the route the window last showed of it, which it keeps up to date.
+	init(pi: Pi.ID, route: Binding<String?>) {
+		self.pi = pi
+		_route = route
+	}
+
+	/// The page, under the cover while it is not shown.
+	var body: some View {
+		ZStack {
+			if let model {
+				WebView(model.page)
+					.webViewBackForwardNavigationGestures(.disabled)
+					.webViewMagnificationGestures(.disabled)
+					// A covered page is no accessibility target either (Astra, review round 19).
+					.accessibilityHidden(!model.state.isShown)
+					.background(WindowAccessor(model: model))
+			}
+			let state = model?.state ?? .connecting
+			if !state.isShown {
+				Cover(
+					state: state, moving: appMove?.phase.isMoving == true, local: model?.localPi?.state,
+					signIn: { model?.signIn() },
+					showAnyway: { model?.showAnyway() }, start: { model?.localPi?.startAsked() })
+			}
+		}
+		.ignoresSafeArea()
+		.task {
+			// The app's start is the default Pi's: a page of another Pi has none, and the default Pi's goes where the
+			// start asks.
+			let started = pi == .defaultPi ? localPi : nil
+			let model =
+				self.model
+				?? PiWindowModel(
+					route: started != nil ? pi.presumedRoute() : directory?.pi(pi)?.routes.first ?? pi.presumedRoute(),
+					shown: route, localPi: started, refreshPis: refreshPis)
+			self.model = model
+			await model.run()
+		}
+		.onChange(of: model?.page.url) { route = model?.shownRoute ?? route }
+		.onDisappear {
+			route = model?.shownRoute ?? route
+			model?.detach()
+		}
+		.frame(minWidth: 480, minHeight: 360)
+	}
+}
+
+/// Hands the hosting window to the model once the web view is in it.
+private struct WindowAccessor: NSViewRepresentable {
+	let model: PiWindowModel
+
+	func makeNSView(context: Context) -> NSView {
+		let view = AccessorView()
+		view.model = model
+		return view
+	}
+
+	func updateNSView(_ view: NSView, context: Context) {}
+
+	private final class AccessorView: NSView {
+		weak var model: PiWindowModel?
+
+		override func viewDidMoveToWindow() {
+			super.viewDidMoveToWindow()
+			if let window { model?.attach(to: window) }
+		}
+
+		override func hitTest(_ point: NSPoint) -> NSView? { nil }
+	}
+}

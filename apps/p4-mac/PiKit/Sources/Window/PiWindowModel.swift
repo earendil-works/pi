@@ -109,13 +109,15 @@ final class PiWindowModel {
 	}
 
 	/// The model of a window showing the Pi `route` reaches, which `localPi` starts (none: nothing starts it), its page
-	/// loading `shown` once signed in (the route the window last showed of that Pi; none: the Pi's root); a link to
-	/// another site goes to `open` (the person's browser).
+	/// loading `shown` once signed in (the route the window last showed of that Pi; none: the Pi's root), asking
+	/// `refreshPis` when the Pi stops answering; a link to another site goes to `open` (the person's browser).
 	init(
 		route: Pi.Route, shown: String? = nil, localPi: LocalPi? = nil,
+		refreshPis: RefreshPisAction = RefreshPisAction(directory: nil),
 		open: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
 	) {
 		machine = WindowMachine(route: shown)
+		self.refreshPis = refreshPis
 		// Made once, for the connection and the store alike.
 		(connection, storeID) = route.connection()
 		var configuration = WebPage.Configuration()
@@ -136,12 +138,19 @@ final class PiWindowModel {
 		bridge.outbox.onScript = { [weak self] outcome in self?.scriptEnded(outcome) }
 		tracker.onChange = { [weak self] areas in self?.measured(areas) }
 		follower = Self.follow(page, for: self)
+		followAddress()
 		self.localPi = localPi
 		localFollower = localPi?.follow { [weak self] state in self?.localPiChanged(state) }
 	}
 
 	/// What starts the Pi this window shows, if anything.
 	@ObservationIgnored private(set) var localPi: LocalPi?
+	/// Asks the app's directory of Pis anew: when the Pi stops answering, the cover says what the directory then knows
+	/// of it (ERNDL-1693).
+	@ObservationIgnored private let refreshPis: RefreshPisAction
+	/// Whether the Pi answered since the window last began to wait for it, or the window opened: the next wait asks the
+	/// directory anew.
+	@ObservationIgnored private var answered = true
 	@ObservationIgnored private var localFollower: UUID?
 
 	/// A start that ended ends the window's wait for the Pi at once, in the same turn: its cover never shows the
@@ -474,6 +483,14 @@ final class PiWindowModel {
 		let runStarted = if case .runStarted = event { true } else { false }
 		if (runStarted && next.state.isSigningIn) || (!before.isSigningIn && next.state.isSigningIn) { signIns += 1 }
 		machine = next
+		// A route the table recorded is newer than the one the page left.
+		switch event {
+		case .signInStarted(let route?), .lost(let route?):
+			if machine.route == route { lastRoute = route }
+		default:
+			break
+		}
+		followAnswers(from: before)
 		// A sign-in only counts while a run does its steps.
 		follow(signing: state.isSigningIn && pending != nil)
 		switch (before, state) {
@@ -503,6 +520,24 @@ final class PiWindowModel {
 			case .ask, .check, .redeem:
 				pending?.yield(.effect(effect, signIn: signIns, run: runs))
 			}
+		}
+	}
+
+	/// Asks the directory anew when the Pi stops answering: as the window enters its first wait for the Pi since the Pi
+	/// answered or the window opened, not at each second's wait after it (the table asks the Pi again every second).
+	///
+	/// Here, at the transition itself: a view following the state would see only the states it renders.
+	private func followAnswers(from before: WindowState) {
+		switch (before, state) {
+		case (.waitingForPi, _):
+			break
+		case (_, .waitingForPi) where answered:
+			answered = false
+			refreshPis()
+		case (_, let now) where now.origin != nil:
+			answered = true
+		default:
+			break
 		}
 	}
 
@@ -549,8 +584,28 @@ final class PiWindowModel {
 	}
 
 	/// The route the window shows of its Pi, for the window to load again when it comes back to it: the page's, else
-	/// the last known one (a window signing in again).
-	var shownRoute: String? { route ?? machine.route }
+	/// the latest it knew (`lastRoute`), else the one it was made with.
+	var shownRoute: String? { route ?? lastRoute ?? machine.route }
+
+	/// The latest route the window knew of its Pi's page while the page shows none: the one the page showed last, as
+	/// its address changed (also within a document) and as it began a navigation away from a document of the Pi, or the
+	/// one the table recorded since (a sign-in started, the Pi lost), whichever came last (Astra, ERNDL-1693 v2
+	/// rechecks).
+	@ObservationIgnored private var lastRoute: String?
+
+	/// Keeps the page's route as its address changes, for the model's life: WebPage's navigation events come after the
+	/// address moved, so a read there alone may find the page gone on (to `about:blank`, say).
+	private func followAddress() {
+		withObservationTracking {
+			_ = page.url
+		} onChange: { [weak self] in
+			Task { @MainActor in
+				guard let self else { return }
+				if let route = self.route { self.lastRoute = route }
+				self.followAddress()
+			}
+		}
+	}
 
 	/// The page's route, if the web view holds a page of the Pi the state names.
 	private var route: String? {
@@ -608,6 +663,9 @@ final class PiWindowModel {
 			if case .reload(let origin, let fallback) = deferredLoad {
 				deferredLoad = .load(origin: origin, route: route ?? fallback)
 			}
+			// The page may leave the Pi's documents (`about:blank`): the route it showed last is the window's to load
+			// when it comes back to this Pi (Astra, ERNDL-1693 v2 recheck).
+			if let route { lastRoute = route }
 			apply(.navigationStarted)
 		case .committed:
 			// The document before is gone, with its dialogs.
