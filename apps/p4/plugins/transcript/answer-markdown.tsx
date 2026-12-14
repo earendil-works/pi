@@ -181,7 +181,7 @@ function elementPiece(element: ReactElement): Piece {
 	const written = writtenOf(element);
 	if (written !== undefined) return { kind: "text", text: written };
 	// Elanor keeps the last two words in a span keyed `together` with a string child.
-	// answer-markdown.test.ts pins matching a label across this boundary.
+	// answer-markdown.stand-ins.test.tsx pins matching a label across this boundary.
 	if (element.type === "span" && element.key === "together") {
 		const { children } = element.props as { readonly children: string };
 		return { kind: "together", text: children, element };

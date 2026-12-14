@@ -1,8 +1,9 @@
-// The session's own view and the extension points' one entry per name (ERNDL-1267 tests 12, 13 and 15): a session opens
-// in `pi.transcript.session` (`?view=pi.transcript.session`, with the chrome): its transcript above its composer, an
-// answer's Quote into it for a reader who may write and none for one who may not, nor a composer, a swapped one
-// included, also after a live revocation and a reload; a second plugin's card for a tool name and renderer for an entry kind are reported, the first by plugin name
-// kept.
+// The session's own view (ERNDL-1267 tests 12 and 13): a session opens in `pi.transcript.session`
+// (`?view=pi.transcript.session`, with the chrome): its transcript above its composer, an answer's Quote into it for a
+// reader who may write and none for one who may not, nor a composer, a swapped one included, also after a live
+// revocation and a reload. On page stand-ins (`session-view.stand-ins.test.tsx`): the phone's Quote into the composer,
+// and the extension points' one entry per name (test 15: a second plugin's card for a tool name and renderer for an
+// entry kind are reported, the first by plugin name kept; ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -26,19 +27,14 @@ import {
 	ids,
 	type OpenedPage,
 	openPage,
-	PHONE,
-	pageWorld,
 	thingsStore,
 	within,
 } from "@earendil-works/p4/v1/testing";
 import { gatedFrames, gateFrames, pathTo, recordFrames, releaseFrames } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
-import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
 import { agentThingOf } from "../../../test/sessions-server.ts";
 import { beforeLoad } from "../../../test/transcript-page.ts";
 
-const PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", import.meta.url));
-const SECOND = fileURLToPath(new URL("../../../test/plugins/transcript-probe-second/", import.meta.url));
 /** A test plugin that writes an answer, without a page root (the probe's would replace the chrome's pages). */
 const ANSWER = fileURLToPath(new URL("../../../test/plugins/transcript-answer/", import.meta.url));
 
@@ -68,67 +64,64 @@ function revokeSend(page: OpenedPage, session: SessionId): Promise<void> {
 }
 
 describe("the session's own view", { skip: BROWSER_SKIP }, () => {
-	for (const viewport of [PHONE, DESKTOP]) {
-		it(`opens for ?view=pi.transcript.session (${viewport.phone ? "phone" : "desktop"})`, async () => {
-			let pi = PI_WORKSPACE;
-			let session = ids.session("");
-			const page = await openPage(
-				{
-					plugins: [ANSWER],
-					viewport,
-					colorScheme: viewport.phone ? "dark" : "light",
-					as: (server, ctx) =>
-						server.host.root(async (rctx) => {
-							const store = await thingsStore(server.host, rctx);
-							pi = store.pi;
-							const person = await store.createPerson({ name: "Anna", madeBy: BY }, ctx);
-							await store.setRole(
-								{ workspace: pi, party: { kind: "person", person }, role: "editor", source: BY, by: BY },
+	// The phone's run, the Quote into the composer, is on page stand-ins (`session-view.stand-ins.test.tsx`).
+	it("opens for ?view=pi.transcript.session (desktop)", async () => {
+		let pi = PI_WORKSPACE;
+		let session = ids.session("");
+		const page = await openPage(
+			{
+				plugins: [ANSWER],
+				viewport: DESKTOP,
+				as: (server, ctx) =>
+					server.host.root(async (rctx) => {
+						const store = await thingsStore(server.host, rctx);
+						pi = store.pi;
+						const person = await store.createPerson({ name: "Anna", madeBy: BY }, ctx);
+						await store.setRole(
+							{ workspace: pi, party: { kind: "person", person }, role: "editor", source: BY, by: BY },
+							ctx,
+						);
+						session = sessionOf(
+							await store.makeWorkspace(
+								{ kind: SessionWorkspace.name, workspace: pi, name: "Deploy fix", input: {}, by: BY },
 								ctx,
-							);
-							session = sessionOf(
-								await store.makeWorkspace(
-									{ kind: SessionWorkspace.name, workspace: pi, name: "Deploy fix", input: {}, by: BY },
-									ctx,
-								),
-							);
-							return { kind: "person", person: person, name: "Anna" } as const;
-						}, ctx),
-				},
+							),
+						);
+						return { kind: "person", person: person, name: "Anna" } as const;
+					}, ctx),
+			},
+			context,
+		);
+		try {
+			await page.open(pathTo([pi, session], "?view=pi.transcript.session"));
+			await page.browser.wait(`document.querySelector("[data-transcript-session] [data-composer]") !== null`);
+			await page.browser.wait(
+				`document.querySelector("[data-transcript-session] [data-transcript-edge='start']") !== null`,
+			);
+			// Astra, round 2 (must 5) and Opus (should 4): the view's own host gave its answers no Quote.
+			await page.server.host.root(
+				async (ctx) => (await ctx.get(TranscriptAnswer, { session })).answer({ text: "A finished answer." }, ctx),
 				context,
 			);
-			try {
-				await page.open(pathTo([pi, session], "?view=pi.transcript.session"));
-				await page.browser.wait(`document.querySelector("[data-transcript-session] [data-composer]") !== null`);
-				await page.browser.wait(
-					`document.querySelector("[data-transcript-session] [data-transcript-edge='start']") !== null`,
-				);
-				// Astra, round 2 (must 5) and Opus (should 4): the view's own host gave its answers no Quote.
-				await page.server.host.root(
-					async (ctx) =>
-						(await ctx.get(TranscriptAnswer, { session })).answer({ text: "A finished answer." }, ctx),
-					context,
-				);
-				await page.browser.wait(
-					`document.querySelector("[data-transcript-session] [data-transcript-quote]") !== null`,
-				);
-				await page.browser.click("[data-transcript-quote]");
-				await page.browser.wait(
-					`document.querySelector("[data-transcript-session] [data-message]")?.textContent.includes("> A finished answer.")`,
-				);
-				// A reader who may not write gets no composer, and no Quote.
-				await revokeSend(page, session);
-				await page.browser.wait(`document.querySelector("[data-transcript-session] [data-composer]") === null`);
-				await page.browser.wait(
-					`document.querySelector("[data-transcript-session] [data-transcript-quote]") === null`,
-				);
-				assert.deepEqual(page.browser.errors, []);
-				assert.deepEqual(page.server.errors, []);
-			} finally {
-				await page.close(context);
-			}
-		});
-	}
+			await page.browser.wait(
+				`document.querySelector("[data-transcript-session] [data-transcript-quote]") !== null`,
+			);
+			await page.browser.click("[data-transcript-quote]");
+			await page.browser.wait(
+				`document.querySelector("[data-transcript-session] [data-message]")?.textContent.includes("> A finished answer.")`,
+			);
+			// A reader who may not write gets no composer, and no Quote.
+			await revokeSend(page, session);
+			await page.browser.wait(`document.querySelector("[data-transcript-session] [data-composer]") === null`);
+			await page.browser.wait(
+				`document.querySelector("[data-transcript-session] [data-transcript-quote]") === null`,
+			);
+			assert.deepEqual(page.browser.errors, []);
+			assert.deepEqual(page.server.errors, []);
+		} finally {
+			await page.close(context);
+		}
+	});
 
 	it("mounts a swapped composer only for a reader who may write, across a live revocation and a reload", async () => {
 		let pi = PI_WORKSPACE;
@@ -398,41 +391,6 @@ describe("the session's own view marks it read", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await noticeShown(w.page), false, "A's refusal shows on B");
 		} finally {
 			await w.page.close(context);
-		}
-	});
-});
-
-describe("one card per tool name, one renderer per entry kind", { skip: BROWSER_SKIP }, () => {
-	it("keeps the first by plugin name and reports the second", async () => {
-		const world = await pageWorld({ plugins: [PROBE, SECOND], viewport: DESKTOP });
-		try {
-			const session = sessionOf(
-				await world.store((store, ctx) =>
-					store.makeWorkspace(
-						{ kind: SessionWorkspace.name, workspace: world.team, name: "Twice", input: {}, by: BY },
-						ctx,
-					),
-				),
-			);
-			await world.page.server.host.root(async (ctx) => {
-				const probe = await ctx.get(TranscriptProbe, { session });
-				await probe.note({ from: "Leo", text: "hi" }, ctx);
-				await probe.call({ tool: "probe_tool", what: "it", result: "ok" }, ctx);
-				// The turn's answer: the call's result shows after it.
-				await probe.stream({ text: "Probed.", deltas: 1 }, ctx);
-			}, context);
-			await world.page.open(`/probe?session=${session}`);
-			await world.shows("[data-probe-note]");
-			await world.shows("[data-probe-result]");
-			assert.equal(await world.gone("[data-second-note]"), true);
-			assert.equal(await world.gone("[data-second-result]"), true);
-			// The page's host reports each conflict once: the tool card's and the renderer's.
-			assert.deepEqual(world.page.browser.errors, [
-				"chord page: Object { kind: host, error: Object }",
-				"chord page: Object { kind: host, error: Object }",
-			]);
-		} finally {
-			await world.close();
 		}
 	});
 });

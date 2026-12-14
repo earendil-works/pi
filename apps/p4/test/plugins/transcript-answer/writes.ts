@@ -1,5 +1,5 @@
 // The answer writer's writes (`TranscriptAnswer`'s methods), over any Durable harness: a finished answer, a run's step, a
-// finished tool call, an input by an author, a run started or ended, a branch, a script calling `open` step by step, or
+// finished tool call, an input by an author (with its mentions), a run started or ended, a branch, a script calling `open` step by step, or
 // a script's call whose output streams and goes as it ends (or that waits), as Durable writes them (its entries, and
 // its live slots in `pi.live`). The writer's worker facet writes through the session's open harness; page stand-ins'
 // conversations (`test/conversation-stand-in.ts`) through a Durable harness of their own, in memory. Test code: no
@@ -13,7 +13,13 @@ import {
 	type JsonValue,
 	ToolResultEntry,
 } from "@earendil-works/p4/v1";
-import { conversationId, conversationKey, type InputAuthor, inputDraft } from "@earendil-works/p4/v1/harness";
+import {
+	conversationId,
+	conversationKey,
+	type ExpandedMention,
+	type InputAuthor,
+	inputDraft,
+} from "@earendil-works/p4/v1/harness";
 import { LiveDoc, ROOT_CONVERSATION_ID } from "@earendil-works/p4/v1/worker";
 import type { Harness } from "@earendil-works/pi-durable";
 import type { TranscriptAnswer } from "./contract.ts";
@@ -66,12 +72,12 @@ export function answerWrites(durable: (context: Context) => Promise<Harness>): A
 			);
 			return null;
 		},
-		input: async ({ text, author, conversation }, ctx) => {
+		input: async ({ text, author, conversation, mentions = [] }, ctx) => {
 			await (await durable(ctx)).commit(
 				(tx) =>
 					tx.appendEntry(
 						conversation === undefined ? ROOT : conversationId(conversation),
-						inputEntry(author, text),
+						inputEntry(author, text, mentions),
 					),
 				ctx,
 			);
@@ -278,9 +284,12 @@ function scriptAnswer(call: string, code: string) {
 /** The agents' `open` tool's name (the things plugin's `OPEN_TOOL`). */
 const OPEN = "pi__things__workspace__open";
 
-/** An input entry by `author` saying `text`, as the harness writes one (`inputDraft`: its sender block first). */
-function inputEntry(author: InputAuthor, text: string) {
-	const draft = inputDraft(author, text, []);
+/**
+ * An input entry by `author` saying `text` with `mentions` (none by default), as the harness writes one (`inputDraft`: its sender block
+ * first, the mentions' expansions after the said text).
+ */
+function inputEntry(author: InputAuthor, text: string, mentions: readonly ExpandedMention[] = []) {
+	const draft = inputDraft(author, text, mentions);
 	return { ...draft.entry, model: [{ role: "user" as const, content: [...draft.content], timestamp: Date.now() }] };
 }
 

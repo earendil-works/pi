@@ -1,11 +1,12 @@
 // A mention's chip (`mention-chip.tsx`; ERNDL-1496 review round 1: the user's must 14, Astra's must 11 and should 6),
 // phone and desktop, a world per case: a sent chip that opens what it names shows its whole label, a person's (`@Leo`,
-// Elanor's `Mention`) and a thing's (the generic chip), never cut to `@…`; it is a button named by the said words and
-// what it is; the message's text, as copied, is the said text (`@Card`, not `Card`); a mention typed after `> ` is
-// drawn as its chip in the quote; on a desktop a sent chip drags as its mention, its address the text for other
-// targets, and the chips' one tooltip says what a hovered chip names. In the composer,
-// phone and desktop in both schemes, a person's or an agent's chip, short (`pi`) or long, shows its whole label and
-// fills its place in the field, no gap after it, and still does once sent.
+// Elanor's `Mention`) and a thing's (the generic chip), never cut to `@…`; the message's text, as copied, is the said
+// text (`@Card`, not `Card`); on a desktop a sent chip drags as its mention, its address the text for other targets,
+// and the chips' one tooltip says what a hovered chip names. In the composer, phone and desktop in both schemes, a
+// person's or an agent's chip, short (`pi`) or long, shows its whole label and fills its place in the field, no gap
+// after it, and still does once sent. On page stand-ins (`mention-chip.stand-ins.test.tsx`): a chip that opens what it
+// names is a button named by the said words and what it is, and a mention typed after `> ` is drawn as its chip in the
+// quote (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -77,14 +78,6 @@ describe("a mention's chip", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await w.world.page.browser.text(PERSON), "@Leo");
 			});
 
-			it("that opens what it names is a button named by the said words and what it is", async () => {
-				await sendBoth(w);
-				const names = await w.world.page.browser.evaluate<string[]>(
-					`[...document.querySelectorAll("[data-transcript-user] [data-mention-open]")].map((button) => button.getAttribute("aria-label"))`,
-				);
-				assert.deepEqual(names, ["@Leo, person", "@Card, Cards"]);
-			});
-
 			// Astra, ERNDL-1496 review round 1 (must 11): Copy of a generic chip gave `Card`, not `@Card`.
 			it("copies as the said text", async () => {
 				await sendBoth(w);
@@ -103,16 +96,6 @@ describe("a mention's chip", { skip: BROWSER_SKIP }, () => {
 					`[...document.querySelectorAll("[data-transcript-user] [data-mention-open]")].map((chip) => getComputedStyle(chip).userSelect)`,
 				);
 				assert.deepEqual(selects, ["text", "text"]);
-			});
-
-			// Astra, ERNDL-1496 review round 1 (must 11): `> ` and a chip stored a mention but drew plain quoted words.
-			it("typed after `> ` shows as its chip in the quote", async () => {
-				const browser = w.world.page.browser;
-				await w.show();
-				await browser.type("[data-message]", "> @Le");
-				await pick(w.world, "Leo");
-				await browser.click("[data-composer-send]");
-				await w.world.shows(`[data-transcript-quoted] [data-mention-type="pi.mentions.party"]`);
 			});
 
 			if (!look.viewport.phone)

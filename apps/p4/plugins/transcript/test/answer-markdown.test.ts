@@ -1,4 +1,7 @@
-// Browser coverage for answer chips across Markdown nodes, copying the original text, and wide tables on both looks.
+// An answer's Markdown (`answer-markdown.tsx`) in a browser, both looks: a wide table's words kept whole (a path wraps at
+// `/` or `-` only) as it scrolls under its fade, and the answer's Copy giving its text as written, chips as their words.
+// On page stand-ins (`answer-markdown.stand-ins.test.tsx`): the paths read in every part holding text, a label read past
+// the name the Markdown reads, a `file://` link as its path's chip (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -35,57 +38,6 @@ describe("an answer's Markdown", { skip: BROWSER_SKIP }, () => {
 				await w.world.page.open(`/probe?session=${w.session}`);
 				await w.world.shows('[data-transcript-answer="final"]');
 			}
-
-			const texts = (selector: string) =>
-				w.world.page.browser.evaluate<string[]>(
-					`[...document.querySelectorAll(${JSON.stringify(selector)})].map((element) => element.textContent)`,
-				);
-
-			it("read the paths in every part holding text; an unknown one, a link's words stay as written", async () => {
-				const parts = {
-					heading: "# See /known/heading.md",
-					paragraph: "In /known/paragraph.md, **/known/strong.md** *~/known/emphasis.md* ~~/known/struck.md~~",
-					tags: ["sub", "sup", "u", "mark", "small"].map((tag) => `<${tag}>/known/${tag}.md</${tag}>`).join(" "),
-					tight: "- /known/item.md\n- two",
-					table: "| Path |\n| --- |\n| /known/cell.md |",
-					quote: "> /known/quote.md",
-					others: "Not /other/x.md, nor [the /known/link-words.md](https://example.com/a).",
-				};
-				await answered(Object.values(parts).join("\n\n"));
-				const expected = [
-					"heading",
-					"paragraph",
-					"strong",
-					"emphasis",
-					"struck",
-					"sub",
-					"sup",
-					"u",
-					"mark",
-					"small",
-					"item",
-					"cell",
-					"quote",
-				].map((name) => `@${name === "emphasis" ? "~" : ""}/known/${name}.md`);
-				await w.world.page.browser.wait(
-					`document.querySelectorAll(${JSON.stringify(PATHS)}).length === ${expected.length}`,
-				);
-				assert.deepEqual(await texts(PATHS), expected);
-				assert.match(
-					await w.world.page.browser.text('[data-transcript-answer="final"]'),
-					/Not \/other\/x\.md, nor the \/known\/link-words\.md\./,
-				);
-			});
-
-			it("read a label past the name the Markdown reads, also into a paragraph's last two words", async () => {
-				await answered("Ask @Mia Rose first.\n\nThen ask @Mia Rose today.");
-				await w.world.page.browser.wait(`document.querySelectorAll(${JSON.stringify(PEOPLE)}).length === 2`);
-				assert.deepEqual(await texts(PEOPLE), ["@Mia Rose", "@Mia Rose"]);
-				assert.deepEqual(await texts('[data-transcript-answer="final"] p'), [
-					"Ask @Mia Rose first.",
-					"Then ask @Mia Rose today.",
-				]);
-			});
 
 			it("keep a wide table's words whole (a path wraps at / or - only); it scrolls under its fade", async () => {
 				const path = (n: number) => `apps/p4/plugins/transcript/rows/defaults-${n}.tsx`;
@@ -159,19 +111,6 @@ describe("an answer's Markdown", { skip: BROWSER_SKIP }, () => {
 				} else await b.click(copy);
 				await w.world.shows('[data-transcript-answer="final"] [data-copy-state="copied"]');
 				assert.equal(await b.evaluate<string>("navigator.clipboard.readText()"), text);
-			});
-
-			it("draw a link to a file:// path as the path's chip, never as a link", async () => {
-				await answered("See [the notes](file:///known/notes.md) and [that](file:///other/x.md).");
-				await w.world.shows(PATHS);
-				assert.deepEqual(await texts(PATHS), ["@the notes"]);
-				assert.equal(
-					await w.world.page.browser.evaluate(
-						`document.querySelectorAll('[data-transcript-answer="final"] a').length`,
-					),
-					0,
-				);
-				assert.match(await w.world.page.browser.text('[data-transcript-answer="final"] p'), /and that\.$/);
 			});
 		});
 	}

@@ -17,11 +17,19 @@ import {
 	sessionOf,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import type { ExpandedMention } from "@earendil-works/p4/v1/harness";
 import { ListedProvider, type ProviderId, SessionModels } from "@earendil-works/p4/v1/providers";
-import { AgentKind, ConversationInfo, ConversationSetting, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import {
+	AgentKind,
+	ConversationInfo,
+	ConversationSetting,
+	type SendPart,
+	SessionWorkspace,
+} from "@earendil-works/p4/v1/sessions";
 import { ids, ROOT_CONVERSATION, type Viewport } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
+	type PageStandInsOptions,
 	pageStandIns,
 	type StandIn,
 	type StandInAnswers,
@@ -81,6 +89,30 @@ export type TranscriptSession = {
 	readonly ticks?: readonly ConversationTick[];
 	readonly conversations?: ConversationStandIn;
 };
+
+/**
+ * A message's said text and its mentions as the harness places a send of `parts` (the sessions plugin's worker: each
+ * mention's words `@<label>` at its place), each expanded to nothing: what `writes.input` takes for a message sent
+ * with mentions.
+ */
+export function sent(parts: readonly SendPart[]): { readonly text: string; readonly mentions: ExpandedMention[] } {
+	let text = "";
+	const mentions: ExpandedMention[] = [];
+	for (const part of parts) {
+		if (typeof part === "string") {
+			text += part;
+			continue;
+		}
+		const words = `@${part.label}`;
+		const { type, subject, label } = part;
+		mentions.push({
+			mention: { type, subject, label, at: text.length, end: text.length + words.length, outcome: "expanded" },
+			content: [],
+		});
+		text += words;
+	}
+	return { text, mentions };
+}
 
 /** Session `session`'s agent thing. */
 export function agentOf(session: WorkspaceId) {
@@ -173,6 +205,8 @@ export async function transcriptWorld(
 		readonly viewport?: Viewport;
 		readonly answers?: StandInAnswers;
 		readonly builtIns?: readonly string[];
+		/** Test plugins' page facets beside the probe's, each under its folder's name (the plugin order). */
+		readonly facets?: NonNullable<PageStandInsOptions["facets"]>;
 		readonly serve?: readonly StandIn[];
 		/** What `localStorage` holds when the page starts (a page loaded again: the last one's). */
 		readonly storage?: Readonly<Record<string, string>>;
@@ -226,7 +260,7 @@ export async function transcriptWorld(
 					...[...conversations.values()].map(({ standIn }) => standIn),
 					...(options.serve ?? []),
 				],
-				facets: [{ name: "transcript-probe", facet: probeWeb }],
+				facets: [{ name: "transcript-probe", facet: probeWeb }, ...(options.facets ?? [])],
 				// The preferences plugin's for the registry of views the transcript contributes to.
 				builtIns: ["transcript", "mentions", "preferences", ...(options.builtIns ?? [])],
 				// The transcript's list, sized: it draws its rows (jsdom lays nothing out).

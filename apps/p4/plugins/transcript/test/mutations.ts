@@ -618,7 +618,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/rows/user-row.tsx`,
 		find: "where !== undefined && mentions.some((mention) => inQuote(mention, part.lines))",
 		replace: "false",
-		tests: [`${T}/test/mention-chip.test.ts`],
+		tests: [`${T}/test/mention-chip.stand-ins.test.tsx`],
 		fails: "[data-transcript-quoted] [data-mention-type",
 	},
 	{
@@ -650,7 +650,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/composer.tsx`,
 		find: "const slots = props.slots ?? (props.where.session === undefined ? NO_SESSION_SLOTS : ALL_SLOTS);",
 		replace: "const slots = props.slots ?? ALL_SLOTS;",
-		tests: [`${T}/test/composer-buttons.test.ts`],
+		tests: [`${T}/test/composer-buttons.stand-ins.test.tsx`],
 		fails: "no button beside Send",
 	},
 	{
@@ -658,7 +658,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/answer-markdown.tsx`,
 		find: "if (url?.origin !== location.origin) return address;",
 		replace: "return address;",
-		tests: [`${T}/test/markdown.test.ts`],
+		tests: [`${T}/test/markdown.stand-ins.test.tsx`],
 		fails: "an own link under the link base",
 	},
 	{
