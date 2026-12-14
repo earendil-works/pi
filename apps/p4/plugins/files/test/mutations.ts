@@ -234,7 +234,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "return fileUrlPath(new URL(path));",
 		replace: "return path;",
 		tests: SPOT,
-		fails: "a file URL's path",
+		fails: "a file URL names its path",
 	},
 	{
 		rule: "a cancelled upload lands nothing",

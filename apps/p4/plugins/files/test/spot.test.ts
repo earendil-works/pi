@@ -67,7 +67,7 @@ describe("a tool card's path", () => {
 			fullPath("Screenshot 2024-01-01 at 10.00.00\u202FAM.png", "/home/anna"),
 			"/home/anna/Screenshot 2024-01-01 at 10.00.00\u202FAM.png",
 		);
-		assert.equal(fullPath("file:///etc/my%20hosts", undefined), "/etc/my hosts", "a file URL's path");
+		assert.equal(fullPath("file:///etc/my%20hosts", undefined), "/etc/my hosts", "a file URL names its path");
 	});
 
 	it("reads a Windows path by its own rules: names split by `\\` or `/`, a file URL's drive", () => {
