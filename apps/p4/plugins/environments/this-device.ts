@@ -1,11 +1,7 @@
-// This device's connector on the server (`MachineHosts`, target §7): its host is the server's own file system from `/`,
-// Pi's data and state directories hidden, placed at each connect as the paths compared with them are (the log can
-// carry what failed; the config, the owner's plugins, is not), its home the server option `home`
-// (`ServerRuntime.home`), in the mode the facet's setup decided (`local-mode.ts`). On Node it needs no connection; with
-// the daemon's `listFiles` the daemon starts at the first listing; wholly through the daemon, a connect starts it and
-// waits for its `hello`, so a daemon that can't start makes This device unavailable (`machineStatus`). Its kept
-// terminals go through the daemon's connection in both modes that have one (`keptTerminals`); on Node without a daemon
-// it has none. The keeper closes what a connect opened.
+// This device's connector on the server (`MachineHosts`, target §7): the server's own file system from `/`.
+// Pi's data and state directories are hidden (the log can carry what failed; the config, the owner's plugins, is not),
+// placed at each connect as the paths compared with them are. Wholly through the daemon, a connect waits for its
+// `hello`, so a daemon that can't start makes This device unavailable. The keeper closes what a connect opened.
 
 import type { Context } from "@earendil-works/p4/v1";
 import {

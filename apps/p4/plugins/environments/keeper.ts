@@ -1,18 +1,16 @@
-// The keeper (target §7, `MachineKeeper` in `own.server.ts` and `MachineConnections` in `contract.server.ts`): one
-// connection per machine on the server, made through its kind's connector (`MachineHosts`) at the first reach, under a
-// context no caller cancels, and shared by every later caller. A failed connect, also a connector that throws at once,
-// is dropped, so the next reach tries again. A connection is dropped and closed on `forget` (the machine deleted:
-// `machineGone`), on `reconnect` (`reconnectMachine`: its kind's data changed), when its kind's connector changes (its
-// plugin reloaded, uninstalled or replaced: each composition of `MachineHosts` compared by identity, in order, inside
-// the batch that made it, so a connector replaced and put back before anyone looked still drops what the replaced one
-// made, and another kind's change keeps it) and at the keeper's end (the plugin reloaded or the server closing). An
-// entry is compared by identity: a connect that resolves for an entry no longer kept closes its connection and is never
-// kept, and the callers still waiting on it are refused at the drop (after a `forget` the machine is gone, so
-// connecting again would be wrong; one rule for every drop). A caller waits as a waiter it removes when its context is
-// cancelled, so a connect that hangs keeps nothing of the callers that gave up on it. A machine's status is the last
-// connect's outcome: a new `MachineKeep` value is published at each change, so `machineStatus` follows it through the
-// registry. Its `home` answers a machine's home folder through the same reach, for server code that has only a `ctx`
-// (`machineHome`), and its `place` a typed path as that machine spells the folder (`placedFolder`, `placedLocation`).
+// The keeper (target §7): one connection per machine on the server, made at the first reach, shared by every caller.
+// It connects under a context no caller cancels. A failed connect, also a connector that throws at once, is dropped, so
+// the next reach tries again. A connection is dropped and closed when the machine is deleted, when its kind's data or
+// connector changes, and at the keeper's end.
+//
+// Each composition of `MachineHosts` is compared by identity, in order, inside the batch that made it, so a connector
+// replaced and put back before anyone looked still drops what the replaced one made; another kind's change keeps it.
+//
+// Entries are compared by identity: a connect that resolves for an entry no longer kept closes its connection, and the
+// callers still waiting on it are refused at the drop (after a `forget` the machine is gone, so connecting again would
+// be wrong; one rule for every drop). A caller waits as a waiter it removes when its context is cancelled, so a connect
+// that hangs keeps nothing of the callers that gave up on it. A new `MachineKeep` value is published at each status
+// change, so `machineStatus` follows it through the registry.
 
 import {
 	BACKGROUND_CONTEXT,

@@ -1,18 +1,10 @@
-// The environments plugin's contract for server code (`@earendil-works/p4/v1/server/environments`). The machine rule
-// (target §14), for server code of any plugin: the one place that says who may use a machine. A person needs Use on it,
-// an agent Work, the server (trusted code) always may. The caller's answer on the machine comes from the things layer
-// (`givesTo`, `Things.answerOf`), which lists every tick the given ones give (things-decisions 193), so a person let in
-// only by a kind's own tick (an SSH host's Edit) sees the machine but may not use it (`machineAnswer` reads that answer
-// as the rule does: none for a thing that is no machine). A session's start location and `requires`, a move, the
-// machine picker (`Machines`) and later Files and Terminals ask it. And a machine's connection on the server (target
-// §7, §19): each machine kind's server facet contributes its connector to `MachineHosts` (keyed by kind, `hosts.ts`);
-// the keeper (`keeper.ts`) keeps one connection per machine, made through its kind's connector, shared by every caller
-// and closed only by the keeper: on `machineGone` (every machine kind's `deleted` calls it), on `reconnectMachine` (a
-// kind's data changed: an SSH host's new address), when its kind's connector changes, and at the keeper's end. Server
-// code reaches a machine's host through the keeper's registry (`MachineConnections`, `reachMachine`), and a machine
-// kind's `status` is the keeper's (`machineStatus`); a machine's home folder (`MachineHost.home`) through it too, or
-// through `machineHome` from code that has only a `ctx`. A connection never enters the machine interface: a remote
-// reference carries data, not handles.
+// The environments plugin's contract for server code (`@earendil-works/p4/v1/server/environments`, target §7, §14).
+// The machine rule is the one place that says who may use a machine: a person needs Use, an agent Work, the server
+// (trusted code) always may. The caller's answer lists every tick the given ones give, so a person let in only by a
+// kind's own tick (an SSH host's Edit) sees the machine but may not use it.
+//
+// The keeper keeps one connection per machine, shared by every caller and closed only by the keeper. A connection never
+// enters the machine interface: a remote reference carries data, not handles.
 
 import {
 	type Caller,
