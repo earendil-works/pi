@@ -3,7 +3,7 @@
 // (its forwards still listed and closed, its refusal saying what to do); a forward's addresses are unknown until a
 // link naming the origins connected, then the relay's templates with its id, the public one only while public; opening
 // a port again changes what it names and keeps how it was opened; p4's own port and more than `MAX_FORWARDS` are
-// refused; a follower sees each change; a close of one gone does nothing.
+// refused; a follower sees each change, an unchanged forward keeping its object; a close of one gone does nothing.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -105,6 +105,16 @@ describe("whether it forwards", () => {
 		);
 		await carrier.close(machine, forward, context);
 		assert.deepEqual((await carrier.read(machine, context)).forwards, []);
+	});
+
+	it("keeps an unchanged forward's object when only whether it forwards changes", async () => {
+		// Page audit round 2: every change of the switch, a sign-in or another row made every forward afresh.
+		await w.online();
+		await carrier.open(machine, { port: 5173, opened: BY_PERSON }, context);
+		const before = await forwardsUntil((now) => now.status.kind === "ready" && now.forwards.length === 1, "open");
+		await w.setRemote(false);
+		const after = await forwardsUntil((now) => now.status.kind === "unavailable", "remote access off");
+		assert.ok(after.forwards[0] === before.forwards[0], "the same forward's object");
 	});
 
 	it("refuses p4's own port, and more than the most forwards", async () => {

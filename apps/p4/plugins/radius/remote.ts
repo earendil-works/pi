@@ -16,6 +16,7 @@ import {
 	type Context,
 	contribute,
 	type FacetHost,
+	mapShared,
 	method,
 	nul,
 	obj,
@@ -28,13 +29,13 @@ import {
 	uuidv7,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
-import type { MachineForwards } from "@earendil-works/p4/v1/ports";
+import type { Forward, MachineForwards } from "@earendil-works/p4/v1/ports";
 import { Http, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ForwardCarriers } from "@earendil-works/p4/v1/server/ports";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
 import { RadiusServerId, RemoteStatus } from "./contract.ts";
 import { deviceCarrier, forwardOf } from "./device-carrier.ts";
-import { DeviceForwardsStore, MAX_FORWARDS } from "./device-forwards.ts";
+import { DeviceForwardsStore, MAX_FORWARDS, type StoredForward } from "./device-forwards.ts";
 import { shellOf } from "./gateway.ts";
 import type { Principal } from "./identity.ts";
 import { messages } from "./messages.ts";
@@ -103,13 +104,15 @@ export function serveRemote(host: FacetHost<P4Principal>): void {
 		serveRemoteSignIn(self, () => remote.value.registration ?? undefined);
 		// The access to connect with: the sign-in's while the switch is on, none otherwise; a new one is a new link.
 		const on = self.derive([remote], ([{ on }]) => on);
-		const forwards = self.derive(
-			[stored, on, access, origins],
-			([now, isOn, signedIn, named]): MachineForwards => ({
-				status: signedIn === undefined ? SIGNED_OUT : isOn ? READY : REMOTE_OFF,
-				forwards: now.map((row) => forwardOf(row, named)),
-			}),
-		);
+		// One mapper per origins value: a row that did not change keeps its forward's object, so the switch, a sign-in or
+		// another row's change re-sends no unchanged forward to the carrier's followers.
+		let mapper:
+			| { readonly named: RemoteOrigins; readonly map: (rows: readonly StoredForward[]) => Forward[] }
+			| undefined;
+		const forwards = self.derive([stored, on, access, origins], ([now, isOn, signedIn, named]): MachineForwards => {
+			if (mapper?.named !== named) mapper = { named, map: mapShared((row: StoredForward) => forwardOf(row, named)) };
+			return { status: signedIn === undefined ? SIGNED_OUT : isOn ? READY : REMOTE_OFF, forwards: mapper.map(now) };
+		});
 		const port = () => runtime.value.listening()?.port;
 		self.contribute(ForwardCarriers, [deviceCarrier({ forwards, store, port, origins: () => origins.value })]);
 		const wanted = self.writable<RadiusAccessValue | undefined>(undefined);
