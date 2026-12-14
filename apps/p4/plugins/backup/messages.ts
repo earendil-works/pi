@@ -80,6 +80,13 @@ export const messages = backupPlugin.messages({
 		stoppedRefused: "The backup target refused an upload.",
 		invalidTarget: "The backup target can't be used until you change it.",
 		catchUpFailed: "This session couldn't be backed up for 7 days. Opening it tries again.",
+		restoreCancelled: "The restore was cancelled. This Pi is the new one it was.",
+		restoreFailed: "The restore failed. This Pi is the new one it was.",
+		restoreStaged: "The restore is done: Pi restarts into it.",
+		restorePulling: (done: number, total: number) =>
+			total === 0 ? "Restoring your Pi…" : `Restoring your Pi… ${done} of ${total} sessions`,
+		restoreElsewhere: "Changes made elsewhere during the restore are not kept.",
+		restoreCancel: "Cancel",
 		notSupervised:
 			"Nothing would start this Pi again after the restore: it runs in the foreground (p4 server). Start it with p4 start, then restore.",
 	},

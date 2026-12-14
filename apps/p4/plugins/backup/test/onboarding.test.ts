@@ -3,7 +3,9 @@
 //   of another kind leaving it new; the backups in a folder are listed by device; a restore on a Pi that is not new is refused, nothing staged; one of a device the folder holds none of is refused, nothing staged, and a
 //   restore after it goes through; a restore writes the restored Pi into the staging folder, marked complete, the
 //   running Pi's own data untouched, then asks for the restart; a second restore is refused once one is staged; a
-//   server no supervisor runs is refused before anything is staged (its restart would only stop it);
+//   server no supervisor runs is refused before anything is staged (its restart would only stop it); while a restore
+//   runs the Pi takes no change (a session made meanwhile is refused), its progress is followed, a cancel drops what it
+//   staged and lets changes in again, a staged one can't be cancelled, and a used Pi is refused once changes are held;
 // - end to end on p4's real server: a Pi backs up a session to a folder; a fresh Pi restores it through its backup
 //   thing, and once restarted (the base's `takeStaged`) it is that Pi, the session there.
 
@@ -14,7 +16,16 @@ import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type P4Principal, sessionOf, withTicks } from "@earendil-works/p4/v1";
+import {
+	type Context,
+	BACKGROUND_CONTEXT as context,
+	contribute,
+	defineFacet,
+	obj,
+	type P4Principal,
+	sessionOf,
+	withTicks,
+} from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import {
 	FileSyncStateStore,
@@ -22,6 +33,7 @@ import {
 	makeWorkspace,
 	NodeExecutionEnv,
 	ServerRuntime,
+	type SessionSyncStore,
 	stagedDir,
 	Things,
 	uploadSession,
@@ -43,6 +55,9 @@ import { eventually } from "../../../test/until.ts";
 import type { TargetChoice } from "../contract.ts";
 import { BackupKind } from "../contract.ts";
 import { BackupDevice } from "../device.ts";
+import { messages } from "../messages.ts";
+import type { DeviceId } from "../own.ts";
+import { BackupTargets } from "../targets.ts";
 import {
 	archive,
 	asOwner,
@@ -221,6 +236,115 @@ describe("a restore", () => {
 			await backedUp(world, "a");
 			await restore(world, "a");
 			await refused(restore(world, "a"), "invalid", "restoring");
+		});
+	});
+});
+
+/** A target type whose listing waits, until its call is cancelled: a restore held mid-pull. */
+const heldTargetType = {
+	name: "pi.held-target",
+	facet: defineFacet((host) =>
+		contribute(host, "held-target", (self) =>
+			self.contribute(BackupTargets, {
+				type: "held",
+				label: { namespace: "held-target", key: "label", params: [] },
+				settings: obj({}),
+				open: async () => ({
+					kind: "open",
+					target: {
+						// Only the listing is asked before the pull: it waits for its call's end.
+						remote: {
+							sessions: (_cursor: string | undefined, ctx: Context) =>
+								new Promise<never>((_resolve, reject) => {
+									const signal = ctx.abortSignal;
+									signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+								}),
+						} as unknown as SessionSyncStore,
+						// The device's id: the backup's own brand, made here for the test.
+						device: "d" as DeviceId,
+						deleteSession: async () => {},
+						close: async () => {},
+					},
+				}),
+				complete: async (settings) => settings,
+				samePlace: () => true,
+			}),
+		),
+	),
+};
+
+/** The backup thing's `restoring`, as the owner's card follows it. */
+const restoringOf = (world: BackupWorld) =>
+	asOwner(world, async (backup, ctx) => {
+		const watch = await backup.restoring.watch(ctx);
+		try {
+			return watch.value;
+		} finally {
+			await watch.stop();
+		}
+	});
+
+/** Whether `error` is the things layer's refusal while a restore is under way. */
+function restoreInProgress(error: unknown): boolean {
+	return (error as { details?: { message?: { key?: string } } } | null)?.details?.message?.key === "restoreInProgress";
+}
+
+describe("a restore under way", () => {
+	it("takes no change in Pi: a session made meanwhile is refused; cancelled, it drops what it staged and changes are taken again", async () => {
+		await withBackup(
+			async (world) => {
+				// Page audit round 2, Q6: a session made during a long restore was replaced at the restart.
+				await supervise(world.t.host);
+				const restoring = asOwner(world, (backup, ctx) =>
+					backup.restore({ target: { type: "held", settings: {} }, device: "a" }, ctx),
+				);
+				await eventually(
+					() => restoringOf(world),
+					(now) => now.kind === "pulling",
+				);
+				// A change of the things layer (a person here: one a refusal-free Pi makes at once), and a session.
+				const store = await thingsStore(world.t.host, context);
+				await assert.rejects(
+					store.createPerson({ name: "Leo", madeBy: BY }, context),
+					restoreInProgress,
+					"no change taken meanwhile",
+				);
+				await assert.rejects(newSession(world, "during"), restoreInProgress);
+				await asOwner(world, (backup, ctx) => backup.cancelRestore({}, ctx));
+				await refused(restoring, "invalid", "restoreCancelled");
+				assert.deepEqual(await restoringOf(world), {
+					kind: "failed",
+					problem: { message: messages.message("restoreCancelled"), details: "" },
+				});
+				assert.equal(staged(world), false, "nothing staged");
+				await newSession(world, "after");
+				assert.equal(await isNew(world), false, "changes taken again");
+			},
+			[heldTargetType],
+		);
+	});
+
+	it("is staged with every session looked at, and its cancel is refused then", async (t) => {
+		await withBackup(async (world) => {
+			await backedUp(world, "a");
+			const runtime = (await world.t.host.registry(ServerRuntime, context)).value;
+			t.mock.method(runtime, "restart", () => {});
+			await restore(world, "a");
+			assert.deepEqual(await restoringOf(world), { kind: "staged" });
+			await refused(
+				asOwner(world, (backup, ctx) => backup.cancelRestore({}, ctx)),
+				"invalid",
+				"restoreStaged",
+			);
+		});
+	});
+
+	it("checks the Pi is new only once it takes no change: one used is refused, and changes are taken again", async () => {
+		await withBackup(async (world) => {
+			await backedUp(world, "a");
+			await newSession(world, "one");
+			await refused(restore(world, "a"), "invalid", "notNewPi");
+			await newSession(world, "two");
 		});
 	});
 });

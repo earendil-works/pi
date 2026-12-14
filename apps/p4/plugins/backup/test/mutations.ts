@@ -85,18 +85,35 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1160: a restore is refused while one is under way or staged",
 		file: `${B}/onboarding.ts`,
-		find: "if (restoring) {",
+		find: "if (running !== undefined) {",
 		replace: "if (false) {",
 		tests: [`${B}/test/onboarding.test.ts`],
-		fails: "Missing expected rejection",
+		// Without it the things layer's gate still refuses, in its own words, not the backup's "restoring".
+		fails: "things: a restore is already under way",
 	},
 	{
 		rule: "ERNDL-1160: a refused restore leaves the way open for the next",
 		file: `${B}/onboarding.ts`,
-		find: "\t\t\t\t\trestoring = false;\n",
+		find: "\t\t\t\t\trunning = undefined;\n",
 		replace: "",
 		tests: [`${B}/test/onboarding.test.ts`],
 		fails: "a restore is under way or done",
+	},
+	{
+		rule: "Q6: nothing changes in Pi while a restore runs",
+		file: `${B}/onboarding.ts`,
+		find: "gate = (await things.beginRestore({ kind: BackupKind.name }, ctx)).restore;",
+		replace: "",
+		tests: [`${B}/test/onboarding.test.ts`],
+		fails: "changes are taken again: the waits it began",
+	},
+	{
+		rule: "Q6: a cancelled or failed restore lets changes in again",
+		file: `${B}/onboarding.ts`,
+		find: "if (gate !== undefined) await things.endRestore({ restore: gate }, BACKGROUND_CONTEXT);",
+		replace: "",
+		tests: [`${B}/test/onboarding.test.ts`],
+		fails: "a restore is already under way",
 	},
 	{
 		rule: "ERNDL-1160: a restore marks what it staged complete",
