@@ -297,10 +297,11 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
   with a thing are its own; without them it keeps those it had), `setRows` (a row left out ages out; the rows kept keep
   their place in the order, so a list's window keeps its end), `setPreference`, `setViewport`, `setLanguage`,
   `failHolds`), `back()` and `forward()` (the person's, synchronous; `back("popstate")` WebKit's frame's Back),
-  `history` (`index`, `url`, `urls()`); `host` and `server` are the two Chord hosts. Text goes into an editor (the composer's field) by `insertText(element, text)` (`/v1/testing/page`): one
-  `insertText` input carrying the whole text, as a browser's input method commits it (the browser driver's `type`), at
-  the caret a click put in the field (`await page.user.click(field)` first: unlike the driver's `type` it doesn't
-  click; with no caret in the field it throws, changing nothing);
+  `history` (`index`, `url`, `urls()`); `host` and `server` are the two Chord hosts. Text goes into an editor (the
+  composer's field) by `insertText(element, text)` (`/v1/testing/page`): one `insertText` input carrying the whole
+  text, as a browser's input method commits it (the browser driver's `type`), at the caret a click put in the field
+  (`await page.user.click(field)` first: unlike the driver's `type` it doesn't click; with no caret in the field it
+  throws, changing nothing);
   `user.keyboard` types a key at a time, and an editor reads that differently (a list answering `@Le` makes a chip at
   the next space). Keys stay `user.keyboard`'s, but a list that takes keys only while its anchor shows takes none here
   (the Faked table, "the browser"): a case pressing Escape, arrows, Enter or Tab in the composer's suggestions keeps

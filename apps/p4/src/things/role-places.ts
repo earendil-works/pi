@@ -139,7 +139,8 @@ export class RolePlacesView {
 		if (this.source.makes === undefined) return;
 		const keys = new Set<WorkspaceId>();
 		for (const root of this.#roots) this.#drop(root.workspace, keys);
-		for (const root of this.#roots) this.#build(root, keys);
+		// Each root's line as it is now (a rename since its roots were found patched only its rows' names).
+		for (const { workspace } of this.#roots) this.#build(this.#r.c.workspaces.get({ workspace })!, keys);
 		if (keys.size > 0) this.rows.patch(keys, context);
 	}
 

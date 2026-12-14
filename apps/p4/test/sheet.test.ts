@@ -47,7 +47,7 @@ import { RecordedWindow, turn } from "../src/api/v1/testing/page/recorded-window
 import { historyOf } from "../src/api/v1/web/page-history.ts";
 import { startHistoryOf } from "../src/api/v1/web/route.ts";
 import { SHEET_STATE, SheetCoordinator, sheetsOf } from "../src/api/v1/web/sheet.ts";
-import { HOLD_TRAVERSALS, TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "./held-traversals.ts";
+import { HOLD_TRAVERSALS, TRACK_TRAVERSALS, TRAVERSALS_SETTLED, WITHHOLD_TRAVERSALS } from "./held-traversals.ts";
 import { collected, eventually } from "./until.ts";
 
 /** A recorded window on `urls` (the last current) with its coordinator. */
@@ -211,7 +211,7 @@ describe("a stack of sheets in one history entry", () => {
 		const sheets = sheetsOf(window);
 		window.traverse(1);
 		await drained();
-		assert.deepEqual([window.index, window.url, sheets.stack], [2, "/w/b", []], "on to the page after it");
+		assert.deepEqual([window.index, window.url, sheets.stack], [2, "/w/b", []], "Forward reaches /w/b, passed once");
 		window.traverse(-1);
 		await drained();
 		assert.deepEqual([window.index, window.url], [0, "/w/a"], "Back onto it: to its base");
@@ -761,7 +761,8 @@ describe("sheets on the page, Back told either way", { skip: BROWSER_SKIP }, () 
 			);
 			const { browser } = page;
 			try {
-				if (told === "popstate") await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: WITHHELD });
+				if (told === "popstate")
+					await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: WITHHOLD_TRAVERSALS });
 				await page.open("/w/pi?probe=sheets");
 				await browser.evaluate(TRACK_TRAVERSALS);
 				const base = (await browser.history()).index;
@@ -777,7 +778,7 @@ describe("sheets on the page, Back told either way", { skip: BROWSER_SKIP }, () 
 				);
 				assert.equal((await browser.history()).index, base, "Back closed the stack");
 				if (told === "popstate")
-					assert.equal(await browser.evaluate("window.withheld"), 1, "the entry change withheld");
+					assert.equal(await browser.evaluate("document.documentElement.dataset.withheld"), "traverse");
 				const screen = await browser.evaluate<string>("history.state.p4entry");
 				await browser.click(`[data-owner="a"] [data-close-and-stay]`);
 				await browser.evaluate(TRAVERSALS_SETTLED);
@@ -800,13 +801,6 @@ describe("sheets on the page, Back told either way", { skip: BROWSER_SKIP }, () 
 		});
 	}
 });
-
-/** A script withholding the page's traversals' entry change, as WebKit does in a cross-origin frame; counted. */
-const WITHHELD = `navigation.addEventListener("currententrychange", (event) => {
-	if (event.navigationType !== "traverse") return;
-	window.withheld = (window.withheld ?? 0) + 1;
-	event.stopImmediatePropagation();
-});`;
 
 describe("sheets on the page, inside a close's traversal", { skip: BROWSER_SKIP }, () => {
 	/** The base probe's sheets page at the phone's width, settled. */

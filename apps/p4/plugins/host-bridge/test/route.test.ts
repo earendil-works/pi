@@ -7,25 +7,12 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { checkValue, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, type Browser, DESKTOP } from "@earendil-works/p4/v1/testing";
+import { WITHHOLD_TRAVERSALS } from "../../../test/held-traversals.ts";
 import { PageMessage } from "../spec/schemas.ts";
 import { VERSION } from "../spec/wire.ts";
 import { AppPage, areas } from "./app-page.ts";
 import { ShellPage } from "./shell-page.ts";
 import { BUILDS, type TestPi, testPi } from "./test-pi.ts";
-
-/**
- * A frame script making Chromium's listeners of `currententrychange` hear no traversal, as WebKit 26.5 tells a
- * cross-origin frame's Back by `popstate` alone; a traversal withheld marks the document.
- */
-const WITHHOLD_TRAVERSALS = `const add = Navigation.prototype.addEventListener;
-Navigation.prototype.addEventListener = function (type, listener, options) {
-	if (type !== "currententrychange") return add.call(this, type, listener, options);
-	const heard = (event) => {
-		if (event.navigationType !== "traverse") return listener.call(this, event);
-		document.documentElement.dataset.withheld = "traverse";
-	};
-	return add.call(this, type, heard, options);
-};`;
 
 describe("the page's route", { skip: BROWSER_SKIP }, () => {
 	let pi: TestPi;

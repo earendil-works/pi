@@ -382,6 +382,49 @@ describe("RolePlaces, held", () => {
 		makers.detach();
 	});
 
+	// Astra, base59 M1 recheck: the catalog's rebuild built each root from the line its roots were found with, so a root
+	// renamed since went back to its old name in every row.
+	it("with `makes`, keeps a root's rename across a workspace kind's uninstall and return", async (t) => {
+		const kinds: { -readonly [K in keyof ProbeKinds]: ProbeKinds[K] } = probeKinds([TestLeaf, Room]);
+		const {
+			world: engine,
+			held,
+			write,
+			tables,
+			role,
+		} = await places(
+			t,
+			[
+				["p", "pi"],
+				["child", "p"],
+			],
+			kinds,
+		);
+		await role("p", ADA, "editor");
+		const makers = await held("pi", ADA, [], TestLeaf.name);
+		await write((tx) => tx.update(tables.workspaces, { workspace: id("p") }, { name: "Renamed", sort: "renamed" }));
+		const renamed = makers.rows();
+		assert.ok(renamed.length === 2 && renamed.every((row) => row.includes("p=Renamed")));
+		const installed = kinds.catalog;
+		kinds.catalog = probeKinds([TestLeaf]).catalog;
+		engine.catalogChanged([]);
+		const uninstalled = makers.rows();
+		kinds.catalog = installed;
+		engine.catalogChanged([]);
+		const fresh = await held("pi", ADA, [], TestLeaf.name);
+		try {
+			assert.deepEqual(fresh.rows(), renamed);
+			assert.deepEqual(
+				[uninstalled, makers.rows()],
+				[renamed, renamed],
+				"a root's rename kept across the catalog's change",
+			);
+		} finally {
+			fresh.detach();
+			makers.detach();
+		}
+	});
+
 	// Astra, base59 M1 review: the catalog's rebuild went through a role change at every root, which read every grant of
 	// the caller and compared each root with every other (16,510 comparisons for 128 roots).
 	it("builds each root's rows once at a catalog change, reading no grant: 128 roots, 128 lines", async (t) => {

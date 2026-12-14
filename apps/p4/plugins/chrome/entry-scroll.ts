@@ -235,10 +235,19 @@ function drawingPath(pathname: string): readonly string[] | undefined {
 	return piece === -1 ? segments : segments.slice(0, piece);
 }
 
-/** Subscribes `changed` to the current entry's changes. */
+/**
+ * Subscribes `changed` to the current entry's changes: the Navigation API's, and `popstate` too, which alone tells a
+ * traversal where the browser withholds the entry change (WebKit's Back in a cross-origin frame); a traversal between
+ * entries of one address (off a sheet's entry, a jump to an earlier one, a redirect onto the entry below) renders the
+ * frame no other way.
+ */
 function subscribe(changed: () => void): () => void {
 	navigation.addEventListener("currententrychange", changed);
-	return () => navigation.removeEventListener("currententrychange", changed);
+	window.addEventListener("popstate", changed);
+	return () => {
+		navigation.removeEventListener("currententrychange", changed);
+		window.removeEventListener("popstate", changed);
+	};
 }
 
 /** The current entry's id (`""` before the page has one: an opaque origin). */

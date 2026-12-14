@@ -318,6 +318,15 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\t\t\tif (this.#isSeen()) return;\n",
 		replace: "",
 		tests: ["test/sheet.test.ts"],
+		fails: "Forward reaches /w/b, passed once",
+	},
+	{
+		rule: "the main area's position follows a traversal told by popstate alone (page audit)",
+		file: `${C}/entry-scroll.ts`,
+		find: '\twindow.addEventListener("popstate", changed);\n',
+		replace: "",
+		tests: [`${C}/test/entry-scroll.test.ts`],
+		fails: "the position scrolled after the sheet's Back",
 	},
 	{
 		rule: "a navigation asked during a traversal to where it lands renews that entry (page audit)",

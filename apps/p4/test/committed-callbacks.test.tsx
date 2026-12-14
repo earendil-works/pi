@@ -7,13 +7,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	type KindName,
-	type PathRow,
-	type ViewId,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type PathRow, type WorkspaceId } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import {
 	navigate,
@@ -30,7 +25,7 @@ import { startTransition, use, useEffect, useLayoutEffect, useState } from "reac
 const NEVER = new Promise<never>(() => {});
 
 /** The kind of the test's places (any registered or not: the address names only their ids). */
-const PI_KIND = "pi.things.pi" as KindName;
+const PI_KIND = ids.kind("pi.things.pi");
 
 /** What a test's abandoned render tells: that it reached the part that suspends. */
 type Abandoned = { reached: boolean };
@@ -64,17 +59,22 @@ describe("a callback of a render React abandoned", () => {
 			return <Suspends on={suspend} abandoned={abandoned} />;
 		}
 		function Host() {
-			const { state, abandon } = useHost(() => calls.push("committed host"));
+			const { state, abandon } = useHost(() => {
+				calls.push("committed host");
+			});
 			got.abandon = abandon;
 			return <View onPiece={state.callback} suspend={state.suspend} />;
 		}
 		try {
 			page.render(<Host />);
 			await waitFor(() => assert.ok(got.go !== undefined));
-			got.abandon!(() => calls.push("abandoned host"));
+			got.abandon!(() => {
+				calls.push("abandoned host");
+			});
 			await waitFor(() => assert.ok(abandoned.reached));
 			got.go!();
 			assert.deepEqual(calls, ["committed host"], "the committed host's callback");
+			assert.deepEqual(page.errors, []);
 		} finally {
 			await page.close(context);
 		}
@@ -93,19 +93,24 @@ describe("a callback of a render React abandoned", () => {
 			return <Suspends on={suspend} abandoned={abandoned} />;
 		}
 		function Host() {
-			const { state, abandon } = useHost(() => calls.push("committed owner"));
+			const { state, abandon } = useHost(() => {
+				calls.push("committed owner");
+			});
 			got.abandon = abandon;
 			return <Dialog onClose={state.callback} suspend={state.suspend} />;
 		}
 		try {
 			page.render(<Host />);
 			await waitFor(() => assert.equal(page.history.index, 1, "the dialog's sheet open"));
-			got.abandon!(() => calls.push("abandoned owner"));
+			got.abandon!(() => {
+				calls.push("abandoned owner");
+			});
 			await waitFor(() => assert.ok(abandoned.reached));
 			got.sheet!.close();
 			// The sheet ends once the close's traversal landed: its owner told then.
 			await waitFor(() => assert.equal(calls.length, 1));
 			assert.deepEqual(calls, ["committed owner"], "the committed owner's onClose");
+			assert.deepEqual(page.errors, []);
 		} finally {
 			await page.close(context);
 		}
@@ -144,6 +149,7 @@ describe("a callback of a render React abandoned", () => {
 			got.repaint!();
 			await repainted.promise;
 			assert.equal(corrections, 1, "one correction, an abandoned piece between");
+			assert.deepEqual(page.errors, []);
 		} finally {
 			await page.close(context);
 		}
@@ -157,11 +163,15 @@ describe("a host kept mounted from one target to the next", () => {
 		const page = await pageStandIns({}, context);
 		const calls: string[] = [];
 		function Host({ at }: { readonly at: string }) {
-			const route = useHostedRoute(undefined, [], (piece) => calls.push(`${at}:${piece.join("/")}`));
+			const route = useHostedRoute(undefined, [], (piece) => {
+				calls.push(`${at}:${piece.join("/")}`);
+			});
 			return <View key={at} route={route} name={at} />;
 		}
 		function View({ route, name }: { readonly route: ViewRoute<unknown>; readonly name: string }) {
-			useLayoutEffect(() => route.replace(undefined, [name]), [route, name]);
+			useLayoutEffect(() => {
+				route.replace(undefined, [name]);
+			}, [route, name]);
 			return null;
 		}
 		try {
@@ -170,6 +180,7 @@ describe("a host kept mounted from one target to the next", () => {
 			page.render(<Host at="B" />);
 			await waitFor(() => assert.equal(calls.length, 2));
 			assert.deepEqual(calls, ["A:A", "B:B"], "B mounts with B's host callback");
+			assert.deepEqual(page.errors, []);
 		} finally {
 			await page.close(context);
 		}
@@ -177,7 +188,7 @@ describe("a host kept mounted from one target to the next", () => {
 
 	it("writes the new target's address when its keyed view corrects its piece as it mounts", async () => {
 		const page = await pageStandIns({}, context);
-		const pi = "pi" as WorkspaceId;
+		const pi = ids.workspace("pi");
 		function Host({ at }: { readonly at: WorkspaceId }) {
 			const path: readonly PathRow[] = [
 				{ workspace: pi, kind: PI_KIND, name: "Pi", present: true, opensWith: null },
@@ -188,7 +199,7 @@ describe("a host kept mounted from one target to the next", () => {
 					kind: "target",
 					target: { kind: "workspace", workspace: at },
 					path,
-					face: { kind: "view", view: "p.view" as ViewId },
+					face: { kind: "view", view: ids.view("p.view") },
 					end: undefined,
 					area: "main",
 					content: { kind: "none" },
@@ -199,17 +210,19 @@ describe("a host kept mounted from one target to the next", () => {
 			return <View key={at} route={route} name={at} />;
 		}
 		function View({ route, name }: { readonly route: ViewRoute<unknown>; readonly name: string }) {
-			useLayoutEffect(() => route.replace(undefined, [name]), [route, name]);
+			useLayoutEffect(() => {
+				route.replace(undefined, [name]);
+			}, [route, name]);
 			return null;
 		}
 		try {
 			navigate("/w/pi/A?view=p.view");
-			page.render(<Host at={"A" as WorkspaceId} />);
+			page.render(<Host at={ids.workspace("A")} />);
 			await waitFor(() => assert.equal(page.history.url, "/w/pi/A/-/A?view=p.view"));
 			navigate("/w/pi/B?view=p.view");
-			page.render(<Host at={"B" as WorkspaceId} />);
-			await waitFor(() => assert.ok(page.history.url.includes("/-/")));
+			page.render(<Host at={ids.workspace("B")} />);
 			await waitFor(() => assert.equal(page.history.url, "/w/pi/B/-/B?view=p.view"));
+			assert.deepEqual(page.errors, []);
 		} finally {
 			await page.close(context);
 		}
@@ -219,7 +232,9 @@ describe("a host kept mounted from one target to the next", () => {
 		const page = await pageStandIns({}, context);
 		const ended: string[] = [];
 		function Host({ at }: { readonly at: string }) {
-			const { sheet, open } = useDialog(() => ended.push(at));
+			const { sheet, open } = useDialog(() => {
+				ended.push(at);
+			});
 			return open ? <Child close={sheet.close} at={at} /> : null;
 		}
 		function Child({ close, at }: { readonly close: () => void; readonly at: string }) {
@@ -234,6 +249,7 @@ describe("a host kept mounted from one target to the next", () => {
 			page.render(<Host at="B" />);
 			await waitFor(() => assert.equal(ended.length, 1));
 			assert.deepEqual(ended, ["B"], "B closes with B's onClose");
+			assert.deepEqual(page.errors, []);
 		} finally {
 			await page.close(context);
 		}

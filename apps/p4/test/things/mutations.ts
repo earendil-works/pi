@@ -3890,9 +3890,17 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a room holds no workspaces once its kind is gone",
 	},
 	{
+		rule: "RolePlaces builds its roots' rows again at a catalog change from their lines as they are now (page audit)",
+		file: "src/things/role-places.ts",
+		find: "\t\tfor (const { workspace } of this.#roots) this.#build(this.#r.c.workspaces.get({ workspace })!, keys);\n",
+		replace: "\t\tfor (const root of this.#roots) this.#build(root, keys);\n",
+		tests: ["test/things/role-places.test.ts"],
+		fails: "a root's rename kept across the catalog's change",
+	},
+	{
 		rule: "RolePlaces builds its roots' rows again at a catalog change, reading no grant (page audit)",
 		file: "src/things/role-places.ts",
-		find: "\t\tconst keys = new Set<WorkspaceId>();\n\t\tfor (const root of this.#roots) this.#drop(root.workspace, keys);\n\t\tfor (const root of this.#roots) this.#build(root, keys);\n\t\tif (keys.size > 0) this.rows.patch(keys, context);\n",
+		find: "\t\tconst keys = new Set<WorkspaceId>();\n\t\tfor (const root of this.#roots) this.#drop(root.workspace, keys);\n\t\t// Each root's line as it is now (a rename since its roots were found patched only its rows' names).\n\t\tfor (const { workspace } of this.#roots) this.#build(this.#r.c.workspaces.get({ workspace })!, keys);\n\t\tif (keys.size > 0) this.rows.patch(keys, context);\n",
 		replace:
 			"\t\tthis.apply({ groups: false, at: new Set(this.#roots.map(({ pathText }) => pathText)), renamed: new Set() }, context);\n",
 		tests: ["test/things/role-places.test.ts"],
