@@ -273,7 +273,7 @@ async function mainOnly({ api, context }: Call, action: string): Promise<void> {
 }
 
 /** The agent thing narrowed to `tick` as the session's agents hold it (they are Editor of their session). */
-function agentWith<T extends "configure" | "archive">({ objects }: Call, tick: T) {
+function agentWith<T extends "configure" | "archive" | "spawn">({ objects }: Call, tick: T) {
 	return withTicks(objects.agent, tick) ?? missing(tick);
 }
 
@@ -351,7 +351,7 @@ async function spawn(call: Call) {
 	try {
 		await chord(
 			(ctx) =>
-				agentWith(call, "configure").addAgent(
+				agentWith(call, "spawn").addAgent(
 					{
 						conversation: key,
 						name,
@@ -611,7 +611,7 @@ async function configureAgent(call: Call) {
 				args.location === null ? null : (await placeOf(call.objects.here, args.location, now, ctx)).location;
 			await configure.moveLocation({ conversation, location }, ctx);
 		}
-		if (tools !== undefined) await configure.setTools({ conversation, tools }, ctx);
+		if (tools !== undefined) await agentWith(call, "spawn").setTools({ conversation, tools }, ctx);
 	}, context);
 	const value = {
 		configured: true,
@@ -650,15 +650,16 @@ async function list(call: Call): Promise<JsonValue> {
 	const main = await topLevel(api, context);
 	const tools = main ? await offered(api, context) : undefined;
 	const rows = [
-		...(await until(read.conversations, () => true, context)).rows,
-		...(args.archived === true ? (await until(read.archivedConversations, () => true, context)).rows : []),
+		...(await until(read.subagents, () => true, context)).rows,
+		...(args.archived === true ? (await until(read.archivedSubagents, () => true, context)).rows : []),
 	];
+	// The registry's rows name each subagent and its tools (A's lists carry the name, not the tools).
 	const agents = rows.flatMap((row) => {
 		const own = settings.conversations.get(row.conversation);
-		if (own?.name === undefined) return [];
+		if (own === undefined) return [];
 		return [
 			{
-				name: own.name,
+				name: row.name,
 				conversation: row.conversation,
 				state: row.run.kind === "busy" ? "working" : row.run.kind,
 				model: row.model,

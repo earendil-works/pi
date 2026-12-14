@@ -73,7 +73,9 @@ parent (`archiveWorkspace`), never a tick on A.
   `making` writes its row; `deleted` stops the worker, then the rows. A person's make (A's `made`, after the commit,
   from the make's own values: a refused make writes none, a retry nothing new) or move also writes their recent folder
   there (`pi.sessions.recent`, five per person and machine), which the folder picker's Recent reads through
-  `RecentFolders { machine }` (the person's own only).
+  `RecentFolders { machine }` (the person's own only, a list). The server's readers of A's desired state (its own
+  members, `SessionAccess`, the worker's `OwnAgent`) read a narrow projection of A's row (`desired`), so a report (which
+  writes the observed columns) reads none of them again.
 - **Its ids:** A's id is an `AgentThingId` (`IdOf<typeof AgentKind>`, `/v1/sessions`), its rows' `agentThing`; the session's
   a `SessionId` (`sessionOf(workspace)` where a session's workspace is known as one); a defaults thing's a
   `SessionDefaultsId`, its row's `sessionDefaults`; times are `lastMessageAt`, `lastActivityAt`, a busy run's
@@ -89,7 +91,7 @@ plugin publishes the choices as `SessionSettings` and the harness writes them in
 nothing; it waits until the current choices are applied. The agents read and edit their own session with
 `pi__sessions__session__read` and `__edit` (`session-tools.ts`): the fields Session defaults have plus `name` and a
 `thinking` level alone; the main agent's `model` and `location` set the session's default and the main conversation's
-own, as a person's pick does (a subagent sets only its own, and nothing else of the session; a `location` is a folder
+own in one write (the store's rule: a model or a move of A's `main` is the session's default too), as a person's pick does (a subagent sets only its own, and nothing else of the session; a `location` is a folder
 and a machine by id or name, applying from the next run), each field through the method that owns it (`setModel`,
 `moveLocation`, `setName`, `setOpensWith`, `setPrivate`) with every tick checked first. A model choice is one value: of
 two changes at once the last wins; `model` takes what a model mention (`pi.providers.model`) carries.
@@ -99,15 +101,17 @@ two changes at once the last wins; `model` takes what a model mention (`pi.provi
 A subagent is a row of A's: its choices row (`pi.sessions.settings`: `name`, unique among the session's subagents not
 archived (`addAgent` and a restore through `archiveAgent` refuse a name one of those holds), `forkedAt`, `reply`,
 `tools`, beside model and location: the session's registry, which the worker follows in `SessionSettings` and the
-reporter follows) written by `addAgent` (agents only) at the spawn, and its conversations row (`archived`, written by
-`archiveAgent` alone, which A's `conversations` and `archivedConversations` split by and the worker follows through
-`OwnAgent.archived`). A report updates a listed conversation's observed columns, never `archived`, and never removes the
+reporter follows) written by `addAgent` (the agents' tick Spawn) at the spawn, and its conversations row (`subagent`
+and `forked`, written with it; `archived`, written by `archiveAgent` alone): A's own lists of its subagents
+(`subagents`, `archivedSubagents`) read those rows by `subagent` and `archived`, so no page joins them with the
+registry, and the worker follows the archived ones' keys through `OwnAgent.archived`. A report updates a listed conversation's observed columns, never `archived`, and never removes the
 main conversation's row or a registered subagent's (a whole report built before a registration or a move of main
 included); the reporter sends nothing before the worker's settings are known. `setMain` refuses a subagent. The tool and its
 tasks are the subagents plugin's (target §9, "Subagents"), and so is their page: the bar and list (`SubagentsBar`) and a
 subagent's breadcrumb (`SubagentTitle`), which a host of the session's conversations places (the session's own view, the
-coding app's frame), read from A as the page holds it (`useSessionAgent`; the archived fold watches
-`archivedConversations` only while open). The host binds its session view to a subagent's conversation
+coding app's frame), read from A's lists as the page holds them (`useSessionAgent(session, ["subagents"])`; the
+archived fold holds `archivedSubagents` only while open), a subagent's breadcrumb and composer from its own
+`ConversationChoice` (its name, model choice and whether it is archived, by key). The host binds its session view to a subagent's conversation
 (`~c/<conversation>`: in the coding app its header, its own area and its composer; header items and side entries get
 the `conversation`) and gives what it shows its opener (`OpenConversationProvider`, `useOpenConversation`);
 `SessionLocation` takes the subagent's `conversation`.

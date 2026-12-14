@@ -1,88 +1,45 @@
 // The subagents' list rows and bar pills (`agent-list.tsx`, `subagents-bar.tsx`) on page stand-ins, with 20
 // subagents: one subagent starting renders its row and its pill alone; the main conversation starting renders the main
-// row alone, no subagent's row or pill (the subagents keep their array and objects: `useAgents`); a subagent's
-// breadcrumb (`subagent-title.tsx`) renders not at another subagent's activity.
+// row alone, no subagent's row or pill (the bar reads A's subagents list alone); a subagent's breadcrumb
+// (`subagent-title.tsx`, its own `ConversationChoice`) renders not at another subagent's activity.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, ordered, sessionOf } from "@earendil-works/p4/v1";
-import { ListedProvider, SessionModels } from "@earendil-works/p4/v1/providers";
-import { AgentKind, ConversationInfo, ConversationSetting, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { ids } from "@earendil-works/p4/v1/testing";
-import {
-	type PageStandIns,
-	pageStandIns,
-	type StandIn,
-	standIn,
-	standInRows,
-} from "@earendil-works/p4/v1/testing/page";
+import { BACKGROUND_CONTEXT as context, sessionOf } from "@earendil-works/p4/v1";
+import { AgentKind, type ConversationInfo, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
+import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
+import { type AgentLists, agentOf, agentsStandIn, withSubagents } from "../../../test/agent-stand-in.ts";
+import { sessionModels } from "../../../test/coding-stand-ins.tsx";
 import { AgentList } from "../agent-list.tsx";
-import { useAgents } from "../agents.ts";
 import { SubagentTitleView } from "../subagent-title.tsx";
 import { SubagentsBarView } from "../subagents-bar.tsx";
 
 const pi = ids.workspace("pi");
 const session = ids.workspace("session");
-const agent = ids.thing("agent", AgentKind);
+const agent = agentOf(sessionOf(session));
 
-/** A's conversations and choices, by key. */
-const Conversations = ordered(ConversationInfo, { key: ["conversation"] });
-const Settings = ordered(ConversationSetting, { key: ["conversation"] });
-
-/** The main conversation (`1`) and 20 subagents (`2` to `21`), idle. */
-const ROWS: readonly ConversationInfo[] = Array.from({ length: 21 }, (_, at) => ({
-	conversation: ids.conversation(String(at + 1)),
-	name: `agent-${at}`,
-	model: null,
-	location: null,
-	run: { kind: "idle" },
-	lastActivityAt: ids.epochMs(at + 1),
-}));
-
-const main = ROWS[0]!.conversation;
-const first = ROWS[1]!.conversation;
-
-/** The session's model list: complete, none (the rows name no model). */
-const MODELS: StandIn = {
-	serve: (host) => {
-		const listed = standInRows("listed", ordered(ListedProvider, { key: ["provider"], order: ["at"] }), []);
-		listed.serve(host);
-		host.serve(
-			SessionModels,
-			(_params, _principal, _admitted, self) => ({
-				providers: constant([]),
-				listed: listed.list(self, "listed").value,
-				complete: constant(true),
-				definition: async () => null,
-				list: async () => [],
-			}),
-			{ admit: () => constant(allow({})) },
-		);
-	},
-};
+const main = ROOT_CONVERSATION;
+const first = ids.conversation("2");
 
 const NO_OPEN = () => {};
 
 /** The list as the bar opens it. */
 function Listed() {
-	const hold = useAgents(sessionOf(session));
-	return hold.kind !== "ready" ? null : (
-		<AgentList agents={hold.agents} onOpen={NO_OPEN} session={sessionOf(session)} />
-	);
+	return <AgentList onOpen={NO_OPEN} session={sessionOf(session)} />;
 }
 
 describe("the subagents' rows and pills", () => {
 	let page: PageStandIns;
-	const conversations = standInRows("conversations", Conversations, ROWS);
-	const settings = standInRows(
-		"settings",
-		Settings,
-		ROWS.slice(1).map((row) => ({ conversation: row.conversation, name: row.name })),
-	);
+	let lists: AgentLists;
+	/** The main conversation (`1`) and 20 subagents (`2` to `21`), idle. */
+	let ROWS: readonly ConversationInfo[];
 
 	beforeEach(async () => {
-		conversations.set(ROWS);
+		const agents = agentsStandIn([sessionOf(session)]);
+		lists = agents.lists(sessionOf(session));
+		ROWS = withSubagents(lists, 20);
 		page = await pageStandIns(
 			{
 				tree: {
@@ -98,26 +55,7 @@ describe("the subagents' rows and pills", () => {
 						},
 					],
 				},
-				serve: [
-					conversations,
-					settings,
-					MODELS,
-					standIn(AgentKind, ({ self, answer }) => ({
-						conversations: conversations.list(self, "conversations").value,
-						archivedConversations: conversations.list(self, "archivedConversations").value,
-						settings: settings.list(self, "settings").value,
-						model: constant(null),
-						location: constant(null),
-						main: constant(main),
-						setModel: (args, ctx) => answer("setModel", args, ctx),
-						moveLocation: (args, ctx) => answer("moveLocation", args, ctx),
-						setCompaction: (args, ctx) => answer("setCompaction", args, ctx),
-						setMain: (args, ctx) => answer("setMain", args, ctx),
-						addAgent: (args, ctx) => answer("addAgent", args, ctx),
-						setTools: (args, ctx) => answer("setTools", args, ctx),
-						archiveAgent: (args, ctx) => answer("archiveAgent", args, ctx),
-					})),
-				],
+				serve: [...agents.standIns, sessionModels()],
 			},
 			context,
 		);
@@ -142,12 +80,12 @@ describe("the subagents' rows and pills", () => {
 				? { ...row, run: { kind: "busy" as const }, lastActivityAt: ids.epochMs(100) }
 				: row,
 		);
-		conversations.set(started);
+		lists.report(started);
 		await waitFor(() => assert.equal(document.querySelectorAll('[data-subagents-state="busy"]').length, 1));
 		assert.deepEqual(page.rendered("AgentRow"), [first], "its row alone");
 		assert.deepEqual(page.rendered("SubagentChip"), [first], "its pill alone");
 		assert.equal(page.rendered("ArchiveMenu").length, 1, "its menu alone");
-		conversations.set(
+		lists.report(
 			started.map((row) =>
 				row.conversation === main
 					? { ...row, run: { kind: "busy" as const }, lastActivityAt: ids.epochMs(101) }
@@ -173,7 +111,7 @@ describe("the subagents' rows and pills", () => {
 		page.rendered("Crumb");
 		page.rendered("ArchiveMenu");
 		const fifth = ROWS[5]!.conversation;
-		conversations.set(
+		lists.report(
 			ROWS.map((row) =>
 				row.conversation === fifth
 					? { ...row, run: { kind: "busy" as const }, lastActivityAt: ids.epochMs(100) }

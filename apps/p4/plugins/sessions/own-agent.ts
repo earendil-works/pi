@@ -31,7 +31,7 @@ export function serveOwnAgent(host: FacetHost<P4Principal>): void {
 			const store = self.get(AgentStore, {});
 			const facts = self.get(FactsPublisher, {});
 			const runtime = self.registry(ServerRuntime);
-			const row = self.liveQuery(store.agents.ofSession, { session }, { first: 1 });
+			const row = self.liveQuery(store.desired.ofSession, { session }, { first: 1 });
 			// No agent thing has the empty id: while A's row isn't there, the choices read are none.
 			const agentThing = self.derive([row], ([{ rows }]) => ({ agentThing: rows[0]?.agentThing ?? NO_AGENT_THING }));
 			return {
@@ -40,7 +40,7 @@ export function serveOwnAgent(host: FacetHost<P4Principal>): void {
 					return own === undefined ? null : { main: own.main, model: own.model, location: own.location };
 				}),
 				choices: self.list("choices", [[store.settings.ofAgentThing, agentThing]]).value,
-				archived: self.list("archived", [[store.conversations.archivedOf, agentThing]]).value,
+				archived: self.list("archived", [[store.archivedKeys.of, agentThing]]).value,
 				naming: self.derive([row], ([{ rows }]) => (rows[0]?.standIn ?? "") !== ""),
 				report: async (report, ctx) => {
 					const answer = await store.report({ session, incarnation: ctx.incarnation, report }, ctx);

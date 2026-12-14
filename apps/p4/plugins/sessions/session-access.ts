@@ -31,7 +31,7 @@ export function serveSessionAccess(host: FacetHost<P4Principal>): void {
 	host.serve(SessionOf, ({ session }, self) => {
 		const kind = self.get(WorkspaceKindOf, { workspace: session }).kind;
 		const store = self.get(AgentStore, {});
-		const row = self.liveQuery(store.agents.ofSession, { session }, { first: 1 });
+		const row = self.liveQuery(store.desired.ofSession, { session }, { first: 1 });
 		return {
 			agentThing: self.derive([kind, row], ([of, rows]) =>
 				of === SessionWorkspace.name ? (rows.rows[0]?.agentThing ?? NO_AGENT_THING) : NO_AGENT_THING,

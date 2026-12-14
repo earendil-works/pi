@@ -47,7 +47,8 @@ function tree(things: StandInPlace["things"]): StandInPlace {
 
 const AGENT_SERVED = standIn(AgentKind, ({ answer }) => ({
 	conversations: constant({ rows: [] }) as never,
-	archivedConversations: constant({ rows: [] }) as never,
+	subagents: constant({ rows: [], moreAfter: false }),
+	archivedSubagents: constant({ rows: [], moreAfter: false }),
 	settings: constant({ rows: [] }) as never,
 	model: constant(null),
 	location: constant(null),

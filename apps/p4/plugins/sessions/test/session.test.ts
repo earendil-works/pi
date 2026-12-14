@@ -312,8 +312,8 @@ describe("making a session", () => {
 		assert.ok((await s.n.granted(ann, secret!, agent)).includes("stop"), "its maker: Admin");
 		assert.deepEqual(
 			await ticksOn(secret!, agent, { kind: "worker", session: secret! }),
-			["archive", "configure", "read"],
-			"its own agents in it: Configure",
+			["archive", "configure", "read", "spawn"],
+			"its own agents in it: Configure and Spawn",
 		);
 		await assert.rejects(s.n.granted(bob, secret!, agent), "Bob, an Editor from above: nothing");
 		// An Admin row from above passes Private.
@@ -464,11 +464,11 @@ describe("a session's own agents and a setup agent (ERNDL-1503)", () => {
 		);
 		const session = await s.session("S", {}, p);
 		const agents: P4Principal = { kind: "worker", session };
-		// Configure on their own agent thing.
+		// Configure and Spawn on their own agent thing.
 		assert.deepEqual(
 			await ticksOn(session, await s.agentOf(session), agents),
-			["archive", "configure", "read"],
-			"own agents configure their agent thing",
+			["archive", "configure", "read", "spawn"],
+			"own agents configure their agent thing and spawn subagents",
 		);
 		await onWorkspace(
 			s,

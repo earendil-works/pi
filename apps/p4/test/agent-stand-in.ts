@@ -1,14 +1,22 @@
 // A session's agent thing (A: the sessions plugin's `AgentKind`) on page stand-ins, for built-in plugins' tests: one
 // stand-in for the sessions a world names, each session's A with lists of its own a case sets live, each in the order
-// the sessions plugin serves it (`plugins/sessions/store.ts`: the reported conversations and the archived subagents
-// newest first, the choices by conversation), and its main conversation a value; its model and location none; its
-// methods recorded and answered by the case's `answers`. A starts with its main conversation alone, idle. The rows a
-// subagent's registration and work make are `reportedRow`'s and `nameSetting`'s, as the sessions plugin writes them
-// (`agent-stand-in.test.ts` holds them against a real server's).
+// the sessions plugin serves it (`plugins/sessions/store.ts`: the reported conversations, the subagents and the archived
+// ones newest first, the choices by conversation), and its main conversation a value; its model and location none; its
+// methods recorded and answered by the case's `answers`; each conversation's choice (`ConversationChoice`) made of those
+// lists as the server makes it of its rows. A starts with its main conversation alone, idle; with `opens`, it loads
+// until that settles. A case writes the lists as the sessions plugin does with `register`, `report` and `archive` (a
+// subagent's registration, the worker's reports, an archive or restore); the rows they make are held against a real
+// server's in `agent-stand-in.test.ts`.
 
-import { constant, type EpochMs, ordered, type SessionId } from "@earendil-works/p4/v1";
-import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
-import { AgentKind, ConversationInfo, ConversationSetting } from "@earendil-works/p4/v1/sessions";
+import { allow, constant, type EpochMs, ordered, type SessionId } from "@earendil-works/p4/v1";
+import type { ConversationKey, Location, ModelChoice } from "@earendil-works/p4/v1/harness";
+import {
+	AgentKind,
+	ConversationChoice,
+	ConversationInfo,
+	ConversationSetting,
+	SubagentRow,
+} from "@earendil-works/p4/v1/sessions";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import {
 	type StandIn,
@@ -18,9 +26,17 @@ import {
 	standInRows,
 	standInValue,
 } from "@earendil-works/p4/v1/testing/page";
+import type { EntryId } from "@earendil-works/pi-durable";
 
-/** A's reported conversations (and its archived subagents) in the sessions plugin's order: newest first. */
+/** A's reported conversations in the sessions plugin's order: newest first. */
 export const ConversationOrder = ordered(ConversationInfo, {
+	key: ["conversation"],
+	order: ["lastActivityAt"],
+	direction: "desc",
+});
+
+/** A's subagents (and its archived ones) in the sessions plugin's order: newest first. */
+export const SubagentOrder = ordered(SubagentRow, {
 	key: ["conversation"],
 	order: ["lastActivityAt"],
 	direction: "desc",
@@ -52,17 +68,126 @@ export function nameSetting(conversation: ConversationKey, name: string): Conver
 	return { conversation, name };
 }
 
-/** A session's A: its lists and its main conversation, each set live by the case. */
+/** One conversation's choice as `ConversationChoice` serves it. */
+export type Choice = { readonly model: ModelChoice | null; readonly name: string | null; readonly archived: boolean };
+
+/** A session's A: its lists and its main conversation, each set live by the case, and the writes that set them. */
 export type AgentLists = {
 	/** The reported conversations not archived (`conversations`). */
 	readonly conversations: StandInList<typeof ConversationInfo>;
-	/** The archived subagents (`archivedConversations`). */
-	readonly archived: StandInList<typeof ConversationInfo>;
+	/** The registered subagents not archived (`subagents`). */
+	readonly subagents: StandInList<typeof SubagentRow>;
+	/** The archived subagents (`archivedSubagents`). */
+	readonly archived: StandInList<typeof SubagentRow>;
 	/** The conversations' own choices (`settings`). */
 	readonly settings: StandInList<typeof ConversationSetting>;
 	/** The main conversation (`main`). */
 	readonly main: StandInValue<ConversationKey | null>;
+	/**
+	 * Registers subagent `conversation` named `name` (forked from the main conversation up to `forkedAt`, when given) as
+	 * `addAgent` does: its name its choice, its row listed from then on, not reported yet.
+	 */
+	register(conversation: ConversationKey, name: string, forkedAt?: EntryId): void;
+	/** The worker's report of `rows`: each its conversation's row, archived or not, a new one listed not archived. */
+	report(rows: readonly ConversationInfo[]): void;
+	/** Archives subagent `conversation` (`archived`), or restores it, as `archiveAgent` does: its row moves. */
+	archive(conversation: ConversationKey, archived?: boolean): void;
+	/** Conversation `conversation`'s choice, as the server makes it of the rows. */
+	choice(conversation: ConversationKey): Choice;
 };
+
+/** A session's A, its lists' sources named after `name` (unique among the page's sources; see the file's head). */
+export function agentLists(name: string): AgentLists {
+	const conversations = standInRows(`${name}-conversations`, ConversationOrder, [
+		reportedRow(ROOT_CONVERSATION, "main", 1),
+	]);
+	const subagents = standInRows(`${name}-subagents`, SubagentOrder, []);
+	const archived = standInRows(`${name}-archived`, SubagentOrder, []);
+	const settings = standInRows(`${name}-settings`, SettingOrder, []);
+	const main = standInValue<ConversationKey | null>(ROOT_CONVERSATION);
+	// The registered subagents, and whether each was forked (its row's `forked`, the registration's alone).
+	const forked = new Map<ConversationKey, boolean>();
+	const subagentOf = (row: ConversationInfo): SubagentRow => ({ ...row, forked: forked.get(row.conversation)! });
+	const listed = (rows: readonly ConversationInfo[]) => {
+		conversations.set(rows);
+		subagents.set(rows.filter((row) => forked.has(row.conversation)).map(subagentOf));
+	};
+	return {
+		conversations,
+		subagents,
+		archived,
+		settings,
+		main,
+		register: (conversation, name, forkedAt) => {
+			forked.set(conversation, forkedAt !== undefined);
+			settings.set([
+				...settings.rows,
+				{ ...nameSetting(conversation, name), ...(forkedAt === undefined ? {} : { forkedAt }) },
+			]);
+			listed([...conversations.rows, reportedRow(conversation, name, 0)]);
+		},
+		report: (rows) => {
+			const by = new Map(rows.map((row) => [row.conversation, row]));
+			archived.set(
+				archived.rows.map((row) => (by.has(row.conversation) ? subagentOf(by.get(row.conversation)!) : row)),
+			);
+			const kept = conversations.rows.filter((row) => !by.has(row.conversation));
+			const inArchive = new Set(archived.rows.map((row) => row.conversation));
+			listed([...kept, ...rows.filter((row) => !inArchive.has(row.conversation))]);
+		},
+		archive: (conversation, archive = true) => {
+			if (archive) {
+				const row = conversations.rows.find((each) => each.conversation === conversation)!;
+				archived.set([...archived.rows, subagentOf(row)]);
+				listed(conversations.rows.filter((each) => each !== row));
+			} else {
+				const { forked: _forked, ...row } = archived.rows.find((each) => each.conversation === conversation)!;
+				archived.set(archived.rows.filter((each) => each.conversation !== conversation));
+				listed([...conversations.rows, row]);
+			}
+		},
+		choice: (conversation) => choiceOf(conversation, main.value, settings.rows, conversations.rows, archived.rows),
+	};
+}
+
+/**
+ * Conversation `conversation`'s choice made of A's rows as `conversation-choice.ts` makes it: its own model, else the
+ * session's for the main conversation (`main`; none on stand-ins), else the model its worker reported; its registered
+ * name; whether it is archived.
+ */
+function choiceOf(
+	conversation: ConversationKey,
+	main: ConversationKey | null,
+	settings: readonly ConversationSetting[],
+	conversations: readonly ConversationInfo[],
+	archived: readonly SubagentRow[],
+): Choice {
+	const own = settings.find((row) => row.conversation === conversation);
+	const shelved = archived.find((row) => row.conversation === conversation);
+	const seen = shelved ?? conversations.find((row) => row.conversation === conversation);
+	const followed = conversation === main ? null : (seen?.model ?? null);
+	return {
+		model: own?.model !== undefined ? own.model : followed,
+		name: own?.name ?? null,
+		archived: shelved !== undefined,
+	};
+}
+
+/**
+ * Registers `count` subagents on `lists` (`2`, `3`, … named `agent-1`, `agent-2`, …) and reports them idle, each newer
+ * than the one before, the main conversation the oldest: the rows, main's first.
+ */
+export function withSubagents(lists: AgentLists, count: number): readonly ConversationInfo[] {
+	const rows = [
+		reportedRow(ROOT_CONVERSATION, "main", 1),
+		...Array.from({ length: count }, (_, at) =>
+			reportedRow(ids.conversation(String(at + 2)), `agent-${at + 1}`, at + 2),
+		),
+	];
+	for (const { conversation, name } of rows.slice(1)) lists.register(conversation, name);
+	lists.report(rows);
+	return rows;
+}
 
 /** The sessions' agent things on page stand-ins (see the file's head). */
 export type AgentsStandIn = {
@@ -72,31 +197,38 @@ export type AgentsStandIn = {
 	lists(session: SessionId): AgentLists;
 };
 
-/** The agent things of `sessions` (see the file's head). */
-export function agentsStandIn(sessions: readonly SessionId[]): AgentsStandIn {
+/** The agent things of `sessions` (see the file's head), each loading until `opens` settles when given. */
+export function agentsStandIn(sessions: readonly SessionId[], opens?: Promise<void>): AgentsStandIn {
 	const bySession = new Map<SessionId, AgentLists>();
 	const byThing = new Map<string, AgentLists>();
 	for (const [at, session] of sessions.entries()) {
-		const lists: AgentLists = {
-			conversations: standInRows(`agent-${at}-conversations`, ConversationOrder, [
-				reportedRow(ROOT_CONVERSATION, "main", 1),
-			]),
-			archived: standInRows(`agent-${at}-archived`, ConversationOrder, []),
-			settings: standInRows(`agent-${at}-settings`, SettingOrder, []),
-			main: standInValue<ConversationKey | null>(ROOT_CONVERSATION),
-		};
+		const lists = agentLists(`agent-${at}`);
 		bySession.set(session, lists);
 		byThing.set(agentOf(session), lists);
 	}
 	const lists = [...bySession.values()];
 	return {
 		standIns: [
-			...lists.flatMap(({ conversations, archived, settings }) => [conversations, archived, settings]),
+			...lists.flatMap(({ conversations, subagents, archived, settings }) => [
+				conversations,
+				subagents,
+				archived,
+				settings,
+			]),
 			standIn(AgentKind, ({ thing, self, answer }) => {
+				if (opens !== undefined)
+					self.open(
+						async () => {
+							await opens;
+							return true;
+						},
+						() => {},
+					);
 				const of = byThing.get(thing)!;
 				return {
 					conversations: of.conversations.list(self, "conversations").value,
-					archivedConversations: of.archived.list(self, "archivedConversations").value,
+					subagents: of.subagents.list(self, "subagents").value,
+					archivedSubagents: of.archived.list(self, "archivedSubagents").value,
 					settings: of.settings.list(self, "settings").value,
 					model: constant(null),
 					location: constant(null),
@@ -110,6 +242,31 @@ export function agentsStandIn(sessions: readonly SessionId[]): AgentsStandIn {
 					archiveAgent: (args, ctx) => answer("archiveAgent", args, ctx),
 				};
 			}),
+			{
+				serve: (host) =>
+					host.serve(
+						ConversationChoice,
+						({ session, conversation }, _principal, _admitted, self) => {
+							const of = bySession.get(session)!;
+							const choice = self.derive(
+								[
+									of.main.watch(self),
+									of.settings.list(self, "settings").value,
+									of.conversations.list(self, "conversations").value,
+									of.archived.list(self, "archived").value,
+								],
+								([main, settings, conversations, archived]) =>
+									choiceOf(conversation, main, settings.rows, conversations.rows, archived.rows),
+							);
+							return {
+								model: self.derive([choice], ([{ model }]) => model),
+								name: self.derive([choice], ([{ name }]) => name),
+								archived: self.derive([choice], ([{ archived }]) => archived),
+							};
+						},
+						{ admit: () => constant(allow({})) },
+					),
+			},
 		],
 		lists: (session) => bySession.get(session)!,
 	};

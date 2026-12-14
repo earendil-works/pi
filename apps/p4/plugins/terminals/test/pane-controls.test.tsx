@@ -149,7 +149,8 @@ describe("the Terminals pane's actions", () => {
 					served,
 					standIn(AgentKind, ({ answer }) => ({
 						conversations: constant({ rows: [] }) as never,
-						archivedConversations: constant({ rows: [] }) as never,
+						subagents: constant({ rows: [], moreAfter: false }),
+						archivedSubagents: constant({ rows: [], moreAfter: false }),
 						settings: constant({ rows: [] }) as never,
 						model: constant(null),
 						location: constant(where),

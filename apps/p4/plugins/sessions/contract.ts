@@ -125,6 +125,29 @@ export const ConversationInfo = obj({
 /** One of the session's conversations (see `ConversationInfo`). */
 export type ConversationInfo = Static<typeof ConversationInfo>;
 
+/**
+ * The name the main conversation's row has (`ConversationInfo`'s `name`): `setMain`'s, and the worker's reports'; no
+ * subagent takes it (`addAgent` refuses it).
+ */
+export const MAIN_NAME = "main";
+
+/**
+ * One of the session's registered subagents (`AgentKind`'s `subagents`, `archivedSubagents`): its conversation as the
+ * worker reports it (`ConversationInfo`, its name the registry's) and whether it was forked from the main conversation.
+ */
+export const SubagentRow = obj({
+	conversation: ConversationKey,
+	name: str({ max: 200 }),
+	model: ModelChoiceOrNull,
+	location: LocationOrNull,
+	run: RunState,
+	lastActivityAt: int<EpochMs>({ min: 0 }),
+	forked: bool(),
+});
+
+/** One of the session's registered subagents (see `SubagentRow`). */
+export type SubagentRow = Static<typeof SubagentRow>;
+
 /** A one-shot subagent's reply schema: a JSON Schema of an object, its `reply` tool's parameters. */
 export const ReplySchema = map(unknown());
 
@@ -271,7 +294,7 @@ export type AddAgentInput = Static<typeof AddAgentInput>;
  * tick Archive, Participant and above, Stop's level: archiving stops work; never the main conversation). Older holders
  * read the members they know.
  */
-export const AgentKind = AgentKindV3.evolve(
+export const AgentKindV4 = AgentKindV3.evolve(
 	(e) =>
 		e
 			.addState("main", union([ConversationKey, nul()]))
@@ -285,6 +308,24 @@ export const AgentKind = AgentKindV3.evolve(
 			})
 			.addTick("archive", { label: messages.message("tickArchive"), gives: ["read", "archiveAgent"] }),
 	{ for: { archive: "all" }, atLeast: { archive: participant } },
+);
+
+/**
+ * Version 5 (target §9, "Subagents"): the registered subagents as lists of their own, not archived and archived
+ * (`subagents`, `archivedSubagents`: `SubagentRow`, newest first, each followed only while watched), so no page joins
+ * the conversations with the registry; `archivedConversations` goes (`archivedSubagents` in its place; holders of
+ * version 4 read it from there). The tick Spawn, the agents' only (Editor, as Configure): `addAgent` and `setTools` move
+ * from Configure to it, so a person's Configure no longer offers what the server refused them.
+ */
+export const AgentKind = AgentKindV4.evolve(
+	(e) =>
+		e
+			.addState("subagents", listOf(SubagentRow))
+			.addState("archivedSubagents", listOf(SubagentRow))
+			.removeState("archivedConversations")
+			.changeTick("configure", { gives: ["read", "setModel", "moveLocation", "setCompaction", "setMain"] })
+			.addTick("spawn", { label: messages.message("tickSpawn"), gives: ["read", "addAgent", "setTools"] }),
+	{ for: { spawn: "agents" }, atLeast: { spawn: editor } },
 );
 
 /** A session's agent thing's id (see `AgentKind`). */
@@ -555,6 +596,20 @@ export type PresentPerson = Static<typeof PresentPerson>;
  * reader, who may be one of the first.
  */
 export const FIRST_HERE = 4;
+
+/**
+ * One conversation of session `session` as its composer shows it (target §18, `SessionComposer`), on the server, by
+ * key: its model choice (its own, else the session's for the main conversation, else the model its worker reported for
+ * another), its subagent's name (`null`: not a subagent), and whether it is an archived subagent. A change of another
+ * conversation tells it nothing. Anyone let in on the session's agent thing (`SessionAccess`) holds it, as A's state.
+ */
+export const ConversationChoice = sessionsPlugin.remote("conversation-choice", {
+	version: 1,
+	params: { session: SessionId, conversation: ConversationKey },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { model: ModelChoiceOrNull, name: union([str({ max: 200 }), nul()]), archived: bool() },
+});
 
 /**
  * Who has session `session` open now (target §9, "Who is here"), on the server: every page showing the session holds

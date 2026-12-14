@@ -19,8 +19,9 @@ import { MachineConnections } from "@earendil-works/p4/v1/server/environments";
 import { ids, ROOT_CONVERSATION, refused, testModelProvider, within } from "@earendil-works/p4/v1/testing";
 import { TestBox } from "../../../test/test-machine.ts";
 import { collected } from "../../../test/until.ts";
-import { AgentKind, AgentKindV1, AgentKindV2, type ConversationInfo } from "../contract.ts";
+import { AgentKind, AgentKindV1, AgentKindV2, AgentKindV4, type ConversationInfo } from "../contract.ts";
 import type { Report } from "../own.ts";
+import { AgentStore } from "../store.ts";
 import { SESSIONS, type SessionsServer, sessionsServer, withMachines, withModels } from "./sessions.ts";
 
 let s: SessionsServer;
@@ -42,16 +43,18 @@ const conversation = (key: ConversationKey, lastActivity: number): ConversationI
 });
 
 describe("the kind", () => {
-	it("has Read, Send and Stop including Read, Configure giving the choices' writes and Read, Archive its own", () => {
+	it("has Read, Send and Stop including Read, Configure giving the choices' writes and Read, Archive and Spawn their own", () => {
 		const ticks = Object.fromEntries(ticksOf(AgentKind.contract).map(({ name, gives }) => [name, [...gives].sort()]));
 		assert.deepEqual(ticks, {
 			read: [],
 			send: ["read"],
 			stop: ["read"],
-			configure: ["addAgent", "moveLocation", "read", "setCompaction", "setMain", "setModel", "setTools"],
+			configure: ["moveLocation", "read", "setCompaction", "setMain", "setModel"],
 			archive: ["archiveAgent", "read"],
+			spawn: ["addAgent", "read", "setTools"],
 		});
-		// Read from Viewer, Send and Stop from Participant (people's), Configure from Editor (people and agents).
+		// Read from Viewer, Send and Stop from Participant (people's), Configure from Editor (people and agents), Spawn
+		// from Editor (the agents').
 		assert.deepEqual(
 			Object.fromEntries(
 				Object.entries(AgentKind.info.atLeast).map(([tick, { people, agents }]) => [
@@ -65,17 +68,18 @@ describe("the kind", () => {
 				stop: ["participant", "participant"],
 				configure: ["editor", "editor"],
 				archive: ["participant", "participant"],
+				spawn: ["editor", "editor"],
 			},
 		);
 	});
 
-	// The session's agents (Editor there) get Configure and the Read it gives; a private session's outsider nothing.
+	// The session's agents (Editor there) get Configure, Spawn and the Read they give; a person Configure, never Spawn (it
+	// is the agents' only); a private session's outsider nothing.
 	it("gives an Editor from above every tick of theirs, the session's agents Configure; an outsider nothing", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		const ann = await s.n.person("Ann");
 		assert.deepEqual(await s.n.granted(ann, session, agent), [
-			"addAgent",
 			"archive",
 			"archiveAgent",
 			"configure",
@@ -85,7 +89,6 @@ describe("the kind", () => {
 			"setCompaction",
 			"setMain",
 			"setModel",
-			"setTools",
 			"stop",
 		]);
 		assert.deepEqual(await s.n.granted({ kind: "worker", session }, session, agent), [
@@ -99,6 +102,7 @@ describe("the kind", () => {
 			"setMain",
 			"setModel",
 			"setTools",
+			"spawn",
 		]);
 		const secret = await s.session("Secret", { shared: false });
 		await assert.rejects(s.n.granted(ann, secret, await s.agentOf(secret)));
@@ -123,6 +127,33 @@ describe("the kind", () => {
 			);
 			assert.equal(location?.folder, s.home, `the version ${version} holder reads the location`);
 		}
+	});
+});
+
+// Version 5 removed `archivedConversations` (the archived subagents are their own list now): a holder of version 4
+// reads it from `archivedSubagents`, without whether one was forked.
+describe("a holder of version 4", () => {
+	it("reads the archived subagents as its archived conversations", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const ann = await s.n.person("Ann");
+		await s.n.role(s.n.pi, s.n.pi, { kind: "person", person: ann.person }, "participant");
+		const sub = ids.conversation("7");
+		await s.store.addAgent({ agentThing: agent, agent: { conversation: sub, name: "reviewer" } }, context);
+		await s.store.archive({ agentThing: agent, conversation: sub, archived: true }, context);
+		const rows = await s.n.host.root(
+			async (ctx) => {
+				const held = await ctx.get(AgentKindV4.contract, { workspace: session, thing: agent });
+				return (await until(held.archivedConversations, (list) => list.rows.length > 0, within("the fold", ctx)))
+					.rows;
+			},
+			context,
+			{ principal: ann },
+		);
+		assert.deepEqual(
+			rows.map((row) => [row.conversation, row.name, "forked" in row]),
+			[[sub, "reviewer", false]],
+		);
 	});
 });
 
@@ -249,7 +280,7 @@ describe("reading it", () => {
 });
 
 describe("subagents' tools and archive", () => {
-	it("sets a subagent's tools for the session's agents only: a person with Configure is refused", async () => {
+	it("sets a subagent's tools for the session's agents only: a person with Configure has no Spawn", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		const ann = await s.n.person("Ann");
@@ -264,8 +295,8 @@ describe("subagents' tools and archive", () => {
 		});
 		const rows = async () => (await s.store.settings.ofAgentThing.page({ agentThing: agent }, 10, context)).items;
 		assert.deepEqual(await rows(), [{ conversation: sub, tools: ["read"] }], "the main agent's allowlist");
-		await s.n.holding(ann, session, agent, async (ref, ctx) => {
-			await refused(ref.setTools!({ conversation: sub, tools: [] }, ctx), "forbidden", "toolsAgentsOnly");
+		await s.n.holding(ann, session, agent, async (ref) => {
+			assert.ok(ref.setTools === undefined && ref.addAgent === undefined, "Spawn's methods are no person's");
 		});
 		await s.n.holding({ kind: "worker", session }, session, agent, async (ref, ctx) => {
 			await ref.setTools!({ conversation: sub, tools: null }, ctx);
@@ -281,6 +312,7 @@ describe("subagents' tools and archive", () => {
 		s.current.set(session, "w1");
 		const sub = ids.conversation("7");
 		const report = (value: Report) => s.store.report({ session, incarnation: "w1", report: value }, context);
+		await s.store.addAgent({ agentThing: agent, agent: { conversation: sub, name: sub } }, context);
 		await report(wholeWith([conversation(ROOT_CONVERSATION, 1), conversation(sub, 2)]));
 		const keys = (value: { rows: readonly ConversationInfo[] }) => value.rows.map((row) => row.conversation).join();
 		await s.n.holding(ann, session, agent, async (ref, ctx) => {
@@ -290,11 +322,11 @@ describe("subagents' tools and archive", () => {
 				"mainNotArchived",
 			);
 			await ref.archiveAgent!({ conversation: sub, archived: true }, ctx);
-			await until(ref.archivedConversations, (value) => keys(value) === sub, within("the fold", ctx));
+			await until(ref.archivedSubagents, (value) => keys(value) === sub, within("the fold", ctx));
 			await until(ref.conversations, (value) => keys(value) === ROOT_CONVERSATION, within("left the list", ctx));
 			await report({ kind: "changes", seq: 2, conversations: [conversation(sub, 9)] });
 			await until(
-				ref.archivedConversations,
+				ref.archivedSubagents,
 				(value) => value.rows[0]?.lastActivityAt === 9,
 				within("a report keeps it archived", ctx),
 			);
@@ -462,6 +494,39 @@ describe("one move, one placing", () => {
 });
 
 describe("cost and memory", () => {
+	// Every report changes A's row: a reader of A's desired state (its model, location, main; the session's access and
+	// the worker's settings) reading the whole row would probe it again at each.
+	it("a report reads none of A's desired state again: its readers project the desired columns", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const ann = await s.n.person("Ann");
+		s.current.set(session, "w1");
+		const report = (value: Report) => s.store.report({ session, incarnation: "w1", report: value }, context);
+		await report(wholeWith([conversation(ROOT_CONVERSATION, 1)]));
+		const reported = Promise.withResolvers<void>();
+		const entered = Promise.withResolvers<void>();
+		const holder = s.n.holding(ann, session, agent, async (ref, ctx) => {
+			// Followed while the reports land: A's reads run only while something follows them.
+			const watches = [await ref.model.watch(ctx), await ref.location.watch(ctx), await ref.main.watch(ctx)];
+			entered.resolve();
+			await reported.promise;
+			await Promise.all(watches.map((watch) => watch.stop()));
+		});
+		await entered.promise;
+		const probes = () => s.n.world.count("chord.query.probes") + s.n.world.count("chord.query.runs");
+		const before = probes();
+		// Applied through the host (its context counts the commit's work, as a worker's report is).
+		await s.n.host.root(async (ctx) => {
+			const store = await ctx.get(AgentStore, {});
+			const changes = { kind: "changes", seq: 2, run: { kind: "busy" }, busy: 1, lastMessageAt: ids.epochMs(5) };
+			await store.report({ session, incarnation: "w1", report: changes as Report }, ctx);
+			await store.report({ session, incarnation: "w1", report: { kind: "changes", seq: 3, busy: 0 } }, ctx);
+		}, context);
+		assert.equal(probes() - before, 0, "no probe and no run of a desired read");
+		reported.resolve();
+		await holder;
+	});
+
 	it("a report reaching 30 holders of the agent thing runs no query per holder; a released hold is collected", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);

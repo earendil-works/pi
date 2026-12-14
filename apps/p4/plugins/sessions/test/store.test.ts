@@ -39,11 +39,12 @@ import {
 	union,
 	ViewId,
 } from "@earendil-works/p4/v1";
-import { MachineV1 } from "@earendil-works/p4/v1/environments";
+import { type MachineId, MachineV1 } from "@earendil-works/p4/v1/environments";
 import { type ConversationKey, ModelChoice } from "@earendil-works/p4/v1/harness";
 import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import { callerKey, openNodeSqliteDatabase, ServerRuntime, WorkerRunners } from "@earendil-works/p4/v1/server";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
+import type { EntryId } from "@earendil-works/pi-durable";
 import { THINGS } from "../../../test/things/world.ts";
 import { eventually } from "../../../test/until.ts";
 import {
@@ -59,7 +60,17 @@ import type { Report } from "../own.ts";
 import { sessionsPlugin } from "../plugin.ts";
 import sessionsFacet from "../server.ts";
 import { AgentStore, fence } from "../store.ts";
-import { AgentsV2, AgentsV3, ConversationsV1, ConversationsV2, SettingsV1, SettingsV2 } from "../tables.ts";
+import {
+	Agents,
+	AgentsV2,
+	AgentsV3,
+	ConversationsV1,
+	ConversationsV2,
+	ConversationsV3,
+	Settings,
+	SettingsV1,
+	SettingsV2,
+} from "../tables.ts";
 import { SESSIONS, type SessionsServer, sessionsServer } from "./sessions.ts";
 
 let s: SessionsServer;
@@ -562,6 +573,30 @@ describe("choices", () => {
 		assert.deepEqual(await defaultOf(), at("/main"), "a subagent's move is its own");
 	});
 
+	// One write for both: an edit can't leave the default and the main conversation on different models.
+	it("set the session's default model with the main conversation's, in the one write; a subagent's alone", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const [main, sub] = [ids.conversation("7"), ids.conversation("8")];
+		await s.store.setMain({ agentThing: agent, conversation: main }, context);
+		await s.store.addAgent({ agentThing: agent, agent: { conversation: sub, name: "reviewer" } }, context);
+		const model = (id: string) => ({
+			provider: ids.thing("p", ModelProviderV2),
+			model: ids.model(id),
+			thinking: "off" as const,
+		});
+		const choices = async () => (await s.store.settings.ofAgentThing.page({ agentThing: agent }, 10, context)).items;
+		await s.store.setModel({ agentThing: agent, conversation: main, model: model("main") }, context);
+		assert.deepEqual((await row(agent))?.model, model("main"), "the main conversation's model is the session's");
+		assert.deepEqual(
+			(await choices()).find((each) => each.conversation === main)?.model,
+			model("main"),
+			"and its own",
+		);
+		await s.store.setModel({ agentThing: agent, conversation: sub, model: model("sub") }, context);
+		assert.deepEqual((await row(agent))?.model, model("main"), "a subagent's model is its own");
+	});
+
 	it("drop a conversation's move with null: it follows its owner again", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
@@ -599,6 +634,25 @@ describe("a subagent's tools and archive", () => {
 			await rows(),
 			[{ conversation: sub, name: "reviewer", model: null, tools: null }],
 			"a subagent's row stays with its name",
+		);
+	});
+
+	// The main conversation's row is named `main`: the subagents' list tells subagents by that name (Conversations v4).
+	it("register no subagent named main; a forked one is listed forked", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		await assert.rejects(
+			s.store.addAgent({ agentThing: agent, agent: { conversation: ids.conversation("7"), name: "main" } }, context),
+			/can't be named main/,
+		);
+		await s.store.addAgent(
+			{ agentThing: agent, agent: { conversation: ids.conversation("8"), name: "fork", forkedAt: 3 as EntryId } },
+			context,
+		);
+		const listed = (await s.store.subagents.of.page({ agentThing: agent, archived: false }, 10, context)).items;
+		assert.deepEqual(
+			listed.map(({ name, forked }) => [name, forked]),
+			[["fork", true]],
 		);
 	});
 
@@ -1131,6 +1185,142 @@ describe("a store written before Windows folders (location columns at version 1,
 		});
 	});
 });
+
+// Conversations version 4 (the subagents list): `subagent` from each row's own name, `forked` 0 for every older row.
+describe("a store written before the subagents list (conversations at version 3)", () => {
+	const OldAgents = sessionsPlugin.local("store", {
+		version: 6,
+		params: {},
+		members: { put: method(obj({ agentThing: str(), session: str() })) },
+	});
+	/** The rows: main, a registered subagent (forked), an archived one, a former main, a row no registry names. */
+	const old = defineFacet((host) => {
+		host.serve(OldAgents, (_params, self) => {
+			const rows = self.table(Agents);
+			const choices = self.table(Settings);
+			const reported = self.table(ConversationsV3);
+			return {
+				put: ({ agentThing, session }, ctx) =>
+					self.tx(async (tx) => {
+						const thing = ids.thing(agentThing, AgentKind);
+						const conversation = (key: string, name: string, at: number, archived = 0) =>
+							tx.put(reported, {
+								agentThing: thing,
+								conversation: ids.conversation(key),
+								name,
+								model: null,
+								location: null,
+								run: { kind: "idle" },
+								lastActivityAt: ids.epochMs(at),
+								archived,
+							});
+						const registered = (key: string, name: string, forkedAt?: number) =>
+							tx.put(choices, {
+								agentThing: thing,
+								conversation: ids.conversation(key),
+								session: ids.session(session),
+								model: { kind: "unset" },
+								location: { kind: "unset" },
+								compaction: { kind: "unset" },
+								machine: NO_MACHINE_ID,
+								provider: ids.thing("", ModelProviderV2),
+								name,
+								...(forkedAt === undefined ? {} : { forkedAt: forkedAt as EntryId }),
+							});
+						conversation("10", "main", 1);
+						conversation("7", "helper", 4);
+						registered("7", "helper", 3);
+						conversation("8", "tests", 2, 1);
+						registered("8", "tests");
+						// The session's main before a switch: its row keeps the main conversation's name.
+						conversation(ROOT_CONVERSATION, "main", 3);
+						// Reported while the subagents plugin kept the registry itself: no registry row names it.
+						conversation("9", "legacy", 5);
+						tx.put(rows, {
+							agentThing: thing,
+							session: ids.session(session),
+							createdAt: ids.epochMs(1),
+							model: null,
+							location: null,
+							machine: NO_MACHINE_ID,
+							provider: ids.thing("", ModelProviderV2),
+							incarnation: "w1",
+							seq: 1,
+							run: { kind: "idle" },
+							busy: 0,
+							pending: 0,
+							lastMessageAt: ids.epochMs(0),
+							answeredAt: ids.epochMs(0),
+							wakeAt: ids.epochMs(0),
+							standIn: "",
+							main: ids.conversation("10"),
+						});
+						return null;
+					}, ctx),
+			};
+		});
+	});
+
+	it("lists the registered subagents, a stale unregistered row until a whole report removes it; none forked", async (t) => {
+		const dir = await mkdtemp(join(tmpdir(), "p4-sessions-subagents-"));
+		t.after(() => rm(dir, { recursive: true, force: true }));
+		const path = join(dir, "store.sqlite");
+		await on(path, [{ name: SESSIONS, facet: old }], async (host) => {
+			await (await host.get(OldAgents, {}, context)).put({ agentThing: "a-old", session: "s-old" }, context);
+		});
+		await on(path, [THINGS, WORKER_W1, { name: SESSIONS, facet: sessionsFacet }], async (host) => {
+			const agentThing = ids.thing("a-old", AgentKind);
+			const agents = await host.get(AgentStore, {}, context);
+			const listed = async (archived: boolean) =>
+				(await agents.subagents.of.page({ agentThing, archived }, 10, context)).items.map(
+					({ conversation, name, forked }) => [conversation, name, forked],
+				);
+			assert.deepEqual(
+				await listed(false),
+				[
+					["9", "legacy", false],
+					["7", "helper", false],
+				],
+				"the registered subagent (no ⑂ for an older row) and the stale row, never main or a former main",
+			);
+			assert.deepEqual(await listed(true), [["8", "tests", false]], "the archived subagent");
+			// The worker's next whole report (its first is whole) removes the row no registry names, as before.
+			const report: Report = {
+				kind: "whole",
+				seq: 2,
+				run: { kind: "idle" },
+				busy: 0,
+				conversations: [],
+				lastMessageAt: ids.epochMs(0),
+				answeredAt: ids.epochMs(0),
+				wakeAt: null,
+			};
+			assert.equal(
+				(await agents.report({ session: ids.session("s-old"), incarnation: "w1", report }, context)).kind,
+				"applied",
+			);
+			assert.deepEqual(await listed(false), [["7", "helper", false]], "the stale row is gone");
+		});
+	});
+});
+
+/** The base's runtime with worker `w1` current for every session: its reports are applied. */
+const WORKER_W1 = {
+	name: "pi.server",
+	facet: defineFacet((facet) => {
+		facet.serve(ServerRuntime, {
+			compose: () =>
+				({
+					machine: { user: "ann", hostname: "test" },
+					currentWorker: () => "w1",
+				}) as unknown as ServerRuntime,
+		});
+		facet.serve(WorkerRunners, { compose: () => undefined });
+	}),
+};
+
+/** No machine named (a location column's `machine` for none). */
+const NO_MACHINE_ID = "" as MachineId;
 
 /** The base's runtime as the sessions plugin reads it here: no runner, so the start pass waits. */
 const RUNTIME_BASE = {

@@ -109,7 +109,8 @@ describe("the Files pane on stand-ins", () => {
 					settings,
 					standIn(AgentKind, ({ self, answer }) => ({
 						conversations: conversations.list(self, "conversations").value,
-						archivedConversations: conversations.list(self, "archivedConversations").value,
+						subagents: constant({ rows: [], moreAfter: false }),
+						archivedSubagents: constant({ rows: [], moreAfter: false }),
 						settings: settings.list(self, "settings").value,
 						model: constant(null),
 						location: constant(start === "at" ? ({ machine, folder: DIR } as never) : null),

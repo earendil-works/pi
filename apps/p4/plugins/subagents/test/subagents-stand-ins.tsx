@@ -10,7 +10,7 @@ import { BACKGROUND_CONTEXT, type Context, sessionOf } from "@earendil-works/p4/
 import type { ConversationKey, InputAuthor } from "@earendil-works/p4/v1/harness";
 import { ROOT_CONVERSATION, type Viewport } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns, StandInAnswers } from "@earendil-works/p4/v1/testing/page";
-import { type AgentLists, agentsStandIn, nameSetting, reportedRow } from "../../../test/agent-stand-in.ts";
+import { type AgentLists, agentsStandIn, reportedRow } from "../../../test/agent-stand-in.ts";
 import { codingStandIns, DEPLOY_FIX, LOOSE, P3, PI, sessionModels } from "../../../test/coding-stand-ins.tsx";
 import { type ConversationStandIn, conversationStandIn } from "../../../test/conversation-stand-in.ts";
 import { pathTo } from "../../../test/page-tools.ts";
@@ -59,7 +59,7 @@ export type SubagentsWorld = {
 	 * activity but main's: the report to main comes after it.
 	 */
 	subagent(name: string): Promise<ConversationKey>;
-	/** Archives subagent `conversation` on A: its row from the conversations into the archived ones. */
+	/** Archives subagent `conversation` on A: its row from the conversations and subagents into the archived ones. */
 	archive(conversation: ConversationKey): void;
 	/** Closes the page, then the conversations. */
 	close(context: Context): Promise<void>;
@@ -94,14 +94,6 @@ export async function subagentsStandIns(
 		/** The time each write is stamped with: later for each, so A's order is the order they came in. */
 		let clock = Date.now();
 		const tick = () => ++clock;
-		/** Sets subagent rows on A's conversations, main's kept. */
-		const report = (rows: ReturnType<typeof reportedRow>[]) =>
-			agent.conversations.set([
-				...agent.conversations.rows.filter(
-					({ conversation }) => !rows.some((row) => row.conversation === conversation),
-				),
-				...rows,
-			]);
 		return {
 			page,
 			conversations,
@@ -109,7 +101,7 @@ export async function subagentsStandIns(
 			subagent: async (name) => {
 				const { writes } = conversations;
 				const conversation = await writes.branch({}, BACKGROUND_CONTEXT);
-				agent.settings.set([...agent.settings.rows, nameSetting(conversation, name)]);
+				agent.register(conversation, name);
 				const main: InputAuthor = {
 					kind: "conversation",
 					conversation: ROOT_CONVERSATION,
@@ -124,14 +116,10 @@ export async function subagentsStandIns(
 					{ text: "Found 3 issues in auth.ts.\nThe token refresh races.", author },
 					BACKGROUND_CONTEXT,
 				);
-				report([reportedRow(ROOT_CONVERSATION, "main", tick()), reportedRow(conversation, name, answered)]);
+				agent.report([reportedRow(ROOT_CONVERSATION, "main", tick()), reportedRow(conversation, name, answered)]);
 				return conversation;
 			},
-			archive: (conversation) => {
-				const row = agent.conversations.rows.find((each) => each.conversation === conversation)!;
-				agent.conversations.set(agent.conversations.rows.filter((each) => each !== row));
-				agent.archived.set([...agent.archived.rows, row]);
-			},
+			archive: (conversation) => agent.archive(conversation),
 			close: async (ctx) => {
 				try {
 					await page.close(ctx);

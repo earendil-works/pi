@@ -271,12 +271,9 @@ async function applyEdit(
 			: location === null
 				? NOWHERE
 				: await placeOf(here, location, before.location, ctx);
-	const session = conversation === main;
-	// The writes the server checks most come first: a model the providers don't offer, Work on a machine.
-	if (configure !== undefined && model !== undefined) {
-		if (session) await configure.setModel({ model }, ctx);
-		await configure.setModel({ conversation, model }, ctx);
-	}
+	// The writes the server checks most come first: a model the providers don't offer, Work on a machine. The main
+	// conversation's model is the session's default too, in the same commit (the store's rule, as for a move).
+	if (configure !== undefined && model !== undefined) await configure.setModel({ conversation, model }, ctx);
 	const moved =
 		configure !== undefined && to !== undefined
 			? await configure.moveLocation({ conversation, location: to.location }, ctx)

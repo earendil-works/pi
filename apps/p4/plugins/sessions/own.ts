@@ -90,7 +90,8 @@ export type FollowedSettings = Static<typeof FollowedSettings>;
 /**
  * Session `session`'s worker's object on the server (its worker only, while the session is a workspace of the World:
  * archived or removed, it is denied): what its agents follow, the session's defaults (`settings`, `null` until the
- * agent thing's row is there) and each conversation's own choices (`choices`, whole), and its reports, fenced by the
+ * agent thing's row is there), each conversation's own choices (`choices`, whole) and the archived subagents' keys
+ * (`archived`), and its reports, fenced by the
  * worker's incarnation and `seq`. A report's count is the worker's own: `busy` the reported conversations with a run,
  * the main one included; a conversation's run changing names it in `conversations`, and the main one's is `run` too.
  * `naming`: the session waits for its first message to name it (made with a stand-in name, not named yet); `name`
@@ -98,14 +99,14 @@ export type FollowedSettings = Static<typeof FollowedSettings>;
  */
 export const OwnAgent = sessionsPlugin.remote("own-agent", {
 	// The worker and the server restart together (an older holder waits `contract_mismatch`).
-	version: 4,
+	version: 5,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: {
 		settings: union([FollowedSettings, nul()]),
 		choices: listOf(ConversationSetting),
-		archived: listOf(ConversationInfo),
+		archived: listOf(ConversationKey),
 		naming: bool(),
 	},
 	methods: {
@@ -139,7 +140,6 @@ export type GivenRow = Static<typeof GivenRow>;
  * worker's holding holds. A list: a change of one thing's answer tells that row alone.
  */
 export const AgentThings = sessionsPlugin.remote("agent-things", {
-	// 2: `things` a list of `GivenRow`.
 	version: 2,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
