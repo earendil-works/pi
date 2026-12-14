@@ -5,13 +5,15 @@
 // takes (`backupsIn`): what a person tells two Pis of one machine apart by, where a device id would be a random string;
 // then Restore (`restore`): the server stages that Pi and restarts into it; the card waits for the page's connection to
 // go and come back (`PageConnection`: the server restarted, as the restored Pi) and reloads the page into it. Nothing
-// for anyone else, and nothing once the Pi is in use: a restore replaces the Pi whole.
+// for anyone else, and nothing once the Pi is in use: a restore replaces the Pi whole. A read the card needs that fails
+// (Pi's info, the backup thing's listing or hold) says why on the card, to the owner only.
 
 import { Button, Card, Heading, Stack, Text } from "@earendil-works/elanor-react";
 import { idOf, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { Location } from "@earendil-works/p4/v1/harness";
 import {
 	ErrorLine,
+	type Held,
 	PageConnection,
 	useAction,
 	useMe,
@@ -23,17 +25,40 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
 import { useEffect, useState } from "react";
-import { BackupKind, type PiBackup, type TargetChoice } from "./contract.ts";
+import { type BackupId, BackupKind, type PiBackup, type TargetChoice } from "./contract.ts";
 import { messages } from "./messages.ts";
 
-/** The card, for Pi's owner; nothing for anyone else or while Pi loads. */
+/** The card, for Pi's owner; nothing for anyone else or while Pi loads, why when its read failed. */
 export function RestoreCard() {
 	const me = useMe();
 	const hold = useWorkspace(PI_WORKSPACE, INFO);
-	const info = hold.kind === "ready" ? hold.held.data.info : undefined;
-	const pi = info?.present === true ? info.workspace : undefined;
-	if (pi === undefined || me?.kind !== "person" || !me.owner) return null;
-	return <RestoreIn pi={pi} />;
+	if (me?.kind !== "person" || !me.owner) return null;
+	switch (hold.kind) {
+		case "loading":
+		case "unavailable":
+			return null;
+		case "failed":
+			return <Failed error={hold.error} />;
+		case "ready": {
+			const { info } = hold.held.data;
+			return info.present ? <RestoreIn pi={info.workspace} /> : null;
+		}
+	}
+}
+
+/** The card saying why a read it needs failed (`error`). */
+function Failed({ error }: { readonly error: unknown }) {
+	const { t } = useMessages(messages);
+	return (
+		<Card data-backup-restore="">
+			<Stack gap="medium">
+				<Heading level={2} size={4}>
+					{t("restoreTitle")}
+				</Heading>
+				<ErrorLine failure={error} />
+			</Stack>
+		</Card>
+	);
 }
 
 /** What the card reads of Pi: its info (its id, once present). */
@@ -45,14 +70,40 @@ type Step =
 	| { readonly kind: "whose"; readonly target: TargetChoice; readonly backups: readonly PiBackup[] }
 	| { readonly kind: "restored" };
 
-/** The card for the owner of Pi `pi`, while it is new. */
+/** The backup thing in Pi `pi`, once listed; why when its listing failed. */
 function RestoreIn({ pi }: { readonly pi: WorkspaceId }) {
-	const { t } = useMessages(messages);
 	const listed = useThings(pi, { kind: BackupKind });
-	const row = listed.kind === "ready" ? listed.rows[0] : undefined;
-	const hold = useThing(BackupKind, pi, row === undefined ? undefined : idOf(BackupKind, row), NO_READ);
-	const held = hold.kind === "ready" ? hold.held : undefined;
-	const manage = held?.can.manage;
+	switch (listed.kind) {
+		case "loading":
+		case "denied":
+			return null;
+		case "failed":
+			return <Failed error={listed.error} />;
+		case "ready": {
+			const row = listed.rows[0];
+			return row === undefined ? null : <Restore pi={pi} thing={idOf(BackupKind, row)} />;
+		}
+	}
+}
+
+/** The card for the owner of Pi `pi`, over its backup thing `thing`, while the Pi is new; why when its hold failed. */
+function Restore({ pi, thing }: { readonly pi: WorkspaceId; readonly thing: BackupId | undefined }) {
+	const hold = useThing(BackupKind, pi, thing, NO_READ);
+	switch (hold.kind) {
+		case "loading":
+		case "unavailable":
+			return null;
+		case "failed":
+			return <Failed error={hold.error} />;
+		case "ready":
+			return <Steps held={hold.held} pi={pi} />;
+	}
+}
+
+/** The restore's steps over the held backup thing `held` in Pi `pi`, while the Pi is new. */
+function Steps({ pi, held }: { readonly pi: WorkspaceId; readonly held: Held<typeof BackupKind.contract> }) {
+	const { t } = useMessages(messages);
+	const manage = held.can.manage;
 	const action = useAction(held);
 	const { run } = action;
 	const [isNew, setIsNew] = useState<boolean>();
