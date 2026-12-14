@@ -30,7 +30,6 @@ Pi: while none answers, it waits, and its window says to start one with `p4`. Th
 xcodebuild test -scheme Pi -testPlan UITests             # the UI tests (or ⌘U in Xcode: the scheme Pi's test plan)
 xcodebuild test -scheme Pi -testPlan UITests -only-testing:PiUITests/PiUITests/<test>
 xcodebuild test -scheme Pi -testPlan PackagedApp -derivedDataPath build/apptests   # the packaged app's start (build/Pi.app, else TEST_RUNNER_PI_APP=<app>; package-app.sh runs it)
-xcodebuild test -scheme Pi -testPlan Measure -derivedDataPath build/apptests       # the packaged app's launch time and memory ("Measure")
 scripts/test-pikit.sh                                    # the package's tests, no Xcode project (windows open briefly, no pointer; in Xcode: the scheme PiKit)
 scripts/test-scripts.sh                                  # the release scripts' tests (scripts/test/)
 shellcheck scripts/*.sh scripts/test/*.sh && shfmt -d scripts   # the scripts' lint and format
@@ -91,8 +90,8 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the Windows app fol
 - No test modes: tests use only what a person or the platform has (user defaults, system settings, put back
   afterwards).
 - Tests read what the page shows through accessibility, and use real input.
-- A stand-in Pi (`TestPi.swift`) acts as a Pi from outside: it answers the command channel
-  and serves the host bridge's shared stand-in page.
+- A stand-in Pi (`TestPi.swift`) acts as a Pi from outside: it answers the command channel and serves the host
+  bridge's shared stand-in page.
 - Measured values are never hardcoded: the bar's height is read from the window.
 - A wait on the test's task (`until`, `Until.swift`) has no deadline of its own: Swift Testing's
   `.timeLimit(.minutes(1))` on the suites that wait bounds each test and cancels it, which records what it still waited
@@ -111,14 +110,13 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the Windows app fol
 xcodebuild test -scheme Pi -testPlan Measure -derivedDataPath build/apptests   # launch time and memory of build/Pi.app (else TEST_RUNNER_PI_APP=<app>)
 ```
 
-`AppTests/MeasureTests.swift` measures the packaged app as a person runs it, after `scripts/package-app.sh` (or on the
-app `TEST_RUNNER_PI_APP` names), in a home of its own as the `PackagedApp` plan does ("Starting the Pi", below): a
-first launch, not measured, starts the Pi and shows its page; each measured launch then starts in a new empty home and
-attaches to that Pi, until the page is shown. XCTest prints, per metric, the average, the relative standard deviation
-and the values of 5 launches (after one more it discards): `Duration (ApplicationFirstFramePresentationResponsive)`,
-from the launch until the app answers events, and `Memory Physical` and `Memory Peak Physical` of the app's process
-alone (the page's own memory is p4's, measured there). It takes the screen for a few minutes, as the UI tests do; the
-Mac should be otherwise idle. Run by hand, never in CI.
+It needs `build/Pi.app` (`scripts/package-app.sh`) or the app `TEST_RUNNER_PI_APP` names, and an idle Mac
+(`AppTests/MeasureTests.swift` says how it runs). XCTest prints each metric's average, relative standard deviation and
+values over 5 launches that attach to a running Pi: `Duration (ApplicationFirstFramePresentationResponsive)` ends
+when the app answers events, before the page is shown; `Memory Physical` and `Memory Peak Physical` (kB) are the
+app's process alone, read as the page is first shown, not once settled. The page's memory (WebKit's processes) is not
+measured here. Until the page-shown signpost comes, `LaunchTests` prints one page-shown time for a launch that
+attaches.
 
 ## Package
 

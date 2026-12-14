@@ -14,8 +14,8 @@
   },
   "testTargets" : [
     {
-      "skippedTests" : [
-        "MeasureTests"
+      "selectedTests" : [
+        "LaunchTests"
       ],
       "target" : {
         "containerPath" : "container:Pi.xcodeproj",

@@ -1,12 +1,8 @@
-// The packaged app's launch time and memory, measured as a person runs it (S10), on the app under test of
-// `Support/PackagedApp.swift`: a first launch, not measured, starts the Pi in the test's root and shows its page; then
-// each measured launch starts in a new empty home (no WebKit data, no saved windows) and attaches to that running Pi.
-// Each runs until the page is shown, and quits after the measurement. XCTest prints each metric's average, relative
-// standard deviation and values: `XCTApplicationLaunchMetric` from the launch until the app answers events,
-// `XCTMemoryMetric` of the app's process alone at the page (its web processes' memory is p4's page's, measured in p4).
-// XCTest's default 5 measured launches, after one more it discards: their deviation stays within a few percent (3 to 7 %
-// for the launch, under 3 % for memory) and the run within a minute. The `Measure` test plan, run by hand and never in
-// CI; it takes the screen, and the Mac should be otherwise idle.
+// The packaged app's launch time and memory, as a person runs it (S10): a first launch, not measured, starts the Pi in
+// the test's root (`Support/PackagedApp.swift`); each measured launch starts in a new empty home and attaches to that Pi.
+// XCTest's default 5 measured launches, after one it discards: on an idle Mac their deviation stays within a few
+// percent. The `Measure` test plan, run by hand, never in CI; it takes the screen.
+// The window's saved frame is not reset: user defaults stay in the real `com.earendil.pi.dev` domain, not the home.
 
 import XCTest
 
@@ -36,21 +32,28 @@ final class MeasureTests: XCTestCase {
 		app.terminate()
 
 		let options = XCTMeasureOptions()
+		// Each launch starts with no instance running: the one before quit after its measure stopped. The quit comes
+		// after `stopMeasuring()` because the memory metric reads the app's process then, as the page is first shown.
 		options.invocationOptions = .manuallyStop
 		let metrics: [any XCTMetric] = [
 			XCTApplicationLaunchMetric(waitUntilResponsive: true), XCTMemoryMetric(application: app),
 		]
 		measure(metrics: metrics, options: options) {
+			// Not `XCTAssertNoThrow`: a `try` in its autoclosure makes this closure throwing, which `measure` refuses.
+			let home: URL
 			do {
-				try packaged.moveToNewHome(app)
+				home = try packaged.newHome(for: app)
 				_ = try packaged.launch(app)
 			} catch {
 				return XCTFail("\(error)")
 			}
 			XCTAssertTrue(app.showsPage(within: 120), "a measured launch showed no page")
 			stopMeasuring()
+			// No runtime copy in its home: the launch attached to the running Pi, it started none.
+			let runtime = home.appending(path: "Library/Application Support/Pi/Runtime").path
+			XCTAssertFalse(FileManager.default.fileExists(atPath: runtime), "a measured launch copied the runtime")
 			app.terminate()
 		}
-		XCTAssertEqual(try packaged.server(), server, "the measured launches attached to the running Pi")
+		XCTAssertEqual(try packaged.server(), server, "the measured launches kept the Pi's server")
 	}
 }

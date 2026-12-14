@@ -20,7 +20,7 @@ import XCTest
 /// `-PiDataDirectory <root>/pi`; a person's `tail -f <root>/…` or a debugger is left alone.
 @MainActor
 final class PackagedApp {
-	/// The home the app is launched in.
+	/// The first launch's home, holding the Pi's data directory and every later home.
 	let root: URL
 	private let wrapper: Process
 	private let input: Pipe
@@ -126,12 +126,13 @@ final class PackagedApp {
 		return app
 	}
 
-	/// Gives `app` a new empty home in the root, so its next launch finds none of an earlier one's state (WebKit's
-	/// data, saved windows); its Pi stays the one `application()` named.
-	func moveToNewHome(_ app: XCUIApplication) throws {
-		let home = root.appending(path: "home-\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
+	/// Gives `app` a new empty home in the root and returns it, so its next launch finds none of an earlier one's state
+	/// (WebKit's data, saved windows); its Pi stays the one `application()` named.
+	func newHome(for app: XCUIApplication) throws -> URL {
+		let home = root.appending(path: "home-\(UUID().uuidString)", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(at: home, withIntermediateDirectories: false)
 		app.launchEnvironment["CFFIXED_USER_HOME"] = home.path
+		return home
 	}
 
 	/// The Pi's data directory.
