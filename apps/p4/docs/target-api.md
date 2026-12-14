@@ -6482,7 +6482,7 @@ type PaneEdit =
   | { kind: "resize"; direction: "row" | "column"; first: PaneGroupId; second: PaneGroupId; share: number };
 
 // A grid in a stored page slot of the host's own, or in React state: both setters take an updater.
-const [tree, setTree] = usePageSlot(Grids, key); // or useState(paneTree(panes))
+const [tree, setTree] = usePageSlot(Grids, key); // or useState<PaneNode>(paneTree(panes))
 onChange={(edit) => setTree((now) => applyPaneEdit(now, edit))}
 // A host that writes its grid from elsewhere too (the coding area's opens) applies the edit to its own latest value.
 ```
@@ -6493,7 +6493,7 @@ lands before (one that left the group by then: last); a resize names its split b
 the room of those two children (`share`, the first side's part), a hidden child between them keeping its share. A group
 made after the edit never answers to its ids: every group a change makes gets a fresh id, never one a group had before.
 An edit whose pane or group is gone, or whose groups no longer sit on two sides of a split of its direction, leaves the
-tree as it is (`applyPaneEdit` answers the tree itself, so a host writes nothing). A drag shows its move live and hands
+tree as it is (`applyPaneEdit` answers the tree itself, so a host can skip the write). A drag shows its move live and hands
 its edit once, at release; a drag under way when the grid unmounts hands nothing. A close is no edit: `onClose(panes)`,
 as above.
 

@@ -397,8 +397,8 @@ function Divider(props: {
  * The controls a press inside a pane acts on alone, focusing no pane (target §21, "The pane grid"): a link, a button,
  * a native control that acts on a press (a select, a summary, a button-like or check input; a text field is no
  * control: typing in it works in its pane), an element with a control's role (Elanor's file tree rows are
- * `treeitem`s). A press on one is that control's act, so
- * an open's step is the only one and Back returns to what was shown.
+ * `treeitem`s). A press on one is that control's act, so an open's step is the only one and Back returns to what was
+ * shown.
  */
 const CONTROLS = [
 	"a[href]",

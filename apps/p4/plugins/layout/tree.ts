@@ -20,9 +20,9 @@ export type PaneSplit = {
 export type PaneId = Brand<string, "pi.layout.pane">;
 
 /**
- * A group's id in its tree: made here (`FIRST_GROUP` for a host's first tree, else a fresh one for every group made
- * later: never one a group had before, so an edit made before a change can't name a group made after it) and by a
- * stored tree's parse.
+ * A group's id in its tree: made here (`FIRST_GROUP` for a new tree's group, `paneTree`, else a fresh one for every
+ * group a change makes: never one a group had before, so an edit made before a change can't name a group made after
+ * it) and by a stored tree's parse.
  */
 export type PaneGroupId = Brand<string, "pi.layout.paneGroup">;
 
@@ -65,7 +65,7 @@ export type ResizeEdit = {
 /** The smallest share a node of a split keeps when its divider is dragged. */
 export const MIN_SHARE = 0.1;
 
-/** The id of a host's first tree's group (`g1`; every group made later gets a fresh id, `freshGroupId`). */
+/** The id of a new tree's group (`g1`, `paneTree`; every group a change makes gets a fresh id, `freshGroupId`). */
 const FIRST_GROUP = "g1" as PaneGroupId;
 
 /** A tree of one group holding `panes`, the first active. */

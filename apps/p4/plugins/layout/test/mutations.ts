@@ -126,9 +126,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const added = freshGroup([pane]);",
 		// The id the tree made before: one past the largest `g<n>` in the tree, which a gone group's could be.
 		replace:
-			// In two pieces, so that neither reads as a template's placeholder.
-			'const added: PaneGroup = { kind: "group", paneGroup: `g$' +
-			"{Math.max(0, ...groupsOf(tree).map((each) => Number(/^g(\\d+)$/.exec(each.paneGroup)?.[1] ?? 0))) + 1}` as PaneGroupId, tabs: [pane], active: pane };",
+			'const added: PaneGroup = { kind: "group", paneGroup: ("g" + (Math.max(0, ...groupsOf(tree).map((each) => Number(/^g(\\d+)$/.exec(each.paneGroup)?.[1] ?? 0))) + 1)) as PaneGroupId, tabs: [pane], active: pane };',
 		tests: [`${L}/test/tree.test.ts`, "plugins/coding/test/area-grid.test.ts"],
 		fails: "a new id for the new group",
 	},
