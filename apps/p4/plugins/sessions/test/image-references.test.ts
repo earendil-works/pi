@@ -127,6 +127,28 @@ describe("the queue and unchanged views", () => {
 		assert.equal(second.entries, first.entries, "the same mapped entries");
 		assert.equal(second.docs["pi.inbox"], first.docs["pi.inbox"], "the same mapped queue");
 	});
+
+	// Page audit round 2 (sessions-subagents-1 M7): the cache key was kept before the mapping, so the next view (a token
+	// changing only the documents) sent the previous transcript.
+	it("maps entries again after a mapping that threw, never sending the previous ones", () => {
+		let broken = true;
+		const image = {
+			type: "image",
+			mimeType: "image/png",
+			get data() {
+				if (broken) throw new Error("unreadable");
+				return PNG;
+			},
+		};
+		const entry = { ...shot, model: [{ ...shot.model[0]!, content: [image] }] };
+		const map = viewMapper();
+		map(view([text]));
+		const entries = [text, entry];
+		assert.throws(() => map(view(entries)), /unreadable/);
+		broken = false;
+		const healed = map(view(entries, { "pi.live": {} })) as unknown as { entries: object[] };
+		assert.equal(healed.entries.length, 2);
+	});
 });
 
 describe("mentions' expansions", () => {
