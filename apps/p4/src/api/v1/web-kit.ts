@@ -50,6 +50,7 @@ export {
 	useInviteLinks,
 	usePersonRoles,
 	usePicker,
+	usePrivatePreview,
 } from "../../things/lists-page.ts";
 export { usePlaceAt } from "../../things/names.ts";
 export { recommendedAt } from "../../things/recommended.ts";

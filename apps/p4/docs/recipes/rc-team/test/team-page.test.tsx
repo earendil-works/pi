@@ -145,8 +145,6 @@ describe("the may write switch", () => {
 		by: { kind: "removed" },
 		set: "viewer",
 		rowHere: false,
-		inherited: null,
-		whenPrivate: null,
 		opens: true,
 		owner: false,
 		...fields,
@@ -154,7 +152,7 @@ describe("the may write switch", () => {
 
 	// Page audit round 2 (recipes B3): off on an inherited role changed nothing, and off on an own Editor row took Edit.
 	it("is on and fixed where Write comes from elsewhere; changeable where its own row gives it, or none does", () => {
-		const inherited = row({ role: "editor", set: "editor", inherited: { role: "editor", from: pi } });
+		const inherited = row({ role: "editor", set: "editor" });
 		assert.deepEqual(switchOf(inherited), { on: true, fixed: true }, "an Editor from above");
 		const ownEditor = row({ role: "editor", set: "editor", rowHere: true });
 		assert.deepEqual(switchOf(ownEditor), { on: true, fixed: true }, "their own Editor row: off would take Edit");

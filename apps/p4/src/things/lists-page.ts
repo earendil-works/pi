@@ -63,6 +63,8 @@ import {
 	type PiGroupRow,
 	type PiLinkRow,
 	type PiPersonRow,
+	type PrivateLeaving,
+	PrivatePreview,
 	type RolePlaceRow,
 	RolePlaces,
 	SelectionList,
@@ -201,6 +203,18 @@ export function usePersonRoles(person: PersonId): WholeHold<PersonRoleRow> {
 
 /** What a person's roles' hold reads. */
 const ROLES = ["roles"] as const;
+
+/**
+ * The parties Private would stop coming in at `workspace` (`PrivatePreview`), whole and live, for its Share holders:
+ * Share's Private confirm, held while it asks.
+ */
+export function usePrivatePreview(workspace: WorkspaceId): WholeHold<PrivateLeaving> {
+	const hold = useHeld(PrivatePreview, { workspace }, LEAVING);
+	return hold.kind === "ready" ? (wholeOf(hold.held.data.leaving) as WholeHold<PrivateLeaving>) : hold;
+}
+
+/** What Private's preview's hold reads. */
+const LEAVING = ["leaving"] as const;
 
 /**
  * The live workspaces at or below `under` where the caller has a role (`RolePlaces`), with `containers` only those of a

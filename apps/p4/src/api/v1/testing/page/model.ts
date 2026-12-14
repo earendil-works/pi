@@ -26,6 +26,7 @@ import {
 	type ManagedRow,
 	type OpensWith,
 	type OrderedMember,
+	type PartyKey,
 	type PathRow,
 	type PersonGroup,
 	type PersonId,
@@ -36,6 +37,7 @@ import {
 	type PiPersonRow,
 	type Preference,
 	partyKey,
+	type Role,
 	type RolePlaceRow,
 	type Rung,
 	type Schema,
@@ -55,6 +57,7 @@ import type { GroupInfo } from "../../../../things/group.ts";
 import {
 	ArchivedRowOrder,
 	ChildRowOrder,
+	type InheritedRole,
 	type LinkPerson,
 	LinkPersonOrder,
 	LinkRowOrder,
@@ -65,6 +68,7 @@ import {
 	PiGroupRowOrder,
 	PiLinkRowOrder,
 	PiPersonRowOrder,
+	PrivateLeavingOrder,
 	RolePlaceRowOrder,
 	ShareRowOrder,
 	ThingRowOrder,
@@ -134,11 +138,20 @@ export type StandInPlace = {
 	readonly marks?: RowMarks;
 	readonly makes?: Makes;
 	readonly role?: Rung;
-	readonly people?: readonly ShareRow[];
+	readonly people?: readonly StandInShareRow[];
 	readonly invites?: readonly StandInLink[];
 	readonly archived?: readonly ArchivedRow[];
 	readonly things?: readonly StandInThing[];
 	readonly children?: readonly StandInPlace[];
+};
+
+/**
+ * A party with a role at a place or on a thing as Share lists it, with what it would have without its own row there
+ * (`PartyInherited`; none: nothing) and keep were the place Private (`PrivatePreview` lists it when that is `none`).
+ */
+export type StandInShareRow = ShareRow & {
+	readonly inherited?: InheritedRole;
+	readonly whenPrivate?: Role | null;
 };
 
 /** An open invite link of a place as Share lists it, and the people it brought as its sheet lists them (`InviteLink`). */
@@ -164,7 +177,7 @@ export type StandInThing = {
 	readonly facts?: StandInFacts;
 	readonly marks?: RowMarks;
 	/** The parties with a role on the thing, as its Share lists them (`ShareList` with the thing). */
-	readonly people?: readonly ShareRow[];
+	readonly people?: readonly StandInShareRow[];
 };
 
 /**
@@ -232,7 +245,7 @@ type Place = {
 	facts: Required<StandInFacts>;
 	makes: Makes;
 	readonly role: Rung | undefined;
-	people: readonly ShareRow[];
+	people: readonly StandInShareRow[];
 	invites: readonly StandInLink[];
 	archived: readonly ArchivedRow[];
 	things: StandInThing[];
@@ -511,14 +524,38 @@ export class StandInModel {
 	 */
 	sharing(workspace: WorkspaceId, thing: ThingId | ""): StandInRows<typeof ShareRowOrder.schema> {
 		const id = this.resolved(workspace);
-		return this.#rowsOf(`sharing:${id}:${thing}`, ShareRowOrder, () => {
-			if (thing === "") return this.#places.get(id)?.people ?? [];
-			for (let place = this.#places.get(id); place !== undefined; place = this.#parentOf(place)) {
-				const found = place.things.find((each) => each.thing === thing);
-				if (found !== undefined) return found.people ?? [];
-			}
-			return [];
-		});
+		return this.#rowsOf(`sharing:${id}:${thing}`, ShareRowOrder, () =>
+			this.#sharingRows(id, thing).map(({ inherited: _, whenPrivate: __, ...row }) => row),
+		);
+	}
+
+	/** The parties Private would stop at place `workspace` (its rows whose `whenPrivate` is `none`), live, by key. */
+	leaving(workspace: WorkspaceId): StandInRows<typeof PrivateLeavingOrder.schema> {
+		const id = this.resolved(workspace);
+		return this.#rowsOf(`leaving:${id}`, PrivateLeavingOrder, () =>
+			this.#sharingRows(id, "")
+				.filter((row) => row.whenPrivate === "none")
+				.map(({ partyKey, party, name, unnamed, role }) => ({ partyKey, party, name, unnamed, role })),
+		);
+	}
+
+	/** What party `party` would have at place `workspace`, or on `thing` there, without its own row (its row's), live. */
+	inherited(workspace: WorkspaceId, thing: ThingId | "", party: PartyKey): StandInValue<InheritedRole> {
+		const id = this.resolved(workspace);
+		return this.#value(
+			`inherited:${id}:${thing}:${party}`,
+			() => this.#sharingRows(id, thing).find((row) => row.partyKey === party)?.inherited ?? null,
+		);
+	}
+
+	/** The share rows of place `id`, or of `thing` there (found up its path), as seeded. */
+	#sharingRows(id: WorkspaceId, thing: ThingId | ""): readonly StandInShareRow[] {
+		if (thing === "") return this.#places.get(id)?.people ?? [];
+		for (let place = this.#places.get(id); place !== undefined; place = this.#parentOf(place)) {
+			const found = place.things.find((each) => each.thing === thing);
+			if (found !== undefined) return found.people ?? [];
+		}
+		return [];
 	}
 
 	/** Place `workspace`'s open invite links, live, by key. */
@@ -778,7 +815,7 @@ export class StandInModel {
 	}
 
 	/** Sets the parties with a role at place `row`, or on thing `row`, as its Share lists them. */
-	setPeople(row: ThingOrWorkspaceId, people: readonly ShareRow[]): void {
+	setPeople(row: ThingOrWorkspaceId, people: readonly StandInShareRow[]): void {
 		const place = this.#places.get(this.resolved(row as WorkspaceId));
 		if (place !== undefined) place.people = people;
 		else this.#changeThing(row as ThingId, (thing) => ({ ...thing, people }));

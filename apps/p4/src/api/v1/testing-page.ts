@@ -19,6 +19,7 @@ export type {
 	StandInPlace,
 	StandInPreference,
 	StandInSelection,
+	StandInShareRow,
 	StandInThing,
 	Standing,
 } from "./testing/page/model.ts";

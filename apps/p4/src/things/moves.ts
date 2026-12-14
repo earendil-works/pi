@@ -11,15 +11,18 @@ import {
 	int,
 	KindName,
 	MessageSchema,
+	nul,
 	obj,
 	Server,
 	type Static,
 	str,
 	ThingId,
+	union,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { shareRowFields } from "./lists.ts";
 import { thingsPlugin } from "./plugin.ts";
+import { Role, Rung } from "./rungs.ts";
 
 /** How many uses of groups managed by a workspace it leaves a move removed: role rows, invites. */
 export const MovedUses = obj({ roles: int(), invites: int() });
@@ -40,10 +43,15 @@ export const ChoiceCount = obj({ thing: ThingId, what: MessageSchema, count: int
 export type ChoiceCount = Static<typeof ChoiceCount>;
 
 /**
- * A party a move takes the workspace from, as the caller's share list at the parent shows it, but without `owner`: an
- * owner never loses a workspace (their Admin row at Pi holds everywhere).
+ * A party a move takes the workspace from, as the caller's share list at the parent shows it, but without `owner` (an
+ * owner never loses a workspace: their Admin row at Pi holds everywhere), with what it would have there without its own
+ * row (`inherited`) and keep were the parent Private (`whenPrivate`).
  */
-export const LostParty = obj(shareRowFields());
+export const LostParty = obj({
+	...shareRowFields(),
+	inherited: union([obj({ role: Rung, from: WorkspaceId }), nul()]),
+	whenPrivate: union([Role, nul()]),
+});
 
 /** A party a move takes away (see `LostParty`). */
 export type LostParty = Static<typeof LostParty>;

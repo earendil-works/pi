@@ -1,8 +1,6 @@
 // Share's pure rules (`share-order.ts`, `invite-preview.ts`; target §11, §14, §18), as tables: the rows' order (owners
-// first, then by role, then named parties by name, unnamed agents last; the people here first where known), who stops
-// coming in when a place goes Private (rows from above the World says keep nothing once it is Private), when a row's
-// menu offers Use inherited (a row of the party's own here), and the invite preview's words (the World's answer named
-// per listed thing, ticks lowest rung first).
+// first, then by role, then named parties by name, unnamed agents last; the people here first where known), and the
+// invite preview's words (the World's answer named per listed thing, ticks lowest rung first).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -10,7 +8,7 @@ import "@earendil-works/p4/v1";
 import type { KindView, Rung, ShareRow, ThingListRow } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { previewLines } from "../invite-preview.ts";
-import { hereFirst, inheritedChoice, isHere, leavingOnPrivate, shareOrder } from "../share-order.ts";
+import { hereFirst, isHere, shareOrder } from "../share-order.ts";
 
 const P = ids.workspace("p");
 
@@ -27,8 +25,6 @@ function row(name: string, fields: Partial<ShareRow> = {}): ShareRow {
 		by: { kind: "removed" },
 		set: "editor",
 		rowHere: true,
-		inherited: null,
-		whenPrivate: "editor",
 		opens: true,
 		owner: false,
 		...fields,
@@ -79,32 +75,6 @@ describe("Share's order by role, and with who is here", () => {
 				["Ada", false],
 			],
 		);
-	});
-});
-
-describe("who stops coming in when a place goes Private", () => {
-	const CASES: readonly { readonly row: ShareRow; readonly leaves: boolean }[] = [
-		{ row: row("Here"), leaves: false },
-		{ row: row("Above", { from: P, whenPrivate: "none" }), leaves: true },
-		{ row: row("Kept by a group here", { from: P, whenPrivate: "viewer" }), leaves: false },
-		{ row: row("Admin above", { from: P, role: "admin", whenPrivate: "admin" }), leaves: false },
-	];
-	for (const { row: each, leaves } of CASES)
-		it(`${each.name}: ${leaves ? "stops" : "stays"}`, () => {
-			assert.equal(leavingOnPrivate([each]).length === 1, leaves, "whether going Private stops the row");
-		});
-});
-
-describe("Use inherited", () => {
-	it("is offered with the party's own row here and something from above, never without a row of its own here", () => {
-		const inherited = { role: "editor", from: P } as const;
-		assert.deepEqual(inheritedChoice(row("Here", { inherited })), inherited);
-		assert.equal(
-			inheritedChoice(row("Decided by a group here", { rowHere: false, inherited })),
-			null,
-			"no Use inherited without a row of its own here",
-		);
-		assert.equal(inheritedChoice(row("Alone")), null);
 	});
 });
 

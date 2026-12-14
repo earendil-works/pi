@@ -96,9 +96,20 @@ export function reportedLosses(
 		const row = here === undefined ? undefined : shareRow(r, here, key, undefined);
 		if (row === undefined) unseenParties++;
 		else {
-			// The report's row has no `owner` (no lost party is one: their Admin row at Pi holds everywhere).
+			// The report's row has no `owner` (no lost party is one: their Admin row at Pi holds everywhere); it has what the
+			// party would have at the parent without its own row there, and keep were the parent Private.
 			const { owner: _, ...lost } = row;
-			parties.push(lost);
+			const of = r.rules.partiesOfKey(key);
+			const inherited = r.rules.inheritedRole(of, parent, undefined);
+			parties.push({
+				...lost,
+				// The walks keep places as text (`role-at.ts`); a row above a workspace is on a workspace.
+				inherited:
+					inherited.role === "none" || inherited.decided === null
+						? null
+						: { role: inherited.role, from: inherited.decided.at as WorkspaceId },
+				whenPrivate: r.rules.whenPrivateRole(of, parent, undefined).role,
+			});
 		}
 	}
 	return { things, unseenThings, parties, unseenParties, groupUses };

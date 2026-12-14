@@ -13,6 +13,7 @@
 
 import {
 	matchesWords,
+	PartyInherited,
 	type PersonId,
 	RUNGS,
 	type Rung,
@@ -35,6 +36,7 @@ import {
 	RowSheet,
 	SearchField,
 	useAction,
+	useHeld,
 	useLinks,
 	useLocate,
 	useMe,
@@ -56,7 +58,7 @@ import { partyIcon, usePartyLabel, usePartyMark } from "./party-label.ts";
 import { MachineOwnerLine, OwnerAct, usePeopleActs } from "./person-manage.tsx";
 import { PrivateSwitch } from "./private-switch.tsx";
 import { labelsOf, type RoleChoice, roleText, targetOf, write } from "./share.ts";
-import { hereFirst, inheritedChoice, isHere, shareOrder } from "./share-order.ts";
+import { hereFirst, isHere, shareOrder } from "./share-order.ts";
 import styles from "./share-rows.module.css";
 import { type ShareTicks, usePluginRoles, useShareTicks } from "./share-ticks.ts";
 import { WhyLine } from "./share-why.tsx";
@@ -148,9 +150,7 @@ export const ShareRows = memo(function ShareRows({
 					/>
 				</RowList>
 			)}
-			{thing === undefined && share !== undefined ? (
-				<PrivateSwitch rows={sorted} share={share} workspace={workspace} />
-			) : null}
+			{thing === undefined && share !== undefined ? <PrivateSwitch share={share} workspace={workspace} /> : null}
 			{filtering ? (
 				<SearchField
 					autoFocus={false}
@@ -332,9 +332,16 @@ function PartySheet({
 	const placeName = origins.get(workspace) ?? "";
 	const name = label(row.party, row.name);
 	const offered = row.party.kind === "agent" ? roles.agents : roles.people;
-	const inherit = inheritedChoice(row);
 	const target = row.opens ? targetOf(row.party, workspace) : undefined;
 	const editable = share !== undefined && !row.owner;
+	// Use inherited is offered only with the party's own row here (what `unsetRole` removes): its rung from above, the
+	// World's (held while the sheet shows and offers it).
+	const inheritedHold = useHeld(
+		PartyInherited,
+		editable && row.rowHere ? { workspace, thing: thing ?? NO_THING, party: row.partyKey } : undefined,
+		INHERITED,
+	);
+	const inherit = inheritedHold.kind === "ready" ? inheritedHold.held.data.inherited : null;
 	// One write at a time (`run`: a second is busy): each is built from the row as last drawn, so a second one sent before
 	// the first's answer would undo it (a second extra role dropping the first).
 	const choose = (choice: RoleChoice) =>
@@ -398,7 +405,8 @@ function PartySheet({
 													label: t(
 														"useInherited",
 														t(RUNG_WORD[inherit.role]),
-														fromWords(origins.get(inherit.from)),
+														// A row on the thing itself (a group's) is this place's.
+														fromWords(inherit.from === null ? placeName : origins.get(inherit.from)),
 													),
 												},
 											]),
@@ -461,3 +469,9 @@ function PersonOwnerAct({ person }: { readonly person: PersonId }) {
 
 /** Use inherited's value among the role's picks (no rung is named so). */
 const INHERIT = "inherit";
+
+/** What a party sheet reads of `PartyInherited`. */
+const INHERITED = ["inherited"] as const;
+
+/** `PartyInherited`'s thing for a place's own list. */
+const NO_THING = "" as ThingId;

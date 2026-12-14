@@ -56,8 +56,6 @@ function person(person: PersonId, name: string): ShareRow {
 		by: { kind: "system", as: "maker" },
 		set: "editor",
 		rowHere: false,
-		inherited: null,
-		whenPrivate: null,
 		opens: true,
 		owner: false,
 	};

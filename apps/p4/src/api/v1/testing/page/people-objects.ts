@@ -42,6 +42,7 @@ import {
 	InviteLinks,
 	LinkPersonOrder,
 	LinkRowOrder,
+	PartyInherited,
 	PersonRoleRowOrder,
 	PersonRoles,
 	PickerList,
@@ -49,6 +50,8 @@ import {
 	PiGroupRowOrder,
 	PiLinkRowOrder,
 	PiPersonRowOrder,
+	PrivateLeavingOrder,
+	PrivatePreview,
 	RolePlaceRowOrder,
 	RolePlaces,
 	ShareList,
@@ -80,6 +83,13 @@ const LinkPeopleRows = standInsPlugin.local("link-people-rows", {
 	version: 1,
 	params: { workspace: WorkspaceId, invite: str() },
 	members: { rows: LinkPersonOrder },
+});
+
+/** The parties Private would stop at a place, the source of `PrivatePreview.leaving`. */
+const PrivateLeavingRows = standInsPlugin.local("private-leaving-rows", {
+	version: 1,
+	params: { workspace: WorkspaceId },
+	members: { rows: PrivateLeavingOrder },
 });
 
 /** One person's role rows, the source of `PersonRoles.roles`. */
@@ -168,6 +178,20 @@ export function servePeople(
 		InviteLinks,
 		({ workspace }, _principal, _admitted, self) => ({
 			list: self.list("list", self.get(LinkRows, { workspace }).rows).value,
+		}),
+		{ admit: sharer },
+	);
+	host.serve(
+		PrivatePreview,
+		({ workspace }, _principal, _admitted, self) => ({
+			leaving: self.list("leaving", self.get(PrivateLeavingRows, { workspace }).rows).value,
+		}),
+		{ admit: sharer },
+	);
+	host.serve(
+		PartyInherited,
+		({ workspace, thing, party }, _principal, _admitted, self) => ({
+			inherited: model.inherited(workspace, thing, party).watch(self),
 		}),
 		{ admit: sharer },
 	);
@@ -298,6 +322,7 @@ function serveSources(host: FacetHost<P4Principal>, model: StandInModel, contain
 	}));
 	host.serve(LinkRows, ({ workspace }, self) => ({ rows: model.invites(workspace).ordered(self) }));
 	host.serve(PersonRoleRows, ({ person }, self) => ({ rows: model.personRoles(person).ordered(self) }));
+	host.serve(PrivateLeavingRows, ({ workspace }, self) => ({ rows: model.leaving(workspace).ordered(self) }));
 	host.serve(LinkPeopleRows, ({ workspace, invite }, self) => ({
 		rows: model.linkPeople(workspace, invite).ordered(self),
 	}));

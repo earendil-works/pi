@@ -71,7 +71,6 @@ import {
 	type PrivatePreviewSource,
 	privateLeaving,
 } from "./previews.ts";
-import type { RoleAnswer } from "./role-at.ts";
 import type { Answer, ThingHere, WorkspaceAccess } from "./rules.ts";
 import { NO_PARENT } from "./tables.ts";
 import type { Computed, RowKey, RowsSpec } from "./world-rows.ts";
@@ -407,8 +406,7 @@ export function onThing(
 
 /**
  * Party `key`'s row of a share list (see `shareList`): its role (`undefined`: none there, no row), the row that decides
- * it (`from`, and who set it: `by`), what it would have without its row on the list's target (`inherited`), its name
- * under the hidden-names rule, and whether it is an owner.
+ * it (`from`, and who set it: `by`), its name under the hidden-names rule, and whether it is an owner.
  */
 export function shareRow(
 	r: ListReads,
@@ -429,7 +427,6 @@ export function shareEntry(
 	key: PartyKey,
 	on: { readonly thing: ThingId; readonly given: ThingHere } | undefined,
 ): { readonly row: ShareRow; readonly named: readonly PartyKey[] } | undefined {
-	// Whom the party counts as, read once for both walks.
 	const parties = r.rules.partiesOfKey(key);
 	const role = r.rules.shareRole(parties, here.workspace, on);
 	if (role.role === "none" || role.decided === null) return undefined;
@@ -460,24 +457,11 @@ export function shareEntry(
 		by: whyOf(r, decided, here.who),
 		set,
 		rowHere: r.c.roles.get({ at: target, partyKey: key }) !== undefined,
-		inherited: inheritedRow(r.rules.inheritedRole(parties, here.workspace, on)),
-		// Private is a workspace's switch: a thing's list has no use for it.
-		whenPrivate: on === undefined ? r.rules.whenPrivateRole(parties, here.workspace, undefined).role : null,
 		// A workspace's list names parties with a row of their own on its path, present there: their pages open (no walk).
 		opens: party.kind !== "agent" && (on === undefined || opensHere(r, here, party)),
 		owner,
 	};
 	return { row, named: setterOf(decided?.by) };
-}
-
-/**
- * `ShareRow`'s `inherited` from `answer`, a party's role without its own row on the list's target: its rung and where
- * the row deciding it sits, `null` for none.
- */
-function inheritedRow(answer: RoleAnswer): ShareRow["inherited"] {
-	return answer.role === "none" || answer.decided === null
-		? null
-		: { role: answer.role, from: answer.decided.at as WorkspaceId };
 }
 
 /**
@@ -546,8 +530,6 @@ export function memberThrough(
 ): { readonly row: ShareRow; readonly through: GroupId; readonly named: readonly PartyKey[] } | undefined {
 	// Present there by who wins (their own None row removes them, whatever their groups' rows).
 	const member = r.rules.who({ kind: "person", person });
-	// With no row of their own on the path (both callers locate them by it first), this is also what they would have
-	// without one: their `inherited`, no further walk.
 	const role = r.rules.roleAt(member, here.workspace);
 	if (role.role === "none") return undefined;
 	const met: GroupMeeting = { kind: "met" };
@@ -570,10 +552,8 @@ export function memberThrough(
 	const party: Party = { kind: "person", person };
 	const label = labelled(r.c.persons.get({ person }));
 	if (label === undefined) return undefined;
-	const parties = r.rules.partiesOfKey(partyKey(party));
 	// The group's row decides (its role, where and by whom); the person's own fields are theirs: no row of their own
-	// here (else they would be located by it), what they would have without one (their groups' rows), what they keep
-	// were the place Private, their page opening (here it does).
+	// here (else they would be located by it), their page opening (here it does).
 	const row: ShareRow = {
 		...best.row,
 		partyKey: partyKey(party),
@@ -581,8 +561,6 @@ export function memberThrough(
 		name: label.label,
 		unnamed: false,
 		rowHere: false,
-		inherited: inheritedRow(role),
-		whenPrivate: r.rules.whenPrivateRole(parties, here.workspace, undefined).role,
 		opens: true,
 		owner: false,
 	};

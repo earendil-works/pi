@@ -83,8 +83,6 @@ const party = {
 	by: { kind: "removed" },
 	set: "editor",
 	rowHere: true,
-	inherited: null,
-	whenPrivate: "editor",
 	opens: true,
 	owner: false,
 };
@@ -341,9 +339,6 @@ describe("Locate, served by the World", () => {
 				by: { kind: "system", as: "owner" },
 				set: "admin",
 				rowHere: false,
-				// What it would have without a row at Deploy: the same, from Pi.
-				inherited: { role: "admin", from: pi },
-				whenPrivate: "admin",
 				opens: true,
 				owner: true,
 			},
@@ -496,8 +491,6 @@ describe("Locate, served by the World", () => {
 				by: { kind: "plugin", plugin: "test.maker" },
 				set: "editor",
 				rowHere: false,
-				inherited: { role: "editor", from: org },
-				whenPrivate: "none",
 				opens: true,
 				owner: false,
 			},

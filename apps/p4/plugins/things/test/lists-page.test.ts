@@ -241,8 +241,6 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 						by: { kind: "plugin", plugin: "test.maker" },
 						set: "editor",
 						rowHere: true,
-						inherited: null,
-						whenPrivate: "editor",
 						opens: true,
 						owner: false,
 					},

@@ -844,21 +844,20 @@ describe("a computed list's upkeep", () => {
 	});
 
 	// Astra 12, step 2 round 1: a rename patched the row of the renamed party, not the rows naming them as who set them.
-	it("names a row's inherited rung: its party's without its own row here (Use inherited)", async () => {
+	it("names a party's inherited rung: its own without its own row here (Use inherited, `PartyInherited`)", async () => {
 		const team = await plain(pi, "Team");
 		const owner = await store.machineOwner({}, context);
 		const asOwner: P4Principal = { kind: "person", person: owner.person, name: "Owner" };
 		const kim = await person("Kim", pi, "editor");
 		await role(team, kim.party, "viewer");
-		await holding<{ name: string; role: string; inherited: { role: string; from: string } | null }>(
-			asOwner,
-			ShareList,
-			{ workspace: team, thing: "" },
-			async (held) => {
-				const row = held.rows().find(({ name }) => name === "Kim");
-				assert.deepEqual([row?.role, row?.inherited], ["viewer", { role: "editor", from: pi }]);
-			},
+		const inherited = await w.host.root(
+			async (ctx) =>
+				(await ctx.get(PartyInherited, { workspace: team, thing: ids.thing(""), party: partyKey(kim.party) }))
+					.inherited.value,
+			context,
+			{ principal: asOwner },
 		);
+		assert.deepEqual(inherited, { role: "editor", from: pi });
 	});
 
 	// The World against the reference (step 2's review round): a person's groups changing patched only their own lists.
@@ -1769,7 +1768,7 @@ describe("Share's answers from the World", () => {
 		await store.remove({ workspace: team, thing: plan, caller: kim.caller }, context);
 	});
 
-	it("says what each party keeps were the place Private, by the World's walk: a group row here keeps a member", async () => {
+	it("says who Private would stop, by the World's walk: a group row here keeps a member (`PrivatePreview`)", async () => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team, "admin");
 		const kim = await person("Kim", pi, "editor");
@@ -1778,14 +1777,13 @@ describe("Share's answers from the World", () => {
 		const crew = await store.makeWorkspaceGroup({ workspace: team, name: "Crew" }, context);
 		await store.addToGroup({ group: crew, person: kim.id, source: BY }, context);
 		await role(team, { kind: "group", group: crew }, "viewer");
-		const kept = async (party: Party) => (await shareRowOf(ann.principal, team, party))?.whenPrivate;
-		assert.equal(await kept(kim.party), "viewer", "Kim stays through Crew's row here");
-		assert.equal(await kept(leo.party), "none", "Leo's row from Pi stops");
-		assert.equal(await kept(max.party), "admin", "an Admin row from above passes");
-		assert.equal(await kept(ann.party), "admin");
-		const plan = await board(team, "Plan");
-		const onPlan = await shareRowOf(ann.principal, team, leo.party, plan);
-		assert.equal(onPlan?.whenPrivate, null, "a thing's list has no Private answer: no walk where it isn't offered");
+		await holdingRows<PrivateLeaving>(ann.principal, PrivatePreview, { workspace: team }, "leaving", async (rows) => {
+			const leaving = rows().map(({ partyKey: key }) => key);
+			assert.ok(!leaving.includes(partyKey(kim.party)), "Kim stays through Crew's row here");
+			assert.ok(leaving.includes(partyKey(leo.party)), "Leo's row from Pi stops");
+			assert.ok(!leaving.includes(partyKey(max.party)), "an Admin row from above passes");
+			assert.ok(!leaving.includes(partyKey(ann.party)));
+		});
 	});
 
 	it("names the rung the deciding row was set to where a thing from above caps it, and whether a row is the party's own", async () => {
@@ -1881,7 +1879,7 @@ describe("Share's answers from the World, round 2", () => {
 		assert.equal(others.length, 0, "no answer read for another thing");
 	});
 
-	it("gives a person Locate finds through a group their own fields: no row of theirs here, inherited, their Private answer", async () => {
+	it("gives a person Locate finds through a group their own fields: no row of theirs here, their page opening; their own inherited", async () => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team, "admin");
 		const kim = await person("Kim", pi, "viewer");
@@ -1889,18 +1887,26 @@ describe("Share's answers from the World, round 2", () => {
 		await store.addToGroup({ group: crew, person: kim.id, source: BY }, context);
 		await role(team, { kind: "group", group: crew }, "editor");
 		await store.unsetRole({ workspace: pi, party: kim.party }, context);
-		const row = await w.host.root(
+		const [row, inherited] = await w.host.root(
 			async (ctx) => {
 				const ref = await ctx.get(Locate, { ...NOT_ASKED, workspace: team, person: kim.id });
 				const located = await until(ref.located, (value) => value !== undefined, within("Kim located", ctx));
-				return located?.kind === "ready" && located.placement === "people" ? located.row : undefined;
+				const party = await ctx.get(PartyInherited, {
+					workspace: team,
+					thing: ids.thing(""),
+					party: partyKey(kim.party),
+				});
+				return [
+					located?.kind === "ready" && located.placement === "people" ? located.row : undefined,
+					party.inherited.value,
+				] as const;
 			},
 			context,
 			{ principal: ann.principal },
 		);
 		assert.deepEqual([row?.role, row?.rowHere, row?.opens], ["editor", false, true], "Crew's role, Kim's own fields");
 		// Astra, round 3: what Kim would have without a row of her own is hers (Crew's Editor here), not Crew's.
-		assert.deepEqual(row?.inherited, { role: "editor", from: team }, "Kim's own inherited: Crew's Editor at Team");
+		assert.deepEqual(inherited, { role: "editor", from: team }, "Kim's own inherited: Crew's Editor at Team");
 	});
 });
 

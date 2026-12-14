@@ -178,17 +178,17 @@ export type ShareBy = Static<typeof ShareBy>;
  * (`extras`), where the row that decides sits (`from`: `null` on the list's own target, the thing when one is asked,
  * else the workspace; otherwise the workspace above it was set at, on the reader's own path), who set that row
  * (`by`) and the rung that row was set to (`set`: above `role` where a thing from above caps it, "Editor at Team, limited
- * to Participant here"), whether the party has its own row on the list's target (`rowHere`: what Use inherited removes),
- * what it would have without that row (`inherited`: its rung from above and where that row sits, `null`: nothing from
- * above; Share's "Use inherited (Editor from P)"), what it would keep were the workspace Private (`whenPrivate`, the
- * World's walk with rows from above stopping there: `none` for those Private's switch says stop coming in; `null` on a
- * thing's list, where Private isn't offered), whether
+ * to Participant here"), whether the party has its own row on the list's target (`rowHere`: what Use inherited removes;
+ * what it would have without it is `PartyInherited`'s, and who Private would stop `PrivatePreview`'s), whether
  * its page opens for the reader here (`opens`: as `Locate` admits it, by its own row on the path or, for a person,
  * through a group whose members the reader may see; never a session's agents), and whether it is an owner (`owner`: the locked Admin row at Pi, listed for every reader).
  */
 export const ShareRow = obj({ ...shareRowFields(), owner: bool() });
 
-/** A share row's fields but `owner` (see `ShareRow`), which a move's lost party has too (`moves.ts`: no owner is lost). */
+/**
+ * A share row's fields but `owner` (see `ShareRow`), which a move's lost party has too, with its own two more
+ * (`moves.ts`: no owner is lost).
+ */
 export function shareRowFields() {
 	return {
 		partyKey: PartyKey,
@@ -201,8 +201,6 @@ export function shareRowFields() {
 		by: ShareBy,
 		set: Rung,
 		rowHere: bool(),
-		inherited: union([obj({ role: Rung, from: WorkspaceId }), nul()]),
-		whenPrivate: union([Role, nul()]),
 		opens: bool(),
 	};
 }
@@ -443,7 +441,8 @@ export const RolePlaces = thingsPlugin.remote("role-places", {
  * the thing) that is present there, the owners always among them; kept live as rows, groups, names and Private change.
  */
 export const ShareList = thingsPlugin.remote("share-list", {
-	version: 1,
+	// 2: a row without `inherited` and `whenPrivate` (`PartyInherited`, `PrivatePreview`).
+	version: 2,
 	params: { workspace: WorkspaceId, thing: ThingId },
 	hostAddress: () => Server(),
 	admission: obj({}),

@@ -1448,10 +1448,11 @@ switch changes only the row it writes: where Write comes from elsewhere (a role 
 there) it shows on and is disabled, never an off that changes nothing or takes Edit with it (`switchOf`); one change at
 a time (`action.pending`), a refusal on its `ErrorLine`.
 
-- Draw what the row says (`role`, `from`, `set`, `rowHere`, `inherited`, `whenPrivate`, `by`): the server computes it
-  by the World's rules, so a form never works out roles itself. `by` is who set the deciding row (`ShareSetter`), or for
-  a row an invite link wrote `{ kind: "link", maker }`; `set` the rung that row was set to (above `role` where a thing
-  from above caps it); `whenPrivate` what the party keeps were the place Private (`null` on a thing's list).
+- Draw what the row says (`role`, `from`, `set`, `rowHere`, `by`): the server computes it by the World's rules, so a
+  form never works out roles itself. `by` is who set the deciding row (`ShareSetter`), or for a row an invite link wrote
+  `{ kind: "link", maker }`; `set` the rung that row was set to (above `role` where a thing from above caps it). What a
+  party would have without its own row (`PartyInherited`) and who Private would stop (`usePrivatePreview`) are objects
+  of their own, held only where a sheet shows them.
 - Offer a role on a thing only where its row says `shares` (the reader's per-thing Share, as the write checks).
 - `<Share workspace thing? />` is the built-in one: role menus, Why?, Add people, Invite link, the open links,
   Private.

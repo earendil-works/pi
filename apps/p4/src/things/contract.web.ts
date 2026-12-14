@@ -69,6 +69,7 @@ export {
 	usePeople,
 	usePersonRoles,
 	usePicker,
+	usePrivatePreview,
 	useRolePlaces,
 	useSelection,
 	useThings,
