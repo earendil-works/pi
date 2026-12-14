@@ -6,9 +6,10 @@
 // `error` until the next call; the calls belong to the object any snapshot of it names (`held`, `held.can.<tick>`,
 // `held.plain`, a spread copy: one object), so a component shown for another bell starts clean and a call of the bell
 // before still answers its caller but sets nothing shown now; back on the first bell after another (A, B, A) nothing of
-// the earlier visit shows or makes the new one busy, and a late start of the earlier visit leaves the new one's state
-// alone; a call out keeps its object held past its view's end and the page's eviction (`drain`) until it settles, then
-// the object lingers as any just left; a component's own calls (`useAction()`) keep nothing.
+// the earlier visit shows or makes the new one busy (also across two synchronous commits and a redirect straight back),
+// and a late start of the earlier visit leaves the new one's state alone; a call out keeps its object held past its
+// view's end and the page's eviction (`drain`) until it settles, then the object lingers as any just left; a
+// component's own calls (`useAction()`) keep nothing.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -17,7 +18,8 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, type StandInPlace, standIn } from "@earendil-works/p4/v1/testing/page";
 import { type Action, type Held, type Result, useAction, useThing } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { StrictMode } from "react";
+import { type ReactNode, StrictMode, useEffect, useLayoutEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { heldStoreOf, paramsKey } from "../src/api/v1/web/held-store.ts";
 import { BellKind } from "./plugins/hooks-probe/contract.ts";
 
@@ -64,11 +66,11 @@ const rings: Deferred[] = [];
 /** How a `Ringer` names its object to `useAction`. */
 type Naming = "held" | "tick" | "plain" | "spread" | "own";
 
-/** The latest render's action and the bell it holds, as the test reads them. */
-let shown: { readonly action: Action; readonly thing: ThingId } | undefined;
+/** The latest render's action, the bell it holds and the render's `tick`, as the test reads them. */
+let shown: { readonly action: Action; readonly thing: ThingId; readonly tick: number } | undefined;
 
 /** Holds `thing` and keeps its action (naming the bell as `naming` says) where the test reads it. */
-function Ringer({ thing, naming }: { readonly thing: ThingId; readonly naming: Naming }) {
+function Ringer({ thing, naming, tick }: { readonly thing: ThingId; readonly naming: Naming; readonly tick: number }) {
 	const hold = useThing(BellKind, webshop, thing as typeof bell, NO_READ);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const named =
@@ -83,18 +85,32 @@ function Ringer({ thing, naming }: { readonly thing: ThingId; readonly naming: N
 							held?.can.pull && { ...held.can.pull }
 						: undefined;
 	const action = useAction(named);
-	if (held !== undefined) shown = { action, thing };
+	if (held !== undefined) shown = { action, thing, tick };
 	return <p>{hold.kind}</p>;
 }
 
 const NO_READ = [] as const;
 
 /** `Ringer` for `thing`, its pull's `ring` what `callRing` calls. */
-function Holder({ thing, naming = "held" }: { readonly thing: ThingId; readonly naming?: Naming }) {
+function Holder({ thing, naming, tick }: { readonly thing: ThingId; readonly naming: Naming; readonly tick: number }) {
 	const hold = useThing(BellKind, webshop, thing as typeof bell, NO_READ);
 	const pull = hold.kind === "ready" ? hold.held.can.pull : undefined;
 	if (pull !== undefined) callRing = (ctx) => pull.ring({}, ctx);
-	return <Ringer naming={naming} thing={thing} />;
+	return <Ringer naming={naming} thing={thing} tick={tick} />;
+}
+
+/** Whether the shown tree's effects were cleaned up: set by `Witness`'s cleanup, cleared by its setup. */
+let cleanedUp = false;
+
+/** Unmounted with the bells' holders, in the same commit: its cleanup says theirs ran (one pass runs them all). */
+function Witness() {
+	useEffect(() => {
+		cleanedUp = false;
+		return () => {
+			cleanedUp = true;
+		};
+	}, []);
+	return null;
 }
 
 /** Calls the shown bell's `ring` through its held snapshot (set by `Holder`). */
@@ -103,11 +119,6 @@ let callRing: (ctx: typeof context) => Promise<number> = () => Promise.reject(ne
 /** A ring of the bell shown now, through its action's `run`. */
 function ring(): Promise<Result<number>> {
 	return shown!.action.run((ctx) => callRing(ctx));
-}
-
-/** Settles after the page's commits of the last few turns. */
-function settled(): Promise<void> {
-	return new Promise((resolve) => setTimeout(resolve, 50));
 }
 
 /** `pending` and `error` of the action shown now. */
@@ -147,13 +158,34 @@ describe("useAction on page stand-ins", () => {
 		return page;
 	}
 
+	/** What is shown now, and how many times a tree was rendered. */
+	let now: { thing: ThingId; naming: Naming; tick: number } = { thing: bell, naming: "held", tick: 0 };
+
 	/** Shows `thing` on the open page. */
 	function show(thing: ThingId, naming: Naming = "held"): void {
+		now = { thing, naming, tick: now.tick + 1 };
 		page!.render(
 			<StrictMode>
-				<Holder naming={naming} thing={thing} />
+				<Holder naming={naming} thing={thing} tick={now.tick} />
+				<Witness />
 			</StrictMode>,
 		);
+	}
+
+	/**
+	 * Renders what is shown again and waits for its commit: every state update queued before (an earlier call's end)
+	 * is in it, so what shows after it is what those updates left.
+	 */
+	async function committed(): Promise<void> {
+		show(now.thing, now.naming);
+		const { tick } = now;
+		await waitFor(() => assert.equal(shown?.tick, tick));
+	}
+
+	/** Leaves the bells: renders something else and waits until the holders' effects were cleaned up. */
+	async function away(): Promise<void> {
+		page!.render(<p>elsewhere</p>);
+		await waitFor(() => assert.ok(cleanedUp, "the holders' effects cleaned up"));
 	}
 
 	it("answers the value or the refusal; pending while out, a refusal kept until the next call", async () => {
@@ -257,7 +289,7 @@ describe("useAction on page stand-ins", () => {
 		assert.deepEqual(state(), [false, undefined], "clean for the other bell");
 		late.reject(new Error("too late"));
 		assert.equal((await before).kind, "failed", "the caller still gets its answer");
-		await settled();
+		await committed();
 		assert.deepEqual(state(), [false, undefined], "nothing set for the other");
 	});
 
@@ -277,7 +309,7 @@ describe("useAction on page stand-ins", () => {
 		await waitFor(() => assert.equal(shown!.action.pending, true, "the new visit runs: not busy by the old call"));
 		early.reject(new Error("old refusal"));
 		assert.equal((await first).kind, "failed");
-		await settled();
+		await committed();
 		assert.deepEqual(state(), [true, undefined], "the earlier visit's refusal sets nothing");
 		again.resolve(2);
 		assert.deepEqual(await second, { kind: "done", value: 2 });
@@ -297,7 +329,7 @@ describe("useAction on page stand-ins", () => {
 		const a = runA((ctx) => callRing(ctx));
 		lateA.resolve(9);
 		assert.deepEqual(await a, { kind: "done", value: 9 }, "the late start runs and answers its caller");
-		await settled();
+		await committed();
 		assert.equal(shown!.action.pending, true, "B's call still shows");
 		onOther.reject(new Error("B refused"));
 		const refused = await b;
@@ -333,8 +365,7 @@ describe("useAction on page stand-ins", () => {
 		const one = ring();
 		await waitFor(() => assert.equal(shown!.action.pending, true));
 		// A render with a new copy: the same visit, so its call still shows and makes a second one busy.
-		show(bell, "spread");
-		await settled();
+		await committed();
 		assert.equal(shown!.action.pending, true);
 		assert.deepEqual(await ring(), { kind: "busy" });
 		first.resolve(1);
@@ -350,10 +381,7 @@ describe("useAction on page stand-ins", () => {
 		rings.push(out);
 		const call = ring();
 		await waitFor(() => assert.equal(shown!.action.pending, true));
-		p.render(<p>elsewhere</p>);
-		await p.screen.findByText("elsewhere");
-		// The holders gave their takes back (their effects' cleanup ran).
-		await settled();
+		await away();
 		store.drain();
 		const ref = store.peek(BellKind.contract, key);
 		assert.ok(ref !== undefined, "still filed: the call keeps it");
@@ -363,6 +391,37 @@ describe("useAction on page stand-ins", () => {
 		assert.equal(store.lingering, 1, "given back: it lingers as a reference just left");
 		store.drain();
 		assert.ok(store.peek(BellKind.contract, key) === undefined, "released by the next drain");
+	});
+
+	// Astra, ERNDL-1793 round 1: a thrown value whose `message` getter throws escaped before the call ended: the next
+	// call said busy and the keep was never given back.
+	it("ends a call refused with a value whose text throws when read: the next call runs, the keep is given back", async () => {
+		const p = await open(bell);
+		const store = heldStoreOf(p.host);
+		const key = paramsKey({ workspace: webshop, thing: bell });
+		const thrown = Object.defineProperty(new Error(), "message", {
+			get() {
+				throw new Error("its text unreadable");
+			},
+		});
+		const result = await shown!.action.run(() => Promise.reject(thrown));
+		assert.deepEqual(result, { kind: "failed", error: "Something went wrong." });
+		const next = deferred();
+		rings.push(next);
+		const two = ring();
+		next.resolve(2);
+		assert.deepEqual(await two, { kind: "done", value: 2 }, "the next call runs: not busy");
+		await away();
+		store.drain();
+		assert.ok(store.peek(BellKind.contract, key) === undefined, "released: nothing kept it");
+	});
+
+	// Opus, ERNDL-1793 round 1: sites key effects and memos on the answer.
+	it("answers the same object across a render while its state stays", async () => {
+		await open(bell);
+		const before = shown!.action;
+		await committed();
+		assert.ok(shown!.action === before, "the answer stays the same object while its state does");
 	});
 
 	it("takes snapshots only: held.data names no object (type checks; never run)", () => {
@@ -384,12 +443,113 @@ describe("useAction on page stand-ins", () => {
 		rings.push(out);
 		const call = ring();
 		await waitFor(() => assert.equal(shown!.action.pending, true));
-		p.render(<p>elsewhere</p>);
-		await p.screen.findByText("elsewhere");
-		await settled();
+		await away();
 		store.drain();
 		assert.ok(store.peek(BellKind.contract, key) === undefined, "released: no call kept it");
 		out.resolve(1);
 		await call;
+	});
+});
+
+/** Both bells held, for a view that switches between them in its own state. */
+function Both({ view: View }: { readonly view: (props: { one: BellHeld; two: BellHeld }) => ReactNode }) {
+	const one = useThing(BellKind, webshop, bell, NO_READ);
+	const two = useThing(BellKind, webshop, other, NO_READ);
+	return one.kind === "ready" && two.kind === "ready" ? <View one={one.held} two={two.held} /> : null;
+}
+
+/** A bell as `Both` hands it on. */
+type BellHeld = Held<typeof BellKind.contract>;
+
+// Astra, ERNDL-1793 round 1: visits across synchronous commits and a redirect straight back (both held).
+describe("useAction's visits across fast switches, under StrictMode", () => {
+	let page: PageStandIns | undefined;
+	afterEach(async () => {
+		await page?.close(context);
+		page = undefined;
+	});
+
+	/** The page with both bells, their `ring` answering 0. */
+	async function opened(): Promise<PageStandIns> {
+		page = await pageStandIns(
+			{
+				tree: TREE,
+				serve: [
+					standIn(BellKind, ({ self }) => ({
+						rings: () => self.derive([], () => 0),
+						rang: () => self.events(),
+						ring: async () => 0,
+					})),
+				],
+			},
+			context,
+		);
+		return page;
+	}
+
+	it("after A, B, A in two synchronous commits, A's new visit is not busy by its earlier call", async () => {
+		const p = await opened();
+		let go: (step: number) => void = () => {};
+		let latest: Action | undefined;
+		const first = Promise.withResolvers<number>();
+		function View({ one, two }: { one: BellHeld; two: BellHeld }) {
+			const [step, setStep] = useState(0);
+			const action = useAction(step === 1 ? two : one);
+			useLayoutEffect(() => {
+				latest = action;
+				go = setStep;
+			});
+			return (
+				<button type="button" onClick={() => void action.run(() => first.promise)}>
+					{action.pending ? "out" : "send"}
+				</button>
+			);
+		}
+		p.render(
+			<StrictMode>
+				<Both view={View} />
+			</StrictMode>,
+		);
+		await p.user.click(await p.screen.findByText("send"));
+		await p.screen.findByText("out");
+		flushSync(() => go(1));
+		flushSync(() => go(2));
+		const result = await latest!.run(() => 42);
+		first.resolve(1);
+		assert.deepEqual(result, { kind: "done", value: 42 });
+	});
+
+	it("on B redirecting straight back to A, A's new visit is not busy by its earlier call", async () => {
+		const p = await opened();
+		const first = Promise.withResolvers<number>();
+		const answered = Promise.withResolvers<string>();
+		function View({ one, two }: { one: BellHeld; two: BellHeld }) {
+			const [step, setStep] = useState(0);
+			const action = useAction(step === 1 ? two : one);
+			// Once per step, with the action of that step's render (as the probe that found it).
+			// biome-ignore lint/correctness/useExhaustiveDependencies: `action` is read at the step it changed to.
+			useLayoutEffect(() => {
+				if (step === 1) setStep(2);
+				if (step === 2) void action.run(() => 42).then((result) => answered.resolve(result.kind));
+			}, [step]);
+			return (
+				<button
+					type="button"
+					onClick={() => (step === 0 && !action.pending ? void action.run(() => first.promise) : setStep(1))}
+				>
+					{action.pending ? "out" : "send"}
+				</button>
+			);
+		}
+		p.render(
+			<StrictMode>
+				<Both view={View} />
+			</StrictMode>,
+		);
+		await p.user.click(await p.screen.findByText("send"));
+		await p.user.click(await p.screen.findByText("out"));
+		const kind = await answered.promise;
+		first.resolve(1);
+		assert.equal(kind, "done");
 	});
 });

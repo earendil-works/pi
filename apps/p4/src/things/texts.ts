@@ -24,20 +24,20 @@ export function messageText(message: MessageData, language: Language | undefined
 
 /**
  * What a failed call says to the person: the message the server sent with it, else the error's own text, else (a value
- * with no text: `Object.create(null)`) "Something went wrong.". Never throws, so a call answering a refusal always
- * settles. One function per language, as `useMessageText`'s.
+ * whose text can't be read: `Object.create(null)`, a throwing `message` getter) "Something went wrong.". Never throws,
+ * so a call answering a refusal always settles. One function per language, as `useMessageText`'s.
  */
 export function useErrorText(): (error: unknown) => string {
 	const text = useMessageText();
 	return useCallback(
 		(error: unknown) => {
-			const message = messageOf(error);
-			if (message !== undefined) return text(message);
-			if (error instanceof Error) return error.message;
+			// Anything may be thrown (a trust boundary): a value with no `toString`, a `message` or `details` getter that
+			// throws. Reading it fails into the fallback words.
 			try {
-				return String(error);
+				const message = messageOf(error);
+				if (message !== undefined) return text(message);
+				return error instanceof Error ? error.message : String(error);
 			} catch {
-				// A thrown value with no `toString` (a trust boundary: anything may be thrown).
 				return text(thingsMessages.message("unknownError"));
 			}
 		},

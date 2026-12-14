@@ -762,8 +762,8 @@ const MOVED_IN: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1271 moved-in: useAction's error is the refusal's message as text",
 		file: "src/api/v1/web/action.ts",
-		find: "const error = errorText(failure);",
-		replace: 'const error = "failed";',
+		find: "error = errorText(failure);",
+		replace: 'error = "failed";',
 		tests: [HOOKS.action],
 		fails: 'data-error=\\"Too loud to ring\\"',
 	},
@@ -4497,7 +4497,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1793: run refuses a second call while one is out (busy)",
 		file: "src/api/v1/web/action.ts",
-		find: "out.current?.has(seq) === true ? Promise.resolve(BUSY) : settle(call),",
+		find: "out.current?.get(owner)?.has(seq) === true ? Promise.resolve(BUSY) : settle(call),",
 		replace: "settle(call),",
 		tests: ["test/action.test.tsx"],
 		fails: "a second call while one is out is busy",
@@ -4507,9 +4507,26 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/action.ts",
 		find: "\t\t\toverlap: settle,",
 		replace:
-			"\t\t\toverlap: <T>(call: (context: Context) => T | Promise<T>) => (out.current?.has(seq) === true ? Promise.resolve(BUSY) : settle(call)),",
+			"\t\t\toverlap: <T>(call: (context: Context) => T | Promise<T>) => (out.current?.get(owner)?.has(seq) === true ? Promise.resolve(BUSY) : settle(call)),",
 		tests: ["test/action.test.tsx"],
 		fails: "overlap ran both: never busy",
+	},
+	{
+		rule: "ERNDL-1793: useAction's answer stays the same object while its state does",
+		file: "src/api/v1/web/action.ts",
+		find: "return useMemo(() => ({ pending, error, ...members }), [pending, error, members]);",
+		replace: "return { pending, error, ...members };",
+		tests: ["test/action.test.tsx"],
+		fails: "the answer stays the same object while its state does",
+	},
+	{
+		rule: "ERNDL-1793: an error whose text throws when read still ends its call",
+		file: "src/things/texts.ts",
+		find: "\t\t\ttry {\n\t\t\t\tconst message = messageOf(error);\n\t\t\t\tif (message !== undefined) return text(message);\n\t\t\t\treturn error instanceof Error ? error.message : String(error);",
+		replace:
+			"\t\t\tif (error instanceof Error) return error.message;\n\t\t\ttry {\n\t\t\t\tconst message = messageOf(error);\n\t\t\t\tif (message !== undefined) return text(message);\n\t\t\t\treturn String(error);",
+		tests: ["test/action.test.tsx"],
+		fails: "its text unreadable",
 	},
 	{
 		rule: "ERNDL-1793: a call out keeps its object held past its view and a drain",

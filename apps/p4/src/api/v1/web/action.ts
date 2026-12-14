@@ -69,7 +69,7 @@ export function useAction(of?: Owned): Action {
 	const errorText = useErrorText();
 	const store = heldStoreOf(useHost());
 	// The component's own object when it names none: one for its life.
-	const [own] = useState<object>(newOwner);
+	const [own] = useState<object>(() => ({}));
 	const resource = of?.[RESOURCE];
 	const owner = resource ?? own;
 	const [committed, setCalls] = useState<Calls>(() => ({ owner, seq: 0, running: 0, error: undefined }));
@@ -82,14 +82,15 @@ export function useAction(of?: Owned): Action {
 		if (committed.seq < seq)
 			setCalls((before) => (before.seq < seq ? { owner, seq, running: 0, error: undefined } : before));
 	}, [committed.seq, seq, owner]);
-	// The calls out per visit, by `seq`: made and written only by the calls, never read in a render. Busy is decided
-	// at the call: two presses in one turn see the same render.
-	const out = useRef<Map<number, number>>(undefined);
+	// The calls out per visit, by owner and `seq` (the visit's key, as `same` reads it): made and written only by the
+	// calls, never read in a render. Busy is decided at the call: two presses in one turn see the same render.
+	const out = useRef<WeakMap<object, Map<number, number>>>(undefined);
 	const members = useMemo(() => {
 		const settle = async <T>(call: (context: Context) => T | Promise<T>): Promise<Settled<T>> => {
-			out.current ??= new Map();
-			const outs = out.current;
-			outs.set(seq, (outs.get(seq) ?? 0) + 1);
+			out.current ??= new WeakMap();
+			const visits = out.current.get(owner) ?? new Map<number, number>();
+			out.current.set(owner, visits);
+			visits.set(seq, (visits.get(seq) ?? 0) + 1);
 			// A call of a visit not stored yet (pressed between its commit and its effect) stores it; one of an earlier
 			// visit changes nothing.
 			setCalls((before) =>
@@ -100,30 +101,30 @@ export function useAction(of?: Owned): Action {
 						: before,
 			);
 			const give = resource === undefined ? NOTHING_KEPT : store.keep(Resource.refOf(resource));
-			const ended = (error: string | undefined) => {
-				const left = outs.get(seq)! - 1;
-				if (left === 0) outs.delete(seq);
-				else outs.set(seq, left);
+			let error: string | undefined;
+			try {
+				const value = await call(BACKGROUND_CONTEXT);
+				return { kind: "done", value };
+			} catch (failure) {
+				error = errorText(failure);
+				return { kind: "failed", error };
+			} finally {
+				// Once, however the call ended: the count (this call's own increment is still in it), the keep and the
+				// shown state.
+				const left = visits.get(seq)! - 1;
+				if (left === 0) visits.delete(seq);
+				else visits.set(seq, left);
 				give();
 				setCalls((before) =>
 					same(before, owner, seq)
 						? { ...before, running: before.running - 1, error: error ?? before.error }
 						: before,
 				);
-			};
-			try {
-				const value = await call(BACKGROUND_CONTEXT);
-				ended(undefined);
-				return { kind: "done", value };
-			} catch (failure) {
-				const error = errorText(failure);
-				ended(error);
-				return { kind: "failed", error };
 			}
 		};
 		return {
 			run: <T>(call: (context: Context) => T | Promise<T>): Promise<Result<T>> =>
-				out.current?.has(seq) === true ? Promise.resolve(BUSY) : settle(call),
+				out.current?.get(owner)?.has(seq) === true ? Promise.resolve(BUSY) : settle(call),
 			overlap: settle,
 		};
 	}, [owner, seq, resource, store, errorText]);
@@ -140,8 +141,3 @@ function same(calls: Calls, owner: object, seq: number): boolean {
 const BUSY = { kind: "busy" } as const;
 
 const NOTHING_KEPT = (): void => {};
-
-/** A component's own object: one of its own. */
-function newOwner(): object {
-	return {};
-}

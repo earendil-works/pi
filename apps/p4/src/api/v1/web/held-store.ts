@@ -56,7 +56,7 @@ export class HeldStore {
 	readonly #options: HeldOptions;
 	readonly #entries = new Map<Contract, Map<string, Entry>>();
 	readonly #lingering = new Set<Entry>();
-	/** Each entry by its reference, for `keep` (one reference is one entry's). */
+	/** Each filed entry by its reference, for `keep` (one reference is one entry's); an entry filed no more leaves it. */
 	readonly #byRef = new WeakMap<object, Entry>();
 	/** Whether a turn's end is to keep the cap (see `HELD_LINGER_CAP`): one queued per burst. */
 	#capQueued = false;
@@ -148,8 +148,7 @@ export class HeldStore {
 	 */
 	keep(ref: object): () => void {
 		const entry = this.#byRef.get(ref);
-		if (entry === undefined || this.#current(entry) !== entry || entry.ref.state.value.kind === "ended")
-			return NOTHING_TO_GIVE;
+		if (entry === undefined || entry.ref.state.value.kind === "ended") return NOTHING_TO_GIVE;
 		return this.#used(entry);
 	}
 
@@ -309,6 +308,7 @@ export class HeldStore {
 		entry.timer = undefined;
 		entry.lease = undefined;
 		this.#lingering.delete(entry);
+		this.#byRef.delete(entry.ref);
 		const byKey = this.#entries.get(entry.Type);
 		if (byKey?.get(entry.key) !== entry) return;
 		byKey.delete(entry.key);
