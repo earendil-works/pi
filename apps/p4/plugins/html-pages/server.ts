@@ -1,24 +1,42 @@
-// The HTML pages plugin on the server: the HTML pages' store (`store.ts`) and the kind (`thingServer`). The things layer makes,
-// links, admits and deletes pages; this file says what a page is for one caller: its newest version, its newest
-// version's errors, a version read whole, and the writes. A make's first version is written before the commit that
-// makes the page (`making`); its versions go when the thing goes (`deleted`).
-
+// The HTML pages plugin on the server: the HTML pages' store (`store.ts`), the kind (`thingServer`), and the page
+// route (`GET /x/pi.html-pages/frame/<workspace>/<page>/<version>`, `framePath`) that serves a version into its
+// sandboxed frame. The things layer makes, links, admits and deletes pages; this file says what a page is for one
+// caller: its newest version, its newest version's errors, a version read whole, a frame's one-time address, and the
+// writes. A make's first version is written before the commit that makes the page (`making`); its versions go when the
+// thing goes (`deleted`). The route holds the page as the person its address signs in (admission applies: 403 without
+// Read) and answers the version's HTML with the bridge in front (`frame.ts`) under the page's own CSP, framed by the
+// Pi's page and the Radius shell around it (`request.framer`); the Pi's page may frame it (`frame-src 'self'`).
 import {
+	type Ctx,
+	checkValue,
+	contribute,
 	defineFacet,
+	type FacetHost,
+	forbidden,
+	isChordError,
 	NO_TIME,
 	type P4Principal,
 	type Reference,
 	type Self,
 	type Watchable,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { thingServer } from "@earendil-works/p4/v1/server";
-import { HtmlPagesKind, type PageErrors, type PageId, type PageVersionRow } from "./contract.ts";
+import { Http, type HttpRequest, type HttpResponse, thingServer } from "@earendil-works/p4/v1/server";
+import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
+import { HtmlPagesKind, type PageErrors, PageId, type PageVersionRow } from "./contract.ts";
+import { framedPage, frameHeaders } from "./frame.ts";
+import { messages } from "./messages.ts";
+import { FRAME_PATH, framePath } from "./own.ts";
+import { htmlPagesPlugin } from "./plugin.ts";
 import { HtmlPagesStore, serveStore } from "./store.ts";
+
+/** What the Pi's page CSP needs: a frame of the page route, which is the Pi's own origin (sandboxed by its own CSP). */
+const FRAME_SOURCES: Readonly<Record<string, readonly string[]>> = { "frame-src": ["'self'"] };
 
 export default defineFacet((host) => {
 	serveStore(host);
 	thingServer(host, HtmlPagesKind, {
-		implement: ({ thing, self }) => {
+		implement: ({ thing, workspace, self }) => {
 			const store = self.get(HtmlPagesStore, {});
 			const newest = newestOf(self, store, thing);
 			return {
@@ -26,6 +44,15 @@ export default defineFacet((host) => {
 				errors: () => errorsOf(self, store, thing, newest),
 				readVersion: ({ version }, ctx) =>
 					store.read({ page: thing, ...(version === undefined ? {} : { version }) }, ctx),
+				frame: async ({ version }, ctx) => {
+					const read = await store.read({ page: thing, ...(version === undefined ? {} : { version }) }, ctx);
+					const path = framePath(workspace, thing, read.version);
+					// Asked at the call: framing is a person's, and a kind's object starts without the sign-in plugin.
+					return {
+						version: read.version,
+						url: await signedUrl(await ctx.get(SignIns, {}), ctx.principal, path, ctx),
+					};
+				},
 				report: ({ version, errors }, ctx) => store.report({ page: thing, version, errors }, ctx),
 				writeVersion: ({ html }, ctx) => store.write({ page: thing, html }, ctx),
 				edit: ({ edits }, ctx) => store.edit({ page: thing, edits }, ctx),
@@ -40,6 +67,7 @@ export default defineFacet((host) => {
 			await (await ctx.get(HtmlPagesStore, {})).clear({ page: thing }, ctx);
 		},
 	});
+	serveFrames(host);
 });
 
 /**
@@ -70,4 +98,64 @@ function errorsOf(
 		const kept = rows[0];
 		return kept !== undefined && kept.version === version ? kept : { version, errors: [] };
 	});
+}
+
+/**
+ * Address `path` signed in as `principal`'s sign-in for one request (a frame loads it once; a view asks again for each
+ * load), refused for a caller signed in otherwise (an agent, a bearer token): a link carries no bearer token.
+ */
+async function signedUrl(
+	signIns: Reference<typeof SignIns>,
+	principal: P4Principal | undefined,
+	path: string,
+	ctx: Ctx<P4Principal>,
+): Promise<string> {
+	if (principal?.kind !== "person" || principal.signIn === undefined) {
+		throw forbidden("html-pages: framing a page needs a person's sign-in", { message: messages.message("noSignIn") });
+	}
+	return (await signIns.urlToken({ signIn: principal.signIn, path }, ctx)).url;
+}
+
+/** Serves the page route on `host`, and lets the Pi's page frame it. */
+function serveFrames(host: FacetHost<P4Principal>): void {
+	contribute(host, htmlPagesPlugin.id("frames"), (self) => {
+		self.contribute(Http, {
+			csp: FRAME_SOURCES,
+			routes: {
+				[`GET ${FRAME_PATH}/:workspace/:page/:version`]: { handler: (request, ctx) => framed(request, ctx) },
+			},
+		});
+	});
+}
+
+/**
+ * The answer to `request` on the page route: the version's HTML framed, 400 for a malformed address, 403 when the
+ * person may not read the page, 404 for a version it doesn't have.
+ */
+async function framed(request: HttpRequest, ctx: Ctx): Promise<HttpResponse> {
+	const { workspace: asked, page: named, version: number } = request.params;
+	const version = Number(number);
+	// The address is the trust boundary: each part checked against its schema.
+	if (checkValue(WorkspaceId, asked) !== undefined || checkValue(PageId, named) !== undefined) {
+		return { kind: "error", status: 400 };
+	}
+	if (!Number.isSafeInteger(version) || version < 1) return { kind: "error", status: 400 };
+	let page: Reference<typeof HtmlPagesKind.contract>;
+	try {
+		// Checked against their schemas just above.
+		page = await ctx.get(HtmlPagesKind.contract, { workspace: asked as WorkspaceId, thing: named as PageId });
+	} catch (error) {
+		if (isChordError(error) && error.code === "forbidden") return { kind: "error", status: 403 };
+		throw error;
+	}
+	try {
+		if (page.readVersion === undefined) return { kind: "error", status: 403 };
+		const read = await page.readVersion({ version }, ctx);
+		return { kind: "html", body: framedPage(read.html), headers: frameHeaders(request.framer) };
+	} catch (error) {
+		if (isChordError(error) && error.code === "invalid") return { kind: "error", status: 404 };
+		throw error;
+	} finally {
+		page.release();
+	}
 }

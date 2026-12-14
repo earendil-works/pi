@@ -25,7 +25,7 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const PAGES = "pi.html-pages";
 
 /** What Read grants: the tick and the members it gives. */
-const READ = ["errors", "newest", "read", "readVersion", "report"];
+const READ = ["errors", "frame", "newest", "read", "readVersion", "report"];
 
 /** What Write grants: the tick and the members it gives. */
 const WRITE = ["edit", "write", "writeVersion"];

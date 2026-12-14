@@ -154,7 +154,7 @@ function checkSize(html: string): void {
 	const bytes = Buffer.byteLength(html, "utf8");
 	if (bytes <= PAGE_BYTES_MAX) return;
 	const mib = (bytes / (1024 * 1024)).toFixed(1);
-	throw invalid("args", `pages: the page is ${mib} MiB (${bytes} bytes of UTF-8); at most 2 MiB`, {
+	throw invalid("args", `html-pages: the page is ${mib} MiB (${bytes} bytes of UTF-8); at most 2 MiB`, {
 		message: messages.message("tooLarge"),
 	});
 }
@@ -200,11 +200,11 @@ function preview(text: string): string {
 
 /** The refusal of an edit that doesn't apply (`detail` for agents and logs, `key` the message people read). */
 function editRefused(detail: string, key: "editNotFound" | "editNotUnique") {
-	return invalid("args", `pages: ${detail}`, { message: messages.message(key) });
+	return invalid("args", `html-pages: ${detail}`, { message: messages.message(key) });
 }
 
 /** The refusal of a version the page doesn't have (`undefined`: it has none). */
 function noVersion(page: PageId, version: number | undefined) {
 	const which = version === undefined ? "no version" : `no version ${version}`;
-	return invalid("args", `pages: ${page} has ${which}`, { message: messages.message("noVersion") });
+	return invalid("args", `html-pages: ${page} has ${which}`, { message: messages.message("noVersion") });
 }

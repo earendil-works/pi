@@ -1,10 +1,11 @@
 // The page kind (`pi.html-pages.page`): an HTML page the agent or a person writes (a chart, a report, a prototype, a tool for
 // one person), every version kept. A page lives in one workspace (its home); people and agents with Editor there may
 // make one (its maker is Admin of it). Read (at Viewer) sees its newest version and what it reported going wrong,
-// reads any version and reports what an open page hit (`report`); Write (at Participant) includes Read and writes the
-// next version, whole or by exact replacements. A page has no state shared between its viewers:
-// what several people use at once is a plugin's kind with a view of its own. Data only (`@earendil-works/p4/v1/pages`):
-// every facet imports it.
+// reads any version, opens one in a sandboxed frame (`frame`: a one-time address of the page route, served under a CSP
+// of its own with an origin of its own) and reports what an open page hit (`report`); Write (at Participant) includes
+// Read and writes the next version, whole or by exact replacements. A page has no state shared between its viewers:
+// what several people use at once is a plugin's kind with a view of its own. Data only
+// (`@earendil-works/p4/v1/html-pages`): every facet imports it.
 
 import {
 	arr,
@@ -89,7 +90,7 @@ export const PageErrors = obj({ version: PageVersion, errors: arr(PageError) });
 export type PageErrors = Static<typeof PageErrors>;
 
 /**
- * A page: Read sees its newest version and its errors, reads any version and reports
+ * A page: Read sees its newest version and its errors, reads and frames any version and reports
  * what an open page hit; Write includes Read and writes the next version.
  */
 export const HtmlPagesKind = htmlPagesPlugin.thing("page", {
@@ -104,6 +105,12 @@ export const HtmlPagesKind = htmlPagesPlugin.thing("page", {
 	methods: {
 		/** Version `version` whole (the newest when left out); refused for a version the page doesn't have. */
 		readVersion: method(obj({ version: opt(PageVersion) }), PageRead),
+		/**
+		 * A one-time address of the page route showing version `version` (the newest when left out) in a sandboxed
+		 * frame, for the calling person's sign-in; refused for a version the page doesn't have and for a caller with no
+		 * sign-in (an agent).
+		 */
+		frame: method(obj({ version: opt(PageVersion) }), obj({ version: PageVersion, url: str() })),
 		/**
 		 * What an open page of version `version` hit (each text cut to `PAGE_ERROR_MAX`): kept while it is the newest,
 		 * each text once, the first `PAGE_ERRORS_MAX`; dropped for an older version.
@@ -122,7 +129,7 @@ export const HtmlPagesKind = htmlPagesPlugin.thing("page", {
 		// version by `PAGE_ERRORS_MAX`).
 		read: {
 			label: messages.message("tickRead"),
-			gives: ["newest", "errors", "readVersion", "report"],
+			gives: ["newest", "errors", "readVersion", "frame", "report"],
 			atLeast: viewer,
 		},
 		// An editing tick gives the reading one (target §3): nobody writes a page they can't see.
