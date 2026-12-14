@@ -1,6 +1,4 @@
-// The chrome's texts (everything that reaches the page is a message): the bar, the app switcher, the View sheet, a
-// title row's Settings, the Plugins chip, the connection, the account menu, the corner button, `/me` and its sign-ins,
-// the page's notes and what a view that throws shows.
+// The chrome's texts: everything that reaches the page is a message.
 
 import { formatTime } from "@earendil-works/p4/v1";
 import { chromePlugin } from "./plugin.ts";

@@ -1,9 +1,6 @@
-// The chrome plugin's web facet: the page's root (`PageRoot`, the frame), the components it offers (the title bar's
-// items, title and slot, the app switcher, the app tiles, the View sheet's slot, the statuses and the person for an app
-// placing them itself, the Plugins page), Pi's This Pi
-// → Plugins row (`PiSettings`), its texts, the person's Theme and Language editors on `/me`, and the page's
-// holds it brings: `Me`, Pi, the owner's `pi.control.plugins` (the Plugins chip) and the appearance, held from the
-// page's start for its life.
+// The chrome plugin's web facet: the page's root (`PageRoot`, the frame) and the components and editors it offers.
+// Its page holds (`Me`, Pi, the owner's `pi.control.plugins`, the appearance) are held from the page's start for its
+// life.
 
 import { defineFacet, PI_WORKSPACE, Translations } from "@earendil-works/p4/v1";
 import {

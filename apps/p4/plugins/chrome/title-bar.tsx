@@ -1,11 +1,6 @@
-// The window's title bar (target §21 "The chrome"): the chrome's one row at the window's top, the same on a desktop
-// and a phone, in an app's window laid into its titlebar area beside the window's controls (frame.module.css). No app
-// or view draws a bar of its own; they fill this one with items (`title-bar-items.tsx`: `TitleBarItem`,
-// `TitleBarTitle`), which render where they are declared, so they keep their context, and portal into the bar's slot
-// they ask for. In order: "leading", the title (the page's icon, title and subtitle; it takes the room left, and its
-// empty space drags the window), "trailing". The chrome's own items come first in "leading" (the switcher) and last in
-// "trailing" (the statuses, the account), given by the frame; an app that places them itself (`frame: "own"`) gets
-// none.
+// The window's title bar (target §21 "The chrome"): the chrome's one row at the window's top, desktop and phone.
+// No app or view draws a bar of its own: they fill this one with items (`title-bar-items.tsx`). An app that places the
+// chrome's own items itself (`frame: "own"`) gets none from the frame.
 
 import { Layout, TopNavigation } from "@earendil-works/elanor-react";
 import { createContext, type ReactNode, type RefCallback, useCallback, useContext, useMemo, useState } from "react";

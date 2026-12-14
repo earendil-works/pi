@@ -1,9 +1,6 @@
-// The title bar's items (the tokens are the chrome's contract's, `/v1/web/chrome`): `TitleBarItem`, content for a slot;
-// `TitleBarTitle`, what the page shows named (its icon, title, subtitle; the latest mounted shows). An item renders
-// where it is declared and portals into its slot in the bar (`title-bar.tsx`), so it keeps its context (a Settings
-// route, a sidebar's collapse); between items of one slot, mount order. Only the page's top view fills the bar: an item
-// or a title inside a hosted view (a pane's view, `useHostedView`) renders nothing and counts nowhere, so a pane never
-// puts anything into the window's bar. With no bar (a whole-page view, the chrome hidden) nothing renders.
+// The title bar's items and title (the tokens are the chrome's contract's, `/v1/web/chrome`).
+// An item renders where it is declared and portals into its slot in the bar, so it keeps its context. Only the page's
+// top view fills the bar: inside a hosted view an item renders nothing, so a pane never puts anything into the bar.
 
 import { Heading } from "@earendil-works/elanor-react";
 import { createPortal } from "@earendil-works/p4/v1/web";

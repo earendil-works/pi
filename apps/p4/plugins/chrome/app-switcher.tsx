@@ -1,11 +1,6 @@
-// `AppSwitcher` (the token is the chrome's contract's, `/v1/web/chrome`): the chrome's one switcher, the same wherever
-// it is drawn (the title bar, an app's drawer): π, a link Home (the Pi mark, named "Home": the one way Home), then
-// Elanor's project switcher as the app switcher (`switcher.ts`): its trigger the app drawing the page with ▾, its menu
-// only the apps, every listed one with its icon, in plugin order, each a link to its destination, the drawing one ✓. It
-// draws the page the chrome's frame draws (`ShownPage`); nothing outside it. An app places it itself
-// (`PlacedSwitcher`), drawn only while the frame draws the app's items (`OwnBar`); compact (π over the drawing app's
-// icon, which still opens the menu), the same controls kept mounted so a focus on them stays, each named in a tooltip
-// (`CompactTip`). Everything it reads is a page-wide hold, so opening it fetches nothing.
+// `AppSwitcher`: the chrome's one switcher, the same wherever it is drawn (the title bar, an app's drawer).
+// The Pi mark is the one way Home. Compact, the same controls stay mounted so a focus on them stays. Everything it
+// reads is a page-wide hold, so opening it fetches nothing.
 
 import { IconButton, ProjectSwitcher } from "@earendil-works/elanor-react";
 import {

@@ -1,22 +1,16 @@
-// The scrollers inside the main area at each history entry (`entry-scroll.ts`): a view's own panes (an app's screen
-// below its header, a transcript, a sidebar's list) keep their positions per entry as the main area does. A screen Back
-// returns to is drawn anew (another route drew another tree in its place), so its scrollers are new elements starting
-// at their start, or a list following its end at the end; the browser's restoration keeps none of them. Each scroller
-// the page scrolled (any scroll event in the main area's subtree, heard in the capture phase: the person's, a view's, a
-// restore's) is known by its place in the tree below the main area: per element from the main area down, its tag, its
-// class and how many earlier siblings have both (a CSS module's class names its part; a state attribute, which changes,
-// takes no part). When the page leaves an entry, each known scroller still in the main area is kept with its position,
-// whether it was at its end (its content's end is kept as the end: a list that grew meanwhile is put at its new end,
-// where it follows it), and the rows it showed that carry a `data-scroll-anchor` key (a list's rows), each with its
-// offset from the scroller's top. Arriving at an entry with scrollers kept, each is put back (`restore.ts`) once an
-// element at its place is drawn, however late its screen draws it, until the person acts on the main area or the page
-// moves on: by the first of its rows drawn, put at its offset again (however the rows above it measure now: estimated,
-// or loaded anew), at the pixel position until one is (or where the list says the first lies: while none is drawn the
-// scroller carries `data-scroll-wanted`, its key, and a list loading its rows in pages loads until it is in and answers
-// `data-scroll-wanted-at`); it carries `data-restoring` meanwhile (`"end"` while it goes to its end), so a list placing
-// itself (the transcript, following its end) tells that scroll from its own. A scroller kept at a place no element
-// takes again (a state class changed, the screen draws otherwise) stays at its start, as before; one inside another
-// scrolled one (a code block scrolled sideways in a transcript) is not kept.
+// The scrollers inside the main area at each history entry (`entry-scroll.ts`): a view's own panes keep their positions
+// per entry as the main area does. A screen Back returns to is drawn anew, so its scrollers are new elements, and the
+// browser's restoration keeps none of them.
+//
+// A scroller is known by its place below the main area: per element, its tag, its class and how many earlier siblings
+// have both (a CSS module's class names its part; a state attribute, which changes, takes no part). One kept at a place
+// no element takes again stays at its start; one inside another scrolled one is not kept.
+//
+// A scroller at its end is kept as at its end: a list that grew meanwhile is put at its new end. Otherwise it is put
+// back by its first drawn row carrying a `data-scroll-anchor` key, at that row's offset, however the rows above it
+// measure now. While no such row is drawn it carries `data-scroll-wanted` (the key), and a list loading in pages loads
+// until it is in and answers `data-scroll-wanted-at`. It carries `data-restoring` meanwhile, so a list placing itself
+// (the transcript, following its end) tells that scroll from its own.
 
 import { EntryRecord, type EntryStorage } from "./entry-positions.ts";
 import { chromePlugin } from "./plugin.ts";

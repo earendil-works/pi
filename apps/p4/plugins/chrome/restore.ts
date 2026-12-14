@@ -1,7 +1,6 @@
-// A restore of a scroller's position (`entry-scroll.ts`, the main area's at Back, Forward, a reload): the scroller put
-// at the position at once where its content reaches it, else again as the content comes, until the content has not
-// grown for a while (`QUIET_MS`, our stand-in for the browser's load event), the person acts on the scroller, or
-// something else scrolls it. The browser's scroll anchoring is off on the scroller meanwhile (`data-restoring`).
+// A restore of a scroller's position (`entry-scroll.ts`: at Back, Forward, a reload). It retries as the content comes
+// until the content has not grown for `QUIET_MS` (our stand-in for the browser's load event), the person acts on the
+// scroller, or something else scrolls it. The browser's scroll anchoring is off meanwhile (`data-restoring`).
 
 import type { Position } from "./entry-positions.ts";
 

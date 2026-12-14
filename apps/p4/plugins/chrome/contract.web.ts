@@ -1,16 +1,5 @@
-// The chrome's web contract (`@earendil-works/p4/v1/web/chrome`, target §18): the components it offers others, as
-// tokens; their implementations come with the chrome's web facet (`Components`). `TitleBarItem`, `TitleBarTitle`: what
-// a screen puts into the window's one title bar, which the chrome draws (its buttons and its title). `AppSwitcher`: the
-// app switcher (π, the way Home, and "<App> ▾"), the one the chrome puts in its bar, for an app that places the
-// chrome's items itself.
-// `AppTiles`: the same apps as a grid of tiles, for a launcher (the home app) and an app's "can't show" screen
-// (`AppCannotShow`). `TopBarSlot`: where the page's top view puts controls of its own into the phone's View sheet
-// ("This tab"). `ChromeMenu`: the chrome's statuses for an app that places the switcher, the statuses and the account
-// itself (`appView`'s `frame: "own"`). `Account`: the person and their account, for such an app to place.
-// `PersonInitial`: a person as their initial in a circle, `Account`'s and wherever people show small (who is here).
-// `ChromeVariant`: the switcher's and the account's compact form, for a collapsed sidebar.
-// `PluginsPage`: the owner's Plugins page, for an app to host. `useChrome`: an app with `frame: "app"` says whether the
-// chrome shows (to the frame, through the chrome's own `ChromeChoice`).
+// The chrome's web contract (`@earendil-works/p4/v1/web/chrome`, target §18): the components it offers others.
+// They are tokens; their implementations come with the chrome's web facet (`Components`).
 
 import { plugin } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useContext, useLayoutEffect } from "react";

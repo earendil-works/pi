@@ -1,22 +1,9 @@
-// The page's frame, the chrome's `PageRoot` (target §21 "The chrome"): what the page shows comes from the page host,
-// asked once (`usePageView`), so the frame knows the view's area before the view renders; `PageView` renders it. Above
-// it the window's one title bar (`title-bar.tsx`), the same at both widths, which the page fills with items
-// (`TitleBarItem`, `TitleBarTitle`); for a whole-page view (`area: "page"`) no bar, only the corner button no view can
-// hide. The chrome puts its own items in the bar (the switcher; the statuses and the account, by the viewport's form),
-// but for an app that places them itself (`frame: "own"`): it places the chrome's `AppSwitcher` (which draws the page
-// the frame gives it, `ShownPage`), `ChromeMenu` (the statuses, `OwnBar`) and `Account`, drawn only while the app's
-// items are, and its main area reaches the window's edges below the bar (no padding, `data-bar`); when its view fails
-// (`ViewBoundary`), the chrome puts its own items back, the account among them, so the way Home stays with the app's
-// own controls gone. An app that decides on the chrome (`frame: "app"`) gets the whole page without it until it says,
-// with `useChrome`, that the chrome shows (`ChromeChoice`). A page no app draws gets its title row above its view
-// (`TargetTitle`), the two in one `ThingTitleScope`, so a thing's Settings face's Rename row starts the title's edit.
-// While the next address loads the frame draws what the page still draws (`useDrawnPage`, the base's rule: the page
-// drawn last, an app only while its plugin registers it), its bar with it, and gives `PageView` (and its parts,
-// `ShownPage`) that page. The view keeps one place in the tree whatever the frame shows around it, so it keeps its
-// state. The document stays at the window's height and the main area below the bar scrolls (frame.module.css): its
-// position is kept per history entry, and it takes the focus where the page arrives with nothing focused
-// (`entry-scroll.ts`). `/me` and an unknown path are the chrome's own; home without an app says there is nothing yet.
-// The page's holds (`pageHold`) render here, outside every view, for the page's life.
+// The page's frame, the chrome's `PageRoot` (target §21 "The chrome"): the bar and the chrome's items around the view.
+// The page host is asked once (`usePageView`), so the frame knows the view's area before the view renders. The view
+// keeps one place in the tree whatever the frame shows around it, so it keeps its state. When an app's own view fails,
+// the chrome puts its own items back, the account among them, so the way Home stays with the app's controls gone.
+// A page no app draws gets its title row and view in one `ThingTitleScope`, so a thing's Settings face's Rename row
+// starts the title's edit. The page's holds (`pageHold`) render here, outside every view, for the page's life.
 
 import { EmptyState, Layout } from "@earendil-works/elanor-react";
 import {

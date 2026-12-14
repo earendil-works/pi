@@ -1,29 +1,21 @@
-// The main area at each history entry (frame.tsx): its scroll position, and the keyboard's scrolling. The frame's main
-// area scrolls, not the document (frame.module.css: no scrollbar may run under an app's window controls), so the
-// browser's own restoration, which keeps the document's position per entry, no longer applies; the frame keeps the main
-// area's as the browser kept the document's. An entry is its Navigation API entry's `id`, new with a replace (its `key`
-// stays), so a restore still waiting never carries over to another page put in its place; a replace keeping what draws
-// the main area (the address but its piece: a view writing its route in place) hands the entry's position and its
-// restore on. An entry's position is taken when the page leaves it (the `navigate` event, before the next page is
-// drawn, but for a replace, whose entry is gone; `pagehide` for a reload or a closed tab; the frame's unmount for an
-// apply of the chrome), if its page was drawn in the main area: a page still loading, or a whole-page view (no
-// scroller), has no position of its own. The positions are kept in the tab's session storage (`entry-positions.ts`). A
-// push or a replace leaves the main area where it is, as `pushState` left the document; after a whole-page view it
-// starts at the top (the offset the main area kept from before would come back, where the document's was clamped).
-// Arriving at an entry with a position (Back, Forward, a reload, the chrome applied anew) puts the main area there once
-// the page drew it, and again as its content grows (a list's rows, a hold's answer coming after the page drew, an
-// element placed further, an image loaded) or shrinks, until the position is reached, the content has not grown for a
-// while (`restore.ts`'s `QUIET_MS`, our stand-in for the browser's load event: the main area then stays where the
-// content allows), the person acts on the main area, something else scrolls it (a view's own scroll, which is then the
-// entry's position), or the page moves on; an entry left before that keeps the position it waited for. The browser's
-// scroll anchoring is off meanwhile: it would move the main area as content comes above. At an arrival at a view in the
-// main area with nothing focused, the main area takes the focus, so the keyboard's scrolling keys scroll it (the
-// document, which they scrolled before, no longer does); where the page's document lacks the focus then (a host's
-// control or a framing page has the keyboard), once it gets it, unless a press in the main area brought it. It is
-// focusable only until another element takes the focus or the person presses in it (a press in a view's own pane then
-// lets the keys scroll that pane). The scrollers inside the main area (a view's own panes) are kept and put back with
-// the main area's position, at the same moments (`scrollers.ts`). The page only reads its navigation here: the history
-// owner (`page-history.ts`) moves it.
+// The main area at each history entry: its scroll position, and the keyboard's scrolling.
+// The main area scrolls, not the document (no scrollbar may run under an app's window controls), so the browser's own
+// restoration doesn't apply; the frame keeps the main area's position per entry as the browser kept the document's.
+//
+// An entry is its Navigation API entry's `id`, new with a replace (its `key` stays), so a restore still waiting never
+// carries over to another page put in its place. A position is taken when the page leaves the entry, only if its page
+// was drawn in the main area: a page still loading, or a whole-page view, has no position of its own. After a
+// whole-page view the main area starts at the top: the offset it kept from before would come back, where the
+// document's was clamped.
+//
+// Arriving at an entry with a position, the main area is put there once the page drew it and again as its content
+// grows or shrinks, until the position is reached, the content is quiet for a while (`QUIET_MS`, our stand-in for the
+// browser's load event), the person acts on it, something else scrolls it, or the page moves on. The browser's scroll
+// anchoring is off meanwhile: it would move the main area as content comes above.
+//
+// At an arrival with nothing focused, the main area takes the focus, so the scrolling keys scroll it (the document
+// doesn't). It is focusable only until another element takes the focus or the person presses in it, so a press in a
+// view's own pane lets the keys scroll that pane. The page only reads its navigation here: `page-history.ts` moves it.
 
 import { type RefObject, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { EntryPositions, tabStorage } from "./entry-positions.ts";

@@ -1,12 +1,7 @@
-// The chrome's own trailing items in a phone's title bar (target §21 "The chrome", phone; the bar is `title-bar.tsx`,
-// its leading item the app switcher), for a page whose app doesn't place them itself (Home, an app under the chrome's
-// items, a page no app draws): the View button, which opens the View sheet while the page's top view put controls into
-// `TopBarSlot` ("This tab"); the owner's Plugins chip as its icon; the connection only while not connected, with its
-// word; the account button, which opens the account sheet (the person's own page, Sign out). The buttons are touch
-// targets of 48 px (Elanor's x-large size). Phone Back is the browser's history: the sheets are entries of it
-// (`useSheet`), nothing is kept besides. A View sheet asked for closes through `useSheet` when the page's view changes
-// in place (an app uninstalled while it drew) or nothing is left to offer in it (no "This tab"), open or still opening,
-// so no empty sheet or stranded entry stays.
+// The chrome's own trailing items in a phone's title bar, for a page whose app doesn't place them itself.
+// The buttons are touch targets of 48 px (Elanor's x-large size). Phone Back is the browser's history: the sheets are
+// entries of it (`useSheet`), nothing is kept besides. A View sheet asked for closes when the page's view changes in
+// place or nothing is left to offer in it, open or still opening, so no empty sheet or stranded entry stays.
 
 import { IconButton } from "@earendil-works/elanor-react";
 import type { PluginsStatus } from "@earendil-works/p4/v1/control";

@@ -1,11 +1,7 @@
-// The title row of a page no app draws (target §21 "The chrome"; a thing, a workspace, a person or a group opened
-// alone): what it shows named, as an app's header names it (a thing's kind icon and its name, else the name), "·
-// Settings" after it while its Settings face shows (a thing's name then its title renamed in place, `ThingTitle`: the
-// face draws no head of its own), and ⚙ at the row's end when Settings is one of its choices: off, a
-// push to its Settings face; on (pressed), back to its view in place (the address replaced: Back goes where the
-// Settings face was opened from). A target whose only face is Settings shows it on and inert. No way up here and no
-// other view: the app's rail and the address are the map (the Settings face has its own one step up, "‹ <place>
-// Settings"). The row is the one title row (`TitleRow`), as an app's header.
+// The title row of a page no app draws (target §21 "The chrome": a thing, workspace, person or group opened alone).
+// The Settings face draws no head of its own, so the thing's name is renamed in place here. ⚙ pressed goes back to
+// the view replacing the address: Back goes where the Settings face was opened from. No way up and no other view
+// here: the app's rail and the address are the map.
 
 import {
 	locatedThing,
