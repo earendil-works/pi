@@ -168,6 +168,7 @@ The task's path above, `process.md` "Review", the diff and its commit messages; 
 | `data.md` | 4.9k | changing stored data: versions, migrations, the test that opens the old store |
 | `testing.md` | 14k | tests |
 | `performance.md` | 4.9k | benches, profiles, counters, the worker budget, cost rules |
+| `install.md` | 3.5k | installing Pi Roam from a terminal (planned): the pieces on dl, the manifest, the install folder |
 | `things.md` | 8.3k | the things layer |
 | `base.md` | 9.1k | server, workers, runner, command, apply, the API, the test harness |
 | `harness.md` | 12k | the agent's worker side |
