@@ -4099,7 +4099,9 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   never ships a superseded facet and gives its plugin a retry mark, builds and records are retired per facet; a
   directory replaced in place dirties what was used beneath it; a plugin whose build fails stays dirty until an apply
   ships a successful build; plugins never overlap. The no-identity rule stays too: it holds for every copy of a contract
-  file, copied by relative path or bundled from a pinned dependency.
+  file, copied by relative path or bundled from a pinned dependency. (**Superseded in part** by "One file watcher:
+  changed is what differs from what runs": changes made during a build and a directory replaced in place are compared
+  with what runs, not latched.)
 
 - **A resolve that completes while its address is still suspended serves nobody; a rollout recovers (ERNDL-1293;
   decided by the main session, reversible; D47, D100, D112, D120, D131):** the problem: a stop asked while an
@@ -4176,7 +4178,10 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   their marks, a revert never cleared, unverified entries committed); each fix added state. Taken: (C) (D172): correct
   by construction and less code; an apply is a person's action that already builds (3 to 100 ms per plugin), and its
   cost is stated (the page's 251 base files and 20 plugins about 9 ms with their discovery again, 3,000 files about 62
-  ms; `benchmarks.md`). Reversible to (B) should that cost matter. What is tracked: each file a build used (with each
+  ms; `benchmarks.md`). Reversible to (B) should that cost matter.
+  (**Superseded in part** by "One file watcher: changed is what differs from what runs": scans between applies trust a
+  stamp unless it is racy, the (B) rule; an apply still reads every compared file whatever its stamp.) What is tracked:
+  each file a build used (with each
   reader's hash: every facet that read it; a discovery's `package.json` with the hash of the bytes discovery parsed),
   the recorded base files (each record's hash), and the directories of the watched trees with their entries (a link
   entry's own inode) and their own inode; nothing under `node_modules` (a build records no package file, a base record
@@ -5422,3 +5427,74 @@ failure, and the shared-hold join's "a watch on it rejects with its error".
 - **How:** `AcceptOptions.admittedOrigin` → `HostLink.admittedOrigin` → the provider side's link `Caller` →
   `CallContext.admittedOrigin` (`SpanCtx` passes it on); `node/http/upgrades.ts` passes the admitted origin. Design §3,
   §4 "The admitted origin", §8, §23 "HTTP".
+
+## One file watcher: changed is what differs from what runs (ERNDL-1781, 2026-12-13; approved by the owner)
+
+- **Problem:** the plugins' watcher latched a plugin's mark on any file event naming a file its builds used or its
+  folder held, and only an apply cleared it. An event says only that something about an entry changed, and on Windows
+  libuv asks `ReadDirectoryChangesW` for last-access changes, so a read is an event: a p4 server's own start build
+  marked every plugin ("32 changes to apply", nothing edited), and the indexer and antivirus kept marking more (libuv's
+  fix is in no release Node 24 or 26 ships). On every system a `touch`, a `chmod`, a checkout, a save of the same bytes
+  or an edit and its revert latched a mark and rebuilt for nothing. Per-directory watches also kept plugin folders from
+  being renamed on Windows (a watch on a directory blocks renaming its ancestors, measured). Filtering events against
+  the last build's record (the draft before this) needed more bookkeeping for edits during a build (an edit to a file a
+  build reads first, a revert during a build, a build never rolled out).
+- **Rule:** "changed" is computed by comparing disk with what runs, for plugins as for base code. One file watcher
+  (`src/node/files/`) keeps what is on disk under its targets (trees and directories alone): each entry's kind and stamp
+  (device, inode, size, modification time), each link's target, each directory's names, and the hash of each file
+  someone compares. An event, of any kind and with any name or none, only asks for a debounced rescan of what it
+  concerns; event kinds are never trusted. A facet's running record is the build that runs (the kind's first set, then
+  what a rollout shipped to every host): the bytes its build read, the targets of the links its imports and its facet
+  file went through (every link of a chain), the listings of the directories its copied files lie in (and of the parent
+  for an `index.*` file) and its folder's files, those as the watcher's layout showed them when the build started and
+  still shows after a rescan of them at its end. A part the start did not show, or that changed while the build ran
+  (also one that came back: names sets and link targets are compared by identity, a commit making a new one for every
+  change), counts as differing: at most one extra rebuild, never a resolution blessed that the build did not make. What
+  lies in `node_modules` or `.git` is no part of a view. A plugin is dirty while a record differs from disk, was built
+  as another plugin record, or is missing once its kind's first set exists (before it nothing runs, so a start shows no
+  changes), and while it still runs (a kind's current set, a running record) though discovery no longer has it (a
+  removal to deliver: every rollout ships it again until one delivers it to every host of its kinds; its records go
+  then); every file in a plugin folder counts, `node_modules` and `.git` aside (plugin folders never nest: discovery
+  refuses overlapping plugins, so a folder's files are its plugin's alone). What disk cannot show stays latched, with
+  one counter for latched marks only (none for edits): a failed build (until a successful one runs, as before), a facet
+  superseded at a rollout, a copy of a removed plugin directory's file (marked at every discovery, built unnamed until
+  the mark clears; also by a build made before the directory went that runs after), an install's rebuild (also of a
+  build started before the install that runs after); a mark clears once every running facet of its plugin, of each kind
+  whose set exists, comes from a build started after it. A plugin whose newer build was shipped but is not known to run
+  everywhere (failed on a host, a rollout stopped after shipping it, a copy of a build rolled out, a host reloaded
+  alone) is dirty until a rollout ships a known build of it everywhere, or its removal reaches every host (a facet that
+  never ran everywhere included, when a host took it). Installs are computed from the package's bytes against what was
+  installed (discovery's bytes, through links followed component by component, until a scan asked for at that discovery
+  read them whatever their stamps; an install counts what its discovery read at once, whatever its caller does next; a
+  top no plugin has any more is forgotten); `set` stays latched (raised by an entry where discovery looks, the
+  repositories linked into a root included, or a changed `package.json`, each of a group, cleared by a discovery after
+  it). Base code is compared as before, on the same watcher.
+- **Stamps, and the verify:** a rescan stats first and reads a compared file only when its stamp changed or while it is
+  racy: its modification time within 5 s of the moment its hash was taken (git's rule tied to the hash's time, so a
+  quick same-size rewrite that kept the stamp is read again whatever the timing of events: measured, 19 of 20 such
+  rewrites kept the stamp on Windows and all of them on Linux; 5 s covers FAT's 2 s resolution and Windows' lazy
+  modification times). An apply's sweep (and `changedBase`'s) verifies instead: it reads every file a record names
+  whatever its stamp, keeping the guarantee that every save completed before an apply counts without trusting a
+  timestamp, since an apply is rare and is the one moment a miss ships stale code (about 20 µs per file read; for p4,
+  20 to 30 ms). Between applies the marks trust a stamp unless it is racy; what they cannot see is a deliberate rewrite
+  that keeps size, inode and modification time (`cp -p` of a same-size file in place), which the next apply's verify
+  reads. A rescan of p4's built-in plugins (1,663 files) costs about 10 ms (measured on Windows and Linux runners).
+- **How it watches:** Windows and macOS: one recursive watch per tree (plugin folders stay renamable on Windows); Linux
+  and Android: one watch per directory, managed by the watcher (Node's recursive watch there walks `node_modules` too
+  and adds its watches asynchronously); every target's ancestors alone, so a target removed or made again is seen; a
+  watch named by an event is made anew (a directory made again at once can keep its inode and birth time), and a watch
+  made asks for a scan of what it serves (on macOS once more 500 ms later: the FSEvents stream goes live after
+  `fs.watch` returns). On Windows the ancestors of every watched tree and directory cannot be renamed while the server
+  runs (the checkout and the roots, as before). A watch that cannot be made is reported once; the verify still sees
+  every save.
+- **Limits:** a change undone again between two scans (within one debounce, seen by esbuild alone) is not seen by a
+  build's view: the build ships, and the marks compare with the start's layout. Modelling esbuild's resolution instead
+  was rejected (its resolver's rules would be copied and drift). Files newly wanted by a rollout (new imports) are
+  unknown until the next scan, about 50 ms; the next apply verifies them. A scan may read a file between its truncation
+  and its write: the plugin flickers dirty for one debounce. A copied file's folder that lies outside every target (the
+  app's API package elsewhere) is no part of a build's view: its bytes are compared, a listing change there is not.
+- **Supersedes** the latched marks and their generations of "Builds staying current" (changes kept while builds run,
+  a directory replaced in place dirtying what was used beneath it), the event rules of the watcher's marks, and the
+  sweep's no-timestamps rule of "A base change answers restart needed" for scans between applies (an apply still reads
+  every compared file). Rejected: filtering events against the last build's record (the holes above); polling (it
+  costs while nothing changes); trusting event kinds (Windows reports reads).

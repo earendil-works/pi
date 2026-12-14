@@ -2377,3 +2377,35 @@ bindings, whether their microtask is scheduled, and the function it runs); a rel
 answers it was forwarded downstream). A re-hold's
 `rebind` is a bit of the hold's flags byte: no byte more. Pushes are as before: the throttled tab of `relay.ts` folds
 its commits exactly as it did. Their numbers come from the first daily run on main.
+
+## One file watcher: rescans stat first, an apply verifies (2026-12-13; ERNDL-1781)
+
+The marks are computed by comparing disk with what runs (decision "One file watcher: changed is what differs from what
+runs"). An event asks for a rescan of the tree or directory it concerns, which lists every directory and stats every
+entry, and reads a compared file only when its stamp changed or while it is racy; an apply's verify reads every
+compared file as the sweep of "A base change answers restart needed" above did (its rows stand for that read: about 21
+µs per file, the 64 KiB steps, the event loop's turns). Measured on GitHub Actions runners (2 vCPU; Windows NTFS,
+Ubuntu ext4), over `apps/p4/plugins` (1,663 files, 79 directories, 12.1 MB), with a standalone script, not this
+package's bench harness; the first run, then the median of runs 2 to 5, in ms:
+
+| | Windows, Node 24 | Windows, Node 26 | Linux, Node 24 | Linux, Node 26 |
+| --- | --- | --- | --- | --- |
+| list every directory | 4.2 / 2.3 | 1.7 / 1.3 | 1.7 / 1.4 | 2.9 / 1.7 |
+| stat every file | 290 (cold, once) / 14 | 11.5 / 11.8 | 8.2 / 7.4 | 7.7 / 6.6 |
+| read and hash every file | 72 / 55 | 75 / 45 | 31 / 23 | 43 / 29 |
+| a rescan, stat first, nothing changed | 14 / 13 | 8.7 / 9.4 | 9.5 / 7.6 | 7.5 / 9.4 |
+| a rescan, stat first, one file changed | 11 / 13 | 7.2 / 9.0 | 7.4 / 7.8 | 9.7 / 9.7 |
+
+- **Stat first** costs a rescan about a third of reading everything (Windows) to a quarter (Linux) and reads nothing
+  while nothing changed: a burst of Windows read events (one per file read, with last-access updates on) costs one
+  debounced rescan of stats, nothing read.
+- **The racy rule** is why a file modified within 5 s of its read is read again by every rescan: a rewrite of the same
+  size right after a write kept size, modification time and inode in 19 of 20 tries on Windows and 20 of 20 on Linux.
+  It costs one read per such file per rescan for those 5 s.
+- **A build's end** asks for a rescan of the targets covering what its view looks at (in practice its root's tree): a
+  rescan as in the table, about 10 ms for these plugins, shared by the builds that end while one runs (scans run one at
+  a time, and every call waiting meanwhile takes the next one), so an apply's builds add one or two rescans.
+- **Memory:** one entry per file under the watched trees (its kind, a stamp string, and the hash of a compared file),
+  one set of names per directory; a layout handed out (a build's start) is shared until a commit changes it, and a
+  record keeps only its view of it (the names sets and link targets it compares), not the layout.
+- The daily bench on main measures applies with this watcher (`test/bench/surfaces.ts`).
