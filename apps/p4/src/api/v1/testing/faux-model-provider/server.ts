@@ -1,6 +1,6 @@
 // The test model provider on the server: its own store (each thing's script), its `info` (signed in) and `models` (its
-// two faux models, a list over `FauxModelRows`), `authorize` (the script in the request's environment, no key), `signInAgain` refused (nothing to sign in
-// to), and its models' definitions (`ModelDefinitions`).
+// two faux models, a list over `FauxModelRows`), `authorize` (the script in the request's environment, no key),
+// `signInAgain` refused (nothing to sign in to), and its models' definitions (`ModelDefinitions`).
 
 import {
 	arr,

@@ -1,7 +1,7 @@
 // A built-in model provider kind on the server (`serveBuiltInKind`): the kind's object over the model providers' store
-// (`info` from its row, `models` its account's rows as a list, `source` from its row and whether its variable is followed now, `authorize`
-// under Use, `signInAgain` under Manage) and its hooks: `making` has the store keep the maker's own finished sign-in
-// through Auth before the make commits.
+// (`info` from its row, `models` its account's rows as a list, `source` from its row and whether its variable is
+// followed now, `authorize` under Use, `signInAgain` under Manage) and its hooks: `making` has the store keep the
+// maker's own finished sign-in through Auth before the make commits.
 
 import {
 	type FacetHost,

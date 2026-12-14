@@ -25,10 +25,16 @@ describe("the built-in kinds", () => {
 	it("each implements the interface with its members and ticks and its own plain source only, made by people from Editor", () => {
 		for (const Kind of BUILT_IN_MODEL_PROVIDERS) {
 			assert.equal(Kind.info.interface?.name, ModelProviderV2.name);
-			assert.equal(Kind.contract.version, 4);
+			assert.equal(Kind.info.interface?.version, 2);
+			assert.equal(Kind.contract.version, 5);
 			assert.deepEqual(Kind.info.make, { atLeast: { people: "editor", agents: "editor" }, for: "people" });
 			const face = memberNames(ModelProviderV2.contract);
-			assert.deepEqual(memberNames(Kind.contract), { ...face, state: [...face.state, "source"] });
+			// In the order the versions added them: the interface's version 2 added `models` after the kind's `source`.
+			const own = memberNames(Kind.contract);
+			assert.deepEqual(
+				{ ...own, state: own.state.toSorted() },
+				{ ...face, state: [...face.state, "source"].toSorted() },
+			);
 			assert.deepEqual(Kind.info.for, { read: "people", use: "agents", manage: "people" });
 			assert.deepEqual(
 				[

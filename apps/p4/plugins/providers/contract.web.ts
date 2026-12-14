@@ -74,7 +74,7 @@ export type ModelPickerHandle = {
  */
 export const ModelPicker = providersWeb.component<ModelPickerProps>("model-picker");
 
-/** What `ModelsRow` takes: a model provider's models (its `models` list's rows) and its provider's name (`info.providerName`). */
+/** What `ModelsRow` takes: a model provider's models (its `models` list's rows) and its provider's name. */
 export type ModelsRowProps = { readonly models: readonly ModelInfo[]; readonly providerName: string };
 
 /**

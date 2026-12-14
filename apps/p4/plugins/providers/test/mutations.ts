@@ -381,9 +381,23 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an account has its account's models only",
 		file: `${P}/model-provider-account.ts`,
-		find: "if (has !== undefined && !has.has(model.id)) continue;",
-		replace: "",
+		find: "if (has === null || has.has(model.id)) infos.push",
+		replace: "infos.push",
 		tests: [`${P}/test/model-provider-account.test.ts`],
+	},
+	{
+		rule: "an account defines no model outside its cut",
+		file: `${P}/model-provider-account.ts`,
+		find: "model === undefined || (has !== null && !has.has(id))",
+		replace: "model === undefined",
+		tests: [`${P}/test/model-provider-account.test.ts`],
+	},
+	{
+		rule: "a provider whose hold fails is left out of a session's list, never waited for",
+		file: `${P}/session-models.ts`,
+		find: "\t\tthis.#followState(held, ref.state);\n",
+		replace: "",
+		tests: [`${P}/test/session-models.test.ts`],
 	},
 	{
 		rule: "an account is of its kind's provider only",

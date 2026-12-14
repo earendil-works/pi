@@ -8,7 +8,11 @@ import { PROBE_MODEL, PROBE_PROVIDER, ProbeProvider } from "./contract.ts";
 import { transcriptProbePlugin } from "./plugin.ts";
 
 /** The provider's one model as rows, for its `models` list. */
-const ProbeModelRows = transcriptProbePlugin.local("model-rows", { version: 1, params: {}, members: { rows: ModelRows } });
+const ProbeModelRows = transcriptProbePlugin.local("model-rows", {
+	version: 1,
+	params: {},
+	members: { rows: ModelRows },
+});
 
 /** Its model as the list shows it. */
 const INFOS = [

@@ -2205,7 +2205,7 @@ builds it.
        in its folder); starter things people may remove (a project without its own defaults has no folder).
      - **The first-login ask is the page's:** where a session is about to be made (the app's start, a project's screen,
        the new-session sheet) and no model reaches a new session there, a notice with Sign in (the add dialog over
-       `ModelProviderV1`). Rejected: work after Coding's make (a request nobody asked for; a login needs a sign-in no
+       `ModelProviderV2`). Rejected: work after Coding's make (a request nobody asked for; a login needs a sign-in no
        commit can do).
      - **An app holds what its persistent chrome shows, at its root, for the app's whole life:** the coding app's frame
        holds the rail's levels, their expansion and its Selection (on the app's own screen); the rail, sidebar or phone

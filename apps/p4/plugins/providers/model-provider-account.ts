@@ -1,7 +1,7 @@
-// One model provider's account on the server (`ModelProviderAccount { provider, providerType }`, p3's `LoginAccount`): the
-// chat models of its account, pi-ai's shipped models of its provider cut to the ids its account has (its row; the cut
-// is made when a credential is written), as rows (`infos`, which the thing's `models` list reads, each change told as
-// the splices that make it) and one model's definition by id (`definition`, for `SessionModels.definition`: the
+// One model provider's account on the server (`ModelProviderAccount { provider, providerType }`, p3's `LoginAccount`):
+// the chat models of its account, pi-ai's shipped models of its provider cut to the ids its account has (its row; the
+// cut is made when a credential is written), as rows (`infos`, which the thing's `models` list reads, each change told
+// as the splices that make it) and one model's definition by id (`definition`, for `SessionModels.definition`: the
 // built-in kinds' `ModelDefinitions` entry). Its provider is loaded when the object activates (the object goes live
 // only then, so no holder reads an account without its models) and again for a new entry of the providers registry,
 // never for another provider's. A provider's models are shared by every account of it (`Shipped`, one per registry

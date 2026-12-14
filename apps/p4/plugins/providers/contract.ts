@@ -1,8 +1,9 @@
 // The providers plugin's contract (`@earendil-works/p4/v1/providers`, target §7, §14): the model provider interface
-// (`pi.providers.model-provider`, `ModelProviderV2`, its first version `ModelProviderV1`) with one kind per pi-ai built-in provider (`pi.providers.<id>`), a
-// model's summary as pickers show it, and `SessionModels`, which model providers some agents in a workspace may Use: a
-// session's own agents, or a new session's agents there. A finished sign-in's credential stays on the server; only its
-// attempt id reaches a make. One model provider's model rows are the plugin's own (`own.ts`).
+// (`pi.providers.model-provider`, `ModelProviderV2`, its first version `ModelProviderV1`) with one kind per pi-ai
+// built-in provider (`pi.providers.<id>`), a model's summary as pickers show it, and `SessionModels`, which model
+// providers some agents in a workspace may Use: a session's own agents, or a new session's agents there. A finished
+// sign-in's credential stays on the server; only its attempt id reaches a make. One model provider's model rows are the
+// plugin's own (`own.ts`).
 
 import {
 	arr,
@@ -176,8 +177,9 @@ const ModelProviderInputV3 = obj({ attempt: opt(AttemptId), source: opt(lit("rad
  * The kind of pi-ai's built-in provider `providerType`, `<plugin>.<id>`: a model provider people make by signing in.
  * Version 2 adds `source` (where its credential comes from, `LoginSourceInfo`), plain: everyone let in sees it, as
  * `info`. Version 3 added the Radius plugin's link (a source and a make input); version 4 drops it again (the Radius
- * plugin's models are its own kind's; version 3's holders are refused, a page from before reloads); version 5 implements
- * `ModelProviderV2` (its models a list of their own: a holder of an older version sees none until it reloads).
+ * plugin's models are its own kind's; version 3's holders are refused, a page from before reloads); version 5
+ * implements `ModelProviderV2` (its models a list of their own: a holder of an older version sees none until it
+ * reloads).
  */
 function builtInModelProvider(providerType: string) {
 	return providersPlugin

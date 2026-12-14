@@ -9,8 +9,8 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import {
 	allow,
-	BACKGROUND_CONTEXT as context,
 	constant,
+	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	listOf,
 	obj,

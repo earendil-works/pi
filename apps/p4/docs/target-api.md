@@ -193,7 +193,7 @@ The contracts' names now (each described in its section):
 | notes | `Author`, `messages`, `Note`, `NotebookId`, `NoteId`, `NotesKind`, `NotesOrder`, `NotesPage`, `NotesView`, `NoteText` |  |  |  |
 | preferences | `messages`, `MyPreferences`, `PreferenceKey`, `readPreferenceValue` | `Preferences` |  | `PreferenceView`, `preferenceView`, `PreferenceViews`, `usePreference` |
 | prompt | `AgentsFilesId`, `AgentsFilesKind`, `AgentsFilesSwitches`, `InstructionsId`, `InstructionsKind`, `InstructionsText`, `messages`, `SkillsId`, `SkillsKind`, `SkillsSwitches`, `SomeSkillsSwitches`, `SomeSwitches`, `SomeTemplatesSwitches`, `TemplatesId`, `TemplatesKind`, `TemplatesSwitches` |  |  |  |
-| providers | `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `builtInKindOf`, `LoginSource`, `LoginSourceInfo`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelProviderInput`, `ModelProviderV1`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `ListedProvider`, `SignInMethod` | `authorizeStored`, `CredentialChange`, `CredentialRow`, `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `modelDefinition`, `modelInfo`, `ModelProviderType`, `ModelProviderTypes`, `piAiFlow`, `settleStored`, `StoredCredential` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `ModelsRow`, `ModelsRowProps`, `SessionModelsHold`, `useModelNotice`, `useSessionModels` |
+| providers | `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `builtInKindOf`, `LoginSource`, `LoginSourceInfo`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelProviderInput`, `ModelProviderV1`, `ModelProviderV2`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `ListedProvider`, `SignInMethod` | `authorizeStored`, `CredentialChange`, `CredentialRow`, `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `modelDefinition`, `modelInfo`, `ModelProviderType`, `ModelProviderTypes`, `ModelRows`, `modelRows`, `piAiFlow`, `settleStored`, `StoredCredential` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `ModelsRow`, `ModelsRowProps`, `SessionModelsHold`, `useModelNotice`, `useSessionModels` |
 | radius | `AccountState`, `Enrollment`, `InPi`, `ListedMachine`, `Listing`, `MachineFacts`, `messages`, `RadiusAccount`, `RadiusAccountId`, `RadiusMachine`, `RadiusMachineId`, `RadiusMachineInput`, `RadiusMachineRow`, `RadiusModels`, `RadiusServerId`, `RemoteStatus`, `SignInAgainWhy` | `RadiusAccess`, `RadiusAccessValue` |  | `RadiusSetup` |
 | secrets | `FileVaultKind`, `messages`, `VaultV1` | `MAX_SECRET_VALUE_BYTES`, `SECRET_KEY_BYTES`, `secretError`, `Secrets`, `VaultBackend`, `VaultBackends`, `withSecret` |  |  |
 | shell-env |  | `ShellEnv`, `ShellVariableFollower`, `ShellVariableFollowers` |  |  |
@@ -969,7 +969,7 @@ A shaping kind's part (`thingHarness`):
 ```ts
 // providers/worker.ts (section 7): an interface-wide part, given the model providers the agent holds
 const tools = [modelsTool(inUse)];                 // built once: an unchanged give installs nothing again
-thingHarness(object, ModelProviderV1, (things, objects) => {
+thingHarness(object, ModelProviderV2, (things, objects) => {
   const usable = things.filter((held) => held.granted.has("use") && code.value.has(held.kind));
   inUse.keep(usable);
   return {
@@ -1625,7 +1625,7 @@ if (box.status.value === "ready" && box.granted.has("work")) { /* the caller's a
   owner installed: each works on its own copy.
 - **Its contract has a test kit** where third parties implement it: a case set in `/v1/testing` that an implementing
   kind's test calls with a setup, the cases every implementation must pass (`machineConnectorCases` for a machine
-  kind's connector, `modelProviderCases` for `ModelProviderV1`, `vaultBackendCases` for a vault's key custody, `VaultV1`).
+  kind's connector, `modelProviderCases` for `ModelProviderV2`, `vaultBackendCases` for a vault's key custody, `VaultV1`).
 
 ### A kind implements one interface: merged
 
@@ -1973,9 +1973,11 @@ an extension mechanism in the MVP. Vault kind and backend registration are not p
 preserve the single-vault and migration guarantees of [ERNDL-1521](https://linear.app/earendil/issue/ERNDL-1521), rather
 than becoming eligible merely by implementing the interface.
 
-**The model provider interface** (`pi.providers.model-provider`, `ModelProviderV1`, `/v1/providers`): `info` plain
-(`ModelProviderInfo { providerType, providerName, method: "api_key" | "oauth", status: "signedIn" | "signInAgain",
-models: ModelInfo[] }`: `providerType` pi-ai's provider id, a `ProviderTypeId`; the account's models as summaries); Use,
+**The model provider interface** (`pi.providers.model-provider`, `ModelProviderV2`, `/v1/providers`): `info` plain
+(`ModelProviderInfo { providerType, providerName, method: "api_key" | "oauth", status: "signedIn" | "signInAgain" }`:
+`providerType` pi-ai's provider id, a `ProviderTypeId`), and `models` plain, a list read whole (`listOf(ModelInfo)`: the
+account's models as summaries, by name then id, `ModelRows`' order; each change sent as the rows it changes, an
+unchanged model keeping its row, and nothing drawn again for a reader of `info` alone, such as a status line); Use,
 for agents, gives `authorize` (one request's `RequestAuth`, refreshed on the server when it expired, one refresh at a
 time per model provider); Manage, for people, gives `signInAgain({ attempt })` (the caller's finished sign-in of the
 kind's flow replaces the credential); Use at Viewer (agents use a login that comes down at any rung), Manage Admin's
@@ -1987,7 +1989,12 @@ watch failed twice, until that plugin's object starts again, a reload or the ser
 finished sign-in (section 15). Version 3 added a link to the Pi's Radius sign-in (`{ kind: "radius" }`, a make input
 `{ source: "radius" }`); version 4 drops it again (version 3's holders are refused, a page from before reloads): the
 Radius plugin's models are a kind of its own, `pi.radius.models` (section 15), and the providers plugin knows no
-Radius. Server code hands a finished sign-in with a source (`CredentialSignIns.hold({ flow,
+Radius; version 5 implements `ModelProviderV2`. **Version 2 of the interface** took the models out of `info` into their
+own list (`evolveInterface(ModelProviderV1, (e) => e.state("info", ModelProviderInfo).addState("models",
+listOf(ModelInfo)), …)`): a kind born on version 1 keeps `implements: ModelProviderV1` in its first declaration and
+moves on with `evolve(…, { implements: ModelProviderV2 })`; the step's mapping can't give version 1's `info.models` from
+`info` alone, so a holder of a kind version implementing version 1 (a page from before) sees no models until it
+reloads. Server code hands a finished sign-in with a source (`CredentialSignIns.hold({ flow,
 credential, source })`, `LoginSource`: `stored` or `{ kind: "env", variable }`, a variable never empty (the store's column for a key used as stored): the login
 import's keys from a variable of the login shell); a sign-in again makes it `stored`. The providers plugin follows the
 variables of its logins itself, from each login's commit on (a login removed or signed in again stops it when it was
@@ -2011,7 +2018,11 @@ so a refresh token a provider rotated is never sent twice, also across the owner
 transactional step on its row (`CredentialRow.step`) and `settleLater` (its object's `settle` member, which runs
 `settleStored`); the rules live in the providers plugin: a change (`CredentialChange`) counts only while the row still
 selects the token it was made for. `modelInfo` and `modelDefinition` make pi-ai's models a kind's summaries and
-definitions, and a kind's Settings part shows its models with `ModelsRow { models, providerName }` (`/v1/web/providers`,
+definitions; a kind gives its `models` list over an ordered member of its own, `ModelRows` (by name, then id), which
+`modelRows(self, models)` implements over its models as they change (each change told as the rows it changes): `const
+Rows = acmePlugin.local("model-rows", { version: 1, params: {}, members: { rows: ModelRows } })`, served as `{ rows:
+modelRows(self, models) }`, and the kind's `models: self.list("models", self.get(Rows, {}).rows).value` (Chord reads an
+ordered member only through a reference). A kind's Settings part shows its models with `ModelsRow { models, providerName }` (`/v1/web/providers`,
 "Models 16 ›" opening the list in a sheet). The Radius plugin's credential and `RadiusModels` use them (section 15).
 
 **External sign-ins** (`pi.auth`). MCP, Providers and Radius contribute flows and own their grants. Auth keeps pending
@@ -3817,11 +3828,11 @@ ask (ERNDL-1280, planned: the `request` tick comes with its methods); the answer
 
 ```ts
 // worker: through the session's Workspace (`here`), as the agents (planned, ERNDL-1280)
-const { request } = await here.requestThing({ kind: ModelProviderV1.name, why: "No model is available" }, ctx);
+const { request } = await here.requestThing({ kind: ModelProviderV2.name, why: "No model is available" }, ctx);
 // server: no reply; one open request per plugin and key, so a retry answers the open one
-await requestThing(things, ModelProviderV1, { workspace: lab, why: "For nightly runs", key: "nightly", by }, ctx);
+await requestThing(things, ModelProviderV2, { workspace: lab, why: "For nightly runs", key: "nightly", by }, ctx);
 // page: the asker follows it in their inbox list
-await ws.requestThing({ kind: ModelProviderV1.name, why }, ctx);
+await ws.requestThing({ kind: ModelProviderV2.name, why }, ctx);
 ```
 
 - **The shapes:** `here.requestThing({ kind, why }, ctx)` (the session's, or another place's `Workspace` held as the
@@ -3957,7 +3968,7 @@ code asks only the few questions it has (a caller's things of a kind or interfac
   one list object of `/v1` (`ThingsList`, `ManagedThingsList`, `ShareList`, `PickerList`; their params
   the filters as names, `""` for none) and answers a `WholeHold`: `{ kind: "loading" } | { kind: "denied" } | { kind:
   "failed", error } | { kind: "ready", rows }` (`failed`: the host refused the hold itself, its params refused; the page
-  goes on). Filters take a kind or interface token (`{ kind: ModelProviderV1 }`); the hook sends the name. The page
+  goes on). Filters take a kind or interface token (`{ kind: ModelProviderV2 }`); the hook sends the name. The page
   sorts a whole list for display and filters it by words itself, with `compareNames` (the folded name, the row's own key
   breaking ties) and `matchesWords` (each folded word of the query starts a word of the name) from `/v1`, the same
   folding the server's searches use.
@@ -4281,7 +4292,8 @@ Pickers use actor projections, not raw rows:
   when it uses it.
   - `ModelProviderModels { provider }`: one model provider's summary rows, `{ providerName, models: listOf(ModelInfo) }`
     (`ModelInfo { model, name, reasoning, contextWindow, cost }`, `model` a `ModelId`; a list read whole, by name, so an
-    unchanged model keeps its row and sends nothing; none while its thing is removed or archived), one object per model
+    unchanged model keeps its row and sends nothing; the thing's own `models` list as the server reads it, followed only
+    while this list is read; none while its thing is removed or archived), one object per model
     provider thing shared by every session and page, followed only while followed (the model picker's holds name
     `models`). Any signed-in person, session workers and the server are admitted: its rows carry no secret and no
     workspace or thing name (`providerName` is the provider's, "Anthropic").
@@ -4432,8 +4444,8 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   The owner's commands are `radius-status`, `radius-login` (the same pi-ai OAuth flow by device code, held with
   `CredentialSignIns.hold`) and `radius-logout`. Signing in on the page or signing out ends a pending command sign-in.
 - **Add Radius models to Pi** (`models`, `setModels`, on by default) keeps one thing of Radius's models in Pi
-  (`RadiusModels`, `pi.radius.models`, a kind of the plugin's implementing `ModelProviderV1`, version 1, no make),
-  named "Radius", made by the plugin in Global at sign-in with the key `models`. It owns no secret: `info` lists pi-ai's
+  (`RadiusModels`, `pi.radius.models`, a kind of the plugin's implementing `ModelProviderV2`, version 2: version 1 implemented `ModelProviderV1`; no make),
+  named "Radius", made by the plugin in Global at sign-in with the key `models`. It owns no secret: `models` lists pi-ai's
   Radius models (`providerType` `radius`, OAuth) while the Pi is signed in, none otherwise; Use's `authorize` gives the
   global sign-in's fresh, verified bearer; `signInAgain` is refused (sign in under Global → Radius). Its worker request
   code is pi-ai's Radius provider (`ModelProviderCode`), its models' definitions the plugin's `ModelDefinitions` entry.
@@ -5455,7 +5467,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   view, and where no app draws a project (an Opens with naming something else) it is drawn alone by the view order.
 - **The first-login ask** is the sessions plugin's `FirstLogin` (a component token, `/v1/web/sessions`): where a session is about
   to be made (the start screen, a project's view, Home) and `useSessionModels(workspace, "new")` there is
-  empty (its list complete), a notice: for a reader whose `makes` there offers a kind implementing `ModelProviderV1`,
+  empty (its list complete), a notice: for a reader whose `makes` there offers a kind implementing `ModelProviderV2`,
   with Sign in, which opens `AddThing` over those kinds; for anyone else one line, no Sign in ("No model provider yet:
   an owner of this Pi signs in to one."). It goes once a provider reaches the reader.
 - **The session frame:** its header in the window's title bar (`TitleBarTitle`: the session's status mark from its
@@ -6480,7 +6492,7 @@ static About Radius card shows under the tiles instead. Then, while no model pro
 (`SessionModels` of a new session's agents at Pi complete and listing none: the card reads that list, never a provider's
 models, which the picker's hooks follow), the sessions plugin's `FirstLogin` at Pi (section 20): a reader whose `makes`
 in Pi offers a model provider kind gets "Models", "Sign in to a model provider to start a session." and a card per way
-in, one line and a button each (Sign in, which opens `AddThing` over `ModelProviderV1` in Pi; the login import's
+in, one line and a button each (Sign in, which opens `AddThing` over `ModelProviderV2` in Pi; the login import's
 "Import logins"); Home keeps every card to a short heading, at most one line of words and its buttons; anyone else present in Pi (a reader inert there, a guest below,
 gets no card) a line that the owner signs in; it goes once a provider reaches the reader (such as Radius's models),
 and the owner's restore of a new Pi (the backup plugin's `RestoreBackup`). Before all of this, a new Pi's
@@ -7101,7 +7113,7 @@ What is still to decide, with whom, and the problem each decision solves.
    workspace kinds and the app view](https://linear.app/earendil/issue/ERNDL-1275); sections 8, 20). A project's make
    input (folder, machine, model) becomes its fixed Defaults in the project's own make commit, so its sessions start in
    its folder. The first-login ask is the page's: the app's start screen and the new-session sheet (and the project
-   screen) offer Sign in (`AddThing` over `ModelProviderV1`) while `SessionModels` of a new session's agents there is empty.
+   screen) offer Sign in (`AddThing` over `ModelProviderV2`) while `SessionModels` of a new session's agents there is empty.
 7. **Closed: starter things that aren't fixed, and work after a workspace's make** ([ERNDL-1408 p4: starter things an
    app's workspace comes with (not fixed), and work after a workspace's
    make](https://linear.app/earendil/issue/ERNDL-1408); section 8). A workspace kind's `making` names the things the

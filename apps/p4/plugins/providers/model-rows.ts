@@ -1,10 +1,17 @@
 // A model provider's models as rows (`/v1/server/providers`): the order every kind lists its `models` in (`ModelRows`,
 // an ordered member a kind declares on a local object of its own) and that member's implementation over the kind's
 // models as they change (`modelRows`), each change told as the splices that make it, so an unchanged model keeps its
-// row and sends nothing. A kind gives its interface's list as `self.list("models", ref.rows).value` over it: Chord reads
-// an ordered member only through a reference, so the member lives on an object of the kind's plugin.
+// row and sends nothing. A kind gives its interface's list as `self.list("models", ref.rows).value` over it: Chord
+// reads an ordered member only through a reference, so the member lives on an object of the kind's plugin.
 
-import { type OrderedRows, ordered, type P4Principal, type Self, sortedSplices, type Watchable } from "@earendil-works/p4/v1";
+import {
+	type OrderedRows,
+	ordered,
+	type P4Principal,
+	type Self,
+	sortedSplices,
+	type Watchable,
+} from "@earendil-works/p4/v1";
 import { ModelInfo } from "./contract.ts";
 
 /** A model provider's models by name, then id, by UTF-16 code unit (as Chord compares them): every list's order. */

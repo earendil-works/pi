@@ -94,8 +94,7 @@ export function serveRadiusModels(host: FacetHost<P4Principal>): void {
 				self,
 				self.derive([login.account, shipped], ([account, models]) => offered(account, models)?.infos ?? NO_MODELS),
 			),
-			definition: async ({ model }) =>
-				offered(login.account.value, shipped.value)?.definitions.get(model) ?? null,
+			definition: async ({ model }) => offered(login.account.value, shipped.value)?.definitions.get(model) ?? null,
 		};
 	});
 	thingServer(host, RadiusModels, {
