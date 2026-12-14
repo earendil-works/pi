@@ -155,6 +155,8 @@ first apply; a release records none, its code changes by an upgrade).
   startup files change); `secrets` (encrypted values, startup recovery and the fixed file key
   custodian, sealed values); `backup` (backup targets, uploads, restore, and what a restore carries over on top of
   the restored Pi);
+  `search` (the derived transcript index in `server/search.sqlite` under the data directory, created or replaced only
+  at server startup and kept out of Radius backups);
   `layout` (the pane grid); `preferences` (versioned personal values and contributed editors); `chrome` (the page's
   frame, the app switcher and the app tiles, `/me`, personal appearance and language); `home` (the home app: a
   fresh Pi's home, the Pi Roam intro, the app tiles and the first-start cards); `host-bridge` (the page's side of the channel to the desktop
