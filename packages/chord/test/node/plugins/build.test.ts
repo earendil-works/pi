@@ -930,3 +930,52 @@ describe("building a facet: single-file plugins (slice 12 §4)", () => {
 		]);
 	});
 });
+
+describe("building a facet: a package's side effects when its files are links (ERNDL-1781)", () => {
+	/**
+	 * A plugin `a` importing package `pkg` (`importer`: its worker facet), whose `sideEffects` lists `listed`, with the
+	 * package files `files` and the links `links` inside it; built for `options`, its script.
+	 */
+	async function built(
+		importer: string,
+		listed: string,
+		files: Readonly<Record<string, string>>,
+		links: Readonly<Record<string, string>>,
+		options: BuildOptions,
+	) {
+		const root = await tempRoot();
+		await writePlugin(root, "a", { "worker.ts": importer }, { dependencies: { pkg: "1.0.0" } });
+		const dir = join(root, "a", "node_modules", "pkg");
+		await writeFiles(dir, {
+			"package.json": JSON.stringify({ name: "pkg", version: "1.0.0", main: "index.js", sideEffects: [listed] }),
+			...files,
+		});
+		for (const [path, target] of Object.entries(links)) await symlink(target, join(dir, path));
+		const { plugin } = await discovered(root, "a");
+		return script(await buildFacet(plugin, "worker", options, context));
+	}
+
+	it("keeps the effects its sideEffects give the real file of a linked entry, and drops those given only the link", async () => {
+		for (const options of [NODE, BROWSER]) {
+			const files = { "register.js": 'console.log("SIDE_EFFECT");' };
+			const links = { "index.js": "register.js" };
+			const real = await built('import "pkg"; export default 1;', "./register.js", files, links, options);
+			expect(real.source).toContain("SIDE_EFFECT");
+			const link = await built('import "pkg"; export default 1;', "./index.js", files, links, options);
+			expect(link.source).not.toContain("SIDE_EFFECT");
+		}
+	});
+
+	it("does the same for a package's internal import through a link", async () => {
+		for (const options of [NODE, BROWSER]) {
+			const files = {
+				"index.js": 'import "./alias.js"; export const x = 1;',
+				"register.js": 'console.log("SIDE_EFFECT");',
+			};
+			const links = { "alias.js": "register.js" };
+			const importer = 'export { x } from "pkg";';
+			expect((await built(importer, "./register.js", files, links, options)).source).toContain("SIDE_EFFECT");
+			expect((await built(importer, "./alias.js", files, links, options)).source).not.toContain("SIDE_EFFECT");
+		}
+	});
+});

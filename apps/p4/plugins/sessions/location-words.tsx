@@ -1,13 +1,15 @@
 // A location in plain words (the folder picker's trigger, a read-only row, the choices' recent folders): the machine
-// and the folder, the folder as `~/…` below the machine's home once that home is known (asked once per held `Files`
-// object: the files plugin's server object, as the person holds it, reaches the machine and answers its home).
+// and the folder, the folder as `~/…` below the machine's home once that home is known (`Files`' followed `home`: the
+// files plugin's server object, as the person holds it, reaches the machine; one reference per page); a home that
+// can't be had leaves full paths, and says so where a choice depends on it. Split by its system's separator (`~\code`
+// on Windows: `full-paths.ts`).
 
-import { BACKGROUND_CONTEXT, type FolderPath, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type FolderPath, fromHome, type WorkspaceId } from "@earendil-works/p4/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { Files } from "@earendil-works/p4/v1/files";
-import { type PlainAccess, useHeld, useMessages, useMessageText, useThings } from "@earendil-works/p4/v1/web";
+import { useHeld, useMessages, useMessageText, useThings } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 import type { LocationPickerProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 
@@ -22,12 +24,19 @@ export function LocationWords({
 	empty,
 	look,
 }: Pick<LocationPickerProps, "workspace" | "value" | "empty" | "look">) {
-	const { t } = useMessages(messages);
 	const text = useMessageText();
-	const machines = useMachines(workspace);
+	// `empty`'s words need nothing held.
+	if (value === null && empty !== undefined) return <>{text(empty)}</>;
+	return <Words look={look} value={value} workspace={workspace} />;
+}
+
+/** The machine and the folder (see `LocationWords`), read from the machines, This device and the machine's home. */
+function Words({ workspace, value, look }: Pick<LocationPickerProps, "workspace" | "value" | "look">) {
+	const { t } = useMessages(messages);
+	const machinesHold = useMachines(workspace);
+	const machines = machinesHold.kind === "ready" ? machinesHold.rows : undefined;
 	const home = useHome(workspace, value?.machine);
 	const devices = useThings(workspace, { kind: ThisDevice });
-	if (value === null && empty !== undefined) return <>{text(empty)}</>;
 	// A machine no row names any more (deleted, out of reach): said so, once the machines are known.
 	const machine =
 		value === null
@@ -44,53 +53,46 @@ export function LocationWords({
 /** How a home folder reads. */
 export const HOME = "~";
 
-/** `folder` as `~` or `~/…` when it is `home` or below it, else as it is. */
-export function shortened(folder: string, home: FolderPath | null): string {
-	if (home === null) return folder;
-	if (folder === home) return HOME;
-	return folder.startsWith(`${home}/`) ? `${HOME}${folder.slice(home.length)}` : folder;
+/** A machine's home as the page has it: being asked, known, or not to be had (its words, where the failure gave some). */
+export type Home =
+	| { readonly kind: "asking" }
+	| { readonly kind: "known"; readonly home: FolderPath }
+	| { readonly kind: "failed"; readonly error: string | undefined };
+
+/** `folder` as `~` or `~/…` when it is the known home or below it, else as it is. */
+export function shortened(folder: string, home: Home): string {
+	return (home.kind === "known" ? fromHome(folder, home.home) : undefined) ?? folder;
 }
 
 /**
- * Machine `machine`'s home once reached (`Files { workspace, machine }`'s `home`, asked once per held object); none
- * for none, while it is asked, or when it can't be answered (the words then show full paths).
+ * Machine `machine`'s home (`Files { workspace, machine }`'s followed `home`): asking for none and while it loads;
+ * failed when the hold or its read failed, or the reader is kept out (the words then show full paths, the choices say
+ * so).
  */
-export function useHome(workspace: WorkspaceId, machine: MachineId | undefined): FolderPath | null {
-	const hold = useHeld(Files, machine === undefined ? undefined : { workspace, machine }, NO_READ);
-	// The reference's own method: one function per held object.
-	const ask = hold.kind === "ready" ? hold.held.plain.home : undefined;
-	const [known, setKnown] = useState<{ readonly of: HomeOf; readonly home: FolderPath }>();
-	useEffect(() => {
-		if (ask === undefined) return;
-		let shown = true;
-		homeOf(ask).then(
-			(home) => {
-				if (shown) setKnown({ of: ask, home });
-			},
-			// Unknown stays unknown: the words show the full path.
-			() => {},
-		);
-		return () => {
-			shown = false;
-		};
-	}, [ask]);
-	return known !== undefined && known.of === ask ? known.home : null;
+export function useHome(workspace: WorkspaceId, machine: MachineId | undefined): Home {
+	const hold = useHeld(Files, machine === undefined ? undefined : { workspace, machine }, READ_HOME);
+	const text = useMessageText();
+	const read = hold.kind === "ready" ? hold.held.data.home : undefined;
+	const known = read?.kind === "found" ? read.home : undefined;
+	// The hold refused, the reader kept out, or the home's read failed: its words (Files' message, else its own).
+	const refused =
+		hold.kind === "failed"
+			? hold.error
+			: hold.kind === "unavailable"
+				? hold.why
+				: read?.kind === "failed"
+					? read.message === undefined
+						? read.details
+						: text(read.message)
+					: undefined;
+	const failed = hold.kind === "failed" || hold.kind === "unavailable" || read?.kind === "failed";
+	return useMemo((): Home => {
+		if (failed) return { kind: "failed", error: refused };
+		return known === undefined ? ASKING : { kind: "known", home: known };
+	}, [failed, refused, known]);
 }
 
-/** A held `Files` object's `home`. */
-type HomeOf = PlainAccess<typeof Files>["home"];
+const ASKING = { kind: "asking" } as const;
 
-const NO_READ = [] as const;
-
-/** Each held object's `home` answer, shared by every caller on the page (an object is held once per page, `useHeld`). */
-const homes = new WeakMap<HomeOf, Promise<FolderPath>>();
-
-/** What `home` answers, asked at its first caller; one that failed is asked again by the next. */
-function homeOf(home: HomeOf): Promise<FolderPath> {
-	const asked = homes.get(home);
-	if (asked !== undefined) return asked;
-	const answer = home({}, BACKGROUND_CONTEXT);
-	homes.set(home, answer);
-	answer.catch(() => homes.delete(home));
-	return answer;
-}
+/** What the words read of a machine's `Files`: its home. */
+const READ_HOME = ["home"] as const;

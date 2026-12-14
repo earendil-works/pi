@@ -1,7 +1,9 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the chrome's rules and the parts it brings with it (the
 // sign-in plugin's `MySignIns` and sign-out route, the page's holds, `signOut`, `testServer`'s `leaveOut`, the hosted
-// view's mark). Run by
-// hand (through `heavy.sh test`, the browser cases with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
+// view's mark). A View sheet staying while the page's view stays has no rule: the phone bar's close runs only when the
+// view shown, the slot or `useSheet`'s stable close change, so no case can tell its view check from none (ERNDL-1768).
+// Run by hand (through `heavy.sh test`, the browser cases with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
+// test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/chrome/test/mutations.ts [--rule=<rule>...]
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -11,53 +13,32 @@ const C = "plugins/chrome";
 /** The mutations, one per rule the design names. */
 const MUTATIONS: readonly Mutation[] = [
 	{
-		rule: "the chip: a failing plugin comes first",
-		file: `${C}/chip-state.ts`,
-		find: "if (failingPlugins(failures).size > 0) return FAILED;",
-		replace: "",
-		tests: [`${C}/test/chip-state.test.ts`],
-	},
-	{
-		rule: "the chip: changed base files need a restart",
-		file: `${C}/chip-state.ts`,
-		find: "if (marks.base.length > 0) return RESTART;",
-		replace: "",
-		tests: [`${C}/test/chip-state.test.ts`],
-	},
-	{
-		rule: "the chip: a plugin changed and needing install counts once",
-		file: `${C}/chip-state.ts`,
-		find: "const changed = new Set([...marks.dirty, ...marks.install]).size;",
-		replace: "const changed = marks.dirty.length + marks.install.length;",
-		tests: [`${C}/test/chip-state.test.ts`],
-	},
-	{
 		rule: "ERNDL-1550 the app tiles leave the drawing app out",
 		file: `${C}/app-tiles.tsx`,
 		find: ".filter((entry) => entry.app.id !== drawing)",
 		replace: "",
-		tests: [`${C}/test/app-tiles.test.ts`],
+		tests: [`${C}/test/app-tiles.test.tsx`],
 	},
 	{
 		rule: "ERNDL-1409 Pi in the switcher: the frame holds Pi with no app to reach (opening the places sheet sends no hold)",
 		file: `${C}/web.tsx`,
 		find: "\tpageHold(self, PiHold);\n",
 		replace: "",
-		tests: [`${C}/test/page-sheets.test.ts`],
+		tests: [`${C}/test/page-sheets.stand-ins.test.tsx`],
 	},
 	{
 		rule: "the top bar's slot renders only into the open View sheet",
 		file: `${C}/top-bar-slot.tsx`,
 		find: "return hosted || target === null ? null : createPortal(children, target);",
 		replace: "return hosted || target === null ? children : createPortal(children, target);",
-		tests: [`${C}/test/top-bar-slot.test.ts`],
+		tests: [`${C}/test/top-bar-slot.test.tsx`],
 	},
 	{
 		rule: "a person who isn't an owner never holds pi.control.plugins",
 		file: `${C}/plugins-chip.tsx`,
 		find: "useHeld(ControlPlugins, owner ? {} : undefined, read)",
 		replace: "useHeld(ControlPlugins, me === undefined ? undefined : {}, read)",
-		tests: [`${C}/test/plugins-chip.test.ts`],
+		tests: [`${C}/test/plugins-chip.stand-ins.test.tsx`],
 	},
 	{
 		rule: "a sign-out the server refuses rejects, the page signed in",
@@ -90,8 +71,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "MySignIns lists every sign-in of the person by last use",
 		file: "plugins/sign-in/mine.ts",
-		find: "rows: rows.map((row) => shown(row, byName)),",
-		replace: "rows: rows.slice(1).map((row) => shown(row, byName)),",
+		find: "return { rows: naming.map(rows), moreAfter };",
+		replace: "return { rows: naming.map(rows.slice(1)), moreAfter };",
 		tests: ["plugins/sign-in/test/mine.test.ts"],
 	},
 	{
@@ -233,15 +214,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the open stack's own entry keeps the stack (a state update, a redirect)",
 		file: "src/api/v1/web/sheet.ts",
-		find: "if (marker !== undefined && this.#stack.length > 0 && this.#window.navigation.currentEntry!.key === this.#entry)",
+		find: "if (marker !== undefined && this.#stack.length > 0 && current.key === this.#entry)",
 		replace: "if (false)",
 		tests: ["test/sheet.test.ts"],
 	},
 	{
 		rule: "any other entry closes the stack (Back off it)",
 		file: "src/api/v1/web/sheet.ts",
-		find: "\t\t\treturn;\n\t\tthis.#set([]);\n",
-		replace: "\t\t\treturn;\n",
+		find: "this.#entry) return;\n\t\tthis.#set([]);\n",
+		replace: "this.#entry) return;\n",
 		tests: ["test/sheet.test.ts"],
 	},
 	{
@@ -303,9 +284,57 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an unmounted owner takes all its sheets",
 		file: "src/api/v1/web/sheet.ts",
-		find: "useEffect(() => () => sheets.release(owner), [sheets, owner]);",
-		replace: "useEffect(() => () => sheets.close(owner), [sheets, owner]);",
+		find: "\t\t\telse sheets.release(owner);\n",
+		replace: "\t\t\telse sheets.close(owner);\n",
 		tests: ["test/sheet.test.ts"],
+	},
+	{
+		rule: "an open its component calls after it went pushes nothing and tells its opener (page audit)",
+		file: "src/api/v1/web/sheet.ts",
+		find: "if (live.current) sheets.open(",
+		replace: "if (true) sheets.open(",
+		tests: ["test/sheet.stand-ins.test.tsx"],
+		fails: "a late open moves nothing and tells its opener",
+	},
+	{
+		rule: "an open from a continuation right after the owner's unmount pushes nothing (page audit)",
+		file: "src/api/v1/web/sheet.ts",
+		find: "\tuseInsertionEffect(() => {\n\t\tlive.current = true;\n",
+		replace: "\tuseEffect(() => {\n\t\tlive.current = true;\n",
+		tests: ["test/sheet.stand-ins.test.tsx"],
+		fails: "an open after the commit moves nothing",
+	},
+	{
+		rule: "a Back told by popstate alone closes the sheets (page audit)",
+		file: "src/api/v1/web/sheet.ts",
+		find: '\t\t\t\tthis.#landed({ navigationType: "traverse", from: { index: this.#seen.index } });\n',
+		replace: "",
+		tests: ["test/popstate-back.test.tsx"],
+		fails: "landed, told popstate",
+	},
+	{
+		rule: "a traversal told both ways is taken once (page audit)",
+		file: "src/api/v1/web/sheet.ts",
+		find: "\t\t\t\tif (this.#isSeen()) return;\n",
+		replace: "",
+		tests: ["test/sheet.test.ts"],
+		fails: "Forward reaches /w/b, passed once",
+	},
+	{
+		rule: "the main area's position follows a traversal told by popstate alone (page audit)",
+		file: `${C}/entry-scroll.ts`,
+		find: '\twindow.addEventListener("popstate", changed);\n',
+		replace: "",
+		tests: [`${C}/test/entry-scroll.test.ts`],
+		fails: "the position scrolled after the sheet's Back",
+	},
+	{
+		rule: "a navigation asked during a traversal to where it lands renews that entry (page audit)",
+		file: "src/api/v1/web/page-history.ts",
+		find: '\t\t\tthis.#make(renews ? { kind: "replace", url: move.url, state: move.state } : move);\n',
+		replace: "\t\t\tthis.#make(move);\n",
+		tests: ["test/page-history.test.ts"],
+		fails: "renewed in place, no entry pushed",
 	},
 	{
 		rule: "an opener is told its sheet ended when its push is not made",
@@ -372,11 +401,11 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/sheet.test.ts"],
 	},
 	{
-		rule: "a menu closes when the page traverses",
+		rule: "a menu closes when the page traverses (by its popstate, also told alone)",
 		file: "src/api/v1/web/popup.ts",
-		find: 'if (event.navigationType === "traverse") setOpen(false);',
+		find: '\t\twindow.addEventListener("popstate", popped);\n',
 		replace: "",
-		tests: [`${C}/test/history-moves.test.ts`],
+		tests: [`${C}/test/history-moves.stand-ins.test.tsx`, "test/popstate-back.test.tsx"],
 		fails: 'querySelector("[data-account-popup]") === null',
 	},
 	{
@@ -412,7 +441,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/corner-button.tsx`,
 		find: 'render={<IconButton aria-label={t("menu")} hierarchy="secondary" />}',
 		replace: 'render={<IconButton aria-label={t("menu")} />}',
-		tests: [`${C}/test/corner-button.test.ts`],
+		tests: [`${C}/test/corner-button.stand-ins.test.tsx`],
 	},
 	{
 		rule: "the page's holds are keyed by plugin and place",
@@ -540,14 +569,14 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/top-bar-slot.tsx`,
 		find: "const hosted = useHostedView();",
 		replace: "const hosted = useHostedView() && false;",
-		tests: [`${C}/test/top-bar-slot.test.ts`],
+		tests: [`${C}/test/top-bar-slot.test.tsx`],
 	},
 	{
 		rule: "a hosted view marks what it renders",
 		file: "plugins/things/hosted-view.tsx",
 		find: "<InHostedView>",
 		replace: "<>",
-		tests: [`${C}/test/top-bar-slot.test.ts`],
+		tests: [`${C}/test/top-bar-slot.test.tsx`],
 	},
 	{
 		rule: "the phone's place truncates within the bar",
@@ -575,16 +604,16 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the switcher says Home only at home",
 		file: `${C}/switcher.ts`,
-		find: "default:\n\t\t\treturn apps;",
-		replace: "default:\n\t\t\treturn home;",
-		tests: [`${C}/test/workspace-switcher.test.ts`],
+		find: 'return page.kind === "nothing" ? words.home : words.apps;',
+		replace: "return words.home;",
+		tests: [`${C}/test/workspace-switcher.stand-ins.test.tsx`],
 	},
 	{
 		rule: "the view's boundary reports a view that throws",
 		file: `${C}/view-boundary.tsx`,
-		find: 'reportError("chrome: the page\'s view failed", error, BACKGROUND_CONTEXT);',
+		find: 'reportError("chrome: the page\'s view failed", error);',
 		replace: "void error;",
-		tests: [`${C}/test/view-boundary.test.ts`],
+		tests: [`${C}/test/view-boundary.stand-ins.test.tsx`],
 	},
 	{
 		rule: "ERNDL-1254 phone: a View sheet asked for closes when the page's view changes in place",
@@ -597,13 +626,6 @@ const MUTATIONS: readonly Mutation[] = [
 	// No rule for "the view a View sheet was asked for on is kept while it opens": equivalent (a view change changes the
 	// address, whose navigation ends an opening; with nothing left to offer the effect runs again and closes it once
 	// open).
-	{
-		rule: "ERNDL-1254 phone: a View sheet stays while the page's view stays",
-		file: `${C}/phone-bar.tsx`,
-		find: "askedOn.current.shown !== props.shown",
-		replace: "true",
-		tests: ["plugins/chrome/test/page-sheets.test.ts", "plugins/chrome/test/phone-bar.test.ts"],
-	},
 	{
 		rule: "ERNDL-1254 phone: the request ends with its sheet",
 		file: `${C}/phone-bar.tsx`,
@@ -656,17 +678,17 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1550 the switcher lists every app in plugin order",
 		file: `${C}/switcher.ts`,
-		find: "\t\tentries.push({ app, ...wayOf(app.id) });",
-		replace: "\t\tentries.unshift({ app, ...wayOf(app.id) });",
-		tests: [`${C}/test/workspace-switcher.test.ts`],
+		find: "\t\tentries.push({ app, href: hrefOf(app.id) });",
+		replace: "\t\tentries.unshift({ app, href: hrefOf(app.id) });",
+		tests: [`${C}/test/workspace-switcher.stand-ins.test.tsx`],
 	},
 	{
 		rule: "ERNDL-1550 the switcher's pick keeps the path, whatever the place opens with",
 		file: `${C}/switcher.ts`,
 		find: 'links.href(target, { kind: "app", app })',
 		replace: "links.href(target)",
-		tests: [`${C}/test/workspace-switcher.test.ts`],
-		fails: "location.pathname + location.search ===",
+		tests: [`${C}/test/workspace-switcher.stand-ins.test.tsx`],
+		fails: "?app=p4-test-home.launcher",
 	},
 	{
 		rule: "a navigation to where the page is makes no entry",
@@ -692,10 +714,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1550 the trigger names the app drawing the page by its title",
 		file: `${C}/switcher.ts`,
-		find: 'case "app":\n\t\t\treturn text(page.app.title);',
-		replace: 'case "app":\n\t\t\treturn page.path.find(({ present }) => present)?.name ?? text(page.app.title);',
-		tests: [`${C}/test/workspace-switcher.test.ts`],
-		fails: '=== "App"',
+		find: "? words.apps : text(page.app.title);",
+		replace: "? words.apps : (page.path.find(({ present }) => present)?.name ?? text(page.app.title));",
+		tests: [`${C}/test/workspace-switcher.stand-ins.test.tsx`],
+		fails: 'trigger(), "App"',
 	},
 	{
 		rule: "ERNDL-1409 the desktop switcher's entries are links to their destinations",
@@ -717,7 +739,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/chrome/app-switcher.tsx",
 		find: "{text(entry.app.title)}",
 		replace: "{entry.app.app}",
-		tests: [`${C}/test/workspace-switcher.test.ts`],
+		tests: [`${C}/test/workspace-switcher.stand-ins.test.tsx`],
 		fails: "Global,App,Nested,Launcher",
 	},
 	{
@@ -725,7 +747,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/page-sheets.tsx`,
 		find: "href={entry.href}",
 		replace: 'href="#"',
-		tests: [`${C}/test/page-sheets.test.ts`],
+		tests: [`${C}/test/page-sheets.stand-ins.test.tsx`],
 	},
 	{
 		rule: "ERNDL-1409 the address: both `?app=` and `?view=` are unknown, anywhere",
@@ -822,16 +844,17 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1186 the main area's position: none for a page that never drew",
 		file: `${C}/entry-scroll.ts`,
-		find: 'if (at?.kind !== "drawn" ||',
-		replace: 'if (at === undefined || at.kind === "restoring" ||',
+		find: 'if (at === undefined || at.kind === "loading" || at.entry !== currentId()) return;\n\t\t\tkept.set(at.entry, inside.take());\n\t\t\tif (at.kind !== "drawn" || clipped.current) return;',
+		replace:
+			'if (at === undefined || at.entry !== currentId()) return;\n\t\t\tif (at.kind !== "loading") kept.set(at.entry, inside.take());\n\t\t\tif (at.kind === "restoring" || clipped.current) return;',
 		tests: [`${C}/test/entry-loading.test.ts`],
 		fails: "scrollTop === 540",
 	},
 	{
 		rule: "ERNDL-1186 the main area's position: a waiting restore's entry keeps its position",
 		file: `${C}/entry-scroll.ts`,
-		find: 'if (at?.kind !== "drawn" ||',
-		replace: 'if (at === undefined || at.kind === "loading" ||',
+		find: 'if (at.kind !== "drawn" || clipped.current) return;',
+		replace: "if (clipped.current) return;",
 		tests: [`${C}/test/entry-restore.test.ts`],
 		fails: "scrollTop === 2000",
 	},
@@ -942,7 +965,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1186 the main area's position: kept over a reload of another entry",
 		file: `${C}/entry-positions.ts`,
-		find: "this.#storage.setItem(RECORD, JSON.stringify(Object.fromEntries(record)));",
+		find: "this.#storage.setItem(this.#name, JSON.stringify(Object.fromEntries(record)));",
 		replace: 'throw new Error("refused");',
 		tests: [`${C}/test/entry-scroll.test.ts`],
 		fails: "scrollTop === 800",
@@ -1096,7 +1119,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1186 the main area's position: no scroll anchoring while a restore waits",
 		file: `${C}/restore.ts`,
-		find: '\telement.dataset.restoring = "";\n',
+		find: '\telement.dataset.restoring ??= "";\n',
 		replace: "",
 		tests: [`${C}/test/entry-restore-moves.test.ts`],
 		fails: "scrollTop === 2400",
@@ -1104,8 +1127,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1186 the main area's positions: the frame's own capped too",
 		file: `${C}/entry-positions.ts`,
-		find: "else latest(this.#pageOnly, id, position);",
-		replace: "else this.#pageOnly.set(id, position);",
+		find: "else latest(this.#pageOnly, id, value);",
+		replace: "else this.#pageOnly.set(id, value);",
 		tests: [`${C}/test/entry-positions.test.ts`],
 		fails: "the frame's oldest dropped",
 	},
@@ -1136,8 +1159,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1186 the main area's position: no retry that cannot move the main area",
 		file: `${C}/restore.ts`,
-		find: '\t\tif (Math.abs(closer[0] - element.scrollTop) >= 1 || Math.abs(closer[1] - element.scrollLeft) >= 1)\n\t\t\telement.scrollTo({ top, left, behavior: "instant" });',
-		replace: '\t\telement.scrollTo({ top, left, behavior: "instant" });',
+		find: '\t\tif (Math.abs(closer[0] - element.scrollTop) >= 1 || Math.abs(closer[1] - element.scrollLeft) >= 1)\n\t\t\telement.scrollTo({ top: closer[0], left: closer[1], behavior: "instant" });',
+		replace: '\t\telement.scrollTo({ top: closer[0], left: closer[1], behavior: "instant" });',
 		tests: [`${C}/test/entry-restore-yields.test.ts`],
 		fails: "scrollTop === 120",
 	},
@@ -1559,7 +1582,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/title-bar-items.tsx`,
 		find: "const target = useTitleBar().targets[slot];",
 		replace: "const target = useTitleBar().targets.trailing;",
-		tests: [`${C}/test/title-bar-items.test.ts`],
+		tests: [`${C}/test/title-bar-items.stand-ins.test.tsx`],
 		fails: "the item in its slot",
 	},
 	{
@@ -1567,7 +1590,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/title-bar-items.tsx`,
 		find: "return hosted || target === null\n\t\t? null",
 		replace: "return target === null\n\t\t? null",
-		tests: [`${C}/test/title-bar-items.test.ts`],
+		tests: [`${C}/test/title-bar-items.stand-ins.test.tsx`],
 		fails: "no item or title of a hosted view in the bar",
 	},
 	{
@@ -1576,7 +1599,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: '<div className={styles.item} data-title-bar-item="">\n\t\t\t\t\t{children}\n\t\t\t\t</div>,',
 		// The children straight in the slot, beside a wrapper of their own (non-empty: the slot still shows).
 		replace: "<>\n\t\t\t\t\t<div className={styles.item}> </div>\n\t\t\t\t\t{children}\n\t\t\t\t</>,",
-		tests: [`${C}/test/title-bar-items.test.ts`],
+		tests: [`${C}/test/title-bar-items.stand-ins.test.tsx`],
 		fails: "the first item's new content before the second item",
 	},
 	{
@@ -1584,7 +1607,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/title-bar-items.tsx`,
 		find: "if (hosted || target === null || bar.title !== id) return null;",
 		replace: "if (hosted || target === null) return null;",
-		tests: [`${C}/test/title-bar-items.test.ts`],
+		tests: [`${C}/test/title-bar-items.stand-ins.test.tsx`],
 		fails: "the latest title alone",
 	},
 	{
@@ -1592,7 +1615,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/frame.tsx`,
 		find: "const items = own\n\t\t? undefined",
 		replace: "const items = false\n\t\t? undefined",
-		tests: [`${C}/test/title-bar-items.test.ts`],
+		tests: [`${C}/test/title-bar-items.stand-ins.test.tsx`],
 		fails: "the app's switcher, none of the chrome's",
 	},
 	{
@@ -1660,7 +1683,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/app-tiles.tsx`,
 		find: "render={<a href={href} ",
 		replace: "render={<a href={entry.path} ",
-		tests: [`${C}/test/app-tiles.test.ts`],
+		tests: [`${C}/test/app-tiles.test.tsx`],
 		fails: "a tile's href under the link base",
 	},
 	{
@@ -1677,6 +1700,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "{marks.base.length === 0 ? null : (",
 		tests: [`${C}/test/plugins-restart.test.ts`],
 		fails: "no Restart without a supervisor",
+	},
+	{
+		rule: "a thing's title row and its Settings face below it meet in one scope: its Rename row starts the title's edit",
+		file: `${C}/frame.tsx`,
+		find: "return <ThingTitleScope.Provider value={useThingTitleScope()}>{children}</ThingTitleScope.Provider>;",
+		replace: "return children;",
+		tests: [`${C}/test/frame.test.ts`],
+		fails: "data-things-rename-start",
 	},
 ];
 

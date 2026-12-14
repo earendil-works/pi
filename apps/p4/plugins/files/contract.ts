@@ -1,13 +1,16 @@
 // Files' contract (`@earendil-works/p4/v1/files`, target §4, "Calls naming another thing"): a person's view of one
 // machine's files from a workspace, the whole machine as its connection reaches it. `Files { workspace, machine }`
-// answers the machine's home folder, what a path names, a folder's entries a page at a time (folders first, then by
-// name), the files below a folder best matching a query (`search`: the `file` mention type's source), a folder's
-// entries best matching a name's start (`complete`: the `@` path completion's step), a text file's content, and the
-// addresses of a download, a page and an upload (into any folder, or into the workspace's uploads folder for a file
-// attached to a message: `attach`): the download route streams a file's bytes, with ranges; the page route shows an
-// HTML file in a sandboxed frame; the upload route lands a file whole. For a person with Use on the machine there (the
-// machine rule), live: no Files kind, no ticks of its own. The routes' paths are the plugin's own (`own.ts`): others
-// get the addresses from `Files`.
+// shows the machine's home folder (followed), and answers what a path names, the files below a folder best matching a
+// query (`search`: the `file` mention type's source), a folder's entries best matching a name's start (`complete`: the
+// `@` path completion's step), a text file's content, and the addresses of a download, a page and an upload (into any
+// folder, or into the workspace's uploads folder for a file attached to a message: `attach`): the download route
+// streams a file's bytes, with ranges; the page route shows an HTML file in a sandboxed frame; the upload route lands a
+// file whole. A folder's entries are a list of their own (`FolderListing`, one per screen: the folder read once while
+// followed, read again after an upload landed in it or at `refresh`), what a shown path names a followed object
+// (`FileShown`: an upload landing on it shows). A followed read that fails answers why as its value (`ReadFailure`),
+// with a `refresh` to read again. For a person with Use on the machine there (the machine rule), live:
+// no Files kind, no ticks of its own. The routes' paths are the plugin's own (`own.ts`): others get the addresses from
+// `Files`.
 
 import {
 	arr,
@@ -15,25 +18,31 @@ import {
 	type EpochMs,
 	FolderPath,
 	int,
+	listOf,
 	lit,
+	MessageSchema,
 	method,
 	obj,
 	oneOf,
 	opt,
+	ordered,
 	Server,
 	type Static,
 	str,
+	TypedPath,
 	union,
 	WorkspaceId,
+	whileFollowed,
 } from "@earendil-works/p4/v1";
 import { MachineId } from "@earendil-works/p4/v1/environments";
+import { PlacedFilePath } from "./file-mention.ts";
 import { filesPlugin } from "./plugin.ts";
 
 // The plugin's message catalog, for translations (`translations-de`).
 export { messages } from "./messages.ts";
 
-/** A full path on a machine (POSIX: starting with `/`), a file's or a folder's, checked at the wire. */
-export const FilePath = str({ min: 1, max: 4096, pattern: "^/" });
+/** A full path on a machine as typed (`TypedPath`: either system's spelling), a file's or a folder's. */
+export const FilePath = TypedPath;
 
 /**
  * A name of an entry in a folder: no `/`, `\\` or NUL, never `.` or `..` (what the routes' addresses take as a name),
@@ -56,17 +65,60 @@ export const FileEntry = obj({
 /** A folder's entry (see `FileEntry`). */
 export type FileEntry = Static<typeof FileEntry>;
 
-/** An entry's place in a folder's order (folders first, then by name in byte order): where the next page starts. */
-export const FilesCursor = obj({ folder: bool(), name: str({ max: 4096 }) });
+/**
+ * A folder's entry as its listing holds it: the entry, and its place's group (`bucket`: 0 a folder, 1 anything else),
+ * so the listing's order is folders first, then by name (UTF-16 code unit order, as Chord compares).
+ */
+export const FolderEntry = obj({
+	name: str(),
+	path: str(),
+	kind: FileEntryKind,
+	size: int({ min: 0 }),
+	modified: int<EpochMs>({ min: 0 }),
+	bucket: int({ min: 0, max: 1 }),
+});
 
-/** An entry's place in a folder's order (see `FilesCursor`). */
-export type FilesCursor = Static<typeof FilesCursor>;
+/** A folder's entry as its listing holds it (see `FolderEntry`). */
+export type FolderEntry = Static<typeof FolderEntry>;
 
-/** One page of a folder's entries; `next` (absent at the end) is what `after` takes for the next page. */
-export const FilesPage = obj({ entries: arr(FileEntry), next: opt(FilesCursor) });
+/** A folder listing's order: folders first, then by name; each entry by its path. */
+export const FolderEntryOrder = ordered(FolderEntry, { key: ["path"], order: ["bucket", "name"] });
 
-/** One page of a folder's entries (see `FilesPage`). */
-export type FilesPage = Static<typeof FilesPage>;
+/**
+ * Why a followed read failed (a machine out of reach, a path not there, a folder that can't be read): the reason in
+ * Files' words where it has them (`message`), and the server's or the machine's own (`details`). A followed read answers
+ * its failure as a value, so a holder shows it (and its Retry), never a load that doesn't end.
+ */
+export const ReadFailure = obj({ kind: lit("failed"), message: opt(MessageSchema), details: str() });
+
+/** Why a followed read failed (see `ReadFailure`). */
+export type ReadFailure = Static<typeof ReadFailure>;
+
+/** The machine's home folder as `Files` follows it: found (resolved), or why not. */
+export const HomeRead = union([obj({ kind: lit("found"), home: FolderPath }), ReadFailure]);
+
+/** The machine's home folder as `Files` follows it (see `HomeRead`). */
+export type HomeRead = Static<typeof HomeRead>;
+
+/** What a shown path names, as `FileShown` follows it: found (links resolved), or why not. */
+export const ShownEntry = union([obj({ kind: lit("found"), entry: FileEntry }), ReadFailure]);
+
+/** What a shown path names (see `ShownEntry`). */
+export type ShownEntry = Static<typeof ShownEntry>;
+
+/**
+ * How the read of a folder listing's `entries` stands, while they are followed (a holder reads both): its first read
+ * under way, read (`count` entries listed), or failed (its rows then are what the last read before it listed, none
+ * after a first read that failed).
+ */
+export const FolderRead = union([
+	obj({ kind: lit("reading") }),
+	obj({ kind: lit("read"), count: int({ min: 0 }) }),
+	ReadFailure,
+]);
+
+/** How a folder listing's read stands (see `FolderRead`). */
+export type FolderRead = Static<typeof FolderRead>;
 
 /** A file's content: its text (at most `FILES_TEXT_MAX` bytes of UTF-8), or only its size (it must be downloaded). */
 export const FileContent = union([
@@ -97,11 +149,20 @@ export const FilesFound = obj({
 export type FilesFound = Static<typeof FilesFound>;
 
 /**
- * What a completion found in a folder: its best entries by name (dotted ones last unless the start typed is dotted,
- * then folders first, then by rank; a link as a file), and whether a bound cut the folder's read (`partial`).
+ * What a completion found in a folder: the folder as the machine spells it (placed: what the entries' paths start
+ * with), its best entries by name (dotted ones last unless the start typed is dotted, then folders first, then by rank;
+ * a link as what it leads to, with `placed`: that file or folder as the machine spells it, so a link and its target
+ * are one file), and whether a bound cut the folder's read (`partial`).
  */
 export const FilesCompleted = obj({
-	entries: arr(obj({ name: str(), kind: oneOf("file", "directory") })),
+	folder: FolderPath,
+	entries: arr(
+		obj({
+			name: str(),
+			kind: oneOf("file", "directory"),
+			placed: opt(PlacedFilePath),
+		}),
+	),
 	partial: bool(),
 });
 
@@ -121,7 +182,7 @@ export type DownloadLasts = Static<typeof DownloadLasts>;
 /** The most bytes `read` answers as text: past it, a file is downloaded. */
 export const FILES_TEXT_MAX = 1024 * 1024;
 
-/** How many entries one page of `entries` holds. */
+/** How many entries a folder listing shows first, and how many more each `more` adds. */
 export const FILES_PAGE = 200;
 
 /**
@@ -130,24 +191,28 @@ export const FILES_PAGE = 200;
  * through links.
  */
 export const Files = filesPlugin.remote("files", {
-	// 2: `search`; 3: `complete`; 4: `page`; 5: `attach`. An older holder gets `contract_mismatch` (a page
-	// from before reloads).
-	version: 5,
+	// 2: `search`; 3: `complete`; 4: `page`; 5: `attach`; 6: `home` followed state (no method), a folder's entries a
+	// `FolderListing` of its own; 7: paths in either system's spelling (`FilePath`: a Windows one too), `folder`,
+	// `complete`'s placed folder. An older holder gets `contract_mismatch` (a page from before reloads).
+	version: 7,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	hostAddress: () => Server(),
 	// An admitted person's admission carries no data.
 	admission: obj({}),
-	state: {},
+	state: {
+		/** The machine's home folder, resolved: read once while followed, again at `refresh` (a failure is its value). */
+		home: whileFollowed(HomeRead),
+	},
 	methods: {
-		/** The machine's home folder, resolved. */
-		home: method(obj({}), FolderPath),
-		/** What `path` names, resolved through links (never `symlink`). */
-		info: method(obj({ path: FilePath }), FileEntry),
+		/** Reads the machine's home folder again (a Retry after a failure). */
+		refresh: method(obj({})),
 		/**
-		 * Folder `path`'s entries after `after` (else from the start), `FILES_PAGE` at most, folders first, by name.
-		 *
+		 * Folder `path` placed: as the machine spells it, links resolved (`placedFolder`), what a page stores as a
+		 * location's folder (a picked one); refused when it is missing or no folder.
 		 */
-		entries: method(obj({ path: FilePath, after: opt(FilesCursor) }), FilesPage),
+		folder: method(obj({ path: FilePath }), FolderPath),
+		/** What `path` names, resolved through links (never `symlink`): a one-off probe (a link's target, a place). */
+		info: method(obj({ path: FilePath }), FileEntry),
 		/**
 		 * The files and folders below folder `folder` best matching `query` on their paths relative to it (the
 		 * machine's daemon search where it has one, else the composer's ranking within the search's bounds): the
@@ -158,7 +223,7 @@ export const Files = filesPlugin.remote("files", {
 		 * Folder `folder`'s entries whose names best match `prefix` (all for an empty one), read once within a bound,
 		 * folders first: the `@` path completion's one step.
 		 */
-		complete: method(obj({ folder: FilePath, prefix: str({ max: 255, pattern: "^[^/]*$" }) }), FilesCompleted),
+		complete: method(obj({ folder: FilePath, prefix: str({ max: 255, pattern: "^[^/\\\\]*$" }) }), FilesCompleted),
 		/** File `path`'s content: its text when it is UTF-8 of at most `FILES_TEXT_MAX` bytes, else only its size. */
 		read: method(obj({ path: FilePath }), FileContent),
 		/**
@@ -197,3 +262,46 @@ export const UPLOADS_FOLDER = ".pi/p4/uploads";
 
 /** The most bytes one upload carries: 2 GiB. */
 export const FILES_UPLOAD_MAX = 2 * 1024 * 1024 * 1024;
+
+/**
+ * Folder `path`'s entries of one machine as a person reaches it from `workspace` (one object per screen: `screen`),
+ * folders first, then by name (`FolderEntryOrder`); with `folders`, only its folders (a folder picker's). Admitted as
+ * `Files` is. The folder is read whole once while the list is followed and kept for every screen of it, read again
+ * after an upload landed in it or at `refresh` (a Retry, a refresh asked): a change made otherwise shows at the next
+ * read. `entries` shows `FILES_PAGE` at first, `more` adds as many (no read); `status` says how the read stands, a
+ * failure with its words (so a holder never takes a failed read for an empty folder), and `refresh` reads again.
+ */
+export const FolderListing = filesPlugin.remote("folder", {
+	// 2: a path in either system's spelling (`FilePath`: a Windows one too).
+	version: 2,
+	params: { workspace: WorkspaceId, machine: MachineId, path: FilePath, folders: bool(), screen: str({ max: 200 }) },
+	hostAddress: () => Server(),
+	// An admitted person's admission carries no data.
+	admission: obj({}),
+	state: { entries: listOf(FolderEntry), status: whileFollowed(FolderRead) },
+	methods: {
+		/** Adds the next `FILES_PAGE` entries to the list. */
+		more: method(obj({})),
+		/** Reads the folder again (a failed read too). */
+		refresh: method(obj({})),
+	},
+});
+
+/**
+ * What path `path` of one machine names, as a person reaches it from `workspace`, resolved through links: `entry`,
+ * read while followed, again when an upload landed on it or at `refresh`; a path that names nothing, or a machine out
+ * of reach, is its failure with its words. Admitted as `Files` is.
+ */
+export const FileShown = filesPlugin.remote("file", {
+	// 2: a path in either system's spelling (`FilePath`: a Windows one too).
+	version: 2,
+	params: { workspace: WorkspaceId, machine: MachineId, path: FilePath },
+	hostAddress: () => Server(),
+	// An admitted person's admission carries no data.
+	admission: obj({}),
+	state: { entry: whileFollowed(ShownEntry) },
+	methods: {
+		/** Reads what the path names again. */
+		refresh: method(obj({})),
+	},
+});

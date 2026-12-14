@@ -1,4 +1,4 @@
-// Where a workspace may be moved on the page (`move-read.ts`, `mayGo`, the dialog's and the drag's one rule, target §8
+// Where a workspace may be moved on the page (`move-read.ts`, `mayGo`, the dialog's rule, target §8
 // "Moving a workspace"): Move at the destination, not where it is now, a destination kind holding workspaces, and the
 // moved workspace's own kind registered (the server moves no workspace of a kind no plugin registers now).
 

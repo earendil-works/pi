@@ -16,9 +16,10 @@
 //   activated if the packages are currently in use", Microsoft's reference): Windows fetches the changed blocks, checks
 //   the signature and the hashes and stages the package, and registers it when the app next starts, so it installs on
 //   quit. Without the option, an update while the app runs fails 0x80073D02 (measured).
-// - Restart to Update: `RegisterApplicationRestart("--updated")` (the reference: "if the application is being updated
-//   and requires a restart, the application is restarted automatically"; its "only ... if it has been running for a
-//   minimum of 60 seconds" does not hold for an update: measured, an app 12 s old was started again), then
+// - Restart to Update: `RegisterApplicationRestart("--updated")`, with the Pi the app shows named again (`--pi` or
+//   `--dir`, PiChoice in Pi.Core), so the new version shows the same Pi (the reference: "if the application is being
+//   updated and requires a restart, the application is restarted automatically"; its "only ... if it has been running
+//   for a minimum of 60 seconds" does not hold for an update: measured, an app 12 s old was started again), then
 //   `PackageManager.AddPackageByAppInstallerFileAsync` with `AddPackageByAppInstallerOptions.ForceTargetAppShutdown`
 //   ("the processes associated with the package are shut down forcibly so that registration can continue"): Windows
 //   ends the app, registers the new version and starts it again with that argument (measured). The capability the
@@ -55,6 +56,8 @@ sealed partial class Updater
 	readonly Action<UpdateMachine> changed;
 	readonly ChannelFeed channel;
 	readonly string lastCheckFile;
+	/// <summary>The command line Restart to Update starts the new version with: <c>--updated</c>, the Pi.</summary>
+	readonly string restartLine;
 	readonly HttpClient http = new();
 	readonly PackageManager packages = new();
 	/// <summary>Cancelled when the window closes: a check under way stops.</summary>
@@ -64,10 +67,11 @@ sealed partial class Updater
 	/// <summary>The package manager's operations under way, held until they end (see the file's header).</summary>
 	readonly HashSet<IAsyncInfo> operations = [];
 
-	Updater(DispatcherQueue queue, Action<UpdateMachine> changed, Package package, Uri feed)
+	Updater(DispatcherQueue queue, Action<UpdateMachine> changed, PiChoice choice, Package package, Uri feed)
 	{
 		this.queue = queue;
 		this.changed = changed;
+		restartLine = $"--updated {choice.Arguments()}".TrimEnd();
 		var id = package.Id;
 		channel = new ChannelFeed(feed, id.Name, id.Publisher);
 		lastCheckFile = Path.Combine(AppPackage.DataFolder, "last-update-check");
@@ -80,15 +84,16 @@ sealed partial class Updater
 
 	/// <summary>
 	/// Starts the updater of the running package on <paramref name="queue"/>, telling <paramref name="changed"/> each
-	/// new state; null when the app runs unpackaged or its package carries no feed (or one it cannot read).
+	/// new state, a restart showing <paramref name="choice"/> again; null when the app runs unpackaged or its package
+	/// carries no feed (or one it cannot read).
 	/// </summary>
-	public static Updater? Start(DispatcherQueue queue, Action<UpdateMachine> changed)
+	public static Updater? Start(DispatcherQueue queue, Action<UpdateMachine> changed, PiChoice choice)
 	{
 		if (AppPackage.Current is not { } package ||
 			Bounded(Path.Combine(package.InstalledPath, "Pi.appinstaller"), UpdateFeed.MaxLength) is not { } text ||
 			UpdateFeed.Address(text) is not { } feed)
 			return null;
-		var updater = new Updater(queue, changed, package, feed);
+		var updater = new Updater(queue, changed, choice, package, feed);
 		updater.Take(new UpdateEvent.Launched(DateTimeOffset.UtcNow, updater.LastCheck()));
 		return updater;
 	}
@@ -245,7 +250,7 @@ sealed partial class Updater
 	/// </summary>
 	async Task RestartAsync()
 	{
-		int registered = RegisterApplicationRestart("--updated", RestartOnlyForUpdates);
+		int registered = RegisterApplicationRestart(restartLine, RestartOnlyForUpdates);
 		if (registered != 0)
 		{
 			Take(new UpdateEvent.RestartFailed(registered));

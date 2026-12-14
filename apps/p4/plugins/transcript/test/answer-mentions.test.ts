@@ -2,8 +2,9 @@
 // mentions, the newest of a label winning; labels longest first); `@label` in text only at a word's start and end;
 // paths in text (full, `~/`, `file://`) with a sentence's closing marks left out; a code span as a known label (with or
 // without `@`) or a path, labelled as written but a `file://` address as its path; `pathOf`'s path shapes, the
-// `file://` scheme and a line after a path left out, code and addresses refused; the inputs' mentions read from the
-// items, the same objects compared by identity.
+// `file://` scheme and a line after a path left out, code and addresses refused; Windows' paths alike (a drive's full
+// path, `~\…`, `\` between names, a drive's file URL), a share and a `\` escape refused; the inputs' mentions read
+// from the items, the same objects compared by identity.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -93,6 +94,19 @@ describe("the mentions known by label", () => {
 		const above = [input("z.md"), ...first];
 		assert.ok(sameMentions(mentionsAfter(above, first, known), mentionsOf(above)), "a page above: read again");
 	});
+
+	// Page audit round 2 (transcript-a C2): every commit copied every mention known, also one adding none.
+	it("are the last ones themselves when the items grew by entries without mentions", () => {
+		const first = [
+			{
+				kind: "entry",
+				entry: { kind: INPUT_ENTRY, data: { author: { kind: "pi" }, mentions: [fileMention("a.md", "/w/a.md")] } },
+			},
+		] as unknown as TranscriptItem[];
+		const known = mentionsOf(first);
+		const grown = [...first, { kind: "entry", entry: { kind: "pi.assistant" } }] as unknown as TranscriptItem[];
+		assert.equal(mentionsAfter(grown, first, known), known);
+	});
 });
 
 describe("mentions in text", () => {
@@ -130,6 +144,14 @@ describe("mentions in text", () => {
 				"file:///tmp/c%20d.txt /tmp/c d.txt /tmp/c d.txt",
 				".",
 			],
+		);
+	});
+
+	it("take a Windows drive's full path at a word's start", () => {
+		const found = runsOf("See C:\\Users\\a\\x.txt, D:/data/y.csv and ~\\notes\\b.md.", labels());
+		assert.deepEqual(
+			found.flatMap((run) => (run.kind === "path" ? [run.path] : [])),
+			["C:\\Users\\a\\x.txt", "D:/data/y.csv", "~\\notes\\b.md"],
 		);
 	});
 
@@ -174,6 +196,22 @@ describe("a path's shape", () => {
 			[".env.local", ".env.local"],
 		])
 			assert.equal(pathOf(written), path, written);
+	});
+
+	it("is a Windows path by the same shapes: a drive's, from home, relative with a `\\`", () => {
+		for (const [written, path] of [
+			["C:\\Users\\a\\x.txt", "C:\\Users\\a\\x.txt"],
+			["c:/work/app.ts:12", "c:/work/app.ts"],
+			["~\\x.txt", "~\\x.txt"],
+			["src\\app.ts", "src\\app.ts"],
+			["..\\x", "..\\x"],
+			["file:///C:/Users/a/x%20y.txt", "C:/Users/a/x y.txt"],
+			// Astra B, round 1: a drive's root as a file URL is explicit (`C:\` alone in prose names nothing).
+			["file:///C:/", "C:/"],
+		])
+			assert.equal(pathOf(written), path, written);
+		for (const written of ["C:\\", "\\\\host\\share\\x", "\\n", "\\d+"])
+			assert.equal(pathOf(written), undefined, written);
 	});
 
 	it("leaves out a file:// scheme and a line after the path", () => {

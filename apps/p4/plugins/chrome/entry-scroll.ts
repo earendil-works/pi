@@ -21,12 +21,14 @@
 // document, which they scrolled before, no longer does); where the page's document lacks the focus then (a host's
 // control or a framing page has the keyboard), once it gets it, unless a press in the main area brought it. It is
 // focusable only until another element takes the focus or the person presses in it (a press in a view's own pane then
-// lets the keys scroll that pane). The page only reads its navigation here: the history owner (`page-history.ts`)
-// moves it.
+// lets the keys scroll that pane). The scrollers inside the main area (a view's own panes) are kept and put back with
+// the main area's position, at the same moments (`scrollers.ts`). The page only reads its navigation here: the history
+// owner (`page-history.ts`) moves it.
 
 import { type RefObject, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { EntryPositions, tabStorage } from "./entry-positions.ts";
 import { REACHED, restore, type Waiting } from "./restore.ts";
+import { Scrollers, scrollerRecord } from "./scrollers.ts";
 
 /** What the main area shows: the page loading, a view in it (a scroller), or a whole-page view (no scroller). */
 export type MainShows = "loading" | "main" | "page";
@@ -38,12 +40,16 @@ type Arrival =
 	| { readonly kind: "restoring"; readonly entry: string; readonly restore: Waiting };
 
 /**
- * Keeps `main`'s scroll position per history entry, and puts it back when the page arrives at an entry that has one,
- * once the page is drawn (`shows`); gives the main area the focus at an arrival with nothing focused.
+ * Keeps `main`'s scroll position per history entry, and the scrollers' inside it (`scrollers.ts`), and puts them back
+ * when the page arrives at an entry that has them, once the page is drawn (`shows`); gives the main area the focus at
+ * an arrival with nothing focused.
  */
 export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainShows): void {
 	const entry = useSyncExternalStore(subscribe, currentId);
 	const [positions] = useState(() => new EntryPositions(tabStorage()));
+	const [kept] = useState(() => scrollerRecord(tabStorage()));
+	// The scrollers inside the main area: set by the first layout effect below, which the arrival's follows.
+	const scrollers = useRef<Scrollers | undefined>(undefined);
 	const arrival = useRef<Arrival | undefined>(undefined);
 	// Whether the main area last showed a whole-page view: its offset from before is kept, out of use, until set again.
 	const clipped = useRef(false);
@@ -61,13 +67,17 @@ export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainS
 	useLayoutEffect(() => {
 		// Set: the frame always renders the main area, and effects run after the commit that attached it.
 		const element = main.current!;
+		const inside = new Scrollers(element);
+		scrollers.current = inside;
 		const leave = () => {
 			// A view that scrolled the main area while a restore waited has the position: the restore gives way first.
 			if (arrival.current?.kind === "restoring") arrival.current.restore.yielded();
 			const at = arrival.current;
 			// Not when the current entry moved on before the frame drew it (two steps in one task): the main area's
-			// position is no entry's the frame knows.
-			if (at?.kind !== "drawn" || clipped.current || at.entry !== currentId()) return;
+			// position is no entry's the frame knows. A page still loading drew none of its scrollers.
+			if (at === undefined || at.kind === "loading" || at.entry !== currentId()) return;
+			kept.set(at.entry, inside.take());
+			if (at.kind !== "drawn" || clipped.current) return;
 			positions.set(at.entry, [element.scrollTop, element.scrollLeft]);
 		};
 		// Not for a replace: the entry replaced is gone, and its position would only push out reachable entries' (a
@@ -85,6 +95,7 @@ export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainS
 			if (event.navigationType !== "replace" || now === null) return;
 			if (!sameDrawing(event.from.url, now.url)) return;
 			positions.move(event.from.id, now.id);
+			kept.move(event.from.id, now.id);
 			const at = arrival.current;
 			if (at?.entry === event.from.id) arrival.current = { ...at, entry: now.id };
 		};
@@ -138,8 +149,9 @@ export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainS
 			document.removeEventListener("blur", blurred, { capture: true });
 			element.removeEventListener("pointerdown", pressed, { capture: true });
 			if (arrival.current?.kind === "restoring") arrival.current.restore.stop();
+			inside.close();
 		};
-	}, [main, positions]);
+	}, [main, positions, kept]);
 	// A layout effect: the entry's page is drawn, not yet painted. Not while it loads: the main area's position set then
 	// would be clamped to the loading page's height. A known limit: a page going back to loading on the same entry is
 	// clamped so and not put back when its view draws again (the arrival is drawn already); no action was found that
@@ -149,6 +161,7 @@ export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainS
 		const before = arrival.current;
 		if (before?.entry !== entry) {
 			if (before?.kind === "restoring") before.restore.stop();
+			scrollers.current!.stop();
 			arrival.current = { kind: "loading", entry };
 			owed.current = false;
 			decided.current = undefined;
@@ -158,17 +171,22 @@ export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainS
 		const fromWhole = clipped.current;
 		clipped.current = shows === "page";
 		if (at.kind === "loading") {
+			scrollers.current!.restore(kept.get(entry) ?? []);
 			const position = shows === "main" ? positions.get(entry) : undefined;
 			if (position === undefined && fromWhole) element.scrollTo({ top: 0, left: 0, behavior: "instant" });
 			const restored =
 				position === undefined
 					? REACHED
-					: restore(element, position, () => {
-							// Its entry now, also after a replace that handed it on.
-							const now = arrival.current;
-							if (now?.kind === "restoring" && now.restore === restored)
-								arrival.current = { kind: "drawn", entry: now.entry };
-						});
+					: restore(
+							element,
+							() => ({ position, final: true }),
+							() => {
+								// Its entry now, also after a replace that handed it on.
+								const now = arrival.current;
+								if (now?.kind === "restoring" && now.restore === restored)
+									arrival.current = { kind: "drawn", entry: now.entry };
+							},
+						);
 			arrival.current =
 				restored.kind === "waiting" ? { kind: "restoring", entry, restore: restored } : { kind: "drawn", entry };
 		}
@@ -177,7 +195,7 @@ export function useEntryScroll(main: RefObject<HTMLElement | null>, shows: MainS
 		decided.current = entry;
 		if (!document.hasFocus()) owed.current = true;
 		else if (!focusHeld(bodyHeld.current)) takeFocus(element);
-	}, [main, entry, shows, positions]);
+	}, [main, entry, shows, positions, kept]);
 }
 
 /**
@@ -221,10 +239,19 @@ function drawingPath(pathname: string): readonly string[] | undefined {
 	return piece === -1 ? segments : segments.slice(0, piece);
 }
 
-/** Subscribes `changed` to the current entry's changes. */
+/**
+ * Subscribes `changed` to the current entry's changes: the Navigation API's, and `popstate` too, which alone tells a
+ * traversal where the browser withholds the entry change (WebKit's Back in a cross-origin frame); a traversal between
+ * entries of one address (off a sheet's entry, a jump to an earlier one, a redirect onto the entry below) renders the
+ * frame no other way.
+ */
 function subscribe(changed: () => void): () => void {
 	navigation.addEventListener("currententrychange", changed);
-	return () => navigation.removeEventListener("currententrychange", changed);
+	window.addEventListener("popstate", changed);
+	return () => {
+		navigation.removeEventListener("currententrychange", changed);
+		window.removeEventListener("popstate", changed);
+	};
 }
 
 /** The current entry's id (`""` before the page has one: an opaque origin). */

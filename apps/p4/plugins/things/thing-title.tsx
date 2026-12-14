@@ -2,11 +2,14 @@
 // (`ThingTitle`, `WorkspaceTitle`, behind `/v1/web`'s tokens: the coding app's headers), through the one in-place title
 // (`TitleInPlace`): plain text, pressed a text field in place where the reader may rename (a thing: the workspace's
 // Rename on a thing living here the reader is let in on; a place: its own Rename); Enter or leaving it saves a changed
-// name, Escape cancels, a refusal shows under it with the text kept.
+// name, Escape cancels, a refusal shows under it with the text kept. A thing's renamable title registers the start of
+// its edit in the scope around it while mounted (`title-scope.ts`), so its Settings face's Rename row starts it.
 
 import type { ManagedRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { locatedThing, useLocate, useNames, useWorkspace } from "@earendil-works/p4/v1/web";
+import { useMemo, useState } from "react";
 import { TitleInPlace } from "./title-in-place.tsx";
+import { useTitleStart } from "./title-scope.ts";
 import { INFO } from "./workspace-info.ts";
 
 /**
@@ -14,7 +17,7 @@ import { INFO } from "./workspace-info.ts";
  * header's type, pressed (where the workspace gives Rename) a text field in place, as the face's own title.
  */
 export function ThingTitle({ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing: ThingId }) {
-	const located = useLocate({ workspace, thing });
+	const located = useLocate({ kind: "thing", workspace, thing });
 	const row = locatedThing(located);
 	return row === undefined ? null : <Name inline row={row} workspace={workspace} />;
 }
@@ -52,7 +55,10 @@ export function PlaceName({
 	);
 }
 
-/** The thing's name as the title; with the workspace's Rename (a thing living here, let in), renamed in place. */
+/**
+ * The thing's name as the title; with the workspace's Rename (a thing living here, let in), renamed in place, the start
+ * of its edit registered in the scope around it (its Settings face's Rename row starts it).
+ */
 export function Name({
 	workspace,
 	row,
@@ -67,10 +73,15 @@ export function Name({
 	const held = useWorkspace(workspace, NO_READ);
 	const rename =
 		row.from === null && row.letIn ? (held.kind === "ready" ? held.held.can.rename : undefined) : undefined;
+	const name = names.thing(row.kind, row.name);
+	const draft = useState<string | undefined>(undefined);
+	const [, setDraft] = draft;
+	useTitleStart(useMemo(() => (rename === undefined ? undefined : () => setDraft(name)), [rename, setDraft, name]));
 	return (
 		<TitleInPlace
+			draft={draft}
 			inline={inline}
-			name={names.thing(row.kind, row.name)}
+			name={name}
 			onRename={
 				rename === undefined ? undefined : (name, ctx) => rename.renameThing({ thing: row.thing, name }, ctx)
 			}

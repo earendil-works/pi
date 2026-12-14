@@ -18,7 +18,14 @@ export const messages = thingsPlugin.messages({
 		// A screen names a Selection no plugin registers now (its plugin uninstalled, or not yet loaded).
 		selectionUnknown: "This list isn't available.",
 		selectionOwners: "Only an owner may see this list.",
+		// A `TargetNames` chunk past its bound: the page's hook never sends one.
+		targetNamesTooMany: "Too many names asked at once.",
 		catchingUp: "This was just updated. Try again in a moment.",
+		// A restore under way (`restores.ts`): the Pi takes no change until it is done.
+		restoreInProgress: "A restore is in progress: Pi takes no changes until it is done.",
+		restoreUnderway: "A restore is already under way.",
+		// A failure with no words of its own that can't be made text either (`useErrorText`): a call still says it failed.
+		unknownError: "Something went wrong.",
 		// A thing an agent's tool can't open by id: gone, of another kind, or no role where it is (one text for all).
 		notReachable: "This can't be reached from here.",
 		tickPresent: "Present",
@@ -34,15 +41,16 @@ export const messages = thingsPlugin.messages({
 		groupNotManaged: "This group's members are changed by its manager, not here.",
 		ownersOnly: "Only an owner can do this.",
 		ownerNotRemoved: "Owners can't be removed here.",
+		machineOwnerStays: "This Pi's own owner stays an owner: the owner link signs in as them.",
 		fromAboveOnly: "Only inherited things can be disabled or enabled here.",
 		// Target §11: a workspace whose agents hold a role outside it stays Private until those rows are gone.
 		staysPrivate: "This stays Private while its agents have a role outside it.",
-		ownerRow: "The owner's role in Pi comes with being an owner: it can't be changed here.",
+		ownerRow: "An owner's role in Global comes with being an owner: it can't be changed here.",
 		leafHoldsNoWorkspaces: "This holds no workspaces.",
+		appliesOnlyBelow: "This only applies to workspaces made below it, and this place holds none.",
 		mayNotMake: "You may not make this here.",
 		makePeopleOnly: "Only people make this: ask a person.",
 		makeAgentsNoUse: "Agents can't use this kind, so they don't make it.",
-		makeOneHere: "This place already has one: edit it.",
 		makeNeedsViewer: "This needs Viewer here.",
 		makeNeedsParticipant: "This needs Participant here.",
 		makeNeedsEditor: "This needs Editor here.",

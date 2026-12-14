@@ -11,17 +11,16 @@ import { compareNames, matchesWords } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	CheckIcon,
-	ChoiceList,
 	ChoiceRow,
+	RowList,
 	RowNote,
 	SearchField,
 	useAction,
-	useAgentsPicker,
 	useMessages,
-	usePicker,
 	type WholeHold,
 } from "@earendil-works/p4/v1/web";
-import { type ReactNode, useMemo, useState } from "react";
+import { useAgentsPicker, usePicker } from "@earendil-works/p4/v1/web/kit";
+import { memo, type ReactNode, useMemo, useState } from "react";
 import { useDebounced } from "./debounced.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { page } from "./page-messages.ts";
@@ -30,7 +29,8 @@ import { usePartyLabel, usePartyMark } from "./party-label.ts";
 /**
  * The persons and groups (`people`) or the sessions' agents (`agents`) offered in `workspace`, searched;
  * `parties: "persons"` keeps only the persons (a group's members: a group is never one); `onPick` gets the one chosen,
- * `picked` the one marked chosen; while `disabled` (a single choice's write on its way) no row takes a pick.
+ * `picked` the one marked chosen; while `disabled` (a single choice's write on its way) no row takes a pick;
+ * `onSearch` hears each change of the search (a pick kept by its caller is no longer what the rows show).
  */
 export function PartyPicker({
 	workspace,
@@ -40,6 +40,7 @@ export function PartyPicker({
 	picked,
 	disabled = false,
 	onPick,
+	onSearch,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly purpose: "people" | "agents";
@@ -48,8 +49,13 @@ export function PartyPicker({
 	readonly picked?: string;
 	readonly disabled?: boolean;
 	readonly onPick: (row: PickerRow) => void;
+	readonly onSearch?: () => void;
 }) {
 	const [query, setQuery] = useState("");
+	const search = (next: string) => {
+		setQuery(next);
+		onSearch?.();
+	};
 	const partyLabel = usePartyLabel();
 	const render = (row: PickerRow) => (
 		<PartyChoice
@@ -63,7 +69,7 @@ export function PartyPicker({
 	);
 	return (
 		<Stack data-things-picker={purpose} gap="xSmall">
-			<SearchField data={{ "data-things-picker-query": "" }} onChange={setQuery} placeholder={label} value={query} />
+			<SearchField data={{ "data-things-picker-query": "" }} onChange={search} placeholder={label} value={query} />
 			{purpose === "agents" ? (
 				<AgentRows query={query} render={render} workspace={workspace} />
 			) : (
@@ -76,8 +82,8 @@ export function PartyPicker({
 /** A paged list's window: whether more rows follow, and how to load them. */
 type MoreRows = { readonly moreAfter: boolean; more(context: Context): Promise<null> };
 
-/** One party as a choice: its mark and name, ✓ when picked. */
-function PartyChoice({
+/** One party as a choice: its mark and name, ✓ when picked; a memo row (its row object stays while unchanged). */
+const PartyChoice = memo(function PartyChoice({
 	row,
 	name,
 	picked,
@@ -100,7 +106,7 @@ function PartyChoice({
 			onChoose={() => onPick(row)}
 		/>
 	);
-}
+});
 
 /** The persons and groups (the persons only, `parties: "persons"`) offered: whole, by name. */
 function WholeRows({
@@ -137,8 +143,10 @@ function AgentRows({
 	readonly query: string;
 	readonly render: (row: PickerRow) => ReactNode;
 }) {
-	const agents = useAgentsPicker(workspace, { query: useDebounced(query) });
-	return <Rows hold={agents} more={agents.kind === "ready" ? agents : undefined} render={render} />;
+	const asked = useDebounced(query);
+	const agents = useAgentsPicker(workspace, { query: asked });
+	// Each query's More its own: a query's refusal or pending page never shows under the next one's rows.
+	return <Rows hold={agents} key={asked} more={agents.kind === "ready" ? agents : undefined} render={render} />;
 }
 
 /** `hold`'s rows as choices, More while a paged list's rows follow, a failed list's reason, or "Nothing matches.". */
@@ -153,12 +161,12 @@ function Rows({
 }) {
 	const { t } = useMessages(page);
 	const action = useAction();
-	if (hold.kind === "failed") return <ErrorLine failure={hold.error} />;
+	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	if (hold.kind !== "ready") return null;
 	if (hold.rows.length === 0) return <RowNote data={{ "data-things-picker-none": "" }}>{t("noneFoundHere")}</RowNote>;
 	return (
 		<>
-			<ChoiceList>
+			<RowList>
 				{hold.rows.map(render)}
 				{more?.moreAfter === true ? (
 					<ActionRow
@@ -169,7 +177,7 @@ function Rows({
 						plain
 					/>
 				) : null}
-			</ChoiceList>
+			</RowList>
 			<ErrorLine text={action.error} />
 		</>
 	);

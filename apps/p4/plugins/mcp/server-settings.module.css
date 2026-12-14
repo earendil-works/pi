@@ -21,6 +21,8 @@
 .problem {
 	color: var(--semantic-color-text-negative);
 	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 .muted {
@@ -42,6 +44,8 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-xx-small);
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 .name {

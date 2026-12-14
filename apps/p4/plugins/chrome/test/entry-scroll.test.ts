@@ -3,7 +3,9 @@
 // has); the position is the one the entry had when the page left it, also when it was scrolled in the same task; a page
 // the person leaves before it drew takes no position, and the entry the page goes back to is restored; nor does an
 // entry the frame never drew (two steps in one task); after a whole-page view a new entry starts at the top; a reload
-// puts its entry back and keeps every other entry's position; the sideways position too. Replaces:
+// puts its entry back and keeps every other entry's position; the sideways position too; a Back told by `popstate` alone
+// (WebKit's cross-origin frame) restores it as well, also between entries of one address (off a sheet's entry, a jump
+// back to an earlier one, a redirect onto the entry below), told both ways. Replaces:
 // `entry-replace.test.ts`; pages loading: `entry-loading.test.ts`; a restore still waiting: `entry-restore.test.ts`,
 // `entry-restore-moves.test.ts`, `entry-restore-yields.test.ts`; the focus: `entry-focus.test.ts`; an apply of the
 // chrome: `entry-scroll-apply.test.ts`. The views are `test/plugins/tall-view`'s (`tall-page.ts`). Skipped without
@@ -11,10 +13,11 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { WITHHOLD_TRAVERSALS } from "../../../test/held-traversals.ts";
 import { gatedFrames, gateFrames, recordFrames, releaseFrames } from "../../../test/page-tools.ts";
 import { at, chromePage, pathTo } from "./chrome-page.ts";
-import { drawn, go, goTo, LISTENING, LOOKS, MAIN, PLUGINS, position, scroll, tall } from "./tall-page.ts";
+import { drawn, go, goTo, LISTENING, LOOKS, MAIN, PLUGINS, position, redirectTo, scroll, tall } from "./tall-page.ts";
 
 describe("the main area's position per history entry", { skip: BROWSER_SKIP }, () => {
 	// Astra, review round 1: Back from a page still loading found the entry it went to taken already.
@@ -86,6 +89,96 @@ describe("the main area's position per history entry", { skip: BROWSER_SKIP }, (
 			);
 		});
 	}
+
+	// Page audit round 2 (host bridge P1): WebKit tells a cross-origin frame's Back by `popstate` alone; the main area's
+	// entry is read again as the page draws the address that Back reached (the route follows `popstate`).
+	it("puts it back on a Back told by popstate alone", async () => {
+		await chromePage(
+			"anna",
+			async (page, { pi, A, C }) => {
+				const { browser } = page;
+				await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: WITHHOLD_TRAVERSALS });
+				await page.open(tall([pi, A]));
+				await drawn(browser, A);
+				await scroll(browser, 500);
+				await browser.wait(LISTENING);
+				await go(page, tall([pi, A, C]));
+				await drawn(browser, C);
+				await scroll(browser, 300);
+				await browser.back();
+				await drawn(browser, A);
+				await browser.wait(`${MAIN}.scrollTop === 500`);
+				assert.equal(await browser.evaluate("document.documentElement.dataset.withheld"), "traverse");
+			},
+			{ viewport: DESKTOP, plugins: PLUGINS },
+		);
+	});
+
+	// Opus, base59 M1 recheck: Back off a sheet's entry lands at the same address, so the frame draws nothing new; told by
+	// `popstate` alone, the main area kept the sheet's entry, and the position scrolled after it was lost.
+	it("keeps the position scrolled after a Back off a sheet told by popstate alone", async () => {
+		await chromePage(
+			"anna",
+			async (page, { pi, A, C }) => {
+				const { browser } = page;
+				await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: WITHHOLD_TRAVERSALS });
+				await page.open(tall([pi, A]));
+				await drawn(browser, A);
+				await scroll(browser, 500);
+				await browser.wait(LISTENING);
+				const base = await browser.evaluate<number>("navigation.currentEntry.index");
+				await browser.click("[data-account-menu]");
+				await browser.wait(`navigation.currentEntry.index === ${base + 1}`);
+				await browser.back();
+				await browser.wait(`navigation.currentEntry.index === ${base}`);
+				await browser.wait(`document.documentElement.dataset.withheld === "traverse"`);
+				await scroll(browser, 900);
+				await go(page, tall([pi, A, C]));
+				await drawn(browser, C);
+				await browser.back();
+				await drawn(browser, A);
+				await browser.wait(`${MAIN}.scrollTop === 900 || ${MAIN}.scrollTop === 500`);
+				assert.equal(await position(browser), 900, "the position scrolled after the sheet's Back");
+			},
+			{ viewport: PHONE, plugins: PLUGINS },
+		);
+	});
+
+	// Astra, base59 M1 recheck: a traversal to an earlier entry of the same address (a jump back over another page, a
+	// redirect onto the entry below) draws nothing new either; the entry it reaches owns its position.
+	for (const told of ["both", "popstate"] as const)
+		for (const kind of ["jump", "fold"] as const)
+			it(`puts back an earlier entry of the same address (${kind}, told ${told === "both" ? "both ways" : "by popstate alone"})`, async () => {
+				await chromePage(
+					"anna",
+					async (page, { pi, A, C }) => {
+						const { browser } = page;
+						if (told === "popstate")
+							await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: WITHHOLD_TRAVERSALS });
+						await page.open(tall([pi, A]));
+						await drawn(browser, A);
+						await browser.wait(LISTENING);
+						const first = await browser.evaluate<string>("navigation.currentEntry.id");
+						await scroll(browser, 500);
+						if (kind === "jump") {
+							await go(page, tall([pi, A, C]));
+							await drawn(browser, C);
+							await go(page, tall([pi, A]));
+						} else await go(page, pathTo([pi, A], "/-/x?view=p4-test-tall-view.tall"));
+						await drawn(browser, A);
+						await scroll(browser, 300);
+						const back = kind === "jump" ? "history.go(-2)" : redirectTo(tall([pi, A]));
+						await browser.evaluate(
+							`window.popped = false; addEventListener("popstate", () => { window.popped = true; }, { once: true }); ${back}`,
+						);
+						await browser.wait(`window.popped && navigation.currentEntry.id === ${JSON.stringify(first)}`);
+						if (told === "popstate")
+							assert.equal(await browser.evaluate("document.documentElement.dataset.withheld"), "traverse");
+						assert.equal(await position(browser), 500, "the first entry's position");
+					},
+					{ viewport: DESKTOP, plugins: PLUGINS },
+				);
+			});
 
 	// Astra, review round 2: positions kept in the frame's memory were gone after a reload of another entry.
 	it("keeps every entry's position over a reload of another", async () => {

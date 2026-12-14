@@ -34,7 +34,7 @@ export function ForwardSheet({
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const action = useAction();
+	const action = useAction(manage);
 	const { forward } = row;
 	return (
 		<RowSheet

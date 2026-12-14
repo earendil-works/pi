@@ -1,7 +1,10 @@
 // German catalog for pi.providers.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/providers";
+
+/** How `refreshedAt` shows the time. */
+const REFRESHED: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
 export const catalog = {
 	namespace: "pi.providers",
@@ -18,9 +21,6 @@ export const catalog = {
 		status: "Status",
 		signedIn: "Angemeldet",
 		signedInHow: (how: string) => `Angemeldet · ${how}`,
-		linkedRadiusStatus: "Mit Global → Radius verknüpft",
-		linkedRadiusNeedsSignIn: "Mit Global → Radius verknüpft · Anmeldung erforderlich",
-		openRadius: "Global → Radius öffnen",
 		methodSubscription: "Abonnement",
 		methodApiKey: "API-Schlüssel",
 		fromVariable: (variable: string) => `Aus Umgebungsvariable ${variable}`,
@@ -30,6 +30,13 @@ export const catalog = {
 		finishSignIn: "Schließe zuerst die Anmeldung ab.",
 		models: "Modelle",
 		noModels: "Keine Modelle für dieses Konto.",
+		modelsUnlisted: "Die Modelle lassen sich gerade nicht auflisten.",
+		modelsRefreshedLabel: "Modelle zuletzt aktualisiert",
+		refreshedAt: (at: number) => formatTime(at, REFRESHED),
+		notRefreshedYet: "Noch nicht",
+		refreshModels: "Aktualisieren",
+		refreshFailed: "Die Modelle konnten nicht aktualisiert werden. Versuche es später noch einmal.",
+		noCatalog: "Die Modelle dieses Anbieters werden hier nicht aktualisiert.",
 		model: "Modell",
 		modelSkeleton: "Modellname",
 		chooseModel: "Modell auswählen",
@@ -54,11 +61,10 @@ export const catalog = {
 		modelMention: "Modell",
 		thinkingTitle: "Denkstufen",
 		thinkingMention: "Denkstufe",
-		linkedRadius: "Verwalte diesen Anbieter unter Global → Radius.",
-		linkedRadiusSignIn: "Melde dieses Pi unter Global → Radius an, um diesen Anbieter zu nutzen.",
 		noAttempt:
 			"Dieser Versuch, dich anzumelden, gehört dir nicht, wurde bereits verwendet oder ist abgelaufen. Melde dich erneut an.",
 		notInSession: "Du hast keinen Zugriff auf diese Sitzung.",
+		modelsUnavailable: "Die Modelle hier sind dir nicht freigegeben.",
 		notPresent: "Du bist nicht in diesem Arbeitsbereich.",
 		notOffered: "Dieses Modell wird hier nicht angeboten.",
 		signInFirst: "Melde dich erneut bei diesem Anbieter an.",

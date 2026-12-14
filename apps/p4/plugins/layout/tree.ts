@@ -1,8 +1,10 @@
 // A pane layout's tree (`PaneLayout`; views reach part of it through `contract.web.ts`): plain JSON a view keeps (in
 // page state, in the browser's storage) and changes only through these functions. A node is a split (a row or a column
-// of nodes, each with its share of the size) or a group (tabs of panes by id, one of them active). Every change keeps
-// the tree tidy: a group that loses its last pane goes, a split left with one node becomes that node, a split inside a
-// split of its direction merges into it, and shares always add up to 1.
+// of nodes, each with its share of the size) or a group (tabs of panes by id, one of them active). The layout tells its
+// host what the person changed as an edit by ids (`PaneEdit`), which the host applies to its whole tree
+// (`applyPaneEdit`), so an edit made while some panes are hidden, or while the tree changed under a drag, keeps every
+// pane. Every change keeps the tree tidy: a group that loses its last pane goes, a split left with one node becomes
+// that node, a split inside a split of its direction merges into it, and shares always add up to 1.
 
 import type { Brand } from "@earendil-works/p4/v1";
 
@@ -17,7 +19,11 @@ export type PaneSplit = {
 /** A pane's id, as its host names it: made where the host registers its panes (admin: its tab keys). */
 export type PaneId = Brand<string, "pi.layout.pane">;
 
-/** A group's id in its tree: made here (`FIRST_GROUP`, a split's new group) and by a stored tree's parse. */
+/**
+ * A group's id in its tree: made here (`FIRST_GROUP` for a new tree's group, `paneTree`, else a fresh one for every
+ * group a change makes: never one a group had before, so an edit made before a change can't name a group made after
+ * it) and by a stored tree's parse.
+ */
 export type PaneGroupId = Brand<string, "pi.layout.paneGroup">;
 
 /** A group of tabs: its id (unique in the tree), its panes by id in tab order, and the active one (`null`: none). */
@@ -34,10 +40,32 @@ export type PaneNode = PaneSplit | PaneGroup;
 /** Where a pane dropped on a group's body splits it: the new group's side. */
 export type PaneEdge = "left" | "right" | "top" | "bottom";
 
+/**
+ * What the person changed in a layout's arrangement, by ids (never the focus, never a close: `onClose`): a tab shown
+ * (`activate`: its tab, a chip, a swipe, a pick from "+n"); a pane moved into a group's band before tab `before`
+ * (`null`: last); a pane split off into a new group at `edge` of a group; the boundary between two neighbours of a
+ * split moved (`resize`: the split is the lowest one holding group `first` on one side and group `second` on the
+ * other, in that order, along `direction`; `share` is the first side's part of the two's room).
+ */
+export type PaneEdit =
+	| { readonly kind: "activate"; readonly pane: PaneId }
+	| { readonly kind: "move"; readonly pane: PaneId; readonly paneGroup: PaneGroupId; readonly before: PaneId | null }
+	| { readonly kind: "split"; readonly pane: PaneId; readonly paneGroup: PaneGroupId; readonly edge: PaneEdge }
+	| ResizeEdit;
+
+/** A `PaneEdit` moving a split's boundary (see there). */
+export type ResizeEdit = {
+	readonly kind: "resize";
+	readonly direction: PaneSplit["direction"];
+	readonly first: PaneGroupId;
+	readonly second: PaneGroupId;
+	readonly share: number;
+};
+
 /** The smallest share a node of a split keeps when its divider is dragged. */
 export const MIN_SHARE = 0.1;
 
-/** The id of a tree's first group (`g1`; a split's new group is `g<n>`, one past the largest). */
+/** The id of a new tree's group (`g1`, `paneTree`; every group a change makes gets a fresh id, `freshGroupId`). */
 const FIRST_GROUP = "g1" as PaneGroupId;
 
 /** A tree of one group holding `panes`, the first active. */
@@ -60,6 +88,27 @@ export function groupOf(tree: PaneNode, pane: PaneId): PaneGroup | undefined {
 	return groupsOf(tree).find((group) => group.tabs.includes(pane));
 }
 
+/**
+ * `tree` with `edit` applied by its ids, to whatever the tree is now (the host's whole tree, hidden panes included);
+ * `tree` itself when the edit no longer fits: its pane or group gone, its resize's groups no longer on two sides of a
+ * split of its direction, a pane split off a group it is the only tab of. A move whose `before` tab left the group
+ * puts the pane last.
+ */
+export function applyPaneEdit(tree: PaneNode, edit: PaneEdit): PaneNode {
+	switch (edit.kind) {
+		case "activate": {
+			const group = groupOf(tree, edit.pane);
+			return group === undefined || group.active === edit.pane ? tree : activatePane(tree, edit.pane);
+		}
+		case "move":
+			return movePane(tree, edit.pane, edit.paneGroup, edit.before);
+		case "split":
+			return splitPane(tree, edit.pane, edit.paneGroup, edit.edge);
+		case "resize":
+			return resizeBetween(tree, edit);
+	}
+}
+
 /** `tree` with `pane` active in its group (unchanged when no group holds it). */
 export function activatePane(tree: PaneNode, pane: PaneId): PaneNode {
 	return mapGroups(tree, (group) => (group.tabs.includes(pane) ? { ...group, active: pane } : group));
@@ -75,7 +124,7 @@ export function openPane(tree: PaneNode, pane: PaneId, anchor?: PaneId): PaneNod
 	const beside = groupsOf(tree).find((group) => anchor === undefined || !group.tabs.includes(anchor));
 	if (beside !== undefined) return insertTab(tree, beside.paneGroup, pane, beside.tabs.length);
 	const target = (anchor === undefined ? undefined : groupOf(tree, anchor)) ?? groupsOf(tree)[0];
-	if (target === undefined) return paneTree([pane]);
+	if (target === undefined) return freshGroup([pane]);
 	return splitGroup(tree, target.paneGroup, pane, "right");
 }
 
@@ -84,22 +133,27 @@ export function openPane(tree: PaneNode, pane: PaneId, anchor?: PaneId): PaneNod
  * last pane closes is one empty group.
  */
 export function closePane(tree: PaneNode, pane: PaneId): PaneNode {
-	return tidy(removeTab(tree, pane)) ?? { kind: "group", paneGroup: FIRST_GROUP, tabs: [], active: null };
+	return closePanes(tree, [pane], undefined).tree;
 }
 
-/** `tree` with `pane` moved into group `group` at tab `index` (clamped), active there. */
-export function movePane(tree: PaneNode, pane: PaneId, group: PaneGroupId, index: number): PaneNode {
+/**
+ * `tree` with `pane` moved into group `group` before its tab `before` (`null`, or a tab no longer there: last), active
+ * there; `tree` itself when the pane or the group is gone.
+ */
+export function movePane(tree: PaneNode, pane: PaneId, group: PaneGroupId, before: PaneId | null): PaneNode {
 	const source = groupOf(tree, pane);
-	if (source === undefined || groupsOf(tree).every((each) => each.paneGroup !== group)) return tree;
+	const target = groupsOf(tree).find((each) => each.paneGroup === group);
+	if (source === undefined || target === undefined) return tree;
+	const anchor = before === null ? -1 : target.tabs.indexOf(before);
+	const index = anchor === -1 ? target.tabs.length : anchor;
 	if (source.paneGroup === group) {
 		const tabs = source.tabs.filter((tab) => tab !== pane);
-		const at = Math.max(0, Math.min(index > source.tabs.indexOf(pane) ? index - 1 : index, tabs.length));
-		tabs.splice(at, 0, pane);
+		tabs.splice(index > source.tabs.indexOf(pane) ? index - 1 : index, 0, pane);
 		return mapGroups(tree, (each) => (each.paneGroup === group ? { ...each, tabs, active: pane } : each));
 	}
 	// The target group never empties here, so it survives the source's tidying.
 	const without = tidy(removeTab(tree, pane));
-	return without === undefined ? paneTree([pane]) : insertTab(without, group, pane, index);
+	return without === undefined ? freshGroup([pane]) : insertTab(without, group, pane, index);
 }
 
 /**
@@ -111,30 +165,76 @@ export function splitPane(tree: PaneNode, pane: PaneId, group: PaneGroupId, edge
 	if (source === undefined || (source.paneGroup === group && source.tabs.length === 1)) return tree;
 	if (groupsOf(tree).every((each) => each.paneGroup !== group)) return tree;
 	const without = tidy(removeTab(tree, pane));
-	return without === undefined ? paneTree([pane]) : splitGroup(without, group, pane, edge);
+	return without === undefined ? freshGroup([pane]) : splitGroup(without, group, pane, edge);
 }
 
 /**
- * `tree` with the divider after child `index` of the split at `path` (child indexes from the root) moved by `delta`
- * (a share of the split's size): the two children beside it change, each keeping at least `MIN_SHARE`, or what it has
- * where that is less (a split of many children, whose pair together holds less than twice `MIN_SHARE`): a share never
- * reaches 0. The movement is clamped to the room the shrinking side has above that floor, and a side the clamp stops
- * keeps exactly the floor: no side is derived by subtracting near-equal numbers, which rounds a tiny share to 0.
+ * The before side's part of the room of two neighbours of shares `before` and `after` once the boundary between them
+ * moved by `delta` (a share of their split's size): each keeps at least `MIN_SHARE`, or what it has where that is less
+ * (a split of many children, whose pair together holds less than twice `MIN_SHARE`): a share never reaches 0. The
+ * movement is clamped to the room the shrinking side has above that floor. A resize's `share` (`ResizeEdit`).
  */
-export function resizeSplit(tree: PaneNode, path: readonly number[], index: number, delta: number): PaneNode {
-	return atPath(tree, path, (node) => {
-		if (node.kind !== "split" || index < 0 || index + 1 >= node.sizes.length) return node;
-		const before = node.sizes[index]!;
-		const after = node.sizes[index + 1]!;
-		const least = Math.min(MIN_SHARE, before, after);
-		const moved =
-			delta >= 0 ? shifted(before, after, delta, least) : shifted(after, before, -delta, least)?.toReversed();
-		if (moved === undefined) return node;
-		const sizes = [...node.sizes];
-		sizes[index] = moved[0]!;
-		sizes[index + 1] = moved[1]!;
-		return { ...node, sizes };
-	});
+export function pairShare(before: number, after: number, delta: number): number {
+	const moved = movedPair(before, after, delta);
+	return moved === undefined ? before / (before + after) : moved[0] / (moved[0] + moved[1]);
+}
+
+/**
+ * `tree` with the resize `edit` applied: in the lowest split holding group `edit.first` in one child and `edit.second`
+ * in a later one, along `edit.direction`, those two children share their room as `edit.share` says (within the floor
+ * `pairShare` keeps), every other child keeping its share; `tree` itself where no such split is.
+ */
+function resizeBetween(tree: PaneNode, edit: ResizeEdit): PaneNode {
+	if (tree.kind === "group") return tree;
+	const first = tree.children.findIndex((child) => holds(child, edit.first));
+	const second = tree.children.findIndex((child) => holds(child, edit.second));
+	if (first === -1 || second === -1) return tree;
+	if (first === second) {
+		const child = tree.children[first]!;
+		const resized = resizeBetween(child, edit);
+		if (resized === child) return tree;
+		return { ...tree, children: tree.children.map((each, at) => (at === first ? resized : each)) };
+	}
+	if (tree.direction !== edit.direction || first > second) return tree;
+	const before = tree.sizes[first]!;
+	const after = tree.sizes[second]!;
+	const moved = movedPair(before, after, (before + after) * edit.share - before);
+	if (moved === undefined) return tree;
+	const sizes = [...tree.sizes];
+	sizes[first] = moved[0];
+	sizes[second] = moved[1];
+	return { ...tree, sizes };
+}
+
+/** Whether `node` holds group `group`. */
+function holds(node: PaneNode, group: PaneGroupId): boolean {
+	return node.kind === "group" ? node.paneGroup === group : node.children.some((child) => holds(child, group));
+}
+
+/**
+ * The shares of two neighbours `before` and `after` once `delta` moved from `after` to `before` (a negative one the
+ * other way), within the floor `pairShare` names: no side is derived by subtracting near-equal numbers, which rounds a
+ * tiny share to 0; `undefined` when nothing moves.
+ */
+function movedPair(before: number, after: number, delta: number): readonly [number, number] | undefined {
+	const { least } = splitRange(before, after);
+	if (delta >= 0) return shifted(before, after, delta, least);
+	const moved = shifted(after, before, -delta, least);
+	return moved === undefined ? undefined : [moved[1], moved[0]];
+}
+
+/**
+ * The range the boundary between two neighbours of shares `before` and `after` moves in (as a resize moves it,
+ * `pairShare`): `before` from `least` (the smaller of `MIN_SHARE` and either share, so a share already under it never
+ * grows into nothing) to `before + after - least`; fixed when both are at `least`.
+ */
+export function splitRange(
+	before: number,
+	after: number,
+): { readonly least: number; readonly min: number; readonly max: number; readonly fixed: boolean } {
+	const least = Math.min(MIN_SHARE, before, after);
+	const max = before + after - least;
+	return { least, min: least, max, fixed: max <= least };
 }
 
 /**
@@ -213,15 +313,6 @@ function mapGroups(tree: PaneNode, change: (group: PaneGroup) => PaneNode): Pane
 	return { ...tree, children: tree.children.map((child) => mapGroups(child, change)) };
 }
 
-/** `tree` with `change` applied to the node at `path` (child indexes from the root). */
-function atPath(tree: PaneNode, path: readonly number[], change: (node: PaneNode) => PaneNode): PaneNode {
-	const [first, ...rest] = path;
-	if (first === undefined) return change(tree);
-	if (tree.kind !== "split" || first >= tree.children.length) return tree;
-	const children = tree.children.map((child, index) => (index === first ? atPath(child, rest, change) : child));
-	return { ...tree, children };
-}
-
 /** `tree` with `pane` inserted into group `group` at `index` (clamped), active. */
 function insertTab(tree: PaneNode, group: PaneGroupId, pane: PaneId, index: number): PaneNode {
 	return mapGroups(tree, (each) => {
@@ -245,7 +336,7 @@ function removeTab(tree: PaneNode, pane: PaneId): PaneNode {
 
 /** `tree` with group `group` replaced by a split of it and a new group of `pane` on the `edge` side. */
 function splitGroup(tree: PaneNode, group: PaneGroupId, pane: PaneId, edge: PaneEdge): PaneNode {
-	const added: PaneGroup = { kind: "group", paneGroup: freshGroupId(tree), tabs: [pane], active: pane };
+	const added = freshGroup([pane]);
 	const direction = edge === "left" || edge === "right" ? "row" : "column";
 	const before = edge === "left" || edge === "top";
 	return tidy(
@@ -257,10 +348,18 @@ function splitGroup(tree: PaneNode, group: PaneGroupId, pane: PaneId, edge: Pane
 	)!;
 }
 
-/** A group id `tree` does not use: `g<n>`, one more than the largest such number in it (made here). */
-function freshGroupId(tree: PaneNode): PaneGroupId {
-	const numbers = groupsOf(tree).map((group) => Number(/^g(\d+)$/.exec(group.paneGroup)?.[1] ?? 0));
-	return `g${Math.max(0, ...numbers) + 1}` as PaneGroupId;
+/**
+ * A group id no group had before: `g-` and 64 random bits (the platform's random source, there also outside a secure
+ * context), so a group that went never comes back under its id and an edit naming it fits nothing (made here).
+ */
+function freshGroupId(): PaneGroupId {
+	const bits = crypto.getRandomValues(new Uint32Array(2));
+	return `g-${bits[0]!.toString(16).padStart(8, "0")}${bits[1]!.toString(16).padStart(8, "0")}` as PaneGroupId;
+}
+
+/** A new group of `tabs` (none: an empty group, the tree whose last pane closed), the first active. */
+function freshGroup(tabs: readonly PaneId[]): PaneGroup {
+	return { kind: "group", paneGroup: freshGroupId(), tabs: [...tabs], active: tabs[0] ?? null };
 }
 
 /**
@@ -307,7 +406,18 @@ export function closePanes(
 	focused: PaneId | undefined,
 ): { readonly tree: PaneNode; readonly focus: PaneId | undefined } {
 	const gone = new Set(closed);
-	const next = closed.reduce(closePane, tree);
+	// One pass over the groups, tidied once: a group losing its tab in use shows its nearest tab left, the right one
+	// first (as closing them one by one would), whatever the number closed.
+	const pruned = mapGroups(tree, (group) => {
+		if (!group.tabs.some((tab) => gone.has(tab))) return group;
+		const tabs = group.tabs.filter((tab) => !gone.has(tab));
+		if (group.active === null || !gone.has(group.active)) return { ...group, tabs };
+		const at = group.tabs.indexOf(group.active);
+		const right = group.tabs.slice(at + 1).find((tab) => !gone.has(tab));
+		const left = group.tabs.slice(0, at).findLast((tab) => !gone.has(tab));
+		return { ...group, tabs, active: right ?? left ?? null };
+	});
+	const next = tidy(pruned) ?? freshGroup([]);
 	if (focused === undefined || !gone.has(focused)) return { tree: next, focus: focused };
 	const group = groupOf(tree, focused)?.paneGroup;
 	const inGroup = groupsOf(next).find((each) => each.paneGroup === group)?.active ?? undefined;

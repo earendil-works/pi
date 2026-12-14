@@ -14,6 +14,7 @@ export default defineFacet((_host, self) => {
 		title: messages.message("sshHost"),
 		icon: ComputerIcon,
 		views: [],
+		configuration: true,
 		make: { component: SshHostMake },
 		settings: { component: SshHostSettings },
 	});

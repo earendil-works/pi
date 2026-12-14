@@ -1,6 +1,7 @@
 // The `file` mention type's search on the page (`file-source.ts`, ERNDL-710 path completion review), over a stand-in
-// `Files`: a plain query in a known working folder never asks for the home folder; a failed home lookup isn't kept,
-// the next search asks again; a folder whose name holds what ends the `@` match (a space) is mentioned, not gone into;
+// `Files`: items keep the server's scores, so two places' finds order on one scale (page audit M5: an exact match in one
+// place hid behind another's loose ones); a folder whose name holds what ends the `@` match (a space) is mentioned, not
+// gone into;
 // a refusal meaning "nothing there" (not found, not a folder, hidden) is nothing found, any other refusal (the machine
 // unreachable) fails the search, so the list says why. In another place than the composer's (a scope a chip adds) a
 // search's items are said `~/…` or full, never relative, beside the place's name, a folder mentioned, not gone into;
@@ -8,11 +9,12 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type FolderPath, invalid } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, invalid } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { byRank } from "@earendil-works/p4/v1/web/mentions";
 import type { FilesCompleted, FilesFound } from "../contract.ts";
-import { type FileScope, fileSearch, homeLookup } from "../file-source.ts";
+import { type FileScope, fileSearch } from "../file-source.ts";
 import { messages } from "../messages.ts";
 
 const MACHINE = "machine-1" as MachineId;
@@ -20,23 +22,18 @@ const MACHINE = "machine-1" as MachineId;
 /** The composer's own place, working in `/work`. */
 const WORK: FileScope = { kind: "base", working: "/work" };
 
-/**
- * A stand-in `Files`: home answered by `home`, a search answered by `search` (none: finding `src/app.ts`), a step
- * answered by `complete`.
- */
+/** The machine's home in every case. */
+const HOME = "/Users/anna";
+
+/** A stand-in `Files`: a search answered by `search` (none: finding `src/app.ts`), a step answered by `complete`. */
 function files(options: {
-	readonly home: () => Promise<string>;
 	readonly search?: () => Promise<FilesFound>;
-	readonly complete?: () => Promise<FilesCompleted>;
+	readonly complete?: () => Promise<Omit<FilesCompleted, "folder">>;
 }) {
 	const asked: string[] = [];
 	return {
 		asked,
 		files: {
-			home: async () => {
-				asked.push("home");
-				return (await options.home()) as FolderPath;
-			},
 			search: async (): Promise<FilesFound> => {
 				asked.push("search");
 				return (
@@ -46,65 +43,55 @@ function files(options: {
 					}
 				);
 			},
-			complete: async (): Promise<FilesCompleted> => {
+			// The stand-in machine spells every folder as asked: its answer's folder is the one asked.
+			complete: async ({ folder }: { folder: string }): Promise<FilesCompleted> => {
 				asked.push("complete");
-				return (await options.complete?.()) ?? { entries: [], partial: false };
+				return { folder: ids.folder(folder), ...((await options.complete?.()) ?? { entries: [], partial: false }) };
 			},
 		} as never,
 	};
 }
 
-describe("the home folder", () => {
-	// Opus and Astra: a failed home lookup stuck, and a plain search waited on it.
-	it("is not asked for by a plain search in a known working folder, and a failed lookup is asked again", async () => {
-		let fails = true;
-		const stand = files({
-			home: async () => {
-				if (fails) throw new Error("the machine is away");
-				return "/Users/anna";
-			},
-		});
-		const home = homeLookup(stand.files);
-		const search = fileSearch(stand.files, MACHINE, WORK, home, "Mention this folder");
-		assert.deepEqual(
-			(await search("app", context)).map(({ label }) => label),
-			["src/app.ts"],
-		);
-		assert.deepEqual(stand.asked, ["search"], "no home asked for a plain search");
-		await assert.rejects(search("~/", context), /the machine is away/);
-		fails = false;
-		assert.equal((await search("~/", context)).at(-1)?.label, "~/", "asked again, found");
-		assert.deepEqual(
-			stand.asked.filter((each) => each === "home"),
-			["home", "home"],
-		);
-	});
-});
-
 describe("a search's items", () => {
-	it("keep the server's order, a dotted path after a better ranked one too", async () => {
-		const stand = files({
-			home: async () => "/Users/anna",
+	it("keep the server's scores, so an exact match in one place ranks above another place's loose ones", async () => {
+		const exact = files({
+			search: async () => ({ files: [{ path: "todo", kind: "file", score: 100 }], partial: false }),
+		});
+		const loose = files({
 			search: async () => ({
 				files: [
-					{ path: "src/environment.ts", kind: "file", score: 50 },
-					{ path: ".env", kind: "file", score: 100 },
+					{ path: "src/to-do-list.ts", kind: "file", score: 40 },
+					{ path: "docs/tools/odd.md", kind: "file", score: 30 },
 				],
 				partial: false,
 			}),
 		});
-		const items = await fileSearch(
-			stand.files,
-			MACHINE,
-			WORK,
-			homeLookup(stand.files),
-			"Mention this folder",
-		)("env", context);
+		const elsewhere: FileScope = { kind: "other", folder: "/srv/notes", hint: "notes" };
+		const items = [
+			...(await fileSearch(loose.files, MACHINE, WORK, HOME, "Mention this folder")("todo", context)),
+			...(await fileSearch(exact.files, MACHINE, elsewhere, HOME, "Mention this folder")("todo", context)),
+		];
+		assert.deepEqual(
+			items.map(({ score }) => score),
+			[40, 30, 100],
+		);
 		assert.deepEqual(
 			[...items].sort(byRank).map(({ label }) => label),
-			["src/environment.ts", ".env"],
-			"a group's order by score is the server's",
+			["/srv/notes/todo", "src/to-do-list.ts", "docs/tools/odd.md"],
+			"one scale across places",
 		);
+	});
+});
+
+describe("a share's root typed without its last separator", () => {
+	// Astra B, ERNDL-1769 round 2: its row was typed `\\server\share\`, so the text as typed named no chip at Space.
+	it("names the share's folder row by the text as typed", async () => {
+		const stand = files({});
+		const search = fileSearch(stand.files, MACHINE, WORK, "C:\\Users\\anna", "Mention this folder");
+		for (const typed of ["\\\\server\\share", "\\\\server/share", "\\\\server\\share\\"]) {
+			const row = (await search(typed, context)).find(({ subject }) => subject.path === "\\\\server\\share\\");
+			assert.equal(row?.typed ?? row?.label, typed, typed);
+		}
 	});
 });
 
@@ -112,7 +99,6 @@ describe("a folder named with a space", () => {
 	// Opus and Astra: going into `My Notes` wrote `@./My Notes/`, which the `@` match ends at, so the list closed.
 	it("is mentioned, not gone into; a plain folder is gone into", async () => {
 		const stand = files({
-			home: async () => "/Users/anna",
 			complete: async () => ({
 				entries: [
 					{ name: "My Notes", kind: "directory" },
@@ -121,7 +107,7 @@ describe("a folder named with a space", () => {
 				partial: false,
 			}),
 		});
-		const search = fileSearch(stand.files, MACHINE, WORK, homeLookup(stand.files), "Mention this folder");
+		const search = fileSearch(stand.files, MACHINE, WORK, HOME, "Mention this folder");
 		const items = await search("./", context);
 		const named = (path: string) => items.find(({ subject }) => subject.path === path);
 		assert.equal(named("/work/My Notes")?.continueWith, undefined, "a spaced folder mentioned");
@@ -139,20 +125,19 @@ describe("a step's refusal", () => {
 	it("is nothing found for no such folder; any other fails the search, so the list says why", async () => {
 		const refusing = (key: "notFound" | "unreachable") =>
 			files({
-				home: async () => "/Users/anna",
 				complete: async () => {
 					throw invalid("args", `files: ${key}`, { message: messages.message(key) });
 				},
 			});
 		const gone = refusing("notFound");
 		assert.deepEqual(
-			await fileSearch(gone.files, MACHINE, WORK, homeLookup(gone.files), "Mention this folder")("./x/", context),
+			await fileSearch(gone.files, MACHINE, WORK, HOME, "Mention this folder")("./x/", context),
 			[],
 			"no such folder: nothing found",
 		);
 		const away = refusing("unreachable");
 		await assert.rejects(
-			fileSearch(away.files, MACHINE, WORK, homeLookup(away.files), "Mention this folder")("./x/", context),
+			fileSearch(away.files, MACHINE, WORK, HOME, "Mention this folder")("./x/", context),
 			/unreachable/,
 			"an unreachable machine fails the search",
 		);
@@ -163,7 +148,6 @@ describe("another place's items", () => {
 	/** A stand-in finding `src/app.ts` and the folder `notes` below the place's folder; home `/Users/anna`. */
 	const found = () =>
 		files({
-			home: async () => "/Users/anna",
 			search: async () => ({
 				files: [
 					{ path: "src/app.ts", kind: "file", score: 80 },
@@ -176,13 +160,7 @@ describe("another place's items", () => {
 	it("are said from home or in full, never relative, beside the place's name; a folder is mentioned", async () => {
 		const stand = found();
 		const inHome: FileScope = { kind: "other", folder: "/Users/anna/shop", hint: "webshop" };
-		const items = await fileSearch(
-			stand.files,
-			MACHINE,
-			inHome,
-			homeLookup(stand.files),
-			"Mention this folder",
-		)("app", context);
+		const items = await fileSearch(stand.files, MACHINE, inHome, HOME, "Mention this folder")("app", context);
 		assert.deepEqual(
 			items.map(({ label, hint, continueWith, subject }) => ({ label, hint, continueWith, path: subject.path })),
 			[
@@ -197,13 +175,7 @@ describe("another place's items", () => {
 			"said from home, never relative",
 		);
 		const outside: FileScope = { kind: "other", folder: "/srv/data", hint: undefined };
-		const full = await fileSearch(
-			stand.files,
-			MACHINE,
-			outside,
-			homeLookup(stand.files),
-			"Mention this folder",
-		)("app", context);
+		const full = await fileSearch(stand.files, MACHINE, outside, HOME, "Mention this folder")("app", context);
 		assert.deepEqual(
 			full.map(({ label, hint }) => ({ label, hint })),
 			[
@@ -217,7 +189,7 @@ describe("another place's items", () => {
 	it("are none for a path-shaped query, the machine not asked", async () => {
 		const stand = found();
 		const elsewhere: FileScope = { kind: "other", folder: "/srv/data", hint: undefined };
-		const search = fileSearch(stand.files, MACHINE, elsewhere, homeLookup(stand.files), "Mention this folder");
+		const search = fileSearch(stand.files, MACHINE, elsewhere, HOME, "Mention this folder");
 		for (const query of ["../", "~/", "/", "src/a"])
 			assert.deepEqual(await search(query, context), [], `${query}: nothing found elsewhere`);
 		assert.deepEqual(stand.asked, [], "the machine not asked");

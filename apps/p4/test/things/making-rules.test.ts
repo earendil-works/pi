@@ -1,13 +1,16 @@
-// What may be made where (the making spec's section 2 table, ERNDL-1503 step 2's rows; design B1, B2): `makes` offers
-// a kind when the caller's rung there reaches its `make.atLeast` for their party kind and `make.for` covers them; a
+// What may be made where (the making spec's section 2 table, ERNDL-1503 step 2's rows; design B1, B2): `makes` offers a
+// kind when the caller's rung there reaches its `make.atLeast` for their party kind and `make.for` covers them; a
 // session's agents only kinds giving agents a tick; never a kind without `make` (only its plugin makes it), a workspace
-// kind in a leaf, an `override` kind with one living here; a make `makes` doesn't offer is refused before anything is
-// written, `forbidden`, its message naming why; a fixed thing stays (`fixedStays`). Each row: kind, caller and rung,
-// in `makes`, and what a make (or a removal) answers. Rows 12, 13 and 25 are step 4's (26, a private project and
-// session: `coding/test/project.test.ts`, `sessions/test/session.test.ts`); a kind installed
-// later (row 14) is `workspace-object.test.ts`'s ("follows a workspace kind registered and removed"); hiding (rows
-// 21-23) here, as in `roles-world.test.ts`; 13b: an override thing hidden at a place hides its kind from above there
-// and below (no fallback to Pi's), also in a store opened again; one shown there by its own switch applies.
+// kind in a leaf, nor there a kind that only shapes workspaces made below (`appliesOnlyBelow`, session defaults:
+// refused at the commit for server code too, for the things a new leaf is made with and for a move into a leaf), an
+// `override` kind with one living here; a make `makes` doesn't offer is refused before anything is written,
+// `forbidden`, its message naming why; a fixed thing stays (`fixedStays`); an additive kind (instructions' shape) is
+// any number per place. Each row: kind, caller and rung, in `makes`, and what a make (or a removal) answers. Rows 12,
+// 13 and 25 are step 4's (26, a private project and session: `coding/test/project.test.ts`,
+// `sessions/test/session.test.ts`); a kind installed later (row 14) is `workspace-object.test.ts`'s ("follows a
+// workspace kind registered and removed"); hiding (rows 21-23) here, as in `roles-world.test.ts`; 13b: an override
+// thing hidden at a place hides its kind from above there and below (no fallback to Pi's), also in a store opened
+// again; one shown there by its own switch applies.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -39,7 +42,20 @@ import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore, WorkspaceKinds } from "../../src/things/contract.server.ts";
 import { partyKey } from "../../src/things/contract.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
-import { Board, Defaults, FIXED_FACET, Guide, Login, TestArea, TestCrew, TestSession, Tools } from "./kinds.ts";
+import {
+	Board,
+	Defaults,
+	FIXED,
+	FIXED_FACET,
+	Guide,
+	Login,
+	resetFixed,
+	TestArea,
+	TestCrew,
+	TestRoom,
+	TestSession,
+	Tools,
+} from "./kinds.ts";
 import { type World, world, worldWithEngine } from "./world.ts";
 
 const testNames = plugin("test");
@@ -71,6 +87,18 @@ const Switches = testNames.thing("switches", {
 	ticks: { read: { label: label("read"), atLeast: "viewer" } },
 });
 
+/**
+ * Session defaults' shape: `override`, made as Switches are, its things only shaping workspaces made below the place
+ * they live in (`appliesOnlyBelow`).
+ */
+const Preset = testNames.thing("preset", {
+	version: 1,
+	override: true,
+	appliesOnlyBelow: true,
+	make: { atLeast: { people: "editor", agents: "admin" } },
+	ticks: { read: { label: label("read"), atLeast: "viewer" } },
+});
+
 /** The making table's own kinds' plugin. */
 const MAKING: PluginFacet<P4Principal> = {
 	name: "test-making",
@@ -78,6 +106,7 @@ const MAKING: PluginFacet<P4Principal> = {
 		thingServer(host, Thread, { implement: () => ({}) });
 		thingServer(host, Poster, { implement: () => ({}) });
 		thingServer(host, Switches, { implement: () => ({}) });
+		thingServer(host, Preset, { implement: () => ({}) });
 	}),
 };
 
@@ -184,7 +213,7 @@ describe("the making table (step 2's rows)", () => {
 		assert.deepEqual(await attempt(kim.principal, p, Defaults.name), { offered: true, made: "made" });
 		assert.deepEqual(await attempt(kim.principal, p, Defaults.name), {
 			offered: false,
-			made: "forbidden makeOneHere",
+			made: "forbidden oneHere",
 		});
 		assert.deepEqual(await attempt(AGENTS(), s, Defaults.name), { offered: false, made: "forbidden makeNeedsAdmin" });
 		await role(s, { kind: "agent", session: sessionOf(s) }, "admin");
@@ -206,6 +235,70 @@ describe("the making table (step 2's rows)", () => {
 			made: "forbidden leafHoldsNoWorkspaces",
 		});
 		assert.deepEqual(await attempt(kim.principal, p, TestArea.name, false), { offered: true, made: "made" });
+	});
+
+	it("a kind that only shapes workspaces made below: never in a session (people, agents, server code); above it, yes", async () => {
+		await role(p, kim.party, "editor");
+		await role(s, { kind: "agent", session: sessionOf(s) }, "admin");
+		// Their rungs reach its make: the session holding no workspaces is the reason.
+		assert.deepEqual(await attempt(kim.principal, s, Preset.name), {
+			offered: false,
+			made: "forbidden appliesOnlyBelow",
+		});
+		assert.deepEqual(await attempt(AGENTS(), s, Preset.name), { offered: false, made: "forbidden appliesOnlyBelow" });
+		// The commit's own check (the tree's rule), for server code too, which `makes` never asks.
+		await assert.rejects(
+			store.make({ kind: Preset.name, workspace: s, name: "x", input: {}, by: BY }, context),
+			(error: { readonly code?: string; readonly details?: { readonly message?: { readonly key?: string } } }) => {
+				assert.deepEqual([error.code, error.details?.message?.key], ["invalid", "appliesOnlyBelow"]);
+				return true;
+			},
+			"server code's make in a session is refused at the commit",
+		);
+		assert.deepEqual(await attempt(kim.principal, p, Preset.name), { offered: true, made: "made" });
+	});
+
+	// Astra's review: the rule held for a make in a session, not for a session made with one, nor for a move into one.
+	for (const fixed of [true, false]) {
+		it(`a kind that only shapes workspaces made below: a leaf is never made with one (${fixed ? "fixed" : "a starter"})`, async () => {
+			FIXED.things = [{ kind: Preset, name: "Preset", input: {}, fixed }];
+			try {
+				await assert.rejects(
+					store.makeWorkspace({ kind: TestRoom.name, workspace: p, name: "Room", input: {}, by: BY }, context),
+					(error: {
+						readonly code?: string;
+						readonly details?: { readonly message?: { readonly key?: string } };
+					}) => {
+						assert.deepEqual([error.code, error.details?.message?.key], ["invalid", "appliesOnlyBelow"]);
+						return true;
+					},
+					"a room made with a preset is refused",
+				);
+				const below = (await store.workspaces.children.page({ parent: p }, 10, context)).items;
+				assert.deepEqual(
+					below.map(({ workspace }) => workspace),
+					[s],
+					"no room made",
+				);
+			} finally {
+				resetFixed();
+			}
+		});
+	}
+
+	it("a kind that only shapes workspaces made below: never moved into a session; into a place holding workspaces, yes", async () => {
+		const preset = await store.make({ kind: Preset.name, workspace: p, name: "Preset", input: {}, by: BY }, context);
+		await assert.rejects(
+			store.move({ workspace: s, from: p, thing: preset }, context),
+			(error: { readonly code?: string; readonly details?: { readonly message?: { readonly key?: string } } }) => {
+				assert.deepEqual([error.code, error.details?.message?.key], ["invalid", "appliesOnlyBelow"]);
+				return true;
+			},
+			"a preset moved into a session is refused",
+		);
+		const q = await store.makeWorkspace({ kind: TestArea.name, workspace: p, name: "Q", input: {}, by: BY }, context);
+		await store.move({ workspace: q, from: p, thing: preset }, context);
+		assert.equal((await store.places.one.page({ thing: preset }, 1, context)).items[0]?.workspace, q);
 	});
 
 	it("15: a kind giving agents no tick, never by agents, though their rung reaches its make", async () => {
@@ -379,7 +472,7 @@ describe("the making table (step 4's rows)", () => {
 		// One here: no second (Override here isn't offered again).
 		assert.deepEqual(await attempt(kim.principal, p, Switches.name), {
 			offered: false,
-			made: "forbidden makeOneHere",
+			made: "forbidden oneHere",
 		});
 		await store.remove({ workspace: p, thing: own!, caller: kim.caller }, context);
 		assert.equal(await applying(q, Switches.name), pis, "Pi's applies again");
@@ -525,31 +618,29 @@ describe("a group a workspace manages, named on a thing (decision 162)", () => {
 	});
 });
 
-// Mario, 2026-12-07: a kind one per place that stacks (instructions: Pi's, a project's, a session's all apply).
-describe("a kind one per place (`onePerPlace`)", () => {
-	const refusal = (promise: Promise<unknown>) =>
-		promise.then(
-			() => "done",
-			(error: { readonly details?: { readonly message?: { readonly key?: string } } }) =>
-				error.details?.message?.key,
-		);
+// Mario, 2026-12-14: instructions are many per place (a set of rules at a place; a session below hides those it
+// doesn't want).
+describe("an additive kind (instructions' shape): any number per place", () => {
 	const guide = (workspace: WorkspaceId) =>
 		store.make({ kind: Guide.name, workspace, name: "g", input: {}, by: BY }, context);
 
-	it("refuses a second one in a place, offering none there, and a move into a place that has one", async () => {
+	it("makes a second one in a place, still offered there, and moves one into a place that has one", async () => {
 		await role(p, kim.party, "editor");
 		assert.deepEqual(await attempt(kim.principal, p, Guide.name), { offered: true, made: "made" });
-		assert.deepEqual(await attempt(kim.principal, p, Guide.name), {
-			offered: false,
-			made: "forbidden makeOneHere",
-		});
+		assert.deepEqual(
+			await attempt(kim.principal, p, Guide.name),
+			{ offered: true, made: "made" },
+			"a second guide made at one place",
+		);
+		assert.equal(await attempt(kim.principal, p, Guide.name).then(({ offered }) => offered), true);
 		const below = await guide(s);
-		assert.equal(await refusal(store.move({ workspace: p, from: s, thing: below }, context)), "oneHere");
+		await store.move({ workspace: p, from: s, thing: below }, context);
+		assert.equal((await store.places.one.page({ thing: below }, 1, context)).items[0]?.workspace, p);
 	});
 
 	it("lists every one on the path, Pi's first and the nearest last; each hideable, all hidden by a quiet place", async () => {
 		const q = await store.makeWorkspace({ kind: TestArea.name, workspace: p, name: "Q", input: {}, by: BY }, context);
-		const ones = [await guide(pi), await guide(p), await guide(q)];
+		const ones = [await guide(pi), await guide(p), await guide(p), await guide(q)];
 		const listed = async () => {
 			let things: readonly string[] = [];
 			await w.host.root(
@@ -571,8 +662,8 @@ describe("a kind one per place (`onePerPlace`)", () => {
 		await role(pi, kim.party, "editor");
 		assert.deepEqual(await listed(), ones, "every one, nearest last");
 		await store.setSwitch({ workspace: q, item: { kind: "thing", thing: ones[1]! }, shown: false }, context);
-		assert.deepEqual(await listed(), [ones[0], ones[2]], "one hidden");
+		assert.deepEqual(await listed(), [ones[0], ones[2], ones[3]], "one hidden, the other of its place still there");
 		await store.setDefaults({ workspace: q, showsThings: false }, context);
-		assert.deepEqual(await listed(), [ones[2]], "a quiet place: only its own");
+		assert.deepEqual(await listed(), [ones[3]], "a quiet place: only its own");
 	});
 });

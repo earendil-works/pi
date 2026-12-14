@@ -25,7 +25,7 @@ export const catalog = {
 			"Pi startet das Programm auf „Dieses Gerät“, unter dem Konto, unter dem Pi läuft, und spricht über seine Ein- und Ausgabe mit ihm.",
 		missingUrl: "Gib die Adresse des Servers ein (http:// oder https://).",
 		missingCommand: "Gib den Befehl ein, der den Server startet.",
-		badFolder: "Der Ordner ist ein vollständiger Pfad, der mit / beginnt.",
+		badFolder: "Der Ordner ist ein vollständiger Pfad, der mit / beginnt (unter Windows mit einem Laufwerk, C:\\).",
 		save: "Speichern",
 		reconnect: "Neu verbinden",
 		tools: "Werkzeuge",
@@ -51,8 +51,6 @@ export const catalog = {
 		signInAgainNeeded: "Der Server verlangt, dass du dich erneut anmeldest.",
 		signInBrowser: "Im Browser anmelden",
 		signInLoopback: "Stattdessen eine lokale Rücksprungadresse verwenden",
-		signInStartFailed:
-			"Pi konnte das Anmelden nicht starten. Versuche es erneut oder verwende eine lokale Rücksprungadresse.",
 		signInAction: "Anmelden",
 		signInAgainAction: "Erneut anmelden",
 		signOut: "Abmelden",

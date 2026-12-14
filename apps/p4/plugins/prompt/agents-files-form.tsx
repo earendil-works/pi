@@ -18,7 +18,6 @@ import type { ThingId } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
 	type MakeProps,
-	type ReadOf,
 	RowList,
 	RowNote,
 	SwitchRow,
@@ -29,10 +28,9 @@ import {
 	useMakeState,
 	useMessages,
 	useOverriddenStart,
-	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { memo, useMemo, useState } from "react";
-import { AgentsFilesList } from "./agents-files-list.ts";
+import { memo, useState } from "react";
+import { AgentsFilesList, applied } from "./agents-files-list.ts";
 import { AgentsFilesKind, type AgentsFilesSwitches } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { type ListAt, type PlaceLine, PlaceList } from "./place-location.tsx";
@@ -53,22 +51,15 @@ export function AgentsFilesMake({ overrides, ...props }: Props) {
  * the first read, also once they can't be read any more, or every switch on where they can't be read from the start.
  */
 function FromThing({ thing, ...props }: Props & { readonly thing: ThingId }) {
-	const { start } = useOverriddenStart(AgentsFilesKind, props.workspace, thing, useSwitches, ALL_ON);
-	return start === undefined ? null : <MakeForm {...props} start={start} />;
-}
-
-/** The three switches, as Read gives them; `undefined` until all three are in. One object while the three stay. */
-function useSwitches(read: ReadOf<typeof AgentsFilesKind> | undefined): AgentsFilesSwitches | undefined {
-	const serverGlobal = useWatch(read?.serverGlobal);
-	const machineGlobal = useWatch(read?.machineGlobal);
-	const workingFolder = useWatch(read?.workingFolder);
-	return useMemo(
-		() =>
-			serverGlobal === undefined || machineGlobal === undefined || workingFolder === undefined
-				? undefined
-				: { serverGlobal, machineGlobal, workingFolder },
-		[serverGlobal, machineGlobal, workingFolder],
+	const { start } = useOverriddenStart(
+		AgentsFilesKind,
+		props.workspace,
+		thing,
+		FILE_SWITCHES,
+		({ serverGlobal, machineGlobal, workingFolder }) => ({ serverGlobal, machineGlobal, workingFolder }),
+		ALL_ON,
 	);
+	return start === undefined ? null : <MakeForm {...props} start={start} />;
 }
 
 /** The make form over the switches `start`: the note and the switches, each turn telling the frame. */
@@ -89,13 +80,16 @@ function MakeForm({ onState, start }: Props & { readonly start: AgentsFilesSwitc
  * The Settings part: the note and the switches, turned with Edit where the part isn't read-only, then the files they
  * give at the place shown; nothing without Read.
  */
-export function AgentsFilesSettings({ workspace, thing, held, readOnly }: ThingSettingsProps<typeof AgentsFilesKind>) {
+export function AgentsFilesSettings({
+	workspace,
+	thing,
+	held,
+	readOnly,
+}: ThingSettingsProps<typeof AgentsFilesKind, typeof FILE_SWITCHES>) {
 	const action = useAction(held);
 	const { t } = useMessages(messages);
-	// `undefined` without Read (Edit gives it).
-	const switches = useSwitches(held.can.read);
+	const switches = held.data;
 	const edit = readOnly ? undefined : held.can.edit;
-	if (switches === undefined) return null;
 	const set = edit?.set;
 	return (
 		<Stack gap="xxSmall">
@@ -132,10 +126,11 @@ const Files = memo(function Files({
 	const hold = useHeld(AgentsFilesList, { workspace, machine, folder }, FILES);
 	if (hold.kind === "unavailable") return <Line line="denied" />;
 	if (hold.kind === "failed") return <Line line="failed" />;
-	const found = hold.kind === "ready" ? hold.held.data.files : undefined;
-	if (found === undefined || found.kind === "reading") return <Line line="reading" />;
-	if (found.kind === "failed") return <Line line="failed" />;
-	const paths = found.files.filter((file) => switches[file.source]).map((file) => file.path);
+	if (hold.kind === "loading") return <Line line="reading" />;
+	const { status, files } = hold.held.data;
+	if (status === "reading") return <Line line="reading" />;
+	if (status === "failed") return <Line line="failed" />;
+	const paths = applied(files.rows, switches);
 	if (paths.length === 0) return <Line line="none" />;
 	return (
 		<>
@@ -147,8 +142,8 @@ const Files = memo(function Files({
 	);
 });
 
-/** What `Files` reads of the list: the files found. */
-const FILES = ["files"] as const;
+/** What `Files` reads of the list: how the look stands, and the files found. */
+const FILES = ["status", "files"] as const;
 
 /** Each heading's text. */
 const HEADINGS = { session: "agentsFilesSession", new: "agentsFilesNew" } as const;
@@ -164,13 +159,13 @@ const LINES = {
 } as const;
 
 /** One line under the switches instead of the files. */
-function Line({ line }: { readonly line: PlaceLine | "failed" | "none" }) {
+function Line({ line }: { readonly line: PlaceLine }) {
 	const { t } = useMessages(messages);
 	return <RowNote data={{ "data-agents-files-state": line }}>{t(LINES[line])}</RowNote>;
 }
 
-/** The switches, in the order the agent reads their files. */
-const SWITCHES = ["serverGlobal", "machineGlobal", "workingFolder"] as const;
+/** The switches, in the order the agent reads their files: what the part's and the form's holds read. */
+export const FILE_SWITCHES = ["serverGlobal", "machineGlobal", "workingFolder"] as const;
 
 /** The three switch rows showing `values`; without `onTurn` they can't be turned. */
 function Switches({
@@ -185,7 +180,7 @@ function Switches({
 	const { t } = useMessages(messages);
 	return (
 		<RowList>
-			{SWITCHES.map((name) => (
+			{FILE_SWITCHES.map((name) => (
 				<SwitchRow
 					checked={values[name]}
 					data={{ "data-agents-files-switch": name }}

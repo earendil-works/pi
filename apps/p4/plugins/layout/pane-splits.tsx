@@ -1,22 +1,27 @@
-// The pane layout from 48rem (`PaneLayout`): the tree's splits side by side or stacked, each divider (a hairline with a
-// wider strip that takes the pointer) dragged or stepped (arrow keys) to resize (a drag shows its sizes live from the
-// layout's own state and hands the host the tree once, as it ends, so a host storing it writes once per drag); each
-// group its band of tabs
-// (`tab-bar.tsx`), its active pane's header and its body. A tab is dragged within its band to reorder, onto another
-// group's band to move there, onto a group's body near an edge to split that group on that side, onto its middle to
-// move into it; the drop's place is previewed and a ghost (the pane's icon and title) follows the pointer, Escape
-// cancels. Every group has its band, a group of one pane its one tab (dragged as any tab is), also a pane alone in the
-// layout that can't close, so the layout always names what it shows. Which group holds the focused pane shows only on
-// its band (its tab in use at full strength), so a lone group has no mark of its own. A press on a tab focuses its pane
-// as a step (`onFocus` with `by: "tab"`), a press in a group's active pane (its header or body) focuses it in place
-// (`by: "press"`, the primary button's alone), one in the focused pane moves nothing, and one on an open (a link, a control marked `PANE_OPENS`) is
-// that open alone. Drops land only on this layout's own groups (`dropAt` with
-// this layout's root), so a drag never crosses into a nested layout; a drag from outside (`startPaneDrag`) is previewed
-// and taken where the host accepts outside drops. Each group's active pane is rendered at one place for the layout's
-// life (a portal into its own element, which the group's body holds), so a pane whose group moves in the tree (the
-// other side of its split closed, a split around it) keeps its mounted view and state; switching a group's tab still
-// mounts the other. The divider, the preview and the ghost's placement are design tokens
-// over plain elements (not in Elanor); the ghost itself is Elanor's chip.
+// The pane layout from 48rem (`PaneLayout`): the host's whole tree, its splits side by side or stacked. A group none of
+// whose panes the host lists (or a split none of whose groups shows) takes no room, the shown children sharing the
+// split by their shares, so a divider always sits between two shown children of one of the host's splits and every
+// key and path is the host's; a tree with no tab at all is its one empty group. Every change reaches the host as an
+// edit by ids (`PaneEdit`), applied to its tree as it is then. Each divider (a hairline with a wider strip that takes
+// the pointer) is dragged or stepped (arrow keys) to resize: a drag shows its move live, applied to the host's tree as
+// it is at each render, and hands the host one edit as it ends, so a host storing it writes once per drag and a pane
+// added meanwhile stays. Each group has its band of tabs (`tab-bar.tsx`), its active pane's header and its body. A tab
+// is dragged within its band to reorder, onto another group's band to move there, onto a group's body near an edge to
+// split that group on that side, onto its middle to move into it; the drop's place is previewed and a ghost (the
+// pane's icon and title) follows the pointer, Escape cancels, and the release's click on the tab shows nothing. Every
+// group has its band, a group of one pane its one tab (dragged as any tab is), also a pane alone in the layout that
+// can't close, so the layout always names what it shows. Which group holds the focused pane shows only on its band
+// (its tab in use at full strength), so a lone group has no mark of its own. A press on a tab focuses its pane as a
+// step (`onFocus` with `by: "tab"`), a press in a group's active pane (its header or body) focuses it in place (`by:
+// "press"`, the primary button's alone), one in the focused pane moves nothing, and one on a control (`CONTROLS`) is
+// that control's act alone. Drops land only on this layout's own groups (`dropAt` with this layout's root), so a drag
+// never crosses into a nested layout; a drag from outside (`startPaneDrag`) is previewed and taken where the host
+// accepts outside drops. A drag under way when the layout unmounts stops there, handing nothing. Each group's active
+// pane (its first listed tab where the host doesn't list the active one: drawn so, nothing changed) is rendered at one
+// place for the layout's life (a portal into its own element, which the group's body holds), so a pane whose group
+// moves in the tree (the other side of its split closed, a split around it) keeps its mounted view and state;
+// switching a group's tab still mounts the other. The divider, the preview and the ghost's placement are design
+// tokens over plain elements (not in Elanor); the ghost itself is Elanor's chip.
 
 import { Chip } from "@earendil-works/elanor-react";
 import { createPortal, useMessages } from "@earendil-works/p4/v1/web";
@@ -41,20 +46,22 @@ import {
 	type Ghost,
 	PREVIEW,
 	type Preview,
+	swallowClick,
 } from "./pane-drag.ts";
 import styles from "./pane-splits.module.css";
 import { TabBar } from "./tab-bar.tsx";
 import {
-	activatePane,
+	applyPaneEdit,
 	groupOf,
 	groupsOf,
-	movePane,
+	type PaneEdit,
 	type PaneGroup,
 	type PaneId,
 	type PaneNode,
 	type PaneSplit,
-	resizeSplit,
-	splitPane,
+	pairShare,
+	type ResizeEdit,
+	splitRange,
 } from "./tree.ts";
 
 /** What every node of the layout reads: the layout's props (the latest too), its panes by id, and the drag. */
@@ -66,8 +73,10 @@ type Shared = {
 	readonly startDrag: (pane: PaneId, event: ReactPointerEvent) => void;
 	/** Each active pane's own element, which its group's body holds and its content is portalled into. */
 	readonly bodyOf: (pane: PaneId) => HTMLElement;
-	/** Shows `tree` while a divider is dragged (`undefined`: the host's again). */
-	readonly resizing: (tree: PaneNode | undefined) => void;
+	/** Shows the divider drag's `edit` applied to the host's tree (`undefined`: the host's tree as it is). */
+	readonly resizing: (edit: ResizeEdit | undefined) => void;
+	/** Follows a drag the layout began (`followDrag`), stopped without a call when the layout unmounts. */
+	readonly follow: typeof followDrag;
 };
 
 /** The split form of the layout, `root` being the layout's root element (its drops' scope). */
@@ -81,8 +90,9 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 		readonly target: DropTarget | undefined;
 		readonly ghost: Ghost | undefined;
 	}>(NONE);
-	// The tree a divider's drag shows until it ends; the host's otherwise.
-	const [resized, setResized] = useState<PaneNode | undefined>(undefined);
+	// The divider drag's edit, shown applied to the host's tree as it is at each render until the drag ends.
+	const [resized, setResized] = useState<ResizeEdit | undefined>(undefined);
+	const follow = useFollow();
 	const { root } = props;
 	const accepts = props.onExternalDrop !== undefined;
 	useEffect(() => {
@@ -114,18 +124,30 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 			const hit = dropAt(x, y);
 			return hit?.root === root.current ? hit.target : undefined;
 		};
-		followDrag(
+		const tab = event.currentTarget;
+		let dragged = false;
+		follow(
 			event,
-			(x, y) => setDrag({ target: own(x, y), ghost: { title, icon: Icon, x, y } }),
+			(x, y) => {
+				dragged = true;
+				setDrag({ target: own(x, y), ghost: { title, icon: Icon, x, y } });
+			},
 			(at) => {
 				setDrag(undefined);
+				// A drag moves the arrangement only: the click its release makes on its own tab shows nothing.
+				if (dragged) swallowClick(tab);
 				const target = at === undefined ? undefined : own(at.x, at.y);
-				if (target !== undefined) drop(latest.current, pane, target);
+				const edit = target === undefined ? undefined : dropEdit(latest.current.tree, pane, target);
+				if (edit !== undefined) latest.current.onChange(edit);
 			},
 		);
 	};
+	const tree = resized === undefined ? props.tree : applyPaneEdit(props.tree, resized);
 	const ghost = drag?.ghost ?? outside.ghost;
-	const active = groupsOf(props.tree).flatMap((group) => (group.active === null ? [] : [group.active]));
+	const active = groupsOf(tree).flatMap((group) => {
+		const shown = shownActive(group, panes);
+		return shown === undefined ? [] : [shown];
+	});
 	const bodyOf = usePaneBodies(active);
 	const shared: Shared = {
 		props,
@@ -135,15 +157,17 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 		startDrag,
 		bodyOf,
 		resizing: setResized,
+		follow,
 	};
 	return (
 		<div className={styles.root} data-dragging={drag === undefined ? undefined : ""}>
-			<NodeView node={resized ?? props.tree} path={[]} shared={shared} />
+			{/* A tree with no tab at all is its one empty group (an outside drop may land there); one whose panes are all
+			hidden draws nothing. */}
+			{shows(tree, panes) || (tree.kind === "group" && tree.tabs.length === 0) ? (
+				<NodeView node={tree} path={[]} shared={shared} />
+			) : null}
 			{/* After the tree: a group's body holds its pane's element before the pane's own effects run. */}
-			{active.map((id) => {
-				const pane = panes.get(id);
-				return pane === undefined ? null : createPortal(pane.render(), bodyOf(id), id);
-			})}
+			{active.map((id) => createPortal(panes.get(id)!.content, bodyOf(id), id))}
 			{ghost === undefined ? null : (
 				<Chip.Root
 					className={styles.ghost}
@@ -164,6 +188,46 @@ export function PaneSplits(props: PaneLayoutProps & { readonly root: RefObject<H
 }
 
 const NONE = { target: undefined, ghost: undefined } as const;
+
+/**
+ * `followDrag` for drags this layout begins: each drag's detach is kept while it runs, and every one still running is
+ * detached when the layout unmounts, so a release after that calls nothing (no edit to a host that left).
+ */
+function useFollow(): typeof followDrag {
+	const [running] = useState(() => new Set<() => void>());
+	useEffect(
+		() => () => {
+			for (const detach of running) detach();
+			running.clear();
+		},
+		[running],
+	);
+	// One function for the layout's life.
+	const [follow] = useState(() => {
+		const follow: typeof followDrag = (event, moved, ended) => {
+			const detach = followDrag(event, moved, (at) => {
+				running.delete(detach);
+				ended(at);
+			});
+			running.add(detach);
+			return detach;
+		};
+		return follow;
+	});
+	return follow;
+}
+
+/** Whether `node` holds a pane the host lists in `panes` (one that doesn't takes no room). */
+function shows(node: PaneNode, panes: ReadonlyMap<PaneId, Pane>): boolean {
+	if (node.kind === "group") return shownActive(node, panes) !== undefined;
+	return node.children.some((child) => shows(child, panes));
+}
+
+/** The pane `group` shows: its active one where the host lists it, else its first listed tab (none: nothing). */
+function shownActive(group: PaneGroup, panes: ReadonlyMap<PaneId, Pane>): PaneId | undefined {
+	if (group.active !== null && panes.has(group.active)) return group.active;
+	return group.tabs.find((tab) => panes.has(tab));
+}
 
 /**
  * Each of the `active` panes' own element (a box-less `display: contents` one, so the body lays its view out as before),
@@ -189,23 +253,19 @@ function usePaneBodies(active: readonly PaneId[]): (pane: PaneId) => HTMLElement
 }
 
 /**
- * Drops `pane` on `target`: moves it, or splits the target's group; the pane is its group's active tab. The focus stays
- * (target §21: a drag changes the arrangement, not the history).
+ * The edit dropping `pane` on `target` makes: a move into the target's band before its tab, a split of the target's
+ * group, or (its middle) a move to the end of another group; none for its own group's middle. The focus stays (target
+ * §21: a drag changes the arrangement, not the history).
  */
-function drop(props: PaneLayoutProps, pane: PaneId, target: DropTarget): void {
-	const { tree } = props;
-	let next: PaneNode;
-	if (target.kind === "tabs") next = movePane(tree, pane, target.paneGroup, target.index);
-	else if (target.edge !== "center") next = splitPane(tree, pane, target.paneGroup, target.edge);
-	else if (groupOf(tree, pane)?.paneGroup === target.paneGroup) return;
-	else {
-		const tabs = groupsOf(tree).find((group) => group.paneGroup === target.paneGroup)?.tabs.length ?? 0;
-		next = movePane(tree, pane, target.paneGroup, tabs);
-	}
-	props.onChange(next);
+function dropEdit(tree: PaneNode, pane: PaneId, target: DropTarget): PaneEdit | undefined {
+	const { paneGroup } = target;
+	if (target.kind === "tabs") return { kind: "move", pane, paneGroup, before: target.before };
+	if (target.edge !== "center") return { kind: "split", pane, paneGroup, edge: target.edge };
+	if (groupOf(tree, pane)?.paneGroup === paneGroup) return undefined;
+	return { kind: "move", pane, paneGroup, before: null };
 }
 
-/** A node of the tree: a split, or a group. */
+/** A node of the tree that shows: a split, or a group. */
 function NodeView(props: { readonly node: PaneNode; readonly path: readonly number[]; readonly shared: Shared }) {
 	const { node } = props;
 	return node.kind === "group" ? (
@@ -215,55 +275,94 @@ function NodeView(props: { readonly node: PaneNode; readonly path: readonly numb
 	);
 }
 
-/** A split: its children with their shares, a divider between each two. */
+/**
+ * A split: the children that show with their shares (one that doesn't takes no room), a divider between each two shown
+ * neighbours.
+ */
 function SplitView(props: { readonly split: PaneSplit; readonly path: readonly number[]; readonly shared: Shared }) {
-	const { split, path } = props;
+	const { split, path, shared } = props;
+	const shown = split.children.flatMap((child, index) => (shows(child, shared.panes) ? [index] : []));
+	// The shown children's room: each is drawn at its share of it (grow factors under 1 in all would leave the rest of
+	// the split blank), and a divider's move is a share of it.
+	const room = shown.reduce((sum, index) => sum + split.sizes[index]!, 0);
 	return (
 		<div className={styles.split} data-direction={split.direction}>
-			{split.children.map((child, index) => (
-				// A child keeps its identity by its first group while the tree around it changes.
-				<Fragment key={groupsOf(child)[0]?.paneGroup ?? index}>
-					{index === 0 ? null : <Divider index={index - 1} path={path} shared={props.shared} split={split} />}
-					<div
-						className={styles.cell}
-						data-share={split.sizes[index]!.toFixed(3)}
-						style={{ flexGrow: split.sizes[index] }}
-					>
-						<NodeView node={child} path={[...path, index]} shared={props.shared} />
-					</div>
-				</Fragment>
-			))}
+			{shown.map((index, at) => {
+				const child = split.children[index]!;
+				return (
+					// A child keeps its identity by its first group while the tree around it changes.
+					<Fragment key={groupsOf(child)[0]!.paneGroup}>
+						{at === 0 ? null : (
+							<Divider
+								first={shown[at - 1]!}
+								second={index}
+								path={path}
+								room={room}
+								shared={shared}
+								split={split}
+							/>
+						)}
+						<div
+							className={styles.cell}
+							data-share={split.sizes[index]!.toFixed(3)}
+							style={{ flexGrow: split.sizes[index]! / room }}
+						>
+							<NodeView node={child} path={[...path, index]} shared={shared} />
+						</div>
+					</Fragment>
+				);
+			})}
 		</div>
 	);
 }
 
-/** How far an arrow key moves a divider: a share of its split's size. */
+/** How far an arrow key moves a divider: a share of its split's shown room. */
 const KEY_STEP = 0.05;
 
-/** The divider after child `index` of `split` (at `path`): dragged or stepped with the arrow keys. */
+/**
+ * The divider between children `first` and `second` of `split` (at `path`; `room` the shown children's shares
+ * together), dragged or stepped with the arrow keys: each hands the host a resize naming the two children by a group of
+ * each.
+ */
 function Divider(props: {
 	readonly split: PaneSplit;
 	readonly path: readonly number[];
-	readonly index: number;
+	readonly first: number;
+	readonly second: number;
+	readonly room: number;
 	readonly shared: Shared;
 }) {
-	const { split, path, index, shared } = props;
+	const { split, path, first, second, room, shared } = props;
 	const { t } = useMessages(messages);
 	const row = split.direction === "row";
+	const sizes = [split.sizes[first]!, split.sizes[second]!] as const;
+	// The range this boundary moves in, announced as the share of the shown room before it (a pair under twice the
+	// minimum moves less).
+	const range = splitRange(sizes[0], sizes[1]);
+	const edit = (delta: number): ResizeEdit => ({
+		kind: "resize",
+		direction: split.direction,
+		first: groupsOf(split.children[first]!)[0]!.paneGroup,
+		second: groupsOf(split.children[second]!)[0]!.paneGroup,
+		share: pairShare(sizes[0], sizes[1], delta * room),
+	});
 	const start = (event: ReactPointerEvent<HTMLDivElement>) => {
 		if (event.button !== 0) return;
 		event.preventDefault();
+		// The pointer's moves stay the divider's until it is released: without it, a frame under the pointer (a page's,
+		// a file's) takes them, the divider stops and catches up as the pointer leaves the frame, flickering.
+		event.currentTarget.setPointerCapture(event.pointerId);
 		const container = event.currentTarget.parentElement?.getBoundingClientRect();
 		if (container === undefined) return;
 		const size = row ? container.width : container.height;
 		const from = row ? event.clientX : event.clientY;
-		const base = shared.latest.current.tree;
-		// Shown live from the layout's state, handed to the host once, as the drag ends (cancelled: the sizes it reached).
-		let last: PaneNode | undefined;
-		followDrag(
+		// Shown live, applied to the host's tree at each render; handed to the host once, as the drag ends (cancelled:
+		// the sizes it reached).
+		let last: ResizeEdit | undefined;
+		shared.follow(
 			event,
 			(x, y) => {
-				last = resizeSplit(base, path, index, ((row ? x : y) - from) / size);
+				last = edit(((row ? x : y) - from) / size);
 				shared.resizing(last);
 			},
 			() => {
@@ -277,18 +376,18 @@ function Divider(props: {
 		<div
 			aria-label={t("resize")}
 			aria-orientation={row ? "vertical" : "horizontal"}
-			aria-valuemax={90}
-			aria-valuemin={10}
-			aria-valuenow={Math.round(split.sizes[index]! * 100)}
+			aria-disabled={range.fixed ? true : undefined}
+			aria-valuemax={Math.round((range.max / room) * 100)}
+			aria-valuemin={Math.round((range.min / room) * 100)}
+			aria-valuenow={Math.round((sizes[0] / room) * 100)}
 			className={styles.divider}
 			data-direction={split.direction}
-			data-pane-divider={[...path, index].join(".")}
+			data-pane-divider={[...path, first].join(".")}
 			onKeyDown={(event) => {
 				const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
 				if (step === undefined) return;
 				event.preventDefault();
-				const latest = shared.latest.current;
-				latest.onChange(resizeSplit(latest.tree, path, index, step * KEY_STEP));
+				shared.latest.current.onChange(edit(step * KEY_STEP));
 			}}
 			onPointerDown={start}
 			role="separator"
@@ -297,8 +396,36 @@ function Divider(props: {
 	);
 }
 
-/** Where a press focuses no pane: a nested layout's band or divider (that layout's), an open (a link, `PANE_OPENS`). */
-const NOT_A_PRESS = "[data-pane-tabs], [data-pane-divider], a[href], [data-pane-opens]";
+/**
+ * The controls a press inside a pane acts on alone, focusing no pane (target §21, "The pane grid"): a link, a button,
+ * a native control that acts on a press (a select, a summary, a button-like or check input; a text field is no
+ * control: typing in it works in its pane), an element with a control's role (Elanor's file tree rows are
+ * `treeitem`s). A press on one is that control's act, so an open's step is the only one and Back returns to what was
+ * shown.
+ */
+const CONTROLS = [
+	"a[href]",
+	"button",
+	"select",
+	"summary",
+	'input[type="button"]',
+	'input[type="submit"]',
+	'input[type="reset"]',
+	'input[type="checkbox"]',
+	'input[type="radio"]',
+	'[role="button"]',
+	'[role="link"]',
+	'[role="treeitem"]',
+	'[role="tab"]',
+	'[role="menuitem"]',
+	'[role="option"]',
+	'[role="checkbox"]',
+	'[role="switch"]',
+	'[role="radio"]',
+].join(", ");
+
+/** Where a press focuses no pane: a nested layout's band or divider (that layout's), a control (`CONTROLS`). */
+const NOT_A_PRESS = ["[data-pane-tabs]", "[data-pane-divider]", CONTROLS].join(", ");
 
 /**
  * The focus calls of the groups a press is in, gathered as it passes them from the outside in (the capture phase) and
@@ -310,18 +437,18 @@ const pressed = new WeakMap<Event, (() => void)[]>();
 function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }) {
 	const { group, shared } = props;
 	const target = shared.target?.paneGroup === group.paneGroup ? shared.target : undefined;
-	const active = group.active === null ? undefined : shared.panes.get(group.active);
+	const activePane = shownActive(group, shared.panes);
+	const active = activePane === undefined ? undefined : shared.panes.get(activePane);
 	const focused = shared.props.focused !== undefined && group.tabs.includes(shared.props.focused);
 	const show = (pane: PaneId) => {
 		const latest = shared.latest.current;
-		// A press on the tab of the focused pane, shown, changes nothing: no tree to store, no focus to move.
+		// A press on the tab of the focused pane, shown, changes nothing: no edit to store, no focus to move.
 		if (latest.focused === pane && groupOf(latest.tree, pane)?.active === pane) return;
-		latest.onChange(activatePane(latest.tree, pane));
+		latest.onChange({ kind: "activate", pane });
 		latest.onFocus(pane, { by: "tab" });
 	};
 	// The body holds its active pane's element (the pane's content is portalled into it from the layout's root).
 	const body = useRef<HTMLDivElement>(null);
-	const activePane = active?.pane;
 	const { bodyOf } = shared;
 	useLayoutEffect(() => {
 		if (activePane === undefined) return;
@@ -335,8 +462,8 @@ function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }
 	// the focus. Presses on this group's band are its tabs' own (`show`), and so are a nested layout's band and dividers:
 	// a nested tab's click focuses through its host's step, a nested drag or resize moves nothing. A press in nested
 	// panes focuses from the inside out (`pressed`), so the host of an outer pane focuses it once, with what the inner
-	// pane's host made of its piece. A press on an open (a link, a control marked `PANE_OPENS`) focuses nothing: it is that
-	// open alone, its step the only one, whenever the open lands (target §21).
+	// pane's host made of its piece. A press on a control (`CONTROLS`) focuses nothing: it is that control's act alone,
+	// an open's step the only one, whenever the open lands (target §21).
 	const section = useRef<HTMLElement>(null);
 	const header = useRef<HTMLDivElement>(null);
 	useEffect(() => {
@@ -375,16 +502,18 @@ function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }
 			ref={section}
 		>
 			<TabBar
+				inUse={activePane}
 				focused={focused}
 				group={group}
-				insertAt={target?.kind === "tabs" ? target.index : undefined}
+				insertBefore={target?.kind === "tabs" ? target.before : undefined}
 				onClose={(panes) => shared.latest.current.onClose(panes)}
 				onDrag={shared.startDrag}
 				onShow={show}
 				panes={shared.panes}
 			/>
 			{active?.header === undefined ? null : (
-				<div className={styles.header} data-pane-header={active.pane} ref={header}>
+				// Keyed by its pane: another pane's header is another mount, so no header's state reaches the next pane.
+				<div className={styles.header} data-pane-header={active.pane} key={active.pane} ref={header}>
 					{active.header}
 				</div>
 			)}

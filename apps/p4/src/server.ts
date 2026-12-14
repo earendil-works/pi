@@ -75,6 +75,7 @@ import {
 	type WorkerRunnerWrap,
 	WorkerRunnerWraps,
 } from "@earendil-works/p4/v1/server";
+import { mintedFolder } from "./api/v1/shared/ids.ts";
 import {
 	callerKey,
 	HEAD_SIGNED_OUT,
@@ -138,6 +139,8 @@ export type ServerOptions = {
 	readonly onStop: (end: ServerEnd) => void;
 	/** Whether a supervisor runs this server, so the exit `onStop` makes for a `restart` starts it again. */
 	readonly supervised: boolean;
+	/** Where it fetches live model catalogs (`ServerRuntime.modelCatalogOrigin`; `null`: none). */
+	readonly modelCatalogOrigin: string | null;
 	readonly onError: (error: ServerError) => void;
 };
 
@@ -394,6 +397,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			dataDir,
 			stateDir: dirs.state,
 			cacheDir: dirs.cache,
+			modelCatalogOrigin: options.modelCatalogOrigin,
 			home,
 			machine: { user: userInfo().username, hostname: hostname() },
 			host,
@@ -458,8 +462,10 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 async function homeFolder(path: string): Promise<FolderPath> {
 	const real = await realpath(path);
 	if (!(await stat(real)).isDirectory()) throw new Error(`p4: the home ${path} is no folder`);
-	// `realpath` answers a full path.
-	return real as FolderPath;
+	// This device's own realpath: the machine's spelling, minted as every placed folder is.
+	const home = mintedFolder(real);
+	if (!home.ok) throw new Error(`p4: the home ${path} can't be a folder of a location: ${home.why}`);
+	return home.value;
 }
 
 /** The error of a listen on `address` that failed with `cause`: `EADDRINUSE` names the port. */

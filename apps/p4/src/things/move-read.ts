@@ -1,8 +1,7 @@
 // Reading and making a move from the page (target §8, "Moving a workspace"): a move's report and the kinds' options'
 // offers for one destination, read through the parent's `Workspace` held for the call; the move itself the same way;
-// the parent's reference with its Link members; whether a report takes nothing; and where a workspace may go, the one
-// rule the dialog's picker and the drag helper share. No component, in the base's page code
-// (`/v1/web`'s `useMoveDrop` and `useWorkspaceDrag`).
+// the parent's reference with its Link members; whether a report takes nothing; and where a workspace may go, the
+// dialog's picker's rule. No component, in the base's page code (`useMove`).
 
 import {
 	type Context,
@@ -85,9 +84,8 @@ export async function moveThingTo(
  * Whether a workspace of kind `moved.kind` right below `moved.parent` may go into `destination` (of kind
  * `destination.kind`, the reader holding Move there when `destination.move`), by the page's workspace kinds `kinds`:
  * its own kind registered (the server moves no workspace of a kind no plugin registers), Move there, not where it is
- * now, a kind holding workspaces. Whether the
- * destination is the moved workspace or below it each picker answers itself (the dialog's levels never enter it; a
- * drag target carries its path).
+ * now, a kind holding workspaces. Whether the destination is the moved workspace or below it the picker answers
+ * itself (the dialog's levels never enter it).
  */
 export function mayGo(
 	kinds: Readonly<Record<string, Pick<WorkspaceKindView, "leaf">>>,
@@ -116,7 +114,7 @@ export function moveIn(ref: Reference<typeof Workspace>) {
 	return moving;
 }
 
-/** Whether `report` takes nothing (no option offers aside): a drop then moves at once. */
+/** Whether `report` takes nothing (no option offers aside): the dialog says nothing is lost. */
 export function takesNothing(report: MoveReport): boolean {
 	return (
 		report.things.length === 0 &&

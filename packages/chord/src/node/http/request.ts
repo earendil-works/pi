@@ -20,6 +20,11 @@ export interface HttpRequest {
 	readonly origin: string;
 	/** Where it came from (decision "The HTTP component's security baseline" (1), "Relays"). */
 	readonly provenance: Provenance;
+	/**
+	 * The origin allowed to frame its page, as admission took it (a relay's shell); none without one. A route answering
+	 * with a CSP of its own names it in `frame-ancestors`, as the default headers do.
+	 */
+	readonly framer: string | undefined;
 	/** The server's script nonce: a page's inline scripts carry it (`<script nonce="…">`), the CSP allows them. */
 	readonly nonce: string;
 	/**
@@ -57,6 +62,7 @@ export class WebRequest implements HttpRequest {
 	params: Readonly<Record<string, string>> = NO_PARAMS;
 	readonly origin: string;
 	readonly provenance: Provenance;
+	readonly framer: string | undefined;
 	readonly nonce: string;
 	readonly remoteAddress: string | undefined;
 	readonly #incoming: Incoming;
@@ -68,7 +74,7 @@ export class WebRequest implements HttpRequest {
 
 	constructor(
 		incoming: Incoming,
-		admitted: { readonly origin: string; readonly provenance: Provenance },
+		admitted: { readonly origin: string; readonly provenance: Provenance; readonly framer: string | undefined },
 		nonce: string,
 		remoteAddress: string | undefined,
 	) {
@@ -79,6 +85,7 @@ export class WebRequest implements HttpRequest {
 		this.#search = search;
 		this.origin = admitted.origin;
 		this.provenance = admitted.provenance;
+		this.framer = admitted.framer;
 		this.nonce = nonce;
 		this.remoteAddress = remoteAddress;
 		this.#incoming = incoming;

@@ -109,9 +109,10 @@ const FINGERPRINT = 8;
 
 /**
  * One frame read: a release's, a call's and a follow's id; a hold's id, its contract's name and its params as JSON,
- * read field by field (any byte of an id, a version or a fingerprint may look like text).
+ * read field by field (any byte of an id, a version or a fingerprint may look like text). Page stand-ins read their
+ * link's frames with it too (`page/frames.ts`).
  */
-function frameOf(bytes: Uint8Array): SentFrame {
+export function frameOf(bytes: Uint8Array): SentFrame {
 	const kind = (bytes[0] ?? 0) & KIND_BITS;
 	const [id, afterId] = varint(bytes, 1);
 	if (kind === RELEASE) return { kind: "release", id };

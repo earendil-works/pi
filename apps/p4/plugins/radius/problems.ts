@@ -12,10 +12,10 @@ import { radiusPlugin } from "./plugin.ts";
 const CODE = radiusPlugin.id("problem");
 
 /** What signed out says to an agent or a log, with the fix. */
-export const SIGNED_OUT_FIX = "This Pi isn't signed in to Radius. The owner signs it in at Settings → Radius.";
+export const SIGNED_OUT_FIX = "This Pi isn't signed in to Radius. An owner signs it in at Settings → Radius.";
 
 /** What remote access off says to an agent or a log, with the fix. */
-export const REMOTE_OFF_FIX = "Remote access is off. The owner turns it on at Settings → Radius.";
+export const REMOTE_OFF_FIX = "Remote access is off. An owner turns it on at Settings → Radius.";
 
 /** An error saying `message`, with `details` (what Radius or pi-env said; `""`: none). */
 export function radiusError(message: MessageData, details: string): PluginError {
@@ -40,9 +40,11 @@ export function problemOf(error: unknown, otherwise: MessageData): Problem {
 	return { message: otherwise, details: text.trim() };
 }
 
-/** `text` with `bearer`, and any other bearer it names, left out: for the server's log. */
+/** `text` without `bearer`, other bearers or echoed channel tickets: for the server's log. */
 export function redacted(text: string, bearer: string): string {
-	return (bearer === "" ? text : text.replaceAll(bearer, "[redacted]")).replace(/Bearer\s+\S+/gi, "Bearer [redacted]");
+	return (bearer === "" ? text : text.replaceAll(bearer, "[redacted]"))
+		.replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
+		.replace(/((?:x-radius-channel-ticket|channel_ticket)"?\s*:)[^\r\n]*/gi, "$1 [redacted]");
 }
 
 /** pi-ai's `ModelsError` codes: fixed texts, the only part of a thrown value that is shown or logged. */

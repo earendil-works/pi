@@ -15,6 +15,8 @@ import {
 	obj,
 	type PluginName,
 	plugin,
+	type SelectionRow,
+	type SelectionRowKey,
 	type SessionId,
 	type Source,
 	type Static,
@@ -23,7 +25,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { useThing } from "@earendil-works/p4/v1/web";
+import { type PagedHold, useSelection, useThing } from "@earendil-works/p4/v1/web";
 import type { HeldThing } from "@earendil-works/p4/v1/worker/harness";
 import type { EntryId } from "@earendil-works/pi-durable";
 
@@ -97,6 +99,27 @@ describe("typed ids", () => {
 		assert.equal(typeof check, "function");
 	});
 
+	it("a Selection's rows are keyed by its kinds' ids (type checks; never run)", () => {
+		const Space = testNames.workspace("space", { leaf: false, make: { atLeast: "editor" }, input: obj({}) });
+		const spaces = testNames.selection("spaces", { kinds: [Space], depth: "here", sort: [] });
+		const notes = testNames.selection("notes", { kinds: [Note, Meter], depth: "here", sort: [] });
+		const both = testNames.selection("both", { kinds: [Space, Note], depth: "here", sort: [] });
+		const gauges = testNames.selection("gauges", { kinds: { implementing: Gauge }, depth: "here", sort: [] });
+		/** The first row's key of a ready hold. */
+		const firstOf = <K extends SelectionRowKey>(hold: PagedHold<SelectionRow<K>>) =>
+			hold.kind === "ready" ? hold.rows[0]?.row : undefined;
+		const check = (workspace: WorkspaceId) => {
+			const space: WorkspaceId | undefined = firstOf(useSelection(spaces, { workspace }));
+			const thing: ThingId | undefined = firstOf(useSelection(notes, { workspace }));
+			// @ts-expect-error over a workspace kind and a thing kind, a row may be either
+			const mixed: ThingId | undefined = firstOf(useSelection(both, { workspace }));
+			// @ts-expect-error over an interface, a row may be either
+			const implementing: ThingId | undefined = firstOf(useSelection(gauges, { workspace }));
+			return [space, thing, mixed, implementing];
+		};
+		assert.equal(typeof check, "function");
+	});
+
 	it("a plugin's name and a plugin's own brand keep their types (type checks; never run)", () => {
 		const check = (source: Extract<Source, { kind: "plugin" }>) => {
 			const workspace = ids.workspace("w");
@@ -135,5 +158,10 @@ describe("typed ids", () => {
 			[ids.workspace("w"), ids.session("s"), ids.thing("t"), ids.thing("m", Meter), ids.epochMs(5), ids.view("a.b")],
 			["w", "s", "t", "m", 5, "a.b"],
 		);
+	});
+
+	it("a test's folder is minted as a placed one: joined, its schema checked, a folder of no full path refused", () => {
+		assert.deepEqual([ids.folder("/home/ann/w/"), ids.folder("C:/Users/ann")], ["/home/ann/w", "C:\\Users\\ann"]);
+		assert.throws(() => ids.folder("relative/w"), /no full path/);
 	});
 });

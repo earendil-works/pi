@@ -4,10 +4,12 @@
 // anywhere, removed); owners only. Its acts: `removePerson` takes in one commit every role row, membership, mark and
 // invite link of the person with them (the rows they set for others, the things they made and whom they brought in
 // stay) and runs the plugins' steps for them after it (their sign-ins end); the store refuses a caller who is no owner,
-// and any owner as the person (the caller included), at the write's turn.
+// and any owner as the person (the caller included), at the write's turn. `setOwner` gives a person the owner flag with
+// their Admin row at Pi in one commit, or takes both (their other rows stay); one already so writes nothing; it refuses
+// a caller who is no owner and taking the flag from the machine's owner (the last owner too), at the write's turn; the
+// machine's owner's row says so (`machineOwner`).
 
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	AllPeople,
@@ -23,6 +25,8 @@ import {
 } from "@earendil-works/p4/v1";
 import { ids, refused, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
+import { partyKey } from "../../src/things/contract.ts";
+import { RoleWrites } from "../../src/things/role-rows.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { eventually } from "../until.ts";
 import { Board, TestArea } from "./kinds.ts";
@@ -36,44 +40,22 @@ let pi: WorkspaceId;
 let owner: Extract<P4Principal, { kind: "person" }>;
 /** The persons whose sign-ins the store ended, in order (`PersonsRemoved`). */
 let ended: string[];
-/** The worlds a case stopped before it opened their store again (closed last: closing one removes its file). */
-let stopped: World[];
 
 beforeEach(async () => {
-	stopped = [];
 	await open();
 	pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	const found = await store.machineOwner({}, context);
 	owner = { kind: "person", person: found.person, name: found.name };
 });
 
-afterEach(async () => {
-	await w.close(context);
-	for (const each of stopped) await each.close(context);
-});
+afterEach(() => w.close(context));
 
-/** Opens the world (its store at `at` when given), the sign-outs recorded. */
-async function open(at?: string): Promise<void> {
+/** Opens the world, the sign-outs recorded. */
+async function open(): Promise<void> {
 	const stub = personsRemovedStub();
 	ended = stub.ended;
-	w = await world(context, [stub.plugin], at === undefined ? {} : { at });
+	w = await world(context, [stub.plugin]);
 	store = await w.host.get(ThingsStore, {}, context);
-}
-
-/**
- * Turns `person` into an owner, as no write of the store does (the owner flag is set at the first start only): the
- * store stopped, its row changed in the file, opened again.
- */
-async function turnOwner(person: PersonId): Promise<void> {
-	await w.stop(context);
-	stopped.push(w);
-	const file = new DatabaseSync(w.path);
-	try {
-		file.prepare(`UPDATE "pi.things.store:pi.things.persons" SET owner = 1 WHERE person = ?`).run(person);
-	} finally {
-		file.close();
-	}
-	await open(w.path);
 }
 
 const plain = (name: string, parent = pi) =>
@@ -233,7 +215,7 @@ describe("an owner removes a person or ends their sign-ins", () => {
 			"ownerNotRemoved",
 		);
 		await refused(store.removePerson({ person: ids.person("nobody"), caller: callerOf(owner) }, context), "invalid");
-		await turnOwner(kim.person);
+		await store.setOwner({ person: kim.person, owner: true }, context);
 		await refused(
 			store.removePerson({ person: kim.person, caller: callerOf(owner) }, context),
 			"invalid",
@@ -244,5 +226,104 @@ describe("an owner removes a person or ends their sign-ins", () => {
 		});
 		assert.deepEqual(ended, [], "nobody signed out");
 		assert.equal(w.rows("persons").length, 3, "nobody removed");
+	});
+});
+
+describe("an owner makes a person an owner or removes them as one", () => {
+	/** `person`'s role rows at `at`: `[role, source]` each. */
+	const rowsAt = (at: WorkspaceId, person: PersonId) =>
+		w
+			.rows("roles")
+			.filter((row) => row.at === at && row.partyKey === partyKey({ kind: "person", person }))
+			.map((row) => [row.role, JSON.parse(String(row.source))]);
+	const flag = (person: PersonId) => w.rows("persons").find((row) => row.person === person)?.owner;
+	const OWNER_ROW = ["admin", { kind: "system", as: "owner" }];
+
+	it("gives the flag with the Admin row at Pi in one commit; taking it takes the row, their other rows stay", async () => {
+		const family = await plain("Family");
+		const leo = await person("Leo");
+		const leos = { kind: "person", person: leo.person } as const;
+		await store.setRole({ workspace: pi, party: leos, role: "viewer", source: BY, by: BY }, context);
+		await store.setRole({ workspace: family, party: leos, role: "editor", source: BY, by: BY }, context);
+		await holding(owner, async (ref, ctx) => {
+			await ref.setOwner({ person: leo.person, owner: true }, ctx);
+			assert.equal(rowOf(ref, leo.person)?.owner, true, "All people says so in the commit's frames");
+			assert.equal(flag(leo.person), 1);
+			assert.deepEqual(rowsAt(pi, leo.person), [OWNER_ROW], "their row at Pi replaced by the owner's");
+			await ref.setOwner({ person: leo.person, owner: false }, ctx);
+			assert.equal(rowOf(ref, leo.person)?.owner, false);
+		});
+		assert.equal(flag(leo.person), 0);
+		assert.deepEqual(rowsAt(pi, leo.person), [], "the owner's row at Pi goes with the flag");
+		assert.deepEqual(rowsAt(family, leo.person), [["editor", BY]], "their other rows stay");
+	});
+
+	it("writes nothing for one already so: a non-owner's own row at Pi stays", async (t) => {
+		const leo = await person("Leo");
+		const leos = { kind: "person", person: leo.person } as const;
+		await store.setRole({ workspace: pi, party: leos, role: "viewer", source: BY, by: BY }, context);
+		await store.setOwner({ person: leo.person, owner: false, caller: callerOf(owner) }, context);
+		assert.deepEqual(rowsAt(pi, leo.person), [["viewer", BY]], "not an owner: their row at Pi is theirs");
+		await store.setOwner({ person: leo.person, owner: true, caller: callerOf(owner) }, context);
+		// Astra, ERNDL-1787 round 1: a second promotion rewrote the same row unseen.
+		const written = t.mock.method(RoleWrites.prototype, "systemRow");
+		const removed = t.mock.method(RoleWrites.prototype, "remove");
+		await store.setOwner({ person: leo.person, owner: true, caller: callerOf(owner) }, context);
+		assert.deepEqual([written.mock.callCount(), removed.mock.callCount()], [0, 0], "no owner row written twice");
+		assert.deepEqual(rowsAt(pi, leo.person), [OWNER_ROW]);
+		assert.equal(flag(leo.person), 1);
+	});
+
+	it("refuses a caller who is no owner (an agent and a former owner too) and a person who isn't there", async () => {
+		const leo = await person("Leo");
+		const kim = await person("Kim");
+		const agent = { kind: "agent", session: ids.session("s1") } as const;
+		for (const caller of [callerOf(leo), agent]) {
+			await refused(store.setOwner({ person: kim.person, owner: true, caller }, context), "forbidden", "ownersOnly");
+		}
+		await store.setOwner({ person: leo.person, owner: true, caller: callerOf(owner) }, context);
+		await store.setOwner({ person: leo.person, owner: false, caller: callerOf(owner) }, context);
+		await refused(
+			store.setOwner({ person: kim.person, owner: true, caller: callerOf(leo) }, context),
+			"forbidden",
+			"ownersOnly",
+		);
+		await refused(
+			store.setOwner({ person: ids.person("nobody"), owner: true, caller: callerOf(owner) }, context),
+			"invalid",
+		);
+		assert.equal(flag(kim.person), 0, "nothing changed");
+		await refused(
+			holding(leo, async () => null),
+			"forbidden",
+		);
+	});
+
+	it("keeps the machine's owner an owner, as the last owner and beside others; their row says so", async () => {
+		await refused(
+			store.setOwner({ person: owner.person, owner: false, caller: callerOf(owner) }, context),
+			"invalid",
+			"machineOwnerStays",
+		);
+		const kim = await person("Kim");
+		await store.setOwner({ person: kim.person, owner: true, caller: callerOf(owner) }, context);
+		await refused(
+			store.setOwner({ person: owner.person, owner: false, caller: callerOf(kim) }, context),
+			"invalid",
+			"machineOwnerStays",
+		);
+		await holding(kim, async (ref, ctx) => {
+			await refused(ref.setOwner({ person: owner.person, owner: false }, ctx), "invalid", "machineOwnerStays");
+			assert.deepEqual(
+				ref.list.value.rows.filter((row) => row.machineOwner).map((row) => row.person),
+				[owner.person],
+				"only the machine's owner's row is marked",
+			);
+		});
+		assert.equal(flag(owner.person), 1);
+		assert.deepEqual(rowsAt(pi, owner.person), [OWNER_ROW]);
+		// Kim, an owner but not the machine's, steps down through another owner (or themself: the server allows it).
+		await store.setOwner({ person: kim.person, owner: false, caller: callerOf(kim) }, context);
+		assert.equal(flag(kim.person), 0);
 	});
 });

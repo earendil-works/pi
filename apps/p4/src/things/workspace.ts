@@ -7,11 +7,13 @@
 // lowest rung that has them, the same table for every workspace kind (a workspace kind declares no ticks and no rungs):
 // Move (moving and removing things, archiving, moving and removing workspaces below) and Rename at Editor, Hide at
 // Editor for people and Admin for agents, Share at Admin. A workspace on a path to where the caller is present, where
-// they aren't present themselves, is held inert: `info` without facts, `children` toward their presence, nothing else
-// (target §8, "Inert ancestors"). Two ticks are internal, granted by the admission, never by rung (decision 173):
-// `present`, which gives `makes`, to everyone present (an inert holder has no `makes`), and `make`, which gives
-// `makeThing` and `makeWorkspace`, while `makes` offers anything (each kind's `make` decides). The things layer
-// declares one workspace kind itself, `pi.things.pi`, the root; every other workspace kind is a plugin's (target §8,
+// they aren't present themselves, is held inert: `info`, `children` toward their presence, nothing else (target §8,
+// "Inert ancestors"). Its row's facts (when last touched, what it asks of its viewers, its summary) are `activity`,
+// apart from `info` and followed only while read: a turn changes them, so only what draws them reads them.
+// Two ticks are internal, granted by the admission, never by rung (decision 173): `present`, which gives `makes` and
+// `activity`, to everyone present (an inert holder has neither), and `make`, which gives `makeThing` and
+// `makeWorkspace`, while `makes` offers anything (each kind's `make` decides). The things layer declares one workspace
+// kind itself, `pi.things.pi`, the root; every other workspace kind is a plugin's (target §8,
 // "The built-in workspace kinds").
 
 import {
@@ -39,6 +41,7 @@ import {
 	unknown,
 	type ViewId,
 	WorkspaceId,
+	whileFollowed,
 } from "@earendil-works/p4/v1";
 import { ATTENTION, OpensWith, Party, RowSummary, THINGS_PLUGIN, WORKSPACE_KIND } from "./contract.ts";
 import { reachesOf } from "./interface.ts";
@@ -55,10 +58,10 @@ import type { SummaryDeclaration } from "./summary.ts";
 /**
  * A workspace as its holder sees it, by how they stand there. Present: its id, name and workspace kind; its parent's id
  * (`null` for Pi; its name comes from its own hold or row); what it opens with ("Opens with": a view or an app, holding
- * below; `null`: none); whether it is Private (rows from above stop here, an Admin row passes); whether things from
- * above show here by default; and its row's facts (when it was last touched, what it asks of its viewers, its summary).
- * Inert (on a path to where they are present, not present here): its id, name, kind, parent and what it opens with (an
- * app named on an inert ancestor draws the page for a guest below it).
+ * below; `null`: none); whether it is Private (rows from above stop here, an Admin row passes); and whether things from
+ * above show here by default. Inert (on a path to where they are present, not present here): its id, name, kind,
+ * parent and what it opens with (an app named on an inert ancestor draws the page for a guest below it). Its row's facts
+ * are `WorkspaceActivity`.
  */
 export const WorkspaceInfo = union([
 	obj({
@@ -70,9 +73,6 @@ export const WorkspaceInfo = union([
 		opensWith: OpensWith,
 		private: bool(),
 		showsThings: bool(),
-		touchedAt: EpochMs,
-		attention: oneOf(...ATTENTION),
-		summary: RowSummary,
 	}),
 	obj({
 		present: lit(false),
@@ -86,6 +86,15 @@ export const WorkspaceInfo = union([
 
 /** A workspace as its holder sees it (see `WorkspaceInfo`). */
 export type WorkspaceInfo = Static<typeof WorkspaceInfo>;
+
+/**
+ * A workspace's row facts, for a present holder (target §14): when it was last touched, what it asks of its viewers and
+ * its summary in its kind's summary in use.
+ */
+export const WorkspaceActivity = obj({ touchedAt: EpochMs, attention: oneOf(...ATTENTION), summary: RowSummary });
+
+/** A workspace's row facts (see `WorkspaceActivity`). */
+export type WorkspaceActivity = Static<typeof WorkspaceActivity>;
 
 /** A minute, in ms: the shortest an invite is valid (a link is sent before it is used). */
 const MINUTE = 60_000;
@@ -104,9 +113,10 @@ const MakeArgs = obj({ kind: KindName, name: Name, input: unknown() });
 
 /**
  * A workspace, held by anyone present there (target §8, §11): its info, what the caller may make here, the workspaces
- * right below (`children`: whole and live, followed only while watched: watching it is expanding the node), and every
- * change one of its ticks gives; held inert on a path to where they are present (`info` without facts, `children`
- * toward their presence). `workspace` `""` holds Pi, whatever its id (`useWorkspace(PI_WORKSPACE)`). Method names
+ * right below (`children`: whole and live, followed only while watched: watching it is expanding the node), its row's
+ * facts (`activity`, followed only while watched: a turn changes them, and no reader of `info` gets them), and every
+ * change one of its ticks gives; held inert on a path to where they are present (`info`, `children` toward their
+ * presence). `workspace` `""` holds Pi, whatever its id (`useWorkspace(PI_WORKSPACE)`). Method names
  * differ from tick names (decision 173): Move gives `removeThing`, `moveThing` (things), `archiveWorkspace`,
  * `removeWorkspace`, `moveWorkspace` and `moveReport` (a workspace right below); Rename `setName` and `setOpensWith`
  * (the workspace itself), `renameThing` and `setView` (things here); Hide `hideThing` and `setShowsThings`; Share the
@@ -114,15 +124,15 @@ const MakeArgs = obj({ kind: KindName, name: Name, input: unknown() });
  * give a role is `PickerList`'s); the internal tick `make` gives `makeThing` and `makeWorkspace`.
  */
 export const Workspace = thingsPlugin.remote("workspace", {
-	// 2: `makeWorkspace` takes no starter things. 3: `removeGroup`.
-	version: 3,
+	// 2: `makeWorkspace` takes no starter things. 3: `removeGroup`. 4: the row facts leave `info` for `activity`.
+	version: 4,
 	// `""` is Pi, resolved on the server: a page starts a reader's tree at `useWorkspace(PI_WORKSPACE)` without naming
 	// Pi's id (a param can't be optional: Chord's params are required scalars).
 	params: { workspace: WorkspaceId },
 	hostAddress: () => Server(),
 	// The workspace the hold names: itself, or Pi's id for `""`, resolved by the admission for the object.
 	admission: obj({ workspace: WorkspaceId }),
-	state: { info: WorkspaceInfo, makes: Makes, children: listOf(ChildRow) },
+	state: { info: WorkspaceInfo, makes: Makes, children: listOf(ChildRow), activity: whileFollowed(WorkspaceActivity) },
 	methods: {
 		/**
 		 * Makes a thing of thing kind `kind` living here, as the caller: only a kind `makes` offers at the make's commit;
@@ -238,7 +248,7 @@ export const Workspace = thingsPlugin.remote("workspace", {
 		removeGroup: method(obj({ group: GroupId })),
 	},
 	ticks: {
-		present: { label: messages.message("tickPresent"), gives: ["makes"] },
+		present: { label: messages.message("tickPresent"), gives: ["makes", "activity"] },
 		make: { label: messages.message("tickMake"), gives: ["makeThing", "makeWorkspace"] },
 		move: {
 			label: messages.message("tickMove"),
@@ -347,7 +357,7 @@ const WORKSPACE_INFO: Omit<KindInfo, "table"> = {
 	roles: [],
 	make: undefined,
 	override: false,
-	onePerPlace: false,
+	appliesOnlyBelow: false,
 	input: obj({}),
 	seed: undefined,
 	interface: undefined,

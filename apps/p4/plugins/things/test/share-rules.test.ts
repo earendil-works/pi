@@ -124,7 +124,7 @@ function kind(name: string, ticks: Readonly<Record<string, Rung>>): KindView {
 		make: null,
 		roles: [],
 		override: false,
-		onePerPlace: false,
+		appliesOnlyBelow: false,
 		implements: ids.kind(""),
 		served: [],
 	};

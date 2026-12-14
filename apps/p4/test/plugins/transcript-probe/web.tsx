@@ -13,7 +13,7 @@ import { Message } from "@earendil-works/elanor-react";
 import { defineFacet, type EpochMs, type SessionId, Translations } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import type { WhenBusy } from "@earendil-works/p4/v1/sessions";
-import { PageRoot } from "@earendil-works/p4/v1/web";
+import { PageRoot } from "@earendil-works/p4/v1/web/kit";
 import {
 	type CardCall,
 	Composer,
@@ -61,11 +61,9 @@ export default defineFacet((_host, self) => {
 			window.describeCalls ??= [];
 			window.describeCalls.push(call);
 			return {
-				label: {
-					kind: "tool",
-					verb: messages.message("probed"),
-					object: call.args.kind === "object" ? String(call.args.value.what) : undefined,
-				},
+				kind: "tool",
+				verb: messages.message("probed"),
+				object: call.args.kind === "object" ? String(call.args.value.what) : undefined,
 			};
 		},
 		summary: (count) => ({ message: messages.message("probes", count), count }),

@@ -4,7 +4,9 @@
 // its worker first reported it, thinking, its tools, answered, failed with Durable's reason, stopped) and its last
 // activity; ⋯ offers Archive (A's Archive tick). Stopping is the subagent's own composer's, as for the main one. The
 // rows scroll on their own under the filter, the popover's or sheet's height the room there is. The archived ones are a
-// fold at the bottom, A's `archivedConversations` followed only while it is open, each with Restore. All of it is A's, read on the server: the list never wakes the session's worker.
+// fold at the bottom, A's `archivedConversations` held only while it is open (its failure said), each with Restore.
+// Archive and Restore wait while one is under way. All of it is A's, read on the server: the list never wakes the
+// session's worker.
 
 import { Collapsible, IconButton, Menu } from "@earendil-works/elanor-react";
 import { matchesWords, NO_TIME, type SessionId } from "@earendil-works/p4/v1";
@@ -18,17 +20,13 @@ import {
 	useAction,
 	useMessages,
 	usePopup,
-	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { useSessionModels } from "@earendil-works/p4/v1/web/providers";
-import { type RowStatus, SessionMark, TimeAgo } from "@earendil-works/p4/v1/web/sessions";
+import { SessionMark, type SessionStatus, TimeAgo, useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
 import { memo, useMemo, useState } from "react";
 import type { Agents, ConversationRow } from "./agents.ts";
 import { messages } from "./messages.ts";
 import styles from "./subagents.module.css";
-
-/** A working conversation's mark, as a session's (no read marks: the list never says unread). */
-const WORKING: RowStatus = { attention: "working", summary: null, marks: {} };
 
 /**
  * How many subagents the list shows before it offers a name filter: about the rows that fit without scrolling in the
@@ -48,7 +46,9 @@ export function AgentList({
 	readonly onOpen: (conversation: ConversationKey) => void;
 }) {
 	const { t } = useMessages(messages);
-	const models = useSessionModels(session, "own");
+	// The model names: none while the models load, are refused or fail (a row then shows the model's id).
+	const offered = useSessionModels(session, "own");
+	const models = offered.kind === "ready" ? offered.rows : undefined;
 	const action = useAction(agents.agent);
 	const { run } = action;
 	// Archive's snapshot: one object while the grant stays.
@@ -67,7 +67,8 @@ export function AgentList({
 	const shown = query === "" ? agents.subagents : agents.subagents.filter(({ name }) => matchesWords(name, query));
 	return (
 		<div className={styles.list}>
-			{agents.subagents.length > FILTER_FROM ? (
+			{/* Shown while a name is typed too: a filter that filters is never hidden. */}
+			{agents.subagents.length > FILTER_FROM || query !== "" ? (
 				<SearchField
 					data={{ "data-subagents-filter": "" }}
 					onChange={setQuery}
@@ -88,6 +89,7 @@ export function AgentList({
 						models={models}
 						name={name}
 						onOpen={onOpen}
+						pending={action.pending}
 						row={row}
 					/>
 				))}
@@ -99,7 +101,14 @@ export function AgentList({
 				</Collapsible.Trigger>
 				<Collapsible.Panel>
 					{archivedOpen ? (
-						<ArchivedRows agents={agents} archive={archive} models={models} onOpen={onOpen} />
+						<ArchivedRows
+							archive={archive}
+							models={models}
+							named={agents.named}
+							onOpen={onOpen}
+							pending={action.pending}
+							session={session}
+						/>
 					) : null}
 				</Collapsible.Panel>
 			</Collapsible.Root>
@@ -124,6 +133,7 @@ const AgentRow = memo(function AgentRow({
 	models,
 	onOpen,
 	archive,
+	pending,
 }: {
 	readonly row: ConversationRow;
 	readonly name: string;
@@ -133,12 +143,14 @@ const AgentRow = memo(function AgentRow({
 	readonly models: readonly ProviderRows[] | undefined;
 	readonly onOpen: (conversation: ConversationKey) => void;
 	readonly archive?: Archive | undefined;
+	/** An archive or restore of the list under way: the controls wait. */
+	readonly pending?: boolean;
 }) {
 	const { t } = useMessages(messages);
 	return (
 		<li className={styles.row} data-subagents-row={main === true ? "main" : name}>
 			<button className={styles.open} onClick={() => onOpen(row.conversation)} type="button">
-				<SessionMark row={runMark(row.run)} />
+				<SessionMark reason={row.run.kind === "failed" ? row.run.reason : undefined} status={runStatus(row.run)} />
 				<span className={styles.name}>
 					<span className={styles.cut}>{name}</span>
 					{forked === true ? (
@@ -156,7 +168,12 @@ const AgentRow = memo(function AgentRow({
 				<TimeAgo at={row.lastActivityAt} className={styles.ago} />
 			</button>
 			{main === true || archive === undefined ? null : (
-				<ArchiveMenu archived={false} name={name} onChoose={() => archive(row.conversation, true)} />
+				<ArchiveMenu
+					archived={false}
+					name={name}
+					onChoose={() => archive(row.conversation, true)}
+					pending={pending === true}
+				/>
 			)}
 		</li>
 	);
@@ -170,10 +187,13 @@ export const ArchiveMenu = memo(function ArchiveMenu({
 	name,
 	archived,
 	onChoose,
+	pending,
 }: {
 	readonly name: string;
 	readonly archived: boolean;
 	readonly onChoose: () => void;
+	/** An archive or restore under way: the item waits. */
+	readonly pending: boolean;
 }) {
 	const { t } = useMessages(messages);
 	const popup = usePopup();
@@ -187,7 +207,11 @@ export const ArchiveMenu = memo(function ArchiveMenu({
 			<Menu.Portal>
 				<Menu.Positioner align="end" sideOffset={4}>
 					<Menu.Popup data-subagents-menu="">
-						<Menu.Item data-subagents-archive={archived ? "restore" : "archive"} onClick={onChoose}>
+						<Menu.Item
+							data-subagents-archive={archived ? "restore" : "archive"}
+							disabled={pending}
+							onClick={onChoose}
+						>
 							{archived ? t("restore") : t("archive")}
 						</Menu.Item>
 					</Menu.Popup>
@@ -197,27 +221,44 @@ export const ArchiveMenu = memo(function ArchiveMenu({
 	);
 });
 
-/** The archived subagents (A's `archivedConversations`, followed while shown), each opening and with Restore. */
+/** What the fold reads of A: the archived subagents, followed while it shows them. */
+const ARCHIVED = ["archivedConversations"] as const;
+
+/**
+ * The archived subagents (A's `archivedConversations`, held while the fold shows them), each opening and with Restore;
+ * a list that can't be read says why.
+ */
 function ArchivedRows({
-	agents,
+	session,
+	named,
 	models,
 	onOpen,
 	archive,
+	pending,
 }: {
-	readonly agents: Agents;
+	readonly session: SessionId;
+	readonly named: Agents["named"];
 	readonly models: readonly ProviderRows[] | undefined;
 	readonly onOpen: (conversation: ConversationKey) => void;
 	readonly archive: Archive | undefined;
+	readonly pending: boolean;
 }) {
 	const { t } = useMessages(messages);
-	// Watched, not read: A follows its archived subagents only while the fold shows them.
-	const archived = useWatch(agents.agent.plain.archivedConversations);
-	if (archived === undefined) return null;
+	const hold = useSessionAgent(session, ARCHIVED);
+	switch (hold.kind) {
+		case "loading":
+			return null;
+		case "unavailable":
+			return <p className={styles.empty}>{hold.why ?? t("unavailable")}</p>;
+		case "failed":
+			return <ErrorLine text={hold.error} />;
+	}
+	const archived = hold.held.data.archivedConversations;
 	if (archived.rows.length === 0) return <p className={styles.empty}>{t("noArchived")}</p>;
 	return (
 		<ul className={styles.rows} data-subagents-archived="">
 			{archived.rows.map((row) => {
-				const name = agents.named.get(row.conversation)?.name;
+				const name = named.get(row.conversation)?.name;
 				return name === undefined ? null : (
 					<ArchivedRow
 						archive={archive}
@@ -225,6 +266,7 @@ function ArchivedRows({
 						models={models}
 						name={name}
 						onOpen={onOpen}
+						pending={pending}
 						row={row}
 					/>
 				);
@@ -240,18 +282,20 @@ const ArchivedRow = memo(function ArchivedRow({
 	models,
 	onOpen,
 	archive,
+	pending,
 }: {
 	readonly row: ConversationRow;
 	readonly name: string;
 	readonly models: readonly ProviderRows[] | undefined;
 	readonly onOpen: (conversation: ConversationKey) => void;
 	readonly archive: Archive | undefined;
+	readonly pending: boolean;
 }) {
 	const { t } = useMessages(messages);
 	return (
 		<li className={styles.row} data-subagents-row={name}>
 			<button className={styles.open} onClick={() => onOpen(row.conversation)} type="button">
-				<SessionMark row={IDLE} />
+				<SessionMark status="idle" />
 				<span className={styles.name}>
 					<span className={styles.cut}>{name}</span>
 				</span>
@@ -263,6 +307,7 @@ const ArchivedRow = memo(function ArchivedRow({
 				<button
 					className={styles.restore}
 					data-subagents-restore={name}
+					disabled={pending}
 					onClick={() => archive(row.conversation, false)}
 					type="button"
 				>
@@ -273,14 +318,9 @@ const ArchivedRow = memo(function ArchivedRow({
 	);
 });
 
-/** An idle conversation's mark: an empty slot, so names line up. */
-const IDLE: RowStatus = { attention: "none", summary: null, marks: {} };
-
-/** A conversation's run as a status mark: working, failed with its reason, else nothing. */
-export function runMark(run: ConversationRow["run"]): RowStatus {
-	if (run.kind === "busy") return WORKING;
-	if (run.kind === "failed") return { attention: "failed", summary: { reason: run.reason }, marks: {} };
-	return IDLE;
+/** A conversation's run as a status mark: working, failed, else idle (a list of runs never says unread). */
+export function runStatus(run: ConversationRow["run"]): SessionStatus {
+	return run.kind === "busy" ? "working" : run.kind === "failed" ? "failed" : "idle";
 }
 
 /**

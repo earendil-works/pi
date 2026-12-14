@@ -1,5 +1,7 @@
 // A test's typed ids (`/v1/testing`): the one place a test makes an id, key-free brand or time from a literal
-// (`ids.workspace("w1")`), so a test's ids are as typed as the code's. Types only: each returns its argument.
+// (`ids.workspace("w1")`), so a test's ids are as typed as the code's. Types only: each returns its argument, but a
+// folder, which goes through the placed spelling's mint (`mintedFolder`: joined, its schema checked; no machine asked,
+// so a test folder is placed only where the test made it real, `realpath` first).
 
 import type { Brand, Contract } from "@earendil-works/chord";
 import type {
@@ -19,6 +21,14 @@ import type {
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import type { ModelId } from "@earendil-works/p4/v1/providers";
 import type { EntryId } from "@earendil-works/pi-durable";
+import { mintedFolder } from "../shared/ids.ts";
+
+/** Full folder path `path` minted as a placed folder is (`mintedFolder`: joined, `FolderPath`'s schema checked). */
+function folder(path: string): FolderPath {
+	const minted = mintedFolder(path);
+	if (!minted.ok) throw new Error(`ids.folder: ${minted.why}`);
+	return minted.value;
+}
 
 /** A kind or interface whose things' ids `ids.thing(id, Kind)` makes (`IdOf<typeof Kind>`). */
 type OfKind = { readonly contract: Contract; readonly "~interface"?: unknown };
@@ -45,8 +55,8 @@ export const ids = {
 	kind: (name: string) => name as KindName,
 	/** A time, milliseconds since the epoch. */
 	epochMs: (ms: number) => ms as EpochMs,
-	/** A full folder path on a machine. */
-	folder: (path: string) => path as FolderPath,
+	/** A full folder path on a machine, as a placed folder spells it (`mintedFolder`); throws for one it refuses. */
+	folder,
 	/** A view's or an app's id, its text kept in the type (as `plugin(...).view` keeps it). */
 	view: <const S extends string>(id: S) => id as Brand<S, "view">,
 	/** A conversation's key (Durable's conversation id as decimal text; `"1"` its root, `ROOT_CONVERSATION`). */

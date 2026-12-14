@@ -6,7 +6,8 @@
 // one; else, or where its daemon is older than `listFiles`, a walk over `openDirReader` here, breadth first, skipping
 // `.git` and `node_modules`. One deadline for the whole listing, its entries counted as read (skipped ones too); a cut by
 // either bound says so (`partial`); the caller's cancellation stops it. No cache: each query lists again; this is the
-// fallback where the machine's daemon has no search (`file-index.ts`).
+// fallback where the machine's daemon has no search (`file-index.ts`). Both searches score their answers on the same
+// scale (`orderedScores`), so the page can order the finds of several places together.
 
 import { awaitWithContext, BACKGROUND_CONTEXT, type Context, withCancel } from "@earendil-works/p4/v1";
 import { rankLabel } from "@earendil-works/p4/v1/mentions";
@@ -41,10 +42,31 @@ export async function searchFiles(
 		(a, b) =>
 			Number(a.last) - Number(b.last) || b.score - a.score || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
 	);
+	const best = ranked.slice(0, SEARCH_MAX);
+	const scores = orderedScores(
+		query,
+		best.map(({ path }) => path),
+	);
 	return {
-		files: ranked.slice(0, SEARCH_MAX).map(({ path, kind, score }) => ({ path, kind, score })),
+		files: best.map(({ path, kind }, at) => ({ path, kind, score: scores[at]! })),
 		partial: listing.truncated,
 	};
+}
+
+/**
+ * The scores of `paths`, a search's answer for `query` in its order: each its rank on the composer's one scale
+ * (`rankLabel`, at least 1: the search found it), never above the one before it, so the answer's order (dotted paths
+ * last, the daemon's ranking) holds wherever scores order it, and an exact match in one place outranks loose ones in
+ * another.
+ */
+export function orderedScores(query: string, paths: readonly string[]): number[] {
+	const scores: number[] = [];
+	let ceiling = Number.POSITIVE_INFINITY;
+	for (const path of paths) {
+		ceiling = Math.min(ceiling, Math.max(1, rankLabel(query, path)));
+		scores.push(ceiling);
+	}
+	return scores;
 }
 
 /** An entry matching the query: its path, kind as offered, score, and whether it goes after the rest (dotted). */

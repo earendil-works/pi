@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, ordered, sessionOf } from "@earendil-works/p4/v1";
-import { SessionModels } from "@earendil-works/p4/v1/providers";
+import { ListedProvider, SessionModels } from "@earendil-works/p4/v1/providers";
 import { AgentKind, ConversationInfo, ConversationSetting, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
@@ -46,11 +46,13 @@ const first = ROWS[1]!.conversation;
 /** The session's model list: complete, none (the rows name no model). */
 const MODELS: StandIn = {
 	serve: (host) => {
+		const listed = standInRows("listed", ordered(ListedProvider, { key: ["provider"], order: ["at"] }), []);
+		listed.serve(host);
 		host.serve(
 			SessionModels,
-			() => ({
+			(_params, _principal, _admitted, self) => ({
 				providers: constant([]),
-				names: constant({}),
+				listed: listed.list(self, "listed").value,
 				complete: constant(true),
 				definition: async () => null,
 				list: async () => [],
@@ -64,8 +66,10 @@ const NO_OPEN = () => {};
 
 /** The list as the bar opens it. */
 function Listed() {
-	const agents = useAgents(sessionOf(session));
-	return agents === undefined ? null : <AgentList agents={agents} onOpen={NO_OPEN} session={sessionOf(session)} />;
+	const hold = useAgents(sessionOf(session));
+	return hold.kind !== "ready" ? null : (
+		<AgentList agents={hold.agents} onOpen={NO_OPEN} session={sessionOf(session)} />
+	);
 }
 
 describe("the subagents' rows and pills", () => {

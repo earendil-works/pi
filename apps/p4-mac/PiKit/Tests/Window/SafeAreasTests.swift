@@ -19,7 +19,8 @@ import Testing
 		areas.regions = [.init(id: "window-controls", rect: CGRect(x: 9, y: 9, width: 54, height: 14))]
 		let json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(areas)) as? [String: Any])
 		// The bridge's version is the message's, not the safe areas'.
-		#expect(Set(json.keys) == ["insets", "titlebarArea", "regions"])
+		#expect(Set(json.keys) == ["insets", "titlebarArea", "titlebarAreaInsetRight", "regions"])
+		#expect(json["titlebarAreaInsetRight"] as? Double == 0)
 		#expect(json["insets"] as? [String: Double] == ["top": 32, "right": 0, "bottom": 0, "left": 0])
 		#expect(json["titlebarArea"] as? [String: Double] == ["x": 76, "y": 0, "width": 1024, "height": 32])
 		let region = try #require((json["regions"] as? [[String: Any]])?.first)
@@ -34,6 +35,7 @@ import Testing
 			buttons: buttons, shown: 1)
 		#expect(areas.insets.top == 32)
 		#expect(areas.titlebarArea == CGRect(x: 71, y: 0, width: 1029, height: 32))
+		#expect(areas.titlebarAreaInsetRight == 0, "the area reaches the right edge")
 		#expect(areas.regions == [.init(id: "window-controls", rect: buttons)])
 	}
 
@@ -55,6 +57,7 @@ import Testing
 		let opaque = transparent.underOpaqueBar(width: 1470)
 		#expect(opaque.insets.top == 56)
 		#expect(opaque.titlebarArea == CGRect(x: 0, y: 56, width: 1470, height: 0))
+		#expect(opaque.titlebarAreaInsetRight == 0)
 		#expect(opaque.regions == transparent.regions)
 		// With no bar on screen there is no row to keep out of.
 		let away = SafeAreas.measured(viewport: viewport, bar: nil, buttons: nil, shown: 0)
@@ -88,11 +91,13 @@ import Testing
 		// Astra, review round 7: the frames of a 480-point AppKit window in a right-to-left layout.
 		let buttons = CGRect(x: 411, y: 9, width: 60, height: 14)
 		for (shown, width) in [(CGFloat(0), CGFloat(480)), (0.5, 441.5), (1, 403)] {
+			// The page's top bar ends at the right inset, which stays put as the window resizes.
 			let areas = SafeAreas.measured(
 				viewport: CGSize(width: 480, height: 360), bar: CGRect(x: 0, y: 0, width: 480, height: 32),
 				buttons: buttons,
 				shown: shown)
 			#expect(areas.titlebarArea == CGRect(x: 0, y: 0, width: width, height: 32), "\(shown)")
+			#expect(areas.titlebarAreaInsetRight == 480 - width, "\(shown)")
 		}
 	}
 

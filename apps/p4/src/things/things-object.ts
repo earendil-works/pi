@@ -1,10 +1,12 @@
 // The things layer's promised server objects (target §2, §4, §10, §21): `Things`, through which server code of any
 // plugin makes a thing or a workspace (`makeThing`, `makeWorkspace`, typed by the kind), deletes, renames and names a
 // thing wherever it lives, finds the machine's owner, asks a caller's answer now and
-// whether workspaces are archived, offers its app as the install's default (`offerDefaultApp`), `thingIdFor` (the id
+// whether workspaces are archived, puts the Pi in a restore and ends it (`beginRestore`, `endRestore`: no change taken
+// meanwhile, `restores.ts`), offers its app as the install's default (`offerDefaultApp`), `thingIdFor` (the id
 // of a thing kept with a key, `keyed-make.ts`), and `People`, persons'
-// names (a facade over the store's named query, ERNDL-1290) and the people writes of a sign-in. Both trusted, server
-// code only: the store they forward to checks no caller.
+// names (a facade over the store's named query, ERNDL-1290) and the people writes of a sign-in; and `HasWorkspaceOfKind`,
+// `hasWorkspaceOfKind` live (one object per kind, read again at the World's pulses, `pulse-reads.ts`). All trusted,
+// server code only: the store they forward to checks no caller.
 
 import type {
 	Context,
@@ -14,15 +16,26 @@ import type {
 	P4Principal,
 	Reference,
 	Static,
+	Watchable,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { People, type RowFactsArgs, Things, ThingsStore, WorkspaceKindOf } from "./contract.server.ts";
+import {
+	AccessHandles,
+	attachToWorld,
+	HasWorkspaceOfKind,
+	People,
+	type RowFactsArgs,
+	Things,
+	ThingsStore,
+	WorkspaceKindOf,
+} from "./contract.server.ts";
 import type { Source } from "./contract.ts";
 import { derivedId } from "./keyed-make.ts";
 import type { IdOf, ThingKind } from "./kind.ts";
+import { attachPulsed } from "./pulse-reads.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
-/** Serves `Things`, `People` and `WorkspaceKindOf` on `host`. */
+/** Serves `Things`, `People`, `WorkspaceKindOf` and `HasWorkspaceOfKind` on `host`. */
 export function serveThingsObjects(host: FacetHost<P4Principal>): void {
 	host.serve(Things, (_params, self) => {
 		const store = self.get(ThingsStore, {});
@@ -45,6 +58,10 @@ export function serveThingsObjects(host: FacetHost<P4Principal>): void {
 			answerOf: (args, ctx) => store.answerOf(args, ctx),
 			archivedOf: (args, ctx) => store.archivedOf(args, ctx),
 			hasWorkspaceOfKind: (args, ctx) => store.hasWorkspaceOfKind(args, ctx),
+			beginRestore: (args, ctx) => store.beginRestore(args, ctx),
+			endRestore: (args, ctx) => store.endRestore(args, ctx),
+			markRestoreStuck: (args, ctx) => store.markRestoreStuck(args, ctx),
+			stuckRestore: store.stuckRestore,
 			offerDefaultApp: (args, ctx) => store.offerDefaultApp(args, ctx),
 			setFacts: (args, ctx) => store.setFacts(args, ctx),
 			factsOf: (args, ctx) => store.factsOf(args, ctx),
@@ -55,6 +72,28 @@ export function serveThingsObjects(host: FacetHost<P4Principal>): void {
 	host.serve(WorkspaceKindOf, ({ workspace }, self) => {
 		const line = self.liveQuery(self.get(ThingsStore, {}).workspaces.one, { workspace }, { first: 1 });
 		return { kind: self.derive([line], ([{ rows }]) => rows[0]?.kind ?? null) };
+	});
+	host.serve(HasWorkspaceOfKind, ({ kind }, self) => {
+		const handles = self.registry(AccessHandles);
+		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
+		self.retryOn(handles);
+		const store = self.get(ThingsStore, {});
+		return {
+			// The method's rule, read again at each pulse of the kind's lines (`pulse-reads.ts`).
+			exists: self.follow<boolean>((observer, ctx) =>
+				attachToWorld(
+					handles,
+					(handle) =>
+						attachPulsed(
+							(pulses) => handle.kindPulse(kind, pulses, ctx),
+							(context) => store.hasWorkspaceOfKind({ kind }, context),
+							observer,
+							ctx,
+						),
+					ctx,
+				),
+			) as Watchable<boolean>,
+		};
 	});
 	host.serve(People, (_params, self) => {
 		const store = self.get(ThingsStore, {});
@@ -86,12 +125,13 @@ type MakeArgs<I> = {
  * the kind, made by `by` (Admin of it). Answers its id. The input is checked against the
  * kind's schema in the store too (`checkValue`): the types serve the author, the check the wire. With `key`, a thing
  * the code keeps: its id derives from the key (`thingIdFor`), the same after a delete and a make again; a live one of
- * that id is answered and nothing made.
+ * that id is answered and nothing made. With `fixed: true`, a new thing fixed from its first commit, only in Pi and
+ * without a key.
  */
 export async function makeThing<C extends Contract, I, F>(
 	things: Reference<typeof Things>,
 	Kind: ThingKind<C, I, F>,
-	args: MakeArgs<NoInfer<I>> & { readonly key?: string },
+	args: MakeArgs<NoInfer<I>> & { readonly key?: string; readonly fixed?: true },
 	ctx: Context,
 ): Promise<{ readonly thing: IdOf<ThingKind<C, I, F>> }> {
 	const { thing } = await things.make({ ...args, kind: Kind.name }, ctx);

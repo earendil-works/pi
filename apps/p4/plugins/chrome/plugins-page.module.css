@@ -62,6 +62,11 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
+.problem {
+	-webkit-user-select: text;
+	user-select: text;
+}
+
 /* Apply: one primary button across the rows' width. */
 .apply {
 	display: flex;

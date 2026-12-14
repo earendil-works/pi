@@ -1,17 +1,19 @@
-// The team store: the message of the day's text (keyed by its thing) and the install's team settings (one row).
+// The team store: the message of the day's text (keyed by its thing) and the install's team settings (one row), which
+// server code reads as state (`quietByDefault`: the team kind's `making`, the owners' `TeamSettings`).
 import { bool, eq, type FacetHost, method, obj, type P4Principal, queries, query, str } from "@earendil-works/p4/v1";
 import { MotdId } from "./contract.ts";
 import { teamPlugin } from "./plugin.ts";
 
 /** The team plugin's rows, their named queries and every write. */
 export const TeamStore = teamPlugin.local("store", {
-	version: 1,
+	// 2: `quietByDefault` state, not a named query of the settings' row.
+	version: 2,
 	params: {},
 	members: {
 		/** Message `motd`'s text; none while never set. */
 		texts: queries(obj({ text: str() }), { one: obj({ motd: MotdId }) }),
-		/** The install's settings; none while never set. */
-		settings: queries(obj({ quietByDefault: bool() }), { all: obj({}) }),
+		/** Whether new teams start quiet unless asked otherwise (false while never set). */
+		quietByDefault: bool(),
 		setText: method(obj({ motd: MotdId, text: str() })),
 		clearText: method(obj({ motd: MotdId })),
 		setQuietByDefault: method(obj({ quiet: bool() })),
@@ -42,13 +44,16 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					one: ({ motd }: { motd: MotdId }) => query(Texts).where((row) => eq(row.motd, motd)),
 				},
 			),
-			// One row, keyed "install".
-			settings: self.queries(
-				settings,
-				{ map: ({ quietByDefault }) => ({ quietByDefault }), reads: ["quietByDefault"] },
-				{
-					all: (_args: Record<string, never>) => query(Settings).where((row) => eq(row.slot, "install")),
-				},
+			// One row, keyed "install" (the key: one keyed read, live).
+			quietByDefault: self.derive(
+				[
+					self.query(
+						settings,
+						query(Settings).where((row) => eq(row.slot, "install")),
+						1,
+					),
+				],
+				([rows]) => rows[0]?.quietByDefault ?? false,
 			),
 			setText: ({ motd, text }, ctx) =>
 				self.tx(async (tx) => {

@@ -4,8 +4,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { ModelProviderV1 } from "../contract.ts";
-import { filtered, filteredModels } from "../search.ts";
+import { ModelProviderV2 } from "../contract.ts";
+import { filtered, modelSearch } from "../search.ts";
 import { own } from "./own-ids.ts";
 
 describe("search", () => {
@@ -20,13 +20,13 @@ describe("search", () => {
 		});
 		const rows = [
 			{
-				provider: ids.thing("a", ModelProviderV1),
+				provider: ids.thing("a", ModelProviderV2),
 				name: "Anthropic",
 				providerName: "Anthropic",
 				models: [model("claude-sonnet-4", "Claude Sonnet 4"), model("claude-haiku", "Claude Haiku")],
 			},
 			{
-				provider: ids.thing("b", ModelProviderV1),
+				provider: ids.thing("b", ModelProviderV2),
 				name: "OpenAI",
 				providerName: "OpenAI",
 				models: [model("gpt-5", "GPT-5")],
@@ -42,7 +42,9 @@ describe("search", () => {
 		);
 		assert.equal(filtered(rows, undefined).length, 2);
 		assert.deepEqual(
-			filteredModels(rows[0]!.models, "Anthropic", "haiku").map(({ model }) => model),
+			modelSearch(rows[0]!.models, "Anthropic")
+				.filter("haiku")
+				.map(({ model }) => model),
 			["claude-haiku"],
 		);
 	});
@@ -51,7 +53,7 @@ describe("search", () => {
 		const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 		const rows = [
 			{
-				provider: ids.thing("m", ModelProviderV1),
+				provider: ids.thing("m", ModelProviderV2),
 				name: "Mistral",
 				providerName: "Mistral",
 				models: [

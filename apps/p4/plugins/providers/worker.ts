@@ -8,7 +8,7 @@
 import { contribute, defineFacet, type Provider } from "@earendil-works/p4/v1";
 import { loadProvider } from "@earendil-works/p4/v1/worker";
 import { SessionSettings, thingHarness } from "@earendil-works/p4/v1/worker/harness";
-import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1, type ProviderTypeId } from "./contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV2, type ProviderTypeId } from "./contract.ts";
 import { ModelProviderCode, type ModelProviderRequests } from "./contract.worker.ts";
 import { BUILT_IN_PROVIDERS, providerTypeOf } from "./kinds.ts";
 import { modelMentionWorker } from "./model-expansion.ts";
@@ -39,7 +39,7 @@ export default defineFacet((host, self) => {
 		object.on(settings, () => inUse.sync());
 		// One tool object for every give: an unchanged give installs nothing again.
 		const tools = [modelsTool(inUse)];
-		thingHarness(object, ModelProviderV1, (things, objects) => {
+		thingHarness(object, ModelProviderV2, (things, objects) => {
 			const usable = things.filter((held) => held.granted.has("use") && code.value.has(held.kind));
 			inUse.keep(usable);
 			return {

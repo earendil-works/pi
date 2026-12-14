@@ -7,11 +7,15 @@
 // the choices' writes go through Configure; a holder of version 1 binds through `accepts`.
 
 import assert from "node:assert/strict";
+import { realpath, symlink } from "node:fs/promises";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, ticksOf, until } from "@earendil-works/p4/v1";
-import { MachineV1 } from "@earendil-works/p4/v1/environments";
+import { MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
+import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
+import { OneThing } from "@earendil-works/p4/v1/server";
+import { MachineConnections } from "@earendil-works/p4/v1/server/environments";
 import { ids, ROOT_CONVERSATION, refused, testModelProvider, within } from "@earendil-works/p4/v1/testing";
 import { TestBox } from "../../../test/test-machine.ts";
 import { collected } from "../../../test/until.ts";
@@ -167,7 +171,7 @@ describe("reading it", () => {
 				[null, location, { rows: [], moreAfter: false }],
 			);
 			const model = {
-				provider: ids.thing("p1", ModelProviderV1),
+				provider: ids.thing("p1", ModelProviderV2),
 				model: ids.model("m1"),
 				thinking: "high",
 			} as const;
@@ -326,7 +330,7 @@ describe("a reload while held", () => {
 		const ann = await s.n.person("Ann");
 		await s.n.holding(ann, session, agent, async (ref, ctx) => {
 			await s.n.world.reload(SESSIONS, context);
-			const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m3"), thinking: "off" } as const;
+			const model = { provider: ids.thing("p1", ModelProviderV2), model: ids.model("m3"), thinking: "off" } as const;
 			await s.store.setModel({ agentThing: agent, model }, context);
 			await until(ref.model, (value) => value?.model === "m3", within("the model after the reload", ctx));
 		});
@@ -338,7 +342,7 @@ describe("choosing", () => {
 		const ann = await s.n.person("Ann");
 		const provider = ids.thing(
 			await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context),
-			ModelProviderV1,
+			ModelProviderV2,
 		);
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
@@ -356,7 +360,7 @@ describe("choosing", () => {
 		const ann = await s.n.person("Ann");
 		const provider = ids.thing(
 			await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context),
-			ModelProviderV1,
+			ModelProviderV2,
 		);
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
@@ -371,7 +375,7 @@ describe("choosing", () => {
 				ref.setModel!(
 					{
 						model: {
-							provider: ids.thing("no-provider", ModelProviderV1),
+							provider: ids.thing("no-provider", ModelProviderV2),
 							model: ids.model("faux-1"),
 							thinking: "off",
 						},
@@ -420,6 +424,40 @@ describe("choosing", () => {
 		assert.equal(await moved(), null);
 		// A thing that is no machine is not available.
 		await refused(move({ machine: ids.thing(agent, MachineV1), folder: ids.folder("/w") }), "forbidden", "notHere");
+	});
+});
+
+describe("one move, one placing", () => {
+	it("moves the main conversation and the session's default with one placing: both store what the answer says", async (t) => {
+		// Astra A, round 1: two placings of one move stored two folders when the link changed between them.
+		const ann = await s.n.person("Ann");
+		const one = await s.n.host.get(OneThing, { kind: ThisDevice.name }, context);
+		const device = ids.thing(await until(one.thing, (id) => id !== "", within("This device", context)), MachineV1);
+		one.release();
+		const keep = (await s.n.host.registry(MachineConnections, context)).value;
+		const machine = await keep.reach(device, ThisDevice.name, context);
+		assert.ok(machine !== undefined);
+		const real = await realpath(await s.folder("/real"));
+		const link = join(real, "..", "link");
+		await symlink(real, link, "dir");
+		const original = machine.env.canonicalPath.bind(machine.env);
+		const placings: string[] = [];
+		t.mock.method(machine.env, "canonicalPath", async (path: string, ctx: typeof context) => {
+			if (path === link) placings.push(path);
+			return original(path, ctx);
+		});
+		const session = await s.session("Robot", { location: { machine: device, folder: await s.folder("/first") } });
+		const agentThing = await s.agentOf(session);
+		await s.n.role(session, agentThing, { kind: "person", person: ann.person }, "editor");
+		const moved = await s.n.holding(ann, session, agentThing, (agent, ctx) =>
+			agent.moveLocation!({ conversation: agent.main.value!, location: { machine: device, folder: link } }, ctx),
+		);
+		const row = (await s.store.agents.one.page({ agentThing }, 1, context)).items[0];
+		const setting = (await s.store.settings.ofAgentThing.page({ agentThing }, 1, context)).items[0];
+		assert.deepEqual(placings, [link], "placed once");
+		assert.deepEqual(moved, { machine: device, folder: real });
+		assert.deepEqual(row?.location, moved, "the default moved in the one move");
+		assert.deepEqual(setting?.location, moved, "the main conversation's");
 	});
 });
 

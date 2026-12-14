@@ -31,7 +31,7 @@ function shows(page: OpenedPage, selector: string): Promise<void> {
 
 /** Waits until the page host decided the target is denied and shows "Not available". */
 async function denied(page: OpenedPage): Promise<void> {
-	await shows(page, `[data-frame="denied"] [data-things-not-available]`);
+	await shows(page, `[data-frame="unavailable"] [data-things-not-available]`);
 }
 
 /** Runs `edit` on the server's user root, then applies it once the watcher marked it. */

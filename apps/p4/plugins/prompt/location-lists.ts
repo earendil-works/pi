@@ -20,10 +20,13 @@ import {
 	type Context,
 	constant,
 	deny,
-	type FolderPath,
+	type FollowObserver,
 	type KindName,
 	type NativeWatchable,
+	type OrderedMember,
 	type P4Principal,
+	type Schema,
+	sortedSplices,
 	type Watchable,
 	type WorkspaceId,
 	type Writable,
@@ -32,6 +35,8 @@ import { type MachineId, MachineV1 } from "@earendil-works/p4/v1/environments";
 import { callerOfPrincipal, type ExecutionEnv, givesTo } from "@earendil-works/p4/v1/server";
 import { type MachineHost, type MachineKeep, machineDenial } from "@earendil-works/p4/v1/server/environments";
 import { HOME_FOLDER } from "./listed-location.ts";
+import type { LookStatus } from "./look-status.ts";
+import { promptPlugin } from "./plugin.ts";
 import type { WatchTarget } from "./project-context.ts";
 
 /** How long a location's object stays followed after its last holder: opened again soon, it is warm. */
@@ -45,25 +50,32 @@ export type Looked<F extends { readonly kind: "found" }> =
 
 /** How to look at one location on its machine's host, `folder` a full path there. */
 export type Look<F extends { readonly kind: "found" }> = {
-	/** Starts watching what a look reads, calling `poke` at every report; the watchers' stops. */
+	/**
+	 * Starts watching what a look reads (with what the last look `found` reached beyond it: a link's target, a folder a
+	 * `.git` makes count), calling `poke` at every report; the watchers' stops.
+	 */
 	readonly watch: (
 		host: MachineHost,
 		folder: string,
+		found: F | undefined,
 		poke: () => void,
 		context: Context,
 	) => Promise<readonly (() => Promise<void>)[]>;
 	/** What is there; rejects when the machine can't answer. */
 	readonly look: (host: MachineHost, folder: string, context: Context) => Promise<F>;
-	/** Whether two looks found the same, field by field: an unchanged look keeps its value (no frame for holders). */
-	readonly same: (a: F, b: F) => boolean;
+	/**
+	 * Whether the watchers started for `covered` (the find they were started with; `undefined`: none yet) cover what
+	 * `found` reached (none given: always): a link or a root more or less asks for new ones.
+	 */
+	readonly sameWatch?: (covered: F | undefined, found: F) => boolean;
 };
 
 /** Where to look, and where to show what was found. */
 export type Followed<F extends { readonly kind: "found" }> = {
 	readonly machine: MachineId;
 	readonly kind: KindName;
-	/** A full path, or `HOME_FOLDER`: the host's home. */
-	readonly folder: FolderPath | typeof HOME_FOLDER;
+	/** A full path (a stored location's, placed), or `HOME_FOLDER`: the host's home. */
+	readonly folder: string;
 	readonly keep: NativeWatchable<MachineKeep>;
 	readonly shown: Writable<Looked<F>>;
 };
@@ -74,7 +86,11 @@ export const READING = { kind: "reading" } as const;
 /** The machine can't be reached now. */
 const FAILED = { kind: "failed" } as const;
 
-/** Looks, and again at every report of the watchers or change of the keeper (see the file's head), until `ctx` ends. */
+/**
+ * Looks, and again at every report of the watchers or change of the keeper (see the file's head), until `ctx` ends. A
+ * change of the keeper for another machine looks again at nothing: the machine reached is the same, its watchers
+ * still report, and its last look found. Each look is counted (`pi.prompt.location-looks`).
+ */
 export async function followLocation<F extends { readonly kind: "found" }>(
 	at: Followed<NoInfer<F>>,
 	look: Look<F>,
@@ -82,11 +98,17 @@ export async function followLocation<F extends { readonly kind: "found" }>(
 ): Promise<void> {
 	let wake = Promise.withResolvers<void>();
 	const poke = () => wake.resolve();
+	// Set by the watchers' reports (and at the start): what a look reads may have changed.
+	let changed = true;
+	const reported = () => {
+		changed = true;
+		poke();
+	};
 	const keeper = await at.keep.watch(ctx);
 	keeper.start(async () => poke());
-	let watched: Watched | undefined;
+	let watched: Watched<F> | undefined;
+	let last: Looked<F> = READING;
 	try {
-		let last: Looked<F> = READING;
 		for (;;) {
 			// A fresh wake before the look: a change while it runs looks again after it.
 			wake = Promise.withResolvers<void>();
@@ -98,15 +120,31 @@ export async function followLocation<F extends { readonly kind: "found" }>(
 					const folder = at.folder === HOME_FOLDER ? host.home : at.folder;
 					if (watched?.host !== host) {
 						await stop(watched);
-						watched = { host, stops: await look.watch(host, folder, poke, ctx) };
+						const stops = await look.watch(host, folder, undefined, reported, ctx);
+						watched = { host, found: undefined, stops };
+						changed = true;
 					}
-					next = await look.look(host, folder, ctx);
+					if (!changed && last.kind === "found") next = last;
+					else {
+						changed = false;
+						ctx.telemetry.metrics?.counter(LOOKS).add(1);
+						const found = await look.look(host, folder, ctx);
+						next = found;
+						if (look.sameWatch?.(watched.found, found) === false) {
+							// It reached beyond the watchers' cover (a link, a new root): new watchers, then a look again, so a
+							// change between the look and them is seen.
+							await stop(watched);
+							watched = { host, found, stops: await look.watch(host, folder, found, reported, ctx) };
+							reported();
+						} else watched = { ...watched, found };
+					}
 				}
 			} catch (error) {
 				if (ctx.abortSignal?.aborted === true) throw error;
 				next = FAILED;
 			}
-			if (!sameLooked(next, last, look)) at.shown.set(next);
+			// The rows' lists keep unchanged rows (`orderedRows`), and an unchanged status sends nothing.
+			if (next !== last) at.shown.set(next);
 			last = next;
 			await awaitWithContext(wake.promise, ctx);
 		}
@@ -116,19 +154,56 @@ export async function followLocation<F extends { readonly kind: "found" }>(
 	}
 }
 
-/** The machine's host the watchers were started for, and the watchers. */
-type Watched = { readonly host: MachineHost; readonly stops: readonly (() => Promise<void>)[] };
+/** Counts the looks at locations (`pi.prompt.location-looks`): each one lists folders and reads files. */
+const LOOKS = promptPlugin.id("location-looks");
+
+/**
+ * The machine's host the watchers were started for, what the look they cover found (`undefined` before the first look
+ * on that host), and the watchers.
+ */
+type Watched<F> = {
+	readonly host: MachineHost;
+	readonly found: F | undefined;
+	readonly stops: readonly (() => Promise<void>)[];
+};
 
 /** Stops `watched`'s watchers. */
-async function stop(watched: Watched | undefined): Promise<void> {
+async function stop(watched: Watched<unknown> | undefined): Promise<void> {
 	await Promise.all(watched?.stops.map((stopIt) => stopIt()) ?? []);
 }
 
-/** Whether two looks found the same: the same state, and for two finds, the same by `look`. */
-function sameLooked<F extends { readonly kind: "found" }>(a: Looked<F>, b: Looked<F>, look: Look<F>): boolean {
-	if (a.kind !== "found" || b.kind !== "found") return a.kind === b.kind;
-	// Both found: `F` is the only variant of that kind.
-	return look.same(a as F, b as F);
+/** A look's status for a list's `status` member. */
+export function statusOf(looked: Looked<{ readonly kind: "found" }>): LookStatus {
+	return looked.kind;
+}
+
+/**
+ * An ordered member's attach over `shown` (a list reads it only while followed): the rows `rowsOf` takes from a find,
+ * each with its place in it (`position`: the order found, which decides a name clash), none before the first look or
+ * while the machine can't be reached; then the splices of each new look (an unchanged row keeps its object, so a look
+ * finding the same sends nothing).
+ */
+export function orderedRows<F extends { readonly kind: "found" }, R extends object>(
+	shown: NativeWatchable<Looked<F>>,
+	order: OrderedMember<Schema<R & { readonly position: number }>>,
+	rowsOf: (found: F) => readonly R[],
+) {
+	type Row = R & { readonly position: number };
+	const rows = (looked: Looked<F>): Row[] =>
+		// `found` is `F`'s kind alone.
+		looked.kind === "found" ? rowsOf(looked as F).map((row, position) => ({ ...row, position })) : [];
+	return async (observer: FollowObserver<Row[]>, ctx: Context) => {
+		const watch = await shown.watch(ctx);
+		let last = rows(watch.value);
+		watch.start(async (call, context) => {
+			if (call.kind === "failed") return observer.advance(call, context);
+			const next = rows(call.value);
+			const ops = sortedSplices(last, next, order);
+			last = next;
+			if (ops.length > 0) observer.advance({ kind: "value", value: next, ops, retired: false }, context);
+		});
+		return { value: last, detach: () => void watch.stop() };
+	};
 }
 
 /** Watches `targets` on `fs`, calling `poke` at every report; its stop, none where `fs` can't watch them. */

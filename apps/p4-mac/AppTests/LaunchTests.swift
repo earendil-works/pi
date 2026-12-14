@@ -1,11 +1,19 @@
-// The packaged app's launches, end to end (ERNDL-1198, part A), driven by XCUIAutomation in a home of its own with no Pi
-// (`Support/PackagedApp.swift`): the first launch copies the runtime there, starts p4 from the copy (the server and its
-// supervisor run the copy's Node) and shows the page; quitting the app (⌘Q) leaves the Pi running (Q5b); the next
-// launch uses that Pi as it is: its log says `attached`, never `starting`, and the server is the same. Prints how long
-// the start's steps took. A window off screen (another app in full screen) shows no page, as WebKit draws nothing
-// there: the wait then fails, and a failed test attaches the app's log, the Pi's server log and a screenshot. Run by
-// scripts/package-app.sh (`xcodebuild test -testPlan PackagedApp`); it takes the screen, as the UI tests do, and
-// refuses to run while another app with its bundle id runs.
+// The packaged app's launches, driven by XCUIAutomation in a home of its own with no Pi (`Support/PackagedApp.swift`).
+// Both tests take the screen, as the UI tests do, and refuse to run while another app with its bundle id runs. A window
+// off screen (another app in full screen) shows no page, as WebKit draws nothing there: the wait then fails, and a
+// failed test attaches the Pi's server log and a screenshot.
+//
+// The start test, `testTheFirstLaunchStartsThePiAQuitKeepsItARelaunchAttaches()` (ERNDL-1198, part A): the first
+// launch copies the runtime there, starts p4 from the copy (the server and its supervisor run the copy's Node) and
+// shows the page; quitting the app (⌘Q) leaves the Pi running (Q5b); the next launch uses that Pi as it is: its log
+// says `attached`, never `starting`, and the server is the same. Prints how long the start's steps took; a failure
+// also attaches the app's log. The `PackagedApp` test plan, run by scripts/package-app.sh.
+//
+// `testLaunchPerformance()` measures the launch time and memory, as a person runs the app (S10): a first launch, not
+// measured, starts the Pi; each measured launch starts in a new empty home and attaches to that Pi. No `log stream`
+// runs meanwhile, as none does for a person. XCTest's default 5 measured launches, after one it discards: on an idle
+// Mac their deviation stays within a few percent. The `Performance` test plan, run by hand, never in CI. The window's
+// saved frame is not reset: user defaults stay in the app's real user defaults domain, not the home.
 //
 // XCTest, not Swift Testing: Xcode builds a UI testing bundle with `Testing` aliased to `_Testing_Unavailable`.
 
@@ -14,22 +22,22 @@ import XCTest
 @MainActor
 final class LaunchTests: XCTestCase {
 	private var packaged: PackagedApp?
+	/// The app's log, which only the start test reads.
 	private var log: AppLog?
-	/// The instances this test launched, whose log lines a failure attaches.
+	/// The instances the start test launched, whose log lines a failure attaches.
 	private var launched: Set<pid_t> = []
 
 	// A failure recorded in an async method while `continueAfterFailure` is off hangs the run (Xcode 27.2): it is
 	// turned off only for the test, which is not async.
 	override func setUp() async throws {
 		packaged = try PackagedApp.make()
-		log = try AppLog()
 		continueAfterFailure = false
 	}
 
 	override func tearDown() async throws {
 		continueAfterFailure = true
 		if testRun?.hasSucceeded == false {
-			add(XCTAttachment(string: log?.text(of: launched) ?? ""))
+			if let log { add(XCTAttachment(string: log.text(of: launched))) }
 			if let server = packaged?.serverLog { add(XCTAttachment(string: server)) }
 			add(XCTAttachment(screenshot: XCUIScreen.main.screenshot()))
 		}
@@ -39,7 +47,8 @@ final class LaunchTests: XCTestCase {
 
 	func testTheFirstLaunchStartsThePiAQuitKeepsItARelaunchAttaches() throws {
 		let packaged = try XCTUnwrap(packaged)
-		let log = try XCTUnwrap(log)
+		let log = try AppLog()
+		self.log = log
 		let app = packaged.application()
 
 		let firstLaunch = Date()
@@ -71,10 +80,42 @@ final class LaunchTests: XCTestCase {
 				+ "\(seconds(secondShown.timeIntervalSince(secondLaunch))) after it")
 	}
 
-	/// Waits until the instance `pid` shows the page, and returns when it logged that it did (`window: shown`).
-	///
-	/// p4's page is in the accessibility tree only once the cover went; the log line comes after every other line of
-	/// the start.
+	func testLaunchPerformance() throws {
+		let packaged = try XCTUnwrap(packaged)
+		let app = packaged.application()
+		_ = try packaged.launch(app)
+		// A new Pi builds its page at its first request: up to minutes on a loaded machine.
+		XCTAssertTrue(app.showsPage(within: 300), "the first launch showed no page")
+		let server = try packaged.server()
+		app.terminate()
+
+		let options = XCTMeasureOptions()
+		// Each launch starts with no instance running: the one before quit after its measure stopped. The quit comes
+		// after `stopMeasuring()` because the memory metric reads the app's process then, as the page is first shown.
+		options.invocationOptions = .manuallyStop
+		let metrics: [any XCTMetric] = [
+			XCTApplicationLaunchMetric(waitUntilResponsive: true), XCTMemoryMetric(application: app),
+		]
+		measure(metrics: metrics, options: options) {
+			let home: URL
+			do {
+				home = try packaged.newHome(for: app)
+				_ = try packaged.launch(app)
+			} catch {
+				return XCTFail("\(error)")
+			}
+			XCTAssertTrue(app.showsPage(within: 120), "a measured launch showed no page")
+			stopMeasuring()
+			// No runtime copy in its home: the launch attached to the running Pi, it started none.
+			let runtime = home.appending(path: "Library/Application Support/Pi/Runtime").path
+			XCTAssertFalse(FileManager.default.fileExists(atPath: runtime), "a measured launch copied the runtime")
+			app.terminate()
+		}
+		XCTAssertEqual(try packaged.server(), server, "the measured launches kept the Pi's server")
+	}
+
+	/// Waits until the instance `pid` shows the page, and returns when it logged that it did (`window: shown`), the
+	/// line after every other line of the start.
 	///
 	/// - Throws: when the line's time does not parse.
 	private func pageShown(
@@ -83,7 +124,7 @@ final class LaunchTests: XCTestCase {
 		let logged = XCTNSPredicateExpectation(
 			predicate: NSPredicate { _, _ in log.logged("window: shown", by: pid) }, object: nil)
 		let shown =
-			app.windows.firstMatch.webViews["Pi"].waitForExistence(timeout: seconds)
+			app.showsPage(within: seconds)
 			&& XCTWaiter.wait(for: [logged], timeout: 10) == .completed
 		XCTAssertTrue(shown, "the page was never shown")
 		return try XCTUnwrap(log.time(of: "window: shown", by: pid), "the time of `window: shown`")

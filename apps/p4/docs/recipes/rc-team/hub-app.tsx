@@ -11,12 +11,12 @@ import { compareNames, type PathRow, type WorkspaceId } from "@earendil-works/p4
 import {
 	AppCannotShow,
 	type AppProps,
+	ErrorLine,
 	HostedView,
 	Settings,
 	type Target,
 	useLinks,
 	useMessages,
-	useViewOrder,
 	useWorkspace,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
@@ -40,13 +40,18 @@ export function HubAppView({ root, path, focus, route }: AppProps<HubMode>) {
 
 /**
  * The teams right below the hub, by name: a present one is a link to it (by its id: the page finds its path on
- * arrival), an inert one (on the way to a team below) is named.
+ * arrival), an inert one (on the way to a team below) is named; a hub that failed to load says why.
  */
 function Teams({ root }: { readonly root: WorkspaceId }) {
 	const links = useLinks();
 	const hub = useWorkspace(root, CHILDREN);
 	const level = hub.kind === "ready" ? hub.held.data.children : undefined;
-	const teams = useMemo(() => (level?.rows ?? []).filter((row) => row.kind === Team.name).sort(compareNames), [level]);
+	const teams = useMemo(
+		() => (level === undefined ? [] : level.rows.filter((row) => row.kind === Team.name).sort(compareNames)),
+		[level],
+	);
+	if (hub.kind === "failed") return <ErrorLine text={hub.error} />;
+	if (hub.kind !== "ready") return null;
 	return (
 		<Stack gap="xSmall">
 			{teams.map((row) =>
@@ -104,21 +109,11 @@ function Main({
 
 /** The focus's own view by the order (a team's board, a notebook's view), hosted; its Settings face if it has none. */
 function Focused({ target, route }: { readonly target: Target; readonly route: ViewRoute<HubMode> }) {
-	const { t } = useMessages(messages);
-	const pick = useViewOrder(target, { where: "tab" });
-	if (pick.kind === "loading") return null;
-	if (pick.kind === "view") {
-		return (
-			<HostedView
-				target={target}
-				view={pick.shown.entry.id}
-				piece={route.inner}
-				onPiece={(piece, how) => (how === "push" ? route.go("main", piece) : route.replace("main", piece))}
-			/>
-		);
-	}
-	if (pick.kind === "settings" && (target.kind === "workspace" || target.kind === "thing")) {
-		return <Settings target={target} />;
-	}
-	return <Text>{t("notAvailable")}</Text>;
+	return (
+		<HostedView
+			target={target}
+			piece={route.inner}
+			onPiece={(piece, how) => (how === "push" ? route.go("main", piece) : route.replace("main", piece))}
+		/>
+	);
 }

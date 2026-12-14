@@ -1,15 +1,16 @@
 // A model provider's Settings part (each built-in kind's, on its Settings face): its models, "Models 16 ›" opening the
-// list in a sheet (with a search field when the list is long), and, with Manage, Sign in again: the sign-in form in a
-// sheet, its finished attempt handed to `signInAgain`; and its status line under the name (`modelProviderStatus`:
-// "Signed in · subscription", "Signed in · From environment variable OPENAI_API_KEY", with "· changes aren't picked up
-// until Pi restarts" while the server can't follow that variable, or that it needs signing in again). Readers without
-// Manage, and every reader where the part is shown read-only, see the same without Sign in again. A linked Radius
-// provider sends the reader to Global → Radius instead if they can open it.
+// list in a sheet (with a search field when the list is long), why they can't be listed while so (`info.catalog`); when
+// they were last refreshed from their live catalog ("Models last refreshed  Dec 14, 2026, 2:03 PM", or "Not yet"; no
+// row for models without one) and, with Manage, Refresh (a refresh now, its failure said under the list); and, with
+// Manage, Sign in again: the sign-in form in a sheet, its finished attempt handed to `signInAgain`; and its status line
+// under the name (`modelProviderStatus`: "Signed in · subscription", "Signed in · From environment variable
+// OPENAI_API_KEY", with "· changes aren't picked up until Pi restarts" while the server can't follow that variable, or
+// that it needs signing in again). Readers without Manage, and every reader where the part is shown read-only, see the
+// same without Refresh and Sign in again. "Models 16 ›" with its sheet is also any model provider kind's (`ModelsRow`,
+// `/v1/web/providers`).
 
-import { Search, Stack, Text } from "@earendil-works/elanor-react";
-import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
+import { Button, Search, Stack, Text } from "@earendil-works/elanor-react";
 import type { FlowName } from "@earendil-works/p4/v1/auth";
-import { RadiusAccount } from "@earendil-works/p4/v1/radius";
 import {
 	ActionRow,
 	ErrorLine,
@@ -18,21 +19,19 @@ import {
 	SheetFrame,
 	type ThingSettingsProps,
 	useAction,
-	useLinks,
 	useMessages,
+	useMessageText,
 	useSheet,
-	useThings,
-	useWorkspace,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { SignInForm } from "@earendil-works/p4/v1/web/auth";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
-import { type ComponentType, useState } from "react";
+import { type ComponentType, useMemo, useState } from "react";
 import type { ModelInfo } from "./contract.ts";
+import type { ModelsRowProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./model-provider-settings.module.css";
 import type { BuiltInModelProvider } from "./own.ts";
-import { filteredModels } from "./search.ts";
+import { modelSearch } from "./search.ts";
 
 /** From how many models on the list offers a search field. */
 const SEARCH_FROM = 12;
@@ -43,8 +42,14 @@ const SIGN_IN_SHEET = "sign-in-again";
 /** The models' list's sheet. */
 const MODELS_SHEET = "models";
 
-/** Settings and status both show the provider's models or sign-in status and where its sign-in comes from. */
-export const SETTINGS_READ = ["info", "source"] as const;
+/**
+ * The Settings part shows the provider's models, when they were refreshed, Sign in again and Refresh (its provider's
+ * name: the sheet's).
+ */
+export const SETTINGS_READ = ["info", "models", "modelsRefreshedAt"] as const;
+
+/** The status line shows its sign-in status and where its sign-in comes from. */
+export const STATUS_READ = ["info", "source"] as const;
 
 /** The Settings part of the model provider kind whose flow is `flow` (its kind's name). */
 export function modelProviderSettings(
@@ -60,13 +65,11 @@ export function modelProviderSettings(
  * holds may be any long-lived token; and that its changes aren't picked up while the server doesn't follow it), or
  * that it needs signing in again.
  */
-export function ModelProviderStatus({ held }: ThingSettingsProps<BuiltInModelProvider, typeof SETTINGS_READ>) {
+export function ModelProviderStatus({ held }: ThingSettingsProps<BuiltInModelProvider, typeof STATUS_READ>) {
 	const { t } = useMessages(messages);
 	const { info, source } = held.data;
 	let status: string;
-	if (source.kind === "radius") {
-		status = t(info.status === "signedIn" ? "linkedRadiusStatus" : "linkedRadiusNeedsSignIn");
-	} else if (info.status === "signInAgain") {
+	if (info.status === "signInAgain") {
 		status = t("signInAgain");
 	} else {
 		const how =
@@ -98,70 +101,93 @@ function ModelProviderSettings({
 	readonly readOnly: boolean;
 }) {
 	const { t } = useMessages(messages);
-	const { info, source } = held.data;
+	const { info, models, modelsRefreshedAt: refreshed } = held.data;
+	const text = useMessageText();
 	const sheet = useSheet();
 	const action = useAction(held);
-	const again = readOnly || source.kind === "radius" ? undefined : held.can.manage?.signInAgain;
+	const manage = readOnly ? undefined : held.can.manage;
+	const again = manage?.signInAgain;
+	// Its own action: a refresh out never makes Sign in again busy, nor the other way round.
+	const refreshing = useAction(manage);
+	// `none`: models without a live catalog (Radius's, say): nothing refreshed, nothing to refresh.
+	const refresh = refreshed.kind === "none" ? undefined : manage?.refreshModels;
 	return (
 		<Stack data-providers-settings gap="xxSmall">
 			<RowList>
-				<ValueRow
-					data={{ ...PANE_OPENS, "data-providers-models-open": "" }}
-					label={t("models")}
-					onChoose={() => sheet.open(MODELS_SHEET)}
-					value={String(info.models.length)}
-				/>
-				{source.kind === "radius" ? <GlobalRadius /> : null}
+				<ModelsRowView models={models.rows} providerName={info.providerName} />
+				{refreshed.kind === "none" ? null : (
+					// The time and, for Manage, the Refresh beside it: one row.
+					<ValueRow
+						control={
+							<>
+								<span className={styles.refreshed}>
+									{refreshed.kind === "never" ? t("notRefreshedYet") : t("refreshedAt", refreshed.at)}
+								</span>
+								{refresh === undefined ? null : (
+									<Button
+										data-providers-refresh-models=""
+										disabled={refreshing.pending}
+										hierarchy="secondary"
+										onClick={() => void refreshing.run((ctx) => refresh({}, ctx))}
+									>
+										{t("refreshModels")}
+									</Button>
+								)}
+							</>
+						}
+						data={{
+							"data-providers-models-refreshed": refreshed.kind === "never" ? "never" : String(refreshed.at),
+						}}
+						label={t("modelsRefreshedLabel")}
+					/>
+				)}
 				{again === undefined ? null : (
 					<ActionRow
-						data={{ ...PANE_OPENS, "data-providers-sign-in-again": "" }}
+						data={{ "data-providers-sign-in-again": "" }}
 						Icon={RefreshIcon}
 						label={t("signInAgain")}
 						onChoose={() => sheet.open(SIGN_IN_SHEET)}
 					/>
 				)}
 			</RowList>
-			{sheet.isOpen(MODELS_SHEET) ? (
-				<SheetFrame onClose={sheet.close} title={t("models")}>
-					<ModelList models={info.models} providerName={info.providerName} />
-				</SheetFrame>
-			) : null}
+			{info.catalog.kind === "failed" ? <ErrorLine text={text(info.catalog.message)} /> : null}
 			{again !== undefined && sheet.isOpen(SIGN_IN_SHEET) ? (
 				<SheetFrame onClose={sheet.close} title={t("signInAgain")}>
 					<SignInForm
 						flow={flow}
 						onDone={async (attempt) => {
 							const signed = await action.run((ctx) => again({ attempt }, ctx));
-							if (signed.kind === "done") sheet.close();
+							// Closed already (Back, the close button): nothing more to close.
+							if (signed.kind === "done" && sheet.isOpen(SIGN_IN_SHEET)) sheet.close();
 						}}
 						name={info.providerName}
 					/>
+					<ErrorLine text={action.error} />
 				</SheetFrame>
 			) : null}
-			<ErrorLine text={action.error} />
+			<ErrorLine text={refreshing.error} />
 		</Stack>
 	);
 }
 
-/** A provider may be inherited where the reader isn't even present in Global. */
-function GlobalRadius() {
-	const hold = useWorkspace(PI_WORKSPACE, ["info"]);
-	const info = hold.kind === "ready" ? hold.held.data.info : undefined;
-	return info?.present === true ? <OpenRadius pi={info.workspace} /> : null;
-}
-
-/** The list includes the one Radius account only for readers let in on it. */
-function OpenRadius({ pi }: { readonly pi: WorkspaceId }) {
+/** "Models 16 ›", opening the list in a sheet: see `ModelsRow`. */
+export function ModelsRowView({ models, providerName }: ModelsRowProps) {
 	const { t } = useMessages(messages);
-	const links = useLinks();
-	const accounts = useThings(pi, { kind: RadiusAccount });
-	const account = accounts.kind === "ready" ? accounts.rows[0] : undefined;
-	return account === undefined ? null : (
-		<ValueRow
-			data={{ "data-providers-open-radius": "" }}
-			label={t("openRadius")}
-			href={links.href({ kind: "thing", workspace: pi, thing: account.thing }, { kind: "settings" })}
-		/>
+	const sheet = useSheet();
+	return (
+		<>
+			<ValueRow
+				data={{ "data-providers-models-open": "" }}
+				label={t("models")}
+				onChoose={() => sheet.open(MODELS_SHEET)}
+				value={String(models.length)}
+			/>
+			{sheet.isOpen(MODELS_SHEET) ? (
+				<SheetFrame onClose={sheet.close} title={t("models")}>
+					<ModelList models={models} providerName={providerName} />
+				</SheetFrame>
+			) : null}
+		</>
 	);
 }
 
@@ -169,7 +195,9 @@ function OpenRadius({ pi }: { readonly pi: WorkspaceId }) {
 function ModelList({ models, providerName }: { readonly models: readonly ModelInfo[]; readonly providerName: string }) {
 	const { t } = useMessages(messages);
 	const [query, setQuery] = useState("");
-	const shown = filteredModels(models, providerName, query);
+	// Each model's words folded once per list, not once per keystroke.
+	const search = useMemo(() => modelSearch(models, providerName), [models, providerName]);
+	const shown = useMemo(() => search.filter(query), [search, query]);
 	return (
 		<Stack gap="small">
 			{models.length >= SEARCH_FROM ? (

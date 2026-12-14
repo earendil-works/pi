@@ -1,0 +1,382 @@
+// The sign-in form (`sign-in-form.tsx`) on page stand-ins, a loopback-only flow's sign-in waiting in the browser (pi-ai's
+// Anthropic login: the provider's address, then its pasted-code question with the address it waits on,
+// `http://localhost:53692/callback`): on a page this browser can't come back from (Pi's public address), pasting that
+// address is step 2 from the start, in words saying which page to copy it from, with Sign in, and no "Signing in…"
+// claimed; the whole address, its query, `code#state` or a bare code goes to the flow as that address. On a loopback
+// page the return finishes it: one step, "Waiting for you to sign in…", the paste under "Doesn't work?". A flow
+// waiting on the page's own origin (Pi's callback) is the same. The attempt's texts as the server said them: Auth's
+// messages with the provider's name, a flow's own words as they are. Cancel goes while a paste is still out. The flow's
+// choice of way and the real flow behind it: `sign-in-form.test.ts`, `plugins/providers/test/sign-in-form.test.ts`.
+
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { type PageStandIns, pageStandIns, standInValue } from "@earendil-works/p4/v1/testing/page";
+import { waitFor } from "@testing-library/dom";
+import { OAUTH_CALLBACK_PATH } from "../contract.server.ts";
+import { type Attempt, type AttemptId, CredentialSignIn, type FlowName, type PromptId } from "../contract.ts";
+import { messages } from "../messages.ts";
+import { SignInFormView } from "../sign-in-form.tsx";
+
+const FLOW = "pi.providers.anthropic" as FlowName;
+const ATTEMPT = "attempt-1" as AttemptId;
+const PASTE = "prompt-1" as PromptId;
+const RETURN = "http://localhost:53692/callback";
+
+/** The flows the form offers: one browser method. */
+const FLOWS = [
+	{ flow: FLOW, methods: [{ method: "oauth", label: messages.message("withBrowser"), browser: true as const }] },
+];
+
+/** The attempt waiting in the browser: the provider's address, then the question to paste the address `back`. */
+function waitingOn(back: string): Attempt {
+	return {
+		status: "working",
+		attempt: ATTEMPT,
+		flow: FLOW,
+		method: "oauth",
+		thing: null,
+		chose: null,
+		prompt: {
+			prompt: PASTE,
+			type: "manual_code",
+			said: { kind: "known", key: "pasteAddress" },
+			returnTo: back,
+		},
+		notices: [
+			{ type: "auth_url", url: `https://claude.ai/oauth/authorize?redirect_uri=${encodeURIComponent(back)}` },
+		],
+	};
+}
+
+/** The answers the page sent. */
+function answers(page: PageStandIns): readonly unknown[] {
+	return page.log.calls.flatMap(({ method, args }) => (method === "answer" ? [args] : []));
+}
+
+let page: PageStandIns | undefined;
+afterEach(() => page?.close(context));
+
+/**
+ * The form on a page at `address`, pressed: its attempt is `started` (by default waiting on the return address); the
+ * flow takes an answer as `answered` says (by default it takes every one).
+ */
+async function pressed(
+	address: string,
+	started = waitingOn(RETURN),
+	answered: () => Promise<null> = async () => null,
+): Promise<PageStandIns> {
+	const attempt = standInValue<Attempt | null>(null);
+	const opened = await pageStandIns(
+		{
+			builtIns: ["things"],
+			address,
+			serve: [
+				{
+					serve: (host, calls) =>
+						host.serve(
+							CredentialSignIn,
+							(_params, _principal, _admitted, self) => ({
+								flows: constant(FLOWS),
+								attempt: attempt.watch(self),
+								start: async (args) => {
+									calls.record({ contract: CredentialSignIn.name, params: {}, method: "start", args });
+									attempt.set(started);
+									return ATTEMPT;
+								},
+								answer: async (args) => {
+									calls.record({ contract: CredentialSignIn.name, params: {}, method: "answer", args });
+									return answered();
+								},
+								cancel: async (args) => {
+									calls.record({ contract: CredentialSignIn.name, params: {}, method: "cancel", args });
+									return null;
+								},
+							}),
+							{ admit: () => constant(allow({})) },
+						),
+				},
+			],
+		},
+		context,
+	);
+	page = opened;
+	// The provider's tab is `provider-tab.ts`'s to test: none here.
+	window.open = () => null;
+	opened.render(<SignInFormView flow={FLOW} name="Anthropic" onDone={() => {}} />);
+	await opened.user.click(await opened.screen.findByRole("button", { name: "Sign in" }));
+	await opened.screen.findByText("Open Anthropic to sign in");
+	return opened;
+}
+
+/** Pastes `value` into the field shown and presses its button. */
+async function paste(on: PageStandIns, value: string): Promise<void> {
+	const field = document.querySelector<HTMLInputElement>(`[data-providers-prompt="manual_code"]`);
+	assert.ok(field !== null, "the paste field shows");
+	await on.user.clear(field);
+	await on.user.click(field);
+	await on.user.paste(value);
+	await on.user.click(document.querySelector<HTMLButtonElement>("[data-providers-submit]")!);
+}
+
+describe("a loopback-only sign-in on a page the browser can't come back to", () => {
+	it("asks for the address as step 2 from the start, without opening anything or claiming to sign in", async () => {
+		const on = await pressed("https://pi.example.test/");
+		const step = document.querySelector(`[data-providers-question="manual_code"]`);
+		assert.ok(step !== null, "the paste is a step, shown at once");
+		assert.equal(step.querySelector("[class*='promptNumber']")?.textContent, "2");
+		assert.match(
+			step.textContent ?? "",
+			/^2After signing in, your browser shows a page that can't load \(localhost:53692\)\. Copy that page's address and paste it here\./,
+		);
+		assert.equal(step.querySelector("[data-providers-submit]")?.textContent, "Sign in");
+		assert.ok(on.screen.queryByText("Signing in…") === null, "no claim to sign in");
+		assert.ok(document.querySelector("[data-providers-doesnt-work]") === null, "nothing else to open");
+		assert.deepEqual(on.errors, []);
+	});
+
+	it("sends what is pasted as the address the browser ended on", async () => {
+		const on = await pressed("https://pi.example.test/");
+		const whole = `${RETURN}?code=abc&state=xyz`;
+		const cases = [
+			[whole, whole],
+			["code=abc&state=xyz", whole],
+			["abc#xyz", whole],
+			["abc", `${RETURN}?code=abc`],
+		] as const;
+		for (const [pasted] of cases) await paste(on, pasted);
+		await waitFor(() => assert.equal(answers(on).length, cases.length));
+		assert.deepEqual(
+			answers(on),
+			cases.map(([, sent]) => ({ prompt: PASTE, value: sent })),
+		);
+		assert.deepEqual(on.errors, []);
+	});
+});
+
+describe("a sign-in whose return this browser reaches", () => {
+	for (const [what, address, back] of [
+		["a loopback-only flow on a loopback page", "http://localhost:8788/", RETURN],
+		[
+			"a flow returning to the page's own origin",
+			"https://pi.example.test/",
+			`https://pi.example.test${OAUTH_CALLBACK_PATH}`,
+		],
+	] as const) {
+		it(`waits for the return in one step, the paste under "Doesn't work?" (${what})`, async () => {
+			const on = await pressed(address, waitingOn(back));
+			assert.ok(document.querySelector(`[data-providers-question]`) === null, "no second step");
+			await on.screen.findByText("Waiting for you to sign in…");
+			await on.user.click(await on.screen.findByRole("button", { name: "Doesn't work?" }));
+			await on.screen.findByText("Paste the address you ended up on");
+			await paste(on, "abc#xyz");
+			await waitFor(() => assert.deepEqual(answers(on), [{ prompt: PASTE, value: `${back}?code=abc&state=xyz` }]));
+			assert.deepEqual(on.errors, []);
+		});
+	}
+});
+
+describe(`"Doesn't work?"'s paste`, () => {
+	it("stays open with the paste and says why while the flow refuses it, and closes once it is taken", async () => {
+		let refuse = true;
+		const on = await pressed("http://localhost:8788/", waitingOn(RETURN), async () => {
+			if (refuse) throw new Error("That address is from another sign-in.");
+			return null;
+		});
+		await on.user.click(await on.screen.findByRole("button", { name: "Doesn't work?" }));
+		await on.screen.findByText("Paste the address you ended up on");
+		await paste(on, "abc#xyz");
+		const sheet = () => document.querySelector("[data-providers-doesnt-work-sheet]");
+		await waitFor(() =>
+			assert.equal(
+				sheet()?.querySelector("[data-error-line]")?.textContent,
+				"That address is from another sign-in.",
+			),
+		);
+		const field = sheet()?.querySelector<HTMLInputElement>(`[data-providers-prompt="manual_code"]`);
+		assert.equal(field?.value, "abc#xyz", "the paste is kept to correct");
+		refuse = false;
+		await on.user.click(sheet()!.querySelector<HTMLButtonElement>("[data-providers-submit]")!);
+		await waitFor(() => assert.ok(sheet() === null, "closed once taken"));
+		assert.equal(answers(on).length, 2);
+		assert.deepEqual(on.errors, []);
+	});
+});
+
+// ERNDL-1793: Cancel runs its own calls, so an answer out never makes it busy.
+describe("cancelling while an answer is out", () => {
+	it("cancels: Cancel never waits on the paste the flow hasn't answered yet", async () => {
+		let take = () => {};
+		const on = await pressed(
+			"http://localhost:8788/",
+			waitingOn(RETURN),
+			() =>
+				new Promise<null>((resolve) => {
+					take = () => resolve(null);
+				}),
+		);
+		await on.user.click(await on.screen.findByRole("button", { name: "Doesn't work?" }));
+		await on.screen.findByText("Paste the address you ended up on");
+		await paste(on, "abc#xyz");
+		await waitFor(() => assert.equal(answers(on).length, 1));
+		await on.user.click(document.querySelector<HTMLButtonElement>("[data-providers-cancel]")!);
+		await waitFor(() =>
+			assert.deepEqual(
+				on.log.calls.filter(({ method }) => method === "cancel").map(({ args }) => args),
+				[{ attempt: ATTEMPT }],
+			),
+		);
+		take();
+		assert.deepEqual(on.errors, []);
+	});
+});
+
+describe("leaving the form", () => {
+	it("cancels the attempt it shows running, the one committed last", async () => {
+		const on = await pressed("http://localhost:8788/");
+		await on.screen.findByText("Waiting for you to sign in…");
+		on.render(null);
+		await waitFor(() =>
+			assert.deepEqual(
+				on.log.calls.filter(({ method }) => method === "cancel").map(({ args }) => args),
+				[{ attempt: ATTEMPT }],
+			),
+		);
+		assert.deepEqual(on.errors, []);
+	});
+});
+
+describe("the form's own calls and hold", () => {
+	// Page audit round 2 (auth-small-1 P4): a second Continue while the first answer was out sent it again, and the flow's
+	// refusal of the second ("no longer asked") showed under a sign-in going fine.
+	it("takes no second answer while one is out", async () => {
+		const out = Promise.withResolvers<null>();
+		const on = await pressed("https://pi.example.test/", waitingOn(RETURN), () => out.promise);
+		await paste(on, `${RETURN}?code=c&state=s`);
+		await waitFor(() => assert.equal(answers(on).length, 1));
+		await on.user.click(document.querySelector<HTMLButtonElement>("[data-providers-submit]")!);
+		assert.equal(answers(on).length, 1, "one answer while it is out");
+		out.resolve(null);
+	});
+
+	// Page audit round 2 (auth-small-1 M4): every form showing the attempt answered the flow's choice itself, so with two
+	// tabs the second's answer was refused under its form. The start names its way; a choice shown is the person's.
+	it("starts with its way and never answers the flow's choice itself", async () => {
+		const on = await pressed("https://pi.example.test/");
+		assert.deepEqual(
+			on.log.calls.flatMap(({ method, args }) => (method === "start" ? [args] : [])),
+			[{ flow: FLOW, method: "oauth", way: { kind: "default" } }],
+		);
+		assert.deepEqual(answers(on), [], "nothing answered by the form");
+	});
+
+	// Page audit round 2 (auth-small-1 P2): leaving between Sign in and the start's answer left the attempt running.
+	it("cancels the attempt a press started when the form left before the start answered", async () => {
+		const attempt = standInValue<Attempt | null>(null);
+		const started = Promise.withResolvers<void>();
+		const answer = Promise.withResolvers<AttemptId>();
+		const opened = await pageStandIns(
+			{
+				builtIns: ["things"],
+				serve: [
+					{
+						serve: (host, calls) =>
+							host.serve(
+								CredentialSignIn,
+								(_params, _principal, _admitted, self) => ({
+									flows: constant(FLOWS),
+									attempt: attempt.watch(self),
+									start: async (args) => {
+										calls.record({ contract: CredentialSignIn.name, params: {}, method: "start", args });
+										started.resolve();
+										return answer.promise;
+									},
+									answer: async () => null,
+									cancel: async (args) => {
+										calls.record({ contract: CredentialSignIn.name, params: {}, method: "cancel", args });
+										return null;
+									},
+								}),
+								{ admit: () => constant(allow({})) },
+							),
+					},
+				],
+			},
+			context,
+		);
+		page = opened;
+		window.open = () => null;
+		opened.render(<SignInFormView flow={FLOW} name="Anthropic" onDone={() => {}} />);
+		await opened.user.click(await opened.screen.findByRole("button", { name: "Sign in" }));
+		await started.promise;
+		opened.render(null); // Back: the form goes before the start answered
+		attempt.set(waitingOn(RETURN));
+		answer.resolve(ATTEMPT);
+		await waitFor(() =>
+			assert.deepEqual(
+				opened.log.calls.flatMap(({ method, args }) => (method === "cancel" ? [args] : [])),
+				[{ attempt: ATTEMPT }],
+			),
+		);
+	});
+
+	// Page audit round 2 (auth-small-1 P1): a hold that failed drew "Signing in…" for good.
+	it("says why when the person's sign-ins can't be held, and claims no sign-in", async () => {
+		const opened = await pageStandIns(
+			{
+				builtIns: ["things"],
+				serve: [
+					{
+						serve: (host) =>
+							host.serve(
+								CredentialSignIn,
+								() => {
+									throw new Error("auth: the sign-ins are broken");
+								},
+								{ admit: () => constant(allow({})) },
+							),
+					},
+				],
+				allowWarnings: "the stand-in's sign-ins fail on purpose",
+			},
+			context,
+		);
+		page = opened;
+		opened.render(<SignInFormView flow={FLOW} name="Anthropic" onDone={() => {}} />);
+		await waitFor(() => assert.ok(document.querySelector("[data-error-line]") !== null, "the failure's line"));
+		assert.ok(opened.screen.queryByText("Signing in…") === null, "no claim to sign in");
+	});
+});
+
+// Page audit round 2 (auth-small-1 M3): the page classified pi-ai's English itself; the server says each text now.
+describe("a sign-in's texts as the server said them", () => {
+	it("says Auth's messages with the provider's name, a flow's own words as they are, pi-ai's kept text under a failure", async () => {
+		const on = await pressed("https://pi.example.test/", {
+			status: "ended",
+			attempt: ATTEMPT,
+			flow: FLOW,
+			method: "oauth",
+			thing: null,
+			chose: null,
+			failure: {
+				said: { kind: "known", key: "notCompleted" },
+				detail: "OpenAI Codex token exchange failed (400)",
+				retry: "choose",
+			},
+			notices: [
+				{ type: "auth_url", url: "https://claude.ai/oauth/authorize" },
+				{ type: "info", said: { kind: "theirs", text: "Your workspace's own note." } },
+			],
+		});
+		assert.equal(
+			document.querySelector("[data-providers-attempt] [data-error-line]")?.textContent,
+			"Signing in to Anthropic didn't finish. Try signing in again.",
+		);
+		assert.equal(
+			document.querySelector("[data-providers-detail]")?.textContent,
+			"OpenAI Codex token exchange failed (400)",
+		);
+		assert.ok(on.screen.queryByText("Your workspace's own note.") !== null, "the flow's own note");
+		assert.deepEqual(on.errors, []);
+	});
+});

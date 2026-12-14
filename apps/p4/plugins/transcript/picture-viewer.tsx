@@ -30,7 +30,7 @@ export function PictureViewer(props: {
 	const open = sheet.isOpen(SHEET);
 	// Closed by any way out, Back among them (which tells no `onOpenChange`): the gallery is let go.
 	useEffect(() => {
-		if (!open) urls.showing(undefined);
+		if (!open) urls.closeGallery();
 	}, [open, urls]);
 	return (
 		<ImageViewer.Root

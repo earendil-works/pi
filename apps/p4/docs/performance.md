@@ -178,7 +178,7 @@ fixture: pin it at two sizes when the rule is "constant".
 ```
 
   On page stand-ins the same hook counts in milliseconds: `rendered(name)` answers each render of a component since the
-  last read, by key (`plugins/notes/test/notes-view.test.tsx`: an add renders only its row); a count that needs the
+  last read, by key (`plugins/notes/test/notes-view.stand-ins.test.tsx`: an add renders only its row); a count that needs the
   production build or frames stays in the browser.
 
 ## Rules

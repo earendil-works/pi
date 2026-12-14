@@ -4,13 +4,17 @@
 // `{adding && <AddThing ... onClose={() => setAdding(false)} />}` is Back-correct as written.
 
 import { type Sheet, useSheet } from "@earendil-works/p4/v1/web";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useInsertionEffect, useMemo, useRef } from "react";
 
 /** The dialog's sheet: open from its mount; `onClose` once its sheet ended (closed, cancelled, or never opened). */
 export function useDialog(onClose: () => void): { readonly sheet: Sheet; readonly open: boolean } {
 	const sheet = useSheet();
 	const closed = useRef(onClose);
-	closed.current = onClose;
+	// Written at commit, before any layout effect (a child's closing the dialog from its own gets this commit's): a render
+	// React abandons never hands its `onClose` to a sheet that ends later.
+	useInsertionEffect(() => {
+		closed.current = onClose;
+	});
 	// `open` is one function for the component's life: opened once, at the mount.
 	const { open: openSheet } = sheet;
 	useEffect(() => openSheet(DIALOG, { ended: () => closed.current() }), [openSheet]);

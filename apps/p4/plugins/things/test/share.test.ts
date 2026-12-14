@@ -56,7 +56,7 @@ for (const [form, viewport] of [
 				await choose(w, kimKey, "participant");
 				await reads(w, kimKey, "Participant");
 				assert.equal(await why(w, kimKey), "Participant, set here by Anna");
-				assert.equal(await why(w, partyKey(person(owner))), "Admin, set at Global by the system, as the owner");
+				assert.equal(await why(w, partyKey(person(owner))), "Admin, set at Global by the system, as an owner");
 				assert.equal(await why(w, partyKey(person(ben))), "Viewer, set here through an invite link from Anna");
 				await w.probe("share", { w: lab });
 				await holder(w);

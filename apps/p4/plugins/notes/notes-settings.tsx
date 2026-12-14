@@ -31,7 +31,7 @@ export function NotesSettings({ held, readOnly }: ThingSettingsProps<typeof Note
 					data={{ "data-notes-order": "" }}
 					label={t("order")}
 					onPick={
-						set === undefined ? undefined : (next) => action.run((ctx) => set.setOrder({ order: next }, ctx))
+						set === undefined ? undefined : (next) => action.overlap((ctx) => set.setOrder({ order: next }, ctx))
 					}
 					options={ORDERS.map((value) => ({ value, label: t(value) }))}
 					value={order}

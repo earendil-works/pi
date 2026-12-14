@@ -10,12 +10,13 @@
 # behind locally, a fresh checkout lacks it).
 #
 #   0. the app's seal is valid and its bundle id is Config/App.xcconfig's; each file of the payload's code
-#      (scripts/payload-code.txt, exactly) is valid, with sign-app.sh's identifier and the app's Team ID, never the
-#      linker's signature alone; when the app has a team, it and every such file have the hardened runtime; given a
-#      team (a release), that is the app's team and every signature is its Developer ID Application certificate's with
-#      a secure timestamp (notarization's requirements, ERNDL-1326); the entitlements are exactly App/Pi.entitlements
-#      for the app, node.entitlements for Node and none for the rest, so no get-task-allow anywhere; Sparkle's code
-#      (ERNDL-1383) is signed as the payload's is, every architecture, with no entitlements;
+#      (scripts/payload-code.txt's, each there and of its one architecture) is valid, with sign-app.sh's identifier and
+#      the app's Team ID, never the linker's signature alone; when the app has a team, it and every such file have the
+#      hardened runtime; given a team (a release), that is the app's team and every signature is its Developer ID
+#      Application certificate's with a secure timestamp (notarization's requirements, ERNDL-1326); the entitlements
+#      are exactly App/Pi.entitlements for the app, node.entitlements for Node and none for the rest, so no
+#      get-task-allow anywhere; Sparkle's code (ERNDL-1383) is signed as the payload's is, every architecture, with no
+#      entitlements;
 #   1. the payload is copied out of the bundle by the app's own code (Runtime.swift's `copyRuntime`, compiled here), and
 #      the copy is checked against every hash of its manifest;
 #   2. the copy's Node starts the copy's p4 in the background on a throwaway data directory, twice (cold and warm):
@@ -92,7 +93,7 @@ trap cleanup EXIT
 local_curl() { "${bare[@]}" curl -q --noproxy '*' --max-time 30 -sS "$@"; }
 
 # 0. The signatures: the app's seal over every resource, its bundle id and, given one, its team; then each file of the
-# payload's code (exactly those of scripts/payload-code.txt, every one there) valid, with the identifier sign-app.sh
+# payload's code (those of scripts/payload-code.txt, every one there) valid, with the identifier sign-app.sh
 # gives it, the app's Team ID, the hardened runtime when the app has a team, never the linker's signature alone; with a
 # team, the Developer ID certificate and a secure timestamp on each; every entitlement as listed. Sparkle's code is
 # checked the same way, every architecture, before the payload's (scripts/sparkle-signatures.sh: its own identifiers,
@@ -138,7 +139,16 @@ fi
 entitled "$app" App/Pi.entitlements
 sparkle_signed="$(./scripts/sparkle-signatures.sh "$app")"
 echo "smoke: $sparkle_signed"
-./scripts/payload-code.sh "$runtime" >"$work/code"
+# The payload's code as scripts/payload-code.txt lists it, each file there and a Mach-O file of its one architecture.
+# No scan for other Mach-O files (scripts/payload-code.sh's, a minute and more): sign-app.sh refused any before its
+# first signature, and the app's seal, checked above, covers every file since.
+grep -v -e '^#' -e '^$' scripts/payload-code.txt >"$work/listed"
+while IFS=$'\t' read -r file suffix architecture; do
+	[ -f "$runtime/$file" ] || fail "$file is missing"
+	[ "$(lipo -archs "$runtime/$file" 2>/dev/null)" = "$architecture" ] ||
+		fail "$file is no Mach-O file of $architecture alone"
+	printf '%s\t%s\n' "$file" "$suffix"
+done <"$work/listed" >"$work/code"
 while IFS=$'\t' read -r file suffix; do
 	codesign --verify --strict "$runtime/$file" || fail "$file has no valid signature"
 	found="$(signature "$runtime/$file")"

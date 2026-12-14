@@ -1,6 +1,6 @@
 /*
- * The transcript's frame: it fills its pane as a column (the list scrolls inside it); its loading skeleton and the
- * denial in the transcript's column. Elanor's tokens only.
+ * The transcript's frame: it fills its pane as a column (the list scrolls inside it); its loading skeleton, the
+ * denial and a failure in the transcript's column. Elanor's tokens only.
  */
 
 .transcript {
@@ -11,7 +11,8 @@
 }
 
 .loading,
-.denied {
+.denied,
+.failed {
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-flow-medium);
@@ -25,6 +26,11 @@
 
 .denied {
 	color: var(--semantic-color-text-secondary);
+}
+
+/* A failure's Retry at the start of the column, not stretched across it. */
+.failed {
+	align-items: flex-start;
 }
 
 /* A subagent's sender line where the host opens conversations (message-sender.tsx): the line's own look, a button. */

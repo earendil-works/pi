@@ -1,18 +1,17 @@
 // The things layer's contract for web facets (target §5): `thingPage`, `workspacePage` and `pluginTitle`
-// (`thing-page.ts`), apps (`appView`, `apps.ts`), a target's path rows (`path-rows.ts`), the view host
-// (`view-host.ts`), the hooks a kind's views use (`useThing`, `useWorkspace`; `useErrorText`,
-// `useMessageText`; `useNames`; making a thing, `useMakeIn`; a make form's start from the thing it overrides,
-// `useOverriddenStart`), and the types they take (`ThingViewProps`, `MakeProps`, `MakeState`). The page components'
-// tokens (`Settings`, `AppCannotShow`, `AddThing`, `Invite`, `Share`, `ManageDialog`, `FromLabel`, `SheetFrame`,
-// `RowSheet`, `ConfirmSheet`, `PersonDetails`, `PersonName`, `MoveDialog`, `MovedNotice`, `ErrorLine`, `NotAvailable`,
-// `PickerShell`, `ThingTitle`, `WorkspaceTitle`, `TitleRow`; the settings rows', `row-tokens.ts`), what "+ New"
-// recommends (`Recommended`, `recommended.ts`), moving a workspace's drop rule, drag helper and options
-// (`move-drop.ts`, `move-drag.ts`, `move-options.ts`), the list hooks (`lists-page.ts`), a kind's parts embedded
-// (`thing-part.ts`), the views' order (`use-view-order.ts`), which app draws (`pickApp`, `app-order.ts`), links and
-// moves to a target (`useLinks`, `Destination`, `view-host.ts`, `destination.ts`) and whether a component renders inside a hosted view
-// (`hosted-view-scope.ts`). Tokens,
-// data and hooks only, in the base's page code (`/v1/web`); the components behind the tokens are the things plugin's
-// (`plugins/things/web.tsx`), so a live apply of that plugin changes them on every open page.
+// (`thing-page.ts`), apps (`appView`, `apps.ts`), the view host (`view-host.ts`), the hooks a kind's views use
+// (`useThing`, `useWorkspace`; `useErrorText`, `useMessageText`; `useNames`; making a thing, `useMakeIn`; a make form's
+// start from the thing it overrides, `useOverriddenStart`), and the types they take (`ThingViewProps`, `MakeProps`,
+// `MakeState`). The page components' tokens (`Settings`, `AppCannotShow`, `AddThing`, `Invite`, `Share`,
+// `ManageDialog`, `FromLabel`, `SheetFrame`, `RowSheet`, `ConfirmSheet`, `PersonDetails`, `PersonName`, `MoveDialog`,
+// `ErrorLine`, `NotAvailable`, `PickerShell`, `ThingTitle`, `WorkspaceTitle`, `TitleRow`; the settings rows',
+// `row-tokens.ts`), what "+ New" recommends (`Recommended`, `recommended.ts`), the options of moving a workspace
+// (`move-options.ts`), the list hooks (`lists-page.ts`), a kind's parts embedded (`thing-part.ts`), the views' order
+// (`use-view-order.ts`), which app draws (`pickApp`, `app-order.ts`), links and moves to a target (`useLinks`,
+// `Destination`, `view-host.ts`, `destination.ts`) and whether a component renders inside a hosted view
+// (`hosted-view-scope.ts`). Tokens, data and hooks only, in the base's page code (`/v1/web`); the components behind the
+// tokens are the things plugin's (`plugins/things/web.tsx`), so a live apply of that plugin changes them on every open
+// page.
 
 import type {
 	Context,
@@ -74,18 +73,9 @@ export {
 } from "./lists-page.ts";
 export { MakeElsewhere, type MakeElsewhereEntry } from "./make-elsewhere.ts";
 export { useMakeState } from "./make-state.ts";
-export {
-	type DraggedWorkspace,
-	type DragProps,
-	useWorkspaceDrag,
-	type WorkspaceDrag,
-	type WorkspaceDropTarget,
-} from "./move-drag.ts";
-export { type MoveDrop, type MoveDropArgs, useMoveDrop } from "./move-drop.ts";
 export { type MoveOffer, type MoveOfferArgs, type MoveOption, MoveOptions, moveOption } from "./move-options.ts";
-export { type Names, useAgentName, useKindIcon, useNames } from "./names.ts";
-export { type OnePerPlaceState, onePerPlaceStateOf } from "./one-per-place-state.ts";
-export { type OverriddenStart, type ReadOf, useOverriddenStart } from "./overridden-start.ts";
+export { type Names, useKindIcon, useNames } from "./names.ts";
+export { type OverriddenStart, useOverriddenStart } from "./overridden-start.ts";
 export { type OverrideState, overrideStateOf } from "./override-state.ts";
 export { type PageHoldEntry, PageHolds, pageHold } from "./page-holds.ts";
 export {
@@ -96,14 +86,12 @@ export {
 	usePageStep,
 	usePageView,
 } from "./page-view.ts";
-export { type PathRows, usePathRows } from "./path-rows.ts";
 export { useMe, usePerson } from "./people-page.ts";
 export { type PiSetting, PiSettings } from "./pi-settings.ts";
 export { Recommended, type RecommendedByPlace, type RecommendedEntry } from "./recommended.ts";
 export {
 	ActionRow,
 	CheckRow,
-	ChoiceList,
 	ChoiceRow,
 	InputRow,
 	type PickOption,
@@ -118,17 +106,11 @@ export {
 } from "./row-tokens.ts";
 export { targetKey } from "./target-key.ts";
 export { messageOf, useErrorText, useMessageText } from "./texts.ts";
-export { useThingAs } from "./thing-as-page.ts";
 export {
 	headingOf,
 	type InterfaceHeading,
 	InterfaceHeadings,
-	type InterfaceView,
-	type InterfaceViewProps,
-	type InterfaceViewSet,
-	InterfaceViews,
 	interfaceHeading,
-	interfaceViews,
 	type PluginTitle,
 	PluginTitles,
 	pluginTitle,
@@ -145,6 +127,7 @@ export {
 	thingPage,
 	useThing,
 	useWorkspace,
+	type WorkspaceConfiguration,
 	type WorkspaceFace,
 	type WorkspaceKindView,
 	type WorkspacePage,
@@ -165,27 +148,31 @@ export {
 	workspaceView,
 } from "./views.ts";
 
-/** What `HostedView` takes: the target, the view (an id its host resolved), its piece, and where its changes go. */
+/**
+ * What `HostedView` takes: the target, the view (an id its host resolved; left out, the one the view order picks in a
+ * tab), its piece, and where its changes go.
+ */
 export type HostedViewProps = {
 	readonly target: Target;
-	readonly view: ViewId;
+	readonly view?: ViewId;
 	readonly piece: readonly string[];
 	readonly onPiece: OnPiece;
 };
 
 /**
  * Shows a registered view of `target` as a hosted part (target §18, §21): hands it its piece and receives each change.
- * A view not offered to this reader shows "Not available"; no app is applied inside it.
+ * Without `view`, the one the view order picks in a tab, else the target's generic Settings face where the order ends
+ * there; a view not offered to this reader shows "Not available"; no app is applied inside it.
  */
 export const HostedView = thingsWeb.component<HostedViewProps>("hosted-view");
 
 /**
  * The page host's rendering: draws the page it's given. A frame gives it what still draws, `useDrawnPage(usePageView())`
  * (the chrome's frame calls them once and renders this), and whether that is the page decided for the address now
- * (`current`, `true` when left out; a frame passes `false` for a page only still drawn while the next address loads, so
- * no correction of its piece replaces the next address's entry).
+ * (`current`: `false` for a page only still drawn while the next address loads, so no correction of its piece replaces
+ * the next address's entry; a frame that draws only the decided page passes `true`).
  */
-export const PageView = thingsWeb.component<{ readonly page: PageShown; readonly current?: boolean }>("page-view");
+export const PageView = thingsWeb.component<{ readonly page: PageShown; readonly current: boolean }>("page-view");
 
 /** What a sheet frame shows: its title, its content, and what a dismissal asks of its owner. */
 export type SheetFrameProps = {
@@ -283,16 +270,17 @@ export const AppCannotShow = thingsWeb.component<{ readonly target: Target; read
 
 /**
  * The things living at `workspace` as its Settings face's Here lists them (`rows`, the place's management rows living
- * there, as the caller chose them): by kind, a kind with one thing its row, one with more a row "<Kind> N" whose sheet
- * lists them with a search. A thing's row opens its one sheet (`tap: "sheet"`, the default: Settings' rule); with
- * `tap: "open"` (a list for opening things: the coding app's Things · N) its tap opens the thing through the view host
- * (`useLinks().open`, so a host providing its own opens it where it shows things) and its ⋯ the sheet. Rows only: placed
- * in a `RowList`.
+ * there, as the caller chose them): by kind, a kind with one thing its row, one with more a row "<Kind> N" folding
+ * their rows open in place below it (its own state, not stored). A thing's row opens its Settings face (`tap:
+ * "settings"`, the default: Settings' rule, let in or not), or with `tap: "open"` (a list for opening things: the coding
+ * app's Things · N) the thing, either through the view host (`useLinks().open`, so a host providing its own opens it
+ * where it shows things), and its ⋯ its one sheet (on Settings, a row not let in on has one only where its sheet holds
+ * an action for the reader). Rows only: placed in a `RowList`.
  */
 export const HereRows = thingsWeb.component<{
 	readonly workspace: WorkspaceId;
 	readonly rows: readonly ManagedRow[];
-	readonly tap?: "sheet" | "open";
+	readonly tap?: "settings" | "open";
 }>("here-rows");
 
 /** What an add made: a thing, or a workspace right below. */
@@ -341,10 +329,8 @@ export type Moving =
 	  }
 	| { readonly moving: "thing"; readonly from: WorkspaceId; readonly thing: ThingId; readonly name: string };
 
-/** What `MoveDialog` moves and where it starts. */
+/** What `MoveDialog` moves. */
 export type MoveDialogProps = Moving & {
-	/** The destination chosen already (a drop's), else none. */
-	readonly to?: WorkspaceId;
 	/** After the move committed (and its options' steps ran), with where it went. */
 	readonly onMoved?: (to: WorkspaceId) => void;
 	readonly onClose: () => void;
@@ -355,18 +341,6 @@ export type MoveDialogProps = Moving & {
  * move would take and the kinds' options; then Move.
  */
 export const MoveDialog = thingsWeb.component<MoveDialogProps>("move-dialog");
-
-/**
- * What a drop that moved a workspace at once says, with its Undo, for a few seconds or until the page navigates (a
- * stand-in until Elanor has a toast). The app places it.
- */
-export const MovedNotice = thingsWeb.component<{
-	/** The moved workspace's name and its destination's, as the app shows them. */
-	readonly name: string;
-	readonly toName: string;
-	readonly onUndo: () => void;
-	readonly onDone: () => void;
-}>("moved-notice");
 
 /**
  * The invite sheet (target §10, §18): the role, the target (this place or one thing, `thing` to begin with), uses,
@@ -412,12 +386,12 @@ export const PersonDetails = thingsWeb.component<{ readonly person: PersonId }>(
 export const PersonName = thingsWeb.component<{ readonly person: PersonId }>("person-name");
 
 /**
- * The one failure line of the page, under the control whose act failed: what a refused call says (`text`, as
- * `useAction` gives it, the server's words in the reader's language) or what a refused list's failure says
- * (`failure`, rendered with `useErrorText`); its words whole, wrapping where its place is narrow, in the negative
- * colour, announced as an alert, marked for the tests (`data-error-line`); nothing while there is neither.
+ * The one failure line of the page, under the control whose act failed: its `text`, what a refused call says (as
+ * `useAction` gives it) or a hold's or a list's failure (its `error`), the words in the reader's language; whole,
+ * wrapping where its place is narrow, in the negative colour, announced as an alert, marked for the tests
+ * (`data-error-line`); nothing without words.
  */
-export const ErrorLine = thingsWeb.component<{ readonly text?: string; readonly failure?: unknown }>("error-line");
+export const ErrorLine = thingsWeb.component<{ readonly text?: string }>("error-line");
 
 /**
  * "Not available": what a host shows for a target or view this reader may not open, or that is gone (target §21,
@@ -484,8 +458,6 @@ export type TitleRowProps = {
 	/** The screen's own buttons, before the gear. */
 	readonly actions?: ReactNode;
 	readonly gear?: TitleGear;
-	/** Last in the row. */
-	readonly end?: ReactNode;
 	readonly level: 1 | 2;
 	readonly data?: Readonly<Record<`data-${string}`, string>>;
 };
@@ -493,7 +465,7 @@ export type TitleRowProps = {
 /**
  * The one title row of a screen (target §18: a placed session frame's header, the chrome's row over a page no app
  * draws): `lead`, the title block (`mark`, the name, "· Settings" muted after it while its Settings show, `line` beside
- * it on a desktop, under it on a phone), `actions`, the gear, `end`. The title gives way first (truncated), every
+ * it on a desktop, under it on a phone), `actions`, the gear. The title gives way first (truncated), every
  * button keeps its size. The gear opens and closes the shown thing's Settings, pressed while they show; one whose
  * screen is Settings alone is pressed and inert.
  */

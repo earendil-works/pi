@@ -21,8 +21,8 @@ import type { PlacedMention } from "@earendil-works/p4/v1/harness";
 import type { Holding } from "@earendil-works/p4/v1/worker/harness";
 import type { ExpandAt, Said, SlashRewrite, ToolsAt } from "@earendil-works/p4/v1/worker/mentions";
 import { TemplatesKind } from "./contract.ts";
+import { offeredTemplates } from "./found-search.ts";
 import { heldSwitches } from "./held-switches.ts";
-import { offered } from "./offered.ts";
 import { fillTemplate } from "./template-args.ts";
 import { templateFile } from "./template-file.ts";
 import { TemplatesList } from "./templates-list.ts";
@@ -71,9 +71,11 @@ async function templateAt(
 		if (isChordError(error, "forbidden")) return undefined;
 		throw error;
 	}
-	const found = await until(list.templates, (value) => value.kind !== "reading", ctx);
-	if (found.kind !== "found") return undefined;
-	const template = offered(found.templates, switches).offered.find((one) => one.name === name);
+	const status = await until(list.status, (value) => value !== "reading", ctx);
+	if (status !== "found") return undefined;
+	// A snapshot of the list, inside this call: a watch follows it until the value comes.
+	const templates = await until(list.templates, () => true, ctx);
+	const template = offeredTemplates(templates.rows, switches).find((one) => one.name === name);
 	return template === undefined ? undefined : { path: template.path, env: tools.env };
 }
 

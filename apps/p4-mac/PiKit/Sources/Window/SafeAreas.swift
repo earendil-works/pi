@@ -39,6 +39,9 @@ struct SafeAreas: Equatable, Encodable {
 	///
 	/// No height while no bar is on screen.
 	var titlebarArea: CGRect = .zero
+	/// The distance from the titlebar area's right edge to the viewport's: the page keeps its top bar's end there,
+	/// which stays put while the window resizes (the area's width follows the window only once the page has these).
+	var titlebarAreaInsetRight: CGFloat = 0
 	/// The app's controls in the viewport.
 	var regions: [Region] = []
 
@@ -47,10 +50,11 @@ struct SafeAreas: Equatable, Encodable {
 		try container.encode(insets, forKey: .insets)
 		var area = container.nestedContainer(keyedBy: RectKeys.self, forKey: .titlebarArea)
 		try encodeRect(titlebarArea, to: &area)
+		try container.encode(titlebarAreaInsetRight, forKey: .titlebarAreaInsetRight)
 		try container.encode(regions, forKey: .regions)
 	}
 
-	private enum Keys: String, CodingKey { case insets, titlebarArea, regions }
+	private enum Keys: String, CodingKey { case insets, titlebarArea, titlebarAreaInsetRight, regions }
 
 	/// The gap between the window buttons and the titlebar area the page gets.
 	static let gap: CGFloat = 8
@@ -83,6 +87,7 @@ struct SafeAreas: Equatable, Encodable {
 		}
 		let width = max(0, viewport.width - leading - trailing)
 		areas.titlebarArea = CGRect(x: leading, y: top, width: width, height: bottom - top).quantized
+		areas.titlebarAreaInsetRight = (viewport.width - leading - width).quantized
 		// Only what is inside the viewport: the bar slides in from above it, and the bridge takes no negative lengths.
 		let inside = buttons?.intersection(CGRect(origin: .zero, size: viewport))
 		if let inside, !inside.isNull { areas.regions = [Region(id: "window-controls", rect: inside.quantized)] }
@@ -95,6 +100,7 @@ struct SafeAreas: Equatable, Encodable {
 		guard titlebarArea.height > 0 else { return self }
 		var areas = self
 		areas.titlebarArea = CGRect(x: 0, y: titlebarArea.maxY, width: width, height: 0).quantized
+		areas.titlebarAreaInsetRight = 0
 		return areas
 	}
 }
@@ -113,7 +119,11 @@ private func encodeRect(_ rect: CGRect, to container: inout KeyedEncodingContain
 extension CGRect {
 	/// Rounded to quarter points: stable across frames of an animation, precise enough for layout.
 	var quantized: CGRect {
-		func q(_ v: CGFloat) -> CGFloat { (v * 4).rounded() / 4 }
-		return CGRect(x: q(minX), y: q(minY), width: q(width), height: q(height))
+		CGRect(x: minX.quantized, y: minY.quantized, width: width.quantized, height: height.quantized)
 	}
+}
+
+extension CGFloat {
+	/// Rounded to quarter points, as `CGRect.quantized`.
+	var quantized: CGFloat { (self * 4).rounded() / 4 }
 }

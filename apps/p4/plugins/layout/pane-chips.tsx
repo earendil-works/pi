@@ -1,7 +1,8 @@
 // The pane layout below 48rem of the viewport (`PaneLayout`): one pane at a time under a row of Elanor chips, one per
 // open pane in the tree's order (a new one with its dot), the shown one marked and scrolled into view; a tap on a chip
 // shows its pane (a focus change by its tab, `by: "tab"`: the host pushes it), its remove button closes it; the shown
-// pane's header sits under the chips; a swipe sideways on the pane goes to the neighbour, as its chip does. A press in
+// pane's header sits under the chips; a swipe sideways on the pane goes to the neighbour, as its chip does (each hands
+// the host the tab shown as an edit, `activate`). Panes the host doesn't list have no chip. A press in
 // the shown pane focuses nothing: the pane shown is the focused one, or the host focuses none of the tree's. A swipe
 // belongs to the innermost layout under the finger: one starting inside a nested layout, or on an element taking its
 // touches itself (a canvas), is never this layout's. The same tree as the split form: a pane opened here shows in its
@@ -14,14 +15,14 @@ import type { PaneLayoutProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./pane-chips.module.css";
 import { Unseen } from "./tab-bar.tsx";
-import { activatePane, groupsOf, type PaneId, panesOf } from "./tree.ts";
+import { groupsOf, type PaneId, panesOf } from "./tree.ts";
 
 /** The phone's form of the layout, `root` being the layout's root element (its swipes' scope). */
 export function PaneChips(props: PaneLayoutProps & { readonly root: RefObject<HTMLDivElement | null> }) {
 	const { t } = useMessages(messages);
 	const byId = new Map(props.panes.map((pane) => [pane.pane, pane]));
 	const open = panesOf(props.tree).flatMap((pane) => byId.get(pane) ?? []);
-	const firstActive = groupsOf(props.tree).find((group) => group.active !== null)?.active;
+	const firstActive = groupsOf(props.tree).find((group) => group.active !== null && byId.has(group.active))?.active;
 	const shown =
 		open.find((pane) => pane.pane === props.focused) ?? open.find((pane) => pane.pane === firstActive) ?? open[0];
 	const index = shown === undefined ? -1 : open.indexOf(shown);
@@ -33,7 +34,7 @@ export function PaneChips(props: PaneLayoutProps & { readonly root: RefObject<HT
 	}, [shownPane]);
 	const go = (pane: PaneId) => {
 		if (pane === shownPane) return;
-		props.onChange(activatePane(props.tree, pane));
+		props.onChange({ kind: "activate", pane });
 		props.onFocus(pane, { by: "tab" });
 	};
 	const swipe = useSwipe(props.root, (direction) => {
@@ -69,7 +70,8 @@ export function PaneChips(props: PaneLayoutProps & { readonly root: RefObject<HT
 				))}
 			</div>
 			{shown?.header === undefined ? null : (
-				<div className={styles.header} data-pane-header={shown.pane}>
+				// Keyed by its pane, as the body: another pane's header is another mount.
+				<div className={styles.header} data-pane-header={shown.pane} key={shown.pane}>
 					{shown.header}
 				</div>
 			)}
@@ -83,7 +85,7 @@ export function PaneChips(props: PaneLayoutProps & { readonly root: RefObject<HT
 					onPointerDown={swipe.down}
 					onPointerUp={swipe.up}
 				>
-					{shown.render()}
+					{shown.content}
 				</div>
 			)}
 		</div>

@@ -3,8 +3,8 @@
 // box kind (`contract.ts`, `server.ts`) gives the machines more names.
 
 import { defineFacet, type WorkspaceId } from "@earendil-works/p4/v1";
-import { PageRoot } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
+import { PageRoot } from "@earendil-works/p4/v1/web/kit";
 
 export default defineFacet((_host, self) => {
 	self.contribute(PageRoot, MachinesProbe);
@@ -14,5 +14,5 @@ export default defineFacet((_host, self) => {
 function MachinesProbe() {
 	// The workspace comes in through the page's address: its id is made here.
 	const machines = useMachines((new URLSearchParams(location.search).get("w") ?? "") as WorkspaceId);
-	return <pre data-machines={machines === undefined ? "none" : JSON.stringify(machines)} />;
+	return <pre data-machines={machines.kind === "ready" ? JSON.stringify(machines.rows) : machines.kind} />;
 }

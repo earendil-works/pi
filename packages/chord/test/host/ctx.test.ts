@@ -6,7 +6,8 @@ import { int, local, method, remote, str } from "../../src/contracts/index.ts";
 import { CALL_CHAIN } from "../../src/host/call-chain.ts";
 import { type CallContext, withLinkedAbortSignal, withOwnAbortSignal } from "../../src/host/ctx.ts";
 import type { ChordHost } from "../../src/host/host.ts";
-import type { Ctx, Host, Reference } from "../../src/host/index.ts";
+import { type Ctx, createHost, defineFacet, type FacetHost, type Host, type Reference } from "../../src/host/index.ts";
+import { memoryLinkPair } from "../../src/link/index.ts";
 import { constant } from "../../src/state/index.ts";
 import {
 	flushed,
@@ -16,7 +17,9 @@ import {
 	rawParent,
 	rejection,
 	Server,
+	Session,
 	type TestPrincipal,
+	testCodec,
 } from "../support.ts";
 
 const Item = local("app.item", { version: 1, params: { id: int() }, members: { id: int() } });
@@ -409,5 +412,117 @@ describe("ctx.trace (C11, slice 9)", () => {
 		const ref = await host.get(Traced, {}, context);
 		expect(await ref.work(context)).toBe(3);
 		expect(seen.inner).toBe(seen.outer);
+	});
+});
+
+describe("ctx.admittedOrigin (the origin an entry point admitted a link from, §4, §8)", () => {
+	const Who = remote("app.origin-who", {
+		version: 1,
+		params: { id: str() },
+		// "W…": the worker's, else the server's.
+		hostAddress: ({ id }) => (id.startsWith("W") ? Session({ id }) : Server()),
+		methods: {
+			origin: method(undefined, str()),
+			traced: method(undefined, str()),
+			through: method(undefined, str()),
+			local: method(undefined, str()),
+			live: method(undefined, str()),
+		},
+	});
+	const Local = local("app.origin-local", { version: 1, params: {}, members: { origin: method(undefined, str()) } });
+	const shown = (ctx: Ctx<TestPrincipal>) => ctx.admittedOrigin ?? "none";
+
+	/** Serves `Who` (counting its objects; its onLive ctx's origin kept) and `Local` on `h`. */
+	function serveWho(h: FacetHost<TestPrincipal>, seen: { objects: number; live: string[] }) {
+		h.serve(Local, () => ({ origin: async (ctx) => shown(ctx) }));
+		h.serve(Who, ({ id }, _principal, self) => {
+			seen.objects++;
+			self.onLive(async (ctx) => {
+				seen.live.push(shown(ctx));
+			});
+			return {
+				origin: async (ctx) => shown(ctx),
+				traced: async (ctx) => ctx.trace("app.inner", {}, async (inner) => shown(inner)),
+				through: async (ctx) => (await ctx.get(Who, { id: `${id}'` })).origin(ctx),
+				local: async (ctx) => (await ctx.get(Local, {})).origin(ctx),
+				live: async () => seen.live.join(","),
+			};
+		});
+	}
+
+	/** A server serving `Who`, and a tab over a link it accepted with `admittedOrigin` (none: undefined). */
+	async function tabOf(server: Host<TestPrincipal>, admittedOrigin: string | undefined) {
+		const tab = createHost<TestPrincipal>({ onError: () => {} });
+		await tab.load([], context);
+		const [a, b] = memoryLinkPair();
+		const origin = admittedOrigin === undefined ? {} : { admittedOrigin };
+		server.accept(a, { principal: { kind: "owner" }, codec: testCodec(), ...origin }, context);
+		tab.connect(b, { principal: { kind: "server" }, codec: testCodec() }, context);
+		return tab;
+	}
+
+	async function serverWith(seen: { objects: number; live: string[] }) {
+		const server = createHost<TestPrincipal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+		await server.load([{ name: "@test/app", facet: defineFacet<TestPrincipal>((h) => serveWho(h, seen)) }], context);
+		return server;
+	}
+
+	it("a call over an accepted link sees the origin it was admitted with, in ctx.trace's child too; none without", async () => {
+		const server = await serverWith({ objects: 0, live: [] });
+		const admitted = await (await tabOf(server, "https://pi.example")).get(Who, { id: "S" }, context);
+		expect(await admitted.origin(context)).toBe("https://pi.example");
+		expect(await admitted.traced(context)).toBe("https://pi.example");
+		const plain = await (await tabOf(server, undefined)).get(Who, { id: "S" }, context);
+		expect(await plain.origin(context)).toBe("none");
+		// This host's own call has none.
+		expect(await (await server.get(Who, { id: "S" }, context)).origin(context)).toBe("none");
+	});
+
+	it("is the link's, not the principal's: one principal's two links share the object, each call sees its own", async () => {
+		const seen = { objects: 0, live: [] };
+		const server = await serverWith(seen);
+		const local = await (await tabOf(server, "http://127.0.0.1:8788")).get(Who, { id: "S" }, context);
+		const remote = await (await tabOf(server, "https://pi.example")).get(Who, { id: "S" }, context);
+		expect(await local.origin(context)).toBe("http://127.0.0.1:8788");
+		expect(await remote.origin(context)).toBe("https://pi.example");
+		expect(seen.objects).toBe(1);
+	});
+
+	it("goes no further than the call: not to its ctx.get, a local object, or the object's own work", async () => {
+		const seen = { objects: 0, live: [] };
+		const server = await serverWith(seen);
+		const who = await (await tabOf(server, "https://pi.example")).get(Who, { id: "S" }, context);
+		// Activated by the admitted link's hold, its onLive ctx has none.
+		expect(await who.live(context)).toBe("none");
+		expect(await who.through(context)).toBe("none");
+		expect(await who.local(context)).toBe("none");
+	});
+
+	it("is never sent: a hold relayed to another host has none there", async () => {
+		const worker = createHost<TestPrincipal>({
+			address: Session({ id: "W" }),
+			principal: { kind: "worker", session: "W" },
+			onError: () => {},
+		});
+		await worker.load(
+			[{ name: "@test/app", facet: defineFacet<TestPrincipal>((h) => serveWho(h, { objects: 0, live: [] })) }],
+			context,
+		);
+		const server = createHost<TestPrincipal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+		server.route(
+			Session,
+			{
+				authorize: () => true,
+				resolve: async () => {
+					const [a, b] = memoryLinkPair();
+					worker.connect(b, { principal: { kind: "server" }, codec: testCodec() }, context);
+					return { link: a, principal: { kind: "worker", session: "W" }, codec: testCodec() };
+				},
+			},
+			context,
+		);
+		await server.load([], context);
+		const who = await (await tabOf(server, "https://pi.example")).get(Who, { id: "W" }, context);
+		expect(await who.origin(context)).toBe("none");
 	});
 });

@@ -86,7 +86,7 @@ describe("what the Settings face holds (counted from the frames the page sends)"
 
 /** The things layer's objects a workspace's Settings face holds for an Editor there (no Share), each once. */
 const FACE_HOLDS: readonly string[] = [
-	// The kinds' facts: the Things groups (override, one per place, an interface's heading).
+	// The kinds' facts: the Things groups (override first, an interface's heading).
 	"pi.things.kinds",
 	// The path names inherited rows and supplies the Opens with default.
 	"pi.things.locate",

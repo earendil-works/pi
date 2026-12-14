@@ -21,6 +21,8 @@
 	list-style: none;
 	overflow-wrap: anywhere;
 	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 .link {
@@ -72,6 +74,8 @@
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 .field {

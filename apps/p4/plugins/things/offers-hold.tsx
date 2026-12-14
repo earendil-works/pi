@@ -5,20 +5,11 @@
 // add sheet's list and step; a kind's title as the page names it (its icon: `names.ts`).
 
 import { type KindName, NO_KIND, ThingKindsView, ThingsList, type WorkspaceId } from "@earendil-works/p4/v1";
-import {
-	type ListKind,
-	MakeElsewhere,
-	type MakeElsewhereEntry,
-	ThingPages,
-	useHeld,
-	useMessageText,
-	useRegistry,
-	useWatch,
-	useWorkspace,
-	WorkspacePages,
-} from "@earendil-works/p4/v1/web";
+import { MakeElsewhere, useHeld, useMessageText, useRegistry, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { type ListKind, type MakeElsewhereEntry, ThingPages, WorkspacePages } from "@earendil-works/p4/v1/web/kit";
 import { type ReactNode, useCallback } from "react";
 import { type Above, type Offer, offersFrom } from "./add-offers.ts";
+import { ErrorLine } from "./error-line.tsx";
 
 /**
  * Hands `children` the offers at `workspace` narrowed to `kind` (`undefined` while `makes`, the kinds view, the page
@@ -50,7 +41,15 @@ export function OffersHold({
 	// Read with the page registries, the offers loading until it is known: a pick never reaches a make step meant to go
 	// elsewhere.
 	const elsewhere = useRegistry(MakeElsewhere);
-	const titleOf = useKindTitle();
+	const text = useMessageText();
+	// A kind's title (a thing kind's or a workspace kind's) in the reader's language; its name while none is registered.
+	const titleOf = useCallback(
+		(name: KindName) => {
+			const title = things?.get(name)?.value.title ?? workspaces?.get(name)?.value.title;
+			return title === undefined ? name : text(title);
+		},
+		[things, workspaces, text],
+	);
 	const overriding = makes?.some((name) => kinds?.[name]?.override === true) === true;
 	// A transient failure (a link blip) still loads: the list stays as it was, never "unknown" for a moment.
 	const listed = useHeld(ThingsList, overriding ? { workspace, kind: NO_KIND, from: "" } : undefined, LIST);
@@ -62,6 +61,10 @@ export function OffersHold({
 			: list === undefined
 				? undefined
 				: { kind: "rows", rows: list.rows };
+	// What it can't read says why, never loads forever; a place the reader isn't present at offers nothing.
+	if (held.kind === "failed") return <ErrorLine text={held.error} />;
+	if (view.kind === "failed") return <ErrorLine text={view.error} />;
+	if (held.kind === "unavailable") return children(NOTHING, elsewhere);
 	// The titles wait for the page registries: a make's default name is the kind's title, never its id.
 	if (makes === undefined || kinds === undefined || workspaceKinds === undefined || above === undefined)
 		return children(undefined, elsewhere);
@@ -79,28 +82,9 @@ const KINDS = ["kinds", "workspaceKinds"] as const;
 /** A hold reading no member: `makes` is the Present tick's, watched through it. */
 const NO_READ = [] as const;
 
+/** No offers: the place isn't the reader's to make in. */
+const NOTHING: readonly Offer[] = [];
+
 const NONE_ABOVE: Above = { kind: "rows", rows: [] };
 
 const UNKNOWN_ABOVE: Above = { kind: "unknown" };
-
-/** An offer's label: its title, "<Kind> · Override here" where one from above applies here. */
-export function offerLabel(offer: Offer, t: (key: "overrideOffer", title: string) => string): string {
-	return offer.overriding ? t("overrideOffer", offer.title) : offer.title;
-}
-
-/**
- * A kind's title (a thing kind's or a workspace kind's) in the reader's language; its name while none is registered.
- * The same function until the pages or the language change.
- */
-function useKindTitle(): (kind: KindName) => string {
-	const things = useRegistry(ThingPages);
-	const workspaces = useRegistry(WorkspacePages);
-	const text = useMessageText();
-	return useCallback(
-		(kind: KindName) => {
-			const title = things?.get(kind)?.value.title ?? workspaces?.get(kind)?.value.title;
-			return title === undefined ? kind : text(title);
-		},
-		[things, workspaces, text],
-	);
-}

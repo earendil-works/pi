@@ -35,7 +35,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1564: what find read is used once",
 		file: `${L}/server.ts`,
-		find: "\t\t\t\t\tif (found !== undefined) kept = undefined;\n",
+		find: "\t\t\t\t\tif (found !== undefined && kept?.find === find) kept = undefined;\n",
 		replace: "",
 		tests: [`${L}/test/server.test.ts`],
 		fails: "a second hold finds nothing, and says so",

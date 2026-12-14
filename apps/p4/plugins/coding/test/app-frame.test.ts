@@ -7,10 +7,10 @@
 // and buttons; on a phone ☰ first, the switcher at the drawer's head and the statuses at the end of the bar; none of
 // the chrome's own items over the app, a phone's buttons touch targets; in an app's window that row lies in the
 // titlebar area, beside the window's controls, and the phone's drawer starts its content below them.
-// The desktop's sidebar collapses to a rail and opens again by one control that keeps the focus, without moving or a
-// history step; the choice is kept per person on the device; the title bar stays as it was, the collapsed rail keeps
-// the account and Pi's ⚙ reachable and named in tooltips, the list hidden with its scroll position and folds kept, the
-// start screen's composer in place; the phone keeps its drawer.
+// The desktop's sidebar collapses to a rail and opens again by one control that keeps the focus, without moving; the choice is kept per person on the device; the title bar stays as it was, the collapsed rail keeps
+// the account and Pi's ⚙ reachable and named in tooltips (the things switch left out), the list hidden with its scroll position and folds kept, the
+// start screen's composer in place; the phone keeps its drawer. No history step as it collapses and opens, and the
+// owner's Plugins chip at the rail's head, are page stand-ins' (`app-frame.stand-ins.test.tsx`, ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -19,7 +19,7 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, type Browser, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
-import { historyMoves, pathTo, recordHistory } from "../../../test/page-tools.ts";
+import { pathTo } from "../../../test/page-tools.ts";
 import { setTitlebarArea, titlebarAreas } from "../../../test/titlebar-area.ts";
 import { frames } from "../../../test/transcript-page.ts";
 
@@ -85,9 +85,6 @@ async function backTab(browser: Browser): Promise<void> {
 		});
 }
 
-/** A user plugin's web facet that builds. */
-const WEB_OK = 'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n';
-
 describe("the app's frame", { skip: BROWSER_SKIP }, () => {
 	it("opens the drawer at the left edge (phone)", async () => {
 		const w = await codingWorld(PHONE);
@@ -124,6 +121,44 @@ describe("the app's frame", { skip: BROWSER_SKIP }, () => {
 			await browser.swipe(100, 780, 380, 780);
 			await browser.wait(`document.querySelector("[data-coding-drawer]") !== null`);
 			await browser.wait(`!document.querySelector("[data-coding-app] > main")?.contains(document.activeElement)`);
+		} finally {
+			await w.close();
+		}
+	});
+
+	// Page audit round 2 (coding D4): the widening's cleanup stopped the listeners only, so a swipe under way stayed
+	// active: back at the phone's width the drawer showed open with no sheet for Back to close, and no swipe began.
+	it("ends a swipe under way when the viewport widens: back at a phone's width the drawer is closed (phone, desktop, phone)", async () => {
+		const w = await codingWorld(PHONE);
+		try {
+			const { browser } = w.page;
+			await w.page.open(w.at([w.pi, w.p3]));
+			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
+			const touch = (type: string, x: number) =>
+				browser.call("Input.dispatchTouchEvent", {
+					type,
+					touchPoints: type === "touchEnd" ? [] : [{ x, y: 600 }],
+				});
+			// A drag under way, the drawer following the finger.
+			await touch("touchStart", 100);
+			for (let x = 110; x <= 300; x += 10) await touch("touchMove", x);
+			await browser.wait(`document.querySelector("[data-coding-drawer]") !== null`);
+			await browser.size(DESKTOP);
+			await browser.wait(`document.querySelector("[data-coding-sidebar]") !== null`);
+			await touch("touchEnd", 300);
+			await browser.size(PHONE);
+			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
+			await frames(browser);
+			assert.equal(
+				await browser.evaluate(`document.querySelector("[data-coding-drawer]") === null`),
+				true,
+				"no drawer held open by an ended swipe",
+			);
+			// A new swipe opens it, through its sheet.
+			await browser.swipe(100, 600, 380, 600);
+			await browser.wait(`document.querySelector("[data-coding-drawer]") !== null`);
+			await browser.wait(`history.state?.p4sheet !== undefined`);
+			assert.deepEqual(browser.errors, []);
 		} finally {
 			await w.close();
 		}
@@ -239,7 +274,7 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("keeps the title bar as it was, the account and Pi's ⚙ in the collapsed rail, each named in a tooltip (desktop)", async () => {
+	it("keeps the title bar as it was, the account and Pi's ⚙ in the collapsed rail, each named in a tooltip, no things switch (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
@@ -264,6 +299,11 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 					`["[data-account-menu]", "[data-coding-pi-settings]"].map((s) => document.querySelector(${JSON.stringify(SIDEBAR)} + " " + s)?.getAttribute("aria-label") ?? null)`,
 				),
 				[person, gear],
+			);
+			assert.equal(
+				await browser.evaluate(none(`${SIDEBAR} [data-coding-things-switch]`)),
+				true,
+				"no things switch in the collapsed rail: no list to fill",
 			);
 			// By the keyboard, from the account to the gear and back, each showing its name in a tooltip.
 			await browser.evaluate(`document.querySelector("${SIDEBAR} [data-account-menu]").focus()`);
@@ -458,30 +498,10 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 			await w.close();
 		}
 	});
-
-	it("moves no history as it collapses and opens: neither is a step (desktop)", async () => {
-		const w = await codingWorld(DESKTOP);
-		try {
-			const { browser } = w.page;
-			await recordHistory(w.page);
-			await openSession(w);
-			const before = [await browser.evaluate<string>("location.href"), (await historyMoves(w.page)).length];
-			await collapse(browser);
-			await browser.click(COLLAPSE);
-			await browser.wait(shown(RAIL));
-			assert.deepEqual(
-				[await browser.evaluate<string>("location.href"), (await historyMoves(w.page)).length],
-				before,
-			);
-			assert.deepEqual(browser.errors, []);
-		} finally {
-			await w.close();
-		}
-	});
 });
 
 describe("the app's items in the title bar", { skip: BROWSER_SKIP }, () => {
-	it("aligns New with a session's mark, label and trailing ink (desktop)", async () => {
+	it("aligns New with a session's mark and label (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
@@ -490,23 +510,23 @@ describe("the app's items in the title bar", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(shown(`${row} svg`));
 			// These filled SVGs have different amounts of empty space in their viewBoxes. Measure their paths in page
 			// coordinates, not the matching buttons (or SVG boxes), which would pass even with the glyphs misaligned.
-			type Columns = readonly [marker: number, label: number, end: number];
+			type Columns = readonly [marker: number, label: number];
 			const [session, ...rows] = await browser.evaluate<[Columns, Columns]>(`(() => {
 				const q = (s) => document.querySelector(s);
 				const ink = (control, fraction) => {
 					const svg = control.querySelector('svg'), b = svg.getBBox();
 					return new DOMPoint(b.x + b.width * fraction, b.y).matrixTransform(svg.getScreenCTM()).x;
 				};
-				const columns = (lead, label, end) => {
+				const columns = (lead, label) => {
 					const text = document.createRange(); text.selectNodeContents(label);
-					return [ink(lead, 0.5), text.getBoundingClientRect().left, ink(end, 1)];
+					return [ink(lead, 0.5), text.getBoundingClientRect().left];
 				};
 				const row = q(${JSON.stringify(row)});
-				return [columns(row, row.querySelector('[data-coding-row-name]'), row.parentElement.querySelector('[data-coding-more]')),
-					columns(q('[data-coding-new]'), q('[data-coding-new] span'), q('[data-coding-rail-menu]'))];
+				return [columns(row, row.querySelector('[data-coding-row-name]')),
+					columns(q('[data-coding-new]'), q('[data-coding-new] span'))];
 			})()`);
 			for (const columns of rows) {
-				for (const i of [0, 1, 2] as const) {
+				for (const i of [0, 1] as const) {
 					assert.ok(Math.abs(columns[i] - session[i]) < 0.5, `column ${i}: ${columns[i]} vs ${session[i]}`);
 				}
 			}
@@ -556,26 +576,6 @@ describe("the app's items in the title bar", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 	}
-
-	it("shows the owner's Plugins chip leading the title bar while a plugin changed (desktop)", async () => {
-		const w = await codingWorld(DESKTOP);
-		try {
-			const { browser, server } = w.page;
-			await mkdir(server.userRoot, { recursive: true });
-			await writeFile(join(server.userRoot, "probe.web.tsx"), WEB_OK);
-			await server.apply(context);
-			await w.page.open(pathTo([w.pi, w.p3, w.deployFix]));
-			await browser.wait(shown(`${BAR} [data-coding-rail-head] [data-switcher]`));
-			assert.equal(await browser.evaluate(none("[data-plugins-chip]")), true);
-			await writeFile(join(server.userRoot, "probe.web.tsx"), `${WEB_OK}// edited\n`);
-			await browser.wait(shown(`${BAR} [data-coding-rail-head] [data-plugins-chip]`));
-			assert.equal(await browser.evaluate(none(`${HEADER} [data-plugins-chip]`)), true);
-			assert.deepEqual(browser.errors, []);
-			assert.deepEqual(server.errors, []);
-		} finally {
-			await w.close();
-		}
-	});
 
 	for (const colorScheme of ["light", "dark"] as const) {
 		it(`leads the bar with ☰ on a phone, the switcher at the drawer's head, the statuses at the bar's end (phone, ${colorScheme})`, async () => {

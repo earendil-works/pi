@@ -1,6 +1,7 @@
 // Secrets a person staged for an SSH host, on the server: a password, a pasted private key with its passphrase, or
 // Pi's key made for a new host, each under a one-time handle the page hands to a make, a sign-in change or a test,
-// never the secret itself (target §15: a secret comes as a one-time handle), a few per person at a time. Only the person
+// never the secret itself (target §15: a secret comes as a one-time handle), a few per person at a time, one per use
+// of each of their drafts (staging again replaces it; Pi's key is handed out again while it waits). Only the person
 // who staged a secret may use its handle; a make or a sign-in change takes it (into the vault), a test only reads it;
 // one left alone is dropped after a while, and every one when the server's object ends. A pasted key is checked as it is staged: it must open
 // (with its passphrase) in a throwaway agent, which also tells its public key.
@@ -13,6 +14,7 @@ import { Agent } from "./agent.ts";
 import type { AskpassBroker } from "./askpass.ts";
 import type { SshHostId } from "./contract.ts";
 import { messages } from "./messages.ts";
+import type { DraftOf } from "./own.ts";
 
 /** A staged secret: a password, or a private key (Pi's own or pasted) with its public key and passphrase. */
 export type Staged =
@@ -25,37 +27,71 @@ export type Staged =
 			readonly publicKey: string;
 	  };
 
+/**
+ * What a staged secret is for: its draft (the make's or a host's Settings) and its use there (the sign-in's password,
+ * the password installing Pi's key, a pasted key, Pi's key). A draft keeps one secret per use: staging again replaces
+ * it, so a form opened and closed again never piles up secrets.
+ */
+export type StagedFor = {
+	readonly draft: DraftOf;
+	readonly use: "signIn" | "install" | "pasted" | "managed";
+};
+
 /** How many staged secrets one person may have waiting. */
 const MAX_STAGED = 5;
 
 /** How long a staged secret waits for its make, change or test. */
 const KEPT_MS = 15 * 60_000;
 
-/** A staged secret, whose it is, and the timer that drops it. */
-type Entry = { readonly person: PersonId; readonly staged: Staged; readonly timer: ReturnType<typeof setTimeout> };
+/** A staged secret, whose it is and what for, and the timer that drops it. */
+type Entry = {
+	readonly person: PersonId;
+	readonly use: StagedFor;
+	readonly staged: Staged;
+	readonly timer: ReturnType<typeof setTimeout>;
+};
 
 /** The staged secrets of one life of the server's object: see the file's head. */
 export class Staging {
 	readonly #entries = new Map<string, Entry>();
+	// Each person's waiting handles: what `room` counts and `waiting` looks through, never every person's.
+	readonly #byPerson = new Map<PersonId, Set<string>>();
 
 	/**
 	 * Refuses `person` another staged secret while they have `MAX_STAGED` waiting (a pasted key's check starts an
-	 * agent: a page can't start them without end).
+	 * agent: a page can't start them without end); `use`'s own waiting secret doesn't count, as staging replaces it.
 	 */
-	room(person: PersonId): void {
-		let waiting = 0;
-		for (const entry of this.#entries.values()) if (entry.person === person) waiting++;
+	room(person: PersonId, use: StagedFor): void {
+		const handles = this.#byPerson.get(person);
+		const waiting = (handles?.size ?? 0) - (this.waiting(person, use) === undefined ? 0 : 1);
 		if (waiting < MAX_STAGED) return;
 		throw invalid("args", "ssh: too many staged secrets", { message: messages.message("tooManyStaged") });
 	}
 
-	/** Stages `staged` for `person` (see `room`); its handle. */
-	put(person: PersonId, staged: Staged): string {
-		this.room(person);
+	/** `person`'s secret waiting for `use`, with its handle; `undefined` when none waits. */
+	waiting(person: PersonId, use: StagedFor): { readonly handle: string; readonly staged: Staged } | undefined {
+		for (const handle of this.#byPerson.get(person) ?? NONE) {
+			const entry = this.#entries.get(handle)!;
+			if (sameUse(entry.use, use)) return { handle, staged: entry.staged };
+		}
+		return undefined;
+	}
+
+	/** Stages `staged` for `person`'s `use` (see `room`), dropping the secret waiting for it before; its handle. */
+	put(person: PersonId, use: StagedFor, staged: Staged): string {
+		this.room(person, use);
+		const before = this.waiting(person, use);
+		if (before !== undefined) this.#drop(before.handle);
 		const handle = randomBytes(16).toString("hex");
 		const timer = setTimeout(() => this.#drop(handle), KEPT_MS);
 		timer.unref();
-		this.#entries.set(handle, { person, staged, timer });
+		this.#entries.set(handle, { person, use, staged, timer });
+		let handles = this.#byPerson.get(person);
+		if (handles === undefined) {
+			handles = new Set();
+			this.#byPerson.set(person, handles);
+		}
+		handles.add(handle);
 		return handle;
 	}
 
@@ -69,9 +105,7 @@ export class Staging {
 	/** `person`'s secret under `handle`, taken (the caller clears it); refused when it is gone or another's. */
 	take(person: PersonId, handle: string): Staged {
 		const staged = this.peek(person, handle);
-		const entry = this.#entries.get(handle)!;
-		clearTimeout(entry.timer);
-		this.#entries.delete(handle);
+		this.#forget(handle);
 		return staged;
 	}
 
@@ -83,10 +117,26 @@ export class Staging {
 	#drop(handle: string): void {
 		const entry = this.#entries.get(handle);
 		if (entry === undefined) return;
-		clearTimeout(entry.timer);
-		this.#entries.delete(handle);
+		this.#forget(handle);
 		clearStaged(entry.staged);
 	}
+
+	/** Takes `handle`'s entry off the lists (its secret not cleared: a `take` hands it on). */
+	#forget(handle: string): void {
+		const entry = this.#entries.get(handle)!;
+		clearTimeout(entry.timer);
+		this.#entries.delete(handle);
+		const handles = this.#byPerson.get(entry.person)!;
+		handles.delete(handle);
+		if (handles.size === 0) this.#byPerson.delete(entry.person);
+	}
+}
+
+const NONE: ReadonlySet<string> = new Set();
+
+/** Whether `a` and `b` are the same draft's same use. */
+function sameUse(a: StagedFor, b: StagedFor): boolean {
+	return a.use === b.use && a.draft.workspace === b.draft.workspace && a.draft.machine === b.draft.machine;
 }
 
 /** Clears a staged secret's bytes. */

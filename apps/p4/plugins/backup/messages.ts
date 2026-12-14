@@ -1,7 +1,7 @@
 // The backup plugin's texts people see: the kind's title and its tick, the Settings part's texts, its refusals the
 // owner can cause (a restore's among them), and why a target does not open.
 
-import { formatTime } from "@earendil-works/p4/v1";
+import { formatTime, type MessageData } from "@earendil-works/p4/v1";
 import { backupPlugin } from "./plugin.ts";
 
 /** How a time shows (a state's start, a backup's last one): one options object, so one formatter per language. */
@@ -38,12 +38,21 @@ export const messages = backupPlugin.messages({
 		more: "More sessions",
 		aSession: "A session",
 		noSession: "This session does not exist any more.",
+		// A pick of where backups go that a newer one overtook (the newer one is saved).
+		targetSuperseded: "A newer choice of where backups go was saved.",
 		folder: "A folder",
 		radius: "Your Radius account",
 		useRadius: "Back up to your Radius account",
 		restoreTitle: "Restore a Pi",
 		restoreWhy: "Bring back one of your Pis from its backup.",
 		restoreFolder: "A folder",
+		restoreOnMachine:
+			"A backup folder is on one of this Pi's machines. If it's on a machine you skipped, add that machine first.",
+		restoreOnlyThisDevice:
+			"Only this device is connected. If the backup is on another computer, add it first with Add a machine.",
+		restoreMachineReady: "Ready",
+		restoreMachineUnavailable: "Unavailable",
+		restoreAddMachine: "Add a machine",
 		restoreWhose: "Whose backup?",
 		restoreNone: "There is no Pi's backup there.",
 		/** A backup to restore: its machine, when it last backed up (`days` before today, in the reader's zone) and its sessions. */
@@ -74,5 +83,49 @@ export const messages = backupPlugin.messages({
 		notNewPi: "This Pi is not new: a restore would replace what is in it.",
 		noBackupThere: (device: string) => `There is no backup of ${device} here.`,
 		restoring: "A restore is already under way.",
+		uploadFailed: "The upload failed.",
+		stoppedDiverged: "Another Pi continued this session first: the backup's history isn't this session's.",
+		stoppedBehind: "This session lost changes its backup already holds.",
+		stoppedRefused: "The backup target refused an upload.",
+		invalidTarget: "The backup target can't be used until you change it.",
+		catchUpFailed: "This session couldn't be backed up for 7 days. Opening it tries again.",
+		restoreCancelled: "The restore was cancelled. Nothing changed: this Pi is still new.",
+		restoreFailed: "The restore failed. Nothing changed: this Pi is still new.",
+		restoreStaged: "The restore is done: Pi restarts into it.",
+		restoreReloaded: "The restore stopped: the backup plugin was reloaded. Nothing changed: this Pi is still new.",
+		restoreStuck:
+			"The restore failed after marking the restored Pi, and the mark couldn't be removed. Pi takes no changes now, and its next start may become the restored Pi.",
+		restorePulling: (done: number, total: number) =>
+			total === 0 ? "Restoring your Pi…" : `Restoring your Pi… ${done} of ${total} sessions`,
+		restoreElsewhere: "Changes made elsewhere during the restore are not kept.",
+		restoreCancel: "Cancel",
+		notSupervised:
+			"Nothing would start this Pi again after the restore: it runs in the foreground (p4 server). Start it with p4 start, then restore.",
 	},
 });
+
+/**
+ * The backup's own message an error carries, if it carries one (`details.message`, as the onboarding, the targets and
+ * the relay throw them with `invalid` or a `PluginError`): what the owner reads of a refusal.
+ */
+export function ownMessage(error: unknown): MessageData | undefined {
+	// Our own errors: `details.message` is the `MessageData` they were thrown with.
+	const message = (error as { details?: { message?: MessageData } } | null)?.details?.message;
+	return message?.namespace === messages.namespace ? message : undefined;
+}
+
+/** The message of a stop for `reason`, when the target gave none of its own. */
+export function stoppedMessage(reason: "diverged" | "behind" | "refused" | "invalid_target" | "catch_up_failed") {
+	switch (reason) {
+		case "diverged":
+			return messages.message("stoppedDiverged");
+		case "behind":
+			return messages.message("stoppedBehind");
+		case "refused":
+			return messages.message("stoppedRefused");
+		case "invalid_target":
+			return messages.message("invalidTarget");
+		case "catch_up_failed":
+			return messages.message("catchUpFailed");
+	}
+}

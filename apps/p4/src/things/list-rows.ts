@@ -27,19 +27,31 @@ import type {
 } from "@earendil-works/p4/v1";
 import type { AccessRules, GroupMeeting, Who } from "./access-rules.ts";
 import { type AllGroupsSource, allGroups } from "./all-groups.ts";
-import { type AllPeopleSource, allPeople } from "./all-people.ts";
+import { type AllPeopleSource, allPeople, type PersonRolesSource, personRoles } from "./all-people.ts";
 import type { Caches, GroupLine, PersonLine, RoleLine, ThingLine } from "./caches.ts";
 import { type Caller, NO_KIND, type Party, partyKey, partyOf, type Source } from "./contract.ts";
-import { type AllLinksSource, allInviteLinks, type InviteLinksSource, inviteLinks } from "./invite-links.ts";
+import {
+	type AllLinksSource,
+	allInviteLinks,
+	type InviteLinksSource,
+	inviteLinks,
+	type LinkPeopleSource,
+	linkPeople,
+} from "./invite-links.ts";
 import { labelled, labelOf } from "./labels.ts";
 import {
+	AgentsThingOrder,
+	LinkPersonOrder,
 	LinkRowOrder,
 	type ManagedRow,
 	ManagedRowOrder,
+	PersonRoleRowOrder,
 	PickerRowOrder,
 	PiGroupRowOrder,
 	PiLinkRowOrder,
 	PiPersonRowOrder,
+	PreviewedThingOrder,
+	PrivateLeavingOrder,
 	type ShareBy,
 	type ShareRow,
 	ShareRowOrder,
@@ -50,8 +62,17 @@ import {
 import type { LocateSource, PlaceSource } from "./located.ts";
 import type { Kinds } from "./lookup.ts";
 import { type PickerSource, pickerList } from "./picker.ts";
+import {
+	type InheritedSource,
+	type InviteAgentsSource,
+	type InvitePreviewSource,
+	inviteAgents,
+	invitePreview,
+	type PrivatePreviewSource,
+	privateLeaving,
+} from "./previews.ts";
 import type { RoleAnswer } from "./role-at.ts";
-import { type Answer, GONE, type ThingHere, type WorkspaceAccess } from "./rules.ts";
+import type { Answer, ThingHere, WorkspaceAccess } from "./rules.ts";
 import { NO_PARENT } from "./tables.ts";
 import type { Computed, RowKey, RowsSpec } from "./world-rows.ts";
 
@@ -68,6 +89,10 @@ export type ListReads = {
 	/** Counts one seek of an archive list's read (`archived-lists.ts`). */
 	readonly archivedSeek: () => void;
 	readonly now: () => number;
+	/** The machine's owner (`WorldSources.machineOwner`). */
+	readonly machineOwner: () => PersonId;
+	/** Pi's id (an owner's share row is their row there). */
+	readonly pi: () => WorkspaceId;
 };
 
 /** Which things a list shows: of a kind or an interface (`NO_KIND`: any), from here, from above, or both (`""`). */
@@ -91,8 +116,7 @@ export function hereOf(r: ListReads, workspace: WorkspaceId, caller: Caller): He
 /** `hereOf` for a caller read already as `who`. */
 export function hereAs(r: ListReads, workspace: WorkspaceId, who: Who): Here | undefined {
 	const access = r.rules.accessOf(workspace);
-	if (access === GONE || access.own === undefined) return undefined;
-	const own = r.rules.ownAnswer(workspace, who);
+	const own = r.rules.ownAnswer(workspace, access.own, who);
 	if (own === undefined) return undefined;
 	return { workspace, access, who, own, depths: r.rules.depths(workspace) };
 }
@@ -370,7 +394,7 @@ export function shareList(
  * Thing `thing` as available in the caller's workspace, when they are let in on it there or may share it (a thing of
  * a kind whose ticks are its agents' only has people only through its Share holders, `sharesThing`); else none.
  */
-function onThing(
+export function onThing(
 	r: ListReads,
 	here: Here,
 	thing: ThingId,
@@ -412,13 +436,17 @@ export function shareEntry(
 	const party = partyOf(key);
 	// A person's row read once: their name and their owner flag.
 	const person = personOf(r.c, party);
+	const owner = isOwner(person);
 	const label = party.kind === "person" ? labelled(person) : labelOf(r, party, here.who);
 	if (label === undefined) return undefined;
 	const target: ThingOrWorkspaceId = on?.thing ?? here.workspace;
-	const decided = r.c.roles.get({
-		at: role.decided.at as ThingOrWorkspaceId,
-		partyKey: role.decided.partyKey as PartyKey,
-	});
+	// An owner's row is their Admin row at Pi, the one the flag writes (things-decisions 219, 267), whatever nearer
+	// Admin row of theirs (a maker's, a group's) gives the same rung: its place and who set it. The rows stay as stored,
+	// so one taken off as owner shows that nearer row again.
+	const deciding = owner
+		? { at: r.pi(), partyKey: key }
+		: { at: role.decided.at as ThingOrWorkspaceId, partyKey: role.decided.partyKey as PartyKey };
+	const decided = r.c.roles.get(deciding);
 	// The deciding row's own rung (a None row decides no listed row: an Admin's passes it).
 	const set = decided === undefined || decided.role === "none" ? role.role : decided.role;
 	const row: ShareRow = {
@@ -428,7 +456,7 @@ export function shareEntry(
 		unnamed: label.unnamed,
 		role: role.role,
 		extras: [...role.extras],
-		from: role.decided.at === target ? null : (role.decided.at as WorkspaceId),
+		from: deciding.at === target ? null : (deciding.at as WorkspaceId),
 		by: whyOf(r, decided, here.who),
 		set,
 		rowHere: r.c.roles.get({ at: target, partyKey: key }) !== undefined,
@@ -437,7 +465,7 @@ export function shareEntry(
 		whenPrivate: on === undefined ? r.rules.whenPrivateRole(parties, here.workspace, undefined).role : null,
 		// A workspace's list names parties with a row of their own on its path, present there: their pages open (no walk).
 		opens: party.kind !== "agent" && (on === undefined || opensHere(r, here, party)),
-		owner: isOwner(person),
+		owner,
 	};
 	return { row, named: setterOf(decided?.by) };
 }
@@ -607,7 +635,10 @@ const NO_MEETING: GroupMeeting = { kind: "none" };
  * A keyed value's source as its object names it: where one target sits (`Locate`), or where one thing lives for its
  * asker (`ThingPlace`).
  */
-export type KeyedSource = ({ readonly kind: "locate" } & LocateSource) | ({ readonly kind: "place" } & PlaceSource);
+export type KeyedSource =
+	| ({ readonly kind: "locate" } & LocateSource)
+	| ({ readonly kind: "place" } & PlaceSource)
+	| ({ readonly kind: "inherited" } & InheritedSource);
 
 /** A computed list's source as its object names it: which list, where, for whom, filtered how. */
 export type ComputedSource =
@@ -617,7 +648,12 @@ export type ComputedSource =
 	| ({ readonly list: "allLinks"; readonly workspace: WorkspaceId } & AllLinksSource)
 	| ({ readonly list: "allGroups"; readonly workspace: WorkspaceId } & AllGroupsSource)
 	| ({ readonly list: "allPeople"; readonly workspace: WorkspaceId } & AllPeopleSource)
-	| ({ readonly list: "picker" } & PickerSource);
+	| ({ readonly list: "picker" } & PickerSource)
+	| ({ readonly list: "linkPeople" } & LinkPeopleSource)
+	| ({ readonly list: "personRoles"; readonly workspace: WorkspaceId } & PersonRolesSource)
+	| ({ readonly list: "invitePreview" } & InvitePreviewSource)
+	| ({ readonly list: "inviteAgents" } & InviteAgentsSource)
+	| ({ readonly list: "privateLeaving" } & PrivatePreviewSource);
 
 /**
  * The World's spec of `source`'s rows: where and for whom, its list's order, its rows computed over `r`, whole and by
@@ -685,6 +721,18 @@ export function rowsSpecOf(r: ListReads, source: ComputedSource): RowsSpec<Schem
 				compute: () => pickerList(r, source, r.pickerRead),
 				keyed: { kind: "parties", keyOf: partyKeyOf },
 			};
+		// The selected link's people, a person's roles and the confirmations' previews: asked again whole, never patched
+		// by key (`world.ts`).
+		case "linkPeople":
+			return { ...base, order: LinkPersonOrder, compute: () => linkPeople(r, source), keyed: undefined };
+		case "personRoles":
+			return { ...base, order: PersonRoleRowOrder, compute: () => personRoles(r, source), keyed: undefined };
+		case "invitePreview":
+			return { ...base, order: PreviewedThingOrder, compute: () => invitePreview(r, source), keyed: undefined };
+		case "inviteAgents":
+			return { ...base, order: AgentsThingOrder, compute: () => inviteAgents(r, source), keyed: undefined };
+		case "privateLeaving":
+			return { ...base, order: PrivateLeavingOrder, compute: () => privateLeaving(r, source), keyed: undefined };
 	}
 }
 

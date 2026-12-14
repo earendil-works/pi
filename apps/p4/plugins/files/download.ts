@@ -24,7 +24,7 @@ import { Http, type HttpRequest, type HttpResponse, Things } from "@earendil-wor
 import { MachineConnections, type MachineKeep } from "@earendil-works/p4/v1/server/environments";
 import { isPage, mediaOf } from "./file-type.ts";
 import { DOWNLOAD_PATH, PAGE_PATH } from "./own.ts";
-import { must, placed } from "./places.ts";
+import { must, realPathOn } from "./places.ts";
 import { filesPlugin } from "./plugin.ts";
 import { onEnd, startTransfer } from "./transfer.ts";
 
@@ -51,14 +51,24 @@ type Served = "download" | "page";
 
 /**
  * A page's own CSP (the route's replaces the page's): its inline styles and `data:` pictures and fonts, nothing loaded
- * from anywhere, framed only by the page's own origin; Chord's inline answer adds `sandbox` (no scripts, forms or
- * popups, an origin of its own).
+ * from anywhere; Chord's inline answer adds `sandbox` (no scripts, forms or popups, an origin of its own). Who may frame
+ * it is `pageHeaders`'.
  */
 const PAGE_CSP =
-	"default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+	"default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'";
 
-/** What a page's answer adds: its CSP, and framing by the page's own origin (the default `DENY` replaced). */
-const PAGE_HEADERS = { "Content-Security-Policy": PAGE_CSP, "X-Frame-Options": "SAMEORIGIN" } as const;
+/**
+ * What a page's answer to `request` adds: its CSP, framed by the page's own origin and by the request's framer (the
+ * Radius shell around the page: `frame-ancestors` is checked against every ancestor, so without it the shell's page
+ * can't show the frame). With a framer, `frame-ancestors` alone speaks (`X-Frame-Options` names no origin); without
+ * one, `SAMEORIGIN` replaces Chord's default `DENY`.
+ */
+function pageHeaders(request: HttpRequest): Readonly<Record<string, string>> {
+	if (request.framer === undefined) {
+		return { "Content-Security-Policy": `${PAGE_CSP}; frame-ancestors 'self'`, "X-Frame-Options": "SAMEORIGIN" };
+	}
+	return { "Content-Security-Policy": `${PAGE_CSP}; frame-ancestors 'self' ${request.framer}` };
+}
 
 /**
  * The answer to `request` on the route serving as `served`: the file's bytes, 400 for a malformed address, 403 when
@@ -77,7 +87,9 @@ async function download(
 	// What the request opened, closed once at its end, or at once when it fails before it answers.
 	let close: (() => void) | undefined;
 	try {
-		const reader = must(await at.env.openBinaryReader(await placed(at, path, working), { noFollow: true }, working));
+		const reader = must(
+			await at.env.openBinaryReader(await realPathOn(at, path, working), { noFollow: true }, working),
+		);
 		// The close runs past the request's scope.
 		close = () => void reader.close(BACKGROUND_CONTEXT);
 		const { name, size } = must(await reader.info(working));
@@ -98,7 +110,7 @@ async function download(
 				download: name,
 				inline: true,
 				read,
-				headers: PAGE_HEADERS,
+				headers: pageHeaders(request),
 			};
 		return {
 			kind: "bytes",

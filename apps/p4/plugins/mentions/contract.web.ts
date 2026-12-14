@@ -5,19 +5,29 @@
 // path an answer wrote is read as a mention of it (`PathReader`), and the place a chip of it adds to where the
 // composer's sources look (`scope`: a workspace, a folder). `MentionTypes` holds them by type name, each with its
 // group: people and agents, things here (every kind opted in with `thingMention`, one group), or a group of its own. A
-// mention as the composer holds it (`MentionChip`, in drafts). Types, schemas and registrations only.
+// mention as the composer holds it (`MentionChip`, in drafts). Types, schemas and registrations only; mentions on a
+// drag (`mention-drag.ts`) and a source's search (`mention-search.ts`) come from their own files.
 
 import {
+	arr,
+	bool,
+	type Ctx,
 	collect,
 	type FacetSelf,
 	type JsonValue,
 	lit,
 	type MessageData,
+	map,
+	nul,
+	num,
 	obj,
+	type P4Principal,
+	recursive,
 	type Static,
 	str,
 	type TableItem,
-	unknown,
+	union,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { SentMention } from "@earendil-works/p4/v1/harness";
 import type { Destination, Target } from "@earendil-works/p4/v1/web";
@@ -26,6 +36,12 @@ import type { ComponentType, ReactElement, ReactNode } from "react";
 import { LABEL_MAX, type MentionScope, type MentionType, MentionTypeName, type MentionWhere } from "./contract.ts";
 import { mentionsPlugin } from "./plugin.ts";
 
+export {
+	carriesMentions,
+	type DraggedMentions,
+	dragMentions,
+	droppedMentions,
+} from "./mention-drag.ts";
 export { useMentionSearch } from "./mention-search.ts";
 export { byRank } from "./rank.ts";
 export { type ThingMentionPage, thingMention } from "./things-web.ts";
@@ -47,6 +63,17 @@ export type MentionTypePage<R extends JsonValue> = {
 	/** What a screen reader says a chip of `subject` is ("person"); none: the title. */
 	readonly describe?: (subject: R) => MessageData;
 	/**
+	 * The text a sent chip of `subject` (labelled `label`) dragged out carries for targets other than this origin's page
+	 * (a field, a terminal, another app): a file's full path. None: the address a click on it opens, else `@<label>`.
+	 */
+	readonly dragText?: (subject: R, label: string) => string;
+	/**
+	 * The file a mention of `subject` (labelled `label`) dragged out of the page is, read in workspace `from` (where the
+	 * drag started), for a host that puts files where a drag is dropped (the apps: a file in Finder). None, or
+	 * `undefined` for a subject (a folder): it carries only its text.
+	 */
+	readonly dragFile?: (subject: R, label: string, from: WorkspaceId) => DragFile | undefined;
+	/**
 	 * The place a chip of `subject` (labelled `label`) adds to where the composer's sources look (a workspace, a
 	 * folder); `where` is the composer's own. None, or `undefined` for a subject: the chip adds none.
 	 */
@@ -58,6 +85,15 @@ export type MentionTypePage<R extends JsonValue> = {
 	 * reads every path.
 	 */
 	readonly pathReader?: ComponentType<PathReaderProps<R>>;
+};
+
+/**
+ * A file a mention dragged out of the page is (`MentionTypePage.dragFile`): the name it is written as, and its
+ * single-use download address, made when the host asks for it, with `ctx` (the asker's: live while it asks).
+ */
+export type DragFile = {
+	readonly name: string;
+	readonly url: (ctx: Ctx<P4Principal>) => Promise<string>;
 };
 
 /** What a type's `PathReader` is rendered with: where the conversation shows, and where it reports its `read`. */
@@ -159,6 +195,14 @@ export type ChipTooltipProps = {
 export type MentionOutcome = SentMention["outcome"];
 
 /**
+ * A mention's subject as a chip holds it: a JSON value, whichever type's (its type's own schema checks it when it is
+ * sent), so a draft holding chips is data its slot can store.
+ */
+const ChipSubject = recursive<JsonValue>(mentionsPlugin.id("json"), (self) =>
+	union([str(), num(), bool(), nul(), arr(self), map(self)]),
+);
+
+/**
  * A mention as the composer holds it (an Elanor chip: `id` is the editor's, one per chip), every type alike: people,
  * things, files. Stored in drafts.
  */
@@ -167,7 +211,7 @@ export const MentionChip = obj({
 	id: str(),
 	label: str({ min: 1, max: LABEL_MAX }),
 	type: MentionTypeName,
-	subject: unknown(),
+	subject: ChipSubject,
 });
 
 /** A mention as the composer holds it (see `MentionChip`). */

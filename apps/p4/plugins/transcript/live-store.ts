@@ -76,7 +76,7 @@ export class LiveStore {
 	#shown: LiveSlices = IDLE;
 	/** The newest slices, shown at the next flush. */
 	#next: LiveSlices = IDLE;
-	#live: unknown;
+	#live: LiveState | undefined;
 	#inbox: unknown;
 	readonly #dirty = new Set<SliceKey>();
 	readonly #listeners = new Map<SliceKey, Set<() => void>>();
@@ -90,20 +90,27 @@ export class LiveStore {
 	set(docs: Readonly<Record<string, unknown>>): void {
 		const live = docs["pi.live"] as LiveState | undefined;
 		const inbox = docs["pi.inbox"] as { readonly items?: readonly QueuedInput[] } | undefined;
-		if (live === this.#live && inbox === this.#inbox) return;
+		const prior = this.#live;
+		if (live === prior && inbox === this.#inbox) return;
 		this.#live = live;
 		this.#inbox = inbox;
 		const before = this.#next;
 		const tools = live?.tools;
 		const nestedTools = live?.nestedTools;
+		// Slots whose array is the one before (an inbox change, another part of `pi.live`) are not walked again.
 		const next: LiveSlices = {
 			answer: live?.generation?.message,
 			busy: live?.run !== undefined,
 			failure: live?.runFailure,
 			compactions: live?.compactions,
 			queued: inbox?.items ?? NO_QUEUED,
-			slots: tools === undefined ? NO_SLOTS : slotsOf(tools, before.slots),
-			nested: nestedTools === undefined ? NO_NESTED : nestedOf(nestedTools, before.nested),
+			slots: tools === prior?.tools ? before.slots : tools === undefined ? NO_SLOTS : slotsOf(tools, before.slots),
+			nested:
+				nestedTools === prior?.nestedTools
+					? before.nested
+					: nestedTools === undefined
+						? NO_NESTED
+						: nestedOf(nestedTools, before.nested),
 		};
 		this.#next = next;
 		for (const key of ["answer", "busy", "failure", "compactions", "queued", "slots", "nested"] as const) {
@@ -126,18 +133,21 @@ export class LiveStore {
 			listeners = new Set();
 			this.#listeners.set(key, listeners);
 		}
-		listeners.add(listener);
+		// One entry per subscription, so the same function subscribed twice hears until both end.
+		const entry = () => listener();
+		listeners.add(entry);
 		return () => {
-			listeners.delete(listener);
+			if (!listeners.delete(entry)) return;
 			if (listeners.size === 0) this.#listeners.delete(key);
 		};
 	}
 
 	/**
-	 * Settles what is pending at once (the conversation's page parts are gone, the frame is no longer waited for): a
-	 * part that comes back reads the newest slices, even when the next view's documents are the same objects.
+	 * Settles what is pending at once, without waiting for the frame: the first view's slices show with its rows, and
+	 * a part that comes back after the last one went reads the newest slices, even when the next view's documents are
+	 * the same objects.
 	 */
-	close(): void {
+	settle(): void {
 		if (this.#cancel === undefined) return;
 		this.#cancel();
 		this.#flush();

@@ -5,7 +5,8 @@
 // another host holds the server unless `replace=1`; a refusal a case sets: 401, 403, 429 with `Retry-After`), control
 // messages and data frames on it, an HTTP channel's request body sent within its window and its response's credit
 // granted as a case reads it, and a WebSocket channel paired with the socket the Pi opens for it
-// (`/v1/servers/<id>/channels/<connection>`, `pi-server.channel.v1`, the bearer). Its upgrade answer names the
+// (`/v1/servers/<id>/channels/<connection>`, `pi-server.channel.v1`, a single-use ticket for a host that asked for
+// `channel_tickets=1`, the bearer otherwise or when a case turns tickets off). Its upgrade answer names the
 // forwards' origin templates (`x-radius-forward-origin`, `x-radius-public-forward-origin`) unless a case clears them,
 // as an older gateway; a case opens a forward's channel by naming it (`forward`, the forward's public origin, no
 // principal for a visitor) in `open`. What the cases check is kept: every connect attempt, the most unacknowledged
@@ -94,6 +95,10 @@ export class FakeRelay {
 	readonly attempts: Attempt[] = [];
 	/** Whether another host holds the server: a connect without `replace=1` is refused with 409. */
 	occupied = false;
+	/** Whether to issue tickets when the host asks; off for an older relay. */
+	channelTickets = true;
+	/** Simulate a ticketed upgrade reaching an older gateway: refuse it with 401, then require a bearer. */
+	refuseChannelTickets = false;
 	/** The forwards' origin templates its upgrade answer names; `undefined`: none, as an older gateway. */
 	origins: { readonly forward: string; readonly publicForward: string } | undefined = FORWARD_ORIGINS;
 	/** The next connects' refusal (a status, and `Retry-After` for 429), until a case clears it. */
@@ -103,7 +108,8 @@ export class FakeRelay {
 	readonly #sockets = new WebSocketServer({ noServer: true, handleProtocols: (offered) => [...offered][0] ?? false });
 	readonly #listeners = new Map<string, Listener>();
 	/** Each WebSocket channel waiting for the Pi's socket, by id. */
-	readonly #pending = new Map<string, (answer: SocketAnswer) => void>();
+	readonly #pending = new Map<string, { ticket: string | undefined; resolve(answer: SocketAnswer): void }>();
+	#tickets = false;
 	#attempted: (() => void)[] = [];
 	#host: WebSocket | undefined;
 	#connected = Promise.withResolvers<WebSocket>();
@@ -242,8 +248,9 @@ export class FakeRelay {
 	): Promise<SocketAnswer> {
 		const host = await this.connected();
 		const id = randomUUID();
+		const ticket = this.#tickets ? randomUUID() : undefined;
 		const answer = new Promise<SocketAnswer>((resolve, reject) => {
-			this.#pending.set(id, resolve);
+			this.#pending.set(id, { ticket, resolve });
 			this.#listeners.set(id, {
 				message: (message) => {
 					if (message.kind === "close") resolve({ kind: "refused", code: message.code });
@@ -251,7 +258,8 @@ export class FakeRelay {
 				gone: reject,
 			});
 		});
-		host.send(JSON.stringify({ ...opening(id, "ws", { method: "GET", path, headers }), ...open }));
+		const message = opening(id, "ws", { method: "GET", path, headers });
+		host.send(JSON.stringify({ ...message, channel_ticket: ticket, ...open }));
 		try {
 			return await named(answer, `the channel to ${path}`);
 		} finally {
@@ -292,7 +300,7 @@ export class FakeRelay {
 		const bearer = (request.headers.authorization ?? "").replace(/^Bearer /, "");
 		const protocols = request.headers["sec-websocket-protocol"] ?? "";
 		const channel = /^\/v1\/servers\/[0-9a-f-]{36}\/channels\/([0-9a-f-]{36})$/.exec(url.pathname);
-		if (this.oauth.valid.has(bearer) && channel !== null) {
+		if (channel !== null) {
 			this.#channel(channel[1]!, protocols, request, socket, head);
 			return;
 		}
@@ -301,6 +309,7 @@ export class FakeRelay {
 			this.#sockets.handleUpgrade(request, socket, head, (ws) => {
 				this.occupied = false;
 				this.#record({ url, bearer, protocols, refused: undefined, at: Date.now() });
+				this.#tickets = this.channelTickets && url.searchParams.get("channel_tickets") === "1";
 				this.#accepted(ws);
 			});
 			return;
@@ -341,7 +350,20 @@ export class FakeRelay {
 			socket.end("HTTP/1.1 404 Not Found\r\n\r\n");
 			return;
 		}
-		this.#sockets.handleUpgrade(request, socket, head, (ws) => waiting({ kind: "paired", socket: ws }));
+		const { authorization, "x-radius-channel-ticket": ticket } = request.headers;
+		const authorized =
+			waiting.ticket === undefined
+				? ticket === undefined &&
+					authorization?.startsWith("Bearer ") &&
+					this.oauth.valid.has(authorization.slice(7))
+				: authorization === undefined && ticket === waiting.ticket;
+		if (!authorized || (waiting.ticket !== undefined && this.refuseChannelTickets)) {
+			if (authorized) waiting.ticket = undefined;
+			socket.end("HTTP/1.1 401 Unauthorized\r\n\r\n");
+			return;
+		}
+		this.#pending.delete(id);
+		this.#sockets.handleUpgrade(request, socket, head, (ws) => waiting.resolve({ kind: "paired", socket: ws }));
 	}
 
 	#accepted(ws: WebSocket): void {

@@ -1,14 +1,16 @@
 // Share's Add people (target §14, §18), in a sheet on the make step's frame and the settings rows: Who (People and
 // groups, or Agents: the picker's `people` or the sessions' agents, `useAgentsPicker`), the one to add picked from the
-// searched rows (✓ on it), Their role (a pick of the rungs, Viewer first, the least), then one Add in the foot (held
-// with "Pick someone first." until one is picked): one `setRole` here or on the thing. A session's agents given a role
+// searched rows (✓ on it; a new search drops the pick, so Add never gives a role to someone the rows no longer show),
+// Their role (a pick of the rungs, Viewer first, the least), then one Add in the foot (held with "Pick someone
+// first." until one is picked): one `setRole` here or on the thing, keeping the plugin roles of a party Share lists
+// already (`rows`: the rung changes, nothing else). A session's agents given a role
 // outside their session make that session Private in the same commit (target §11, "A setup agent"): the sheet says so
 // before Add, as Private's switch names who stops coming in, unless the session is Private already; while that is
 // unknown it says so and Add waits. A refusal (a party no longer offered, a group outside its subtree) is shown in
 // words and the sheet stays.
 
 import { Button, Text } from "@earendil-works/elanor-react";
-import type { PickerRow, Rung, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { PickerRow, Rung, ShareRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { RUNGS } from "@earendil-works/p4/v1";
 import {
 	PickRow,
@@ -16,11 +18,11 @@ import {
 	RowNote,
 	SheetFrame,
 	useAction,
-	useDialog,
 	useMessages,
 	useNarrowViewport,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
+import { useDialog } from "@earendil-works/p4/v1/web/kit";
 import { type ReactNode, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import makeStyles from "./make-step.module.css";
@@ -36,10 +38,13 @@ export function AddPeople({
 	thing,
 	home,
 	share,
+	rows,
 	onClose,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly thing: ThingId | undefined;
+	/** Share's parties now (`undefined` while they load): one picked who is among them keeps their plugin roles. */
+	readonly rows: readonly ShareRow[] | undefined;
 	/** Where the row sits: `workspace`, or the thing's home (where the World judges a session's agents' row). */
 	readonly home: WorkspaceId;
 	readonly share: ShareTicks;
@@ -49,7 +54,7 @@ export function AddPeople({
 	const label = usePartyLabel();
 	const narrow = useNarrowViewport();
 	const { sheet, open } = useDialog(onClose);
-	const action = useAction();
+	const action = useAction(share);
 	const [among, setAmong] = useState<"people" | "agents">("people");
 	const [picked, setPicked] = useState<PickerRow | undefined>(undefined);
 	const [role, setRole] = useState<Rung>("viewer");
@@ -77,6 +82,7 @@ export function AddPeople({
 					key={among}
 					label={among === "agents" ? t("addAgentsFind") : t("addPeopleFind")}
 					onPick={setPicked}
+					onSearch={() => setPicked(undefined)}
 					picked={picked?.partyKey}
 					purpose={among}
 					workspace={workspace}
@@ -112,8 +118,14 @@ export function AddPeople({
 										picked === undefined
 											? undefined
 											: action.run(async (ctx) => {
+													const listed = rows?.find((row) => row.partyKey === picked.partyKey);
 													await share.setRole(
-														{ party: picked.party, role, ...(thing === undefined ? {} : { thing }) },
+														{
+															party: picked.party,
+															role,
+															extras: listed === undefined ? [] : [...listed.extras],
+															...(thing === undefined ? {} : { thing }),
+														},
 														ctx,
 													);
 													sheet.close();
@@ -169,6 +181,14 @@ function HeldPrivacy({
 }) {
 	const held = useWorkspace(session, INFO);
 	if (held.kind === "loading") return children("unknown");
+	// The session's info broke: why, and Add waits as while it loads (inert or refused: the warning, as it may go).
+	if (held.kind === "failed")
+		return (
+			<>
+				<ErrorLine text={held.error} />
+				{children("unknown")}
+			</>
+		);
 	const info = held.kind === "ready" ? held.held.data.info : undefined;
 	if (info?.present === true && info.private) return children("stays");
 	return children("goes");

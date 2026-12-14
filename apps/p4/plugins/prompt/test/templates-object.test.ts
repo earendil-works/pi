@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	type FolderPath,
+	followMembers,
 	type Host,
 	type P4Principal,
 	type Reference,
@@ -26,6 +27,7 @@ import { makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids, owner, person, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
+import { eventually } from "../../../test/until.ts";
 import { HOME_FOLDER } from "../listed-location.ts";
 import { type FoundTemplates, TemplatesList } from "../templates-list.ts";
 
@@ -104,11 +106,16 @@ function held(
 /** Waits until the list is found and `done` takes it; what it found. */
 async function listed(ref: Reference<typeof TemplatesList>, done: (found: FoundTemplates) => boolean, what: string) {
 	await until(ref.state, (state) => state.kind === "live", within("the list live", context));
-	return (await until(
-		ref.templates,
-		(value) => value.kind === "found" && done(value),
-		within(what, context),
-	)) as FoundTemplates;
+	followMembers(ref, ["templates"]);
+	const found = (): FoundTemplates | undefined =>
+		ref.status.value !== "found"
+			? undefined
+			: { kind: "found", templates: ref.templates.value.rows.map(({ position: _, ...template }) => template) };
+	return eventually(() => {
+		const value = found();
+		if (value === undefined || !done(value)) throw new Error(`not yet: ${what}`);
+		return value;
+	});
 }
 
 /** The names of what `found` lists. */
@@ -196,15 +203,15 @@ describe("who may see the prompt templates a location gives", () => {
 					machine: w!.machine,
 					folder: w!.work as FolderPath,
 				});
-				return until(
-					ref.templates,
-					(value) => value.kind === "found" && value.templates.length > 0,
-					within("found", ctx),
-				);
+				followMembers(ref, ["templates"]);
+				return until(ref.templates, (value) => value.rows.length > 0, within("found", ctx));
 			},
 			context,
 			{ principal: agents },
 		);
-		assert.deepEqual(found.kind === "found" ? names(found) : [], ["review"]);
+		assert.deepEqual(
+			found.rows.map(({ name }) => name),
+			["review"],
+		);
 	});
 });

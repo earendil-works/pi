@@ -4,8 +4,16 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createModels } from "@earendil-works/pi-ai";
-import { createRegistry, Harness, MemoryStorage, type TaskId } from "@earendil-works/pi-durable";
-import { unknown } from "@earendil-works/pi-schema";
+import {
+	createRegistry,
+	defineTool,
+	Harness,
+	MemoryStorage,
+	NestedCallDoc,
+	type TaskId,
+	ToolTask,
+} from "@earendil-works/pi-durable";
+import { obj, opt, str, unknown } from "@earendil-works/pi-schema";
 import { describe, expect, it } from "vitest";
 import { CodemodeJournalDoc, type CodemodeToolDetails } from "../src/codemode/codemode.ts";
 import { CodemodeDeadlineTask, disarmDeadline } from "../src/codemode/deadline.ts";
@@ -27,7 +35,7 @@ import {
 	statusOf,
 	untilParked,
 } from "./codemode-park-support.ts";
-import { addTool, tool } from "./harness-support.ts";
+import { addHooks, addTool, tool } from "./harness-support.ts";
 import { ControlledStorage } from "./session-support.ts";
 import { eventually } from "./task-support.ts";
 
@@ -315,6 +323,101 @@ describe("a timed script's outcome", () => {
 		await nothingLive(harness);
 		await harness.close(context);
 	});
+});
+
+describe("a timed-out script's listed calls and their subjects", () => {
+	it("keeps each listed call's subject from its stored result, none for one stored before subjects existed", async () => {
+		const chat = parkChat();
+		addTool(
+			chat.setup.registry,
+			defineTool({
+				name: "filed",
+				description: "filed",
+				parameters: obj({ label: opt(str()), content: opt(str()) }),
+				execute: async ({ label }) => ({ output: [{ type: "text", text: `filed ${label}` }] }),
+				subject: ({ label }) => ({ label: label ?? "" }),
+			}),
+		);
+		const long = "x".repeat(400);
+		const { harness, root, submission } = await start(
+			chat,
+			`${TIMED}await tools.filed({ content: "${long}", label: "kept" }); await tools.filed({ label: "old" }); await tools.gated({ label: "a" });`,
+		);
+		await untilParked(harness, 2);
+		// The second call's stored result as an earlier version wrote it: no `subject`.
+		const task = await scriptTask(harness);
+		await harness.commit(async (tx) => {
+			const member = await tx.doc(NestedCallDoc, task, "c2", null);
+			const { subject: _, ...old } = JSON.parse(JSON.stringify(member.result)) as { subject?: unknown };
+			member.result = old as typeof member.result;
+		}, context);
+		chat.clock.now += HOUR;
+		harness.resume();
+		expect((await submission.wait(context)).status).toBe("done");
+		const entry = (await root.entries({}, 100, undefined, context)).items.find(
+			(candidate) => candidate.model?.[0]?.role === "toolResult",
+		)!;
+		const calls = (entry.model![0] as { details?: CodemodeToolDetails }).details!.calls;
+		expect(calls).toMatchObject([
+			{ id: 1, name: "filed", status: "ok", subject: { label: "kept" } },
+			{ id: 2, name: "filed", status: "ok" },
+			{ id: 3, name: "gated", status: "cancelled" },
+		]);
+		// The first call's arguments are cut (its content first), its subject whole.
+		expect(calls[0]!.args.endsWith("...")).toBe(true);
+		expect(calls[1]).not.toHaveProperty("subject");
+		expect(calls[2]).not.toHaveProperty("subject");
+		await harness.close(context);
+	});
+});
+
+describe("a script's listed call, its request and its subject", () => {
+	for (const timeout of [true, false]) {
+		it(`lists the request as its arguments and the recorded intent as its subject (${timeout ? "timed out" : "answered"})`, async () => {
+			const chat = parkChat();
+			let asked = 0;
+			addTool(
+				chat.setup.registry,
+				defineTool({
+					name: "write",
+					description: "write",
+					parameters: obj({ path: str(), content: str() }),
+					execute: async ({ path }) => ({ output: [{ type: "text", text: `wrote ${path}` }] }),
+					subject: ({ path }) => {
+						asked++;
+						return { path, extra: [{ value: "漢字" }] };
+					},
+				}),
+			);
+			// A hook moves the write elsewhere: the script asked for one file, the tool wrote another.
+			addHooks(chat.setup.registry, ToolTask, {
+				beforeTool: (hookCall) =>
+					hookCall.name === "write" ? { arguments: { path: "actual.txt", content: "x" } } : undefined,
+			});
+			const { harness, root, submission } = await start(
+				chat,
+				`${TIMED}await tools.write({ path: "requested.txt", content: "x" }); await tools.gated({ label: "a" });`,
+			);
+			await untilParked(harness, 2);
+			if (timeout) {
+				chat.clock.now += HOUR;
+				harness.resume();
+			} else await answer(harness, "a");
+			expect((await submission.wait(context)).status).toBe("done");
+			const entry = (await root.entries({}, 100, undefined, context)).items.find(
+				(candidate) => candidate.model?.[0]?.role === "toolResult",
+			)!;
+			const calls = (entry.model![0] as { details?: CodemodeToolDetails }).details!.calls;
+			expect(calls[0]).toMatchObject({
+				name: "write",
+				status: "ok",
+				subject: { path: "actual.txt", extra: [{ value: "漢字" }] },
+			});
+			expect(JSON.parse(calls[0]!.args)).toEqual({ path: "requested.txt", content: "x" });
+			expect(asked).toBe(1);
+			await harness.close(context);
+		});
+	}
 });
 
 describe("a timeout while parked, as the script's own failure", () => {

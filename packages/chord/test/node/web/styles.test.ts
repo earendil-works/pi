@@ -162,9 +162,12 @@ describe.skipIf(CHROMIUM === undefined)("a page's plugin stylesheets", () => {
 		return browser.evaluate<string[]>("(globalThis.recording = false, frames)");
 	}
 
-	/** The `href`s of the stylesheet links of plugin `dir`. */
+	/**
+	 * The `href`s of the stylesheet links of plugin `dir`, by its path: a bare `dir.` also matched another plugin's
+	 * hash (`…dbc.css` for `c`), which changes with any change of the page's code.
+	 */
 	const linksOf = (dir: string): string =>
-		`Array.from(document.querySelectorAll('link[href*="${dir}."]'), (link) => link.getAttribute("href") + (link.media ? " " + link.media : ""))`;
+		`Array.from(document.querySelectorAll('link[href*="/plugin/${dir}."]'), (link) => link.getAttribute("href") + (link.media ? " " + link.media : ""))`;
 
 	it("loads a slow new stylesheet before the reload: a renamed class is styled in its first frame, the old one never missing", async () => {
 		const app = await started({ box: partPlugin("part", "v1", ".box { color: rgb(1, 2, 3); }") });

@@ -16,7 +16,7 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
-import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
+import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { ids, refused, testModelProvider, within } from "@earendil-works/p4/v1/testing";
 import { kindHooks } from "../../../test/things/kind-hooks.ts";
@@ -27,28 +27,34 @@ import { type SessionsServer, sessionsServer, withMachines, withModels } from ".
 
 let s: SessionsServer;
 let device: MachineId;
+/** Where `s.folder` makes the test's folders: what their full paths start with. */
+let root: string;
 
 beforeEach(async () => {
 	s = await sessionsServer(context, [...(await withMachines(context)), ...(await withModels(context))]);
 	const one = await s.n.host.get(OneThing, { kind: ThisDevice.name }, context);
 	device = ids.thing(await until(one.thing, (id) => id !== "", within("This device", context)), MachineV1);
 	one.release();
+	root = await s.folder("");
 });
 
 afterEach(() => s.close());
 
-/** Makes a session in Pi as `person` at folder `folder` on This device, with `more` input. */
-const make = (person: Person, folder: string, more: object = {}) =>
+/** Makes a session in Pi as `person` at folder `folder` (a real one, `s.folder`) on This device, with `more` input. */
+const make = async (person: Person, folder: string, more: object = {}) =>
 	s.n.things.makeWorkspace(
 		{
 			kind: SessionWorkspace.name,
 			workspace: s.n.pi,
 			name: folder,
-			input: { location: { machine: device, folder: ids.folder(folder) }, ...more },
+			input: { location: { machine: device, folder: await s.folder(folder) }, ...more },
 			by: { kind: "person", person: person.person },
 		},
 		context,
 	);
+
+/** Recent folders by the names `s.folder` made them from (`/a`). */
+const names = (folders: readonly string[]) => folders.map((folder) => folder.slice(root.length));
 
 /** Waits until `held`'s folders are `count` long (the session kind's `made` writes them after the make's commit). */
 const counted = (held: Reference<typeof RecentFolders>, count: number, ctx: Ctx<P4Principal>) =>
@@ -72,12 +78,12 @@ describe("a person's recent folders", () => {
 		await recent(bob, device, (held, ctx) => counted(held, 1, ctx));
 		await recent(ann, device, async (held, ctx) => {
 			await counted(held, 1, ctx);
-			assert.deepEqual(held.folders.value, ["/a"], "Ann's own makes only");
+			assert.deepEqual(names(held.folders.value), ["/a"], "Ann's own makes only");
 			await make(ann, "/c");
 			await counted(held, 2, ctx);
-			assert.deepEqual(held.folders.value, ["/c", "/a"]);
+			assert.deepEqual(names(held.folders.value), ["/c", "/a"]);
 		});
-		await recent(ann, ids.thing("box", MachineV1), async (held) => assert.deepEqual(held.folders.value, []));
+		await recent(ann, ids.thing("box", MachineV1), async (held) => assert.deepEqual(names(held.folders.value), []));
 	});
 
 	// Astra, round 1: a refused make wrote its folder in the make's preparation, evicting a real one.
@@ -85,7 +91,7 @@ describe("a person's recent folders", () => {
 		const ann = await s.n.person("Ann");
 		const provider = ids.thing(
 			await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context),
-			ModelProviderV1,
+			ModelProviderV2,
 		);
 		for (const folder of ["/a", "/b", "/c", "/d", "/e"]) await make(ann, folder);
 		await refused(
@@ -95,8 +101,12 @@ describe("a person's recent folders", () => {
 		);
 		await make(ann, "/f");
 		await recent(ann, device, async (held, ctx) => {
-			await until(held.folders, (folders) => folders[0] === "/f", within("the last make", ctx));
-			assert.deepEqual(held.folders.value, ["/f", "/e", "/d", "/c", "/b"], "the refused make's folder never kept");
+			await until(held.folders, (folders) => names(folders)[0] === "/f", within("the last make", ctx));
+			assert.deepEqual(
+				names(held.folders.value),
+				["/f", "/e", "/d", "/c", "/b"],
+				"the refused make's folder never kept",
+			);
 		});
 	});
 
@@ -116,8 +126,9 @@ describe("a person's recent folders", () => {
 		try {
 			const session = sessionOf(await make(ann, "/original"));
 			await entered.promise;
+			const moved = await s.folder("/moved");
 			await s.n.holding(ann, session, await s.agentOf(session), (agent, ctx) =>
-				agent.moveLocation!({ location: { machine: device, folder: ids.folder("/moved") } }, ctx),
+				agent.moveLocation!({ location: { machine: device, folder: moved } }, ctx),
 			);
 			const agent = await s.agentOf(session);
 			gate.resolve();
@@ -127,7 +138,11 @@ describe("a person's recent folders", () => {
 				within("the make's made", context),
 			);
 			await recent(ann, device, async (held) =>
-				assert.deepEqual(held.folders.value, ["/moved", "/original"], "the move and the make, each its own use"),
+				assert.deepEqual(
+					names(held.folders.value),
+					["/moved", "/original"],
+					"the move and the make, each its own use",
+				),
 			);
 		} finally {
 			gate.resolve();
@@ -173,7 +188,7 @@ describe("a person's recent folders", () => {
 				within("the retried made", context),
 			);
 			await recent(ann, device, async (held) =>
-				assert.deepEqual(held.folders.value, ["/b", "/a"], "a retried make keeps its place"),
+				assert.deepEqual(names(held.folders.value), ["/b", "/a"], "a retried make keeps its place"),
 			);
 		} finally {
 			gate.resolve();
@@ -197,7 +212,7 @@ describe("a person's recent folders", () => {
 			await counted(held, 1, ctx);
 			await s.n.reload();
 			await until(held.state, (state) => state.kind === "live", within("bound again", ctx));
-			assert.deepEqual(held.folders.value, ["/a"]);
+			assert.deepEqual(names(held.folders.value), ["/a"]);
 		});
 		assert.deepEqual(s.n.world.errors, []);
 	});

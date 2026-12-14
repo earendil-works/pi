@@ -6,10 +6,12 @@
 // AUMID) on a PC where Pi never ran, it shows its page, and its data lands in the real %LocalAppData%\Earendil.PiDev,
 // not in the package's private folder: the manifest's win32App (packagedClassicApp redirects the folders the app
 // creates under AppData to the package's LocalCache, which an uninstall deletes; ERNDL-1219, "What MSIX imposes"; the
-// mutation fails the test, measured). Only packages of the bundle's family (its name and signer) are touched: any
-// installed before goes first, the bundle's once the tests end; a release-signed Earendil.PiDev stays. The app's data
-// stays, as after any uninstall; the person's data folder, moved aside for the test, is put back, also by the next run
-// after a killed one.
+// mutation fails the test, measured). Started through its app execution alias, it gets its command line, so
+// `--dir` chooses its Pi (PiChoice in Pi.Core). Only packages of the bundle's family (its name and signer)
+// are touched: any installed before goes first, the bundle's once the tests end; a release-signed Earendil.PiDev
+// stays. The app's data stays, as after any uninstall; the person's data folder, moved aside for the test, is put
+// back, also by the next run after a killed one.
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
@@ -26,6 +28,9 @@ public sealed class PackageTests
 {
 	/// <summary>The app's data folder's name (AppPackage.DataFolder), the package's name too.</summary>
 	const string DataName = "Earendil.PiDev";
+
+	/// <summary>The package's app execution alias (its manifest's).</summary>
+	const string Alias = "pi-app.exe";
 
 	static readonly PackageManager Packages = new();
 	static readonly XNamespace BundleXml = "http://schemas.microsoft.com/appx/2013/bundle";
@@ -140,6 +145,23 @@ public sealed class PackageTests
 			PiApp.RemoveFolder(Data);
 			PutBack();
 		}
+	}
+
+	/// <summary>
+	/// A data directory where no Pi runs, chosen through the alias: the window waits for that Pi (`waiting for Pi`),
+	/// never the stand-in's page the app shows without a choice and without the default Pi.
+	/// </summary>
+	[TestMethod]
+	public void ThePackagesAliasPassesItsCommandLineSoAPiCanBeChosen()
+	{
+		var none = Path.Combine(Path.GetTempPath(), $"p4-windows-no-pi-{Guid.NewGuid():N}");
+		var start = new ProcessStartInfo(Path.Combine(Local, "Microsoft", "WindowsApps", Alias))
+		{
+			ArgumentList = { "--dir", none },
+		};
+		using var app = PiApp.AttachPackaged(Process.Start(start)!);
+		PiApp.Until(
+			() => $"waiting for the chosen Pi (the cover says {app.CoverSays})", () => app.CoverSays == "waiting for Pi");
 	}
 
 	/// <summary>

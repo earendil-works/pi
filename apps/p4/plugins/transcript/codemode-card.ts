@@ -10,7 +10,7 @@ import { messages } from "./messages.ts";
 
 /** Code mode's card's words, description and input. */
 export const codemodeWords: Pick<ToolCard, "describe" | "running" | "summary" | "description" | "input"> = {
-	describe: () => ({ label: { kind: "script", verb: messages.message("ranScript") } }),
+	describe: () => ({ kind: "script", verb: messages.message("ranScript") }),
 	description: (call) => (call.status === "error" ? scriptError(call) : undefined) ?? purpose(call),
 	running: () => ({ kind: "script", verb: messages.message("runningScript") }),
 	summary: (count) => ({ message: messages.message("ranScripts", count), count }),

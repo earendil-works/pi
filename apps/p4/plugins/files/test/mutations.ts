@@ -5,13 +5,14 @@
 // (ERNDL-1438), the pane's tree and uploads (ERNDL-1598: a drop on a folder, More, an expand read, Retry, the bytes
 // through `sendFile`), and the `file` mention type's (ERNDL-710: the search's bounds and cancellation, an expansion's
 // machine rule, links and image bytes, the subject's addressable path, the one location read, the chip's side pane and
-// its absence, one search per settled query; the `@` path completion's: a step's bound and order, what a path query is,
-// its labels, "Mention this folder" first, a folder picked going on inside it; the scopes': another place's labels, no
-// path completed there, a file's chip adding no scope; a mention on another machine read there with its note, or why
-// not); the viewers' (ERNDL-1659: a page sandboxed under a CSP of its own without scripts, only HTML shown as a page, a
-// frame that runs nothing, no text tab beside bytes, a preview in place only for a file a viewer lists, the PDF
-// viewer's absence said, a file opened in the File pane). Its pane and picker cases need `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`. Run by hand (through `heavy.sh test`), not by `npm test`:
+// its absence; the `@` path completion's: a step's bound and order, what a path query is, its labels, "Mention this
+// folder" first, a folder picked going on inside it; the scopes': another place's labels, no path completed there, a
+// file's chip adding no scope; a mention on another machine read there with its note, or why not); the viewers'
+// (ERNDL-1659: a page sandboxed under a CSP of its own without scripts, only HTML shown as a page, a frame that runs
+// nothing, no text tab beside bytes, a preview in place only for a file a viewer lists, the PDF viewer's absence said,
+// a file opened in the File pane). The search's pause in typing has no rule: elapsed time is only a lower bound, so no
+// case can tell a 10 ms pause from none (ERNDL-1768). Its pane cases need `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`. Run
+// by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/files/test/mutations.ts [--rule=<rule>...]
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -23,7 +24,11 @@ const TREE = [`${F}/test/files-tree.test.ts`];
 const SPOT = [`${F}/test/spot.test.ts`];
 const UPLOAD = [`${F}/test/upload.test.ts`];
 const TRANSFER = [`${F}/test/transfer.test.ts`];
-const PICKER = [`${F}/test/picker.test.ts`];
+// The pickers' rules on page stand-ins (ERNDL-1768: `picker-stand-ins.test.tsx`; their phone sheet in a browser).
+const PICKER = [`${F}/test/picker-stand-ins.test.tsx`];
+// The Files pane's rules on page stand-ins (ERNDL-1768: `pane-stand-ins.test.tsx`; what only a browser has stays in
+// `pane.test.ts` and `files-tree.test.ts`).
+const PANE_STAND_INS = [`${F}/test/pane-stand-ins.test.tsx`];
 const SEARCH = [`${F}/test/search.test.ts`];
 const EXPANSION = [`${F}/test/file-expansion.test.ts`];
 const MENTION = [`${F}/test/file-mention.test.ts`];
@@ -31,6 +36,9 @@ const MENTION_PAGE = [`${F}/test/file-mention-web.test.ts`];
 const OPEN = [`${F}/test/file-open.test.ts`];
 const COMPLETE = [`${F}/test/complete.test.ts`];
 const PATHS = [`${F}/test/path-completion.test.ts`];
+// The path completion's rules on page stand-ins (ERNDL-1768: `path-completion.stand-ins.test.tsx`; the list's keys, a real
+// press and a step's entries per width stay in `path-completion.test.ts`).
+const PATHS_STAND_INS = [`${F}/test/path-completion.stand-ins.test.tsx`];
 const SOURCE = [`${F}/test/file-source.test.ts`];
 const VIEWERS = [`${F}/test/viewer-pick.test.ts`];
 
@@ -103,8 +111,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1659: a file tapped in the Files pane opens in the File pane",
 		file: `${F}/files-pane.tsx`,
-		find: 'else if (entry.kind === "file") openFile(entry.path);',
-		replace: 'else if (entry.kind === "file") go(entry.path);',
+		find: 'if (entry.kind === "file") return openFile(entry.path);',
+		replace: 'if (entry.kind === "file") return go(entry.path);',
 		tests: PANE,
 		fails: "~side/pi.files.file",
 	},
@@ -126,19 +134,19 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a folder's entries come folders first",
-		file: `${F}/files-object.ts`,
-		find: "if (a.folder !== b.folder) return a.folder ? -1 : 1;",
-		replace: "",
+		file: `${F}/folder-listing.ts`,
+		find: 'rows.push({ ...entryOf(entry), bucket: entry.kind === "directory" ? 0 : 1 });',
+		replace: "rows.push({ ...entryOf(entry), bucket: 1 });",
 		tests: SERVER,
 		fails: "the folders come before the files, each by name",
 	},
 	{
-		rule: "a page starts after the last one's place",
-		file: `${F}/files-object.ts`,
-		find: "compare(placeOf(entry), after) > 0",
-		replace: "compare(placeOf(entry), after) >= 0",
+		rule: "a folder read again tells the rows that changed",
+		file: `${F}/folder-listing.ts`,
+		find: "const splices = sortedSplices(this.#rows, next, FolderEntryOrder);",
+		replace: 'const splices: Told["ops"] = [];',
 		tests: SERVER,
-		fails: "the second page starts after the first",
+		fails: "a refresh reads the folder again",
 	},
 	{
 		rule: "a text of up to the limit is shown",
@@ -199,8 +207,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a tool card's relative path is placed in the session's location",
 		file: `${F}/spot.ts`,
-		find: '[folder, spelled].join("/")',
-		replace: '["", spelled].join("/")',
+		find: "resolvedPath(folder, named)",
+		replace: 'resolvedPath("/", named)',
 		tests: PANE,
 		fails: "data-mention-open",
 	},
@@ -214,19 +222,19 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a start with no location and no This device says so",
-		file: `${F}/start.ts`,
+		file: `${F}/start.tsx`,
 		find: "return machine === undefined ? NONE :",
 		replace: "return machine === undefined ? LOADING :",
-		tests: PANE,
+		tests: PANE_STAND_INS,
 		fails: "No machine is available to you here.",
 	},
 	{
-		rule: "a tool card's path is spelled as the coding tools read it",
+		rule: "a tool card's file URL names its path",
 		file: `${F}/spot.ts`,
-		find: 'const named = spaced.startsWith("@") ? spaced.slice(1) : spaced;',
-		replace: "const named = spaced;",
+		find: "return fileUrlPath(new URL(path));",
+		replace: "return path;",
 		tests: SPOT,
-		fails: "a tool's `@` path",
+		fails: "a file URL names its path",
 	},
 	{
 		rule: "a cancelled upload lands nothing",
@@ -296,18 +304,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1438: the folder picker lists only folders",
 		file: `${F}/picker.tsx`,
-		find: 'const rows = page.entries.filter((row) => row.kind === "directory");',
-		replace: "const rows = page.entries;",
+		find: 'const [shown] = useListings(workspace, machine, paths, pick === "folder");',
+		replace: "const [shown] = useListings(workspace, machine, paths, false);",
 		tests: PICKER,
 		fails: "no file in the folder picker",
 	},
 	{
-		rule: "ERNDL-1438: the folder picker reads no page past the folders",
-		file: `${F}/picker.tsx`,
-		find: "page.next === undefined || !page.next.folder ?",
-		replace: "page.next === undefined ?",
-		tests: PICKER,
-		fails: "no More once the folders ended",
+		rule: "ERNDL-1438: a folders-only listing lists no file",
+		file: `${F}/folder-listing.ts`,
+		find: 'if (this.#folders && entry.kind !== "directory") continue;',
+		replace: "",
+		tests: SERVER,
+		fails: "only the folders",
 	},
 	{
 		rule: "ERNDL-1438: the file picker picks a file by a tap",
@@ -320,7 +328,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1438: the folder picker picks the folder shown",
 		file: `${F}/picker.tsx`,
-		find: "onChoose={() => onUse(shown.folder)}",
+		find: "onChoose={() => onUse(path)}",
 		replace: "onChoose={() => undefined}",
 		tests: PICKER,
 		fails: "the folder shown is picked",
@@ -328,50 +336,52 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1438: a start is resolved before it is shown and picked",
 		file: `${F}/picker.tsx`,
-		find: 'return { kind: "at", folder: resolved.path };',
-		replace: 'return { kind: "at", folder: place.path };',
+		find: 'else if (resolved.value.kind === "directory") onGo(resolved.value.path);',
+		replace: 'else if (resolved.value.kind === "directory") onGo(path);',
 		tests: PICKER,
 		fails: "the folder shown is resolved",
 	},
 	{
-		rule: "ERNDL-1438: an answer after the picker closed is dropped",
+		// Leaving a place aborts its link's lookup (the picker's close also releases `Files`, which drops the answer
+		// anyway): the late answer goes nowhere.
+		rule: "ERNDL-1438: a link's answer after its place was left is dropped",
 		file: `${F}/picker.tsx`,
-		find: "(target) => {\n\t\t\t\t\tif (asked.current !== at) return;",
-		replace: "(target) => {",
+		find: "useEffect(() => () => latest.current?.abort(), []);",
+		replace: "",
 		tests: PICKER,
-		fails: "a late answer picks nothing",
+		fails: "a late link answer goes nowhere",
 	},
 	{
 		rule: "ERNDL-1598: Files' home is the machine's home as its host gives it (This device's: the server's `home`)",
 		file: `${F}/files-object.ts`,
-		find: "return (await placed(at, at.home, ctx)) as FolderPath;",
-		replace: 'return (await placed(at, must(await at.env.absolutePath("~", ctx)), ctx)) as FolderPath;',
+		find: 'return { kind: "found", home: (await reach(context)).home };',
+		replace: 'return { kind: "found", home: must(await (await reach(context)).env.absolutePath("~", context)) };',
 		tests: SERVER,
 		fails: "the home is the server's home",
 	},
 	{
 		rule: "ERNDL-1598: the pickers' crumbs start at ~ below the machine's home",
 		file: `${F}/crumbs.tsx`,
-		find: "const below = home !== undefined && (folder === home || ",
-		replace: "const below = false && home !== undefined && (folder === home || ",
+		find: "const below = home === undefined ? undefined : pathBelow(home, folder);",
+		replace: "const below = undefined;",
 		tests: ["plugins/sessions/test/location-picker.test.ts"],
 		fails: "the crumbs from ~",
 	},
 	{
 		rule: "ERNDL-1598: the pickers' filter narrows the entries loaded",
 		file: `${F}/picker.tsx`,
-		find: 'const rows = words === "" ? shown.rows : shown.rows.filter((row) => matchesWords(row.name, words));',
-		replace: "const rows = shown.rows;",
+		find: 'const rows = words === "" ? all : all.filter((row) => matchesWords(row.name, words));',
+		replace: "const rows = all;",
 		tests: PICKER,
-		fails: '"[data-files-entry]").length === 1 (at',
+		fails: "the filter narrows the folders loaded",
 	},
 	{
 		rule: "ERNDL-1598: Retry lists a folder that failed again",
 		file: `${F}/picker.tsx`,
-		find: "onRetry={() => setTries((count) => count + 1)}",
-		replace: "onRetry={() => undefined}",
+		find: "const retry = useCallback(() => setTries((count) => count + 1), []);",
+		replace: "const retry = useCallback(() => undefined, []);",
 		tests: PICKER,
-		fails: 'locked"] [data-files-rows]',
+		fails: "the folder listed after Retry",
 	},
 	{
 		rule: "ERNDL-1598: a file dropped on a folder's row lands in that folder",
@@ -382,25 +392,25 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "app.ts",
 	},
 	{
-		rule: "ERNDL-1598: More reads a folder's next page",
-		file: `${F}/folders.ts`,
-		find: "read(path, shown.next, shown.entries);",
-		replace: "read(path, undefined, shown.entries);",
-		tests: TREE,
-		fails: "f200.txt",
+		rule: "ERNDL-1598: More widens a folder's list",
+		file: `${F}/files-tree.tsx`,
+		find: "onClick={() => void action.run((ctx) => calls.more({}, ctx))}",
+		replace: "onClick={() => void calls}",
+		tests: PANE_STAND_INS,
+		fails: "the next page listed after More",
 	},
 	{
 		rule: "ERNDL-1598: a folder expanded in the tree is read",
 		file: `${F}/files-tree.tsx`,
-		find: "for (const id of next) if (!expanded.includes(id)) open(id);",
-		replace: "void next;",
+		find: "const paths = useMemo(() => shownFolders(root, expanded), [root, expanded]);",
+		replace: "const paths = useMemo(() => [root], [root]);",
 		tests: PANE,
 		fails: "app.ts",
 	},
 	{
 		rule: "ERNDL-1598: Retry sends a failed upload again",
 		file: `${F}/uploads.ts`,
-		find: "void check(id, again);",
+		find: "fly(flying.current, id, again, check(id, again));",
 		replace: "void again;",
 		tests: TREE,
 		fails: "again.txt",
@@ -408,8 +418,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1598: an upload's bytes go through sendFile",
 		file: `${F}/uploads.ts`,
-		find: "await sendFile(",
-		replace: "await Promise.resolve(",
+		find: "\t\t\t\tsendFile(\n",
+		replace: "\t\t\t\t((..._: unknown[]) => Promise.resolve(LANDED))(\n",
 		tests: PANE,
 		fails: "picked.txt",
 	},
@@ -479,7 +489,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-710: a file mention's path has no dot names",
-		file: `${F}/file-mention.ts`,
+		file: "src/api/v1/shared/full-paths.ts",
 		find: "(?!\\\\.\\\\.?(?:/|$))",
 		replace: "",
 		tests: OPEN,
@@ -518,14 +528,6 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the chip opens nothing where there is no side pane",
 	},
 	{
-		rule: "ERNDL-710: a burst of typing runs one search per settled query",
-		file: "plugins/mentions/mention-search.ts",
-		find: "}, PAUSE_MS);",
-		replace: "}, 0);",
-		tests: MENTION_PAGE,
-		fails: "one search for the settled query",
-	},
-	{
 		rule: "ERNDL-710: a completion step counts what it reads towards its bound",
 		file: `${F}/complete.ts`,
 		find: "read += entries.length;",
@@ -560,7 +562,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-710: a path in the working folder is said relative",
 		file: `${F}/file-open.ts`,
-		find: "if (working !== undefined && path !== working && inside(working)) return below(working);",
+		find: 'if (working !== undefined && working.length > 0) return working.join("/");',
 		replace: "",
 		tests: OPEN,
 		fails: "src/app.ts said relative",
@@ -570,7 +572,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${F}/file-source.ts`,
 		find: 'score: step.prefix === "" ? found.entries.length + 1 : 0,',
 		replace: "score: 0,",
-		tests: PATHS,
+		tests: PATHS_STAND_INS,
 		fails: "the folder listed, first",
 	},
 	{
@@ -578,7 +580,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/transcript/suggestions.tsx",
 		find: 'if (item.kind === "mention" && item.continueWith !== undefined && goesOn(event)) {',
 		replace: "if (false) {",
-		tests: PATHS,
+		tests: PATHS_STAND_INS,
 		fails: "@../other/",
 	},
 	{
@@ -608,8 +610,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-710: a link to a folder is offered as a folder",
 		file: `${F}/complete.ts`,
-		find: 'return info.value.kind === "directory" ? "directory" : "file";',
-		replace: 'return "file";',
+		find: 'return { kind: info.value.kind === "directory" ? "directory" : "file", placed',
+		replace: 'return { kind: "file", placed',
 		tests: COMPLETE,
 		fails: "a link to a folder is a folder",
 	},
@@ -622,17 +624,17 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a spaced folder mentioned",
 	},
 	{
-		rule: "ERNDL-710: a plain search in a known working folder doesn't wait for home",
-		file: `${F}/file-source.ts`,
-		find: "const under = working ?? (await home.get(context));",
-		replace: "const homeFolder = await home.get(context);\n\t\tconst under = working ?? homeFolder;",
-		tests: SOURCE,
-		fails: "the machine is away",
+		rule: "a search's scores keep its order on one scale",
+		file: `${F}/search.ts`,
+		find: "ceiling = Math.min(ceiling, Math.max(1, rankLabel(query, path)));",
+		replace: "ceiling = Math.max(1, rankLabel(query, path));",
+		tests: SEARCH,
+		fails: "never above the one before",
 	},
 	{
 		rule: "another place's items are said from home or in full",
 		file: `${F}/file-source.ts`,
-		find: "const said = pathLabel(item.subject.path, undefined, homeFolder);",
+		find: "const said = pathLabel(item.subject.path, undefined, home);",
 		replace: "const said = entry.path;",
 		tests: SOURCE,
 		fails: "said from home, never relative",
@@ -656,7 +658,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-710: a step's refusal other than no such folder fails the search",
 		file: `${F}/file-source.ts`,
-		find: "if (message?.namespace === FILES_MESSAGES && EMPTIES.has(message.key)) return [];",
+		find: "if (namesNothing(error)) return [];",
 		replace: "return [];",
 		tests: SOURCE,
 		fails: "an unreachable machine fails the search",
@@ -684,6 +686,87 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: '{done ? t("nothingFound") : t("searching")}',
 		tests: ["plugins/mentions/test/mention-search.test.ts"],
 		fails: "the plans are away",
+	},
+	{
+		rule: "the text viewer colors a file in the language its name says",
+		file: "plugins/files/text-viewer.tsx",
+		find: "<CodeText code={text} language={codeLanguage(file.name)} />",
+		replace: "<CodeText code={text} language={undefined} />",
+		tests: ["plugins/files/test/text-viewer.test.tsx"],
+		fails: "the file's keywords in the keyword color",
+	},
+	{
+		rule: "a link's chip is the file it leads to: one file, one key",
+		file: `${F}/file-source.ts`,
+		find: "const path = placed ?? listed;",
+		replace: "const path = listed;",
+		tests: SERVER,
+		fails: "a link's chip is what it leads to",
+	},
+	{
+		rule: "an answer's path names the file as the machine answered it",
+		file: `${F}/file-path.ts`,
+		find: "const answered = { machine, path: checked };",
+		replace: "const answered = subject;",
+		tests: [`${F}/test/file-path.test.ts`],
+		fails: "the machine's spelling",
+	},
+	{
+		rule: "a link target past what an answer carries is left out of a completion",
+		file: `${F}/complete.ts`,
+		find: "if (checkValue(PlacedFilePath, placed) !== undefined) return undefined;",
+		replace: "",
+		tests: COMPLETE,
+		fails: "the long link left out",
+	},
+	{
+		rule: "an answer names nothing for a file past what a mention carries",
+		file: `${F}/file-path.ts`,
+		find: "return checkValue(FileSubject, answered) === undefined ? answered : undefined;",
+		replace: "return answered;",
+		tests: [`${F}/test/file-path.test.ts`],
+		fails: "no invalid subject",
+	},
+	{
+		rule: "a share's root typed without its last separator is named by the text as typed",
+		file: `${F}/file-source.ts`,
+		find: '...typedAs(step.prefix === "" ? query : step.typed, label),',
+		replace: "...typedAs(step.typed, label),",
+		tests: [`${F}/test/file-source.test.ts`],
+		fails: "\\\\server\\share",
+	},
+	{
+		rule: "ERNDL-1789: a PUT the browser aborted resolves 0, never rejects",
+		file: "plugins/files/send.ts",
+		find: "request.onabort = () => (signal.aborted ? reject(signal.reason) : resolve(0));",
+		replace: "request.onabort = () => reject(signal.reason);",
+		tests: ["plugins/files/test/send.test.ts"],
+		fails: "a PUT the browser aborted resolves 0",
+	},
+	{
+		rule: "ERNDL-1789: a PUT that couldn't be sent resolves 0, never rejects",
+		file: "plugins/files/send.ts",
+		find: '\t\t\treportError("files: an upload could not be sent", error);\n\t\t\tresolve(0);',
+		replace: "\t\t\treject(error);",
+		tests: ["plugins/files/test/send.test.ts"],
+		fails: "a PUT that couldn't be sent resolves 0",
+	},
+	{
+		rule: "ERNDL-1789: an answer's paths are read together (overlap, never busy)",
+		file: "plugins/files/file-mention-web.tsx",
+		find: "\tconst run = useRef(action.overlap);\n\tuseLayoutEffect(() => {\n\t\trun.current = action.overlap;\n\t});\n\tuseEffect(\n\t\t() =>\n\t\t\treport(",
+		replace:
+			"\tconst run = useRef(action.run);\n\tuseLayoutEffect(() => {\n\t\trun.current = action.run;\n\t});\n\tuseEffect(\n\t\t() =>\n\t\t\treport(",
+		tests: ["plugins/files/test/file-mention-web.stand-ins.test.tsx"],
+		fails: "both paths name their files",
+	},
+	{
+		rule: "ERNDL-1789: a viewer's next file loads while the one before is out (overlap, never busy)",
+		file: "plugins/files/viewer-load.ts",
+		find: "const ask = useEffectEvent(action.overlap);",
+		replace: "const ask = useEffectEvent(action.run);",
+		tests: ["plugins/files/test/viewer-load.test.tsx"],
+		fails: "reading 'release'",
 	},
 ];
 

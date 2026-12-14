@@ -28,6 +28,8 @@ export const messages = notesPlugin.messages({
 		save: "Save",
 		cancel: "Cancel",
 		byPi: "Pi",
+		/** An agent author where the reader may not learn its session's name (the hidden-names rule). */
+		anAgent: "an agent",
 		noNote: "This note is not here any more.",
 		orderChanged: "The notebook's order changed; read it again from the start.",
 		/** Who wrote a note and when, the time in the reader's language. */

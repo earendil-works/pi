@@ -20,7 +20,7 @@
 //   `Terminals.attach`.
 
 import { int, lit, obj, type Static, union } from "@earendil-works/p4/v1";
-import { ColorScheme, TERMINAL_SIZE } from "./own.ts";
+import { TERMINAL_SIZE } from "./own.ts";
 
 /** What the server sends as text. */
 export type ServerMessage =
@@ -46,7 +46,6 @@ export const ViewerMessage = union([
 		type: lit("theme"),
 		foreground: int({ min: 0, max: 0xffffff }),
 		background: int({ min: 0, max: 0xffffff }),
-		scheme: ColorScheme,
 	}),
 ]);
 

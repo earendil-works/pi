@@ -164,13 +164,20 @@ beforeEach(() => {
 
 afterEach(() => mock.timers.reset());
 
+/** The restore's aim: 2000 down, the position to reach. */
+const TO_2000 = { position: [2000, 0], final: true } as const;
+
 /** A restore of `scroller` to 2000, and whether it ended. */
 function restoring(scroller: FakeScroller): { readonly ended: () => boolean } {
 	let ended = false;
 	// The fake has what the restore uses of an element.
-	const restored = restore(scroller as unknown as HTMLElement, [2000, 0], () => {
-		ended = true;
-	});
+	const restored = restore(
+		scroller as unknown as HTMLElement,
+		() => TO_2000,
+		() => {
+			ended = true;
+		},
+	);
 	assert.equal(restored.kind, "waiting");
 	return { ended: () => ended };
 }

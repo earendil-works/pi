@@ -1,0 +1,65 @@
+/*
+ * The HTML pages plugin's page parts: the view (a bar of versions over the page's frame, which fills the area), and the
+ * transcript's card (the page's name, its version and Open over the page at its content's height). Elanor's tokens
+ * only. The frame has no background of its own: a page that sets none is drawn on the browser's default for its colour
+ * scheme, as it would be on its own.
+ */
+
+.view {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-block-size: 0;
+	min-inline-size: 0;
+}
+
+.bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.errors {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-negative);
+}
+
+.frame {
+	display: block;
+	inline-size: 100%;
+	border: 0;
+}
+
+.fill {
+	flex: 1;
+	block-size: 100%;
+	min-block-size: 0;
+}
+
+.card {
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+.cardBar {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-gap-small);
+	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
+.cardName {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}

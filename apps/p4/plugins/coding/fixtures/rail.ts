@@ -37,6 +37,8 @@ import type { CodingRailRow, CodingRailSection, RailAction, RailRow } from "../c
 import { messages } from "../messages.ts";
 import {
 	type HeldLevel,
+	type LevelAnswer,
+	type LevelFacts,
 	type LevelMay,
 	type LevelSource,
 	type RailActs,
@@ -44,6 +46,9 @@ import {
 	type RailSwitches,
 	railMenusOf,
 } from "../rail-model.ts";
+
+/** A level of a fixture: what an open level draws and the workspace's own facts (its row's, its menu's). */
+export type FixtureLevel = HeldLevel & LevelFacts;
 
 /** A fixture's ids: the places and things its states name. */
 export const RAIL = {
@@ -105,7 +110,7 @@ const FIXTURE_APPS: RegisteredApps = {
  * first argument.
  */
 export type Call = {
-	readonly act: keyof RailActs | "rename" | "hide" | "archive" | "remove";
+	readonly act: keyof RailActs | "open" | "rename" | "hide" | "archive" | "remove";
 	readonly arg: unknown;
 };
 
@@ -113,7 +118,7 @@ export type Call = {
 export type RailFixture = {
 	readonly inputs: RailInputs;
 	readonly calls: Call[];
-	readonly levels: ReadonlyMap<WorkspaceId, HeldLevel>;
+	readonly levels: ReadonlyMap<WorkspaceId, FixtureLevel>;
 };
 
 /** Every named state (see the file's head). */
@@ -124,11 +129,19 @@ export const railFixtures = {
 	empty: () => fixture({ levels: [level(RAIL.pi, [RAIL.pi], { children: [] })] }),
 	/** The root not in yet. */
 	loading: () => fixture({ levels: [] }),
-	/** A level the reader may not open any more: expanded, its hold answering nothing. */
+	/** A level the reader may not open any more: expanded, its hold refused. */
 	denied: () =>
 		fixture({
 			levels: [level(RAIL.pi, [RAIL.pi], { children: [place(RAIL.webshop, "webshop")] })],
 			expanded: [RAIL.webshop],
+			refused: { [RAIL.webshop]: { kind: "unavailable", why: undefined } },
+		}),
+	/** A level whose hold failed: expanded, its words said. */
+	levelFailed: () =>
+		fixture({
+			levels: [level(RAIL.pi, [RAIL.pi], { children: [place(RAIL.webshop, "webshop")] })],
+			expanded: [RAIL.webshop],
+			refused: { [RAIL.webshop]: { kind: "failed", error: "The server couldn't read webshop." } },
 		}),
 	/** Pi's session Loose ends, Pi › pi expanded with two sessions, webshop folded, Experiments opening in Board. */
 	tree: () => fixture({ levels: treeLevels(), expanded: [RAIL.project] }),
@@ -240,7 +253,7 @@ function kindView(name: KindName, over: Partial<KindView> = {}): KindView {
 		make: null,
 		roles: [],
 		override: false,
-		onePerPlace: false,
+		appliesOnlyBelow: false,
 		implements: "" as KindName,
 		served: [],
 		...over,
@@ -306,7 +319,7 @@ export const SEND_TO_BOARD: RailAction = {
 };
 
 /** The rail's levels in the tree: Pi, pi expanded with its sessions, webshop folded, Experiments in Board. */
-function treeLevels(): HeldLevel[] {
+function treeLevels(): FixtureLevel[] {
 	return [
 		level(RAIL.pi, [RAIL.pi], {
 			opensWith: { kind: "app", app: APPS.coding },
@@ -355,7 +368,11 @@ export function mayOf(ticks: {
 const ALL: LevelMay = mayOf({ rename: true, move: true, hide: true, share: true });
 
 /** A held level at `path` (its last id `workspace`), present with every tick, `makes` a notebook and a session. */
-export function level(workspace: WorkspaceId, path: readonly WorkspaceId[], over: Partial<HeldLevel> = {}): HeldLevel {
+export function level(
+	workspace: WorkspaceId,
+	path: readonly WorkspaceId[],
+	over: Partial<FixtureLevel> = {},
+): FixtureLevel {
 	return {
 		path,
 		kind: workspace === RAIL.pi ? ("pi.things.pi" as KindName) : KINDS.project,
@@ -428,7 +445,9 @@ function ready(rows: readonly ManagedRow[]): WholeHold<ManagedRow> {
 
 /** The parts of a state a fixture names. */
 type State = {
-	readonly levels: readonly HeldLevel[];
+	readonly levels: readonly FixtureLevel[];
+	/** Levels whose holds are refused or failed (a level neither given nor here is on its way). */
+	readonly refused?: Readonly<Record<string, Exclude<LevelAnswer<never>, { readonly kind: "ready" | "loading" }>>>;
 	readonly expanded?: readonly WorkspaceId[];
 	readonly switches?: RailSwitches;
 	readonly things?: Readonly<Record<string, WholeHold<ManagedRow>>>;
@@ -467,22 +486,26 @@ function fixture(state: State): RailFixture {
 	const act: RailActs = {
 		setSwitches: record("setSwitches"),
 		toggle: record("toggle"),
-		open: record("open"),
 		copyLink: record("copyLink"),
 	};
-	// The state's levels as the views would hold them: answered at once, nothing held.
+	// The state's levels as the views would hold them: answered at once (one answer per level), nothing held.
+	const answers = new Map<WorkspaceId, LevelAnswer<FixtureLevel>>([
+		...[...levels].map(([id, value]) => [id, { kind: "ready", value }] as const),
+		...Object.entries(state.refused ?? {}).map(([id, answer]) => [id as WorkspaceId, answer] as const),
+	]);
+	const answerOf = (workspace: WorkspaceId | undefined) =>
+		(workspace === undefined ? undefined : answers.get(workspace)) ?? ON_ITS_WAY;
 	const source: LevelSource = {
-		useLevel: (workspace) => levels.get(workspace),
-		useRowLevel: (workspace) => levels.get(workspace),
-		usePathLevel: (workspace) => levels.get(workspace),
-		useFacts: (workspace) => (workspace === undefined ? undefined : levels.get(workspace)),
+		useLevel: answerOf,
+		useRowLevel: answerOf,
+		usePathLevel: answerOf,
+		useFacts: answerOf,
 		useThings: (workspace) => things[workspace] ?? LISTING,
 		useGrouping: () => FIXTURE_GROUPING,
 	};
 	const base = {
 		root: RAIL.pi,
 		// Pi opens with the coding app: the address names it with `?app=`.
-		choice: { kind: "app", app: APPS.coding },
 		rows: new Map((state.rows ?? BUILT_IN_ROWS).map((row) => [row.kind, row])),
 		actions: state.actions ?? [],
 		apps: FIXTURE_APPS,
@@ -502,7 +525,7 @@ function fixture(state: State): RailFixture {
 		// The state as named: nothing selected, the named levels open as the address opened them.
 		state: {
 			useSelected: () => false,
-			useSelection: () => undefined,
+			useSelectedAmong: () => false,
 			useOpening: (workspace) => (expanded.has(workspace) ? "path" : "folded"),
 		},
 		menus: railMenusOf(base),
@@ -512,6 +535,9 @@ function fixture(state: State): RailFixture {
 
 /** A listing not in yet. */
 const LISTING: WholeHold<ManagedRow> = { kind: "loading" };
+
+/** A level not in yet. */
+const ON_ITS_WAY = { kind: "loading" } as const;
 
 /**
  * A link's `href` as the fixtures write it: the target's arrival address from the coding app (`/at/…?from=`), its

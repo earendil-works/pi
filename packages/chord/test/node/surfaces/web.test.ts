@@ -306,7 +306,10 @@ describe("a rollout publishes only what changed (ERNDL-1064)", () => {
 		// Nothing pushed: the surface's current-scripts object is never fetched (Opus).
 		const gets = vi.spyOn(app.host, "get");
 		for (let round = 0; round < 5; round++) {
-			await edit(app, root, plugin("a"));
+			// A comment at the end of the facet's file: the plugin is dirty and rebuilt, its output the same (a save of the
+			// same bytes alone marks nothing).
+			const files = plugin("a");
+			await edit(app, root, { ...files, "web.ts": `${files["web.ts"]}\n// round ${round}\n` });
 			expect(webReport(await app.applyChanges(context))).toEqual({
 				plugins: { added: [], changed: [], removed: [] },
 				failed: [],

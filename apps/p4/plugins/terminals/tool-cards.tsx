@@ -7,7 +7,6 @@
 import { Button, CodeSnippet, Text } from "@earendil-works/elanor-react";
 import type { FacetSelf } from "@earendil-works/p4/v1";
 import { useMessages } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import {
 	type CardCall,
 	type Label,
@@ -52,7 +51,7 @@ function plainCard(line: LineOf): ToolCard {
 		object: callLine(line, call.args),
 	});
 	return {
-		describe: (call) => ({ label: label(call) }),
+		describe: (call) => label(call),
 		running: label,
 		summary: (count) => ({ message: messages.message("cardTerminals", count), count }),
 		detail: Output,
@@ -67,7 +66,6 @@ function OpenLink({ used }: { readonly used: UsedTerminal | undefined }) {
 	if (side === undefined || used === undefined) return null;
 	return (
 		<Button
-			{...PANE_OPENS}
 			data-terminals-open={used.terminal}
 			density="compact"
 			hierarchy="tertiary"

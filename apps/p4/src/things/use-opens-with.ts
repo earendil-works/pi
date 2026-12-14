@@ -6,7 +6,7 @@ import type { WorkspaceId } from "@earendil-works/p4/v1";
 import { useRegistry } from "@earendil-works/p4/v1/web";
 import { pickApp } from "./app-order.ts";
 import { Apps, type RegisteredApp } from "./apps.ts";
-import { usePathRows } from "./path-rows.ts";
+import { useLocate } from "./lists-page.ts";
 
 /** An address naming no app or view: Default. */
 const DEFAULT_FACE = { kind: "none" } as const;
@@ -16,11 +16,11 @@ const DEFAULT_FACE = { kind: "none" } as const;
  * above it, as the page host picks it; `undefined` while the path loads, for no workspace, or where no app would.
  */
 export function useOpensWith(workspace: WorkspaceId | undefined): RegisteredApp | undefined {
-	const rows = usePathRows(workspace === undefined ? undefined : { kind: "workspace", workspace });
+	const located = useLocate(workspace === undefined ? undefined : { kind: "workspace", workspace });
 	const registered = useRegistry(Apps);
-	if (rows.kind !== "ready") return undefined;
-	const own = rows.rows.at(-1);
+	if (located.kind !== "ready") return undefined;
+	const own = located.path.at(-1);
 	if (own === undefined) return undefined;
-	const pick = pickApp(DEFAULT_FACE, [...rows.rows.slice(0, -1), { ...own, opensWith: null }], registered);
+	const pick = pickApp(DEFAULT_FACE, [...located.path.slice(0, -1), { ...own, opensWith: null }], registered);
 	return pick.kind === "app" ? pick.app : undefined;
 }

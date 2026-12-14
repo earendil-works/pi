@@ -3,7 +3,8 @@
 // the register before React DOM loads (React DOM finds the hook as it loads). At each commit the tree is walked as
 // DevTools walks it: a function component counts when it mounted or did its work in this commit, a subtree whose
 // children React reused is skipped, so a `memo` row that didn't render isn't counted, and a `memo` with a comparison of
-// its own counts under the memo's key. One hook for the process, as
+// its own counts under the memo's key. Commits, not calls: StrictMode (every page stand-in's) calls a component twice per
+// render and replays its mount, and neither is a commit, so a render counts once. One hook for the process, as
 // React DOM's one instance is: it counts for the page stand-in that listens (`listen`), and nothing while none does.
 
 /** The renders counted since the last read, by component name: each render's key (`null` without one). */

@@ -1,10 +1,12 @@
 // Make group (target §10, §20; a place's Share, Pi's included): the make step's frame for a group managed by this
 // place: the group's icon, its name as the title renamed in place ("Group" to begin with), "Group · managed by <place>",
 // a line saying who manages it, and Role here (Participant by default) so the group shows in Share at once. Make makes
-// the group (`Workspace.makeGroup`), then gives it the role here (`setRole`), then opens the group's page; a refused
-// role leaves the group made, its page opening all the same (its role row there sets one).
+// the group (`Workspace.makeGroup`), then gives it the role here (`setRole`), then opens the group's page while the
+// sheet is still open (after Back it opens nothing; the role is still given). A refused role leaves the group made: the
+// sheet says why, and Make gives way to a link to the group's page (its role row there sets one), so it is never made
+// twice.
 
-import { Button, Text } from "@earendil-works/elanor-react";
+import { Button, ButtonLink, Text } from "@earendil-works/elanor-react";
 import { type GroupId, RUNGS, type Rung, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	GroupIcon,
@@ -12,14 +14,14 @@ import {
 	RowList,
 	SheetFrame,
 	useAction,
-	useDialog,
 	useLinks,
 	useMessages,
 	useNames,
 	useNarrowViewport,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { useDialog } from "@earendil-works/p4/v1/web/kit";
+import { useRef, useState } from "react";
 import { NameInPlace } from "./add-thing.tsx";
 import { ErrorLine } from "./error-line.tsx";
 import makeStyles from "./make-step.module.css";
@@ -31,7 +33,12 @@ export function MakeGroup({ workspace, onClose }: { readonly workspace: Workspac
 	const { t } = useMessages(page);
 	const narrow = useNarrowViewport();
 	const links = useLinks();
-	const { sheet, open } = useDialog(onClose);
+	// Whether the sheet is still open: a make answered after Back opens nothing.
+	const live = useRef(true);
+	const { sheet, open } = useDialog(() => {
+		live.current = false;
+		onClose();
+	});
 	const held = useWorkspace(workspace, INFO);
 	const share = held.kind === "ready" ? held.held.can.share : undefined;
 	const info = held.kind === "ready" ? held.held.data.info : undefined;
@@ -40,16 +47,21 @@ export function MakeGroup({ workspace, onClose }: { readonly workspace: Workspac
 	const [name, setName] = useState(t("groupName"));
 	const [role, setRole] = useState<Rung>("participant");
 	const action = useAction(held.kind === "ready" ? held.held : undefined);
+	// The group made, once it is: its role refused, the sheet links to it instead of making another.
+	const [made, setMade] = useState<GroupId | undefined>(undefined);
 	if (!open) return null;
 	const trimmed = name.trim();
-	const go = () =>
-		action.run(async (ctx) => {
+	const go = async () => {
+		let group: GroupId | undefined;
+		const result = await action.run(async (ctx) => {
 			if (share === undefined) return;
-			const group: GroupId = await share.makeGroup({ name: trimmed }, ctx);
-			// The group is made: a refused role here still opens its page, where its role row sets one.
-			await share.setRole({ party: { kind: "group", group }, role, extras: [] }, ctx).catch(() => undefined);
-			links.open({ kind: "group", workspace, group });
+			group = await share.makeGroup({ name: trimmed }, ctx);
+			await share.setRole({ party: { kind: "group", group }, role, extras: [] }, ctx);
 		});
+		if (group === undefined) return;
+		if (result.kind === "failed") setMade(group);
+		else if (live.current) links.open({ kind: "group", workspace, group });
+	};
 	return (
 		<SheetFrame onClose={sheet.close} title={t("makeGroup")}>
 			<div className={makeStyles.step} data-things-make-group={workspace}>
@@ -79,13 +91,22 @@ export function MakeGroup({ workspace, onClose }: { readonly workspace: Workspac
 							{t("nameMissing")}
 						</Text>
 					) : null}
-					<Button
-						data-things-make-group-go=""
-						disabled={share === undefined || trimmed === "" || action.pending}
-						onClick={go}
-					>
-						{t("make")}
-					</Button>
+					{made === undefined ? (
+						<Button
+							data-things-make-group-go=""
+							disabled={share === undefined || trimmed === "" || action.pending}
+							onClick={go}
+						>
+							{t("make")}
+						</Button>
+					) : (
+						<ButtonLink
+							data-things-make-group-made={made}
+							href={links.href({ kind: "group", workspace, group: made })}
+						>
+							{t("openGroup")}
+						</ButtonLink>
+					)}
 				</div>
 			</div>
 		</SheetFrame>

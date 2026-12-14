@@ -27,7 +27,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import { conversationKey } from "@earendil-works/p4/v1/harness";
-import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
+import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import { OneThing, Things } from "@earendil-works/p4/v1/server";
 import { builtInPlugin, ids, pluginFacet, ROOT_CONVERSATION, within } from "@earendil-works/p4/v1/testing";
 import {
@@ -233,7 +233,7 @@ describe("the settings", () => {
 		const settings = await worker.host.registry(SessionSettings, context);
 		const first = await until(settings, (value) => value !== undefined, within("the settings", context));
 		assert.deepEqual([first?.ended, known(first)?.model], [false, null]);
-		const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m1"), thinking: "low" } as const;
+		const model = { provider: ids.thing("p1", ModelProviderV2), model: ids.model("m1"), thinking: "low" } as const;
 		await s.store.setModel({ agentThing: agent, model }, context);
 		await until(settings, (value) => known(value)?.model?.model === "m1", within("the model", context));
 		await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
@@ -260,7 +260,7 @@ describe("the settings", () => {
 			conversation: ROOT_CONVERSATION,
 			location,
 		});
-		const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m1"), thinking: "low" } as const;
+		const model = { provider: ids.thing("p1", ModelProviderV2), model: ids.model("m1"), thinking: "low" } as const;
 		await s.store.setModel({ agentThing: agent, model }, context);
 		const defaults = await until(
 			settings,
@@ -1292,16 +1292,16 @@ describe("the reporter's locations", () => {
 			(await s.store.conversations.ofAgentThing.page({ agentThing: agent }, 2, context)).items[0];
 		await eventually(reported, (row) => row?.conversation === ROOT_CONVERSATION);
 		const { location } = (await s.store.agents.one.page({ agentThing: agent }, 1, context)).items[0]!;
-		const to = { machine: location!.machine, folder: ids.folder("/work") };
+		const to = { machine: location!.machine, folder: await s.folder("/work") };
 		const ann = await s.n.person("Ann");
 		await s.n.holding(ann, session, agent, (ref, ctx) =>
 			ref.moveLocation!({ conversation: ROOT_CONVERSATION, location: to }, ctx),
 		);
 		await eventually(
 			() => harness.location(ROOT_CONVERSATION, context),
-			(at) => at?.folder === "/work",
+			(at) => at?.folder === to.folder,
 		);
-		await eventually(reported, (row) => row?.location?.folder === "/work");
+		await eventually(reported, (row) => row?.location?.folder === to.folder);
 	});
 });
 
@@ -1423,7 +1423,7 @@ describe("reloads while in use", () => {
 		await worker.reload(SESSIONS, context);
 		await until(held, (value) => (value?.things.get(slot)?.length ?? 0) > 0, within("the holding again", context));
 		const settings = await worker.host.registry(SessionSettings, context);
-		const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m9"), thinking: "low" } as const;
+		const model = { provider: ids.thing("p1", ModelProviderV2), model: ids.model("m9"), thinking: "low" } as const;
 		await s.store.setModel({ agentThing: agent, model }, context);
 		await until(
 			settings,
@@ -1491,7 +1491,7 @@ describe("reloads while in use", () => {
 		const settings = await worker.host.registry(SessionSettings, context);
 		await until(settings, (value) => value !== undefined, within("the settings", context));
 		await s.n.world.reload(SESSIONS, context);
-		const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m8"), thinking: "low" } as const;
+		const model = { provider: ids.thing("p1", ModelProviderV2), model: ids.model("m8"), thinking: "low" } as const;
 		await s.store.setModel({ agentThing: agent, model }, context);
 		await until(
 			settings,

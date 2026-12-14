@@ -218,7 +218,10 @@ describe("a reload of the providers plugin while used", () => {
 			);
 			await s!.w.reload(PLUGIN, context);
 			const ended = await until(sign.attempt, (value) => value?.status === "ended", within("interrupted", context));
-			assert.equal(ended?.status === "ended" ? ended.message.key : undefined, "stopped");
+			assert.deepEqual(ended?.status === "ended" ? ended.failure.said : undefined, {
+				kind: "known",
+				key: "stopped",
+			});
 		});
 		// Auth interrupted the attempt using the replaced flow: the page signs in again.
 		assert.ok(await s.signIn(ann, flowOf(Anthropic), "api_key"));
@@ -239,7 +242,10 @@ describe("a reload of the providers plugin while used", () => {
 				(value) => value?.attempt === done && value.status === "ended",
 				within("the withdrawn result", ctx),
 			);
-			assert.equal(ended?.status === "ended" ? ended.message.key : undefined, "stopped");
+			assert.deepEqual(ended?.status === "ended" ? ended.failure.said : undefined, {
+				kind: "known",
+				key: "stopped",
+			});
 			await refused(local.adopt({ attempt: done }, ctx), "invalid", "noAttempt");
 			assert.deepEqual(await local.adopt({ attempt: held }, ctx), {
 				flow,

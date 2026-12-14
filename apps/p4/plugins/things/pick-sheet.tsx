@@ -5,7 +5,7 @@
 
 import { Stack, Text } from "@earendil-works/elanor-react";
 import { matchesWords } from "@earendil-works/p4/v1";
-import { CheckIcon, ChoiceList, ChoiceRow, SearchField, SheetFrame, useMessages } from "@earendil-works/p4/v1/web";
+import { CheckIcon, ChoiceRow, RowList, SearchField, SheetFrame, useMessages } from "@earendil-works/p4/v1/web";
 import { type ComponentType, useState } from "react";
 import { page } from "./page-messages.ts";
 
@@ -49,7 +49,7 @@ export function PickSheet<K extends string>({
 					/>
 				) : null}
 				{found.length === 0 ? <Text>{t("noneFoundHere")}</Text> : null}
-				<ChoiceList>
+				<RowList>
 					{found.map((choice) => (
 						<ChoiceRow
 							current={choice.current}
@@ -61,7 +61,7 @@ export function PickSheet<K extends string>({
 							onChoose={() => onPick(choice.key)}
 						/>
 					))}
-				</ChoiceList>
+				</RowList>
 			</Stack>
 		</SheetFrame>
 	);

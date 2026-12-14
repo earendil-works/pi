@@ -1,10 +1,10 @@
 // `Me` (`me-object.ts`): a person's name and owner flag, live from the things store (their sign-in's name while their
-// row is gone); a session's agent as itself; the server holds none.
+// row is gone, following the flag as an owner gives or takes it); a session's agent as itself; the server holds none.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, isChordError, type Reference } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { BACKGROUND_CONTEXT as context, isChordError, type Reference, until } from "@earendil-works/p4/v1";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { Me } from "../../src/things/me.ts";
 import { type World, world } from "./world.ts";
@@ -37,6 +37,21 @@ describe("Me", () => {
 		await assert.rejects(
 			w.host.get(Me, {}, context, { readyTimeout: 500 }),
 			(error: unknown) => isChordError(error) && error.code === "forbidden",
+		);
+	});
+
+	it("follows the owner flag as it is given and taken", async () => {
+		const leo = await store.createPerson({ name: "Leo", madeBy: { kind: "manual" } }, context);
+		await w.host.root(
+			async (ctx) => {
+				const me = (await ctx.get(Me, {})).me;
+				await store.setOwner({ person: leo, owner: true }, context);
+				await until(me, (now) => now.kind === "person" && now.owner, within("made an owner", ctx));
+				await store.setOwner({ person: leo, owner: false }, context);
+				await until(me, (now) => now.kind === "person" && !now.owner, within("removed as owner", ctx));
+			},
+			context,
+			{ principal: { kind: "person", person: leo, name: "Leo" } },
 		);
 	});
 });

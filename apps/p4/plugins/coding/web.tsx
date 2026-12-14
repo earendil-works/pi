@@ -79,16 +79,18 @@ export default defineFacet((host, self) => {
 		componentOf(SessionFrame, PlacedSessionFrame),
 	]);
 	// In the coding app, Pi puts sessions and projects first; a project, drawn by any app or its own view, puts sessions
-	// first (instructions join when the prompt plugin recommends them).
+	// first (instructions join when the prompt plugin recommends them); a session, whose configuration kinds are folded,
+	// notes.
 	self.contribute(Recommended, [
 		{ place: Pi, app: CodingApp, kinds: [SessionWorkspace, Project] },
 		{ place: Project, kinds: [SessionWorkspace, NotesKind] },
+		{ place: SessionWorkspace, kinds: [NotesKind] },
 	]);
 	// A new session, wherever the page offers one, starts on the app's start screen at its place.
 	self.contribute(MakeElsewhere, [
 		{
 			kind: SessionWorkspace.name,
-			open: (place) => navigate(homePath(["~new", place], { kind: "app", app: CodingApp })),
+			open: (place) => navigate(homePath(["~new", place], CodingApp)),
 		},
 	]);
 	self.contribute(Translations, messages.translations);

@@ -109,7 +109,7 @@ export default defineFacet((host) => {
 // texts.
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { AddIcon, type ThingViewProps, thingPage, useAction, useMessages } from "@earendil-works/p4/v1/web";
+import { AddIcon, ErrorLine, type ThingViewProps, thingPage, useAction, useMessages } from "@earendil-works/p4/v1/web";
 import { CounterKind, CounterView } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -142,7 +142,7 @@ function CounterScreen({ held }: ThingViewProps<typeof CounterKind, ["count"]>) 
           {t("increment")}
         </Button>
       )}
-      {action.error && <Text role="alert">{action.error}</Text>}
+      <ErrorLine text={action.error} />
     </Stack>
   );
 }
@@ -158,7 +158,8 @@ function CounterScreen({ held }: ThingViewProps<typeof CounterKind, ["count"]>) 
 - `read: ["count"]` is what the view reads: its hold follows it from the first answer, and the view renders only once
   the hold is ready, with the count in `held.data`. `thingPage` draws loading, "Not available" and a failure itself.
 - `held.can.write` is what Write lets the reader do (`undefined` without it): a new object when the grant changes, so
-  the +1 goes the moment Write is taken away. `useAction(held)` runs the call and keeps its pending state and refusal.
+  the +1 goes the moment Write is taken away. `useAction(held)` runs the call and keeps its pending state and refusal;
+  `run` takes one call at a time (a double press answers `busy`), so the button disables on `pending` for looks only.
 - The view needs no layout of its own for a phone: Elanor's `Stack` fits both.
 
 ```ts
@@ -294,11 +295,17 @@ export default defineFacet((host) => {
     implement: ({ thing, self }) => {
       const store = self.get(TallyStore, {});
       const counting = self.get(TallyCounting, { tally: thing });
-      // Builders: each runs only for a caller granted the member (Read gives all three).
-      const row = () => self.liveQuery(store.rows.one, { tally: thing }, { first: 1 });
+      // Builders: each runs only for a caller granted the member (Read gives all three). Both read the tally's one
+      // row: one read, declared by whichever builder runs first.
+      const read = () => self.liveQuery(store.rows.one, { tally: thing }, { first: 1 });
+      let row: ReturnType<typeof read> | undefined;
+      const theRow = () => {
+        row ??= read();
+        return row;
+      };
       return {
-        count: () => self.derive([row()], ([{ rows }]) => rows[0]?.count ?? 0),
-        goal: () => self.derive([row()], ([{ rows }]) => rows[0]?.goal ?? 0),
+        count: () => self.derive([theRow()], ([{ rows }]) => rows[0]?.count ?? 0),
+        goal: () => self.derive([theRow()], ([{ rows }]) => rows[0]?.goal ?? 0),
         counted: () => counting.counted,
         add: ({ by }, ctx) => counting.add({ by }, ctx),
         setGoal: ({ goal }, ctx) => store.setGoal({ tally: thing, goal }, ctx),
@@ -414,7 +421,8 @@ by Edit (people only); the Settings part shows it and offers the field where Edi
 ```tsx
 // rc-tally/tally-settings.tsx
 import { Input, Stack, Text } from "@earendil-works/elanor-react";
-import { type ThingSettingsProps, useAction, useMessages } from "@earendil-works/p4/v1/web";
+import { ErrorLine, type ThingSettingsProps, useAction, useMessages } from "@earendil-works/p4/v1/web";
+import { useState } from "react";
 import type { TallyKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -427,6 +435,19 @@ export function TallySettings({ held, readOnly }: ThingSettingsProps<typeof Tall
   const edit = readOnly ? undefined : held.can.edit;
   const action = useAction(held);
   const { t } = useMessages(messages);
+  // What the person typed and the server hasn't taken yet; none: the field shows the goal as it is now.
+  const [draft, setDraft] = useState<string>();
+  const save = async () => {
+    if (edit === undefined || draft === undefined) return;
+    // Typed back to the goal: nothing to write, and the field follows the goal again; unless a write is out (a
+    // revert of it is a write of its own).
+    if (draft === String(goal) && !action.pending) return setDraft(undefined);
+    const sent = draft;
+    // A save while the last one is out goes too (`overlap`): each text typed counts.
+    const result = await action.overlap((ctx) => edit.setGoal({ goal: Number(sent) }, ctx));
+    // Taken: the field follows the goal again, unless the person typed on since.
+    if (result.kind === "done") setDraft((now) => (now === sent ? undefined : now));
+  };
   return (
     <Stack gap="xSmall">
       {edit === undefined ? (
@@ -435,15 +456,13 @@ export function TallySettings({ held, readOnly }: ThingSettingsProps<typeof Tall
         <Input
           data-tally-goal
           aria-label={t("goal")}
-          defaultValue={String(goal)}
+          value={draft ?? String(goal)}
           inputMode="numeric"
-          onBlur={(event) => {
-            const next = Number(event.currentTarget.value);
-            action.run((ctx) => edit.setGoal({ goal: next }, ctx));
-          }}
+          onChange={(event) => setDraft(event.currentTarget.value)}
+          onBlur={save}
         />
       )}
-      {action.error && <Text role="alert">{action.error}</Text>}
+      <ErrorLine text={action.error} />
     </Stack>
   );
 }
@@ -460,6 +479,10 @@ import { SETTINGS_READ, TallySettings } from "./tally-settings.tsx";
 - The part gets the thing as the person reads it: `held.data` has what its `read` names, and `held.can.edit` is
   `undefined` without Edit, so no field is drawn. The part draws nothing while it loads or where the reader can't read
   the thing (the Settings face shows its own rows around it), the failure's words when its hold failed.
+- A field that writes on blur keeps what was typed (`draft`) until the server took it: a refusal leaves it to correct,
+  and a value someone else set meanwhile shows once nothing typed is unsent. An uncontrolled field with
+  `defaultValue` would show the old value after another's change and write it back at the next blur (test:
+  `rc-tally/test/tally-page.test.tsx`, "the goal's field").
 - `readOnly` is set where the screen showing the part writes elsewhere (an app's level screen showing a thing from
   above): show the value, offer no write. A form keeping unsaved edits drops them when it turns read-only (key it by
   the mode).
@@ -693,8 +716,8 @@ import { ManualMeter } from "./contract.ts";
 
 - Registration and ticks across an interface: [`plugins.md`](plugins.md) §4.
 - The kind comes from an authority (the caller's answer, the held list, `useLocate`), never from a list row.
-- On the page: `useThingAs(MeterV1, workspace, thing)`; on the worker: `thingHarness(self, MeterV1, part)` over every
-  implementing kind; `makes` lists each implementing kind the caller may make.
+- On the worker: `thingHarness(self, MeterV1, part)` over every implementing kind (the page holds a kind's own things
+  only); `makes` lists each implementing kind the caller may make.
 
 Test: `rc-gauge/test/server.test.ts`, "is held through the interface by server code".
 
@@ -731,10 +754,21 @@ export const Team = teamPlugin.workspace("team", {
 // rc-team/server.ts
 import { workspaceServer } from "@earendil-works/p4/v1/server";
 import { Team } from "./contract.ts";
+import { TeamStore } from "./store.ts";
 
   workspaceServer(host, Team, {
-    /** Before the team's commit: a quiet team starts with things from above hidden (written in the same commit). */
-    making: async ({ input }) => (input.quiet === true ? { showsThings: false } : {}),
+    /**
+     * Before the team's commit: a quiet team starts with things from above hidden (written in the same commit); asked
+     * neither way, the owners' setting decides (`TeamSettings`).
+     */
+    making: async ({ input }, ctx) => {
+      const store = await ctx.get(TeamStore, {});
+      try {
+        return (input.quiet ?? store.quietByDefault.value) ? { showsThings: false } : {};
+      } finally {
+        store.release();
+      }
+    },
   });
 ```
 ```tsx
@@ -766,9 +800,9 @@ See: target [§8 "A workspace kind"](target-api.md#a-workspace-kind).
 An app draws the whole main area for a path and a focus, its own way. It draws wherever a place on the address's path
 opens with it (Opens with, holding below) or the address names it (`?app=`: the switcher's pick, lasting until a move
 reaches a workspace whose own Opens with names another registered app);
-a workspace kind whose workspaces should open in it answers `opensWith` from its `making`. It gets how the address names
-it (`choice`), the path rows from Pi (inert ancestors named), the focus, and its own piece after `-`, decides what the
-focus shows, and says so where it can't show a place (`AppCannotShow`). Its links and moves (`useLinks()`, by a
+a workspace kind whose workspaces should open in it answers `opensWith` from its `making`. It gets the path rows from
+Pi (inert ancestors named), the focus, and its own piece after `-`, decides what the focus shows, and says so where it
+can't show a place (`AppCannotShow`). Its links and moves (`useLinks()`, by a
 target's ids alone) stay in it, but for a workspace whose own Opens with names another app. The hub app's piece is `~settings` or nothing ([a settings screen per
 level](#i-want-a-settings-screen-per-level-in-my-app)).
 
@@ -830,31 +864,22 @@ export function HubAppView({ root, path, focus, route }: AppProps<HubMode>) {
 ```
 ```tsx
 // rc-team/hub-app.tsx
-import { HostedView, Settings, type Target, useViewOrder, type ViewRoute } from "@earendil-works/p4/v1/web";
+import { HostedView, type Target, type ViewRoute } from "@earendil-works/p4/v1/web";
 
 /** The focus's own view by the order (a team's board, a notebook's view), hosted; its Settings face if it has none. */
 function Focused({ target, route }: { readonly target: Target; readonly route: ViewRoute<HubMode> }) {
-  const { t } = useMessages(messages);
-  const pick = useViewOrder(target, { where: "tab" });
-  if (pick.kind === "loading") return null;
-  if (pick.kind === "view") {
-    return (
-      <HostedView
-        target={target}
-        view={pick.shown.entry.id}
-        piece={route.inner}
-        onPiece={(piece, how) => (how === "push" ? route.go("main", piece) : route.replace("main", piece))}
-      />
-    );
-  }
-  if (pick.kind === "settings" && (target.kind === "workspace" || target.kind === "thing")) {
-    return <Settings target={target} />;
-  }
-  return <Text>{t("notAvailable")}</Text>;
+  return (
+    <HostedView
+      target={target}
+      piece={route.inner}
+      onPiece={(piece, how) => (how === "push" ? route.go("main", piece) : route.replace("main", piece))}
+    />
+  );
 }
 ```
 
-- The focus shows its view by the view order, hosted with the app's piece; no view: its Settings face.
+- The focus shows its view by the view order (`HostedView` with no `view`), hosted with the app's piece; no view: its
+  Settings face; not offered to the reader: "Not available".
 - `root === null` (no place opening with the hub app reaches the target: the switcher's pick, or home) comes before any
   hook needing the root: at home a line, for a target `AppCannotShow` ("Hub can't show <place>.", its own view, the
   other apps).
@@ -928,8 +953,8 @@ self.contribute(SessionParts, [
   `useSessionSide()` is `undefined` where a session shows without an area (its own view, a hosted view): offer
   nothing there.
 - A control in the entry that opens something (`route.go`, `useSessionSide()?.open`, a link's `open`, a first sheet)
-  is a link or carries `PANE_OPENS` (`/v1/web/layout`, spread on it): a press on it in a pane not focused is then that
-  open alone. Unmarked, the press focuses the entry's pane first, and Back from the open skips the view shown before.
+  is a link or a button: a press on it in a pane not focused is then that open alone. A plain element with a click
+  handler focuses the entry's pane first, and Back from the open skips the view shown before.
 
 See: target [§18](target-api.md#18-reusing-built-ins) (`SessionParts`), [§20](target-api.md#20-writing-an-app-the-coding-app)
 ("The session frame", "The session's area").
@@ -983,7 +1008,7 @@ See: target [§18](target-api.md#18-reusing-built-ins) ("A component's token is 
 
 An app shows one settings screen per level in its own piece of the address (Back returns, a link names it): for each
 `override` kind, the thing that applies, read-only from above, with Override here and Disable here, by the things
-layer's one rule set (`overrideStateOf`, `onePerPlaceStateOf`, `/v1/web`). Simplest is the built-in face: the hub app
+layer's one rule set (`overrideStateOf`, `/v1/web`). Simplest is the built-in face: the hub app
 shows `Settings` under `~settings`; an app that declares that piece (`appView`'s `settingsPiece`, as the coding app does)
 gets every Settings face opened while it draws in its own main area instead of the base's full page.
 
@@ -1018,18 +1043,34 @@ and those coming down from above, each opening its own face with its kind's Sett
 registry: a setting is a thing. Declare a thing kind with a Settings part, and it appears in Things like any other.
 A thing made at the place (+ New here) shows its name alone; an inherited one adds `(from <place>)`. An `override`
 kind shows only the one in effect, with Override here and Disable here on one from above. A row of your part that
-opens a sheet or another page carries `PANE_OPENS` in its `data`: a thing's face can show in a pane.
+opens a sheet or another page is a row with `onChoose` or `href` (a button or a link): a thing's face can show in a
+pane, where a press on it is then that open alone.
 
 ```tsx
 // rc-team/web.tsx
-	thingPage(self, MotdKind); // known to the page; the generic Settings shows it
+	thingPage(self, MotdKind, {
+		title: messages.message("motd"),
+		icon: GroupIcon,
+		views: [], // no view of its own: its face's Settings part shows the text
+		settings: { component: MotdSettings, read: MOTD_READ },
+	});
+// rc-team/motd-settings.tsx
+/** What the part reads: its registration's `read` (`web.tsx`). */
+export const MOTD_READ = ["text"] as const;
+
+/** The text: a field for Edit (unless shown read-only), a line for a reader. */
+export function MotdSettings({ held, readOnly }: ThingSettingsProps<typeof MotdKind, typeof MOTD_READ>) {
+	const { text } = held.data;
+	const edit = readOnly ? undefined : held.can.edit;
+	// … the field, written on blur (`rc-tally/tally-settings.tsx`'s pattern), and `<ErrorLine text={action.error} />`
+}
 ```
 
 - A kind that implements an interface whose owner gives a heading (`interfaceHeading`) groups with its siblings
   ("Model provider", "Machines").
 - Each control needs its tick: without it a row is read only, never hidden.
 - A Settings face can show in a pane (a session's area shows a kind with no view of its own by its face): a row that
-  opens a sheet or another page carries `PANE_OPENS` in its `data`, so a press on it there is that open alone.
+  opens a sheet or another page is a button or a link (`onChoose`, `href`), so a press on it there is that open alone.
 - An install-wide setting of Pi's own, not a thing, is a row in This Pi: `PiSettings` (`/v1/web`), owners only.
 
 See: target [§20 "A place's Settings"](target-api.md#a-places-settings), [apps.md "Settings
@@ -1052,8 +1093,9 @@ export const TEAM_ROWS: CodingRailRow = { kind: Team.name, icon: () => <GroupIco
 
 - `icon` and `line` get `{ row }` (a `RailRow`: a workspace, or in the things view a thing); a thing kind's entry styles
   its rows in the things view.
-- A line that holds something holds per row while the row shows: keep it cheap (a session's time is the coding plugin's
-  own entry, from the row's facts, holding nothing).
+- A line that holds something holds per row while the row shows, for the rail's whole life: draw it from the row's own
+  facts (a session's time is the coding plugin's own entry; the teams' line says "On the way" for a team the reader is
+  only on the path through), never from a hold per row (a team's whole children list, to count it).
 
 See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The coding app's own registries").
 
@@ -1091,16 +1133,22 @@ rail to the other groups.
 
 ```tsx
 // rc-team/coding.tsx
-/** What the group reads of the root, and a team row's line of its team: the children, whole and live. */
-const CHILDREN = ["children"] as const;
-
-/** The teams right below the root, each a rail row. */
+/** The teams right below the root, each a rail row (the rail's own rows of its root's level, its full paths). */
 function TeamsSection({ root, model }: { readonly root: WorkspaceId; readonly model: RailModel }) {
-	const hold = useWorkspace(root, CHILDREN);
-	if (hold.kind !== "ready") return null;
-	return hold.held.data.children.rows
-		.filter((child) => child.kind === Team.name)
-		.map((child) => <RailRowView key={child.workspace} model={model} row={teamRow(root, child)} />);
+	const level = model.source.useLevel(root, model.rootPath);
+	switch (level.kind) {
+		case "loading":
+			return null;
+		case "unavailable":
+			return <Unavailable why={level.why} />;
+		case "failed":
+			return <ErrorLine text={level.error} />;
+		case "ready":
+			return model
+				.level(level.value)
+				.places.filter((row) => row.kind === "workspace" && row.workspaceKind === Team.name)
+				.map((row) => <RailRowView key={row.workspace} model={model} row={row} />);
+	}
 }
 export const TEAMS_SECTION: CodingRailSection = {
 	id: teamPlugin.id("teams"),
@@ -1110,11 +1158,22 @@ export const TEAMS_SECTION: CodingRailSection = {
 };
 // rc-team/web.tsx
 	self.contribute(CodingRailSections, [TEAMS_SECTION]);
+// rc-team/unavailable.tsx
+/** An unavailable answer: `why` where the host gave it, else the base's Not available. */
+export function Unavailable({ why }: { readonly why: string | undefined }) {
+	return why === undefined ? <NotAvailable /> : <Text>{why}</Text>;
+}
 ```
 
 - The section holds what it draws: the rail stays mounted for the app's life (a phone's drawer keeps it while closed),
-  so its hold stays and a drawer reopened sends nothing.
-- Draw rows through `RailRowView` with the model: they get the row look, the link (Opens with included) and the menu.
+  so its hold stays and a drawer reopened sends nothing. `model.source.useLevel(root, model.rootPath)` holds the root's
+  level as the rail's own tree does (one reference for both) and answers its states: draw nothing while it loads, a
+  refusal's words where the host gave some, else the base's `NotAvailable` (the words every host draws for unavailable),
+  a failure's line (`ErrorLine`), so a failure never looks like no teams. The plugin says unavailable in one small
+  component of its own (`Unavailable`), which its board, overview, sessions view and team rows draw too.
+- `model.level(held)` gives the level's rows as the rail draws them (the same objects while they stay, each with its
+  path from Pi): draw yours through `RailRowView` with the model, for the row look, the link (Opens with included) and
+  the menu.
 
 See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The coding app's own registries", "The rail"),
 [apps.md "The rail's extension points"](apps.md#the-rails-extension-points).
@@ -1228,11 +1287,17 @@ export function NewNotebook({ workspace }: { readonly workspace: WorkspaceId }) 
 - `mayMake(makes, Kind)` decides the button; the commit checks again.
 - The sheet's Make runs `makeIn` through `useAction`, then moves to the new notebook with `useLinks().open({ kind:
   "thing", workspace, thing })`: the page navigates, a host showing targets in its own parts shows it its way.
+- The form is a component inside the open sheet: each opening starts with no name and no old refusal, and a make that
+  answers after its sheet closed (Back) checks it is still shown before it moves or closes anything, so it never acts
+  on a sheet opened since. The make itself commits either way (test: `rc-team/test/team-page.test.tsx`, "New
+  notebook").
 - A workspace kind is made with the parent's `Workspace.makeWorkspace({ kind, name, input })`; what it starts with is
   its kind's `making`'s.
 - The built-in "+ New" is the add sheet, `AddThing { workspace, kind?, start?, opens?, onAdded, onClose }` (`opens`:
   what it made opens; `start: { kind, overrides? }` opens on one kind's make form): Recommended here first
-  (`Recommended`), then everything `makes` offers. A button of yours opens it; a place's Settings face has + New here.
+  (`Recommended`), then everything `makes` offers (in a session the configuration kinds, `thingPage`'s `configuration:
+  true`, folded under "Configuration": `workspacePage`'s `configuration`). A button of yours opens it; a place's
+  Settings face has + New here.
 
 See: target [§8](target-api.md#makes-and-make), [§18](target-api.md#18-reusing-built-ins).
 
@@ -1290,7 +1355,7 @@ describe("people", () => {
 ```
 
 - `setRole` takes a party the picker offers the caller (`usePicker`); one no longer offered is refused, so are a group
-  a workspace manages outside its subtree and the owner's own row at Pi. A role on a thing needs Admin on it as seen
+  a workspace manages outside its subtree and an owner's own row at Pi. A role on a thing needs Admin on it as seen
   from here too.
 - Who wins: a party's own nearest row decides over group rows farther up; a nearer group row only raises; its own
   None takes them out here and below; an Admin row from above passes None and Private (target §11).
@@ -1308,7 +1373,8 @@ after `#`) and the page adds its origin. It is given by Share, so `useWorkspace(
 decides whether to draw anything (`undefined` without Share; a new object when the grant changes), and
 `useAction(held)` runs the invite.
 
-The button, nothing without Share: `rc-team/invite-button.tsx`.
+The button, nothing without Share: `rc-team/invite-button.tsx` (pending while the link is made, so a second press makes
+no second link; a refusal on its `ErrorLine`). Test: `rc-team/test/team-page.test.tsx`, "Invite".
 
 - An invite gives a rung (Viewer, Participant, Editor or Admin; an Admin link of more than one use makes everyone who
   opens it an Admin here: share it with care); a guest is a person with a role, nothing more.
@@ -1348,8 +1414,10 @@ import { messages } from "./messages.ts";
   personView(self, { id: BadgeView, title: messages.message("badge"), component: Badge });
 ```
 
-- The badge (`rc-team/badge.tsx`) reads their row with `useLocate({ workspace, person })`; one present only
-  through a group is located through it (`located.through`).
+- A person's view gets them where `Locate` placed them among the place's people (`located`: their row, `through`, the
+  path), and a group's view the group's row there or the group at its home; the host draws loading, Not available
+  (also a person or group placed nowhere among the place's people) and failed. The badge (`rc-team/badge.tsx`) shows
+  `located.row.name`; one present only through a group is located through it (`located.through`).
 - `usePerson(person, read)` is the person's own object (`info`, `groups`, `renamePerson`) for themself and the owners; hold
   it only for them (`useMe()`), as `PersonDetails` does.
 
@@ -1361,7 +1429,10 @@ See: target [§10](target-api.md#10-people-persons-groups-invites).
 there, its rung, where its row sits, who set it, what it would have without its row here); `Workspace.setRole` and
 `unsetRole` change a row.
 
-The switches: `rc-team/write-switches.tsx` (a Participant row on the board for each person listed, or none).
+The switches: `rc-team/write-switches.tsx` (a Participant row on the notebook for each person listed, or none). A
+switch changes only the row it writes: where Write comes from elsewhere (a role from above, a higher row of their own
+there) it shows on and is disabled, never an off that changes nothing or takes Edit with it (`switchOf`); one change at a
+time (`action.pending`), a refusal on its `ErrorLine`.
 
 - Draw what the row says (`role`, `from`, `set`, `rowHere`, `inherited`, `whenPrivate`, `by`): the server computes it
   by the World's rules, so a form never works out roles itself. `by` is who set the deciding row (`ShareSetter`), or for
@@ -1370,6 +1441,8 @@ The switches: `rc-team/write-switches.tsx` (a Participant row on the board for e
 - Offer a role on a thing only where its row says `shares` (the reader's per-thing Share, as the write checks).
 - `<Share workspace thing? />` is the built-in one: role menus, Why?, Add people, Invite link, the open links,
   Private.
+
+Test: `rc-team/test/team-page.test.tsx`, "the may write switch".
 
 See: target [§11](target-api.md#11-roles-who-may), [§14](target-api.md#14-lists-and-locate).
 
@@ -1401,6 +1474,8 @@ import { admitOwner } from "@earendil-works/p4/v1/server";
 ```
 
 - No check of who calls inside the factory: admission already decided.
+- Server code that needs the setting reads it where it is kept, the store (the team kind's `making` above reads
+  `TeamStore`'s `quietByDefault`), never through the owners' object, which admits owners only.
 - An install-wide setting everyone reads but owners write is a tick instead (`DefaultApp`'s `set`).
 
 Test: `rc-team/test/server.test.ts`, "the owners' team settings".
@@ -1410,43 +1485,52 @@ See: target [§10 "Owner-only objects"](target-api.md#10-people-persons-groups-i
 ### I want to check a caller's ticks from server code
 
 A kind's method never checks access to its own thing again: what isn't granted isn't on the object. A method that
-names another thing (Files names a machine; here, a meter copying another's level) checks the caller's answer there:
-`givesTo(self, workspace, caller)` live, declared in the factory, or `things.answerOf(...)` once.
+names another thing (Files names a machine; here, a meter copying another's level) holds that thing as the caller
+(the call's `ctx`): its own kind admits them, and what they may read there is what the hold gives. Through an
+interface it reads any implementing kind's member, never its own store's copy. To check without holding, read the
+caller's answer there: `givesTo(self, workspace, caller)` live, declared in the factory, or `things.answerOf(...)` once.
 
 ```ts
 // rc-gauge/server.ts
-import { forbidden } from "@earendil-works/p4/v1";
-import { givesTo } from "@earendil-works/p4/v1/server";
+import { forbidden, isChordError } from "@earendil-works/p4/v1";
+import { thingAs } from "@earendil-works/p4/v1/server";
+import { type MeterId, MeterV1 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { GaugeStore } from "./store.ts";
 
-    implement: ({ thing, workspace, caller, self }) => {
+    implement: ({ thing, workspace, self }) => {
       const store = self.get(GaugeStore, {});
-      const gives = givesTo(self, workspace, caller); // the caller's answers here, live
+      const asMeter = thingAs(self, MeterV1); // in the factory: the registries are its dependencies
       return {
-        level: () =>
-          self.derive(
-            [self.liveQuery(store.levels.one, { meter: thing }, { first: 1 })],
-            ([{ rows }]) => rows[0]?.level ?? 0,
-          ),
-        setLevel: ({ level }, ctx) => store.setLevel({ meter: thing, level }, ctx),
-        // A method naming another thing checks the caller's answer there; its own thing needs no check.
+        // …
+        // A method naming another thing holds it as the caller (`ctx`), through the interface: its own kind admits
+        // them and serves its level, whatever kind it is. Its own thing needs no check.
         copyFrom: async ({ meter }, ctx) => {
-          if (!(gives.value[meter]?.ticks.includes("read") ?? false)) {
-            throw forbidden(`gauge: you may not read ${meter}`, { message: messages.message("mayNotRead") });
+          const other = await asMeter({ workspace, thing: meter }, ctx).catch((error: unknown) => {
+            throw isChordError(error, "forbidden") ? mayNotRead(meter) : error;
+          });
+          try {
+            const level = other.level?.value; // undefined without Read there
+            if (level === undefined) throw mayNotRead(meter);
+            return await store.setLevel({ meter: thing, level }, ctx);
+          } finally {
+            other.release();
           }
-          const [row] = (await store.levels.one.page({ meter }, 1, ctx)).items;
-          return store.setLevel({ meter: thing, level: row?.level ?? 0 }, ctx);
         },
       };
     },
+
+/** The refusal of a meter the caller may not read: English for logs and agents, a message for people. */
+function mayNotRead(meter: MeterId) {
+  return forbidden(`gauge: you may not read ${meter}`, { message: messages.message("mayNotRead") });
+}
 ```
 
 - A stream that must end when the caller loses a tick holds `abortWhenLost(ref, member, controller, ctx)`.
 - Server code of other plugins reads ticks, never writes them: roles are written by `setRole` (Share).
 - The refusal says it for both: English for logs and agents, a message for people.
 
-Test: `rc-gauge/test/server.test.ts`, "a method naming another thing".
+Test: `rc-gauge/test/server.test.ts`, "a method naming another thing" (a meter of another kind too).
 
 
 See: target [§4](target-api.md#4-a-things-server-side-thingserver-and-the-plugins-store),
@@ -1494,9 +1578,8 @@ See: target [§8](target-api.md#8-workspaces-and-their-workspace-kinds).
 
 A workspace moves with everything below it in one commit: `moveWorkspace({ workspace, to })` on its parent's
 `Workspace`, with Move there and at `to`; `moveReport` (same arguments, nothing written) says first what stops coming
-down. Ids, places, role rows and transcripts stay. On the page, `MoveDialog` picks a destination and shows the report,
-`useMoveDrop` is the one rule for a drop (at once with an Undo when nothing is lost, else the dialog) and
-`useWorkspaceDrag` gives rows their drag props.
+down. Ids, places, role rows and transcripts stay. On the page, `MoveDialog` picks a destination, shows the report and
+moves; a row's Move to opens it, on a desktop and a phone alike.
 
 ```ts
 // rc-ops/test/ops.test.ts
@@ -1527,57 +1610,82 @@ import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 ```
 ```tsx
 // rc-team/team-rows.tsx
-import { Stack, Text } from "@earendil-works/elanor-react";
-import { type ChildRow, type WorkspaceId } from "@earendil-works/p4/v1";
-import { MoveDialog, useMoveDrop, useWorkspace, useWorkspaceDrag } from "@earendil-works/p4/v1/web";
+import { Button, Stack } from "@earendil-works/elanor-react";
+import type { ChildRow, WorkspaceId } from "@earendil-works/p4/v1";
+import { ErrorLine, MoveDialog, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
+import { messages } from "./messages.ts";
+import { Unavailable } from "./unavailable.tsx";
 
-export function TeamRows({ team, path }: { readonly team: WorkspaceId; readonly path: readonly WorkspaceId[] }) {
+/** The workspaces right below `team`, each with its Move to. */
+export function TeamRows({ team }: { readonly team: WorkspaceId }) {
   const hold = useWorkspace(team, CHILDREN);
-  const rows = hold.kind === "ready" ? hold.held.data.children.rows : NO_ROWS;
-  const moves = useMoveDrop();
-  const drag = useWorkspaceDrag((item, target) => moves.drop({ ...item, to: target.workspace, toName: target.name }));
+  const { t } = useMessages(messages);
   // Move to's dialog is the list's, not the row's: the row leaves when the move commits, and a step after it that
   // fails must still show its refusal.
   const [moving, setMoving] = useState<ChildRow | undefined>(undefined);
-  return (
-    <Stack gap="xSmall">
-      {moves.view /* the dialog, or the notice of a move made at once */}
-      {moves.error === undefined ? null : <Text role="alert">{moves.error}</Text>}
-      {moving === undefined ? null : (
-        <MoveDialog
-          kind={moving.kind}
-          moving="workspace"
-          onClose={() => setMoving(undefined)}
-          parent={team}
-          workspace={moving.workspace}
-        />
-      )}
-      {rows.map((row) => (
-        <TeamRow drag={drag} key={row.workspace} onMove={setMoving} path={path} row={row} team={team} />
-      ))}
-    </Stack>
-  );
+  switch (hold.kind) {
+    case "loading":
+      return null;
+    case "unavailable":
+      return <Unavailable why={hold.why} />;
+    case "failed":
+      return <ErrorLine text={hold.error} />;
+    case "ready":
+      return (
+        <Stack gap="xSmall">
+          {moving === undefined ? null : (
+            <MoveDialog
+              kind={moving.kind}
+              moving="workspace"
+              onClose={() => setMoving(undefined)}
+              parent={team}
+              workspace={moving.workspace}
+            />
+          )}
+          {hold.held.data.children.rows.map((row) => (
+            <span key={row.workspace}>
+              {row.name}
+              {hold.held.can.move === undefined ? null : (
+                <Button onClick={() => setMoving(row)}>{t("moveTo")}</Button>
+              )}
+            </span>
+          ))}
+        </Stack>
+      );
+  }
 }
+
+/** What the list reads of the team: its children, whole and live. */
+const CHILDREN = ["children"] as const;
 ```
 
-- A row holds its own workspace to know whether a drop there is a move the reader may make (`held.can.move`).
+- A row's Move to shows only where the reader has Move on the team (the move is the parent's method); the dialog
+  offers only the destinations the reader may move to (Move there, a kind holding workspaces, never the workspace
+  itself or below it), reading Move there once one is chosen: the rows hold nothing of their own.
 - The report names what the caller may see and counts the rest, with each plugin's stored choices naming a lost
   thing (`ThingReferences`); stored choices aren't rewritten (a location there reads as unavailable).
 - An open page follows the new path in place; a cold link to the old path is Not available.
-- The drag takes mouse and pen; on a phone offer Move to (the dialog).
 
 See: target [§8 "Moving a workspace"](target-api.md#moving-a-workspace).
 
 ### I want a line of my own in the Move dialog
 
 A workspace kind's plugin adds a step to moves of its workspaces with `moveOption` (`/v1/web`): asked before the move,
-its `offer` answers a line with a checkbox and a step run after the move, or nothing. It is data, so `useMoveDrop`
-asks it before deciding to move at once; an offer on by default makes a drop open the dialog.
+its `offer` answers a line with a checkbox and a step run after the move, or nothing, on or off at first as its
+`byDefault` says.
 
 ```ts
 // rc-team/move-board.ts
-import { type Context, type Host, type P4Principal, Workspace, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import {
+  type Context,
+  forbidden,
+  type Host,
+  type P4Principal,
+  Workspace,
+  type WorkspaceId,
+  withTicks,
+} from "@earendil-works/p4/v1";
 import type { MoveOption } from "@earendil-works/p4/v1/web";
 import { BoardView, Team } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -1592,7 +1700,14 @@ export const opensOnBoard: MoveOption = {
       run: async (ctx) => {
         const team = await host.get(Workspace, { workspace }, ctx);
         try {
-          await withTicks(team, "rename")?.setOpensWith({ opensWith: { kind: "view", view: BoardView } }, ctx);
+          // Rename may be gone since the offer: the step then fails, saying so, never passes doing nothing.
+          const rename = withTicks(team, "rename");
+          if (rename === undefined) {
+            throw forbidden(`team: no Rename on ${workspace} any more`, {
+              message: messages.message("noRename"),
+            });
+          }
+          await rename.setOpensWith({ opensWith: { kind: "view", view: BoardView } }, ctx);
         } finally {
           team.release();
         }
@@ -1613,11 +1728,14 @@ async function mayRename(host: Host<P4Principal>, workspace: WorkspaceId, contex
 ```
 
 - Offer only what the mover may do (here Rename on the team), so the line never promises a refused step; a step
-  refused anyway shows its error, and the move stands.
+  refused anyway shows its error, and the move stands. A tick read at the offer may be gone by the step: read it
+  again there and fail with words, never `withTicks(...)?.call()`, which passes doing nothing.
 - An offer is no component: it reads the ticks of a reference it gets for that one question (`host.get`, released at
   once) with `withTicks`, as server code does; a component reads them from its hold's `held.can`.
 - The sessions plugin's (`plugins/sessions/follow-folder.ts`) offers a moved session its new place's folder; its
   browser test is `plugins/things/test/move-dialog.test.ts`.
+
+Test: `rc-team/test/server.test.ts`, "the board line in a move's dialog".
 
 See: target [§19](target-api.md#19-registries-and-extension-points-per-host) (`MoveOptions`).
 
@@ -1675,6 +1793,7 @@ import { ButtonLink, IconButton, Stack, Text } from "@earendil-works/elanor-reac
 import { compareNames, type ThingListRow } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import {
+  ErrorLine,
   SettingsIcon,
   useLinks,
   useMessages,
@@ -1682,19 +1801,20 @@ import {
   useThings,
   type WorkspaceViewProps,
 } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { memo, useMemo } from "react";
 import { InviteButton } from "./invite-button.tsx";
 import { messages } from "./messages.ts";
 import { NewNotebook } from "./new-notebook.tsx";
 import styles from "./team-board.module.css";
+import { Unavailable } from "./unavailable.tsx";
 
-export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
+/** The board: the notebooks linked here or coming down, that the reader is let in on. */
+export function TeamBoard({ workspace }: WorkspaceViewProps) {
   const notebooks = useThings(workspace, { kind: NotesKind });
   const narrow = useNarrowViewport();
   const links = useLinks();
   const { t } = useMessages(messages);
-  // Sorted once per change of the list: an unchanged row keeps its props (its row and its address, a string) and doesn't render.
+  // Sorted once per list: an unchanged row keeps its props (its row and its address, a string) and doesn't render.
   const rows = useMemo(() => (notebooks.kind === "ready" ? [...notebooks.rows].sort(compareNames) : []), [notebooks]);
   return (
     <Stack gap="medium" data-team-board={narrow ? "phone" : "desktop"}>
@@ -1702,7 +1822,6 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
         <NewNotebook workspace={workspace} />
         <InviteButton workspace={workspace} />
         <IconButton
-          {...PANE_OPENS}
           aria-label={t("settings")}
           data-team-settings=""
           onClick={() => links.open({ kind: "workspace", workspace }, { kind: "settings" })}
@@ -1710,8 +1829,10 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
           <SettingsIcon />
         </IconButton>
       </Stack>
-      {notebooks.kind === "denied" || notebooks.kind === "failed" ? (
-        <Text>{t("denied")}</Text>
+      {notebooks.kind === "unavailable" ? (
+        <Unavailable why={notebooks.why} />
+      ) : notebooks.kind === "failed" ? (
+        <ErrorLine text={notebooks.error} />
       ) : notebooks.kind === "loading" ? (
         <Text>{t("loading")}</Text>
       ) : (
@@ -1745,6 +1866,9 @@ const Notebook = memo(function Notebook({ row, href }: { readonly row: ThingList
 - A row's `fixed`, `available` and `from` say what to offer: no Remove on a fixed thing, where it comes from with
   `<FromLabel from={row.from} />` (`null`: set here).
 - `kind` takes a kind or an interface token; the hook sends its name.
+- Every state of the list shows: "Loading…" while it loads, `Unavailable` where the reader may not hold it
+  (`unavailable`: the host's words, else the base's Not available), the failure's words in an `ErrorLine` where its
+  hold failed (`failed`: never as a refusal).
 - The answer is one object per change of the list (page.md, "Identity"): the sort above runs once per change.
 - Each notebook is a link (`useLinks().href(target)`): its address names the target's ids, reads nothing while the
   list renders, and opens in a new tab or copies as any link does; the page finds the path on arrival. Inside an app
@@ -1758,13 +1882,15 @@ See: target [§14](target-api.md#14-lists-finding-things).
 A workspace's hold has its level: `useWorkspace(workspace, ["children"])`'s `held.data.children`, the workspaces right
 below that the reader is present in or on their way through (inert: a level that opens nothing), whole and live; the
 hold reads it from its first answer ([`page.md`](page.md)).
-`useWorkspace(PI_WORKSPACE, ["children"])` holds Pi, whose children are the reader's topmost places. Archived ones are their own list, every
-one below that a restore brings back: `useArchived(workspace)`.
+`useWorkspace(PI_WORKSPACE, ["children"])` holds Pi, whose children are the reader's topmost places. A workspace's view
+needs no hold of its own: registered with `read: ["children"]`, it gets the workspace held (`held`), its host drawing
+loading, unavailable and failed (`Overview` below). Archived ones are their own list, every one below that a restore
+brings back: `useArchived(workspace)`.
 
 ```tsx
 // rc-team/overview.tsx
 import { ButtonLink, Stack, Text } from "@earendil-works/elanor-react";
-import { compareNames, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type ChildRow, compareNames, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
   type AppProps,
   ErrorLine,
@@ -1774,12 +1900,21 @@ import {
   useWorkspace,
   type WorkspaceViewProps,
 } from "@earendil-works/p4/v1/web";
+import { useMemo } from "react";
 import { messages } from "./messages.ts";
+import { Unavailable } from "./unavailable.tsx";
 
-export function Overview({ workspace }: WorkspaceViewProps<undefined>) {
+/** What the overview and a level read: the children, whole and live, there with the hold's first answer. */
+export const CHILDREN = ["children"] as const;
+
+/**
+ * Every workspace's overview: the workspaces right below that the reader is present in (its host holds the workspace
+ * with its children, `read: CHILDREN`), and who is here.
+ */
+export function Overview({ workspace, held }: WorkspaceViewProps<typeof CHILDREN>) {
   return (
     <Stack gap="medium">
-      <Workspaces workspace={workspace} />
+      <Rows rows={held.data.children.rows} />
       <Share workspace={workspace} />
     </Stack>
   );
@@ -1790,41 +1925,45 @@ export function TeamsHome({ path }: AppProps) {
   return <Workspaces workspace={path.at(-1)?.workspace ?? PI_WORKSPACE} />;
 }
 
-/** What a level reads: its children, whole and live, there with the hold's first answer. */
-const CHILDREN = ["children"] as const;
-
-/** The workspaces right below `workspace` (`PI_WORKSPACE`: Pi), by name; each a link to it in its own view. */
+/** The workspaces right below `workspace` (`PI_WORKSPACE`: Pi), held here with their states said. */
 function Workspaces({ workspace }: { readonly workspace: WorkspaceId }) {
   const hold = useWorkspace(workspace, CHILDREN);
-  const links = useLinks();
   const { t } = useMessages(messages);
   switch (hold.kind) {
     case "loading":
       return <Text>{t("loading")}</Text>;
     case "unavailable":
-      return <Text>{t("denied")}</Text>;
+      return <Unavailable why={hold.why} />;
     case "failed":
       return <ErrorLine text={hold.error} />;
     case "ready":
-      return (
-        <Stack gap="xSmall">
-          {[...hold.held.data.children.rows].sort(compareNames).map((row) =>
-            row.presence.kind === "present" ? (
-              <ButtonLink
-                key={row.workspace}
-                hierarchy="tertiary"
-                data-team-workspace={row.workspace}
-                href={links.href({ kind: "workspace", workspace: row.workspace })}
-              >
-                {row.name}
-              </ButtonLink>
-            ) : (
-              <Workspaces key={row.workspace} workspace={row.workspace} /> // inert: the places below it in its stead
-            ),
-          )}
-        </Stack>
-      );
+      return <Rows rows={hold.held.data.children.rows} />;
   }
+}
+
+/** Workspaces by name, each a link to it in its own view; an inert one gives the places below it in its stead. */
+function Rows({ rows }: { readonly rows: readonly ChildRow[] }) {
+  const links = useLinks();
+  // Sorted once per list: a change elsewhere in the page sorts nothing again.
+  const sorted = useMemo(() => [...rows].sort(compareNames), [rows]);
+  return (
+    <Stack gap="xSmall">
+      {sorted.map((row) =>
+        row.presence.kind === "present" ? (
+          <ButtonLink
+            key={row.workspace}
+            hierarchy="tertiary"
+            data-team-workspace={row.workspace}
+            href={links.href({ kind: "workspace", workspace: row.workspace })}
+          >
+            {row.name}
+          </ButtonLink>
+        ) : (
+          <Workspaces key={row.workspace} workspace={row.workspace} /> // inert: the places below it in its stead
+        ),
+      )}
+    </Stack>
+  );
 }
 ```
 
@@ -1840,8 +1979,8 @@ See: target [§14](target-api.md#14-lists-finding-things),
 
 `useThing(Kind, workspace, thing, read)` and `useWorkspace(workspace, read)` answer a `Hold`: `loading`,
 `unavailable`, `failed` (its words in `error`) or `ready` with `held` (the members `read` names in `held.data`, what
-each granted tick lets the person do in `held.can`); `useLocate({ workspace, thing? })` answers where a target sits
-(its path and row) for a deep link, one identical `denied` for everything no list would show. `NewNotebook` above
+each granted tick lets the person do in `held.can`); `useLocate(target)` answers where a target sits
+(its path and row) for a deep link, one identical `unavailable` for everything no list would show. `NewNotebook` above
 holds its workspace so; a thing id of `undefined` holds nothing (`loading`).
 
 - Never page through lists to find one id: `useLocate` is a keyed read.
@@ -1878,10 +2017,13 @@ import { SeenAt } from "./contract.ts";
 // rc-tally/seen.ts
 import { isChordError, MyMarks, type WorkspaceId } from "@earendil-works/p4/v1";
 import { messageOf, useAction, useHeld } from "@earendil-works/p4/v1/web";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { SeenAt, type TallyId } from "./contract.ts";
 
-export function useMarkSeen(workspace: WorkspaceId, tally: TallyId): (shown: number) => void {
+/** What `useMarkSeen` answers: `onShown` reports a count the person saw; `error`, the last refused write's words. */
+export type MarkSeen = { readonly onShown: (shown: number) => void; readonly error: string | undefined };
+
+export function useMarkSeen(workspace: WorkspaceId, tally: TallyId): MarkSeen {
   const hold = useHeld(MyMarks, {}, NO_READ);
   const marks = hold.kind === "ready" ? hold.held : undefined;
   const action = useAction(marks);
@@ -1891,7 +2033,7 @@ export function useMarkSeen(workspace: WorkspaceId, tally: TallyId): (shown: num
   useEffect(() => {
     if (marks === undefined || seen?.tally !== tally) return;
     const { shown } = seen;
-    action.run(async (ctx) => {
+    action.overlap(async (ctx) => {
       try {
         await marks.plain.set({ workspace, row: tally, mark: SeenAt.name, value: shown }, ctx);
       } catch (error) {
@@ -1899,12 +2041,13 @@ export function useMarkSeen(workspace: WorkspaceId, tally: TallyId): (shown: num
         if (!(isChordError(error, "invalid") && messageOf(error)?.key === "markBelow")) throw error;
       }
     });
-  }, [marks, seen, workspace, tally, action.run]);
-  return useCallback(
+  }, [marks, seen, workspace, tally, action.overlap]);
+  const onShown = useCallback(
     (shown: number) =>
       setSeen((before) => (before?.tally === tally && before.shown >= shown ? before : { tally, shown })),
     [tally],
   );
+  return useMemo(() => ({ onShown, error: action.error }), [onShown, action.error]);
 }
 ```
 
@@ -1912,7 +2055,11 @@ export function useMarkSeen(workspace: WorkspaceId, tally: TallyId): (shown: num
 - A row with no mark stored is at the fallback; a rising mark can't be set back to it (that is below too).
 - A lower value is refused as `invalid` with the message key `markBelow` (`messageOf`, no text to match): another tab
   saw further, so it is done, not an error. The call catches that one refusal itself; any other ends the run as a
-  refusal (`action.error`).
+  refusal (`action.error`), which the hook hands back as `error` for the caller to show (`<ErrorLine text={error} />`):
+  a hook that makes an action answers its error too, or nobody can draw it (test: `rc-tally/test/tally-page.test.tsx`,
+  "the seen mark").
+- The write goes through `action.overlap`: a higher count while the lower one's write is out goes at once, never
+  `busy` (each mark counts; the server keeps the highest).
 - `MyMarks` has no state and no ticks: `useHeld(MyMarks, {}, [])` reads nothing, and its `set` is in `held.plain`.
 
 See: target [§14 "Row facts, summaries and marks"](target-api.md#row-facts-summaries-and-marks).
@@ -1938,51 +2085,60 @@ export const TeamSessions = teamPlugin.selection("sessions", {
 ```tsx
 // rc-team/sessions.tsx
 import { Button, ButtonLink, Stack } from "@earendil-works/elanor-react";
-import type { SelectionRow, WorkspaceId } from "@earendil-works/p4/v1";
-import { useAction, useLinks, useMessages, useSelection, type WorkspaceViewProps } from "@earendil-works/p4/v1/web";
-import { markOf, SessionMark } from "@earendil-works/p4/v1/web/sessions";
+import type { SelectionRow } from "@earendil-works/p4/v1";
+import {
+  ErrorLine,
+  useAction,
+  useLinks,
+  useMessages,
+  useSelection,
+  type WorkspaceViewProps,
+} from "@earendil-works/p4/v1/web";
+import { markOf, reasonOf, SessionMark } from "@earendil-works/p4/v1/web/sessions";
 import { memo } from "react";
 import { TeamSessions } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./sessions.module.css";
+import { Unavailable } from "./unavailable.tsx";
 
-export function Sessions({ workspace }: WorkspaceViewProps<undefined>) {
+/** The sessions right in `workspace`, each with its marks: the list reads the read mark, it doesn't filter by it. */
+export function Sessions({ workspace }: WorkspaceViewProps) {
   const rows = useSelection(TeamSessions, { workspace });
   const links = useLinks();
   const action = useAction();
   const { t } = useMessages(messages);
-  if (rows.kind !== "ready") return null;
+  if (rows.kind === "loading") return null;
+  if (rows.kind === "unavailable") return <Unavailable why={rows.why} />;
+  if (rows.kind === "failed") return <ErrorLine text={rows.error} />;
   return (
     <Stack gap="xSmall">
       {rows.rows.map((row) => (
-        // The Selection's one kind is the session workspace kind: every row is keyed by a workspace's id.
-        <SessionRow
-          key={row.row}
-          row={row}
-          href={links.href({ kind: "workspace", workspace: row.row as WorkspaceId })}
-        />
+        <SessionRow key={row.row} row={row} href={links.href({ kind: "workspace", workspace: row.row })} />
       ))}
       {rows.moreAfter && (
         <Button hierarchy="tertiary" pending={action.pending} onClick={() => action.run((ctx) => rows.more(ctx))}>
           {t("more")}
         </Button>
       )}
+      <ErrorLine text={action.error} />
     </Stack>
   );
 }
 
 /** One session: a link to it, its mark and name, bold while unread. */
 const SessionRow = memo(function SessionRow({ row, href }: { readonly row: SelectionRow; readonly href: string }) {
+  const status = markOf(row);
   return (
-    <ButtonLink hierarchy="tertiary" className={markOf(row) === "unread" ? styles.unread : undefined} href={href}>
-      <SessionMark row={row} /> {row.name}
+    <ButtonLink hierarchy="tertiary" className={status === "unread" ? styles.unread : undefined} href={href}>
+      <SessionMark reason={reasonOf(row)} status={status} /> {row.name}
     </ButtonLink>
   );
 });
 ```
 
-- A level's children carry them too: `<SessionMark row={child.presence} />` for each present child. A token reads the
-  `Components` registry on its first render already, so each row draws it as it is.
+- A level's children carry them too: `<SessionMark reason={reasonOf(child.presence)} status={markOf(child.presence)} />`
+  for each present child. A token reads the `Components` registry on its first render already, so each row draws it
+  as it is.
 - A session known by its id is a link (`useLinks().href({ kind: "workspace", workspace })`): no read per row; the
   page finds its path on arrival.
 - A row never marked is never unread: no mark is written when a session is made.
@@ -2366,7 +2522,7 @@ See: target [§6](target-api.md#6-a-kind-and-the-agent-thingtools-acting-and-thi
 
 ### I want to put text in the agent's prompt
 
-A part's `prompt` is one or more sections (`{ key, render }`), rendered before each request with live state. A
+A part's `prompt` is a list of sections (`{ key, render }`), rendered before each request with live state. A
 section that reads the held things is made in the part call with them; one that doesn't is made once
 ([`harness.md`](harness.md) "Rules"). A contribution tick (instructions' Read, held by an agent) is an ordinary tick
 whose holders' text the part renders.
@@ -2376,10 +2532,12 @@ whose holders' text the part renders.
 thingHarness(self, TallyKind, (things) => ({
   description: "Tallies: numbers people count up, with goals.",
   // Reads the held tallies, so it is made with them: the part reruns only when they or a grant change.
-  prompt: {
-    key: "tallies",
-    render: () => things.map(({ ref }) => `${ref.name.value}: ${ref.count?.value ?? "?"}`).join("\n"),
-  },
+  prompt: [
+    {
+      key: "tallies",
+      render: () => things.map(({ ref }) => `${ref.name.value}: ${ref.count?.value ?? "?"}`).join("\n"),
+    },
+  ],
 }));
 ```
 
@@ -2508,8 +2666,7 @@ export const TallyRoute: RouteShape<TallyMode> = {
 ```tsx
 // rc-tally/tally-view.tsx
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
-import { type ThingViewProps, useAction, useEvents, useMessages } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
+import { ErrorLine, type ThingViewProps, useAction, useEvents, useMessages } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import type { TallyKind } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -2522,7 +2679,8 @@ export function TallyScreen({ held, route }: ThingViewProps<typeof TallyKind, ty
   const { count, goal } = held.data;
   const write = held.can.write; // undefined without Count
   const [flash, setFlash] = useState(0);
-  useEvents(held.can.read?.counted, ({ value }) => setFlash(value.count)); // someone counted: flash the number
+  // Someone counted: the count they reached, on `data-tally-flash` (what a test reads; a look of yours animates it).
+  useEvents(held.can.read?.counted, ({ value }) => setFlash(value.count));
   const action = useAction(held);
   const { t } = useMessages(messages);
   return (
@@ -2546,14 +2704,13 @@ export function TallyScreen({ held, route }: ThingViewProps<typeof TallyKind, ty
         </Button>
       )}
       <Button
-        {...PANE_OPENS}
         hierarchy="tertiary"
         data-tally-mode
         onClick={() => route.go(route.value === "goal" ? "count" : "goal")}
       >
         {t("goal")}
       </Button>
-      {action.error && <Text role="alert">{action.error}</Text>}
+      <ErrorLine text={action.error} />
     </Stack>
   );
 }
@@ -2566,13 +2723,14 @@ export function TallyScreen({ held, route }: ThingViewProps<typeof TallyKind, ty
 - Read what you show from `held.data`; what a tick lets the reader do from `held.can.<tick>` (`undefined` without it;
   a new object when the grant changes, so a `memo` child given it renders again); a member only some readers have
   (here the `counted` event, Read's) through `held.can.<tick>?.member` with `useWatch` or `useEvents`.
-- Call through `useAction(held)` from handlers, never in render: `run` answers the call's result (`done` or `failed`),
-  never throws, and its `pending` and `error` belong to this thing, so a late answer for another tally shows nothing
-  here.
+- Call through `useAction(held)` from handlers, never in render: `run` answers the call's result (`done`, `failed`, or
+  `busy` while a call is out), never throws, and its `pending` and `error` belong to this thing, so a late answer for
+  another tally shows nothing here. A child that only calls takes the tick (`useAction(held.can.write)`), not the
+  whole `held`.
 - A malformed piece (parse answers `undefined`) falls back to the view's start with a replace.
 - A control that opens something (a `route.go`, `useSessionSide()?.open`, a link's `open`, a first sheet) is a link or
-  carries `PANE_OPENS` (`/v1/web/layout`): in a session's area, where any kind's view can show, a press on it is then
-  that open alone. Unmarked, the press focuses its pane first, and Back from the open skips the view shown before.
+  a button: in a session's area, where any kind's view can show, a press on it is then that open alone. A plain
+  element with a click handler focuses its pane first, and Back from the open skips the view shown before.
 - `data-<plugin>…` attributes on what a test finds.
 
 Test: `rc-tally/test/tally-route.test.ts`.
@@ -2584,7 +2742,9 @@ See: target [§5](target-api.md#5-a-things-page-side-thingpage),
 
 A workspace kind's own views come with its `workspacePage` ([a workspace kind](#i-want-a-workspace-kind)); a view on
 every workspace of every kind is `workspaceView`, and with `kinds` a view on other plugins' workspace kinds only. Each
-gets `{ workspace, route }`.
+gets `{ workspace, held, route }`: the workspace held with the members its `read` names (`read: CHILDREN`, the
+overview's: `held.data.children` there from the first render; none named, a `held` reading nothing), its host drawing
+loading, unavailable and failed, as `thingPage` does for a kind's view.
 
 ```tsx
 // rc-team/web.tsx
@@ -2592,10 +2752,10 @@ import { Pi } from "@earendil-works/p4/v1";
 import { workspaceView } from "@earendil-works/p4/v1/web";
 import { OverviewView, SessionsView } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { Overview } from "./overview.tsx";
+import { CHILDREN, Overview } from "./overview.tsx";
 import { Sessions } from "./sessions.tsx";
 
-  workspaceView(self, { id: OverviewView, title: messages.message("overview"), component: Overview });
+  workspaceView(self, { id: OverviewView, title: messages.message("overview"), component: Overview, read: CHILDREN });
   workspaceView(self, {
     id: SessionsView,
     title: messages.message("sessions"),
@@ -2640,7 +2800,7 @@ export function TeamsHome({ path }: AppProps) {
 
 - At home it gets `{ root: null, path: [], focus: null }`.
 - Link to it with `homePath(piece, app)`: the chrome's Plugins chip links the coding app's Plugins page so,
-  `homePath(["~plugins"], { kind: "app", app: CodingApp })`, the app's id as data.
+  `homePath(["~plugins"], CodingApp)`, the app's id as data.
 - The global apps to read are the coding app (`plugins/coding/web.tsx`) and the home app (`plugins/home`).
 
 See: target [§21 "Home"](target-api.md#home).
@@ -2718,9 +2878,40 @@ See: target [§18](target-api.md#18-reusing-built-ins), [§21 "The chrome"](targ
 a drawer below; the rules are [`page.md`](page.md)'s. `NewNotebook` ([make a thing from the
 page](#i-want-to-make-a-thing-from-the-page)) opens its sheet with `sheet.open("new-notebook")`, draws it while
 `sheet.isOpen("new-notebook")`, and navigates to the new notebook before `sheet.close()`. The control that opens the
-first sheet carries `PANE_OPENS` (`/v1/web/layout`): inside a pane a press on it is then that open alone.
+first sheet is a button: inside a pane a press on it is then that open alone.
 
 See: target [§21 "Back, reload, links"](target-api.md#back-reload-links).
+
+### I want my pane's scroll position kept on Back
+
+Nothing to write: the chrome keeps every scroller inside the main area per history entry, as a browser keeps a
+document's ([`page.md`](page.md) "Phone and desktop", "Back keeps your own scrollers too"). A list scrolled in its own
+pane, the reader opening a row (a step) and coming Back, finds the list where it was, from the first frame, though your
+view mounted again:
+
+```tsx
+// Kept as it is: an ordinary scroller, its class from your CSS module.
+<div className={styles.list}>{rows.map((row) => <Row key={row.id} row={row} />)}</div>
+```
+
+- The chrome knows the element by its place: from the main area down, each element's tag, `class` and index among
+  like siblings. Draw the same tree at the same entry; put state on a wrapper in a data attribute, not a class.
+- A scroller drawn late (its data loading) is waited for until the person acts; rows that come after it are waited for
+  until 500 ms pass with no growth, as for the main area.
+- Rows whose heights may come out otherwise when drawn again (a virtual list's, estimated until drawn) carry
+  `data-scroll-anchor={row.key}`: Back then puts the row the reader saw at the top back at its offset, however the rows
+  above it measure, not the pixel position.
+- A scroller that places itself as it mounts (follows its end, jumps to the chosen row) checks
+  `element.dataset.restoring` first: while it is set, the chrome is putting it back, and a scroll then is the reader's
+  place (`"end"`: to its end) (`plugins/transcript/list/virtual-list.tsx`, `puttingBack`).
+- A list that loads its rows in pages answers `data-scroll-wanted="<key>"` on its scroller: it loads until that row is
+  in, then sets `data-scroll-wanted-at` to the row's top in its content, and the chrome places it
+  (`virtual-list.tsx`, `seek`; [`page.md`](page.md) "A list keeps its reader's row").
+
+Test it in the browser: scroll, step away (`navigate` or a link), `browser.back()`, then read the scroller's
+`scrollTop` at every frame (`plugins/chrome/test/entry-scrollers.test.ts`).
+
+See: target [§21 "The chrome"](target-api.md#the-chrome) ("Scrolling").
 
 ### I want the built-in Settings and Share
 
@@ -2797,24 +2988,21 @@ import { toolCard } from "@earendil-works/p4/v1/web/transcript";
 import { ADD_TOOL } from "./contract.ts"; // the add tool's installed name, as nested script calls carry it
 import { messages } from "./messages.ts";
 
+  // Its object names no tally: the arguments hold only its id, which no reader should read ("Counted 01K…"). Its
+  // summary says what happened; a result is for something made for the reader (a file, an artifact): none here.
   toolCard(self, ADD_TOOL, {
-    describe: (call) => ({
-      label: {
-        kind: "edit",
-        verb: messages.message("cardCounted"),
-        object: call.args.kind === "object" ? String(call.args.value.tally) : undefined,
-      },
-    }),
+    describe: () => ({ kind: "edit", verb: messages.message("cardCounted"), object: undefined }),
     summary: (count) => ({ message: messages.message("cardCountedTimes", count), count }), // "Counted 3 times"
-    hasResult: (call) => (call.status === "done" ? "after" : false),
-    result: ({ call }) => <p>{call.output}</p>,
   });
 ```
 
 - `call.status` is the call's state, live from its slot, then from its result: `parked` while its slot sleeps,
   `interrupted` (a restart cut it) counts as an error. `call.session` is the session, for `useThing` in a card.
 - The first card in plugin order wins a tool name; a second is reported.
-- The transcript draws `result` and `detail` only when the call's activity row is open; keep them cheap.
+- `hasResult` and `result` draw something made for the reader after the turn (a file, a forward with its link), never
+  the tool's text answer, which the model reads. The transcript draws `result` and `detail` only when the call's
+  activity row is open; keep them cheap.
+- An object names what the reader knows: never an id from the arguments.
 - A call people should see without opening anything: `standalone: true`. A script's call of the tool is then also a
   row of its own right after the script's, drawn by `callDetail`; a top-level call is a card row outside the activity.
 - To react when a call ends while someone watches (not on a reload): `arrived(call, { reader, side })`, once per call
@@ -2906,6 +3094,32 @@ import { TallyKind } from "./contract.ts";
   source once per place the composer looks in (`SourceProps.scope`: the composer's own, `base`, then each a chip adds),
   so key items by what they name; a type naming a place gives `scope`, so a chip of it widens where the others look
   (§18, "Scopes: where a source looks").
+
+To let a person drag one of your things into a conversation (a row of your list onto its view: its composer takes it
+as the thing's chip), put its mention on the drag as the row's drag starts, with its address as the text other
+targets take (target §18, "Mentions on a drag"):
+
+```tsx
+// rc-tally/tally-row.tsx (a row of your list)
+import { mentionPart, thingMentionType } from "@earendil-works/p4/v1/mentions";
+import { useLinks } from "@earendil-works/p4/v1/web";
+import { dragMentions } from "@earendil-works/p4/v1/web/mentions";
+import { TallyKind } from "./contract.ts";
+
+  const links = useLinks();
+  // …
+  <li
+    draggable
+    onDragStart={(event) => {
+      const target = { kind: "thing", workspace, thing: row.thing } as const;
+      const mention = mentionPart(thingMentionType(TallyKind), { workspace, thing: row.thing }, row.name);
+      dragMentions(event.dataTransfer, [mention], new URL(links.href(target), location.href).href);
+    }}
+  >
+```
+
+A drop target of your own takes mentions with `carriesMentions(data, [type.name])` while they are over it and
+`droppedMentions(data)` at the drop.
 
 Test: `apps/p4/plugins/mentions/test/things-type.test.ts` (a kind mentionable alone, never held, its agents taken out,
 the hard rule), `apps/p4/plugins/mentions/test/worker.test.ts` (budgets, failures) and `rc-tally/test/worker.test.ts`
@@ -3036,7 +3250,7 @@ const counter = ids.thing("c1", CounterKind);
 
 /** The page: what its address shows, drawn by the page host (as the chrome's frame draws it). */
 function Page() {
-  return <PageView page={usePageView()} />;
+  return <PageView current page={usePageView()} />;
 }
 
 let page: PageStandIns;
@@ -3083,6 +3297,8 @@ it("counts with Write, shows the count with Read alone, and is gone without a ti
 });
 ```
 
+- `render` draws under React's StrictMode, always: every component renders twice and every mount is replayed, so a
+  write during render or an effect that doesn't clean up fails the case; fix the component, never the test.
 - `tree` is Pi and the places below with the person's ticks, facts, marks and things; `behavior` changes them live
   (`setTicks(thing, ["read"])`: a grant change, re-admitted as on a real server; `setFacts`, `setMark`, `addChild`,
   `setRows`, …).
@@ -3091,6 +3307,10 @@ it("counts with Write, shows the count with Read alone, and is gone without a ti
   `components` stands in for other plugins' tokens.
 - Assert `page.log.moves` (each history step with its address), `page.log.calls`, `page.rendered("MyRow")` (renders by
   key) and `page.errors` empty.
+- Assert on text or `null`, never with an element as an operand of `assert.equal`, `deepEqual` and their kin:
+  `assert.ok(page.screen.queryByText("1") === null, "gone")`, `assert.equal(row?.textContent, "1")`. A failing
+  `assert.equal(element, null, "gone")` doesn't fail: Node builds its diff (also with a message given) over the
+  element's React fiber, which reaches the whole page, and takes the machine's memory (testing.md "Footguns").
 - Keep a browser test (`openPage`) for the look at both widths, light and dark, and for layout and the real history.
 
 See: [`testing.md`](testing.md) "The page, stand-ins".

@@ -8,7 +8,7 @@ import type { MessageData } from "@earendil-works/p4/v1";
 import { useMessages, useMessageText } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
 import { outputShown, type StepPart, type StepPlace, stepLines, timelineStatus } from "./call-step.ts";
-import type { StepCode, ToolCall, ToolCard } from "./contract.web.ts";
+import type { StepCode, ToolCall } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { Images } from "./rows/images.tsx";
 import rowStyles from "./rows/rows.module.css";
@@ -31,16 +31,15 @@ export const OUTPUT_PART: CallPart = { kind: "none" };
  */
 export function CallParts(props: {
 	readonly place: StepPlace;
-	readonly card: ToolCard | undefined;
 	readonly tool: ToolCall;
 	readonly input: StepCode | null;
 	readonly output: StepCode | null;
 	readonly part: CallPart;
 }) {
-	const { place, card, tool, input, output, part } = props;
+	const { place, tool, input, output, part } = props;
 	const { t } = useMessages(messages);
 	const failed = timelineStatus(tool.status) === "failed";
-	const lines = stepLines(place, tool.status, part.kind, outputShown(card, tool, output));
+	const lines = stepLines(place, tool.status, part.kind, outputShown(tool, output));
 	return (
 		<>
 			{input === null ? null : <CodeSection label={t("input")} code={input} />}

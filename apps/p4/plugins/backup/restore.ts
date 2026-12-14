@@ -121,10 +121,14 @@ export class RestoreRefused extends Error {
 	}
 }
 
+/** How far a restore is: of the `total` sessions the target holds, `done` were looked at (pulled or not this Pi's). */
+export type Pulled = (done: number, total: number) => void;
+
 /**
  * Restores the Pi device `device` backed up to `remote` (any, when the target holds one Pi's backup only) into the
- * data directory `dataDir`, missing or empty, with `files` for its sync state. Refused (`RestoreRefused`) when the data
- * directory holds anything, when the target holds no Pi's backup, or several and `device` names none of them.
+ * data directory `dataDir`, missing or empty, with `files` for its sync state; `progress` hears how far it is once the
+ * server store is in, then after each session. Refused (`RestoreRefused`) when the data directory holds anything, when
+ * the target holds no Pi's backup, or several and `device` names none of them.
  */
 export async function restorePi(
 	dataDir: string,
@@ -132,6 +136,7 @@ export async function restorePi(
 	files: SyncFileSystem,
 	context: Context,
 	device?: string,
+	progress?: Pulled,
 ): Promise<Restored> {
 	// A restore writes a new Pi only, never over one: the data directory is missing or empty.
 	const there = await readdir(dataDir).catch((error: NodeJS.ErrnoException) => {
@@ -161,15 +166,20 @@ export async function restorePi(
 		}
 		const target = targetIdIn(serverStore);
 		const sessions: string[] = [];
-		await inTurns(candidates(stores), async (session) => {
+		const looked = candidates(stores);
+		let done = 0;
+		progress?.(done, looked.length);
+		await inTurns(looked, async (session) => {
 			// Its slots read now, not the listing read before: a session continued or deleted since is not taken.
-			if (lastSlot(await remote.list(session, context))?.device !== from) return;
-			const dir = join(dataDir, "workers", session);
-			await privateDirectory(dir);
-			// Without a target chosen at backup time no bookmark is kept: the first upload sends each store whole.
-			const state = target === undefined ? scratch : bookmarksOf(dir, target);
-			await pull(session, remote, join(dir, "store.sqlite"), new FileSyncStateStore(files, state), context);
-			sessions.push(session);
+			if (lastSlot(await remote.list(session, context))?.device === from) {
+				const dir = join(dataDir, "workers", session);
+				await privateDirectory(dir);
+				// Without a target chosen at backup time no bookmark is kept: the first upload sends each store whole.
+				const state = target === undefined ? scratch : bookmarksOf(dir, target);
+				await pull(session, remote, join(dir, "store.sqlite"), new FileSyncStateStore(files, state), context);
+				sessions.push(session);
+			}
+			progress?.(++done, looked.length);
 		});
 		// Pulled at once, so finished in any order: answered in id order.
 		return { device: from, sessions: sessions.sort() };

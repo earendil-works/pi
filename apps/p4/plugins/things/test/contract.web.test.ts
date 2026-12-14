@@ -1,8 +1,8 @@
 // A view's calls (`useAction`, `src/api/v1/web/action.ts`; its rules on page stand-ins: `test/action.test.tsx`). In a
 // browser, on the hooks probe (`hooks-world.ts`): `pending` while a call runs,
 // nothing failed after one that succeeded; a refused call's `error` is the refusal's message as the person reads it,
-// and the next call clears it; with Refuse and Ring both out, Refuse's end leaves it pending until Ring's. Those cases
-// are skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// and the next call clears it; with Refuse and Ring both out (`overlap`), Refuse's end leaves it pending until Ring's;
+// `run` while a call is out sends nothing. Those cases are skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -39,13 +39,13 @@ describe("useAction, in a browser", { skip: BROWSER_SKIP }, () => {
 		assert.equal(await w.gone(`[data-thing]`), true);
 	});
 
-	it("stays pending while any call runs: Refuse ended, Ring still out", async () => {
+	it("stays pending while any overlapping call runs: Refuse ended, Ring still out", async () => {
 		const bell = await w.bell({ role: "participant" });
 		await w.probe("action", { w: w.team, t: bell });
 		await w.shows(`[data-action][data-pending="false"]`);
 		await w.gate("");
-		await w.page.browser.click("[data-refuse]");
-		await w.page.browser.click("[data-ring]");
+		await w.page.browser.click("[data-overlap-refuse]");
+		await w.page.browser.click("[data-overlap-ring]");
 		const calls = async () => (await w.held()).flatMap((frame, at) => (frame.kind === "call" ? [at] : []));
 		await eventually(calls, (at) => at.length === 2);
 		// Up to Refuse's call (and what came before it) goes; Ring's call and everything after it stay held.
@@ -59,5 +59,23 @@ describe("useAction, in a browser", { skip: BROWSER_SKIP }, () => {
 		);
 		await w.release();
 		await w.shows(`[data-action][data-pending="false"]`);
+	});
+
+	// ERNDL-1793: `run` takes one call at a time.
+	it("runs one call at a time: Refuse pressed while Ring is out sends nothing", async () => {
+		const bell = await w.bell({ role: "participant" });
+		await w.probe("action", { w: w.team, t: bell });
+		await w.shows(`[data-action][data-pending="false"]`);
+		await w.gate("");
+		await w.page.browser.click("[data-ring]");
+		const calls = async () => (await w.held()).flatMap((frame, at) => (frame.kind === "call" ? [at] : []));
+		await eventually(calls, (at) => at.length === 1);
+		await w.page.browser.click("[data-refuse]");
+		await w.page.browser.click("[data-overlap-refuse]");
+		// The overlapping one goes; the busy one never does.
+		await eventually(calls, (at) => at.length === 2);
+		await w.release();
+		await w.shows(`[data-action][data-pending="false"][data-error="Too loud to ring"]`);
+		assert.equal((await calls()).length, 0, "nothing else was sent");
 	});
 });

@@ -1,14 +1,16 @@
 // Where a terminal runs or opens, in plain words: the machine's name and the folder ("This device · ~/webshop"), the
 // folder as `~` or `~/…` below the machine's home once that home is known, and of a deep folder only its last two
-// segments ("…/T/p4-terminals-pane-9zZfRB", "~/…/apps/p4"); the words come with the whole path for a tooltip. The home
-// is asked once per held `Files` (the files plugin's server object reaches the machine: one per grant of its reference,
-// shared by every caller on the page), as the folder picker's words do; until it is known, or for a reader the machine rule keeps out, the folder reads from its root.
+// segments ("…/T/p4-terminals-pane-9zZfRB", "~/…/apps/p4"; split by the folder's system's separator, `full-paths.ts`);
+// the words come with the whole path for a tooltip. The home is `Files`' followed `home` (the files plugin's server
+// object reaches the machine; one reference per page, shared by every caller), as the folder picker's words read it;
+// until it is known, or for a reader the machine rule keeps out, the folder reads from its root.
+// A place without a folder (a machine's home) reads `~` and holds nothing; a list of places on one machine holds its
+// `Files` once (`useHome`) and words each row with `folderWords`.
 
-import { BACKGROUND_CONTEXT, type FolderPath, type Static, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type FolderPath, fromHome, pathBelow, pathParts, type Static, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId, MachineRow } from "@earendil-works/p4/v1/environments";
 import { Files } from "@earendil-works/p4/v1/files";
-import { type PlainAccess, useHeld, useMessages } from "@earendil-works/p4/v1/web";
-import { useEffect, useState } from "react";
+import { useHeld, useMessages } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 import type { TerminalPlace } from "./own.ts";
 
@@ -35,76 +37,52 @@ export function useLocationWords(
 }
 
 /** `place`'s folder in words, seen from `workspace` (see the file's head): `~` for its machine's home or none. */
-export function useFolderWords(workspace: WorkspaceId, place: TerminalPlace | undefined): PlaceWords | undefined {
-	const home = useHome(workspace, place?.machine);
-	if (place === undefined) return undefined;
-	if (place.folder === undefined) return { text: HOME, full: HOME };
-	const below = belowHome(place.folder, home);
-	return { text: lastSegments(below), full: below };
+function useFolderWords(workspace: WorkspaceId, place: TerminalPlace | undefined): PlaceWords | undefined {
+	// No folder: its home, `~`, whatever the home is: nothing to ask.
+	const home = useHome(workspace, place?.folder === undefined ? undefined : place.machine);
+	return place === undefined ? undefined : folderWords(place.folder, home);
+}
+
+/** Folder `folder` in words below `home` (none known: from its root); `undefined` (a machine's home) is `~`. */
+export function folderWords(folder: string | undefined, home: FolderPath | undefined): PlaceWords {
+	if (folder === undefined) return { text: HOME_WORDS, full: HOME_WORDS };
+	const full = (home === undefined ? undefined : fromHome(folder, home)) ?? folder;
+	return { text: lastSegments(folder, home), full };
 }
 
 /** How a home folder reads. */
-const HOME = "~";
-
-/** `folder` as `~` or `~/…` when it is `home` or below it, else as it is. */
-function belowHome(folder: FolderPath, home: FolderPath | undefined): string {
-	if (home === undefined) return folder;
-	if (folder === home) return HOME;
-	return folder.startsWith(`${home}/`) ? `${HOME}${folder.slice(home.length)}` : folder;
-}
+export const HOME_WORDS = "~";
 
 /** The segments of a deep folder its words keep: its last ones. */
 const KEPT_SEGMENTS = 2;
 
-/** `folder` (`~/…` or from the root) cut to its last segments after `…/` when it is deeper (`~/…/` below the home). */
-function lastSegments(folder: string): string {
-	const segments = folder.split("/");
-	// One more: the root's empty segment, or `~`.
-	if (segments.length <= KEPT_SEGMENTS + 1) return folder;
-	const kept = segments.slice(-KEPT_SEGMENTS).join("/");
-	return segments[0] === HOME ? `${HOME}/…/${kept}` : `…/${kept}`;
+/**
+ * `folder` from `home` (`~…`) or its root, cut to its last segments after `…` when it is deeper (`~/…/apps/p4`,
+ * `…/T/x`; `…\T\x` on Windows).
+ */
+function lastSegments(folder: string, home: FolderPath | undefined): string {
+	const parts = pathParts(folder);
+	if (parts === undefined) return folder;
+	const { separator } = parts.rules;
+	// Below a home that is no root (one at a root would say every path from it), as `fromHome` says it.
+	const inHome = home === undefined ? undefined : pathBelow(home, folder);
+	const below = inHome !== undefined && inHome.length < parts.names.length ? inHome : undefined;
+	const names = below ?? parts.names;
+	if (names.length <= KEPT_SEGMENTS) return below === undefined ? folder : [HOME_WORDS, ...below].join(separator);
+	const kept = names.slice(-KEPT_SEGMENTS).join(separator);
+	return below === undefined ? `…${separator}${kept}` : `${HOME_WORDS}${separator}…${separator}${kept}`;
 }
-
-/** Machine `machine`'s home once reached through `Files { workspace, machine }`; none until then or ever. */
-function useHome(workspace: WorkspaceId, machine: MachineId | undefined): FolderPath | undefined {
-	const hold = useHeld(Files, machine === undefined ? undefined : { workspace, machine }, NO_READ);
-	const files = hold.kind === "ready" ? hold.held.plain : undefined;
-	const [known, setKnown] = useState<{ readonly of: FilesAccess; readonly home: FolderPath }>();
-	useEffect(() => {
-		if (files === undefined) return;
-		let shown = true;
-		homeOf(files).then(
-			(home) => {
-				if (shown) setKnown({ of: files, home });
-			},
-			// Unknown stays unknown: the words show the full path.
-			() => {},
-		);
-		return () => {
-			shown = false;
-		};
-	}, [files]);
-	return known !== undefined && known.of === files ? known.home : undefined;
-}
-
-/** A hold reading no state member: `Files` has none. */
-const NO_READ = [] as const;
-
-/** What the words call of a machine's `Files`: its methods, every one plain. */
-type FilesAccess = PlainAccess<typeof Files>;
 
 /**
- * Each held `Files`' `home` answer, shared by every caller on the page (a reference is one per page, `useHeld`, and its
- * `plain` one object per grant).
+ * Machine `machine`'s home as `Files { workspace, machine }` follows it; none while it loads, for a reader the machine
+ * rule keeps out or a failed read (the words then read from the root, nothing else depends on it), and none held for
+ * no machine.
  */
-const homes = new WeakMap<FilesAccess, Promise<FolderPath>>();
-
-/** `files`' home, asked at its first caller; one that failed is asked again by the next. */
-function homeOf(files: FilesAccess): Promise<FolderPath> {
-	const asked = homes.get(files);
-	if (asked !== undefined) return asked;
-	const answer = files.home({}, BACKGROUND_CONTEXT);
-	homes.set(files, answer);
-	answer.catch(() => homes.delete(files));
-	return answer;
+export function useHome(workspace: WorkspaceId, machine: MachineId | undefined): FolderPath | undefined {
+	const hold = useHeld(Files, machine === undefined ? undefined : { workspace, machine }, HOME);
+	const home = hold.kind === "ready" ? hold.held.data.home : undefined;
+	return home?.kind === "found" ? home.home : undefined;
 }
+
+/** What the words read of a machine's `Files`: its home. */
+const HOME = ["home"] as const;

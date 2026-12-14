@@ -136,7 +136,8 @@ function add() {
 - **Making:** `makeAsAgents(here, workspace, Kind, { name, input }, ctx)` and `makeWorkspaceAsAgents(...)` (`ctx` the
   tool's `chord` scope) make as the agents through the place's `Workspace`; refusals say only what the agents can see:
   no role there (`noPlace`), the kind's own `make` ("making it needs Admin there (agents)", "people only: ask a
-  person", "s1 is a session, which holds no workspaces"), and for a kind one per place "if one lives there already,
+  person", "s1 is a session, which holds no workspaces", for an `appliesOnlyBelow` kind with ": it shapes only
+  workspaces made below its place" after it), and for an `override` kind (one per place) "if one lives there already,
   change that one (find it with pi__things__workspace__things; api("<kind>") lists its tools)". End every make tool's
   description with `MAKER_NOTE` (the maker is Admin of what it makes), and say where a `workspace` comes from with
   `WORKSPACE_FROM`. `inEffectAt(here, workspace, Kind, ctx)` opens
@@ -177,10 +178,11 @@ with none. It is given only while the session's objects are live.
   every host. `thingHarness(self, Interface, part)` gives one part over every kind implementing it (`InterfaceHeld`).
 - **A part needing a registry** is set up inside an object:
   `contribute(host, toolsPlugin.id("coding-part"), (self) => ...)`.
-- **A part that throws** gives its kind no part (no tools, hooks or sections of the part), reported once; other kinds
-  keep theirs, and a kind with tools of its own as well (coding tools) keeps its declaration's acting tools. `given`
-  sees no give of it. Its answer is typed exactly
-  (`ExactPart`): a field a part has not (an old `namespace`) is a type error.
+- **A part that throws** gives its kind no part (no tools, hooks or sections of the part), reported once while it
+  keeps throwing and again if it throws after giving in between (the same for `ready`, an effect, `env`, the stop of
+  what it follows, the kind's tools' declaration and a refused install: `plugins/harness/reports.ts`); other kinds keep
+  theirs, and a kind with tools of its own as well (coding tools) keeps its declaration's acting tools. `given` sees no
+  give of it. Its answer is typed exactly (`ExactPart`): a field a part has not (an old `namespace`) is a type error.
 
 What a part returns (all optional):
 
@@ -189,7 +191,7 @@ What a part returns (all optional):
 | `description`, `instructions` | the kind's namespace line and its how-to (`describeNamespace`); the harness names the namespace `agentKind(kind)` |
 | `tools` | `defineTool(...)`; behind code mode (named under the kind's agent form) unless `direct: true`; `scope: "main"` keeps it from subagents |
 | `namespaces` | namespaces declared besides the tools' (an MCP server's, `mcp__<server>`); one marked `pending` (its tools still coming) lets a script call `<namespace>__<tool>` already: the call waits for the tool, a minute at most, and fails once no part marks it pending |
-| `prompt` | one `PromptSection` (`{ key, render }`) or a list, rendered before each request |
+| `prompt` | a list of `PromptSection`s (`{ key, render }`; one section is a list of one), rendered before each request |
 | `hooks` | Durable hooks (`hook(ToolTask, { beforeTool })`), installed only while a thing of the kind is held |
 | `tasks` | Durable task definitions, always installed: stored work survives a lost tick |
 | `effect(h, ctx)` | runs once per part function and session objects (a new pair ends the old effect and runs it again with the new objects), before work resumes; commits and reads, never submits or waits |
@@ -243,8 +245,10 @@ with a note after it.
   `<noun>__<verb>` ([names.md](names.md)). The one exception: a part's tool in a namespace of its own (Durable's
   `ToolRegistration.namespace`) is named under that namespace, which must be an MCP server's: the MCP server kind's
   tools are named as pi names them, `mcp__<server>__<tool>` in `mcp__<server>`, as are those of the stdio servers of
-  `mcp.json` files the mcp plugin runs where the agents work (the things' first, names.md). A name that fails the harness's checks is left out and reported once; the
-  first extension with a tool name keeps it. Many actions: one tool per verb, never a flag parameter.
+  `mcp.json` files the mcp plugin runs where the agents work (the things' first, names.md). A name that fails the
+  harness's checks is left out and reported once while it is given so (given right in between, or not at all, and
+  wrong again: reported again; a refused provider id alike); the first extension with a tool name keeps it. Many
+  actions: one tool per verb, never a flag parameter.
 - **Ids** come from `pi__things__workspace__things`, `__workspaces` or a make's answer; each description names the
   source of every id it takes (the table above).
 - **Describe every field the model reads.** Chord's schema builders take no annotations; wrap a parameter's or an

@@ -34,7 +34,7 @@ export type ThingPartProps = {
  * have.
  */
 export function ThingPart({ workspace, thing, part, readOnly }: ThingPartProps): ReactNode {
-	const located = useLocate({ workspace, thing });
+	const located = useLocate({ kind: "thing", workspace, thing });
 	const pages = useRegistry(ThingPages);
 	const row = locatedThing(located);
 	if (row === undefined || !row.letIn) return null;

@@ -43,7 +43,7 @@ function NestedCard({ call }: { readonly call: NestedCall }) {
 		<div className={styles.card} data-status={call.status} data-transcript-shown={call.name}>
 			{Detail === undefined ? (
 				<Text className={styles.cardHead}>
-					<span className={styles.cardWords}>{cardWords(card?.describe?.(call).label, call, text)}</span>
+					<span className={styles.cardWords}>{cardWords(card?.describe?.(call), call, text)}</span>
 				</Text>
 			) : (
 				<Detail call={call} />

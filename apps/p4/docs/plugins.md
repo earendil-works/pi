@@ -84,8 +84,12 @@ acme-tools/                          apps/p4/plugins/      (the root is one repo
   a plain `createContext` would be one per copy, its provider and readers never meeting), and contracts Chord binds by
   name and version, never by object.
 - **Imports:** the base's entry points: `@earendil-works/p4/v1`; `/v1/server`, `/v1/worker`, `/v1/web` in their
-  facets; `/v1/testing` in `test/`. A built-in plugin's contract files: `@earendil-works/p4/v1/<plugin>` (its
-  `contract.ts`) and `/v1/<facet>/<plugin>` (`contract.server.ts`, `.worker.ts`, `.web.ts`: only that facet's part):
+  facets; `/v1/testing` in `test/`. `/v1/web` is the author's index: what a plugin's pages use. `/v1/web/kit` beside it
+  holds what only the base's component implementations and the page host use (the things and chrome plugins, a
+  replacement of a base token); a plugin drawing its own pages never needs it. A token's props are its own:
+  `ComponentProps<typeof SheetFrame>` (React's), never a props type of the index. A built-in plugin's contract files:
+  `@earendil-works/p4/v1/<plugin>` (its `contract.ts`) and `/v1/<facet>/<plugin>` (`contract.server.ts`, `.worker.ts`,
+  `.web.ts`: only that facet's part):
   the shared names from the one, the facet's from the other (`import { MachineV1 } from
   "@earendil-works/p4/v1/environments"`, `import { checkMachine } from "@earendil-works/p4/v1/server/environments"`). Your own files; other files of your root by relative path (copies); your
   npm dependencies (bundled). A web facet also gets the host packages (React, React DOM with `react-dom/client`,
@@ -170,7 +174,8 @@ export const NotesKind = notesPlugin.thing("notes", {
 | `ticks` | verbs; `label` a message; `for` `"people"`, `"agents"` or `"all"` (default); `gives` members and ticks. No `gives`: a flag tick, read as `granted.has("work")` (a machine's agents' Work, `ThisDevice`'s `work` in `environments/contract.ts`); its grant is a last state too (§7, "References go away"): an action a flag tick gates runs only while the reference is `live` and grants the tick (`machinePart` in `environments/worker.ts`) |
 | `atLeast` (per tick) | the lowest rung that has it: reading Viewer, using and changing content Participant, configuring Editor, none (Admin's) for what only an Admin should do; a plugin role in a list (`[admin, Moderator]`); `{ people: editor, agents: admin }` for a tick that changes what agents may do (their tools, Defaults, instructions), so a session's own agents (Editor of it) don't and a setup agent (Admin) does |
 | `make` | who may make one: `{ atLeast, for? }` (`atLeast` a rung or `{ people, agents }`; `for: "people"` for credentials, money, code); none: only its plugin's server code |
-| `override` | only when not `false`; `override: true`: one per place, the nearest shown applies; hiding one from above at a place hides every one of the kind from above there and below (none applies, no fallback), as a quiet place does with everything; showing one there brings it back |
+| `override` | where things of the kind are, and which apply (the default, left out, is additive). **Additive** (notes, instructions, logins): any number per place, every one from Pi down applies (a session's agents get every instructions thing on the path, each place's by name, the nearest place last); a place below hides one it doesn't want with Disable here (`hideThing`, Hide's tick: that one is gone there and below, the rest stay; a session keeps only some of its project's rules), a quiet place hides them all. **`override: true`** (coding tools, AGENTS.md files, skills, templates, session defaults: one setting a place may change): one per place (a second make or a move into a place with one is refused, "This place already has one: edit it", and "+ New" offers none there), and the nearest one shown applies; "different here" is Override here (a nearer one, its form starting from the one in effect); Disable here on one from above hides every one of the kind from above there and below (no fallback to one further up: the kind's "nothing", worded by `thingPage`'s `hiddenLine`), showing one again brings it back |
+| `appliesOnlyBelow` | `true` only when its things shape nothing but workspaces made below their place (session defaults: read when a session is made below): none lives where no workspaces are held (a leaf, a session), so `makes` offers none there (no "+ New" row, no Override here), and a make there, a workspace made with one there and a move there are refused (`appliesOnlyBelow`, "This only applies to workspaces made below it, and this place holds none."); one from above still shows there, read only, and can be disabled |
 | `input` | what a make hands over, checked on the server; never a secret |
 | `seed` | `{ name, input }`: the plugin seeds one in Pi, fixed there (the only one without `make`); server code finds it with `OneThing { kind }` |
 
@@ -334,14 +339,20 @@ self.contribute(Recommended, [{ place: Project, app: CodingApp, kinds: [NotesKin
 A kind whose input needs a form registers it (`thingPage`'s or `workspacePage`'s `make: { component }`): it gets `MakeProps` (whether
 a make is out, the thing it overrides for Override here) and draws only its rows, as its Settings part does; the add
 sheet draws the name (the title, renamed in place) and the one Make. At each change the form tells the sheet how it
-stands through `onState`: ready with its input, missing something (the line shown over Make), or waiting on what it
-reads. A kind without a form is made at once, named by its kind's title:
+stands through `onState`, by `useMakeState(onState, state, deps)` (`/v1/web`: in the change's commit, so a Make
+pressed right after it sends what the form shows): ready with its input, missing something (the line shown over Make),
+or waiting on what it reads; each state may carry a `name` the form proposes from its fields (an SSH host's
+`user@host`), which the sheet shows until the person edits the name. A kind without a form is made at once, named by
+its kind's title:
 
 ```tsx
 function PosterMake({ onState }: MakeProps<{ title: string }>) {
 	const [title, setTitle] = useState("");
-	useEffect(() =>
-		onState(title === "" ? { kind: "missing", line: "Give it a title." } : { kind: "ready", input: { title } }),
+	useMakeState(
+		onState,
+		() =>
+			title === "" ? { kind: "missing", line: "Give it a title." } : { kind: "ready", input: { title }, name: title },
+		[title],
 	);
 	return (
 		<RowList>
@@ -351,13 +362,15 @@ function PosterMake({ onState }: MakeProps<{ title: string }>) {
 }
 ```
 
-A form that overrides starts from the thing it overrides through `useOverriddenStart` (`/v1/web`): it holds the thing,
-keeps the first value read (also once the place goes quiet under the open sheet), and gives the kind's first values
-where the thing can't be read from the start, so the form is never blank:
+A form that overrides starts from the thing it overrides through `useOverriddenStart` (`/v1/web`): it holds the thing
+reading the members you name (its first answer carries them), keeps the first value you pick of them (also once the
+place goes quiet under the open sheet), and gives the kind's first values where the thing can't be read from the
+start, so the form is never blank:
 
 ```ts
-const { start, source } = useOverriddenStart(CodingToolsKind, props.workspace, thing, useOff, ALL_ON); // switches.tsx
-const useOff = (read: ReadOf<typeof CodingToolsKind> | undefined) => useWatch(read?.disabled);
+// tools/switches.tsx
+const OFF = ["disabled"] as const;
+const { start, source } = useOverriddenStart(CodingToolsKind, props.workspace, thing, OFF, (data) => data.disabled, ALL_ON);
 ```
 
 Agents are offered only kinds that give agents a tick. Server code calls `makeThing(things, Kind, { workspace, name,
@@ -379,8 +392,8 @@ never removed or moved). Any non-leaf place may hold it; `Recommended` says wher
 
 **Interfaces** are one contract many kinds implement (`MachineV1` and `ThisDevice` in `environments/contract.ts`): the
 owner declares it (`<plugin>Plugin.interface`) and registers it (`thingInterface`); a kind declares `implements`;
-consumers hold through it, never naming a kind (`thingAs` on the server, `useThingAs` on the page, `thingHarness(self,
-Interface, part)`).
+consumers hold through it, never naming a kind (`thingAs` on the server, `thingHarness(self, Interface, part)` on the
+worker; the page holds a kind's own things only).
 
 Interface names are reserved in the kind; a plain interface member stays plain; a kind adds no members to an
 interface tick. Native code goes through the owner's registries keyed by kind
@@ -403,7 +416,8 @@ function noNote(notebook: NotebookId, note: NoteId) {
 ```
 
 `invalid("args", …)` for a bad argument or a refusing state; `forbidden(…)` for a caller who may not use another thing;
-`reportError("<plugin>: …", error, ctx)` for a failure nobody awaits; `reportWarning("<plugin>: …", ctx)` for code
+`reportError("<plugin>: …", error, ctx)` for a failure nobody awaits (page code, which has no context outside a
+`useAction` run, leaves `ctx` out: [page.md](page.md)); `reportWarning("<plugin>: …", ctx)` for code
 that works but costs or misleads (the page's tests fail on one). Texts start with `<plugin>: `. Secrets never
 reach an error, log or state. Tests assert the code and the key.
 
@@ -451,6 +465,23 @@ migration and a test that opens the old store; nothing is edited in place. How: 
 - Per-person rows (pins, marks) are filtered by the person.
 - No `self.job` in an admitted type: work for a person lives in a local store and asks again each run.
 - Never read a caller from a `ctx` that passed through another plugin's store: hooks get `by`.
+
+**Store only placed paths.** A path a person, an agent or a program typed (`C:/Users/ANNA/work/`, an NFC name the disk
+keeps as NFD, a link) is not the machine's spelling, and two spellings of one folder compare as two. Place it on its
+machine before you store, compare or answer it: `placedFolder(host.env, path, ctx)` (`/v1/server`) with a host,
+`placedLocation(workspace, location, ctx)` (`/v1/server/environments`) with only a `ctx`; both refuse a missing folder.
+Requests take a `TypedPath` (or `LocationInput`), rows and answers a `FolderPath` (a column: `FolderColumn`), which only
+`placedFolder` mints: never `as FolderPath`, and never `FolderPath` in a request's schema (decoding a request brands a
+path nobody placed, and its strict pattern refuses `c:/work/`). Then compare with `===`. Take a path apart with `/v1`'s
+`full-paths.ts` (`pathParts`, `parentPath`, `lastName`, `pathSegments`), never `split("/")` or `node:path` in a page or
+worker facet: the machine may be Windows under a Linux server. Never `.normalize()` a path. The machine-paths guard
+reports a split or a template join at a separator of a path-named value, a hand-minted `FolderPath` and `node:path`
+where a page or worker loads it; a line that is no machine path says why in a `machine-paths:` comment. p4's own code
+runs it in `npm run check` (`npm run check:machine-paths`); run it on your plugins from a pi checkout: `node
+apps/p4/scripts/check-machine-paths.ts <your plugin root or plugin folder>` (a facet's relative import outside it,
+shared code, is read too). What else protects you: the brand (only `placedFolder` makes a `FolderPath`), the strict
+pattern of every answer and stored location, and the rule above (no `FolderPath` in a request's schema), which no guard
+sees.
 
 **Reload:** what survives is in tables and documents; writables start over. Reload every facet you touch while in
 use (a list open, a worker running), in a test.

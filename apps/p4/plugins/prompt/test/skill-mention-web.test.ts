@@ -1,11 +1,10 @@
 // The skill mention type on the page (`skill-mention-web.tsx`). Its ranking (`matchingSkills`): a bare `@` lists every
 // skill the switches turn on, in the order found; a query matches a name, or a description by a word or a part of it,
 // not by letters merely in order; a switch off leaves its skills out; of a name both folders have, the user's while the
-// project switch is off. In a browser, in the coding app at the phone's and
-// the desktop's widths, a project's session working in a folder of the case's own holding a project skill: `@` in the
-// session's composer lists it, a pick is a chip of the skill type, and sent, the transcript shows it; on the project's
-// start screen, before any session, `@` lists it too. Browser cases skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// project switch is off. In a browser, in the coding app on a desktop, a project's session working in a folder of the
+// case's own holding a project skill: `@` in the session's composer lists it, a pick is a chip of the skill type, and
+// sent, the transcript shows it. The phone's pick and the start screen's list are `skill-mention-web.stand-ins.test.tsx`'s
+// (ERNDL-1768). Browser cases skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -29,7 +28,7 @@ import {
 	within,
 } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
-import { matchingSkills } from "../found-search.ts";
+import { matchingSkills, offeredSkills } from "../found-search.ts";
 import type { FoundSkills, Skill } from "../skills-list.ts";
 
 /** A skill found in a project's `.pi/skills` (`project`) or a home's (`user`). */
@@ -49,7 +48,7 @@ const ALL_ON = { user: true, project: true };
 
 /** The labels `matchingSkills` lists for `query`, in order. */
 const labels = (skills: FoundSkills, query: string, switches = ALL_ON) =>
-	matchingSkills(skills, switches, query).map((item) => item.label);
+	matchingSkills(offeredSkills(skills.skills, switches), query).map((item) => item.label);
 
 describe("which skills `@` lists", () => {
 	const skills = found(
@@ -80,8 +79,24 @@ describe("which skills `@` lists", () => {
 			...skill("review", "The user's review.", "user"),
 			path: "/home/.pi/p4/skills/review/SKILL.md",
 		});
-		const hints = matchingSkills(both, { user: true, project: false }, "").map(({ label, hint }) => [label, hint]);
+		const hints = matchingSkills(offeredSkills(both.skills, { user: true, project: false }), "").map(
+			({ label, hint }) => [label, hint],
+		);
 		assert.deepEqual(hints, [["review", "The user's review."]]);
+	});
+
+	it("offers no skill whose name a mention can't take: one offered would be refused at the send", () => {
+		assert.deepEqual(labels(found(skill("x".repeat(201), "Too long a name."), skill("ok", "Fine.")), ""), ["ok"]);
+	});
+
+	it("keeps a better match first however far down the list it was found", () => {
+		const many = found(
+			skill("abbbc", "One."),
+			...Array.from({ length: 2000 }, (_, i) => skill(`zz${i}`, "Other.")),
+			skill("abbc", "Two."),
+		);
+		const ranked = labels(many, "ac");
+		assert.ok(ranked.indexOf("abbc") < ranked.indexOf("abbbc"), `the closer match first: ${ranked.join(", ")}`);
 	});
 });
 
@@ -187,9 +202,8 @@ function noErrors(w: MentionWorld): void {
 	assert.deepEqual(w.page.server.errors, []);
 }
 
-/** The session's composer, and the start screen's. */
+/** The session's composer. */
 const SESSION_FIELD = "[data-coding-session] [data-message]";
-const START_FIELD = "[data-coding-start-composer] [data-message]";
 
 /** A chip of the skill type in `field`. */
 const chipIn = (field: string) => `${field} [data-mention-type="pi.prompt.skill"]`;
@@ -199,8 +213,10 @@ const LOOKS: readonly { readonly name: string; readonly viewport: Viewport }[] =
 	{ name: "phone", viewport: PHONE },
 ];
 
+// The desktop's run: the phone's pick and send and the start screen's list are `skill-mention-web.stand-ins.test.tsx`'s
+// (ERNDL-1768).
 describe("a skill mention", { skip: BROWSER_SKIP }, () => {
-	for (const look of LOOKS) {
+	for (const look of LOOKS.filter((each) => !each.viewport.phone)) {
 		it(`is picked from the skills where the session works, and sent as a chip (${look.name})`, async () => {
 			const w = await mentionWorld(look.viewport, (path) => address(path), SESSION_FIELD);
 			try {
@@ -212,18 +228,6 @@ describe("a skill mention", { skip: BROWSER_SKIP }, () => {
 				const sent = `[data-transcript-user] [data-mention-type="pi.prompt.skill"]`;
 				await browser.wait(`document.querySelector(${JSON.stringify(sent)}) !== null`);
 				assert.equal(await browser.text(sent), "@review");
-				noErrors(w);
-			} finally {
-				await w.close();
-			}
-		});
-
-		it(`is listed on the start screen, before any session, where the session would work (${look.name})`, async () => {
-			const w = await mentionWorld(look.viewport, (path) => `/-/~new/${path[1]}?app=pi.coding.app`, START_FIELD);
-			try {
-				await typeIn(w, START_FIELD, "use @revi");
-				await pick(w, "review");
-				await w.page.browser.wait(`document.querySelector(${JSON.stringify(chipIn(START_FIELD))}) !== null`);
 				noErrors(w);
 			} finally {
 				await w.close();

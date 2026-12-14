@@ -79,7 +79,7 @@ const make = (people: Role, agents: Role = people, of: "people" | "all" = "all")
 const MAKE_KINDS: MakeKinds = [
 	{ name: Board.name, make: make("editor"), agents: true },
 	{ name: Defaults.name, make: make("editor", "admin"), agents: true, override: true },
-	{ name: Guide.name, make: make("editor", "admin"), agents: true, onePerPlace: true },
+	{ name: Guide.name, make: make("editor", "admin"), agents: true },
 	{ name: Login.name, make: make("editor", "editor", "people"), agents: true },
 	{ name: Tools.name, agents: true },
 	{ name: Seeded.name, make: make("editor"), agents: true },
@@ -1075,6 +1075,27 @@ describe("the World's own mechanics, on its caches", () => {
 		assert.equal(attached?.value, "none");
 		await write((tx) => put.role(tx, ids.workspace("team"), { kind: "group", group: ids.group("kids") }, "editor"));
 		assert.deepEqual(heard, ["see"]);
+	});
+
+	it("a group view's detach releases its caller: the last hold gone, no role memo of theirs stays", async (t) => {
+		// Astra, ERNDL-1787 round 1: `attachGroup` held its caller and its detach never released them.
+		const { world: w, write, put, tables } = await probe(t);
+		await write((tx) => {
+			put.line(tx, ids.workspace("pi"));
+			put.line(tx, ids.workspace("team"), ids.workspace("pi"));
+			put.role(tx, ids.workspace("team"), { kind: "person", person: ids.person("ada") }, "editor");
+			tx.put(tables.groups, {
+				group: ids.group("kids"),
+				name: "Kids",
+				managedBy: { kind: "workspace", workspace: ids.workspace("pi") },
+				managedByKey: managedByKey({ kind: "workspace", workspace: ids.workspace("pi") }),
+			});
+		});
+		const before = w.held();
+		const attached = await w.attachGroup(ids.group("kids"), ADA, { advance() {}, end() {} });
+		assert.ok(w.held().roles > 0, "Ada's role at Pi read for the manager check, memoized while held");
+		attached?.detach();
+		assert.deepEqual(w.held(), before, "nothing of Ada's held after the detach");
 	});
 
 	it("a group view detached by another's advance in the same flush is not told", async (t) => {

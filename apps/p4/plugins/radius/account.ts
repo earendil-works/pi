@@ -1,8 +1,9 @@
 // The Radius thing on the server (`thingServer`): the Pi's sign-in to Radius as Manage shows it, over the sign-in
-// (`account-sign-in.ts`), the owner's machines at Radius with where each is in Pi, over the sync (`sync.ts`), the
-// switches keeping a linked model provider and MCP server in Pi, and the remote access switch with how it
-// stands, over the registration (`remote.ts`). Signing in, signing out, turning any switch on or off
-// and adding a machine to Pi are an owner's (the sign-in is the owner's); anyone else with Manage sees it all.
+// (`account-sign-in.ts`), the owner's machines at Radius with where each is in Pi, over the sync (`sync.ts`), enrolling
+// one at Radius (`radius-api.ts`, the sync woken to list it at once), the switches keeping Radius's models and MCP
+// server in Pi, and the remote access switch with how it stands, over the registration (`remote.ts`). Signing in,
+// signing out, turning any switch on or off, enrolling a machine and adding one to Pi are an owner's (the sign-in is
+// the owner's); anyone else with Manage sees it all.
 
 import { type Ctx, type FacetHost, forbidden, type MessageData, type P4Principal } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
@@ -12,6 +13,7 @@ import { McpSync } from "./mcp-sync.ts";
 import { messages } from "./messages.ts";
 import { ownerOnly } from "./owner.ts";
 import { ProviderSync } from "./provider-sync.ts";
+import { RadiusApi } from "./radius-api.ts";
 import { RadiusRemote } from "./remote.ts";
 import { RadiusSync } from "./sync.ts";
 
@@ -29,6 +31,7 @@ export function serveAccount(host: FacetHost<P4Principal>): void {
 		implement: ({ caller, self }) => {
 			const signIn = self.get(RadiusAccountSignIn, {});
 			const sync = self.get(RadiusSync, {});
+			const api = self.get(RadiusApi, {});
 			const provider = self.get(ProviderSync, {});
 			const mcp = self.get(McpSync, {});
 			const remote = self.get(RadiusRemote, {});
@@ -42,7 +45,9 @@ export function serveAccount(host: FacetHost<P4Principal>): void {
 			return {
 				account: () => signIn.account,
 				sync: () => sync.on,
-				machines: () => sync.machines,
+				listing: () => sync.listing,
+				// Read whole: the owner's machines at Radius are few, and every one is shown.
+				machines: () => self.list("machines", sync.rows).value,
 				models: () => provider.on,
 				tools: () => mcp.on,
 				remote: () => remote.on,
@@ -60,6 +65,12 @@ export function serveAccount(host: FacetHost<P4Principal>): void {
 				addMachine: async (args, ctx) => {
 					await owner(MACHINES_OWNER_ONLY, ctx);
 					return sync.add(args, ctx);
+				},
+				enroll: async (args, ctx) => {
+					await owner(MACHINES_OWNER_ONLY, ctx);
+					const enrollment = await api.enroll(args, ctx);
+					await sync.wake({}, ctx);
+					return enrollment;
 				},
 				setModels: async (args, ctx) => {
 					await owner(MODELS_OWNER_ONLY, ctx);

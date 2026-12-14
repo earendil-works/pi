@@ -4,6 +4,7 @@
 import {
 	arr,
 	int,
+	listOf,
 	lit,
 	MessageSchema,
 	method,
@@ -17,57 +18,95 @@ import {
 	union,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { KeyFacts, SecretHandle, SignInChoice, SshAddress, SshHostId, SshHostKey, SshHostKeys } from "./contract.ts";
+import { SecretHandle, SignInChoice, SshAddress, SshHostId, SshHostKey, SshHostKeys } from "./contract.ts";
 import { sshPlugin } from "./plugin.ts";
 
 /** One step of Test connection. */
 export const TestStepName = oneOf("reach", "hostKey", "signIn", "pi");
 
 /**
- * One step of Test connection: its state, what it says, ssh's own words when it failed (`""`: none), and the facts it
- * found (label and value).
+ * What a step found, each fact a field the page names in its own words: the address and port reached (Reach), the
+ * host's system, home and round trip in milliseconds (Pi on the host).
  */
-export const TestStep = obj({
+export const StepFacts = obj({
+	address: opt(str()),
+	port: opt(int()),
+	system: opt(str()),
+	home: opt(str()),
+	roundTripMs: opt(int()),
+});
+
+/** What a step found (see `StepFacts`). */
+export type StepFacts = Static<typeof StepFacts>;
+
+/** A step's fields (`TestStep`'s; a draft's rows list them beside the row's run and place). */
+const STEP_FIELDS = {
 	step: TestStepName,
 	status: oneOf("waiting", "running", "passed", "failed", "attention", "skipped"),
 	message: union([MessageSchema, nul()]),
 	details: str(),
-	facts: arr(obj({ label: MessageSchema, value: str() })),
-});
+	facts: StepFacts,
+};
+
+/** One step of Test connection: its state, what it says, ssh's own words when it failed (`""`: none), its facts. */
+export const TestStep = obj(STEP_FIELDS);
+
+/** One step of Test connection (see `TestStep`). */
+export type TestStep = Static<typeof TestStep>;
+
+/** A presented key's fields (`PresentedKey`'s; a draft's rows list them beside the row's run and place). */
+const PRESENTED_FIELDS = { key: SshHostKey, type: str(), fingerprint: str() };
 
 /** A presented host key: the key as a make trusts it, with its type and fingerprint. */
-export const PresentedKey = obj({ key: SshHostKey, type: str(), fingerprint: str() });
+export const PresentedKey = obj(PRESENTED_FIELDS);
 
 /**
- * What the host-key step found: the keys the host presents, and whether they are the ones trusted already
- * (`trusted`), new but matching the server user's `~/.ssh/known_hosts` (`known`), new (`new`), or different from a
- * trusted key of the same type (`changed`, with the trusted fingerprints).
+ * Whether the keys the host presents are the ones trusted already (`trusted`), new but matching the server user's
+ * `~/.ssh/known_hosts` (`known`), new (`new`), or different from a trusted key of the same type (`changed`).
  */
-export const HostKeyFinding = obj({
-	match: oneOf("trusted", "known", "new", "changed"),
-	presented: arr(PresentedKey),
-	trusted: arr(KeyFacts),
-});
+export const HostKeyMatch = oneOf("trusted", "known", "new", "changed");
 
-/** A Test connection: its id, overall state, steps in order, and the host-key finding once it has one. */
+/**
+ * A Test connection's overall state: running; `checked`, the host key only, trusted (no sign-in was tested);
+ * `attention`, a new key waiting for Trust; `failed`; `passed`, every step through Pi on the host.
+ */
+export const RunStatus = oneOf("running", "checked", "attention", "failed", "passed");
+
+/**
+ * A Test connection, as the server runs it: its id, overall state, steps in order, and the host-key step's finding
+ * once it has one (the match and the keys presented).
+ */
 export const TestRun = obj({
 	run: str(),
-	status: oneOf("running", "passed", "failed", "attention"),
+	status: RunStatus,
 	steps: arr(TestStep),
-	hostKey: union([HostKeyFinding, nul()]),
+	hostKey: union([obj({ match: HostKeyMatch, presented: arr(PresentedKey) }), nul()]),
 });
 
 /** A Test connection (see `TestRun`). */
 export type TestRun = Static<typeof TestRun>;
 
+/** A draft's subject: a make in a workspace (`""`) or the SSH host whose Settings it serves. */
+export const DraftMachine = str<SshHostId | "">({ max: 200 });
+
+/** Which of a person's drafts: its workspace and machine (`""`: a make), its params. */
+export const DraftOf = obj({ workspace: WorkspaceId, machine: DraftMachine });
+
+/** Which of a person's drafts (see `DraftOf`). */
+export type DraftOf = Static<typeof DraftOf>;
+
+/** A person's last Test connection with the draft it was asked through. */
+export const KeptRun = obj({ draft: DraftOf, test: TestRun });
+
+/** A person's last Test connection (see `KeptRun`). */
+export type KeptRun = Static<typeof KeptRun>;
+
 /**
- * What Test connection checks: the host in Settings (`machine`), the address, the host keys trusted for
- * the test (in Settings, none: the host's own while its host and port stay), the sign-in (in Settings `"saved"`: the
- * host's own; none: the host key only, before a sign-in is chosen), and Pi's key to install with a staged password
- * first.
+ * What Test connection checks: the address, the host keys trusted for the test (in Settings, none: the host's own
+ * while its host and port stay), the sign-in (in Settings `"saved"`: the host's own; none: the host key only), and
+ * Pi's key to install with a staged password first. The host tested is the draft's own (its `machine`).
  */
 export const TestArgs = obj({
-	machine: opt(SshHostId),
 	address: SshAddress,
 	hostKeys: SshHostKeys,
 	signIn: opt(union([SignInChoice, obj({ kind: lit("saved") })])),
@@ -81,26 +120,49 @@ export type TestArgs = Static<typeof TestArgs>;
 const PastedKey = obj({ key: str({ min: 1, max: 32_768 }), passphrase: opt(str({ min: 1, max: 1024 })) });
 
 /** A staged key's handle, and its public key's type and fingerprint (and, for Pi's key, the public key itself). */
-const StagedKey = obj({ handle: SecretHandle, publicKey: str(), type: str(), fingerprint: str() });
+export const StagedKey = obj({ handle: SecretHandle, publicKey: str(), type: str(), fingerprint: str() });
+
+/** What a staged password is for: the sign-in itself, or installing Pi's key once. */
+export const PasswordUse = oneOf("signIn", "install");
+
+/** The last test's run as a draft shows it: its id, state and the host-key match (`null`: no finding yet). */
+export const ShownRun = obj({ run: str(), status: RunStatus, match: union([HostKeyMatch, nul()]) });
+
+/** The last test's run as a draft shows it (see `ShownRun`). */
+export type ShownRun = Static<typeof ShownRun>;
+
+/** A step as a draft lists it: its run, its place in the run, and the step. */
+export const StepRow = obj({ run: str(), position: int(), ...STEP_FIELDS });
+
+/** A step as a draft lists it (see `StepRow`). */
+export type StepRow = Static<typeof StepRow>;
+
+/** A presented key as a draft lists it: its run, its place among the run's keys, and the key. */
+export const PresentedRow = obj({ run: str(), position: int(), ...PRESENTED_FIELDS });
+
+/** A presented key as a draft lists it (see `PresentedRow`). */
+export type PresentedRow = Static<typeof PresentedRow>;
 
 /**
- * A person's own drafts of SSH hosts, on their page in `workspace`: secrets staged for one make or sign-in change (each
- * under a one-time handle, kept a while on the server, then dropped; a few at a time), and their Test connection, live.
- * For a person who may make SSH hosts in `workspace` or holds Edit on one there; Make or Edit is checked again where a
- * handle is used and where a test runs.
+ * A person's own draft of one SSH host, on their page: of a make in `workspace` (`machine` `""`) or of SSH host
+ * `machine`'s Settings. Secrets staged for it (each under a one-time handle, kept a while on the server, then dropped;
+ * one per use and draft, a few at a time) and its last Test connection, live: `run` its state, `steps` and
+ * `presented` (the keys the host showed) its rows. For a person who may make SSH hosts in `workspace` (a make) or holds
+ * Edit on `machine`; Make or Edit is checked again where a handle is used and where a test runs. Version 3: the
+ * machine is a param, the run's steps and presented keys lists of their own (version 2's holders are refused).
  */
 export const SshDraft = sshPlugin.remote("draft", {
-	version: 2,
-	params: { workspace: WorkspaceId },
+	version: 3,
+	params: { workspace: WorkspaceId, machine: DraftMachine },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { run: union([TestRun, nul()]) },
+	state: { run: union([ShownRun, nul()]), steps: listOf(StepRow), presented: listOf(PresentedRow) },
 	methods: {
-		/** Stages a password; its handle. */
-		stagePassword: method(obj({ password: str({ min: 1, max: 1024 }) }), SecretHandle),
+		/** Stages a password for its `use`, replacing the draft's last one for it; its handle. */
+		stagePassword: method(obj({ password: str({ min: 1, max: 1024 }), use: PasswordUse }), SecretHandle),
 		/** Stages a pasted private key with its passphrase, checked (it must open): its handle and public key. */
 		stageKey: method(PastedKey, StagedKey),
-		/** Makes Pi's key for a new host, staged: its handle and public key. */
+		/** Pi's key for this draft, staged: the one staged already while it waits, else a new one. */
 		stageManagedKey: method(undefined, StagedKey),
 		/** Runs Test connection, replacing the person's last one; its run's id (follow `run`). */
 		test: method(TestArgs, str()),

@@ -12,6 +12,9 @@ kind's page side), §18 (components and hooks), §21 (views, apps, the address, 
 | `src/things/page-view.ts`, `view-host.ts` | the page host: which app or view draws the address, an arrival address resolved; links and moves to a target (`useLinks`) |
 | `src/api/v1/web/{held,held-store,access,action,read-tracker,page-slot,route,links,sheet,page-history,popup,viewport}.ts` (base) | holds and the page's store of references, their snapshots (`read`, `can`, `plain`), actions on a hold (`useAction`), the read-but-never-used check, page slots, the address, the link base and the links' listener, sheets, history, menus, the phone form |
 
+- `/v1/web` is the author's index: all a plugin's pages need. `/v1/web/kit` beside it holds what only the things and
+  chrome plugins use (the page host's parts, the view order, the faces' registries, the tokens' props types) and a
+  plugin replacing a base token; a token's props are `ComponentProps<typeof Token>`.
 - Imports and host packages: [plugins.md](plugins.md) §1. Icons come from `/v1/web`. A contract is bundled into each
   importer as a copy, so what several plugins share on the page is named, never a module's object: a component by its
   token (`plugin(...).component`), a React context by `namedContext(name, fallback)` (`/v1/web`; a `createContext` in
@@ -39,9 +42,15 @@ kind's page side), §18 (components and hooks), §21 (views, apps, the address, 
   screen take spans: the lines go in blocks of 64 and a block is colored once it shows. Measured on a 1 MB TypeScript
   file in Chromium: colored whole, 233k spans, 480 MB of DOM and every later layout 0.2 s (desktop) to 1.8 s (phone);
   colored where it shows, 2k nodes and 33 MB, as plain text. The lines above a block shown still tokenize (a grammar
-  reads from the start), a task of about 10 ms at a time, the grammar's state kept every block, so jumping to the end
-  of that file colors it 0.7 s later without blocking the page. Lines with colors you gather yourself (a diff's two
-  sides, `plugins/tools/diff-lines.tsx`): `useCodeColors(code, language, shown)` and `CodeLines`.
+  reads from the start), about 10 ms of each page task shared by all code, the grammar's state kept every block, so
+  jumping to the end of that file colors it 0.7 s later without blocking the page. A block scrolled away keeps none of
+  its colors, and one holding an end of the selection stays as drawn until the selection moves. Lines with colors you
+  gather yourself (a diff's two sides, `plugins/tools/diff-lines.tsx`): `useCodeColors(code, language, shown)` and
+  `CodeLines`.
+- **No plain frame:** code whose grammar is loaded colors its first block before the browser paints it. A view that
+  shows code calls `useWarmCodeColors()` as it mounts (the transcript does): at an idle moment it loads Shiki and
+  JavaScript's, TypeScript's and JSON's grammars, once per page (556 KB, 97 KB gzipped, measured), so a step opened
+  later colors on its first paint; code on a page not warmed yet paints plain first (measured: about 0.2 s).
 
   ```tsx
   <pre className={styles.text}>
@@ -87,21 +96,44 @@ Call `action.run(…)` from a handler, never during render; it answers the call'
 `failed` with the refusal's words) and never throws; `action.error` is the last refusal's words, `action.pending`
 whether a call is out.
 
+Every view gets what its host holds, and its host draws loading, unavailable and failed wherever it shows it (the page
+host, `HostedView`, an app). A workspace's view (`workspaceView`, a `workspacePage`'s `views`) registers `read` as a
+kind's view does and gets `WorkspaceViewProps<R, P>` (`{ workspace, held, route }`: the workspace with the members
+`read` names; a view naming none gets a `held` reading nothing). A person's or a group's view (`personView`,
+`groupView`) takes no `read`: it gets `located`, where the page host's `Locate` placed them (a person's row among the
+place's people, `through`, the path; a group's row there, or the group at its home), never their own object, which
+most readers may not hold; placed otherwise, "Not available".
+
+```tsx
+// docs/recipes/rc-team/web.tsx, overview.tsx (shortened)
+workspaceView(self, { id: OverviewView, title: messages.message("overview"), component: Overview, read: CHILDREN });
+
+export function Overview({ workspace, held }: WorkspaceViewProps<typeof CHILDREN>) {
+	return <Rows rows={held.data.children.rows} />; // there with the first answer: no hold of its own
+}
+```
+
 Every registration names its parts one way: ids are `id`, components `component`, icons `icon`, and a part's `read`
 sits beside its component (`settings: { component, read? }`, `status: { component, read? }`, `make: { component }`;
 `appView`'s piece showing Settings is `settingsPiece`). Tokens keep their JSX names (`<Settings target />`).
 
 `views` is the kind's one list of views, the first its default: the kind declares no view ids. A kind with no view of
 its own still gives `title` and `icon` (`views: []`, `plugins/tools/web.tsx`), so Settings and the add dialog name it;
-`thingPage(self, Kind)` registers it without them (`thingPage` in `src/things/thing-page.ts`). A Settings part's and a
-status line's `read` names members every reader of the part has (a part never shows "Not available" on a Settings face,
-it draws nothing there). Where the order ends at Settings: [apps.md](apps.md).
+`thingPage(self, Kind)` registers it without them, as content (`thingPage` in `src/things/thing-page.ts`). A
+configuration kind says so: `configuration: true` (coding tools, instructions, a model provider: what shapes how the
+places below work, against content people open, a notebook; left out, content). It decides, never the views, that the
+kind gets no Share of its own (shared through its place) and that a session's "+ New" folds it (`isConfiguration`,
+target-api.md §5). A Settings part's and a status line's `read` names members every reader of the part has (a part never
+shows "Not available" on a Settings face, it draws nothing there). Where the order ends at Settings: [apps.md](apps.md).
 
 ## Holds: read, data, can
 
 A hold answers a `Hold`: `loading`, `unavailable` (denied, revoked, gone; `why`, the refusal's words where the host
-gave some), `failed` (`error`, its words), or `ready` with `held` and `connection` (`current`, or `reconnecting` while
-the link is down or the object rebinds: `held` is the last one, calls wait).
+gave some), `failed` (`error`, its words), or `ready` with `held` (also while the link is down or the object
+rebinds: `held` is the last one, calls wait, and the answer stays the same object, so a reconnect renders no holder;
+the page's connection itself is `PageConnection`'s, for the rare screen that refetches on it). `held.data` promises
+only what is surely read: a conditional read (`flag ? ["list"] : ["list", "order"]`) gives `order` only where its
+alternative read it, a widened read (`string[]`) gives its members as optional.
 
 ```tsx
 const hold = useThing(NotesKind, workspace, notebook, ["list"]); // notebook undefined: nothing held, loading
@@ -109,12 +141,34 @@ if (hold.kind !== "ready") return <Status hold={hold} />;
 const { held } = hold;
 held.data.list; // the members `read` names, all there
 held.can.write?.add; // a tick's snapshot: its members and methods, undefined without the tick
-held.plain.more; // what no tick gives, for anyone let in
+held.plain.more; // what no tick gives, for anyone let in (state, method and event members: a local contract's keyed,
+// queries, ordered and cached members are never on a snapshot)
+```
+
+**Every switch over a hold or a list handles its four states:** `loading` draws nothing (or a placeholder),
+`unavailable` the neutral `NotAvailable` (or `why`, where the host gave words), `failed` its words in an `ErrorLine`,
+`ready` the data. The list hooks and `useLocate` answer the same four ("Lists on the page"). A view's own hold needs
+none of it: its host draws them.
+
+```tsx
+// wrong: a refusal and a failure look like "nothing yet", for good
+if (hold.kind !== "ready") return null;
+// right
+switch (hold.kind) {
+	case "loading":
+		return null;
+	case "unavailable":
+		return <NotAvailable />;
+	case "failed":
+		return <ErrorLine text={hold.error} />;
+	case "ready":
+		return <Rows rows={hold.held.data.children.rows} />;
+}
 ```
 
 - **One reference per object per page**, shared by every component that holds it through the same contract:
   `useHeld(Type, params, read)`, `useHeldEach(Type, params[], read)` for a set that changes (one answer per params,
-  the same array while every answer is), and the things layer's `useThing`, `useWorkspace`, `useThingAs`, `usePerson`
+  the same array while every answer is), and the things layer's `useThing`, `useWorkspace`, `usePerson`
   over it; each takes `undefined` for "nothing yet" (no params, no id) and answers `loading` then. The page keys a
   reference by its contract, and each plugin bundles its own copy of a contract it imports: two plugins holding one
   object share Chord's one synced object and one wire hold, but each copy has its own page snapshot (`heldA !== heldB`).
@@ -144,11 +198,13 @@ held.plain.more; // what no tick gives, for anyone let in
 ```tsx
 // wrong: every caller re-renders at each change of `conversations`, which only the subagents' bar shows
 function useSessionAgent(session: SessionId) {
-	return useThing(AgentKind, session, useAgentThing(session), ["main", "settings", "conversations"]);
+	// … `own`: the session's agent thing, its row in the session's things
+	return useThing(AgentKind, session, own, ["main", "settings", "conversations"]);
 }
 // right: the caller says what it shows (plugins/sessions/session-agent.ts)
 function useSessionAgent<const R extends Read<AgentContract>>(session: SessionId, read: R): Hold<AgentContract, R> {
-	return useThing(AgentKind, session, useAgentThing(session), read);
+	// …
+	return useThing(AgentKind, session, own, read);
 }
 const agent = useSessionAgent(session, ["main"]); // the composer: its conversation only
 ```
@@ -164,8 +220,35 @@ const agent = useSessionAgent(session, ["main"]); // the composer: its conversat
   server, worker and test code, and for one-shot page logic outside a component (a `MoveOption`'s offer,
   `docs/recipes/rc-team/move-board.ts`). `test/api-surface.test.ts` refuses it in every `.tsx` and `contract.web.ts`
   file under `src/` and `plugins/` (tests aside).
-- A reference no component uses lingers 30 s, at most 32 at once (`HELD_LINGER_MS`, `HELD_LINGER_CAP` in
-  `src/api/v1/web/held-store.ts`), still following: Back within that time sends nothing.
+- **Page code calls only through `useAction`:** a call, a load, a watch or a mark starts in `action.run((ctx) => …)`
+  or `action.overlap((ctx) => …)` (below: calls meant to overlap), composing `withAbortSignal` or `withCancel` with the
+  context it gives (`ctx`), never `BACKGROUND_CONTEXT` or a root of its own; the action names the held object the call
+  is a method of (`useAction(held)`, any snapshot of it). A refusal shows through `action.error` where the screen has a
+  place for it; a load the reader never sees fail (a background mark) reports the result's words with
+  `reportError(what, error)`, whose context page code leaves out. A call made after an effect began (a connection
+  loop's next attempt, an upload started later) runs through the component's latest `overlap` (or `run`), kept in a
+  ref written in a layout effect; an effect that must not start again for a new language takes it through
+  `useEffectEvent`. Long-lived page objects (a conversation's model, a terminal's socket, a transcript's pictures)
+  take the component's `overlap` as a parameter of each call: their calls (a watch, a page, a gap, a picture, an
+  attach) may be out together. `test/api-surface.test.ts` refuses the name in every
+  file a plugin's page facet reaches (its `web.tsx` and `contract.web.ts` and their relative imports, `.ts` helpers
+  too, tests aside). The base's own hooks under `src/` (`usePagedHold`'s `more`, the held store, page slots,
+  `useAction` itself) are the one exception.
+
+```tsx
+// wrong: no pending, the refusal goes nowhere, and nothing keeps the object held while the call is out
+<Button onClick={() => void write.add({ text }, BACKGROUND_CONTEXT)}>Add</Button>
+// right
+const action = useAction(held);
+<Button onClick={() => action.run((ctx) => write.add({ text }, ctx))}>Add</Button>
+<ErrorLine text={action.error} />
+```
+
+- A reference no component uses lingers 30 s, still following: Back within that time sends nothing. At most 32
+  linger after each synchronous burst: one queued microtask releases the oldest still unused first, so a burst that
+  gives references back and takes them again (StrictMode's replayed mount) finds them (`HELD_LINGER_MS`,
+  `HELD_LINGER_CAP` in `src/api/v1/web/held-store.ts`). A call out on a reference (`useAction`'s) counts as a user
+  until it settles (`HeldStore.keep`), so neither releases it.
 - A hold the host refuses (params its schema refuses, a contract it doesn't know) is reported once, never thrown: the
   hook answers `failed`, the list hooks `failed`.
 
@@ -181,8 +264,11 @@ linger 0.
 - **A thing's address names its view to open in one wave.** With `?view=<id>` (also on its arrival address) the page
   host holds that view's object, with its registered `read`, beside `Locate`; a bare `/t/<thing>` waits for `Locate` to
   pick the view, then holds it: two waves. A row that knows its view opens it with
-  `useLinks().open(target, { kind: "view", view })` (a place's Settings face and a thing's row sheet do it through
-  `useOpenThing`, `src/things/use-view-order.ts`).
+  `useLinks().open(target, { kind: "view", view })` (a thing's row sheet and `HereRows`' rows with `tap: "open"` do it
+  through `useOpenThing`, `src/things/use-view-order.ts`).
+- **A workspace's address names its view to open in one wave, too.** With `?view=<id>` the page host's first hold of
+  the workspace reads what that view reads (its registered `read`), so its members come with the first answer; a view
+  the order picks only once the workspace's `info` is in (no `?view=`) follows its members then: two waves.
 - An app's persistent chrome (rail, header data) is held at the app's frame for its whole life, passed down by
   context; a drawer holding its own lists fetches again on an open after the linger let them go
   ([apps.md](apps.md)).
@@ -203,10 +289,17 @@ linger 0.
   keeps every guess until the last of overlapping transitions ends. The real row arrives earlier, so a guessed add
   shows twice until the last call ends. For an add, show `action.pending` instead. Where the page makes the id and
   sends it with the call, a reducer that skips a guess already in the rows avoids the double.
-- **A call belongs to its resource:** `useAction(held)` keeps `pending` and `error` for the object `held` was made of
-  (none: the component's own). A component shown for another target starts clean, and a call of the target before
-  still answers its caller but never sets what shows now. A call that throws before its first `await` is a `failed`
-  result too.
+- **A call belongs to its object:** `useAction(of)` keeps `pending` and `error` for the object any snapshot of it
+  names: `held`, `held.can.<tick>`, `held.plain`, or a spread copy (none: the component's own). A child that only calls
+  methods takes the tick, never the whole `held` (`useAction(manage)`). A component shown for another target starts
+  clean, and back on the first one (A, B, A) nothing of the earlier visit shows; a call of an earlier visit still
+  answers its caller but never sets what shows now. A call that throws before its first `await` is a `failed` result
+  too.
+- **While a call is out, its object stays held:** leaving the screen, the linger and its cap never cancel it (a save
+  waiting for a reconnect lands after its view is gone). Once it settled, the object lingers as any. Only for
+  `useAction(of)`: pass the snapshot whose method the call runs (a component that saves for its parent takes it as
+  `of: Owned`, `/v1/web`'s type of a snapshot). `useAction()` keeps nothing, also not an object its call closes over; it
+  is for calls on no held object (a callback a parent hands down, a list's `more`, signing out).
 
 ```tsx
 const action = useAction(held);
@@ -214,9 +307,56 @@ const [shown, hide] = useOptimistic(held.data.list.rows, (rows, note: NoteId) =>
 const remove = (note: NoteId) =>
 	startTransition(async () => {
 		hide(note); // before the first await
-		await action.run((ctx) => write.remove({ note }, ctx)); // refused: the row shows again, action.error says why
+		// The row hides at the press, so its removal is the list's: a row's own action would go with it, and a refused
+		// removal's words with it, when the row comes back as a new mount. `overlap`: another row's removal while one is
+		// out goes too, and the hidden row can't be pressed twice. Refused: the row shows again, action.error says why.
+		await action.overlap((ctx) => write.remove({ note }, ctx));
 	});
 ```
+
+### `run`, `overlap`, and one action per control
+
+`run` takes one call at a time. A second call while one is out (a double press, two presses in one turn) answers
+`{ kind: "busy" }` at once and runs nothing. Disabling a control on `action.pending` is for looks only; correctness
+doesn't depend on it.
+
+- **`run`, for a deliberate single write:** Save, Delete, Archive, Make, Remove, Sign out, Test. Pressed twice, it
+  writes once.
+- **`overlap`, where each call counts or the latest wins:** a send while the one before is out (the composer), picks
+  (a model, an order, Opens with, a location: the latest pick wins, as the person expects over a slow link), a search
+  as the person types, a save as the person types, a mark that only rises, and an optimistic removal whose row hides
+  at the press (above). It is never refused; a `run` while one is out is busy.
+- **One action per independent control:** rows that stay on screen while their call is out call `useAction` in the
+  row (each note's Edit and Delete, each failed folder's Retry), so one row's call never makes another busy. A control
+  that must always go (Cancel beside an answer that's out) has its own action too.
+- **`overlap` allows calls to overlap; it doesn't order them.** Where only the latest may count, say so: a guard by
+  request on the page (each call takes a number; an answer of one that isn't the latest is dropped, its refusal too),
+  an abort of the one before (a search), or an order on the server where the write itself checks something slow before
+  it commits (backup's target: a pick checked after a newer one was saved is refused at its commit).
+
+```tsx
+// Wrong: one action for every row: Delete on B while A's removal is out answers busy, and B stays.
+function Notes({ held }) {
+	const action = useAction(held);
+	return rows.map((note) => (
+		<Row key={note.note} onRemove={() => action.run((ctx) => write.remove({ note: note.note }, ctx))} />
+	));
+}
+// Right: each row runs its own calls (from the tick), and a double press on one row still removes once.
+function Row({ note, write }: { note: Note; write: Write }) {
+	const action = useAction(write);
+	return <IconButton onClick={() => action.run((ctx) => write.remove({ note: note.note }, ctx))} />;
+}
+```
+
+- **A search or preview where the latest input wins** runs through `overlap` and aborts the call out when the input
+  changes (`withAbortSignal` inside the call, the abort in the effect's cleanup): the new search never waits on the old
+  one, also where the old one ignores its abort, and the answer of an aborted one is dropped. Debounce stays in the
+  effect.
+- **An effect that calls** (an automatic answer, a write once something loads) keys on `action` and runs only while
+  `!action.pending`, setting its "done" guard only for a call that ran (not `busy`): it runs once the call out ended.
+- **A long-lived call** (a watch) never runs through an action that also serves the person's controls: it takes an
+  action of its own.
 
 ## State that outlives a component: page slots
 
@@ -236,18 +376,68 @@ slotOf(host, Draft, notebook).set(""); // the same outside React: read, set, sub
   or its own `parse` (another `version`, or a value refused, starts at `initial`), written through at each set; on a
   full storage the person's least recently used records go first; what never fits stays in page state. `remove`
   takes a part back to `initial` and removes its record (a target met denied).
+- A stored part's record is read once the page knows its person (`Me`, which the chrome holds from its start and which
+  answers after the page's first paint): a part nothing set yet answers `initial` until then, and its readers are told
+  when the record comes in. Something drawn in the page's first paint (the text size, the theme) can't wait for it:
+  that stays outside slots (below). A value you copy out once (a snapshot taken as a list opens, the model picker's
+  recent providers) is `initial` if taken that early; read it again at the next use rather than keeping the first copy.
+  A `set` before then reads back at once and wins over the stored record; it answers `true`, meaning queued, not saved,
+  with no later answer (`false` at once where storage is known absent): a caller that must know waits for `Me`.
+- A stored slot holds JSON (`StoredSlotValue`, and the compiler refuses `stored` for a slot whose whole type isn't
+  one): `null` says absence, since a record can't hold `undefined`
+  (`pageSlot<number | null>("width", { initial: null, stored: { version: 1, schema: nullable(num()) } })`).
+- `stored: { …, evict: "last" }` is for the person's own words (the composer's draft, `transcript/draft.ts`): a full
+  storage gives up such a record only once none of the person's other records is left. Layouts, widths and switches
+  are cheap to lose; leave it out for them.
+- A handle's `set` answers whether storage kept the value: `false` when the value lives in page state alone (storage
+  refused, full or absent). Say so where losing it matters (the composer's "This draft can't be saved on this device").
+  It is that set's answer: a record evicted later for another part's write tells no one (the page shows the value
+  still; a page load finds it gone).
+  `usePageSlot`'s setter is `useState`'s and answers nothing.
+- A set is stored before the slot's readers are told, so a write a reader makes then is the one that stays.
+- **Across a plugin reload:** a part's live value is bound to the slot's stored `version`, and declarations are
+  ordered as made (a reload runs the plugin's code again, making newer ones). A newer declaration of the same version
+  keeps it (a draft survives an apply); one of another version starts each part over from its record read with the new
+  declaration, else `initial`, and every older declaration's handles read their own `initial` and write nothing from
+  then on, also after a rollback to the old version; a declaration of another version older than the newest one met
+  at the slot's version (used late, or a version a reload skipped) takes nothing back. A slot without `stored` keeps
+  its value whatever the new code declares: change its shape under a new name.
+- **Every piece of browser state is a page slot** (sizes, switches, things put off, recent choices, layouts, drafts),
+  never `localStorage` of your own: a slot is per person, versioned, bounded and catches a full storage where it writes,
+  never in your handler. Slots don't follow other tabs: a change in one tab shows in another from its next page load.
+  Four things stay outside, by what they are:
+  - the theme a page draws before its connection and `Me` answer (chrome's `remembered-theme.ts`) and the text size
+    (chrome's `text-size.tsx`, its own key per browser, followed across tabs): both drawn in the page's first paint,
+    before any person is known, so they are the origin's;
+  - the main area's scroll positions per history entry (chrome's `entry-positions.ts`: the tab's `sessionStorage`, per
+    tab);
+  - the sign-in tokens (the base's and the sign-in plugin's).
 
 ## Lists on the page
 
 The rules (whole or paged, no caps, `more`): [plugins.md](plugins.md) §7. On the page:
 
-- Whole lists (`useThings`, `usePeople`, `useManagedThings`, `usePicker`) are sorted and filtered
+- Whole lists (`useThings`, `usePeople`, `useManagedThings`; the kit's `usePicker`) are sorted and filtered
   on the page (`compareNames`, `matchesWords`).
 - Paged lists (`useArchived`, `useSelection`, a kind's `listOf`) answer `{ rows, moreAfter }`; More calls `more`.
+- A list hook answers in a hold's words (`WholeHold`, `PagedHold`): `loading`, `unavailable` (`why`, a refusal's words
+  where the host gave some), `failed` (`error`, its words in the reader's language) or `ready` with its `rows`;
+  `useLocate(target)` the same, ready with where the target sits (`path`, `placement`, `row`). Draw `NotAvailable` (or
+  `why`) for `unavailable` and `ErrorLine` for `failed` ("Holds").
 - The paged World hooks (`useArchived`, `useSelection`) keep one list per screen: `screen` defaults to the history
   entry's key, so Back finds its ends; one that outlives navigation in an app names the app's screen
   (`useSelection(…, { workspace, screen: codingPlugin.id("app") })`). A kind's own `listOf` is a member its holder
   reads.
+- **Names of ids a page keeps in its own rows** (a backup's sessions, a sidebar's places it doesn't list): one
+  `useTargetNames({ workspaces, things })` over the rows' ids, never a `useWorkspace` or `useLocate` per row; pass each
+  row its name as text, so a rename draws that row alone. A new array each render is fine (the hook compares the ids
+  one by one). It holds chunks of up to 50 ids whose membership stays as ids come and go, and hands a changed chunk
+  over make-before-break, so no name blinks while a list loads more or loses a row (target §14, "Names by id").
+
+  ```tsx
+  const names = useTargetNames({ workspaces: rows.map((row) => row.session) });
+  <SessionLine name={names.workspaces.get(row.session)?.name} row={row} />; // undefined: loading, or not theirs to see
+  ```
 - **A row's `thing` is a plain `ThingId`:** a things list holds things of any kind, and `useThing` takes the kind's own
   id (`IdOf<typeof Kind>`), or `undefined`: narrow the row by its kind and hold it in the row's component.
 
@@ -268,13 +458,13 @@ The rules (whole or paged, no caps, `more`): [plugins.md](plugins.md) §7. On th
 
 ## Identity
 
-Every hook exported by `/v1/web` and by the built-in page contracts (`/v1/web/<plugin>`) answers the same object, array
-or function while its inputs and what it tells are unchanged, and a new one when they change; a function it answers
-(`more`, a setter, `open`) is one function for as long as what it acts on. So any answer may be a `useMemo` or
-`useEffect` dependency or a `memo` component's prop: it runs again exactly when something changed. A hold's answer and
-its `held` are new when its state, its grant or a member it reads changes, and only then. An object you pass in counts
-by identity (a target, a filter's `kind`, `useMove`'s `moved`): keep it in a constant or a memo; ids, texts, `params`
-and `read` count by value.
+Every hook exported by `/v1/web`, `/v1/web/kit` and the built-in page contracts (`/v1/web/<plugin>`) answers the same
+object, array or function while its inputs and what it tells are unchanged, and a new one when they change; a function
+it answers (`more`, a setter, `open`) is one function for as long as what it acts on. So any answer may be a `useMemo`
+or `useEffect` dependency or a `memo` component's prop: it runs again exactly when something changed. A hold's answer
+and its `held` are new when its state, its grant or a member it reads changes, and only then. An object you pass in
+counts by identity (a target, a filter's `kind`, `useMove`'s `moved`): keep it in a constant or a memo; ids, texts,
+`params` and `read` count by value.
 
 - **How p4 keeps it.** A hook reading a hold or a list answers an answer built once per change at the source and
   shared by every reader: `answerCache` (`src/api/v1/web/answer-cache.ts`, the base's) builds a list's
@@ -333,6 +523,18 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
 - Styles: a CSS module beside the component, Elanor's tokens only (`var(--semantic-color-text-secondary)`,
   `var(--semantic-dimension-space-gap-small)`, `--semantic-font-family-ui`/`-prose`), never a fixed colour or size.
   Safe areas with a fallback: `var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))`.
+- **Selection is off by default** (`src/web/reset.css`); fields and code (`pre`, `code`, `samp`, but not inside a link or
+  a button) are selectable there. Content opts in in its own CSS module with both properties, as Safari (macOS and
+  iOS) reads only the prefixed one. The cursor stays the page's arrow over content; only fields show the text cursor:
+  ```css
+  .body {
+  	-webkit-user-select: text;
+  	user-select: text;
+  }
+  ```
+  A control inside content that must not be copied turns selection off in its own module (the transcript's picture
+  grid, a command's `$`). **New content text opts in in the change that adds it** (pinned by "selects what was said and
+  answered…" in `plugins/transcript/test/transcript-view.test.ts`).
 - Design desktop and phone before building; Max's specs are the target:
   [Message](https://radius.earendil.com/artifact/01m8eyjht2e1d8anth59tfaf6c),
   [Chip](https://radius.earendil.com/artifact/01m8965m20evav64f0kaxyznek),
@@ -385,6 +587,30 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   document's scrolling: on every page whose document scrolled before (all but a session's transcript, which scrolls in
   its own scroller), the browser's toolbar no longer shrinks as the page scrolls, and a tap on the status bar no longer
   scrolls to the top.
+- **Back keeps your own scrollers too** (`plugins/chrome/scrollers.ts`): every element inside the main area that scrolls
+  (a pane's `overflow: auto`, an app's screen below its header, a list) keeps its position per history entry as the main
+  area does, also over a reload, though the screen Back returns to is drawn anew. You do nothing for it: the chrome
+  hears every scroll inside the main area and knows the element by its place in the tree (from the main area down, each
+  element's tag, its `class` and its index among siblings with both), puts it back once an element at that place is
+  drawn, however late its screen draws it (until the person acts on the main area or the page moves on), and again as
+  its content grows, by the main area's rules above (500 ms of quiet, the person's act or another scroll ends it). So
+  draw the same tree at the same entry: a scroller whose ancestors' classes changed (a state class on a wrapper) or that
+  sits among a varying number of like siblings is not found and starts at its start. Keep state in data attributes, not
+  classes, on a scroller's ancestors. A scroller left at its content's end is put at its end, where it is then. A
+  scroller in a sheet or a popup (a portal outside the main area) is not kept: Back closes it.
+- **A list keeps its reader's row, not the pixel**: rows whose heights may come out otherwise when the list is drawn
+  again (a virtual list's rows, estimated until drawn; rows loaded anew) carry `data-scroll-anchor="<a key stable for
+  the row>"`. The chrome keeps the rows the scroller showed with their offsets, and on Back puts the first of them drawn
+  at its offset again, however the rows above it measure now. A list that places itself must do two more things (the
+  transcript's list, `plugins/transcript/list/virtual-list.tsx`, does both). First, yield while the chrome puts it back:
+  the scroller carries `data-restoring` meanwhile (`"end"` while it goes to its end, which such a list follows anyway);
+  otherwise it neither follows its end nor keeps its rows in place by hand, and a scroll then is the reader's place, not
+  one to undo. Second, bring in the row it is put back by: while none of the rows is drawn, the scroller carries
+  `data-scroll-wanted="<key>"` (the first row it showed). The list loads until that row is among its rows (earlier pages
+  one after another), then sets `data-scroll-wanted-at` on the scroller to where the row's top lies in its content (in
+  pixels from the content's top, as `scrollTop` counts), again as its layout changes, and drops it once
+  `data-scroll-wanted` goes. The chrome scrolls there, so the list draws the row, and then places the row at its offset.
+  Without an answer the chrome scrolls to the pixel position on the way, and a row not loaded leaves the list there.
 - Sheets draw in `SheetFrame { title: string, onClose, children }` (modal from 48rem, drawer below); every dismissal
   calls `onClose`, which is your `sheet.close()`, and its close button is `[data-sheet-close]`
   (`plugins/things/sheet-frame.tsx`). A question before an act is the one confirm, `ConfirmSheet { title, text, act,
@@ -396,7 +622,11 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   the title bar itself are `TitleBarItem`s. Inside a hosted view both render nothing.
 - A sheet shown at one width only (a phone drawer) is closed with `sheet.close()` when the viewport crosses, so no
   invisible sheet keeps a history entry (`plugins/coding/app-frame.tsx`).
-- Panes: `PaneLayout` (splits and tabs on a desktop, chips on a phone), a host's grid in `useStoredGrid`.
+- Panes: `PaneLayout` (splits and tabs on a desktop, chips on a phone), a host's grid in a stored page slot of its own
+  (`parsePaneTree` reads it back). Hand the layout your whole tree and the panes you have (it hides the rest, never
+  filter the tree) and apply each edit it hands to your tree as it is then: `onChange={(edit) => setTree((now) =>
+  applyPaneEdit(now, edit))}` (`usePageSlot`'s setter takes an updater, as React state's); a host writing its grid from
+  elsewhere too applies the edit to its own latest value (`plugins/coding/area-moves.ts`) (target §21, "The pane grid").
 
 ## Installable and offline
 
@@ -432,11 +662,12 @@ manifest without them, and iOS fetches the touch icon on its own.
 
 - **Only the history owner moves the history** (`page-history.ts`). Page code uses `navigate(path)` (a step),
   `redirect(path)` (in place), `route.go`/`route.replace` and `useSheet`: never the History or Navigation API's
-  moves, never intercepting or cancelling a navigation.
+  moves, never intercepting or cancelling a navigation. A `redirect` to the address the page is at writes nothing, so
+  an effect correcting the address may run again (StrictMode's replayed mount) without a second write.
 - **Sheets**: `useSheet()` gives `open(id, { ended? })`, `close()`, `isOpen(id)` (ids per hook). `open` and `close`
   are one function each for the component's life; the object is new when this component's open sheets change (not
   another's), so a memo keyed on it reads `isOpen` again. Open sheets are one history entry at the same address; Back
-  closes the stack first; a control inside a pane that opens the first one carries `PANE_OPENS` ("Back and history"
+  closes the stack first; a control inside a pane that opens the first one is a button or a link ("Back and history"
   below). Render from `isOpen`:
 
 ```tsx
@@ -448,6 +679,10 @@ const sheet = useSheet();
 {sheet.isOpen("apps") ? <AppsSheet page={page} sheet={sheet} /> : null}
 ```
 
+- A component's sheets close with it: gone for good (its elements left the page), at once, in the order owners go;
+  still mounted but disconnected (StrictMode's replayed mount, a hidden `Activity`), at the end of that turn unless it
+  connects again, so a replay keeps them open. An `open` an async continuation makes after its component went shows
+  nothing (its `ended` runs).
 - From a sheet, navigate while it is open: the page takes the sheet's entry. From `ended` it goes back, then pushes.
 - A menu's root takes `usePopup()`, so it closes on Back and Forward.
 - A link to a target is `<a href={links.href(target, to?)}>` (`useLinks()`, "The address and links" below); a link to
@@ -465,11 +700,12 @@ const sheet = useSheet();
   its link row staying for a host that gives `null`.
 - Steps: opening or focusing a tab, switching view or app, the first sheet, a link or `open` to a target (its arrival
   address replaced in place by the full one: one step, Back one step). Replaced: closing a tab or pane,
-  `links.replace`, a press inside a pane focusing it (`PaneLayout`'s `onFocus` with `by: "press"`: the host
-  replaces). A control inside a pane that opens something (another view, a file, a conversation, a sheet) is a link or
-  carries `PANE_OPENS` (`/v1/web/layout`): a press on it focuses nothing and is that open alone, so Back returns to
-  what was shown; one left unmarked keeps the press's replace first, and Back skips the view shown before. No step:
-  a navigation to the address shown (the entry renewed in place, a new screen; an open sheet closes instead). A
+  `links.replace`, a press inside a pane focusing it (`PaneLayout`'s `onFocus` with `by: "press"`: the host replaces). A
+  press on a control inside a pane (a link, a button, an element with a control's role) focuses nothing: it is that
+  control's act alone, so an open's step is the only one and Back returns to what was shown. A control that opens
+  something (another view, a file, a conversation, a sheet) is therefore a link or a button, never a plain element with
+  a click handler, whose press focuses its pane first (a replace), so Back skips the view shown before. No step: a
+  navigation to the address shown (the entry renewed in place, a new screen; an open sheet closes instead). A
   replace that would repeat the entry below goes back to it (a press focusing a pane, a view closed), so Back always
   moves. The limit: the entry it replaced stays ahead, so one later Forward lands on the screen already shown (no two
   entries in a row show one screen, but for that one). A place gone while shown is replaced by the nearest place
@@ -522,23 +758,100 @@ const links = useLinks(); // one object while the drawing app, the link base and
   piece, a tab key: `~v.pi.transcript.session`): no name holds `/` or `~`. A segment read back is checked against its
   brand's schema (`checkValue(ViewId, segment)`) before it is taken as one.
 - **A view never writes the address.** Its host hands it its piece (after `-`) as `route: ViewRoute<R>`, parsed by
-  the `RouteShape<R>` it registers; `go` pushes, `replace` replaces. A view hosting others passes `route.inner` on. A
-  `PageView` replacement maps its page's piece changes with `usePageStep(page, current)`.
+  the `RouteShape<R>` it registers; `go` pushes, `replace` replaces. Its `format` writes no segment `""`, `.` or `..`
+  (no address carries one back: the address's formatters throw for it). A view hosting others passes `route.inner` on. A
+  `PageView` replacement maps its page's piece changes with `usePageStep(page, current)` (`/v1/web/kit`).
 
 ## Browser tests
 
 [testing.md](testing.md) owns them: page stand-ins ("The page, stand-ins": a component's rows and changes, a grant
 change, the exact history moves of an act or a sheet, renders per row, a hook's identity, in milliseconds), and "UI
 tests" in a browser: both widths, visibility, the first wave from gated frames, the real history, and the A → B → A
-switch that catches state carried from one target to the next.
+switch that catches state carried from one target to the next. Page stand-ins render under React's StrictMode, always:
+a write during render, a side effect run twice and an effect that doesn't clean up fail there ("Footguns").
 
 ## Footguns
+
+Six rules every page component keeps, each with its wrong and right code: a ref is written only in a layout effect or
+through `useEffectEvent`; nothing is made, attached or mutated during render; calls go only through `useAction`
+("Holds"); every switch over a hold or a list handles its four states ("Holds"); what shows is followed state or a
+list, never a method's answer fetched in an effect; code after an `await` checks that its opening is still current
+before it closes a sheet or navigates. Page stand-ins render under StrictMode, so a break of the first two shows there.
+
+**A ref written during render.** A render React throws away (StrictMode's second one, an interrupted transition)
+still wrote it, and a handler then reads a value from a render that never committed.
+
+```tsx
+// wrong
+const latest = useRef(onDone);
+latest.current = onDone;
+// right: in a layout effect, before any handler or passive effect reads it (plugins/coding/settings-route.tsx)
+useLayoutEffect(() => {
+	latest.current = onDone;
+}, [onDone]);
+// right, where an effect calls the latest without starting again (plugins/prompt/instructions-settings.tsx)
+const leave = useEffectEvent(save);
+```
+
+**Something made, attached or mutated during render.** A render may run twice and be thrown away: a model or a
+socket made there is made twice, a listener added there is never removed, and rows sorted in place are every
+holder's (state is read-only: [plugins.md](plugins.md) §7).
+
+```tsx
+// wrong
+const sorted = rows.sort(compareNames);
+window.addEventListener("resize", onResize);
+// right: a copy once per change; a listener in an effect that removes it
+const sorted = useMemo(() => [...rows].sort(compareNames), [rows]);
+useEffect(() => {
+	window.addEventListener("resize", onResize);
+	return () => window.removeEventListener("resize", onResize);
+}, [onResize]);
+```
+
+**A method's answer shown.** An answer fetched in an effect is stale at once: another's change never reaches it, and
+two answers race. Show the member the hold follows; a method that reads now (notes' `page`) is for a reader that
+keeps no list, an agent's tool.
+
+```tsx
+// wrong: a page read now, kept in state
+const [notes, setNotes] = useState<readonly Note[]>([]);
+useEffect(() => {
+	void action.run(async (ctx) => setNotes((await read.page({}, ctx)).rows));
+}, [read]);
+// right: the followed member, named in the view's `read`: its first answer carries it, each change renders it
+const { list } = held.data;
+```
+
+**A sheet closed or a move made after its opening ended.** An answer that lands after the person closed the sheet
+(Back) or opened another acts on what shows by then.
+
+```tsx
+// wrong: closes whatever sheet is open when the answer lands
+const signed = await action.run((ctx) => edit.signIn({ attempt }, ctx));
+if (signed.kind === "done") sheet.close();
+// right: only while its own sheet is still open (plugins/mcp/server-settings.tsx)
+if (signed.kind === "done" && sheet.isOpen(SIGN_IN_SHEET)) sheet.close();
+```
+
+A sheet that may open again under its id meanwhile counts its openings and checks its own (`opening` in
+`plugins/auth/doesnt-work.tsx`); a make that answers after its sheet closed checks the same before it moves to what it
+made (`docs/recipes/rc-team/new-notebook.tsx`).
 
 **A member read and never used** renders the component at every change of it (reported at its unmount, "Holds").
 
 ```tsx
 const hold = useWorkspace(level, ["info", "children"]); // wrong: shows only the name; renders at every child's change
 const hold = useWorkspace(level, ["info"]); // right: what it shows
+```
+
+A workspace's `info` is what names it (name, kind, parent, Opens with, its defaults); its row's facts (when last
+touched, what it asks of its viewers, its summary) are `activity`, which a session's every turn changes. Only what
+draws them reads `activity`, in a component of its own (the session header's mark):
+
+```tsx
+const hold = useWorkspace(session, ["info", "activity"]); // wrong, in a header: renders at every turn for its name
+const hold = useWorkspace(session, ["activity"]); // right, in the mark alone; the header reads ["info"]
 ```
 
 **Writing before the hold is there**: [sessions.md](sessions.md) "Footguns" (the read mark).
@@ -554,8 +867,10 @@ navigate(path); // right, from inside the open sheet
 **A link that reads while it renders:** one hold per row.
 
 ```tsx
-const located = usePathRows({ kind: "workspace", workspace: session }); // wrong, in each row: a Locate per row
+const located = useLocate({ kind: "workspace", workspace: session }); // wrong, in each row: a Locate per row
 <a href={links.href({ kind: "workspace", workspace: session })}>{name}</a>; // right: the arrival address, no read
+const hold = useWorkspace(session, ["info"]); // wrong, in each row: a Workspace per row for its name
+const names = useTargetNames({ workspaces: sessions }); // right: once, over the rows' ids
 ```
 
 **An address from an id.**
@@ -634,16 +949,16 @@ code: "Identity").
 | A sheet: `open`, render while `isOpen`, `SheetFrame` | `plugins/chrome/corner-button.tsx` (`PhoneCorner`), `plugins/chrome/page-sheets.tsx` (`AppsSheet`), `plugins/things/sheet-frame.tsx` (`FramedSheet`) |
 | `usePopup` on a menu | `plugins/chrome/account-menu.tsx` (`AccountPopup`), `plugins/things/rows.tsx` (`PickMenuRow`) |
 | A link: each entry a plain `href` | `plugins/chrome/app-switcher.tsx`, `plugins/chrome/app-tiles.tsx` |
-| A view's piece: `useHostedRoute`; a host mapping pieces to history | `src/things/hosted-route.ts` (`useHostedRoute`), `plugins/things/page-view.tsx` (`Shown`, `step`) |
-| `plugin(...).component`, `componentOf`, `useComponent` | `src/api/v1/web.ts` (`plugin`, `defineComponent`), `plugins/chrome/contract.web.ts` |
+| A view's piece: `useHostedRoute`; a host mapping pieces to history | `src/things/hosted-route.ts` (`useHostedRoute`), `plugins/things/page-view.tsx` (`Shown`, `usePageStep`) |
+| `plugin(...).component`, `componentOf`, `useComponent` | `src/api/v1/web.ts` (`plugin`), `src/api/v1/web/component-tokens.ts` (`defineComponent`), `plugins/chrome/contract.web.ts` |
 | Ticks decide what is offered | `plugins/things/workspace-settings.tsx` (`Manage`: `held.can.<tick>` per row) |
 | An action's failure in the plugin's words | `plugins/chrome/sign-out.ts`, `plugins/chrome/account-menu.tsx` (`AccountItems`) |
-| The viewport's form; a persisted layout on a stored page slot (`parse` for a recursive shape, `remove` for a denied target) | `plugins/layout/pane-layout.tsx` (`PaneLayout`), `plugins/layout/tree.ts`, `plugins/layout/grid-store.ts` (`useStoredGrid`) |
+| The viewport's form; a persisted layout on a stored page slot (`parse` for a recursive shape, `remove` for a denied target) | `plugins/layout/pane-layout.tsx` (`PaneLayout`), `plugins/layout/tree.ts`, `plugins/coding/area-grid.ts` (`Areas`, `parseAreaGrid`), `plugins/coding/session-frame.tsx` |
 | The window's title bar: items rendered where declared, shown in the chrome's bar; a container taking a slot's items | `plugins/chrome/title-bar.tsx`, `plugins/chrome/title-bar-items.tsx`; a screen's items `plugins/coding/main-header.tsx`, the sidebar's and the drawer's slot `plugins/coding/app-frame.tsx` |
 | An app's chrome kept mounted (a drawer's `keepMounted`), each part holding what it draws; a sheet closed on widening | `plugins/coding/app-frame.tsx`, `plugins/coding/rail-sections.tsx` (`OwnLevel`, `RowLevel`: a component per open level), `plugins/coding/rail-data.tsx` (`FRAME_LEVELS`) |
 | A list sorted once per change | `plugins/coding/rail-model.ts` (`levelModel`, cached by its held level) |
 | A headless model and dumb views: the rules a pure function of plain inputs, a gathering hook, the look as component tokens over the model, named states as fixtures | `plugins/coding/rail-model.ts`, `rail-data.tsx`, `rail-view.tsx`; `plugins/coding/fixtures/`; apps.md "Built so the look can change" |
-| A mark written once the marks are held | `plugins/transcript/session-view.tsx` (`useMarkRead`) |
+| A mark written once the marks are held | `plugins/transcript/mark-read.ts` (`useMarkRead`) |
 | A sheet stacked over a form's sheet, rendered while its own `useSheet` has it open; a token drawing its own sheet and a token a form places (the folder and file pickers, Browse) | `plugins/files/picker.tsx`, `plugins/coding/project-make.tsx` |
 | Elanor's `Dropdown` and `SearchableDropdown` as they are, a check on the chosen item (`ItemIndicator`); the lists popovers at every width; a form's group against a toolbar's parts; skeletons while loading (for a ghost trigger's text, over a field trigger); the focus handed back after a list | `plugins/providers/model-picker.tsx` (`Group`, the loading triggers, `ModelTrigger`, `LevelTrigger`, `PickModel`, `ModelRow`, `PickLevel`), `plugins/providers/contract.web.ts` (`modelOffer`), `plugins/providers/return-focus.ts` |
 | A state that keeps messages from an answer, said above the composer's field: Elanor's `Notice`, a warning without a × (no model to answer) | `plugins/providers/contract.web.ts` (`useModelNotice`), `plugins/transcript/session-composer.tsx`, `plugins/transcript/composer.tsx` (`state`) |

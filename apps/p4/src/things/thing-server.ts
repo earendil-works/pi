@@ -36,6 +36,7 @@ import type { RegisteredHooks, ServerHooks, WorkspaceHooks } from "./hooks.ts";
 import type { ThingInterface } from "./interface.ts";
 import { kindAccepts, type OwnAccepts, servedOf, type VersionMappings } from "./interface-accepts.ts";
 import type { IdOf, ThingKind } from "./kind.ts";
+import { type RestoreGate, ThingRestores } from "./restores.ts";
 import { deletedWithValues, serveThingValue, type ValueOf } from "./thing-value.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
@@ -118,8 +119,19 @@ export function thingServer<C extends Contract, I, F = undefined>(
 	// a live object, long after the contributor, a host-lifetime object started at the load, ran its factory.
 	let counts: NativeWatchable<RunningCalls> | undefined;
 	const runningCalls = () => counts!.value;
+	// The process's restore gate, read the same way: a method of another kind is refused while a restore runs.
+	let restores: NativeWatchable<RestoreGate> | undefined;
+	/**
+	 * The running calls a method of the kind runs counted in, once the restore gate let it: the one entry of every method
+	 * of the object, a current one and an older holder's replacement of a removed one alike.
+	 */
+	const admittedCalls = () => {
+		restores!.value.refuseCall(Kind.name);
+		return runningCalls();
+	};
 	contribute(host, `${Kind.name}.kind`, (self) => {
 		counts = self.registry(ThingCalls);
+		restores = self.registry(ThingRestores);
 		self.contribute(ThingKinds, registered);
 		// The store hands `making` an input checked against `Kind.info.input`: the registry's hooks take any.
 		const { making, deleted, ...rest } = hooks as ServerHooks<unknown>;
@@ -153,10 +165,10 @@ export function thingServer<C extends Contract, I, F = undefined>(
 			// caller no granted tick gives it, a malformed value) is left to Chord's check of the members.
 			if (typeof own === "function")
 				members[method] = (first: unknown, second: unknown) =>
-					runningCalls().run(thing, workspace, own as Method, first, second);
+					admittedCalls().run(thing, workspace, own as Method, first, second);
 		}
 		// Every replacement gets the object's `name` in its `current`: what tells it whose call it counts as.
-		replaced.objects?.set(members.name as object, { thing, workspace, calls: runningCalls });
+		replaced.objects?.set(members.name as object, { thing, workspace, calls: admittedCalls });
 		return members;
 	};
 	// `C` is generic here: Chord's factory and option types cannot be resolved for it; `ThingImplementation` checks the
@@ -165,7 +177,10 @@ export function thingServer<C extends Contract, I, F = undefined>(
 	serve(Kind.contract, factory, { admit: admitThing(Kind.contract), accepts: replaced.accepts });
 }
 
-/** Where an object's calls count: its thing, the workspace it is held in, and the process's running calls (read now). */
+/**
+ * Where an object's calls count: its thing, the workspace it is held in, and the process's running calls (read now,
+ * once the restore gate let the call).
+ */
 type Counted = {
 	readonly thing: ThingId;
 	readonly workspace: WorkspaceId;

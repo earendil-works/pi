@@ -10,8 +10,11 @@
 	min-inline-size: 0;
 }
 
+/* What the view says instead of steps (none, loading, no Read, a failure with Retry), in its middle. */
 .empty {
 	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
 	align-items: center;
 	justify-content: center;
 	min-block-size: 100%;
@@ -32,6 +35,12 @@
 	font: var(--semantic-typography-ui-secondary);
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
+}
+
+.muted,
+.thought {
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 /* How a call failed, at the end of its title's line. */

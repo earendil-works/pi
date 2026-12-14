@@ -321,6 +321,12 @@ describe("durable tools", () => {
 	});
 
 	describe("write", () => {
+		it("names the file it writes as a call's subject, for callers that list their calls", () => {
+			expect(createWriteTool().subject!({ path: "src/a.ts", content: "x".repeat(10_000) })).toEqual({
+				path: "src/a.ts",
+			});
+		});
+
 		it("writes files and creates parent directories", async () => {
 			const env = createEnv();
 			const result = await run(createWriteTool(), { path: "nested/dir/file.txt", content: "hello" }, env);
@@ -351,6 +357,11 @@ describe("durable tools", () => {
 	});
 
 	describe("edit", () => {
+		it("names the file it edits as a call's subject, for callers that list their calls", () => {
+			const edits = [{ oldText: "a".repeat(5000), newText: "b" }];
+			expect(createEditTool().subject!({ path: "src/a.ts", edits })).toEqual({ path: "src/a.ts" });
+		});
+
 		it("applies disjoint edits and returns both diff formats", async () => {
 			const env = createEnv();
 			const original = "alpha\nbeta\ngamma\ndelta\n";

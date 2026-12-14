@@ -1,10 +1,10 @@
 // The radius plugin's own names, which its facets share: not its public API (its contract files), so no other plugin
 // imports them.
 
-import { arr, method, nul, obj, opt, Server, type Static, str, WorkspaceId } from "@earendil-works/p4/v1";
+import { listOf, method, nul, obj, Server, type Static, str, WorkspaceId } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
-import { builtInKindOf, type ProviderTypeId } from "@earendil-works/p4/v1/providers";
-import { ListedMachine, RadiusAccount, RadiusMachineId, RadiusServerId } from "./contract.ts";
+import type { ProviderTypeId } from "@earendil-works/p4/v1/providers";
+import { Listing, RadiusAccount, RadiusMachineId, RadiusMachineRow, RadiusServerId } from "./contract.ts";
 import { radiusPlugin } from "./plugin.ts";
 
 /** The file namespace of machine `machine`'s environments (`FileSystem.id`): the same on the server and workers. */
@@ -12,29 +12,22 @@ export function filesOf(machine: RadiusMachineId): string {
 	return `pi.radius:${machine}`;
 }
 
-/** An enrollment code, valid once until `expiresAt`, with the commands that install the agent with it. */
-export const Enrollment = obj({
-	code: str(),
-	expiresAt: str(),
-	install: obj({ sh: str(), ps1: str() }),
-});
-
-/** An enrollment code (see `Enrollment`). */
-export type Enrollment = Static<typeof Enrollment>;
-
 /**
- * The owner's machines at Radius (servers of kind `env`, each running `pi-env agent`): `list` them, `enroll` one (a new
- * code with the install commands, the name a hint the agent may override; the sync then looks at once), `remove` one
- * (Radius forgets it and disconnects its agent; the sync then deletes its thing). Owners only.
+ * The owner's machines at Radius (servers of kind `env`, each running `pi-env agent`), for a machine's Settings:
+ * `machines`, the sync's last listing as the Radius thing lists it (live: each pass of the sync, about once a minute
+ * and after an enrollment or a removal; read whole, an unchanged row keeping its object), how that listing stands
+ * (`listing`: why it failed, when it did), `remove` one (Radius forgets it and disconnects its agent; the sync then
+ * deletes its thing). Owners only. Enrolling one is the Radius thing's (`RadiusAccount.enroll`).
  */
 export const RadiusMachines = radiusPlugin.remote("machines", {
-	version: 1,
+	// 2: `machines`, what owners' pages show (they called `list` once before). 3: `machines` a list, its state
+	// `listing`; no `list` (the sync lists). 4: no `enroll` (the Radius thing's).
+	version: 4,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
+	state: { listing: Listing, machines: listOf(RadiusMachineRow) },
 	methods: {
-		list: method(undefined, arr(ListedMachine)),
-		enroll: method(obj({ name: opt(str({ min: 1, max: 100 })) }), Enrollment),
 		remove: method(obj({ server: RadiusServerId }), nul()),
 	},
 });
@@ -57,15 +50,14 @@ export const RadiusTargets = radiusPlugin.remote("targets", {
 	methods: { target: method(undefined, RadiusTarget) },
 });
 
-/** pi-ai's id of the Radius provider: a Radius account's, whose sign-in the commands run. */
+/** pi-ai's id of the Radius provider: the Pi's sign-in's, and the request code of Radius's models in Pi. */
 // pi-ai's provider id, written out here once: the brand is made here.
 export const RADIUS_PROVIDER = "radius" as ProviderTypeId;
 
-/** The same kind for a provider linked to Global Radius and one with its own sign-in. */
-// Radius is one of pi-ai's built-in providers (the providers plugin pins its list to pi-ai's).
-export const RadiusLogin = builtInKindOf(RADIUS_PROVIDER)!;
-
-/** Auth resumes attempts by flow. Home must never adopt an attempt meant for a standalone provider. */
+/**
+ * Auth resumes attempts by flow. Home must never adopt an attempt meant for a Radius model provider with its own
+ * sign-in.
+ */
 export const LOGIN_FLOW = flowOf(RadiusAccount);
 
 /** The Settings face, as a view host takes it. */

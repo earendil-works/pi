@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type FolderPath, withAbortSignal } from "@earendil-works/p4/v1";
+import { rankLabel } from "@earendil-works/p4/v1/mentions";
 import { type ExecutionEnv, FileError, NodeExecutionEnv } from "@earendil-works/p4/v1/server";
 import type { MachineHost } from "@earendil-works/p4/v1/server/environments";
 import { SEARCH_BOUNDS, SEARCH_MAX, searchFiles } from "../search.ts";
@@ -82,6 +83,23 @@ describe("dotted paths", () => {
 			".env",
 			"a dotted query: by rank alone",
 		);
+	});
+});
+
+// Page audit round 2 (M5): the page scored each place's finds by their count, so one place's exact match hid behind
+// another's twenty loose ones; the scores are now one scale, in the answer's order.
+describe("a search's scores", () => {
+	it("are the composer's scale, never above the one before (a better ranked dotted path too)", async () => {
+		await files(["todo", "src/to-do.ts", ".todo"]);
+		const found = await searchFiles(host(new NodeExecutionEnv({ cwd: dir })), dir, "todo", context);
+		assert.deepEqual(
+			found.files.map(({ path }) => path),
+			["todo", "src/to-do.ts", ".todo"],
+		);
+		const [exact, loose, dotted] = found.files.map(({ score }) => score);
+		assert.equal(exact, rankLabel("todo", "todo"), "an exact match scores as the composer ranks it");
+		assert.ok(loose! <= exact! && dotted! <= loose!, "never above the one before");
+		assert.ok(dotted! >= 1, "a find scores at least 1");
 	});
 });
 

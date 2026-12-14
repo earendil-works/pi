@@ -15,11 +15,13 @@
 // service worker (`public/sw.js`), which keeps the page and its code so the app starts without the network.
 
 import "./page.css";
+import { HostProvider } from "@earendil-works/chord/react";
 import { startPage } from "@earendil-works/chord/web";
 import * as ElanorMarkdown from "@earendil-works/elanor-markdown/react";
 import * as Elanor from "@earendil-works/elanor-react";
 import type { ConnectionState, P4Principal } from "@earendil-works/p4/v1";
-import { HostProvider, PageRoot, useRegistry } from "@earendil-works/p4/v1/web";
+import { useRegistry } from "@earendil-works/p4/v1/web";
+import { PageRoot } from "@earendil-works/p4/v1/web/kit";
 import type { ReactNode } from "react";
 import * as ReactDomClient from "react-dom/client";
 import { CodeTokenizerContext } from "../api/v1/web/code-colors.ts";

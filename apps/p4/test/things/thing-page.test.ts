@@ -5,8 +5,7 @@
 // workspace kinds' page entries (`workspacePage`, `pi.things.workspace-pages`) are there; a kind implementing an
 // interface takes a page entry as any kind, its views getting its merged contract's reference; a kind registers without
 // its look too; a kind's and a workspace kind's page register the views they are given, in that order (a kind declares
-// none); an interface's group
-// heading is its owner's only (`headingOf`), and every plugin's interface-wide views are offered. The view and app
+// none); an interface's group heading is its owner's only (`headingOf`). The view and app
 // registries (`views.ts`, `apps.ts`): apps are kept by id in plugin order with the first listed app, and a second app,
 // all-workspace, person or group view of one id is reported, the first by plugin name keeping it. In a browser, on the
 // hooks probe (`hooks-world.ts`): a kind's view as `thingPage` holds it draws nothing while the thing loads, "Not
@@ -36,29 +35,29 @@ import {
 import { NotesKind, NotesView } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
 import {
+	type AppProps,
 	Apps,
 	appView,
 	groupView,
-	headingOf,
-	InterfaceHeadings,
 	interfaceHeading,
-	interfaceViews,
-	PluginTitles,
+	type PersonViewProps,
 	personView,
 	pluginTitle,
 	Recommended,
-	ThingPages,
+	type RouteShape,
 	type ThingSettingsProps,
 	type ThingViewProps,
 	thingPage,
+	useHostedRoute,
+	useRegistry,
 	useThing,
 	useWorkspace,
-	WorkspacePages,
+	type WorkspaceViewProps,
 	workspacePage,
 	workspaceView,
 } from "@earendil-works/p4/v1/web";
+import { headingOf, InterfaceHeadings, PluginTitles, ThingPages, WorkspacePages } from "@earendil-works/p4/v1/web/kit";
 import { servePageRegistries } from "../../src/things/page-registries.ts";
-import { InterfaceViews } from "../../src/things/thing-page.ts";
 import { GroupViews, PersonViews, WorkspaceViews } from "../../src/things/views.ts";
 import { closeChecked, type HooksWorld, hooksWorld } from "../hooks-world.ts";
 import { BellKind } from "../plugins/hooks-probe/contract.ts";
@@ -110,10 +109,15 @@ describe("a kind's page entry", () => {
 				settings: { component: View },
 				make: { component: Make },
 			});
-			thingPage(self, Defaults, { title: title("defaults"), icon: View, views: [] });
+			thingPage(self, Defaults, { title: title("defaults"), icon: View, views: [], configuration: true });
 		});
 		const pages = (await (await pageHost([{ name: "test-board", facet }])).registry(ThingPages, context)).value;
 		assert.deepEqual([...pages.keys()].sort(), [Board.name, Defaults.name]);
+		// Configuration only where the registration says so: Board, left out, is content.
+		assert.deepEqual(
+			[pages.get(Board.name)?.value.configuration, pages.get(Defaults.name)?.value.configuration],
+			[false, true],
+		);
 		const board = pages.get(Board.name)!;
 		assert.equal(board.plugin, "test-board");
 		assert.deepEqual(
@@ -153,12 +157,15 @@ describe("a kind's page entry", () => {
 		assert.deepEqual(errors, []);
 	});
 
-	it("registers a kind without its look, with its data and version chain", async () => {
+	it("registers a kind without its look, with its data and version chain, as content", async () => {
 		const facet = defineFacet((_host, self) => thingPage(self, Remote));
 		const entry = (await (await pageHost([{ name: "test-remote", facet }])).registry(ThingPages, context)).value.get(
 			Remote.name,
 		)?.value;
-		assert.deepEqual([entry?.info, entry?.title, entry?.views], [Remote.info, undefined, []]);
+		assert.deepEqual(
+			[entry?.info, entry?.title, entry?.views, entry?.configuration],
+			[Remote.info, undefined, [], false],
+		);
 	});
 
 	it("keeps a taken kind's entry of the first plugin by name and reports the second", async () => {
@@ -291,7 +298,7 @@ describe("a kind's views: the page's registration is the one list", () => {
 		assert.equal("views" in Board.info, false);
 	});
 
-	it("a view's and a Settings part's `read`, and `useThing`'s and `useWorkspace`'s, take only the kind's state members, typed in `data`", () => {
+	it("a view's and a Settings part's `read`, a workspace view's, and `useThing`'s and `useWorkspace`'s, take only the kind's state members, typed in `data`", () => {
 		// Type tests: never run, only checked.
 		const _typed = (self: FacetSelf) => {
 			const parts = { title: title("notes"), icon: View };
@@ -321,6 +328,82 @@ describe("a kind's views: the page's registration is the one list", () => {
 			if (workspace.kind === "ready") void workspace.held.data.children.rows;
 			// @ts-expect-error no such member
 			useWorkspace(ids.workspace("w"), ["kids"]);
+			// A read promises only what it surely reads (Astra): what each alternative of a conditional read reads, a
+			// widened read's members and a slot of several names as optional.
+			const at = [ids.workspace("w"), ids.thing("t", NotesKind)] as const;
+			const flag = Math.random() > 0.5;
+			const either = useThing(NotesKind, ...at, flag ? (["list"] as const) : (["list", "order"] as const));
+			if (either.kind === "ready") {
+				void either.held.data.list.rows;
+				// @ts-expect-error read by one alternative only
+				void either.held.data.order.length;
+			}
+			const widened: readonly ("list" | "order")[] = flag ? ["list"] : [];
+			const widely = useThing(NotesKind, ...at, widened);
+			if (widely.kind === "ready") {
+				void widely.held.data.list?.rows;
+				// @ts-expect-error a widened read's member may be absent
+				void widely.held.data.list.rows;
+			}
+			const slot = useThing(NotesKind, ...at, [flag ? "list" : "order"] as const);
+			if (slot.kind === "ready") {
+				// @ts-expect-error a slot of several names reads either
+				void slot.held.data.list.rows;
+			}
+			// A workspace view reads what its `read` names, never what its component would have (Astra, milestone 2).
+			const wide = { id: ids.view("test.wide"), title: title("wide") };
+			const Children = ({ held }: WorkspaceViewProps<readonly ["children"]>) => {
+				void held.data.children.rows;
+				return null;
+			};
+			workspaceView(self, { ...wide, component: Children, read: ["children"] });
+			workspacePage(self, TestArea, { ...parts, views: [{ ...wide, component: Children, read: ["children"] }] });
+			// @ts-expect-error a workspace view reading `children` registered without it
+			workspaceView(self, { ...wide, component: Children });
+			// @ts-expect-error not what the component reads
+			workspaceView(self, { ...wide, component: Children, read: ["info"] });
+			// @ts-expect-error `read` required where the read set names members, also given outright
+			workspaceView<readonly ["children"]>(self, { ...wide, component: Children });
+			// An app or a view without a route can't claim a route value (Astra).
+			const TAB: RouteShape<string> = {
+				parse: (segments) =>
+					segments[0] === undefined ? undefined : { value: segments[0], inner: segments.slice(1) },
+				format: (value) => [value],
+			};
+			const Tabbed = (_: AppProps<string>) => null;
+			const Plain = (_: AppProps) => null;
+			const app = { id: ids.view("test.app"), title: title("app"), icon: View };
+			appView(self, { ...app, component: Tabbed, route: TAB, settingsPiece: "settings" });
+			appView(self, { ...app, component: Plain });
+			// @ts-expect-error a component taking a piece's value, and no route
+			appView(self, { ...app, component: Tabbed });
+			// @ts-expect-error a Settings piece needs a route
+			appView(self, { ...app, component: Plain, settingsPiece: "settings" });
+			// @ts-expect-error a component that may send `undefined` needs a shape that formats it (Astra, milestone 3)
+			appView(self, { ...app, component: (_: AppProps<string | undefined>) => null, route: TAB });
+			// A route whose shape may be none sends no value one of its two routes can't take.
+			const maybe = useHostedRoute(flag ? TAB : undefined, [], () => {});
+			// @ts-expect-error `undefined` reaches the shape's formatter where there is one
+			maybe.go(undefined);
+			// A route of one of two shapes, or of a registration's erased shape, sends nothing (Astra, milestone 4).
+			const COUNT: RouteShape<number> = {
+				parse: (segments) => (segments[0] === undefined ? undefined : { value: Number(segments[0]), inner: [] }),
+				format: (value) => [String(value)],
+			};
+			const ofTwo = useHostedRoute(flag ? TAB : COUNT, [], () => {});
+			// @ts-expect-error neither shape formats `undefined`
+			ofTwo.go(undefined);
+			const registered = useHostedRoute(useRegistry(Apps)?.first?.route, [], () => {});
+			// @ts-expect-error the registered app's formatter may take no `undefined`
+			registered.replace(undefined);
+			const TabbedPerson = (_: PersonViewProps<string>) => null;
+			personView(self, { id: ids.view("test.person"), title: title("person"), component: TabbedPerson, route: TAB });
+			// @ts-expect-error a view component taking a piece's value, and no route
+			personView(self, { id: ids.view("test.person"), title: title("person"), component: TabbedPerson });
+			// @ts-expect-error a workspace kind's own view reading `children` registered without it
+			workspacePage(self, TestArea, { ...parts, views: [{ ...wide, component: Children }] });
+			// @ts-expect-error not what the component reads
+			workspacePage(self, TestArea, { ...parts, views: [{ ...wide, component: Children, read: ["info"] }] });
 		};
 	});
 });
@@ -395,23 +478,18 @@ describe("the things plugin's web facet", () => {
 });
 
 describe("an interface on the page", () => {
-	it("takes its group's heading from its owner only, and offers every plugin's interface-wide views", async () => {
-		const views = (view: string) => [
-			{ id: ids.view(view), title: title(view), area: "main" as const, component: () => null },
-		];
+	it("takes its group's heading from its owner only", async () => {
 		const page = await pageHost([
 			{
 				name: "test-devices",
 				facet: defineFacet((_host, self) => {
 					interfaceHeading(self, Device, { title: title("devices"), icon: View });
-					interfaceViews(self, Device, views("test.status"));
 				}),
 			},
 			{
 				name: "test-other",
 				facet: defineFacet((_host, self) => {
 					interfaceHeading(self, Device, { title: title("not-mine"), icon: View });
-					interfaceViews(self, Device, views("test.terminal"));
 				}),
 			},
 		]);
@@ -419,14 +497,6 @@ describe("an interface on the page", () => {
 		// The owner is the plugin the server names for the interface (`ThingKindsView`'s interfaces).
 		assert.equal(headingOf(headings, Device.name, "test-devices")?.title.key, "devices");
 		assert.equal(headingOf(headings, Device.name, undefined), undefined);
-		const offered = (await page.registry(InterfaceViews, context)).value.get(Device.name) ?? [];
-		assert.deepEqual(
-			offered.map(({ plugin, value }) => [plugin, value.views.map(({ id }) => id)]),
-			[
-				["test-devices", ["test.status"]],
-				["test-other", ["test.terminal"]],
-			],
-		);
 	});
 });
 
@@ -483,7 +553,7 @@ describe("a kind's view as thingPage holds it, in a browser", { skip: BROWSER_SK
 		assert.equal(await w.gone("[data-bell]"), true);
 	});
 
-	it("keeps the view up while the thing loads again after it was live (the link dropped)", async () => {
+	it("keeps the view up, its hold one answer, while the thing loads again after it was live (the link dropped)", async () => {
 		const bell = await w.bell({ role: "editor" });
 		await view(w.team, bell);
 		await w.page.browser.click("[data-mount]");
@@ -498,10 +568,8 @@ describe("a kind's view as thingPage holds it, in a browser", { skip: BROWSER_SK
 			`hooksProbe.connections.length >= 3 && hooksProbe.connections.at(-1) === "connected" && document.querySelector("[data-bell]") !== null`,
 		);
 		assert.equal(await w.value("window.lost"), false, "the view stayed up while it loaded again");
-		// The reference was live, loaded again (states are kept as they change) and is live again.
-		await w.page.browser.wait(
-			`hooksProbe.states[0] === "current" && hooksProbe.states.length >= 3 && hooksProbe.states.at(-1) === "current"`,
-		);
+		// The hold stayed ready with its one answer while the reference loaded again: no holder rendered for the drop.
+		assert.deepEqual(await w.value("hooksProbe.states"), ["ready"]);
 		assert.equal(await w.value("window.lost"), false, "the view stayed up while it loaded again");
 		assert.equal(await w.value("hooksProbe.mounts"), 1);
 		await w.page.browser.click("[data-ring]");

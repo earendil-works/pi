@@ -1,7 +1,8 @@
 /*
  * A conversation's view as a drop zone (`attach-drop.tsx`, Max's Composer spec "Files dragged over the view"): its
- * children a column filling the zone; over them, while files are dragged over, a scrim holding a dashed outline in the
- * information colour with an upload icon and "Drop files to attach", fading in and out. Elanor's tokens only.
+ * children a column filling the zone; over them, while files or mentions are dragged over, a scrim holding a dashed
+ * outline in the information colour with an icon and "Drop files to attach" or "Drop to mention", fading in and out.
+ * Elanor's tokens only.
  */
 
 .zone {

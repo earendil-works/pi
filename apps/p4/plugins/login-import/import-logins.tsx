@@ -9,32 +9,26 @@
 // a second login. Nothing for anyone else.
 
 import { Button, Card, Checkbox, Heading, SelectionControlAndLabel, Stack, Text } from "@earendil-works/elanor-react";
-import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
+import { PI_WORKSPACE } from "@earendil-works/p4/v1";
 import { BUILT_IN_MODEL_PROVIDERS, BUILT_IN_PROVIDERS } from "@earendil-works/p4/v1/providers";
-import { useAction, useHeld, useMakeIn, useMe, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
+import { useAction, useHeld, useMakeIn, useMe, useMessages } from "@earendil-works/p4/v1/web";
 import { memo, useCallback, useState } from "react";
 import styles from "./import-logins.module.css";
 import { messages } from "./messages.ts";
 import { type Found, type FoundRow, type FoundSource, LoginImport } from "./own.ts";
 
-/** The card, for Pi's owner; nothing for anyone else or while Pi loads. */
+/** The card, for Pi's owner (always present at Pi: no Pi hold needed); nothing for anyone else. */
 export function ImportLoginsCard() {
 	const me = useMe();
-	const hold = useWorkspace(PI_WORKSPACE, INFO);
-	const info = hold.kind === "ready" ? hold.held.data.info : undefined;
-	const pi = info?.present === true ? info.workspace : undefined;
-	if (pi === undefined || me?.kind !== "person" || !me.owner) return null;
-	return <ImportCard pi={pi} />;
+	if (me?.kind !== "person" || !me.owner) return null;
+	return <ImportCard />;
 }
-
-/** What the card reads of Pi: its info (its id, once present). */
-const INFO = ["info"] as const;
 
 /** What the last import did: how many logins it made, and whether what `find` read had gone first. */
 type Outcome = { readonly made: number; readonly gone: boolean };
 
-/** The card's contents for the owner of Pi `pi`. */
-function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
+/** The card's contents for Pi's owner. */
+function ImportCard() {
 	const { t } = useMessages(messages);
 	const importing = useHeld(LoginImport, {}, NO_READ);
 	const importer = importing.kind === "ready" ? importing.held : undefined;
@@ -74,7 +68,8 @@ function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
 				const provider = row === undefined ? undefined : providerOf(row);
 				if (result.kind === "refused" || row === undefined || provider === undefined) continue;
 				const name = loginName(row, provider.name, picked, place);
-				await makeIn(pi, provider.kind, { name, input: { attempt: result.attempt } }, ctx);
+				// Pi by its own id: the server resolves `""` to Pi.
+				await makeIn(PI_WORKSPACE, provider.kind, { name, input: { attempt: result.attempt } }, ctx);
 				made += 1;
 			}
 			setFound(undefined);

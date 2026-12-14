@@ -8,7 +8,7 @@
 // publishes the list nearest last, complete only once every listed provider's rows are in; while not, only providers
 // listed before stay listed, so a provider is never listed before its models, and what takes away applies at once.
 // Each row is named by its thing's name as the answers carry it ("Personal Radius"; its provider's name for a thing
-// with none), so two logins of one provider are told apart; `SessionModels.names` gives the page those names.
+// with none), so two logins of one provider are told apart; `SessionModels.listed` gives the page those names, a list.
 // `SessionModels` gives the server and a session's own worker (of its `own` list) one model's definition and the merged
 // rows filtered by a search.
 
@@ -23,10 +23,13 @@ import {
 	type Host,
 	idOf,
 	type KindName,
+	type NativeWatchable,
 	type P4Principal,
 	PluginError,
+	type RefState,
 	type Self,
 	sessionOf,
+	sortedSplices,
 	type ThingId,
 	type Watchable,
 	type WorkspaceId,
@@ -42,15 +45,16 @@ import {
 } from "@earendil-works/p4/v1/server";
 import { ModelDefinitions } from "./contract.server.ts";
 import {
+	type ListedProvider,
 	type ModelId,
 	type ModelInfo,
-	ModelProviderV1,
+	ModelProviderV2,
 	type ProviderId,
 	type ProviderRows,
 	SessionModels,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { type ProviderSet, SessionModelSet } from "./own.server.ts";
+import { ListedOrder, type ProviderSet, SessionModelSet } from "./own.server.ts";
 import { ModelProviderModels, NOT_OFFERED } from "./own.ts";
 import { filtered } from "./search.ts";
 
@@ -84,14 +88,14 @@ export function serveSessionModels(host: FacetHost<P4Principal>): void {
 	host.serve(
 		SessionModels,
 		({ workspace, agents }, _principal, _admitted, self) => {
-			const chosen = self.get(SessionModelSet, { workspace, agents }).set;
+			const models = self.get(SessionModelSet, { workspace, agents });
+			const chosen = models.set;
 			const definitions = self.registry(ModelDefinitions);
 			return {
 				complete: self.derive([chosen], ([set]) => set.complete),
 				providers: self.derive([chosen], ([set]) => set.providers),
-				names: self.derive([chosen], ([set]) =>
-					Object.fromEntries(set.rows.map((row) => [row.provider, row.name])),
-				),
+				// Read whole: a session's providers are few.
+				listed: self.list("listed", models.listed).value,
 				definition: async ({ provider, model }, ctx) => {
 					const set = chosen.value;
 					// The listed provider's rows now: a model it no longer lists is refused, never defined.
@@ -135,7 +139,28 @@ function providerSet(self: Self<P4Principal>, answers: Watchable<Answers>) {
 	);
 	self.on(answers, ({ value }) => holding.value.sync(value));
 	// A writable is no member: the member follows it.
-	return { set: self.derive([published], ([now]) => now) };
+	return {
+		set: self.derive([published], ([now]) => now),
+		// Attached only while a list reads it: the listed providers, then the splices of each change (an unchanged
+		// provider's row kept: a set republished for a model change sends none of it).
+		listed: self.ordered(async (observer, ctx) => {
+			const watch = await published.watch(ctx);
+			let shown = listedOf(watch.value);
+			watch.start(async (call, context) => {
+				if (call.kind === "failed") return observer.advance(call, context);
+				const next = listedOf(call.value);
+				const ops = sortedSplices(shown, next, ListedOrder);
+				shown = next;
+				if (ops.length > 0) observer.advance({ kind: "value", value: next, ops, retired: false }, context);
+			});
+			return { value: shown, detach: () => void watch.stop() };
+		}),
+	};
+}
+
+/** `set`'s listed providers with their names and places. */
+function listedOf(set: ProviderSet): ListedProvider[] {
+	return set.rows.map(({ provider, name }, at) => ({ provider, name, at }));
 }
 
 /** One listed provider's object, as held: its reference, and its name and rows once they arrived. */
@@ -145,6 +170,11 @@ type Held = {
 	models: readonly ModelInfo[] | undefined;
 	/** Its rows as last published (kept while its name and models are the same objects). */
 	rows: ProviderRows | undefined;
+	/**
+	 * What of it fails now: its name or its rows (each until its next value), or its object (it can't be made: its
+	 * thing's object fails; until it is live again). While any does, it is left out, the list not waiting for it.
+	 */
+	readonly failing: { name: boolean; models: boolean; state: boolean };
 };
 
 /**
@@ -179,7 +209,7 @@ class ProviderHolding {
 			.sort(([a, one], [b, other]) => other.depth - one.depth || (a < b ? -1 : a > b ? 1 : 0))
 			.flatMap(([thing, { kind, implements: face }]) => {
 				// The answers are keyed by thing id: `Object.entries` gives the key as text.
-				const provider = idOf(ModelProviderV1, { thing: thing as ThingId, kind, implements: face });
+				const provider = idOf(ModelProviderV2, { thing: thing as ThingId, kind, implements: face });
 				return provider === undefined ? [] : [provider];
 			});
 		this.#kinds = Object.fromEntries(this.#providers.map((provider) => [provider, answers[provider]!.kind]));
@@ -204,42 +234,86 @@ class ProviderHolding {
 	/** Holds `provider`'s `ModelProviderModels` and follows its name and rows. */
 	#hold(provider: ProviderId): Held {
 		const ref = this.#host.hold(ModelProviderModels, { provider }, this.#context);
-		const held: Held = { ref, name: undefined, models: undefined, rows: undefined };
-		this.#follow(ref.providerName, (name) => {
+		const held: Held = {
+			ref,
+			name: undefined,
+			models: undefined,
+			rows: undefined,
+			failing: { name: false, models: false, state: false },
+		};
+		this.#follow(held, "name", ref.providerName, (name) => {
 			held.name = name;
 		});
 		// `models` is computed and sent only while followed: this follow is what keeps it.
-		this.#follow(ref.models, (models) => {
-			held.models = models;
+		this.#follow(held, "models", ref.models, (models) => {
+			held.models = models.rows;
 		});
+		this.#followState(held, ref.state);
 		return held;
 	}
 
-	/** Follows `member`, telling each value to `seen` and publishing, until the holding ends or the reference goes. */
-	#follow<V>(member: Watchable<V>, seen: (value: V) => void): void {
-		const take = (value: V) => {
-			if (this.#ended) return;
-			seen(value);
+	/**
+	 * Marks `held`'s object failing while its reference's state is failed (it can't be made: its thing's object fails;
+	 * Chord tries it again on its own), until it is live again, so the list is published without it rather than waiting
+	 * for it for good. Its members alone can't tell: a member with no first value is waited for through failures
+	 * (Chord's watch rule).
+	 */
+	#followState(held: Held, state: NativeWatchable<RefState>): void {
+		const seen = (now: RefState) => {
+			// A retry under way (`loading`) changes nothing: the provider stays out until its object is live.
+			if (this.#ended || now.kind === "loading") return;
+			held.failing.state = now.kind === "failed";
 			this.#publish();
 		};
-		member.watch(this.#context).then(
+		state.watch(this.#context).then(
 			(watch) => {
 				// A watch made as the holding ended is stopped already.
 				if (this.#ended) return;
-				take(watch.value);
+				seen(watch.value);
 				watch.start(async (call) => {
-					if (call.kind === "value") take(call.value);
+					if (call.kind === "value") seen(call.value);
 				});
 			},
-			// Its object refused or ended before a value (its thing gone meanwhile): the next answers drop it.
-			() => undefined,
+			// The holding ended (its context aborted): nothing is published after.
+			() => {},
 		);
+	}
+
+	/**
+	 * Follows `held`'s member `which` (`member`), telling each value to `seen` and publishing, until the holding ends or
+	 * the reference goes. A failure after a value (its object refused, ended or failed: its thing gone) marks that
+	 * member failing, so the list is published without the provider rather than with stale rows or waiting for it for
+	 * good; the member's next value takes it back. A failure before a first value never reaches here (the watch waits
+	 * through it): `#followState` sees an object that can't be made.
+	 */
+	#follow<V>(held: Held, which: "name" | "models", member: Watchable<V>, seen: (value: V) => void): void {
+		const take = (value: V) => {
+			if (this.#ended) return;
+			held.failing[which] = false;
+			seen(value);
+			this.#publish();
+		};
+		const fail = () => {
+			if (this.#ended) return;
+			held.failing[which] = true;
+			this.#publish();
+		};
+		member.watch(this.#context).then((watch) => {
+			// A watch made as the holding ended is stopped already.
+			if (this.#ended) return;
+			take(watch.value);
+			watch.start(async (call) => {
+				if (call.kind === "value") take(call.value);
+				else fail();
+			});
+		}, fail);
 	}
 
 	#publish(): void {
 		if (this.#ended) return;
 		const before = this.#out.value;
-		const pending = !this.#synced || this.#providers.some((thing) => !this.#ready(thing));
+		// A provider that fails is left out, as one not given: never waited for.
+		const pending = !this.#synced || this.#providers.some((thing) => !this.#ready(thing) && !this.#failing(thing));
 		// While pending, only the providers listed before that are still given and have their rows.
 		const listed = pending ? new Set(before.providers) : undefined;
 		const providers: ProviderId[] = [];
@@ -253,10 +327,16 @@ class ProviderHolding {
 		if (!same) this.#out.set({ complete: !pending, providers, rows, kinds: this.#kinds });
 	}
 
-	/** Whether `thing`'s name and rows arrived. */
+	/** Whether `thing`'s name and rows arrived and nothing of it fails now. */
 	#ready(thing: ProviderId): boolean {
 		const held = this.#held.get(thing);
-		return held?.name !== undefined && held.models !== undefined;
+		return held?.name !== undefined && held.models !== undefined && !this.#failing(thing);
+	}
+
+	/** Whether something of `thing` (its name, its rows, its object) fails now. */
+	#failing(thing: ProviderId): boolean {
+		const failing = this.#held.get(thing)?.failing;
+		return failing !== undefined && (failing.name || failing.models || failing.state);
 	}
 
 	/**

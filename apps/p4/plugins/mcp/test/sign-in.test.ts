@@ -59,7 +59,12 @@ beforeEach(async () => {
 			host.serve(ServerRuntime, {
 				// The things plugin reads the machine, Secrets the data directory, the connection the home.
 				compose: () =>
-					({ machine: { user: "ann", hostname: "test" }, dataDir: dir, home: dir }) as unknown as ServerRuntime,
+					({
+						machine: { user: "ann", hostname: "test" },
+						dataDir: dir,
+						stateDir: dir,
+						home: dir,
+					}) as unknown as ServerRuntime,
 			}),
 		),
 	};
@@ -276,7 +281,10 @@ describe("signing in", () => {
 		const server = await makeAs(ann, { kind: "http", url: "http://mcp.example.invalid/mcp" });
 		const attempt = await signInAs(ann, server, async () => assert.fail("no address to open"));
 		assert.ok(attempt.status === "ended");
-		assert.deepEqual(attempt.message.params, ["Signing in needs the server's address to start with https://."]);
+		assert.deepEqual(attempt.failure.said, {
+			kind: "theirs",
+			text: "Signing in needs the server's address to start with https://.",
+		});
 	});
 
 	// A page's start naming a thing is Auth's to refuse (its `credential-sign-ins.test.ts`).

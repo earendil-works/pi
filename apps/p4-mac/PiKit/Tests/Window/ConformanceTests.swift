@@ -344,7 +344,7 @@ import Testing
 				case .bye: window.take(.bye)
 				case .ready(let sequence): window.take(.ready(sequence: sequence))
 				case .signedOut(let sequence): window.take(.signedOut(sequence: sequence))
-				case .appearance, .pointer, .route: break
+				case .appearance, .pointer, .route, .drag, .download: break
 				}
 			case "commit":
 				window.take(.committed(document: true, settled: true))

@@ -121,7 +121,7 @@ export type RoleMemo = {
 };
 
 /**
- * What an asker's `makes` in a workspace were computed from: its role there, the kinds one per place living there and the
+ * What an asker's `makes` in a workspace were computed from: its role there, the `override` kinds living there and the
  * catalog. While all three stand the `makes` are reused (a `Gives` view's).
  */
 export type MakesBasis = {
@@ -307,7 +307,7 @@ export class AccessRules implements Asks {
 	answer(workspace: WorkspaceId, thing: ThingOrWorkspaceId, caller: Caller): Answer | undefined {
 		const who = this.who(caller);
 		const access = this.accessOf(workspace);
-		if (access.own === thing) return this.ownAnswer(workspace, who);
+		if (access.own === thing) return this.ownAnswer(workspace, access.own, who);
 		// Not the workspace's own: a thing's id.
 		const id = asThing(thing);
 		const given = access.things.get(id);
@@ -361,14 +361,26 @@ export class AccessRules implements Asks {
 	}
 
 	/**
-	 * The answer `who` gets on workspace `workspace` itself (target §8): `undefined` without a role there (not present);
-	 * else the `Workspace` ticks their rung has (the internal ones apart: `present` for everyone present, `make` while
-	 * `makes` offers anything), the workspaces above it they are present in (item 96), and what they may make there
-	 * (reused from `memo` while its basis stands).
+	 * `who`'s role on workspace `workspace` itself, where they are present there (target §8: presence is a role):
+	 * `undefined` where they have none, or the workspace gives nothing (`own`: its `WorkspaceAccess.own`, which names it
+	 * only while its line and every line above it are live). The one presence rule of every reader of a workspace's own
+	 * answer (`ownAnswer`: `Gives`, `Workspace`'s admission) and of a `TargetNames` row (`target-names-view.ts`).
 	 */
-	ownAnswer(workspace: WorkspaceId, who: Who, memo?: MakesMemo): Answer | undefined {
+	ownRole(workspace: WorkspaceId, own: WorkspaceId | undefined, who: Who): RoleAnswer | undefined {
+		if (own !== workspace) return undefined;
 		const role = this.roleAt(who, workspace);
-		if (role.role === "none") return undefined;
+		return role.role === "none" ? undefined : role;
+	}
+
+	/**
+	 * The answer `who` gets on workspace `workspace` itself (target §8), given its `WorkspaceAccess.own` (`own`):
+	 * `undefined` where they aren't present (`ownRole`); else the `Workspace` ticks their rung has (the internal ones
+	 * apart: `present` for everyone present, `make` while `makes` offers anything), the workspaces above it they are
+	 * present in (item 96), and what they may make there (reused from `memo` while its basis stands).
+	 */
+	ownAnswer(workspace: WorkspaceId, own: WorkspaceId | undefined, who: Who, memo?: MakesMemo): Answer | undefined {
+		const role = this.ownRole(workspace, own, who);
+		if (role === undefined) return undefined;
 		const line = this.#line(workspace)!;
 		const makes = this.#makes(workspace, line.kind, role.role, who.audience, memo);
 		const ticks = ticksOfRole(WORKSPACE_ITEM.value.table, role, who.audience).filter((tick) => !isInternalTick(tick));
@@ -572,7 +584,7 @@ export class AccessRules implements Asks {
 		}
 		return {
 			things: previewed,
-			agents: link.agentsOn === undefined ? [] : this.#agentsHere(workspace, link.agentsOn, who),
+			agents: link.agentsOn === undefined ? [] : this.agentsHere(workspace, link.agentsOn, who),
 		};
 	}
 
@@ -580,7 +592,7 @@ export class AccessRules implements Asks {
 	 * The things at `workspace` implementing `implementing` that `who` is let in on and its own agents have a tick on
 	 * now; none outside a session (no own agents' row there: no walk).
 	 */
-	#agentsHere(workspace: WorkspaceId, implementing: KindName, who: Who): ThingId[] {
+	agentsHere(workspace: WorkspaceId, implementing: KindName, who: Who): ThingId[] {
 		const session = sessionOf(workspace);
 		const key = partyKey({ kind: "agent", session });
 		if (this.reads.roles.get({ at: workspace, partyKey: key }) === undefined) return [];
@@ -693,13 +705,14 @@ export class AccessRules implements Asks {
 
 	/**
 	 * What a caller of `audience` with role `role` may make in workspace `workspace` of workspace kind `here`: `memo`'s
-	 * while its basis (that role, the kinds one per place living there, that catalog) stands, else computed and kept there.
+	 * while its basis (that role, the `override` kinds living there, that catalog) stands, else computed and kept there.
 	 */
 	#makes(workspace: WorkspaceId, here: KindName, role: Role, audience: Audience, memo: MakesMemo | undefined): Makes {
 		const catalog = this.#s.catalog();
+		// One keyed read per `override` kind (a handful), not a walk of every thing living there (instructions add up).
 		const oneHere = new Set<KindName>();
-		for (const { kind } of this.reads.places.index("here").get(workspace).values()) {
-			if (catalog.kind(kind)?.onePerPlace === true) oneHere.add(kind);
+		for (const kind of catalog.overrides) {
+			if (this.reads.places.index("ofKind").get(workspace, kind).size > 0) oneHere.add(kind);
 		}
 		const basis = memo?.makes;
 		if (

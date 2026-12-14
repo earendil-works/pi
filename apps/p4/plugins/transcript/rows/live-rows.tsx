@@ -24,6 +24,7 @@ import { messages } from "../messages.ts";
 import { SendersContext, SOMEONE, sameAuthor, senderOf } from "../senders.ts";
 import { type TranscriptShared, useLiveSelection, useLiveSlice, useTranscript } from "../transcript-context.ts";
 import { Images } from "./images.tsx";
+import styles from "./rows.module.css";
 import { type MessageAction, UserMessage } from "./user-row.tsx";
 
 /**
@@ -101,6 +102,8 @@ function OwnQueued(props: {
 	const { message, item, withdraw } = props;
 	const takeBack = async (kind: "edit" | "cancel") => {
 		const result = await action.run((ctx) => withdraw(item, ctx));
+		// Busy: the take-back pressed before is still out (its buttons show it), and its outcome is what counts.
+		if (result.kind === "busy") return;
 		if (result.kind === "failed") draft.failed(result.error);
 		else if (result.value === "gone") draft.failed(t("queuedGone"));
 		else if (kind === "edit") draft.takenBack(saidValue(message.text, message.mentions ?? NO_MENTIONS));
@@ -164,7 +167,7 @@ function FailureNotice({
 	readonly action: { readonly label: string; readonly onPress: () => void } | undefined;
 }) {
 	return (
-		<Notice.Root data-notice="negative" defaultOpen live={false} semantic="negative">
+		<Notice.Root className={styles.failure} data-notice="negative" defaultOpen live={false} semantic="negative">
 			<Notice.Icon />
 			<Notice.Title>{text}</Notice.Title>
 			{action === undefined ? null : (

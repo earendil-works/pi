@@ -4,8 +4,7 @@
 // on the session's agent thing, and the machine usable there to the mover and to the agents (the machine rule, as
 // `Machines` answers it at the destination); on at first. Its step after the move moves the session's default (new
 // top-level conversations) and its main conversation (with the subagents that follow it), each checked by the agent
-// thing as any move. Data only: the page registry's option, read without rendering (`useMoveDrop` asks it before it
-// decides).
+// thing as any move. Data only: the page registry's option, read without rendering (the move's dialog asks it).
 
 import {
 	type Context,
@@ -27,7 +26,6 @@ import type { Location } from "@earendil-works/p4/v1/harness";
 import type { MoveOfferArgs, MoveOption } from "@earendil-works/p4/v1/web";
 import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { moveWork } from "./move-work.ts";
 
 /** The folder option for moves of sessions (see the file's head). */
 export const followFolder: MoveOption = {
@@ -72,7 +70,12 @@ export const followFolder: MoveOption = {
 			host,
 			Machines,
 			{ workspace: to },
-			(ref) => ref.machines.value.find(({ machine }) => machine === location.machine),
+			async (ref) => {
+				// A list: followed for one look, then let go.
+				const watch = await ref.machines.watch(context);
+				await watch.stop();
+				return watch.value.rows.find(({ machine }) => machine === location.machine);
+			},
 			context,
 		);
 		if (machine === undefined || !machine.usable || !machine.agentsWork) return undefined;
@@ -93,7 +96,8 @@ export const followFolder: MoveOption = {
 						}
 						// A's answer of its main conversation (it has one once its row is read).
 						const main = (await until(configured.main, (key) => key !== null, ctx))!;
-						await moveWork(configured, main, location, ctx);
+						// The main conversation's move moves the session's default too (the store's rule).
+						await configured.moveLocation({ conversation: main, location }, ctx);
 					},
 					ctx,
 				),

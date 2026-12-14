@@ -1,6 +1,7 @@
 // What a turn's calls made for the reader (`rows/results-row.tsx`) and `PathChip` (`answer-chips.tsx`) on page
 // stand-ins: the results after the answer under one quiet heading in their cards' summary words, in order, a mix of
-// tools joined; a result in place with no heading; `PathChip` the chip of what the path reader found the path names,
+// tools joined; a settled script's call's result at its place, by its tool's card, with its subject, its script's list
+// read once for all its results; a result in place with no heading; `PathChip` the chip of what the path reader found the path names,
 // opening it as an answer's chip does (the session's side), its words as plain text until then and outside a
 // transcript. The written file's result in a browser: `plugins/files/test/pane.test.ts`.
 
@@ -21,13 +22,14 @@ import { DescriptionIcon, type EntryRecord } from "@earendil-works/p4/v1/web";
 import { mentionType } from "@earendil-works/p4/v1/web/mentions";
 import { waitFor } from "@testing-library/dom";
 import { KnownMentionsContext, PathChipPart } from "../answer-chips.tsx";
+import { resultPlacement } from "../cards.ts";
 import { PathChip, type SessionSide, SessionSideProvider, type ToolCall, toolCard } from "../contract.web.ts";
 import { KnownMentions } from "../known-mentions.ts";
 import { LiveStore } from "../live-store.ts";
 import { ChipsProvider } from "../mention-chip.tsx";
 import { PathMentions, PathMentionsContext } from "../path-mentions.ts";
 import { ResultsRow } from "../rows/results-row.tsx";
-import type { CallRef } from "../rows.ts";
+import type { CallRef, ResultRef } from "../rows.ts";
 import { TranscriptContext, type TranscriptShared } from "../transcript-context.ts";
 
 const probe = plugin("p4-results-probe");
@@ -43,9 +45,13 @@ const messages = probe.messages({
 /** A path names a mention of this type (the files plugin's stands here). */
 const Probed = defineMentionType(probe.id("file"), str());
 
-/** Each card's result: its call's id. */
+/** Each card's result: its call's id, and its subject's path (a script's call's). */
 function Made({ call }: { readonly call: ToolCall }) {
-	return <output data-made={call.toolCall}>{call.toolCall}</output>;
+	return (
+		<output data-made={call.toolCall} data-subject={String(call.subject?.path ?? "")}>
+			{call.toolCall}
+		</output>
+	);
 }
 
 /** Two tools whose calls make results, each with its summary; the probe's mention type, opening at the side. */
@@ -108,7 +114,7 @@ describe("a turn's results", () => {
 		const calls = [settled("c1", "chart"), settled("c2", "note"), settled("c3", "chart")];
 		shown.render(
 			<TranscriptContext value={shared}>
-				<ResultsRow calls={calls} inline={false} />
+				<ResultsRow results={calls.map((call) => ({ kind: "call", call }))} inline={false} />
 			</TranscriptContext>,
 		);
 		await waitFor(() =>
@@ -119,7 +125,80 @@ describe("a turn's results", () => {
 		);
 		const heading = document.querySelector("[data-transcript-results-heading]");
 		assert.equal(heading?.textContent, "Made 2 charts, noted 1 thing", "each tool's summary, in first-call order");
-		assert.equal(heading, document.querySelector("[data-transcript-results]")?.firstElementChild, "above them");
+		assert.ok(heading === document.querySelector("[data-transcript-results]")?.firstElementChild, "above them");
+		assert.deepEqual(shown.errors, []);
+	});
+
+	/** A settled script whose result lists `calls`. */
+	const scriptListing = (calls: readonly object[]): CallRef => ({
+		...settled("s1", "codemode"),
+		result: {
+			id: 2,
+			conversationId: 1,
+			kind: "pi.tool-result",
+			model: [{ role: "toolResult", toolCallId: "s1", content: [], isError: false, details: { calls } }],
+		} as unknown as EntryRecord,
+	});
+
+	/** Where the chart card places a script's calls' results (`resultPlacement`, as the rows ask it). */
+	const placement = resultPlacement(
+		new Map([["chart", { plugin: "p4-results-probe", value: { tool: "chart", card: { result: Made } } }]]),
+		session,
+	);
+
+	/** Script `script`'s calls the chart card shows, as the rows carry them. */
+	const nestedOf = (script: CallRef): readonly ResultRef[] =>
+		placement.nested(script).map((nested) => ({ kind: "nested", call: script, nested }));
+
+	it("shows a settled script's call's result at its place, counted under its own tool, with its subject", async () => {
+		const shown = await opened();
+		const script = scriptListing([
+			{ id: 1, name: "chart", args: '{"data":"…', status: "ok", subject: { path: "c.svg" } },
+		]);
+		const results: readonly ResultRef[] = [{ kind: "call", call: settled("c1", "chart") }, ...nestedOf(script)];
+		shown.render(
+			<TranscriptContext value={shared}>
+				<ResultsRow results={results} inline={false} />
+			</TranscriptContext>,
+		);
+		await waitFor(() =>
+			assert.deepEqual(
+				[...document.querySelectorAll<HTMLElement>("[data-made]")].map((each) => [
+					each.textContent,
+					each.dataset.subject,
+				]),
+				[
+					["c1", ""],
+					["s1/c1", "c.svg"],
+				],
+			),
+		);
+		assert.equal(document.querySelector("[data-transcript-results-heading]")?.textContent, "Made 2 charts");
+		assert.deepEqual(shown.errors, []);
+	});
+
+	it("reads a script's listed calls once for all its results, never per result", async () => {
+		const shown = await opened();
+		let reads = 0;
+		const count = 30;
+		const calls = Array.from({ length: count }, (_, at) => ({
+			id: at + 1,
+			name: "chart",
+			get args() {
+				reads++;
+				return "{}";
+			},
+			status: "ok",
+			subject: { path: `c${at}.svg` },
+		}));
+		const results = nestedOf(scriptListing(calls));
+		shown.render(
+			<TranscriptContext value={shared}>
+				<ResultsRow results={results} inline={false} />
+			</TranscriptContext>,
+		);
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-made]").length, count));
+		assert.equal(reads, count, "each listed call read once, when its result is placed");
 		assert.deepEqual(shown.errors, []);
 	});
 
@@ -127,7 +206,7 @@ describe("a turn's results", () => {
 		const shown = await opened();
 		shown.render(
 			<TranscriptContext value={shared}>
-				<ResultsRow calls={[settled("c1", "note")]} inline />
+				<ResultsRow results={[{ kind: "call", call: settled("c1", "note") }]} inline />
 			</TranscriptContext>,
 		);
 		await waitFor(() => assert.equal(document.querySelectorAll("[data-made]").length, 1));
@@ -157,7 +236,7 @@ describe("PathChip", () => {
 	it("is the chip of what the path names, opening it at the session's side; its words until then", async () => {
 		page = await pageStandIns({ builtIns: BUILT_INS, facets: [{ name: "p4-results-probe", facet: cards }] }, context);
 		const opens: unknown[] = [];
-		const side: SessionSide = { open: (...args: unknown[]) => void opens.push(args) };
+		const side: SessionSide = { area: "area", open: (...args: unknown[]) => void opens.push(args) };
 		page.render(
 			<KnownMentionsContext value={new KnownMentions(where)}>
 				<PathMentionsContext value={paths()}>

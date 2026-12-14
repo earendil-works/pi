@@ -3,13 +3,14 @@
 // closes it first; Remove takes a person's own rows, and a person in only through a provider has none; a member's name
 // opens their person page through the view host; the sheet commits only one pick while its write is on its way, shows a
 // stale pick's refusal and takes picks again; on a phone a long name wraps and Remove stays on screen under it, each a
-// 48 px tap target; the page reads the plugins' titles once, not per member. Skipped without `P4_BROWSER_TESTS=1` and
+// 48 px tap target; the page reads the plugins' titles once, not per member; Remove takes one press while out and says
+// another source keeps them in. Skipped without `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, ids, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
-import { gatedFrames, gateFrames, releaseFrames, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { gatedFrames, gateFrames, heldFrames, releaseFrames, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { closeSheet, memberSheet, withKids } from "./group-page.ts";
 
 describe("a group's manager", { skip: BROWSER_SKIP }, () => {
@@ -103,6 +104,44 @@ describe("a group's manager", { skip: BROWSER_SKIP }, () => {
 				`document.querySelector('[data-things-person-through="${kids}"]')?.textContent === "through Kids"`,
 			);
 			assert.deepEqual(w.page.browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+});
+
+// Page audit round 2 (things-a P4): Remove stayed live while its call was out, and promised a removal another source
+// undid.
+describe("a member's Remove", { skip: BROWSER_SKIP }, () => {
+	it("takes one press while its call is out, and says another source keeps them in", async () => {
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner" });
+		try {
+			const { kids, leo } = await withKids(w);
+			const browser = w.page.browser;
+			await w.recordFrames();
+			await w.probe("group", { g: kids });
+			await memberSheet(w, leo);
+			await browser.wait(
+				`document.querySelector('[data-things-member-sheet="${leo}"]')?.textContent.includes("stays in Kids through another source")`,
+			);
+			const remove = `[data-things-member-remove="${leo}"]`;
+			await gateFrames(w.page, "");
+			await browser.click(remove);
+			await gatedFrames(w.page);
+			// A real second press while the first's call is held back.
+			const box = await browser.box(remove);
+			for (const type of ["mousePressed", "mouseReleased"])
+				await browser.call("Input.dispatchMouseEvent", {
+					type,
+					x: box.x + box.width / 2,
+					y: box.y + box.height / 2,
+					button: "left",
+					clickCount: 1,
+				});
+			const calls = (await heldFrames(w.page)).filter((frame) => frame.kind === "call");
+			assert.equal(calls.length, 1, "one removal");
+			await releaseFrames(w.page);
+			assert.deepEqual(browser.errors, []);
 		} finally {
 			await w.close();
 		}

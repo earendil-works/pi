@@ -1,11 +1,28 @@
 // The backup thing's Settings part (`backup-settings.tsx`) on page stand-ins, its sessions' sheet open over 20
 // sessions synced: the counts changing draws neither the sheet's list nor its lines again, and one session's row
-// changing draws that session's line alone (the list keeps an unchanged row's object). The part in a browser on the
-// real server: `web.test.ts`.
+// changing draws that session's line alone (the list keeps an unchanged row's object), its problem in the reader's
+// words with its details apart. Each loaded session named by one
+// names hold per page (`useTargetNames`), none holding a `Workspace`: one the reader may not hold keeps the generic
+// label, a rename draws its line alone, More to 100 and 150 names every row in the list's order. A folder picked while
+// the last pick's call is out goes too. Read only (seen from a place below Pi), the owner sees the rows with nothing to
+// change, and no sessions' states while no place is chosen (`web.test.ts` moved it, ERNDL-1768). The part in a browser
+// on the real server: `web.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, type EpochMs, ordered } from "@earendil-works/p4/v1";
+import {
+	allow,
+	constant,
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	type EpochMs,
+	type FolderPath,
+	ordered,
+	TargetNames,
+	Translations,
+	Workspace,
+} from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
@@ -14,23 +31,30 @@ import {
 	standInRows,
 	standInValue,
 } from "@earendil-works/p4/v1/testing/page";
-import { useThing } from "@earendil-works/p4/v1/web";
+import { componentOf, useThing } from "@earendil-works/p4/v1/web";
+import { LocationPicker, type LocationPickerProps } from "@earendil-works/p4/v1/web/sessions";
 import { waitFor } from "@testing-library/dom";
-import { BackupSettings } from "../backup-settings.tsx";
-import { BackupKind, type Counts } from "../contract.ts";
+import { BackupSettings, SETTINGS_READ } from "../backup-settings.tsx";
+import { BackupKind, type BackupTargetId, type Counts } from "../contract.ts";
+import { messages } from "../messages.ts";
 import { BackupsList, SessionBackupRow } from "../own.ts";
 
 const pi = ids.workspace("pi");
 const backup = ids.thing("backup", BackupKind);
 
+/** The backup plugin's texts, as its web facet contributes them. */
+const TEXTS = defineFacet((_host, self) => {
+	self.contribute(Translations, messages.translations);
+});
+
 /** A part's route: none. */
 const NO_ROUTE = { value: undefined, inner: [], go: () => {}, replace: () => {} };
 
-/** The part, held as its host holds it. */
-function Part() {
-	const hold = useThing(BackupKind, pi, backup, []);
+/** The part, held as its host holds it (read-only unless `editing`). */
+function Part({ editing = false }: { readonly editing?: boolean }) {
+	const hold = useThing(BackupKind, pi, backup, SETTINGS_READ);
 	return hold.kind === "ready" ? (
-		<BackupSettings held={hold.held} readOnly route={NO_ROUTE} thing={backup} workspace={pi} />
+		<BackupSettings held={hold.held} readOnly={!editing} route={NO_ROUTE} thing={backup} workspace={pi} />
 	) : null;
 }
 
@@ -44,59 +68,106 @@ const row = (n: number, at = n): SessionBackupRow => ({
 	changedAt: at as EpochMs,
 });
 
+/** Sessions `s0` to `s<n-1>` right below Pi, named `Session <n>`; the reader stands in none of `hidden`. */
+const sessionPlaces = (n: number, hidden: readonly number[] = []) =>
+	Array.from({ length: n }, (_, at) => ({
+		workspace: ids.workspace(`s${at}`),
+		kind: ids.kind("pi.sessions.session"),
+		name: `Session ${at}`,
+		...(hidden.includes(at) ? { ticks: "none" as const } : {}),
+	}));
+
+/**
+ * The part on page stand-ins over `n` synced sessions (`hidden`: those the reader may not hold), its synced sheet open
+ * once its count is in; `rows` the list's source.
+ */
+async function sheetOver(n: number, hidden: readonly number[] = []) {
+	const counts = standInValue<Counts>({ synced: n, retrying: 0, paused: 0, stopped: 0 });
+	const rows = standInRows(
+		"backups",
+		RowOrder,
+		Array.from({ length: n }, (_, at) => row(at)),
+	);
+	const page = await pageStandIns(
+		{
+			builtIns: ["things"],
+			// The plugin's texts: a state's problem is shown in the reader's words.
+			facets: [{ name: "backup-test-texts", facet: TEXTS }],
+			tree: {
+				workspace: pi,
+				kind: ids.kind("pi.things.pi"),
+				name: "Pi",
+				things: [{ thing: backup, kind: BackupKind.name, name: "Backup", ticks: ["manage"] }],
+				children: sessionPlaces(n, hidden),
+			},
+			serve: [
+				rows,
+				standIn(BackupKind, ({ self, answer }) => ({
+					enabled: () => constant(true),
+					target: () => constant({ target: "target-1" as BackupTargetId, type: "radius", settings: {} }),
+					server: () => constant(null),
+					counts: () => counts.watch(self),
+					setEnabled: (args, ctx) => answer("setEnabled", args, ctx),
+					setTarget: (args, ctx) => answer("setTarget", args, ctx),
+					isNew: (args, ctx) => answer("isNew", args, ctx),
+					backupsIn: (args, ctx) => answer("backupsIn", args, ctx),
+					restore: (args, ctx) => answer("restore", args, ctx),
+					restoring: () => constant({ kind: "idle" }),
+					cancelRestore: (args, ctx) => answer("cancelRestore", args, ctx),
+				})),
+				{
+					serve: (host) =>
+						host.serve(
+							BackupsList,
+							(_params, _principal, _admitted, self) => {
+								const list = rows.list(self, "list", { first: 50 });
+								return { list: list.value, more: (ctx) => list.more(ctx) };
+							},
+							{ admit: () => constant(allow({})) },
+						),
+				},
+			],
+		},
+		context,
+	);
+	// Every hold the page takes, by contract name: the held store takes each through its host's `hold`, so this counts
+	// the page's real takes (page stand-ins have no frame counter to count them by).
+	const held: string[] = [];
+	const hold = page.host.hold.bind(page.host);
+	Object.assign(page.host, {
+		hold: (...args: Parameters<typeof hold>) => {
+			held.push(args[0].name);
+			return hold(...args);
+		},
+	});
+	page.render(<Part />);
+	await waitFor(() => assert.equal(document.querySelector('[data-backup-count="synced"]')?.textContent, `${n}`));
+	await page.user.click(document.querySelector('[data-backup-state="synced"]')!);
+	return { page, counts, rows, held };
+}
+
+/** The lines drawn, in order: each session's id and the name it shows. */
+const lines = () =>
+	[...document.querySelectorAll("[data-backup-session]")].map(
+		(line) => `${line.getAttribute("data-backup-session")}=${line.querySelector("span, p, div")?.textContent}`,
+	);
+
+/** Session `s<at>`'s line's name, as drawn. */
+const nameOf = (at: number) =>
+	lines()
+		.find((line) => line.startsWith(`s${at}=`))
+		?.split("=")[1];
+
 describe("the backup's sessions sheet on the page", () => {
 	let page: PageStandIns | undefined;
 	afterEach(() => page?.close(context));
 
 	it("draws no line again for the counts, and only the line of the session that changed", async () => {
-		const counts = standInValue<Counts>({ synced: 20, retrying: 0, paused: 0, stopped: 0 });
-		const rows = standInRows(
-			"backups",
-			RowOrder,
-			Array.from({ length: 20 }, (_, n) => row(n)),
-		);
-		page = await pageStandIns(
-			{
-				builtIns: ["things"],
-				tree: {
-					workspace: pi,
-					kind: ids.kind("pi.things.pi"),
-					name: "Pi",
-					things: [{ thing: backup, kind: BackupKind.name, name: "Backup", ticks: ["manage"] }],
-				},
-				serve: [
-					rows,
-					standIn(BackupKind, ({ self, answer }) => ({
-						enabled: () => constant(true),
-						target: () => constant(null),
-						server: () => constant(null),
-						counts: () => counts.watch(self),
-						setEnabled: (args, ctx) => answer("setEnabled", args, ctx),
-						setTarget: (args, ctx) => answer("setTarget", args, ctx),
-						isNew: (args, ctx) => answer("isNew", args, ctx),
-						backupsIn: (args, ctx) => answer("backupsIn", args, ctx),
-						restore: (args, ctx) => answer("restore", args, ctx),
-					})),
-					{
-						serve: (host) =>
-							host.serve(
-								BackupsList,
-								(_params, _principal, _admitted, self) => {
-									const list = rows.list(self, "list", { first: 50 });
-									return { list: list.value, more: (ctx) => list.more(ctx) };
-								},
-								{ admit: () => constant(allow({})) },
-							),
-					},
-				],
-			},
-			context,
-		);
-		page.render(<Part />);
-		// The synced row opens its sheet once its count is in.
-		await waitFor(() => assert.equal(document.querySelector('[data-backup-count="synced"]')?.textContent, "20"));
-		await page.user.click(document.querySelector('[data-backup-state="synced"]')!);
+		const opened = await sheetOver(20);
+		page = opened.page;
+		const { counts, rows } = opened;
 		await waitFor(() => assert.equal(document.querySelectorAll("[data-backup-session]").length, 20));
+		await waitFor(() => assert.equal(nameOf(19), "Session 19"));
 		page.rendered("SessionLine");
 		page.rendered("SessionsIn");
 		page.rendered("BackupSettings");
@@ -104,15 +175,174 @@ describe("the backup's sessions sheet on the page", () => {
 		await waitFor(() => assert.notEqual(page!.rendered("BackupSettings").length, 0));
 		assert.deepEqual(page.rendered("SessionsIn"), [], "the open sheet not drawn again for the counts");
 		assert.deepEqual(page.rendered("SessionLine"), []);
+		// The target's own reason, in the reader's words, its details apart.
+		const problem = { message: messages.message("folderMissing", "/Volumes/Backup"), details: "ENOENT" };
 		rows.set(
-			Array.from({ length: 20 }, (_, n) =>
-				n === 3 ? { ...row(n), state: { kind: "paused", reason: "off" } } : row(n),
-			),
+			Array.from({ length: 20 }, (_, n) => (n === 3 ? { ...row(n), state: { kind: "retrying", problem } } : row(n))),
 		);
 		await waitFor(() =>
-			assert.doesNotMatch(document.querySelector('[data-backup-session="s3"]')?.textContent ?? "", /Backed up/),
+			assert.match(
+				document.querySelector('[data-backup-session="s3"]')?.textContent ?? "",
+				/Retrying: The folder \/Volumes\/Backup is not there now/,
+			),
 		);
+		assert.equal(document.querySelector('[data-backup-session="s3"] [data-backup-details]')?.textContent, "ENOENT");
 		assert.deepEqual(page.rendered("SessionLine"), [ids.session("s3")], "only the changed session's line");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("names every loaded session through one names hold per page: hidden ones keep the label, a rename one line", async () => {
+		const opened = await sheetOver(150, [5]);
+		page = opened.page;
+		await waitFor(() => assert.equal(nameOf(49), "Session 49"));
+		assert.equal(nameOf(5), "A session", "a session the reader may not hold keeps the generic label");
+		// More to 100 and 150: every row named, in the list's order.
+		for (const shown of [100, 150]) {
+			await page.user.click(document.querySelector("[data-backup-more]")!);
+			await waitFor(() => assert.equal(nameOf(shown - 1), `Session ${shown - 1}`));
+		}
+		assert.deepEqual(
+			lines(),
+			Array.from({ length: 150 }, (_, at) => `s${at}=${at === 5 ? "A session" : `Session ${at}`}`),
+		);
+		// No `Workspace` held for a line; one names hold per page of 50.
+		assert.equal(opened.held.filter((name) => name === Workspace.name).length, 0);
+		assert.equal(opened.held.filter((name) => name === TargetNames.name).length, 3);
+		page.rendered("SessionLine");
+		page.behavior.rename(ids.workspace("s120"), "Renamed");
+		await waitFor(() => assert.equal(nameOf(120), "Renamed"));
+		assert.deepEqual(page.rendered("SessionLine"), [ids.session("s120")], "only the renamed session's line");
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+/** The folder picker's stand-in (the sessions plugin's): its words alone without `onChange`, else its button. */
+function Picker({ onChange }: LocationPickerProps) {
+	return onChange === undefined ? (
+		<span data-sessions-location-words="">Choose</span>
+	) : (
+		<button data-sessions-location="" type="button">
+			Choose
+		</button>
+	);
+}
+
+describe("the backup thing's Settings part read only", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	it("shows the owner its rows with nothing to change", async () => {
+		page = await pageStandIns(
+			{
+				builtIns: ["things"],
+				facets: [{ name: "backup-test-texts", facet: TEXTS }],
+				components: [componentOf(LocationPicker, Picker)],
+				tree: {
+					workspace: pi,
+					kind: ids.kind("pi.things.pi"),
+					name: "Pi",
+					things: [{ thing: backup, kind: BackupKind.name, name: "Backup", ticks: ["manage"] }],
+				},
+				serve: [
+					standIn(BackupKind, ({ answer }) => ({
+						enabled: () => constant(false),
+						target: () => constant(null),
+						server: () => constant(null),
+						counts: () => constant({ synced: 0, retrying: 0, paused: 0, stopped: 0 }),
+						setEnabled: (args, ctx) => answer("setEnabled", args, ctx),
+						setTarget: (args, ctx) => answer("setTarget", args, ctx),
+						isNew: (args, ctx) => answer("isNew", args, ctx),
+						backupsIn: (args, ctx) => answer("backupsIn", args, ctx),
+						restore: (args, ctx) => answer("restore", args, ctx),
+						restoring: () => constant({ kind: "idle" }),
+						cancelRestore: (args, ctx) => answer("cancelRestore", args, ctx),
+					})),
+				],
+			},
+			context,
+		);
+		page.render(<Part />);
+		await waitFor(() =>
+			assert.ok(
+				document.querySelector("[data-backup-settings] [data-sessions-location-words]") !== null,
+				"the rows",
+			),
+		);
+		assert.ok(document.querySelector("[data-backup-enabled]")?.hasAttribute("data-disabled"), "the switch read only");
+		// No place chosen: no sessions' states to show (a state is a place's).
+		for (const absent of [
+			"[data-backup-target] [data-sessions-location]",
+			"[data-backup-radius]",
+			"[data-backup-clear]",
+			"[data-backup-state]",
+		])
+			assert.ok(document.querySelector(absent) === null, `no ${absent}`);
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+/** A folder picker that picks `~/a`, then `~/b`, on its two buttons. */
+function TwoFolders({ onChange }: LocationPickerProps) {
+	const machine = "this-device" as MachineId;
+	return (
+		<>
+			<button type="button" onClick={() => onChange?.({ machine, folder: "~/a" as FolderPath })}>
+				a
+			</button>
+			<button type="button" onClick={() => onChange?.({ machine, folder: "~/b" as FolderPath })}>
+				b
+			</button>
+		</>
+	);
+}
+
+// ERNDL-1793: a pick while the one before is out goes too (`overlap`): the latest wins, as before.
+describe("where backups go", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	it("takes a second folder picked while the first one's call is out: both go, the latest last", async () => {
+		const picked: string[] = [];
+		const answers: (() => void)[] = [];
+		page = await pageStandIns(
+			{
+				builtIns: ["things"],
+				components: [componentOf(LocationPicker, TwoFolders)],
+				tree: {
+					workspace: pi,
+					kind: ids.kind("pi.things.pi"),
+					name: "Pi",
+					things: [{ thing: backup, kind: BackupKind.name, name: "Backup", ticks: ["manage"] }],
+				},
+				serve: [
+					standIn(BackupKind, ({ answer }) => ({
+						enabled: () => constant(true),
+						target: () => constant(null),
+						server: () => constant(null),
+						counts: () => constant({ synced: 0, retrying: 0, paused: 0, stopped: 0 }),
+						setEnabled: (args, ctx) => answer("setEnabled", args, ctx),
+						setTarget: (args) =>
+							new Promise<null>((resolve) => {
+								picked.push(JSON.stringify(args?.settings));
+								answers.push(() => resolve(null));
+							}),
+						isNew: (args, ctx) => answer("isNew", args, ctx),
+						backupsIn: (args, ctx) => answer("backupsIn", args, ctx),
+						restore: (args, ctx) => answer("restore", args, ctx),
+						restoring: () => constant({ kind: "idle" }),
+						cancelRestore: (args, ctx) => answer("cancelRestore", args, ctx),
+					})),
+				],
+			},
+			context,
+		);
+		page.render(<Part editing />);
+		await page.user.click(await page.screen.findByRole("button", { name: "a" }));
+		await waitFor(() => assert.equal(picked.length, 1));
+		await page.user.click(page.screen.getByRole("button", { name: "b" }));
+		await waitFor(() => assert.equal(picked.length, 2, "the second pick went with the first still out"));
+		assert.ok(picked[0]!.includes("~/a") && picked[1]!.includes("~/b"), "in order");
+		for (const answer of answers) answer();
 		assert.deepEqual(page.errors, []);
 	});
 });

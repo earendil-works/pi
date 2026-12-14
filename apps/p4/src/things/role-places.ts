@@ -1,18 +1,20 @@
 // The places a caller has a role in (`RolePlaces`, target §14), for one caller at or below one workspace, kept by the
 // World per commit (`world.ts`). The rows come from the caller's own grants, never from a walk from Pi or from above
-// `under`. The roots are `under` itself when the caller has a role there (an inherited one too). Otherwise they are
-// the topmost of the places the caller's role rows make them present at (`AccessRules.offering`'s places), kept below
+// `under`. The roots are `under` itself when the caller has a role there (an inherited one too). Otherwise they are the
+// topmost of the places the caller's role rows make them present at (`AccessRules.offering`'s places), kept below
 // `under` first: `offering`'s own roots prune over the whole tree, so a place between without a role (Private) would
 // lose a grant below it. Each root's subtree is read from the workspaces' cached lines; a line is a row when the
 // caller's `roleAt` there (memoized) is a rung, its kind is asked for and, with `makes`, the caller may make that kind
-// there with that role (`mayMakeKind`, the make rule but the one-per-place check: no read). A Private place or a None row below a root
-// drops that part; an explicit role beneath it brings its place back. Each row's path from Pi comes from the lines
-// above it, a root's prefix built once.
+// there with that role (`mayMakeKind`, the make rule but the one-here check: no read). A Private place or a None row
+// below a root drops that part; an explicit role beneath it brings its place back. Each row's path from Pi comes from
+// the lines above it, a root's prefix built once.
 //
 // A change rebuilds only what it reaches. A role row of the caller's parties, or a line changed in where it is, its
 // Private flag or its kind, computes the roots again and rebuilds the subtrees of the roots it touches (a new root
-// built, a gone one dropped); a change of the caller's groups rebuilds every root; a rename patches the names on the
-// paths of the rows below it. The rows are told as row diffs by key (`RowsSource.patch`): the list is ordered by key,
+// built, a gone one dropped); a change of the caller's groups rebuilds every root, and so does a change of the kinds'
+// catalog when `makes` asks (a kind's make rule, and whether a place's kind holds workspaces, are the catalog's: a
+// workspace kind uninstalled leaves its places holding none); a rename patches the names on the paths of the rows below
+// it. The rows are told as row diffs by key (`RowsSource.patch`): the list is ordered by key,
 // and a reader sorts it by path. Cost is counted in three parts: the role rows of the caller's parties read
 // (`ROLE_PLACES_GRANTS`, a thing's and a None row too), the subtree lines read with one role read each
 // (`ROLE_PLACES_LINES`), the path elements built (`ROLE_PLACES_PATHS`).
@@ -125,6 +127,20 @@ export class RolePlacesView {
 			for (const root of built) this.#build(root, keys);
 		}
 		for (const workspace of change.renamed) this.#rename(workspace, keys);
+		if (keys.size > 0) this.rows.patch(keys, context);
+	}
+
+	/**
+	 * The kinds' catalog changed (a plugin loaded, reloaded or removed): a view whose rows the catalog decides (`makes`:
+	 * a kind's make rule, and whether a place's kind holds workspaces) builds its roots' rows again, as a fresh view
+	 * would (its roots are its roles', which the catalog doesn't decide); one asking by kinds' names alone keeps them.
+	 */
+	catalogChanged(context: Context): void {
+		if (this.source.makes === undefined) return;
+		const keys = new Set<WorkspaceId>();
+		for (const root of this.#roots) this.#drop(root.workspace, keys);
+		// Each root's line as it is now (a rename since its roots were found patched only its rows' names).
+		for (const { workspace } of this.#roots) this.#build(this.#r.c.workspaces.get({ workspace })!, keys);
 		if (keys.size > 0) this.rows.patch(keys, context);
 	}
 

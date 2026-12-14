@@ -1,11 +1,12 @@
-// The MCP server's sign-in flow (`CredentialFlows`, named as the kind: `MCP_FLOW`): OAuth at the authorization server of
-// the HTTP MCP server the attempt is for. Only the kind starts it (`startSignIn`, behind Edit), so the flow reads the
-// server's stored address and last challenge (its resource metadata and scope, `McpConnection`) without checking the
-// person. An address that isn't HTTPS signs in only on this machine (loopback): a token never travels in clear text.
-// The browser returns to Pi's admitted HTTPS origin when started there, or to a loopback listener. In either case
-// the person can paste the return address instead. It answers the credential (`McpCredential`): the address and
-// pi-mcp's OAuth state there. Auth's prompts and notices carry text, not messages. The authorization server's
-// own words, which may echo what was sent, stay out of failures.
+// The MCP server's sign-in flow (`CredentialFlows`, named as the kind: `MCP_FLOW`): OAuth at the authorization server
+// of the HTTP MCP server the attempt is for. Only the kind starts it (`startSignIn`, behind Edit), so the flow reads
+// the server's stored address and last challenge (its resource metadata and scope, `McpConnection`) without checking
+// the person. An address that isn't HTTPS signs in only on this machine (loopback): a token never travels in clear
+// text. The browser returns to Auth's callback on the page's admitted origin when that is HTTPS (`OAUTH_CALLBACK_PATH`,
+// delivered through Auth's `OAuthReturnReceiver`), else to a loopback listener. In either case the person can paste the
+// return address instead. It answers the credential (`McpCredential`): the address and pi-mcp's OAuth state there.
+// Auth's prompts and notices carry text, not messages. The authorization server's own words, which may echo what was
+// sent, stay out of failures.
 
 import {
 	awaitWithContext,
@@ -26,12 +27,17 @@ import {
 	startMcpSignIn,
 	waitForLoopbackSignIn,
 } from "@earendil-works/p4/v1/server";
-import type { CredentialFlow, CredentialInteraction, OAuthReturnHandler } from "@earendil-works/p4/v1/server/auth";
+import {
+	type CredentialFlow,
+	type CredentialInteraction,
+	OAUTH_CALLBACK_PATH,
+	type OAuthReturnHandler,
+} from "@earendil-works/p4/v1/server/auth";
 import { type Challenge, McpConnection } from "./connection.ts";
 import type { McpServerId } from "./contract.ts";
 import { type McpCredential, PI_CLIENT } from "./credential.ts";
 import { messages } from "./messages.ts";
-import { MCP_FLOW, OAUTH, OAUTH_CALLBACK_PATH, OAUTH_LOOPBACK } from "./own.ts";
+import { MCP_FLOW, OAUTH, OAUTH_LOOPBACK } from "./own.ts";
 import { McpStore } from "./store.ts";
 
 /** The MCP server's sign-in flow, with an explicit loopback/paste option for providers that decline HTTPS. */
@@ -50,8 +56,9 @@ export function mcpSignInFlow(returns: () => OAuthReturnHandler | undefined): Cr
 			const server = thing as McpServerId;
 			const url = await addressOf(server, ctx);
 			const challenge = await (await ctx.get(McpConnection, { server })).challenge(ctx);
+			// Pi's own return only on an HTTPS page; a page on this machine signs in through a loopback listener.
 			const https =
-				method === OAUTH && browserOrigin !== undefined
+				method === OAUTH && browserOrigin?.startsWith("https://") === true
 					? { returns, redirectUrl: new URL(OAUTH_CALLBACK_PATH, browserOrigin).href }
 					: undefined;
 			const state = await signIn(url, challengeOf(challenge), interaction, https).catch((error: unknown) => {

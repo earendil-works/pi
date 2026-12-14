@@ -3,7 +3,8 @@
 // header names it, so the face draws no head. `manage`: the Manage rows the host offers (left out, every one): a face
 // shows a row only where its kind's face allows it too (`thingFaceOf`, `workspaceFaceOf`) and the reader's ticks give it.
 
-import { EVERY_MANAGE, type SettingsManage, type SettingsTarget } from "@earendil-works/p4/v1/web";
+import type { SettingsManage, SettingsTarget } from "@earendil-works/p4/v1/web";
+import { EVERY_MANAGE } from "@earendil-works/p4/v1/web/kit";
 import { ThingSettings } from "./thing-settings.tsx";
 import { WorkspaceSettings } from "./workspace-settings.tsx";
 

@@ -12,17 +12,17 @@ are packed as MSIX from the published app (below, "The package"; ERNDL-1387), an
 origin and owner links over p4's command channel on Windows, the server's named pipe, and believes an answer only once
 the pipe's holder proved it holds the key the server wrote into its data directory (`Pi.Core/LocalPiChannel.cs`; p4's
 `apps/p4/src/local-pipe.ts`, ERNDL-1059); the app never starts or stops that Pi (`p4 start` does). Another Pi on this
-PC is chosen on the command line, as the macOS app's `-PiDataDirectory`: `Pi.exe -PiDataDirectory
-%LOCALAPPDATA%\Pi\Pis\dev` shows the Pi in that data directory (`p4 --pi dev`'s, or `p4 --dir <path>`'s;
-`Pi.Core/PiChoice.cs`), never the stand-in: one that isn't running is a Pi that isn't reachable. A packaged app gets no
-command line from Start yet (an app execution alias is open: `PiChoice.cs`). Without the default Pi, the app
-shows the host bridge's shared stand-in pages (`stand-in.html` with
-`stand-in.js`, and the page with no sign-in, `stand-in-signed-out.html` with `stand-in-signed-out.js`, from
-`apps/p4/plugins/host-bridge/spec/fixture/`, ERNDL-1474, section 8, copied into the app's `StandIn` folder by the
-build), answered by `Pi/StandInChannel.cs`. The page is p4's real page bridge in a small page (the page with no sign-in:
-p4's signed-out script): a top bar marked for dragging with a control in it, and the values it applied. Remote Pis come
-first (owner, 2026-12-01): the channel to a remote Pi comes beside them as a window's channel (ERNDL-1088, its Windows
-part ERNDL-1227; `IPiChannel`: the model of the page knows no other).
+PC is chosen on the command line as p4 chooses it: `Pi.exe --pi dev` shows `p4 --pi dev`'s Pi, `Pi.exe --dir <path>`
+`p4 --dir <path>`'s (for a command line p4 refuses, the window says why in a dialog and closes; `Pi.Core/PiChoice.cs`),
+never the stand-in: the window waits for one that isn't running. The packaged app gets no command line from Start;
+its app execution alias gives it one: `pi-app --pi dev`. Restart to Update starts the new version on the same Pi.
+Without the default Pi, the app shows the host bridge's shared stand-in
+pages (`stand-in.html` with `stand-in.js`, and the page with no sign-in, `stand-in-signed-out.html` with
+`stand-in-signed-out.js`, from `apps/p4/plugins/host-bridge/spec/fixture/`, ERNDL-1474, section 8, copied into the
+app's `StandIn` folder by the build), answered by `Pi/StandInChannel.cs`. The page is p4's real page bridge in a
+small page (the page with no sign-in: p4's signed-out script): a top bar marked for dragging with a control in it, and
+the values it applied. Remote Pis come first (owner, 2026-12-01): the channel to a remote Pi comes beside them as a
+window's channel (ERNDL-1088, its Windows part ERNDL-1227; `IPiChannel`: the model of the page knows no other).
 
 **Signing in** is p4's own (`Pi.Core/PageSignIn.cs`; the window's states in `Pi.Core/WindowState.cs`, shared with the
 macOS app on ERNDL-1474): the web view keeps one sign-in per Pi in the origin's storage, as a p4 browser does. The
@@ -183,11 +183,12 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
   the manifest's publisher name); the package carries its channel's `Pi.appinstaller`, naming the feed and this very
   bundle; launched from its AUMID on a PC where Pi never ran, it shows its page and writes its data to
   `%LocalAppData%\Earendil.PiDev`, nothing to the package's `LocalCache` (mutation-checked: `packagedClassicApp` fails
-  it). The tests touch only packages of the bundle's family (its name and signer: a release-signed `Earendil.PiDev`
-  stays), remove those installed before and the bundle's at their end. The person's data folder waits at
-  `%LocalAppData%\Earendil.PiDev.package-test` while the data test runs; a run killed meanwhile leaves it there, and
-  the next run puts it back; a data folder found in its place is kept as `Earendil.PiDev.package-test-<time>` (named
-  in the test's output), never deleted.
+  it); started through its alias `pi-app` with `--dir` naming a directory where no Pi runs, it waits for
+  that Pi instead of showing the stand-in's page. The tests touch only packages of the bundle's family (its name and
+  signer: a release-signed `Earendil.PiDev` stays), remove those installed before and the bundle's at their end. The
+  person's data folder waits at `%LocalAppData%\Earendil.PiDev.package-test` while the data test runs; a run killed
+  meanwhile leaves it there, and the next run puts it back; a data folder found in its place is kept as
+  `Earendil.PiDev.package-test-<time>` (named in the test's output), never deleted.
 - **The updates** (`UpdateTests.cs`, category Update, `tools/vm update-test` on the packages `PI_UPDATE` names, made
   for the VM's architecture with the feed `https://localhost:8765/Pi.appinstaller`; `FeedServer.cs` serves them over
   HTTPS with a certificate the VM trusts, ranges as dl.earendil.com answers them, and counts what it sent), on a PC
@@ -219,7 +220,9 @@ by Earendil Inc. Development builds stay unpackaged, with the same data folder.
 - `Package/AppxManifest.xml`: the manifest. Name `Earendil.PiDev`; `uap10:RuntimeBehavior="win32App"` with `mediumIL`
   and `runFullTrust`, so the app's writes to AppData and HKCU are real ones, its data in `%LocalAppData%\Earendil.PiDev`
   and not in the package's private folder, which an uninstall deletes; no `uap17:UpdateWhileInUse` (Windows would
-  ignore the forced shutdown Restart to Update needs). `pack.ps1` sets Publisher, Version and the architecture.
+  ignore the forced shutdown Restart to Update needs); the app execution alias `pi-app.exe`, so the packaged app can
+  be started with a command line (`--pi`, `--dir`; not `pi.exe`, the coding agent's command). `pack.ps1` sets
+  Publisher, Version and the architecture.
 - `Package/pack.ps1`: per publish folder (its architecture read from `Pi.exe`), the folder less its `.pdb` files, the
   manifest, the logos and a `resources.pri` that indexes the logos and `Pi.pri` together, in `Pi.pri`'s place (a
   `resources.pri` of the logos alone beside `Pi.pri` crashed the app at start: WinUI then read only that one); then
@@ -280,10 +283,10 @@ development build (unpackaged) and a package made without a feed never update.
   again).
 - **Restart to Update**, a button left of the caption buttons while an update is staged (`PiWindow`'s `UpdateBar`;
   its width is part of the trailing caption buttons' the page is told of, so the page and the covered caption keep
-  clear of it): `RegisterApplicationRestart("--updated")`, then `AddPackageByAppInstallerFileAsync(feed,
-  ForceTargetAppShutdown)`: Windows ends the app, registers the new version and starts it with `--updated` (measured:
-  about 10 s in the VM; the reference's 60 s minimum running time does not apply to an update). App Installer reads
-  the feed again from its own `Uri`, so the file must be served there.
+  clear of it): `RegisterApplicationRestart("--updated")`, with the Pi shown named again (`--pi` or `--dir`), then
+  `AddPackageByAppInstallerFileAsync(feed, ForceTargetAppShutdown)`: Windows ends the app, registers the new version
+  and starts it with `--updated` (measured: about 10 s in the VM; the reference's 60 s minimum running time does not
+  apply to an update). App Installer reads the feed again from its own `Uri`, so the file must be served there.
 - **Failures** keep the running version and try again at the next check; a failed Restart to Update keeps Restart to
   Update offered. A failed Restart to Update says so in a dialog; a failed check or download is not shown in the
   window (Settings will, ERNDL-1233).

@@ -37,6 +37,7 @@ import {
 	type Static,
 	str,
 	ThingId,
+	ThingOrWorkspaceId,
 	union,
 	type ViewId,
 	WorkspaceId,
@@ -267,7 +268,8 @@ export type PiGroupRow = Static<typeof PiGroupRow>;
 
 /**
  * A person of the Pi, as the owners' All people lists them (target §10, §14, §20 "This Pi"): their id, name, whether
- * they are an owner, every role row naming them at a live place (`roles`: the workspace it is set at or the thing's
+ * they are an owner and whether they are the machine's owner (`machineOwner`: the person the owner link signs in as,
+ * who stays an owner), every role row naming them at a live place (`roles`: the workspace it is set at or the thing's
  * place, that place's name, the thing for a row on one, the rung or None and the plugin roles it adds) and the groups
  * they are in (`groups`, each once, with who manages it).
  */
@@ -275,6 +277,7 @@ export const PiPersonRow = obj({
 	person: PersonId,
 	name: str(),
 	owner: bool(),
+	machineOwner: bool(),
 	roles: arr(
 		obj({
 			workspace: WorkspaceId,
@@ -317,6 +320,57 @@ export const ArchivedRow = obj({
 export type ArchivedRow = Static<typeof ArchivedRow>;
 
 /**
+ * A thing as an invite's preview names it (target §10, `InvitePreview`): the thing, and the people ticks a newcomer
+ * coming in by such a link would get on it (each with every tick it gives).
+ */
+export const PreviewedThing = obj({ thing: ThingId, ticks: arr(str()) });
+
+/** A thing an invite's preview names (see `PreviewedThing`). */
+export type PreviewedThing = Static<typeof PreviewedThing>;
+
+/** A thing a place's own agents work on (target §10, `InviteAgents`): its id. */
+export const AgentsThing = obj({ thing: ThingId });
+
+/** A thing a place's own agents work on (see `AgentsThing`). */
+export type AgentsThing = Static<typeof AgentsThing>;
+
+/**
+ * A party Private would stop coming in (target §11, §14, `PrivatePreview`): its key, the party, its name under the
+ * hidden-names rule (`""` and `unnamed` for an agent the reader may not name) and the rung it has there now.
+ */
+export const PrivateLeaving = obj({ partyKey: PartyKey, party: Party, name: str(), unnamed: bool(), role: Rung });
+
+/** A party Private would stop coming in (see `PrivateLeaving`). */
+export type PrivateLeaving = Static<typeof PrivateLeaving>;
+
+/**
+ * A person an open invite link brought (target §10, `InviteLink`): whose role rows or memberships it wrote, or whom it
+ * made; whether their page opens for the reader here (`opens`) and whether a revoke taking its people removes them from
+ * the Pi (`goes`).
+ */
+export const LinkPerson = obj({ person: PersonId, name: str(), opens: bool(), goes: bool() });
+
+/** A person an open invite link brought (see `LinkPerson`). */
+export type LinkPerson = Static<typeof LinkPerson>;
+
+/**
+ * A role row naming one person, as an owner reads them (target §10, `PersonRoles`): its key (`at`: the workspace it is
+ * set at or the thing it is set on), the workspace it is set at or the thing's place, that place's name, the thing for a
+ * row on one, the rung or None, and the plugin roles it adds.
+ */
+export const PersonRoleRow = obj({
+	at: ThingOrWorkspaceId,
+	workspace: WorkspaceId,
+	place: str(),
+	thing: union([obj({ thing: ThingId, name: str() }), nul()]),
+	role: Role,
+	extras: arr(str()),
+});
+
+/** A role row naming one person (see `PersonRoleRow`). */
+export type PersonRoleRow = Static<typeof PersonRoleRow>;
+
+/**
  * The things lists' orders (things, the management listing), as their sources keep their rows (the
  * World's): nearest last, the direction of the harness's held things (the farthest workspace above first, down the
  * path, the things living here last), the key breaking ties.
@@ -333,6 +387,11 @@ export const PiGroupRowOrder = ordered(PiGroupRow, { key: ["group"] });
 export const PiPersonRowOrder = ordered(PiPersonRow, { key: ["person"] });
 export const PickerRowOrder = ordered(PickerRow, { key: ["partyKey"] });
 export const RolePlaceRowOrder = ordered(RolePlaceRow, { key: ["workspace"] });
+export const PreviewedThingOrder = ordered(PreviewedThing, { key: ["thing"] });
+export const AgentsThingOrder = ordered(AgentsThing, { key: ["thing"] });
+export const PrivateLeavingOrder = ordered(PrivateLeaving, { key: ["partyKey"] });
+export const LinkPersonOrder = ordered(LinkPerson, { key: ["person"] });
+export const PersonRoleRowOrder = ordered(PersonRoleRow, { key: ["at"] });
 
 /** The archive list's order, paged: the newest archived first, the id breaking ties (both descending). */
 export const ArchivedRowOrder = ordered(ArchivedRow, {
@@ -375,7 +434,7 @@ export const ManagedThingsList = thingsPlugin.remote("managed-things-list", {
  * Every live workspace at or below `under` (`PI_WORKSPACE`: Pi) where the caller is present (a rung other than none),
  * of `kinds` (`,`-joined names: no kind's name holds a `,`; `""`: every kind), and with `makes` (a kind's name; `""`:
  * none asked) only where the caller may make that kind (`mayMakeKind` over their role there, inherited or their own:
- * the make commit's rule but the one-per-place check, which the make itself answers), whole and live, by key (a
+ * the make commit's rule but the one-here check, which the make itself answers), whole and live, by key (a
  * reader orders them by their paths); for a caller present or inert at `under` (target §14). Found from the caller's
  * own role rows (the places they give a role at, the topmost of those below `under`), never by a walk from Pi or from
  * above `under`: what a session's agents and a person may reach, each with their role and path.
@@ -415,6 +474,95 @@ export const InviteLinks = thingsPlugin.remote("invite-links", {
 });
 
 /**
+ * The people an open invite link of `workspace` brought (target §10, Share's link sheet and its Revoke), for its Share
+ * holders (Admin) there, while the link is open there (a link used up, expired, revoked or made elsewhere has none):
+ * whole and live (a person's role row anywhere decides whether a revoke removes them), by person.
+ */
+export const InviteLink = thingsPlugin.remote("invite-link", {
+	version: 1,
+	params: { workspace: WorkspaceId, invite: str<InviteId>() },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { people: listOf(LinkPerson) },
+});
+
+/**
+ * What a newcomer coming in by an invite link of `workspace` would get (target §10, Share's invite preview), for a Share
+ * holder (Admin) there who may make such a link: to `thing` there (`""`: the workspace), giving `role`, joining `group`
+ * (`""`: none); each thing the caller is let in on with the people ticks it would give, by the World's own rules and
+ * the link's and the group's rows; whole and live. A link the caller may not make (no Admin on the thing, not the
+ * group's manager, a group outside the place's subtree) previews nothing.
+ */
+export const InvitePreview = thingsPlugin.remote("invite-preview", {
+	version: 1,
+	params: { workspace: WorkspaceId, thing: ThingId, role: Rung, group: GroupId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { things: listOf(PreviewedThing) },
+});
+
+/**
+ * The things implementing `agentsOn` (an interface's name) that `workspace`'s own agents (a session's) work on now, a
+ * tick there, for a Share holder (Admin) there (target §10, the invite sheet's machines): the same whatever the link,
+ * so a sheet holds it once; none outside a session. Whole and live.
+ */
+export const InviteAgents = thingsPlugin.remote("invite-agents", {
+	version: 1,
+	params: { workspace: WorkspaceId, agentsOn: KindName },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { agents: listOf(AgentsThing) },
+});
+
+/**
+ * The parties Private would stop coming in at `workspace` (target §11, Share's Private confirm), for a Share holder
+ * (Admin) there: each party with a row from above whose role there would be none were the workspace Private (the
+ * World's walk with rows from above stopping there; an Admin row passes), with its rung now. Whole and live.
+ */
+export const PrivatePreview = thingsPlugin.remote("private-preview", {
+	version: 1,
+	params: { workspace: WorkspaceId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { leaving: listOf(PrivateLeaving) },
+});
+
+/**
+ * What a party would have at a place, or on a thing there, without its own row on that target (target §14, an editable
+ * party sheet's "Use inherited (Editor from P)"): its rung and where the row deciding it sits, a workspace, or `null`
+ * for a row on the thing itself (a group's: "here", as `ShareRow.from` says); `null` for nothing.
+ */
+export const InheritedRole = union([obj({ role: Rung, from: union([WorkspaceId, nul()]) }), nul()]);
+
+/** What a party would have without its own row (see `InheritedRole`). */
+export type InheritedRole = Static<typeof InheritedRole>;
+
+/**
+ * What party `party` would have at `workspace`, or on `thing` there (`""`: the workspace), without its own row on that
+ * target (target §14, the editable party sheet of Share), for a Share holder (Admin) there: live (a row from above
+ * changing reaches it). `null` too where the thing is not shown to the caller there.
+ */
+export const PartyInherited = thingsPlugin.remote("party-inherited", {
+	version: 1,
+	params: { workspace: WorkspaceId, thing: ThingId, party: PartyKey },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { inherited: InheritedRole },
+});
+
+/**
+ * Every role row naming `person` at a live place (target §10, a person's roles on All people and their page), for the
+ * owners only: whole and live, keyed by where each row is set.
+ */
+export const PersonRoles = thingsPlugin.remote("person-roles", {
+	version: 1,
+	params: { person: PersonId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { roles: listOf(PersonRoleRow) },
+});
+
+/**
  * Every open invite link in the Pi, for its owners (target §10, §20 "This Pi": All invite links): whole and live, each
  * as its workspace's Share lists it, with where it was made; a link leaves it when it is revoked, used up or expired.
  */
@@ -441,13 +589,13 @@ export const AllGroups = thingsPlugin.remote("all-groups", {
 /**
  * Every person in the Pi, for its owners (target §10, §20 "This Pi": All people): whole and live, each with their
  * roles by place and their groups (sign-ins are the sign-in plugin's: `PeopleSignIns`, which ends them too); and the
- * owners' removal of a person who is no owner (the caller included: an owner is never removed here), checked again at
- * the write's turn. It is this object's, not `Person`'s: removing a person ends every hold of them, so a call over one
- * could not answer.
+ * owners' removal of a person who is no owner (the caller included: an owner is never removed here) and their giving
+ * or taking the owner flag, each checked again at the write's turn. It is this object's, not `Person`'s: removing a
+ * person ends every hold of them, so a call over one could not answer; the flag is an owner's act on a person too.
  */
 export const AllPeople = thingsPlugin.remote("all-people", {
-	// 2: no `endSignIns` (the sign-in plugin's `PeopleSignIns.endSignIns`).
-	version: 2,
+	// 2: no `endSignIns` (the sign-in plugin's `PeopleSignIns.endSignIns`). 3: `setOwner`; a row's `machineOwner`.
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -459,6 +607,12 @@ export const AllPeople = thingsPlugin.remote("all-people", {
 		 * sessions they made and whom they brought in stay.
 		 */
 		removePerson: method(obj({ person: PersonId })),
+		/**
+		 * Makes `person` an owner (`owner: true`), with the Admin role in Pi that comes with it, or removes them as one,
+		 * that role going too (their other roles stay), in one commit; refused for the machine's owner, whom the owner link
+		 * signs in as.
+		 */
+		setOwner: method(obj({ person: PersonId, owner: bool() })),
 	},
 });
 

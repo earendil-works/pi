@@ -44,6 +44,7 @@ export const KINDS = {
 		hostPackages: [
 			"@earendil-works/p4/v1",
 			"@earendil-works/p4/v1/web",
+			"@earendil-works/p4/v1/web/kit",
 			"react",
 			"react/jsx-runtime",
 			"react-dom",

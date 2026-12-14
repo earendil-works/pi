@@ -6,17 +6,18 @@
 // the new page taking the sheet's entry.
 
 import { SideNavigation, Text } from "@earendil-works/elanor-react";
+import type { PluginsStatus } from "@earendil-works/p4/v1/control";
 import {
 	type Action,
+	Apps,
 	CheckIcon,
-	ChoiceList,
 	ChoiceRow,
 	ErrorLine,
 	homePath,
 	LogoutIcon,
-	type PageShown,
 	PersonIcon,
 	PiMark,
+	RowList,
 	type Sheet,
 	SheetFrame,
 	useAction,
@@ -24,15 +25,15 @@ import {
 	useMe,
 	useMessages,
 	useMessageText,
+	useRegistry,
 } from "@earendil-works/p4/v1/web";
-import type { ChipState } from "./chip-state.ts";
+import type { PageShown } from "@earendil-works/p4/v1/web/kit";
 import { ConnectionStatus } from "./connection.tsx";
-
 import { messages } from "./messages.ts";
 import styles from "./page-sheets.module.css";
 import { PluginsChip } from "./plugins-chip.tsx";
 import { signingOut } from "./sign-out.ts";
-import { useSwitcher } from "./switcher.ts";
+import { useSwitcherEntries } from "./switcher.ts";
 
 /**
  * The apps sheet (the corner button's, on a phone, where no π is drawn): Home, the app switcher's apps, the drawing one
@@ -40,7 +41,7 @@ import { useSwitcher } from "./switcher.ts";
  */
 export function AppsSheet({ sheet, page }: { readonly sheet: Sheet; readonly page: PageShown }) {
 	const { t } = useMessages(messages);
-	const switcher = useSwitcher(page);
+	const entries = useSwitcherEntries(page, useRegistry(Apps));
 	const text = useMessageText();
 	const linkHref = useLinkHref();
 	const action = useAction();
@@ -50,14 +51,14 @@ export function AppsSheet({ sheet, page }: { readonly sheet: Sheet; readonly pag
 			<div className={styles.groups} data-apps-sheet="">
 				<section className={styles.group}>
 					<Text className={styles.label}>{t("apps")}</Text>
-					<ChoiceList>
+					<RowList>
 						<ChoiceRow
 							data={{ "data-switcher-home": "" }}
 							href={linkHref(homePath([]))}
 							Icon={HomeMark}
 							name={t("home")}
 						/>
-						{switcher.entries.map((entry) => (
+						{entries.map((entry) => (
 							<ChoiceRow
 								current={entry.app.id === drawing}
 								data={{ "data-switcher-app": entry.app.id }}
@@ -68,7 +69,7 @@ export function AppsSheet({ sheet, page }: { readonly sheet: Sheet; readonly pag
 								name={text(entry.app.title)}
 							/>
 						))}
-					</ChoiceList>
+					</RowList>
 				</section>
 				<AccountRows action={action} />
 				<ErrorLine text={action.error} />
@@ -87,7 +88,7 @@ function HomeMark() {
  * chip and the connection when there is something to say; their own page and Sign out; a failure
  * under them (the page stays signed in, Sign out offered again).
  */
-export function AccountSheet({ sheet, chip }: { readonly sheet: Sheet; readonly chip: ChipState }) {
+export function AccountSheet({ sheet, chip }: { readonly sheet: Sheet; readonly chip: PluginsStatus }) {
 	const { t } = useMessages(messages);
 	const me = useMe();
 	const action = useAction();
@@ -111,17 +112,16 @@ function AccountRows({ action }: { readonly action: Action }) {
 	const linkHref = useLinkHref();
 	return (
 		<section className={styles.group}>
-			<ChoiceList>
+			<RowList>
 				<ChoiceRow data={{ "data-account-me": "" }} href={linkHref("/me")} Icon={PersonIcon} name={t("me")} />
 				<ChoiceRow
 					data={{ "data-account-sign-out": "" }}
+					disabled={action.pending}
 					Icon={LogoutIcon}
 					name={t("signOut")}
-					onChoose={() => {
-						if (!action.pending) action.run(signingOut);
-					}}
+					onChoose={() => action.run(signingOut)}
 				/>
-			</ChoiceList>
+			</RowList>
 		</section>
 	);
 }

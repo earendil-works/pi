@@ -23,7 +23,7 @@ import {
 	unknown,
 } from "@earendil-works/p4/v1";
 import { MAX_SECRET_VALUE_BYTES, Secrets } from "@earendil-works/p4/v1/server/secrets";
-import { Attempt, AttemptId, FlowName, LoginSource, PromptId } from "./contract.ts";
+import { Attempt, AttemptId, FlowName, LoginSource, PromptId, SignInWay } from "./contract.ts";
 import { authPlugin } from "./plugin.ts";
 
 /** A browser's returned authorization code and state, with the issuer when the provider sent one. */
@@ -44,16 +44,23 @@ export type OAuthReturnHandler = {
 	}): "invalid" | "denied" | "received";
 };
 
-/** Auth's pending browser returns, shared by the server's consumers and their callback adapters. */
+/**
+ * The route the browser comes back to from a provider's sign-in page (`GET`, public): Auth's one callback, which
+ * delivers every return an `OAuthReturnReceiver` expects; a flow returning the browser to Pi names it on the attempt's
+ * `browserOrigin`.
+ */
+export const OAUTH_CALLBACK_PATH = authPlugin.route("callback");
+
+/** Auth's pending browser returns: its callback delivers them, flows expect them (and deliver a pasted one). */
 export const OAuthReturnReceiver = authPlugin.registry<OAuthReturnHandler, OAuthReturnHandler | undefined>(
 	"oauth-returns",
 	{ version: 1 },
 );
 
 /**
- * What a flow asks and tells the person while it runs (pi-ai's login interaction). An attempt a person's page started
- * over HTTP (Auth's start, an MCP server's) also catches the browser's redirect (`catchRedirect`) on Pi's own callback
- * route, where the provider accepts that address: pi-ai's browser flows take it as they are.
+ * What a flow asks and tells the person while it runs (pi-ai's login interaction). An attempt that knows the page's
+ * origin (`browserOrigin`) also catches the browser's redirect (`catchRedirect`) on Pi's own callback route, where the
+ * provider accepts that address: pi-ai's browser flows take it as they are.
  */
 export type CredentialInteraction = {
 	readonly signal: AbortSignal;
@@ -89,8 +96,9 @@ export type CredentialFlow = {
 			readonly method: string;
 			readonly thing: ThingId | null;
 			/**
-			 * The origin Chord admitted the attempt's HTTP start from (`http://127.0.0.1:<port>` on this machine, else
-			 * `https:`), trusted by the server code that starts the attempt; none for a start over the page's link.
+			 * The origin Chord admitted the starting page's link from (its call's `ctx.admittedOrigin`:
+			 * `http://127.0.0.1:<port>` on this machine, else `https:`), passed by the server code that starts the
+			 * attempt; none for a start no page made.
 			 */
 			readonly browserOrigin?: string;
 		},
@@ -127,16 +135,21 @@ export const Adopted = obj({
 export const CredentialSignIns = authPlugin.local("credential-sign-ins", {
 	// 2: a sign-in for a thing (`start`'s `thing`, an attempt's); 3: a held sign-in's `source`.
 	// 4: an optional admitted browser origin on the server-only start. 5: a choice's `default` (its attempt's prompt).
-	version: 5,
+	// 6: `start`'s `way`, an attempt's `chose`, its texts said here (`Said`), an ended one's `failure`.
+	version: 6,
 	params: { person: PersonId },
 	members: {
 		/** The person's current sign-in: running, finished (its credential waiting), or ended; `null`: none. */
 		attempt: union([Attempt, nul()]),
 		/**
 		 * Starts a sign-in of `flow` by `method` (for `thing`, when the flow signs in for one: its kind's server code,
-		 * after its tick), ending the unfinished one; answers its id.
+		 * after its tick), ending the unfinished one, the flow's choice of way answered by `way` (left out: by its
+		 * default); answers its id. `browserOrigin`: the starting page's admitted origin.
 		 */
-		start: method(obj({ flow: FlowName, method: str(), thing: opt(ThingId), browserOrigin: opt(str()) }), AttemptId),
+		start: method(
+			obj({ flow: FlowName, method: str(), way: opt(SignInWay), thing: opt(ThingId), browserOrigin: opt(str()) }),
+			AttemptId,
+		),
 		/** Answers the running sign-in's question `prompt`. */
 		answer: method(obj({ prompt: PromptId, value: str({ max: 100_000 }) })),
 		/** Ends sign-in `attempt` (a finished one's credential is dropped). */

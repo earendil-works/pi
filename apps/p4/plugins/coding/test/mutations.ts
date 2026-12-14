@@ -9,10 +9,12 @@
 // one-view pane's one tab, the transcript alone under its one tab), a picked machine kept when its row goes, the
 // project's make form; and ERNDL-1503 step 4b's ("4b ..."): the rail's model (levels, things, switches, links under
 // Opens with, the menu table, + New and ⚙), the registries' composition, the settings sheet's model (levels, claims,
-// override sections, an unknown section), one-per-place state, the route's section id, the starter pass, the rail's
+// override sections, an unknown section), the route's section id, the starter pass, the rail's
 // root at home, the sheet's route moves, the rail's holds and its rows' cost; ERNDL-1438's: a folder picked fills
 // the project's field, This device left out of its input and listed once; and ERNDL-1659's: a view placed apart in a
-// pane of its own, a side entry only `open` opens with no toggle. Run by hand (through `heavy.sh test`; the
+// pane of its own, a side entry only `open` opens with no toggle. A rail dialog keeping its row's levels held has no
+// rule: an unused reference lingers 30 s (`HELD_LINGER_MS`), so a dialog's call made in that time can't tell held from
+// lingering on either tier without a sleep (ERNDL-1768). Run by hand (through `heavy.sh test`; the
 // page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/coding/test/mutations.ts
 
@@ -21,10 +23,13 @@ import { type Mutation, mutate } from "../../../test/mutate.ts";
 const C = "plugins/coding";
 const PROJECT = [`${C}/test/project.test.ts`];
 const APP = [`${C}/test/coding-app.test.ts`];
+const APP_STAND_INS = [`${C}/test/coding-app.test.tsx`];
 const FRAME = [`${C}/test/session-frame.test.ts`];
+const FRAME_STAND_INS = [`${C}/test/session-frame.stand-ins.test.tsx`];
 const AREA_GRID = [`${C}/test/area-grid.test.ts`];
 const AREA = [`${C}/test/session-area.test.ts`];
 const STRIP = [`${C}/test/session-strip.test.ts`];
+const STRIP_STAND_INS = [`${C}/test/session-strip.stand-ins.test.tsx`];
 const MODEL = [`${C}/test/rail-model.test.ts`];
 /** Where a group's band begins to draw (`TabBar`'s return). */
 const BAND = '\tconst insert = <span className={styles.insert} data-pane-insert="" />;';
@@ -59,7 +64,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the project's Defaults start in its folder",
 		file: `${C}/project.ts`,
-		find: "location: { machine, folder: input.folder },",
+		find: "location: await placedLocation(parent, { machine, folder: input.folder }, ctx),",
 		replace: 'location: { machine, folder: "/" },',
 		tests: PROJECT,
 	},
@@ -89,7 +94,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/coding-app.tsx`,
 		find: 'if (focus.kind === "workspace" && sessionFocus)',
 		replace: "if (false)",
-		tests: APP,
+		tests: APP_STAND_INS,
 	},
 	{
 		rule: "a project focus draws the project kind's own view",
@@ -116,8 +121,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a start sent before the place's Defaults have loaded waits for them, never refused",
 		file: `${C}/start-composer.tsx`,
-		find: 'held.kind === "loading" || !known || models === undefined',
-		replace: 'held.kind === "loading"',
+		find: 'if (makes === undefined || nearest.kind === "loading" || offered.kind === "loading") return WAITING;',
+		replace: 'if (makes === undefined || offered.kind === "loading") return WAITING;',
 		tests: [`${C}/test/start-composer.test.ts`],
 		fails: "a message sent before the place's Defaults have loaded waits for them",
 	},
@@ -145,7 +150,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/transcript/script-detail.tsx",
 		find: '{output === null ? null : <CodeSection label={t("output")} code={output} />}',
 		replace: "null",
-		tests: ["plugins/transcript/test/script-detail.test.ts"],
+		tests: [`${C}/test/script-detail.test.tsx`],
 		fails: "the script's output shows below its source",
 	},
 	{
@@ -153,14 +158,14 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/session-parts.ts`,
 		find: "header.push(entry);",
 		replace: "header.unshift(entry);",
-		tests: [`${C}/test/session-parts.test.ts`, ...FRAME],
+		tests: [`${C}/test/session-parts.test.ts`, ...FRAME_STAND_INS],
 	},
 	{
 		rule: "the frame quotes an answer into its composer",
 		file: `${C}/session-frame.tsx`,
 		find: "(quoted: Quote) => composer.current?.quote(quoted)",
 		replace: "() => undefined",
-		tests: FRAME,
+		tests: FRAME_STAND_INS,
 	},
 	{
 		rule: "no composer of any kind for a reader who may not write",
@@ -195,15 +200,23 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/transcript/script-detail.tsx",
 		find: '(nested) => nested.status === "error"',
 		replace: "() => false",
-		tests: ["plugins/transcript/test/script-detail.test.ts"],
+		tests: [`${C}/test/script-detail.test.tsx`],
 		fails: "the calls' count names the failed one",
+	},
+	{
+		rule: "a thing's Settings face in the app starts the edit of the Settings path's name from its Rename row",
+		file: `${C}/coding-app.tsx`,
+		find: "return <ThingTitleScope.Provider value={useThingTitleScope()}>{children}</ThingTitleScope.Provider>;",
+		replace: "return children;",
+		tests: APP,
+		fails: "data-things-rename-start",
 	},
 	{
 		rule: "a focused thing with no view shows its Settings face in the app",
 		file: `${C}/coding-app.tsx`,
-		find: '<Settings manage={CODING_MANAGE} target={target} titled="host" />',
+		find: '<Settings manage={codingManage(target)} target={target} titled="host" />',
 		replace: "null",
-		tests: APP,
+		tests: APP_STAND_INS,
 	},
 	{
 		rule: "a from-above Settings part offers no Save",
@@ -235,7 +248,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/app-frame.tsx`,
 		find: 'data-coding-rail-open=""',
 		replace: 'data-coding-rail-gone=""',
-		tests: APP,
+		tests: APP_STAND_INS,
 		fails: "☰ leads the phone's bar",
 	},
 	{
@@ -272,7 +285,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the project's make form holds Make until the nearest readable defaults are known",
 		file: `${C}/project-make.tsx`,
-		find: '\t\t\t!known\n\t\t\t\t? { kind: "waiting" }',
+		find: '\t\t\tnearest.kind === "loading"\n\t\t\t\t? { kind: "waiting" }',
 		replace: '\t\t\tfalse\n\t\t\t\t? { kind: "waiting" }',
 		tests: [`${C}/test/project-make.test.ts`],
 	},
@@ -335,10 +348,19 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1314: a view dragged into a group makes it the one that last took a view",
 		file: `${C}/area-grid.ts`,
-		find: "lastThing: moved?.paneGroup ?? grid.lastThing",
+		find: "lastThing: moved ? into : grid.lastThing",
 		replace: "lastThing: grid.lastThing",
 		tests: AREA_GRID,
 		fails: "the drop's group took the last view",
+	},
+	{
+		rule: "ERNDL-1790: an edit applies to the whole stored area, a view the layout hides kept",
+		file: `${C}/area-grid.ts`,
+		find: "const tree = applyPaneEdit(grid.tree, edit);",
+		replace:
+			'const tree = applyPaneEdit(keepPanes(grid.tree, (pane) => pane === TRANSCRIPT || !pane.startsWith("side:")) ?? grid.tree, edit);',
+		tests: AREA_GRID,
+		fails: "terms kept",
 	},
 	{
 		rule: "ERNDL-1314: an open without the focus moves no history",
@@ -369,15 +391,15 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/area-moves.ts`,
 		find: "const between = narrow && focused !== TRANSCRIPT && view !== undefined;",
 		replace: "const between = false;",
-		tests: STRIP,
+		tests: STRIP_STAND_INS,
 		fails: "a view to another: a replace",
 	},
 	{
 		rule: "ERNDL-1314: a session met archived drops its stored area",
 		file: `${C}/session-frame.tsx`,
-		find: "if (denied) drop();",
-		replace: "if (false) drop();",
-		tests: AREA,
+		find: "if (denied) remove();",
+		replace: "if (false) remove();",
+		tests: [`${C}/test/session-area.stand-ins.test.tsx`],
 		fails: "the stored area dropped",
 	},
 	{
@@ -453,7 +475,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-menu.tsx`,
 		find: "const own = menus.source.useFacts(held ? levels.own : undefined);",
 		replace: "const own = menus.source.useFacts(undefined);",
-		tests: [`${C}/test/rail-view.test.ts`],
+		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
 	},
 
 	{
@@ -469,22 +491,15 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\t\t\t{level.places.map((row) => (\n\t\t\t\t\t<WorkspaceItem key={rowKey(row)} model={model} row={row} />\n\t\t\t\t))}\n\t\t\t\t{model.showThings && held.present ? (\n\t\t\t\t\t<LevelThingRows model={model} path={held.path} workspace={level.workspace} />\n\t\t\t\t) : null}\n",
 		replace:
 			"\t\t\t\t{model.showThings && held.present ? (\n\t\t\t\t\t<LevelThingRows model={model} path={held.path} workspace={level.workspace} />\n\t\t\t\t) : null}\n\t\t\t\t{level.places.map((row) => (\n\t\t\t\t\t<WorkspaceItem key={rowKey(row)} model={model} row={row} />\n\t\t\t\t))}\n",
-		tests: [`${C}/test/rail-view.test.ts`],
-	},
-
-	{
-		rule: "4b a dialog keeps its row's levels held while it is open",
-		file: `${C}/rail-menu.tsx`,
-		find: "const held = open || dialog !== undefined;",
-		replace: "const held = open;",
-		tests: [`${C}/test/rail-view.test.ts`],
+		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
 	},
 
 	{
 		rule: "4b a folded level's children are not followed: an open level its row holds watches them",
 		file: `${C}/rail-data.tsx`,
-		find: "const hold = useWorkspace(workspace, INFO_MAKES);",
-		replace: 'const hold = useWorkspace(workspace, ["info", "makes", "children"]);',
+		find: 'const hold = useWorkspace(workspace, INFO);\n\t\tconst held = hold.kind === "ready" ? hold.held : undefined;\n\t\t// Watched',
+		replace:
+			'const hold = useWorkspace(workspace, ["info", "children"]);\n\t\tconst held = hold.kind === "ready" ? hold.held : undefined;\n\t\t// Watched',
 		tests: [`${C}/test/rail-data.test.ts`],
 	},
 
@@ -523,7 +538,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b a thing the reader only manages opens its Settings face",
 		file: `${C}/rail-model.ts`,
-		find: 'linkOf: (row) => inputs.links.href(targetOf(row), row.kind === "thing" && !row.letIn ? SETTINGS : undefined),',
+		find: 'linkOf: (row) => inputs.links.href(targetOf(row), row.kind === "thing" && !row.letIn ? SETTINGS_FACE : undefined),',
 		replace: "linkOf: (row) => inputs.links.href(targetOf(row)),",
 		tests: MODEL,
 	},
@@ -531,17 +546,17 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Open in Coding only where the row's tap leaves the coding app",
 		file: `${C}/rail-model.ts`,
-		find: "const shown = away === undefined ? undefined : appOf(inputs.choice.app, inputs);",
-		replace: "const shown = appOf(inputs.choice.app, inputs);",
+		find: "const shown = away === undefined ? undefined : appOf(CodingApp, inputs);",
+		replace: "const shown = appOf(CodingApp, inputs);",
 		tests: MODEL,
 	},
 
 	{
-		rule: "a phone's × on the shown view shows the transcript (in a browser)",
+		rule: "a phone's × on the shown view shows the transcript",
 		file: `${C}/area-moves.ts`,
 		find: "const view = closed.focus === TRANSCRIPT || narrow ? undefined : closed.grid.views[closed.focus];",
 		replace: "const view = closed.focus === TRANSCRIPT ? undefined : closed.grid.views[closed.focus];",
-		tests: [`${C}/test/back-stack.test.ts`],
+		tests: [`${C}/test/back-stack.stand-ins.test.tsx`],
 	},
 	{
 		rule: "4b an inert row has no menu",
@@ -553,8 +568,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b a session's menu waits for its own Workspace",
 		file: `${C}/rail-model.ts`,
-		find: "if (own === undefined || (!isRoot && parent === undefined)) return LOADING;",
-		replace: "if (own === undefined) return NO_ITEMS;",
+		find: 'if (own.kind === "loading" || (withParent && parent.kind === "loading")) return LOADING_MENU;',
+		replace: 'if (own.kind === "loading") return NO_ITEMS;',
 		tests: MODEL,
 	},
 
@@ -607,9 +622,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b no ⚙ on a session",
 		file: `${C}/rail-model.ts`,
-		find: 'row.kind === "workspace" && row.presence.kind === "present" && row.workspaceKind !== SessionWorkspace.name\n\t\t\t\t? inputs.links.href(targetOf(row), SETTINGS)',
+		find: 'row.kind === "workspace" && row.presence.kind === "present" && row.workspaceKind !== SessionWorkspace.name\n\t\t\t\t? inputs.links.href(targetOf(row), SETTINGS_FACE)',
 		replace:
-			'row.kind === "workspace" && row.presence.kind === "present"\n\t\t\t\t? inputs.links.href(targetOf(row), SETTINGS)',
+			'row.kind === "workspace" && row.presence.kind === "present"\n\t\t\t\t? inputs.links.href(targetOf(row), SETTINGS_FACE)',
 		tests: MODEL,
 	},
 
@@ -635,20 +650,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/registries.test.ts`],
 	},
 	{
-		rule: "4b a one-per-place kind's one here is removed only with Move and not fixed",
-		file: "src/things/one-per-place-state.ts",
-		find: "remove: here !== undefined && !here.fixed && may.move,",
-		replace: "remove: here !== undefined,",
-		tests: ["test/things/one-per-place-state.test.ts"],
-	},
-	{
-		rule: "4b a one-per-place kind's hidden ones from above apart",
-		file: "src/things/one-per-place-state.ts",
-		find: "above: above.filter((row) => !row.hidden),",
-		replace: "above,",
-		tests: ["test/things/one-per-place-state.test.ts"],
-	},
-	{
 		rule: "4b Pi opens with the coding app once its Opens with is null",
 		file: `${C}/starter.ts`,
 		find: "if (info.opensWith === null)",
@@ -667,14 +668,14 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/coding-app.tsx`,
 		find: "const railRoot = root ?? path[0]?.workspace ?? piId;",
 		replace: "const railRoot = root ?? path[0]?.workspace;",
-		tests: APP,
+		tests: APP_STAND_INS,
 	},
 	{
 		rule: "4b a level's things are held only while it is expanded",
 		file: `${C}/rail-sections.tsx`,
 		find: '\tif (!model.folds(row) || opening === "folded") return null;\n',
 		replace: "\tif (!model.folds(row)) return null;\n",
-		tests: [`${C}/test/rail-data.test.ts`],
+		tests: [`${C}/test/rail-data.stand-ins.test.tsx`],
 	},
 
 	{
@@ -689,7 +690,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/app-frame.tsx`,
 		find: "<Drawer.Portal keepMounted>",
 		replace: "<Drawer.Portal>",
-		tests: [`${C}/test/rail-view.test.ts`, `${C}/test/rail-data.test.ts`],
+		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
 	},
 
 	{
@@ -708,12 +709,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: MODEL,
 	},
 
+	// Inside the coding app a row's tap names no view (`useOpenThing` opens a thing by its address where an app draws):
+	// undoing "in the view its row picks" (`to.kind === "view"`) changes nothing a tier can see (it survived in both).
 	{
-		rule: "a tap in Things · N opens the thing in the session's area, in the view its row picks",
+		rule: "a tap in Things · N opens the thing in the session's area",
 		file: `${C}/session-things.tsx`,
-		find: 'const view = to === undefined || to.kind === "view";',
-		replace: "const view = to === undefined;",
-		tests: [`${C}/test/open-area.test.ts`],
+		find: 'if (target.kind === "thing" && view && side !== undefined) side.open(target.thing);',
+		replace: "if (false) side.open(target.thing);",
+		tests: [`${C}/test/open-area.stand-ins.test.tsx`],
 		fails: "~thing/",
 	},
 	{

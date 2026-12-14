@@ -27,7 +27,7 @@ export function skillsSection(nearest: HeldThing<typeof SkillsKind> | undefined,
 			const location = await held.location(conversationKey(conversationId), context);
 			const found = location === undefined ? undefined : await held.at(location, context);
 			const switches = { user: read.user.value, project: read.project.value };
-			const listed = offered(found?.skills ?? [], switches).offered.filter((skill) => !skill.disableModelInvocation);
+			const listed = offered(found ?? [], switches).offered.filter((skill) => !skill.disableModelInvocation);
 			return listed.length === 0 ? undefined : skillsText(listed);
 		},
 	};

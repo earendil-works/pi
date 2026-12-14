@@ -4,14 +4,16 @@
 // parts (Recommended in its order, then Places and Things apart, each by title, each kind once: what Recommended shows,
 // they leave out; in Things an interface with more than one offered kind one row named by its heading, its kinds by
 // title, one with a single kind that kind's row, none in a sheet narrowed to one kind or interface; the search's words
-// at word starts, folded, over both: a kind by its own title, an interface's row by its heading); the grouping's work
-// linear in the offers.
+// at word starts, folded, over both: a kind by its own title, an interface's row by its heading); a place's folded
+// configuration kinds out of Things in Configuration, by title (an interface's row there where all its kinds are folded),
+// a recommended one in Recommended, a search showing the matching ones in Things, marked; the grouping's work linear in
+// the offers.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { KindName, KindView, ThingListRow, WorkspaceKindView } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { type Above, type KindsRead, type Offer, offersFrom, offersOf } from "../add-offers.ts";
+import { type Above, isFolded, type KindsRead, type Offer, offersFrom, offersOf } from "../add-offers.ts";
 
 const offer = (kind: KindName, plugin: string, title: string, face = "", makes: Offer["makes"] = "thing"): Offer => ({
 	makes,
@@ -29,6 +31,11 @@ const MACHINE = ids.kind("pi.environments.machine");
 const TEAM = ids.kind("acme.team.team");
 const SESSION = ids.kind("pi.sessions.session");
 const RULES = ids.kind("pi.prompt.instructions");
+const TOOLS = ids.kind("pi.tools.coding-tools");
+const PROVIDER = ids.kind("pi.providers.model-provider");
+
+/** No kind folded: a place that lists configuration with the rest. */
+const NONE_FOLDED: ReadonlySet<KindName> = new Set();
 
 describe("the sheet's parts", () => {
 	const offers = [
@@ -42,41 +49,108 @@ describe("the sheet's parts", () => {
 	];
 
 	/** The interfaces' headings, as the sheet names them. */
-	const heading = (name: KindName) => (name === MACHINE ? "Machine" : name);
+	const heading = (name: KindName) => (name === MACHINE ? "Machine" : name === PROVIDER ? "Model provider" : name);
+
+	// Configuration kinds (their page registration says so), and the sheet's offers with them.
+	const tools = offer(TOOLS, "tools", "Coding tools");
+	const rules = offer(RULES, "prompt", "Instructions");
+	const anthropic = offer(ids.kind("pi.providers.anthropic"), "providers", "Anthropic", PROVIDER);
+	const openai = offer(ids.kind("pi.providers.openai"), "providers", "OpenAI", PROVIDER);
+	const withConfiguration = [...offers, tools, rules, anthropic, openai];
+	/** What a session folds: the configuration kinds offered, one of the machine kinds (SSH host) among them. */
+	const FOLDED: ReadonlySet<KindName> = new Set([TOOLS, RULES, anthropic.kind, openai.kind, offers[0]!.kind]);
 
 	it("Recommended in its order, then Places and Things apart, each by title, less what Recommended shows: an interface of several one row", () => {
-		assert.deepEqual(offersOf(offers, [SESSION, NOTES, ids.kind("not.offered")], "", heading), {
+		assert.deepEqual(offersOf(offers, [SESSION, NOTES, ids.kind("not.offered")], NONE_FOLDED, "", heading), {
 			recommended: [offers[6], offers[3]],
 			places: [offers[5]],
 			things: [
 				{ kind: "offer", offer: offers[4] },
 				{ kind: "interface", name: MACHINE, title: "Machine", offers: [offers[2], offers[0], offers[1]] },
 			],
+			configuration: [],
 		});
 	});
 
 	it("an interface with one offered kind is that kind's row; a narrowed sheet groups nothing", () => {
 		const one = [offers[0]!, offers[3]!];
-		assert.deepEqual(offersOf(one, [], "", heading).things, [
+		assert.deepEqual(offersOf(one, [], NONE_FOLDED, "", heading).things, [
 			{ kind: "offer", offer: offers[3] },
 			{ kind: "offer", offer: offers[0] },
 		]);
 		assert.deepEqual(
-			offersOf(offers.slice(0, 3), [], "", undefined).things.map((choice) => choice.kind),
+			offersOf(offers.slice(0, 3), [], NONE_FOLDED, "", undefined).things.map((choice) => choice.kind),
 			["offer", "offer", "offer"],
 		);
 	});
 
 	it("filters Recommended and More alike by the search's words: a kind by its own title, an interface by its heading", () => {
-		assert.deepEqual(offersOf(offers, [SESSION, NOTES], "s", heading), {
+		assert.deepEqual(offersOf(offers, [SESSION, NOTES], NONE_FOLDED, "s", heading), {
 			recommended: [offers[6]],
 			places: [],
 			things: [{ kind: "offer", offer: offers[0] }],
+			configuration: [],
 		});
-		assert.deepEqual(offersOf(offers, [], "mach", heading).things, [
+		assert.deepEqual(offersOf(offers, [], NONE_FOLDED, "mach", heading).things, [
 			{ kind: "interface", name: MACHINE, title: "Machine", offers: [offers[2], offers[0], offers[1]] },
 		]);
-		assert.deepEqual(offersOf(offers, [SESSION], "zzz", heading), { recommended: [], places: [], things: [] });
+		assert.deepEqual(offersOf(offers, [SESSION], NONE_FOLDED, "zzz", heading), {
+			recommended: [],
+			places: [],
+			things: [],
+			configuration: [],
+		});
+	});
+
+	it("leaves the folded kinds out of Things for Configuration, by title: an interface there where all its kinds are", () => {
+		const shown = offersOf(withConfiguration, [SESSION, NOTES], FOLDED, "", heading);
+		assert.deepEqual(
+			shown.things,
+			[
+				{ kind: "offer", offer: offers[4] },
+				// One of its kinds folded, the others not: its row stays in Things, its step lists them all.
+				{ kind: "interface", name: MACHINE, title: "Machine", offers: [offers[2], offers[0], offers[1]] },
+			],
+			"Things keeps no folded kind",
+		);
+		assert.deepEqual(
+			shown.configuration,
+			[
+				{ kind: "offer", offer: tools },
+				{ kind: "offer", offer: rules },
+				{ kind: "interface", name: PROVIDER, title: "Model provider", offers: [anthropic, openai] },
+			],
+			"the folded kinds in Configuration",
+		);
+	});
+
+	it("shows a folded kind Recommended here names in Recommended, not in Configuration", () => {
+		const shown = offersOf(withConfiguration, [SESSION, TOOLS], FOLDED, "", heading);
+		assert.deepEqual(shown.recommended, [offers[6], tools]);
+		assert.ok(!shown.configuration.some((choice) => choice.kind === "offer" && choice.offer.kind === TOOLS));
+	});
+
+	it("a search ignores the fold: the folded kinds matching show in Things, marked", () => {
+		const shown = offersOf(withConfiguration, [], FOLDED, "c", heading);
+		assert.deepEqual(
+			shown.things,
+			[
+				{ kind: "offer", offer: offers[4] },
+				{ kind: "offer", offer: offers[2] },
+				{ kind: "offer", offer: tools },
+			],
+			"a search shows the folded kinds matching in Things",
+		);
+		assert.deepEqual(shown.configuration, []);
+		assert.deepEqual(
+			shown.things.map((choice) => isFolded(choice, FOLDED)),
+			[false, false, true],
+		);
+		const found = offersOf(withConfiguration, [], FOLDED, "model", heading).things;
+		assert.deepEqual(
+			found.map((choice) => [choice.kind, isFolded(choice, FOLDED)]),
+			[["interface", true]],
+		);
 	});
 
 	it("sorts in work linear in the offers' titles: each title folded once, not per comparison", () => {
@@ -92,7 +166,7 @@ describe("the sheet's parts", () => {
 				}
 			} as typeof iterate;
 			try {
-				assert.equal(offersOf(many, [], "", () => "Face").things.length, 1);
+				assert.equal(offersOf(many, [], NONE_FOLDED, "", () => "Face").things.length, 1);
 			} finally {
 				Array.prototype[Symbol.iterator] = iterate;
 			}
@@ -112,7 +186,6 @@ function kindView(name: KindName, plugin: string, extra: { implements?: KindName
 		plugin: ids.plugin(plugin),
 		implements: extra.implements ?? ids.kind(""),
 		override: extra.override ?? false,
-		onePerPlace: false,
 	} as unknown as KindView;
 }
 
@@ -209,7 +282,7 @@ describe("makes as offers", () => {
 		);
 	});
 
-	it("rows 27, 28: a one-per-place kind is a plain row where none lives here, none where one does (not in makes)", () => {
+	it("rows 27, 28: an additive kind (instructions) is a plain row while makes offers it, none where it doesn't", () => {
 		const [made] = offersFrom([RULES], READ, undefined, NONE, title);
 		assert.deepEqual([made?.kind, made?.overriding, made?.overrides], [RULES, false, undefined]);
 		assert.deepEqual(

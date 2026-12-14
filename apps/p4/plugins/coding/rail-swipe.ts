@@ -9,6 +9,9 @@
 // ends otherwise (`touchcancel`: the system took the touch, the page hidden or navigating) puts it back at once, no
 // frame drawn.
 //
+// The phone's form ending (a rotation, a resize past the phone's width) ends a swipe at whatever stage: a drag, a settle
+// back, or a settle open waiting for its sheet; the drawer then holds nothing open, its inline styles gone.
+//
 // Left to the page: a touch starting within `EDGE` of the screen's inline start (the phone's own back gesture starts
 // there, and the page gets its touch until the system takes it), a touch outside the main area (an open sheet or
 // dialog covers it: none starts there), text fields (the composer), elements with `touch-action: none`, horizontal
@@ -91,9 +94,12 @@ export function useRailSwipe({
 	const popup = useRef<HTMLDivElement>(null);
 	const backdrop = useRef<HTMLDivElement>(null);
 	const [swiping, setSwiping] = useState(false);
-	// Read by the listeners, which live as long as `enabled` holds.
+	// Read by the listeners, which live as long as `enabled` holds: the props of the last commit (set as it commits,
+	// never during a render that may be thrown away).
 	const latest = useRef({ open, onOpen });
-	latest.current = { open, onOpen };
+	useLayoutEffect(() => {
+		latest.current = { open, onOpen };
+	});
 	/** The swipe the drawer follows now, or the one settling. */
 	const active = useRef<Swipe | undefined>(undefined);
 	/** A settled-open drawer waiting for its sheet: hands back once it is open. */
@@ -246,7 +252,10 @@ export function useRailSwipe({
 			document.removeEventListener("scroll", scrolled, passive);
 			window.navigation.removeEventListener("navigate", navigated);
 			drags.stop();
-			clearTimeout(timer);
+			// Whatever stage the swipe was at (a drag, a settle either way): over, the drawer held open by nothing.
+			finish();
+			unstyled(popup.current, backdrop.current);
+			setSwiping(false);
 		};
 	}, [enabled]);
 

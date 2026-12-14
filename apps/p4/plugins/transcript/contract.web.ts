@@ -31,13 +31,7 @@ import type {
 } from "@earendil-works/p4/v1";
 import { collect } from "@earendil-works/p4/v1";
 import type { ConversationKey, InputAuthor, Location } from "@earendil-works/p4/v1/harness";
-import type {
-	MentionAvailability,
-	MentionPart,
-	MentionScope,
-	MentionTypeName,
-	MentionWhere,
-} from "@earendil-works/p4/v1/mentions";
+import type { MentionAvailability, MentionScope, MentionTypeName, MentionWhere } from "@earendil-works/p4/v1/mentions";
 import type { ImageReference, SendPart, WhenBusy } from "@earendil-works/p4/v1/sessions";
 import {
 	type EntryRecord,
@@ -48,13 +42,13 @@ import {
 	useHostedRoute,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
-import type { MentionChip } from "@earendil-works/p4/v1/web/mentions";
+import type { Found, MentionChip } from "@earendil-works/p4/v1/web/mentions";
 import { type ComponentType, createElement, type ReactNode, type Ref, type RefObject, useContext } from "react";
 import { transcriptPlugin } from "./plugin.ts";
 import { transcriptWeb } from "./web-plugin.ts";
 
 // A session marked read up to the newest answer a view shows (the reader's `ReadAt`; the mark only rises).
-export { markRead } from "./mark-read.ts";
+export { useMarkRead } from "./mark-read.ts";
 
 /**
  * What a transcript shows and reports: a session's conversation, and `onShown`, called with the newest answer's time
@@ -161,21 +155,14 @@ export type ComposerProps = {
 		  ) => Promise<readonly MentionAvailability[]>)
 		| undefined;
 	/**
-	 * A send of this draft started elsewhere (a new session's first message, written on a new-session screen). If it is
-	 * refused, its parts come back into the field (mentions as chips) with the reason. Taken once per `sent`.
-	 */
-	readonly sending?: { readonly parts: readonly SendPart[]; readonly sent: Promise<unknown> } | undefined;
-	/**
 	 * An event notice from the placing view (a refused model pick), shown above the field before the draft's notices;
-	 * its × and the next send call `onClose`. Keep the same object while it shows: a new one renders the composer's
-	 * root again.
+	 * its × and the next send call `onClose` (read when called: a new function renders nothing).
 	 */
 	readonly notice?: { readonly text: string; readonly onClose: () => void } | undefined;
 	/**
 	 * A state from the placing view (no model to answer here), shown above the field first, a warning without a ×,
 	 * while it is given; `live` when it started while the person watched (it is announced then), not when it was there
-	 * as the placing view's data arrived. Keep the same object while it shows: a new one renders the composer's root
-	 * again.
+	 * as the placing view's data arrived.
 	 */
 	readonly state?: { readonly text: string; readonly live: boolean } | undefined;
 	/**
@@ -201,11 +188,17 @@ export type ComposerHandle = {
 	 * one for its place): a drop zone around it (`AttachDrop`) then shows nothing.
 	 */
 	readonly attach?: ((files: readonly File[]) => void) | undefined;
+	/**
+	 * Inserts `value` at the caret (after any selected text), as a composer button's `insert` does (a person's insert,
+	 * spaced where the text needs it), and focuses the text after it, but on a touch screen: mentions dropped on the
+	 * view (`AttachDrop`).
+	 */
+	readonly insert: (value: string | readonly ComposerSegment[]) => void;
 };
 
 /**
- * What a drop zone takes: the composer the files go to (its handle, read when files are dragged over), and what it
- * covers: the conversation's view, its transcript and its composer.
+ * What a drop zone takes: the composer the files and mentions go to (its handle, read when they are dragged over),
+ * and what it covers: the conversation's view, its transcript and its composer.
  */
 export type AttachDropProps = {
 	readonly to: RefObject<ComposerHandle | null>;
@@ -216,7 +209,9 @@ export type AttachDropProps = {
  * The conversation's view as a drop zone for files (Max's Composer spec, "Files dragged over the view"): while files
  * are dragged over it and its composer can attach (`ComposerHandle.attach`), a scrim over it with "Drop files to
  * attach" in a dashed outline; dropped, they go to the composer at its caret (dropped on the field, Elanor's own drop
- * takes them). Dragged text shows nothing. It lays its children out as a column filling its place (`data-attach-drop`).
+ * takes them). Mentions dragged from this page's origin (`dragMentions`, a file's row in the Files pane) show "Drop to
+ * mention" the same way and go in as chips at the caret, also dropped on the field. Dragged text shows nothing. It lays
+ * its children out as a column filling its place (`data-attach-drop`).
  */
 export const AttachDrop = transcriptWeb.component<AttachDropProps>("attach-drop");
 
@@ -313,7 +308,10 @@ export function entryRenderer<D extends JsonValue>(
 /** A tool call's state: live from Durable's slots, then from its result entry. */
 export type CallStatus = "pending" | "running" | "parked" | "done" | "error" | "interrupted" | "cancelled";
 
-/** A call's arguments: whole, or only a cut text (a settled script keeps its nested calls' arguments cut). */
+/**
+ * A call's arguments: whole, or only a cut text (a settled script keeps its nested calls' arguments cut): never a JSON
+ * object, as the whole arguments are whenever they parse as one.
+ */
 export type CardArgs =
 	| { readonly kind: "object"; readonly value: JsonObject }
 	| { readonly kind: "cut"; readonly text: string };
@@ -330,6 +328,14 @@ export type CardCall = {
 	 * while that input lies above them, after a gap, or for a turn no input began).
 	 */
 	readonly turn?: InputAuthor;
+	/**
+	 * A settled script's call: what it acted on, as its tool's `subject()` kept it from the call's final arguments (a file
+	 * tool's `{ path }`, authoritative over `args`, which are the script's request and may be cut); `null` when the
+	 * script's list kept none (a tool without one, a script stored before subjects existed). Absent for any other call: a
+	 * call of the run, whose `args` are the model's request, and a running script's call, whose `args` are those it runs
+	 * with.
+	 */
+	readonly subject?: JsonObject | null;
 };
 
 /** An image a call's result shows: a reference, its bytes loaded when drawn. */
@@ -394,7 +400,7 @@ export type StepCode = { readonly code: string; readonly language?: string };
  */
 export type ToolCard = {
 	/** The call's words in the past tense ("Ran npm test"). */
-	describe?(call: CardCall): { label: Label };
+	describe?(call: CardCall): Label;
 	/** Its words while it runs ("Running npm test"); left out: `describe`'s. */
 	running?(call: CardCall): Label;
 	/**
@@ -420,11 +426,9 @@ export type ToolCard = {
 	 * asked for arguments kept only cut (a settled script's long call): their cut text shows instead.
 	 */
 	input?(call: ToolCall): StepCode | null;
-	/** What the call gave back, as code, in its step; `null`: nothing. Left out: its text output. */
-	output?(call: ToolCall): StepCode | null;
 	/**
 	 * The language its text output is in, colored in its step (a read's: its file's, `codeLanguage`); left out or
-	 * `undefined`: plain. Not for a card's own `output`, nor a failure's error.
+	 * `undefined`: plain. Not for a failure's error.
 	 */
 	outputLanguage?(call: ToolCall): string | undefined;
 	/**
@@ -434,7 +438,6 @@ export type ToolCard = {
 	 */
 	detail?: ComponentType<{ call: ToolCall }>;
 	/** When a script calls it. */
-	callInput?: ComponentType<{ call: NestedCall }>;
 	callDetail?: ComponentType<{ call: NestedCall }>;
 	/**
 	 * Its calls also show as rows of their own: a script's call right after the script's card (besides its place in the
@@ -566,9 +569,14 @@ export function sidePart<V>(entry: SideEntry<V> & { readonly route: RouteShape<V
 export function sidePart(entry: SideEntry<undefined> & { readonly route?: undefined }): SessionPart;
 export function sidePart<V>(entry: SideEntry<V> & { readonly route?: RouteShape<V> }): SessionPart {
 	const { component: Entry, route: shape } = entry;
-	// The entry's route is parsed here, with its own shape, so its one `V` never leaves this function.
+	// The entry's route is parsed here, with its own shape, so its one `V` never leaves this function; an entry has no
+	// shape only where `V` is `undefined` (the overloads).
 	const Hosted = ({ session, conversation, piece, onPiece }: SideHostProps) =>
-		createElement(Entry, { session, conversation, route: useHostedRoute(shape, piece, onPiece) });
+		createElement(Entry, {
+			session,
+			conversation,
+			route: useHostedRoute(shape, piece, onPiece) as ViewRoute<V>,
+		});
 	return {
 		slot: "side",
 		part: entry.token.part,
@@ -613,12 +621,18 @@ export const SessionParts = transcriptPlugin.registry<readonly SessionPart[], re
 export type SideOpenOptions = { readonly focus?: boolean };
 
 /**
- * What a session area offers what it shows: open a view in it, a side entry by its token at `value` (none: where it
- * was, else its start), or a thing by its id (where it lives is resolved, `ThingPlace`). A view open already stays
- * where it is; else it goes as a tab into the pane that last took a view other than the transcript, else beside the
- * transcript (a split to its right the first time).
+ * What a session area offers what it shows: its key, and open a view in it, a side entry by its token at `value` (none:
+ * where it was, else its start), or a thing by its id (seen where it lives, `ThingPlace`, where the reader's `Locate`
+ * there lets them in; else from the session where its `Locate` does; a hidden row never counts). A view open already
+ * stays where it is; else it goes as a tab into the pane that last took a view other than the transcript, else beside
+ * the transcript (a split to its right the first time).
  */
 export type SessionSide = {
+	/**
+	 * The area's key, made by its host once per area and kept for its life: page state of one area keys by it (the steps
+	 * marker: a run's line is pressed only where this area's steps view shows it).
+	 */
+	readonly area: string;
 	open<V>(entry: SidePartToken<V>, value?: V, options?: SideOpenOptions): void;
 	open(thing: ThingId, options?: SideOpenOptions): void;
 };
@@ -688,7 +702,7 @@ export type Attach = {
 
 /** How an upload of `Attach` ended: landed as a mention (its label the person's name of the file), or failed. */
 export type AttachResult =
-	| { readonly kind: "landed"; readonly mention: MentionPart }
+	| { readonly kind: "landed"; readonly mention: Omit<MentionChip, "id"> }
 	| { readonly kind: "failed"; readonly why: string };
 
 /**
@@ -709,12 +723,13 @@ export type TextSourceProps = {
 	readonly query: string;
 	readonly where: MentionWhere;
 	readonly scope: MentionScope;
-	/** Called per query; a later report for the same query replaces the earlier. Keeps its identity. */
-	readonly report: (found: {
-		readonly query: string;
-		readonly items: readonly TextItem[];
-		readonly done: boolean;
-	}) => void;
+	/**
+	 * Called per query; a later report for the same query replaces the earlier. Keeps its identity. `Found`'s report
+	 * (its `error`: why the search failed, said instead of "Nothing found"), with plain items.
+	 */
+	readonly report: (
+		found: Pick<Found<JsonValue>, "query" | "done" | "error"> & { readonly items: readonly TextItem[] },
+	) => void;
 };
 
 /** A plain completion: what the list shows of it, its rank (`rankLabel`'s scale), and the text a pick inserts. */

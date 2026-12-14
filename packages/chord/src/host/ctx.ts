@@ -1,7 +1,7 @@
-// The `ctx` a method handler gets (§8): its call's context, who called, the calling host's incarnation, call-scoped
-// references and child spans (`ctx.trace`, slice 9), its node of the call chain (old work during a reload, whether a
-// commit under it passed the seal fence); and the abort signal of a call's context, linked to long-lived sources until
-// it settles.
+// The `ctx` a method handler gets (§8): its call's context, who called, the calling host's incarnation and the origin
+// its link was admitted from, call-scoped references and child spans (`ctx.trace`, slice 9), its node of the call chain
+// (old work during a reload, whether a commit under it passed the seal fence); and the abort signal of a call's context,
+// linked to long-lived sources until it settles.
 
 import type { SpanAttributes, TelemetrySpan } from "@earendil-works/pi-telemetry";
 import { abortFrom } from "../context/abort-origin.ts";
@@ -20,6 +20,12 @@ export interface Ctx<P extends Principal = Principal> extends Context {
 	/** The calling host's incarnation over a link, this host's otherwise (R20). */
 	readonly incarnation: string;
 	/**
+	 * The web origin an entry point admitted the link this call arrived on from (`accept`'s `admittedOrigin`: the HTTP
+	 * links endpoint's `request.origin`); none for any other call: this host's own, a local object's handler, over a parent
+	 * or route link, a hold relayed from another host, a root, a routine.
+	 */
+	readonly admittedOrigin: string | undefined;
+	/**
 	 * A reference as the caller (`principal`) sees it, released when the handler settles; afterwards `get` throws
 	 * `released`.
 	 */
@@ -33,8 +39,15 @@ export interface Ctx<P extends Principal = Principal> extends Context {
 	trace<T>(name: string, attributes: SpanAttributes, fn: (ctx: Ctx<P>) => Promise<T>): Promise<T>;
 }
 
-/** Who makes a call: the principal it acts as and its host's incarnation. */
-export type Caller = { readonly principal: Principal | undefined; readonly incarnation: string };
+/**
+ * Who makes a call: the principal it acts as, its host's incarnation, and the web origin its link was admitted from
+ * (only for a hold arriving on an accepted link: never sent, never part of a sharing key).
+ */
+export type Caller = {
+	readonly principal: Principal | undefined;
+	readonly incarnation: string;
+	readonly admittedOrigin?: string;
+};
 
 /**
  * The ctx of one handler run (or root scope): its references are released by `settle` when it settled. A method
@@ -43,6 +56,7 @@ export type Caller = { readonly principal: Principal | undefined; readonly incar
 export class CallContext implements Ctx, CallNode {
 	readonly principal: Principal | undefined;
 	readonly incarnation: string;
+	readonly admittedOrigin: string | undefined;
 	readonly #context: Context;
 	readonly #host: AnyHost;
 	/** The attempt a method call runs on; `undefined` for a root scope, a routine or a job run (no chain node). */
@@ -58,6 +72,7 @@ export class CallContext implements Ctx, CallNode {
 		this.#context = context;
 		this.principal = caller.principal;
 		this.incarnation = caller.incarnation;
+		this.admittedOrigin = caller.admittedOrigin;
 		this.#host = host;
 		this.#on = on;
 	}
@@ -206,6 +221,10 @@ export class SpanCtx implements Ctx {
 
 	get incarnation(): string {
 		return this.#parent.incarnation;
+	}
+
+	get admittedOrigin(): string | undefined {
+		return this.#parent.admittedOrigin;
 	}
 
 	get abortSignal(): AbortSignal | undefined {

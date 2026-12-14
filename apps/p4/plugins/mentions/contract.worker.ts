@@ -23,7 +23,13 @@ import {
 	str,
 	type TableItem,
 } from "@earendil-works/p4/v1";
-import { ConversationKey, ExpandedInput, type Location, PlacedMention } from "@earendil-works/p4/v1/harness";
+import {
+	ConversationKey,
+	ExpandedInput,
+	type Location,
+	type LocationInput,
+	PlacedMention,
+} from "@earendil-works/p4/v1/harness";
 import type { ExecutionEnv } from "@earendil-works/p4/v1/worker";
 import type { SessionObjects } from "@earendil-works/p4/v1/worker/harness";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
@@ -42,7 +48,7 @@ export type ExpandAt = {
 	readonly objects: SessionObjects;
 	readonly conversation: ConversationKey;
 	readonly tools: (context: Context) => Promise<ToolsAt | undefined>;
-	readonly envAt: (location: Location, context: Context) => Promise<ExecutionEnv | undefined>;
+	readonly envAt: (location: LocationInput, context: Context) => Promise<ExecutionEnv | undefined>;
 };
 
 /** Where a conversation's tools run: its location (a machine and a folder) and their environment there. */

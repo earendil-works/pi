@@ -10,13 +10,13 @@ import {
 	Components,
 	componentOf,
 	MenuIcon,
-	PageRoot,
 	PiSettings,
 	pageHold,
 	pluginTitle,
 	useMe,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
+import { PageRoot } from "@earendil-works/p4/v1/web/kit";
 import { preferenceView } from "@earendil-works/p4/v1/web/preferences";
 import { AccountPart } from "./account-menu.tsx";
 import { PlacedSwitcher } from "./app-switcher.tsx";

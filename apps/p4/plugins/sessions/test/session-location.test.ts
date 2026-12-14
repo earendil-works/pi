@@ -1,17 +1,16 @@
-// Where a session runs (`session-location.tsx`) in a browser on the real server, at a phone's (400 px) and a desktop's
-// (1300 px) widths: the line under the session's title in the coding app reads its folder in the folder picker's
-// words (`~/…` below This device's home, This device's folder alone; a folder outside the home as its full path).
-// With Configure (the owner) it is the folder picker: a press opens its choices, a pick moves the session's default and
-// its main conversation (the agent thing's rows), records the person's recent folder, and the line shows the new place
-// at once; a move made elsewhere (the agent thing's `moveLocation` on the server) reaches the line live. Without
-// Configure (a Viewer, no Use of the machine: its full path) a press opens it whole, read only (the machine and the
-// folder as rows, the full path under them): a sheet on a phone whose Back closes it with the address kept, a popover
-// on a desktop. Screenshots go to
-// `SHOTS`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// Where a session runs (`session-location.tsx`) in a browser on the real server: the line under the session's title in
+// the coding app reads its folder in the folder picker's words (`~/…` below This device's home, This device's folder
+// alone). With Configure (the owner, on a desktop: 1300 px, the popover drawn whole) it is the folder picker: a press
+// opens its choices, a pick moves the session's default and its main conversation (the agent thing's rows), records the
+// person's recent folder, and the line shows the new place at once. Without Configure (a Viewer, no Use of the machine:
+// its full path; on a phone: 400 px) a press opens it whole, read only (the machine and the folder as rows, the full path
+// under them), a sheet whose Back closes it with the address kept. The phone's pick, the desktop's read-only popover, a
+// move made elsewhere and a folder outside the home are page stand-ins' (`session-location.test.tsx`, ERNDL-1768).
+// Screenshots go to `SHOTS`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, sessionOf, until, type WorkspaceId } from "@earendil-works/p4/v1";
 import { MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
@@ -40,7 +39,7 @@ const LINE = "[data-sessions-where]";
 /** The picker's line under the session's title (Configure). */
 const PICKER = "[data-title-bar] [data-sessions-location]";
 
-/** A phone's and a desktop's widths for the shots. */
+/** A phone's and a desktop's widths. */
 const NARROW: Viewport = { ...PHONE, width: 400 };
 const WIDE: Viewport = { ...DESKTOP, width: 1300 };
 
@@ -114,100 +113,63 @@ async function opened(
 }
 
 describe("where a session runs", { skip: BROWSER_SKIP }, () => {
-	for (const viewport of [NARROW, WIDE]) {
-		const look = viewport.phone ? "phone" : "desktop";
-		it(`opens the folder picker with Configure: a pick moves the session and its main conversation (${look})`, async () => {
-			await opened(viewport, owner, async (page) => {
-				const { browser } = page;
-				const folder = join(page.server.home, "code", "webshop");
-				await mkdir(folder, { recursive: true });
-				const { pi, session, machine } = await madeAt(page.server, folder);
-				await page.open(sessionAddress(pi, session));
-				await reads(page, PICKER, "~/code/webshop");
-				await browser.screenshot(join(SHOTS, `where-${look}-1-line.png`));
-				await browser.click(PICKER);
-				await browser.wait(`document.querySelector("[data-sessions-location-home]:not([disabled])") !== null`);
-				// The popover drawn whole (its opening transition done) before the shot.
-				if (!viewport.phone)
-					await browser.wait(
-						`getComputedStyle(document.querySelector("[data-sessions-location-popup]")).opacity === "1"`,
-					);
-				await browser.screenshot(join(SHOTS, `where-${look}-2-picker.png`));
-				await browser.click("[data-sessions-location-home]");
-				await reads(page, PICKER, "~");
-				const home = page.server.home;
-				await eventually(
-					() => stored(page.server, session),
-					(now) => now.location === home && now.main === home,
-				);
-				const by = (await owner(page.server, context)).person;
-				const agents = await page.server.host.get(AgentStore, {}, context);
-				assert.ok(
-					(await agents.recent.ofMachine.page({ person: by, machine }, 10, context)).items.includes(
-						ids.folder(home),
-					),
-					"the person's move is their recent folder",
-				);
-				await browser.screenshot(join(SHOTS, `where-${look}-3-moved.png`));
-			});
-		});
-	}
-
-	it("follows a move made elsewhere, live", async () => {
+	it("opens the folder picker with Configure: a pick moves the session and its main conversation (desktop)", async () => {
 		await opened(WIDE, owner, async (page) => {
+			const { browser } = page;
 			const folder = join(page.server.home, "code", "webshop");
 			await mkdir(folder, { recursive: true });
 			const { pi, session, machine } = await madeAt(page.server, folder);
 			await page.open(sessionAddress(pi, session));
 			await reads(page, PICKER, "~/code/webshop");
-			const { agentThing } = await stored(page.server, session);
+			await browser.screenshot(join(SHOTS, "where-desktop-1-line.png"));
+			await browser.click(PICKER);
+			await browser.wait(`document.querySelector("[data-sessions-location-home]:not([disabled])") !== null`);
+			// The popover drawn whole (its opening transition done) before the shot.
+			await browser.wait(
+				`getComputedStyle(document.querySelector("[data-sessions-location-popup]")).opacity === "1"`,
+			);
+			await browser.screenshot(join(SHOTS, "where-desktop-2-picker.png"));
+			await browser.click("[data-sessions-location-home]");
+			await reads(page, PICKER, "~");
+			const home = page.server.home;
+			await eventually(
+				() => stored(page.server, session),
+				(now) => now.location === home && now.main === home,
+			);
+			const by = (await owner(page.server, context)).person;
 			const agents = await page.server.host.get(AgentStore, {}, context);
-			const elsewhere = { machine, folder: ids.folder(join(page.server.home, "elsewhere")) };
-			await agents.moveLocation({ agentThing, conversation: ROOT_CONVERSATION, location: elsewhere }, context);
-			await reads(page, PICKER, "~/elsewhere");
+			assert.ok(
+				(await agents.recent.ofMachine.page({ person: by, machine }, 10, context)).items.includes(ids.folder(home)),
+				"the person's move is their recent folder",
+			);
+			await browser.screenshot(join(SHOTS, "where-desktop-3-moved.png"));
 		});
 	});
 
-	for (const viewport of [NARROW, WIDE]) {
-		const look = viewport.phone ? "phone" : "desktop";
-		// A Viewer has no Use of the machine: its home stays unknown to them, so the folder reads as its full path.
-		it(`opens it whole, read only, without Configure (${look})`, async () => {
-			let made: Awaited<ReturnType<typeof madeAt>> | undefined;
-			let folder = "";
-			const viewer = async (server: OpenedPage["server"], ctx: typeof context) => {
-				folder = join(server.home, "code", "webshop");
-				await mkdir(folder, { recursive: true });
-				made = await madeAt(server, folder);
-				return person(server, { name: "Kim", in: [made.session], role: "viewer" }, ctx);
-			};
-			await opened(viewport, viewer, async (page) => {
-				const { browser } = page;
-				await page.open(sessionAddress(made!.pi, made!.session));
-				await reads(page, LINE, folder);
-				assert.ok(
-					await browser.evaluate(`document.querySelector(${JSON.stringify(PICKER)}) === null`),
-					"no picker",
-				);
-				const address = await browser.evaluate<string>("location.pathname + location.search");
-				await browser.click(LINE);
-				const whole = "[data-sessions-where-popup]";
-				assert.equal(await textOf(page, `${whole} [data-sessions-where-folder]`), folder, "the full path");
-				assert.match(await textOf(page, whole), /MachineThis device.*Folder/);
-				await browser.screenshot(join(SHOTS, `where-${look}-4-read-only.png`));
-				if (viewport.phone) await browser.back();
-				else await browser.escape();
-				await browser.wait(`document.querySelector(${JSON.stringify(whole)}) === null`);
-				assert.equal(await browser.evaluate<string>("location.pathname + location.search"), address);
-			});
-		});
-	}
-
-	it("reads a folder outside the home as its full path", async () => {
-		await opened(WIDE, owner, async (page) => {
-			const outside = dirname(page.server.home);
-			const { pi, session } = await madeAt(page.server, outside);
-			await page.open(sessionAddress(pi, session));
-			await reads(page, PICKER, outside);
+	// A Viewer has no Use of the machine: its home stays unknown to them, so the folder reads as its full path.
+	it("opens it whole, read only, without Configure (phone)", async () => {
+		let made: Awaited<ReturnType<typeof madeAt>> | undefined;
+		let folder = "";
+		const viewer = async (server: OpenedPage["server"], ctx: typeof context) => {
+			folder = join(server.home, "code", "webshop");
+			await mkdir(folder, { recursive: true });
+			made = await madeAt(server, folder);
+			return person(server, { name: "Kim", in: [made.session], role: "viewer" }, ctx);
+		};
+		await opened(NARROW, viewer, async (page) => {
+			const { browser } = page;
+			await page.open(sessionAddress(made!.pi, made!.session));
+			await reads(page, LINE, folder);
+			assert.ok(await browser.evaluate(`document.querySelector(${JSON.stringify(PICKER)}) === null`), "no picker");
+			const address = await browser.evaluate<string>("location.pathname + location.search");
+			await browser.click(LINE);
+			const whole = "[data-sessions-where-popup]";
+			assert.equal(await textOf(page, `${whole} [data-sessions-where-folder]`), folder, "the full path");
+			assert.match(await textOf(page, whole), /MachineThis device.*Folder/);
+			await browser.screenshot(join(SHOTS, "where-phone-4-read-only.png"));
+			await browser.back();
+			await browser.wait(`document.querySelector(${JSON.stringify(whole)}) === null`);
+			assert.equal(await browser.evaluate<string>("location.pathname + location.search"), address);
 		});
 	});
 });

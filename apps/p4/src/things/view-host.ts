@@ -1,17 +1,17 @@
 // Links and moves to a target (target §18, §21): `useLinks()` answers `href(target, to?)`, a link's address, and
 // `open(target, to?)`, a move, both by the target's ids alone and a `Destination` (`destination.ts`). An `href` reads
 // nothing: it is the target's arrival address (`/at/w/<ws>…`) naming what the link asks, made in the app drawing the
-// page (`useDrawingApp`), under the host's link base; the page resolves it on arrival by the target's own `Locate`
-// and replaces it with the full address (`page-view.ts`), so a list of fifty links sends no hold. `open` asks the
-// nearest view host: a host showing targets in its own parts (an app's panes) provides one (`ViewHostProvider`),
-// else the page's host moves the page: to the full address at once where the target's workspace is on the path the
-// page shows (no read: the same rule the arrival applies, `arrivalOf`), else to the arrival address. A target denied
-// there shows "Not available" at that address, a history entry Back leaves. `replace` is `open` in place of the
-// current entry (an app correcting an arriving address into its own form, which a push would leave as a wrong Back
-// step); under a provider, which keeps no history of the page's, it is the provider's `open`. The page's host is one per Chord host, bound to what the page still draws (`PageHostBinding`, a page hold),
-// which also tells the app drawing the page. Named apart from Chord React's `useHost`/`HostProvider`, which `/v1/web`
-// exports too and which mean a Chord host (where code runs). Browser only, in the base's page code (`/v1/web`): the one
-// copy the page's view and every part share.
+// page (`useDrawingApp`), under the host's link base; the page resolves it on arrival by the target's own `Locate` and
+// replaces it with the full address (`page-view.ts`), so a list of fifty links sends no hold. `open` asks the nearest
+// view host: a host showing targets in its own parts (an app's panes) provides one (`ViewHostProvider`), else the
+// page's host moves the page: to the full address at once where the target's workspace is on the path the page shows
+// (no read: the same rule the arrival applies, `arrivalOf`), else to the arrival address. A target denied there shows
+// "Not available" at that address, a history entry Back leaves. `replace` is `open` in place of the current entry (an
+// app correcting an arriving address into its own form, which a push would leave as a wrong Back step); under a
+// provider, which keeps no history of the page's, it is the provider's `open`. The page's host is one per Chord host,
+// bound to what the page still draws (`PageHostBinding`, a page hold), which also tells the app drawing the page. Named
+// apart from Chord React's `useHost` (`/v1/web`) and `HostProvider` (the base's), which mean a Chord host (where
+// code runs). Browser only, in the base's page code (`/v1/web`): the one copy the page's view and every part share.
 
 import type { PathRow, ViewId } from "@earendil-works/p4/v1";
 import { navigate, redirect, type Target, useHost, useLinkHref, useRegistry } from "@earendil-works/p4/v1/web";

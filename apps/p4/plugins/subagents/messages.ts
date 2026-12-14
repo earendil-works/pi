@@ -32,6 +32,7 @@ export const messages = subagentsPlugin.messages({
 		more: (name: string) => `More for ${name}`,
 		archive: "Archive",
 		restore: "Restore",
+		unavailable: "Not available",
 		// A subagent's breadcrumb, the title of a session view bound to it.
 		back: "Back to the main conversation",
 		// The subagent tool's card.

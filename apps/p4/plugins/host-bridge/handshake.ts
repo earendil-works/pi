@@ -14,7 +14,7 @@ export type NumberedHello = { readonly kind: "hello"; readonly sequence: number 
 export type NumberedValues = { readonly kind: "values"; readonly sequence: number };
 
 /** A capability's message from the host. */
-export type CapabilityMessage = { readonly kind: "pointer" | "navigate" };
+export type CapabilityMessage = { readonly kind: "pointer" | "navigate" | "download" | "over" | "drop" };
 
 /**
  * What a bridge does with the host's messages the handshake took; values come with the `origin` they came from

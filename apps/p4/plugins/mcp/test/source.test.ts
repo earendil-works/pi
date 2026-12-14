@@ -56,7 +56,12 @@ beforeEach(async () => {
 		facet: defineFacet((host) =>
 			host.serve(ServerRuntime, {
 				compose: () =>
-					({ machine: { user: "ann", hostname: "test" }, dataDir: dir, home: dir }) as unknown as ServerRuntime,
+					({
+						machine: { user: "ann", hostname: "test" },
+						dataDir: dir,
+						stateDir: dir,
+						home: dir,
+					}) as unknown as ServerRuntime,
 			}),
 		),
 	};

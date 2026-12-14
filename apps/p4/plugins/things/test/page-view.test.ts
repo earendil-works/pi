@@ -306,13 +306,12 @@ describe("a thing whose kind has no view", { skip: BROWSER_SKIP }, () => {
 						const { urls } = await page.browser.history();
 						assert.equal(urls.filter((url) => url.endsWith(`/t/${tag}`)).length, 0, "no entry names no face");
 						await settingsOf(page, "thing");
-						// From its workspace's Settings, its row's sheet's Open, as a person reaches it: exactly one step (the
-						// sheet's entry taken), and one Back returns.
+						// From its workspace's Settings, its row, as a person reaches it: exactly one step, and one Back
+						// returns.
 						await page.open(pathTo([tree.pi, P], "/settings"));
 						await settingsOf(page, "workspace");
 						const before = await page.browser.history();
 						await page.browser.click(`[data-things-row="${tag}"]`);
-						await page.browser.click(`[data-things-thing-sheet] [data-things-row-open]`);
 						await at(page, face);
 						await settingsOf(page, "thing");
 						await page.browser.screenshot(`${SHOTS}/no-view-settings-${width}-${colorScheme}.png`);

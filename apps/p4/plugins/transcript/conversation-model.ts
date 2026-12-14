@@ -5,11 +5,15 @@
 // ledger (Durable's `pi.usage`, changed only by the commits that record a response), and the live slices
 // (`LiveStore`). Components subscribe to the items (a commit, a page) and the ledger, or to one live slice; nothing
 // they hear of re-renders the others. One model per held feed, kept by the facet's `ConversationModels` while the feed
-// lives; it follows the view while something subscribes.
+// lives; it follows the view while a part holding the feed follows it (`follow`: every part that shows the
+// conversation, through `useConversationHold`, so a part listening to its items or a live slice alone is covered).
+// Every call it makes (the watch, a page, a gap) goes through the `overlap` of the component that asked for it
+// (`useAction`; they may be out together, none waits): the model has no context of its own.
 
-import { BACKGROUND_CONTEXT, type Context, reportError, withAbortSignal } from "@earendil-works/p4/v1";
+import { type Context, reportError, withAbortSignal } from "@earendil-works/p4/v1";
 import type { EntriesPage, EntriesQuery, ImageRef } from "@earendil-works/p4/v1/sessions";
 import {
+	type Action,
 	ConversationTranscript,
 	type ConversationView,
 	type EntryLoader,
@@ -27,18 +31,32 @@ export type FeedRef = {
 	image(ref: ImageRef, context: Context): Promise<Uint8Array>;
 };
 
-/** A watch of the feed's view, as the model starts and stops it. */
+/** A watch of the feed's view, as the model starts and stops it (Chord's `WatchHandle`, as far as the model uses it). */
 type FeedWatch = {
 	readonly value: unknown;
-	start(listener: (call: { kind: "value"; value: unknown } | { kind: "failed"; error: unknown }) => void): void;
+	start(
+		listener: (call: { kind: "value"; value: unknown } | { kind: "failed"; error: unknown }) => Promise<void>,
+	): void;
 	stop(): Promise<unknown>;
 };
 
-/** What the model has: nothing yet, a conversation that isn't there, or the conversation. */
-export type ModelState = "waiting" | "missing" | "ready";
+/**
+ * What the model has: nothing yet, a conversation that isn't there, the view's watch failed or its latest value did
+ * (until a value comes again, or it is followed again: Retry, the next first follower), or the conversation.
+ */
+export type ModelState = "waiting" | "missing" | "failed" | "ready";
 
-/** Where loading earlier entries stands: more to load, loading, or the conversation's start reached. */
-export type Earlier = "more" | "loading" | "start";
+/**
+ * Where loading earlier entries stands: more to load, loading, the last load failed (it waits for `retryEarlier`, a
+ * press: the list asks for earlier entries at every scroll frame), or the conversation's start reached.
+ */
+export type Earlier = "more" | "loading" | "failed" | "start";
+
+/**
+ * A component's way to run a call (`useAction`'s `overlap`), through which the model makes one: the watch, a page and a
+ * gap's page may be out together, so none waits for another.
+ */
+export type Run = Action["overlap"];
 
 /** One page of earlier entries or of a gap: as many as `entries` answers at most. */
 const PAGE = 100;
@@ -50,9 +68,21 @@ export class ConversationModel {
 	readonly #transcript: ConversationTranscript;
 	#items: readonly TranscriptItem[] = [];
 	#ledger: UsageLedger | undefined;
+	/** The latest view merged: a page that completes publishes the items as of it, never its own older answer. */
+	#view: ConversationView | undefined;
 	#earlier: Earlier = "start";
 	#state: ModelState = "waiting";
+	/**
+	 * The gaps loading or whose last load failed, by their bounds (`gapKey`), not by item: a merge may hand out the same
+	 * gap as a new item (across a hole in the entries' ids), and its row asks again for each. One load per gap at a time;
+	 * a failed gap waits for `retryGap`, a press (a drawn gap would load again at once). Only gaps the items hold are
+	 * kept: one that shrank or went is dropped at the next change of the items (`#keepGapsIn`), so there are never more
+	 * than the gaps shown.
+	 */
+	readonly #gaps = new Map<string, GapLoad>();
 	readonly #listeners = new Set<() => void>();
+	/** How many parts follow the view now: the first starts the watch, the last one gone stops it. */
+	#followers = 0;
 	#watch: { readonly abort: AbortController; handle: FeedWatch | undefined } | undefined;
 
 	constructor(feed: FeedRef, schedule: Schedule) {
@@ -81,71 +111,154 @@ export class ConversationModel {
 		return this.#earlier;
 	}
 
+	/** Whether `gap`'s last load failed. */
+	gapFailed(gap: Gap): boolean {
+		return this.#gaps.get(gapKey(gap))?.kind === "failed";
+	}
+
 	/**
-	 * Calls `listener` when the items, the ledger, `state` or `earlier` change; the first subscriber starts following
-	 * the view. One function for the model's life (`useSyncExternalStore` subscribes again whenever its `subscribe`
-	 * changes: a new one per render would let go of the view and follow it again after every render).
+	 * Calls `listener` when the items, the ledger, `state` or `earlier` change. One function for the model's life
+	 * (`useSyncExternalStore` subscribes again whenever its `subscribe` changes).
 	 */
 	readonly subscribe = (listener: () => void): (() => void) => {
-		this.#listeners.add(listener);
-		if (this.#listeners.size === 1) this.#follow();
+		// One entry per subscription, so the same function subscribed twice hears twice until both end.
+		const entry = () => listener();
+		this.#listeners.add(entry);
 		return () => {
-			this.#listeners.delete(listener);
-			if (this.#listeners.size === 0) this.#unfollow();
+			this.#listeners.delete(entry);
 		};
 	};
 
-	/** Loads the page before the oldest entry held (one load at a time). */
-	loadEarlier(): void {
+	/**
+	 * Follows the view until the returned function is called (once counts): the first follower starts the watch
+	 * through `run`, the last one gone stops it and settles the live slices.
+	 */
+	follow(run: Run): () => void {
+		this.#followers++;
+		if (this.#followers === 1) this.#follow(run);
+		let followed = true;
+		return () => {
+			if (!followed) return;
+			followed = false;
+			this.#followers--;
+			if (this.#followers === 0) this.#unfollow();
+		};
+	}
+
+	/**
+	 * Loads the page before the oldest entry held through `run` (one load at a time; none after a failure until
+	 * `retryEarlier`).
+	 */
+	loadEarlier(run: Run): void {
 		if (this.#earlier !== "more") return;
 		this.#earlier = "loading";
 		this.#notify();
-		this.#transcript.loadEarlier(BACKGROUND_CONTEXT).then(
-			(view) => this.#take(view.items),
-			(error: unknown) => {
-				this.#earlier = "more";
-				this.#notify();
-				reportError("transcript: earlier entries", error, BACKGROUND_CONTEXT);
-			},
-		);
+		void run((ctx) => this.#transcript.loadEarlier(ctx)).then((loaded) => {
+			if (loaded.kind === "done") return this.#take(this.#current(loaded.value.items), "more");
+			this.#earlier = "failed";
+			this.#notify();
+			reportError("transcript: earlier entries", loaded.error);
+		});
 	}
 
-	/** Loads the next page of `gap`. */
-	fillGap(gap: Gap): void {
-		this.#transcript.fillGap(gap, BACKGROUND_CONTEXT).then(
-			(view) => this.#take(view.items),
-			(error: unknown) => reportError("transcript: a gap's entries", error, BACKGROUND_CONTEXT),
-		);
+	/** Loads the earlier page again through `run` after its load failed (the reader's Retry). */
+	retryEarlier(run: Run): void {
+		if (this.#earlier !== "failed") return;
+		this.#earlier = "more";
+		this.loadEarlier(run);
 	}
 
-	#follow(): void {
+	/**
+	 * Loads the next page of `gap` through `run`: none while a load of it is out (whatever item asks), none after a
+	 * failure until `retryGap`.
+	 */
+	fillGap(gap: Gap, run: Run): void {
+		const key = gapKey(gap);
+		if (this.#gaps.has(key)) return;
+		const load: GapLoad = { kind: "loading" };
+		this.#gaps.set(key, load);
+		void run((ctx) => this.#transcript.fillGap(gap, ctx)).then((filled) => {
+			// Whether this is still the gap's load: one gone from the items meanwhile (filled by a value, shrunk) took
+			// its load along.
+			const current = this.#gaps.get(key) === load;
+			if (filled.kind === "done") {
+				if (current) this.#gaps.delete(key);
+				this.#take(this.#current(filled.value.items), this.#earlier);
+				return;
+			}
+			// A gap no longer shown records no failure: no row waits for its Retry.
+			if (!current) return;
+			this.#gaps.set(key, { kind: "failed" });
+			this.#notify();
+			reportError("transcript: a gap's entries", filled.error);
+		});
+	}
+
+	/** Loads `gap` again through `run` after its load failed (the reader's Retry). */
+	retryGap(gap: Gap, run: Run): void {
+		if (!this.gapFailed(gap)) return;
+		this.#gaps.delete(gapKey(gap));
+		this.#notify();
+		this.fillGap(gap, run);
+	}
+
+	/** Follows the view again through `run` after its watch or its latest value failed (the reader's Retry). */
+	retry(run: Run): void {
+		if (this.#state !== "failed" || this.#followers === 0) return;
+		this.#follow(run);
+	}
+
+	/**
+	 * Starts a watch of the view through `run`, retiring the one before (a failed one Retry replaces): one watch at a
+	 * time.
+	 */
+	#follow(run: Run): void {
+		this.#stopWatch();
+		if (this.#state === "failed") {
+			this.#state = "waiting";
+			this.#notify();
+		}
 		const abort = new AbortController();
 		const watch: { abort: AbortController; handle: FeedWatch | undefined } = { abort, handle: undefined };
 		this.#watch = watch;
-		this.feed.view.watch(withAbortSignal(abort.signal, BACKGROUND_CONTEXT)).then(
-			(handle) => {
-				if (abort.signal.aborted) {
-					void handle.stop();
-					return;
-				}
-				watch.handle = handle;
-				this.#merge(handle.value);
-				handle.start((call) => {
-					if (call.kind === "value") this.#merge(call.value);
-				});
-			},
-			(error: unknown) => {
-				if (!abort.signal.aborted) reportError("transcript: the conversation's view", error, BACKGROUND_CONTEXT);
-			},
-		);
+		void run((ctx) => this.feed.view.watch(withAbortSignal(abort.signal, ctx))).then((watched) => {
+			if (watched.kind === "failed") {
+				if (!abort.signal.aborted) this.#fail(watched.error);
+				return;
+			}
+			const handle = watched.value;
+			if (abort.signal.aborted) {
+				void handle.stop();
+				return;
+			}
+			watch.handle = handle;
+			this.#merge(handle.value);
+			// A failed value shows as failed (the rows held are no longer current); the watch keeps listening, and its
+			// next value is current again.
+			handle.start(async (call) => {
+				if (abort.signal.aborted) return;
+				if (call.kind === "value") this.#merge(call.value);
+				else this.#fail(call.error);
+			});
+		});
 	}
 
-	#unfollow(): void {
+	#fail(error: unknown): void {
+		this.#state = "failed";
+		this.#notify();
+		reportError("transcript: the conversation's view", error);
+	}
+
+	#stopWatch(): void {
 		const watch = this.#watch;
 		this.#watch = undefined;
 		watch?.abort.abort();
 		void watch?.handle?.stop();
-		this.live.close();
+	}
+
+	#unfollow(): void {
+		this.#stopWatch();
+		this.live.settle();
 	}
 
 	#merge(value: unknown): void {
@@ -157,34 +270,62 @@ export class ConversationModel {
 			return;
 		}
 		const view = value as ConversationView;
+		this.#view = view;
 		const merged = this.#transcript.merge(view);
 		this.live.set(view.docs);
 		// Durable's document, which the view carries as plain JSON (`UsageState` of its `harness/usage.ts`).
 		const ledger = view.docs["pi.usage"] as unknown as UsageLedger | undefined;
 		const spent = ledger !== this.#ledger;
 		this.#ledger = ledger;
+		// A merge keeps where loading earlier entries stands (a load under way or failed stays so); the first view
+		// with an earlier marker has more.
+		const earlier = this.#earlier === "start" ? "more" : this.#earlier;
 		if (this.#state === "ready") {
-			if (!this.#take(merged.items) && spent) this.#notify();
+			if (!this.#take(merged.items, earlier) && spent) this.#notify();
 			return;
 		}
+		// The live slices as of this value show with the rows: a part mounting at "ready" reads them, never a frame of
+		// idle slices before them (arrivals would take a call already done as a new one).
+		this.live.settle();
 		this.#state = "ready";
+		this.#keepGapsIn(merged.items);
 		this.#items = merged.items;
-		this.#earlier = earlierOf(merged.items, "more");
+		this.#earlier = earlierOf(merged.items, earlier);
 		this.#notify();
 	}
 
 	/**
-	 * Takes the transcript's items after a merge or a load: listeners hear of a change of the items or of `earlier`.
-	 * Answers whether they did.
+	 * The transcript's items now, after a page or a gap whose answer was `loaded`: a watch may have merged a newer value
+	 * after the load's own items were taken (its continuation runs later), so the latest view is merged again, adding
+	 * nothing, which answers the items as they are (one pass over them, as a merge costs).
 	 */
-	#take(items: readonly TranscriptItem[]): boolean {
-		// A merge while earlier entries load keeps "loading"; the load's own items end it.
-		const earlier = earlierOf(items, items === this.#items && this.#earlier === "loading" ? "loading" : "more");
-		if (items === this.#items && earlier === this.#earlier) return false;
+	#current(loaded: readonly TranscriptItem[]): readonly TranscriptItem[] {
+		return this.#view === undefined ? loaded : this.#transcript.merge(this.#view).items;
+	}
+
+	/**
+	 * Takes the transcript's items after a merge or a load, `earlier` where loading earlier entries stands unless they
+	 * reach the start: listeners hear of a change of the items or of `earlier`. Answers whether they did.
+	 */
+	#take(items: readonly TranscriptItem[], earlier: Earlier): boolean {
+		const next = earlierOf(items, earlier);
+		if (items === this.#items && next === this.#earlier) return false;
+		if (items !== this.#items) this.#keepGapsIn(items);
 		this.#items = items;
-		this.#earlier = earlier;
+		this.#earlier = next;
 		this.#notify();
 		return true;
+	}
+
+	/**
+	 * Drops the loads and failures of gaps `items` no longer hold (filled, shrunk or gone), in one pass over the items:
+	 * they stay as few as the gaps.
+	 */
+	#keepGapsIn(items: readonly TranscriptItem[]): void {
+		if (this.#gaps.size === 0) return;
+		const held = new Set<string>();
+		for (const item of items) if (item.kind === "gap") held.add(gapKey(item));
+		for (const key of this.#gaps.keys()) if (!held.has(key)) this.#gaps.delete(key);
 	}
 
 	#notify(): void {
@@ -192,8 +333,16 @@ export class ConversationModel {
 	}
 }
 
+/** A gap's load: out, or failed (until Retry). One object per load, so a late answer knows it is still the current one. */
+type GapLoad = { readonly kind: "loading" } | { readonly kind: "failed" };
+
+/** A gap's key: its bounds, the same whatever item hands them out. */
+function gapKey(gap: Gap): string {
+	return `${gap.after}/${gap.upTo}`;
+}
+
 /** Where loading earlier entries stands for `items`: the start reached when nothing is earlier, else `held`. */
-function earlierOf(items: readonly TranscriptItem[], held: "more" | "loading"): Earlier {
+function earlierOf(items: readonly TranscriptItem[], held: Earlier): Earlier {
 	return items[0]?.kind === "earlier" ? held : "start";
 }
 

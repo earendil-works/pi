@@ -34,7 +34,7 @@ function row(terminal: string, ended?: number): TerminalRow {
 
 /** A running terminal's screen, its program last printing at `outputAt`. */
 function screen(terminal: string, outputAt: number): TerminalScreen {
-	return { terminal: id(terminal), title: "", cols: 80, rows: 24, reachable: true, outputAt: at(outputAt) };
+	return { terminal: id(terminal), title: "", reachable: true, outputAt: at(outputAt) };
 }
 
 describe("what the person hasn't seen", () => {

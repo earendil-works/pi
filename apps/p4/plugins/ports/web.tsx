@@ -17,6 +17,7 @@ export default defineFacet((_host, self) => {
 		title: messages.message("kindTitle"),
 		icon: LanIcon,
 		views: [],
+		configuration: true,
 		settings: { component: ForwardsSettings },
 		hiddenLine: messages.message("hiddenLine"),
 	});

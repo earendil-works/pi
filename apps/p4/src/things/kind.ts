@@ -2,16 +2,15 @@
 // contract (`Kind.contract`, decision 172), made here with the things layer's params `{ workspace, thing }`, its host
 // address and its admission, plus the `name` every reference has; the things layer keeps its own data beside it
 // (`info`: whom each tick is for and the lowest rung that has it, the kind's rung table, who may make things of the
-// kind (`make`), whether a nearer one overrides, the make input, the plugin's seeded thing, the interface it implements
-// and its chain of versions). A
-// kind implementing an interface (target §7) has the interface's members and ticks merged into its declaration before
-// its contract is made, under two tick rules (a plain interface member stays plain; a kind adds nothing to an interface
-// tick) and with every inherited name reserved. A kind's next version is `Kind.evolve(editor, data?)`: Chord's `evolve`
-// on the contract (its edits recorded, a kind's own refused where they touch its interface's part), with
-// `data.implements` its interface's later steps replayed first, the things data carried and overridden. Declaration
-// policy Chord can't know (audience and rung over the closure, labels required: `declaration.ts`, shared with
-// interfaces; the interface rules: here) is checked in the types and
-// at declaration. Data only: kinds' contract files import it, on every host.
+// kind (`make`), whether a nearer one overrides, whether it only shapes workspaces made below, the make input, the
+// plugin's seeded thing, the interface it implements and its chain of versions). A kind implementing an interface
+// (target §7) has the interface's members and ticks merged into its declaration before its contract is made, under two
+// tick rules (a plain interface member stays plain; a kind adds nothing to an interface tick) and with every inherited
+// name reserved. A kind's next version is `Kind.evolve(editor, data?)`: Chord's `evolve` on the contract (its edits
+// recorded, a kind's own refused where they touch its interface's part), with `data.implements` its interface's later
+// steps replayed first, the things data carried and overridden. Declaration policy Chord can't know (audience and rung
+// over the closure, labels required: `declaration.ts`, shared with interfaces; the interface rules: here) is checked in
+// the types and at declaration. Data only: kinds' contract files import it, on every host.
 
 import {
 	type Brand,
@@ -125,13 +124,16 @@ export type KindInfo = {
 	readonly table: RungTable;
 	/** Who may make one (`undefined`: only its plugin's server code). */
 	readonly make: Make | undefined;
-	/** Whether a nearer one overrides those above, one per place. */
+	/**
+	 * Whether a nearer one overrides those above, one per place (otherwise the kind adds up: every one on the path
+	 * applies, any number per place).
+	 */
 	readonly override: boolean;
 	/**
-	 * Whether a place holds at most one of it, all of them on the path applying (an additive kind otherwise: hideable,
-	 * hidden by a quiet place); `override` implies one per place (`onePerPlace`).
+	 * Whether its things only shape workspaces made below the place they live in (session defaults): none lives in a
+	 * workspace that holds no workspaces (`appliesOnlyBelow`).
 	 */
-	readonly onePerPlace: boolean;
+	readonly appliesOnlyBelow: boolean;
 	/** The schema of what the make step hands over (an object; `obj({})` when nothing is asked). */
 	readonly input: Schema;
 	readonly seed: SeedDeclaration | undefined;
@@ -145,11 +147,6 @@ export type KindInfo = {
 	 */
 	readonly versions: readonly KindVersion[];
 };
-
-/** Whether a place holds at most one thing of `kind`: one declared so, or an `override` kind. */
-export function onePerPlace(kind: Pick<KindInfo, "override" | "onePerPlace">): boolean {
-	return kind.override || kind.onePerPlace;
-}
 
 /**
  * One version of a kind: its contract handle, the interface version it implemented, and what it changed from the
@@ -171,7 +168,7 @@ export type KindData<T extends string = string, I extends Schema = Schema> = {
 	readonly atLeast?: { readonly [K in T]?: AtLeast };
 	readonly make?: MakeDeclaration;
 	readonly override?: boolean;
-	readonly onePerPlace?: boolean;
+	readonly appliesOnlyBelow?: boolean;
 	readonly input?: I;
 	readonly seed?: SeedDeclaration;
 	/** A new summary: a higher version with `migrate` (`summary.ts`), or the one before. */
@@ -509,14 +506,20 @@ export type Declaration<
 	} & PlainStaysPlain<T, PlainOf<F>>;
 	/** Who may make one (left out: only its plugin's server code). */
 	readonly make?: MakeDeclaration;
-	/** Whether a nearer one overrides those above, one per place (`false` when left out). */
+	/**
+	 * Whether a nearer one overrides those above (`false` when left out: the kind adds up, every one from Pi down
+	 * applying, any number per place, each hideable at a place below). An `override` kind: one per place (a second make
+	 * or a move into a place with one is refused), the nearest shown applies, and hiding one from above at a place hides
+	 * the kind from above there and below (Override here, Disable here).
+	 */
 	readonly override?: boolean;
 	/**
-	 * Whether a place holds at most one of it (`false` when left out): every one on the path applies, Pi's first, the
-	 * nearest last (instructions: Pi's, a project's, a session's); a second make or a move into a place with one is
-	 * refused. An `override` kind is one per place whatever this says.
+	 * Whether its things only shape workspaces made below the place they live in (`false` when left out): session
+	 * defaults, read when a session is made below. None lives in a workspace that holds no workspaces (a leaf, a
+	 * session): `makes` leaves it out there, and a make there (also with a new workspace) or a move there is refused
+	 * (`appliesOnlyBelow`).
 	 */
-	readonly onePerPlace?: boolean;
+	readonly appliesOnlyBelow?: boolean;
 	readonly input?: I;
 	readonly seed?: SeedDeclaration<Static<I>>;
 	/** Its rows' summary (`defineSummary`, target §14), shown to anyone who sees a row of it. */
@@ -546,7 +549,8 @@ export type MergedContract<
  * export): the interface it implements (none by default: then never), its members (`state`, `methods`, `events`; `name`
  * is on every reference and may not be declared), its `ticks` (each a label, whom it is for, and what it gives: members
  * and other ticks, the interface's too, and the lowest rung that has it), who may make its things (`make`: none by
- * default, only its plugin), whether a nearer one overrides (`override`, `false`), the make step's input (`obj({})`)
+ * default, only its plugin), whether a nearer one overrides (`override`, `false`), whether it only shapes workspaces
+ * made below (`appliesOnlyBelow`, `false`), the make step's input (`obj({})`)
  * and the plugin's seeded thing. An interface's members and ticks are merged into the kind's contract.
  */
 export function defineThing<
@@ -602,7 +606,7 @@ export function defineThing<
 		roles: mergedRoles(face?.data.roles ?? [], rolesOf(Object.values(atLeastOf(own)))),
 		make: makeOf(declaration.make, name),
 		override: declaration.override ?? false,
-		onePerPlace: declaration.onePerPlace ?? false,
+		appliesOnlyBelow: declaration.appliesOnlyBelow ?? false,
 		input: declaration.input ?? obj({}),
 		seed: declaration.seed,
 		interface: face,

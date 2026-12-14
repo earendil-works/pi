@@ -6,7 +6,8 @@
 // output, as its text, parked while its slot sleeps); a running script's calls kept per unchanged slot, and collected
 // with them; the activity row's words from the cards' summaries and the generic words (also for a call known only by
 // its result); where a call's result shows: nowhere without a `Result`, after the answer by default, else as its card's
-// `hasResult` says, given the call as it ended (pending while it runs).
+// `hasResult` says, given the call as it ended (pending while it runs); a settled script's calls with their tools'
+// subjects, and which of them show a result (a card's `Result` and `hasResult`, standalone tools left out).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -120,6 +121,25 @@ describe("a call's fields", () => {
 			"a short call's arguments whole, a cut one's as text",
 		);
 		assert.deepEqual(settled.args, { kind: "object", value: { command: "ls" } });
+	});
+
+	it("a settled script's call has its tool's subject, also as a call of the run; one listed before subjects null", () => {
+		const listed = {
+			calls: [
+				{ id: 1, name: "write", args: '{"content":"long…', status: "ok", subject: { path: "from-script.txt" } },
+				{ id: 2, name: "write", args: '{"content":"older…', status: "ok" },
+			],
+		};
+		const settled = toolCallOf(
+			call(result([], false, [], listed), "codemode"),
+			undefined,
+			undefined,
+			"done",
+			ids.session("s1"),
+		);
+		assert.deepEqual(settled.calls?.[0]?.subject, { path: "from-script.txt" }, "the listed subject, passed on");
+		assert.equal(settled.calls?.[1]?.subject, null, "a settled script's call whose list kept none: null");
+		assert.deepEqual(nestedToolCall(settled.calls![0]!).subject, { path: "from-script.txt" });
 	});
 
 	// Astra, round 1 (must 6): a tool's JSON details with a field named `calls` crashed its card.
@@ -351,9 +371,9 @@ describe("where a call's result shows", () => {
 	const Result = () => null;
 
 	it("nowhere without a card or without a Result, after the answer for a Result without hasResult", () => {
-		assert.equal(resultPlacement(undefined, ids.session("s"))(call()), false);
-		assert.equal(resultPlacement(cardsOf({ hasResult: () => "inline" }), ids.session("s"))(call()), false);
-		assert.equal(resultPlacement(cardsOf({ result: Result }), ids.session("s"))(call()), "after");
+		assert.equal(resultPlacement(undefined, ids.session("s")).of(call()), false);
+		assert.equal(resultPlacement(cardsOf({ hasResult: () => "inline" }), ids.session("s")).of(call()), false);
+		assert.equal(resultPlacement(cardsOf({ result: Result }), ids.session("s")).of(call()), "after");
 	});
 
 	it("as hasResult says, given the call as it ended: pending while it runs, then from its result", () => {
@@ -368,9 +388,9 @@ describe("where a call's result shows", () => {
 			}),
 			ids.session("s"),
 		);
-		assert.equal(placement(call()), false);
-		assert.equal(placement(call(result([{ type: "text", text: "ok" }]))), "inline");
-		assert.equal(placement(call(result([], true))), false);
+		assert.equal(placement.of(call()), false);
+		assert.equal(placement.of(call(result([{ type: "text", text: "ok" }]))), "inline");
+		assert.equal(placement.of(call(result([], true))), false);
 		assert.deepEqual(
 			seen.map((each) => [each.status, each.output, each.session, each.args]),
 			[
@@ -379,5 +399,51 @@ describe("where a call's result shows", () => {
 				["error", "", "s", { kind: "object", value: { command: "ls" } }],
 			],
 		);
+	});
+});
+
+describe("which of a settled script's calls show a result", () => {
+	const Result = () => null;
+	/** A file card's: a result where its subject names a file (`write`), a standalone one (`open`), none for `read`. */
+	const cards = new Map(
+		(
+			[
+				[
+					"write",
+					{ result: Result, hasResult: (each: ToolCall) => (each.subject?.path === undefined ? false : "inline") },
+				],
+				["open", { result: Result, standalone: true }],
+				["read", {}],
+			] as const
+		).map(([tool, card]) => [tool, { value: { tool, card } as ToolCardEntry, plugin: "p" }]),
+	);
+	const script = (calls: object[]) => call(result([], false, [], { calls }), "codemode");
+
+	it("those whose card has a Result and says so of the call, in order; standalone tools' and others' none", () => {
+		const placement = resultPlacement(cards, ids.session("s"));
+		const shown = placement.nested(
+			script([
+				{ id: 1, name: "write", args: "{…", status: "ok", subject: { path: "a.txt" } },
+				{ id: 2, name: "read", args: '{"path":"b.txt"}', status: "ok" },
+				{ id: 3, name: "open", args: '{"thing":"t"}', status: "ok" },
+				{ id: 4, name: "write", args: "{…", status: "ok" },
+				{ id: 5, name: "write", args: "{…", status: "error", subject: { path: "c.txt" } },
+			]),
+		);
+		assert.deepEqual(
+			shown.map((each) => [each.toolCall, each.name, each.subject]),
+			[
+				["c1/c1", "write", { path: "a.txt" }],
+				["c1/c5", "write", { path: "c.txt" }],
+			],
+			"only the calls their cards show a result of, built as their cards get them",
+		);
+	});
+
+	it("none for a call that isn't a settled script", () => {
+		const placement = resultPlacement(cards, ids.session("s"));
+		assert.deepEqual(placement.nested(call(result([]))), []);
+		assert.deepEqual(placement.nested(call(undefined, "codemode")), []);
+		assert.deepEqual(placement.nested(script([])), []);
 	});
 });

@@ -1,11 +1,11 @@
-// The session frame: the header (status mark, name, gear; no model chip: the composer's pickers are the one source)
-// above the transcript and composer; a transcript a plugin swaps in through `Components` (`replaces`) is used with
-// nothing reported, and header items of `SessionParts` from two plugins show in plugin order before the gear; marking
-// read: the frame writes the reader's ReadAt with the answer time the transcript reports, the rail's row turning read,
-// a lower one refused by the mark's rise rule taken as done (no error), the open session's answer read as it lands
-// and a run's step after it (a message with a tool call) never making it unread, a closed one's answer unread; an
-// answer's Quote goes into the frame's composer for a reader who may write, and a reader who may not gets no Quote and
-// no composer of any kind (a swapped one included).
+// The session frame in a browser on the real server: the header (status mark, name, gear) above the transcript and
+// composer, the mark following the session's row facts live; marking read: the frame writes the reader's ReadAt with
+// the answer time the transcript reports, the rail's row turning read, a lower one refused by the mark's rise rule
+// taken as done (no error), the open session's answer read as it lands and a run's step after it (a message with a tool
+// call) never making it unread, a closed one's answer unread; a reader who may not write gets no Quote and no composer
+// of any kind (a swapped one included). Header items in plugin order, a swapped transcript, the composer's own model
+// state and an answer's Quote into the frame's composer are page stand-ins' (`session-frame.stand-ins.test.tsx`,
+// ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -80,28 +80,33 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("draws the header with every plugin's header items, and a swapped transcript with no report (desktop)", async () => {
-		const w = await codingWorld(DESKTOP, "light", "owner", PARTS);
+	it("draws the header's mark from the session's row facts, live: working, then the session's own icon (desktop)", async () => {
+		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
 			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
-			await browser.wait(`document.querySelector("[data-test-transcript='${w.deployFix}']") !== null`);
-			// Every plugin's items in plugin order, then the gear at the row's end.
-			const items = `document.querySelectorAll("[data-coding-session-header] :is([data-coding-settings-gear], [data-test-header])")`;
-			// The items once the main conversation is known (they get it), which may follow the transcript's first draw.
-			await browser.wait(
-				`JSON.stringify([...${items}].map((e) => e.dataset.testHeader ?? (e.dataset.codingSettingsGear === undefined ? "?" : "gear"))) === ${JSON.stringify(JSON.stringify(["first", "second", "gear"]))}`,
-			);
-			// The default composer: no plugin swaps it.
-			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
-			// The model is the composer's: with no model here, its state above the field; no chip in the header.
-			await browser.wait(`document.querySelector("[data-coding-session] [data-composer-state]") !== null`);
-			assert.equal(
-				await browser.evaluate(
-					`document.querySelector("[data-coding-session-header] [data-providers-picker]") === null`,
-				),
-				true,
-			);
+			// In the window's title bar on a desktop; no status at all until the facts are in.
+			const mark = `document.querySelector("[data-coding-title-mark]")?.dataset.codingTitleMark`;
+			// The session's facts read: idle, its own icon.
+			await browser.wait(`${mark} === "idle"`);
+			const facts = (attention: "working" | "none") =>
+				w.page.server.host.root(async (ctx) => {
+					const summary: SessionSummary = {
+						run: attention === "working" ? "busy" : "idle",
+						busy: 0,
+						answeredAt: ids.epochMs(0),
+					};
+					await setRowFacts(
+						await ctx.get(Things, {}),
+						SessionWorkspace,
+						{ row: w.deployFix, attention, summary },
+						ctx,
+					);
+				}, context);
+			await facts("working");
+			await browser.wait(`${mark} === "working"`);
+			await facts("none");
+			await browser.wait(`${mark} === "idle"`);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
@@ -109,7 +114,7 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("marks the session read with what the transcript showed; a lower time is taken as done (desktop)", async () => {
+	it("marks the session read with what the transcript showed; a lower time is taken as done, another refusal shown (desktop)", async () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", PARTS);
 		try {
 			const { browser } = w.page;
@@ -155,6 +160,16 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			await readMark(2000);
 			// The page has had the answers (the refusal came first on the link) and drawn after them.
 			await frames(browser);
+			assert.equal(
+				await browser.evaluate<boolean>(`document.querySelector("[data-coding-session] [data-notice]") === null`),
+				true,
+				"a refusal taken as done shows nothing",
+			);
+			// Another refusal (a time the mark can't hold: not a whole number) is the frame's to show, above the
+			// transcript.
+			await shown(2500.5);
+			await browser.wait(`document.querySelector("[data-coding-session] [data-notice='warning']") !== null`);
+			await readMark(2000);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
@@ -176,7 +191,8 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	// Astra on ERNDL-1267: a warm view switching sessions kept the transcript's shown state; the frame is keyed by session.
+	// Astra on ERNDL-1267: a warm view switching sessions kept the transcript's shown state; the frame is keyed by
+	// session.
 	it("marks a newer answer read on return after the rail switched sessions (desktop)", async () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
 		const answer = (session: SessionId, text: string, at: number) =>
@@ -295,7 +311,8 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			);
 			await frames(browser);
 			assert.equal(await browser.evaluate(markOn(w.deployFix)), "idle");
-			// A step after it (a message with a tool call, as a run's next step writes it) moves its activity, not its answer.
+			// A step after it (a message with a tool call, as a run's next step writes it) moves its activity, not its
+			// answer.
 			await writer(w.deployFix).step();
 			const stepped = await eventually(
 				() => factsOf(w.deployFix),
@@ -307,29 +324,6 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			// The closed session's answer: unread.
 			await writer(w.loose).answer("Loose ends, answered.", 2_000_000);
 			await browser.wait(`${markOn(w.loose)} === "unread"`);
-			assert.deepEqual(browser.errors, []);
-			assert.deepEqual(w.page.server.errors, []);
-		} finally {
-			await w.close();
-		}
-	});
-
-	it("quotes an answer into its composer for a reader who may write (desktop)", async () => {
-		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
-		try {
-			const { browser } = w.page;
-			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
-			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
-			await w.page.server.host.root(
-				async (ctx) =>
-					(await ctx.get(TranscriptAnswer, { session: w.deployFix })).answer({ text: "A finished answer." }, ctx),
-				context,
-			);
-			await browser.wait(`document.querySelector("[data-coding-session] [data-transcript-quote]") !== null`);
-			await browser.click("[data-coding-session] [data-transcript-quote]");
-			await browser.wait(
-				`document.querySelector("[data-coding-session] [data-message]")?.textContent.includes("> A finished answer.")`,
-			);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {

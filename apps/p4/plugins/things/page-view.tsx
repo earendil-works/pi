@@ -12,16 +12,18 @@
 // app stays the same component (its frame and its state kept: a move inside an app doesn't blank or rebuild it), and
 // renders again only when its props change (the frame renders at every change of its own: its bar, a sheet).
 
-import { PageCurrent, type PageShown, Settings, useHostedRoute, usePageStep } from "@earendil-works/p4/v1/web";
+import { Settings, useHostedRoute } from "@earendil-works/p4/v1/web";
+import { PageCurrent, type PageShown, targetKey, usePageStep } from "@earendil-works/p4/v1/web/kit";
 import { useMemo } from "react";
+import { ErrorLine } from "./error-line.tsx";
 import { HostedShown } from "./hosted-view.tsx";
 import { NotAvailable, NoView } from "./not-available.tsx";
 
 /**
- * The page it is given: what the page still draws, as its frame follows the rule; `current` (by default), whether it is
- * the page decided for the address now (see the file's head).
+ * The page it is given: what the page still draws, as its frame follows the rule; `current`, whether it is the page
+ * decided for the address now (see the file's head).
  */
-export function PageViewPart({ page, current = true }: { readonly page: PageShown; readonly current?: boolean }) {
+export function PageViewPart({ page, current }: { readonly page: PageShown; readonly current: boolean }) {
 	// Every hosted route below asks a correction it owes again once the page turns current (`PageCurrent`).
 	return (
 		<PageCurrent current={current}>
@@ -38,8 +40,10 @@ function Drawn({ page, current }: { readonly page: PageShown; readonly current: 
 		case "unknown":
 		case "nothing":
 			return null;
-		case "denied":
+		case "unavailable":
 			return <NotAvailable />;
+		case "failed":
+			return <ErrorLine text={page.error} />;
 		case "app":
 			return <App current={current} page={page} />;
 		case "target":
@@ -57,12 +61,9 @@ function App({
 }) {
 	const route = useHostedRoute(page.app.route, page.piece, usePageStep(page, current));
 	const { component: View } = page.app;
-	const { choice, focus, path, root } = page;
+	const { focus, path, root } = page;
 	// The frame renders this at every change of its own (its bar, a sheet): the app renders again only for its props.
-	return useMemo(
-		() => <View choice={choice} focus={focus} path={path} root={root} route={route} />,
-		[View, choice, focus, path, root, route],
-	);
+	return useMemo(() => <View focus={focus} path={path} root={root} route={route} />, [View, focus, path, root, route]);
 }
 
 /** A target's content with no app, its changes at the target's address in its face. */
@@ -79,9 +80,10 @@ function Shown({
 		case "view":
 			return <HostedShown target={target} shown={content.shown} piece={content.piece} onPiece={onPiece} />;
 		case "settings":
-			// The chrome's title row names the target above it: a thing's face draws no head of its own.
-			if (target.kind === "thing") return <Settings target={target} titled="host" />;
-			return target.kind === "workspace" ? <Settings target={target} /> : null;
+			// The chrome's title row names the target above it: a thing's face draws no head of its own. Keyed by the
+			// target, as a view is: a replaced Settings face's state never shows for the next one.
+			if (target.kind === "thing") return <Settings key={targetKey(target)} target={target} titled="host" />;
+			return target.kind === "workspace" ? <Settings key={targetKey(target)} target={target} /> : null;
 		case "none":
 			return <NoView />;
 	}

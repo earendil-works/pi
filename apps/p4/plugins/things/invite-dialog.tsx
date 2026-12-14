@@ -1,6 +1,7 @@
 // `Invite { workspace, thing?, onClose }` (target §10, §18): the invite sheet, for a Share holder, on the settings rows
 // (`rows.tsx`) like every Settings face; the group page opens it with its role and group chosen to begin with. The
-// inviter's note ("for Leo": the newcomer names themself) typed in place; Their role, a pick of the four rungs (an
+// inviter's note ("Leo": the newcomer's suggested name, and the link's name for Admins here; the line under it says
+// so) typed in place; Their role, a pick of the four rungs (an
 // Admin link may be used more than once, so the sheet says what it hands out); To, this place or one thing living or
 // coming down here the reader may share and whose kind's face shows Share (no login or machine), in a sheet of its own
 // (one that leaves the list holds the link until the person chooses again, never this place in its stead); Uses, one, a
@@ -11,7 +12,6 @@
 
 import { Button, CopyButton, Input, Stack, Text } from "@earendil-works/elanor-react";
 import {
-	BACKGROUND_CONTEXT,
 	compareNames,
 	type GroupId,
 	type InviteUses,
@@ -32,20 +32,18 @@ import {
 	RowNote,
 	SheetFrame,
 	useAction,
-	useDialog,
 	useKindIcon,
 	useManagedThings,
 	useMessages,
 	useMessageText,
 	useNames,
-	usePicker,
 	useSheet,
-	useThingFaces,
 	useThings,
 	useWorkspace,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useDialog, usePicker, useThingFaces } from "@earendil-works/p4/v1/web/kit";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import styles from "./invite.module.css";
 import { previewLines } from "./invite-preview.ts";
@@ -111,9 +109,11 @@ export function Invite({
 	const [group, setGroup] = useState<Joins | undefined>(initialGroup);
 	// The link made, and the note it was made with.
 	const [made, setMade] = useState<{ readonly url: string; readonly note: string } | undefined>(undefined);
-	const action = useAction();
+	const action = useAction(share);
 	if (!open) return null;
 	const count = usesOf(uses);
+	// A link being made: the form stays as it was sent until its answer, never showing a link it doesn't make.
+	const frozen = action.pending;
 	return (
 		<SheetFrame
 			onClose={sheet.close}
@@ -126,7 +126,7 @@ export function Invite({
 							<InputRow
 								data={{ "data-things-invite-note": "" }}
 								label={t("inviteNoteLabel")}
-								onChange={setNote}
+								onChange={(text) => (frozen ? undefined : setNote(text))}
 								placeholder={t("inviteNotePlaceholder")}
 								value={note}
 							/>
@@ -136,23 +136,23 @@ export function Invite({
 							<PickRow
 								data={{ "data-things-invite-role": role }}
 								label={t("inviteRole")}
-								onPick={setRole}
+								onPick={frozen ? undefined : setRole}
 								options={RUNGS.map((rung) => ({ value: rung, label: t(RUNG_WORD[rung]) }))}
 								value={role}
 							/>
-							<TargetRow chosen={chosen} onTarget={setTarget} targets={targets} />
-							<UsesRows onUses={setUses} uses={uses} />
+							<TargetRow chosen={chosen} frozen={frozen} onTarget={setTarget} targets={targets} />
+							<UsesRows frozen={frozen} onUses={setUses} uses={uses} />
 							<PickRow
 								data={{ "data-things-invite-valid": valid }}
 								label={t("expiresIn")}
-								onPick={setValid}
+								onPick={frozen ? undefined : setValid}
 								options={VALID.map(({ key }) => ({
 									value: key,
 									label: key === "hour" ? t("hour") : t("days", Number(key)),
 								}))}
 								value={valid}
 							/>
-							<GroupRow group={group} onGroup={setGroup} workspace={workspace} />
+							<GroupRow frozen={frozen} group={group} onGroup={setGroup} workspace={workspace} />
 						</RowList>
 						{role === "admin" && count !== 1 ? (
 							<RowNote data={{ "data-things-invite-admin-many": "" }}>{t("inviteAdminMany")}</RowNote>
@@ -210,39 +210,44 @@ export function Invite({
 function TargetRow({
 	targets,
 	chosen,
+	frozen,
 	onTarget,
 }: {
-	readonly targets: readonly ThingListRow[] | undefined;
+	readonly targets: Targets;
 	readonly chosen: ThingId | undefined;
+	/** A link being made: read only. */
+	readonly frozen: boolean;
 	readonly onTarget: (target: ThingId | undefined) => void;
 }) {
 	const { t } = useMessages(page);
 	const names = useNames();
 	const icon = useKindIcon();
 	const sheet = useSheet();
-	const row = targets?.find((each) => each.thing === chosen);
+	const rows = targets.kind === "ready" ? targets.rows : undefined;
+	const row = rows?.find((each) => each.thing === chosen);
 	const value =
 		chosen === undefined
 			? t("inviteThisPlace")
 			: row !== undefined
 				? names.thing(row.kind, row.name)
-				: t(targets === undefined ? "inviteTargetLoading" : "inviteTargetGone");
+				: t(rows === undefined ? "inviteTargetLoading" : "inviteTargetGone");
 	return (
 		<>
 			<ValueRow
 				data={{ "data-things-invite-target": chosen ?? "" }}
 				label={t("inviteTarget")}
-				onChoose={() => sheet.open(TO)}
+				onChoose={frozen ? undefined : () => sheet.open(TO)}
 				value={value}
 			/>
-			{chosen !== undefined && row === undefined && targets !== undefined ? (
+			{chosen !== undefined && row === undefined && rows !== undefined ? (
 				<RowNote data={{ "data-things-invite-target-gone": chosen }}>{t("inviteTargetAgain")}</RowNote>
 			) : null}
+			<ErrorLine text={targets.kind === "failed" ? targets.error : undefined} />
 			{sheet.isOpen(TO) ? (
 				<PickSheet
 					choices={[
 						{ key: "", label: t("inviteThisPlace"), current: chosen === undefined },
-						...(targets ?? []).map((each) => ({
+						...(rows ?? []).map((each) => ({
 							key: each.thing as string,
 							label: names.thing(each.kind, each.name),
 							Icon: icon(each.kind),
@@ -252,7 +257,7 @@ function TargetRow({
 					data="target"
 					onClose={sheet.close}
 					onPick={(key) => {
-						onTarget(key === "" ? undefined : targets?.find((each) => each.thing === key)?.thing);
+						onTarget(key === "" ? undefined : rows?.find((each) => each.thing === key)?.thing);
 						sheet.close();
 					}}
 					title={t("inviteTarget")}
@@ -263,15 +268,29 @@ function TargetRow({
 }
 
 /** Uses: one, a number (its field inline under it, starting empty: Create waits for one typed), or unlimited. */
-function UsesRows({ uses, onUses }: { readonly uses: Uses; readonly onUses: (uses: Uses) => void }) {
+function UsesRows({
+	uses,
+	frozen,
+	onUses,
+}: {
+	readonly uses: Uses;
+	/** A link being made: read only. */
+	readonly frozen: boolean;
+	readonly onUses: (uses: Uses) => void;
+}) {
 	const { t } = useMessages(page);
 	return (
 		<>
 			<PickRow
 				data={{ "data-things-invite-uses": uses.kind }}
 				label={t("inviteUses")}
-				onPick={(kind) =>
-					onUses(kind === "count" ? { kind, text: "" } : kind === "unlimited" ? { kind } : { kind: "one" })
+				onPick={
+					frozen
+						? undefined
+						: (kind) =>
+								onUses(
+									kind === "count" ? { kind, text: "" } : kind === "unlimited" ? { kind } : { kind: "one" },
+								)
 				}
 				options={[
 					{ value: "one", label: t("usesOne") },
@@ -285,7 +304,7 @@ function UsesRows({ uses, onUses }: { readonly uses: Uses; readonly onUses: (use
 					autoFocus
 					data={{ "data-things-invite-count": "" }}
 					label={t("usesCount")}
-					onChange={(text) => onUses({ kind: "count", text })}
+					onChange={(text) => (frozen ? undefined : onUses({ kind: "count", text }))}
 					placeholder="5"
 					value={uses.text}
 				/>
@@ -302,10 +321,13 @@ function UsesRows({ uses, onUses }: { readonly uses: Uses; readonly onUses: (use
 function GroupRow({
 	workspace,
 	group,
+	frozen,
 	onGroup,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly group: Joins | undefined;
+	/** A link being made: read only. */
+	readonly frozen: boolean;
 	readonly onGroup: (group: Joins | undefined) => void;
 }) {
 	const { t } = useMessages(page);
@@ -325,13 +347,14 @@ function GroupRow({
 			<ValueRow
 				data={{ "data-things-invite-group": group?.group ?? "" }}
 				label={t("inviteGroup")}
-				onChoose={() => sheet.open(GROUP)}
+				onChoose={frozen ? undefined : () => sheet.open(GROUP)}
 				value={
 					group === undefined
 						? t("groupNone")
 						: (groups.find((each) => each.group === group.group)?.name ?? group.name)
 				}
 			/>
+			<ErrorLine text={listed.kind === "failed" ? listed.error : undefined} />
 			{sheet.isOpen(GROUP) ? (
 				<PickSheet
 					choices={[
@@ -375,31 +398,43 @@ function usesOf(uses: Uses): InviteUses | undefined {
 /**
  * The things an invite from `workspace` may name, by name: those the reader may share there (each row's `shares`, the
  * World's per-thing decision by the rule the write checks) whose kind's Settings face shows Share (`useThingFaces`: no
- * invite to a login or a machine), live as the list is, managed rows too (`undefined` while it loads). Hidden ones
+ * invite to a login or a machine), live as the list is, managed rows too; loading, or the list's refusal. Hidden ones
  * apply to nobody.
  */
-function useTargets(workspace: WorkspaceId): readonly ThingListRow[] | undefined {
+function useTargets(workspace: WorkspaceId): Targets {
 	// The management listing: a thing its reader may share without being let in on (Share only) is a target too.
 	const listed = useManagedThings(workspace);
 	const faces = useThingFaces();
-	const rows = listed.kind === "ready" ? listed.rows : undefined;
-	return useMemo(
-		() => rows?.filter((row) => !row.hidden && row.shares && faces(row.kind).share).sort(compareNames),
-		[rows, faces],
-	);
+	return useMemo((): Targets => {
+		if (listed.kind === "failed") return { kind: "failed", error: listed.error };
+		if (listed.kind !== "ready") return LOADING_TARGETS;
+		const rows = listed.rows.filter((row) => !row.hidden && row.shares && faces(row.kind).share).sort(compareNames);
+		return { kind: "ready", rows };
+	}, [listed, faces]);
 }
+
+/** The things a link may name (see `useTargets`): loading, the list's refusal, or its rows. */
+type Targets =
+	| { readonly kind: "loading" }
+	| { readonly kind: "failed"; readonly error: string }
+	| { readonly kind: "ready"; readonly rows: readonly ThingListRow[] };
+
+const LOADING_TARGETS: Targets = { kind: "loading" };
 
 /** Where a link goes: this place, or one thing there. */
 type LinkTarget = { readonly kind: "place" } | { readonly kind: "thing"; readonly thing: ThingId };
 
 /**
  * The link's target as `chosen` names it: this place only when the person chose it (`chosen` undefined); a thing only
- * while `targets` offers it. `undefined` while the list loads or once the chosen thing has left it (removed, hidden,
- * no longer theirs to share): no link and no preview until they choose again, never the whole place in its stead.
+ * while `targets` offers it. `undefined` while the list loads or is refused, or once the chosen thing has left it
+ * (removed, hidden, no longer theirs to share): no link and no preview until they choose again, never the whole
+ * place in its stead.
  */
-function linkTarget(chosen: ThingId | undefined, targets: readonly ThingListRow[] | undefined): LinkTarget | undefined {
+function linkTarget(chosen: ThingId | undefined, targets: Targets): LinkTarget | undefined {
 	if (chosen === undefined) return PLACE;
-	return targets?.some((row) => row.thing === chosen) === true ? { kind: "thing", thing: chosen } : undefined;
+	return targets.kind === "ready" && targets.rows.some((row) => row.thing === chosen)
+		? { kind: "thing", thing: chosen }
+		: undefined;
 }
 
 const PLACE: LinkTarget = { kind: "place" };
@@ -441,7 +476,8 @@ function Preview({
 		<>
 			<RowHeading>{t("previewTitle")}</RowHeading>
 			<div className={styles.summary} data-things-invite-preview="">
-				{previewed.kind === "failed" ? <ErrorLine failure={previewed.error} /> : null}
+				{previewed.kind === "failed" ? <ErrorLine text={previewed.error} /> : null}
+				{listed.kind === "failed" ? <ErrorLine text={listed.error} /> : null}
 				{lines !== undefined && lines.length === 0 ? <p>{t("previewNothing")}</p> : null}
 				{lines === undefined
 					? null
@@ -465,7 +501,7 @@ function Preview({
 /** The World's preview of a link (see `Preview`), asked again as its settings change. */
 type Previewed =
 	| { readonly kind: "loading" }
-	| { readonly kind: "failed"; readonly error: unknown }
+	| { readonly kind: "failed"; readonly error: string }
 	| {
 			readonly kind: "ready";
 			readonly things: readonly { readonly thing: ThingId; readonly ticks: readonly string[] }[];
@@ -473,8 +509,8 @@ type Previewed =
 	  };
 
 /**
- * Asks `share.invitePreview` for the link as it stands, again when it changes; the latest answer only. The agents'
- * machines are the same whatever the link: asked until an answer brings them, then kept.
+ * Asks `share.invitePreview` for the link as it stands through the component's `useAction`, again when it changes (not
+ * when only the language does); its answer only for the asking it answers. The agents' machines are the same whatever the link: asked until an answer brings them, then kept.
  */
 function usePreviewed(
 	share: ShareTicks | undefined,
@@ -482,37 +518,53 @@ function usePreviewed(
 	target: LinkTarget | undefined,
 	group: GroupId | undefined,
 ): Previewed {
-	const [previewed, setPreviewed] = useState<Previewed>(LOADING);
+	const [answered, setAnswered] = useState<Answered | undefined>(undefined);
 	const agents = useRef<readonly ThingId[] | undefined>(undefined);
+	// The preview of the latest link asked: one asked while another is out goes at once, the one before aborted.
+	const action = useAction(share);
+	const ask = useEffectEvent(action.overlap);
 	// The target by value (a thing's is a new object each render): undecided, this place, or the thing.
 	const undecided = target === undefined;
 	const thing = target?.kind === "thing" ? target.thing : undefined;
+	// One object per link asked: the same link asked again after another (A, B, A) is a new one.
+	const request = useMemo(
+		(): Request | undefined => (share === undefined || undecided ? undefined : { share, role, thing, group }),
+		[share, role, undecided, thing, group],
+	);
 	useEffect(() => {
-		setPreviewed(LOADING);
-		if (share === undefined || undecided) return;
+		if (request === undefined) return;
 		const abort = new AbortController();
-		const context = withAbortSignal(abort.signal, BACKGROUND_CONTEXT);
+		const answer = (previewed: Previewed) => {
+			if (!abort.signal.aborted) setAnswered({ request, previewed });
+		};
 		const args = {
-			role,
-			...(thing === undefined ? {} : { target: { thing } }),
-			...(group === undefined ? {} : { group }),
+			role: request.role,
+			...(request.thing === undefined ? {} : { target: { thing: request.thing } }),
+			...(request.group === undefined ? {} : { group: request.group }),
 			// A session's agents' machines, shown apart.
 			...(agents.current === undefined ? { agentsOn: MachineV1.name } : {}),
 		};
-		share.invitePreview(args, context).then(
-			(answer) => {
-				if (abort.signal.aborted) return;
-				agents.current ??= answer.agents;
-				setPreviewed({ kind: "ready", things: answer.things, agents: agents.current });
-			},
-			(error: unknown) => {
-				if (!abort.signal.aborted) setPreviewed({ kind: "failed", error });
-			},
-		);
+		void ask((ctx) => request.share.invitePreview(args, withAbortSignal(abort.signal, ctx))).then((preview) => {
+			if (preview.kind === "failed") return answer({ kind: "failed", error: preview.error });
+			agents.current ??= preview.value.agents;
+			answer({ kind: "ready", things: preview.value.things, agents: agents.current });
+		});
 		return () => abort.abort();
-	}, [share, role, undecided, thing, group]);
-	return previewed;
+	}, [request]);
+	// An answer shows only for the asking it answers: another link, or one asked again, is loading at once.
+	return request !== undefined && answered?.request === request ? answered.previewed : LOADING;
 }
+
+/** A preview asked: the link as it stood. */
+type Request = {
+	readonly share: ShareTicks;
+	readonly role: Rung;
+	readonly thing: ThingId | undefined;
+	readonly group: GroupId | undefined;
+};
+
+/** A preview and the asking it answers. */
+type Answered = { readonly request: Request; readonly previewed: Previewed };
 
 const LOADING: Previewed = { kind: "loading" };
 

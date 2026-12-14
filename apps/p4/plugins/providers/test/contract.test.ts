@@ -1,7 +1,7 @@
 // The model provider interface and its built-in kinds (`contract.ts`; target §7): one kind per built-in provider,
-// `pi.providers.<id>`, each implementing `pi.providers.model-provider` with the interface's members and ticks (`info`
-// plain; Use for agents giving `authorize`, Manage for people giving `signInAgain`) and its own plain `source` only
-// (version 3), made by people with the make input `{ attempt }` or linked by the Radius plugin. The
+// `pi.providers.<id>`, each implementing version 2 of `pi.providers.model-provider` with the interface's members and
+// ticks (`info` and `models` plain; Use for agents giving `authorize`, Manage for people giving `signInAgain`) and its
+// own plain `source` only (stored or a variable's), at version 5, made by people with the make input `{ attempt }`. The
 // provider and sign-in ids have their own brands, so another plugin's id of the same noun (backup's device id) never
 // passes for one of them.
 
@@ -9,7 +9,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { type Brand, memberNames } from "@earendil-works/p4/v1";
 import type { AttemptId, FlowName, PromptId } from "@earendil-works/p4/v1/auth";
-import { BUILT_IN_MODEL_PROVIDERS, type ModelId, ModelProviderV1, type ProviderTypeId } from "../contract.ts";
+import {
+	BUILT_IN_MODEL_PROVIDERS,
+	type ModelId,
+	ModelProviderV2,
+	ModelProviderV3,
+	type ProviderTypeId,
+} from "../contract.ts";
 import { BUILT_IN_PROVIDERS } from "../kinds.ts";
 import type { DeviceId } from "../own.server.ts";
 
@@ -19,16 +25,23 @@ describe("the built-in kinds", () => {
 			BUILT_IN_MODEL_PROVIDERS.map(({ name }) => name),
 			BUILT_IN_PROVIDERS.map(({ providerType }) => `pi.providers.${providerType}`),
 		);
-		assert.ok(BUILT_IN_MODEL_PROVIDERS.every(({ name }) => name !== ModelProviderV1.name));
+		assert.ok(BUILT_IN_MODEL_PROVIDERS.every(({ name }) => name !== ModelProviderV2.name));
 	});
 
 	it("each implements the interface with its members and ticks and its own plain source only, made by people from Editor", () => {
 		for (const Kind of BUILT_IN_MODEL_PROVIDERS) {
-			assert.equal(Kind.info.interface?.name, ModelProviderV1.name);
-			assert.equal(Kind.contract.version, 3);
+			assert.equal(Kind.info.interface?.name, ModelProviderV3.name);
+			assert.equal(Kind.info.interface?.version, 3);
+			assert.equal(Kind.contract.version, 6);
 			assert.deepEqual(Kind.info.make, { atLeast: { people: "editor", agents: "editor" }, for: "people" });
-			const face = memberNames(ModelProviderV1.contract);
-			assert.deepEqual(memberNames(Kind.contract), { ...face, state: [...face.state, "source"] });
+			const face = memberNames(ModelProviderV3.contract);
+			// In the order the versions added them: the interface's versions 2 and 3 added `models` and
+			// `modelsRefreshedAt` after the kind's `source`.
+			const own = memberNames(Kind.contract);
+			assert.deepEqual(
+				{ ...own, state: own.state.toSorted() },
+				{ ...face, state: [...face.state, "source"].toSorted() },
+			);
 			assert.deepEqual(Kind.info.for, { read: "people", use: "agents", manage: "people" });
 			assert.deepEqual(
 				[

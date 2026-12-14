@@ -15,8 +15,8 @@ import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Context } from "../../context/index.ts";
 import { isPluginName } from "../../host/staging.ts";
+import { outOfDescriptors } from "../files/content-reads.ts";
 import { contentHash } from "./base-inputs.ts";
-import { outOfDescriptors } from "./content-reads.ts";
 
 /**
  * A root plugins are listed in: a path (a source root), or a path marked `required` (a plugin of it failing at `load`
@@ -815,13 +815,19 @@ async function packageOf(
 			const packages = typeof dependencies === "object" && dependencies !== null ? Object.keys(dependencies) : [];
 			const top = await installTop(dir, repository, manifests);
 			const above = top === dir ? undefined : await manifests.of(top);
-			// An install at a workspace top reads its package.json too: its bytes are part of what was installed.
-			const hash =
-				above?.kind === "read" ? contentHash(Buffer.from(`${manifest.hash}:${above.hash}`)) : manifest.hash;
+			const hash = packageHash(manifest.hash, above?.kind === "read" ? above.hash : undefined);
 			return { kind: "package", package: { dir, top, dependencies: packages, external, hash } };
 		}
 		if (!inside(repository, dir)) return { kind: "package", package: undefined };
 	}
+}
+
+/**
+ * The hash of what an install of a package reads: its `package.json`'s bytes' hash (`own`), with its install top's
+ * (`top`) when that is another file (a workspace's `overrides`: its bytes are part of what was installed).
+ */
+export function packageHash(own: string, top: string | undefined): string {
+	return top === undefined ? own : contentHash(Buffer.from(`${own}:${top}`));
 }
 
 /** Why a plugin is none. */

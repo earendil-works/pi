@@ -1,5 +1,5 @@
 // The contents report of a packaged Pi.app and its diff against an earlier one (ERNDL-1089): what a build holds, file
-// by file, checked against the release's rules, and what changed since the nightly before it.
+// by file, checked against the release's rules, and what changed since the signed build before it.
 //
 //   node scripts/contents.ts report <Pi.app> <out> [--dmg <Pi.dmg>] [--zip <Pi.zip>] [--lock <file>]
 //   node scripts/contents.ts diff <previous out> <out>
@@ -124,7 +124,7 @@ type Report = {
 	readonly notices: readonly string[];
 };
 
-/** The version of the report's files: a diff refuses another, so an old nightly's report is never misread. */
+/** The version of the report's files: a diff refuses another, so an old build's report is never misread. */
 const FORMAT = 2;
 
 const FILE_COLUMNS = ["path", "kind", "component", "package", "size", "mode", "sha256"] as const;

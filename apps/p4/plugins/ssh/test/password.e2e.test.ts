@@ -53,7 +53,7 @@ async function trustedKeys(): Promise<string[]> {
 describe("password sign-in", { skip: SKIP }, () => {
 	it("Test connection passes every step with the password, and a wrong one is refused naming the methods", async () => {
 		const hostKeys = await trustedKeys();
-		const handle = await w.drafting((draft, ctx) => draft.stagePassword({ password: PASSWORD! }, ctx));
+		const handle = await w.drafting((draft, ctx) => draft.stagePassword({ password: PASSWORD!, use: "signIn" }, ctx));
 		const passed = await w.test({ address: address(), hostKeys, signIn: { kind: "password", handle } });
 		assert.deepEqual(
 			passed.steps.map(({ step, status }) => [step, status]),
@@ -64,7 +64,9 @@ describe("password sign-in", { skip: SKIP }, () => {
 				["pi", "passed"],
 			],
 		);
-		const wrong = await w.drafting((draft, ctx) => draft.stagePassword({ password: `${PASSWORD!}-wrong` }, ctx));
+		const wrong = await w.drafting((draft, ctx) =>
+			draft.stagePassword({ password: `${PASSWORD!}-wrong`, use: "signIn" }, ctx),
+		);
 		const refused = await w.test({ address: address(), hostKeys, signIn: { kind: "password", handle: wrong } });
 		const signIn = refused.steps.find(({ step }) => step === "signIn");
 		assert.equal(signIn?.message?.key, "signInRefused", "a wrong password is refused");
@@ -72,7 +74,7 @@ describe("password sign-in", { skip: SKIP }, () => {
 
 	it("a host made with the password is reached through the server's master, and the worker runs over it", async () => {
 		const hostKeys = await trustedKeys();
-		const handle = await w.drafting((draft, ctx) => draft.stagePassword({ password: PASSWORD! }, ctx));
+		const handle = await w.drafting((draft, ctx) => draft.stagePassword({ password: PASSWORD!, use: "signIn" }, ctx));
 		const box = await w.make("Password box", { address: address(), hostKeys, signIn: { kind: "password", handle } });
 		const host = await w.reach(box);
 		assert.equal(await output(host!.env, ["sh", "-c", "printf ok"]), "ok", "Files' path runs there");
@@ -88,7 +90,9 @@ describe("password sign-in", { skip: SKIP }, () => {
 		async () => {
 			const hostKeys = await trustedKeys();
 			const managed = await w.drafting((draft, ctx) => draft.stageManagedKey(ctx));
-			const password = await w.drafting((draft, ctx) => draft.stagePassword({ password: PASSWORD! }, ctx));
+			const password = await w.drafting((draft, ctx) =>
+				draft.stagePassword({ password: PASSWORD!, use: "signIn" }, ctx),
+			);
 			const run = await w.test({
 				address: address(),
 				hostKeys,

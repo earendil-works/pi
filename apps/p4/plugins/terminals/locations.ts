@@ -45,14 +45,6 @@ export async function sessionLocations(session: SessionId, ctx: Ctx<P4Principal>
 	}
 }
 
-/** Where `conversation` (the main one when left out) works: its reported location, else the session's. */
-export function locationOf(locations: SessionLocations, conversation: ConversationKey | undefined): Location | null {
-	const key = conversation ?? locations.main;
-	return key !== null && locations.conversations.has(key)
-		? (locations.conversations.get(key) ?? null)
-		: locations.session;
-}
-
 /** Whether a conversation of the session (or the session itself) works on `machine`. */
 export function worksOn(locations: SessionLocations, machine: MachineId): boolean {
 	if (locations.session?.machine === machine) return true;

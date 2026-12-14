@@ -5,16 +5,25 @@
 
 import { describe, expect, it } from "vitest";
 import { type Context, BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
-import { arr, bool, int, keyed, local, method, obj, remote, str } from "../../src/contracts/index.ts";
+import { arr, bool, int, keyed, local, method, obj, remote, str, whileFollowed } from "../../src/contracts/index.ts";
 import { ChordError } from "../../src/data/index.ts";
 import { defineDocument, type SingletonHandle } from "../../src/documents/index.ts";
-import { allow, createHost, defineFacet, type Reference, type Self, type StoreSelf } from "../../src/host/index.ts";
+import {
+	allow,
+	createHost,
+	defineFacet,
+	followMembers,
+	type Reference,
+	type Self,
+	type StoreSelf,
+} from "../../src/host/index.ts";
 import { ChordObject } from "../../src/host/object.ts";
 import { resolveWatchable } from "../../src/host/reference.ts";
 import { ReferenceSource } from "../../src/host/reference-source.ts";
 import { Replica } from "../../src/remote/replica.ts";
 import { constant } from "../../src/state/index.ts";
-import { Batch, type Source, type Subscriber } from "../../src/state/internal.ts";
+import { Batch, FramedSource, type Source, type Subscriber, type WatchStart } from "../../src/state/internal.ts";
+import type { WatchHandle } from "../../src/watch.ts";
 import {
 	changesOf,
 	delivered,
@@ -27,6 +36,7 @@ import {
 	loaded,
 	memoryStore,
 	metered,
+	pendingWatch,
 	Server,
 	transported,
 	until,
@@ -758,5 +768,398 @@ describe('a member its reference has not seen (decision "References share one wi
 		expect(source.start()).toMatchObject({ kind: "failed", last: 7 });
 		seen.now = false;
 		expect(source.start()).toMatchObject({ kind: "failed", last: 7 });
+	});
+});
+
+// Astra, ERNDL-1797 review round 1: a watch waiting to open on a reference's member, across a release, a re-exposure of
+// an ended reference and a re-bind to a member failed with a last value.
+describe("a watch waiting to open on a member failed before its first value (ERNDL-1797)", () => {
+	const Leaf = local("app.leaf", {
+		version: 1,
+		params: { id: int() },
+		members: { value: whileFollowed(int()), fail: method() },
+	});
+	const Relay = local("app.relay", { version: 1, params: {}, members: { value: whileFollowed(int()) } });
+
+	/**
+	 * Leaves 1 and 2 failed after a value: 1's member followed by nothing any more (no last value: a followed member
+	 * keeps none), 2's still followed by a watch (its last value 2 stays); a relay re-exposing leaf 1's member directly
+	 * (no derive between); `swap` reloads the relay onto leaf 2.
+	 */
+	async function failedLeaves() {
+		const host = createHost({ onError: () => {} });
+		const leaf = {
+			name: "@test/leaf",
+			facet: defineFacet((h) =>
+				h.serve(Leaf, ({ id }, self) => {
+					const bad = self.writable(false);
+					return {
+						value: self.derive([bad], ([fails]) => {
+							if (fails) throw new Error(`member failed ${id}`);
+							return id;
+						}),
+						fail: async () => {
+							bad.set(true);
+							return null;
+						},
+					};
+				}),
+			),
+		};
+		let dependency!: Reference<typeof Leaf>;
+		const relay = (id: number) => ({
+			name: "@test/relay",
+			facet: defineFacet((h) =>
+				h.serve(Relay, (_params, self) => {
+					dependency = self.get(Leaf, { id });
+					return { value: dependency.value };
+				}),
+			),
+		});
+		await host.load([leaf, relay(1)], context);
+		const a = await host.get(Leaf, { id: 1 }, context);
+		const b = await host.get(Leaf, { id: 2 }, context);
+		const view = await host.get(Relay, {}, context);
+		const first = await a.value.watch(context);
+		await b.value.watch(context);
+		await a.fail(context);
+		await b.fail(context);
+		await first.stop();
+		return { host, a, b, view, dependency, swap: () => host.reload([leaf, relay(2)], context) };
+	}
+
+	it("rejects with the reference's end, `released`, when the reference is released while it waits", async () => {
+		const { host, a } = await failedLeaves();
+		const pending = pendingWatch(a.value);
+		await delivered();
+		expect(pending.result()).toBe("pending");
+		expect(() => a.value.value).toThrow("member failed 1");
+		a.release();
+		await pending.done;
+		expect(pending.result()).toMatchObject({ code: "released" });
+		// A read keeps the member's own failure (its last state).
+		expect(() => a.value.value).toThrow("member failed 1");
+		await host.close(context);
+	});
+
+	it("rejects at once with the dependency's end through a direct re-exposure of an ended reference", async () => {
+		const { host, dependency, view } = await failedLeaves();
+		dependency.release();
+		expect(view.state.value.kind).toBe("live");
+		const source = resolveWatchable(view.value) as Source;
+		await expect(view.value.watch(context)).rejects.toMatchObject({ code: "released" });
+		// No waiter left behind on the ended reference: nothing follows the relay's member.
+		expect(source.followers).toBe(0);
+		// Followed, a read shows the dependency's end too.
+		const lease = followMembers(view, ["value"]);
+		expect(() => view.value.value).toThrow("released");
+		lease();
+		await host.close(context);
+	});
+
+	it("opens at the last value when a re-bind moves it to a member failed with one, as a new watch does", async () => {
+		const { host, view, swap } = await failedLeaves();
+		const pending = pendingWatch(view.value);
+		await delivered();
+		expect(pending.result()).toBe("pending");
+		expect(() => view.value.value).toThrow("member failed 1");
+		const lease = followMembers(view, ["value"]);
+		await swap();
+		await pending.done;
+		expect(pending.result()).toBe(2);
+		expect(() => view.value.value).toThrow("member failed 2");
+		const second = pendingWatch(view.value);
+		await second.done;
+		expect(second.result()).toBe(2);
+		lease();
+		await host.close(context);
+	});
+
+	it("lets go of the follow of each subscriber its reference's end drops", async () => {
+		const { host, a } = await failedLeaves();
+		const source = resolveWatchable(a.value) as Source;
+		const cancelled = pendingWatch(a.value);
+		await delivered();
+		expect(source.followers).toBe(1);
+		await cancelled.cancel();
+		expect(source.followers).toBe(0);
+		const ended = pendingWatch(a.value);
+		await delivered();
+		a.release();
+		await ended.done;
+		expect([source.watched, source.followers]).toEqual([false, 0]);
+		await host.close(context);
+	});
+
+	it("keeps no source through a released reference a waiting watch was on (GC)", async () => {
+		const { host, a } = await failedLeaves();
+		const source = new WeakRef(resolveWatchable(a.value)!);
+		const pending = pendingWatch(a.value);
+		await delivered();
+		a.release();
+		await pending.done;
+		await expectCollected(source);
+		expect(a.state.value.kind).toBe("ended");
+		await host.close(context);
+	});
+});
+
+// Astra, ERNDL-1797 review round 2: waiting watches through chains of re-exposing references, and what a repeated
+// failure costs the watches that do not wait.
+describe("a watch waiting to open through a chain of re-exposures (ERNDL-1797)", () => {
+	const Leaf = local("chain.leaf", {
+		version: 1,
+		params: { id: int() },
+		members: { value: whileFollowed(int()), fail: method(), heal: method() },
+	});
+	const Mid = local("chain.mid", { version: 1, params: { id: int() }, members: { value: whileFollowed(int()) } });
+	const Relay = local("chain.relay", { version: 1, params: {}, members: { value: whileFollowed(int()) } });
+	const Outer = local("chain.outer", { version: 1, params: {}, members: { value: whileFollowed(int()) } });
+
+	/**
+	 * Outer re-exposes Relay's member, Relay Mid(1)'s, Mid(n) Leaf(n)'s (directly, or through a derive); leaf 1 failed
+	 * after a value nothing follows any more (no last value). `swap` reloads only Relay, onto Mid(2); `deps` are the
+	 * mids' references to their leaves.
+	 */
+	async function chain(mode: "forward" | "derive" = "forward") {
+		const host = createHost({ onError: () => {} });
+		const leaf = {
+			name: "@test/leaf",
+			facet: defineFacet((h) =>
+				h.serve(Leaf, ({ id }, self) => {
+					const bad = self.writable(false);
+					return {
+						value: self.derive([bad], ([fails]) => {
+							if (fails) throw new Error(`member failed ${id}`);
+							return id;
+						}),
+						fail: async () => {
+							bad.set(true);
+							return null;
+						},
+						heal: async () => {
+							bad.set(false);
+							return null;
+						},
+					};
+				}),
+			),
+		};
+		const deps = new Map<number, Reference<typeof Leaf>>();
+		const mid = {
+			name: "@test/mid",
+			facet: defineFacet((h) =>
+				h.serve(Mid, ({ id }, self) => {
+					const dependency = self.get(Leaf, { id });
+					deps.set(id, dependency);
+					return { value: mode === "forward" ? dependency.value : self.derive([dependency.value], ([n]) => n) };
+				}),
+			),
+		};
+		const relay = (id: number) => ({
+			name: "@test/relay",
+			facet: defineFacet((h) => h.serve(Relay, (_params, self) => ({ value: self.get(Mid, { id }).value }))),
+		});
+		const outer = {
+			name: "@test/outer",
+			facet: defineFacet((h) => h.serve(Outer, (_params, self) => ({ value: self.get(Relay, {}).value }))),
+		};
+		await host.load([leaf, mid, relay(1), outer], context);
+		const a = await host.get(Leaf, { id: 1 }, context);
+		const b = await host.get(Leaf, { id: 2 }, context);
+		await host.get(Mid, { id: 2 }, context);
+		const view = await host.get(Outer, {}, context);
+		const first = await a.value.watch(context);
+		await a.fail(context);
+		await first.stop();
+		return { host, a, b, view, deps, swap: () => host.reload([leaf, mid, relay(2), outer], context) };
+	}
+
+	for (const when of ["before", "during", "rebind to already-ended", "rebind then end"] as const)
+		it(`rejects with the leaf's end through three re-exposures, its reference released ${when}`, async () => {
+			const { host, view, deps, swap, b } = await chain();
+			const other = deps.get(2)!;
+			if (when === "before") deps.get(1)!.release();
+			if (when === "rebind to already-ended") other.release();
+			const source = resolveWatchable(view.value) as Source;
+			const pending = pendingWatch(view.value);
+			await delivered();
+			if (when !== "before") {
+				expect(pending.result()).toBe("pending");
+				expect(() => view.value.value).toThrow("member failed 1");
+			}
+			if (when === "during") deps.get(1)!.release();
+			if (when === "rebind to already-ended" || when === "rebind then end") {
+				if (when === "rebind then end") {
+					const watch = await b.value.watch(context);
+					await b.fail(context);
+					await watch.stop();
+				}
+				await swap();
+				expect(deps.get(2)).toBe(other);
+				if (when === "rebind then end") {
+					await delivered();
+					expect(() => view.value.value).toThrow("member failed 2");
+					other.release();
+				}
+			}
+			await delivered();
+			expect(source.ended).toBe(true);
+			const late = pendingWatch(view.value);
+			await delivered();
+			expect([late.result(), pending.result()]).toMatchObject([{ code: "released" }, { code: "released" }]);
+			expect([source.followers, source.watched]).toEqual([0, false]);
+			await host.close(context);
+		});
+
+	it("still opens at a kept value through an ended chain", async () => {
+		const { host, view, deps, a } = await chain();
+		await a.heal(context);
+		const watch = await view.value.watch(context);
+		deps.get(1)!.release();
+		expect(await watch.closed).toEqual({ kind: "ended" });
+		const late = pendingWatch(view.value);
+		await late.done;
+		expect(late.result()).toBe(1);
+		await host.close(context);
+	});
+
+	it("infers no end through a derive between them: the watches wait until cancelled, and follow nothing after", async () => {
+		const { host, view, deps } = await chain("derive");
+		const source = resolveWatchable(view.value) as Source;
+		const first = pendingWatch(view.value);
+		await delivered();
+		deps.get(1)!.release();
+		const second = pendingWatch(view.value);
+		await delivered();
+		expect(source.ended).toBe(false);
+		expect([first.result(), second.result()]).toEqual(["pending", "pending"]);
+		await first.cancel();
+		await second.cancel();
+		expect([source.followers, source.watched]).toEqual([0, false]);
+		await host.close(context);
+	});
+
+	it("keeps 50 watches waiting across a re-bind to another member failed with no value; a value opens the rest", async () => {
+		const { host, b, view, swap } = await chain();
+		const watch = await b.value.watch(context);
+		await b.fail(context);
+		await watch.stop();
+		const waiters = Array.from({ length: 50 }, () => pendingWatch(view.value));
+		const source = resolveWatchable(view.value) as Source;
+		await delivered();
+		await swap();
+		await delivered();
+		expect(waiters.every((waiter) => waiter.result() === "pending")).toBe(true);
+		expect(() => view.value.value).toThrow("member failed 2");
+		for (const waiter of waiters.slice(0, 8)) await waiter.cancel();
+		expect(source.followers).toBe(42);
+		await b.heal(context);
+		await Promise.all(waiters.map((waiter) => waiter.done));
+		expect(waiters.slice(8).every((waiter) => waiter.result() === 2)).toBe(true);
+		expect(source.followers).toBe(0);
+		await host.close(context);
+	});
+
+	it("opens 30 waiting watches at a re-bind to a member failed with a last value: one failure call each, then the value", async () => {
+		const { host, b, view, swap } = await chain();
+		const kept = await b.value.watch(context);
+		await b.fail(context);
+		const received: WatchHandle<number>[] = [];
+		for (let at = 0; at < 30; at++) void view.value.watch(context).then((watch) => void received.push(watch));
+		await delivered();
+		await swap();
+		await delivered();
+		expect(received.length).toBe(30);
+		const calls = received.map((watch) => {
+			expect(watch.value).toBe(2);
+			return changesOf(watch);
+		});
+		await delivered();
+		await b.heal(context);
+		await delivered();
+		expect(calls.map((each) => each.map(({ kind }) => kind))).toEqual(
+			Array.from({ length: 30 }, () => ["failed", "value"]),
+		);
+		for (const watch of [...received, kept]) await watch.stop();
+		expect((resolveWatchable(view.value) as Source).followers).toBe(0);
+		await host.close(context);
+	});
+});
+
+/** A framed source a test fails and sets in batches of its own, counting how often its start is asked. */
+class Counted extends FramedSource {
+	starts = 0;
+
+	constructor(batch: Batch) {
+		super(batch, { label: "counted", report() {} });
+	}
+
+	fail(): void {
+		this.failWith(new Error("failed"));
+	}
+
+	put(): void {
+		this.set(null);
+	}
+
+	override start(): WatchStart {
+		this.starts++;
+		return super.start();
+	}
+}
+
+describe("rechecks of a watch waiting to open through references (ERNDL-1797)", () => {
+	const owner = { none: () => new ChordError({ code: "not_ready", message: "test" }) };
+
+	it("passes through two references: no wake for a repeated failure; 100 open at a last value gained, no second failure", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const fed = new Counted(batch);
+		const a = new ReferenceSource(batch, owner);
+		a.bind(fed);
+		const b = new ReferenceSource(batch, owner);
+		b.bind(a);
+		const calls: string[] = [];
+		const subscriber: Subscriber = { advance: (call) => void calls.push(call.kind), end() {}, endAfterDelivery() {} };
+		b.subscribe(subscriber);
+		const waiters = Array.from({ length: 100 }, () => pendingWatch(b));
+		batch.commit(() => fed.fail(), context);
+		await delivered();
+		const starts = fed.starts;
+		for (let at = 0; at < 10; at++) {
+			batch.commit(() => fed.fail(), context);
+			await delivered();
+		}
+		expect(fed.starts).toBe(starts);
+		batch.commit(() => {
+			fed.put();
+			fed.fail();
+		}, context);
+		await Promise.all(waiters.map((waiter) => waiter.done));
+		expect(waiters.every((waiter) => waiter.result() === null)).toBe(true);
+		expect(calls).toEqual(["failed"]);
+		b.unsubscribe(subscriber);
+		expect([fed.followers, a.followers, b.followers]).toEqual([0, 0, 0]);
+	});
+
+	it("walks none of 50 open watches for 20 repeated failures with a last value", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const source = new Counted(batch);
+		const ref = new ReferenceSource(batch, owner);
+		ref.bind(source);
+		batch.commit(() => source.put(), context);
+		const opened = await Promise.all(Array.from({ length: 50 }, () => ref.watch(context)));
+		let probes = 0;
+		for (const watch of opened)
+			Object.defineProperty(watch, "recheck", {
+				get: () => {
+					probes++;
+					return undefined;
+				},
+			});
+		batch.commit(() => source.fail(), context);
+		for (let at = 0; at < 20; at++) batch.commit(() => source.fail(), context);
+		for (const watch of opened) await watch.stop();
+		expect(probes).toBe(0);
 	});
 });

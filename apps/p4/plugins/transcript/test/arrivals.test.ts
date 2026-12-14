@@ -73,6 +73,17 @@ describe("arrivals", () => {
 		assert.deepEqual(told, [{ name: OPEN, session: SESSION, args: { thing: "t1" }, details: DETAILS, turn: ANNA }]);
 	});
 
+	it("tells a call seen running with details with them when its ended slot has none (Durable clears progress)", () => {
+		const { a, told } = arrivals();
+		a.items([]);
+		a.live(script(), nested({ details: DETAILS }));
+		a.live(script(), nested({ status: "done", summary: { isError: false } }));
+		assert.deepEqual(
+			told.map((call) => call.details),
+			[DETAILS],
+		);
+	});
+
 	it("tells one that ended with its script in one moment from the script's result, its details the last seen", () => {
 		const { a, told } = arrivals();
 		a.items([]);

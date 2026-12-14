@@ -9,7 +9,6 @@
 
 import { FileTree } from "@earendil-works/elanor-react";
 import { CloseIcon, useMessages } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { type CSSProperties, memo, useMemo, useRef } from "react";
 import type { TerminalId } from "./contract.ts";
 import { useListWidth } from "./list-width.ts";
@@ -47,16 +46,17 @@ const ListView = memo(function ListView({ controls, rows, shown, names, unseen }
 	const { t } = useMessages(messages);
 	const list = useRef<HTMLElement>(null);
 	const width = useListWidth(list);
-	// The tree's items, the same array while the rows are (Elanor's tree asks for a stable one).
-	const items = useMemo(() => rows.map((row) => ({ id: row.terminal, name: String(row.number) })), [rows]);
+	// The tree's items, each carrying its row, the same array while the rows are (Elanor's tree asks for a stable one).
+	const items = useMemo(() => rows.map((row) => ({ id: row.terminal, name: String(row.number), row })), [rows]);
 	return (
 		<>
 			{/* biome-ignore lint/a11y/useSemanticElements: a focusable separator is the ARIA pattern for a splitter; <hr> takes no focus. */}
 			<div
 				aria-label={t("resizeList")}
 				aria-orientation="vertical"
-				aria-valuemin={0}
-				aria-valuenow={width.measured}
+				aria-valuemax={width.measured.max}
+				aria-valuemin={width.measured.min}
+				aria-valuenow={width.measured.now}
 				className={styles.splitter}
 				data-terminals-splitter=""
 				onKeyDown={width.onKeyDown}
@@ -76,18 +76,14 @@ const ListView = memo(function ListView({ controls, rows, shown, names, unseen }
 					<NewButton controls={controls} />
 				</div>
 				<FileTree.Root aria-label={t("terminals")} className={styles.rows} currentId={shown.terminal} items={items}>
-					{({ node }) => {
-						// The tree's nodes are the rows' own, by id.
-						const row = rows.find((each) => each.terminal === node.id)!;
-						return (
-							<TerminalListRow
-								controls={controls}
-								name={names.get(row.terminal)!}
-								row={row}
-								unseen={unseen.has(row.terminal)}
-							/>
-						);
-					}}
+					{({ node: { row } }) => (
+						<TerminalListRow
+							controls={controls}
+							name={names.get(row.terminal)!}
+							row={row}
+							unseen={unseen.has(row.terminal)}
+						/>
+					)}
 				</FileTree.Root>
 			</nav>
 		</>
@@ -109,7 +105,6 @@ const TerminalListRow = memo(function TerminalListRow({
 	const { t } = useMessages(messages);
 	return (
 		<FileTree.Item
-			{...PANE_OPENS}
 			className={styles.row}
 			data-terminals-ended={row.run.kind === "ended" ? "" : undefined}
 			data-terminals-item={row.terminal}

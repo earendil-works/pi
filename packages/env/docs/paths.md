@@ -8,7 +8,8 @@ files, logs missing from Console); handling the differences is code the tools ow
 This table is the one statement of the layout. p4 (`apps/p4/src/files.ts`) and pi-env (`daemon/src/paths.rs`,
 `src/paths.ts`) implement it, and their tests check them against the shared fixture
 [`platform-paths.json`](platform-paths.json). Nothing else hardcodes a path: docs,
-scripts and agents ask the tool (`p4 paths`, `pi-env paths`).
+scripts and agents ask the tool (`p4 paths`, `pi-env paths`). Two rows are another program's, outside the fixture:
+the Mac app's own files (the app) and the command-line install (pi.dev's installer, `apps/p4/docs/install.md`).
 
 ## The layout
 
@@ -26,6 +27,7 @@ lower case on Linux.
 | pi-env's state (`agent.log`, `status.json`) | `~/Library/Logs/Pi/Env` | `~/.local/state/pi/env` | `%LOCALAPPDATA%\Pi\Logs\Env` |
 | The pi-env binary deployed over SSH | `~/Library/Application Support/Pi/Tools` | `~/.local/share/pi/tools` | `%LOCALAPPDATA%\Pi\Tools` |
 | The Mac app's own files | `~/Library/Application Support/Pi/Runtime`, `…/Backups` | no app | no app yet |
+| The command-line install (Node, pi-env, p4's builds) | `~/Library/Application Support/Pi/Install` | `$XDG_DATA_HOME/pi/install` (none on Android) | none yet |
 
 - **The variables.** On Linux and Android each `XDG_*_HOME` that is an absolute path moves its kind; unset, empty or
   relative, its default is used (`~/.config`, `~/.local/share`, `~/.local/state`, `~/.cache`). On Windows the same

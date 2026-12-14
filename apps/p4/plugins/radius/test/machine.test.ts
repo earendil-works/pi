@@ -1,11 +1,12 @@
 // The Radius machine kind on the server (`machine.ts`, `machines.ts`, `radius-api.ts`, `targets.ts`,
 // `machine-channels.ts`), on a real server against a stand-in Radius, signed in through the real plugin: Edit gives the
 // machine and its last connection problem (a person with Use only gets none of it); deleting one forgets its data and
-// leaves it enrolled at Radius; nobody makes one by hand. `RadiusMachines` is the owner's: it lists their machines,
-// enrolls one (a code with the install commands) and removes one. Radius's answers are wire input; signed out, or with
-// a bearer Radius refuses, a request says so in plain words. `RadiusTargets` admits only a session's agent with Work
-// there. With a pi-env daemon: withdrawn Work, a deleted machine and a sign-out close the open channels and refuse the
-// next.
+// leaves it enrolled at Radius; nobody makes one by hand. `RadiusMachines` is the owner's: it shows the sync's listing
+// live as a list (an unchanged row kept, a changed one new; why the listing failed, when it did) and removes one; the
+// Radius thing enrolls one for an owner (a code with the install commands). Radius's answers are wire input; signed
+// out, or with a bearer Radius refuses, a request says so in plain words. `RadiusTargets` admits only a session's agent
+// with Work there. With a pi-env daemon: withdrawn Work, a deleted machine and a sign-out close the open channels and
+// refuse the next.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -13,6 +14,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	isChordError,
+	type ListOf,
 	mayMake,
 	type P4Principal,
 	PluginError,
@@ -26,7 +28,7 @@ import { Connection, Things } from "@earendil-works/p4/v1/server";
 import { MachineConnections, reachMachine } from "@earendil-works/p4/v1/server/environments";
 import { ids, person, within } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { RadiusMachine, type RadiusMachineId } from "../contract.ts";
+import { RadiusMachine, type RadiusMachineId, type RadiusMachineRow } from "../contract.ts";
 import { RadiusChannels } from "../machine-channels.ts";
 import { RadiusMachines, type RadiusTarget, RadiusTargets } from "../own.ts";
 import { relayed } from "../relayed.ts";
@@ -122,10 +124,18 @@ describe("the owner's machines at Radius", () => {
 		const server = w.radius.add("Laptop");
 		await w.signIn();
 		const ann = await person(w.t, { name: "Ann", in: [w.pi] }, context);
-		assert.notEqual(await refusal(radiusAs(ann, (machines, ctx) => machines.list(ctx))), "admitted");
-		const listed = await radiusAs(w.owner, (machines, ctx) => machines.list(ctx));
+		assert.notEqual(await refusal(radiusAs(ann, (machines, ctx) => machines.remove({ server }, ctx))), "admitted");
+		const listed = await radiusAs(w.owner, async (machines, ctx) => {
+			const list = await until(machines.machines, (now) => now.rows.length > 0, within("listed", ctx));
+			return list.rows.map(({ server, name, status, lastSeenAt }) => ({
+				server,
+				name,
+				status,
+				lastSeenAt,
+			}));
+		});
 		assert.deepEqual(listed, [{ server, name: "Laptop", status: "online", lastSeenAt: "2026-12-01T10:00:00Z" }]);
-		const enrollment = await radiusAs(w.owner, (machines, ctx) => machines.enroll({ name: "Build box" }, ctx));
+		const enrollment = await w.managing((account, ctx) => account.enroll({ name: "Build box" }, ctx));
 		assert.equal(enrollment.code, "code-1");
 		assert.match(enrollment.install.sh, /curl .* \| sh/);
 		assert.match(enrollment.install.ps1, /iex/);
@@ -137,19 +147,60 @@ describe("the owner's machines at Radius", () => {
 		await radiusAs(w.owner, (machines, ctx) => machines.remove({ server }, ctx));
 	});
 
+	it("show an owner the sync's listing, live (a pass that changes nothing sends nothing), and why it failed", async () => {
+		const server = w.radius.add("Laptop");
+		const desk = w.radius.add("Desk");
+		await w.signIn();
+		await radiusAs(w.owner, async (machines, ctx) => {
+			const statusOf = (list: ListOf<RadiusMachineRow>) => list.rows.find((one) => one.server === server)?.status;
+			// Listed and both made in Pi by the sync: nothing left to change.
+			await until(
+				machines.machines,
+				(now) => now.rows.length === 2 && now.rows.every((one) => one.inPi === "made"),
+				within("listed and in Pi", ctx),
+			);
+			const watch = await machines.machines.watch(ctx);
+			let frames = 0;
+			watch.start(async (call) => {
+				if (call.kind === "value") frames++;
+			});
+			await w.sync();
+			assert.equal(frames, 0, "a pass that changes nothing sends nothing");
+			w.radius.machines[0]!.status = "offline";
+			await w.sync();
+			const offline = await until(machines.machines, (now) => statusOf(now) === "offline", within("offline", ctx));
+			assert.equal(frames, 1, "one change, one frame");
+			assert.equal(offline.rows.find((one) => one.server === desk)?.status, "online", "the other row as it was");
+			watch.stop();
+			w.radius.listingDown = true;
+			await w.sync();
+			const failed = await until(machines.listing, (now) => now.kind === "failed", within("failed", ctx));
+			assert.equal(failed.kind === "failed" ? failed.problem.message.key : undefined, "radiusFailed");
+			await until(
+				machines.machines,
+				(now) => now.rows.length === 0,
+				within("no rows while the listing failed", ctx),
+			);
+		});
+	});
+
 	it("are read as wire input: an answer of another shape is a problem", async () => {
 		await w.signIn();
 		// The connect's own pass first: the broken answer is the next listing's.
 		await w.sync();
 		w.radius.breakListing({ servers: [{ serverId: 7 }] });
-		assert.equal(await refusal(radiusAs(w.owner, (machines, ctx) => machines.list(ctx))), "radiusFailed");
+		await w.sync();
+		const listing = await radiusAs(w.owner, (machines, ctx) =>
+			until(machines.listing, (now) => now.kind === "failed", within("failed", ctx)),
+		);
+		assert.equal(listing.kind === "failed" ? listing.problem.message.key : undefined, "radiusFailed");
 	});
 
 	it("say when this Pi isn't signed in to Radius, or Radius refuses its sign-in", async () => {
-		assert.equal(await refusal(radiusAs(w.owner, (machines, ctx) => machines.list(ctx))), "notSignedIn");
+		assert.equal(await refusal(w.managing((account, ctx) => account.enroll({}, ctx))), "notSignedIn");
 		await w.signIn();
 		w.radius.refusing = true;
-		assert.equal(await refusal(radiusAs(w.owner, (machines, ctx) => machines.list(ctx))), "sessionEnded");
+		assert.equal(await refusal(w.managing((account, ctx) => account.enroll({}, ctx))), "sessionEnded");
 	});
 });
 
@@ -225,7 +276,7 @@ describe("signing out of Radius on a running server", { skip: DAEMON_SKIP }, () 
 		await w.managing((account, ctx) => account.signOut({}, ctx));
 		await eventually(() => assert.equal(w.radius.open(), 0, "the open channel closed"));
 		await assert.rejects(through(target).info(), /notSignedIn/, "a new channel is refused");
-		assert.equal(await refusal(radiusAs(w.owner, (machines, ctx) => machines.list(ctx))), "notSignedIn");
+		assert.equal(await refusal(w.managing((account, ctx) => account.enroll({}, ctx))), "notSignedIn");
 		await w.signIn();
 		await through(target).info();
 		assert.equal(w.radius.open(), 1, "signed in again");

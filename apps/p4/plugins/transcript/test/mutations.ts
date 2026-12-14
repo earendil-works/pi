@@ -5,7 +5,8 @@
 // per token, a compaction's one marker, an answer of only thinking shown; who sent a message (ERNDL-1485); the session
 // view's composer only with Send; a side entry's route of one type from the entry to its host, parsed by its own shape;
 // an opened step's lines (nothing after a card's own part, Waiting whatever draws, pictures counting as output); a
-// turn's results under their heading (none in place), the cards' summaries joined; `PathChip` the path's chip.
+// turn's results under their heading (none in place), the cards' summaries joined, a settled script's calls' among them
+// by their cards and tools' subjects; `PathChip` the path's chip; a run's line marked only in its own area.
 // `AgentConversation`'s rules (images as references, who sends) are the sessions plugin's.
 // Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/transcript/test/mutations.ts
@@ -14,6 +15,7 @@ import { type Mutation, mutate } from "../../../test/mutate.ts";
 
 const T = "plugins/transcript";
 const PAGE = [`${T}/test/transcript-view.test.ts`];
+const PAGE_STAND_INS = [`${T}/test/transcript-view.stand-ins.test.tsx`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -81,7 +83,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "only the reader's own input stops following the end",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "if (s.user && s.glide === undefined &&",
+		find: "if ((s.user || putBack) && s.glide === undefined &&",
 		replace: "if (s.glide === undefined &&",
 		tests: PAGE,
 	},
@@ -150,16 +152,16 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "following, each layout pins the end",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "\t\tif (s.following && s.glide === undefined) pin();\n\t\telse if (byHand",
-		replace: "\t\tif (false) pin();\n\t\telse if (byHand",
+		find: "\t\t} else if (s.following && s.glide === undefined) pin();\n\t\telse if (byHand",
+		replace: "\t\t} else if (false) pin();\n\t\telse if (byHand",
 		tests: PAGE,
 		fails: "frames short of the end",
 	},
 	{
 		rule: "the end holds only measured room while the agent writes (never a new row's estimate)",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "\tif (!props.holding) s.held = 0;\n",
-		replace: "\ts.held = props.holding ? Math.max(s.held, total) : 0;\n",
+		find: "const held = holding ? state.held : 0;",
+		replace: "const held = holding ? Math.max(state.held, layout.total) : 0;",
 		tests: PAGE,
 		fails: "no room held below the rows",
 	},
@@ -185,6 +187,62 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: [`${T}/test/model-choice.test.ts`],
 		fails: "the same choice is no level pick",
+	},
+	{
+		rule: "a draft's words are given up last on a full storage",
+		file: `${T}/draft.ts`,
+		find: 'stored: { version: 1, parse: wordsOf, evict: "last" },',
+		replace: "stored: { version: 1, parse: wordsOf },",
+		tests: [`${T}/test/draft.test.tsx`],
+		fails: "given up last",
+	},
+	{
+		rule: "an emptied draft's record is removed",
+		file: `${T}/draft.ts`,
+		find: "if (stored.length === 0 || (live !== undefined && stored.every(isSpace))) words.remove();\n\t\telse kept = words.set(stored);",
+		replace: "kept = words.set(stored);",
+		tests: [`${T}/test/draft.test.tsx`],
+		fails: "the emptied draft's record removed",
+	},
+	{
+		rule: "a draft storage couldn't keep is said not saved",
+		file: `${T}/draft.ts`,
+		find: "change({ ...next, live, unsaved: !kept });",
+		replace: "change({ ...next, live, unsaved: false });",
+		tests: [`${T}/test/draft.test.tsx`],
+		fails: "not saved while storage is full",
+	},
+	{
+		rule: "the spaces beside an upload's chip alone are no words to store",
+		file: `${T}/draft.ts`,
+		find: "stored.length === 0 || (live !== undefined && stored.every(isSpace))",
+		replace: "stored.length === 0",
+		tests: [`${T}/test/draft.test.tsx`],
+		fails: "the other draft kept",
+	},
+	{
+		rule: "an upload's chip is never stored",
+		file: `${T}/draft.ts`,
+		find: "const stored = value.some(isUpload) ? value.filter((segment) => !isUpload(segment)) : value;",
+		replace: "const stored = value;",
+		tests: [`${T}/test/draft.test.tsx`],
+		fails: "the record holds no upload chip",
+	},
+	{
+		rule: "a draft's readers see the draft whole as a chip comes and goes",
+		file: `${T}/draft.ts`,
+		find: "if (live !== undefined || state.read().live !== undefined) change({ live: value });",
+		replace: "",
+		tests: [`${T}/test/draft.test.tsx`],
+		fails: "every value read between changes is a whole draft",
+	},
+	{
+		rule: "a stored draft's upload chips are left out as it is read back",
+		file: `${T}/draft.ts`,
+		find: "value.filter((segment) => !isStoredUpload(segment))",
+		replace: "value",
+		tests: [`${T}/test/draft.test.tsx`],
+		fails: "the upload's chip left out",
 	},
 	{
 		rule: "refused sends come back in the order they were sent",
@@ -276,8 +334,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "only code mode's result lists nested calls",
 		file: `${T}/cards.ts`,
-		find: "call.name === CODEMODE_TOOL\n",
-		replace: "true\n",
+		find: "if (call.name !== CODEMODE_TOOL || call.result === undefined) return undefined;",
+		replace: "if (call.result === undefined) return undefined;",
 		tests: [`${T}/test/cards.test.ts`],
 	},
 	{
@@ -344,7 +402,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/rows/user-row.tsx`,
 		find: 'if (!parts.some((part) => part.kind === "quote")) return',
 		replace: "if (true) return",
-		tests: PAGE,
+		tests: PAGE_STAND_INS,
 		fails: "the quote in plain text",
 	},
 	{
@@ -352,7 +410,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/transcript-view.tsx`,
 		find: 'role="progressbar"',
 		replace: 'role="status"',
-		tests: PAGE,
+		tests: PAGE_STAND_INS,
 		fails: "the skeleton: a progress bar of three questions and answers",
 	},
 	{
@@ -360,7 +418,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/rows/answer-row.tsx`,
 		find: 'data-transcript-answer={props.final ? "final" : "note"}',
 		replace: 'aria-roledescription="message"\n\t\t\tdata-transcript-answer={props.final ? "final" : "note"}',
-		tests: PAGE,
+		tests: PAGE_STAND_INS,
 		fails: "an answer is no Message",
 	},
 	{
@@ -424,7 +482,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/conversation-model.ts`,
 		find: '#state: ModelState = "waiting";',
 		replace: '#state: ModelState = "ready";',
-		tests: PAGE,
+		tests: PAGE_STAND_INS,
 	},
 	{
 		rule: "ERNDL-1485: the reader's own message is theirs, by the author's id",
@@ -447,7 +505,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/content.ts`,
 		find: "return { author, content: saidParts(content as Exclude<Content, string>, entry), mentions };",
 		replace: "return { author, content: content as Content, mentions };",
-		tests: PAGE,
+		tests: PAGE_STAND_INS,
 		fails: "each message by its sender, the sender block never shown",
 	},
 	{
@@ -463,7 +521,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/rows/user-row.tsx`,
 		find: "{own ? <Message.Status /> : null}",
 		replace: "<Message.Status />",
-		tests: PAGE,
+		tests: PAGE_STAND_INS,
 		fails: "nobody else's has it",
 	},
 	{
@@ -471,7 +529,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/rows/live-rows.tsx`,
 		find: "\treturn sameAuthor(saidOf(queued.entry, queued.content).author, inputAuthor(next.entry));",
 		replace: "\treturn true;",
-		tests: PAGE,
+		tests: PAGE_STAND_INS,
 		fails: "a note at the end of each sender's run",
 	},
 	{
@@ -487,7 +545,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/rows/entry-row.tsx`,
 		find: "<UserMessage sender={SOMEONE}",
 		replace: '<UserMessage sender={{ kind: "reader" }}',
-		tests: PAGE,
+		tests: PAGE_STAND_INS,
 		fails: "each by a person the transcript does not know",
 	},
 	{
@@ -495,7 +553,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/rows/live-rows.tsx`,
 		find: "queued.entry !== undefined && author === undefined ? SOMEONE : ",
 		replace: "",
-		tests: PAGE,
+		tests: PAGE_STAND_INS,
 		fails: "each by a person the transcript does not know",
 	},
 	{
@@ -532,7 +590,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1496: a sent chip that opens what it names shows its whole label",
 		file: `${T}/mention-chip.module.css`,
-		find: ".open > * {\n\tmax-inline-size: 100%;\n}",
+		find: ".open > *,\n.drag > * {\n\tmax-inline-size: 100%;\n}",
 		replace: "",
 		tests: [`${T}/test/mention-chip.test.ts`],
 		fails: "cut:",
@@ -580,7 +638,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1496: a composer where no session is takes no buttons beside Send",
 		file: `${T}/composer.tsx`,
-		find: "const slots = props.slots ?? (where.session === undefined ? NO_SESSION_SLOTS : ALL_SLOTS);",
+		find: "const slots = props.slots ?? (props.where.session === undefined ? NO_SESSION_SLOTS : ALL_SLOTS);",
 		replace: "const slots = props.slots ?? ALL_SLOTS;",
 		tests: [`${T}/test/composer-buttons.test.ts`],
 		fails: "no button beside Send",
@@ -615,7 +673,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/rows.ts`,
 		find: 'const key = afterKey("cmp", rows.at(-1)!.key);',
 		replace: 'const key = "m:" + String(entry.id);',
-		tests: PAGE,
+		tests: PAGE_STAND_INS,
 		fails: "the same element",
 	},
 	{
@@ -629,8 +687,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an opened step adds nothing after a card's own part",
 		file: `${T}/call-step.ts`,
-		find: 'if (output !== "none" || part === "own") return QUIET;',
-		replace: 'if (output !== "none") return QUIET;',
+		find: 'if (output === "shown" || part === "own") return QUIET;',
+		replace: 'if (output === "shown") return QUIET;',
 		tests: [`${T}/test/call-step.test.ts`],
 		fails: "nothing after a call of the run's part",
 	},
@@ -645,16 +703,16 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a call's pictures are its output, as its text",
 		file: `${T}/call-step.ts`,
-		find: 'if (output !== null || tool.images.length > 0) return "shown";',
-		replace: 'if (output !== null) return "shown";',
+		find: 'return output !== null || tool.images.length > 0 ? "shown" : "none";',
+		replace: 'return output !== null ? "shown" : "none";',
 		tests: [`${T}/test/call-step.test.ts`],
 		fails: "a picture alone is the output",
 	},
 	{
 		rule: "the results after the answer have their heading; one in place has none",
 		file: `${T}/rows/results-row.tsx`,
-		find: "{inline ? null : <Heading calls={calls} />}",
-		replace: "<Heading calls={calls} />",
+		find: "{inline ? null : <Heading results={results} />}",
+		replace: "<Heading results={results} />",
 		tests: [`${T}/test/results-row.test.tsx`],
 		fails: "no heading in place",
 	},
@@ -682,6 +740,127 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "const language = card?.outputLanguage?.(tool);",
 		tests: ["plugins/transcript/test/call-step.test.ts"],
 		fails: "a failure's error in no language",
+	},
+	{
+		rule: "a settled script's calls' results show after the answer at its place",
+		file: `${T}/rows.ts`,
+		find: 'for (const nested of this.#placement.nested(call)) this.#after.push({ kind: "nested", call, nested });',
+		replace: "",
+		tests: [`${T}/test/rows.test.ts`],
+		fails: "a script's calls at its place, in order",
+	},
+	{
+		rule: "a results row is the same while each script's call is",
+		file: `${T}/rows.ts`,
+		find: 'result.kind === "call" ? [result.call] : [result.call, result.nested.toolCall],',
+		replace: "[result.call],",
+		tests: [`${T}/test/rows.test.ts`],
+		fails: "another script's call: another row",
+	},
+	{
+		rule: "a standalone tool's script calls show no result",
+		file: `${T}/cards.ts`,
+		find: "if (card?.result === undefined || card.standalone === true) continue;",
+		replace: "if (card?.result === undefined) continue;",
+		tests: [`${T}/test/cards.test.ts`],
+		fails: "only the calls their cards show a result of",
+	},
+	{
+		rule: "a script's call shows a result as its card's hasResult says",
+		file: `${T}/cards.ts`,
+		find: "if (card.hasResult !== undefined && card.hasResult(nestedToolCall(nested)) === false) continue;",
+		replace: "",
+		tests: [`${T}/test/cards.test.ts`],
+		fails: "only the calls their cards show a result of",
+	},
+	{
+		rule: "a settled script's call has its tool's subject, null when its list kept none",
+		file: `${T}/cards.ts`,
+		find: "subject: listed.subject ?? null,",
+		replace: "subject: listed.subject,",
+		tests: [`${T}/test/cards.test.ts`],
+		fails: "a settled script's call whose list kept none: null",
+	},
+	{
+		rule: "a script's call counts under its own tool in the results' heading",
+		file: `${T}/rows/results-row.tsx`,
+		find: '{ kind: "call" as const, name: result.nested.name }',
+		replace: '{ kind: "call" as const, name: "codemode" }',
+		tests: [`${T}/test/results-row.test.tsx`],
+		fails: "Made 2 charts",
+	},
+	{
+		rule: "ERNDL-1793: a send while the one before is out goes at once (overlap, never busy)",
+		file: `${T}/composer.tsx`,
+		find: "const { overlap } = useAction();",
+		replace: "const { run: overlap } = useAction();",
+		tests: [`${T}/test/composer-sends.test.tsx`],
+		fails: "the second went with the first still out",
+	},
+	{
+		rule: "ERNDL-1793: a pick while the one before is out goes at once (overlap, never busy)",
+		file: `${T}/model-choice.ts`,
+		find: "const { overlap } = useAction();",
+		replace: "const { run: overlap } = useAction();",
+		tests: [`${T}/test/model-choice.stand-ins.test.tsx`],
+		fails: "the second pick went with the first still out",
+	},
+	{
+		rule: "a drive root's file URL is a path",
+		file: "plugins/transcript/answer-mentions.ts",
+		find: "if (isFullPath(bare)) return url || /[\\\\/]./.test(bare) ? bare : undefined;",
+		replace: "if (isFullPath(bare)) return /[\\\\/]./.test(bare) ? bare : undefined;",
+		tests: ["plugins/transcript/test/answer-mentions.test.ts"],
+		fails: "file:///C:/",
+	},
+	{
+		rule: "ERNDL-1789: a run's line is marked only where its own area's steps view shows the run",
+		file: `${T}/steps-shown.ts`,
+		find: "slot.read().some((each) => each.area === area && each.conversation === conversation && each.run === run)",
+		replace: "slot.read().some((each) => each.conversation === conversation && each.run === run)",
+		tests: [`${T}/test/steps-shown.test.tsx`],
+		fails: 'marks("a"), "true false"',
+	},
+	{
+		rule: "ERNDL-1789: a steps view sets its entry without following the slot",
+		file: `${T}/steps-shown.ts`,
+		find: "const { set } = slotOf(useHost(), StepsShown, session);",
+		replace:
+			"const { set, subscribe, read } = slotOf(useHost(), StepsShown, session);\n\tuseSyncExternalStore(subscribe, read);",
+		tests: [`${T}/test/steps-shown.test.tsx`],
+		fails: "only the view whose run changed",
+	},
+	{
+		rule: "ERNDL-1789: a page completing after a value publishes the items as of that value",
+		file: `${T}/conversation-model.ts`,
+		find: "return this.#view === undefined ? loaded : this.#transcript.merge(this.#view).items;",
+		replace: "return loaded;",
+		tests: [`${T}/test/conversation-model.test.ts`],
+		fails: "the value merged meanwhile stays",
+	},
+	{
+		rule: "ERNDL-1789: a failed gap is kept while its bounds are shown, also when a merge hands it out as a new item",
+		file: `${T}/conversation-model.ts`,
+		find: "for (const key of this.#gaps.keys()) if (!held.has(key)) this.#gaps.delete(key);",
+		replace: "for (const key of this.#gaps.keys()) this.#gaps.delete(key);",
+		tests: [`${T}/test/conversation-model.test.ts`],
+		fails: "the gap's failure is kept by its bounds",
+	},
+	{
+		rule: "ERNDL-1789: one load per gap while it is out, whatever item asks",
+		file: `${T}/conversation-model.ts`,
+		find: "if (this.#gaps.has(key)) return;",
+		replace: "if (this.gapFailed(gap)) return;",
+		tests: [`${T}/test/conversation-model.test.ts`],
+		fails: "one load for the gap while it is out",
+	},
+	{
+		rule: "ERNDL-1789: a gap gone from the items while its load is out records no failure",
+		file: `${T}/conversation-model.ts`,
+		find: 'if (!current) return;\n\t\t\tthis.#gaps.set(key, { kind: "failed" });',
+		replace: 'this.#gaps.set(key, { kind: "failed" });',
+		tests: [`${T}/test/conversation-model.test.ts`],
+		fails: "no failure kept for a gap no longer shown",
 	},
 ];
 

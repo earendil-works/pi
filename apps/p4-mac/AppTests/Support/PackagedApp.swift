@@ -20,7 +20,7 @@ import XCTest
 /// `-PiDataDirectory <root>/pi`; a person's `tail -f <root>/…` or a debugger is left alone.
 @MainActor
 final class PackagedApp {
-	/// The home the app is launched in.
+	/// The home `application()` launches in, holding the Pi's data directory and every `newHome`.
 	let root: URL
 	private let wrapper: Process
 	private let input: Pipe
@@ -126,6 +126,15 @@ final class PackagedApp {
 		return app
 	}
 
+	/// Gives `app` a new empty home in the root and returns it, so its next launch finds none of an earlier one's
+	/// WebKit data; its Pi stays the one `application()` named.
+	func newHome(for app: XCUIApplication) throws -> URL {
+		let home = root.appending(path: "home-\(UUID().uuidString)", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: home, withIntermediateDirectories: false)
+		app.launchEnvironment["CFFIXED_USER_HOME"] = home.path
+		return home
+	}
+
 	/// The Pi's data directory.
 	private var data: String { root.appending(path: "pi").path }
 
@@ -229,6 +238,13 @@ final class PackagedApp {
 		let description: String
 
 		init(_ description: String) { self.description = description }
+	}
+}
+
+extension XCUIApplication {
+	/// Whether the app shows p4's page within `seconds` (in the accessibility tree only once the cover went).
+	func showsPage(within seconds: TimeInterval) -> Bool {
+		windows.firstMatch.webViews["Pi"].waitForExistence(timeout: seconds)
 	}
 }
 

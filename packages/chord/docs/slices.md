@@ -136,15 +136,15 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   `host/follow.ts` (each attachment its own observer; a failed member retried with backoff; `follow_failed`;
   `chord.follow.attaches`), the `over` check (`followedOver`, also in staging); tests in `test/host/follow.test.ts`
   (the describes "over a changing source: …"); example 79.
-- **Builds staying current** (built 2026-11-29 with ERNDL-1292's shared entries, no slice of its own; the shared
-  entries removed again by ERNDL-1305, D149, decision "A plugin's shared entries are imported from the plugin the app
-  runs", reversed in part): changes during builds kept until each says what it used (`PluginWatcher.building`,
-  `built`), the readers of a removed plugin's directory marked and built (`markReaders`, also after a build made while
-  discovery changed), a directory replaced in place dirtying what was used beneath it; only the latest build started of
-  a facet publishing (`Plugins` `#latest`, D122); a failed build dirty until an apply ships a successful build, whatever
-  the hosts reported (`PluginWatcher.built`); an apply never shipping a facet a newer build replaced, its plugin given a
-  retry mark (`Plugins` `#rollout` through `#retryLeft`, `PluginWatcher.retry`); builds and records retired per facet
-  (`facetKey`, `facetKeys`); overlapping plugins refused (`discover.ts`, `PathOwners`); tests in
+- **Builds staying current** (built 2026-11-29 with ERNDL-1292's shared entries, no slice of its own; the shared entries
+  removed again by ERNDL-1305, decision "A plugin's shared entries are imported from the plugin the app runs", reversed
+  in part): changes during builds kept until each says what it used (replaced by comparisons with what runs,
+  ERNDL-1781), the readers of a removed plugin's directory marked and built (`markReaders`, also after a build made
+  while discovery changed), a directory replaced in place dirtying what was used beneath it; only the latest build
+  started of a facet publishing (`Plugins` `#latest`); a failed build dirty until an apply ships a successful build,
+  whatever the hosts reported (`PluginWatcher.built`); an apply never shipping a facet a newer build replaced, its
+  plugin given a retry mark (`Plugins` `#rollout` through `#retryLeft`, `PluginWatcher.retry`); builds and records
+  retired per facet (`facetKey`, `facetKeys`); overlapping plugins refused (`discover.ts`, `PathOwners`); tests in
   `test/node/plugins/plugins.test.ts`, `watcher.test.ts`, `discover.test.ts`, and `build.test.ts` (a bare import of
   another loaded plugin refused without a dependency).
 - **A facade over named queries** (built 2026-11-29, no slice of its own; decision "A facade re-exposes a reference's
@@ -166,23 +166,22 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   expanded set per closure), staging's admission fingerprint over the ticks (`host/staging.ts`), `bound.granted`
   indexing ticks and given members (protocol 4, D181); the grantable model test generating tick edits
   (`test/host/grantable-model/`); examples 77 (rewritten) and 85.
-- **A base change asks for a restart, naming the files** (built 2026-11-29, no slice of its own; decision "A base
-  change answers restart needed", ERNDL-1294): `Plugins.changedBase(context)` in `node/plugins/watcher.ts` (the
-  differing base files and the source files new in a base directory, after a sweep and the comparisons under way; the
-  start's inventory owns the new ones; a file a base read and a plugin uses marks both; a comparison never held by a
-  pipe at a base path; a root the app marks `installed`, and a plugin it links, unwatched, D210); every tracked file
-  read and compared with each reader's hash by an apply, no timestamps, new directories tracked with the listing that
-  named their files, every build discovering again in full (D191) with the sweep's rules (its calls through the limiter
-  until the close, a call without a descriptor no answer, D207), so every save before it counts, reads bounded (D136,
-  D154,
-  D172, D179; `node/plugins/fingerprints.ts`, `content-reads.ts`, `Plugins.apply` answering `restartNeeded`); the app kit's
-  `applyChanges` waiting for `baseWatched`, and a base that did not build recorded as never built (`node/app/app.ts`);
-  the base child, one per request, for base builds and scans, killed at its context's abort
-  (`node/surfaces/base-process.ts`, `base-child.ts`); `node/surfaces/node-base.ts` (`nodeBaseInputs` in the child, a
-  missing static import gone, `editedSince`; exported from `chord/surfaces`); the surfaces' context and `close()` (the
-  kit ends their context before the HTTP drain); the scripts objects' tagged state (`src/surfaces/scripts.ts` version
-  2) followed by `self.follow` (`node/surfaces/current.ts`, `surface-build.ts`); `published.ts` encoding a plugin's
-  files once; example 86; `test/bench/surfaces.ts`.
+- **A base change asks for a restart, naming the files** (built 2026-11-29, no slice of its own; decision "A base change
+  answers restart needed", ERNDL-1294): `Plugins.changedBase(context)` in `node/plugins/watcher.ts` (the differing base
+  files and the source files new in a base directory, after a verify (stamps trusted between applies, ERNDL-1781) and
+  the comparisons under way; the start's inventory owns the new ones; a file a base read and a plugin uses marks both; a
+  comparison never held by a pipe at a base path; a root the app marks `installed`, and a plugin it links, unwatched);
+  every tracked file read and compared with each reader's hash by an apply (no timestamps then; now an apply's verify,
+  ERNDL-1781), new directories tracked with the listing that named their files, every build discovering again in full
+  with the sweep's rules (its calls through the limiter until the close, a call without a descriptor no answer), so
+  every save before it counts, reads bounded (now `node/files/` and `node/plugins/base-records.ts`, ERNDL-1781;
+  `Plugins.apply` answering `restartNeeded`); the app kit's `applyChanges` waiting for `baseWatched`, and a base that
+  did not build recorded as never built (`node/app/app.ts`); the base child, one per request, for base builds and scans,
+  killed at its context's abort (`node/surfaces/base-process.ts`, `base-child.ts`); `node/surfaces/node-base.ts`
+  (`nodeBaseInputs` in the child, a missing static import gone, `editedSince`; exported from `chord/surfaces`); the
+  surfaces' context and `close()` (the kit ends their context before the HTTP drain); the scripts objects' tagged state
+  (`src/surfaces/scripts.ts` version 2) followed by `self.follow` (`node/surfaces/current.ts`, `surface-build.ts`);
+  `published.ts` encoding a plugin's files once; example 86; `test/bench/surfaces.ts`.
 - **The plugins state names the changed base files** (built 2026-11-30, no slice of its own; decision "The plugins
   state names the changed base files", ERNDL-1315): `PluginsState.base` the list of the differing and new base files
   instead of a flag, kept from the comparisons (no sweep for a follower), one array shared with `changedBase`'s answer
@@ -386,6 +385,19 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   loader (`node/plugins/build.ts`), so an apply's sweep sees its edit; packages stay unread. Tests in
   `test/node/plugins/build.test.ts` and `plugins.test.ts` (the describe "an apply's sweep and its base answer");
   decisions "Every file a build reads is an input".
+- **One file watcher: changed is what differs from what runs** (built 2026-12-13, no slice of its own; ERNDL-1781):
+  Chord's file watcher in `node/files/` (`file-watcher.ts`: trees and directories watched, a recursive watch per tree on
+  Windows and macOS, one per directory on Linux, ancestors alone, debounced rescans, `sweep` and `verify`;
+  `file-targets.ts`: what a target covers; `file-scan.ts`: one scan, stat first, the racy rule, each path once;
+  `file-snapshot.ts`: the entries, the layout, a commit settled with the wants; `content-reads.ts`, moved from
+  `node/plugins/`); the plugins' marks computed on it (`node/plugins/watcher.ts`: latched marks with one counter,
+  installs from the package's bytes, `set`, pending removals; `running-records.ts`: each facet's running record, its
+  view of the build's layout checked at its end, and its comparison; `base-records.ts`: the base records and `base`;
+  `package-records.ts`: the packages against what is installed), records handed over at a kind's first set and at a
+  rollout (`Plugins` `#makeSet`, `#rollout`), unsettled where what runs is not known, an apply verifying first;
+  `fingerprints.ts` removed. Tests in `test/node/files/` and `test/node/plugins/watcher.test.ts`,
+  `running-records.test.ts`, `base-records.test.ts`, `package-records.test.ts`; the module's and the watcher's tests
+  also on Windows (last access on); decision "One file watcher: changed is what differs from what runs".
 
 ## The slices
 
@@ -472,6 +484,7 @@ pattern, no code. Decided cuts are noted where they apply.
 | 8 | `ctx` with telemetry and signal | 1 |
 | 8 | `ctx.principal`, `ctx.incarnation` (R20), `ctx.get` (3a); relayed incarnations (Q13, 4a) | 3a, 4a |
 | 8 | `ctx.trace` (C11) | 9 |
+| 8 | `ctx.admittedOrigin`: the web origin an entry point admitted a child link from (`accept`'s `admittedOrigin`; the HTTP links endpoint's `request.origin`); the link's, not in the principal or sharing key, not carried by `ctx.get`, never sent | admitted origin (2026-12-14) |
 | 8 | a job's `ctx.jobId`, `ctx.state` | 5 |
 | 9 | `defineDocument`, singleton and keyed handles, `self.document`, in-memory documents (P2) | 1 |
 | 9 | `self.tx`, `tx.draft`, `tx.retire`, drafts revoked (R12), no existence check (R13), lines per object | 1 |

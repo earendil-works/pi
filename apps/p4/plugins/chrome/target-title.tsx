@@ -9,7 +9,6 @@
 
 import {
 	locatedThing,
-	type PageShown,
 	ThingTitle,
 	TitleRow,
 	useKindIcon,
@@ -17,8 +16,8 @@ import {
 	useLocate,
 	useMessages,
 	useNames,
-	useViewChoices,
 } from "@earendil-works/p4/v1/web";
+import { type PageShown, useViewChoices } from "@earendil-works/p4/v1/web/kit";
 import { messages } from "./messages.ts";
 import styles from "./target-title.module.css";
 

@@ -44,9 +44,9 @@ import { paging, type Tree } from "../../../test/test-app-page.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
-/** The storage name of `person`'s grid `key` (the layout's page slot's record, the base's naming). */
+/** The storage name of `person`'s grid `key` (`<slot>:<part>`, the test app's page slot and part; the base's naming). */
 function gridRecord(person: PersonId, key: string): string {
-	return `pi.page-slot:${person}:pi.layout.grids:${key}`;
+	return `pi.page-slot:${person}:${key}`;
 }
 /** A page as Anna, present in an app workspace A with two children C and D, the tabs host open on A with C's tab. */
 async function nested(
@@ -451,6 +451,41 @@ describe("a tab bar's cost", { skip: BROWSER_SKIP }, () => {
 
 describe("a divider's drag and the stored grid", { skip: BROWSER_SKIP }, () => {
 	// Opus, ERNDL-1744 audit: a drag wrote browser storage at every pointer move.
+	it("keeps a resize following the pointer over a frame in a pane: the frame takes none of its moves", async () => {
+		await paging("anna", async (page, { pi, A, person }) => {
+			const grid = {
+				kind: "split",
+				direction: "row",
+				sizes: [0.5, 0.5],
+				children: [
+					{ kind: "group", paneGroup: "g1", tabs: ["p1"], active: "p1" },
+					{ kind: "group", paneGroup: "g2", tabs: ["p2"], active: "p2" },
+				],
+			};
+			const record = gridRecord(person.anna, `p4-test-app.items:${A}`);
+			await page.open("/");
+			await page.browser.evaluate(
+				`localStorage.setItem(${JSON.stringify(record)}, ${JSON.stringify(JSON.stringify({ version: 1, lastUse: Date.now(), value: grid }))})`,
+			);
+			await page.open(`/w/${pi}/${A}?view=p4-test-app.items`);
+			const divider = "[data-items] [data-pane-divider='0']";
+			await page.browser.wait(`document.querySelectorAll("[data-items] [data-pane-body]").length === 2`);
+			// A frame filling the second pane, as a page's or a file's view draws one.
+			await page.browser.evaluate(`void (() => {
+				const frame = document.createElement("iframe");
+				frame.srcdoc = "<body style='margin:0;background:#eee'></body>";
+				frame.style.cssText = "display:block;width:100%;height:100%;border:0";
+				document.querySelectorAll("[data-items] [data-pane-body]")[1].replaceChildren(frame);
+			})()`);
+			const share = `Number(document.querySelector("[data-items] [data-share]").dataset.share)`;
+			const box = await page.browser.box(divider);
+			// Far into the second pane: the pointer runs ahead of the divider, over the frame.
+			await page.browser.drag(divider, box.x + box.width / 2 + 300, box.y + box.height / 2);
+			const reached = await page.browser.evaluate<number>(share);
+			assert.ok(reached > 0.6, `the divider followed the pointer over the frame (share ${reached})`);
+		});
+	});
+
 	it("shows the sizes live and writes the host's stored grid once, as the drag ends (desktop)", async () => {
 		await paging("anna", async (page, { pi, A, person }) => {
 			const grid = {

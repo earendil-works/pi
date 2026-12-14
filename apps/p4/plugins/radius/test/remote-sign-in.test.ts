@@ -5,12 +5,14 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { runInNewContext } from "node:vm";
 import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	LINK_PROTOCOL,
 	Me,
 	type P4Principal,
+	SIGN_IN_STORAGE,
 	TOKEN_PROTOCOL,
 	until,
 	type WebSocketLike,
@@ -38,8 +40,8 @@ describe("the sign-in through Radius", () => {
 			headers: token === undefined ? [] : [["Authorization", `Bearer ${token}`]],
 		});
 
-	/** Signs the owner in as the provider's page does: its visit, then its post; the token it keeps. */
-	async function relayedSignIn(): Promise<string> {
+	/** The provider's page, served through the relay. */
+	async function signInPage(): Promise<string> {
 		const visit = await w.relay.http({
 			method: "GET",
 			path: SIGN_IN_ROUTE,
@@ -50,20 +52,66 @@ describe("the sign-in through Radius", () => {
 		});
 		assert.equal(visit.kind === "response" && visit.status, 200);
 		const page = visit.kind === "response" ? visit.body.toString("utf8") : "";
-		assert.match(page, /fetch\("\/_p4\/sign-in\/radius\/", \{ method: 'POST' \}\)/);
 		assert.match(
 			visit.kind === "response" ? (visit.headers.get("content-security-policy") ?? "") : "",
 			/frame-ancestors http:\/\/radius\.localhost:8787(;|$)/,
 		);
+		const script = page.match(/<script nonce="[^"]+">([\s\S]+?)<\/script>/)?.[1];
+		assert.ok(script);
+		return script;
+	}
+
+	/** Runs the served page with a browser's fragment, recording where it goes after keeping the token. */
+	async function open(script: string, hash: string, answer: { token: string; open: string }): Promise<string[]> {
+		const storage = new Map<string, string>();
+		const loads: string[] = [];
+		await runInNewContext(script, {
+			URL,
+			URLSearchParams,
+			document: { getElementById: () => ({}) },
+			localStorage: { setItem: (key: string, value: string) => storage.set(key, value) },
+			location: {
+				origin: PUBLIC_ORIGIN,
+				hash,
+				replace(url: string) {
+					assert.equal(storage.get(SIGN_IN_STORAGE), answer.token);
+					loads.push(new URL(url, PUBLIC_ORIGIN).href);
+				},
+			},
+			fetch: async (path: string, init: RequestInit) => {
+				assert.equal(path, SIGN_IN_ROUTE);
+				assert.equal(init.method, "POST");
+				return Response.json(answer);
+			},
+		});
+		return loads;
+	}
+
+	/** Signs the owner in as the provider's page does: its visit, then its post; the token it keeps. */
+	async function relayedSignIn(): Promise<string> {
+		const script = await signInPage();
 		const posted = await w.relay.http({ method: "POST", path: SIGN_IN_ROUTE, headers: [["Origin", PUBLIC_ORIGIN]] });
 		assert.equal(posted.kind === "response" && posted.status, 200);
 		const answer = JSON.parse(posted.kind === "response" ? posted.body.toString("utf8") : "null") as {
 			readonly token: string;
 			readonly open: string;
 		};
-		assert.equal(answer.open, "/");
+		assert.deepEqual(await open(script, "", answer), [`${PUBLIC_ORIGIN}/`]);
 		return answer.token;
 	}
+
+	it("opens the shell's deep link without opening / first, falling back to / for an unsafe hint", async () => {
+		await w.online();
+		const script = await signInPage();
+		const visit = (route: string) =>
+			open(script, `#${new URLSearchParams({ route })}`, { token: "token", open: "/" });
+		for (const route of ["/me", "/w/abc?view=a%2Fb&filter=c+d", "/?app=home.app"]) {
+			assert.deepEqual(await visit(route), [PUBLIC_ORIGIN + route]);
+		}
+		for (const route of ["//evil.test", "/\\evil.test", "https://evil.test", "/a/%2e%2e/b", "/a#b", SIGN_IN_ROUTE]) {
+			assert.deepEqual(await visit(route), [`${PUBLIC_ORIGIN}/`]);
+		}
+	});
 
 	it("signs the owner in through a relayed visit of its route", async () => {
 		await w.online();

@@ -9,7 +9,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { INPUT_ENTRY } from "@earendil-works/p4/v1/harness";
+import { ids } from "@earendil-works/p4/v1/testing";
 import type { EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
+import type { NestedCall } from "../contract.web.ts";
 import { RowCache } from "../row-cache.ts";
 import {
 	afterKey,
@@ -18,6 +20,7 @@ import {
 	committedRows,
 	goingIndex,
 	goingRow,
+	type ResultPlacement,
 	type Row,
 	type TailRow,
 	tailRows,
@@ -71,7 +74,7 @@ function fixture(): TranscriptItem[] {
 const NONE: ReadonlySet<string> = new Set();
 
 /** No call makes a result for the reader. */
-const NO_RESULTS = () => false as const;
+const NO_RESULTS: ResultPlacement = { of: () => false, nested: () => [] };
 
 const kinds = (rows: readonly Row[]) => rows.map((row) => row.kind);
 
@@ -440,10 +443,23 @@ describe("an answer's thinking", () => {
 	});
 });
 
+/** A settled script's call `toolCall` of `write`, as `resultPlacement` builds it. */
+const written = (toolCall: string): NestedCall => ({
+	name: "write",
+	args: { kind: "cut", text: "{…" },
+	status: "done",
+	session: ids.session("s"),
+	toolCall,
+	depth: 1,
+	subject: { path: "a.txt" },
+});
+
 describe("results for the reader", () => {
 	/** `c1`'s result shows after the turn's answer, `c3`'s in place: the rest none. */
-	const placed = (call: { readonly toolCall: string }) =>
-		call.toolCall === "c1" ? ("after" as const) : call.toolCall === "c3" ? ("inline" as const) : false;
+	const placed: ResultPlacement = {
+		of: (call) => (call.toolCall === "c1" ? "after" : call.toolCall === "c3" ? "inline" : false),
+		nested: () => [],
+	};
 
 	it("puts a result placed after its turn's answer below that answer, keyed after it", () => {
 		id = 0;
@@ -459,9 +475,70 @@ describe("results for the reader", () => {
 		const results = rows.at(-1) as Extract<Row, { kind: "results" }>;
 		assert.deepEqual([results.key, results.placed], [`r:${rows.at(-2)!.key}`, "after"]);
 		assert.deepEqual(
-			results.calls.map((each) => each.toolCall),
+			results.results.map((each) => each.call.toolCall),
 			["c1"],
 		);
+	});
+
+	it("puts a settled script's calls' results after the answer at the script's place, in its calls' order", () => {
+		id = 0;
+		const items = [
+			user("go"),
+			assistant([call("c1"), call("s1", "codemode")], "toolUse"),
+			result("c1"),
+			result("s1"),
+			assistant([call("c4")], "toolUse"),
+			result("c4"),
+			assistant([{ type: "text", text: "Done." }]),
+		];
+		const scripted = (listed: readonly string[]): ResultPlacement => ({
+			of: (each) => (each.toolCall === "c1" || each.toolCall === "c4" ? "after" : false),
+			nested: (each) => (each.name === "codemode" ? listed.map((at) => written(`${each.toolCall}/${at}`)) : []),
+		});
+		const cache = new RowCache<Row>();
+		const calls = new CallCache();
+		const rows = committedRows(items, cache, calls, NONE, scripted(["c1", "c2"]), 2);
+		const results = rows.at(-1) as Extract<Row, { kind: "results" }>;
+		assert.deepEqual(
+			results.results.map((each) =>
+				each.kind === "call" ? each.call.toolCall : `${each.nested.toolCall} ${each.nested.name}`,
+			),
+			["c1", "s1/c1 write", "s1/c2 write", "c4"],
+			"a script's calls at its place, in order",
+		);
+		assert.equal(committedRows(items, cache, calls, NONE, scripted(["c1", "c2"]), 2).at(-1), results, "kept");
+		const other = committedRows(items, cache, calls, NONE, scripted(["c1", "c3"]), 2).at(-1);
+		assert.notEqual(other, results, "another script's call: another row");
+	});
+
+	it("puts a script's calls' results after the answer also when the script runs in place of a run's steps (detail 4)", () => {
+		id = 0;
+		const items = [
+			user("go"),
+			assistant([call("s1", "codemode")], "toolUse"),
+			result("s1"),
+			assistant([{ type: "text", text: "Done." }]),
+		];
+		const placement: ResultPlacement = {
+			of: () => false,
+			nested: (each) => (each.name === "codemode" ? [written("s1/c1")] : []),
+		};
+		const rows = committedRows(items, new RowCache(), new CallCache(), NONE, placement, 4);
+		assert.deepEqual(kinds(rows), ["edge", "user", "step", "answer", "results"]);
+	});
+
+	it("asks no script's calls of a call known only by its result", () => {
+		id = 0;
+		const asked: string[] = [];
+		const placement: ResultPlacement = {
+			of: () => false,
+			nested: (each) => {
+				asked.push(each.toolCall);
+				return [];
+			},
+		};
+		committedRows([result("s0"), user("go")], new RowCache(), new CallCache(), NONE, placement, 2);
+		assert.deepEqual(asked, []);
 	});
 
 	it("waits for the turn's end: nothing while the turn goes on", () => {
@@ -527,8 +604,10 @@ describe("detail levels", () => {
 			assistant([{ type: "text", text: "Done." }]),
 		];
 	}
-	const placed = (call: { readonly toolCall: string }) =>
-		call.toolCall === "c1" ? ("after" as const) : call.toolCall === "c3" ? ("inline" as const) : false;
+	const placed: ResultPlacement = {
+		of: (call) => (call.toolCall === "c1" ? "after" : call.toolCall === "c3" ? "inline" : false),
+		nested: () => [],
+	};
 	const stepKinds = (row: Row | undefined) =>
 		row?.kind === "activity" ? row.steps.map((step) => step.kind) : undefined;
 
@@ -538,7 +617,7 @@ describe("detail levels", () => {
 		assert.deepEqual(stepKinds(rows[2]), ["note", "call", "thought", "call"]);
 		const results = rows.at(-1) as Extract<Row, { kind: "results" }>;
 		assert.deepEqual(
-			results.calls.map((each) => each.toolCall),
+			results.results.map((each) => each.call.toolCall),
 			["c1", "c3"],
 		);
 	});

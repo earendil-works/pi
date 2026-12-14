@@ -1,11 +1,10 @@
 // The Terminals pane's renders on page stand-ins (`terminals-pane.tsx`, `pane-screens.ts`): a screen update is one
 // commit, rendering the pane's holder (it reads the screens and gives them on), the screens' readers and only the part
-// whose answer it changed, never the pane, the terminal's view or the other rows; and the open follows the screens in its hold, so their first value comes with the
-// list (no follow after it). Two terminals run, the first
+// whose answer it changed, never the pane, the terminal's view or the other rows. Two terminals run, the first
 // shown, at a desktop's width (the list); the session's `Terminals` is served by the test, its screens set as the host
-// publishes them (a title, an output time, the machine's reachability). The terminal's view attaches through
-// `Terminals.attach`, which the stand-in never answers: the view stays connecting (no retry tells a state), jsdom draws
-// no screen, and the pane's parts are what count.
+// publishes them (a title, an output time, the machine's reachability). The terminal's view can't draw here (jsdom
+// fetches no `?url` asset, so libghostty-vt never loads): it says so once, its socket stopped, and the pane's parts are
+// what count; that case is pinned too. The list's splitter keeps its width with a full storage.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -15,24 +14,15 @@ import {
 	constant,
 	BACKGROUND_CONTEXT as context,
 	type EpochMs,
-	type FollowAttach,
 	ordered,
-	type P4Principal,
-	type Self,
 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { ids } from "@earendil-works/p4/v1/testing";
-import {
-	type PageStandIns,
-	pageStandIns,
-	type StandIn,
-	standInRows,
-	standInValue,
-} from "@earendil-works/p4/v1/testing/page";
+import { type PageStandIns, pageStandIns, type StandIn, standInRows } from "@earendil-works/p4/v1/testing/page";
 import type { ViewRoute } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import type { TerminalId } from "../contract.ts";
-import { TerminalRow, type TerminalScreen, Terminals } from "../own.ts";
+import { TerminalRow, type TerminalScreen, TerminalScreenOrder, Terminals } from "../own.ts";
 import { TerminalsPane } from "../terminals-pane.tsx";
 
 const pi = ids.workspace("pi");
@@ -57,8 +47,6 @@ const row = (terminal: TerminalId, number: number): TerminalRow => ({
 const screen = (terminal: TerminalId, title: string, output: number, reachable = true): TerminalScreen => ({
 	terminal,
 	title,
-	cols: 80,
-	rows: 24,
 	reachable,
 	outputAt: (2000 + output) as EpochMs,
 });
@@ -68,20 +56,6 @@ function untilAborted(ctx: Context): Promise<never> {
 	return new Promise((_answer, refuse) =>
 		ctx.abortSignal?.addEventListener("abort", () => refuse(ctx.abortSignal?.reason), { once: true }),
 	);
-}
-
-/**
- * `self`'s `follow`, recording each follow of the member as it starts: whether the pane was drawn already (a follow in
- * the hold starts before its first answer, so before the pane is drawn).
- */
-function recording(self: Pick<Self<P4Principal>, "follow">, follows: boolean[]): Pick<Self<P4Principal>, "follow"> {
-	const follow = <T,>(attach: FollowAttach<T>) =>
-		self.follow<T>(async (observer, ctx) => {
-			follows.push(document.querySelector("[data-terminals-pane]") !== null);
-			return attach(observer, ctx);
-		});
-	// `StandInValue.watch` calls only this overload of `follow` (an attach alone).
-	return { follow } as Pick<Self<P4Principal>, "follow">;
 }
 
 /**
@@ -160,13 +134,10 @@ const PARTS = [
 describe("the Terminals pane's renders", () => {
 	let page: PageStandIns;
 	let commits: ReturnType<typeof commitCounter>;
-	const screens = standInValue<TerminalScreen[]>([]);
-	/** For each follow of the screens: whether the pane was drawn already (a follow after the hold's first answer). */
-	let follows: boolean[] = [];
+	const screens = standInRows("screens", TerminalScreenOrder, []);
 
 	beforeEach(async () => {
 		screens.set([screen(t1, "zsh", 0), screen(t2, "node", 0)]);
-		follows = [];
 		commits = commitCounter();
 		const rows = standInRows("terminals", TerminalOrder, [row(t1, 1), row(t2, 2)]);
 		const served: StandIn = {
@@ -175,7 +146,7 @@ describe("the Terminals pane's renders", () => {
 					Terminals,
 					(params, _principal, _admitted, self) => ({
 						terminals: rows.list(self, "terminals").value as never,
-						screens: screens.watch(recording(self, follows)) as never,
+						screens: screens.list(self, "screens").value as never,
 						open: (args, ctx) => calls.answer({ contract: Terminals.name, params, method: "open", args }, ctx),
 						// Never answered (until the page closes): the view stays connecting, so only screens change.
 						attach: (_args, ctx) => untilAborted(ctx),
@@ -187,7 +158,7 @@ describe("the Terminals pane's renders", () => {
 				),
 		};
 		page = await pageStandIns(
-			{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" }, serve: [rows, served] },
+			{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" }, serve: [rows, screens, served] },
 			context,
 		);
 	});
@@ -220,13 +191,11 @@ describe("the Terminals pane's renders", () => {
 
 	const item = (terminal: TerminalId) => document.querySelector(`[data-terminals-item="${terminal}"]`);
 
-	it("follows the screens in its hold; an update renders only the part it changes, never the pane or the view", async () => {
+	it("renders, at a screen update, only the part it changes, never the pane or the view", async () => {
 		page.render(<TerminalsPane conversation={"c1" as never} route={ROUTE} session={session} />);
 		await waitFor(() => assert.ok(document.querySelector("[data-terminals-list]") !== null));
 		await waitFor(() => assert.ok(item(t2) !== null));
 		await quiet();
-		// The screens were followed once, in the hold: before the pane was drawn, no follow after its first answer.
-		assert.deepEqual(follows, [false]);
 		// The other terminal prints: its row gains the marker; nothing else renders.
 		await update(
 			[screen(t1, "zsh", 0), screen(t2, "node", 5)],
@@ -252,6 +221,54 @@ describe("the Terminals pane's renders", () => {
 			() => document.querySelector("[data-terminals-state]")?.textContent === "The machine can't be reached now.",
 		);
 		assert.deepEqual(counts(), { ...UPDATE, FooterLine: 1 });
+		assert.deepEqual(page.errors, []);
+	});
+
+	// Page audit: libghostty-vt failing to load (here: jsdom fetches no `?url` asset) showed Connecting forever while the
+	// socket went on; now the view says why and the footer that it can't be shown.
+	it("says a terminal can't be shown when nothing can draw it", async () => {
+		page.render(<TerminalsPane conversation={"c1" as never} route={ROUTE} session={session} />);
+		await waitFor(() =>
+			assert.equal(document.querySelector("[data-terminal]")?.getAttribute("data-terminal-state"), "failed"),
+		);
+		await waitFor(() =>
+			assert.equal(document.querySelector("[data-terminals-state]")?.textContent, "Can't be shown here."),
+		);
+		assert.deepEqual(page.errors, []);
+	});
+
+	// Page audit: a full storage threw out of the splitter's key handler (reading it was guarded, writing not).
+	it("widens the list from its splitter's keys with a full storage, keeping the width for the page", async () => {
+		// The page's storage (the window's own, not Node's), full.
+		const storage: Storage = Object.getPrototypeOf(localStorage);
+		const setItem = storage.setItem;
+		storage.setItem = () => {
+			throw new DOMException("full", "QuotaExceededError");
+		};
+		// What a handler throws reaches the window, not React.
+		const thrown: unknown[] = [];
+		const heard = (event: ErrorEvent) => thrown.push(event.error);
+		window.addEventListener("error", heard);
+		try {
+			page.render(<TerminalsPane conversation={"c1" as never} route={ROUTE} session={session} />);
+			const splitter = await waitFor(() => {
+				const found = document.querySelector<HTMLElement>("[data-terminals-splitter]");
+				assert.ok(found !== null);
+				return found;
+			});
+			splitter.focus();
+			await page.user.keyboard("{ArrowLeft}");
+			await waitFor(() =>
+				assert.equal(
+					document.querySelector<HTMLElement>("[data-terminals-list]")?.style.getPropertyValue("--list-width"),
+					"16px",
+				),
+			);
+		} finally {
+			storage.setItem = setItem;
+			window.removeEventListener("error", heard);
+		}
+		assert.deepEqual(thrown, []);
 		assert.deepEqual(page.errors, []);
 	});
 });

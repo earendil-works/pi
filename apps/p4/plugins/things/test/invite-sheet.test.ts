@@ -127,7 +127,8 @@ for (const [form, viewport] of [
 				);
 				const row = await w.page.browser.text(`[data-things-link="${invite}"]`);
 				assert.match(row, /^for Kim/);
-				assert.match(row, /Admin · 0 of 3 · expires within the hour/);
+				// Its expiry by its date and time, not a count from now that goes stale.
+				assert.match(row, /Admin · 0 of 3 · expires /);
 				const facts = await linkSheet(w, invite);
 				assert.match(facts, /Points to\s*Plan/);
 				assert.match(facts, /Their role\s*Admin/);
@@ -247,7 +248,7 @@ for (const [form, viewport] of [
 				await w.close();
 			}
 		});
-		// ERNDL-1699: a configuration thing (no view of its own) is shared through its place, never invited to.
+		// ERNDL-1699: a configuration thing is shared through its place, never invited to.
 		it("offers no thing whose kind's face shows no Share", async () => {
 			const w = await pageWorld({
 				as: "owner",

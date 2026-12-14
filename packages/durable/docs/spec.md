@@ -4029,6 +4029,8 @@ type NestedToolExecutionResult = {
   readonly diagnostics: readonly ToolDiagnostic[];
   readonly usage?: Usage;
   readonly durationMs?: number;
+  /** What the call acted on: its tool's `subject()` of its recorded final arguments, for callers that list calls (below). */
+  readonly subject?: JsonObject;
 };
 
 type ToolRegistration<
@@ -4042,6 +4044,8 @@ type ToolRegistration<
   prepareArguments?(args: unknown): Static<TParameters>;
   /** Schema of `structuredOutput`; omitted, programs get the bounded output, collapsed (section 7.3). */
   readonly structuredOutputSchema?: object;
+  /** What a call acts on, for a caller listing its nested calls: a small object from its final arguments (below). */
+  subject?(args: Static<TParameters>): JsonObject;
   /** Who may call the tool; default both. */
   readonly callers?: readonly ("model" | "tools")[];
   readonly outputLimits?: {
@@ -4108,6 +4112,40 @@ schema-less tool's output as `structuredOutput`, but an interrupted or aborted
 call, whose result is built from its slot, then has none of them. Programs
 never get the partial output of an interrupted or aborted call. Nothing bounds how
 deeply calls nest; `callers` keeps a tool from being called by tools at all.
+
+**Subjects.** A caller that lists its nested calls, as code mode does in its
+result's `details`, keeps each call's arguments only cut for display (code mode:
+200 characters of their JSON), so a call whose arguments start with a long
+value (`write`'s content before its path) loses what it acted on; and even whole,
+the listed arguments are the request, which `prepareArguments` and `beforeTool`
+may change. A tool says what such a list should keep by declaring
+`subject(args)`: a small object from the call's recorded final arguments (after
+`prepareArguments`, validation, and `beforeTool`, as the intent stores them,
+whatever `execute` or `cancel` later does to the object it gets; a park of such
+a tool stores that copy, so the woken run gets it too), such as the path a file
+tool acts on; `write` and `edit` declare `{ path }`. It must be pure
+and fast. It is called outside the result commit when a nested call that reached
+intent settles, whatever its ending (done, an error result, a throw, an invalid
+park, interrupted, cut off `restartLimit` times, aborted while running or
+parked), once per settling attempt: an abort that wins before the result commit,
+or a crash between the call and the commit, settles again and calls it again.
+Only the committed result keeps a value, as the nested result's `subject`,
+stored with it and kept whole, and a stored result is never computed again (a
+keyed replay reads it). A call that never reached intent (unavailable, invalid,
+blocked, aborted at its gate) has none, and neither does a model-issued call,
+whose arguments its assistant entry keeps whole; none is computed when the tool
+no longer resolves or on an attempt that skips the hooks (past `restartLimit`,
+the last abort attempt), and a result synthesized for a faulted or orphaned task
+has none. Its compact JSON may have at most 1,024 characters (characters, not
+bytes): every listed call of a script keeps its subject whole and a script's
+calls are not bounded in number, so each stays small, with room for a long file
+path (1,024 is macOS's `PATH_MAX`) and its JSON quoting. A longer subject, a
+value that is not strict JSON, or a throw is dropped, never cut (a cut would not
+be JSON): the nested result gets a `warn` diagnostic `subject_dropped` saying
+why, and the Harness reports the tool's bug as an `extension_error` naming the
+tool's extension (section 10.1), as it does a tool's invalid
+`structuredOutput`. A stored result written before
+subjects existed has none; readers treat it as absent.
 
 The nested call's result does not go into its receipt, which stays
 `{ kind: "nested" }`. Its terminal commit writes the result as `result` into
@@ -4718,6 +4756,30 @@ with all four, and `createCodingTools({ images })`, the same with an image
 processor for `read`. They use only `api.env`; nothing installs them
 automatically.
 
+A tool's `path` is placed by `env.absolutePath()` as written: a leading `@`,
+Unicode spaces (U+00A0, U+2000-U+200A, U+202F, U+205F, U+3000) and the
+Unicode form are kept, since a name may really hold them (`会議　メモ.md`).
+`write` creates or replaces exactly that file, even when a file spelled
+otherwise exists. `read` and `edit` need an existing file and try, in order,
+the path as written, then its variants (a narrow no-break space before AM/PM
+as in macOS screenshot names, the NFD form, a curly apostrophe, NFD with a
+curly apostrophe), then the path with its Unicode spaces as plain ones and
+that path's variants; the first that `exists()` wins, so a model that typed
+`Screenshot 2024-01-01 at 10.00.00 AM.png` with a plain space still reads the
+file macOS named with U+202F, and one that typed U+00A0 for a plain space
+still finds it. Only the given spelling is varied (a `file://` URL's decoded
+path, each spelling written back as a URL), never the working or home folder
+it is placed in, and each spelling is placed only once the ones before
+it named nothing. An entry named as written wins even when it cannot be
+opened (a folder, a dangling link), so the tool fails on it rather than
+touching another file, and an `exists()` that fails (a file where a folder was
+expected, a lost link) ends the lookup with its error. A path with no other
+spelling is not looked up, and without a match the tool works on the path as
+written, so the error names it. On a match by another spelling, the tool's
+messages and `edit`'s patch name that spelling. NFD is only looked up, never
+written. A file URL's forms are written back name by name, percent-encoded, so
+a `%`, `\`, `?`, `#` or tab in a name stays part of it.
+
 `read` returns an image file, detected by content, as one image block with an
 `info` diagnostic (code `image`) saying its type and what was done to it, so
 programs get a bare `ImageContent`. An image must be read whole: unlike text,
@@ -5062,11 +5124,14 @@ received generated images and showed none gets a note in its result. The tool's
 declaration carries the Lark grammar of the script source as
 `constrainedSampling`, which pi-ai applies for models that support it.
 
-The result's \`details\` list the script's tool calls in call order
-(\`CodemodeToolDetails\`: id, name, cut arguments, status \`ok\`/\`error\`/
-\`cancelled\`, duration, cut error), written once with the result; a call still
-running or not yet launched when the script ended is \`cancelled\`. While the
-script runs, UIs show its nested calls from \`pi.live.nestedTools\`.
+The result's `details` list the script's tool calls in call order
+(`CodemodeToolDetails`: id, name, cut arguments, status `ok`/`error`/
+`cancelled`, duration, cut error, and the call's `subject` whole when its
+result has one, section 7.3), written once with the result; a call still
+running or not yet launched when the script ended is `cancelled`, without a
+subject. A timed-out script's list takes each subject from its call's stored
+result, copied out of the transaction that reads it. While the
+script runs, UIs show its nested calls from `pi.live.nestedTools`.
 
 Three documents, two of them scoped to the code mode call's task:
 
@@ -5849,8 +5914,9 @@ because the terminal record keeps it; the call is read from the assistant
 entry. A nested call (section 7.3) carries its call, since no entry holds it,
 and settles differently: its result commit records the result's `usage`
 (section 8.6), writes its result for programs to the caller's
-`NestedCallDoc` (section 7.3), marks its nested slot `done` with its
-summary, appends no entry, and ends with `{ kind: "nested" }`; `control` does
+`NestedCallDoc` (section 7.3), with the tool's `subject()` of the call's
+final arguments when it reached intent (section 7.3, "Subjects"), marks its
+nested slot `done` with its summary, appends no entry, and ends with `{ kind: "nested" }`; `control` does
 not apply.
 Below, `{ entryId }` is a model-issued call's result.
 
@@ -7129,9 +7195,11 @@ views keep it.
   (`missing_task`), older than the task (`task_too_old`), or newer without a
   `migrate` (`migration_failed`);
 - `task_error`: a task's own `runtime.report()`, or a failure running it;
-- `extension_error`: hooks, wrappers, system prompt sections, and a tool's
-  invalid structured output, with the task that ran them, or for a wrapper
-  outside a task the conversation whose agent was resolved;
+- `extension_error`: hooks, wrappers, system prompt sections, a tool's
+  invalid structured output, and a nested call's dropped subject (a tool's
+  `subject()` threw or gave one too long or not strict JSON), with the task
+  that ran them, or for a wrapper outside a task the conversation whose agent
+  was resolved;
 - `host_error`: a host callback, by its `HarnessOptions` name: `now`,
   `settings`, `registry`, `env`, `models` for provider calls such as cancelling
   a deferred response, `setTimer`, `onWake`, or `telemetry` for a telemetry

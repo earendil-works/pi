@@ -6,6 +6,9 @@
 // A case names and ends its own waits only, never those of cases running beside it (`concurrency: true`), whether it
 // passed, its teardown failed or it timed out. Each fixture of `test/timed-out/` runs under a `node --test` of its own,
 // cases that depend on each other within one fixture, so each case here also runs alone (`--test-name-pattern`).
+// A page stand-in case that timed out names the Testing Library waits it still waits for (one that answered is not
+// named), by their lines and their source, and what its page reported (a first render that threw, a rendered element
+// logged, shown in one line), also for a page opened before each case; a case after it runs.
 // The browser's cases are skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -15,16 +18,21 @@ import { describe, it } from "node:test";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
 
 /**
- * Runs the fixture `name` of `test/timed-out/` under `node --test` to its natural end (nothing may keep it alive), killed
- * when `signal` aborts (this case timed out): whether it passed, and what it printed.
+ * Runs the fixture `name` of `test/timed-out/` under `node --test` (with `args` before it) to its natural end (nothing
+ * may keep it alive), killed when `signal` aborts (this case timed out): whether it passed, and what it printed.
  */
-function run(name: string, signal: AbortSignal): Promise<{ readonly passed: boolean; readonly output: string }> {
+function run(
+	name: string,
+	signal: AbortSignal,
+	args: readonly string[] = [],
+): Promise<{ readonly passed: boolean; readonly output: string }> {
 	return new Promise((resolve) => {
 		execFile(
 			process.execPath,
 			[
 				"--conditions=source",
 				"--disable-warning=ExperimentalWarning",
+				...args,
 				"--test",
 				join(import.meta.dirname, "timed-out", name),
 			],
@@ -61,6 +69,56 @@ describe("a case that timed out, its teardown failing", () => {
 			);
 		},
 	);
+});
+
+describe("a page stand-in case that timed out", () => {
+	it("names the Testing Library waits it began by line and source (a helper's with its caller's), and its page's errors", async (t) => {
+		// A Testing Library wait can't be stopped: the run ends with the file (as `npm run test:page` runs one).
+		const { passed, output } = await run("page-wait.tsx", t.signal, [
+			"--import",
+			"@earendil-works/p4/v1/testing/page",
+			"--test-force-exit",
+		]);
+		assert.equal(passed, false, output);
+		assert.ok(
+			output.includes(
+				'stops in a page wait: the waits it began, the last where it stopped:\n  at test/timed-out/page-wait.tsx:12: await waitFor(() => assert.ok(document.querySelector("[data-never]") !== null, "never drawn"));',
+			),
+			output,
+		);
+		assert.ok(
+			output.includes(
+				'stops in a helper\'s page wait: the waits it began, the last where it stopped:\n  at test/timed-out/page-wait.tsx:16: const shows = (selector: string) => waitFor(() => assert.ok(document.querySelector(selector) !== null, selector));\n    from test/timed-out/page-wait.tsx:19: await shows("[data-never]");',
+			),
+			output,
+		);
+		assert.ok(
+			output.includes(
+				'stops in a wait after one that answered: the waits it began, the last where it stopped:\n  at test/timed-out/page-wait.tsx:31: await waitFor(() => assert.ok(document.querySelector("[data-later]") !== null, "the later wait"));\n',
+			),
+			output,
+		);
+		assert.doesNotMatch(output, /the answered wait/, "a wait that answered is not printed");
+		assert.ok(
+			output.includes(
+				"stops in a wait after its page reported a rendered element: the waits it began, the last where it stopped:\n  pageStandIns: the page reported an error:\n    [ 'button failed:', [HTMLButtonElement] ]\n",
+			),
+			output,
+		);
+		assert.match(output, /✔ runs after a case whose page reported a rendered element/);
+		assert.ok(
+			output.includes(
+				'stops in a wait after the render it asked threw: the waits it began, the last where it stopped:\n  pageStandIns: the page reported an error:\n    Error: the render threw\n  at test/timed-out/page-wait.tsx:56: await page.screen.findByText("never drawn");',
+			),
+			output,
+		);
+		assert.ok(
+			output.includes(
+				"stops in a wait after its page's first render threw: the waits it began, the last where it stopped:\n  pageStandIns: the page reported an error:\n    Error: the render threw\n",
+			),
+			output,
+		);
+	});
 });
 
 describe("cases side by side", () => {

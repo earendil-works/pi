@@ -1,9 +1,10 @@
 // `pi.control.plugins` (`plugins-object.ts`, target §21) on a server host with the things plugin (its
 // owner check) and a base view the test drives: the owner holds it and every other caller is refused; each member
-// follows the base's value live; a held object attaches to each value once and its release detaches every observer, so
-// nothing runs while nobody holds it; its activation starts the bases' recording; `apply()` is the base's apply path
+// follows the base's value live; a held object attaches to each value once (the lists to theirs only while watched) and
+// its release detaches every observer, so nothing runs while nobody holds it; its activation starts the bases' recording; `apply()` is the base's apply path
 // and answers the record's number; `supervised` is the base's, and `restart()` restarts a supervised server after its
-// answer and is refused on one no supervisor would start again; a holder of version 1 (a page from before) binds.
+// answer and is refused on one no supervisor would start again; the chip's status and each plugin's state are served,
+// the lists told row by row.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -22,7 +23,7 @@ import { ids, owner as machineOwner, person, within } from "@earendil-works/p4/v
 import { FollowedValue } from "../../../test/followed.ts";
 import { type World, world } from "../../../test/things/world.ts";
 import { eventually } from "../../../test/until.ts";
-import { ControlPlugins, ControlPluginsV1 } from "../contract.ts";
+import { ControlPlugins } from "../contract.ts";
 import controlServer from "../server.ts";
 
 /** A clean record numbered `seq`. */
@@ -112,7 +113,7 @@ describe("pi.control.plugins", () => {
 		await w.host.root(
 			async (ctx) => {
 				const ref = await ctx.get(ControlPlugins, {});
-				assert.deepEqual(ref.failures.value, [{ host: { kind: "server" }, failed: [] }]);
+				assert.deepEqual(ref.status.value, { kind: "none" });
 			},
 			context,
 			{ principal: owner },
@@ -123,17 +124,33 @@ describe("pi.control.plugins", () => {
 		await w.host.root(
 			async (ctx) => {
 				const ref = await ctx.get(ControlPlugins, {});
-				assert.deepEqual(observers(), { marks: 1, discovery: 1, failures: 1, lastApply: 1 });
+				// The lists' values only while a list is watched.
+				assert.deepEqual(observers(), { marks: 1, discovery: 0, failures: 1, lastApply: 1 });
 				assert.equal(b.asked.recordBases, 1);
 				(await ref.plugins.watch(ctx)).start(async () => {});
-				assert.deepEqual(ref.plugins.value, [{ plugin: "a", root: "/r", facets: ["web"] }]);
+				(await ref.failing.watch(ctx)).start(async () => {});
+				await until(ref.plugins, (list) => list.rows.length === 1, within("the plugins", ctx));
+				assert.deepEqual(ref.plugins.value.rows, [
+					{ plugin: "a", root: "/r", facets: ["web"], state: { kind: "loaded" } },
+				]);
 				b.values.marks.set({ dirty: [ids.pluginPath("a")], install: [], set: false, base: ["/p4/src/app.ts"] });
 				await until(ref.marks, (marks) => marks.dirty.includes(ids.pluginPath("a")), within("the marks", ctx));
 				assert.deepEqual(ref.marks.value.base, ["/p4/src/app.ts"]);
+				await until(ref.status, (status) => status.kind === "restart", within("restart needed", ctx));
+				await until(
+					ref.plugins,
+					(list) => list.rows[0]?.state.kind === "changed",
+					within("its state changed", ctx),
+				);
 				b.values.failures.set([
 					{ host: { kind: "server" }, failed: [{ plugin: ids.pluginPath("a"), lines: ["a: broken"] }] },
 				]);
-				await until(ref.failures, (hosts) => hosts[0]?.failed.length === 1, within("the failures", ctx));
+				await until(ref.failing, (list) => list.rows.length === 1, within("the failing plugin", ctx));
+				assert.deepEqual(ref.failing.value.rows, [
+					{ plugin: "a", hostKey: "server", host: { kind: "server" }, lines: ["a: broken"] },
+				]);
+				assert.deepEqual(ref.plugins.value.rows[0]?.state, { kind: "failed", changedSince: true });
+				await until(ref.status, (status) => status.kind === "failed", within("the chip's failure", ctx));
 				ref.release();
 			},
 			context,
@@ -189,18 +206,6 @@ describe("pi.control.plugins", () => {
 		await eventually(
 			() => b.asked.restarts,
 			(restarts) => restarts === 1,
-		);
-	});
-
-	it("binds a holder of version 1, a page from before a restart", async () => {
-		await w.host.root(
-			async (ctx) => {
-				const ref = await ctx.get(ControlPluginsV1, {});
-				assert.deepEqual(ref.failures.value, [{ host: { kind: "server" }, failed: [] }]);
-				assert.deepEqual(await ref.apply({}, ctx), { seq: 1 });
-			},
-			context,
-			{ principal: owner },
 		);
 	});
 });

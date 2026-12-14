@@ -4,7 +4,7 @@ import { admitOwner } from "@earendil-works/p4/v1/server";
 import { teamPlugin } from "./plugin.ts";
 import { TeamStore } from "./store.ts";
 
-/** Whether new teams start quiet unless asked otherwise; owners read and set it. */
+/** Whether new teams start quiet unless asked otherwise (`making`, `server.ts`, reads it); owners read and set it. */
 export const TeamSettings = teamPlugin.remote("settings", {
 	version: 1,
 	params: {},
@@ -20,9 +20,8 @@ export function serveTeamSettings(host: FacetHost<P4Principal>): void {
 		TeamSettings,
 		(_params, _principal, _admitted, self) => {
 			const store = self.get(TeamStore, {});
-			const row = self.liveQuery(store.settings.all, {}, { first: 1 });
 			return {
-				quietByDefault: self.derive([row], ([{ rows }]) => rows[0]?.quietByDefault ?? false),
+				quietByDefault: store.quietByDefault,
 				setQuietByDefault: ({ quiet }, ctx) => store.setQuietByDefault({ quiet }, ctx),
 			};
 		},

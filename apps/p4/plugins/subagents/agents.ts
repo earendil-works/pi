@@ -2,12 +2,13 @@
 // (`useSessionAgent`: its choices and its conversations read): each subagent is a conversation A reports whose
 // choices row has a `name` (the session's registry), the running ones first, then by last activity, newest first (every
 // view's order: the bar's pills, the list); the archived ones are A's
-// `archivedConversations`, followed only while a fold shows them. Nothing here wakes the session's worker.
+// `archivedConversations`, followed only while a fold shows them. A refused or failed A answers its state, never a
+// list that loads for good. Nothing here wakes the session's worker.
 
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { type SessionAgent, useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
-import { useMemo, useRef } from "react";
+import { type NotReady, type SessionAgent, useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
+import { useMemo, useState } from "react";
 
 /** What the subagents read of A: its choices, its conversations, its main one. */
 const AGENTS_READ = ["settings", "conversations", "main"] as const;
@@ -36,29 +37,50 @@ export type Agents = {
 	readonly named: ReadonlyMap<ConversationKey, SettingRow>;
 };
 
-/** Session `session`'s agents (see the file's head); `undefined` while A, its main conversation or its lists load. */
-export function useAgents(session: SessionId): Agents | undefined {
+/** A's states but ready, or ready with what the page knows of the session's agents (`useAgents`). */
+export type AgentsHold = NotReady | { readonly kind: "ready"; readonly agents: Agents };
+
+/** A's lists or main conversation before they are read. */
+const LOADING = { kind: "loading" } as const;
+
+/**
+ * Session `session`'s agents (see the file's head): loading while A, its main conversation or its lists load; A's
+ * hold's state when it is refused or failed.
+ */
+export function useAgents(session: SessionId): AgentsHold {
 	const hold = useSessionAgent(session, AGENTS_READ);
+	const notReady = hold.kind === "ready" ? undefined : hold;
 	const agent = hold.kind === "ready" ? hold.held : undefined;
 	const settings = agent?.data.settings;
 	const conversations = agent?.data.conversations;
 	const main = agent?.data.main ?? undefined;
+	const named = useMemo(() => (settings === undefined ? undefined : namedOf(settings.rows)), [settings]);
 	// The subagents of the last answer: a subagent whose rows didn't change keeps its object, and the list its array
 	// while none changed (the main conversation's activity changes `conversations`, no subagent), so memo rows and the
-	// bar's measure skip them.
-	const kept = useRef<readonly Subagent[]>(NO_SUBAGENTS);
-	const listed = useMemo(() => {
-		if (settings === undefined || conversations === undefined || main === undefined) return undefined;
-		const named = new Map<ConversationKey, SettingRow>();
-		for (const row of settings.rows) if (row.name !== undefined) named.set(row.conversation, row);
-		const subagents = keptSubagents(kept.current, conversations.rows, named);
-		kept.current = subagents;
-		return { main, mainRow: conversations.rows.find((row) => row.conversation === main), subagents, named };
-	}, [settings, conversations, main]);
-	return useMemo(
-		() => (agent === undefined || listed === undefined ? undefined : { agent, ...listed }),
-		[agent, listed],
+	// bar's measure skip them. Kept as state set during the render that made a new list (React's "information from
+	// previous renders"): the next render keeps that array.
+	const [kept, setKept] = useState<readonly Subagent[]>(NO_SUBAGENTS);
+	const subagents = useMemo(
+		() =>
+			conversations === undefined || named === undefined
+				? undefined
+				: keptSubagents(kept, conversations.rows, named),
+		[kept, conversations, named],
 	);
+	if (subagents !== undefined && subagents !== kept) setKept(subagents);
+	const mainRow = useMemo(() => conversations?.rows.find((row) => row.conversation === main), [conversations, main]);
+	return useMemo((): AgentsHold => {
+		if (notReady !== undefined) return notReady;
+		if (agent === undefined || main === undefined || named === undefined || subagents === undefined) return LOADING;
+		return { kind: "ready", agents: { agent, main, mainRow, subagents, named } };
+	}, [notReady, agent, main, mainRow, subagents, named]);
+}
+
+/** The choices rows naming subagents, by conversation. */
+function namedOf(rows: readonly SettingRow[]): ReadonlyMap<ConversationKey, SettingRow> {
+	const named = new Map<ConversationKey, SettingRow>();
+	for (const row of rows) if (row.name !== undefined) named.set(row.conversation, row);
+	return named;
 }
 
 const NO_SUBAGENTS: readonly Subagent[] = [];

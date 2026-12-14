@@ -206,7 +206,7 @@ describe("a framed source failing and recovering in one batch", () => {
 		}, context);
 		expect(calls).toEqual([]);
 		expect(errors).toEqual([]);
-		expect(source.detached).toBe(true);
+		expect(source.ended).toBe(true);
 	});
 });
 
@@ -408,12 +408,44 @@ describe("a framed source's availability (ERNDL-1242)", () => {
 		expect(calls[1]).toMatchObject({ kind: "value", ops: [["r", { n: 1 }]] });
 	});
 
-	it("rejects a watch waiting for its first value with its first failure", async () => {
+	it("has a watch waiting for its first value wait through its first failure and open at the value after it", async () => {
 		const { source, batch } = fed();
-		const watching = source.watch(context);
-		const error = new Error("first run failed");
-		batch.commit(() => source.fail(error), context);
-		await expect(watching).rejects.toBe(error);
+		let opened = false;
+		const watching = source.watch(context).then((watch) => {
+			opened = true;
+			return watch;
+		});
+		batch.commit(() => source.fail(new Error("first run failed")), context);
+		await microtasks();
+		// Its follower waits (ERNDL-1797): the failure is no start for a watch.
+		expect([opened, source.followers]).toEqual([false, 1]);
+		batch.commit(() => source.put({ n: 1 }), context);
+		const watch = await watching;
+		expect([watch.value, source.followers]).toEqual([{ n: 1 }, 1]);
+		await watch.stop();
 		expect(source.followers).toBe(0);
+	});
+
+	// Astra, ERNDL-1797 review round 1: told a failure, the next failure sends no call, though it now has a last value.
+	it("opens a watch waiting through a failure when a value and a failure in one batch give it a last value", async () => {
+		const { source, batch, calls, subscribe } = fed();
+		subscribe();
+		batch.commit(() => source.fail(new Error("first run failed")), context);
+		let opened: unknown = "pending";
+		const watching = source.watch(context).then((watch) => {
+			opened = watch.value;
+			return watch;
+		});
+		await microtasks();
+		expect(opened).toBe("pending");
+		batch.commit(() => {
+			source.put({ n: 2 });
+			source.fail(new Error("failed again"));
+		}, context);
+		const watch = await watching;
+		// Open at the last value, as a watch asked for now; the subscriber told the failure gets no second one.
+		expect([watch.value, (await source.watch(context)).value]).toEqual([{ n: 2 }, { n: 2 }]);
+		expect(calls.map(({ kind }) => kind)).toEqual(["failed"]);
+		await watch.stop();
 	});
 });

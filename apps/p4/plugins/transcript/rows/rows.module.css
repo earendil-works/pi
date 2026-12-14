@@ -1,18 +1,61 @@
 /*
- * The rows' own looks beyond Elanor's parts: the top edge and a gap (one height), a run's line around Elanor's Ticker
- * (its words' parts, as Elanor's agent-activity example sets them), an answer's prose and its foot (Ramiz's 4d05188c9,
- * max-roam's `chat.module.css`; in its run's line's place when alone), a thought as a row of its own, a standalone
- * tool call's card (its line, its detail), what calls made for the reader under their heading. Elanor's tokens only.
+ * The rows' own looks beyond Elanor's parts: the top edge and a gap (one height, a failed load's words and Retry too),
+ * a run's line around Elanor's Ticker (its words' parts, as Elanor's agent-activity example sets them; its working comet), an answer's
+ * prose and its foot (Ramiz's 4d05188c9, max-roam's `chat.module.css`; in its run's line's place when alone), a thought
+ * as a row of its own, a standalone tool call's card (its line, its detail), what calls made for the reader under
+ * their heading. Elanor's tokens only.
  */
 
 .edge {
 	display: flex;
 	align-items: center;
 	justify-content: center;
+	gap: var(--semantic-dimension-space-gap-small);
 	block-size: 32px;
 	margin: 0;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
+}
+
+/*
+ * A going run's comet, at the start of its line in the place of the steps' icons (hidden while it shows), as wide as an
+ * icon and as far from the words: the Line's gap is wider than an item's icon gap, so its end margin takes back the
+ * difference. A six-dot braille cell whose blue head runs clockwise (pi's terminal loader, smoothed): the frames of a
+ * sprite strip per color scheme (`working-light.png`, `working-dark.png`), one comet wide each, stepped through.
+ */
+.working {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-x-small);
+	block-size: var(--semantic-dimension-size-x-small);
+	margin-inline-end: calc(var(--semantic-dimension-space-gap-small) - var(--semantic-dimension-space-gap-medium));
+	background: url("./working-light.png") 0 0 / auto 100% no-repeat;
+	animation: comet 800ms steps(20) infinite;
+}
+
+[data-color-scheme="dark"] .working {
+	background-image: url("./working-dark.png");
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-color-scheme]) .working {
+		background-image: url("./working-dark.png");
+	}
+}
+
+@keyframes comet {
+	to {
+		background-position-x: calc(var(--semantic-dimension-size-x-small) * -20);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.working {
+		animation: none;
+	}
+}
+
+.working + * :where([data-semantic]) > svg {
+	display: none;
 }
 
 /* A step's verb is stressed, as in Elanor's agent-activity example. */
@@ -43,6 +86,8 @@
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 	white-space: pre-wrap;
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 /* A thought as a row of its own (detail 3 and 4): its line, then the whole of it while open; the chevron points up. */
@@ -66,6 +111,8 @@
 	gap: var(--semantic-dimension-space-gap-x-small);
 	padding-inline-start: var(--semantic-dimension-space-padding-large);
 	min-inline-size: 0;
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 .cardHead {
@@ -101,9 +148,20 @@
 	min-inline-size: 0;
 }
 
+.failure {
+	-webkit-user-select: text;
+	user-select: text;
+}
+
 /* No press travel on a message's bubble while a press opens nothing (Ramiz's, p3: the message menu is a later step). */
 .bubble {
 	--semantic-dimension-travel-press: 0;
+}
+
+.saidText,
+.agentText {
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 /* Keeps the message's line breaks; the bubble sets the font and wraps long words. */

@@ -1,18 +1,26 @@
 // A browser's window as the page's history owner sees it (`src/api/v1/web/page-history.ts`), recorded for the tests of
-// the owner and the sheets and for a page stand-in's history (`page-stand-ins.ts`): entries with a URL, a state and a
-// key; `pushState` and `replaceState` as the History API makes them (a `navigate` event, then `currententrychange`, both
-// at once); `navigation.traverseTo` in a later task, as a browser traverses, aborted by the person's own traversal
-// (`back`, `forward`, `traverse`); other page code's `navigation.updateCurrentEntry` (`updateNavigationState`:
-// `currententrychange` alone, of no navigation type); the navigation that loaded the document (`navigation.activation`),
-// as the test gives it. Every move the page made is recorded twice: as the call (`calls`) and as where it went
-// (`moves`); each landing is told to `landed`, which a page stand-in uses to move its document's address. Ended
-// (`end`, a page stand-in's close), a traversal on its way never lands (its promises rejected as the person's own
-// Back rejects them), and nothing moves the history any more.
+// the owner and the sheets and for a page stand-in's history (`page-stand-ins.ts`): entries with a URL, a state, a key
+// and an id (a new one at each replace), the Navigation API's entries and its `currententrychange`'s `from` naming each
+// with its address in full (an entry's address a path of `ORIGIN`, resolved against it), a replaced entry out of the
+// list (its index -1), as a browser's do; `pushState` and `replaceState` as the History API makes them (a `navigate`
+// event, then `currententrychange`, both at once); `navigation.traverseTo` in a later task, as a browser traverses,
+// aborted by the person's own traversal (`back`, `forward`, `traverse`); other page code's
+// `navigation.updateCurrentEntry` (`updateNavigationState`: `currententrychange` alone, of no navigation type); the
+// navigation that loaded the document (`navigation.activation`), as the test gives it. Every move the page made is
+// recorded twice: as the call (`calls`) and as where it went (`moves`); each landing is told to `landed`, which a page
+// stand-in uses to move its document's address; a traversal's `popstate` (its listeners: a page stand-in forwards it to
+// its window) follows its `currententrychange` at once, or comes alone (`traverse(delta, "popstate")`: WebKit's Back in
+// a cross-origin frame, which withholds the entry change). Ended (`end`, a page stand-in's close), a traversal on its way never
+// lands (its promises rejected as the person's own Back rejects them), and nothing moves the history any more.
 
 import type { EntryChange, HistoryNavigation, HistoryWindow, NavigationEvent } from "../../web/page-history.ts";
+import { ORIGIN } from "./origin.ts";
 
-/** One history entry. */
-export type Entry = { url: string; state: unknown; readonly key: string };
+/** One history entry: its address, its state, its slot's key and its own id (a new one at each replace). */
+export type Entry = { url: string; state: unknown; readonly key: string; id: string };
+
+/** An entry as the Navigation API names it: its key, its id, its index and its address in full (the origin's). */
+type NavigationEntry = { readonly key: string; readonly id: string; readonly index: number; readonly url: string };
 
 /** The recorded navigation: the owner's part, and taking a listener back (`useRoute`'s and the popups' own). */
 type RecordedNavigation = HistoryNavigation & {
@@ -35,10 +43,12 @@ export class RecordedWindow implements HistoryWindow {
 	readonly moves: Move[] = [];
 	readonly #landed: (url: string) => void;
 	#keys = 0;
+	#ids = 0;
 	#traversal: Traversal | undefined;
 	#ended = false;
 	readonly #navigate: ((event: NavigationEvent) => void)[] = [];
 	readonly #changed: ((event: EntryChange) => void)[] = [];
+	readonly #popped: (() => void)[] = [];
 
 	readonly history = {
 		state: null as unknown,
@@ -46,28 +56,32 @@ export class RecordedWindow implements HistoryWindow {
 			if (this.#ended) return;
 			this.calls.push("pushState");
 			this.#fire({ navigationType: "push", info: undefined });
-			const from = this.index;
+			const left = this.#current();
 			this.entries.splice(this.index + 1);
-			this.entries.push({ url: url ?? this.url, state, key: this.#key() });
+			this.entries.push({ url: url ?? this.url, state, key: this.#key(), id: this.#id() });
 			this.moves.push({ kind: "push", to: url ?? this.url });
 			this.index += 1;
-			this.#land("push", from);
+			this.#land("push", left);
 		},
 		replaceState: (state: unknown, _unused: string, url?: string | null) => {
 			if (this.#ended) return;
 			this.calls.push("replaceState");
 			this.#fire({ navigationType: "replace", info: undefined });
+			// The entry replaced leaves the list, as a browser's does: its index is -1 from now on.
+			const left = { ...this.#current(), index: -1 };
 			const entry = this.entries[this.index]!;
 			entry.state = state;
 			entry.url = url ?? entry.url;
+			// A replace makes a new entry in the same slot: its key kept, an id of its own.
+			entry.id = this.#id();
 			this.moves.push({ kind: "replace", to: entry.url });
-			this.#land("replace", this.index);
+			this.#land("replace", left);
 		},
 	};
 
 	readonly navigation = {
-		currentEntry: null as { readonly key: string; readonly index: number; readonly url: string } | null,
-		entries: () => this.entries.map(({ key, url }) => ({ key, url })),
+		currentEntry: null as NavigationEntry | null,
+		entries: () => this.entries.map((entry, index) => this.#named(entry, index)),
 		activation: null as HistoryNavigation["activation"],
 		traverseTo: (key: string, { info }: { readonly info: unknown }) => {
 			if (this.#ended) {
@@ -87,10 +101,10 @@ export class RecordedWindow implements HistoryWindow {
 					return;
 				}
 				this.#fire({ navigationType: "traverse", info });
-				const from = this.index;
+				const left = this.#current();
 				this.index = to;
 				this.moves.push({ kind: "traverse", to: this.url });
-				this.#land("traverse", from);
+				this.#land("traverse", left);
 				settle!.resolve();
 			}, 0);
 			this.#traversal = { timer, abort: () => settle!.reject(new Error("AbortError")) };
@@ -118,7 +132,7 @@ export class RecordedWindow implements HistoryWindow {
 		activation: HistoryNavigation["activation"] = null,
 		landed: (url: string) => void = () => {},
 	) {
-		this.entries = entries.map(({ url, state }) => ({ url, state: state ?? null, key: this.#key() }));
+		this.entries = entries.map(({ url, state }) => ({ url, state: state ?? null, key: this.#key(), id: this.#id() }));
 		this.index = index;
 		this.navigation.activation = activation;
 		this.#landed = landed;
@@ -135,14 +149,27 @@ export class RecordedWindow implements HistoryWindow {
 		return this.entries.map(({ url }) => url);
 	}
 
-	/** The person's Back, Forward, or a step `delta` away: it aborts a traversal of the owner's on its way. */
-	traverse(delta: number): void {
+	/**
+	 * The person's Back, Forward, or a step `delta` away: it aborts a traversal of the owner's on its way. Told by the
+	 * entry change and `popstate`, or (`told: "popstate"`) by `popstate` alone, as WebKit tells a cross-origin frame.
+	 */
+	traverse(delta: number, told: "both" | "popstate" = "both"): void {
 		if (this.#ended) return;
 		this.#abortTraversal();
 		this.#fire({ navigationType: "traverse", info: undefined });
-		const from = this.index;
+		const left = this.#current();
 		this.index = Math.max(0, Math.min(this.entries.length - 1, this.index + delta));
-		this.#land("traverse", from);
+		if (told === "both") {
+			this.#land("traverse", left);
+			return;
+		}
+		this.#arrive();
+		this.#popstate();
+	}
+
+	/** The window's `popstate` listeners (the sheets' coordinator's; a page stand-in's window's, which it forwards to). */
+	addEventListener(_type: "popstate", listener: () => void): void {
+		this.#popped.push(listener);
 	}
 
 	/** Ends the history: a traversal of the owner's on its way never lands, and nothing moves it any more. */
@@ -171,7 +198,7 @@ export class RecordedWindow implements HistoryWindow {
 	 * `history.state`), with a `currententrychange` of no navigation type and no `navigate` event.
 	 */
 	updateNavigationState(): void {
-		this.#land(null, this.index);
+		this.#land(null, this.#current());
 	}
 
 	#key(): string {
@@ -183,16 +210,47 @@ export class RecordedWindow implements HistoryWindow {
 		for (const listener of this.#navigate) listener(event);
 	}
 
-	#land(navigationType: EntryChange["navigationType"], from: number): void {
+	#id(): string {
+		this.#ids += 1;
+		return `id${this.#ids - 1}`;
+	}
+
+	/** The current entry as the Navigation API names it, as it is now. */
+	#current(): NavigationEntry {
+		return this.#named(this.entries[this.index]!, this.index);
+	}
+
+	/** `entry`, at `index`, as the Navigation API names it: its address in full. */
+	#named({ key, id, url }: Entry, index: number): NavigationEntry {
+		return { key, id, index, url: new URL(url, ORIGIN).href };
+	}
+
+	/**
+	 * The page lands on the current entry, having left `left`: its `currententrychange` (whose `from` it is), then a
+	 * traversal's `popstate`, back to back as a browser fires them.
+	 */
+	#land(navigationType: EntryChange["navigationType"], left: NavigationEntry): void {
+		this.#arrive();
+		const change = { navigationType, from: left };
+		for (const listener of this.#changed) listener(change);
+		if (navigationType === "traverse") this.#popstate();
+	}
+
+	/** The page is at the current entry: its state read, its address told to `landed`. */
+	#arrive(): void {
 		this.#sync();
 		this.#landed(this.url);
-		for (const listener of this.#changed) listener({ navigationType, from: { index: from } });
+	}
+
+	/** A traversal's `popstate`, told to the window's listeners. */
+	#popstate(): void {
+		for (const listener of this.#popped) listener();
 	}
 
 	#sync(): void {
 		const entry = this.entries[this.index]!;
 		this.history.state = entry.state;
-		this.navigation.currentEntry = { key: entry.key, index: this.index, url: entry.url };
+		this.navigation.currentEntry = this.#current();
 	}
 }
 

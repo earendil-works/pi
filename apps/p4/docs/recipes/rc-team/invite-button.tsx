@@ -1,7 +1,8 @@
-// Invite: an Editor link for whoever holds Share here (Admins); nothing for anyone else.
+// Invite: an Editor link for whoever holds Share here (Admins); nothing for anyone else. One link per press, none while
+// one is being made; a refusal says why.
 import { Button, CopyButton, Stack } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/p4/v1";
-import { useAction, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
+import { ErrorLine, useAction, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { messages } from "./messages.ts";
 
@@ -14,20 +15,19 @@ export function InviteButton({ workspace }: { readonly workspace: WorkspaceId })
 	const action = useAction(held);
 	const { t } = useMessages(messages);
 	if (share === undefined) return null;
+	const invite = async () => {
+		const made = await action.run((ctx) => share.invite({ role: "editor" }, ctx));
+		if (made.kind === "done") setUrl(`${location.origin}${made.value.url}`);
+	};
 	return (
-		<Stack direction="row" gap="xSmall">
-			<Button
-				data-team-invite
-				onClick={() =>
-					action.run(async (ctx) => {
-						const { url: path } = await share.invite({ role: "editor" }, ctx);
-						setUrl(`${location.origin}${path}`);
-					})
-				}
-			>
-				{t("invite")}
-			</Button>
-			{url !== undefined && <CopyButton value={url} />}
+		<Stack gap="xSmall">
+			<Stack direction="row" gap="xSmall">
+				<Button data-team-invite pending={action.pending} onClick={invite}>
+					{t("invite")}
+				</Button>
+				{url !== undefined && <CopyButton value={url} />}
+			</Stack>
+			<ErrorLine text={action.error} />
 		</Stack>
 	);
 }

@@ -1,21 +1,27 @@
 // Page stand-ins (`/v1/testing/page`, `src/api/v1/testing/page/`): a page's components on a real page host in jsdom
 // against a stand-in server the test seeds and changes live. A place's level: its children with their facts and marks,
-// live (a fact set, a mark set, a child added, renamed, removed), a place on the person's way inert; the person's ticks
-// at a place re-admitting the page's hold live (fewer ticks, then none: denied); a place's line and `make` while
-// `makes` offers anything; a things list along the path, nearest last, by kind and `from`, and the management listing,
-// a thing without ticks bare there and out of the things list, back once regranted; a thing held as another kind
-// denied; a Selection's rows paged as the real list pages them (50 first, `more`), seeded at `PI_WORKSPACE`, a row
-// aging out leaving the others' order and objects (no row renders again, the window's end kept), a row put in front,
-// rows put again and again into one place and in batches in front, in the middle and at the end paging in the order
-// set, a thing's marks given with it; `Locate`'s path rows and a thing's placement; a mark set through `MyMarks` and a
+// live (a fact set, a mark set, a child added, renamed, removed), a place on the person's way inert; a place's `info`
+// read by no change of its row's facts, its `activity` by each, and none for an inert place; the person's ticks at a
+// place re-admitting the page's hold live (fewer ticks, then none: denied); a place's line and `make` while `makes`
+// offers anything; a things list along the path, nearest last, by kind and `from`, and the management listing, a thing
+// without ticks bare there and out of the things list, back once regranted; a thing held as another kind denied; a
+// Selection's rows paged as the real list pages them (50 first, `more`), seeded at `PI_WORKSPACE`, a row aging out
+// leaving the others' order and objects (no row renders again, the window's end kept), a row put in front, rows put
+// again and again into one place and in batches in front, in the middle and at the end paging in the order set, a
+// thing's marks given with it; `Locate`'s path rows and a thing's placement; a mark set through `MyMarks` and a
 // preference set from the page, stored and shown; every call recorded once as it is made (a kind's method answered by
 // its stand-in or refused, a Selection's `more` with its params), one the test doesn't answer refused; `navigate` and
-// `redirect` logged as a push and a replace, the person's Back and Forward, the history's entries; a sheet's open
-// pushing its entry, Back closing it; the viewport's form following `setViewport`; storage, colour scheme, default app
-// and preferences seeded, a preference set; a stand-in of another plugin's component token; a kind's stand-in admitted
-// with the thing's ticks and denied once they go; any other contract served by a `StandIn` of the test's own; the
-// language followed; a real built-in page facet (the layout's `PaneLayout`); renders of a `memo` with a comparison
-// under its key, also inside another `memo`; a React error in `errors`; the close: no reference lingers, the page, its
+// `redirect` logged as a push and a replace, a redirect to where the page is writing nothing (an effect's replayed
+// correction one replace), the person's Back and Forward, the history's entries; a sheet's open pushing its entry, Back
+// closing it; a sheet opened at its mount kept through StrictMode's replay, closed once its component goes for good (a
+// parent's opened by its child's mount effect kept too; sheets of components gone in one turn in the order they went,
+// before a navigation or a redirect in that turn); the viewport's form following `setViewport`; storage, colour scheme,
+// default app and preferences seeded, a preference set; a stand-in of another plugin's component token; a kind's
+// stand-in admitted with the thing's ticks and denied once they go; any other contract served by a `StandIn` of the
+// test's own; the language followed; a session's worker contract served on its stand-in worker host, a session no
+// stand-in names refused; a real built-in page facet (the layout's `PaneLayout`); renders of a `memo` with a comparison
+// under its key, also inside another `memo`; every page under StrictMode (a write in render runs twice, a mount's
+// effect is replayed, one render counted); a React error in `errors`; the close: no reference lingers, the page, its
 // hosts, window and document collectable, the history ended first (no traversal lands while a facet closes, or after),
 // no media listener fires in the next page, every closer runs when one throws, and a start that fails closes what it
 // opened; the entry's names (`test/entry-points.test.ts` pins the other entries': this one installs a page's window in
@@ -31,18 +37,25 @@ import {
 	contribute,
 	DefaultApp,
 	defineFacet,
+	listOf,
 	MyMarks,
+	obj,
 	ordered,
 	PI_WORKSPACE,
+	Pi,
 	plugin,
-	RolePlaceRow,
-	RolePlaces,
 	SelectionList,
 	type SelectionRow,
+	Server,
+	str,
+	ThingKindsView,
 	Translations,
+	until,
 	type WorkspaceId,
+	withTicks,
 } from "@earendil-works/p4/v1";
-import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { AgentConversation } from "@earendil-works/p4/v1/sessions";
+import { DESKTOP, ids, PHONE, Place, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import * as testingPage from "@earendil-works/p4/v1/testing/page";
 import {
 	type PageStandIns,
@@ -52,6 +65,8 @@ import {
 	standInRows,
 } from "@earendil-works/p4/v1/testing/page";
 import {
+	AddThing,
+	type ConversationView,
 	componentOf,
 	navigate,
 	redirect,
@@ -62,7 +77,6 @@ import {
 	useManagedThings,
 	useMessages,
 	useNarrowViewport,
-	useRolePlaces,
 	useSelection,
 	useSheet,
 	useThing,
@@ -74,9 +88,11 @@ import {
 import { PaneLayout } from "@earendil-works/p4/v1/web/layout";
 import { usePreference } from "@earendil-works/p4/v1/web/preferences";
 import { waitFor } from "@testing-library/dom";
-import { memo } from "react";
+import { memo, useEffect } from "react";
+import { flushSync } from "react-dom";
 import { turn } from "../src/api/v1/testing/page/recorded-window.ts";
 import { heldStoreOf } from "../src/api/v1/web/held-store.ts";
+import { conversationStandIn } from "./conversation-stand-in.ts";
 import { BellKind, Flag, messages, PARTIAL, Places } from "./plugins/hooks-probe/contract.ts";
 import { collected } from "./until.ts";
 
@@ -88,6 +104,24 @@ const bell = ids.thing("bell", BellKind);
 const PI = ids.kind("pi.things.pi");
 const SESSION = ids.kind("pi.sessions.session");
 const PROJECT = ids.kind("pi.coding.project");
+
+/** A notice, a row of the test's own contract. */
+const Notice = obj({ id: str(), text: str() });
+
+/** The notices' order: by id. */
+const NoticeOrder = ordered(Notice, { key: ["id"] });
+
+/** A contract no stand-in of the base serves: the server's notices, a list. */
+const Notices = plugin("test.stand-in-notices").remote("notices", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { list: listOf(Notice) },
+});
+
+/** What a notices' reader reads: the list. */
+const NOTICES = ["list"] as const;
 
 /** Pi (a bell from above) > webshop (a project, a second bell) > Deploy fix (working). */
 const TREE: StandInPlace = {
@@ -176,7 +210,7 @@ describe("page stand-ins: a place's level", () => {
 		await waitFor(() =>
 			assert.equal(
 				document.querySelector("[data-ticks]")?.getAttribute("data-ticks"),
-				"makes present rename renameThing setName setOpensWith setView",
+				"activity makes present rename renameThing setName setOpensWith setView",
 			),
 		);
 		page.behavior.setTicks(webshop, "none");
@@ -201,7 +235,55 @@ describe("page stand-ins: a place's level", () => {
 		assert.deepEqual(await ticksShown(), [""]);
 		assert.deepEqual(page.errors, []);
 	});
+
+	it("renders a reader of a place's `info` for none of its row's facts, a reader of its `activity` for each", async () => {
+		page = await pageStandIns({ tree: TREE }, context);
+		page.render(
+			<>
+				<PlaceName workspace={s1} />
+				<PlaceFacts workspace={s1} />
+			</>,
+		);
+		await page.screen.findByText("Deploy fix");
+		await page.screen.findByText("working at 0");
+		page.rendered("PlaceName");
+		page.rendered("PlaceFacts");
+		page.behavior.setFacts(s1, { attention: "none" });
+		await page.screen.findByText("none at 0");
+		page.behavior.setFacts(s1, { touchedAt: ids.epochMs(1000) });
+		await page.screen.findByText("none at 1000");
+		page.behavior.setFacts(s1, { attention: "needs-you" });
+		await page.screen.findByText("needs-you at 1000");
+		assert.deepEqual([page.rendered("PlaceName").length, page.rendered("PlaceFacts").length], [0, 3]);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("gives a place on the person's way, inert, no row facts", async () => {
+		const [shop] = TREE.children!;
+		page = await pageStandIns({ tree: { ...TREE, children: [{ ...shop!, ticks: "inert" }] } }, context);
+		page.render(<PlaceFacts workspace={webshop} />);
+		await page.screen.findByText("unavailable");
+		assert.deepEqual(page.errors, []);
+	});
 });
+
+/** A place's name (`info` alone). */
+function PlaceName({ workspace }: { readonly workspace: WorkspaceId }) {
+	const held = useWorkspace(workspace, INFO);
+	return <p>{held.kind === "ready" ? held.held.data.info.name : held.kind}</p>;
+}
+
+const INFO = ["info"] as const;
+
+/** A place's row facts (`activity` alone): what it asks of its viewers, and when it was last touched. */
+function PlaceFacts({ workspace }: { readonly workspace: WorkspaceId }) {
+	const held = useWorkspace(workspace, ACTIVITY);
+	if (held.kind !== "ready") return <p>{held.kind}</p>;
+	const { attention, touchedAt } = held.held.data.activity;
+	return <p>{`${attention} at ${touchedAt}`}</p>;
+}
+
+const ACTIVITY = ["activity"] as const;
 
 /** The things at a place, nearest last: each name, where it comes from, and its ticks. */
 function Things({ workspace, from }: { readonly workspace: WorkspaceId; readonly from?: "here" | "above" }) {
@@ -284,9 +366,9 @@ describe("page stand-ins: lists", () => {
 	it("locates a place and a thing: the path rows and its placement", async () => {
 		page = await pageStandIns({ tree: TREE }, context);
 		function Located() {
-			const place = useLocate({ workspace: s1 });
-			const thing = useLocate({ workspace: s1, thing: bell });
-			const gone = useLocate({ workspace: s1, thing: ids.thing("gone") });
+			const place = useLocate({ kind: "workspace", workspace: s1 });
+			const thing = useLocate({ kind: "thing", workspace: s1, thing: bell });
+			const gone = useLocate({ kind: "thing", workspace: s1, thing: ids.thing("gone") });
 			if (place.kind !== "ready" || thing.kind !== "ready") return null;
 			return (
 				<p>
@@ -295,7 +377,7 @@ describe("page stand-ins: lists", () => {
 			);
 		}
 		page.render(<Located />);
-		await page.screen.findByText("Root > webshop > Deploy fix; above denied");
+		await page.screen.findByText("Root > webshop > Deploy fix; above unavailable");
 		assert.deepEqual(page.errors, []);
 	});
 });
@@ -391,6 +473,25 @@ describe("page stand-ins: the address and sheets", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
+	it("writes nothing for a redirect to where the page is: an effect correcting the address, replayed, logs one replace", async () => {
+		page = await pageStandIns({ tree: TREE, address: `/w/${pi}` }, context);
+		const before = page.log.moves.length;
+		function Corrects() {
+			useEffect(() => redirect(`/w/${pi}/${webshop}`), []);
+			return <p>corrects</p>;
+		}
+		page.render(<Corrects />);
+		await page.screen.findByText("corrects");
+		await waitFor(() => assert.equal(location.pathname, `/w/${pi}/${webshop}`));
+		redirect(`/w/${pi}/${webshop}`);
+		assert.deepEqual(
+			page.log.moves.slice(before),
+			[{ kind: "replace", to: `/w/${pi}/${webshop}` }],
+			"the correction written once",
+		);
+		assert.deepEqual(page.errors, []);
+	});
+
 	it("pushes a sheet's entry at its open, and the person's Back closes it", async () => {
 		page = await pageStandIns({ tree: TREE }, context);
 		function Sheeted() {
@@ -416,6 +517,88 @@ describe("page stand-ins: the address and sheets", () => {
 		await waitFor(() => assert.ok(page!.screen.queryByText("the help sheet") === null));
 		assert.deepEqual(page.errors, []);
 	});
+
+	it("keeps a sheet opened at its mount through StrictMode's replay: one push; gone for good, one traverse back", async () => {
+		page = await pageStandIns({ tree: TREE }, context);
+		const ended: string[] = [];
+		const before = page.log.moves.length;
+		page.render(<MountedSheet ended={ended} name="a" />);
+		await page.screen.findByText("a open");
+		assert.deepEqual(ended, [], "the replay ended nothing");
+		assert.deepEqual(kinds(page, before), ["push"], "one push");
+		flushSync(() => page!.render(<p>gone</p>));
+		// Released within the turn, no timer: its opener told by the next task.
+		await Promise.resolve();
+		assert.deepEqual(ended, ["a"], "told once, within the turn");
+		await waitFor(() => assert.deepEqual(kinds(page!, before), ["push", "traverse"]));
+		assert.deepEqual(ended, ["a"]);
+		assert.deepEqual(page.errors, []);
+	});
+
+	// Astra, §5.9 milestone 1: under a root StrictMode, the replayed child's open came before its parent kept its sheets.
+	it("opens a parent's sheet from its child's mount effect through StrictMode's replay", async () => {
+		page = await pageStandIns({ tree: TREE }, context);
+		let opens = 0;
+		function Child({ open }: { readonly open: (id: string) => void }) {
+			useEffect(() => {
+				opens += 1;
+				open("child");
+			}, [open]);
+			return null;
+		}
+		function Parent() {
+			const sheet = useSheet();
+			return (
+				<>
+					<Child open={sheet.open} />
+					{sheet.isOpen("child") ? <p>the child's sheet</p> : null}
+				</>
+			);
+		}
+		page.render(<Parent />);
+		await page.screen.findByText("the child's sheet");
+		assert.equal(opens, 2, "the child's effect ran and was replayed");
+		await new Promise((turn) => setTimeout(turn, 0));
+		assert.ok(page.screen.queryByText("the child's sheet") !== null, "still open after the turn");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("closes the sheets of components gone in one turn in the order they went", async () => {
+		page = await pageStandIns({ tree: TREE }, context);
+		const ended: string[] = [];
+		page.render([<MountedSheet ended={ended} key="a" name="a" />]);
+		await page.screen.findByText("a open");
+		const before = page.log.moves.length;
+		// b's sheet opens above a's, b's component before a's: b goes first.
+		page.render([<MountedSheet ended={ended} key="b" name="b" />, <MountedSheet ended={ended} key="a" name="a" />]);
+		await page.screen.findByText("b open");
+		flushSync(() => page!.render(<p>gone</p>));
+		await waitFor(() => assert.deepEqual(kinds(page!, before), ["traverse"]));
+		assert.deepEqual(ended, ["b", "a"], "released in the order they went");
+		assert.deepEqual(page.errors, []);
+	});
+
+	for (const move of ["navigate", "redirect"] as const) {
+		it(`closes a sheet whose component went before a ${move} in the same turn: its traverse back lands first`, async () => {
+			page = await pageStandIns({ tree: TREE, address: `/w/${pi}` }, context);
+			const ended: string[] = [];
+			page.render(<MountedSheet ended={ended} name="a" />);
+			await page.screen.findByText("a open");
+			const before = page.log.moves.length;
+			flushSync(() => page!.render(<p>gone</p>));
+			(move === "navigate" ? navigate : redirect)(`/w/${pi}/${webshop}`);
+			await waitFor(() =>
+				assert.deepEqual(
+					kinds(page!, before),
+					["traverse", move === "navigate" ? "push" : "replace"],
+					"the traverse back, then the move",
+				),
+			);
+			assert.equal(location.pathname, `/w/${pi}/${webshop}`);
+			assert.deepEqual(ended, ["a"]);
+			assert.deepEqual(page.errors, []);
+		});
+	}
 
 	it("draws the viewport's form, following it across", async () => {
 		page = await pageStandIns({ tree: TREE, viewport: PHONE }, context);
@@ -501,6 +684,57 @@ describe("page stand-ins: components, kinds, languages", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
+	it("names in ThingKindsView the kinds the test gives, as the server registers them, and an add sheet offers them", async () => {
+		page = await pageStandIns(
+			{
+				tree: { ...TREE, makes: [BellKind.name] },
+				// The add sheet's registries (the kinds' pages) are the things plugin's page facet's.
+				builtIns: ["things"],
+				kinds: [BellKind],
+				workspaceKinds: [Place],
+			},
+			context,
+		);
+		const KINDS = ["kinds", "workspaceKinds"] as const;
+		function Kinds() {
+			const view = useHeld(ThingKindsView, {}, KINDS);
+			if (view.kind !== "ready") return <p>{view.kind}</p>;
+			const bellView = view.held.data.kinds[BellKind.name];
+			const place = view.held.data.workspaceKinds[Place.name];
+			return (
+				<p data-kinds="">
+					{[
+						Object.keys(view.held.data.kinds).join(","),
+						bellView?.ticks.map((tick) => `${tick.name}:${tick.gives.join("+")}`).join(" "),
+						`override ${bellView?.override}`,
+						`served ${bellView?.served.map((each) => each.version).join(",")}`,
+						`${Object.keys(view.held.data.workspaceKinds).join(",")}: ${place?.name} leaf ${place?.leaf}`,
+					].join("; ")}
+				</p>
+			);
+		}
+		page.render(
+			<>
+				<Kinds />
+				<AddThing onAdded={() => {}} onClose={() => {}} workspace={TREE.workspace} />
+			</>,
+		);
+		await waitFor(() =>
+			assert.equal(
+				document.querySelector("[data-kinds]")?.textContent,
+				`${BellKind.name}; hear:rang+rings pull:ring; override false; served 1; ${Pi.name},${Place.name}: ${Place.name} leaf false`,
+				"the kinds named, viewed as the server views them",
+			),
+		);
+		await waitFor(() =>
+			assert.ok(
+				document.querySelector(`[data-things-make="${BellKind.name}"]`) !== null,
+				"the add sheet offers the kind",
+			),
+		);
+		assert.deepEqual(page.errors, []);
+	});
+
 	it("follows the language the test gives, from the catalogs the page's facets contribute", async () => {
 		page = await pageStandIns(
 			{
@@ -533,6 +767,25 @@ describe("page stand-ins: components, kinds, languages", () => {
 describe("page stand-ins: seeds and setters", () => {
 	let page: PageStandIns | undefined;
 	afterEach(() => page?.close(context));
+
+	// D1127: tests made a hold fail by patching the page's host; the stand-ins' own knob replaces that.
+	it("fails the page's holds of a contract with the test's words, the report no error, until cleared", async () => {
+		page = await pageStandIns({}, context);
+		const read = ["kinds"] as const;
+		function Kinds() {
+			const hold = useHeld(ThingKindsView, {}, read);
+			// Its kinds read where it is drawn, so the read is used.
+			if (hold.kind === "ready") return <p data-kinds={Object.keys(hold.held.data.kinds).length}>ready</p>;
+			return <p>{hold.kind === "failed" ? `failed: ${hold.error}` : hold.kind}</p>;
+		}
+		page.behavior.failHolds(ThingKindsView, "The kinds are down.");
+		page.render(<Kinds key="first" />);
+		await page.screen.findByText("failed: The kinds are down.");
+		page.behavior.failHolds(ThingKindsView, null);
+		page.render(<Kinds key="again" />);
+		await page.screen.findByText("ready");
+		assert.equal(page.errors.length, 0, "the failure asked for is no error of the page");
+	});
 
 	it("seeds the storage, the colour scheme, the default app and a preference; setters change them live", async () => {
 		page = await pageStandIns(
@@ -961,25 +1214,17 @@ describe("page stand-ins: any other contract", () => {
 	afterEach(() => page?.close(context));
 
 	it("serves a contract with a `StandIn` of the test's own: its list over rows the test sets, live", async () => {
-		const RolePlaceOrder = ordered(RolePlaceRow, { key: ["workspace"] });
-		const place = (workspace: WorkspaceId, name: string) => ({
-			workspace,
-			kind: PROJECT,
-			name,
-			role: "editor" as const,
-			path: [{ workspace, name }],
-		});
-		const places = standInRows("role-places", RolePlaceOrder, [place(webshop, "webshop")]);
+		const notices = standInRows("notices", NoticeOrder, [{ id: "a", text: "first" }]);
 		page = await pageStandIns(
 			{
 				tree: TREE,
 				serve: [
-					places,
+					notices,
 					{
 						serve: (host) =>
 							host.serve(
-								RolePlaces,
-								(_params, _principal, _admitted, self) => ({ list: places.list(self, "list").value }),
+								Notices,
+								(_params, _principal, _admitted, self) => ({ list: notices.list(self, "list").value }),
 								{ admit: () => constant(allow({})) },
 							),
 					},
@@ -987,16 +1232,85 @@ describe("page stand-ins: any other contract", () => {
 			},
 			context,
 		);
-		function Places() {
-			const rows = useRolePlaces(pi, {});
-			return rows.kind === "ready" ? <p>{rows.rows.map((row) => row.name).join()}</p> : null;
+		function Shown() {
+			const held = useHeld(Notices, {}, NOTICES);
+			return held.kind === "ready" ? <p>{held.held.data.list.rows.map((row) => row.text).join()}</p> : null;
 		}
-		page.render(<Places />);
-		await page.screen.findByText("webshop");
-		places.set([place(webshop, "webshop"), place(ids.workspace("docs"), "docs")]);
+		page.render(<Shown />);
+		await page.screen.findByText("first");
+		notices.set([
+			{ id: "b", text: "second" },
+			{ id: "a", text: "first" },
+		]);
 		// In the list's order: by key.
-		await page.screen.findByText("docs,webshop");
+		await page.screen.findByText("first,second");
 		assert.deepEqual(page.errors, []);
+	});
+
+	/** What the feed's reader reads: its view. */
+	const VIEW = ["view"] as const;
+
+	it("serves a session's worker contract with `StandIn.session`, on that session's host, live", async () => {
+		const session = ids.session("release-notes");
+		const conversations = await conversationStandIn(session, context, ["read", "send"]);
+		try {
+			page = await pageStandIns({ tree: TREE, serve: [conversations.standIn] }, context);
+			function Feed() {
+				const feed = useHeld(AgentConversation, { session, conversation: ROOT_CONVERSATION }, VIEW);
+				// Durable's view (`unknown` on the contract).
+				const view = feed.kind === "ready" ? (feed.held.data.view as ConversationView | null) : undefined;
+				return feed.kind === "ready" ? (
+					<p>{`${view?.entries.length} ${feed.held.can.send === undefined ? "reads" : "sends"}`}</p>
+				) : (
+					<p>{feed.kind}</p>
+				);
+			}
+			page.render(<Feed />);
+			await page.screen.findByText("0 sends");
+			await conversations.writes.answer({ text: "done" }, context);
+			await page.screen.findByText("1 sends");
+			assert.deepEqual(page.errors, []);
+		} finally {
+			// Closed here, also when an assertion failed: the page before the conversations, a throwing close still
+			// releasing the harness.
+			try {
+				await page?.close(context);
+			} finally {
+				page = undefined;
+				await conversations.close(context);
+			}
+		}
+	});
+
+	it("refuses a hold at a session no stand-in names, `forbidden`, whether or not another is named", async () => {
+		const named = ids.session("release-notes");
+		const unnamed = ids.session("other");
+		const conversations = await conversationStandIn(named, context);
+		try {
+			for (const serve of [[], [conversations.standIn]]) {
+				page = await pageStandIns({ tree: TREE, serve }, context);
+				await assert.rejects(
+					page.host.root(async (ctx) => {
+						const held = withTicks(
+							await ctx.get(AgentConversation, { session: unnamed, conversation: ROOT_CONVERSATION }),
+							"read",
+						)!;
+						await until(held.view, () => true, ctx);
+					}, context),
+					{ code: "forbidden" },
+					`refused with ${serve.length} named`,
+				);
+				await page.close(context);
+				page = undefined;
+			}
+		} finally {
+			try {
+				await page?.close(context);
+			} finally {
+				page = undefined;
+				await conversations.close(context);
+			}
+		}
 	});
 });
 
@@ -1017,6 +1331,25 @@ describe("page stand-ins: renders", () => {
 		assert.deepEqual(page.rendered("Row"), ["r"]);
 	});
 
+	it("renders under StrictMode: a write in render runs twice, a mount's effect runs, cleans up, runs again; one render counted", async () => {
+		page = await pageStandIns({}, context);
+		const steps: string[] = [];
+		function Leaky() {
+			steps.push("render");
+			useEffect(() => {
+				steps.push("effect");
+				return () => void steps.push("cleanup");
+			}, []);
+			return <p>leaky</p>;
+		}
+		page.render(<Leaky />);
+		await page.screen.findByText("leaky");
+		await waitFor(() =>
+			assert.equal(steps.join(" "), "render render effect cleanup effect", "StrictMode's double render and replay"),
+		);
+		assert.deepEqual(page.rendered("Leaky"), [null], "one commit, one render counted");
+	});
+
 	it("counts a `memo` around a `memo` with a comparison under the outer one's key", async () => {
 		page = await pageStandIns({}, context);
 		const Row = memo(
@@ -1032,6 +1365,19 @@ describe("page stand-ins: renders", () => {
 		assert.deepEqual(page.rendered("Row"), ["r"]);
 	});
 });
+
+/** A component whose sheet opens at its mount (as a dialog's does), `ended` told `name` once it ends. */
+function MountedSheet({ name, ended }: { readonly name: string; readonly ended: string[] }) {
+	const sheet = useSheet();
+	const { open } = sheet;
+	useEffect(() => open("sheet", { ended: () => ended.push(name) }), [open, name, ended]);
+	return sheet.isOpen("sheet") ? <p>{`${name} open`}</p> : null;
+}
+
+/** The kinds of the page's moves since `from`. */
+function kinds(page: PageStandIns, from: number): string[] {
+	return page.log.moves.slice(from).map(({ kind }) => kind);
+}
 
 /** A button opening the sheet "help", "open" while it is. */
 function HelpSheet() {
@@ -1170,7 +1516,13 @@ describe("page stand-ins: closing", () => {
 
 describe("`/v1/testing/page`", () => {
 	it("exports the page stand-ins and the test's own stand-ins", () => {
-		assert.deepEqual(Object.keys(testingPage).sort(), ["pageStandIns", "standIn", "standInRows", "standInValue"]);
+		assert.deepEqual(Object.keys(testingPage).sort(), [
+			"insertText",
+			"pageStandIns",
+			"standIn",
+			"standInRows",
+			"standInValue",
+		]);
 	});
 });
 

@@ -118,7 +118,11 @@ export const SUPERVISOR = FILES.supervisor;
  */
 export const PLUGIN_API: AppApi = {
 	...API,
-	files: { dir: realpathSync(FILES.root), modules: ["server", "worker", "web", "testing"], conditions: ["source"] },
+	files: {
+		dir: realpathSync(FILES.root),
+		modules: ["server", "worker", "web", "web/kit", "testing"],
+		conditions: ["source"],
+	},
 };
 
 /** p4's version: its `package.json`'s. */

@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it, mock } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
-import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
+import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import {
 	AgentDoc,
@@ -31,7 +31,7 @@ import { ConversationSettings, locationsOf } from "../settings.ts";
 /** The test's model-provider thing `provider-1` gives a provider under its id, with models `m1` and `m2`. */
 const faux = fauxProvider({ provider: "provider-1", models: [{ id: "m1" }, { id: "m2" }] });
 const CHOICE: ModelChoice = {
-	provider: ids.thing("provider-1", ModelProviderV1),
+	provider: ids.thing("provider-1", ModelProviderV2),
 	model: ids.model("m1"),
 	thinking: "high",
 };

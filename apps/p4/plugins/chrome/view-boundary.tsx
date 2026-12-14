@@ -5,7 +5,7 @@
 // the title bar over an app that placed them itself: the app's switcher and account went with its view.
 
 import { CodeSnippet, Collapsible, EmptyState } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, reportError } from "@earendil-works/p4/v1";
+import { reportError } from "@earendil-works/p4/v1";
 import { Component, type ReactNode } from "react";
 
 /** What the boundary shows and what it keeps: the code it renders with, and the error that threw (if any). */
@@ -42,7 +42,7 @@ export class ViewBoundary extends Component<BoundaryProps, BoundaryState> {
 
 	/** Reported once per failure. */
 	componentDidCatch(error: unknown): void {
-		reportError("chrome: the page's view failed", error, BACKGROUND_CONTEXT);
+		reportError("chrome: the page's view failed", error);
 		this.props.onFailed?.(true);
 	}
 

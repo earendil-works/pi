@@ -28,6 +28,11 @@ export default defineFacet((host) => {
 				setImmediate(() => process.exit(1));
 				return null;
 			},
+			unlink: async () => {
+				// After this call returned: its answer may or may not reach the server before the channel closes.
+				setImmediate(() => process.disconnect());
+				return null;
+			},
 			vanish: async () => {
 				// The worker's IPC channel is its descriptor 3, passed on to the orphan, so it stays open after the exit.
 				const orphan = spawn("sleep", ["60"], { detached: true, stdio: ["ignore", "ignore", "ignore", 3] });

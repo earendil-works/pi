@@ -22,7 +22,7 @@ export function OpenSheet({
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const action = useAction();
+	const action = useAction(manage);
 	const [port, setPort] = useState("");
 	const [name, setName] = useState("");
 	const [open, setOpen] = useState(false);
@@ -37,6 +37,8 @@ export function OpenSheet({
 		);
 		if (opened.kind === "done") onClose();
 	};
+	// Enter forwards under Forward's own guard: none while a forward is under way.
+	const submit = action.pending ? undefined : forward;
 	return (
 		<SheetFrame onClose={onClose} title={t("forwardPort")}>
 			<Stack align="stretch" data-ports-open-sheet={machine} gap="medium">
@@ -46,7 +48,7 @@ export function OpenSheet({
 						data={{ "data-ports-port": "" }}
 						label={t("port")}
 						onChange={setPort}
-						onSubmit={forward}
+						onSubmit={submit}
 						placeholder="5173"
 						value={port}
 					/>
@@ -54,7 +56,7 @@ export function OpenSheet({
 						data={{ "data-ports-name": "" }}
 						label={t("name")}
 						onChange={setName}
-						onSubmit={forward}
+						onSubmit={submit}
 						placeholder={t("namePlaceholder")}
 						value={name}
 					/>

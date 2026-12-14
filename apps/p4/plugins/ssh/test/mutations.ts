@@ -50,7 +50,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a staged secret's handle is used once",
 		file: `${S}/staging.ts`,
-		find: "\t\tclearTimeout(entry.timer);\n\t\tthis.#entries.delete(handle);\n\t\treturn staged;",
+		find: "\t\tthis.#forget(handle);\n\t\treturn staged;",
 		replace: "\t\treturn staged;",
 		tests: SERVER,
 		fails: "a handle used already",

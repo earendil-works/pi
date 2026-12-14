@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { FileError, NodeExecutionEnv } from "@earendil-works/p4/v1/server";
 import { foundFiles, type Where } from "../agents-files-found.ts";
+import { applied } from "../agents-files-list.ts";
 
 /** An environment whose `fileInfo` fails as a lost connection does, for every path. */
 class LostEnv extends NodeExecutionEnv {
@@ -70,5 +71,21 @@ describe("the files found at a location", () => {
 			foundFiles(where(join(folder!, "work"), new LostEnv({ cwd: "/" })), context),
 			/connection lost/,
 		);
+	});
+
+	it("lists a folder reached twice at each place, one file, so a switch off keeps the other place's", async () => {
+		// The working folder is the machine's global folder: the global switch off, the walk still gives its file.
+		const at = { ...where(join(folder!, "home/.pi/p4")), ownMachine: false };
+		const files = (await foundFiles(at, context)).filter((file) => file.path.startsWith(`${folder}${sep}`));
+		const global = join(folder!, "home/.pi/p4/AGENTS.md");
+		const twice = files.filter((file) => file.path === global && file.source !== "serverGlobal");
+		assert.deepEqual(
+			twice.map((file) => file.source),
+			["machineGlobal", "workingFolder"],
+			"listed at both places",
+		);
+		assert.equal(twice[0]!.same, twice[1]!.same, "as one file");
+		const on = { serverGlobal: false, machineGlobal: false, workingFolder: true };
+		assert.ok(applied(files, on).includes(global), "the working folder's switch gives it");
 	});
 });

@@ -1,37 +1,60 @@
 // An owner's management of one person (target §10, §20 "This Pi"; the one rule of row sheets): the rows of the
 // person's sheet in All people (`PersonManageRows`) and, roles and acts, of their page for an owner (`PersonRoles`,
-// `PersonActs`; the page lists their groups itself). Their roles by place (from `AllPeople`'s row), each
-// opening a question that removes that role through the place's Share (they stay in the Pi); their groups, each
-// opening the group's page; their sign-ins in a few words (`PeopleSignIns`); then, for a person who is no owner, End
-// sign-ins (`PeopleSignIns`' method) and Remove from this Pi last in the danger colour (`AllPeople`'s method: a call
-// over the person's own `Person` could not answer once the removal ends every hold of them), each through a question
-// saying what it does.
-// An owner's rows show the same, without the acts.
+// `PersonActs`; the page lists their groups itself). Their roles by place (from `AllPeople`'s row), each opening a
+// question that removes that role through the place's Share (they stay in the Pi); their groups, each opening the
+// group's page; their sign-ins in a few words (`PeopleSignIns`); then the acts, each through a question saying what it
+// does: Make owner or Remove as owner (`OwnerAct`, `AllPeople`'s `setOwner`; Share's person sheet has it too), then for
+// a person who is no owner End sign-ins (`PeopleSignIns`' method) and Remove from this Pi last in the danger colour
+// (`AllPeople`'s method: a call over the person's own `Person` could not answer once the removal ends every hold of
+// them). No act on the reader's own row; the machine's owner's a line saying they stay one; another owner's a line
+// saying they are removed as owner first.
 
 import { AllPeople, type PersonId, PI_WORKSPACE, type PiPersonRow } from "@earendil-works/p4/v1";
 import { PeopleSignIns, type PersonSignIns } from "@earendil-works/p4/v1/sign-in";
 import {
 	ActionRow,
+	type Held,
 	RowHeading,
 	RowList,
 	RowNote,
 	useHeld,
 	useLinks,
+	useMe,
 	useMessages,
-	usePlaceAt,
 	useWorkspace,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { usePlaceAt } from "@earendil-works/p4/v1/web/kit";
 import { useMemo, useState } from "react";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";
 import { INFO } from "./workspace-info.ts";
 
-/** Every person's sign-ins by person (`PeopleSignIns`, live, owners only); empty until it is there. */
-export function useSignInsByPerson(): ReadonlyMap<PersonId, PersonSignIns> {
+/** Every person's sign-ins (`PeopleSignIns`, live, owners only): loading, its refusal in words, or by person. */
+export type SignInsByPerson =
+	| { readonly kind: "loading" }
+	| { readonly kind: "failed"; readonly error: string }
+	| { readonly kind: "ready"; readonly byPerson: ReadonlyMap<PersonId, PersonSignIns> };
+
+/** Every person's sign-ins (see `SignInsByPerson`): one answer per change of the list. */
+export function useSignInsByPerson(): SignInsByPerson {
 	const hold = useHeld(PeopleSignIns, {}, PEOPLE);
-	const people = hold.kind === "ready" ? hold.held.data.people : undefined;
-	return useMemo(() => new Map((people ?? []).map((each) => [each.person, each])), [people]);
+	const people = hold.kind === "ready" ? hold.held.data.people.rows : undefined;
+	const error = hold.kind === "failed" ? hold.error : hold.kind === "unavailable" ? (hold.why ?? "") : undefined;
+	return useMemo((): SignInsByPerson => {
+		if (people !== undefined) return { kind: "ready", byPerson: new Map(people.map((each) => [each.person, each])) };
+		return error === undefined ? SIGN_INS_LOADING : { kind: "failed", error };
+	}, [people, error]);
+}
+
+const SIGN_INS_LOADING: SignInsByPerson = { kind: "loading" };
+
+/**
+ * `person`'s sign-ins as `answer` tells them: theirs, `null` for none, `undefined` while not known (loading or refused:
+ * never shown as "Not signed in").
+ */
+export function signInsOf(answer: SignInsByPerson, person: PersonId): PersonSignIns | null | undefined {
+	return answer.kind === "ready" ? (answer.byPerson.get(person) ?? null) : undefined;
 }
 
 /** What the sign-ins' overview reads. */
@@ -56,8 +79,8 @@ export function PersonManageRows(props: PersonPartProps) {
 	);
 }
 
-/** What the person's parts draw: their row of `AllPeople` and their sign-ins (`undefined`: none). */
-type PersonPartProps = { readonly row: PiPersonRow; readonly signIns: PersonSignIns | undefined };
+/** What the person's parts draw: their row of `AllPeople` and their sign-ins (`null`: none; `undefined`: not known). */
+type PersonPartProps = { readonly row: PiPersonRow; readonly signIns: PersonSignIns | null | undefined };
 
 /**
  * The person's roles by place (under the caller's heading), by place's name; each removable there for a person who is
@@ -66,9 +89,14 @@ type PersonPartProps = { readonly row: PiPersonRow; readonly signIns: PersonSign
 export function PersonRoles({ row }: { readonly row: PiPersonRow }) {
 	const { t } = useMessages(page);
 	const placeAt = usePlaceAt();
-	const roles = row.roles
-		.map((role) => ({ ...role, place: placeAt(role.workspace, role.place) }))
-		.sort((a, b) => a.place.localeCompare(b.place) || (a.thing?.name ?? "").localeCompare(b.thing?.name ?? ""));
+	// Named and sorted once per change of the roles, not at every render.
+	const roles = useMemo(
+		() =>
+			row.roles
+				.map((role) => ({ ...role, place: placeAt(role.workspace, role.place) }))
+				.sort((a, b) => a.place.localeCompare(b.place) || (a.thing?.name ?? "").localeCompare(b.thing?.name ?? "")),
+		[row.roles, placeAt],
+	);
 	if (roles.length === 0) return <RowNote>{t("noRoles")}</RowNote>;
 	return (
 		<RowList data={{ "data-things-person-roles": String(roles.length) }}>
@@ -106,7 +134,7 @@ function PersonGroups({ row }: { readonly row: PiPersonRow }) {
 							data={{ "data-things-person-group-row": group }}
 							key={group}
 							label={name}
-							onChoose={at === undefined ? undefined : () => links.open({ kind: "group", workspace: at, group })}
+							href={at === undefined ? undefined : links.href({ kind: "group", workspace: at, group })}
 						/>
 					);
 				})}
@@ -115,18 +143,25 @@ function PersonGroups({ row }: { readonly row: PiPersonRow }) {
 	);
 }
 
+/** What `AllPeople` gives its holder, an owner: their acts on a person (`removePerson`, `setOwner`). */
+type PeopleActs = Held<typeof AllPeople>["plain"];
+
 /**
- * The person's sign-ins in a few words, then for a person who is no owner End sign-ins (`PeopleSignIns`') and Remove
- * from this Pi (`AllPeople`'s), the owners' objects, each through its question; an owner's a line saying neither is
- * offered.
+ * The person's sign-ins in a few words, then the acts, each through its question: Make owner or Remove as owner
+ * (`OwnerAct`), and for a person who is no owner End sign-ins (`PeopleSignIns`') and Remove from this Pi
+ * (`AllPeople`'s). None on the reader's own row; under them, for the machine's owner a line saying they stay an owner,
+ * for another owner one saying they are removed as owner first.
  */
 export function PersonActs({ row, signIns }: PersonPartProps) {
 	const { t } = useMessages(page);
 	const [asking, setAsking] = useState<"end" | "remove" | undefined>(undefined);
-	const owners = useHeld(AllPeople, {}, NO_READ);
+	const acts = usePeopleActs();
 	const signInsHold = useHeld(PeopleSignIns, {}, NO_READ);
 	const peopleSignIns = signInsHold.kind === "ready" ? signInsHold.held.plain : undefined;
-	const manage = row.owner || owners.kind !== "ready" ? undefined : owners.held.plain;
+	const me = useMe();
+	const own = me?.kind === "person" && me.person === row.person;
+	const people = own ? undefined : acts;
+	const manage = row.owner ? undefined : people;
 	const person = { person: row.person };
 	return (
 		<>
@@ -134,9 +169,16 @@ export function PersonActs({ row, signIns }: PersonPartProps) {
 				<ValueRow
 					data={{ "data-things-person-sign-ins": String(signIns?.count ?? 0) }}
 					label={t("signIns")}
-					value={signIns === undefined ? t("noSignIns") : t("signInsLine", signIns.count, signIns.lastUsedAt)}
+					value={
+						signIns === null
+							? t("noSignIns")
+							: signIns === undefined
+								? undefined
+								: t("signInsLine", signIns.count, signIns.lastUsedAt)
+					}
 				/>
-				{manage === undefined || signIns === undefined ? null : (
+				{people === undefined || row.machineOwner ? null : <OwnerAct people={people} row={row} />}
+				{manage === undefined || signIns === undefined || signIns === null ? null : (
 					<ActionRow
 						data={{ "data-things-person-end": row.person }}
 						label={`${t("endSignIns")}…`}
@@ -152,7 +194,11 @@ export function PersonActs({ row, signIns }: PersonPartProps) {
 					/>
 				)}
 			</RowList>
-			{row.owner ? <RowNote>{t("ownerNotManaged")}</RowNote> : null}
+			{own || !row.owner ? null : row.machineOwner ? (
+				<MachineOwnerLine person={row.person} />
+			) : (
+				<RowNote>{t("ownerNotManaged")}</RowNote>
+			)}
 			{asking === "end" && manage !== undefined && peopleSignIns !== undefined ? (
 				<ConfirmSheet
 					act={t("endSignInsAct")}
@@ -178,8 +224,55 @@ export function PersonActs({ row, signIns }: PersonPartProps) {
 }
 
 /**
- * One role of the person's: the place (and thing) and the role; for a person who is no owner, where the reader holds
- * Share there, pressing it asks whether to remove the role there.
+ * All people's acts on a person for its holder, an owner (`AllPeople` held for its methods); none until it is there.
+ */
+export function usePeopleActs(): PeopleActs | undefined {
+	const owners = useHeld(AllPeople, {}, NO_READ);
+	return owners.kind === "ready" ? owners.held.plain : undefined;
+}
+
+/**
+ * Make owner (a person who is no owner) or Remove as owner (an owner, the danger colour) on `row`'s person, a row of
+ * its caller's `RowList`, through its question (`people.setOwner`). Its callers offer it to an owner, never on their
+ * own row nor on the machine's owner's (`MachineOwnerLine` instead): an owner steps down through another owner.
+ */
+export function OwnerAct({ row, people }: { readonly row: PiPersonRow; readonly people: PeopleActs }) {
+	const { t } = useMessages(page);
+	// The act asked, kept while its question is open: the row turns as the act commits, before the question closes.
+	const [asking, setAsking] = useState<"make" | "remove" | undefined>(undefined);
+	const offered = row.owner ? "remove" : "make";
+	return (
+		<>
+			<ActionRow
+				danger={offered === "remove"}
+				data={{ "data-things-person-owner": offered }}
+				label={`${t(offered === "make" ? "makeOwner" : "removeOwner")}…`}
+				onChoose={() => setAsking(offered)}
+			/>
+			{asking === undefined ? null : (
+				<ConfirmSheet
+					act={t(asking === "make" ? "makeOwnerAct" : "removeOwnerAct")}
+					danger={asking === "remove"}
+					data={{ "data-things-set-owner": asking }}
+					onClose={() => setAsking(undefined)}
+					onConfirm={(ctx) => people.setOwner({ person: row.person, owner: asking === "make" }, ctx)}
+					text={t(asking === "make" ? "makeOwnerText" : "removeOwnerText", row.name)}
+					title={t(asking === "make" ? "makeOwnerTitle" : "removeOwnerTitle", row.name)}
+				/>
+			)}
+		</>
+	);
+}
+
+/** The line on the machine's owner `person`, in place of Remove as owner: they stay an owner. */
+export function MachineOwnerLine({ person }: { readonly person: PersonId }) {
+	const { t } = useMessages(page);
+	return <RowNote data={{ "data-things-machine-owner": person }}>{t("machineOwnerLine")}</RowNote>;
+}
+
+/**
+ * One role of the person's: the place (and thing) and the role; for a person who is no owner, pressing it asks whether
+ * to remove the role there (the reader's Share there read by the question alone: no hold per role).
  */
 function RoleValueRow({
 	role,
@@ -193,8 +286,6 @@ function RoleValueRow({
 	readonly removable: boolean;
 }) {
 	const { t } = useMessages(page);
-	const held = useWorkspace(removable ? role.workspace : undefined, NO_READ);
-	const share = held.kind === "ready" ? held.held.can.share : undefined;
 	const [asking, setAsking] = useState(false);
 	const place = role.thing === null ? role.place : t("roleOnThing", role.place, role.thing.name);
 	const thing = role.thing?.thing;
@@ -203,21 +294,53 @@ function RoleValueRow({
 			<ValueRow
 				data={{ "data-things-person-role": `${role.workspace}/${thing ?? ""}` }}
 				label={place}
-				onChoose={share === undefined ? undefined : () => setAsking(true)}
+				onChoose={removable ? () => setAsking(true) : undefined}
 				value={role.role === "none" ? t("roleNone") : t(RUNG_WORD[role.role])}
 			/>
-			{asking && share !== undefined ? (
-				<ConfirmSheet
-					act={t("removeAct")}
-					data={{ "data-things-remove-role": `${role.workspace}/${thing ?? ""}` }}
-					onClose={() => setAsking(false)}
-					onConfirm={(ctx) =>
-						share.unsetRole({ party: { kind: "person", person }, ...(thing === undefined ? {} : { thing }) }, ctx)
-					}
-					text={t("removeFromPlaceText", name)}
-					title={t("removeFromPlace", name, place)}
-				/>
+			{asking ? (
+				<RemoveRole name={name} onClose={() => setAsking(false)} person={person} place={place} role={role} />
 			) : null}
 		</>
+	);
+}
+
+/**
+ * The question removing `person`'s role `role` through the place's Share, shown once that place is held; where the
+ * reader has no Share there (or the place is gone), its act says why instead.
+ */
+function RemoveRole({
+	role,
+	person,
+	name,
+	place,
+	onClose,
+}: {
+	readonly role: RoleRow;
+	readonly person: PersonId;
+	readonly name: string;
+	readonly place: string;
+	readonly onClose: () => void;
+}) {
+	const { t } = useMessages(page);
+	const held = useWorkspace(role.workspace, NO_READ);
+	if (held.kind === "loading") return null;
+	const share = held.kind === "ready" ? held.held.can.share : undefined;
+	const why = held.kind === "unavailable" ? held.why : held.kind === "failed" ? held.error : undefined;
+	const thing = role.thing?.thing;
+	return (
+		<ConfirmSheet
+			act={t("removeAct")}
+			data={{ "data-things-remove-role": `${role.workspace}/${thing ?? ""}` }}
+			onClose={onClose}
+			onConfirm={async (ctx) => {
+				if (share === undefined) throw new Error(why ?? t("noShareHere"));
+				await share.unsetRole(
+					{ party: { kind: "person", person }, ...(thing === undefined ? {} : { thing }) },
+					ctx,
+				);
+			}}
+			text={t("removeFromPlaceText", name)}
+			title={t("removeFromPlace", name, place)}
+		/>
 	);
 }

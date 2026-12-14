@@ -3,7 +3,8 @@
 // starts `pi.things.remove` in it: its run clears the subtree in background commits of one workspace
 // each, deepest first (found by parent, so a move of a workspace above it changes nothing for the sweep: no path is
 // kept in the job), links, grants, switches, members, the things linked nowhere else with their delete hooks, then the
-// workspace itself (its kind's delete hook). Each clear starts `pi.things.gone` in its commit: every
+// workspace itself (its kind's delete hook); a sweep that cleared archived workspaces tells the World's move pulses so
+// once at its end (no cache tells it: `pulses.ts`). Each clear starts `pi.things.gone` in its commit: every
 // kind's `workspaceGone` hook runs for the workspace, and runs again after calls on things held in the workspace that
 // ran beside it (`untilQuiet`, `calls.ts`; target §22). One run per workspace (the key); a crash or a reload resumes it
 // (`rerun`: clearing and telling are safe to repeat); what throws is tried again with backoff (`retrying`). A run cut
@@ -78,8 +79,14 @@ export type RemovalStore = {
 	/**
 	 * Clears workspace `workspace` in one write: everything written there and its line (if still there); its kind's
 	 * delete hook and its telling started. `kind` is its workspace kind when its line was cut (else read from its line).
+	 * Answers whether the line was an archived one.
 	 */
-	clear(workspace: WorkspaceId, kind: KindName | undefined, ctx: Ctx<P4Principal>): Promise<void>;
+	clear(workspace: WorkspaceId, kind: KindName | undefined, ctx: Ctx<P4Principal>): Promise<boolean>;
+	/**
+	 * A removal's sweep cleared archived workspaces below the removed one (the caches told nothing of them): told once, at
+	 * its end, to what reads them (a move's report, `pulses.ts`).
+	 */
+	sweptArchived(): void;
 	readonly hooks: HooksRegistry;
 	/** Who gives a `workspaceGone` now: the names of the kinds with one. */
 	workspaceGoneNames(): readonly KindName[];
@@ -118,18 +125,21 @@ export function serveRemoval(self: StoreSelf<P4Principal>, store: RemovalStore):
 				},
 				ctx,
 			);
+			// Kept across tries: a try that failed part way cleared what it cleared.
+			let archived = false;
 			await retrying(
 				`things: the removal of workspace ${workspace}`,
 				async (once) => {
 					for (;;) {
 						const below = await store.below(workspace, once);
 						if (below === undefined) break;
-						await store.clear(below, undefined, once);
+						if (await store.clear(below, undefined, once)) archived = true;
 					}
 					await store.clear(workspace, kind, once);
 				},
 				ctx,
 			);
+			if (archived) store.sweptArchived();
 			return {};
 		},
 		finish: chainOnRestartLimit(

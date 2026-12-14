@@ -9,15 +9,17 @@
 // itself (`appView`'s `frame: "own"`). `Account`: the person and their account, for such an app to place.
 // `PersonInitial`: a person as their initial in a circle, `Account`'s and wherever people show small (who is here).
 // `ChromeVariant`: the switcher's and the account's compact form, for a collapsed sidebar.
-// `PluginsPage`: the owner's Plugins page, for an app to host. `ChromeChoice` and `useChrome`: an app with `frame:
-// "app"` says whether the chrome shows.
+// `PluginsPage`: the owner's Plugins page, for an app to host. `useChrome`: an app with `frame: "app"` says whether the
+// chrome shows (to the frame, through the chrome's own `ChromeChoice`).
 
-import { namedContext, plugin } from "@earendil-works/p4/v1/web";
+import { plugin } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useContext, useLayoutEffect } from "react";
+import { ChromeChoice } from "./chrome-choice.ts";
 
 // The plugin's message catalog, for translations (`translations-de`).
 export { messages } from "./messages.ts";
 export { Theme } from "./preferences.ts";
+export { rememberedTheme } from "./remembered-theme.ts";
 
 /** The plugin's names on the page: its component tokens. */
 const chromeWeb = plugin("pi.chrome");
@@ -111,16 +113,6 @@ export const PluginsPage = chromeWeb.component<{
 	/** `"host"`: the host's header names the page; it draws only its status line over the rows. */
 	readonly titled?: "host";
 }>("plugins-page");
-
-/**
- * The frame's setter of what an app with `frame: "app"` said (`useChrome`): shown, hidden, or `undefined` once the app
- * that said it went; none outside the chrome's frame. The chrome's frame provides it; named, so every copy of this
- * contract reads the one the frame provides.
- */
-export const ChromeChoice = namedContext<((visible: boolean | undefined) => void) | undefined>(
-	chromeWeb.id("chrome-choice"),
-	undefined,
-);
 
 /**
  * Says whether the chrome shows around the app drawing the page, while the calling component is mounted (an app

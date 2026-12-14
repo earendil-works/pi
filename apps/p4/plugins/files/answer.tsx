@@ -1,90 +1,104 @@
-// A call's answer as a part of the plugin's panes waits for it (`useAnswer`): under way, its value, or its failure,
-// each answer shown only while its call stands; how the panes draw one (`Answered`: loading and failure as they draw
-// them), what a path names (`Spot`), and a machine's `Files` as a pane holds them (`HeldPart`: why it can't, said).
+// What the plugin's panes show while they wait or can't: what a path names (`Spot`: `FileShown`, followed, so an upload
+// landing on it shows; its failure with Retry), a failure in the panes' words (`Failure`), and a machine's `Files` as a
+// pane holds them (`HeldPart`: why it can't, said).
 
-import { Text } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, type Context, withAbortSignal } from "@earendil-works/p4/v1";
-import { type Hold, NotAvailable, useErrorText, useMessages } from "@earendil-works/p4/v1/web";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
-import type { FileEntry, Files } from "./contract.ts";
+import { Button, Text } from "@earendil-works/elanor-react";
+import type { WorkspaceId } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
+import {
+	type Held,
+	type Hold,
+	NotAvailable,
+	type Read,
+	useAction,
+	useHeld,
+	useMessages,
+} from "@earendil-works/p4/v1/web";
+import type { ReactNode } from "react";
+import { type FileEntry, FileShown, type Files } from "./contract.ts";
+import { useFailureText } from "./failure-text.ts";
 import styles from "./files.module.css";
-import type { FilesAccess } from "./machine-files.ts";
 import { messages } from "./messages.ts";
 
-/** A call's answer as the pane waits for it: under way, its value, or its failure. */
-export type Answer<T> =
-	| { readonly kind: "loading" }
-	| { readonly kind: "done"; readonly value: T }
-	| { readonly kind: "failed"; readonly error: unknown };
-
-const LOADING = { kind: "loading" } as const;
+/** What it reads of a shown path: what it names. */
+const ENTRY = ["entry"] as const;
 
 /**
- * The answer of `call` (made once per what it reads: a `useCallback`), asked again for a new `call`, each answer shown
- * only while its call stands (a later one aborts it). For what a pane shows, not for actions: those go through
- * `useAction`.
+ * What `path` names on `machine` from `workspace` (`FileShown`, links resolved, followed: an upload landing on it
+ * shows), drawn by `children`; loading as the pane's, and a failure in its words with Retry.
  */
-export function useAnswer<T>(call: (context: Context) => Promise<T>): Answer<T> {
-	const [answer, setAnswer] = useState<{ readonly call: typeof call; readonly answer: Answer<T> }>();
-	useEffect(() => {
-		const aborted = new AbortController();
-		call(withAbortSignal(aborted.signal, BACKGROUND_CONTEXT)).then(
-			(value) => aborted.signal.aborted || setAnswer({ call, answer: { kind: "done", value } }),
-			(error: unknown) => aborted.signal.aborted || setAnswer({ call, answer: { kind: "failed", error } }),
-		);
-		return () => aborted.abort();
-	}, [call]);
-	return answer?.call === call ? answer.answer : LOADING;
-}
-
-/** `answer`'s value drawn by `children`; loading and failed as the pane draws them. */
-export function Answered<T>({
-	answer,
-	children,
-}: {
-	readonly answer: Answer<T>;
-	readonly children: (value: T) => ReactNode;
-}) {
-	const { t } = useMessages(messages);
-	const errorText = useErrorText();
-	switch (answer.kind) {
-		case "loading":
-			return <Text className={styles.faded}>{t("loading")}</Text>;
-		case "failed":
-			return (
-				<Text className={styles.error} data-files-failed="" role="alert">
-					{errorText(answer.error)}
-				</Text>
-			);
-		case "done":
-			return children(answer.value);
-	}
-}
-
-/** What `path` names on the machine (resolved through `info`), drawn by `children`; loading and failure as the pane's. */
 export function Spot({
-	files,
+	workspace,
+	machine,
 	path,
 	children,
 }: {
-	readonly files: FilesAccess;
+	readonly workspace: WorkspaceId;
+	readonly machine: MachineId;
 	readonly path: string;
 	readonly children: (entry: FileEntry) => ReactNode;
 }) {
-	const info = useAnswer(useCallback((ctx: Context) => files.info({ path }, ctx), [files, path]));
-	return <Answered answer={info}>{children}</Answered>;
+	const { t } = useMessages(messages);
+	const failureText = useFailureText();
+	const hold = useHeld(FileShown, { workspace, machine, path }, ENTRY);
+	const action = useAction(hold.kind === "ready" ? hold.held : undefined);
+	switch (hold.kind) {
+		case "loading":
+			return <Text className={styles.faded}>{t("loading")}</Text>;
+		case "unavailable":
+			return <Unavailable why={hold.why} />;
+		case "failed":
+			return <Failure text={hold.error} />;
+		case "ready": {
+			const shown = hold.held.data.entry;
+			if (shown.kind === "found") return children(shown.entry);
+			const { refresh } = hold.held.plain;
+			return (
+				<Failure
+					onRetry={() => void action.run((ctx) => refresh({}, ctx))}
+					pending={action.pending}
+					text={action.error ?? failureText(shown)}
+				/>
+			);
+		}
+	}
+}
+
+/** A failure in the pane's words, with Retry where reading again may help (`onRetry`). */
+export function Failure({
+	text,
+	onRetry,
+	pending = false,
+}: {
+	readonly text: string | undefined;
+	readonly onRetry?: () => void;
+	readonly pending?: boolean;
+}) {
+	const { t } = useMessages(messages);
+	return (
+		<div className={styles.note}>
+			<Text className={styles.error} data-files-failed="" role="alert">
+				{text}
+			</Text>
+			{onRetry === undefined ? null : (
+				<Button data-files-retry="" density="compact" disabled={pending} hierarchy="secondary" onClick={onRetry}>
+					{t("retry")}
+				</Button>
+			)}
+		</div>
+	);
 }
 
 /**
  * `hold`'s files drawn by `children`; loading as the panes draw it, unavailable (no Use on the machine) in the host's
  * words, else as the page says it, and a failure in its words.
  */
-export function HeldPart({
+export function HeldPart<const R extends Read<typeof Files>>({
 	hold,
 	children,
 }: {
-	readonly hold: Hold<typeof Files>;
-	readonly children: (files: FilesAccess) => ReactNode;
+	readonly hold: Hold<typeof Files, R>;
+	readonly children: (held: Held<typeof Files, R>) => ReactNode;
 }) {
 	const { t } = useMessages(messages);
 	switch (hold.kind) {
@@ -103,7 +117,7 @@ export function HeldPart({
 				</Text>
 			);
 		case "ready":
-			return children(hold.held.plain);
+			return children(hold.held);
 	}
 }
 

@@ -1,9 +1,9 @@
 // How a place's things group by kind (target §18 `HereRows`, §20 "A place's Settings" and "The rail"): each kind its
 // own group, or, for the kinds implementing an interface whose owner gives a heading (`interfaceHeading`), one group
 // under that heading, as the add sheet groups them ("Model provider", "Machines"); the groups ordered `override` kinds
-// first, then `onePerPlace` kinds, then the rest, each by title. Pure over plain data (`kindGrouping`, `groupRows`), so
-// a place's Settings face and the coding rail's headless model group alike; `useKindGrouping` builds the page's
-// grouping from its registries and the kinds' data.
+// first, then the rest, each by title. Pure over plain data (`kindGrouping`, `groupRows`), so a place's Settings face
+// and the coding rail's headless model group alike; `useKindGrouping` builds the page's grouping from its registries
+// and the kinds' data.
 
 import type { KindName, MessageData } from "@earendil-works/p4/v1";
 import { useHeld } from "@earendil-works/p4/v1/web";
@@ -24,7 +24,7 @@ export type KindGroup = {
 /** Each kind's group (the same object for a key while the grouping stays) and its rank (see `groupRows`). */
 export type KindGrouping = {
 	readonly groupOf: (kind: KindName) => KindGroup;
-	/** 0 an `override` kind, 1 a `onePerPlace` kind, 2 any other. */
+	/** 0 an `override` kind, 1 any other. */
 	readonly rankOf: (kind: KindName) => number;
 };
 
@@ -56,10 +56,7 @@ export function kindGrouping(inputs: KindGroupingInputs): KindGrouping {
 			made.set(key, group);
 			return group;
 		},
-		rankOf: (kind) => {
-			const view = inputs.kinds[kind];
-			return view?.override === true ? 0 : view?.onePerPlace === true ? 1 : 2;
-		},
+		rankOf: (kind) => (inputs.kinds[kind]?.override === true ? 0 : 1),
 	};
 }
 

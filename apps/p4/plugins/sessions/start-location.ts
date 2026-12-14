@@ -1,12 +1,13 @@
 // Where a new session starts (R41, target §9): an explicit location if the maker may use its machine (else the make is
-// refused); a preset from the defaults (a location, on a machine that still exists and the maker may use); else This
-// device's home if the maker may use This device (an asked or stored `null` included); else nowhere. Server code making
-// a session takes the location it gives as it is, else the preset if its machine still exists, else This device's
-// home. "May use" is the machine rule (`checkMachine`, `machineAvailable`: a person needs Use, an agent Work), judged
-// in the parent, and the make's commit checks it again (`requires`): a maker who lost it meanwhile makes nothing. The
-// home is the machine's own (`machineHome`, through the keeper's connection), resolved here, at the make: a connect
-// that fails refuses the make rather than start a session nowhere; This device's kind with no connector on the server
-// (no home to reach) starts it nowhere, as with no machine.
+// refused), placed there (`placedLocation`: the folder as the machine spells it; a missing one refuses the make); a
+// preset from the defaults (a location, on a machine that still exists and the maker may use); else This device's home
+// if the maker may use This device (an asked or stored `null` included); else nowhere. Server code making a session
+// takes the location it gives (placed too: a machine not there refuses), else the preset if its machine still exists,
+// else This device's home. "May use" is the machine rule (`checkMachine`, `machineAvailable`: a person needs Use, an
+// agent Work), judged in the parent, and the make's commit checks it again (`requires`): a maker who lost it meanwhile
+// makes nothing. The home is the machine's own (`machineHome`, through the keeper's connection), resolved here, at the
+// make: a connect that fails refuses the make rather than start a session nowhere; This device's kind with no connector
+// on the server (no home to reach) starts it nowhere, as with no machine.
 
 import type { Caller, Ctx, IdOf, P4Principal, Source, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
@@ -18,13 +19,14 @@ import {
 	machineAvailable,
 	machineHome,
 	machineTick,
+	placedLocation,
 } from "@earendil-works/p4/v1/server/environments";
-import type { LocationOrNull, StartLocation } from "./contract.ts";
+import type { LocationInputOrNull, LocationOrNull, StartLocation } from "./contract.ts";
 
 /** What a session's making asks: its parent, the location the form asked (absent: left out), the preset, its maker. */
 export type StartAsked = {
 	readonly parent: WorkspaceId;
-	readonly asked: LocationOrNull | undefined;
+	readonly asked: LocationInputOrNull | undefined;
 	readonly preset: LocationOrNull;
 	readonly by: Source;
 };
@@ -46,7 +48,7 @@ export async function startLocation(
 	if (asked !== undefined && asked !== null) {
 		// Server code's location is taken as it is; anyone else's must pass the machine rule there.
 		if (caller.kind !== "server") checkMachine(asked.machine, caller, await answerOn(asked.machine));
-		return at(asked, requirementsOn(parent, asked.machine, caller));
+		return at(await placedLocation(parent, asked, ctx), requirementsOn(parent, asked.machine, caller));
 	}
 	if (asked === undefined && preset !== null) {
 		const answer = await answerOn(preset.machine);

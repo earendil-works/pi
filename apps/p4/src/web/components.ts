@@ -5,7 +5,7 @@
 // its place in plugin order, and a report means two plugins collide by accident.
 
 import { type ComposeContext, keyedEntries, type RegistryTable, type TableItem } from "@earendil-works/p4/v1";
-import type { ComponentEntry } from "@earendil-works/p4/v1/web";
+import type { ComponentEntry } from "@earendil-works/p4/v1/web/kit";
 
 /** `Components`' value: each token's implementation by its name, by the rule of the file's head. */
 export function composedComponents(

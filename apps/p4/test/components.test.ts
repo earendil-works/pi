@@ -6,7 +6,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { RegistryConflict, RegistryTable } from "@earendil-works/p4/v1";
-import { type ComponentEntry, componentOf, plugin } from "@earendil-works/p4/v1/web";
+import { componentOf, plugin } from "@earendil-works/p4/v1/web";
+import type { ComponentEntry } from "@earendil-works/p4/v1/web/kit";
 import { composedComponents } from "../src/web/components.ts";
 
 const Token = plugin("p4-test-owner").component<{ readonly label: string }>("token");

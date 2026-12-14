@@ -15,11 +15,15 @@ import { type PartLimits, type WebSocketLike, webSocketLink } from "../../link/i
 import type { HttpRequest } from "./request.ts";
 import type { HttpRelay, HttpSocket, Router, SocketMatch } from "./router.ts";
 
-/** What admitted an upgrade: the allowed host or the relay it came through (local: neither), and its principal. */
+/**
+ * What admitted an upgrade: the allowed host or the relay it came through (local: neither), its principal, and the
+ * origin it was admitted from (`request.origin`).
+ */
 export type Admission<P extends Principal> = {
 	readonly allowed: string | undefined;
 	readonly relay: HttpRelay | undefined;
 	readonly principal: P;
+	readonly origin: string;
 };
 
 /** What the links endpoint gives one socket: its parts' limits and its largest frame (1 MiB by default). */
@@ -48,9 +52,9 @@ export class Upgrades {
 
 	/**
 	 * Upgrades `message` to the links endpoint: `host.accept` over the socket (its output capped) as the admitted
-	 * principal, with `options`' limits; `context` is the parent of the work on the link. `opened` runs once the link
-	 * is accepted, with what terminates that link at once (as a revocation does: no close handshake a peer could
-	 * ignore); what it returns runs when its socket closes.
+	 * principal from the admitted origin, with `options`' limits; `context` is the parent of the work on the link.
+	 * `opened` runs once the link is accepted, with what terminates that link at once (as a revocation does: no close
+	 * handshake a peer could ignore); what it returns runs when its socket closes.
 	 */
 	link<P extends Principal>(
 		message: IncomingMessage,
@@ -61,7 +65,7 @@ export class Upgrades {
 		context: Context,
 		opened: (close: () => void) => (() => void) | undefined,
 	): void {
-		const { principal, limits } = admission;
+		const { principal, origin, limits } = admission;
 		upgrade(message, stream, head, admission.maxPayload ?? DEFAULT_LINK_PAYLOAD, (socket) => {
 			const link = webSocketLink(limitedSocket(socket));
 			const upgraded = {
@@ -72,7 +76,7 @@ export class Upgrades {
 				seal: () => link.close(),
 			};
 			this.#keep(upgraded);
-			host.accept(link, { principal, ...(limits === undefined ? {} : { limits }) }, context);
+			host.accept(link, { principal, admittedOrigin: origin, ...(limits === undefined ? {} : { limits }) }, context);
 			const closed = opened(() => end(upgraded));
 			if (closed !== undefined) socket.once("close", closed);
 		});
@@ -87,7 +91,7 @@ export class Upgrades {
 		message: IncomingMessage,
 		stream: Duplex,
 		head: Buffer,
-		admission: Omit<Admission<P>, "principal"> & {
+		admission: Omit<Admission<P>, "principal" | "origin"> & {
 			/** Anonymous only for a public socket. */
 			readonly principal: P | undefined;
 			readonly match: SocketMatch;

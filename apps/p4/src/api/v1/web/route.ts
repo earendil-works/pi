@@ -79,23 +79,49 @@ export type RouteOf<K extends Route["kind"]> = Extract<Route, { readonly kind: K
 /**
  * What a view or an app gets from its host: its own segments parsed (`value`), what follows them (`inner`: the piece of
  * a view it hosts), and the two ways to change them: a history entry, or in place. `inner` left out is `[]`. A control
- * calling `go` inside a pane carries the layout's `PANE_OPENS` (target §21, "The pane grid").
+ * calling `go` inside a pane is a button or a link, so a press on it focuses no pane first (target §21, "The pane
+ * grid").
  */
 export type ViewRoute<R> = {
 	readonly value: R;
 	readonly inner: readonly string[];
-	go(value: R, inner?: readonly string[]): void;
-	replace(value: R, inner?: readonly string[]): void;
+	// Function properties, not methods: checked contravariantly, so a component sending `undefined` takes no route of a
+	// shape that can't format it.
+	readonly go: (value: R, inner?: readonly string[]) => void;
+	readonly replace: (value: R, inner?: readonly string[]) => void;
 };
 
 /**
  * The shape of a view's or an app's piece: `parse` reads its own segments from the front (`[]` is the start;
  * `undefined`: malformed, a trust boundary: anything may be typed into an address) and leaves the rest as `inner`;
- * `format` writes them.
+ * `format` writes them, none `""`, `.` or `..` (no address carries those back: the formatters throw for one).
  */
 export type RouteShape<R> = {
 	parse(segments: readonly string[]): { readonly value: R; readonly inner: readonly string[] } | undefined;
-	format(value: R): readonly string[];
+	// A function property (not a method): checked contravariantly, so a shape that formats `string` is no shape of
+	// `string | undefined` (an app or a view whose component may send `undefined` needs a shape that formats it).
+	readonly format: (value: R) => readonly string[];
+};
+
+/**
+ * Any piece's shape, its value's type erased: what the base's registries keep of a view's or an app's `route` (a
+ * value its `parse` answers goes back only to the same shape's `format`). Not exported from `/v1/web`.
+ */
+export type AnyRouteShape = {
+	parse(segments: readonly string[]): { readonly value: unknown; readonly inner: readonly string[] } | undefined;
+	readonly format: (value: never) => readonly string[];
+};
+
+/**
+ * The route over a piece whose shape the base keeps erased (`AnyRouteShape`): its value of no type the host knows, and
+ * no value it can send, since the shape may format none but its own. The host hands it to the registration's own
+ * component, the one place that knows its type (a cast there, at the pairing). Not exported from `/v1/web`.
+ */
+export type ErasedRoute = {
+	readonly value: unknown;
+	readonly inner: readonly string[];
+	readonly go: (value: never, inner?: readonly string[]) => void;
+	readonly replace: (value: never, inner?: readonly string[]) => void;
 };
 
 /** How a hosted part records a change of its piece: a history entry (`push`), or in place (`replace`). */
@@ -237,10 +263,10 @@ export function atPath(at: RouteOf<"at">): string {
 	return from === undefined ? withChoice(path, face) : `${path}?from=${from}`;
 }
 
-/** The address of home drawn by the app `app` names (none: the page host resolves it) with that app's `piece`. */
-export function homePath(piece: readonly string[], app?: AppChoice): string {
+/** The address of home drawn by app `app` (none: the page host resolves it) with that app's `piece`. */
+export function homePath(piece: readonly string[], app?: ViewId): string {
 	const path = piece.length === 0 ? "/" : pathOf([PIECE, ...piece]);
-	return withChoice(path, app ?? NONE);
+	return withChoice(path, app === undefined ? NONE : { kind: "app", app });
 }
 
 /**
@@ -253,13 +279,17 @@ export function navigate(path: string): void {
 }
 
 /**
- * Goes to `path` in place of where the page is: going back skips the path it left. For an address resolved or
- * corrected in place (the app or view the page resolved written in, a malformed piece replaced by the start), so no
- * Back step lands on it again. The entry keeps its key and the rest of its state (an open sheet's marker): it is the
+ * Goes to `path` in place of where the page is: going back skips the path it left; at `path` already, it writes
+ * nothing. For an address resolved or corrected in place (the app or view the page resolved written in, a malformed
+ * piece replaced by the start), so no Back step lands on it again. The entry keeps its key and the rest of its state (an open sheet's marker): it is the
  * same screen (`useScreenId`), its lists kept, and a sheet open on it stays its sheet.
  */
 export function redirect(path: string): void {
-	historyOf(window).replace(path, keyed);
+	// Where the entry already is, with its key, nothing is written: an effect that corrects the address may run again
+	// before the page renders the corrected one (StrictMode's replayed mount, a dependency changed meanwhile).
+	historyOf(window).replace(path, (state) =>
+		path === currentAddress() && keyOf(state) !== "" ? undefined : keyed(state),
+	);
 }
 
 /**
@@ -367,9 +397,12 @@ function withChoice(path: string, face: Face): string {
 
 /**
  * `segments` as a path, each encoded but for `:`, which a segment carries as it is (a composed key, readable): no name
- * or id holds another character to keep.
+ * or id holds another character to keep. Throws for a segment `""`, `.` or `..`, which no address carries back (the
+ * parser drops an empty one, the browser resolves the dots): a piece's `format` broke its contract (`RouteShape`).
  */
 function pathOf(segments: readonly string[]): string {
+	const bad = segments.find((segment) => segment === "" || segment === "." || segment === "..");
+	if (bad !== undefined) throw new Error(`an address segment can't be "${bad}": ${segments.join("/")}`);
 	return `/${segments.map((segment) => encodeURIComponent(segment).replaceAll("%3A", ":")).join("/")}`;
 }
 
@@ -394,8 +427,16 @@ function keyed(state: unknown): object {
 	return { ...kept, [ENTRY]: keyOf(state) || crypto.randomUUID() };
 }
 
-/** Subscribes `changed` to the route's changes: the page's current entry (a move, Back, Forward). */
+/**
+ * Subscribes `changed` to the route's changes: the page's current entry (a move, Back, Forward), told by the Navigation
+ * API, or by `popstate` alone where the browser withholds the entry change (WebKit's Back in a cross-origin frame); told
+ * twice, the second read finds the same route.
+ */
 function subscribe(changed: () => void): () => void {
 	navigation.addEventListener("currententrychange", changed);
-	return () => navigation.removeEventListener("currententrychange", changed);
+	window.addEventListener("popstate", changed);
+	return () => {
+		navigation.removeEventListener("currententrychange", changed);
+		window.removeEventListener("popstate", changed);
+	};
 }

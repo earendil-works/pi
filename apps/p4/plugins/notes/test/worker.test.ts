@@ -175,6 +175,8 @@ describe("the notes kind's tools", () => {
 	});
 
 	it("refuse an id of another kind as unreachable", async () => {
+		// Session defaults at a place where the agents have a role (none is made in a session: it shapes nothing there).
+		const workspace = await place("Another kind", "editor");
 		const defaults = await t.host.root(
 			async (ctx) =>
 				(
@@ -182,7 +184,7 @@ describe("the notes kind's tools", () => {
 						await ctx.get(Things, {}),
 						SessionDefaultsKind,
 						{
-							workspace: h.workspace,
+							workspace,
 							name: "Mine",
 							input: { defaults: { model: null, location: null, shared: true, opensWith: null } },
 							by,

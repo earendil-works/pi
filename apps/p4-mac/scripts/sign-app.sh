@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Signs Pi.app with its payload from the innermost code outwards (ERNDL-1375), then writes the payload's manifest and
-# signs the app, which seals it. The artifact is checked first, against this checkout alone (CI's sign job trusts its
+# signs the app, which seals it. The artifact is checked first, against this checkout alone (CI's release job trusts its
 # checkout, never the build job's artifact, ERNDL-1089), before anything in it changes: nothing but files and folders
 # in the bundle, and as links exactly Sparkle's of scripts/bundle-links.txt, each to its target, so no write lands
 # outside it; Sparkle.framework exactly as scripts/sparkle-files.txt pins it (ERNDL-1383), so no code the build supplied
@@ -11,7 +11,7 @@
 #   1. the payload's code, by name, and nothing else: the files of scripts/payload-code.txt, each with its identifier,
 #      Node alone with entitlements (node.entitlements: V8's JIT under the hardened runtime). scripts/payload-code.sh
 #      checks first that each listed file is a Mach-O file of its architecture and that no other Mach-O file is in the
-#      payload, found by content whatever its mode or name: this is the allowlist of CI's sign job (ERNDL-1089), so a
+#      payload, found by content whatever its mode or name: this is the allowlist of CI's release job (ERNDL-1089), so a
 #      build job that added a binary gets nothing signed, and native code nobody listed is never shipped unsigned. A
 #      listed file's bytes are pinned for Node and pi-env's daemons (above); esbuild is signed as npm installed it;
 #   2. runtime/MANIFEST: every payload file's sha256 and size, after its signature. Its own sha256 names the copy the
@@ -38,7 +38,7 @@
 # (an EdDSA public key, 32 bytes in base64), as strings, and Sparkle's other keys exactly as App/Info.plist sets them,
 # types included, no other.
 #
-# Nothing in the bundle runs here: CI's sign job runs it on the build job's artifact (ERNDL-1089). Everything a
+# Nothing in the bundle runs here: CI's release job runs it on the build job's artifact (ERNDL-1089). Everything a
 # signature needs is checked before the first one; a run that fails later (codesign, the timestamp service) leaves the
 # app half signed, and Node no longer the pinned binary: sign the build job's artifact again, never the half-signed one.
 set -euo pipefail

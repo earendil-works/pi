@@ -1,11 +1,13 @@
 // The page's route as the host sees it (`route.ts`, capability `route`) in Chromium (only when asked:
 // `P4_BROWSER_TESTS=1` with `CHROMIUM_BIN`): told only to a host naming it, in an app (`app-page.ts`); framed by the
-// shell's stand-in (`shell-page.ts`), its reports, the shell's `navigate` and the history entries they make.
+// shell's stand-in (`shell-page.ts`), its reports, the shell's `navigate` (taken as the address spells it) and the
+// history entries they make, Back off an entry at the same address among them.
 
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { checkValue, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, type Browser, DESKTOP } from "@earendil-works/p4/v1/testing";
+import { WITHHOLD_TRAVERSALS } from "../../../test/held-traversals.ts";
 import { PageMessage } from "../spec/schemas.ts";
 import { VERSION } from "../spec/wire.ts";
 import { AppPage, areas } from "./app-page.ts";
@@ -128,6 +130,50 @@ describe("the page's route", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await shell.inFrame("history.length"), length, "no new entry");
 		});
 
+		it("takes the shell's key as its address spells it: `/me?` at `/me` reports again, a key longer once encoded is refused", async () => {
+			await browser.evaluate("__hello()");
+			await shell.posted(`m.kind === "ready"`);
+			const length = await shell.inFrame<number>("history.length");
+			const consoleBefore = browser.console.length;
+			// 347 code points as sent, 2,052 characters as the address spells it (each `é` is `%C3%A9`).
+			const long = `/me?q=${"é".repeat(341)}`;
+			await browser.evaluate(
+				`__post({ kind: "navigate", version: 1, key: ${JSON.stringify(long)}, entry: "push" })`,
+			);
+			await shell.reported("named no route of the page's", consoleBefore);
+			assert.equal(await shell.inFrame("location.pathname + location.search"), "/me", "not moved");
+			// An empty query is no query: the page is there already, so it reports its route again.
+			await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "/me?", entry: "push" })`);
+			await browser.wait(`window.__got.filter(({ data }) => data.message.kind === "route").length === 2`);
+			const routes = (await shell.got()).flatMap(({ message }) =>
+				message.kind === "route" ? [`${message.key} ${message.entry}`] : [],
+			);
+			assert.deepEqual(routes, ["/me replace", "/me replace"]);
+			assert.equal(await shell.inFrame("history.length"), length, "no new entry");
+		});
+
+		it("acknowledges the shell's way back to the route told last after the page stood at an address too long to report", async () => {
+			await browser.evaluate("__hello()");
+			await shell.posted(`m.kind === "ready"`);
+			// The page's own move, in place, to an address no key may be: not reported.
+			await shell.inFrame(`history.replaceState(history.state, "", "/me?q=" + "a".repeat(2100))`);
+			await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "/me?", entry: "replace" })`);
+			await shell.frameWait(`location.search === ""`);
+			// A later move's report comes after the one owed for the way back.
+			await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "/me?tab=next", entry: "push" })`);
+			await shell.posted(`m.kind === "route" && m.key === "/me?tab=next"`);
+			const routes = (await shell.got()).flatMap(({ message }) =>
+				message.kind === "route" ? [`${message.key} ${message.entry}`] : [],
+			);
+			assert.deepEqual(routes, ["/me replace", "/me replace", "/me?tab=next push"]);
+		});
+
+		it("reports Back off an entry at the same address (a sheet's), and no state written in place", async () => {
+			await browser.evaluate("__hello()");
+			await shell.posted(`m.kind === "ready"`);
+			await sameAddressBack();
+		});
+
 		it("takes the shell's route in place of its history entry when the shell says replace", async () => {
 			// The shell names the entry; a replace adds none.
 			await browser.evaluate("__hello()");
@@ -142,29 +188,59 @@ describe("the page's route", { skip: BROWSER_SKIP }, () => {
 		it("reports a Back the browser tells by popstate alone", async () => {
 			// WebKit 26.5 fires no currententrychange when a cross-origin frame goes Back. Here
 			// Chromium's listeners of it hear no traversal, as there.
-			await shell.withFrameScript(
-				`const add = Navigation.prototype.addEventListener;
-				Navigation.prototype.addEventListener = function (type, listener, options) {
-					if (type !== "currententrychange") return add.call(this, type, listener, options);
-					const heard = (event) => {
-						if (event.navigationType !== "traverse") return listener.call(this, event);
-						document.documentElement.dataset.withheld = "traverse";
-					};
-					return add.call(this, type, heard, options);
-				};`,
-				async () => {
-					await shell.openShell();
-					await browser.evaluate("__hello()");
-					await shell.posted(`m.kind === "ready"`);
-					await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "/me?tab=1", entry: "push" })`);
-					await shell.posted(`m.kind === "route" && m.key === "/me?tab=1"`);
-					await shell.inFrame("history.back()");
-					await shell.posted(
-						`m.kind === "route" && m.key === "/me" && window.__got.filter(({ data }) => data.message.kind === "route").length === 3`,
-					);
-					assert.equal(await shell.inFrame("document.documentElement.dataset.withheld"), "traverse");
-				},
-			);
+			await shell.withFrameScript(WITHHOLD_TRAVERSALS, async () => {
+				await shell.openShell();
+				await browser.evaluate("__hello()");
+				await shell.posted(`m.kind === "ready"`);
+				await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "/me?tab=1", entry: "push" })`);
+				await shell.posted(`m.kind === "route" && m.key === "/me?tab=1"`);
+				await shell.inFrame("history.back()");
+				await shell.posted(
+					`m.kind === "route" && m.key === "/me" && window.__got.filter(({ data }) => data.message.kind === "route").length === 3`,
+				);
+				assert.equal(await shell.inFrame("document.documentElement.dataset.withheld"), "traverse");
+				// Back off an entry at the same address, told by popstate alone too.
+				await sameAddressBack(["/me replace", "/me?tab=1 push", "/me replace"]);
+			});
 		});
+
+		// Page audit round 2 (host bridge P1): the bridge heard such a Back, but the page drew the page it left, its
+		// route and sheets listening to the entry change alone.
+		it("draws the page a Back told by popstate alone goes to", async () => {
+			await shell.withFrameScript(WITHHOLD_TRAVERSALS, async () => {
+				await shell.openShell();
+				await browser.evaluate("__hello()");
+				await shell.posted(`m.kind === "ready"`);
+				await shell.frameWait(`document.querySelector("[data-me]") !== null`);
+				await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "/", entry: "push" })`);
+				await shell.frameWait(`document.querySelector("[data-home-app]") !== null`);
+				await shell.inFrame("history.back()");
+				await shell.frameWait(
+					`document.querySelector("[data-me]") !== null && document.querySelector("[data-home-app]") === null`,
+				);
+				assert.equal(await shell.inFrame("document.documentElement.dataset.withheld"), "traverse");
+			});
+		});
+
+		/**
+		 * At `/me`, after the routes `before` (the first report alone by default): an entry pushed at the same address (as
+		 * a sheet's is), a state written in place of it, then Back: the push and the Back each reported, the write not.
+		 */
+		async function sameAddressBack(before: readonly string[] = ["/me replace"]): Promise<void> {
+			const routes = async () =>
+				(await shell.got()).flatMap(({ message }) =>
+					message.kind === "route" ? [`${message.key} ${message.entry}`] : [],
+				);
+			await shell.inFrame(`history.pushState({ p4entry: crypto.randomUUID() }, "", "/me")`);
+			await browser.wait(
+				`window.__got.filter(({ data }) => data.message.kind === "route").length === ${before.length + 1}`,
+			);
+			await shell.inFrame(`history.replaceState(history.state, "", "/me")`);
+			await shell.inFrame("history.back()");
+			await browser.wait(
+				`window.__got.filter(({ data }) => data.message.kind === "route").length === ${before.length + 2}`,
+			);
+			assert.deepEqual(await routes(), [...before, "/me push", "/me replace"]);
+		}
 	});
 });

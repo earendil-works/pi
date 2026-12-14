@@ -6,7 +6,8 @@
 // server's order (the latest used first), More while the server has more. A row opens its sheet (the one rule for
 // every row): how it signed in (the provider's title), since when and when last used, and last in the danger colour
 // Sign out for this browser's, End for another's (that sign-in's links close). Between their groups and the sign-ins,
-// the editors contributed to `PreferenceViews` (target §16), each under its title. Only they see it.
+// the editors contributed to `PreferenceViews` (target §16), each under its title. Only they see it. Sign-ins that
+// can't be held say why under their heading.
 
 import type { Context } from "@earendil-works/p4/v1";
 import { type MySignIn, MySignIns } from "@earendil-works/p4/v1/sign-in";
@@ -17,7 +18,6 @@ import {
 	LogoutIcon,
 	PersonDetails,
 	PersonIcon,
-	PersonName,
 	RowHeading,
 	RowList,
 	RowNote,
@@ -30,10 +30,10 @@ import {
 	useRegistry,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { PersonName } from "@earendil-works/p4/v1/web/kit";
 import { PreferenceViews } from "@earendil-works/p4/v1/web/preferences";
 import { pageSignIn } from "@earendil-works/p4/v1/web/sign-in";
 import { useState } from "react";
-
 import styles from "./me-page.module.css";
 import { messages } from "./messages.ts";
 import { signingOut } from "./sign-out.ts";
@@ -93,6 +93,8 @@ export function MePage() {
 				<RowHeading>{t("signIns")}</RowHeading>
 				<RowNote>{t("signInsHint")}</RowNote>
 				<ErrorLine text={action.error} />
+				{/* The sign-ins can't be held: why, not an empty list. */}
+				<ErrorLine text={hold.kind === "failed" ? hold.error : undefined} />
 				{list === undefined || mine === undefined ? null : (
 					<RowList data={{ "data-sign-in-list": "" }}>
 						{list.rows.map((row) => (

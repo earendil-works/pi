@@ -87,7 +87,6 @@ export const TranscriptAnswer = transcriptAnswerPlugin.remote("writer", {
 			obj({
 				call: str(),
 				things: arr(str()),
-				workspace: str(),
 				to: InputAuthor,
 				step: oneOf("start", "quick", "end", "settle"),
 			}),

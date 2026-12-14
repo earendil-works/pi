@@ -88,11 +88,11 @@ export function SessionStrip({
 			) : null}
 			{/* The transcript stays mounted under a view (its place and draft kept for Back); a view mounts when shown. */}
 			<div className={styles.stripBody} data-coding-strip-body={TRANSCRIPT} hidden={shown !== chat}>
-				{chat.render()}
+				{chat.content}
 			</div>
 			{shown === chat ? null : (
 				<div className={styles.stripBody} data-coding-strip-body={shown.pane} key={shown.pane}>
-					{shown.render()}
+					{shown.content}
 				</div>
 			)}
 		</div>

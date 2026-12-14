@@ -51,10 +51,14 @@ export type NavigationEvent = { readonly navigationType: string; readonly info: 
  */
 export type EntryChange = { readonly navigationType: string | null; readonly from: { readonly index: number } };
 
-/** What the owner uses of the page's window: its history and its navigation. */
+/**
+ * What the owner and the sheets use of the page's window: its history, its navigation, and its `popstate` (a traversal
+ * WebKit tells a cross-origin frame by `popstate` alone, no `currententrychange`).
+ */
 export type HistoryWindow = {
 	readonly history: Pick<History, "state" | "pushState" | "replaceState">;
 	readonly navigation: HistoryNavigation;
+	addEventListener(type: "popstate", listener: () => void): void;
 };
 
 /** An entry's state as a move writes it, from the current entry's state (any page code's: a trust boundary). */
@@ -134,8 +138,8 @@ export class PageHistory {
 	 * replaces the stack's entry or is pushed (after a stack's close on its way). A navigation to where the page is
 	 * (the same path and query: a link to the screen shown, a row of the place one is on) makes no entry, so no Back
 	 * step repeats the screen: it renews the current entry in place (a new screen), or closes a stack of sheets open
-	 * there. While one of the owner's traversals is on its way the page is not yet where it goes: the navigation is a
-	 * step as asked.
+	 * there. While one of the owner's traversals is on its way the page is not yet where it goes: the navigation waits,
+	 * and once the traversal landed it renews the entry it landed on if it goes there (`#run`), else it is a step.
 	 */
 	push(url: string, state: EntryState): void {
 		this.operation(() => {
@@ -267,9 +271,20 @@ export class PageHistory {
 		return !sameAddress(to, here) && sameAddress(to, back) ? below.key : undefined;
 	}
 
-	/** Makes the waiting moves, in order, until one is a traversal again. */
+	/**
+	 * Makes the waiting moves, in order, until one is a traversal again. A navigation asked while the traversal was on
+	 * its way could not tell where the page would be: one that goes where it landed renews that entry in place, as at
+	 * rest (no Back step repeating the screen), unless a stack's push was made on it in this run (the stack's entry
+	 * shares its base's address; the sheets decided that navigation's step when it was asked).
+	 */
 	#run(): void {
-		while (!this.#traversing && this.#waiting.length > 0) this.#make(this.#waiting.shift()!);
+		let stacked = false;
+		while (!this.#traversing && this.#waiting.length > 0) {
+			const move = this.#waiting.shift()!;
+			if (move.kind === "push" && move.told !== undefined) stacked = true;
+			const renews = move.kind === "push" && move.url !== undefined && !stacked && this.#isHere(move.url);
+			this.#make(renews ? { kind: "replace", url: move.url, state: move.state } : move);
+		}
 	}
 
 	/** The person moved the history: the waiting moves are dropped, their askers told they were not made. */

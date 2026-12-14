@@ -1,14 +1,16 @@
-// A person's unsent message (words and chips) per draft key, with the composer's notices about it. Its data lives in a
-// page slot per person and key (`Drafts`), so a reload of this plugin finds it and new code acts on it, and two
-// composers of one draft (one transcript in two panes) show one value; what acts on it is this module's functions over
-// the slot (`DraftStore`, made per slot part by the running code). The value is also written to localStorage by this
-// plugin itself (its key per person and draft, never evicted for another's: an unsent draft is the person's), so a
-// page load or a closed tab keeps it, and a write storage refused is said (`unsaved`). Every change is written to
-// localStorage at once: a 400 KB draft (a 5,000-line paste) takes 1 ms to write, 2 ms with the CPU four times slower
-// (Chrome), well inside a frame, so no write is deferred and none is lost when the page goes. An emptied draft is
-// removed from localStorage; an upload's chip is never written (`uploads.ts`: a page load ends the upload). A send
-// refused after its composer went (a reload, a closed pane) still comes back into the draft, before what was written
-// since.
+// A person's unsent message (words and chips) per draft key, with the composer's notices about it. Its words are a
+// stored page slot (`DraftWords`): kept for the page's life (a reload of this plugin finds them, and two composers of
+// one draft, one transcript in two panes, show one value) and in browser storage per person and device, given up last
+// when storage is full (`evict: "last"`: the person's own words outlast every layout and width), so a page load or a
+// closed tab keeps them; what storage couldn't keep (refused, or full even then) is said (`unsaved`, from the slot's
+// `set`). Every change is written at once: a 400 KB draft (a 5,000-line paste) takes 1 ms to write, 2 ms with the CPU
+// four times slower (Chrome), well inside a frame, so no write is deferred and none is lost when the page goes. An
+// emptied draft's record is removed. An upload's chip is never stored (`uploads.ts`: a page load ends the upload):
+// while a draft has one, the draft as the composer holds it is page state beside the stored words, which leave the chip
+// out (an old record holding one has it dropped when read back). The rest (the last failure, the sends put back, the
+// send count) is page state in a slot beside it (`Drafts`). What acts on both is this module's functions over the slots
+// (`DraftStore`, made per slot part by the running code). A send refused after its composer went (a reload, a closed
+// pane) still comes back into the draft, before what was written since.
 //
 // p4 (Astra, round 2): refused sends come back in the order they were sent, also when answered out of order or with an
 // edit between them. A send not yet answered lives only in this page's memory: a page closed or loaded before it was
@@ -16,15 +18,14 @@
 
 import { checkValue, type Host, type PersonId, type SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { type SlotHandle, type SlotValue, slotOf, useHost } from "@earendil-works/p4/v1/web";
-import { Message } from "./chips.tsx";
-import { transcriptPlugin } from "./plugin.ts";
+import { type SlotHandle, slotOf, useHost } from "@earendil-works/p4/v1/web";
+import { isUpload, Message } from "./chips.tsx";
 import { transcriptWeb } from "./web-plugin.ts";
 
 /** A draft as the composer shows it. */
 export type Draft = {
 	readonly value: Message;
-	/** The last write to localStorage failed (full or refused): the draft lasts only as long as the page. */
+	/** The last write to browser storage failed (refused, or full): the draft lasts only as long as the page. */
 	readonly unsaved: boolean;
 	/** Why the last send or stop failed, until it is closed or the next send. */
 	readonly failure: string | undefined;
@@ -39,13 +40,17 @@ export type DraftStore = {
 	readonly sent: () => number;
 	/**
 	 * A send refused for `reason`: puts `message` back before the current draft, on a line of its own, among the
-	 * refused sends still whole at its start in the order they were sent (`send`: the number `sent` answered; none: a
-	 * send started elsewhere, before them all).
+	 * refused sends still whole at its start in the order they were sent (`send`: the number `sent` answered).
 	 */
-	readonly refused: (message: Message, reason: string, send?: number) => void;
+	readonly refused: (message: Message, reason: string, send: number) => void;
 	/**
-	 * A queued message taken back to edit: puts `message` back before the current draft, as a refused send started
-	 * elsewhere comes back, with no failure, and asks the composer showing the draft for the focus.
+	 * A send that couldn't go (one of its uploads failed): puts `message` back as a refused send of number `send` (in
+	 * the order sent among the others put back), with no failure (the uploads' notice says why) and no focus request.
+	 */
+	readonly returned: (message: Message, send: number) => void;
+	/**
+	 * A queued message taken back to edit: puts `message` back before the current draft, before the sends put back,
+	 * with no failure, and asks the composer showing the draft for the focus.
 	 */
 	readonly takenBack: (message: Message) => void;
 	/** Calls `focus` when a message is taken back into the draft (`takenBack`); answers how to stop. */
@@ -54,8 +59,6 @@ export type DraftStore = {
 	readonly failed: (reason: string) => void;
 	/** Closes the failure's notice. */
 	readonly dismiss: () => void;
-	/** `true` only the first time `sent` is asked about, so its refusal comes back once. */
-	readonly take: (sent: Promise<unknown>) => boolean;
 };
 
 /** The draft key of `session`'s `conversation` in `SessionComposer`: where a queued message taken back goes. */
@@ -70,83 +73,101 @@ export function useDraftStore(person: PersonId, draft: string): DraftStore {
 
 /** `person`'s draft `draft` on `host` (see `DraftStore`): one store per draft and running code. */
 function draftStoreOf(host: Host, person: PersonId, draft: string): DraftStore {
-	const key = draftKey(person, draft);
-	// See `Drafts`: a part only ever holds a `DraftData`, or nothing before its first read.
-	const handle = slotOf(host, Drafts, key) as unknown as SlotHandle<DraftData | undefined>;
-	let store = stores.get(handle);
+	// A person's id (a UUID) holds no `:`; the draft's key, the placing view's text, comes last.
+	const part = `${person}:${draft}`;
+	const words = slotOf(host, DraftWords, part);
+	let store = stores.get(words);
 	if (store === undefined) {
-		store = draftStore(handle, key);
-		stores.set(handle, store);
+		store = draftStore(words, slotOf(host, Drafts, part));
+		stores.set(words, store);
 	}
 	return store;
 }
 
-/**
- * Every draft's data, by person and draft key, from its first read on. Its messages are JSON (words, and chips whose
- * mentions' subjects their types' schemas checked), which a mention's `unknown` subject hides from TypeScript: the slot
- * is typed as any data, and read as `DraftData`.
- */
-const Drafts = transcriptWeb.pageSlot<SlotValue>("drafts", { initial: undefined });
+const EMPTY: Message = [];
 
-/** One draft's data in `Drafts` (see the file's head). */
-type DraftData = Draft & {
+/**
+ * Every draft's words (its upload chips left out), by person and draft key: stored per person and device, given up last
+ * on a full storage. A record read back goes through the chips' schema (a trust boundary: another version's shape is
+ * dropped), an old record's upload chips left out.
+ */
+const DraftWords = transcriptWeb.pageSlot<Message>("draft", {
+	initial: EMPTY,
+	stored: { version: 1, parse: wordsOf, evict: "last" },
+});
+
+/** A draft's state beside its stored words, page state only. */
+type DraftState = {
+	/**
+	 * The draft as the composer holds it while it has upload chips (`undefined`: none, the words are the draft): the
+	 * chips are never stored (a page load ends their uploads), so the stored words leave them out.
+	 */
+	readonly live: Message | undefined;
+	/** The last write of the words: storage refused it, or couldn't fit it. */
+	readonly unsaved: boolean;
+	/** Why the last send or stop failed, until it is closed or the next send. */
+	readonly failure: string | undefined;
 	/** What was put back since the last send (refused sends, messages taken back), in the order sent: the start. */
 	readonly restored: readonly Restored[];
 	/** How many sends were made: the next send's number is one more. */
 	readonly sends: number;
 };
 
-/**
- * The stores of the running code, by slot part: made again by new code after a reload of the plugin, over the data
- * the slot kept.
- */
-const stores = new WeakMap<SlotHandle<DraftData | undefined>, DraftStore>();
+/** A draft's state before its first change. */
+const FRESH: DraftState = { live: undefined, unsaved: false, failure: undefined, restored: [], sends: 0 };
 
-const COMPOSER = transcriptPlugin.id("composer");
+/** Every draft's state beside its words (see `DraftState`), by person and draft key. */
+const Drafts = transcriptWeb.pageSlot<DraftState>("drafts", { initial: FRESH });
 
 /**
- * The key of `person`'s draft `draft`, its slot part and its localStorage name (shared by every plugin of the origin,
- * so it starts with the plugin's name). A person's id (a UUID) holds no `:`; the draft's key, the placing view's
- * text, comes last, so whatever it holds the key stays one person's.
+ * The stores of the running code, by the words' slot part: made again by new code after a reload of the plugin, over
+ * the data the slots kept.
  */
-function draftKey(person: PersonId, draft: string): string {
-	return `${COMPOSER}:${person}:${draft}`;
-}
+const stores = new WeakMap<SlotHandle<Message>, DraftStore>();
 
-const EMPTY: Message = [];
-
-/** A refused send or a message taken back, put back: its send's number (0: sent elsewhere) and its message. */
+/** A refused send or a message taken back, put back: its send's number (0: taken back) and its message. */
 type Restored = { readonly send: number; readonly message: Message };
 
 /**
- * A draft's store over its slot part `handle`, starting from the draft stored under `storageKey` at its first read
- * (localStorage is read only then: a store whose part the page has read before never reads it). The focus requests of
- * a message taken back, and the sends started elsewhere already taken, are the running code's own, no data: a send
- * started elsewhere and still unanswered across a reload of the plugin is taken again by a composer shown after it.
+ * A draft's store over its words' slot part `words` and its state's `state`. The draft read is one object while neither
+ * changes (what `useSyncExternalStore` compares); the focus requests of a message taken back are the running code's
+ * own, no data.
  */
-function draftStore(handle: SlotHandle<DraftData | undefined>, storageKey: string): DraftStore {
+function draftStore(words: SlotHandle<Message>, state: SlotHandle<DraftState>): DraftStore {
 	const focusers = new Set<() => void>();
-	const taken = new WeakSet<Promise<unknown>>();
-	const current = (): DraftData => {
-		const kept = handle.read();
-		if (kept !== undefined) return kept;
-		const first: DraftData = {
-			value: storedDraft(storageKey) ?? EMPTY,
-			unsaved: false,
-			failure: undefined,
-			restored: [],
-			sends: 0,
-		};
-		// The part's first read, while nothing follows it yet (a reader reads before it subscribes): no one to tell.
-		handle.set(first);
-		return first;
+	let shown: { readonly words: Message; readonly state: DraftState; readonly draft: Draft } | undefined;
+	const read = (): Draft => {
+		const stored = words.read();
+		const now = state.read();
+		if (shown?.words === stored && shown.state === now) return shown.draft;
+		const draft: Draft = { value: now.live ?? stored, unsaved: now.unsaved, failure: now.failure };
+		shown = { words: stored, state: now, draft };
+		return draft;
 	};
-	const change = (next: Partial<DraftData>) => handle.set({ ...current(), ...next });
-	/** `value`, written to localStorage: the change to the data. */
-	const withValue = (value: Message) => ({ value, unsaved: !stored(storageKey, value) });
+	const current = () => ({ ...state.read(), value: read().value });
+	const change = (next: Partial<DraftState>) => state.set({ ...state.read(), ...next });
+	/**
+	 * Writes `value` as the draft: its words without upload chips stored (none left, or only the spaces the editor puts
+	 * beside a chip: the record removed), the draft itself kept in page state while it has chips, and `next` with whether
+	 * storage kept the words.
+	 */
+	const write = (value: Message, next?: Partial<DraftState>) => {
+		const stored = value.some(isUpload) ? value.filter((segment) => !isUpload(segment)) : value;
+		const live = stored === value ? undefined : value;
+		// With chips before or after, the draft shown changes first, so no reader (the editor) sees the new words with
+		// the old chips, or the old words without them, between the two slots' changes.
+		if (live !== undefined || state.read().live !== undefined) change({ live: value });
+		let kept = true;
+		if (stored.length === 0 || (live !== undefined && stored.every(isSpace))) words.remove();
+		else kept = words.set(stored);
+		// An edit with no chips that storage kept as it kept the last one changes nothing else: one change a keystroke.
+		const now = state.read();
+		if (next === undefined && now.unsaved === !kept && now.live === live) return;
+		change({ ...next, live, unsaved: !kept });
+	};
 	/**
 	 * The draft with `message` put back at its start, among the messages put back still whole there in the order they
-	 * were sent (`send`: the number `sent` answered; 0: sent elsewhere, before them all), and the messages put back now.
+	 * were sent (`send`: the number `sent` answered; 0: taken back, before them all), and the messages put back now.
 	 */
 	const putBack = (message: Message, send: number): { readonly value: Message; readonly restored: Restored[] } => {
 		const draft = current();
@@ -160,23 +181,34 @@ function draftStore(handle: SlotHandle<DraftData | undefined>, storageKey: strin
 		return { value: restored.reduceRight((below, each) => lines(each.message, below), rest), restored };
 	};
 	return {
-		read: current,
-		subscribe: handle.subscribe,
+		read,
+		subscribe: (changed) => {
+			const stopWords = words.subscribe(changed);
+			const stopState = state.subscribe(changed);
+			return () => {
+				stopWords();
+				stopState();
+			};
+		},
 		edit: (value) => {
-			if (value !== current().value) change(withValue(value));
+			if (value !== read().value) write(value);
 		},
 		sent: () => {
 			const sends = current().sends + 1;
-			change({ ...withValue(EMPTY), failure: undefined, restored: [], sends });
+			write(EMPTY, { failure: undefined, restored: [], sends });
 			return sends;
 		},
-		refused: (message, reason, send = 0) => {
+		refused: (message, reason, send) => {
 			const { value, restored } = putBack(message, send);
-			change({ ...withValue(value), restored, failure: reason });
+			write(value, { restored, failure: reason });
+		},
+		returned: (message, send) => {
+			const { value, restored } = putBack(message, send);
+			write(value, { restored });
 		},
 		takenBack: (message) => {
 			const { value, restored } = putBack(message, 0);
-			change({ ...withValue(value), restored });
+			write(value, { restored });
 			for (const focus of focusers) focus();
 		},
 		onTakenBack: (focus) => {
@@ -187,12 +219,7 @@ function draftStore(handle: SlotHandle<DraftData | undefined>, storageKey: strin
 		},
 		failed: (reason) => change({ failure: reason }),
 		dismiss: () => {
-			if (current().failure !== undefined) change({ failure: undefined });
-		},
-		take: (sent) => {
-			if (taken.has(sent)) return false;
-			taken.add(sent);
-			return true;
+			if (state.read().failure !== undefined) change({ failure: undefined });
 		},
 	};
 }
@@ -241,35 +268,21 @@ function afterLines(value: Message, restored: readonly Restored[]): Message | un
 }
 
 /**
- * Writes `value` to localStorage under `key`, its uploads left out (an upload not landed is discarded by a page load);
- * an empty one removed. `false` when localStorage refused it.
+ * A stored draft read back (a trust boundary: whatever any page wrote): its upload chips left out (a page load ended
+ * their uploads; the chips' schema knows none), the rest through the chips' schema; `undefined`: refused.
  */
-function stored(key: string, value: Message): boolean {
-	const kept = value.some(isUpload) ? value.filter((segment) => !isUpload(segment)) : value;
-	try {
-		if (kept.length === 0) localStorage.removeItem(key);
-		else localStorage.setItem(key, JSON.stringify(kept));
-		return true;
-	} catch {
-		// Storage full or refused (a private window): the composer says so.
-		return false;
-	}
+function wordsOf(value: unknown): Message | undefined {
+	const kept = Array.isArray(value) ? value.filter((segment) => !isStoredUpload(segment)) : value;
+	// Checked against the chips' schema just now.
+	return checkValue(Message, kept) === undefined ? (kept as Message) : undefined;
 }
 
-function isUpload(segment: Message[number]): boolean {
-	return typeof segment !== "string" && segment.kind === "upload";
+/** Whether `segment` is words of spaces alone (the editor's beside an inserted chip): nothing to keep. */
+function isSpace(segment: Message[number]): boolean {
+	return typeof segment === "string" && segment.trim() === "";
 }
 
-/** The draft stored under `key`, if a readable one is there. */
-function storedDraft(key: string): Message | undefined {
-	try {
-		const text = localStorage.getItem(key);
-		if (text === null) return undefined;
-		const value: unknown = JSON.parse(text);
-		// A trust boundary: what the browser's storage holds (another version's, a person's edit).
-		return checkValue(Message, value) === undefined ? (value as Message) : undefined;
-	} catch {
-		// Storage refused (a `SecurityError`) or invalid JSON: start empty.
-		return undefined;
-	}
+/** Whether a stored segment is an upload's chip (a trust boundary: any value). */
+function isStoredUpload(segment: unknown): boolean {
+	return typeof segment === "object" && segment !== null && (segment as { kind?: unknown }).kind === "upload";
 }

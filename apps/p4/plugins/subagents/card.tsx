@@ -7,7 +7,6 @@
 
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { useMessages } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { type ToolCall, type ToolCard, useOpenConversation } from "@earendil-works/p4/v1/web/transcript";
 import { wordsOf } from "./card-words.ts";
 import { messages } from "./messages.ts";
@@ -17,7 +16,7 @@ import styles from "./subagents.module.css";
 export const subagentCard: ToolCard = {
 	describe: (call) => {
 		const { verb, name } = wordsOf(call);
-		return { label: { kind: "agent", verb, object: name } };
+		return { kind: "agent", verb, object: name };
 	},
 	running: (call) => {
 		const { verb, name, spawn } = wordsOf(call);
@@ -38,7 +37,6 @@ function SubagentName({ call }: { readonly call: ToolCall }) {
 	if (open === undefined || conversation === undefined) return <span className={styles.cardName}>{name}</span>;
 	return (
 		<button
-			{...PANE_OPENS}
 			aria-label={t("openAgent", name)}
 			className={styles.cardName}
 			data-subagent-card-open={name}

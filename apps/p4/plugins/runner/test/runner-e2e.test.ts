@@ -4,13 +4,14 @@
 // apply's worker step is the new runner's, so a worker plugin changed in the same apply reaches the worker the new
 // runner started. A held session comes back by itself: the route's resolve waits for the next runner while there is
 // none, starts again on it a start the old runner refused at its close, and resolves again a session whose worker the
-// old runner stopped before its handshake, and a session the old runner failed (a crash) is recovered on the new one,
-// a stopped one kept stopped. A stop keeps a held session stopped until `retry`, also through an apply
-// after a crash; an apply after a crash starts a held session again; a retry while a stop waits for a start under way
-// leaves the holder live. A server's close stops its live workers cleanly: none is reported as a crash. Through a wrap
-// that adapts the link (`test/plugins/bridge/`, closes carried both ways): a hold reaches the worker, an exit before
-// its channel's close fails the session with the exit's reason and arms no kill after it, a stop asked while the start
-// ran is a stop.
+// old runner stopped before its handshake, and a session the old runner failed (a crash) is recovered on the new one, a
+// stopped one kept stopped. A stop keeps a held session stopped until `retry`, also through an apply after a crash; an
+// apply after a crash starts a held session again; a retry while a stop waits for a start under way leaves the holder
+// live. A held session whose worker lost its link comes back on a new worker without a retry, a second loss within the
+// minute failing it. A server's close stops its live workers cleanly: none is reported as a crash. Through a wrap that
+// adapts the link (`test/plugins/bridge/`, closes carried both ways): a hold reaches the worker, an exit before its
+// channel's close fails the session with the exit's reason and arms no kill after it, a stop asked while the start ran
+// is a stop.
 
 import assert from "node:assert/strict";
 import { cp, mkdtemp, readFile, writeFile } from "node:fs/promises";
@@ -318,6 +319,25 @@ describe("a stop of a held session", () => {
 		runner.retry(session);
 		await until(held.pid, (now) => now !== pid, within("the new worker's pid", context));
 		await held.busy(0, context);
+	});
+});
+
+describe("a lost link", () => {
+	// A server that stalled past the worker's heartbeat left the session failed for good: every open refused it.
+	it("a held session whose worker closed its link comes back on a new worker without a retry; a second loss within the minute fails it", async () => {
+		const t = await testServer({ plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS }, context);
+		running = t;
+		const { client, session } = await oneSession(t);
+		const held = await client.get(Probe, { session }, context);
+		const pid = held.pid.value;
+		// Its answer may lose the race with the worker's close of its channel: either is an outcome.
+		await held.unlink(context).catch(() => null);
+		await until(held.pid, (now) => now !== pid, within("the new worker's pid", context));
+		await held.busy(0, context);
+		await held.unlink(context).catch(() => null);
+		const failed = await until(held.state, (state) => state.kind === "failed", within("the hold failing", context));
+		assert.ok(failed.kind === "failed");
+		assert.match(failed.cause.error.message, /lost its link \(closed by the worker\) again within 60 s of the last/);
 	});
 });
 

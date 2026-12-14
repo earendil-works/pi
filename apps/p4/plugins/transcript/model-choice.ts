@@ -7,7 +7,7 @@ import type { Context } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import type { ProviderRows } from "@earendil-works/p4/v1/providers";
 import { useAction, useMessages } from "@earendil-works/p4/v1/web";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ComposerProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 
@@ -53,8 +53,8 @@ export function useModelChoice(
 	if (pending !== undefined && showing === undefined) setPending(undefined);
 	const chosen = showing === undefined ? saved : showing.choice;
 	const dismiss = useCallback(() => setNotice(undefined), []);
-	// A pick's call: its refusal in the reader's words.
-	const { run } = useAction();
+	// A pick's calls: two picks may be in flight (each one counts), a refusal in the reader's words.
+	const { overlap } = useAction();
 	// `t` may be a new function each render; read through a ref when a pick fails, so `choose` keeps its identity while
 	// an answer streams (the footer is memoized on it).
 	const { t } = useMessages(messages);
@@ -72,7 +72,7 @@ export function useModelChoice(
 			};
 			setPending(mine);
 			setNotice(undefined);
-			void run((ctx) => setter(next, ctx)).then((result) => {
+			void overlap((ctx) => setter(next, ctx)).then((result) => {
 				if (result.kind === "done") {
 					// Taken: drop the pick's own choice from `over`. Else after picks medium, high, medium the pick stays
 					// pending while the row is medium and hides a later change back to high from outside.
@@ -90,9 +90,10 @@ export function useModelChoice(
 				setNotice((now) => ({ text: now === undefined ? line : `${now.text}; ${line}`, onClose: dismiss }));
 			});
 		},
-		[setter, chosen, saved, showing, dismiss, run],
+		[setter, chosen, saved, showing, dismiss, overlap],
 	);
-	return { chosen, notice, choose };
+	// One answer while its parts are: a caller may key a memo on it.
+	return useMemo(() => ({ chosen, notice, choose }), [chosen, notice, choose]);
 }
 
 /**

@@ -27,8 +27,8 @@ export const messages = authPlugin.messages({
 		// The paste as a step of its own, where the browser can't come back to the flow's address (`address`, its host).
 		pasteReturn: (address: string) =>
 			`After signing in, your browser shows a page that can't load (${address}). Copy that page's address and paste it here.`,
-		startFailed: "Signing in couldn't start. Try again.",
-		// pi-ai's questions, choices and notes in the person's words (`pi-ai-texts.ts`).
+		// pi-ai's questions, choices and notes in the person's words (`pi-ai-texts.ts`, a `Said`: each takes the provider's
+		// name or nothing).
 		chooseMethod: "How do you want to sign in?",
 		withBrowser: "Sign in with your browser",
 		pasteCode: "Paste a code instead",
@@ -40,14 +40,9 @@ export const messages = authPlugin.messages({
 		waitingForYou: "Waiting for you to sign in…",
 		enablingModels: "Turning on your models…",
 		enablingAccess: (provider: string) => `Turning on API access at ${provider}…`,
-		// Why signing in ended.
+		// Why signing in ended (a `Said`, as the next ones).
 		failed: "Signing in failed.",
 		failedTo: (provider: string) => `Signing in to ${provider} failed.`,
-		// A flow's own words for why it failed (`failures: "own"`), as it wrote them.
-		failedWith: (why: string) => why,
-		// pi-ai's failure as far as the server passes it (`publicText`; "" for none of it): the form says it in the
-		// person's words (`pi-ai-texts.ts`).
-		failedPiAi: (why: string) => why,
 		// pi-ai's failures in the person's words (`pi-ai-texts.ts`).
 		olderCode: "That code is from an earlier attempt to sign in. Try again, then paste the new code.",
 		olderAddress:

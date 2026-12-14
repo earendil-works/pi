@@ -3,9 +3,10 @@
 // Host, Port, User; the name follows `user@host` until edited; a pasted key; Test connection shows the steps live, the
 // new host key waits for Trust, then every step passes and Make makes the host. Settings, light and dark: Anna, an
 // Editor, sees the status line, the Connection, Sign-in (Pi's key with its public key) and Host key sections, and saves
-// the user she adds (Save only once something changed); read only (seen from a place below), the same as words with
-// nothing to press; Anna as a Participant (Use only) sees nothing of it. Skipped
-// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN` (the make also without an sshd).
+// the user she adds (Save only once something changed), the one server error the unreachable host's terminals list
+// reports taken out; read only (seen from a place below), the same as words with nothing to press; Anna as a
+// Participant (Use only) sees nothing of it. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN` (the make also
+// without an sshd).
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -36,7 +37,8 @@ function personOf(w: PageWorld) {
 function buildBox(w: PageWorld): Promise<SshHostId> {
 	return w.page.server.host.root(async (ctx) => {
 		const person = personOf(w);
-		const staged = await (await ctx.get(SshAccess, {})).stageManagedKey({ person }, ctx);
+		const draft = { workspace: w.team, machine: "" as const };
+		const staged = await (await ctx.get(SshAccess, {})).stageManagedKey({ person, draft }, ctx);
 		const things = await ctx.get(Things, {});
 		const input = {
 			address: { host: "build.example" },
@@ -157,6 +159,21 @@ describe("an SSH host's Settings", { skip: BROWSER_SKIP }, () => {
 					(row) => row?.address.user === "root",
 				);
 				assert.deepEqual(w.page.browser.errors, []);
+				// The Settings end with the machine's terminals (the terminals plugin's part), which read build.example: it
+				// can't be reached, and the list's source failing is the server's to report, once: the one error this case
+				// expects.
+				const errors = w.page.server.errors as unknown[];
+				const at = await eventually(
+					() =>
+						w.page.server.errors.findIndex(
+							(error) =>
+								error.kind === "host" &&
+								error.error.kind === "follow_failed" &&
+								error.error.object.startsWith("pi.terminals.kept-rows"),
+						),
+					(index) => index >= 0,
+				);
+				errors.splice(at, 1);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {
 				await w.close();

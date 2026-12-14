@@ -48,12 +48,18 @@ export const messages = transcriptPlugin.messages({
 		sessionView: "Conversation",
 		denied: "You can't read this conversation.",
 		missing: "This conversation isn't here.",
+		/** Where the composer goes when the session's agent thing isn't there for the reader (no reason given). */
+		composerUnavailable: "You can't send to this conversation here.",
 		loading: "Loading…",
 		loadingConversation: "Loading the conversation",
 		earlier: "Earlier messages",
 		loadingEarlier: "Loading earlier messages…",
 		start: "Start of conversation",
 		gap: "Load more",
+		/** A load that failed: the conversation's view, an earlier page, a gap's page; each with Retry. */
+		conversationFailed: "Couldn't load the conversation.",
+		earlierFailed: "Couldn't load earlier messages.",
+		gapFailed: "Couldn't load these messages.",
 		toEnd: "Scroll to the end",
 		copyAnswer: "Copy answer",
 		copied: "Copied",
@@ -111,6 +117,10 @@ export const messages = transcriptPlugin.messages({
 		/** The steps view: its title, what it says without a run, a step's sections. */
 		stepsTitle: "Steps",
 		stepsEmpty: "Press a run of the agent's work in the transcript to see its steps.",
+		/** A run the steps view's address names that the loaded entries don't hold: further back, or not there. */
+		runFurther: "This run is further back in the conversation.",
+		loadEarlier: "Load earlier messages",
+		runGone: "This run isn't in this conversation.",
 		input: "Input",
 		error: "Error",
 		images: (count: number): string => (count === 1 ? "Image" : "Images"),
@@ -166,11 +176,17 @@ export const messages = transcriptPlugin.messages({
 				? `${failed[0]?.name} didn't upload: ${sentence(failed[0]?.why ?? "")}`
 				: `${failed.length} files didn't upload: ${failed.map(({ name, why }) => `${name} (${why})`).join(", ")}.`,
 		retry: "Retry",
+		/** A send holding uploads the code before a reload of the plugin started, still under way: it didn't go. */
+		uploadStranded: (names: readonly string[]) =>
+			names.length === 1
+				? `Not sent: ${names[0]} started uploading before an update. Send once it has landed, or remove it.`
+				: `Not sent: ${names.join(", ")} started uploading before an update. Send once they have landed, or remove them.`,
 		leftOut: (names: readonly string[], limit: string) =>
 			`${names.length === 1 ? "1 file wasn't" : `${names.length} files weren't`} attached: ${names
 				.map((name) => `${name} is larger than ${limit}`)
 				.join(", and ")}.`,
 		dropFiles: "Drop files to attach",
+		dropMentions: "Drop to mention",
 		modelRefused: (name: string, reason: string) => `${name} wasn't chosen: ${reason}`,
 		levelRefused: (level: string, reason: string) => `Thinking level ${level} wasn't set: ${reason}`,
 		/**
@@ -194,6 +210,8 @@ export const messages = transcriptPlugin.messages({
 		showLess: "Show less",
 		imageOf: (index: number, count: number) => `Image ${index} of ${count}`,
 		morePictures: (count: number) => `+${formatNumber(count)}`,
+		/** A picture whose bytes couldn't be had, on its cell with Retry. */
+		pictureFailed: "Couldn't load the picture.",
 		/** The picture viewer: where the picture is, its buttons. */
 		pictureCount: (index: number, count: number) => `${formatNumber(index)} of ${formatNumber(count)}`,
 		pictureActions: "Actions",
@@ -215,6 +233,8 @@ export const messages = transcriptPlugin.messages({
 				? `Context: ${formatNumber(used)} tokens`
 				: `Context: ${formatNumber(used)} of ${formatNumber(size)} tokens used`,
 		contextName: "Context",
+		/** The context figure's name while its size isn't known: the measure is in an answer not loaded yet. */
+		contextUnknownName: "Context: not known until earlier messages load",
 		contextShare: (share: number) => `${formatNumber(share, PERCENT)} used`,
 		contextUsed: "Used",
 		contextFree: "Free",

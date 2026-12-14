@@ -196,7 +196,10 @@ export class ProviderSide implements EventSender {
 	#eventsInFlight = 0;
 	/** The end of a batch that touched its holds (`#flush`): one function for every batch, no closure per batch. */
 	readonly #flushBatch = (context: Context): void => this.#flush(context);
-	/** Whom the holds of a link other than the parent act for: the link's principal and the peer's incarnation. */
+	/**
+	 * Whom the holds of a link other than the parent act for: the link's principal, the peer's incarnation and the web
+	 * origin the link was admitted from.
+	 */
 	#linkCaller: Caller | undefined;
 
 	constructor(link: HostLink, origin: number, limit: number | undefined) {
@@ -678,13 +681,19 @@ export class ProviderSide implements EventSender {
 
 	/**
 	 * Whom a hold acts for: on a parent link the hold's own principal and incarnation when it names them, everywhere
-	 * else the link's principal and the peer's incarnation (a child cannot claim to be someone else).
+	 * else the link's principal, the peer's incarnation and its admitted origin (a child cannot claim to be someone else).
+	 * The admitted origin is never sent: a hold relayed here from another host has none.
 	 */
 	#caller(message: Extract<Message, { readonly kind: "hold" }>): Caller {
 		const { link } = this;
 		// One for every hold of the side (the peer's `hello` came before any hold): callers are read, never compared.
 		if (link.role !== "parent") {
-			this.#linkCaller ??= { principal: link.principal, incarnation: link.peer };
+			const { principal, admittedOrigin } = link;
+			this.#linkCaller ??= {
+				principal,
+				incarnation: link.peer,
+				...(admittedOrigin === undefined ? {} : { admittedOrigin }),
+			};
 			return this.#linkCaller;
 		}
 		// The message schema checked a principal's shape on an untrusted link; a trusted parent is believed.

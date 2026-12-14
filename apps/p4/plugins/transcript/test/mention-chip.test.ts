@@ -2,7 +2,8 @@
 // phone and desktop, a world per case: a sent chip that opens what it names shows its whole label, a person's (`@Leo`,
 // Elanor's `Mention`) and a thing's (the generic chip), never cut to `@…`; it is a button named by the said words and
 // what it is; the message's text, as copied, is the said text (`@Card`, not `Card`); a mention typed after `> ` is
-// drawn as its chip in the quote; on a desktop the chips' one tooltip says what a hovered chip names. In the composer,
+// drawn as its chip in the quote; on a desktop a sent chip drags as its mention, its address the text for other
+// targets, and the chips' one tooltip says what a hovered chip names. In the composer,
 // phone and desktop in both schemes, a person's or an agent's chip, short (`pi`) or long, shows its whole label and
 // fills its place in the field, no gap after it, and still does once sent.
 
@@ -97,6 +98,11 @@ describe("a mention's chip", { skip: BROWSER_SKIP }, () => {
 				})()`);
 				// Elanor's chips are flex boxes, which a copy sets apart with line breaks: the words are the said text's.
 				assert.equal(copied.replace(/\s+/g, " ").trim(), "@Leo and @Card", "the said text's words");
+				// Chips stay selectable: a copy leaves out what can't be selected.
+				const selects = await w.world.page.browser.evaluate<string[]>(
+					`[...document.querySelectorAll("[data-transcript-user] [data-mention-open]")].map((chip) => getComputedStyle(chip).userSelect)`,
+				);
+				assert.deepEqual(selects, ["text", "text"]);
 			});
 
 			// Astra, ERNDL-1496 review round 1 (must 11): `> ` and a chip stored a mention but drew plain quoted words.
@@ -108,6 +114,31 @@ describe("a mention's chip", { skip: BROWSER_SKIP }, () => {
 				await browser.click("[data-composer-send]");
 				await w.world.shows(`[data-transcript-quoted] [data-mention-type="pi.mentions.party"]`);
 			});
+
+			if (!look.viewport.phone)
+				it("drags as its mention, the address it opens as the text for other targets", async () => {
+					await sendBoth(w);
+					const dragged = await w.world.page.browser.evaluate<{
+						readonly mentions: string;
+						readonly text: string;
+						readonly href: string;
+					}>(`(() => {
+						const data = new DataTransfer();
+						const chip = document.querySelector(${JSON.stringify(CARD)}).closest("[data-mention-open]");
+						chip.dispatchEvent(new DragEvent("dragstart", { dataTransfer: data, bubbles: true, cancelable: true }));
+						return { mentions: data.getData("application/x-pi-mentions+json"), text: data.getData("text/plain"), href: chip.href };
+					})()`);
+					const { origin, mentions } = JSON.parse(dragged.mentions) as {
+						readonly origin: string;
+						readonly mentions: readonly { readonly type: string; readonly label: string }[];
+					};
+					assert.equal(origin, new URL(dragged.href).origin);
+					assert.deepEqual(
+						mentions.map(({ type, label }) => ({ type, label })),
+						[{ type: "p4-test-mention-kind.card", label: "Card" }],
+					);
+					assert.equal(dragged.text, dragged.href, "the chip's address");
+				});
 
 			if (!look.viewport.phone)
 				it("shares the chips' one tooltip: a hovered chip says what it names", async () => {

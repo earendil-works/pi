@@ -68,7 +68,7 @@ async function page(
 				draw = options.render;
 			},
 		},
-		"@earendil-works/p4/v1/web": { HostProvider: "HostProvider" },
+		"@earendil-works/chord/react": { HostProvider: "HostProvider" },
 		"../api/v1/web/route.ts": { startPageHistory: () => {} },
 		"@earendil-works/elanor-react": { CSPProvider: "CSPProvider" },
 		"@earendil-works/elanor-markdown/react": { MarkdownEnginesProvider: "MarkdownEnginesProvider" },

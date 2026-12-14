@@ -118,10 +118,31 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${S}/test/worker.test.ts`],
 	},
 	{
+		rule: "a change before the reporter's attachment answered wins over the attachment's older view",
+		file: `${S}/reporter.ts`,
+		find: "if (!advanced) this.#record(seen, watched.value);",
+		replace: "this.#record(seen, watched.value);",
+		tests: [`${S}/test/reporter.test.ts`],
+	},
+	{
+		rule: "the reporter's pass runs after an observer's advance returned, never inside it",
+		file: `${S}/reporter.ts`,
+		find: "queueMicrotask(() => void this.#send());",
+		replace: "void this.#send();",
+		tests: [`${S}/test/reporter.test.ts`],
+	},
+	{
+		rule: "a conversation is reported once observed, never with a stand-in state",
+		file: `${S}/reporter.ts`,
+		find: "\t\t\tobserved: false,",
+		replace: "\t\t\tobserved: true,",
+		tests: [`${S}/test/reporter.test.ts`],
+	},
+	{
 		rule: "a report whose answer didn't arrive makes the next one whole",
 		file: `${S}/reporter.ts`,
-		find: "this.#whole = true;\n\t\t\t\t\treturn;",
-		replace: "return;",
+		find: "this.#whole = true;\n\t\t\t\t\tcontinue;",
+		replace: "continue;",
 		tests: [`${S}/test/worker.test.ts`],
 	},
 	{
@@ -334,8 +355,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the reporter reads nothing of a harness closing at the session's end",
 		file: `${S}/reporter.ts`,
-		find: "if (now === undefined || now.harness.closing) return;",
-		replace: "if (now === undefined) return;",
+		find: "if (harness === undefined || harness.closing) return;",
+		replace: "if (harness === undefined) return;",
 		tests: [`${S}/test/worker.test.ts`],
 	},
 	{
@@ -448,8 +469,16 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/follow-folder.ts`,
 		find: "return [own, main?.location ?? own];",
 		replace: "return [own, own];",
-		tests: [`${S}/test/follow-folder.test.ts`],
+		tests: [`${S}/test/follow-folder.stand-ins.test.tsx`],
 		fails: "the folder is offered when the main conversation works elsewhere",
+	},
+	{
+		rule: "ERNDL-1343: the folder option offers nothing where the session and its main conversation work already",
+		file: `${S}/follow-folder.ts`,
+		find: "if (now === undefined || now.every((at) => at !== null && sameLocation(at, location))) return undefined;",
+		replace: "if (now === undefined) return undefined;",
+		tests: [`${S}/test/follow-folder.stand-ins.test.tsx`],
+		fails: "nothing offered: the session and its main conversation work there",
 	},
 	{
 		rule: "an entry with images is sent with references, never its bytes",
@@ -558,7 +587,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/first-login.tsx`,
 		find: "const reached = models !== undefined && models.providers.length > 0;",
 		replace: "const reached = models !== undefined && models.providers.length >= 0;",
-		tests: ["plugins/coding/test/coding-app.test.ts"],
+		tests: ["plugins/coding/test/coding-app.stand-ins.test.tsx"],
 	},
 	{
 		rule: "DefaultsMake starts from the thing it overrides",
@@ -570,8 +599,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "DefaultsMake keeps its first start from the nearest defaults while new nearest ones come",
 		file: `${S}/defaults-form.tsx`,
-		find: "return start === undefined ? null : <MakeForm {...props} value={start} />;",
-		replace: "return known ? <MakeForm {...props} value={defaults ?? NEW_DEFAULTS} /> : null;",
+		find: "if (start !== undefined) return <MakeForm {...props} value={start} />;",
+		replace:
+			'if (nearest.kind === "ready") return <MakeForm {...props} value={nearest.defaults ?? FIRST_DEFAULTS} />;',
 		tests: ["plugins/things/test/make-sheet.test.ts"],
 	},
 	{
@@ -585,7 +615,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: a Defaults make starts from those in effect there, the given fields replacing theirs",
 		file: "plugins/sessions/tools.ts",
-		find: "input: { defaults: { ...from, ...given } }",
+		find: "input: { defaults: { ...from, ...placed } }",
 		replace: "input: { defaults: from }",
 		tests: ["plugins/sessions/test/tools.test.ts"],
 	},
@@ -614,9 +644,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: the Defaults Settings form saves only the fields changed, merged in the store's commit",
 		file: `${S}/defaults-form.tsx`,
-		find: "(changed) => void action.run((ctx) => edit.setFields(changed, ctx))",
+		find: "(changed) => void action.overlap((ctx) => edit.setFields(changed, ctx))",
 		// The whole value as the page saw it, as a whole-value setter would write it.
-		replace: "(changed) => void action.run((ctx) => edit.setFields({ ...held.data.defaults, ...changed }, ctx))",
+		replace: "(changed) => void action.overlap((ctx) => edit.setFields({ ...held.data.defaults, ...changed }, ctx))",
 		tests: [`${S}/test/web.test.ts`],
 	},
 	{
@@ -654,10 +684,17 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an older use arriving late evicts no newer recent folder",
 		file: `${S}/store.ts`,
-		find: "if (at <= oldest.usedAt) return;",
+		find: "if (at < oldest.usedAt || (at === oldest.usedAt && folder <= oldest.folder)) return;",
 		replace: "",
 		tests: STORE,
 		fails: "an older make arriving late evicts nothing",
+	},
+	{
+		rule: "a use in the oldest kept one's millisecond, ranked above it, is kept in its place",
+		file: `${S}/store.ts`,
+		find: "(at === oldest.usedAt && folder <= oldest.folder)",
+		replace: "at === oldest.usedAt",
+		tests: STORE,
 	},
 	{
 		rule: "the agent kind serves a holder of version 1 through accepts",
@@ -686,8 +723,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a person's move is their recent folder there",
 		file: `${S}/store.ts`,
-		find: "\t\t\t\t\t\tif (person !== undefined && location !== null) await used(tx, person, location, epochNow());\n\t\t\t\t\t\tif (conversation === undefined)",
-		replace: "\t\t\t\t\t\tif (conversation === undefined)",
+		find: "\t\t\t\t\t\tif (person !== undefined && location !== null) await used(tx, person, location, epochNow());\n",
+		replace: "",
 		tests: STORE,
 		fails: "a person's moves, not an agent's",
 	},
@@ -773,9 +810,9 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1417: the main agent's move moves the session's default too",
-		file: `${S}/move-work.ts`,
-		find: "if (conversation === configure.main.value) await configure.moveLocation({ location }, context);",
-		replace: "",
+		file: `${S}/store.ts`,
+		find: "if (conversation === undefined || conversation === row.main)",
+		replace: "if (conversation === undefined)",
 		tests: [`${S}/test/session-tools.test.ts`],
 		fails: "the default and the main conversation",
 	},
@@ -805,11 +842,11 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "who is main: a move of the main conversation the agent thing names moves the session's default",
-		file: `${S}/move-work.ts`,
-		find: "if (conversation === configure.main.value)",
-		replace: 'if (conversation === "1")',
-		tests: [`${S}/test/move-work.test.ts`],
-		fails: "the session's default moves with the main conversation",
+		file: `${S}/store.ts`,
+		find: "|| conversation === row.main)",
+		replace: '|| conversation === "1")',
+		tests: STORE,
+		fails: "the main conversation's move is the session's",
 	},
 	{
 		rule: "who is main: setMain moves A's main conversation",
@@ -863,8 +900,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1598: the folder picker's words read the machine's home from Files",
 		file: `${S}/location-words.tsx`,
-		find: "return known !== undefined && known.of === ask ? known.home : null;",
-		replace: "return null;",
+		find: 'return known === undefined ? ASKING : { kind: "known", home: known };',
+		replace: "return ASKING;",
 		tests: ["plugins/sessions/test/location-picker.test.ts"],
 		fails: "Home with the home's full path",
 	},
@@ -903,6 +940,62 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const others = count - 1;",
 		replace: "const others = count;",
 		tests: ["plugins/coding/test/session-here.test.ts"],
+	},
+	{
+		rule: "ERNDL-1793: a defaults pick while the last one's write is out goes too (overlap)",
+		file: `${S}/defaults-form.tsx`,
+		find: "(changed) => void action.overlap((ctx) => edit.setFields(changed, ctx))",
+		replace: "(changed) => void action.run((ctx) => edit.setFields(changed, ctx))",
+		tests: [`${S}/test/defaults-form.stand-ins.test.tsx`],
+		fails: "the second pick went with the first still out",
+	},
+	{
+		rule: "a move stores and answers the folder placed on its machine",
+		file: `${S}/choice-checks.ts`,
+		find: "return placedLocation(session, location, ctx);",
+		replace: "return location as never;",
+		tests: [`${S}/test/session-tools.test.ts`],
+		fails: "the move answers the placed folder",
+	},
+	{
+		rule: "one move, one placing: the main move is one call",
+		file: `${S}/agent-thing.ts`,
+		find: "const placed = location === null ? null : await placedMove(session, location, caller, ctx);",
+		replace:
+			"if (location !== null) await placedMove(session, location, caller, ctx);\n\t\t\t\t\tconst placed = location === null ? null : await placedMove(session, location, caller, ctx);",
+		tests: THING,
+		fails: "placed once",
+	},
+	{
+		rule: "the agents' Defaults make places its location before it makes",
+		file: `${S}/tools.ts`,
+		find: "const placed = await withPlacedLocation(given, (location) => placedByAgents(harness.value, location, context));",
+		replace: "const placed = given;",
+		tests: [`${S}/test/tools.test.ts`],
+		fails: "can't work on machine",
+	},
+	{
+		rule: "Back drops a location pick still being placed",
+		file: `${S}/location-sheet.tsx`,
+		find: "useEffect(() => () => placing.current?.(), []);",
+		replace: "",
+		// The late pick fails the case (it ends in its timeout, not its assertion's words).
+		tests: [`${S}/test/session-location.test.tsx`],
+	},
+	{
+		rule: "a newer location pick drops the one still being placed",
+		file: `${S}/location-sheet.tsx`,
+		find: "\t\tplacing.current?.();\n\t\tsetError(undefined);",
+		replace: "\t\tsetError(undefined);",
+		// The older answer's pick fails the case (it ends in its timeout, not its assertion's words).
+		tests: [`${S}/test/session-location.test.tsx`],
+	},
+	{
+		rule: "Browse draws the picker whatever its hold's state, so a withdrawn Use shows its refusal",
+		file: `${S}/location-sheet.tsx`,
+		find: "{row === undefined ? (",
+		replace: "{row === undefined || files === undefined ? (",
+		tests: [`${S}/test/session-location.test.tsx`],
 	},
 ];
 

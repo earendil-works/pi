@@ -28,6 +28,11 @@
 			"types": "./dist/src/api/v1/web.d.ts",
 			"import": "./dist/src/api/v1/web.js"
 		},
+		"./v1/web/kit": {
+			"source": "./src/api/v1/web-kit.ts",
+			"types": "./dist/src/api/v1/web-kit.d.ts",
+			"import": "./dist/src/api/v1/web-kit.js"
+		},
 		"./v1/testing": {
 			"source": "./src/api/v1/testing.ts",
 			"types": "./dist/src/api/v1/testing.d.ts",
@@ -73,13 +78,14 @@
 	],
 	"scripts": {
 		"build": "node --disable-warning=ExperimentalWarning scripts/build-release.ts",
-		"check": "node ../../scripts/biome-check.mjs && tsc --noEmit",
+		"check": "node ../../scripts/biome-check.mjs && tsc --noEmit && npm run check:machine-paths",
+		"check:machine-paths": "node --disable-warning=ExperimentalWarning scripts/check-machine-paths.ts",
 		"check:doc-imports": "bash scripts/check-doc-imports.sh",
 		"check:translations": "node --conditions=source --disable-warning=ExperimentalWarning --test plugins/translations-de/test/catalogs.test.ts",
 		"format": "node ../../scripts/biome-check.mjs --write",
 		"bench:compare": "node --conditions=source --disable-warning=ExperimentalWarning bench/compare/compare.ts",
 		"test": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"test/*.test.ts\" \"test/things/*.test.ts\" \"plugins/*/test/*.test.ts\" && npm run test:page",
-		"test:page": "node --conditions=source --disable-warning=ExperimentalWarning --import @earendil-works/p4/v1/testing/page --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"test/*.test.tsx\" \"plugins/*/test/*.test.tsx\"",
+		"test:page": "node --conditions=source --disable-warning=ExperimentalWarning --import @earendil-works/p4/v1/testing/page --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"test/*.test.tsx\" \"test/things/*.test.tsx\" \"plugins/*/test/*.test.tsx\"",
 		"test:recipes": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"docs/recipes/*/test/*.test.ts\" && node --conditions=source --disable-warning=ExperimentalWarning --import @earendil-works/p4/v1/testing/page --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"docs/recipes/*/test/*.test.tsx\"",
 		"test:bench": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"bench/test/*.test.ts\"",
 		"test:release": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-concurrency=1 --test-timeout=900000 --test-force-exit \"test/release/*.test.ts\""

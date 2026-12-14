@@ -40,6 +40,7 @@
 
 .sign {
 	color: var(--semantic-color-text-secondary);
+	-webkit-user-select: none;
 	user-select: none;
 }
 
@@ -98,6 +99,8 @@
 	font: var(--semantic-typography-ui-tertiary);
 	overflow-wrap: anywhere;
 	white-space: pre-wrap;
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 .error {

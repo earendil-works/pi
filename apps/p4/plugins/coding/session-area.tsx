@@ -2,26 +2,28 @@
 // in it (a side entry of `SessionParts`, a thing by its id), from the area's moves (`area-moves.ts`). On a desktop it is
 // the layout plugin's pane grid (`PaneLayout`): the transcript alone at first, never closable; views as tabs and panes
 // the person drags, splits and resizes. On a phone one view shows at a time under the session's strip
-// (`session-strip.tsx`). A side entry renders over its piece; a thing is shown where it lives (`ThingPlace`) by the
-// view order, as a tab resolves it (its kind's view, else its Settings face), "Not available" (naming nothing) while
-// the reader may not see it. A view's title is its entry's, or the thing's name (its path rows' last); its tab's icon
-// the transcript's, an entry's own, none for a thing; a view shown to the person is no longer unseen.
+// (`session-strip.tsx`). A side entry renders over its piece; a thing is shown where it lives where the reader is let
+// in there, else seen from the session (`thing-place.ts`), by the view order, as a tab resolves it (its kind's view,
+// else its Settings face), "Not available" (naming nothing) while the reader may not see it. A view's title is its
+// entry's, or the thing's name (its path rows' last); its tab's icon the transcript's, an entry's own, none for a thing;
+// a view shown to the person is no longer unseen.
 
 import { Skeleton } from "@earendil-works/elanor-react";
 import type { SessionId, ThingId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import {
 	ChatBubbleIcon,
+	ErrorLine,
 	HostedView,
 	NotAvailable,
 	type OnPiece,
 	Settings,
 	type Target,
+	useLocate,
 	useMessages,
 	useMessageText,
-	usePathRows,
-	useViewOrder,
 } from "@earendil-works/p4/v1/web";
+import { useViewOrder } from "@earendil-works/p4/v1/web/kit";
 import { type Pane, type PaneId, PaneLayout } from "@earendil-works/p4/v1/web/layout";
 import { memo, type ReactNode, useCallback, useEffect, useState } from "react";
 import { TRANSCRIPT, viewEntries } from "./area-grid.ts";
@@ -30,7 +32,7 @@ import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
 import type { SidePart } from "./session-parts.ts";
 import { SessionStrip } from "./session-strip.tsx";
-import { CODING_MANAGE } from "./settings-route.tsx";
+import { codingManage } from "./settings-route.tsx";
 import { useThingPlace } from "./thing-place.ts";
 
 /**
@@ -58,7 +60,7 @@ export const SessionArea = memo(function SessionArea({
 	const { grid, focused, act } = moves;
 	const names = useNames();
 	const panes: Pane[] = [
-		{ pane: TRANSCRIPT, title: t("chat"), icon: ChatBubbleIcon, closable: false, render: () => transcript },
+		{ pane: TRANSCRIPT, title: t("chat"), icon: ChatBubbleIcon, closable: false, content: transcript },
 		...viewEntries(grid).flatMap(([pane, view]): Pane[] => {
 			const entry = view.kind === "part" ? entries.find((each) => each.part === view.part) : undefined;
 			if (view.kind === "part" && entry === undefined) return [];
@@ -69,7 +71,7 @@ export const SessionArea = memo(function SessionArea({
 					icon: entry?.icon,
 					closable: true,
 					unseen: grid.unseen.includes(pane),
-					render: () => (
+					content: (
 						<ViewContent
 							act={act}
 							conversation={conversation}
@@ -87,7 +89,9 @@ export const SessionArea = memo(function SessionArea({
 	return (
 		<div className={styles.area} data-coding-area={focused}>
 			{viewEntries(grid).map(([pane, view]) =>
-				view.kind === "thing" ? <ThingName key={pane} onName={names.set} pane={pane} thing={view.thing} /> : null,
+				view.kind === "thing" ? (
+					<ThingName key={pane} onName={names.set} pane={pane} session={session} thing={view.thing} />
+				) : null,
 			)}
 			{moves.narrow ? (
 				<SessionStrip act={act} end={stripEnd} focused={focused} panes={panes} tree={grid.tree} />
@@ -128,24 +132,32 @@ function useNames(): {
 /** A thing view's name, reported to `onName`: the thing's own (its path rows' last), "Not available" when denied. */
 function ThingName({
 	pane,
+	session,
 	thing,
 	onName,
 }: {
 	readonly pane: PaneId;
+	readonly session: SessionId;
 	readonly thing: ThingId;
 	readonly onName: (pane: PaneId, name: string | undefined) => void;
 }) {
 	const { t } = useMessages(messages);
-	const place = useThingPlace(thing);
-	const rows = usePathRows(place.kind === "ready" ? { kind: "thing", workspace: place.workspace, thing } : undefined);
+	const place = useThingPlace(session, thing);
+	const located = useLocate(place.kind === "ready" ? { kind: "thing", workspace: place.workspace, thing } : undefined);
 	const name =
-		place.kind === "denied"
+		place.kind === "unavailable"
 			? t("notAvailable")
-			: rows.kind === "ready"
-				? (rows.end ?? rows.rows.at(-1)?.name)
-				: rows.kind === "denied"
-					? t("notAvailable")
-					: undefined;
+			: place.kind === "failed"
+				? place.error
+				: located.kind === "ready"
+					? located.placement === "workspace"
+						? located.path.at(-1)?.name
+						: located.row.name
+					: located.kind === "unavailable"
+						? t("notAvailable")
+						: located.kind === "failed"
+							? located.error
+							: undefined;
 	useEffect(() => onName(pane, name), [pane, name, onName]);
 	useEffect(() => () => onName(pane, undefined), [pane, onName]);
 	return null;
@@ -187,24 +199,27 @@ export const ViewContent = memo(function ViewContent({
 	if (thing === undefined) return null;
 	return (
 		<div className={styles.areaView} data-coding-view={pane}>
-			<ThingContent onPiece={onPiece} piece={piece} thing={thing} />
+			<ThingContent onPiece={onPiece} piece={piece} session={session} thing={thing} />
 		</div>
 	);
 });
 
-/** A thing where it lives, or "Not available" (naming nothing) while the reader may not see it. */
+/** A thing seen from the session or its place, or "Not available" (naming nothing) while the reader may not see it. */
 function ThingContent({
+	session,
 	thing,
 	piece,
 	onPiece,
 }: {
+	readonly session: SessionId;
 	readonly thing: ThingId;
 	readonly piece: readonly string[];
 	readonly onPiece: OnPiece;
 }) {
-	const place = useThingPlace(thing);
+	const place = useThingPlace(session, thing);
 	if (place.kind === "loading") return <Skeleton data-coding-view-loading="" />;
-	if (place.kind === "denied") return <NotAvailable />;
+	if (place.kind === "unavailable") return <NotAvailable />;
+	if (place.kind === "failed") return <ErrorLine text={place.error} />;
 	return <PlacedThing onPiece={onPiece} piece={piece} target={{ kind: "thing", workspace: place.workspace, thing }} />;
 }
 
@@ -220,7 +235,8 @@ function PlacedThing({
 }) {
 	const pick = useViewOrder(target, { where: "tab" });
 	if (pick.kind === "loading") return <Skeleton data-coding-view-loading="" />;
-	if (pick.kind === "settings") return <Settings manage={CODING_MANAGE} target={target} titled="host" />;
+	if (pick.kind === "settings") return <Settings manage={codingManage(target)} target={target} titled="host" />;
+	if (pick.kind === "failed") return <ErrorLine text={pick.error} />;
 	if (pick.kind !== "view") return <NotAvailable />;
 	return <HostedView onPiece={onPiece} piece={piece} target={target} view={pick.shown.entry.id} />;
 }

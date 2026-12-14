@@ -61,6 +61,35 @@ jobs:
       - name: Check released changelog sections
         run: npm run check:released-changelogs
 
+  # p4's repository-wide checks: fast (seconds), and the ones a push straight to main has broken unseen (2026-12-14):
+  # plugin tests import only their own files and /v1* (api-surface), every mutation rule finds its line
+  # (mutation-paths), no strict assert takes a DOM element (assert-operands), every built-in message has German
+  # (catalogs), and the entry points export exactly what they pin (entry-points). p4 needs Node 26.
+  p4-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Build
+        run: npm run build
+
+      - name: p4 repository checks
+        working-directory: apps/p4
+        run: >-
+          node --conditions=source --disable-warning=ExperimentalWarning --test --test-concurrency=1
+          test/api-surface.test.ts test/mutation-paths.test.ts test/assert-operands.test.ts
+          plugins/translations-de/test/catalogs.test.ts test/entry-points.test.ts
+
   # Tests are split across parallel jobs so the slowest suites do not run back to back. macOS runs the same suites
   # through test.sh, as a local run there does (isolated home, a deep TMPDIR): file watching (FSEvents), socket path
   # limits and timing differ from Linux and broke tests that CI on Linux never saw.

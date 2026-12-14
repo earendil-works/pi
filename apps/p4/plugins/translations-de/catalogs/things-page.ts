@@ -4,7 +4,6 @@ import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p
 import type { messages as page } from "@earendil-works/p4/v1/things";
 
 const UNTIL: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
-const DAY_MONTH: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
 
 export const catalog = {
 	namespace: "pi.things.page",
@@ -23,6 +22,7 @@ export const catalog = {
 		setHere: "hier festgelegt",
 		fromNamed: (name: string) => `aus ${name}`,
 		fromAbove: "geerbt",
+		notInEffect: "nicht wirksam",
 		showsThings: "Dinge erben",
 		showsThingsLine: (place: string) => `Aus: Nichts aus ${place} wird hier geerbt.`,
 		searchPeople: "Personen und Agenten suchen",
@@ -36,7 +36,6 @@ export const catalog = {
 		ownersOnly: "nur Eigentümer",
 		startApp: "Start-App",
 		startAppLine: "Was alle unter der Adresse dieses Pi sehen",
-		searchKind: (kind: string) => `${kind} suchen`,
 		noneFoundHere: "Nichts gefunden.",
 		topFixed: "Oberste Ebene dieses Pi: Kann nicht verschoben oder archiviert werden.",
 		hidden: "Deaktiviert",
@@ -52,6 +51,9 @@ export const catalog = {
 		recommendedHere: "Hier empfohlen",
 		places: "Orte",
 		things: "Dinge",
+		configuration: "Konfiguration",
+		configurationLine: "Meist an einem Ort darüber festgelegt, damit alles darunter es bekommt",
+		configurationAside: (end: string) => `Konfiguration · ${end}`,
 		overrideOffer: (title: string) => `${title} · Hier überschreiben`,
 		make: "Erstellen",
 		nameMissing: "Gib einen Namen ein.",
@@ -81,8 +83,8 @@ export const catalog = {
 		party: "Wer",
 		inviteTitle: (name: string) => `Zu ${name} einladen`,
 		inviteNoteLabel: "Notiz",
-		inviteNotePlaceholder: "für Leo",
-		inviteNoteLine: "Nur für dich; die Eingeladenen wählen ihren eigenen Namen.",
+		inviteNotePlaceholder: "Leo",
+		inviteNoteLine: "Die Eingeladenen sehen sie als Namensvorschlag, die Admins hier als Namen des Links.",
 		usesOne: "Einmalig",
 		expiresIn: "Gültig für",
 		days: (count: number) => (count === 1 ? "1 Tag" : `${count} Tage`),
@@ -133,11 +135,7 @@ export const catalog = {
 		linkUsed: (used: number, uses: number) => `${used} von ${uses}`,
 		linkUnlimited: "unbegrenzt",
 		linkUsedUnlimited: (used: number) => `${used} von unbegrenzt`,
-		linkExpiresHours: (hours: number) =>
-			hours === 1 ? "läuft innerhalb einer Stunde ab" : `läuft in ${hours} Stunden ab`,
-		linkExpiresTomorrow: "läuft morgen ab",
-		linkExpiresDays: (days: number) => (days === 1 ? "läuft in 1 Tag ab" : `läuft in ${days} Tagen ab`),
-		linkExpiresOn: (at: number) => `läuft am ${formatTime(at, DAY_MONTH)} ab`,
+		linkExpiresOn: (at: number) => `läuft am ${formatTime(at, UNTIL)} ab`,
 		linkSheetLine: (target: string) => `Einladungslink · ${target}`,
 		linkPointsTo: "Führt zu",
 		linkExpires: "Läuft ab",
@@ -154,9 +152,10 @@ export const catalog = {
 			count === 1
 				? "Auch die Person entfernen, die darüber beigetreten ist?"
 				: `Auch die ${count} Personen entfernen, die darüber beigetreten sind?`,
-		revokePeopleLine: (names: string) => `Die durch den Link erhaltene Rolle entfällt für ${names}.`,
+		revokePeopleLine: (names: string) =>
+			`Für ${names} entfällt nur, was dieser Link gegeben hat: eine Rolle, die sie sonst haben, bleibt.`,
 		revokePeopleGroupLine: (names: string, group: string) =>
-			`Die durch den Link erhaltene Rolle und die Mitgliedschaft in ${group} entfallen für ${names}.`,
+			`Für ${names} entfällt nur, was dieser Link gegeben hat (seine Rolle, die Mitgliedschaft in ${group}): was sie sonst haben, bleibt.`,
 		revokeGoesLine: (names: string, count: number) =>
 			`${names} ${count === 1 ? "ist" : "sind"} nur über diesen Link beigetreten und ${count === 1 ? "wird" : "werden"} aus diesem Pi entfernt. Die Anmeldungen werden beendet.`,
 		open: "Öffnen",
@@ -218,10 +217,23 @@ export const catalog = {
 			`Die Rollen und Gruppenmitgliedschaften von ${name} werden entfernt, die offenen Einladungslinks widerrufen und die Anmeldungen beendet. Was die Person erstellt hat, bleibt erhalten, ebenso die Rollen, die sie anderen gegeben hat.`,
 		removeAct: "Entfernen",
 		removeFromPiNote: "Entfernen nimmt die Person aus allen Orten; was sie erstellt hat, bleibt erhalten.",
-		ownerNotManaged: "Eigentümer können hier nicht entfernt oder abgemeldet werden.",
+		ownerNotManaged: "Eigentümer können nicht entfernt oder abgemeldet werden. Entferne sie zuerst als Eigentümer.",
+		makeOwner: "Zum Eigentümer machen",
+		makeOwnerTitle: (name: string) => `${name} zum Eigentümer machen?`,
+		makeOwnerText: (name: string) =>
+			`Eigentümer können auf diesem Rechner alles tun, auch mit seinen Anmeldungen und Schlüsseln. ${name} sieht dann jede Person und jeden Ort und kann alles ändern.`,
+		makeOwnerAct: "Zum Eigentümer machen",
+		removeOwner: "Als Eigentümer entfernen",
+		removeOwnerTitle: (name: string) => `${name} als Eigentümer entfernen?`,
+		removeOwnerText: (name: string) =>
+			`${name} verliert die Befugnisse eines Eigentümers und die Admin-Rolle in Global, die dazugehört. Die Rollen an Orten bleiben.`,
+		removeOwnerAct: "Als Eigentümer entfernen",
+		machineOwnerLine: "Der Eigentümer dieses Rechners: immer Eigentümer.",
 		removeFromGroup: (group: string) => `Aus ${group} entfernen`,
 		removeMemberNote: (name: string, group: string) =>
 			`Entfernt ${name} aus ${group}; die Person behält ihre Rechte an anderen Orten.`,
+		removeMemberKeptNote: (name: string, group: string) =>
+			`Nimmt die von Hand hinzugefügte Mitgliedschaft heraus; ${name} bleibt über eine andere Quelle in ${group}.`,
 		memberNoPage: "Die Seite dieser Person öffnet sich an einem Ort, den du mit ihr teilst.",
 		usedIn: "Verwendet in",
 		roleInPlace: (place: string) => `Rolle in ${place}`,
@@ -231,6 +243,8 @@ export const catalog = {
 		groupNote: (place: string) =>
 			`Die Admins von ${place} fügen Mitglieder hinzu und entfernen sie. Gib der Gruppe hier eine Rolle oder tritt ihr über einen Einladungslink bei.`,
 		roleHere: "Rolle hier",
+		openGroup: "Gruppe öffnen",
+		noShareHere: "Dort kannst du keine Rollen ändern.",
 		inviteRole: "Ihre Rolle",
 		inviteTarget: "Nach",
 		inviteThisPlace: "Dieser Ort",
@@ -301,8 +315,6 @@ export const catalog = {
 		moveChoices: (count: number, what: string, thing: string) => `${what}: ${count} verwenden hier ${thing}`,
 		moveUnseenThing: "ein Ding, das du nicht sehen kannst",
 		moveArchivedLeftOut: "Archivierte Orte darunter werden nicht mitgezählt.",
-		movedTo: (name: string, to: string) => `${name} nach ${to} verschoben`,
-		moveUndo: "Rückgängig",
 		rowActions: (name: string) => `Aktionen für ${name}`,
 	} satisfies Partial<MessagesOf<typeof page>>,
 } satisfies Translation;

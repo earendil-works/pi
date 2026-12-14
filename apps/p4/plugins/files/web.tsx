@@ -1,7 +1,7 @@
 // The files plugin's web facet: the Files pane and the File pane as side entries of a session view (`SessionParts`,
 // piece `<machine>/<path…>`; the File pane opened only by what opens a file, apart from the views before it), the
 // registry of viewers (`FileViewers`, by name, the first by plugin name keeping one) with its own (text, picture,
-// sound, video, PDF, page), the tokens' implementations (`FilePreview`: a file shown in place; the pickers and Browse),
+// sound, video, PDF, page), the tokens' implementations (`FilePreview`: a file shown in place; the pickers),
 // the `file` mention type's page side (`file-mention-web.tsx`: `@` lists files), the composer's `attach` part
 // (`attach.tsx`: a file from the browser uploaded to the session's uploads folder), and the plugin's texts.
 
@@ -16,7 +16,6 @@ import {
 	FilesPane,
 	type FileViewer,
 	FileViewers,
-	FolderBrowse,
 	FolderPicker,
 	fileViewer,
 } from "./contract.web.ts";
@@ -28,7 +27,7 @@ import { SOUND_VIEWER, VIDEO_VIEWER } from "./media-viewer.tsx";
 import { messages } from "./messages.ts";
 import { PAGE_VIEWER } from "./page-viewer.tsx";
 import { PDF_VIEWER } from "./pdf-viewer.tsx";
-import { FilePickerSheet, FolderBrowseButton, FolderPickerSheet } from "./picker.tsx";
+import { FilePickerSheet, FolderPickerSheet } from "./picker.tsx";
 import { PICTURE_VIEWER } from "./picture-viewer.tsx";
 import { filesRoute } from "./spot.ts";
 
@@ -59,7 +58,6 @@ export default defineFacet((host, self) => {
 		componentOf(FilePreview, FilePreviewPart),
 		componentOf(FolderPicker, FolderPickerSheet),
 		componentOf(FilePicker, FilePickerSheet),
-		componentOf(FolderBrowse, FolderBrowseButton),
 	]);
 	fileMentionPage(self);
 	attachPart(self);

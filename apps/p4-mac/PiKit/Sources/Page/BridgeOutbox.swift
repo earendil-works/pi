@@ -1,5 +1,7 @@
 // The app's messages to the page (ERNDL-1474; the wire format: HostBridgeWire.swift), numbered and in order, over the
-// page that runs their scripts (HostBridge.swift gives WebKit's). The page says `hello` as its bridge starts and the
+// page that runs their scripts (HostBridge.swift gives WebKit's). A message carrying values reads the window's latest
+// as it runs, so values that change faster than the page runs scripts (each frame of a live resize) go out once, not
+// as a queue of stale ones the page would work through after the window stopped. The page says `hello` as its bridge starts and the
 // app answers with its own (`sendHello()`), also after each commit; when to uncover is the window's state's
 // (WindowState.swift). Each message is a script run in the page, one after the other in the order sent: a pointer given
 // again after a `hello` reaches the page after it, and the page takes no pointer before its first `hello` (ERNDL-1474,
@@ -10,7 +12,8 @@
 
 import CoreGraphics
 
-/// The app's messages to one page: numbered, one at a time in the order sent, the pointer's moves coalesced.
+/// The app's messages to one page: numbered, one at a time in the order sent, the values' changes and the pointer's
+/// moves coalesced.
 ///
 /// Used from one actor, the window's: each method that sends takes the caller's isolation, and the scripts' runs come
 /// back on it.
@@ -40,8 +43,10 @@ final class BridgeOutbox {
 	var origin: Origin? {
 		didSet {
 			connectionGeneration += 1
-			// A pointer waiting behind one on its way is the connection's before too.
+			// A pointer, a drag's point or values waiting behind one on its way are the connection's before too.
 			nextPointer = nil
+			nextOver = nil
+			waitingValues = nil
 			isHelloInFlight = false
 		}
 	}
@@ -60,6 +65,8 @@ final class BridgeOutbox {
 			guard oldValue, !isSpeaking else { return }
 			connectionGeneration += 1
 			nextPointer = nil
+			nextOver = nil
+			waitingValues = nil
 			if isHelloInFlight {
 				isHelloInFlight = false
 				onScript?(.delivered)
@@ -78,12 +85,19 @@ final class BridgeOutbox {
 	private var isHelloInFlight = false
 	/// The values given last.
 	private var current: SafeAreas?
+	/// The number of the `values` waiting to go out, until its run starts: a change meanwhile goes with it.
+	private var waitingValues: Int?
 	/// The message sent last, while it is on its way: the next one waits for it.
 	private var sending: Task<Void, Never>?
 	/// The pointer still to give the page (its point `nil`: it left the area), while one given before is on its way.
 	private var nextPointer: Pointer?
 	/// Whether a pointer given to the page is on its way.
 	private var isPointerInFlight = false
+	/// Where the page's own drag is over the page still to tell it (`nil` inside: it left), while one told before is
+	/// on its way.
+	private var nextOver: CGPoint??
+	/// Whether a drag's point told the page is on its way.
+	private var isOverInFlight = false
 
 	/// A pointer to give the page: its number, and its point in the titlebar area (`nil`: it left it).
 	private struct Pointer {
@@ -91,8 +105,29 @@ final class BridgeOutbox {
 		var at: CGPoint?
 	}
 
+	/// A message waiting to go out: one carrying values takes the latest as it runs.
+	private enum Outgoing {
+		case hello(sequence: Int)
+		case values(sequence: Int)
+		case pointer(ask: Int, at: CGPoint?)
+		/// A message carrying no values (a drag's).
+		case plain(HostMessage)
+
+		/// The message on the wire with `values`, the latest; none for one carrying values when there are none (only
+		/// values given make the outbox send a `hello` or `values`).
+		func wire(values: SafeAreas?) -> HostMessage? {
+			switch self {
+			case .hello(let sequence): values.map { .hello(sequence: sequence, values: $0) }
+			case .values(let sequence): values.map { .values(sequence: sequence, values: $0) }
+			case .pointer(let ask, let at): .pointer(ask: ask, at: at)
+			case .plain(let message): message
+			}
+		}
+	}
+
 	/// Takes the window's values: the first are kept for the next `hello`, which carries them (no document has heard
-	/// of any yet); a change goes to the page with a new number (`values`).
+	/// of any yet); a change goes to the page with a new number (`values`), or with the `values` still waiting to go
+	/// out.
 	///
 	/// - Parameters:
 	///   - areas: The window's values.
@@ -100,25 +135,25 @@ final class BridgeOutbox {
 	func update(_ areas: SafeAreas, isolation: isolated any Actor = #isolation) {
 		let changed = current != nil
 		current = areas
-		guard changed else { return }
+		guard changed, waitingValues == nil else { return }
 		sequence += 1
-		send(.values(sequence: sequence, values: areas), isolation: isolation)
+		send(.values(sequence: sequence), isolation: isolation)
 	}
 
-	/// Sends the page the app's `hello`: the current values with a new number, which it returns (none before any
-	/// values, or while the app is silent).
+	/// Sends the page the app's `hello`: the values current as it runs with a new number, which it returns (none before
+	/// any values, or while the app is silent).
 	///
 	/// The page's `ready` with that number or a later one answers it.
 	///
 	/// - Parameter isolation: The caller's actor, on which the script's run comes back.
 	/// - Returns: The `hello`'s number.
 	func sendHello(isolation: isolated any Actor = #isolation) -> Int? {
-		guard let current, isSpeaking else { return nil }
+		guard current != nil, isSpeaking else { return nil }
 		helloGeneration += 1
 		// On its way only if it goes out at all: one that never goes out has no outcome to wait for.
 		isHelloInFlight = page != nil && origin != nil
 		sequence += 1
-		send(.hello(sequence: sequence, values: current), isolation: isolation)
+		send(.hello(sequence: sequence), isolation: isolation)
 		return sequence
 	}
 
@@ -149,14 +184,64 @@ final class BridgeOutbox {
 		}
 	}
 
+	/// Asks the page for the download address of file `file` of its latest drag (FileDrag.swift), numbered `ask`.
+	///
+	/// - Parameters:
+	///   - ask: The ask's number, which the page's answer says.
+	///   - file: The file's id in the page's `drag`.
+	///   - isolation: The caller's actor, on which the script's run comes back.
+	/// - Returns: Whether the ask goes out: none while the app is silent or before it connected.
+	func sendDownload(ask: Int, file: String, isolation: isolated any Actor = #isolation) -> Bool {
+		guard page != nil, origin != nil, isSpeaking else { return false }
+		send(.plain(.download(ask: ask, file: file)), isolation: isolation)
+		return true
+	}
+
+	/// Tells the page where its own drag the app carries is over it (`nil`: it left).
+	///
+	/// The latest only goes out, once the one before was delivered, as the pointer's (a drag moves faster than the page
+	/// needs to hear of it).
+	///
+	/// - Parameters:
+	///   - at: The drag's point in the page, or `nil`.
+	///   - isolation: The caller's actor, on which the script's run comes back.
+	func sendOver(at: CGPoint?, isolation: isolated any Actor = #isolation) {
+		guard isSpeaking else { return }
+		nextOver = .some(at)
+		if !isOverInFlight { flushOver(isolation: isolation) }
+	}
+
+	/// Tells the page its own drag the app carries was dropped on it at `at`, after every point told before.
+	///
+	/// - Parameters:
+	///   - at: Where the drag was dropped, in the page.
+	///   - isolation: The caller's actor, on which the script's run comes back.
+	func sendDrop(at: CGPoint, isolation: isolated any Actor = #isolation) {
+		// A point still waiting would come after the drop: the drop is the drag's last word.
+		nextOver = nil
+		send(.plain(.drop(at: at)), isolation: isolation)
+	}
+
+	/// Sends the drag's point still to tell the page, if any, and the next one once it was run.
+	private func flushOver(isolation: isolated any Actor) {
+		guard let next = nextOver else { return }
+		nextOver = nil
+		isOverInFlight = true
+		send(.plain(.over(at: next)), isolation: isolation) { [weak self] in
+			self?.isOverInFlight = false
+			self?.flushOver(isolation: isolation)
+		}
+	}
+
 	/// Sends `message` to the page once the message before it was run, then calls `done`.
 	///
 	/// Nothing goes out before the app connected.
-	private func send(_ message: HostMessage, isolation: isolated any Actor, done: (() -> Void)? = nil) {
+	private func send(_ message: Outgoing, isolation: isolated any Actor, done: (() -> Void)? = nil) {
 		guard let page, let origin, isSpeaking else {
 			done?()
 			return
 		}
+		if case .values(let sequence) = message { waitingValues = sequence }
 		let before = sending
 		let connectionAtSend = connectionGeneration
 		// The page held weakly, and only once the message before was run: a message waiting keeps no closed page
@@ -167,12 +252,15 @@ final class BridgeOutbox {
 			// Run on the caller's actor, as the outbox's state is.
 			_ = isolation
 			await before?.value
+			// From here a change of the values waits for the next `values`: these take the current ones now.
+			if case .values(let sequence) = message, self?.waitingValues == sequence { self?.waitingValues = nil }
 			// A document that went away meanwhile (a navigation) says `hello` once its bridge starts, and the app
 			// answers it then. Shown anyway meanwhile, what waited goes nowhere either.
-			if self?.connectionGeneration == connectionAtSend, let page {
+			if self?.connectionGeneration == connectionAtSend, let page, let wire = message.wire(values: self?.current)
+			{
 				let outcome: ScriptOutcome?
 				do {
-					try await page.runScript(message, origin: origin)
+					try await page.runScript(wire, origin: origin)
 					outcome = isHello ? .delivered : nil
 				} catch {
 					outcome = .failed

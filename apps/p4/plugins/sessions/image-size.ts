@@ -145,7 +145,14 @@ class Prefix {
 	}
 }
 
-/** The bytes of base64 text `text`. */
+/** The bytes of base64 text `text`; none when it is no base64 (an image's data as a model or a person sent it). */
 function decode(text: string): Uint8Array {
-	return Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
+	let binary: string;
+	try {
+		binary = atob(text);
+	} catch {
+		// `atob` refuses a character outside base64: the size is unknown, as for a broken header.
+		return new Uint8Array();
+	}
+	return Uint8Array.from(binary, (char) => char.charCodeAt(0));
 }

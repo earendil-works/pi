@@ -36,7 +36,7 @@ export const messages = sessionsPlugin.messages({
 		noRecent: "Only a person has recent folders.",
 		// The first-login ask (`first-login.tsx`).
 		noModelYet: "Sign in to a model provider to start a session.",
-		noModelMember: "No model yet. The owner of this Pi signs in to a provider.",
+		noModelMember: "No model yet. An owner of this Pi signs in to a provider.",
 		signIn: "Sign in",
 		loginTitle: "Models",
 		waySignInWhy: "ChatGPT, Claude, Copilot, or an API key.",
@@ -54,6 +54,9 @@ export const messages = sessionsPlugin.messages({
 		machineGone: "a machine no longer here",
 		home: "Home",
 		connecting: "Connecting…",
+		homeUnknown: "can't be read",
+		noMachine: "No machine you may work on here is online.",
+		machineUnusable: "This machine can't be used now. Go back to choose another.",
 		browse: "Browse…",
 		back: "Back",
 		// Where a session runs (`session-location.tsx`).

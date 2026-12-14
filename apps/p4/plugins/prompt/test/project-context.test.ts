@@ -115,9 +115,8 @@ const shown = (path: string, text: string) =>
 /** The section's text for `files` (each from `shown`): the heading, then the files. */
 const expected = (...files: string[]) => [HEADING, ...files].join("\n\n");
 
-/** The part's sections, as a list (`Array.isArray` narrows a readonly array to `any[]`, so the single one is cast). */
-const sections = (part: HarnessPart): readonly PromptSection[] =>
-	part.prompt === undefined ? [] : Array.isArray(part.prompt) ? part.prompt : [part.prompt as PromptSection];
+/** The part's sections (none: an empty list). */
+const sections = (part: HarnessPart): readonly PromptSection[] => part.prompt ?? [];
 
 /**
  * What `part`'s sections render together for a request with `env` under `ctx` (they read no other field of Durable's

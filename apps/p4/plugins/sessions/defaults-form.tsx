@@ -14,7 +14,6 @@ import {
 	ErrorLine,
 	type MakeProps,
 	type OverriddenStart,
-	type ReadOf,
 	RowList,
 	RowNote,
 	SwitchRow,
@@ -23,7 +22,6 @@ import {
 	useMakeState,
 	useMessages,
 	useOverriddenStart,
-	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { ModelPicker, useSessionModels } from "@earendil-works/p4/v1/web/providers";
@@ -49,13 +47,28 @@ export function DefaultsMake({ overrides, ...props }: MakeProps<{ readonly defau
 /**
  * The make form starting from the nearest defaults (else the first ones): their first value known is the form's start
  * and stays, also while the nearest change under the open sheet (another page's Defaults made here, which refuses this
- * make), so the form never leaves under the person's pointer and Make shows the refusal.
+ * make), so the form never leaves under the person's pointer and Make shows the refusal. Defaults that failed are no
+ * start: their words, and Make held, until they are read (never the first ones in their place, which share what a
+ * private place above keeps).
  */
 function FromNearest(props: MakeProps<{ readonly defaults: SessionDefaults }>) {
-	const { defaults, known } = useNearestDefaults(props.workspace);
+	const nearest = useNearestDefaults(props.workspace);
 	const [start, setStart] = useState<SessionDefaults>();
-	if (start === undefined && known) setStart(defaults ?? FIRST_DEFAULTS);
-	return start === undefined ? null : <MakeForm {...props} value={start} />;
+	if (start === undefined && nearest.kind === "ready") setStart(nearest.defaults ?? FIRST_DEFAULTS);
+	if (start !== undefined) return <MakeForm {...props} value={start} />;
+	return nearest.kind === "failed" ? <NoStart error={nearest.error} onState={props.onState} /> : null;
+}
+
+/** Defaults that failed to read: their words, Make held saying them. */
+function NoStart({
+	error,
+	onState,
+}: {
+	readonly error: string;
+	readonly onState: MakeProps<{ readonly defaults: SessionDefaults }>["onState"];
+}) {
+	useMakeState(onState, () => ({ kind: "missing", line: error }), [error]);
+	return <ErrorLine text={error} />;
 }
 
 /**
@@ -71,14 +84,12 @@ function FromThing({
 		SessionDefaultsKind,
 		props.workspace,
 		thing,
-		useDefaults,
+		DEFAULTS,
+		(data) => data.defaults,
 		FIRST_DEFAULTS,
 	);
 	return start === undefined ? null : <MakeForm {...props} source={source} value={start} />;
 }
-
-/** The defaults, as Read gives them. */
-const useDefaults = (read: ReadOf<typeof SessionDefaultsKind> | undefined) => useWatch(read?.defaults);
 
 /**
  * The make form over `value`: the rows, each change kept here and the whole defaults told to the frame; `source`, how
@@ -128,7 +139,8 @@ export function DefaultsSettings({
 			<DefaultsRows
 				disabled={action.pending}
 				onChange={
-					edit === undefined ? undefined : (changed) => void action.run((ctx) => edit.setFields(changed, ctx))
+					// Live picks: one while the last is out goes too (`overlap`), the latest wins.
+					edit === undefined ? undefined : (changed) => void action.overlap((ctx) => edit.setFields(changed, ctx))
 				}
 				value={held.data.defaults}
 				workspace={workspace}
@@ -153,7 +165,8 @@ function DefaultsRows({
 	readonly onChange: ((changed: Partial<SessionDefaults>) => void) | undefined;
 	readonly disabled?: boolean;
 }) {
-	const models = useSessionModels(workspace, "new");
+	const held = useSessionModels(workspace, "new");
+	const models = held.kind === "ready" ? held.rows : undefined;
 	const { t } = useMessages(messages);
 	return (
 		<>
@@ -189,6 +202,9 @@ function DefaultsRows({
 					onChange={onChange === undefined ? undefined : (shared) => onChange({ shared })}
 				/>
 			</RowList>
+			{held.kind === "failed" || held.kind === "unavailable" ? (
+				<ErrorLine text={held.kind === "failed" ? held.error : held.why} />
+			) : null}
 		</>
 	);
 }

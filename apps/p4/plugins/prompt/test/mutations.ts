@@ -1,6 +1,6 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the prompt plugin's rules: the instructions kind's
 // declaration, its server (the store, the first text, the value gone with the thing), its harness part's prompt
-// section, and its Settings form; the AGENTS.md files kind's declaration, its server (Pi's one thing, the switches),
+// section (its order: the farthest place first, each place's by name), and its Settings form; the AGENTS.md files kind's declaration, its server (Pi's one thing, the switches),
 // its make form, and its harness part's section (which files, by which switch, in which order, read how); the prompt
 // context's files (read again on a change and a switch turned, their follow ended with its last holder, a joined read
 // outliving the caller that started it) and their list in a session's Settings.
@@ -118,13 +118,22 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the nearest instructions come last",
 		file: `${P}/worker.ts`,
-		find: "const texts = things.flatMap(",
-		replace: "const texts = things.toReversed().flatMap(",
+		find: "named.sort((a, b) => b.held.depth - a.held.depth || compareNames(a, b));",
+		replace: "named.sort((a, b) => a.held.depth - b.held.depth || compareNames(a, b));",
 		tests: E2E,
 		fails: 'did not match the regular expression /<instructions id="coding-rules"',
 	},
+	{
+		rule: "each place's instructions come by name",
+		file: `${P}/worker.ts`,
+		find: "named.sort((a, b) => b.held.depth - a.held.depth || compareNames(a, b));",
+		replace: "named.sort((a, b) => b.held.depth - a.held.depth);",
+		tests: WORKER,
+		fails: "Pi's first, then s1's by name",
+	},
 	// No rule for the editor keyed by its thing: every way to another thing's Settings face changes the history entry,
-	// which closes the editor's sheet first (web.test.ts' "keeps Anna's draft to its own thing" pins the outcome).
+	// which closes the editor's sheet first (instructions-settings.test.tsx' "keeps Anna's draft to its own thing" pins the
+	// outcome).
 	{
 		rule: "a session's own agents (Editors of it) don't make AGENTS.md files: agents only at Admin",
 		file: `${P}/contract.ts`,
@@ -531,24 +540,17 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the AGENTS.md files show under the thing in effect only",
 		file: "plugins/prompt/place-location.tsx",
-		find: "inEffect !== null && inEffect.thing !== thing",
+		find: "inEffect.row !== null && inEffect.row.thing !== thing",
 		replace: "false",
-		tests: ["plugins/prompt/test/agents-files-session.test.ts"],
+		tests: ["plugins/prompt/test/agents-files-session.stand-ins.test.tsx"],
 		fails: "the nearer setting's line",
-	},
-	{
-		rule: "the switches' hook answers one object while both switches stay",
-		file: `${P}/switches-form.tsx`,
-		find: "return useMemo(() => (user === undefined || project === undefined ? undefined : { user, project }), [user, project]);",
-		replace: "return user === undefined || project === undefined ? undefined : { user, project };",
-		tests: [`${P}/test/switches-form.test.tsx`],
 	},
 	{
 		rule: "a skill's row takes its fields: one skill changing draws its row alone",
 		file: `${P}/skills-form.tsx`,
 		find: "const SkillRow = memo(function SkillRow({",
 		replace: "const SkillRow = (function SkillRow({",
-		tests: [`${P}/test/skills-form.test.tsx`],
+		tests: [`${P}/test/skills-form.stand-ins.test.tsx`],
 	},
 ];
 

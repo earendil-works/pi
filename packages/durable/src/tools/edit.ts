@@ -14,7 +14,7 @@ import {
 } from "./edit-diff.ts";
 import { requireEnv } from "./env.ts";
 import { withFileMutationQueue } from "./file-mutation-queue.ts";
-import { resolveToolPath } from "./path-utils.ts";
+import { resolveReadToolPath } from "./path-utils.ts";
 
 const replaceEditSchema = obj(
 	{
@@ -99,11 +99,14 @@ export function createEditTool(): ToolRegistration<typeof editSchema, EditToolDe
 		description:
 			"Edit a single file using exact text replacement. Every edits[].oldText must match a unique, non-overlapping region of the original file. If two changes affect the same block or nearby lines, merge them into one edit instead of emitting overlapping edits. Do not include large unchanged regions just to connect distant changes.",
 		parameters: editSchema,
+		// A caller listing its calls (code mode) keeps the file, which its cut arguments may lose behind the content.
+		subject: ({ path }) => ({ path }),
 		prepareArguments: prepareEditArguments,
 		async execute(args, api, context) {
-			const { path, edits } = validateEditInput(args);
+			const { path: given, edits } = validateEditInput(args);
 			const env = requireEnv(api);
-			const absolutePath = await resolveToolPath(env, path, context);
+			// Messages and the patch name the spelling found.
+			const { spelling: path, absolutePath } = await resolveReadToolPath(env, given, context);
 			return withFileMutationQueue(
 				env,
 				absolutePath,

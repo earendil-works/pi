@@ -36,6 +36,7 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { callerKey, Gives } from "@earendil-works/p4/v1/server";
 import {
 	type HarnessPart,
 	type HeldThing,
@@ -118,7 +119,8 @@ export type KindServer<K extends ThingKind> = {
 	/**
 	 * Runs `fn` with session `session`'s agent holding `things` in `workspace`: the part the kind's harness part gives
 	 * for them and the session's objects (`workspace`'s `Workspace` held as the worker; no agent thing: reading it, or
-	 * waiting for a give, throws), and the held things.
+	 * waiting for a give, throws), and the held things, in the order given, each with its depth as the holding counts it
+	 * (how far above `workspace` it lives).
 	 */
 	giving<T>(
 		at: { readonly session: SessionId; readonly workspace: WorkspaceId },
@@ -224,11 +226,15 @@ export async function kindServerOn<K extends ThingKind>(
 			const entry = contributed.flatMap(({ value }) => value).find(({ kind }) => kind === Kind.name);
 			if (entry === undefined) throw new Error(`${Kind.name}: the worker facet contributes no harness part`);
 			const principal: P4Principal = { kind: "worker", session };
+			// Each thing's depth from the server's one answer for the session's agents there, as the holding reads it.
+			const depths = await answersOf(host, workspace, principal, context);
 			return host.root(
 				async (ctx) => {
 					const held: HeldThing<K>[] = [];
 					for (const thing of idList) {
+						// A thing the worker isn't let in on is refused here, as a holding never gets it.
 						const ref = await get(ctx, workspace, thing);
+						const depth = depthOf(depths, thing);
 						// A kind's contract is remote, so its reference has `granted`; the holding reads it the same
 						// way.
 						const granted = (ref as unknown as { readonly granted: ReadonlySet<string> }).granted;
@@ -236,7 +242,7 @@ export async function kindServerOn<K extends ThingKind>(
 							// `K` is one kind: `IdOfEither<K>` is its `IdOf`, which TypeScript can't resolve for a generic `K`.
 							thing: thing as IdOfEither<K>,
 							workspace,
-							depth: 0,
+							depth,
 							kind: Kind.name,
 							implements: Kind.info.interface?.name ?? NO_KIND,
 							ref,
@@ -358,4 +364,29 @@ export async function workerObjects(workspace: WorkspaceId, ctx: Ctx<P4Principal
 			throw new Error("kind-server: this tier has no harness to give a part (testHarness has one)");
 		},
 	};
+}
+
+/**
+ * What `principal` is given in `workspace` now: the server's one snapshot of its answers (`Gives`, as the sessions
+ * plugin's `AgentThings` serves a worker), held for the question and released.
+ */
+async function answersOf(
+	host: ThingsHost["host"],
+	workspace: WorkspaceId,
+	principal: P4Principal,
+	context: Context,
+): Promise<Readonly<Record<string, { readonly depth: number }>>> {
+	const gives = await host.get(Gives, { workspace, callerKey: callerKey(principal) }, context);
+	try {
+		return gives.answers.value;
+	} finally {
+		await gives.release();
+	}
+}
+
+/** `thing`'s depth in `answers`; one missing there (given only after they were read) throws, never a guessed depth. */
+function depthOf(answers: Readonly<Record<string, { readonly depth: number }>>, thing: string): number {
+	const answer = answers[thing];
+	if (answer === undefined) throw new Error(`kindServer.giving: ${thing} isn't given to the session's agents there`);
+	return answer.depth;
 }

@@ -14,7 +14,7 @@ const messages = hostedPick.messages({ en: { title: "Pick" } });
 export const PickView = hostedPick.view("pick");
 
 export default defineFacet((_host, self) => {
-	workspaceView(self, {
+	workspaceView<readonly [], string | undefined>(self, {
 		id: PickView,
 		title: messages.message("title"),
 		route: {
@@ -26,7 +26,7 @@ export default defineFacet((_host, self) => {
 });
 
 /** The view: its page, `list` once it started. */
-function Pick({ route }: WorkspaceViewProps<string | undefined>) {
+function Pick({ route }: WorkspaceViewProps<readonly [], string | undefined>) {
 	useEffect(() => {
 		if (route.value === undefined) route.replace("list");
 	}, [route]);

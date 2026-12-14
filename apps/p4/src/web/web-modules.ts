@@ -12,6 +12,7 @@ import * as ElanorMarkdown from "@earendil-works/elanor-markdown/react";
 import * as Elanor from "@earendil-works/elanor-react";
 import * as v1 from "@earendil-works/p4/v1";
 import * as v1web from "@earendil-works/p4/v1/web";
+import * as v1webKit from "@earendil-works/p4/v1/web/kit";
 import * as Marked from "marked";
 import * as React from "react";
 import * as jsx from "react/jsx-runtime";
@@ -23,6 +24,7 @@ import type { KINDS } from "../app.ts";
 export const WEB_MODULES = {
 	"@earendil-works/p4/v1": v1,
 	"@earendil-works/p4/v1/web": v1web,
+	"@earendil-works/p4/v1/web/kit": v1webKit,
 	react: React,
 	"react/jsx-runtime": jsx,
 	"react-dom": ReactDom,

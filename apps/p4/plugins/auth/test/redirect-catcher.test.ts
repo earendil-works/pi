@@ -7,8 +7,8 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 import type { AuthRedirectAccepts } from "@earendil-works/p4/v1";
+import { OAUTH_CALLBACK_PATH } from "../contract.server.ts";
 import { OAuthReturns } from "../oauth-returns.ts";
-import { CALLBACK_PATH } from "../own.ts";
 import { redirectCatcher } from "../redirect-catcher.ts";
 
 const LOCAL = "http://127.0.0.1:8788";
@@ -32,15 +32,18 @@ function ask(origin: string, accepts: AuthRedirectAccepts, state: string | null 
 
 /** The browser's return to `origin`'s callback with `query`. */
 function back(origin: string, query: string) {
-	return returns.receive({ origin, path: CALLBACK_PATH, query: new URLSearchParams(query) });
+	return returns.receive({ origin, path: OAUTH_CALLBACK_PATH, query: new URLSearchParams(query) });
 }
 
 describe("which redirects it catches", () => {
 	it("catches a loopback flow's redirect on a loopback http origin with a port, on Pi's callback there", async () => {
 		for (const origin of [LOCAL, "http://localhost:8788"]) {
-			assert.equal((await ask(origin, { type: "loopback" }))?.uri, `${origin}${CALLBACK_PATH}`);
+			assert.equal((await ask(origin, { type: "loopback" }))?.uri, `${origin}${OAUTH_CALLBACK_PATH}`);
 		}
-		assert.equal((await ask(LOCAL, { type: "loopback", path: CALLBACK_PATH }))?.uri, `${LOCAL}${CALLBACK_PATH}`);
+		assert.equal(
+			(await ask(LOCAL, { type: "loopback", path: OAUTH_CALLBACK_PATH }))?.uri,
+			`${LOCAL}${OAUTH_CALLBACK_PATH}`,
+		);
 	});
 
 	it("leaves a loopback flow to listen itself on any other origin, or when it needs another path", async () => {
@@ -51,9 +54,9 @@ describe("which redirects it catches", () => {
 	});
 
 	it("catches an `any` flow's redirect on a loopback or https origin", async () => {
-		assert.equal((await ask(LOCAL, { type: "any" }))?.uri, `${LOCAL}${CALLBACK_PATH}`);
+		assert.equal((await ask(LOCAL, { type: "any" }))?.uri, `${LOCAL}${OAUTH_CALLBACK_PATH}`);
 		const https = "https://pi.example.test";
-		assert.equal((await ask(https, { type: "any" }))?.uri, `${https}${CALLBACK_PATH}`);
+		assert.equal((await ask(https, { type: "any" }))?.uri, `${https}${OAUTH_CALLBACK_PATH}`);
 		assert.equal(await ask("http://pi.lan:8788", { type: "any" }), undefined);
 	});
 
@@ -68,7 +71,7 @@ describe("what the flow gets", () => {
 		const caught = await ask(LOCAL, { type: "loopback" }, STATE);
 		assert.equal(back(LOCAL, `state=${STATE}&code=one%2Btwo&iss=https%3A%2F%2Fissuer.test`), "received");
 		const reached = new URL((await caught?.wait()) ?? "");
-		assert.equal(`${reached.origin}${reached.pathname}`, `${LOCAL}${CALLBACK_PATH}`);
+		assert.equal(`${reached.origin}${reached.pathname}`, `${LOCAL}${OAUTH_CALLBACK_PATH}`);
 		assert.deepEqual(Object.fromEntries(reached.searchParams), {
 			code: "one+two",
 			state: STATE,
@@ -79,7 +82,7 @@ describe("what the flow gets", () => {
 	it("gives a denial as the address with the denial, the provider's words left out", async () => {
 		const caught = await ask(LOCAL, { type: "loopback" }, STATE);
 		assert.equal(back(LOCAL, `state=${STATE}&error=access_denied&error_description=Nope`), "denied");
-		assert.equal(await caught!.wait(), `${LOCAL}${CALLBACK_PATH}?state=${STATE}&error=access_denied`);
+		assert.equal(await caught!.wait(), `${LOCAL}${OAUTH_CALLBACK_PATH}?state=${STATE}&error=access_denied`);
 	});
 
 	it("closes when the flow stops waiting or the attempt ends", async () => {

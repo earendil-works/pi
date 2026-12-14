@@ -19,6 +19,7 @@
 			"@earendil-works/p4/v1/server": ["./src/api/v1/server.ts"],
 			"@earendil-works/p4/v1/worker": ["./src/api/v1/worker.ts"],
 			"@earendil-works/p4/v1/web": ["./src/api/v1/web.ts"],
+			"@earendil-works/p4/v1/web/kit": ["./src/api/v1/web-kit.ts"],
 			"@earendil-works/p4/v1/testing": ["./src/api/v1/testing.ts"],
 			"@earendil-works/p4/v1/testing/page": ["./src/api/v1/testing-page.ts"],
 			"@earendil-works/p4/v1/server/*": ["./plugins/*/contract.server.ts"],

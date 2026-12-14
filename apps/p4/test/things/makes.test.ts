@@ -1,8 +1,9 @@
-// `makes` (`makes.ts`, target §8; things-decisions 168, 229), the rule alone over a catalog of the test kinds: a kind is
-// offered when the caller's rung reaches its `make` for their party kind and its `for` covers them; never a kind without
-// `make` (only its plugin makes it), a workspace kind where workspaces aren't held (a leaf, an unregistered kind), an
-// `override` kind with one living here, or, for agents, a kind that gives agents no tick; `makes` a sorted list of kind
-// names; `mayMake`; catalogs and offers compared field by field.
+// `makes` (`makes.ts`, target §8; things-decisions 168, 229), the rule alone over a catalog of the test kinds: a kind
+// is offered when the caller's rung reaches its `make` for their party kind and its `for` covers them; never a kind
+// without `make` (only its plugin makes it), a workspace kind or a kind that only shapes workspaces made below
+// (`appliesOnlyBelow`) where workspaces aren't held (a leaf, an unregistered kind), an `override` kind with one living
+// here, or, for agents, a kind that gives agents no tick; `makes` a sorted list of kind names; `mayMake`; catalogs and
+// offers compared field by field.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -50,6 +51,15 @@ const Ssh = testNames.thing("ssh", {
 	version: 1,
 	make: { atLeast: editor, for: "people" },
 	ticks: {},
+});
+
+/** Session defaults' shape: an `override` kind whose things only shape workspaces made below (`appliesOnlyBelow`). */
+const Preset = testNames.thing("preset", {
+	version: 1,
+	make: { atLeast: { people: editor, agents: admin } },
+	override: true,
+	appliesOnlyBelow: true,
+	ticks: { use: { label: label("use"), atLeast: viewer } },
 });
 
 const item = <T>(value: T, plugin = "test"): TableItem<T> => ({ plugin, value });
@@ -109,6 +119,18 @@ describe("what a caller may make", () => {
 		assert.ok(!unknown.includes(Space.name) && unknown.includes(Board.name));
 	});
 
+	it("offers a kind that only shapes workspaces made below only where workspaces are held", () => {
+		const withPreset = catalogOf(new Map([...KINDS, [Preset.name, item(Preset.info)]]), workspaceKinds());
+		const offered = (here: KindName, audience: "people" | "agents" = "people", role: Role = editor) =>
+			makesOf(withPreset, here, role, audience, () => false).includes(Preset.name);
+		assert.equal(offered(Space.name), true);
+		assert.equal(offered(Space.name, "agents", admin), true);
+		for (const here of [TestSession.name, TestLeaf.name, "test.gone" as KindName]) {
+			assert.equal(offered(here), false, `people in ${here}`);
+			assert.equal(offered(here, "agents", admin), false, `agents in ${here}`);
+		}
+	});
+
 	it("offers an override kind only where none of it lives", () => {
 		assert.ok(makes(editor, "people").includes(Defaults.name));
 		assert.ok(!makes(editor, "people", Space.name, [Defaults.name]).includes(Defaults.name));
@@ -133,6 +155,9 @@ describe("mayMakeKind", () => {
 		assert.equal(mayMakeKind(kind(Space.name), editor, "people", false), false);
 		assert.equal(mayMakeKind(kind(Tools.name), admin, "people", true), false);
 		assert.equal(mayMakeKind(kind(Board.name), "none", "people", true), false);
+		const preset = catalogOf(new Map([[Preset.name, item(Preset.info)]]), workspaceKinds()).kind(Preset.name)!;
+		assert.equal(mayMakeKind(preset, editor, "people", true), true);
+		assert.equal(mayMakeKind(preset, admin, "people", false), false);
 	});
 });
 
@@ -148,6 +173,14 @@ describe("mayMake and comparisons", () => {
 		const fewer = new Map(KINDS);
 		fewer.delete(Note.name);
 		assert.equal(sameCatalog(CATALOG, catalogOf(fewer, workspaceKinds())), false);
+		// A kind changed only in `appliesOnlyBelow` (a reload of its plugin): another catalog.
+		const below = new Map(KINDS);
+		below.set(Defaults.name, item({ ...Defaults.info, appliesOnlyBelow: true }));
+		assert.equal(sameCatalog(CATALOG, catalogOf(below, workspaceKinds())), false);
+		// A kind changed only in `override` (one per place, then not): another catalog.
+		const additive = new Map(KINDS);
+		additive.set(Defaults.name, item({ ...Defaults.info, override: false }));
+		assert.equal(sameCatalog(CATALOG, catalogOf(additive, workspaceKinds())), false);
 		assert.equal(sameMakes([Board.name], [Board.name]), true);
 		assert.equal(sameMakes([Board.name], [Login.name]), false);
 		assert.equal(sameMakes([], [Board.name]), false);

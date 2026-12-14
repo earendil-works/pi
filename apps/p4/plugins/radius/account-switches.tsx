@@ -1,24 +1,16 @@
-// What the Pi adds on sign-in: the linked model provider and the MCP server. Only the owner turns either switch.
+// What the Pi adds on sign-in: Radius's models and the MCP server. Only the owner turns either switch.
 
 import { ErrorLine, RowHeading, RowList, SwitchRow, useAction, useMessages, useWatch } from "@earendil-works/p4/v1/web";
-import type { HeldAccount, Managed } from "./account-settings.tsx";
+import type { Managed } from "./account-settings.tsx";
 import { messages } from "./messages.ts";
 
 /** The two independent switches in Global → Radius. */
-export function AccountSwitches({
-	held,
-	manage,
-	owner,
-}: {
-	readonly held: HeldAccount;
-	readonly manage: Managed;
-	readonly owner: boolean;
-}) {
+export function AccountSwitches({ manage, owner }: { readonly manage: Managed; readonly owner: boolean }) {
 	const { t } = useMessages(messages);
 	const models = useWatch(manage.models);
 	const tools = useWatch(manage.tools);
-	const setModels = useAction(held);
-	const setTools = useAction(held);
+	const setModels = useAction(manage);
+	const setTools = useAction(manage);
 	if (models === undefined || tools === undefined) return null;
 	return (
 		<>

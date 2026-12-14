@@ -61,7 +61,7 @@ function ofKind(value: unknown, kind: string): boolean {
 	return inThisVersion(value) && "kind" in value && value.kind === kind;
 }
 
-/** Whether `value` is a number a host gives: an integer from 0 to 2^53 - 1 (`spec/schemas.ts`, `Sequence`). */
+/** Whether `value` is a number a host gives: an integer from 1 to 2^53 - 1 (`spec/schemas.ts`, `Sequence`). */
 function isSequence(value: unknown): value is number {
-	return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+	return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
 }

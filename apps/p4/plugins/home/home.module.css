@@ -1,6 +1,51 @@
-/* The home app (home-app.tsx): space above and below its column, which Elanor's `Container` pads only inline. Elanor's
- * tokens only. */
+/* The home app (home-app.tsx): space above and below its column, which Elanor's `Container` pads only inline; right
+ * after the intro, its sections rise in one after another while the intro fades (opacity only with reduced motion).
+ * Elanor's tokens only. */
 
 .home {
 	padding-block: var(--semantic-dimension-space-padding-large);
+}
+
+@keyframes rise {
+	from {
+		opacity: 0;
+		transform: translateY(16px);
+	}
+
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.entering > * {
+	animation: rise 620ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.entering > :nth-child(2) {
+	animation-delay: 90ms;
+}
+
+.entering > :nth-child(3) {
+	animation-delay: 180ms;
+}
+
+.entering > :nth-child(4) {
+	animation-delay: 270ms;
+}
+
+.entering > :nth-child(n + 5) {
+	animation-delay: 360ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	@keyframes rise {
+		from {
+			opacity: 0;
+		}
+
+		to {
+			opacity: 1;
+		}
+	}
 }

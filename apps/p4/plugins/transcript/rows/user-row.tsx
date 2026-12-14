@@ -95,7 +95,7 @@ export function UserMessage(props: {
 					<AgentText text={props.text} />
 				</Message.Text>
 			) : (
-				<Message.Text showLessLabel={labels.showLess} showMoreLabel={labels.showMore}>
+				<Message.Text className={styles.saidText} showLessLabel={labels.showLess} showMoreLabel={labels.showMore}>
 					<SaidText mentions={props.mentions ?? NO_MENTIONS} text={props.text} />
 				</Message.Text>
 			)}

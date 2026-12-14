@@ -1,12 +1,11 @@
 // The things layer on the page, a core facet of the base's page (`thingsPageFacet`): two page holds, the install's
 // default app (`DefaultApp`, held for the page's life, so home reads it without a fetch) and the page's view host
 // bound to what the page shows (`PageHostBinding`); and its registries (no component, so a Node test loads them on a
-// host of its own): the registries every kind's plugin contributes to (`pi.things.pages`,
-// each kind's page entry; `pi.things.workspace-pages`, each workspace kind's;
-// `pi.things.plugin-titles`, the add dialog's headings; `pi.things.interface-headings`
-// and `pi.things.interface-views`, each plugin's per interface; `pi.things.page-holds`,
-// the page's holds; `pi.things.apps`, every app; `pi.things.recommended`, what "+ New" puts first, by place kind), its
-// own texts, its heading and the look of its workspace kind, Pi.
+// host of its own): the registries every kind's plugin contributes to (`pi.things.pages`, each kind's page entry;
+// `pi.things.workspace-pages`, each workspace kind's; `pi.things.plugin-titles`, the add dialog's headings;
+// `pi.things.interface-headings`, each plugin's per interface; `pi.things.page-holds`, the page's holds;
+// `pi.things.apps`, every app; `pi.things.recommended`, what "+ New" puts first, by place kind), its own texts, its
+// heading and the look of its workspace kind, Pi.
 
 import { defineFacet, type FacetHost, type FacetSelf, type P4Principal, Translations } from "@earendil-works/p4/v1";
 import { FolderIcon, useHeld } from "@earendil-works/p4/v1/web";
@@ -24,7 +23,6 @@ import { thingsPlugin } from "./plugin.ts";
 import { byPlace, Recommended } from "./recommended.ts";
 import {
 	InterfaceHeadings,
-	InterfaceViews,
 	PluginTitles,
 	pluginTitle,
 	ThingPages,
@@ -63,9 +61,6 @@ export function servePageRegistries(host: FacetHost<P4Principal>, self: FacetSel
 	});
 	host.serve(InterfaceHeadings, {
 		compose: (table, { report }) => collectedByPlugin(table, (heading) => heading.interface.name, report),
-	});
-	host.serve(InterfaceViews, {
-		compose: (table, { report }) => collectedByPlugin(table, (views) => views.interface.name, report),
 	});
 	serveViewRegistries(host);
 	serveApps(host);

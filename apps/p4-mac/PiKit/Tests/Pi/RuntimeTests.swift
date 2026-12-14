@@ -209,6 +209,17 @@ import Testing
 			FileManager.default.fileExists(atPath: first.directory.appending(path: "kept").path(percentEncoded: false)))
 	}
 
+	@Test func `The key of a manifest read in several pieces is its sha256, the name copies already have`() throws {
+		// Over a piece and no multiple of it: a last piece that is short.
+		var files = Fixture.files
+		for index in 0..<1_000 { files["p4/node_modules/many/\(index).js"] = "\(index)" }
+		try fixture.write(files)
+		let size = try #require(
+			try fixture.payload.appending(path: "MANIFEST").resourceValues(forKeys: [.fileSizeKey]).fileSize)
+		try #require(size > hashPieceSize && size % hashPieceSize != 0)
+		#expect(try fixture.copy().key == (try fixture.key))
+	}
+
 	@Test func aNewPayloadsCopyLeavesTheOtherCopiesAlone() throws {
 		let old = try fixture.copy()
 		var files = Fixture.files
@@ -222,14 +233,14 @@ import Testing
 	}
 
 	@Test func aPayloadReplacedWhileItIsCopiedLeavesNothingUnderTheKeyItWasReadAs() throws {
-		// The manifest as the copy read it before waiting for the lock; the app replaced meanwhile (an update).
-		let read = try Data(contentsOf: fixture.payload.appending(path: "MANIFEST"))
+		// The manifest's key as the copy read it before waiting for the lock; the app replaced meanwhile (an update).
+		let key = SHA256.hash(data: try Data(contentsOf: fixture.payload.appending(path: "MANIFEST")))
 		var files = Fixture.files
 		files["build.json"] = #"{ "commit": "def456", "committedAt": "2026-12-02T15:04:05Z", "node": "v26.13.1" }"#
 		try fixture.write(files)
 		let (payload, root) = (fixture.payload, fixture.root)
 		#expect(throws: RuntimeCopyError.changed) {
-			try bounded { try copyRuntime(manifest: read, from: payload, into: root) }
+			try bounded { try copyRuntime(key: key, from: payload, into: root) }
 		}
 		#expect(try fixture.copies() == [])
 		#expect(try fixture.copy().build.commit == "def456", "the next copy is the payload as it is then")

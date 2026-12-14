@@ -5,9 +5,10 @@
 // its path (on another machine, by its name and path), by its switches (`project-context.ts`), as the worker's loads
 // keep them per location (`loads.ts`: watched, read again after a change); the server's machine is read through an
 // environment of its own, this worker running there. The instructions kind's: the instructions things the agent holds
-// (held means Read, for people and agents alike) give one prompt section: a heading line, then each thing's text,
-// tagged with the thing's id and name, in held order (nearest last). The section reads the things' references at each
-// request, so a text changed with Edit, or a thing renamed, reaches the next request without the part being called
+// (held means Read, for people and agents alike; one hidden at a place on the way is never held there) give one prompt
+// section: a heading line, then each thing's text, tagged with the thing's id and name, the farthest place's first and
+// each place's by name (`compareNames`). The section reads the things' references at each request, so a text changed
+// with Edit, or a thing renamed (reordered among its place's), reaches the next request without the part being called
 // again; a thing with an empty text is left out, and with none left (none held too) the section is left out, as pi
 // sends nothing without instructions. A thing that goes away (deleted, moved out of reach, the agents taken out by a
 // None row or a hide) keeps its last text here until the harness gives the part again without it (a reference keeps
@@ -20,7 +21,7 @@
 // where the conversations work (the open harness's `locations`, across a reload of the harness) through one object of
 // the facet's.
 
-import { contribute, defineFacet, untilAborted, withTicks } from "@earendil-works/p4/v1";
+import { compareNames, contribute, defineFacet, untilAborted, withTicks } from "@earendil-works/p4/v1";
 import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
 import { NodeExecutionEnv, type PromptSection } from "@earendil-works/p4/v1/worker";
 import {
@@ -55,10 +56,10 @@ export default defineFacet((host, self) => {
 		// Ready once the places' files are read: the first request has a section for each of its files.
 		ready: (context) => loads.ready(context),
 	}));
-	thingHarness(self, InstructionsKind, (things) => ({ prompt: instructionsSection(things) }));
+	thingHarness(self, InstructionsKind, (things) => ({ prompt: [instructionsSection(things)] }));
 	thingHarness(self, SkillsKind, (things, objects) => ({
 		// An `override` kind: the nearest held applies; none held, no section renders.
-		prompt: skillsSection(things.at(-1), skills),
+		prompt: [skillsSection(things.at(-1), skills)],
 		effect: async (_h, context) => skills.hold(objects, context),
 		// Ready once the places' lists had their first look: the first request lists its skills.
 		ready: (context) => skills.ready(context),
@@ -114,17 +115,23 @@ export default defineFacet((host, self) => {
 /** What the agent reads before the texts. */
 const PREFACE = "Project specific instructions:";
 
-/** The section of `things`: every non-empty text, tagged with its thing's id and name; none, left out. */
+/**
+ * The section of `things` (held nearest last): every non-empty text, tagged with its thing's id and name, the farthest
+ * place's first, each place's by name; none, left out.
+ */
 function instructionsSection(things: readonly HeldThing<typeof InstructionsKind>[]): PromptSection {
 	return {
 		key: "workspace_instructions",
 		render: () => {
-			const texts = things.flatMap(({ thing, ref }) => {
+			// Names read at each request: a rename since the last one reorders its place's texts.
+			const named = things.map((held) => ({ held, thing: held.thing, name: held.ref.name.value }));
+			named.sort((a, b) => b.held.depth - a.held.depth || compareNames(a, b));
+			const texts = named.flatMap(({ held: { thing, ref }, name }) => {
 				const text = withTicks(ref, "read")?.text.value;
 				if (text === undefined || text === "") return [];
 				// The text goes in as written: its authors hold Edit (people at Editor, a setup agent at Admin), trusted not to
 				// close the tag in it.
-				return [`<instructions id="${thing}" name="${attribute(ref.name.value)}">\n${text}\n</instructions>`];
+				return [`<instructions id="${thing}" name="${attribute(name)}">\n${text}\n</instructions>`];
 			});
 			return texts.length === 0 ? undefined : [PREFACE, ...texts].join("\n\n");
 		},

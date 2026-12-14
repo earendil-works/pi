@@ -1,6 +1,7 @@
-// The mcp plugin's store (`store.ts`): a store version 1 or 2 wrote opens with version 3, each server read as version
-// 3 stores it (its transport kept, no source; version 1's with no sign-in, or a sign-in a build that never shipped kept
-// at version 1 as `secret`, renamed), so a Pi that made MCP servers before keeps them working.
+// The mcp plugin's store (`store.ts`): a store version 1, 2 or 3 wrote opens with version 4, each server read as
+// version 4 stores it (its transport kept, no source before version 3; version 1's with no sign-in, or a sign-in a
+// build that never shipped kept at version 1 as `secret`, renamed; version 3's folder, POSIX only then, as written), so
+// a Pi that made MCP servers before keeps them working; version 4 stores a Windows folder too.
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -8,25 +9,49 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+	arr,
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
 	type Facet,
 	type Host,
 	keyed,
+	lit,
 	method,
+	nul,
 	obj,
 	openStore,
+	opt,
 	type P4Principal,
 	Server,
 	type Static,
 	sqliteBackend,
+	str,
+	union,
 } from "@earendil-works/p4/v1";
 import { callerKey, openNodeSqliteDatabase } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { McpServerId, McpServerKind } from "../contract.ts";
 import { mcpPlugin } from "../plugin.ts";
-import { McpStore, StoredV1, StoredV2, serveStore } from "../store.ts";
+import { McpStore, serveStore } from "../store.ts";
+
+/** A transport as versions 1 to 3 stored it: a stdio server's folder POSIX only. */
+const TransportV3 = union([
+	obj({ kind: lit("http"), url: str() }),
+	obj({
+		kind: lit("stdio"),
+		command: str(),
+		args: arr(str()),
+		folder: opt(str({ min: 1, max: 4096, pattern: "^/" })),
+	}),
+	nul(),
+]);
+
+/** Version 1's stored server, as version 1 declared it (frozen here: the store's own is the current one's). */
+const StoredV1 = obj({ transport: TransportV3, secret: opt(str()), retired: opt(arr(str())) });
+
+/** Version 2's stored server, as version 2 declared it: no source. */
+const StoredV2 = obj({ transport: TransportV3, token: str(), retired: arr(str()) });
 
 /** Version 1 of the servers' document, as version 1 declared it. */
 const ServersV1 = mcpPlugin.document("servers", {
@@ -90,6 +115,38 @@ const oldFacetV2 = defineFacet((host) => {
 	});
 });
 
+/** Version 3 of the servers' document, as version 3 declared it: a stdio server's folder POSIX only. */
+const StoredV3 = obj({ transport: TransportV3, source: str(), token: str(), retired: arr(str()) });
+const ServersV3 = mcpPlugin.document("servers", {
+	schema: StoredV3,
+	version: 3,
+	keyed: true,
+	persist: true,
+	initial: (): Static<typeof StoredV3> => ({ transport: null, source: "", token: "", retired: [] }),
+	checkpointWhen: () => true,
+});
+
+/** Version 3's store, writing a server as version 3 did. */
+const OldStoreV3 = mcpPlugin.local("store", {
+	version: 3,
+	params: {},
+	members: { servers: keyed(StoredV3), set: method(obj({ server: McpServerId, value: StoredV3 })) },
+});
+
+/** Version 3's store facet. */
+const oldFacetV3 = defineFacet((host) => {
+	host.serve(OldStoreV3, (_params, self) => {
+		const servers = self.document(ServersV3);
+		return {
+			servers,
+			set: async ({ server, value }, ctx) => {
+				await servers.change(server, (draft) => Object.assign(draft, value), ctx);
+				return null;
+			},
+		};
+	});
+});
+
 let path: string;
 
 beforeEach(async () => {
@@ -99,7 +156,7 @@ beforeEach(async () => {
 afterEach(() => rm(join(path, ".."), { recursive: true, force: true }));
 
 describe("an old store", () => {
-	it("version 1's opens with version 3: each server's transport kept, with no sign-in (or its sign-in renamed), no source", async () => {
+	it("version 1's opens with version 4: each server's transport kept, with no sign-in (or its sign-in renamed), no source", async () => {
 		const plain = ids.thing("plain", McpServerKind);
 		const signed = ids.thing("signed", McpServerKind);
 		const transport = { kind: "http" as const, url: "https://mcp.acme.dev/mcp" };
@@ -130,7 +187,7 @@ describe("an old store", () => {
 });
 
 describe("a version 2 store", () => {
-	it("opens with version 3: each server kept, with no source", async () => {
+	it("opens with version 4: each server kept, with no source", async () => {
 		const signed = ids.thing("signed", McpServerKind);
 		const value = { transport: { kind: "http" as const, url: "https://mcp.acme.dev/mcp" }, token: "t", retired: [] };
 		await on(oldFacetV2, async (host) => {
@@ -141,6 +198,28 @@ describe("a version 2 store", () => {
 			async (host) => {
 				const store = await host.get(McpStore, {}, context);
 				assert.deepEqual(await store.servers.get(signed, context), { ...value, source: "" });
+			},
+		);
+	});
+});
+
+describe("a version 3 store", () => {
+	it("opens with version 4: a server's POSIX folder kept, and a Windows folder stored beside it", async () => {
+		const posix = ids.thing("posix", McpServerKind);
+		const windows = ids.thing("windows", McpServerKind);
+		const stdio = { kind: "stdio" as const, command: "npx", args: ["-y", "srv"] };
+		const value = { transport: { ...stdio, folder: "/home/ann/tools" }, source: "", token: "", retired: [] };
+		await on(oldFacetV3, async (host) => {
+			await (await host.get(OldStoreV3, {}, context)).set({ server: posix, value }, context);
+		});
+		await on(
+			defineFacet((host) => serveStore(host)),
+			async (host) => {
+				const store = await host.get(McpStore, {}, context);
+				assert.deepEqual(await store.servers.get(posix, context), value);
+				const transport = { ...stdio, folder: ids.folder("C:\\Users\\ann\\tools") };
+				await store.make({ server: windows, transport, source: "" }, context);
+				assert.deepEqual((await store.servers.get(windows, context))?.transport, transport);
 			},
 		);
 	});

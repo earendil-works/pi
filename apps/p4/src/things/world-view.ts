@@ -63,15 +63,15 @@ export type Candidate =
 	| { readonly table: "line"; readonly workspace: WorkspaceId }
 	| { readonly table: "thing"; readonly thing: ThingId };
 
+/** A viewer's key: its party's key (`person/<id>`, `group/<id>`, `agent/<session>`), or `server`. */
+export type ViewerKey = PartyKey | "server";
+
 /**
  * A viewer as the views keep it while one of its views is open: its key (its party key: `person/<id>`, `group/<id>`,
  * `agent/<session>`; or `server`), its spec form, whether it is the owner, the party keys presence is read for, its
  * marks the open views read (by mark, by row: what a comparison reads instead of the cache), and the place names of the
  * containers its views ordered rows by, as it may read them (`WorldReads.pathNames`).
  */
-/** A viewer's key: its party's key (`person/<id>`, `group/<id>`, `agent/<session>`), or `server`. */
-export type ViewerKey = PartyKey | "server";
-
 export type ViewerState = {
 	readonly key: ViewerKey;
 	readonly viewer: ViewSpec["viewer"];

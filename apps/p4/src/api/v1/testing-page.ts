@@ -6,10 +6,14 @@
 
 import "./testing/page/dom.ts";
 
+export type { SentFrame, SentHold } from "./testing/frames.ts";
 export type { StandInAnswers, StandInCall } from "./testing/page/calls.ts";
+export type { StandInFrames } from "./testing/page/frames.ts";
+export { insertText } from "./testing/page/insert-text.ts";
 export type {
 	PlaceTick,
 	StandInFacts,
+	StandInGroup,
 	StandInPlace,
 	StandInPreference,
 	StandInSelection,
@@ -32,3 +36,4 @@ export {
 	standInRows,
 	standInValue,
 } from "./testing/page/stand-in.ts";
+export type { ElementSize } from "./testing/page/window.ts";

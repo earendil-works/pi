@@ -1,9 +1,10 @@
-// The text viewer: a file's text as it is, read-only in the code typeface (`Files.read`), for every file no viewer
-// lists and after the viewers of files that hold text (a page's source); a file past what `read` answers as text (too
-// large, not UTF-8) says it can't be shown here.
+// The text viewer: a file's text as it is, read-only in the code typeface (`Files.read`), colored in the language its
+// name says where it shows (`codeLanguage`, `CodeText`: plain until colored, and in a language without colors), for
+// every file no viewer lists and after the viewers of files that hold text (a page's source); a file past what `read`
+// answers as text (too large, not UTF-8) says it can't be shown here.
 
 import type { Context } from "@earendil-works/p4/v1";
-import { useMessages } from "@earendil-works/p4/v1/web";
+import { CodeText, codeLanguage, useMessages } from "@earendil-works/p4/v1/web";
 import { useEffect } from "react";
 import type { FileViewer, FileViewerProps, ViewedFile } from "./contract.web.ts";
 import styles from "./files.module.css";
@@ -30,7 +31,7 @@ function TextViewer({ file, onStatus }: FileViewerProps) {
 	}, [status, onStatus, t]);
 	return text === undefined || text === null ? null : (
 		<pre className={styles.text} data-files-text="">
-			{text}
+			<CodeText code={text} language={codeLanguage(file.name)} />
 		</pre>
 	);
 }

@@ -29,7 +29,9 @@ export function SubagentTitleView({
 	readonly session: SessionId;
 	readonly conversation: ConversationKey;
 }) {
-	const agents = useAgents(session);
+	const { t } = useMessages(messages);
+	const hold = useAgents(session);
+	const agents = hold.kind === "ready" ? hold.agents : undefined;
 	const open = useOpenConversation();
 	const held = useWorkspace(session, INFO);
 	const info = held.kind === "ready" ? held.held.data.info : undefined;
@@ -37,8 +39,8 @@ export function SubagentTitleView({
 	const { run } = action;
 	const name = agents?.named.get(conversation)?.name;
 	const archiver = agents?.agent.can.archive;
-	// Listed: not archived (an archived one is in A's fold).
-	const archived = agents?.subagents.every(({ row }) => row.conversation !== conversation) ?? false;
+	// Listed: not archived (an archived one is in A's fold). Known only once A's lists are.
+	const archived = agents?.subagents.every(({ row }) => row.conversation !== conversation) === true;
 	const main = agents?.main;
 	// One function each while what they act on stays: the memo crumb renders not at another conversation's activity.
 	const back = useMemo(() => (open === undefined || main === undefined ? undefined : () => open(main)), [open, main]);
@@ -49,14 +51,18 @@ export function SubagentTitleView({
 				: () => void run((ctx) => archiver.archiveAgent({ conversation, archived: !archived }, ctx)),
 		[archiver, run, conversation, archived],
 	);
+	// A refused or failed A says so in the heading, never a blank name for good.
+	const refused =
+		hold.kind === "failed" ? hold.error : hold.kind === "unavailable" ? (hold.why ?? t("unavailable")) : undefined;
 	return (
 		<Crumb
 			archive={archive}
 			archived={archived}
 			back={back}
 			conversation={conversation}
-			error={action.error}
+			error={refused ?? action.error}
 			name={name}
+			pending={action.pending}
 			sessionName={info?.name}
 		/>
 	);
@@ -74,6 +80,7 @@ const Crumb = memo(function Crumb({
 	back,
 	archive,
 	error,
+	pending,
 }: {
 	readonly conversation: ConversationKey;
 	readonly sessionName: string | undefined;
@@ -82,6 +89,8 @@ const Crumb = memo(function Crumb({
 	readonly back: (() => void) | undefined;
 	readonly archive: (() => void) | undefined;
 	readonly error: string | undefined;
+	/** An archive or restore under way: its menu waits. */
+	readonly pending: boolean;
 }) {
 	const { t } = useMessages(messages);
 	return (
@@ -110,7 +119,7 @@ const Crumb = memo(function Crumb({
 				</span>
 			</span>
 			{archive === undefined || name === undefined ? null : (
-				<ArchiveMenu archived={archived} name={name} onChoose={archive} />
+				<ArchiveMenu archived={archived} name={name} onChoose={archive} pending={pending} />
 			)}
 			{/* A refusal in the heading's own type: no block of its own inside it. */}
 			{error === undefined ? null : (

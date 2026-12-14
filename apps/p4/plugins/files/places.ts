@@ -6,10 +6,20 @@
 // earlier component between the two is a known residual race: whoever can change the machine's files meanwhile has a
 // shell on it already.
 
-import { type Context, invalid, type Reference, type WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	appendedPath,
+	type Context,
+	type FolderPath,
+	invalid,
+	isChordError,
+	type MessageData,
+	type Reference,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
-import type { FileError, Result, Things } from "@earendil-works/p4/v1/server";
+import { type FileError, placedFolder, type Result, type Things } from "@earendil-works/p4/v1/server";
 import { type MachineHost, type MachineKeep, reachMachine } from "@earendil-works/p4/v1/server/environments";
+import type { ReadFailure } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 /**
@@ -34,13 +44,21 @@ export async function reached(
 	return at;
 }
 
+/**
+ * Folder `path` on `at` as the machine spells it (`placedFolder`: resolved through links, the on-disk spelling): what
+ * an answer names as a folder (`home`, `complete`'s), so the page's chips and keys hold the machine's spelling.
+ */
+export async function placedFolderOn(at: MachineHost, path: string, context: Context): Promise<FolderPath> {
+	return must(await placedFolder(at.env, path, context));
+}
+
 /** Where full path `path` is on `at`, resolved through links. */
-export async function placed(at: MachineHost, path: string, context: Context): Promise<string> {
+export async function realPathOn(at: MachineHost, path: string, context: Context): Promise<string> {
 	return must(await at.env.canonicalPath(path, context));
 }
 
 /**
- * Where a new entry `name` goes in folder `folder` on `at`: the folder placed as `placed` places it, the entry's full
+ * Where a new entry `name` goes in folder `folder` on `at`: the folder's realpath (`realPathOn`), the entry's full
  * path in it.
  */
 export async function placedIn(
@@ -49,19 +67,33 @@ export async function placedIn(
 	name: string,
 	context: Context,
 ): Promise<{ readonly folder: string; readonly path: string }> {
-	const real = await placed(at, folder, context);
+	const real = await realPathOn(at, folder, context);
 	return { folder: real, path: joined(real, name) };
 }
 
-/** `name` in `folder`. */
-export function joined(folder: string, name: string): string {
-	return folder === "/" ? `/${name}` : `${folder}/${name}`;
+/**
+ * Relative `relative` (a name, or names split by `/`) below placed folder `folder`, by the rules of its machine's
+ * system only (`appendedPath`: a name never reads as a full path).
+ */
+export function joined(folder: string, relative: string): string {
+	// A placed folder is a full path in its machine's spelling, so it has rules to join by.
+	return appendedPath(folder, relative)!;
 }
 
 /** `result`'s value, or its failure as the caller reads it. */
 export function must<T>(result: Result<T, FileError>): T {
 	if (result.ok) return result.value;
 	throw refusalOf(result.error);
+}
+
+/** `error`, a followed read's failure, as its value: its message where Files' refusals carry one, and its text. */
+export function failureOf(error: unknown): ReadFailure {
+	// Files' refusals (here and the machine rule's) carry `{ message }` as their details.
+	const message = isChordError(error)
+		? (error.details as { readonly message?: MessageData } | undefined)?.message
+		: undefined;
+	const details = error instanceof Error ? error.message : String(error);
+	return message === undefined ? { kind: "failed", details } : { kind: "failed", message, details };
 }
 
 /** The refusal of a machine that can't be reached (`error`: why its connect failed). */

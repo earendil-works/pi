@@ -5,7 +5,8 @@
 // form, its draft and the make's refusal, and makes emptying keeps the open sheet and its draft (Make waits for the
 // make tick); a form started from the nearest defaults stays, with its draft, while another page's Defaults made there
 // become the nearest, and Make shows the refusal; a sheet narrowed to a kind offers only it; the open list reads the
-// plugins' titles once; a direct start's default name is the kind's title. Skipped without `P4_BROWSER_TESTS=1` and
+// plugins' titles once; a direct start's default name is the kind's title. A kind without a form picked while a make is
+// out waits as Make does; an interface's step lists its kinds as `makes` offers them now (page audit). Skipped without `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -27,6 +28,7 @@ import { eventually } from "../../../test/until.ts";
 
 const NOTES = "pi.notes.notes";
 const PLACE = "pi.test-places.place";
+const PROVIDER = "pi.providers.model-provider";
 
 /** Session defaults made in `workspace` (Team unless named) as the store (`name`). */
 function makeDefaults(w: PageWorld, name: string, workspace: WorkspaceId = w.team) {
@@ -96,6 +98,78 @@ describe("the add sheet makes once", { skip: BROWSER_SKIP }, () => {
 				} finally {
 					await releaseFrames(w.page);
 				}
+			} finally {
+				await w.close();
+			}
+		});
+
+		// Page audit (things.md, React 1): a kind without a make form is made as its step mounts, which bypassed Make's hold.
+		it(`All kinds while a make is out: a kind without a form waits too, one call goes (${width})`, async () => {
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
+			try {
+				const { browser } = w.page;
+				await w.recordFrames();
+				await w.probe("add-closed");
+				await openList(w);
+				await browser.click(`[data-things-recommended] [data-things-make="${PLACE}"]`);
+				await w.shows("[data-things-make-go]:not([disabled])");
+				await gateFrames(w.page, "");
+				try {
+					await browser.click("[data-things-make-go]");
+					await gatedFrames(w.page);
+					await browser.click("[data-things-make-back]");
+					await browser.click(`[data-things-make-choices] [data-things-make="${NOTES}"]`);
+					await w.shows(`[data-things-make-step="${NOTES}"] [data-things-make-go][disabled]`);
+					assert.equal(await heldCalls(w), 1, "one make call");
+				} finally {
+					await releaseFrames(w.page);
+				}
+			} finally {
+				await w.close();
+			}
+		});
+
+		// Page audit (things.md, React 1): the sheet's one action showed its last refusal on every step.
+		it(`a make's refusal stays on its step: a step picked again starts clean (${width})`, async () => {
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
+			try {
+				const { browser } = w.page;
+				await w.recordFrames();
+				await w.probe("add-closed");
+				await openList(w);
+				await browser.click(`[data-things-recommended] [data-things-make="${PLACE}"]`);
+				await w.shows("[data-things-make-go]:not([disabled])");
+				// Make pressed, then (before its make lands) a Participant of Team: the make is refused.
+				await gateFrames(w.page, "");
+				await browser.click("[data-things-make-go]");
+				await gatedFrames(w.page);
+				await w.role(w.party, "participant");
+				await releaseFrames(w.page);
+				await w.shows(`[data-things-make-step="${PLACE}"] [data-error-line]`);
+				await browser.click("[data-things-make-back]");
+				await w.role(w.party, "editor");
+				await browser.click(`[data-things-make-choices] [data-things-make="${PLACE}"]`);
+				await w.shows(`[data-things-make-step="${PLACE}"] [data-things-make-go]`);
+				assert.ok(await w.gone("[data-error-line]"), "no refusal of another try shown");
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		// Page audit (things.md, React 1): the step kept the kinds as the row was picked.
+		it(`an interface's step lists its kinds as makes offers them now (${width})`, async () => {
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
+			try {
+				const { browser } = w.page;
+				await w.probe("add");
+				await browser.click(`[data-things-things] [data-things-interface="${PROVIDER}"]`);
+				const step = `[data-things-interface-step="${PROVIDER}"]`;
+				await w.shows(`${step} [data-things-make]`);
+				// A Participant of Team is offered nothing there: the step lists no kind to pick.
+				await w.role(w.party, "participant");
+				await browser.wait(`document.querySelector(${JSON.stringify(`${step} [data-things-make]`)}) === null`);
+				assert.deepEqual(browser.errors, []);
 			} finally {
 				await w.close();
 			}

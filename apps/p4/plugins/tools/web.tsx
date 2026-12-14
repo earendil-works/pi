@@ -19,6 +19,7 @@ export default defineFacet((_host, self) => {
 		title: messages.message("kindTitle"),
 		icon: BuildIcon,
 		views: [],
+		configuration: true,
 		make: { component: CodingToolsMake },
 		settings: { component: CodingToolsSettings },
 		hiddenLine: messages.message("hiddenLine"),

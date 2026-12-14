@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { type Delivered, OutputPump } from "../output-pump.ts";
+import { type Applied, OutputPump } from "../output-pump.ts";
 
 /** The frame callbacks asked for, run by `frame()`. */
 let frames: FrameRequestCallback[] = [];
@@ -28,7 +28,7 @@ function frame(): void {
 
 /** A pump into a log of what was applied and parsed; `ready` says whether the terminal takes output. */
 function pumped(ready: { value: boolean }) {
-	const applied: Delivered["kind"][] = [];
+	const applied: Applied["kind"][] = [];
 	const parsed: number[] = [];
 	const pump = new OutputPump({
 		ready: () => ready.value,
@@ -49,7 +49,7 @@ describe("the output pump", () => {
 		pump.push({ kind: "bytes", bytes: bytes(1) });
 		assert.deepEqual(applied, [], "nothing before the frame");
 		frame();
-		assert.deepEqual(applied, ["snapshot", "bytes", "size", "bytes"]);
+		assert.deepEqual(applied, ["reset", "bytes", "restored", "bytes", "size", "bytes"]);
 		assert.deepEqual(parsed, [16], "the bytes parsed, a resize none");
 	});
 
@@ -58,6 +58,19 @@ describe("the output pump", () => {
 		pump.push({ kind: "bytes", bytes: bytes(64 * 1024 * 3 + 1) });
 		while (frames.length > 0) frame();
 		assert.deepEqual(applied, ["bytes", "bytes", "bytes", "bytes"]);
+	});
+
+	// Page audit (round 2): a snapshot was written in one call, however large: the page froze on a big screen.
+	it("parses a large snapshot in the same slices, its terminal made first and its end told last", () => {
+		const { pump, applied, parsed } = pumped({ value: true });
+		pump.push({ kind: "snapshot", cols: 80, rows: 24, bytes: bytes(64 * 1024 * 3 + 1) });
+		while (frames.length > 0) frame();
+		assert.deepEqual(applied, ["reset", "bytes", "bytes", "bytes", "bytes", "restored"]);
+		assert.equal(
+			parsed.reduce((sum, each) => sum + each, 0),
+			64 * 1024 * 3 + 1,
+			"each byte acknowledged once",
+		);
 	});
 
 	it("waits for the terminal, then parses everything once resumed", () => {

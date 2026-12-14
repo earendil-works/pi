@@ -13,19 +13,20 @@
 // composer (`AttachDrop`).
 
 import { Notice } from "@earendil-works/elanor-react";
-import { checkValue, type EpochMs, MyMarks, type SessionId, sessionOf } from "@earendil-works/p4/v1";
+import { checkValue, sessionOf } from "@earendil-works/p4/v1";
 import { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { AgentConversation } from "@earendil-works/p4/v1/sessions";
 import {
+	ErrorLine,
+	NotAvailable,
 	type RouteShape,
-	useAction,
 	useHeld,
 	type ViewRoute,
 	type WorkspaceViewProps,
 } from "@earendil-works/p4/v1/web";
 import { SessionLocation, useMainConversation } from "@earendil-works/p4/v1/web/sessions";
 import { SubagentsBar, SubagentTitle } from "@earendil-works/p4/v1/web/subagents";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import {
 	AttachDrop,
 	type OpenConversation,
@@ -34,7 +35,7 @@ import {
 	type SessionComposerHandle,
 	Transcript,
 } from "./contract.web.ts";
-import { markRead } from "./mark-read.ts";
+import { useMarkRead } from "./mark-read.ts";
 import styles from "./session-view.module.css";
 
 /** A hold reading no member. */
@@ -44,13 +45,14 @@ const NO_READ = [] as const;
  * A session's own view: its main conversation and the composer. Its host keys it by the session, so what it keeps for
  * one (the newest answer reported, a write's refusal) never shows for another.
  */
-export function SessionScreen({ workspace, route }: WorkspaceViewProps<ConversationKey | undefined>) {
+export function SessionScreen({ workspace, route }: WorkspaceViewProps<readonly [], ConversationKey | undefined>) {
 	// The view of the session workspace kind: its workspace is a session.
 	const session = sessionOf(workspace);
 	const composer = useRef<SessionComposerHandle>(null);
 	// The session's main conversation (A's `main`; the transcript loads until A answers it): a switch of the session's
 	// tree moves it, and the view draws the new one.
-	const main = useMainConversation(session);
+	const mainHold = useMainConversation(session);
+	const main = mainHold.kind === "ready" ? mainHold.main : undefined;
 	// The conversation shown: the subagent's the piece names, else the main one.
 	const shown = route.value ?? main;
 	const subagent = shown !== undefined && shown !== main;
@@ -69,6 +71,9 @@ export function SessionScreen({ workspace, route }: WorkspaceViewProps<Conversat
 							<Notice.Title>{error}</Notice.Title>
 						</Notice.Root>
 					)}
+					{/* The session's agent thing refused or failed: no main conversation to show, said so. */}
+					{route.value === undefined && mainHold.kind === "failed" ? <ErrorLine text={mainHold.error} /> : null}
+					{route.value === undefined && mainHold.kind === "unavailable" ? <NotAvailable /> : null}
 					{subagent ? (
 						<div className={styles.subagent} data-transcript-subagent={shown}>
 							<SubagentTitle conversation={shown} session={session} />
@@ -119,8 +124,11 @@ function useConversationOpener(
 	route: ViewRoute<ConversationKey | undefined>,
 	main: ConversationKey | undefined,
 ): OpenConversation {
+	// Read when a conversation opens; written after each commit (a render React drops never reaches it).
 	const latest = useRef({ route, main });
-	latest.current = { route, main };
+	useLayoutEffect(() => {
+		latest.current = { route, main };
+	});
 	return useMemo<OpenConversation>(
 		() => (conversation) => {
 			const { route: now, main: mainNow } = latest.current;
@@ -130,33 +138,4 @@ function useConversationOpener(
 		},
 		[],
 	);
-}
-
-/**
- * The reader's read mark on `session` from what the transcript shows: the newest answer reported (`onShown`) is
- * written (`markRead`) once the reader's `MyMarks` is held (a report before then is kept, not lost); a refusal other
- * than for being lower is the view's `error`.
- */
-function useMarkRead(session: SessionId): {
-	readonly onShown: (answeredAt: EpochMs) => void;
-	readonly error: string | undefined;
-} {
-	const hold = useHeld(MyMarks, {}, NO_READ);
-	const marks = hold.kind === "ready" ? hold.held : undefined;
-	const { run, error } = useAction(marks);
-	// The newest answer reported, with the session it was reported for (the view may show another one since).
-	const [shown, setShown] = useState<{ readonly session: SessionId; readonly answeredAt: EpochMs }>();
-	const onShown = useCallback(
-		(answeredAt: EpochMs) =>
-			setShown((before) =>
-				before?.session === session && before.answeredAt >= answeredAt ? before : { session, answeredAt },
-			),
-		[session],
-	);
-	// A new report, or the marks' arrival, writes; a write again of the same value changes nothing (the mark only rises).
-	useEffect(() => {
-		if (marks === undefined || shown?.session !== session) return;
-		void run((ctx) => markRead(marks, session, shown.answeredAt, ctx));
-	}, [marks, shown, session, run]);
-	return { onShown, error };
 }

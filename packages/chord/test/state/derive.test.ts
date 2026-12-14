@@ -734,6 +734,71 @@ describe("a derive's availability (ERNDL-1242)", () => {
 		expect(calls[1]).toMatchObject({ kind: "value", value: 2, ops: [["r", 2]] });
 	});
 
+	// Astra, ERNDL-1797 review round 1: read mid-batch, a derive gains a last good value though its frame is a failure
+	// its subscribers were told already.
+	it("opens a watch waiting through its failure when a read mid-batch gave it a last good value", async () => {
+		const { source, derive, batch, calls } = overLoading(([value]) => {
+			if (value === "bad") throw new Error("compute threw");
+			return value as JsonValue;
+		});
+		void derive.start();
+		batch.commit(() => source.fail(new Error("first run failed")), context);
+		let opened: unknown = "pending";
+		const watching = derive.watch(context).then((watch) => {
+			opened = watch.value;
+			return watch;
+		});
+		await delivered();
+		expect(opened).toBe("pending");
+		batch.commit(() => {
+			source.put("good");
+			// Computed now, in the batch: its last good value.
+			expect(derive.value).toBe("good");
+			source.put("bad");
+		}, context);
+		const watch = await watching;
+		expect(watch.value).toBe("good");
+		// The subscriber told the first failure gets no second one.
+		expect(calls.map((call) => (call as { kind: string }).kind)).toEqual(["failed"]);
+		await watch.stop();
+	});
+
+	// Astra, ERNDL-1797 review round 2: a repeated failure after a value tells no subscriber to check again.
+	it("walks none of 50 open watches for 20 repeated failures of its compute after a value", async () => {
+		const Counter = local("app.counter", { version: 1, params: {}, members: { value: int(), write: method(int()) } });
+		const { host } = await loaded((h) =>
+			h.serve(Counter, (_params, self) => {
+				const n = self.writable(0);
+				return {
+					value: self.derive([n], ([v]) => {
+						if (v !== 0) throw new Error("unavailable");
+						return 0;
+					}),
+					write: async (v) => {
+						n.set(v);
+						return null;
+					},
+				};
+			}),
+		);
+		const counter = await host.get(Counter, {}, context);
+		const watches = await Promise.all(Array.from({ length: 50 }, () => counter.value.watch(context)));
+		let probes = 0;
+		for (const watch of watches)
+			Object.defineProperty(watch, "recheck", {
+				get: () => {
+					probes++;
+					return undefined;
+				},
+			});
+		const calls = watches.map((watch) => changesOf(watch));
+		for (let v = 1; v <= 21; v++) await counter.write(v, context);
+		await delivered();
+		expect(calls.every((each) => each.length === 1 && each[0]?.kind === "failed")).toBe(true);
+		expect(probes).toBe(0);
+		await host.close(context);
+	});
+
 	it("tells a first failure of its own compute once its source has a value, and reports it", () => {
 		const error = new Error("compute threw");
 		const { source, derive, batch, calls, reports } = overLoading(() => {

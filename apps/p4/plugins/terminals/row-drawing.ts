@@ -10,35 +10,41 @@ export type RowClasses = { readonly cell: string; readonly block: string };
 /** Draws `cells` into `row`, each cell `cellWidth` pixels wide, replacing what it showed. */
 export function drawRow(row: HTMLElement, cells: readonly Cell[], cellWidth: number, classes: RowClasses): void {
 	const fragment = document.createDocumentFragment();
-	// The open ASCII run and its look: a cell of the same look joins it.
+	// The open ASCII run, its look and its text: a cell of the same look joins it; its text is set once it closes.
 	let run: HTMLSpanElement | undefined;
 	let runLook: Look | undefined;
+	let runText = "";
+	const close = () => {
+		if (run !== undefined) run.textContent = runText;
+		run = undefined;
+	};
 	for (const cell of cells) {
 		if (cell.width === 0) continue;
 		const look = lookOf(cell);
 		const text = cell.flags & INVISIBLE || cell.text === "" ? " " : cell.text;
 		const ascii = cell.width === 1 && text.length === 1 && text.charCodeAt(0) < 0x7f;
 		if (ascii && run !== undefined && runLook !== undefined && sameLook(look, runLook)) {
-			run.textContent += text;
+			runText += text;
 			continue;
 		}
+		close();
 		const block = BLOCKS[text];
 		if (block !== undefined) {
 			fragment.append(blockBox(block, look, cell.width * cellWidth, classes.block));
-			run = undefined;
 			continue;
 		}
 		const span = textBox(text, look);
 		if (ascii) {
 			run = span;
 			runLook = look;
+			runText = text;
 		} else {
 			span.className = classes.cell;
 			span.style.width = `${cell.width * cellWidth}px`;
-			run = undefined;
 		}
 		fragment.append(span);
 	}
+	close();
 	row.replaceChildren(fragment);
 }
 

@@ -19,13 +19,11 @@ import {
 	AddThing,
 	AppCannotShow,
 	CheckRow,
-	ChoiceList,
 	ChoiceRow,
 	Components,
 	ConfirmSheet,
 	componentOf,
 	ErrorLine,
-	FromLabel,
 	groupView,
 	HereRows,
 	HostedView,
@@ -33,11 +31,9 @@ import {
 	Invite,
 	ManageDialog,
 	MoveDialog,
-	MovedNotice,
 	NotAvailable,
 	PageView,
 	PersonDetails,
-	PersonName,
 	PickerShell,
 	PickRow,
 	PrivateChoice,
@@ -57,6 +53,7 @@ import {
 	ValueRow,
 	WorkspaceTitle,
 } from "@earendil-works/p4/v1/web";
+import { FromLabel, PersonName } from "@earendil-works/p4/v1/web/kit";
 import { AddThing as AddThingView } from "./add-thing.tsx";
 import { AppCannotShowView } from "./app-cannot-show.tsx";
 import { ErrorLine as ErrorLineView } from "./error-line.tsx";
@@ -66,7 +63,6 @@ import { HostedViewPart } from "./hosted-view.tsx";
 import { Invite as InviteView } from "./invite-dialog.tsx";
 import { ManageDialog as ManageDialogView } from "./manage-dialog.tsx";
 import { MoveDialog as MoveDialogView } from "./move-dialog.tsx";
-import { MovedNotice as MovedNoticeView } from "./moved-notice.tsx";
 import { NotAvailable as NotAvailableView } from "./not-available.tsx";
 import { page } from "./page-messages.ts";
 import { PageViewPart } from "./page-view.tsx";
@@ -102,7 +98,6 @@ export default defineFacet((_host, self) => {
 		componentOf(PersonDetails, PersonDetailsView),
 		componentOf(PersonName, PersonNameView),
 		componentOf(MoveDialog, MoveDialogView),
-		componentOf(MovedNotice, MovedNoticeView),
 		componentOf(HostedView, HostedViewPart),
 		componentOf(HereRows, HereRowsView),
 		componentOf(PageView, PageViewPart),
@@ -122,7 +117,6 @@ export default defineFacet((_host, self) => {
 		componentOf(InputRow, rows.InputRow),
 		componentOf(TextRow, rows.TextRow),
 		componentOf(ActionRow, rows.ActionRow),
-		componentOf(ChoiceList, rows.ChoiceList),
 		componentOf(ChoiceRow, rows.ChoiceRow),
 		componentOf(SearchField, rows.SearchField),
 	]);

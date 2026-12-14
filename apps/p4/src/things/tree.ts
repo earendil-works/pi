@@ -44,7 +44,7 @@ import {
 	THINGS_PLUGIN,
 } from "./contract.ts";
 import { foldName } from "./fold.ts";
-import { type KindInfo, onePerPlace } from "./kind.ts";
+import type { KindInfo } from "./kind.ts";
 import { messages } from "./messages.ts";
 import type { MovedUses } from "./moves.ts";
 import { type InviteId, Invites } from "./people.ts";
@@ -204,8 +204,11 @@ export class TreeWrites {
 		if (line.parent === NO_PARENT) return invalid("args", "things: Pi is never removed");
 		tx.delete(this.#t.workspaces, { workspace });
 		changes.cut.push({ workspace, kind: line.kind });
-		// An archived one leaves the archive lists at and above its parent.
-		if (line.archivedAt !== NOT_ARCHIVED) changes.archivedUnder.add(line.parent);
+		// An archived one leaves the archive lists at and above its parent, and the pulses reading archived lines.
+		if (line.archivedAt !== NOT_ARCHIVED) {
+			changes.archivedUnder.add(line.parent);
+			changes.archivedRemoved.add(line.parent);
+		}
 		return null;
 	}
 
@@ -214,9 +217,9 @@ export class TreeWrites {
 	 * `deleted` hooks), every role row, switch and invite link at it, the rows naming a leaf's agents elsewhere, and its
 	 * line; its kind's `deleted` hook runs after the commit (`kind`: its workspace kind when its line was cut, else read
 	 * from its line; none when neither, a clear repeated), and the kinds are told it is gone (`changes.cleared`: their
-	 * job starts with this commit). Safe to repeat.
+	 * job starts with this commit). Safe to repeat. Answers whether its line was an archived one.
 	 */
-	async clear(tx: Tx, changes: Changes, workspace: WorkspaceId, kind: KindName | undefined): Promise<void> {
+	async clear(tx: Tx, changes: Changes, workspace: WorkspaceId, kind: KindName | undefined): Promise<boolean> {
 		const t = this.#t;
 		// Reads first: Chord refuses a `get` on a table after a `deleteWhere` on it in the same transaction.
 		const line = await tx.get(t.workspaces, { workspace });
@@ -242,6 +245,7 @@ export class TreeWrites {
 		tx.delete(t.workspaces, { workspace });
 		if (ofKind !== undefined) changes.retired.push({ thing: workspace, kind: ofKind });
 		changes.cleared.push(workspace);
+		return line !== undefined && line.archivedAt !== NOT_ARCHIVED;
 	}
 
 	/**
@@ -368,7 +372,7 @@ export class TreeWrites {
 		const found = await this.one(tx, made.kind, made.by);
 		if (found !== undefined) return found;
 		// A store write: decided here, over the caches as of its turn.
-		makeRefusal(this.#c, made, this.#kinds.kind(made.kind).value);
+		makeRefusal(this.#c, (kind) => this.#kinds.workspaceKind(kind), made, this.#kinds.kind(made.kind).value);
 		await this.make(tx, { ...made, fixed: true });
 		return made.thing;
 	}
@@ -578,6 +582,11 @@ function lineOf(c: Pick<Reads, "workspaces">, workspace: WorkspaceId): LineFound
 	return { kind: "live", line };
 }
 
+/** Whether workspace `workspace` and every workspace on its path exist in `c` (see `lineOf`). */
+export function isLive(c: Pick<Reads, "workspaces">, workspace: WorkspaceId): boolean {
+	return lineOf(c, workspace).kind === "live";
+}
+
 /** Throws (`invalid`) unless `workspace` and every workspace on its path exist in `c`; answers its line. */
 export function mustBeLive(c: Pick<Reads, "workspaces">, workspace: WorkspaceId): CachedLine {
 	const found = lineOf(c, workspace);
@@ -592,19 +601,40 @@ export function mustBeLive(c: Pick<Reads, "workspaces">, workspace: WorkspaceId)
 }
 
 /**
- * Refuses a second thing of kind `info` living in `workspace` when a place holds at most one of it (`onePerPlace`: an
- * `override` kind, or one declared so; target §3, §14 "One here"; decision 75): one keyed read of its things of that
- * kind there (index `ofKind`).
+ * Refuses a second thing of kind `info` living in `workspace` when it is an `override` kind, one per place (target §3,
+ * §14 "One here"; decision 75): one keyed read of its things of that kind there (index `ofKind`).
  */
 function oneHere(c: Pick<Reads, "places">, workspace: WorkspaceId, info: KindInfo): void {
-	if (!onePerPlace(info) || c.places.index("ofKind").get(workspace, info.name).size === 0) return;
+	if (!info.override || c.places.index("ofKind").get(workspace, info.name).size === 0) return;
 	throw invalid("args", `things: one ${info.name} here already`, { message: messages.message("oneHere") });
 }
 
-/** Throws why `thing` may not be made in `workspace` as kind `info` (`TreeWrites.make`'s check): see `make`. */
-export function makeRefusal(c: Reads, { workspace }: Pick<Made, "workspace">, info: KindInfo): void {
-	mustBeLive(c, workspace);
+/**
+ * Throws why `thing` may not be made in `workspace` as kind `info` (`TreeWrites.make`'s check): see `make`; a kind whose
+ * things only shape workspaces made below (`appliesOnlyBelow`) only where workspaces are held (`belowRefusal`).
+ */
+export function makeRefusal(
+	c: Reads,
+	workspaceKind: TreeKinds["workspaceKind"],
+	{ workspace }: Pick<Made, "workspace">,
+	info: KindInfo,
+): void {
+	const line = mustBeLive(c, workspace);
+	belowRefusal(info, workspaceKind(line.kind), workspace);
 	oneHere(c, workspace, info);
+}
+
+/**
+ * Throws, for a thing of kind `info` that only shapes workspaces made below it (`appliesOnlyBelow`), unless workspace
+ * `workspace` of workspace kind `holder` holds workspaces: in a leaf, or a workspace whose kind no plugin registers now
+ * (`undefined`: it may have been a leaf), it would shape nothing. One refusal for a make there, a make with a new
+ * workspace (the things it is made with) and a move there.
+ */
+export function belowRefusal(info: KindInfo, holder: WorkspaceKindInfo | undefined, workspace: WorkspaceId): void {
+	if (!info.appliesOnlyBelow || holder?.leaf === false) return;
+	throw invalid("args", `things: ${info.name} only shapes workspaces made below, and ${workspace} holds none`, {
+		message: messages.message("appliesOnlyBelow"),
+	});
 }
 
 /**
@@ -672,17 +702,20 @@ export function liveRefusal(c: Reads, workspace: WorkspaceId): void {
 
 /**
  * Throws why `thing` may not move from `from` to `workspace` (`TreeWrites.move`'s check): not living at `from`
- * (`notHere`), a fixed thing (`fixedStays`), no live workspace, living there already, a second `override` thing there,
- * a row on it naming a group a workspace manages that `workspace` is not at or below (it would name the group outside
- * its manager's subtree, decision 162: the move is refused, never a row quietly dropped).
+ * (`notHere`), a fixed thing (`fixedStays`), no live workspace, living there already, a thing that only shapes
+ * workspaces made below into one that holds none (`belowRefusal`), a second `override` thing there, a row on it
+ * naming a group a workspace manages that `workspace` is not at or below (it would name the group outside its
+ * manager's subtree, decision 162: the move is refused, never a row quietly dropped).
  */
 export function moveRefusal(c: Reads, kinds: TreeKinds, { workspace, from, thing }: MoveArgs): void {
 	const row = c.things.get({ thing });
 	if (row === undefined || c.places.get({ thing })?.workspace !== from) throw notHere(thing, from);
 	if (row.fixed) throw fixedStays(thing);
-	mustBeLive(c, workspace);
+	const line = mustBeLive(c, workspace);
 	if (workspace === from) throw invalid("args", `things: ${thing} lives in ${workspace} already`);
-	oneHere(c, workspace, kinds.kind(row.kind).value);
+	const info = kinds.kind(row.kind).value;
+	belowRefusal(info, kinds.workspaceKind(line.kind), workspace);
+	oneHere(c, workspace, info);
 	for (const { party } of c.roles.index("here").get(thing).values()) {
 		if (party.kind !== "group") continue;
 		const group = c.groups.get({ group: party.group });

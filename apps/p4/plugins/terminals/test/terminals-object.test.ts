@@ -3,7 +3,7 @@
 // machine checks the machine rule for the caller there (no Use: refused with the rule's message); the attach address
 // signs in once, for its terminal only; opening at a place takes its folder or the machine's home, by the machine rule; Use withdrawn while attached closes the socket (`CLOSE_FORBIDDEN`); closing a
 // terminal with a job in front of its shell answers busy until forced, then kills it and removes its row; a rename
-// shows in the list.
+// shows in the list. Its declaration changes only with its version.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -11,9 +11,10 @@ import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { ids, person, refused, within } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import type { TerminalId } from "../contract.ts";
+import { Terminals } from "../own.ts";
 import { CLOSE_FORBIDDEN } from "../socket-protocol.ts";
 import { keptOf } from "./kept-terminals.ts";
-import { as, asAgents, attachTo, done, signedIn, someone, use, type World, world } from "./server-world.ts";
+import { as, asAgents, attachTo, done, here, signedIn, someone, use, type World, world } from "./server-world.ts";
 
 let w: World;
 
@@ -25,7 +26,8 @@ afterEach(() => done(w));
 
 /** Opens a terminal in `w`'s session as the owner. */
 async function open(): Promise<TerminalId> {
-	return (await as(w, w.owner, (terminals, ctx) => terminals.open({ size: { cols: 80, rows: 24 } }, ctx))).terminal;
+	return (await as(w, w.owner, (terminals, ctx) => terminals.open({ at: here(w), size: { cols: 80, rows: 24 } }, ctx)))
+		.terminal;
 }
 
 describe("admission", () => {
@@ -42,7 +44,7 @@ describe("the machine rule", () => {
 		await use(w, ann, false);
 		await as(w, ann, async (terminals, ctx) => {
 			await until(terminals.terminals, (list) => list?.rows.length === 1, within("Ann sees the list", ctx));
-			await refused(terminals.open({ size: { cols: 80, rows: 24 } }, ctx), "forbidden", "noUse");
+			await refused(terminals.open({ at: here(w), size: { cols: 80, rows: 24 } }, ctx), "forbidden", "noUse");
 			await refused(terminals.attach({ terminal }, ctx), "forbidden", "noUse");
 			await refused(terminals.rename({ terminal, name: "mine" }, ctx), "forbidden", "noUse");
 			await refused(terminals.close({ terminal, force: true }, ctx), "forbidden", "noUse");
@@ -155,5 +157,13 @@ describe("renaming", () => {
 			await terminals.rename({ terminal, name: "server" }, ctx);
 			await until(terminals.terminals, (list) => list?.rows[0]?.name === "server", within("the name", ctx));
 		});
+	});
+});
+
+describe("the declaration", () => {
+	it("changes only with its version: 3 took a location of either system's spelling", () => {
+		// Astra A, round 1: the fingerprint changed with the Windows locations, its version not (2 is main's own list).
+		const { name, version, fingerprint } = Terminals;
+		assert.deepEqual([name, version, fingerprint], ["pi.terminals.terminals", 3, "c594cf2686859565"]);
 	});
 });

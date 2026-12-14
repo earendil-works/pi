@@ -16,6 +16,7 @@ export const catalog = {
 		signedOutHint:
 			"Melde dieses Pi bei Radius an, um Radius-Modelle, Werkzeuge, Rechner und den Fernzugriff zu nutzen. Radius rechnet die Nutzung mit deiner Organisation ab.",
 		signIn: "Bei Radius anmelden",
+		signingIn: "Anmeldung bei Radius…",
 		signedInAs: "Angemeldet als",
 		lastSignedInAs: "Zuletzt angemeldet als",
 		sessionEnded: "Melde dich erneut bei Radius an: Deine Sitzung ist abgelaufen.",
@@ -25,7 +26,7 @@ export const catalog = {
 		signOut: "Von Radius abmelden",
 		signOutTitle: "Dieses Pi von Radius abmelden?",
 		signOutHint:
-			"Bis du dich wieder anmeldest, kannst du verknüpfte Radius-Modelle, Werkzeuge, Rechner und den Fernzugriff nicht nutzen. Separat angemeldete Modellanbieter bleiben angemeldet.",
+			"Bis du dich wieder anmeldest, kannst du Radius-Modelle, Werkzeuge, Rechner und den Fernzugriff nicht nutzen. Separat angemeldete Modellanbieter bleiben angemeldet.",
 		signOutConfirm: "Abmelden",
 		setupTitle: "Radius",
 		setupWhy: "Öffne dieses Pi von überall, mit Radius-Modellen, deinen Rechnern und Sicherungen.",
@@ -44,10 +45,11 @@ export const catalog = {
 		copied: "Kopiert",
 		copy: "Kopieren",
 		copyCommand: "Befehl kopieren",
-		ownerOnly: "Nur der Eigentümer dieses Pi kann es bei Radius anmelden.",
-		ownerOnlyMachines: "Nur der Eigentümer dieses Pi kann ändern, welche Radius-Rechner in Pi erscheinen.",
+		ownerOnly: "Nur ein Eigentümer dieses Pi kann es bei Radius anmelden.",
+		ownerOnlyMachines:
+			"Nur ein Eigentümer dieses Pi kann Rechner bei Radius hinzufügen oder ändern, welche davon in Pi erscheinen.",
 		notSignedIn:
-			"Dieses Pi ist nicht bei Radius angemeldet. Der Eigentümer meldet es unter Einstellungen → Radius an.",
+			"Dieses Pi ist nicht bei Radius angemeldet. Ein Eigentümer meldet es unter Einstellungen → Radius an.",
 		accountFailed:
 			"Dein Radius-Konto hat dieses Pi nicht hineingelassen. Melde dich unter Einstellungen → Radius erneut an.",
 		unreachable: "Radius ist von diesem Rechner nicht erreichbar. Prüfe das Netzwerk.",
@@ -60,14 +62,20 @@ export const catalog = {
 		modelsSwitch: "Radius-Modelle zu Pi hinzufügen",
 		modelsHint:
 			"Fügt einen Modellanbieter hinzu, der diese Anmeldung nutzt. Wenn du ihn löschst, schaltet sich diese Option aus. Wenn du die Option ausschaltest, wird nur dieser Anbieter entfernt.",
-		ownerOnlyModels: "Nur der Eigentümer dieses Pi kann Radius-Modelle ein- oder ausschalten.",
+		ownerOnlyModels: "Nur ein Eigentümer dieses Pi kann Radius-Modelle ein- oder ausschalten.",
+		modelsTitle: "Radius-Modelle",
+		modelsSignedIn: "Über Global → Radius angemeldet",
+		modelsSignedOut: "Global → Radius braucht eine Anmeldung",
+		modelsSignIn: "Radius-Modelle nutzen die Anmeldung dieses Pi: Melde es unter Global → Radius an.",
+		modelsUnlisted: "Die Radius-Modelle lassen sich gerade nicht auflisten.",
+		modelsNoRefresh: "Die Modelle von Radius werden hier nicht aktualisiert.",
 		toolsSwitch: "Radius-Werkzeuge zu Pi hinzufügen",
 		toolsHint:
 			"Ein MCP-Server namens radius erscheint in Pi, solange dieses Pi bei Radius angemeldet ist, damit Agenten die Werkzeuge von Radius verwenden können. Wenn du ihn in Pi löschst, wird dies ausgeschaltet. Wenn du dies ausschaltest, wird er gelöscht.",
-		ownerOnlyTools: "Nur der Eigentümer dieses Pi kann ändern, ob Radius-Werkzeuge in Pi sind.",
+		ownerOnlyTools: "Nur ein Eigentümer dieses Pi kann ändern, ob Radius-Werkzeuge in Pi sind.",
 		mcpSource: "das Radius-Konto dieses Pi",
 		mcpSignedOut:
-			"Dieses Pi ist nicht bei Radius angemeldet. Der Eigentümer meldet es unter Einstellungen → Radius an.",
+			"Dieses Pi ist nicht bei Radius angemeldet. Ein Eigentümer meldet es unter Einstellungen → Radius an.",
 		noMachines: "Noch keine Rechner bei Radius. Füge oben einen hinzu.",
 		listing: "Rechner werden bei Radius abgefragt…",
 		online: "Online",
@@ -100,6 +108,7 @@ export const catalog = {
 		removeConfirm: "Entfernen",
 		removed: "Von Radius entfernt.",
 		notListed: "Dieser Rechner gehört momentan nicht zu deinen Rechnern bei Radius.",
+		signedInAgain: "Dieser Pi hat sich inzwischen neu bei Radius angemeldet. Versuch es noch einmal.",
 		notAgent: "Nur der Agent einer Sitzung, der auf diesem Rechner arbeitet, darf sich mit ihm verbinden.",
 		staleTarget: "Diese Verbindung zum Rechner ist nicht mehr gültig. Frage den Rechner erneut an.",
 		machineOffline:
@@ -115,7 +124,7 @@ export const catalog = {
 		remoteOnline: "Online",
 		remoteOffline: "Offline, neuer Versuch läuft",
 		remoteOpen: "In Radius öffnen",
-		ownerOnlyRemote: "Nur der Eigentümer dieses Pi kann den Fernzugriff ein- oder ausschalten.",
+		ownerOnlyRemote: "Nur ein Eigentümer dieses Pi kann den Fernzugriff ein- oder ausschalten.",
 		remoteFailed: "Radius hat dieses Pi abgelehnt. Die Details enthalten die Antwort.",
 		remoteNotEnabled:
 			"Radius hat den Fernzugriff für dieses Konto noch nicht freigeschaltet. Frage deine Radius-Administration. Dieses Pi versucht es weiter.",
@@ -127,9 +136,9 @@ export const catalog = {
 		remoteSignInFailed:
 			"Radius konnte dich nicht bei diesem Pi anmelden. Lade die Seite neu, um es erneut zu versuchen.",
 		forwardsSignedOut:
-			"Dieses Pi ist nicht bei Radius angemeldet und kann daher keine Ports weiterleiten. Der Eigentümer meldet es unter Einstellungen → Radius an.",
+			"Dieses Pi ist nicht bei Radius angemeldet und kann daher keine Ports weiterleiten. Ein Eigentümer meldet es unter Einstellungen → Radius an.",
 		forwardsRemoteOff:
-			"Der Fernzugriff ist aus, daher können die Ports dieses Geräts nicht weitergeleitet werden. Der Eigentümer schaltet ihn unter Einstellungen → Radius ein.",
+			"Der Fernzugriff ist aus, daher können die Ports dieses Geräts nicht weitergeleitet werden. Ein Eigentümer schaltet ihn unter Einstellungen → Radius ein.",
 		noForward: "Diese Portweiterleitung gibt es nicht mehr.",
 		tooManyForwards: (count: number) => `Dieses Gerät hat schon ${count} Portweiterleitungen. Schließe zuerst eine.`,
 		ownPort: (port: number) => `Port ${port} gehört diesem Pi selbst. Er wird nie weitergeleitet.`,

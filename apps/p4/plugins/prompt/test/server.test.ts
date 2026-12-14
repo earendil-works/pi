@@ -1,6 +1,6 @@
 // The prompt plugin on the server (`kindServer`: its server facet beside the things plugin's): the instructions kind
-// (registered by its plugin, made by people at Editor and agents at Admin, one per place; a make's input is the first
-// text, none gives `""`; its value gone with the thing, also when `deleted` runs again), who gets what by rung (a
+// (registered by its plugin, made by people at Editor and agents at Admin, any number per place; a make's input is the
+// first text, none gives `""`; its value gone with the thing, also when `deleted` runs again), who gets what by rung (a
 // Viewer and the session's own agents Read, giving the text; an Editor, the owner and a setup agent with Admin Read and
 // Edit; an invited Viewer reads; nobody outside is let in; a lower rung while held takes `set` away on the same hold),
 // `set` reaching every holder live, a text of any length, and the value kept on disk (a server started again on the
@@ -57,14 +57,15 @@ async function stored(thing: string) {
 }
 
 describe("the instructions kind", () => {
-	it("is made by people at Editor and agents only at Admin, one per place", async () => {
+	it("is made by people at Editor and agents only at Admin, any number per place", async () => {
 		const entry = (await n.host.registry(ThingKinds, context)).value.get(InstructionsKind.name);
 		assert.deepEqual(
-			[entry?.plugin, entry?.value.make, entry?.value.onePerPlace],
-			[PROMPT, { atLeast: { people: "editor", agents: "admin" }, for: "all" }, true],
+			[entry?.plugin, entry?.value.make, entry?.value.override],
+			[PROMPT, { atLeast: { people: "editor", agents: "admin" }, for: "all" }, false],
 		);
-		await n.thingIn(n.pi, "Rules");
-		await refused(n.thingIn(n.pi, "More rules"), "invalid");
+		const rules = await n.thingIn(n.pi, "Rules");
+		const more = await n.thingIn(n.pi, "More rules");
+		assert.notEqual(more, rules);
 	});
 
 	it("starts with the text given when made, or empty if none", async () => {

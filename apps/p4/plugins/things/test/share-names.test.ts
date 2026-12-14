@@ -116,7 +116,11 @@ for (const [form, viewport] of [
 				await w.shows(`${sheetOf(key)} [data-things-why-line="${key}"]`);
 				assert.ok(!(await w.gone(`[data-things-party-open="${key}"]`)), "a person through Crew opens from Share");
 				await closeParty(w, key);
-				assert.equal(await linkPersonTag(w, invite, kim), "BUTTON", "a person through Crew opens from the link");
+				assert.equal(
+					await linkPersonTag(w, invite, kim),
+					"A",
+					"a person through Crew opens from the link: its page's link",
+				);
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();

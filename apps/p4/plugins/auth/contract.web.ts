@@ -38,10 +38,10 @@ export type SignInForThing = {
 
 /**
  * The sign-in form (`sign-in-form.tsx`): one flow's sign-in on the person's own page, as rows (the method, the address
- * to open, a question, progress). Nothing starts until the person presses Sign in, which starts their attempt (one for
- * no thing over Auth's HTTP start, so a browser sign-in can come back to Pi itself) and, for a browser method, opens the
- * provider's page in a new tab; it resumes their running one of the flow and thing;
- * leaving it while the attempt runs cancels it. It hands the finished attempt's id to `onDone`, for a make or a sign-in
- * again (the credential stays on the server).
+ * to open, a question, progress). Nothing starts until the person presses Sign in, which starts their attempt over the
+ * page's link (the server reads the page's origin from Chord's admission of it, so a browser sign-in can come back to
+ * Pi itself) and, for a browser method, opens the provider's page in a new tab; it resumes their running one of the
+ * flow and thing; leaving it while the attempt runs cancels it. It hands the finished attempt's id to `onDone`, for a
+ * make or a sign-in again (the credential stays on the server).
  */
 export const SignInForm = authWeb.component<SignInFormProps>("sign-in-form");

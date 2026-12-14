@@ -35,15 +35,12 @@ describe("a step's code section", () => {
 				return found;
 			};
 			const script = await waitFor(() => code("script"));
-			await waitFor(
-				() => {
-					const comments = [...script.querySelectorAll<HTMLElement>("span[style]")].filter((span) =>
-						span.style.color.includes("--semantic-color-text-code-comment"),
-					);
-					assert.equal(comments[0]?.textContent, "// Reads the notes");
-				},
-				{ timeout: 30_000 },
-			);
+			await waitFor(() => {
+				const comments = [...script.querySelectorAll<HTMLElement>("span[style]")].filter((span) =>
+					span.style.color.includes("--semantic-color-text-code-comment"),
+				);
+				assert.equal(comments[0]?.textContent, "// Reads the notes");
+			});
 			assert.equal(script.textContent, SCRIPT);
 			for (const name of ["output", "error"]) {
 				assert.equal(code(name).querySelector("span[style]") === null, true, name);

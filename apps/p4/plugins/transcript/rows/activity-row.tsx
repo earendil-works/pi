@@ -8,7 +8,9 @@
 // changes, never for a call's output or a streamed token: a streaming thought and a streaming call's words are
 // components of their own over the streaming answer. A thought that arrives while the reader watches is written in
 // letter by letter (`WrittenIn`, the Text reveal spec); one there before shows at once. A line waiting for its run's
-// first step shows itself to `WaitingLines`, for an answer that takes its place (`in-place.ts`).
+// first step shows itself to `WaitingLines`, for an answer that takes its place (`in-place.ts`). While the run goes on,
+// a braille comet (pi's terminal loader, smoothed) starts the line in the place of its steps' icons: a stand-in until
+// the design's own sign of a working agent.
 
 import { Ticker } from "@earendil-works/elanor-react";
 import type { EpochMs, SessionId, TableItem } from "@earendil-works/p4/v1";
@@ -21,7 +23,6 @@ import {
 	useMessageText,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import {
 	memo,
 	type ReactElement,
@@ -48,10 +49,11 @@ import {
 import type { LiveStore } from "../live-store.ts";
 import { messages } from "../messages.ts";
 import { type CallRef, type RunState, type Step, stepId } from "../rows.ts";
-import { useShownRun } from "../steps-shown.ts";
+import { useRunShown } from "../steps-shown.ts";
 import { type StreamingStep, streamingCallPart, streamingId, useStreamingSteps } from "../streaming-steps.ts";
 import { useLiveSelection, useLiveSlice, useTranscript } from "../transcript-context.ts";
 import { WrittenIn } from "../written-in.tsx";
+import styles from "./rows.module.css";
 
 /** No steps: the run's line before anything of it is committed. */
 export const NO_STEPS: readonly Step[] = [];
@@ -83,8 +85,9 @@ export function ActivityRow(props: {
 	const committedAt = useMemo(() => new Set(steps.map((step) => entryTime(entryOf(step)))), [steps]);
 	const streaming = useStreamingSteps(model.live, state !== "settled", props.after, committedAt);
 	// Whether this element saw its run going on: only then are its new steps and its end happening before the reader.
-	const watched = useRef(false);
-	if (going) watched.current = true;
+	// State set during render, React's way (a ref written here would keep what a dropped render saw).
+	const [watched, setWatched] = useState(false);
+	if (going && !watched) setWatched(true);
 	const root = useRef<HTMLDivElement>(null);
 	useEffect(
 		() => (answeredAt === undefined || root.current === null ? undefined : shown.watch(root.current, answeredAt)),
@@ -138,8 +141,7 @@ export function ActivityRow(props: {
 	const lastStreaming = streaming.at(-1);
 	const newest =
 		lastStreaming !== undefined ? streamingId(lastStreaming) : last === undefined ? undefined : stepId(last);
-	const [showing] = useShownRun(session);
-	const open = run !== undefined && showing?.conversation === conversation && showing.run === run;
+	const open = useRunShown(session, conversation, run);
 	// A line before any step has nothing to show.
 	const press =
 		side === undefined || run === undefined
@@ -152,23 +154,18 @@ export function ActivityRow(props: {
 						...(value === undefined || value === newest || value === "done" ? {} : { step: value }),
 					});
 	return (
-		<Ticker.Root ref={root} active={going} live={watched.current}>
+		<Ticker.Root ref={root} active={going} live={watched}>
 			<Ticker.Line
 				data-transcript-activity=""
 				render={
 					press === undefined
 						? undefined
 						: (line, { value }) => (
-								<button
-									{...line}
-									{...PANE_OPENS}
-									type="button"
-									aria-expanded={open}
-									onClick={() => press(value)}
-								/>
+								<button {...line} type="button" aria-expanded={open} onClick={() => press(value)} />
 							)
 				}
 			>
+				{going ? <span aria-hidden className={styles.working} data-transcript-working="" /> : null}
 				<Ticker.Viewport>{items}</Ticker.Viewport>
 				<Ticker.End aria-hidden>
 					<RunTime from={startOf(steps, streaming)} to={going ? undefined : endOf(steps, streaming)} />

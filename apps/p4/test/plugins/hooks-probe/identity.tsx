@@ -1,6 +1,6 @@
 // The hooks probe's identity probes (`test/hook-identity.test.ts`): `identity` calls every page hook p4 exports that
 // answers something, each by its fixture (`FIXTURES`, by the hook's name) with inputs that stay the same (the session
-// `s` and the box `b`, a thing of `test/plugins/thing-as-probe`, where the address names them), and compares
+// `s` where the address names it), and compares
 // each answer at every commit with the last commit's (`Object.is`): a bump re-renders it with nothing else changed, so a
 // hook answering a new object then is counted (`changed`), and a render the bumps didn't cause is counted apart
 // (`foreign`: something did change). `loops` is the pattern a stable answer keeps from looping: a child memoizes a
@@ -21,30 +21,18 @@ import {
 import {
 	type Hold,
 	PageConnection,
-	type PageShown,
 	PageView,
 	plugin,
 	useAction,
-	useAgentName,
-	useAgentsPicker,
-	useAllGroups,
-	useAllInviteLinks,
-	useAllPeople,
 	useArchived,
 	useCodeColors,
 	useComponent,
-	useDialog,
-	useDrawingApp,
-	useDrawnPage,
 	useErrorText,
 	useHeld,
 	useHeldEach,
 	useHost,
 	useHostedRoute,
-	useHostedView,
-	useInviteLinks,
 	useKindGrouping,
-	useKindHeading,
 	useKindIcon,
 	useLinkHref,
 	useLinks,
@@ -54,40 +42,48 @@ import {
 	useMe,
 	useMessages,
 	useMessageText,
-	useMove,
-	useMoveDrop,
 	useNames,
 	useNarrowViewport,
-	useOpensWith,
-	useOpenThing,
 	useOverriddenStart,
 	usePageSlot,
-	usePageStep,
 	usePageView,
-	usePathRows,
 	usePeople,
 	usePerson,
-	usePicker,
-	usePlaceAt,
 	usePopup,
 	useRegistry,
 	useRolePlaces,
-	useRoute,
 	useScreenId,
 	useSelection,
 	useSheet,
+	useTargetNames,
 	useThing,
-	useThingAs,
-	useThingFaces,
 	useThings,
-	useViewChoices,
-	useViewOrder,
 	useWatch,
 	useWorkspace,
-	useWorkspaceDrag,
 } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
-import { useStoredGrid } from "@earendil-works/p4/v1/web/layout";
+import {
+	type PageShown,
+	useAgentsPicker,
+	useAllGroups,
+	useAllInviteLinks,
+	useAllPeople,
+	useDialog,
+	useDrawingApp,
+	useDrawnPage,
+	useHostedView,
+	useInviteLinks,
+	useMove,
+	useOpensWith,
+	useOpenThing,
+	usePageStep,
+	usePicker,
+	usePlaceAt,
+	useRoute,
+	useThingFaces,
+	useViewChoices,
+	useViewOrder,
+} from "@earendil-works/p4/v1/web/kit";
 import { usePreference } from "@earendil-works/p4/v1/web/preferences";
 import { useModelNotice, useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import {
@@ -96,9 +92,9 @@ import {
 	useNearestDefaults,
 	useSessionAgent,
 } from "@earendil-works/p4/v1/web/sessions";
-import { useOpenConversation, useSessionSide } from "@earendil-works/p4/v1/web/transcript";
+import { useThingTitleScope } from "@earendil-works/p4/v1/web/things";
+import { useMarkRead, useOpenConversation, useSessionSide } from "@earendil-works/p4/v1/web/transcript";
 import { memo, useEffect, useLayoutEffect, useMemo, useState } from "react";
-import { GaugeV2 } from "../thing-as-probe/crate/interface.ts";
 import { BellKind, Flag, messages, Places } from "./contract.ts";
 
 /** What the identity probes count, for a test to read. */
@@ -141,8 +137,6 @@ Object.assign(globalThis, { identityCounts: counts, armIdentity: arm });
 type Inputs = {
 	readonly w: WorkspaceId;
 	readonly t: ThingId;
-	/** The box, a thing implementing the gauge (`thing-as-probe`); the bell where the address names none. */
-	readonly box: ThingId;
 	readonly session: SessionId;
 	readonly target: { readonly kind: "workspace"; readonly workspace: WorkspaceId };
 	readonly moved: {
@@ -156,8 +150,6 @@ type Inputs = {
 
 /** A hook's answer with inputs that stay the same. */
 type Fixture = (inputs: Inputs) => unknown;
-
-const onDrop = () => {};
 
 const onPiece = () => {};
 
@@ -177,10 +169,8 @@ const NO_PAGE: Extract<PageShown, { readonly kind: "target" }> = {
 	content: { kind: "none" },
 };
 
-const GRID = { parse: (value: unknown) => (typeof value === "number" ? value : undefined), initial: 0 };
-
-/** No value read: what `useOverriddenStart` reads from the thing (its start is then the first values, `FIRST`). */
-const useNoValue = (): number | undefined => undefined;
+/** What `useOverriddenStart` picks from the thing's members it reads (none): the first values, `FIRST`. */
+const pickFirst = () => FIRST;
 
 const FIRST = 0;
 
@@ -203,7 +193,6 @@ const SLOT = plugin("p4-test-hooks-probe").pageSlot("identity", { initial: 0 });
 /** Each exported hook that answers something, by name, called with inputs that stay the same. */
 const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useAction: () => useAction(),
-	useAgentName: ({ session }) => useAgentName(session),
 	useAgentsPicker: ({ w }) => useAgentsPicker(w, { query: "" }),
 	useAllGroups: () => useAllGroups(),
 	useAllInviteLinks: () => useAllInviteLinks(),
@@ -223,11 +212,10 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useHostedView: () => useHostedView(),
 	useInviteLinks: ({ w }) => useInviteLinks(w),
 	useKindGrouping: () => useKindGrouping(),
-	useKindHeading: () => useKindHeading(),
 	useKindIcon: () => useKindIcon(),
 	useLinkHref: () => useLinkHref(),
 	useLinks: () => useLinks(),
-	useLocate: ({ w, t }) => useLocate({ workspace: w, thing: t }),
+	useLocate: ({ w, t }) => useLocate({ kind: "thing", workspace: w, thing: t }),
 	useMachines: ({ w }) => useMachines(w),
 	useMainConversation: ({ session }) => useMainConversation(session),
 	useMakeIn: () => useMakeIn(),
@@ -237,21 +225,20 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useMessages: () => useMessages(messages),
 	useModelNotice: () => useModelNotice(undefined, undefined),
 	useMove: ({ moved }) => useMove(moved),
-	useMoveDrop: () => useMoveDrop(),
 	useNames: () => useNames(),
 	useNarrowViewport: () => useNarrowViewport(),
 	useNearestDefaults: ({ w }) => useNearestDefaults(w),
+	useMarkRead: ({ session }) => useMarkRead(session),
 	useOpenConversation: () => useOpenConversation(),
 	useOpenThing: () => useOpenThing(),
 	useOpensWith: ({ w }) => useOpensWith(w),
-	useOverriddenStart: ({ w, t }) => useOverriddenStart(BellKind, w, t, useNoValue, FIRST),
+	useOverriddenStart: ({ w, t }) => useOverriddenStart(BellKind, w, t, NO_READ, pickFirst, FIRST),
 	usePageSlot: () => usePageSlot(SLOT, "identity"),
 	usePageStep: () => {
 		const page = usePageView();
 		return usePageStep(page.kind === "app" || page.kind === "target" ? page : NO_PAGE, true);
 	},
 	usePageView: () => usePageView(),
-	usePathRows: ({ target }) => usePathRows(target),
 	usePeople: ({ w }) => usePeople(w),
 	usePerson: () => {
 		const me = useMe();
@@ -270,10 +257,11 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useSelection: ({ w }) => useSelection(Places, { workspace: w }),
 	useSessionSide: () => useSessionSide(),
 	useSheet: () => useSheet(),
-	useStoredGrid: () => useStoredGrid("p4-test-hooks-probe.identity", GRID),
+	// A new array of the same ids each render: the same answer.
+	useTargetNames: ({ w, t }) => useTargetNames({ workspaces: [w], things: [t] }),
 	useThing: ({ w, t }) => useThing(BellKind, w, t as IdOf<typeof BellKind>, NO_READ),
-	useThingAs: ({ w, box }) => useThingAs(GaugeV2, w, box as IdOf<typeof GaugeV2>, NO_READ),
 	useThingFaces: () => useThingFaces(),
+	useThingTitleScope: () => useThingTitleScope(),
 	useThings: ({ w }) => useThings(w),
 	useViewChoices: ({ target }) => useViewChoices(target, "page"),
 	useViewOrder: ({ target }) => useViewOrder(target, { where: "page" }),
@@ -282,41 +270,33 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 		return useWatch(hold.kind === "ready" ? hold.held.plain.info : undefined);
 	},
 	useWorkspace: ({ w }) => useWorkspace(w, INFO),
-	useWorkspaceDrag: () => useWorkspaceDrag(onDrop),
 };
 
 counts.identity.names = Object.keys(FIXTURES);
 
 /**
  * The inputs the fixtures get, the same objects in every render: the session `s` where given, else `w`, a workspace
- * that is no session (the session hooks then answer their loading state, as on any other page); the box `b` where
- * given, else the bell.
+ * that is no session (the session hooks then answer their loading state, as on any other page).
  */
-function useInputs(w: WorkspaceId, t: ThingId, s?: string | null, b?: string | null): Inputs {
+function useInputs(w: WorkspaceId, t: ThingId, s?: string | null): Inputs {
 	return useMemo(
 		() => ({
 			w,
 			t,
-			// Ids from the address: a test plugin makes them where they come in.
-			box: (b ?? t) as ThingId,
+			// An id from the address: a test makes it where it comes in.
 			session: (s ?? w) as SessionId,
 			target: { kind: "workspace", workspace: w },
 			moved: { moving: "thing", from: w, thing: t, name: "Bell" },
 			held: [{ workspace: w }],
 		}),
-		[w, t, s, b],
+		[w, t, s],
 	);
 }
 
 /** Every fixture's answer, compared at each commit with the last one's (see the file's head). */
-export function IdentityProbe(props: {
-	readonly w: WorkspaceId;
-	readonly t: ThingId;
-	readonly s: string | null;
-	readonly b: string | null;
-}) {
+export function IdentityProbe(props: { readonly w: WorkspaceId; readonly t: ThingId; readonly s: string | null }) {
 	const [bumps, setBumps] = useState(0);
-	const inputs = useInputs(props.w, props.t, props.s, props.b);
+	const inputs = useInputs(props.w, props.t, props.s);
 	// The fixtures run in a fixed order in every render: each a hook call at the same place.
 	const answers = Object.entries(FIXTURES).map(([name, fixture]) => [name, used(fixture(inputs))] as const);
 	useLayoutEffect(() => {
@@ -391,10 +371,12 @@ export function LoopsProbe({ w, t }: { readonly w: WorkspaceId; readonly t: Thin
 	);
 }
 
-/** A parent keeping what its child reflects up, its renders counted. */
+/** A parent keeping what its child reflects up, its renders counted (once per commit: StrictMode renders twice). */
 function LoopParent(props: { readonly name: string; readonly inputs: Inputs; readonly bumps: number }) {
 	const [, setDerived] = useState<unknown>(undefined);
-	counts.loops.renders[props.name] = (counts.loops.renders[props.name] ?? 0) + 1;
+	useLayoutEffect(() => {
+		counts.loops.renders[props.name] = (counts.loops.renders[props.name] ?? 0) + 1;
+	});
 	return <LoopChild {...props} reflect={setDerived} />;
 }
 

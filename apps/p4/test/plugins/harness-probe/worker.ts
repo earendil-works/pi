@@ -18,10 +18,12 @@ export default defineFacet((_host, self) => {
 			description: "Counters: numbers people and agents count up.",
 			tools: [counterList(things), counterPeek(things), ...(countable.length > 0 ? [counterAdd(countable)] : [])],
 			// Reads the held counters, so it is made with them: the part reruns only when they or a grant change.
-			prompt: {
-				key: "counters",
-				render: () => things.map(({ thing, ref }) => `${thing}: ${ref.value?.value ?? "?"}`).join("\n"),
-			},
+			prompt: [
+				{
+					key: "counters",
+					render: () => things.map(({ thing, ref }) => `${thing}: ${ref.value?.value ?? "?"}`).join("\n"),
+				},
+			],
 		};
 	});
 });

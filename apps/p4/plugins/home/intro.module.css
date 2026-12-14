@@ -1,0 +1,39 @@
+/* The Pi Roam intro (intro.tsx): the canvas centered in the view, as wide as the column allows; the drawing reads its
+ * colors from the canvas's style: the page's text, the brand's logo tokens (the Pi symbol's three, the wordmark's).
+ * Its fade at the end drifts up and shrinks a little (opacity only with reduced motion). Elanor's tokens only. */
+
+.intro {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-block-size: 70vh;
+	cursor: pointer;
+	transition:
+		opacity 520ms cubic-bezier(0.4, 0, 0.2, 1),
+		transform 520ms cubic-bezier(0.4, 0, 0.2, 1),
+		filter 520ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.intro[data-leaving] {
+	opacity: 0;
+	transform: translateY(-24px) scale(0.94);
+	filter: blur(4px);
+}
+
+.canvas {
+	display: block;
+	inline-size: min(820px, 100%);
+	aspect-ratio: 26 / 17;
+	color: var(--semantic-color-text-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.intro {
+		transition: opacity 200ms linear;
+	}
+
+	.intro[data-leaving] {
+		transform: none;
+		filter: none;
+	}
+}

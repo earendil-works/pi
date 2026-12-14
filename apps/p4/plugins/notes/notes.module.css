@@ -45,6 +45,8 @@
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-x-small);
 	min-inline-size: 0;
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 .text {

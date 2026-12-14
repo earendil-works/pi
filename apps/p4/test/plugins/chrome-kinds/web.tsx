@@ -1,11 +1,10 @@
 // The chrome's thing fixtures on the page (test code, plain elements with `data-` hooks): the card's two views (its
-// front beside the navigation, its poster the whole page), the shape's interface view (its outline), the tag's title
-// and icon with no view (it opens in its Settings face), and a second view of a person and of a group (beside the test
+// front beside the navigation, its poster the whole page), the tag's title and icon with no view (it opens in its Settings face), and a second view of a person and of a group (beside the test
 // app's one each), so their view choices are two.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { DescriptionIcon, groupView, interfaceViews, personView, thingPage } from "@earendil-works/p4/v1/web";
-import { CardKind, label, ShapeV1, TagKind } from "./contract.ts";
+import { DescriptionIcon, groupView, personView, thingPage } from "@earendil-works/p4/v1/web";
+import { CardKind, label, TagKind } from "./contract.ts";
 import { chromeKindsPlugin } from "./plugin.ts";
 
 /** The fixtures' texts. */
@@ -46,15 +45,7 @@ export default defineFacet((_host, self) => {
 			},
 		],
 	});
-	thingPage(self, TagKind, { title: label("tag"), icon: DescriptionIcon, views: [] });
-	interfaceViews(self, ShapeV1, [
-		{
-			id: chromeKindsPlugin.view("outline"),
-			title: label("outline"),
-			area: "main",
-			component: () => <p data-card="outline" />,
-		},
-	]);
+	thingPage(self, TagKind, { title: label("tag"), icon: DescriptionIcon, views: [], configuration: true });
 	personView(self, {
 		id: chromeKindsPlugin.view("badge"),
 		title: label("badge"),

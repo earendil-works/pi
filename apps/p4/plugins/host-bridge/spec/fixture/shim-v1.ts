@@ -5,10 +5,7 @@ export { arr, int, lit, nul, num, obj, opt, type Schema, type Static, str, union
 // The base's module itself, browser-safe and without the rest of `/v1`: the stand-in checks as the page does.
 export { checkValue } from "../../../../test/check-value.ts";
 
-/** A context for `reportError`, which the stand-in ignores. */
-export const BACKGROUND_CONTEXT = undefined;
-
 /** Reports a failure nobody awaits on the console, where a host's test reads the page's log. */
-export function reportError(what: string, error: unknown, _context: unknown): void {
+export function reportError(what: string, error: unknown): void {
 	console.error(`${what}: ${typeof error === "string" ? error : String(error)}`);
 }
