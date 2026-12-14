@@ -43,7 +43,6 @@ import {
 	useMessageText,
 	useNames,
 	usePeople,
-	useTargetNames,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
@@ -84,7 +83,9 @@ export const ShareRows = memo(function ShareRows({
 }) {
 	const { t } = useMessages(page);
 	const people = usePeople(workspace, { thing });
-	const located = useLocate(thing === undefined ? undefined : { workspace, thing });
+	// The place (or the thing there) located: its path names where inherited roles come from, the same hold a Settings
+	// face holds for its own path (no other read, no later wave).
+	const located = useLocate(thing === undefined ? { workspace } : { workspace, thing });
 	const placed = locatedThing(located);
 	const share = useShareTicks(workspace, thing === undefined || placed?.shares === true);
 	const kind = placed?.kind;
@@ -98,17 +99,18 @@ export const ShareRows = memo(function ShareRows({
 		() => (rows === undefined ? undefined : [...rows].sort(here === undefined ? shareOrder : hereFirst(here))),
 		[rows, here],
 	);
-	// Where the rows' roles come from, named once for every distinct place (one names hold), not a hold per row.
-	const froms = useMemo(
-		() => [...new Set(rows?.flatMap((row) => (row.from === null ? [] : [row.from])) ?? [])],
-		[rows],
-	);
-	const fromNames = useTargetNames({ workspaces: froms });
+	// Where the rows' roles come from, named from the path once, not a hold per row: a role set above is set on a place
+	// of the path.
 	const placeNames = useNames();
+	const path = located.kind === "ready" ? located.path : undefined;
+	const origins = useMemo(
+		() => new Map(path?.map((step) => [step.workspace, placeNames.place(step.kind, step.name)]) ?? []),
+		[path, placeNames],
+	);
 	const fromText = (from: WorkspaceId | null) => {
 		if (from === null) return undefined;
-		const named = fromNames.workspaces.get(from);
-		return named === undefined ? t("fromAbove") : t("fromNamed", placeNames.place(named.kind, named.name));
+		const named = origins.get(from);
+		return named === undefined ? t("fromAbove") : t("fromNamed", named);
 	};
 	const me = useMe();
 	const reader = here !== undefined && me?.kind === "person" ? me.person : undefined;
