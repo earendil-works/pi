@@ -2,8 +2,8 @@
 // Anna in Team, Leo beside her, a session "Deploy fix" in Team with its agent, a card in Team; the mentions plugin's
 // and the providers' real page facets, the mention probes' (`test/plugins/mention-probe`, `-2`, `mention-kind`), under
 // their folders' names so the groups take the plugin order they take there. Served for the composer's sources: the
-// session's people (`ShareList`), the places Anna has a role in (`RolePlaces`), the session's models (none); and a
-// people list that fails, for the sources' own cases.
+// session's people (`ShareList`), the places Anna has a role in (`RolePlaces`), the session's models (none unless a
+// case gives them, `sessionModels`); and a people list that fails, for the sources' own cases.
 
 import {
 	allow,
@@ -81,7 +81,7 @@ const People = ordered(ShareRow, { key: ["partyKey"] });
 /** The places list's order: by workspace. */
 const Places = ordered(RolePlaceRow, { key: ["workspace"] });
 
-/** The composer's sources' lists: the session's people and agents, Anna's places, the session's models (none). */
+/** The composer's sources' lists: the session's people and agents, Anna's places. */
 function served(): StandIn[] {
 	const people = standInRows("mention-people", People, [person(ANNA, "Anna"), person(LEO, "Leo"), AGENTS]);
 	const places = standInRows("mention-places", Places, [
@@ -108,23 +108,26 @@ function served(): StandIn[] {
 				);
 			},
 		},
-		{
-			serve: (host, calls) =>
-				host.serve(
-					SessionModels,
-					(params) => ({
-						providers: constant([]),
-						names: constant({}),
-						complete: constant(true),
-						definition: (args, ctx) =>
-							calls.answer({ contract: SessionModels.name, params, method: "definition", args }, ctx),
-						list: (args, ctx) =>
-							calls.answer({ contract: SessionModels.name, params, method: "list", args }, ctx),
-					}),
-					{ admit: () => constant(allow({})) },
-				),
-		},
 	];
+}
+
+/** The session's models when a case gives none: no provider. */
+function noModels(): StandIn {
+	return {
+		serve: (host, calls) =>
+			host.serve(
+				SessionModels,
+				(params) => ({
+					providers: constant([]),
+					names: constant({}),
+					complete: constant(true),
+					definition: (args, ctx) =>
+						calls.answer({ contract: SessionModels.name, params, method: "definition", args }, ctx),
+					list: (args, ctx) => calls.answer({ contract: SessionModels.name, params, method: "list", args }, ctx),
+				}),
+				{ admit: () => constant(allow({})) },
+			),
+	};
 }
 
 /** The session's people list, failing: its factory throws (`plugins/mentions/test/sources.test.tsx`). */
@@ -152,6 +155,8 @@ export type MentionsWorldAdds = {
 	readonly teamThings?: readonly StandInThing[];
 	readonly sessionThings?: readonly StandInThing[];
 	readonly serve?: readonly StandIn[];
+	/** The session's models (`SessionModels` and what it names), by default none. */
+	readonly sessionModels?: StandIn;
 	readonly probes?: false;
 };
 
@@ -201,7 +206,7 @@ export function mentionsStandIns(
 						]),
 				...(adds.facets ?? []),
 			],
-			serve: [...served(), ...(adds.serve ?? [])],
+			serve: [...served(), adds.sessionModels ?? noModels(), ...(adds.serve ?? [])],
 			viewport,
 			...options,
 		},

@@ -449,7 +449,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${P}/model-picker.tsx`,
 		find: "thinking: value?.thinking ?? DEFAULT_LEVEL",
 		replace: "thinking: DEFAULT_LEVEL",
-		tests: [`${P}/test/model-picker.test.ts`],
+		tests: [`${P}/test/model-picker.test.tsx`],
 		fails: '"a/haiku/high"',
 	},
 	{
@@ -457,7 +457,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${P}/model-picker.tsx`,
 		find: "onChange({ ...value, thinking: next });",
 		replace: "onChange({ ...value });",
-		tests: [`${P}/test/model-picker.test.ts`],
+		tests: [`${P}/test/model-picker.test.tsx`],
 		fails: '"a/sonnet/high"',
 	},
 	{
@@ -481,7 +481,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${P}/model-picker.tsx`,
 		find: "\t\tif (!same)\n\t\t\tonChange(",
 		replace: "\t\tif (true)\n\t\t\tonChange(",
-		tests: [`${P}/test/model-picker.test.ts`],
+		tests: [`${P}/test/model-picker.test.tsx`],
 		fails: "a reselect reported no change",
 	},
 	{
@@ -489,7 +489,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${P}/model-picker.tsx`,
 		find: "if (next === null || next === value.thinking) return;",
 		replace: "if (next === null) return;",
-		tests: [`${P}/test/model-picker.test.ts`],
+		tests: [`${P}/test/model-picker.test.tsx`],
 		fails: "a reselect reported no change",
 	},
 	{
@@ -497,7 +497,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${P}/model-picker.tsx`,
 		find: 'return variant === "field"\n\t\t? ({ variant: "default", density: "default" } as const)',
 		replace: 'return false\n\t\t? ({ variant: "default", density: "default" } as const)',
-		tests: [`${P}/test/model-picker.test.ts`],
+		tests: [`${P}/test/model-picker.test.tsx`],
 		fails: "a form's field trigger",
 	},
 	{
@@ -562,7 +562,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${P}/messages.ts`,
 		find: 'noneFound: "No models found.",',
 		replace: 'noneFound: "No model matches.",',
-		tests: [`${P}/test/model-picker.test.ts`],
+		tests: [`${P}/test/model-picker.test.tsx`],
 		fails: "nothing matches: No models found.",
 	},
 	{

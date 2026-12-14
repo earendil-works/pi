@@ -5,9 +5,9 @@
 // A bare query lists every model in the picker's order (the nearest provider first, its models by name), the first
 // 20. Two logins of one provider: each model hinted by its login's own name, found by it and by the provider's. A
 // thinking level matches by its label (`thinking <level>`), a bare query lists every one, in Durable's order among
-// equal matches. On a page, phone and desktop: a bare `@` lists models and levels; `@` and a model's name lists
-// the models the session's agents may use, a pick is a chip the check finds readable, and the sent message shows it as
-// a model mention; a thinking level likewise. A model's chip opens its provider's Settings face at the composer's
+// equal matches. On a page, a desktop: `@` and a model's name lists the models the session's agents may use, a pick is
+// a chip the check finds readable, and the sent message shows it as a model mention; a thinking level likewise (a bare
+// `@` and the phone's pick: `model-mention-web.test.tsx`, ERNDL-1768). A model's chip opens its provider's Settings face at the composer's
 // place. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -190,8 +190,10 @@ describe("the thinking levels source", () => {
 	});
 });
 
+// One run, the desktop's, with the sent chips in the transcript: the bare `@` and the phone's pick and send are
+// `model-mention-web.test.tsx`'s (ERNDL-1768).
 describe("model mentions on a page", { skip: BROWSER_SKIP }, () => {
-	for (const look of MENTION_LOOKS) {
+	for (const look of MENTION_LOOKS.filter((each) => !each.viewport.phone)) {
 		describe(`${look.name}, ${look.scheme}`, () => {
 			let w: MentionsWorld;
 			beforeEach(async () => {
@@ -201,15 +203,6 @@ describe("model mentions on a page", { skip: BROWSER_SKIP }, () => {
 				await testModelProvider(page.server, { workspace: team, by: page.as }, context);
 			});
 			afterEach(() => closing(w));
-
-			it("a bare @ lists the models and the thinking levels", async () => {
-				await w.show();
-				await w.world.page.browser.type("[data-message]", "@");
-				const listed = (label: string) =>
-					`[data-suggestions]:not([data-stale]) [data-suggestion=${JSON.stringify(label)}]`;
-				await w.world.shows(listed("faux-1"));
-				await w.world.shows(listed("thinking off"));
-			});
 
 			it("a picked model and thinking level are readable chips, sent as their mentions", async () => {
 				const browser = w.world.page.browser;
