@@ -303,9 +303,9 @@ public abstract record PageReading
 			? number
 			: null;
 
-	/// <summary>A number the app gave (a sequence, an ask): an integer from 0 to <see cref="MaxSequence"/>.</summary>
+	/// <summary>A number the app gave (a sequence, an ask): an integer from 1 to <see cref="MaxSequence"/>.</summary>
 	static long? Sequence(JsonElement value) =>
-		Number(value) is { } number && number is >= 0 and <= MaxSequence && Math.Floor(number) == number
+		Number(value) is { } number && number is >= 1 and <= MaxSequence && Math.Floor(number) == number
 			? (long)number
 			: null;
 
