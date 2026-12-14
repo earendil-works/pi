@@ -150,7 +150,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/transcript/script-detail.tsx",
 		find: '{output === null ? null : <CodeSection label={t("output")} code={output} />}',
 		replace: "null",
-		tests: ["plugins/transcript/test/script-detail.test.ts"],
+		tests: [`${C}/test/script-detail.test.tsx`],
 		fails: "the script's output shows below its source",
 	},
 	{
@@ -200,7 +200,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/transcript/script-detail.tsx",
 		find: '(nested) => nested.status === "error"',
 		replace: "() => false",
-		tests: ["plugins/transcript/test/script-detail.test.ts"],
+		tests: [`${C}/test/script-detail.test.tsx`],
 		fails: "the calls' count names the failed one",
 	},
 	{
