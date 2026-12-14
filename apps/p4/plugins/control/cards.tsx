@@ -1,8 +1,5 @@
-// The cards of the control plugin's agent tools (target §6, "The control plugin's tools"; target §18, "Tool cards"):
-// both `standalone`, as an apply or a restart is something people should see without opening the script that made it,
-// so a script's call is a row of its own after it. What a call says is its words ("Applied plugin changes", "Apply
-// failed", "Restart failed") and its lines: its output while its script runs, its error once it settled (a settled
-// script keeps only its calls' errors).
+// The cards of the control plugin's agent tools (target §18, "Tool cards").
+// Both `standalone`: an apply or a restart is something people should see without opening the script that made it.
 
 import { Text } from "@earendil-works/elanor-react";
 import type { MessageData } from "@earendil-works/p4/v1";

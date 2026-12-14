@@ -1,14 +1,8 @@
-// `pi.control.plugins` on the server (target §21): the owner's live view of plugins and Apply, admitted for the owner
-// only (the things plugin's `admitOwner`). Each member follows a value the base keeps (`ServerRuntime.plugins`), so
-// nothing is copied per holder and nothing runs while nobody holds the object: it ends with its last holder and
-// detaches its observers. The chip's `status` and each plugin's state are the server's rule (`plugin-states.ts`),
-// worked out once per change, not on every owner's page. The page's lists are Chord lists over a private source
-// (`PluginLists`), attached only while a list is watched (following then the base values its rows are made of): each
-// new value becomes the rows it makes, told as the splices of the rows that changed (`sortedSplices`: an unchanged row
-// keeps its object). Its activation starts the
-// bases' recording, so "restart needed" names a base edit before any apply. `apply()` is the base's one apply path, as
-// `p4 apply` is. `restart()` restarts a supervised server once its answer is on its way; a server no supervisor starts
-// again refuses it (it would only stop).
+// `pi.control.plugins` on the server (target §21): the owner's live view of plugins and Apply, for the owner only.
+// Each member follows a value the base keeps, so nothing is copied per holder and nothing runs while nobody holds the
+// object. Plugin states and the chip's status are worked out once per change, not on every owner's page. The lists
+// are attached only while watched, and an unchanged row keeps its object. Its activation starts the bases' recording,
+// so "restart needed" names a base edit before any apply.
 
 import {
 	type Context,

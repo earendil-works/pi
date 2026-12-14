@@ -1,9 +1,6 @@
-// The control plugin's contract (`@earendil-works/p4/v1/control`): the owner's live view of plugins and Apply
-// (`pi.control.plugins`, target §21): what every plugin is and how it stands, what fails now on each host that runs, the
-// last apply as the base recorded it (history), and `apply()`. Data only: the base's plugin state (`/v1`'s
-// `ApplyRecord`, `PluginMarks`, `RunningHost`, ...) shown to the owner, each plugin's state and the chip's status worked
-// out on the server by the one rule (failed wins over changed; a failure counts only while it is a running host's
-// current one). The chrome's Plugins chip reads `status`, its Plugins page the lists.
+// The control plugin's contract (`@earendil-works/p4/v1/control`): the owner's live view of plugins and Apply.
+// Data only: each plugin's state and the chip's status are worked out on the server by the one rule (failed wins over
+// changed; a failure counts only while it is a running host's current one).
 
 import {
 	ApplyRecord,
