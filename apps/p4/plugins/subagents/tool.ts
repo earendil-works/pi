@@ -1,26 +1,16 @@
-// The `subagent` tool (target §9, "Subagents"; ERNDL-1631): one direct tool, six actions, in every conversation of the
-// session; each action checks who calls it. The main agent (a top-level conversation) spawns, messages, configures,
-// stops and lists its subagents; a subagent (a conversation the agent thing's registry names) messages the main agent
-// and its siblings, reads an answer and lists. Subagents belong to the session: they are A's registry rows (`addAgent`),
-// their choices A's (`setModel`, `moveLocation`, `setTools`, `archiveAgent`), each Durable conversation owned by a
-// background anchor task of the conversation that spawned it.
+// The `subagent` tool (target §9, "Subagents"): one direct tool, six actions, in every conversation of the session.
+// Each action checks who calls it: the main agent or a subagent.
 //
-// Spawn, in order: in one Durable commit the anchor, the conversation it owns (made, or forked before the caller's
-// current turn), idle, and the anchor's carrier of the task (`tasks.ts`), which waits; then its row on A with its
-// first choices (one write, the checks of each choice's own method: a model the session's providers don't offer is
-// refused there; a refusal aborts the anchor, its carrier with it); once the worker applied them (a model the session
-// hasn't used yet is defined then: the settings name it, so the providers fetch its definition, and readiness waits
-// for it), the task is submitted (the call, and its carrier: one request, admitted once), unless this worker's models
-// still lack the model: then the carrier ends it unsent and reports why, as after a restart. A crash
-// before A's row leaves an idle conversation and its anchor with no row: the worker ends such anchors when it opens
-// (`worker.ts`, `orphans`); after it, the carrier submits the task when the harness opens again.
+// Spawn, in order: one Durable commit makes the anchor, its idle conversation and the anchor's carrier, which waits;
+// then the row on A with its first choices, in one write (a refusal aborts the anchor, its carrier with it); once the
+// worker applied them (a model the session hasn't used yet is defined then, and readiness waits for it), the task is
+// submitted with its carrier: one request, admitted once. If this worker's models still lack the model, the carrier
+// ends it unsent and reports why, as after a restart. A crash before A's row leaves an anchor with no row, which the
+// worker ends when it opens; after it, the carrier submits the task when the harness opens again.
 //
-// Each message an agent sends a subagent is carried by a carrier (a message to the main agent needs none). Without
-// `wait` its answer comes back to whoever sent the message: the main agent's to main, a sibling's to that sibling. A script's call with `wait` (spawn or send) waits for its carrier
-// instead and resolves with `{ text }`, `{ result }` (with `schema`, after one more ask when the run ended without
-// `reply`) or `{ error }`; the answer is marked delivered, so the main agent hears nothing of it. `once` on a spawn
-// waits the same, and its carrier archives the subagent once it answered, which frees its name (names are unique among
-// the subagents not archived), whether or not the script still waits.
+// An answer a script's call with `wait` takes is marked delivered, so the main agent hears nothing of it. `once`
+// archives the subagent once it answered, freeing its name (unique among the subagents not archived), whether or not
+// the script still waits.
 
 import {
 	AssistantEntry,

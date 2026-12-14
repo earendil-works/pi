@@ -1,11 +1,6 @@
-// The subagents' bar (`SubagentsBar`, target §9 "Subagents"; ERNDL-1428): one quiet line in the composer's own column,
-// right above the main conversation's composer, while the session has subagents not archived (nothing at all
-// otherwise: an archived one is the agents' to restore when a person asks). A pill per subagent, the working ones first
-// and then by last activity, its status mark before its name while it works or failed (an idle one has none); a press
-// opens it. On a desktop as many as fit the line, the rest as "+N", which opens the list (`agent-list.tsx`: Main,
-// every subagent, the archived ones' fold) in a popover above the bar, as high as the room above it (it never covers
-// the composer); on a phone the pills scroll sideways in their line. All of it is A's, read on the server: the bar
-// never wakes the session's worker.
+// The subagents' bar (`SubagentsBar`, target §9): a pill per subagent above the main conversation's composer.
+// Nothing at all when every subagent is archived: an archived one is the agents' to restore when a person asks. All of
+// it is A's, read on the server: the bar never wakes the session's worker.
 
 import { Chip, Popover } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";

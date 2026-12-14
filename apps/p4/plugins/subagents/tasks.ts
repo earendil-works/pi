@@ -1,26 +1,16 @@
-// The subagents' Durable tasks (target §9, "Subagents"; Durable §7.3 "A persistent background subagent", §5.5, §5.7):
-// the anchor that owns a subagent's conversation, and the carrier of one message an agent sends a subagent (`Carrier`).
+// The subagents' Durable tasks (target §9; Durable §7.3): a subagent's anchor and the carrier of one message to it.
 // The anchor is a background task of the conversation that spawned it, so its Stop and idle waits never reach a
-// subagent; a spawn's first carrier is the anchor's own (made in the commit that makes the anchor, so a restart before
-// the subagent's registration on A resumes it, and the end of an anchor no registry row names ends it too), every later
-// one a background task of the conversation that sent. Both come with an extension every conversation has
-// (`worker.ts`), so pending ones resume after a restart and messages already queued are delivered even where the
-// subagent tool is no longer given.
+// subagent. A spawn's first carrier is the anchor's own, made in the anchor's commit, so a restart before the
+// subagent's registration on A resumes it and the end of an anchor no registry row names ends it too; every later one
+// is a background task of the conversation that sent. Both come with an extension every conversation has, so pending
+// ones resume after a restart and queued messages are delivered even where the subagent tool is no longer given.
 //
-// A carrier submits its message as a steer (`notify` to itself), sleeps on the settlement, and then:
-// - **reports** (a message sent without `wait`) what it came to back to whoever sent the message (the main agent's: to
-//   the main conversation the settings name then), as a steer, in the commit that ends it (a replay reports nothing
-//   twice); an archived sender gets it written into its transcript, no run started. An answered run reaches each of its
-//   senders once however many of its messages it took: the subagent's `DeliveredDoc` keeps the newest answer delivered
-//   to each sender, and only a newer one is reported. A failed input reports its failure, in full, for itself. A Stop is
-//   reported to each sender once however many inputs it ended (the conversation's `StopsDoc` counts p4's stops; the
-//   count reported is kept); an input withdrawn before it ran says nothing, and the main agent's own stop of the run
-//   says nothing (`Quiet`);
-// - or **answers** (a script's waiting call, `waits`): its outcome is the task's, its answer marked delivered so no
-//   report repeats it; with a reply schema, a run that ended without `reply` is asked once more; a one-shot is
-//   archived once it answered, freeing its name, whether or not its caller still waits.
-// A spawn's first message waits until A's registration is in the settings and the harness applied its choices. Tasks
-// stored by earlier versions finish on their own path (`legacy.ts`).
+// A carrier reports in the commit that ends it, so a replay reports nothing twice. An answered run reaches each sender
+// once however many of its messages it took (`DeliveredDoc` keeps the newest answer delivered to each); a Stop is
+// reported to each sender once however many inputs it ended (`StopsDoc`). An answer a waiting script takes is marked
+// delivered, so no report repeats it. A one-shot is archived once it answered, freeing its name, whether or not its
+// caller still waits. A spawn's first message waits until A's registration is in the settings and the harness applied
+// its choices.
 
 import {
 	type Context,

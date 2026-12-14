@@ -1,8 +1,6 @@
-// The `subagent` tool's card's words (`card.tsx`), by a call's action: "Started subagent reviewer", "Messaged main",
-// "Asked reviewer", "Configured reviewer", "Stopped tests", "Archived tests" (a stop that archives), "Listed
-// subagents"; "Subagent call" for one whose action its arguments don't show. A direct call's and a script's nested call's
-// alike: a nested call's arguments are whole while it runs and when short, cut when long (code mode keeps them cut for
-// display), and a cut call's action and name are read from the start of its JSON, where they are.
+// The `subagent` tool's card's words (`card.tsx`), by a call's action, for direct and nested calls alike.
+// A script's nested call's arguments are cut when long (code mode keeps them cut for display), so a cut call's action
+// and name are read from the start of its JSON, where they are.
 
 import type { MessageData } from "@earendil-works/p4/v1";
 import type { CardCall } from "@earendil-works/p4/v1/web/transcript";

@@ -1,9 +1,7 @@
-// A session's subagents on the page (target §9 "Subagents"), from its agent thing A as the page holds it once
-// (`useSessionAgent`: its choices and its conversations read): each subagent is a conversation A reports whose
-// choices row has a `name` (the session's registry), the running ones first, then by last activity, newest first (every
-// view's order: the bar's pills, the list); the archived ones are A's
-// `archivedConversations`, followed only while a fold shows them. A refused or failed A answers its state, never a
-// list that loads for good. Nothing here wakes the session's worker.
+// A session's subagents on the page (target §9 "Subagents"), from its agent thing A as the page holds it once.
+// Their order (running first, then by last activity) is every view's. The archived ones are followed only while a fold
+// shows them. A refused or failed A answers its state, never a list that loads for good. Nothing here wakes the
+// session's worker.
 
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";

@@ -1,6 +1,4 @@
-// The subagents plugin's web facet: the subagent tools' look (their title and icon, in lists and Settings; no view),
-// the plugin's texts, so the tick is labelled in words, and the page's subagents (target §9 "Subagents"): the bar and
-// list behind `SubagentsBar`, a subagent's breadcrumb behind `SubagentTitle`, and the `subagent` tool's card.
+// The subagents plugin's web facet: the subagent tools' look, its texts and the page's subagents (target §9).
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { Components, componentOf, pluginTitle, SmartToyIcon, thingPage } from "@earendil-works/p4/v1/web";

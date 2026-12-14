@@ -1,11 +1,5 @@
-// A subagent's breadcrumb (`SubagentTitle`, target §9 "Subagents"; ERNDL-1428): the title of a session view bound to a
-// subagent's conversation, "‹ Fix deploy › reviewer": ‹ goes back to the main conversation (the host's
-// `useOpenConversation`), then the session's name (a press on it goes back too) and the subagent's (neither editable
-// here). It names what the view
-// shows (in the coding app's session header in place of the session's name, as its heading; in the session's own view
-// on the line above the transcript), with the conversation's location beside or under it and, in the coding app, the
-// session's header items as for the main one. Its ⋯ archives it, or restores an archived one, with the reader's
-// Archive; stopping it is its composer's, as for the main one.
+// A subagent's breadcrumb (`SubagentTitle`, target §9 "Subagents"): the title of a session view on its conversation.
+// Neither name is editable here; stopping the subagent is its composer's, as for the main one.
 
 import { IconButton } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";

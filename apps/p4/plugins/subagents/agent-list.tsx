@@ -1,12 +1,6 @@
-// The subagents' list (target §9 "Subagents"; ERNDL-1428), as the bar opens it: Main pinned on top, then the subagents,
-// the running ones first, then by last activity, newest first; once there are more than `FILTER_FROM` a name filter at
-// the top. One compact line a row: its status mark, its name (⑂ when forked), its model, what it does (starting before
-// its worker first reported it, thinking, its tools, answered, failed with Durable's reason, stopped) and its last
-// activity; ⋯ offers Archive (A's Archive tick). Stopping is the subagent's own composer's, as for the main one. The
-// rows scroll on their own under the filter, the popover's or sheet's height the room there is. The archived ones are a
-// fold at the bottom, A's `archivedConversations` held only while it is open (its failure said), each with Restore.
-// Archive and Restore wait while one is under way. All of it is A's, read on the server: the list never wakes the
-// session's worker.
+// The subagents' list (target §9 "Subagents"), as the bar opens it: Main pinned on top, then the subagents.
+// All of it is A's, read on the server: the list never wakes the session's worker. The archived ones' fold holds A's
+// `archivedConversations` only while it is open. Stopping is the subagent's own composer's, as for the main one.
 
 import { Collapsible, IconButton, Menu } from "@earendil-works/elanor-react";
 import { matchesWords, NO_TIME, type SessionId } from "@earendil-works/p4/v1";
