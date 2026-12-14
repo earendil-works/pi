@@ -15,7 +15,7 @@ import {
 	type ReactNode,
 	useContext,
 	useEffect,
-	useLayoutEffect,
+	useInsertionEffect,
 	useMemo,
 	useRef,
 } from "react";
@@ -40,9 +40,10 @@ export function useHostedRoute<R>(
 ): ViewRoute<R> {
 	const same = useSamePiece(piece);
 	// The latest committed host callback, so the route object stays while only the host re-rendered; written at commit,
-	// so a render React abandons never hands its callback to the committed route.
+	// before any layout effect (a view mounting under a host that stayed corrects its piece with this commit's host), so
+	// a render React abandons never hands its callback to the committed route.
 	const latest = useRef(onPiece);
-	useLayoutEffect(() => {
+	useInsertionEffect(() => {
 		latest.current = onPiece;
 	});
 	const parsed = useMemo(() => parsePiece(shape, same), [shape, same]);
@@ -88,11 +89,17 @@ export function parsePiece<R>(shape: RouteShape<R> | undefined, piece: readonly 
 	return { ...start, malformed: [...shape.format(start.value), ...start.inner] };
 }
 
-/** `piece`, or the array of the last render when it holds the same segments (so memos keyed on it stay). */
+/**
+ * `piece`, or the array of the last committed render when it holds the same segments (so memos keyed on it stay); a
+ * render React abandons keeps nothing (its piece never becomes the one the next render compares with).
+ */
 export function useSamePiece(piece: readonly string[]): readonly string[] {
 	const last = useRef(piece);
-	if (!sameSegments(last.current, piece)) last.current = piece;
-	return last.current;
+	const same = sameSegments(last.current, piece) ? last.current : piece;
+	useInsertionEffect(() => {
+		last.current = same;
+	});
+	return same;
 }
 
 /** Whether two pieces hold the same segments, in order. */

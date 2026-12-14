@@ -1,7 +1,7 @@
 // Back told by `popstate` alone (WebKit's Back in a cross-origin frame, as the Radius shell frames p4, withholds the
 // Navigation API's `currententrychange`), on page stand-ins: the page's address follows it (`useAddress`, what the page
-// host draws by), it closes an open stack of sheets, and it closes an open menu (`usePopup`); a Back told both ways is
-// taken once (the sheet's opener told once).
+// host draws by), it closes an open stack of sheets at once (a Forward right after it finds none open), and it closes an
+// open menu (`usePopup`); a Back told both ways is taken once (the sheet's opener told once).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -66,11 +66,30 @@ describe("Back told by popstate alone (page audit round 2, host bridge P1)", () 
 				let ended = 0;
 				got.sheet!.open("s", { ended: () => ended++ });
 				await waitFor(() => assert.equal(shown("sheet"), "open"));
+				// The landing is told as the Back is made: its opener at once, once.
 				page.back(told);
+				assert.deepEqual(
+					[ended, page.history.index, got.sheet!.isOpen("s")],
+					[1, 0, false],
+					`landed, told ${told ?? "both ways"}`,
+				);
 				await waitFor(() => assert.equal(shown("sheet"), null));
-				await new Promise((resolve) => setTimeout(resolve, 20));
-				assert.deepEqual([ended, page.history.index], [1, 0], told ?? "both");
 			}
+		} finally {
+			await page.close(context);
+		}
+	});
+
+	// Astra, base59 M1 review: the stand-ins told a popstate-only Back a microtask late, when a Forward had already put
+	// the page back on the stack's entry, which then kept its stack.
+	it("closes the stack at once, so a Forward right after it finds no stack open", async () => {
+		const { page, got } = await probe();
+		try {
+			got.sheet!.open("s");
+			await waitFor(() => assert.equal(shown("sheet"), "open"));
+			page.back("popstate");
+			page.forward();
+			assert.equal(got.sheet!.isOpen("s"), false, "no stack after the Forward");
 		} finally {
 			await page.close(context);
 		}

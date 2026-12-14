@@ -1680,6 +1680,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t}, [blocks]);\n",
 		replace: "\t}, [blocks, onShown]);\n",
 		tests: ["test/code-colors.test.tsx"],
+		fails: "one observer, told once",
 	},
 	{
 		rule: "the page's address follows a Back told by popstate alone (page audit)",
@@ -1687,20 +1688,47 @@ const MUTATIONS: readonly Mutation[] = [
 		find: '\twindow.addEventListener("popstate", changed);\n\treturn () => {\n\t\tnavigation.removeEventListener("currententrychange", changed);',
 		replace: '\treturn () => {\n\t\tnavigation.removeEventListener("currententrychange", changed);',
 		tests: ["test/popstate-back.test.tsx"],
+		fails: 'assert.equal(shown("address"), "/")',
 	},
 	{
 		rule: "a hosted route calls the host callback of a committed render only (page audit)",
 		file: "src/things/hosted-route.ts",
-		find: "\tuseLayoutEffect(() => {\n\t\tlatest.current = onPiece;\n\t});\n",
+		find: "\tuseInsertionEffect(() => {\n\t\tlatest.current = onPiece;\n\t});\n",
 		replace: "\tlatest.current = onPiece;\n",
 		tests: ["test/committed-callbacks.test.tsx"],
+		fails: "the committed host's callback",
+	},
+	{
+		rule: "a hosted route hands a child's layout effect this commit's host callback, written before it (page audit)",
+		file: "src/things/hosted-route.ts",
+		find: "\tuseInsertionEffect(() => {\n\t\tlatest.current = onPiece;\n\t});\n",
+		replace: "\tuseEffect(() => {\n\t\tlatest.current = onPiece;\n\t});\n",
+		tests: ["test/committed-callbacks.test.tsx"],
+		fails: "B mounts with B's host callback",
+	},
+	{
+		rule: "a hosted route's piece is compared with the committed one's (page audit)",
+		file: "src/things/hosted-route.ts",
+		find: "\tconst same = sameSegments(last.current, piece) ? last.current : piece;\n\tuseInsertionEffect(() => {\n\t\tlast.current = same;\n\t});\n\treturn same;\n",
+		replace: "\tif (!sameSegments(last.current, piece)) last.current = piece;\n\treturn last.current;\n",
+		tests: ["test/committed-callbacks.test.tsx"],
+		fails: "one correction, an abandoned piece between",
 	},
 	{
 		rule: "a dialog's sheet tells the onClose of a committed render only (page audit)",
 		file: "src/things/dialog.ts",
-		find: "\tuseLayoutEffect(() => {\n\t\tclosed.current = onClose;\n\t});\n",
+		find: "\tuseInsertionEffect(() => {\n\t\tclosed.current = onClose;\n\t});\n",
 		replace: "\tclosed.current = onClose;\n",
 		tests: ["test/committed-callbacks.test.tsx"],
+		fails: "the committed owner's onClose",
+	},
+	{
+		rule: "a dialog hands a child's layout effect this commit's onClose, written before it (page audit)",
+		file: "src/things/dialog.ts",
+		find: "\tuseInsertionEffect(() => {\n\t\tclosed.current = onClose;\n\t});\n",
+		replace: "\tuseEffect(() => {\n\t\tclosed.current = onClose;\n\t});\n",
+		tests: ["test/committed-callbacks.test.tsx"],
+		fails: "B closes with B's onClose",
 	},
 	{
 		rule: "page stand-ins: a hold the test fails answers failed with its words",
@@ -1708,6 +1736,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\t\tif (words !== undefined) throw new HoldFailure(words);\n",
 		replace: "",
 		tests: ["test/page-stand-ins.test.tsx"],
+		fails: 'findByText("failed: The kinds are down.")',
 	},
 	{
 		rule: "page stand-ins: a hold the test fails is no error of the page",
@@ -1715,6 +1744,16 @@ const MUTATIONS: readonly Mutation[] = [
 		find: '\t\tif (args.some((arg) => typeof arg === "string" && arg.includes(HOLD_FAILURE))) return;\n',
 		replace: "",
 		tests: ["test/page-stand-ins.test.tsx"],
+		fails: "the failure asked for is no error of the page",
+	},
+	{
+		rule: "page stand-ins: a traversal's popstate is told right after its entry change",
+		file: "src/api/v1/testing/page/page-stand-ins.ts",
+		find: '\trecorded.addEventListener("popstate", () => dom.window.dispatchEvent(new dom.window.PopStateEvent("popstate")));\n',
+		replace:
+			'\trecorded.addEventListener("popstate", () =>\n\t\tqueueMicrotask(() => dom.window.dispatchEvent(new dom.window.PopStateEvent("popstate"))),\n\t);\n',
+		tests: ["test/popstate-back.test.tsx"],
+		fails: "no stack after the Forward",
 	},
 ];
 

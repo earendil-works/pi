@@ -133,15 +133,14 @@ export class RolePlacesView {
 	/**
 	 * The kinds' catalog changed (a plugin loaded, reloaded or removed): a view whose rows the catalog decides (`makes`:
 	 * a kind's make rule, and whether a place's kind holds workspaces) builds its roots' rows again, as a fresh view
-	 * would; one asking by kinds' names alone keeps them. Tells the rows; answers whether it rebuilt.
+	 * would (its roots are its roles', which the catalog doesn't decide); one asking by kinds' names alone keeps them.
 	 */
-	catalogChanged(context: Context): boolean {
-		if (this.source.makes === undefined) return false;
-		this.apply(
-			{ groups: false, at: new Set(this.#roots.map(({ pathText }) => pathText)), renamed: new Set() },
-			context,
-		);
-		return true;
+	catalogChanged(context: Context): void {
+		if (this.source.makes === undefined) return;
+		const keys = new Set<WorkspaceId>();
+		for (const root of this.#roots) this.#drop(root.workspace, keys);
+		for (const root of this.#roots) this.#build(root, keys);
+		if (keys.size > 0) this.rows.patch(keys, context);
 	}
 
 	/**

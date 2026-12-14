@@ -372,13 +372,44 @@ describe("RolePlaces, held", () => {
 		const installed = kinds.catalog;
 		kinds.catalog = probeKinds([TestLeaf]).catalog;
 		engine.catalogChanged([]);
-		assert.deepEqual(rows(), ["p"]);
+		assert.deepEqual(rows(), ["p"], "a room holds no workspaces once its kind is gone");
 		const fresh = await held("pi", ADA, [], TestLeaf.name);
 		assert.deepEqual(fresh.rows(), makers.rows());
 		fresh.detach();
 		kinds.catalog = installed;
 		engine.catalogChanged([]);
 		assert.deepEqual(rows(), ["p", "r"]);
+		makers.detach();
+	});
+
+	// Astra, base59 M1 review: the catalog's rebuild went through a role change at every root, which read every grant of
+	// the caller and compared each root with every other (16,510 comparisons for 128 roots).
+	it("builds each root's rows once at a catalog change, reading no grant: 128 roots, 128 lines", async (t) => {
+		const roots = Array.from({ length: 128 }, (_, i) => `r${i}`);
+		const {
+			write,
+			put,
+			held,
+			count,
+			world: engine,
+		} = await places(
+			t,
+			roots.map((root): [string, string] => [root, "pi"]),
+		);
+		await write((tx) => {
+			for (const root of roots) put.role(tx, id(root), ADA, "editor");
+		});
+		const makers = await held("pi", ADA, [], TestLeaf.name);
+		assert.equal(makers.rows().length, 128);
+		const counted = () => [ROLE_PLACES_GRANTS, ROLE_PLACES_LINES].map((name) => count(name));
+		const before = counted();
+		engine.kindsChanged();
+		assert.deepEqual(
+			counted().map((n, i) => n - before[i]!),
+			[0, 128],
+			"no grant read, each root's line once",
+		);
+		assert.equal(makers.rows().length, 128);
 		makers.detach();
 	});
 

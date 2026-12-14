@@ -183,6 +183,7 @@ describe("no two entries in a row show one address", () => {
 		assert.deepEqual(
 			[window.urls(), window.index, window.calls],
 			[["/a", "/a"], 0, ["traverseTo e0", "replaceState"]],
+			"renewed in place, no entry pushed",
 		);
 		assert.deepEqual(window.entries[0]!.state, { key: "new" }, "the navigation's state: a new screen");
 		history.traverse("e0");

@@ -14,7 +14,7 @@
 // owner's rule: called once the operation that produced them ended (`page-history.ts`). Browser only; the coordinator
 // takes the window it works on, so its tests give it a recorded one.
 
-import { useCallback, useEffect, useId, useMemo, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useInsertionEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import {
 	type EntryChange,
 	type HistoryWindow,
@@ -58,16 +58,17 @@ export function useSheet(): Sheet {
 	});
 	// Whether the component is mounted: an `open` an async continuation calls after it went opens nothing no one would
 	// draw. True from the first render (a child may open its parent's sheet in its own mount effect, which runs first);
-	// StrictMode's replayed mount sets it again.
+	// cleared as its DOM leaves (an insertion effect's cleanup: before any layout cleanup or continuation of the unmount's
+	// commit can run), never by StrictMode's replayed mount, which leaves insertion effects alone.
 	const live = useRef(true);
-	// A component gone while its sheets are open or opening takes them with it.
-	useEffect(() => {
+	useInsertionEffect(() => {
 		live.current = true;
 		return () => {
 			live.current = false;
-			sheets.release(owner);
 		};
-	}, [sheets, owner]);
+	}, []);
+	// A component gone while its sheets are open or opening takes them with it.
+	useEffect(() => () => sheets.release(owner), [sheets, owner]);
 	const open = useCallback(
 		(id: string, options?: { readonly ended?: () => void }) => {
 			if (live.current) sheets.open(`${owner}:${id}`, options?.ended);
@@ -122,8 +123,9 @@ export class SheetCoordinator {
 	constructor(window: HistoryWindow) {
 		this.#window = window;
 		this.#history = historyOf(window);
-		const current = window.navigation.currentEntry;
-		this.#seen = { key: current?.key ?? "", index: current?.index ?? 0 };
+		// The page starts on an entry (`startPageHistory` keys it).
+		const { key, index } = window.navigation.currentEntry!;
+		this.#seen = { key, index };
 		window.navigation.addEventListener("currententrychange", (event) =>
 			this.#history.operation(() => this.#landed(event)),
 		);
@@ -278,8 +280,7 @@ export class SheetCoordinator {
 		const current = this.#window.navigation.currentEntry!;
 		this.#seen = { key: current.key, index: current.index };
 		const marker = markerOf(this.#window.history.state);
-		if (marker !== undefined && this.#stack.length > 0 && this.#window.navigation.currentEntry!.key === this.#entry)
-			return;
+		if (marker !== undefined && this.#stack.length > 0 && current.key === this.#entry) return;
 		this.#set([]);
 		if (marker !== undefined && event.navigationType === "traverse") this.#pass(marker, event.from);
 	}

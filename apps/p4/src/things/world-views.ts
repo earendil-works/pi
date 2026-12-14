@@ -731,11 +731,7 @@ export class Views implements WorldReads {
 		this.#forgetPaths(line.pathText);
 		const reached = new Set<View>();
 		this.#ancestors(line.pathText, true, (view) => reached.add(view));
-		// Index `under` holds the renamed line itself too (its own views, already reached).
-		for (const at of this.c.workspaces.index("under").get(line.pathText).values()) {
-			for (const view of this.#here.get(at.workspace) ?? []) reached.add(view);
-			for (const view of this.#deep.get(at.workspace) ?? []) reached.add(view);
-		}
+		this.#scopedAtOrBelow(line.pathText, (view) => reached.add(view));
 		for (const view of reached) if (this.#placeReaders.has(view)) rebuild(view);
 	}
 
@@ -835,11 +831,7 @@ export class Views implements WorldReads {
 		// role (a container's, a leaf's), as a removal's and a make's do.
 		this.#forget(before.parent);
 		this.#forget(after.parent);
-		// Index `under` holds the moved line itself too.
-		for (const at of this.c.workspaces.index("under").get(after.pathText).values()) {
-			for (const view of this.#here.get(at.workspace) ?? []) rebuild(view);
-			for (const view of this.#deep.get(at.workspace) ?? []) rebuild(view);
-		}
+		this.#scopedAtOrBelow(after.pathText, rebuild);
 		// A view scoped above takes the child of its scope on each path (a `here` view); a deep one, once whichever paths
 		// pass its scope (their shared ancestors), the moved subtree's candidates it selects (`candidatesAt`: its kinds,
 		// no thing for a view of no thing kind), or is built again when it orders by places.
@@ -949,6 +941,14 @@ export class Views implements WorldReads {
 				if (view.state === state && view.readsMark(row.mark) && view.selects("thing", placed.kind))
 					touch(view, { table: "thing", thing: placed.thing });
 			});
+		}
+	}
+
+	/** Calls `visit` with every view scoped at the line at `pathText` or below it (index `under` holds the line too). */
+	#scopedAtOrBelow(pathText: WorkspacePath, visit: (view: View) => void): void {
+		for (const at of this.c.workspaces.index("under").get(pathText).values()) {
+			for (const view of this.#here.get(at.workspace) ?? []) visit(view);
+			for (const view of this.#deep.get(at.workspace) ?? []) visit(view);
 		}
 	}
 

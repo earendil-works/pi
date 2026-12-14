@@ -1,6 +1,8 @@
 // `useSheet` on page stand-ins (`src/api/v1/web/sheet.ts`; the coordinator alone is `sheet.test.ts`'s): an `open` its
-// component calls after it unmounted (an async continuation holding the function) pushes no stack's entry nothing would
-// draw, and tells its opener at once that the sheet ended; while the component lives, the same function opens.
+// component calls after it went (an async continuation holding the function, also one that runs right after the
+// unmount's commit, before its passive cleanup) pushes no stack's entry nothing would draw, and tells its opener at once
+// that the sheet ended; while the component lives, the same function opens, also from a child's mount effect under
+// StrictMode, whose replayed mount keeps the parent's sheets.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -8,12 +10,15 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { type Sheet, useSheet } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { useEffect } from "react";
+import { StrictMode, startTransition, useEffect, useLayoutEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
 
-/** A component handing its sheets up, as an async handler keeps them past its await. */
-function Opener({ kept }: { readonly kept: (sheet: Sheet) => void }) {
+/** A component handing its sheets up, as an async handler keeps them past its await; `gone` runs after its cleanup. */
+function Opener({ kept, gone }: { readonly kept: (sheet: Sheet) => void; readonly gone: () => void }) {
 	const sheet = useSheet();
 	useEffect(() => kept(sheet), [kept, sheet]);
+	// Declared after `useSheet`'s: its cleanup runs after the sheets' release.
+	useEffect(() => gone, [gone]);
 	return sheet.isOpen("late") ? <p data-case="open">open</p> : null;
 }
 
@@ -24,10 +29,14 @@ describe("useSheet's open", () => {
 		const page = await pageStandIns({}, context);
 		try {
 			let sheet: Sheet | undefined;
+			let unmounted = false;
 			const kept = (each: Sheet) => {
 				sheet = each;
 			};
-			page.render(<Opener kept={kept} />);
+			const gone = () => {
+				unmounted = true;
+			};
+			page.render(<Opener kept={kept} gone={gone} />);
 			await waitFor(() => assert.ok(sheet !== undefined));
 			const open = sheet!.open;
 			open("late");
@@ -35,14 +44,82 @@ describe("useSheet's open", () => {
 			sheet!.close();
 			await waitFor(() => assert.equal(page.history.index, 0));
 			page.render(null);
-			// The unmount commits on React's schedule, not in `render`.
-			await new Promise((resolve) => setTimeout(resolve, 20));
+			await waitFor(() => assert.ok(unmounted));
 			const moves = page.log.moves.length;
 			let ended = 0;
 			open("late", { ended: () => ended++ });
-			await new Promise((resolve) => setTimeout(resolve, 20));
-			assert.deepEqual([page.log.moves.length - moves, ended, page.history.index], [0, 1, 0]);
+			assert.deepEqual(
+				[page.log.moves.length - moves, ended, page.history.index],
+				[0, 1, 0],
+				"a late open moves nothing and tells its opener",
+			);
 		} finally {
+			await page.close(context);
+		}
+	});
+
+	// Astra, base59 M1 review: the component's lifetime ended only in its passive cleanup, so a continuation running
+	// right after the unmount's commit (here from its layout cleanup's promise) still pushed.
+	it("from a continuation right after the unmount's commit, before its passive cleanup, pushes nothing", async () => {
+		const page = await pageStandIns({}, context);
+		try {
+			let open: Sheet["open"] | undefined;
+			let end: (() => void) | undefined;
+			const left = Promise.withResolvers<void>();
+			function Owner() {
+				const sheet = useSheet();
+				useLayoutEffect(() => {
+					open = sheet.open;
+					return () => left.resolve();
+				}, [sheet.open]);
+				return null;
+			}
+			function Host() {
+				const [shown, show] = useState(true);
+				end = () => startTransition(() => show(false));
+				return shown ? <Owner /> : null;
+			}
+			page.render(<Host />);
+			await waitFor(() => assert.ok(open !== undefined));
+			const moves = page.log.moves.length;
+			let ended = 0;
+			end!();
+			await left.promise;
+			open!("late", { ended: () => ended++ });
+			assert.deepEqual([page.log.moves.length - moves, ended], [0, 1], "an open after the commit moves nothing");
+		} finally {
+			await page.close(context);
+		}
+	});
+
+	// Astra, base59 M1 review: StrictMode's replayed mount cleared the lifetime flag, so a child opening its parent's
+	// sheet from its replayed mount effect was ignored.
+	it("from a child's mount effect under StrictMode opens, its replay included", async () => {
+		const page = await pageStandIns({}, context);
+		const root = createRoot(document.createElement("div"));
+		try {
+			let mounts = 0;
+			let sheet: Sheet | undefined;
+			function Child({ open }: { readonly open: Sheet["open"] }) {
+				useEffect(() => {
+					mounts++;
+					open("new");
+				}, [open]);
+				return null;
+			}
+			function Host() {
+				sheet = useSheet();
+				return <Child open={sheet.open} />;
+			}
+			root.render(
+				<StrictMode>
+					<Host />
+				</StrictMode>,
+			);
+			await waitFor(() => assert.equal(mounts, 2, "the mount and its replay"));
+			await waitFor(() => assert.ok(sheet!.isOpen("new"), "the replayed child's sheet is open"));
+		} finally {
+			root.unmount();
 			await page.close(context);
 		}
 	});

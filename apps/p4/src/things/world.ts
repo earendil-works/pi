@@ -550,13 +550,9 @@ export class World {
 		this.views.redeclared();
 	}
 
-	/** The `RolePlaces` views the catalog decides, built again over the catalog in use now and filed again. */
+	/** The `RolePlaces` views the catalog decides, built again over the catalog in use now (their roots stay). */
 	#rolePlacesRecataloged(): void {
-		for (const view of this.#rolePlaces) {
-			if (!view.catalogChanged(this.#context)) continue;
-			this.#unfileRolePlaces(view);
-			this.#fileRolePlaces(view);
-		}
+		for (const view of this.#rolePlaces) view.catalogChanged(this.#context);
 	}
 
 	/**

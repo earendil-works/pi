@@ -1,7 +1,9 @@
 // The base probe's page: the page's one slot filled with what the base's page pieces' browser tests drive, chosen by
 // the address's `?probe=`: `component` (a component token rendered as written, one with no implementation rendering
 // nothing), `sheets` (two components opening sheets with one id, in `SheetFrame`; a sheet's address replaced in place
-// while it is open; two replaces or pushes in a row; the owners unmounted), `host` (`useLinks().open` and `replace` under a provider),
+// while it is open; two replaces or pushes in a row; the owners unmounted; a sheet's close and a navigation in one task,
+// to the address shown and to another; a menu's open state; a late open from the continuation of the owners' unmount,
+// right after its commit, its outcome in `data-late`), `host` (`useLinks().open` and `replace` under a provider),
 // `held` (two components holding one `Counter` through `useHeld`, unmounted and mounted again), `hosts` (one reader
 // moved from one Chord host to another: each render's host and value kept in `window.heldReads`), `refused` (two
 // readers of one hold the host refuses, its params outside the schema; hidden and one shown again), `viewport` (a
@@ -43,7 +45,7 @@ import {
 	type ViewHost,
 	ViewHostProvider,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useState } from "react";
+import { startTransition, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Counter } from "./contract.ts";
 
@@ -96,16 +98,36 @@ function ComponentProbe() {
  */
 function SheetsProbe() {
 	const [mounted, setMounted] = useState(true);
+	// Owner a's `open` and its layout cleanup's signal, for the late open.
+	const late = useRef<Late>({ open: undefined, left: undefined });
+	const [outcome, setOutcome] = useState<string>();
+	const openLate = () => {
+		const left = new Promise<void>((resolve) => {
+			late.current.left = resolve;
+		});
+		const open = late.current.open!;
+		startTransition(() => setMounted(false));
+		// Right after the unmount's commit (its layout cleanup), before its passive effects.
+		void left.then(() => {
+			let ended = 0;
+			open("same", { ended: () => ended++ });
+			setOutcome(`${history.state?.p4sheet === undefined ? "nothing pushed" : "pushed"}, ended ${ended}`);
+		});
+	};
 	return (
 		<>
 			{mounted ? (
 				<>
-					<SheetOwner name="a" />
+					<SheetOwner name="a" late={late.current} />
 					<SheetOwner name="b" />
 				</>
 			) : (
 				<p data-unmounted />
 			)}
+			{outcome === undefined ? null : <p data-late>{outcome}</p>}
+			<button type="button" data-open-late onClick={openLate}>
+				unmount, then open late
+			</button>
 			<button
 				type="button"
 				data-replace-twice
@@ -133,13 +155,54 @@ function SheetsProbe() {
 	);
 }
 
-/** One component's sheets: "same", and "over" opened from inside it. */
-function SheetOwner({ name }: { readonly name: string }) {
+/** Owner a's `open` as its last commit had it, and what its layout cleanup tells. */
+type Late = {
+	open: ((id: string, options?: { readonly ended?: () => void }) => void) | undefined;
+	left: (() => void) | undefined;
+};
+
+/**
+ * One component's sheets: "same", and "over" opened from inside it; a close and a navigation in one task; a menu's
+ * open state (`usePopup`), shown while open.
+ */
+function SheetOwner({ name, late }: { readonly name: string; readonly late?: Late }) {
 	const sheet = useSheet();
+	const popup = usePopup();
+	useLayoutEffect(() => {
+		if (late === undefined) return;
+		late.open = sheet.open;
+		return () => late.left?.();
+	}, [late, sheet.open]);
 	return (
 		<section data-owner={name}>
 			<button type="button" data-open onClick={() => sheet.open("same")}>
 				open
+			</button>
+			<button type="button" data-open-popup onClick={() => popup.onOpenChange(true)}>
+				menu
+			</button>
+			{popup.open ? <p data-popup-open={name} /> : null}
+			<button
+				type="button"
+				data-close-and-stay
+				onClick={() => {
+					sheet.open("same");
+					sheet.close();
+					navigate(location.pathname + location.search);
+				}}
+			>
+				open, close and go where it is
+			</button>
+			<button
+				type="button"
+				data-close-and-go
+				onClick={() => {
+					sheet.open("same");
+					sheet.close();
+					navigate("/w/pi?probe=sheets&v=b");
+				}}
+			>
+				open, close and go elsewhere
 			</button>
 			{sheet.isOpen("same") && (
 				<SheetFrame title={`sheet ${name}`} onClose={sheet.close}>

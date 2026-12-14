@@ -58,10 +58,7 @@ export const CodeLines = memo(function CodeLines({ lines, colors, onShown, line 
 		if (element === null) return;
 		const showing = new Set<number>();
 		let told: ShownLines | undefined;
-		let watching = true;
 		const observer = new IntersectionObserver((entries) => {
-			// A report a disconnected observer had queued is of blocks no longer watched this way.
-			if (!watching) return;
 			for (const entry of entries) {
 				const block = Number(entry.target.getAttribute("data-code-block"));
 				if (entry.isIntersecting) showing.add(block);
@@ -76,10 +73,7 @@ export const CodeLines = memo(function CodeLines({ lines, colors, onShown, line 
 			tell(told);
 		});
 		for (const block of element.children) observer.observe(block);
-		return () => {
-			watching = false;
-			observer.disconnect();
-		};
+		return () => observer.disconnect();
 	}, [blocks]);
 	const parts: ReactNode[] = [];
 	for (let block = 0; block < blocks; block++) {

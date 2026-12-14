@@ -1481,7 +1481,7 @@ describe("views, counted", () => {
 		assert.deepEqual([...views.get("above")!.rows.map(keyOfRef)], ["s3", "s0"], "ordered by the new place name");
 		assert.ok(views.get("at")!.counts.evaluated > evaluated.get("at")!, "the view below is built again");
 		// One in a subtree the rename doesn't reach is neither told nor evaluated anything.
-		assert.equal(told.get("elsewhere"), 0);
+		assert.equal(told.get("elsewhere"), 0, "the view in another subtree is told nothing");
 		assert.equal(views.get("elsewhere")!.counts.evaluated, evaluated.get("elsewhere"));
 	});
 

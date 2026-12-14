@@ -214,15 +214,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the open stack's own entry keeps the stack (a state update, a redirect)",
 		file: "src/api/v1/web/sheet.ts",
-		find: "if (marker !== undefined && this.#stack.length > 0 && this.#window.navigation.currentEntry!.key === this.#entry)",
+		find: "if (marker !== undefined && this.#stack.length > 0 && current.key === this.#entry)",
 		replace: "if (false)",
 		tests: ["test/sheet.test.ts"],
 	},
 	{
 		rule: "any other entry closes the stack (Back off it)",
 		file: "src/api/v1/web/sheet.ts",
-		find: "\t\t\treturn;\n\t\tthis.#set([]);\n",
-		replace: "\t\t\treturn;\n",
+		find: "this.#entry) return;\n\t\tthis.#set([]);\n",
+		replace: "this.#entry) return;\n",
 		tests: ["test/sheet.test.ts"],
 	},
 	{
@@ -284,16 +284,25 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an unmounted owner takes all its sheets",
 		file: "src/api/v1/web/sheet.ts",
-		find: "\t\t\tsheets.release(owner);\n",
-		replace: "\t\t\tsheets.close(owner);\n",
+		find: "useEffect(() => () => sheets.release(owner), [sheets, owner]);",
+		replace: "useEffect(() => () => sheets.close(owner), [sheets, owner]);",
 		tests: ["test/sheet.test.ts"],
 	},
 	{
 		rule: "an open its component calls after it went pushes nothing and tells its opener (page audit)",
 		file: "src/api/v1/web/sheet.ts",
 		find: "if (live.current) sheets.open(",
-		replace: "sheets.open(",
+		replace: "if (true) sheets.open(",
 		tests: ["test/sheet.stand-ins.test.tsx"],
+		fails: "a late open moves nothing and tells its opener",
+	},
+	{
+		rule: "an open from a continuation right after the owner's unmount pushes nothing (page audit)",
+		file: "src/api/v1/web/sheet.ts",
+		find: "\tuseInsertionEffect(() => {\n\t\tlive.current = true;\n",
+		replace: "\tuseEffect(() => {\n\t\tlive.current = true;\n",
+		tests: ["test/sheet.stand-ins.test.tsx"],
+		fails: "an open after the commit moves nothing",
 	},
 	{
 		rule: "a Back told by popstate alone closes the sheets (page audit)",
@@ -301,6 +310,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: '\t\t\t\tthis.#landed({ navigationType: "traverse", from: { index: this.#seen.index } });\n',
 		replace: "",
 		tests: ["test/popstate-back.test.tsx"],
+		fails: "landed, told popstate",
 	},
 	{
 		rule: "a traversal told both ways is taken once (page audit)",
@@ -315,13 +325,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: '\t\t\tthis.#make(renews ? { kind: "replace", url: move.url, state: move.state } : move);\n',
 		replace: "\t\t\tthis.#make(move);\n",
 		tests: ["test/page-history.test.ts"],
-	},
-	{
-		rule: "a menu closes at a Back told by popstate alone (page audit)",
-		file: "src/api/v1/web/popup.ts",
-		find: '\t\twindow.addEventListener("popstate", popped);\n',
-		replace: "",
-		tests: ["test/popstate-back.test.tsx"],
+		fails: "renewed in place, no entry pushed",
 	},
 	{
 		rule: "an opener is told its sheet ended when its push is not made",
@@ -388,11 +392,11 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/sheet.test.ts"],
 	},
 	{
-		rule: "a menu closes when the page traverses",
+		rule: "a menu closes when the page traverses (by its popstate, also told alone)",
 		file: "src/api/v1/web/popup.ts",
-		find: 'if (event.navigationType === "traverse") setOpen(false);',
+		find: '\t\twindow.addEventListener("popstate", popped);\n',
 		replace: "",
-		tests: [`${C}/test/history-moves.test.tsx`],
+		tests: [`${C}/test/history-moves.test.tsx`, "test/popstate-back.test.tsx"],
 		fails: 'querySelector("[data-account-popup]") === null',
 	},
 	{

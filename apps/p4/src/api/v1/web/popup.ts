@@ -12,17 +12,10 @@ export function usePopup(): Popup {
 	const [open, setOpen] = useState(false);
 	useEffect(() => {
 		if (!open) return;
-		const traversed = (event: NavigationCurrentEntryChangeEvent) => {
-			if (event.navigationType === "traverse") setOpen(false);
-		};
-		// Every traversal fires `popstate`; WebKit's Back in a cross-origin frame fires nothing else.
+		// Every traversal fires `popstate` (WebKit's Back in a cross-origin frame fires nothing else).
 		const popped = () => setOpen(false);
-		navigation.addEventListener("currententrychange", traversed);
 		window.addEventListener("popstate", popped);
-		return () => {
-			navigation.removeEventListener("currententrychange", traversed);
-			window.removeEventListener("popstate", popped);
-		};
+		return () => window.removeEventListener("popstate", popped);
 	}, [open]);
 	return useMemo(() => ({ open, onOpenChange: setOpen }), [open]);
 }

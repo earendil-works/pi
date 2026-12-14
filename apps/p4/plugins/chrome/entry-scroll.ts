@@ -235,14 +235,10 @@ function drawingPath(pathname: string): readonly string[] | undefined {
 	return piece === -1 ? segments : segments.slice(0, piece);
 }
 
-/** Subscribes `changed` to the current entry's changes (`popstate` too: WebKit's Back in a cross-origin frame). */
+/** Subscribes `changed` to the current entry's changes. */
 function subscribe(changed: () => void): () => void {
 	navigation.addEventListener("currententrychange", changed);
-	window.addEventListener("popstate", changed);
-	return () => {
-		navigation.removeEventListener("currententrychange", changed);
-		window.removeEventListener("popstate", changed);
-	};
+	return () => navigation.removeEventListener("currententrychange", changed);
 }
 
 /** The current entry's id (`""` before the page has one: an opaque origin). */

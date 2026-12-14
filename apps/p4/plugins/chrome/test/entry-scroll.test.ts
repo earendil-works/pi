@@ -3,7 +3,8 @@
 // has); the position is the one the entry had when the page left it, also when it was scrolled in the same task; a page
 // the person leaves before it drew takes no position, and the entry the page goes back to is restored; nor does an
 // entry the frame never drew (two steps in one task); after a whole-page view a new entry starts at the top; a reload
-// puts its entry back and keeps every other entry's position; the sideways position too. Replaces:
+// puts its entry back and keeps every other entry's position; the sideways position too; a Back told by `popstate` alone
+// (WebKit's cross-origin frame) restores it as well. Replaces:
 // `entry-replace.test.ts`; pages loading: `entry-loading.test.ts`; a restore still waiting: `entry-restore.test.ts`,
 // `entry-restore-moves.test.ts`, `entry-restore-yields.test.ts`; the focus: `entry-focus.test.ts`; an apply of the
 // chrome: `entry-scroll-apply.test.ts`. The views are `test/plugins/tall-view`'s (`tall-page.ts`). Skipped without
@@ -86,6 +87,30 @@ describe("the main area's position per history entry", { skip: BROWSER_SKIP }, (
 			);
 		});
 	}
+
+	// Page audit round 2 (host bridge P1): WebKit tells a cross-origin frame's Back by `popstate` alone; the main area's
+	// entry is read again as the page draws the address that Back reached (the route follows `popstate`).
+	it("puts it back on a Back told by popstate alone", async () => {
+		await chromePage(
+			"anna",
+			async (page, { pi, A, C }) => {
+				const { browser } = page;
+				await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: WITHHOLD_TRAVERSALS });
+				await page.open(tall([pi, A]));
+				await drawn(browser, A);
+				await scroll(browser, 500);
+				await browser.wait(LISTENING);
+				await go(page, tall([pi, A, C]));
+				await drawn(browser, C);
+				await scroll(browser, 300);
+				await browser.back();
+				await drawn(browser, A);
+				await browser.wait(`${MAIN}.scrollTop === 500`);
+				assert.equal(await browser.evaluate("document.documentElement.dataset.withheld"), "traverse");
+			},
+			{ viewport: DESKTOP, plugins: PLUGINS },
+		);
+	});
 
 	// Astra, review round 2: positions kept in the frame's memory were gone after a reload of another entry.
 	it("keeps every entry's position over a reload of another", async () => {
@@ -209,3 +234,17 @@ describe("the main area's position per history entry", { skip: BROWSER_SKIP }, (
 		);
 	});
 });
+
+/**
+ * A script making the page's listeners of `currententrychange` hear no traversal, as WebKit tells a cross-origin frame's
+ * Back by `popstate` alone; a traversal withheld marks the document.
+ */
+const WITHHOLD_TRAVERSALS = `const add = Navigation.prototype.addEventListener;
+Navigation.prototype.addEventListener = function (type, listener, options) {
+	if (type !== "currententrychange") return add.call(this, type, listener, options);
+	const heard = (event) => {
+		if (event.navigationType !== "traverse") return listener.call(this, event);
+		document.documentElement.dataset.withheld = "traverse";
+	};
+	return add.call(this, type, heard, options);
+};`;

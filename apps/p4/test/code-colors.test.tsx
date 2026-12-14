@@ -13,7 +13,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { type CodeColors, CodeLines, CodeText, type ShownLines, useCodeColors } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { type CodeTokenizer, CodeTokenizerContext, type Tokenize } from "../src/api/v1/web/code-colors.ts";
 
 /** The spans `root` colors in the code theme's `role` (`keyword`, `string`), by their text. */
@@ -561,8 +561,14 @@ describe("CodeLines' blocks on screen", () => {
 		}
 		Object.defineProperty(window, "IntersectionObserver", { value: Observing, configurable: true, writable: true });
 		const told: ShownLines[] = [];
+		const committed = Promise.withResolvers<void>();
 		function Inline() {
-			const [, setShown] = useState<ShownLines>();
+			const [shown, setShown] = useState<ShownLines>();
+			// The parent's commit after the first report: its passive effect runs after its child's, which recreated the
+			// observer then if a new callback made it.
+			useEffect(() => {
+				if (shown !== undefined) committed.resolve();
+			}, [shown]);
 			return (
 				<pre>
 					<CodeLines
@@ -578,9 +584,8 @@ describe("CodeLines' blocks on screen", () => {
 		}
 		try {
 			page.render(<Inline />);
-			await waitFor(() => assert.equal(told.length, 1));
-			await new Promise((resolve) => setTimeout(resolve, 100));
-			assert.deepEqual([observers, told.length], [1, 1]);
+			await committed.promise;
+			assert.deepEqual([observers, told.length], [1, 1], "one observer, told once");
 		} finally {
 			await page.close(context);
 		}

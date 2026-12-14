@@ -3871,6 +3871,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\tfor (const view of reached) if (this.#placeReaders.has(view)) rebuild(view);\n",
 		replace: "",
 		tests: ["test/things/world-views.test.ts"],
+		fails: "the view above is built again",
 	},
 	{
 		rule: "the World's views: a container's rename builds only the views over or under it again (page audit)",
@@ -3878,6 +3879,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\tthis.#ancestors(line.pathText, true, (view) => reached.add(view));\n",
 		replace: "\t\tfor (const view of this.#placeReaders) reached.add(view);\n",
 		tests: ["test/things/world-views.test.ts"],
+		fails: "the view in another subtree is told nothing",
 	},
 	{
 		rule: "RolePlaces asking `makes` follows a change of the kinds' catalog (page audit)",
@@ -3885,6 +3887,16 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\tfor (const list of this.#lists) this.#askList(list);\n\t\tthis.#rolePlacesRecataloged();\n\t\tthis.views.redeclared();\n\t}\n\n",
 		replace: "\t\tfor (const list of this.#lists) this.#askList(list);\n\t\tthis.views.redeclared();\n\t}\n\n",
 		tests: ["test/things/role-places.test.ts"],
+		fails: "a room holds no workspaces once its kind is gone",
+	},
+	{
+		rule: "RolePlaces builds its roots' rows again at a catalog change, reading no grant (page audit)",
+		file: "src/things/role-places.ts",
+		find: "\t\tconst keys = new Set<WorkspaceId>();\n\t\tfor (const root of this.#roots) this.#drop(root.workspace, keys);\n\t\tfor (const root of this.#roots) this.#build(root, keys);\n\t\tif (keys.size > 0) this.rows.patch(keys, context);\n",
+		replace:
+			"\t\tthis.apply({ groups: false, at: new Set(this.#roots.map(({ pathText }) => pathText)), renamed: new Set() }, context);\n",
+		tests: ["test/things/role-places.test.ts"],
+		fails: "no grant read, each root's line once",
 	},
 	{
 		rule: "the World's views: a viewer's last view closed takes it out of its parties' files",
