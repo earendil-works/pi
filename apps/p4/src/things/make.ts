@@ -96,6 +96,8 @@ export type MakeRequest<O extends "thing" | "workspace" = "thing" | "workspace">
 	readonly input: unknown;
 	readonly by: Source;
 	readonly caller?: Caller;
+	/** A server make in Pi with no derived id (`ThingsStore.make`). */
+	readonly fixed?: true;
 	/**
 	 * A thing make's only (`ThingsStore.make`): the id derived from its key (`keyed-make.ts`), whose claim and wait keep
 	 * any other make of it away; none: a new one.
@@ -211,7 +213,7 @@ export async function make<O extends "thing" | "workspace">(
 			opensApp: answer.opensApp,
 			showsThings: answer.showsThings,
 			private: answer.private,
-			fixed: false,
+			fixed: request.fixed ?? false,
 			plugin: target.plugin,
 		};
 		const stands = await store.write(

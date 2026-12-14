@@ -86,12 +86,13 @@ type MakeArgs<I> = {
  * the kind, made by `by` (Admin of it). Answers its id. The input is checked against the
  * kind's schema in the store too (`checkValue`): the types serve the author, the check the wire. With `key`, a thing
  * the code keeps: its id derives from the key (`thingIdFor`), the same after a delete and a make again; a live one of
- * that id is answered and nothing made.
+ * that id is answered and nothing made. With `fixed: true`, a new thing fixed from its first commit, only in Pi and
+ * without a key.
  */
 export async function makeThing<C extends Contract, I, F>(
 	things: Reference<typeof Things>,
 	Kind: ThingKind<C, I, F>,
-	args: MakeArgs<NoInfer<I>> & { readonly key?: string },
+	args: MakeArgs<NoInfer<I>> & { readonly key?: string; readonly fixed?: true },
 	ctx: Context,
 ): Promise<{ readonly thing: IdOf<ThingKind<C, I, F>> }> {
 	const { thing } = await things.make({ ...args, kind: Kind.name }, ctx);

@@ -540,10 +540,12 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		});
 		return {
 			...q,
-			make: ({ key, ...args }, ctx) =>
-				key === undefined
-					? make(makeStore, { ...args, makes: "thing" }, ctx)
-					: keyed.make(args.kind, key, (thing) => make(makeStore, { ...args, makes: "thing", thing }, ctx), ctx),
+			make: ({ key, ...args }, ctx) => {
+				if (args.fixed && (args.caller !== undefined || args.workspace !== world!.pi || key !== undefined))
+					throw invalid("args", "things: a fixed make requires server code, Pi as its workspace, and no key");
+				if (key === undefined) return make(makeStore, { ...args, makes: "thing" }, ctx);
+				return keyed.make(args.kind, key, (thing) => make(makeStore, { ...args, makes: "thing", thing }, ctx), ctx);
+			},
 			makeWorkspace: (args, ctx) => make(makeStore, { ...args, makes: "workspace" }, ctx),
 			remove: ({ caller, ...args }, ctx) =>
 				write(

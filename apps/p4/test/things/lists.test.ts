@@ -179,6 +179,7 @@ describe("the rows", () => {
 // `removeMember` takes the caller, its manager checked at the write's turn. `Locate` 3 answers a group at its home as
 // itself (`group`). The store's version 12: a person's group row's `home` (`Person` 2); no stored member changed.
 // Version 14: `setOwner`, an owner giving or taking the owner flag (`AllPeople` 3); no stored member changed.
+// Version 15 adds `fixed` to `make`, writing the existing column from the first commit.
 describe("the lists' contracts", () => {
 	it("change their declaration only with their version", () => {
 		const pinned = [ThingsList, ManagedThingsList, ShareList, Locate, Workspace, ThingsStore, ArchivedList].map(
@@ -190,7 +191,7 @@ describe("the lists' contracts", () => {
 			["pi.things.share-list", 1, "a281b3ed9aaf5b46"],
 			["pi.things.locate", 3, "147f015eed134267"],
 			["pi.things.workspace", 3, "0b4ac44e2357bc19"],
-			["pi.things.store", 14, "4e3abed2c5ece79f"],
+			["pi.things.store", 15, "cdf8cc13853c437e"],
 			["pi.things.archived-list", 2, "24f9a72bd0638b38"],
 		]);
 	});
