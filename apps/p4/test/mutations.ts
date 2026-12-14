@@ -1666,6 +1666,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/check-machine-paths.test.ts"],
 		fails: "the shared file read",
 	},
+	{
+		rule: "the guard says once that a source it was given can't be read, and ends",
+		file: "scripts/check-machine-paths.ts",
+		find: "const unreadable = missing.filter((file) => given.has(file));",
+		replace: "const unreadable: string[] = [];",
+		tests: ["test/check-machine-paths.test.ts"],
+		fails: "one error, no retry",
+	},
 ];
 
 await mutate(MUTATIONS);

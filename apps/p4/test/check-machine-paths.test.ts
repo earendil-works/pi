@@ -244,6 +244,21 @@ describe("the machine-paths guard", () => {
 		assert.deepEqual(places(guard(join(root, "suite")).lines), ["shared/vote.ts:1"], "the same from the root");
 	});
 
+	it("says once that a facet's import outside the folder named can't be read, and ends", async (t) => {
+		// Astra B, ERNDL-1769 round 5: a directory where a shared source was expected was asked for again forever.
+		const root = await tree({ "suite/polls/web.tsx": 'import "../shared/paths.ts";\n' });
+		t.after(() => rm(root, { recursive: true, force: true }));
+		await mkdir(join(root, "suite", "shared", "paths.ts"), { recursive: true });
+		assert.deepEqual(
+			guard(join(root, "suite", "polls")),
+			{
+				code: 1,
+				lines: ["check:machine-paths: ../shared/paths.ts: can't be read, yet a page or worker facet imports it"],
+			},
+			"one error, no retry",
+		);
+	});
+
 	it("passes comments, strings, a type's import and a route constant's template", async (t) => {
 		const root = await tree({
 			"plugins/acme/worker.ts": [

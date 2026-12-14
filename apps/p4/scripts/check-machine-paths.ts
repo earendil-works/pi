@@ -81,18 +81,25 @@ function main(): void {
 	}
 	// A facet's relative import outside the folders checked (a repository's shared code beside a plugin named alone) is
 	// parsed too, in a next pass, so the facets' reach is whole; it is held to the facets' rule, not the folders'.
-	const files = sources.map(({ file }) => file);
-	let outside: readonly string[] = [];
+	// Each pass parses more files or ends: one the parser was given and still couldn't read (a directory, no read
+	// permission) is said once, never asked for again.
+	const given = new Set(sources.map(({ file }) => file));
 	for (;;) {
-		const missing = parsed([...files, ...outside], (sourceOf) => {
+		const missing = parsed([...given], (sourceOf) => {
 			const reach = reached(entries, sourceOf);
 			if (reach.missing.length > 0) return reach.missing;
 			for (const { file, where } of sources) checkFile(sourceOf(file)!, file, where);
 			for (const file of reach.facets) checkPathImport(sourceOf(file)!, file);
 			return [];
 		});
+		const unreadable = missing.filter((file) => given.has(file));
+		if (unreadable.length > 0) {
+			for (const file of unreadable)
+				console.log(`check:machine-paths: ${shown(file)}: can't be read, yet a page or worker facet imports it`);
+			process.exit(1);
+		}
 		if (missing.length === 0) break;
-		outside = [...outside, ...missing];
+		for (const file of missing) given.add(file);
 	}
 	for (const { file, line, rule, text } of findings) console.log(`${shown(file)}:${line}: ${rule}: ${text.trim()}`);
 	if (findings.length > 0) {
