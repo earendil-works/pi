@@ -4980,10 +4980,11 @@ which path an answer wrote names one of its subjects.
   while it is read, where it names nothing and outside a transcript.
 - **Testing a source or a type:** on page stand-ins (`/v1/testing/page`, testing.md "The page, stand-ins") the composer
   (`Composer`, `/v1/web/transcript`) runs in jsdom with the plugin's page facet and the lists its sources hold served by
-  the test; text goes in by `insertText(field, text)`, a whole chunk at once as a browser's input method writes it
-  (`user.keyboard` types a key at a time, and a list answering a prefix makes a chip at the next space); a pick is a
-  click on the item. Keys in the list (Escape, arrows, Enter, Tab), IME and edits around chips are a browser case's
-  (`mentions/test/web.test.tsx` and `web.test.ts`).
+  the test; text goes in by `insertText(field, text)` at the caret a click put in the field (`page.user.click(field)`
+  first), a whole chunk at once as a browser's input method writes it (`user.keyboard` types a key at a time, and a
+  list answering a prefix makes a chip at the next space); a pick is a click on the item. Keys in the list (Escape,
+  arrows, Enter, Tab), IME and edits around chips are a browser case's (the stand-ins in `mentions/test/web.test.tsx`,
+  the browser cases in `web.test.ts`).
 
 ---
 

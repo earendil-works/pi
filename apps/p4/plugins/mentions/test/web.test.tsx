@@ -70,6 +70,9 @@ async function open(
 		storage: options.draft === undefined ? {} : { [draftKey(DRAFT)]: JSON.stringify(options.draft) },
 	});
 	const sent: Sent[] = [];
+	// Given to the teardown at once, before anything that may fail (a first render throwing, a wait timing out): the page
+	// and its recorders are closed whatever happens next.
+	opened = { page, sent };
 	const set: { check?: (check: ComposerProps["check"]) => void } = {};
 	// The check comes after the composer drew its draft, as a session's composer gets it once the session's worker is
 	// held (`session-composer.tsx`): the draft's chips are asked about when it comes, not as they are drawn.
@@ -91,7 +94,6 @@ async function open(
 	}
 	page.render(<Probe />);
 	await page.screen.findByRole("textbox", { name: "Message" });
-	opened = { page, sent };
 	if (options.draft !== undefined && options.dropped === undefined)
 		await waitFor(() => assert.notEqual(field().textContent, "", "the draft drawn"));
 	set.check?.("check" in options ? options.check : answering);

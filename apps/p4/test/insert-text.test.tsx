@@ -1,7 +1,8 @@
 // `insertText` (`/v1/testing/page`, `testing/page/insert-text.ts`): text written as a browser's `Input.insertText`
 // writes it: one `beforeinput` and one `input` of type `insertText` carrying the whole text and no key events; the text
 // goes in at the caret (inside a text node, or as a node of its own where the caret is between elements) and the caret
-// after it; an input the editor prevents puts nothing into the DOM.
+// after it; an input the editor prevents puts nothing into the DOM; with no caret in the element (none, or one in another
+// element) it throws, sending nothing and changing nothing (Opus's and Astra's review of the base testing part).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -56,5 +57,20 @@ describe("insertText", () => {
 		insertText(field, "b");
 		assert.equal(field.textContent, "a");
 		assert.deepEqual(seen, ["beforeinput:insertText:b"]);
+	});
+
+	it("throws, sending nothing and changing nothing, with no caret in the element", () => {
+		const other = document.createElement("div");
+		other.contentEditable = "true";
+		other.textContent = "aaaa";
+		field.textContent = "bbbb";
+		document.body.append(other);
+		const seen = recorded(field);
+		document.getSelection()!.removeAllRanges();
+		assert.throws(() => insertText(field, "x"), /no caret in the element/);
+		document.getSelection()!.collapse(other.firstChild!, 2);
+		assert.throws(() => insertText(field, "oops"), /no caret in the element/);
+		assert.deepEqual([field.textContent, other.textContent, seen], ["bbbb", "aaaa", []]);
+		other.remove();
 	});
 });
