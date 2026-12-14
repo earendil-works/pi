@@ -1,7 +1,7 @@
 // The rows of the things layer's computed lists (target §14), for one caller in one workspace, from the World's access
 // rules over its caches: the things living there or coming down (`ThingsList`), the parties with a role there and on a
 // thing there (`ShareList`, the people list and Share's), the workspace's open invite links (`InviteLinks`, for its
-// Admins); and the pickers (`PickerList`, `picker.ts`). Each is computed whole, in its list's order (`lists.ts`),
+// Admins); and the pickers (`PickerList`, `AgentsPicker`'s view, `picker.ts`). Each is computed whole, in its list's order (`lists.ts`),
 // whenever the World asks its source again (`world.ts`: a change at or above the workspace, a role row of the caller's
 // parties there, the caller's person, the kinds); the source diffs it into splices. A change that leaves access as it
 // was (a thing's name or view; a party's label) re-rows only its key, through the row function the list's last whole
@@ -40,6 +40,7 @@ import {
 } from "./invite-links.ts";
 import { labelled, labelOf } from "./labels.ts";
 import {
+	AgentRowOrder,
 	AgentsThingOrder,
 	LinkPersonOrder,
 	LinkRowOrder,
@@ -61,7 +62,7 @@ import {
 } from "./lists.ts";
 import type { LocateSource, PlaceSource } from "./located.ts";
 import type { Kinds } from "./lookup.ts";
-import { type PickerSource, pickerList } from "./picker.ts";
+import { type AgentsSource, agentsList, type PickerSource, pickerList } from "./picker.ts";
 import {
 	type InheritedSource,
 	type InviteAgentsSource,
@@ -628,6 +629,7 @@ export type ComputedSource =
 	| ({ readonly list: "allGroups"; readonly workspace: WorkspaceId } & AllGroupsSource)
 	| ({ readonly list: "allPeople"; readonly workspace: WorkspaceId } & AllPeopleSource)
 	| ({ readonly list: "picker" } & PickerSource)
+	| ({ readonly list: "agents" } & AgentsSource)
 	| ({ readonly list: "linkPeople" } & LinkPeopleSource)
 	| ({ readonly list: "personRoles"; readonly workspace: WorkspaceId } & PersonRolesSource)
 	| ({ readonly list: "invitePreview" } & InvitePreviewSource)
@@ -698,6 +700,13 @@ export function rowsSpecOf(r: ListReads, source: ComputedSource): RowsSpec<Schem
 				...base,
 				order: PickerRowOrder,
 				compute: () => pickerList(r, source, r.pickerRead),
+				keyed: { kind: "parties", keyOf: partyKeyOf },
+			};
+		case "agents":
+			return {
+				...base,
+				order: AgentRowOrder,
+				compute: () => agentsList(r, source, r.pickerRead),
 				keyed: { kind: "parties", keyOf: partyKeyOf },
 			};
 		// The selected link's people, a person's roles and the confirmations' previews: asked again whole, never patched

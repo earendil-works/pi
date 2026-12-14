@@ -31,7 +31,9 @@ import {
 	Locate,
 	LocateAnswer,
 	ManagedThingsList,
+	method,
 	type OrderedRows,
+	obj,
 	oneOf,
 	type P4Principal,
 	PartyKey,
@@ -53,6 +55,8 @@ import { callerOfKey, callerOfPrincipal } from "./callers.ts";
 import { type AccessHandle, AccessHandles, attachToWorld, Gives, OnPath, ThingsStore } from "./contract.server.ts";
 import type { ComputedSource } from "./list-rows.ts";
 import {
+	type AgentRow,
+	AgentRowOrder,
 	AgentsPicker,
 	AgentsThingOrder,
 	AllGroups,
@@ -78,6 +82,7 @@ import {
 	PreviewedThingOrder,
 	PrivateLeavingOrder,
 	PrivatePreview,
+	Query,
 	RolePlaceRowOrder,
 	ShareList,
 	ShareRowOrder,
@@ -126,6 +131,16 @@ const PickerRows = thingsPlugin.local("picker-rows", {
 	version: 1,
 	params: { workspace: WorkspaceId, callerKey: CallerKey, purpose: oneOf("people", "inviteGroup") },
 	members: { rows: PickerRowOrder },
+});
+
+/**
+ * The sessions' agents one caller is offered in a workspace, for one screen (`AgentsPicker`): the World's view of them
+ * for the query `search` set last (the input of its rows: a new query starts its windows again).
+ */
+const AgentRows = thingsPlugin.local("agent-rows", {
+	version: 1,
+	params: { workspace: WorkspaceId, callerKey: CallerKey, screen: str() },
+	members: { rows: AgentRowOrder, search: method(obj({ query: Query })) },
 });
 
 /** The management listing of a workspace for one caller and filter (`ManagedThingsList`). */
@@ -319,22 +334,36 @@ export function serveLists(host: FacetHost<P4Principal>): void {
 		}),
 		{ admit: admitSharer },
 	);
+	host.serve(AgentRows, ({ workspace, callerKey: caller }, self) => {
+		const handles = self.registry(AccessHandles);
+		// A store object that ended (it failed) ends this source's attachment: the next store's handle attaches again.
+		self.retryOn(handles);
+		const asker = callerOfKey(caller);
+		const typed = self.writable("");
+		return {
+			rows: self.ordered(typed, (query, observer, ctx) =>
+				attachToWorld(
+					handles,
+					// The agents list's rows are `AgentRow`s (`rowsSpecOf`).
+					async (handle) =>
+						(await handle.rows({ list: "agents", workspace, asker, query }, observer, ctx)) as
+							| FollowAttachment<AgentRow[]>
+							| undefined,
+					ctx,
+				),
+			),
+			search: async ({ query }) => {
+				typed.set(query);
+				return null;
+			},
+		};
+	});
 	host.serve(
 		AgentsPicker,
-		({ workspace }, principal, _admitted, self) => {
-			const handles = self.registry(AccessHandles);
-			const caller = callerOfPrincipal(principal);
-			return {
-				// One page of the agents read now (never the whole offer, never held): from `after`, by the walk's order.
-				agents: async ({ query, after }, ctx) => {
-					const page = await attachToWorld(
-						handles,
-						(handle) => handle.agents({ workspace, caller, query }, after, PAGE, ctx),
-						ctx,
-					);
-					return { rows: page.rows, next: page.next ?? null };
-				},
-			};
+		({ workspace, screen }, principal, _admitted, self) => {
+			const source = self.get(AgentRows, { workspace, callerKey: callerKey(principal), screen });
+			const list = self.list("rows", source.rows, { first: PAGE });
+			return { list: list.value, more: (ctx) => list.more(ctx), search: (args, ctx) => source.search(args, ctx) };
 		},
 		{ admit: admitSharer },
 	);

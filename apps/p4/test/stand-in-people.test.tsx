@@ -3,8 +3,8 @@
 // a place's invite links for a Share holder (`useInviteLinks`, `setInvites`), unavailable without Share; the archive
 // paged by 50 with `more` recorded (`useArchived`, `setArchived`), for a person inert there too; the places the person
 // has a role in under a place, with their nearest rung and path, filtered by kinds and by what they make
-// (`useRolePlaces`); the pickers (`usePicker`: people and groups, or groups for an invite; `useAgentsPicker` answered
-// by the case); the owners' lists (`useAllPeople`, `useAllGroups` with each group's place and count,
+// (`useRolePlaces`); the pickers (`usePicker`: people and groups, or groups for an invite; `useAgentsPicker` over the
+// seeded agents, searched, newest first or by folded name); the owners' lists (`useAllPeople`, `useAllGroups` with each group's place and count,
 // `useAllInviteLinks` with each link's place), unavailable to anyone else; a person (`usePerson`: info and groups,
 // Rename for themself) and a group (`Group`: info, members, the seed's ticks). The Pi's people and groups change live
 // (`setPiPeople`, `setGroups`) in every list showing them; a person the Pi's people don't have is no `Person`, the
@@ -285,20 +285,24 @@ describe("page stand-ins: the people lists", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("offers people and groups, groups alone for an invite, for a Share holder; the agents' pages answered by the case", async () => {
+	it("offers people and groups, groups alone for an invite, for a Share holder; the seeded agents, searched", async () => {
 		page = await pageStandIns(
 			{
 				tree: TREE,
 				people: [piPerson(anna, "Anna"), piPerson(leo, "Leo")],
 				groups: [CREW],
-				answers: ({ method }) => (method === "agents" ? { rows: [], next: null } : undefined),
+				agents: [
+					{ session: ids.session("older"), name: "Bravo", touchedAt: 1 },
+					{ session: ids.session("newer"), name: "Alpha", touchedAt: 2 },
+				],
 			},
 			context,
 		);
+		let query = "";
 		function Pickers() {
 			const people = usePicker(team, { purpose: "people" });
 			const groups = usePicker(team, { purpose: "inviteGroup" });
-			const agents = useAgentsPicker(team, { query: "" });
+			const agents = useAgentsPicker(team, { query });
 			return (
 				<p data-shown="">
 					{`${shown(people, (row) => row.name)} | ${shown(groups, (row) => row.name)} | ${shown(agents, (row) => row.name)}`}
@@ -307,10 +311,17 @@ describe("page stand-ins: the people lists", () => {
 		}
 		page.render(<Pickers />);
 		// By key: groups' keys before people's.
-		await shows("Crew,Anna,Leo | Crew | none");
+		// The agents newest first; searched, by folded name.
+		await shows("Crew,Anna,Leo | Crew | Alpha,Bravo");
+		query = "br";
+		page.render(<Pickers />);
+		await shows("Crew,Anna,Leo | Crew | Bravo");
 		assert.deepEqual(
 			page.log.calls.map(({ method, args }) => ({ method, args })),
-			[{ method: "agents", args: { query: "" } }],
+			[
+				{ method: "search", args: { query: "" } },
+				{ method: "search", args: { query: "br" } },
+			],
 		);
 		assert.deepEqual(page.errors, []);
 	});
@@ -441,10 +452,7 @@ describe("page stand-ins: the Pi's people and groups, live", () => {
 	});
 
 	it("takes a place's id as given in Share's lists and the pickers, and resolves Pi's for the archive and RolePlaces", async () => {
-		page = await pageStandIns(
-			{ tree: TREE, answers: ({ method }) => (method === "agents" ? { rows: [], next: null } : undefined) },
-			context,
-		);
+		page = await pageStandIns({ tree: TREE }, context);
 		function AtPi() {
 			const at = PI_WORKSPACE;
 			const literal = [

@@ -21,6 +21,7 @@ import {
 	Group,
 	GroupId,
 	type KindName,
+	method,
 	obj,
 	oneOf,
 	type P4Principal,
@@ -34,6 +35,7 @@ import { DENIED } from "../../../../things/admission.ts";
 import { GroupInfo } from "../../../../things/group.ts";
 import { PAGE } from "../../../../things/list-objects.ts";
 import {
+	AgentRowOrder,
 	AgentsPicker,
 	AllGroups,
 	AllInviteLinks,
@@ -118,6 +120,13 @@ const PickerRows = standInsPlugin.local("picker-rows", {
 	version: 1,
 	params: { purpose: oneOf("people", "inviteGroup") },
 	members: { rows: PickerRowOrder },
+});
+
+/** The seeded agents the agents picker offers one screen, for the query `search` set last (`AgentsPicker`). */
+const AgentRows = standInsPlugin.local("agent-rows", {
+	version: 1,
+	params: { screen: str() },
+	members: { rows: AgentRowOrder, search: method(obj({ query: str() })) },
 });
 
 /** The owners' lists' rows: the Pi's people, groups and invite links. */
@@ -230,11 +239,30 @@ export function servePeople(
 		}),
 		{ admit: sharer },
 	);
+	host.serve(AgentRows, (_params, self) => {
+		const typed = self.writable("");
+		return {
+			rows: self.ordered(typed, async (query, observer, context) => model.agents(query).attach(observer, context)),
+			search: async ({ query }) => {
+				typed.set(query);
+				return null;
+			},
+		};
+	});
 	host.serve(
 		AgentsPicker,
-		(params) => ({
-			agents: (args, ctx) => calls.answer({ contract: AgentsPicker.name, params, method: "agents", args }, ctx),
-		}),
+		(params, _principal, _admitted, self) => {
+			const source = self.get(AgentRows, { screen: params.screen });
+			const list = self.list("list", source.rows, { first: PAGE });
+			return {
+				list: list.value,
+				more: (ctx) => list.more(ctx),
+				search: async (args, ctx) => {
+					calls.record({ contract: AgentsPicker.name, params, method: "search", args });
+					return source.search(args, ctx);
+				},
+			};
+		},
 		{ admit: sharer },
 	);
 	host.serve(

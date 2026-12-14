@@ -12,6 +12,7 @@ export type { StandInFrames } from "./testing/page/frames.ts";
 export { insertText } from "./testing/page/insert-text.ts";
 export type {
 	PlaceTick,
+	StandInAgent,
 	StandInFacts,
 	StandInGroup,
 	StandInLink,

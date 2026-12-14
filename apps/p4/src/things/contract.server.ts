@@ -83,7 +83,6 @@ import { Makes } from "./makes.ts";
 import type { Mark } from "./marks.ts";
 import { MovedUses, MoveReport } from "./moves.ts";
 import { PersonGroup } from "./person.ts";
-import type { AgentsSource, PickCursor, Picked } from "./picker.ts";
 import { thingsPlugin } from "./plugin.ts";
 import type { PathAsker } from "./presence-paths.ts";
 import type { MovePulseSource } from "./pulses.ts";
@@ -943,16 +942,6 @@ export type AccessHandle = {
 		observer: FollowObserver<unknown>,
 		context: Context,
 	): Promise<FollowAttachment<readonly unknown[]> | undefined>;
-	/**
-	 * A page of the agents a picker offers, read now (`source`: where, for whom, what was searched): at most `count` of
-	 * the agents' walk from `after`, with where it stopped; `undefined` once ended.
-	 */
-	agents(
-		source: AgentsSource,
-		after: PickCursor | undefined,
-		count: number,
-		context: Context,
-	): Promise<Picked | undefined>;
 	/**
 	 * Attaches to a keyed value for a caller (`source`: where one target sits, `Locate`; a Share list's head), live;
 	 * `undefined` once ended.

@@ -4,9 +4,9 @@
 // see people (a guest none); an owner every person and group (live as the flag is given or taken); a workspace's own
 // groups for a put-in there, also put in nowhere; its check (`offers`, at a put-in's turn) is the same rule, read by
 // key (present at the caller's topmost places, put in where they see people, or come down to one of their places below
-// such a put-in), so a stale pick is refused there. The agents picker offers the session lines' agents a page at a time
-// read now, newest first or by name from what is searched (only those the reader may name match a name), its reads
-// counted, its orders the ordered cache indexes' own. A party's put-ins are read one at a time, the first that offers
+// such a put-in), so a stale pick is refused there. The agents picker pages the World's live view of the agents offered
+// (found from the agents' rows on the caller's places' paths and below, never every session: its reads counted),
+// newest first or by name from what is searched (only those the reader may name match a name). A party's put-ins are read one at a time, the first that offers
 // it ending the walk. A party the picker never offered (no such session's agents, person or group) is refused at its
 // turn. After random commits a fresh search of every open picker equals a fresh `offeredTo` over the same caches.
 // "inviteGroup" offers the groups managed at or above the workspace whose manager check the caller passes (an owner
@@ -38,9 +38,9 @@ import { ids, refused, within } from "@earendil-works/p4/v1/testing";
 import type { Who } from "../../src/things/access-rules.ts";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { managedByKey, partyKey, partyOf, sourceKey, thingItemKey } from "../../src/things/contract.ts";
-import type { AgentsAfter } from "../../src/things/lists.ts";
+import type { AgentRow } from "../../src/things/lists.ts";
 import { AgentsPicker, PickerList } from "../../src/things/lists.ts";
-import { ACTIVITY_ORDER, inviteGroupRows, NAME_ORDER, type PickCursor } from "../../src/things/picker.ts";
+import { inviteGroupRows } from "../../src/things/picker.ts";
 import { thingsPlugin } from "../../src/things/plugin.ts";
 import { roleAt } from "../../src/things/role-at.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
@@ -86,10 +86,10 @@ const give = (workspace: WorkspaceId, party: Party, role: Role) =>
 /** A picker as a page holds it: its rows now, every page loaded, and a search (answered once its rows are in). */
 type Held = {
 	readonly ref: Reference<typeof PickerList> | Reference<typeof AgentsPicker>;
-	rows(): readonly PickerRow[];
-	/** Whether more may follow (the agents' pages: a cursor to read on from; a whole list: never). */
+	rows(): readonly (PickerRow | AgentRow)[];
+	/** Whether more may follow (the agents' paged window: rows past its end; a whole list: never). */
 	moreAfter(): boolean;
-	all(): Promise<PickerRow[]>;
+	all(): Promise<(PickerRow | AgentRow)[]>;
 	search(query: string): Promise<void>;
 };
 
@@ -111,30 +111,28 @@ function picking(
 	return w.host.root(
 		async (ctx) => {
 			if (purpose === "agents") {
-				const ref = await ctx.get(AgentsPicker, { workspace }, { readyTimeout: 500 });
-				let pages: { query: string; rows: PickerRow[]; next: AgentsAfter | null } = {
-					query: "",
-					rows: [],
-					next: null,
-				};
+				const ref = await ctx.get(AgentsPicker, { workspace, screen: "test" });
+				(await ref.list.watch(ctx)).start(async () => {});
+				await until(ref.list, (list) => list !== undefined, within("the agents' first page", ctx));
+				// The query is the view's input: a new one starts the window again with its first page (each case's next
+				// query shows other rows); the same one changes nothing (the view is live).
+				let current = "";
 				const search = async (typed: string) => {
-					const page = await ref.agents({ query: typed }, ctx);
-					pages = { query: typed, rows: page.rows, next: page.next };
+					if (typed === current) return;
+					current = typed;
+					const before = ref.list.value;
+					await ref.search({ query: typed }, ctx);
+					await until(ref.list, (list) => list !== before, within(`the agents for "${typed}"`, ctx));
 				};
 				const all = async () => {
-					while (pages.next !== null) {
-						const page = await ref.agents({ query: pages.query, after: pages.next }, ctx);
-						const shown = new Set(pages.rows.map(({ partyKey }) => partyKey));
-						pages = {
-							...pages,
-							rows: [...pages.rows, ...page.rows.filter(({ partyKey }) => !shown.has(partyKey))],
-							next: page.next,
-						};
-					}
-					return [...pages.rows];
+					while (ref.list.value.moreAfter) await ref.more(ctx);
+					return [...ref.list.value.rows];
 				};
-				await search(query);
-				await fn({ ref, rows: () => pages.rows, moreAfter: () => pages.next !== null, all, search }, ctx);
+				if (query !== "") await search(query);
+				await fn(
+					{ ref, rows: () => ref.list.value.rows, moreAfter: () => ref.list.value.moreAfter, all, search },
+					ctx,
+				);
 				return;
 			}
 			const ref = await ctx.get(PickerList, { workspace, purpose }, { readyTimeout: 500 });
@@ -153,7 +151,7 @@ function picking(
 }
 
 /** The labels of `rows`, in their order (`""`: an unnamed agent). */
-const labels = (rows: readonly PickerRow[]) => rows.map(({ name }) => name);
+const labels = (rows: readonly (PickerRow | AgentRow)[]) => rows.map(({ name }) => name);
 
 describe("whom the picker offers", () => {
 	it("offers who is present where the caller is, by folded label, searched by word starts; its check agrees", async () => {
@@ -330,7 +328,7 @@ describe("the agents' picker", () => {
 		return id;
 	};
 
-	it("offers the sessions' agents a page at a time read now (`agents({ query, after })`), newest first or by name from what is searched, each next page from the last one's `next`", async () => {
+	it("pages the sessions' agents newest first or by name from what is searched (`search`), each next page at `more`", async () => {
 		const team = await plain(pi, "Team");
 		const other = await plain(pi, "Other");
 		const ann = await person("Ann", team);
@@ -339,7 +337,7 @@ describe("the agents' picker", () => {
 		await session(other, "Not here", 5000);
 		await picking(ann.principal, { workspace: team, purpose: "agents" }, async (held) => {
 			// The newest first; the session where Ann sees no people not among them.
-			assert.deepEqual(labels(held.rows()).slice(0, 3), ["S59", "S58", "S57"]);
+			assert.deepEqual(labels(held.rows()).slice(0, 3), ["S59", "S58", "S57"], "the newest first");
 			assert.equal(held.rows().length, 50);
 			assert.equal(held.moreAfter(), true);
 			const all = await held.all();
@@ -348,24 +346,59 @@ describe("the agents' picker", () => {
 				Array.from({ length: 60 }, (_, i) => `S${String(59 - i).padStart(2, "0")}`),
 			);
 			await held.search("s0");
-			assert.deepEqual(labels(held.rows()), ["S00", "S01", "S02", "S03", "S04", "S05", "S06", "S07", "S08", "S09"]);
-			// A session renamed: found by its new name (its folded name written with it).
-			const [first] = await held.all();
-			assert.ok(first?.party.kind === "agent");
-			await store.renameWorkspace({ workspace: first.party.session, name: "Zed" }, context);
-			await held.search("ze");
-			assert.deepEqual(labels(held.rows()), ["Zed"]);
+			assert.deepEqual(
+				labels(held.rows()),
+				["S00", "S01", "S02", "S03", "S04", "S05", "S06", "S07", "S08", "S09"],
+				"the names starting with s0",
+			);
 		});
 	});
 
-	// Opus, round 7, nit 3: the walk finds its start and cursor in the ordered cache indexes by orders of its own.
-	it("walks the session lines in its orders, the ordered cache indexes' own: ties of name and of activity by id", async () => {
+	// Page audit round 2 (base-things M1): a method's page never changed while the picker was open.
+	it("keeps the view live: a session renamed into the query, one made, one active moves up newest first", async () => {
 		const team = await plain(pi, "Team");
-		for (let i = 0; i < 12; i++) await session(team, i % 3 === 0 ? "Same" : `S${i % 5}`, i % 4);
-		const inOrder = (lines: readonly PickCursor[], order: (a: PickCursor, b: PickCursor) => number) =>
-			lines.slice(1).every((line, i) => order(lines[i]!, line) < 0);
-		assert.ok(inOrder(engine.c.workspaces.ordered("byName").rows(TestSession.name), NAME_ORDER));
-		assert.ok(inOrder(engine.c.workspaces.ordered("byActivity").rows(TestSession.name), ACTIVITY_ORDER));
+		const ann = await person("Ann", team);
+		await give(team, ann.party, "admin");
+		const first = await session(team, "Alpha", 1);
+		await session(team, "Beta", 2);
+		await picking(ann.principal, { workspace: team, purpose: "agents" }, async (held, ctx) => {
+			assert.deepEqual(labels(held.rows()), ["Beta", "Alpha"]);
+			await store.setFacts({ kind: TestSession.name, row: first, touchedAt: ids.epochMs(3) }, context);
+			await until(held.ref.list, () => labels(held.rows()).join() === "Alpha,Beta", within("Alpha active", ctx));
+			await session(team, "Gamma", 4);
+			await until(held.ref.list, () => labels(held.rows())[0] === "Gamma", within("Gamma made", ctx));
+			await held.search("ze");
+			assert.deepEqual(labels(held.rows()), []);
+			await store.renameWorkspace({ workspace: first, name: "Zed" }, context);
+			await until(held.ref.list, () => labels(held.rows()).join() === "Zed", within("Zed found by ze", ctx));
+		});
+	});
+
+	// Coordinator, piece 7: the offer stays complete without walking every session: an agent put in where the caller is,
+	// its session out of the caller's reach; one with a row above the caller's place, coming down to it.
+	it("lists an agent whose session is out of reach but who has a row here, and one with a row above", async () => {
+		const p = await plain(pi, "P");
+		const q = await plain(pi, "Q");
+		const kim = await person("Kim", p);
+		await give(p, kim.party, "admin");
+		const s = await session(q, "S", 1);
+		const high = await session(q, "High", 2);
+		await session(q, "Elsewhere", 3);
+		await give(p, { kind: "agent", session: sessionOf(s) }, "viewer");
+		await give(pi, { kind: "agent", session: sessionOf(high) }, "viewer");
+		await picking(kim.principal, { workspace: p, purpose: "agents" }, async (held) => {
+			assert.deepEqual(
+				held
+					.rows()
+					.map(({ partyKey: key }) => key)
+					.sort(),
+				[
+					partyKey({ kind: "agent", session: sessionOf(high) }),
+					partyKey({ kind: "agent", session: sessionOf(s) }),
+				].sort(),
+				"S's agents through their row in P, High's from Global; Elsewhere's not",
+			);
+		});
 	});
 
 	// Astra, round 7, item 4: the walk by name read the session's own name, so an agent the reader may not name matched
@@ -391,36 +424,13 @@ describe("the agents' picker", () => {
 				],
 			);
 			await held.search("sec");
-			assert.deepEqual(labels(held.rows()), ["Second"]);
+			assert.deepEqual(labels(held.rows()), ["Second"], "an unnamed agent matches no name");
 			await held.search("secr");
-			assert.deepEqual(labels(held.rows()), []);
+			assert.deepEqual(labels(held.rows()), [], "an unnamed agent matches no name");
 		});
 	});
 
-	it("hands out a cursor naming no unnamed agent: newest first it carries the activity and the id only (Astra, round 8)", async () => {
-		const team = await plain(pi, "Team");
-		const other = await plain(pi, "Other");
-		const ann = await person("Ann", team);
-		await give(team, ann.party, "admin");
-		// Secret's agent, unnamed to Ann, ends the first page of 50; more follow.
-		for (let i = 0; i < 49; i += 1) await session(team, `S${String(i).padStart(2, "0")}`, 100 + i);
-		const secret = await session(other, "Secret", 50);
-		await store.setRole(
-			{ workspace: team, party: { kind: "agent", session: sessionOf(secret) }, role: "editor", source: BY, by: BY },
-			context,
-		);
-		for (let i = 0; i < 5; i += 1) await session(team, `T${i}`, 10 + i);
-		await picking(ann.principal, { workspace: team, purpose: "agents" }, async (held, ctx) => {
-			const agents = held.ref as Reference<typeof AgentsPicker>;
-			const page = await agents.agents({ query: "" }, ctx);
-			assert.deepEqual([page.rows.length, page.rows.at(-1)?.unnamed], [50, true]);
-			assert.deepEqual(page.next, { workspace: secret, sort: "", touchedAt: ids.epochMs(50) });
-			const rest = await agents.agents({ query: "", after: page.next! }, ctx);
-			assert.deepEqual(labels(rest.rows), ["T4", "T3", "T2", "T1", "T0"]);
-		});
-	});
-
-	it("reads a page's session lines, about two per offered line where every other is offered, and none where none match", async () => {
+	it("reads only the agents' rows on the caller's places' paths and below: never a session out of their reach", async () => {
 		const team = await plain(pi, "Team");
 		const other = await plain(pi, "Other");
 		const ann = await person("Ann", team);
@@ -429,13 +439,9 @@ describe("the agents' picker", () => {
 		const reads = () => w.count(thingsPlugin.id("picker-reads"));
 		const before = reads();
 		await picking(ann.principal, { workspace: team, purpose: "agents" }, async (held) => {
-			// A page read now among the 120 newest first, every other one offered: about 100 lines read, a cursor to go
-			// on.
 			assert.deepEqual([held.rows().length, held.moreAfter()], [50, true]);
-			assert.ok(reads() - before <= 101, `${reads() - before}`);
-			const searched = reads();
-			await held.search("nothing like it");
-			assert.deepEqual([held.rows().length, reads() - searched], [0, 0]);
+			// Team's 60 sessions' agents (their rows at their sessions), none of Other's 60.
+			assert.equal(reads() - before, 60);
 		});
 	});
 });

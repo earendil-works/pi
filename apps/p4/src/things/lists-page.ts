@@ -18,11 +18,9 @@ import {
 	type KindName,
 	type ParamsOf,
 	type PersonId,
-	type Reference,
 	type SelectionRowKey,
 	type ThingId,
 	type WorkspaceId,
-	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import {
 	type Hold,
@@ -36,14 +34,13 @@ import {
 	useScreenId,
 } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useState } from "react";
-import { NO_READ } from "../api/v1/web/access.ts";
 import { answerCache } from "../api/v1/web/answer-cache.ts";
 import { LOADING, UNAVAILABLE } from "../api/v1/web/held.ts";
 import { NO_KIND } from "./contract.ts";
 import type { ThingInterface } from "./interface.ts";
 import type { AnyKind } from "./kind.ts";
 import {
-	type AgentsAfter,
+	type AgentRow,
 	AgentsPicker,
 	AllGroups,
 	AllInviteLinks,
@@ -246,12 +243,32 @@ export function usePicker(
 }
 
 /**
- * The sessions' agents the picker offers in `workspace` (`AgentsPicker`), never a whole list: the newest first, or by
- * name from `query` (the page debounces it), read a page at a time by its `agents` (its first page at each query and
- * at each hold that goes live, the next at `more`; a repeated key dropped).
+ * The sessions' agents the picker offers in `workspace` (`AgentsPicker`, one per screen), never a whole list: a paged
+ * window over the server's live view of them, the newest first, or by name from `query` (the page debounces it), sent
+ * as the view's input (`search`) at each query and each time the page's connection is up again (a new reference's
+ * input starts empty); the rows of the last query stay shown until the new query's first page is in.
  */
-export function useAgentsPicker(workspace: WorkspaceId, filter: { readonly query: string }): PagedHold<PickerRow> {
-	return useAgentPages(useHeld(AgentsPicker, { workspace }, NO_READ), filter.query);
+export function useAgentsPicker(
+	workspace: WorkspaceId,
+	filter: { readonly query: string } & ListScreen,
+): PagedHold<AgentRow> {
+	const screen = useView(filter);
+	const hold = useHeld(AgentsPicker, { workspace, screen }, LIST);
+	const search = hold.kind === "ready" ? hold.held.plain.search : undefined;
+	const connected = useRegistry(PageConnection) === "connected";
+	const [refused, setRefused] = useState<{ readonly search: unknown; readonly error: unknown } | undefined>();
+	const errorText = useErrorText();
+	const { query } = filter;
+	useEffect(() => {
+		if (search === undefined || !connected) return;
+		// Never cancelled: the input set last wins (the source reads the writable's value), whatever the page does.
+		search({ query }, BACKGROUND_CONTEXT).then(
+			() => setRefused(undefined),
+			(error: unknown) => setRefused({ search, error }),
+		);
+	}, [search, connected, query]);
+	const paged = usePagedHold<AgentRow>(hold);
+	return refused !== undefined && refused.search === search ? failedOf(refused, errorText) : paged;
 }
 
 /**
@@ -567,10 +584,13 @@ type PagedValue = { readonly rows: readonly unknown[]; readonly moreAfter: boole
  * `failed` until the list tells its next value.
  */
 function usePagedHold<R>(
-	hold: Hold<typeof ArchivedList, ReadList> | Hold<typeof SelectionList, ReadList>,
+	hold:
+		| Hold<typeof ArchivedList, ReadList>
+		| Hold<typeof SelectionList, ReadList>
+		| Hold<typeof AgentsPicker, ReadList>,
 ): PagedHold<R> {
 	const held = hold.kind === "ready" ? hold.held : undefined;
-	// Both paged list objects have a plain `more` and their `list` (`lists.ts`).
+	// Every paged list object has a plain `more` and its `list` (`lists.ts`).
 	const more = held?.plain.more as ((context: Context) => Promise<null>) | undefined;
 	const list = held?.data.list as PagedValue | undefined;
 	const empty = list !== undefined && list.rows.length === 0 && list.moreAfter;
@@ -598,73 +618,3 @@ const pagedOf = answerCache(
 		more,
 	}),
 );
-
-/**
- * The agents' pages read so far for one query, by the picker reference whose `agents` read them: their rows (each key
- * once) and where the next page reads on; or the refusal of that query's first page.
- */
-type AgentPages =
-	| {
-			readonly kind: "pages";
-			readonly agents: AgentsOf;
-			readonly query: string;
-			readonly rows: readonly PickerRow[];
-			readonly next: AgentsAfter | null;
-	  }
-	/** The query's first page refused: the picker answers `failed` until a query's first page is in. */
-	| { readonly kind: "refused"; readonly agents: AgentsOf; readonly query: string; readonly error: unknown };
-
-/** The picker's `agents`, as a hold's `plain` has it. */
-type AgentsOf = Reference<typeof AgentsPicker>["agents"];
-
-/**
- * The agents the picker offers for `query`, a page at a time through the held object's `agents`: its first page at
- * each query and each time the page's connection is up again (`PageConnection`: a reconnect), the next at `more`, rows
- * appended with a repeated key dropped (a session moved across the cursor between pages). The rows of the last query
- * stay shown until the new query's first page is in; those of another picker (another workspace) never show.
- */
-function useAgentPages(hold: Hold<typeof AgentsPicker>, query: string): PagedHold<PickerRow> {
-	const agents = hold.kind === "ready" ? hold.held.plain.agents : undefined;
-	const connected = useRegistry(PageConnection) === "connected";
-	const [pages, setPages] = useState<AgentPages | undefined>(undefined);
-	useEffect(() => {
-		if (agents === undefined || !connected) return;
-		const abort = new AbortController();
-		agents({ query }, withAbortSignal(abort.signal, BACKGROUND_CONTEXT)).then(
-			(page) => {
-				if (!abort.signal.aborted) setPages({ kind: "pages", agents, query, rows: page.rows, next: page.next });
-			},
-			(error: unknown) => {
-				if (!abort.signal.aborted) setPages({ kind: "refused", agents, query, error });
-			},
-		);
-		return () => abort.abort();
-	}, [agents, connected, query]);
-	const errorText = useErrorText();
-	// The ready answer by its pages alone: a change of language makes a refusal's words anew, never the rows' answer.
-	const ready = useMemo((): PagedHold<PickerRow> | undefined => {
-		if (agents === undefined || pages?.agents !== agents || pages.kind === "refused") return undefined;
-		return {
-			kind: "ready",
-			rows: pages.rows,
-			moreAfter: pages.next !== null,
-			more: async (ctx) => {
-				if (pages.next === null) return null;
-				const page = await agents({ query: pages.query, after: pages.next }, ctx);
-				setPages((now) =>
-					now === pages ? { ...pages, rows: appended(pages.rows, page.rows), next: page.next } : now,
-				);
-				return null;
-			},
-		};
-	}, [agents, pages]);
-	if (hold.kind !== "ready") return hold;
-	if (pages?.kind === "refused" && pages.agents === agents) return failedOf(pages, errorText);
-	return ready ?? LOADING;
-}
-
-/** `rows` with `more` after them, a key already shown dropped. */
-function appended(rows: readonly PickerRow[], more: readonly PickerRow[]): PickerRow[] {
-	const shown = new Set(rows.map(({ partyKey }) => partyKey));
-	return [...rows, ...more.filter(({ partyKey }) => !shown.has(partyKey))];
-}

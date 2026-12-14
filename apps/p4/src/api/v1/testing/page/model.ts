@@ -16,6 +16,7 @@ import {
 	type Attention,
 	type ChildRow,
 	type EpochMs,
+	foldName,
 	type GroupId,
 	type GroupMember,
 	type JsonValue,
@@ -42,6 +43,7 @@ import {
 	type Rung,
 	type Schema,
 	type SelectionRow,
+	type SessionId,
 	type ShareRow,
 	type Static,
 	type ThingId,
@@ -55,6 +57,8 @@ import {
 import { NO_KIND, type RowMarks, type RowSummary } from "../../../../things/contract.ts";
 import type { GroupInfo } from "../../../../things/group.ts";
 import {
+	type AgentRow,
+	AgentRowOrder,
 	ArchivedRowOrder,
 	ChildRowOrder,
 	type InheritedRole,
@@ -217,7 +221,11 @@ export type StandInSeed = {
 	readonly defaultApp: ViewId | null;
 	readonly people: readonly StandInPiPerson[];
 	readonly groups: readonly StandInGroup[];
+	readonly agents: readonly StandInAgent[];
 };
+
+/** A session's agents the agents picker offers (`AgentsPicker`): the session, its name, when it was last active. */
+export type StandInAgent = { readonly session: SessionId; readonly name: string; readonly touchedAt: number };
 
 /** A person of the Pi as All people lists them, and their role rows as their sheet lists them (`PersonRoles`). */
 export type StandInPiPerson = PiPersonRow & { readonly roles?: readonly PersonRoleRow[] };
@@ -276,6 +284,7 @@ export class StandInModel {
 	readonly #as: StandInPerson;
 	#people: readonly StandInPiPerson[];
 	#groups: readonly StandInGroup[];
+	readonly #agents: readonly StandInAgent[];
 	#defaultApp: ViewId | null;
 	/** Each answer read so far, by its question, with how it is computed. */
 	readonly #values = new Map<string, KeptValue>();
@@ -285,7 +294,7 @@ export class StandInModel {
 	 * The model of `seed`. Throws when the Pi's people name the signed-in person other than `as` does: the row is who
 	 * they are (`Me` and `Person` read it), so two facts for one person would be one too many.
 	 */
-	constructor({ as, tree, selections, preferences, defaultApp, people, groups }: StandInSeed) {
+	constructor({ as, tree, selections, preferences, defaultApp, people, groups, agents }: StandInSeed) {
 		const row = people.find(({ person }) => person === as.person);
 		if (row !== undefined && (row.name !== as.name || row.owner !== as.owner))
 			throw new Error(
@@ -295,6 +304,7 @@ export class StandInModel {
 		this.#as = as;
 		this.#people = people;
 		this.#groups = groups;
+		this.#agents = agents;
 		this.#add(tree, null);
 		for (const { selection, workspace, rows } of selections) {
 			this.#selections.set(selectionKey(selection.name, this.resolved(workspace)), orderKeys(new Map(), rows));
@@ -673,6 +683,23 @@ export class StandInModel {
 	 * What the picker offers for `purpose`: the Pi's people and groups (`people`), or its groups (`inviteGroup`), each by
 	 * its party, its name, ranked alike, by key.
 	 */
+	/**
+	 * The seeded agents the agents picker offers for `query` (`AgentsPicker`, as the server's view orders them): newest
+	 * first, or those whose folded name starts with it, by folded name.
+	 */
+	agents(query: string): StandInRows<typeof AgentRowOrder.schema> {
+		const prefix = foldName(query.trim());
+		return this.#rowsOf(`agents:${prefix}`, AgentRowOrder, () =>
+			this.#agents.flatMap(({ session, name, touchedAt }): AgentRow[] => {
+				const party = { kind: "agent" as const, session };
+				const shown = { partyKey: partyKey(party), party, name, unnamed: false };
+				if (prefix === "") return [{ ...shown, rank: -touchedAt, sort: "" }];
+				const sort = foldName(name);
+				return sort.startsWith(prefix) ? [{ ...shown, rank: 0, sort }] : [];
+			}),
+		);
+	}
+
 	picker(purpose: "people" | "inviteGroup"): StandInRows<typeof PickerRowOrder.schema> {
 		return this.#rowsOf(`picker:${purpose}`, PickerRowOrder, () => {
 			const groups = this.#groups.map(({ info: { group, name } }): PickerRow => {

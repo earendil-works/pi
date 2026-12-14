@@ -95,7 +95,6 @@ async function identityOn(
 ): Promise<void> {
 	page = await pageStandIns(
 		{
-			answers: ({ method }) => (method === "agents" ? { rows: [], next: null } : undefined),
 			...more,
 			tree: TREE,
 			serve: [BELL],

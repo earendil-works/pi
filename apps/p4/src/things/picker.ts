@@ -8,23 +8,29 @@
 //
 // A picker's rows by purpose: "people", every person and group offered (a few hundred at most: no index walk), and
 // "inviteGroup", the groups an invite from here may join (`inviteGroupRows`): whole lists the World keeps live
-// (`pickerList`, asked again by every commit that changes who is present anywhere, the page filtering by words);
-// the agents never a whole list (a session's agent for every session the caller sees people in: tens of thousands),
-// but read now a page at a time (`agentsPage`) along the session lines (those of workspace kinds that put in their
-// named agent) newest first, or by folded name from what is searched (the workspaces' ordered cache indexes), each
-// line's agent checked by key, the walk going on from where it stopped; a name searched matches only the agents the
-// reader may name (an agent offered but not named is in the list unsearched only: its session's name is no field the
-// reader sees).
+// (`pickerList`, asked again by every commit that changes who is present anywhere, the page filtering by words).
+// The sessions' agents (`agentsList`) are a live World view too, but paged on the wire (tens of thousands in a team):
+// found from the caller's own places (the agents' rows on their paths from Pi and below them), never by walking every
+// session; newest first, or by folded name from what is searched; a name searched matches only the agents the reader
+// may name (an agent offered but not named is in the list unsearched only: its session's name is no field the reader
+// sees).
 
-import type { EpochMs, GroupId, ManagedByKey, PartyKey, PersonId, WorkspaceId } from "@earendil-works/p4/v1";
-import { epochOf, NO_TIME } from "@earendil-works/p4/v1";
-import type { Asks } from "./access-rules.ts";
-import type { Reads, WorkspaceLine } from "./caches.ts";
-import { type Caller, type ManagedBy, managedByKey, type Party, partyKey, partyOf, sessionOf } from "./contract.ts";
+import type { GroupId, ManagedByKey, PartyKey, PersonId, ThingOrWorkspaceId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { Asks, Offering, Who } from "./access-rules.ts";
+import type { Reads } from "./caches.ts";
+import {
+	AGENT_KEY_PREFIX,
+	type Caller,
+	type ManagedBy,
+	managedByKey,
+	type Party,
+	partyKey,
+	partyOf,
+} from "./contract.ts";
 import { foldName } from "./fold.ts";
 import { labelOf } from "./labels.ts";
 import type { ListReads } from "./list-rows.ts";
-import type { PickerRow } from "./lists.ts";
+import type { AgentRow, PickerRow } from "./lists.ts";
 import { NO_PARENT } from "./tables.ts";
 import type { Computed } from "./world-rows.ts";
 
@@ -58,14 +64,8 @@ export type PickerSource = {
 	readonly purpose: "people" | "inviteGroup";
 };
 
-/** Which agents' page (`AgentsPicker`): in which workspace, for whom, what was searched (as typed). */
-export type AgentsSource = { readonly workspace: WorkspaceId; readonly caller: Caller; readonly query: string };
-
-/** Where an agents' walk stopped: the last session line it read, by the walk's order (see `agentsPage`). */
-export type PickCursor = { readonly workspace: WorkspaceId; readonly sort: string; readonly touchedAt: EpochMs };
-
-/** A page of the agents: those found, and where its walk stopped (`undefined`: nothing follows). */
-export type Picked = { readonly rows: PickerRow[]; readonly next: PickCursor | undefined };
+/** Which agents list (`AgentsPicker`): in which workspace, for whom, what was searched (as typed). */
+export type AgentsSource = { readonly workspace: WorkspaceId; readonly asker: Caller; readonly query: string };
 
 /**
  * The rows of `source`'s picker, whole (see the file's head), and a party's row by key over the same offering (a
@@ -151,115 +151,60 @@ function personRow(person: PersonId, name: string): PickerRow {
 }
 
 /**
- * A page of the session lines' agents `source`'s caller is offered (see the file's head): along each session kind's
- * lines by folded name from the query (its folded text a prefix of the name), or newest first for no query, from
- * after `after`, merged across the kinds in that order, until `count` are found; where it stopped.
+ * The agents `source`'s caller is offered, whole for the World's view (paged on the wire), and an agent's row by key
+ * (a session made, gone, renamed or active patches it): candidates are the agents with a row of their own on the
+ * caller's places' paths from Pi or below them (on a workspace, or on a thing living there), so a session outside the
+ * caller's reach is never read, each checked by `offers` (the rule `setRole` checks); with a query only the named ones
+ * whose session's folded name starts with it. Counted: `counted`, each agents' row read.
  */
-export function agentsPage(
-	r: ListReads,
-	source: AgentsSource,
-	after: PickCursor | undefined,
-	count: number,
-	counted: () => void,
-): Picked {
+export function agentsList(r: ListReads, source: AgentsSource, counted: () => void): Computed<AgentRow> {
 	const prefix = foldName(source.query.trim());
-	const byName = prefix !== "";
-	const order = byName ? NAME_ORDER : ACTIVITY_ORDER;
-	const who = r.rules.who(source.caller);
+	const who = r.rules.who(source.asker);
 	const offering = r.rules.offering(who);
-	const heads: { readonly lines: readonly WorkspaceLine[]; at: number }[] = [];
-	const catalog = r.rules.catalog();
-	for (const kind of catalog.kinds) {
-		if (kind.kind !== "workspace" || catalog.workspaceKind(kind.name)?.agent !== true) continue;
-		const lines = byName
-			? r.c.workspaces.ordered("byName").rows(kind.name)
-			: r.c.workspaces.ordered("byActivity").rows(kind.name);
-		const start = after ?? { workspace: BEFORE_EVERY_LINE, sort: prefix, touchedAt: NEWEST };
-		heads.push({ lines, at: firstAfter(lines, start, order, after !== undefined) });
-	}
-	const rows: PickerRow[] = [];
-	let last: WorkspaceLine | undefined;
-	for (;;) {
-		let next: (typeof heads)[number] | undefined;
-		for (const head of heads) {
-			const line = head.lines[head.at];
-			if (line === undefined || (byName && !line.sort.startsWith(prefix))) continue;
-			if (next === undefined || order(line, next.lines[next.at]!) < 0) next = head;
+	const rowOf = (key: PartyKey) => agentRowOf(r, offering, who, key, prefix);
+	const rows: AgentRow[] = [];
+	const seen = new Set<PartyKey>();
+	const visited = new Set<WorkspaceId>();
+	const rowsAt = (at: ThingOrWorkspaceId) => {
+		for (const { partyKey: key } of r.c.roles.index("here").get(at).values()) {
+			if (!key.startsWith(AGENT_KEY_PREFIX) || seen.has(key)) continue;
+			seen.add(key);
+			counted();
+			const row = rowOf(key);
+			if (row !== undefined) rows.push(row);
 		}
-		if (next === undefined) return { rows, next: undefined };
-		if (rows.length === count) return { rows, next: cursorOf(last!, byName) };
-		const line = next.lines[next.at++]!;
-		last = line;
-		counted();
-		const party: Party = { kind: "agent", session: sessionOf(line.workspace) };
-		const key = partyKey(party);
-		if (!r.rules.offers(offering, key)) continue;
-		const label = labelOf(r, party, who) ?? UNNAMED;
-		// The walk went by the session's own name; a reader who may not name it searched nothing it sees.
-		if (byName && label.unnamed) continue;
-		rows.push({
-			partyKey: key,
-			party,
-			name: label.label,
-			unnamed: label.unnamed,
-			rank: byName ? 0 : -line.touchedAt,
-		});
+	};
+	const place = (workspace: WorkspaceId) => {
+		if (visited.has(workspace)) return;
+		visited.add(workspace);
+		rowsAt(workspace);
+		for (const { thing } of r.c.places.index("here").get(workspace).values()) rowsAt(thing);
+	};
+	for (const root of offering.roots) {
+		// A row above a root comes down to it: its path from Pi, then everything below it.
+		for (let at = root.parent; at !== NO_PARENT; at = r.c.workspaces.get({ workspace: at })?.parent ?? NO_PARENT)
+			place(at);
+		for (const line of r.c.workspaces.index("under").get(root.pathText).values()) place(line.workspace);
 	}
+	// A whole agents list is keyed by party keys.
+	return { rows, rowOf: (key) => rowOf(key as PartyKey) };
+}
+
+/**
+ * Agent party `key`'s row as `offering` offers it, searched by folded `prefix` (`""`: newest first), or `undefined`:
+ * not offered, no live session of a kind putting in its agent, or not matching (a name searched matches only the
+ * agents the reader may name: an unnamed one's session name is no field they see).
+ */
+function agentRowOf(r: ListReads, offering: Offering, who: Who, key: PartyKey, prefix: string): AgentRow | undefined {
+	const party = partyOf(key);
+	if (party.kind !== "agent" || !r.rules.offers(offering, key)) return undefined;
+	const line = r.c.workspaces.get({ workspace: party.session as string as WorkspaceId });
+	if (line === undefined || r.rules.catalog().workspaceKind(line.kind)?.agent !== true) return undefined;
+	const label = labelOf(r, party, who) ?? UNNAMED;
+	const shown = { partyKey: key, party, name: label.label, unnamed: label.unnamed };
+	if (prefix === "") return { ...shown, rank: -line.touchedAt, sort: "" };
+	if (label.unnamed || !line.sort.startsWith(prefix)) return undefined;
+	return { ...shown, rank: 0, sort: line.sort };
 }
 
 const UNNAMED = { label: "", unnamed: true } as const;
-
-/** A walk's start: before every line by id, and newer than every line (no time is later). */
-const BEFORE_EVERY_LINE = "" as WorkspaceId;
-const NEWEST = epochOf(Number.POSITIVE_INFINITY);
-
-/**
- * A session line's place in a walk, as the page gets it: only what its order compares (by name: the folded name a
- * named row shows; newest first: the activity and the id, never the folded name of an agent shown unnamed).
- */
-const cursorOf = ({ workspace, sort, touchedAt }: WorkspaceLine, byName: boolean): PickCursor =>
-	byName ? { workspace, sort, touchedAt: NO_TIME } : { workspace, sort: "", touchedAt };
-
-// The two orders below restate the workspaces' ordered cache indexes' (`caches.ts`: `byName`, the folded name then the
-// key ascending; `byActivity`, the activity then the key, both descending): a walk's start and cursor are found in
-// those arrays by them, so they must agree (pinned by the picker's test).
-
-/** The order of a kind's lines by folded name (`byName`: the name, then the id). */
-export function NAME_ORDER(a: PickCursor, b: PickCursor): number {
-	return a.sort < b.sort
-		? -1
-		: a.sort > b.sort
-			? 1
-			: a.workspace < b.workspace
-				? -1
-				: a.workspace > b.workspace
-					? 1
-					: 0;
-}
-
-/** The order of a kind's lines newest first (`byActivity`: the activity, then the id, both descending). */
-export function ACTIVITY_ORDER(a: PickCursor, b: PickCursor): number {
-	if (a.touchedAt !== b.touchedAt) return b.touchedAt - a.touchedAt;
-	return a.workspace > b.workspace ? -1 : a.workspace < b.workspace ? 1 : 0;
-}
-
-/**
- * The index of the first of `lines` (in `order`) after `from` (`strictly`: a cursor, the line read last) or at or
- * after it (the start: a prefix, the newest): a binary search.
- */
-function firstAfter(
-	lines: readonly WorkspaceLine[],
-	from: PickCursor,
-	order: (a: PickCursor, b: PickCursor) => number,
-	strictly: boolean,
-): number {
-	let low = 0;
-	let high = lines.length;
-	while (low < high) {
-		const mid = (low + high) >>> 1;
-		const c = order(lines[mid]!, from);
-		if (c < 0 || (strictly && c === 0)) low = mid + 1;
-		else high = mid;
-	}
-	return low;
-}

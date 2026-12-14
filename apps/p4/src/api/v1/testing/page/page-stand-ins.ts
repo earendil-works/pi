@@ -71,6 +71,7 @@ import { recordedLink, type StandInFrames } from "./frames.ts";
 import { containerKinds } from "./kinds.ts";
 import { StandInMedia } from "./media.ts";
 import {
+	type StandInAgent,
 	type StandInFacts,
 	type StandInGroup,
 	StandInModel,
@@ -112,6 +113,8 @@ export type PageStandInsOptions = {
 	readonly people?: readonly StandInPiPerson[];
 	/** The Pi's groups, each with its members (All groups, `Group`, a person's groups, the pickers; by default none). */
 	readonly groups?: readonly StandInGroup[];
+	/** The sessions' agents the agents picker offers (`AgentsPicker`, paged by 50, searched; by default none). */
+	readonly agents?: readonly StandInAgent[];
 	/**
 	 * The test's own stand-ins served beside the things layer's: a kind's objects (`standIn`), the rows of their lists
 	 * (`standInRows`), any other contract's object (a `StandIn` of the test's own: `{ serve: (host, calls) => … }`); one
@@ -287,6 +290,7 @@ export async function pageStandIns(options: PageStandInsOptions, context: Contex
 			defaultApp: options.defaultApp ?? null,
 			people: options.people ?? [],
 			groups: options.groups ?? [],
+			agents: options.agents ?? [],
 		});
 		const calls = new StandInCalls(options.answers ?? NO_ANSWERS);
 		const { server, host, frames } = await hosts(

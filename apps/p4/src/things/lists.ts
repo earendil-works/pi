@@ -27,7 +27,6 @@ import {
 	num,
 	obj,
 	oneOf,
-	opt,
 	ordered,
 	PartyKey,
 	PersonId,
@@ -54,7 +53,7 @@ import { SelectionRow } from "./selection-spec.ts";
 export const QUERY_MAX = 200;
 
 /** A search query, bounded (see `QUERY_MAX`). */
-const Query = str({ max: QUERY_MAX });
+export const Query = str({ max: QUERY_MAX });
 
 /**
  * A thing as a list shows it to the caller: its id, kind and the interface the kind implements (`""`: none), its name,
@@ -306,14 +305,30 @@ export const PiPersonRow = obj({
 export type PiPersonRow = Static<typeof PiPersonRow>;
 
 /**
- * A party the picker offers: its key (`partyKey`), the party, its name (`""` and `unnamed` for an agent the
- * caller may not name) and `rank`, what orders the agents' pages: the session's activity negated for the newest
- * first (an empty query), else 0 (by name).
+ * A party the picker offers: its key (`partyKey`), the party, its name and `rank` (0: a whole list the page sorts by
+ * name; the agents have their own row, `AgentRow`).
  */
 export const PickerRow = obj({ partyKey: PartyKey, party: Party, name: str(), unnamed: bool(), rank: num() });
 
 /** A party the picker offers (see `PickerRow`). */
 export type PickerRow = Static<typeof PickerRow>;
+
+/**
+ * A session's agents the agents picker offers (`AgentsPicker`): its key, the party, its name (`""` and `unnamed` for an
+ * agent the caller may not name), and its place in the list's order: newest first (no query: `rank` the session's
+ * activity negated, `sort` empty), or by folded name (`rank` 0, `sort` the session's folded name).
+ */
+export const AgentRow = obj({
+	partyKey: PartyKey,
+	party: Party,
+	name: str(),
+	unnamed: bool(),
+	rank: num(),
+	sort: str(),
+});
+
+/** A session's agents the agents picker offers (see `AgentRow`). */
+export type AgentRow = Static<typeof AgentRow>;
 
 /**
  * An archived workspace below, as the archive list shows it: its id, workspace kind, name, `parent` (the live workspace
@@ -381,6 +396,8 @@ export const PiLinkRowOrder = ordered(PiLinkRow, { key: ["invite"] });
 export const PiGroupRowOrder = ordered(PiGroupRow, { key: ["group"] });
 export const PiPersonRowOrder = ordered(PiPersonRow, { key: ["person"] });
 export const PickerRowOrder = ordered(PickerRow, { key: ["partyKey"] });
+/** The agents picker's order, paged: by `rank`, then `sort`, the party key breaking ties. */
+export const AgentRowOrder = ordered(AgentRow, { key: ["partyKey"], order: ["rank", "sort", "partyKey"] });
 export const RolePlaceRowOrder = ordered(RolePlaceRow, { key: ["workspace"] });
 export const PreviewedThingOrder = ordered(PreviewedThing, { key: ["thing"] });
 export const AgentsThingOrder = ordered(AgentsThing, { key: ["thing"] });
@@ -630,31 +647,20 @@ export const PickerList = thingsPlugin.remote("picker-list", {
 	state: { list: listOf(PickerRow) },
 });
 
-/** Where the agents' pages read on: the last session line a page read, by the walk's order (`AgentsPicker.agents`). */
-export const AgentsAfter = obj({ workspace: WorkspaceId, sort: str(), touchedAt: EpochMs });
-
-/** Where the agents' pages read on (see `AgentsAfter`). */
-export type AgentsAfter = Static<typeof AgentsAfter>;
-
-/** One page of the agents the picker offers, read now: its rows, and where the next page reads on (`null`: the end). */
-export const AgentsPage = obj({ rows: arr(PickerRow), next: union([AgentsAfter, nul()]) });
-
-/** One page of the agents the picker offers (see `AgentsPage`). */
-export type AgentsPage = Static<typeof AgentsPage>;
-
 /**
- * The agents picker (`useAgentsPicker`), one per workspace and caller, for a Share holder (Admin) in `workspace` (it
- * keeps nothing between calls: no screen id):
- * the sessions' agents are never a whole list (tens of thousands in a team), so `agents` reads one page now, the
- * newest first or by name from the query (whose name's words start with it), from `after`; nothing is held between
- * pages.
+ * The agents picker (`useAgentsPicker`), one per workspace, caller and screen, for a Share holder (Admin) in
+ * `workspace`: the sessions' agents the caller is offered there (`offers`), never a whole list on the wire (tens of
+ * thousands in a team) but a paged window (`more`) over the World's live view of them, newest first, or by folded name
+ * whose name starts with what `search` set (the view taken again from its first page); a renamed, made, removed or
+ * active session changes it live.
  */
 export const AgentsPicker = thingsPlugin.remote("agents-picker", {
-	version: 1,
-	params: { workspace: WorkspaceId },
+	version: 2,
+	params: { workspace: WorkspaceId, screen: str() },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	methods: { agents: method(obj({ query: Query, after: opt(AgentsAfter) }), AgentsPage) },
+	state: { list: listOf(AgentRow) },
+	methods: { search: method(obj({ query: Query })), more: method() },
 });
 
 /**

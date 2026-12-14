@@ -57,6 +57,7 @@ describe("the entry points", () => {
 		assert.equal(typeof v1.formatTime, "function");
 		assert.deepEqual(own(v1, chord, schema), [
 			"ATTENTION",
+			"AgentRow",
 			"AgentsThing",
 			"AllPeople",
 			"AppliedHost",

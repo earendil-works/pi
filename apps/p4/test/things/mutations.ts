@@ -17,6 +17,9 @@ const RESTORES = "test/things/restores.test.ts";
 /** The move dialog's read for one destination: its live report and the options' offers (`useMoveRead`, page audit). */
 const MOVE_READ = "test/use-move-read.test.tsx";
 
+/** The pickers, the agents picker's live view among them (`picker.ts`, page audit). */
+const PICKER = "test/things/picker.test.ts";
+
 /** The plugin roles a place offers and `setRole`'s check of `extras` (`Workspace.roles`, page audit). */
 const WORKSPACE_ROLES = "test/things/workspace-roles.test.ts";
 
@@ -1243,8 +1246,8 @@ const RESHAPED: Mutation[] = [
 	{
 		rule: "a people picker is not asked by its own workspace's access rows (a thing's switch there)",
 		file: "src/things/world.ts",
-		find: 'for (const list of this.#listsAt.get(at) ?? []) if (this.#pickers.get(list) !== "people") asked.add(list);',
-		replace: "for (const list of this.#listsAt.get(at) ?? []) asked.add(list);",
+		find: 'if (purpose !== "people" && purpose !== "agents") asked.add(list);',
+		replace: "asked.add(list);",
 		tests: ["test/things/picker.test.ts"],
 	},
 	{
@@ -4208,6 +4211,62 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "isn't offered here or is named twice",
 	},
 	{
+		rule: "the agents picker with no query offers the newest first (page audit)",
+		file: "src/things/picker.ts",
+		find: 'if (prefix === "") return { ...shown, rank: -line.touchedAt, sort: "" };',
+		replace: 'if (prefix === "") return { ...shown, rank: 0, sort: "" };',
+		tests: [PICKER],
+		fails: "the newest first",
+	},
+	{
+		rule: "the agents picker by name keeps only the names starting with the query (page audit)",
+		file: "src/things/picker.ts",
+		find: "if (label.unnamed || !line.sort.startsWith(prefix)) return undefined;",
+		replace: "if (label.unnamed) return undefined;",
+		tests: [PICKER],
+		fails: "the names starting with s0",
+	},
+	{
+		rule: "a name searched matches only the agents the reader may name (page audit)",
+		file: "src/things/picker.ts",
+		find: "if (label.unnamed || !line.sort.startsWith(prefix)) return undefined;",
+		replace: "if (!line.sort.startsWith(prefix)) return undefined;",
+		tests: [PICKER],
+		fails: "an unnamed agent matches no name",
+	},
+	{
+		rule: "the agents picker reads the agents' rows above the caller's places: they come down (page audit)",
+		file: "src/things/picker.ts",
+		find: "\t\t\tplace(at);\n",
+		replace: "\t\t\tvoid at;\n",
+		tests: [PICKER],
+		fails: "S's agents through their row in P, High's from Global; Elsewhere's not",
+	},
+	{
+		rule: "a session's activity patches its agent in every agents picker (page audit)",
+		file: "src/things/world.ts",
+		find: 'for (const key of pending.active) patch(list, "parties", key);',
+		replace: "",
+		tests: [PICKER],
+		fails: "Alpha active",
+	},
+	{
+		rule: "a session's activity is noted for the agents pickers (page audit)",
+		file: "src/things/world.ts",
+		find: 'if (before.touchedAt !== after.touchedAt) pending.active.add(partyKey({ kind: "agent", session }));',
+		replace: "",
+		tests: [PICKER],
+		fails: "Alpha active",
+	},
+	{
+		rule: "the agents picker sends each query as its view's input (page audit)",
+		file: "src/things/lists-page.ts",
+		find: "}, [search, connected, query]);",
+		replace: "}, [search, connected]);",
+		tests: ["test/stand-in-people.test.tsx"],
+		fails: "Crew,Anna,Leo | Crew | Bravo",
+	},
+	{
 		rule: "a child row says whether it holds no workspaces (page audit)",
 		file: "src/things/world-view.ts",
 		find: "const leaf = !this.#w.holdsWorkspaces(kind);",
@@ -5326,13 +5385,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/things/selection-list.test.ts"],
 	},
 	{
-		rule: "the agents' cursor newest first carries no folded name (round 8)",
-		file: "src/things/picker.ts",
-		find: 'byName ? { workspace, sort, touchedAt: NO_TIME } : { workspace, sort: "", touchedAt };',
-		replace: "byName ? { workspace, sort, touchedAt: NO_TIME } : { workspace, sort, touchedAt };",
-		tests: ["test/things/picker.test.ts"],
-	},
-	{
 		rule: "a restore reads every line it needs before it writes",
 		file: "src/things/archive.ts",
 		find: "\t\tthis.#writeRestore(tx, await this.#restorePlan(tx, found));\n",
@@ -6384,34 +6436,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "false",
 		tests: ["test/things/world-rows.test.ts"],
 	},
-	{
-		rule: "the agents' picker with no query offers the newest first",
-		file: "src/things/picker.ts",
-		find: "rank: byName ? 0 : -line.touchedAt",
-		replace: "rank: 0",
-		tests: ["test/things/picker.test.ts"],
-	},
-	{
-		rule: "the agents' walk goes on after the line it read last",
-		file: "src/things/picker.ts",
-		find: "if (c < 0 || (strictly && c === 0)) low = mid + 1;",
-		replace: "if (c < 0) low = mid + 1;",
-		tests: ["test/things/picker.test.ts"],
-	},
-	{
-		rule: "the agents' walk by name stops past the searched prefix",
-		file: "src/things/picker.ts",
-		find: "if (line === undefined || (byName && !line.sort.startsWith(prefix))) continue;",
-		replace: "if (line === undefined) continue;",
-		tests: ["test/things/picker.test.ts"],
-	},
-	{
-		rule: "the agents' page says where the next page reads on",
-		file: "src/things/list-objects.ts",
-		find: "return { rows: page.rows, next: page.next ?? null };",
-		replace: "return { rows: page.rows, next: null };",
-		tests: ["test/things/picker.test.ts"],
-	},
 
 	{
 		rule: "a workspace's folded name is written with its rename",
@@ -6442,13 +6466,6 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "return r.rules.presentAt(party.session, who) ? labelled(line) : UNNAMED;",
 		replace: "return labelled(line);",
 		tests: ["test/things/list-objects.test.ts", "test/things/locate.test.ts"],
-	},
-	{
-		rule: "a name searched matches only the agents the reader may name",
-		file: "src/things/picker.ts",
-		find: "if (byName && label.unnamed) continue;",
-		replace: "",
-		tests: ["test/things/picker.test.ts"],
 	},
 	{
 		rule: "a party's put-ins are read one at a time, the first that offers it ending the walk",
@@ -6527,13 +6544,6 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "return holds ? this.#w.pathNames(this.state, workspace) : undefined;",
 		replace: "return undefined;",
 		tests: ["test/things/world-views.test.ts"],
-	},
-	{
-		rule: "the picker's agents append the next page at more (in a browser)",
-		file: "src/things/lists-page.ts",
-		find: "rows: appended(pages.rows, page.rows)",
-		replace: "rows: page.rows",
-		tests: ["plugins/things/test/lists-page.test.ts"],
 	},
 	{
 		rule: "ERNDL-1476: a whole list's hold names its list (in a browser)",
@@ -6647,22 +6657,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: 'const params = { screen, selection: selection.name, workspace: "" as WorkspaceId };',
 		tests: ["plugins/things/test/lists-page.test.ts"],
 		fails: "a.rows.length === 30 && a.moreAfter === false",
-	},
-	{
-		rule: "the picker's agents read a first page at each query (in a browser)",
-		file: "src/things/lists-page.ts",
-		find: "}, [agents, connected, query]);",
-		replace: "}, [agents, connected]);",
-		tests: ["plugins/things/test/lists-page.test.ts"],
-		fails: 'a.rows[1].name === "S01"',
-	},
-	{
-		rule: "the picker's agents read their first page again once the page's connection is up again (in a browser)",
-		file: "src/things/lists-page.ts",
-		find: "}, [agents, connected, query]);",
-		replace: "}, [agents, query]);",
-		tests: ["plugins/things/test/lists-page.test.ts"],
-		fails: "a.rows.length === 50 && a.moreAfter === true",
 	},
 	{
 		rule: "an address's workspace view's read set goes with the workspace's first hold",

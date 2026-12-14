@@ -562,6 +562,7 @@ export {
 } from "../../things/kind.ts";
 export { KindView, ThingKindsView, type WorkspaceKindView } from "../../things/kinds-view.ts";
 export {
+	AgentRow,
 	AgentsThing,
 	AllPeople,
 	ArchivedList,
