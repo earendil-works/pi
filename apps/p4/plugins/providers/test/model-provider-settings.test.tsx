@@ -1,10 +1,11 @@
 // A model provider's Settings face: its own sign-in, its models' count following its models list, why they can't be
 // listed while so, and a Sign in again whose finished attempt `signInAgain` refuses says why inside its sheet, which
-// stays open.
+// stays open; when its models were refreshed and Refresh, with Manage, for a provider with a live catalog (none for one
+// without), a refused Refresh saying why.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { constant, BACKGROUND_CONTEXT as context, Pi } from "@earendil-works/p4/v1";
+import { constant, BACKGROUND_CONTEXT as context, Pi, PluginError } from "@earendil-works/p4/v1";
 import type { AttemptId } from "@earendil-works/p4/v1/auth";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
@@ -17,12 +18,15 @@ import {
 import { componentOf, ThingPart } from "@earendil-works/p4/v1/web";
 import { SignInForm, type SignInFormProps } from "@earendil-works/p4/v1/web/auth";
 import { waitFor } from "@testing-library/dom";
-import { builtInKindOf, type ModelInfo, type ModelProviderInfo } from "../contract.ts";
+import { builtInKindOf, type ModelInfo, type ModelProviderInfo, type ModelsRefreshedAt } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { ModelRows } from "../model-rows.ts";
 import { own } from "./own-ids.ts";
 
 const pi = ids.workspace("pi");
+
+/** Models with a live catalog, never refreshed yet. */
+const NOT_YET: ModelsRefreshedAt = { kind: "never" };
 const Radius = builtInKindOf("radius")!;
 const personal = ids.thing("personal", Radius);
 
@@ -84,8 +88,11 @@ describe("a Radius model provider", () => {
 						info: info.watch(self),
 						models: models.list(self, "models").value,
 						source: constant({ kind: "stored" as const }),
+						// A person's own Radius login: its models have no live catalog.
+						modelsRefreshedAt: constant({ kind: "none" as const }),
 						authorize: (args, ctx) => answer("authorize", args, ctx),
 						signInAgain: (args, ctx) => answer("signInAgain", args, ctx),
+						refreshModels: (args, ctx) => answer("refreshModels", args, ctx),
 					})),
 				],
 			},
@@ -121,6 +128,14 @@ describe("a Radius model provider", () => {
 		await waitFor(() => assert.match(count(), /Models\s*1$/));
 		models.set([model("a"), model("b")]);
 		await waitFor(() => assert.match(count(), /Models\s*2$/));
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("shows no refresh time and no Refresh for models without a live catalog", async () => {
+		page.render(<Provider thing={personal} />);
+		await page.screen.findByText("Sign in again");
+		assert.ok(page.screen.queryByText("Models last refreshed") === null, "no refresh time");
+		assert.ok(page.screen.queryByText("Refresh") === null, "no Refresh");
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -182,8 +197,10 @@ describe("a login following an environment variable", () => {
 						}),
 						models: models.list(self, "models").value,
 						source: source.watch(self),
+						modelsRefreshedAt: constant(NOT_YET),
 						authorize: (args, ctx) => answer("authorize", args, ctx),
 						signInAgain: (args, ctx) => answer("signInAgain", args, ctx),
+						refreshModels: (args, ctx) => answer("refreshModels", args, ctx),
 					})),
 				],
 			},
@@ -213,6 +230,105 @@ describe("a login following an environment variable", () => {
 		assert.equal(
 			document.querySelector("[data-providers-status]")?.textContent,
 			"Signed in · From environment variable ANTHROPIC_API_KEY · changes aren't picked up until Pi restarts",
+		);
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+describe("a provider with a live catalog", () => {
+	const Anthropic = builtInKindOf("anthropic")!;
+	const work = ids.thing("work", Anthropic);
+	let page: PageStandIns;
+	/** When its models were last refreshed. */
+	const refreshedAt = standInValue<ModelsRefreshedAt>(NOT_YET);
+	/** What its `refreshModels` answers: `null`, or refused as the server refuses a Refresh that failed. */
+	let refreshes: "ok" | "refused" = "ok";
+	const models = standInRows("work-models", ModelRows, []);
+
+	async function opened(ticks: readonly string[]): Promise<PageStandIns> {
+		return pageStandIns(
+			{
+				tree: {
+					workspace: pi,
+					kind: Pi.name,
+					name: "Root",
+					things: [{ thing: work, kind: Anthropic.name, name: "Work", ticks }],
+				},
+				builtIns: ["things", "mentions", "transcript", "preferences", "providers"],
+				components: [componentOf(SignInForm, FinishedSignIn)],
+				serve: [
+					models,
+					standIn(Anthropic, ({ self, answer }) => ({
+						info: constant({
+							providerType: own.providerType("anthropic"),
+							providerName: "Anthropic",
+							method: "api_key",
+							status: "signedIn",
+							catalog: { kind: "listed" },
+						}),
+						models: models.list(self, "models").value,
+						source: constant({ kind: "stored" as const }),
+						modelsRefreshedAt: refreshedAt.watch(self),
+						authorize: (args, ctx) => answer("authorize", args, ctx),
+						signInAgain: (args, ctx) => answer("signInAgain", args, ctx),
+						refreshModels: (args, ctx) => answer("refreshModels", args, ctx),
+					})),
+				],
+				answers: ({ method }) => {
+					if (method !== "refreshModels") return undefined;
+					if (refreshes === "ok") return null;
+					throw new PluginError("pi.providers.refresh-failed", "providers: pi.dev answered 503", {
+						message: messages.message("refreshFailed"),
+					});
+				},
+			},
+			context,
+		);
+	}
+
+	beforeEach(() => {
+		refreshedAt.set(NOT_YET);
+		refreshes = "ok";
+	});
+
+	afterEach(() => page.close(context));
+
+	/** The refresh time's row's value now. */
+	const refreshed = () => document.querySelector("[data-providers-models-refreshed]")?.textContent ?? "";
+
+	it("says it wasn't refreshed yet, then when it was, live", async () => {
+		page = await opened(["read"]);
+		page.render(<Provider thing={work} />);
+		await waitFor(() => assert.match(refreshed(), /Models last refreshedNot yet/u));
+		refreshedAt.set({ kind: "refreshed", at: ids.epochMs(Date.parse("2026-12-14T13:03:00Z")) });
+		await waitFor(() => assert.match(refreshed(), /Models last refreshed.*2026/u));
+		assert.ok(page.screen.queryByText("Refresh") === null, "no Refresh without Manage");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("refreshes with Manage", async () => {
+		page = await opened(["manage", "read"]);
+		page.render(<Provider thing={work} />);
+		await page.user.click(await page.screen.findByText("Refresh"));
+		await waitFor(() =>
+			assert.deepEqual(
+				page.log.calls.map(({ method }) => method),
+				["refreshModels"],
+			),
+		);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("says why under the list when a Refresh is refused", async () => {
+		refreshes = "refused";
+		page = await opened(["manage", "read"]);
+		page.render(<Provider thing={work} />);
+		await page.user.click(await page.screen.findByText("Refresh"));
+		await waitFor(() =>
+			assert.equal(
+				document.querySelector("[data-providers-settings] > [data-error-line]")?.textContent,
+				"Couldn't refresh the models. Try again later.",
+			),
 		);
 		assert.deepEqual(page.errors, []);
 	});

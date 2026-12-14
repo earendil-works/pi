@@ -78,6 +78,9 @@ export * from "@earendil-works/pi-ai";
 // pi-ai's names of the server's variables holding a provider's API key (`findEnvKeys`), for the login import's
 // server facet.
 export { findEnvKeys } from "@earendil-works/pi-ai/compat";
+// When pi-ai's built-in model data was generated, read from its manifest alone (no provider loaded): a remote catalog
+// is used only when it is newer.
+export { getBuiltinModelDataGeneratedAt } from "@earendil-works/pi-ai/providers/model-data-generated-at";
 export * from "@earendil-works/pi-durable";
 // Durable's environments, for server code that works with a machine's files (a machine's host, the backup's folder
 // target and its data directory).
@@ -223,6 +226,11 @@ export type ServerRuntime = {
 	/** The Pi's cache directory (a real path, private): what can be made again, such as Node's compile cache. */
 	readonly cacheDir: string;
 	/**
+	 * Where the server fetches live model catalogs (an origin: pi.dev unless `P4_MODEL_CATALOG` names another); `null`:
+	 * it fetches none (a test's server, or a bad `P4_MODEL_CATALOG`), its models the shipped ones and the saved catalogs.
+	 */
+	readonly modelCatalogOrigin: string | null;
+	/**
 	 * This device's home folder (the server option `home`, `os.homedir()` unless given), a real path: the folder `~`
 	 * names on This device, where a new session works unless it names another.
 	 */
@@ -358,8 +366,8 @@ export type WorkerPluginsReport =
 	| { readonly kind: "exited"; readonly incarnation: WorkerIncarnation };
 
 /** The server's process values (`ServerRuntime`), served by the base. */
-// 2: `home` replaced `workRoot`. 3: `stateDir` and `cacheDir`.
-export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 3 });
+// 2: `home` replaced `workRoot`. 3: `stateDir` and `cacheDir`. 4: `modelCatalogOrigin`.
+export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 4 });
 
 /**
  * A started session worker as the route gets it: the link to its host, and what to do when the route does not take that

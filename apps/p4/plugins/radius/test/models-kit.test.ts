@@ -1,6 +1,7 @@
-// Radius's models in Pi (`RadiusModels`) against `ModelProviderV2`'s contract test kit (`modelProviderCases`,
+// Radius's models in Pi (`RadiusModels`) against `ModelProviderV3`'s contract test kit (`modelProviderCases`,
 // `/v1/testing`): what every model provider kind keeps, for the one the plugin made at the owner's sign-in, held in a
-// session's place below Pi by its owner (Manage), a Viewer of Pi and the session's agents.
+// session's place below Pi by its owner (Manage), a Viewer of Pi and the session's agents; a person let in nowhere is
+// refused.
 
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { thingIdFor } from "@earendil-works/p4/v1/server";
@@ -23,6 +24,7 @@ modelProviderCases(RadiusModels.name, async (t) => {
 	const session = ids.session("s1");
 	const workspace = await w.workspace(session);
 	const reader = await person(w.t, { name: "Bob", in: [w.pi], role: "viewer" }, context);
+	const outsider = await person(w.t, { name: "Carl" }, context);
 	return {
 		host: w.t.host,
 		Kind: RadiusModels,
@@ -30,6 +32,7 @@ modelProviderCases(RadiusModels.name, async (t) => {
 		provider,
 		maker: w.owner,
 		reader,
+		outsider,
 		agent: { kind: "worker", session },
 	};
 });

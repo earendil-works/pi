@@ -119,6 +119,10 @@ export function drivenProvider(mode: DrivenMode): DrivenProvider {
 				signInAgain: async () => {
 					throw invalid("args", "the driven provider: nothing to sign in to");
 				},
+				modelsRefreshedAt: constant({ kind: "none" as const }),
+				refreshModels: async () => {
+					throw invalid("args", "the driven provider: nothing to refresh");
+				},
 			}),
 		});
 	});

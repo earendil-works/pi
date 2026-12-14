@@ -317,6 +317,7 @@ describe("the entry points", () => {
 			"crossedReport",
 			"findEnvKeys",
 			"forgetHostKey",
+			"getBuiltinModelDataGeneratedAt",
 			"givesTo",
 			"hashToken",
 			"isJsonValue",

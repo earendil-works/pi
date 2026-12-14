@@ -48,6 +48,7 @@ import { type CredentialRow, ModelProviderTypes } from "./contract.server.ts";
 import { type LoginSource, ModelId, ProviderId, ProviderTypeId, SignInMethod } from "./contract.ts";
 import { DeviceId, ModelProviderStore, type ProviderSignIn, STORED } from "./own.server.ts";
 import { providersPlugin } from "./plugin.ts";
+import { catalogModelsOf } from "./provider-catalog.ts";
 import {
 	authorizeStored,
 	decodeCredential,
@@ -187,6 +188,11 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 								(await ctx.get(ModelProviderStore, {})).settle({ provider, expectedToken: token, change }, ctx),
 							BACKGROUND_CONTEXT,
 						),
+					// Read at a rotation only: its row says which provider's catalog.
+					models: async (ctx) => {
+						const found = await read(provider, ctx);
+						return found === undefined ? [] : catalogModelsOf(found.providerType, ctx);
+					},
 				};
 			};
 			/**
@@ -236,11 +242,11 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				await secrets.remove({ thing: provider, token: selected ? row.token : token }, context).catch(() => {});
 				return selected;
 			};
-			const signedIn = async (providerType: ProviderTypeId, credential: Credential) => {
+			const signedIn = async (providerType: ProviderTypeId, credential: Credential, ctx: Ctx<P4Principal>) => {
 				const pi = await providerOf(providerType);
 				let models: ModelId[] | null;
 				try {
-					models = modelsOf(pi, credential);
+					models = await modelsOf(pi, credential, () => catalogModelsOf(providerType, ctx));
 				} catch {
 					throw new PluginError(
 						providersPlugin.id("models-failed"),
@@ -270,7 +276,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					// The matched provider flow supplies pi-ai's credential, including account-specific fields.
 					async (credential) => ({
 						value: credential,
-						metadata: await signedIn(providerType, credential as Credential),
+						metadata: await signedIn(providerType, credential as Credential, context),
 					}),
 					context,
 				);

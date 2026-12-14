@@ -213,6 +213,8 @@ function serverStubs(host: Host<P4Principal>, store: ChordStore, dirs: PiDirs, h
 		dataDir: dirs.data,
 		stateDir: dirs.state,
 		cacheDir: dirs.cache,
+		// The plugin tier reaches no catalog: the shipped models and the saved catalogs.
+		modelCatalogOrigin: null,
 		home,
 		machine: { user: userInfo().username, hostname: hostname() },
 		host,
@@ -309,6 +311,11 @@ export type TestServerOptions = {
 	readonly dataDir?: string;
 	/** How long a worker idles before it stops itself: 300 ms by default, so a test sees it stop. */
 	readonly idleMs?: number;
+	/**
+	 * Where its server fetches live model catalogs (`ServerRuntime.modelCatalogOrigin`: a test's stand-in); none by
+	 * default, so no test reaches pi.dev: a provider's models are its shipped ones and its saved catalog.
+	 */
+	readonly modelCatalogOrigin?: string;
 };
 
 /** A test's server: p4's real one, on its own data directory. */
@@ -459,6 +466,7 @@ async function startTestServer(
 				],
 				onStop: () => {},
 				supervised: false,
+				modelCatalogOrigin: options.modelCatalogOrigin ?? null,
 				onError: (error) => {
 					if (error.kind === "apply_waiting") waiting.push(error.error);
 					else errors.push(error);

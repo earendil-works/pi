@@ -139,6 +139,8 @@ export type ServerOptions = {
 	readonly onStop: (end: ServerEnd) => void;
 	/** Whether a supervisor runs this server, so the exit `onStop` makes for a `restart` starts it again. */
 	readonly supervised: boolean;
+	/** Where it fetches live model catalogs (`ServerRuntime.modelCatalogOrigin`; `null`: none). */
+	readonly modelCatalogOrigin: string | null;
 	readonly onError: (error: ServerError) => void;
 };
 
@@ -395,6 +397,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			dataDir,
 			stateDir: dirs.state,
 			cacheDir: dirs.cache,
+			modelCatalogOrigin: options.modelCatalogOrigin,
 			home,
 			machine: { user: userInfo().username, hostname: hostname() },
 			host,

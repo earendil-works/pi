@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, Pi } from "@earendil-works/p4/v1";
+import { constant, BACKGROUND_CONTEXT as context, Pi } from "@earendil-works/p4/v1";
 import type { ModelInfo, ModelProviderInfo, ProviderTypeId } from "@earendil-works/p4/v1/providers";
 import { ModelRows } from "@earendil-works/p4/v1/server/providers";
 import { ids } from "@earendil-works/p4/v1/testing";
@@ -83,8 +83,10 @@ describe("Radius's models' Settings face", () => {
 					standIn(RadiusModels, ({ self, answer }) => ({
 						info: info.watch(self),
 						models: rows.list(self, "models").value,
+						modelsRefreshedAt: constant({ kind: "none" as const }),
 						authorize: (args, ctx) => answer("authorize", args, ctx),
 						signInAgain: (args, ctx) => answer("signInAgain", args, ctx),
+						refreshModels: (args, ctx) => answer("refreshModels", args, ctx),
 					})),
 				],
 			},

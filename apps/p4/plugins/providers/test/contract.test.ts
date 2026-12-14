@@ -9,7 +9,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { type Brand, memberNames } from "@earendil-works/p4/v1";
 import type { AttemptId, FlowName, PromptId } from "@earendil-works/p4/v1/auth";
-import { BUILT_IN_MODEL_PROVIDERS, type ModelId, ModelProviderV2, type ProviderTypeId } from "../contract.ts";
+import {
+	BUILT_IN_MODEL_PROVIDERS,
+	type ModelId,
+	ModelProviderV2,
+	ModelProviderV3,
+	type ProviderTypeId,
+} from "../contract.ts";
 import { BUILT_IN_PROVIDERS } from "../kinds.ts";
 import type { DeviceId } from "../own.server.ts";
 
@@ -24,12 +30,13 @@ describe("the built-in kinds", () => {
 
 	it("each implements the interface with its members and ticks and its own plain source only, made by people from Editor", () => {
 		for (const Kind of BUILT_IN_MODEL_PROVIDERS) {
-			assert.equal(Kind.info.interface?.name, ModelProviderV2.name);
-			assert.equal(Kind.info.interface?.version, 2);
-			assert.equal(Kind.contract.version, 5);
+			assert.equal(Kind.info.interface?.name, ModelProviderV3.name);
+			assert.equal(Kind.info.interface?.version, 3);
+			assert.equal(Kind.contract.version, 6);
 			assert.deepEqual(Kind.info.make, { atLeast: { people: "editor", agents: "editor" }, for: "people" });
-			const face = memberNames(ModelProviderV2.contract);
-			// In the order the versions added them: the interface's version 2 added `models` after the kind's `source`.
+			const face = memberNames(ModelProviderV3.contract);
+			// In the order the versions added them: the interface's versions 2 and 3 added `models` and
+			// `modelsRefreshedAt` after the kind's `source`.
 			const own = memberNames(Kind.contract);
 			assert.deepEqual(
 				{ ...own, state: own.state.toSorted() },

@@ -158,7 +158,7 @@ function credentialsOf(
 	pi: Provider,
 	row: CredentialRow,
 	authorization: Authorization,
-	context: Context,
+	context: Ctx<P4Principal>,
 ): CredentialStore {
 	const { thing, token } = selected;
 	return {
@@ -196,7 +196,7 @@ function credentialsOf(
 				}
 				result = next ?? current;
 				if (next !== undefined) {
-					const models = rotatedModels(thing, pi, next, context);
+					const models = await rotatedModels(thing, pi, next, row, context);
 					// The caller or the owner's object may be gone. Save a rotated refresh token before releasing its lease.
 					await replaceCredential(row.host, leased.row, next);
 					change = {
@@ -328,20 +328,33 @@ function encodeCredential(credential: Credential): Uint8Array {
 	return Buffer.from(text, "utf8");
 }
 
-/** The ids of the models `credential`'s account has among `pi`'s (`null`: the provider says all of them). */
-export function modelsOf(pi: Provider, credential: Credential): ModelId[] | null {
+/**
+ * The ids of the models `credential`'s account has among `models` (its provider's live catalog, read only when `pi`
+ * cuts: `null` when the provider says all of them).
+ */
+export async function modelsOf(
+	pi: Provider,
+	credential: Credential,
+	models: () => Promise<readonly Model<Api>[]>,
+): Promise<ModelId[] | null> {
 	if (pi.filterModels === undefined) return null;
 	// pi-ai's model ids, each a model of this provider's: the ids are made here.
-	return pi.filterModels(pi.getModels() as readonly Model<Api>[], credential).map(({ id }) => id as ModelId);
+	return pi.filterModels(await models(), credential).map(({ id }) => id as ModelId);
 }
 
-/** The models of `thing`'s account after rotation. A failed cut leaves the known model list alone. */
-function rotatedModels(thing: ThingId, pi: Provider, next: Credential, context: Context): ModelId[] | null | undefined {
+/** The models of `thing`'s account after rotation, cut from `row`'s. A failed cut leaves the known model list alone. */
+async function rotatedModels(
+	thing: ThingId,
+	pi: Provider,
+	next: Credential,
+	row: CredentialRow,
+	ctx: Ctx<P4Principal>,
+): Promise<ModelId[] | null | undefined> {
 	try {
-		return modelsOf(pi, next);
+		return await modelsOf(pi, next, () => row.models(ctx));
 	} catch {
 		// Nothing of the thrown value: a provider's (its name, its text) may carry anything, or throw itself.
-		reportError(`providers: ${thing}: its models`, "its provider could not tell them", context);
+		reportError(`providers: ${thing}: its models`, "its provider could not tell them", ctx);
 		return undefined;
 	}
 }

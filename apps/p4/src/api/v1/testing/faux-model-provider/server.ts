@@ -1,6 +1,7 @@
 // The test model provider on the server: its own store (each thing's script), its `info` (signed in) and `models` (its
 // two faux models, a list over `FauxModelRows`), `authorize` (the script in the request's environment, no key),
-// `signInAgain` refused (nothing to sign in to), and its models' definitions (`ModelDefinitions`).
+// `signInAgain` and `refreshModels` refused (nothing to sign in to, no live catalog), and its models' definitions
+// (`ModelDefinitions`).
 
 import {
 	arr,
@@ -15,6 +16,7 @@ import {
 	ThingId,
 	type Tx,
 } from "@earendil-works/p4/v1";
+import type { ModelsRefreshedAt } from "@earendil-works/p4/v1/providers";
 import { thingServer } from "@earendil-works/p4/v1/server";
 import { ModelDefinitions, ModelRows, modelRows } from "@earendil-works/p4/v1/server/providers";
 import { FAUX_MODELS, FAUX_PROVIDER, FauxModelProvider, fauxPlugin, SCRIPT_ENV } from "./contract.ts";
@@ -87,6 +89,11 @@ export default defineFacet((host, self) => {
 				}),
 				signInAgain: async () => {
 					throw invalid("args", "pi.test-model-provider: nothing to sign in to");
+				},
+				// No live catalog: its two models are fixed.
+				modelsRefreshedAt: constant<ModelsRefreshedAt>({ kind: "none" }),
+				refreshModels: async () => {
+					throw invalid("args", "pi.test-model-provider: nothing to refresh");
 				},
 			};
 		},

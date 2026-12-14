@@ -68,6 +68,7 @@ export const catalog = {
 		modelsSignedOut: "Global → Radius braucht eine Anmeldung",
 		modelsSignIn: "Radius-Modelle nutzen die Anmeldung dieses Pi: Melde es unter Global → Radius an.",
 		modelsUnlisted: "Die Radius-Modelle lassen sich gerade nicht auflisten.",
+		modelsNoRefresh: "Die Modelle von Radius werden hier nicht aktualisiert.",
 		toolsSwitch: "Radius-Werkzeuge zu Pi hinzufügen",
 		toolsHint:
 			"Ein MCP-Server namens radius erscheint in Pi, solange dieses Pi bei Radius angemeldet ist, damit Agenten die Werkzeuge von Radius verwenden können. Wenn du ihn in Pi löschst, wird dies ausgeschaltet. Wenn du dies ausschaltest, wird er gelöscht.",

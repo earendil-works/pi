@@ -4,7 +4,8 @@
 // The dynamic imports are the point (the one place p4 imports late): a module is loaded only when its provider is.
 // pi-ai's OAuth flows (a sign-in, and every request's auth of an OAuth credential) and Bedrock's request code load late
 // too, by literal imports registered here for every host that loads a provider: without them pi-ai loads them by a path
-// next to its own module, which a release's bundle (its chunks) does not have.
+// next to its own module, which a release's bundle (its chunks) does not have. Also where this Pi's Radius is and where
+// its server fetches live model catalogs (`radiusGateway`, `modelCatalogOrigin`: an environment variable each).
 
 import type { OAuthCredential, Provider } from "@earendil-works/pi-ai";
 import { registerLazyBedrockProvider } from "@earendil-works/pi-ai/lazy-bedrock-provider";
@@ -30,13 +31,31 @@ const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
  * address); else Radius's own. Any other value throws, naming the variable.
  */
 export function radiusGateway(): string {
-	// A trust boundary: the server's environment.
-	const configured = process.env.P4_RADIUS_GATEWAY;
-	if (configured === undefined || configured === "") return DEFAULT_RADIUS_GATEWAY;
+	return configuredOrigin("P4_RADIUS_GATEWAY", DEFAULT_RADIUS_GATEWAY);
+}
+
+/** pi.dev, where live model catalogs come from unless `P4_MODEL_CATALOG` names another origin. */
+const PI_DEV = "https://pi.dev";
+
+/**
+ * Where this Pi's server fetches live model catalogs (`ServerRuntime.modelCatalogOrigin`), by `radiusGateway`'s rule:
+ * `P4_MODEL_CATALOG`'s origin when set, else pi.dev. Any other value throws, naming the variable.
+ */
+export function modelCatalogOrigin(): string {
+	return configuredOrigin("P4_MODEL_CATALOG", PI_DEV);
+}
+
+/**
+ * The origin environment variable `variable` names (a trust boundary: the server's environment), `https:` unless it is
+ * this machine; `fallback` when it is unset or empty. Any other value throws, naming the variable.
+ */
+function configuredOrigin(variable: string, fallback: string): string {
+	const configured = process.env[variable];
+	if (configured === undefined || configured === "") return fallback;
 	const url = URL.canParse(configured) ? new URL(configured) : undefined;
 	const loopback = url !== undefined && LOOPBACK.has(url.hostname);
 	if (url === undefined || (url.protocol !== "https:" && !(url.protocol === "http:" && loopback))) {
-		throw new Error(`p4: P4_RADIUS_GATEWAY must be an https: origin, not ${configured}`);
+		throw new Error(`p4: ${variable} must be an https: origin, not ${configured}`);
 	}
 	return url.origin;
 }

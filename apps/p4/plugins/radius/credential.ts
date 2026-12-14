@@ -7,6 +7,7 @@
 // owner's check; `current` never carries a token.
 
 import {
+	type Api,
 	BACKGROUND_CONTEXT,
 	bool,
 	type Context,
@@ -14,6 +15,7 @@ import {
 	eq,
 	type FacetHost,
 	invalid,
+	type Model,
 	method,
 	NO_TIME,
 	nul,
@@ -70,6 +72,9 @@ const Credentials = radiusPlugin.table("credential", {
 /** The one row's slot. */
 const PI_SLOT = "pi";
 
+/** No models; never changed. */
+const NO_MODELS: readonly Model<Api>[] = [];
+
 /** Serves `RadiusCredential` on `host`. */
 export function serveCredential(host: FacetHost<P4Principal>): void {
 	host.serve(
@@ -121,6 +126,8 @@ export function serveCredential(host: FacetHost<P4Principal>): void {
 							async (ctx) => (await ctx.get(RadiusCredential, {})).settle({ token, change }, ctx),
 							BACKGROUND_CONTEXT,
 						),
+					// Its row keeps no cut (`step` writes none): nothing to cut from.
+					models: async () => NO_MODELS,
 				};
 			};
 			let line: Promise<unknown> = Promise.resolve();

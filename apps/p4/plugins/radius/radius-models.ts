@@ -9,6 +9,7 @@
 
 import {
 	type Context,
+	constant,
 	type FacetHost,
 	invalid,
 	type JsonValue,
@@ -18,7 +19,13 @@ import {
 	reportError,
 	unknown,
 } from "@earendil-works/p4/v1";
-import { ModelCatalog, ModelId, type ModelInfo, type ModelProviderInfo } from "@earendil-works/p4/v1/providers";
+import {
+	ModelCatalog,
+	ModelId,
+	type ModelInfo,
+	type ModelProviderInfo,
+	type ModelsRefreshedAt,
+} from "@earendil-works/p4/v1/providers";
 import { thingServer } from "@earendil-works/p4/v1/server";
 import {
 	type ModelDefinitionSource,
@@ -67,6 +74,8 @@ const NO_MODELS: ModelInfo[] = [];
 
 /** The models listed (the rows say which). */
 const LISTED: ModelCatalog = { kind: "listed" };
+/** Radius's models have no live catalog here: nothing refreshed, nothing to refresh. */
+const NO_REFRESH = constant<ModelsRefreshedAt>({ kind: "none" });
 
 /** The provider's name as people know it. */
 const PROVIDER_NAME = "Radius";
@@ -149,6 +158,13 @@ export function serveRadiusModels(host: FacetHost<P4Principal>): void {
 				signInAgain: async () => {
 					throw invalid("args", "radius: Radius's models sign in under Global → Radius", {
 						message: messages.message("modelsSignIn"),
+					});
+				},
+				// Radius's models have no live catalog in Pi yet: nothing to refresh.
+				modelsRefreshedAt: NO_REFRESH,
+				refreshModels: async () => {
+					throw invalid("args", "radius: Radius's models aren't refreshed in Pi", {
+						message: messages.message("modelsNoRefresh"),
 					});
 				},
 			};

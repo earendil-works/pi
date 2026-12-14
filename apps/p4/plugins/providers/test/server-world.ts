@@ -43,7 +43,14 @@ import { Board } from "../../../test/things/kinds.ts";
 import type { World } from "../../../test/things/world.ts";
 import { vaultRoot, vaultWorld } from "../../../test/vault-world.ts";
 import { ModelProviderTypes } from "../contract.server.ts";
-import { LoginSourceInfo, ModelProviderInput, ModelProviderV1, ModelProviderV2, type ProviderId } from "../contract.ts";
+import {
+	LoginSourceInfo,
+	ModelProviderInput,
+	ModelProviderV1,
+	ModelProviderV2,
+	ModelProviderV3,
+	type ProviderId,
+} from "../contract.ts";
 import { labelsOf, piAiFlow, type SignInLabels } from "../credential-flows.ts";
 import type { ProviderSignIn } from "../own.server.ts";
 import { providersPlugin } from "../plugin.ts";
@@ -73,7 +80,8 @@ export function testProviderKind(name: string) {
 			input: obj({ attempt: opt(AttemptId), source: opt(lit("radius")) }),
 		})
 		.evolve((e) => e.state("source", LoginSourceInfo), { input: ModelProviderInput })
-		.evolve((e) => e, { implements: ModelProviderV2 });
+		.evolve((e) => e, { implements: ModelProviderV2 })
+		.evolve((e) => e, { implements: ModelProviderV3 });
 }
 
 /** A person's principal. */
@@ -120,29 +128,36 @@ export type ProvidersServer = {
 	/** Opens the same stores and file vault on a fresh server host. */
 	restart(): Promise<ProvidersServer>;
 	close(): Promise<void>;
+	/** The server's cache directory (pi.dev's catalogs are saved in its `models` folder). */
+	readonly cacheDir: string;
 };
+
+/** How a providers server starts: where it fetches live model catalogs (a test's stand-in; none by default). */
+export type ProvidersServerOptions = { readonly modelCatalogOrigin?: string };
 
 /**
  * Starts the providers plugin's server facet on the things plugin's test host, beside `providers` (test providers,
- * each contributed with its flow) and `more`.
+ * each contributed with its flow) and `more`, with `options`.
  */
 export async function providersServer(
 	providers: readonly TestProvider[] = [],
 	more: readonly PluginFacet<P4Principal>[] = [],
+	options: ProvidersServerOptions = {},
 ): Promise<ProvidersServer> {
 	const root = await vaultRoot("p4-providers");
-	return startProvidersServer(root, providers, more);
+	return startProvidersServer(root, providers, more, options);
 }
 
 /** Starts it as `providersServer` does on the data directory under `root` (`root/data`: an old store put there). */
 export function providersServerIn(root: string): Promise<ProvidersServer> {
-	return startProvidersServer(root, [], []);
+	return startProvidersServer(root, [], [], {});
 }
 
 async function startProvidersServer(
 	root: string,
 	providers: readonly TestProvider[],
 	more: readonly PluginFacet<P4Principal>[],
+	options: ProvidersServerOptions,
 ): Promise<ProvidersServer> {
 	const { w, stop, close } = await vaultWorld(
 		root,
@@ -154,7 +169,7 @@ async function startProvidersServer(
 			{ name: "providers-test", facet: testFacet(providers) },
 			...more,
 		],
-		{ home: ids.folder(join(root, "home")) },
+		{ home: ids.folder(join(root, "home")), ...options },
 	);
 	const { host } = w;
 	const things = await thingsStore(host, context);
@@ -227,9 +242,10 @@ async function startProvidersServer(
 		},
 		restart: async () => {
 			await stop();
-			return startProvidersServer(root, providers, more);
+			return startProvidersServer(root, providers, more, options);
 		},
 		close,
+		cacheDir: join(root, "cache"),
 	};
 }
 

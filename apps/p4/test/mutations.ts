@@ -622,7 +622,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1598: the server's runtime is version 2 (home replaced workRoot)",
 		file: "src/api/v1/server.ts",
-		find: '("pi.server-runtime", { version: 3 })',
+		find: '("pi.server-runtime", { version: 4 })',
 		replace: '("pi.server-runtime", { version: 1 })',
 		tests: ["test/server-home.test.ts"],
 		fails: "the version 1 reader waiting",
@@ -630,10 +630,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1538: the server's runtime is version 3 (stateDir and cacheDir)",
 		file: "src/api/v1/server.ts",
-		find: '("pi.server-runtime", { version: 3 })',
+		find: '("pi.server-runtime", { version: 4 })',
 		replace: '("pi.server-runtime", { version: 2 })',
 		tests: ["test/server-home.test.ts"],
 		fails: "the version 2 reader waiting",
+	},
+	{
+		rule: "the server's runtime is version 4 (modelCatalogOrigin)",
+		file: "src/api/v1/server.ts",
+		find: '("pi.server-runtime", { version: 4 })',
+		replace: '("pi.server-runtime", { version: 3 })',
+		tests: ["test/server-home.test.ts"],
+		fails: "the version 3 reader waiting",
 	},
 	{
 		rule: "ERNDL-1598: a launched p4 runs with the case's own HOME",

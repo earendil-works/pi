@@ -371,6 +371,10 @@ const changingProvider = defineFacet((host) => {
 			signInAgain: async () => {
 				throw invalid("args", "nothing to sign in to");
 			},
+			modelsRefreshedAt: constant({ kind: "none" as const }),
+			refreshModels: async () => {
+				throw invalid("args", "nothing to refresh");
+			},
 		}),
 	});
 });

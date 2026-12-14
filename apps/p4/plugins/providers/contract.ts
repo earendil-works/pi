@@ -1,14 +1,15 @@
 // The providers plugin's contract (`@earendil-works/p4/v1/providers`, target §7, §14): the model provider interface
-// (`pi.providers.model-provider`, `ModelProviderV2`, its first version `ModelProviderV1`) with one kind per pi-ai
-// built-in provider (`pi.providers.<id>`), a model's summary as pickers show it, and `SessionModels`, which model
-// providers some agents in a workspace may Use: a session's own agents, or a new session's agents there. A finished
-// sign-in's credential stays on the server; only its attempt id reaches a make. One model provider's model rows are the
-// plugin's own (`own.ts`).
+// (`pi.providers.model-provider`, `ModelProviderV3`, its earlier versions `ModelProviderV1` and `ModelProviderV2`)
+// with one kind per pi-ai built-in provider (`pi.providers.<id>`), a model's summary as pickers show it, and
+// `SessionModels`, which model providers some agents in a workspace may Use: a session's own agents, or a new
+// session's agents there. A finished sign-in's credential stays on the server; only its attempt id reaches a make. One
+// model provider's model rows are the plugin's own (`own.ts`).
 
 import {
 	arr,
 	type Brand,
 	bool,
+	EpochMs,
 	editor,
 	evolveInterface,
 	type IdOf,
@@ -193,6 +194,33 @@ export const ModelProviderV2 = evolveInterface(
 	},
 );
 
+/**
+ * When a model provider's models were last refreshed from their live catalog: `none` (its models have no live catalog
+ * here: nothing to refresh), `never` (they have one, never refreshed yet), or `refreshed` at `at` (the last time the
+ * catalog's source answered).
+ */
+export const ModelsRefreshedAt = union([
+	obj({ kind: lit("none") }),
+	obj({ kind: lit("never") }),
+	obj({ kind: lit("refreshed"), at: EpochMs }),
+]);
+
+/** When a model provider's models were last refreshed (see `ModelsRefreshedAt`). */
+export type ModelsRefreshedAt = Static<typeof ModelsRefreshedAt>;
+
+/**
+ * The model provider interface, version 3: when its models were last refreshed from their live catalog
+ * (`modelsRefreshedAt`, plain: everyone let in sees it), and `refreshModels` under Manage (refreshes them now,
+ * whatever the last refresh's time; refused where they have no live catalog, and when the refresh fails). Version 2's
+ * holders keep working: they get neither.
+ */
+export const ModelProviderV3 = evolveInterface(ModelProviderV2, (e) =>
+	e
+		.addState("modelsRefreshedAt", ModelsRefreshedAt)
+		.addMethod("refreshModels", obj({}), nul())
+		.changeTick("manage", { gives: ["read", "signInAgain", "refreshModels"] }),
+);
+
 /** A model provider's id: a thing of any kind implementing `pi.providers.model-provider`. */
 export type ProviderId = IdOf<typeof ModelProviderV2>;
 export const ProviderId = str<ProviderId>();
@@ -209,7 +237,7 @@ const ModelProviderInputV3 = obj({ attempt: opt(AttemptId), source: opt(lit("rad
  * `info`. Version 3 added the Radius plugin's link (a source and a make input); version 4 drops it again (the Radius
  * plugin's models are its own kind's; version 3's holders are refused, a page from before reloads); version 5
  * implements `ModelProviderV2` (its models a list of their own: a holder of an older version sees none until it
- * reloads).
+ * reloads); version 6 implements `ModelProviderV3` (`modelsRefreshedAt`, `refreshModels`).
  */
 function builtInModelProvider(providerType: string) {
 	return providersPlugin
@@ -225,7 +253,8 @@ function builtInModelProvider(providerType: string) {
 		.evolve((e) => e.addState("source", LoginSourceInfo))
 		.evolve((e) => e.state("source", LoginSourceInfoV3), { input: ModelProviderInputV3 })
 		.evolve((e) => e.state("source", LoginSourceInfo), { input: ModelProviderInput })
-		.evolve((e) => e, { implements: ModelProviderV2 });
+		.evolve((e) => e, { implements: ModelProviderV2 })
+		.evolve((e) => e, { implements: ModelProviderV3 });
 }
 
 /** One kind per pi-ai built-in provider, in `BUILT_IN_PROVIDERS`' order (pinned to pi-ai by a test). */

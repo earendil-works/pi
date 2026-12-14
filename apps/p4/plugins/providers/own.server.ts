@@ -6,6 +6,8 @@ import {
 	type Brand,
 	bool,
 	KindName,
+	lit,
+	MessageSchema,
 	map,
 	method,
 	nul,
@@ -26,6 +28,8 @@ import {
 	LoginSource,
 	ModelCatalog,
 	ModelId,
+	ModelInfo,
+	ModelsRefreshedAt,
 	ProviderId,
 	ProviderRows,
 	ProviderTypeId,
@@ -119,11 +123,45 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 });
 
 /**
+ * A provider's catalog's models: none (no plugin contributes the provider), listed (each model, pi-ai's `Model`, with
+ * its summary), or failed (`ModelCatalog`'s failed: its provider's module won't load).
+ */
+export const ProviderCatalogModels = union([
+	obj({ kind: lit("none") }),
+	obj({ kind: lit("listed"), models: arr(obj({ model: unknown(), info: ModelInfo })) }),
+	obj({ kind: lit("failed"), message: MessageSchema, details: str() }),
+]);
+
+/** A provider's catalog's models (see `ProviderCatalogModels`). */
+export type ProviderCatalogModels = Static<typeof ProviderCatalogModels>;
+
+/**
+ * The chat models of pi-ai's provider `providerType`, the same for every account of it (`models`): none while no
+ * plugin contributes the provider; listed: its models (pi-ai's shipped ones with pi.dev's newer catalog of it over
+ * them, as given: read only), each with its summary; or failed while its provider's module won't load (told as data,
+ * `ModelCatalog`'s failed: `message` in the reader's words, `details` the error's own text). Live once its provider's
+ * load settled and its saved catalog was read; changes when a refresh brings another catalog. When pi.dev's catalog
+ * was last refreshed (`refreshedAt`, `ModelsRefreshedAt`: `none` for a provider pi.dev keeps none of, or while the
+ * server fetches no catalog), apart, so a refresh that brings nothing new changes no models; and `refresh`, a check
+ * now whatever the last one's time (refused where there is no catalog, and when the check fails). Server code of this
+ * plugin only (`provider-catalog.ts`).
+ */
+export const ProviderCatalog = providersPlugin.local("provider-catalog", {
+	version: 1,
+	params: { providerType: ProviderTypeId },
+	members: {
+		models: ProviderCatalogModels,
+		refreshedAt: ModelsRefreshedAt,
+		refresh: method(obj({})),
+	},
+});
+
+/**
  * Model provider `provider`'s account at pi-ai's provider `providerType` (its kind's), the same for every holder: its
- * account's models as summaries (`rows`, the rows its `models` list reads; none while it has no row of that provider,
- * its provider is gone or can't be loaded), whether they can be listed (`catalog`: failed while its provider's module
- * won't load), and one of them as pi-ai's definition (plain JSON; `null`: it has no such model). Live once its
- * provider's load settled.
+ * account's models as summaries (`rows`, the rows its `models` list reads, cut from its provider's catalog,
+ * `ProviderCatalog`; none while it has no row of that provider, its provider is gone or can't be loaded), whether they
+ * can be listed (`catalog`: failed while its provider's module won't load), and one of them as pi-ai's definition
+ * (plain JSON; `null`: it has no such model). Live once its provider's catalog is.
  */
 export const ModelProviderAccount = providersPlugin.local("model-provider-account", {
 	// 2: the models an ordered member and a definition by id (they were two parallel arrays, rebuilt at each change),

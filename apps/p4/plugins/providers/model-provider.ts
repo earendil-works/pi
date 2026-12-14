@@ -1,7 +1,8 @@
 // A built-in model provider kind on the server (`serveBuiltInKind`): the kind's object over the model providers' store
 // (`info` from its row and its account's catalog, `models` its account's rows as a list, `source` from its row and
-// whether its variable is followed now, `authorize` under Use, `signInAgain` under Manage) and its hooks: `making` has
-// the store keep the maker's own finished sign-in through Auth before the make commits.
+// whether its variable is followed now, `modelsRefreshedAt` from its provider's catalog, `authorize` under Use,
+// `signInAgain` and `refreshModels` (its provider's catalog checked now) under Manage) and its hooks: `making` has the
+// store keep the maker's own finished sign-in through Auth before the make commits.
 
 import {
 	type FacetHost,
@@ -16,7 +17,13 @@ import { thingServer } from "@earendil-works/p4/v1/server";
 import type { ModelProviderType } from "./contract.server.ts";
 import type { LoginSourceInfo, ModelCatalog, ModelProviderInfo } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { ModelProviderAccount, type ModelProviderRow, ModelProviderStore, STORED } from "./own.server.ts";
+import {
+	ModelProviderAccount,
+	type ModelProviderRow,
+	ModelProviderStore,
+	ProviderCatalog,
+	STORED,
+} from "./own.server.ts";
 import type { BuiltInModelProvider } from "./own.ts";
 
 /** Who makes or signs in again: a person (a credential is a person's decision), by their id. */
@@ -34,6 +41,7 @@ export function serveBuiltInKind(
 		implement: ({ thing: provider, caller, self }) => {
 			const store = self.get(ModelProviderStore, {});
 			const account = self.get(ModelProviderAccount, { provider, providerType: type.providerType });
+			const providerCatalog = self.get(ProviderCatalog, { providerType: type.providerType });
 			const row = self.liveQuery(store.rows.one, { provider }, { first: 1 });
 			return {
 				info: infoOf(self, row, account.catalog, type),
@@ -43,6 +51,9 @@ export function serveBuiltInKind(
 				source: self.derive([row, store.notFollowed], ([{ rows }, notFollowed]) =>
 					sourceInfo(rows[0]?.source ?? STORED, notFollowed),
 				),
+				// Its provider's catalog's, shared by every account of the provider.
+				modelsRefreshedAt: providerCatalog.refreshedAt,
+				refreshModels: (_args, ctx) => providerCatalog.refresh({}, ctx),
 				authorize: (_args, ctx) => store.authorize({ provider }, ctx),
 				signInAgain: async ({ attempt }, ctx) => {
 					// A person's own sign-in comes with no source: its credential is used as stored from now on.

@@ -64,6 +64,7 @@ export const messages = radiusPlugin.messages({
 		modelsSignIn: "Radius models use this Pi's sign-in: sign in under Global → Radius.",
 		/** Radius's models in Pi while pi-ai's Radius provider can't be read. */
 		modelsUnlisted: "Radius's models can't be listed right now.",
+		modelsNoRefresh: "Radius's models aren't refreshed here.",
 		toolsSwitch: "Add Radius tools to Pi",
 		toolsHint:
 			"An MCP server named radius shows in Pi while this Pi is signed in to Radius, so agents can use Radius's tools. Deleting it in Pi turns this off. Turning this off deletes it.",

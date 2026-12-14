@@ -1,13 +1,15 @@
 // A model provider's Settings part (each built-in kind's, on its Settings face): its models, "Models 16 ›" opening the
-// list in a sheet (with a search field when the list is long), why they can't be listed while so (`info.catalog`), and,
-// with Manage, Sign in again: the sign-in form in a sheet, its finished attempt handed to `signInAgain`; and its status
-// line under the name (`modelProviderStatus`: "Signed in · subscription", "Signed in · From environment variable
+// list in a sheet (with a search field when the list is long), why they can't be listed while so (`info.catalog`); when
+// they were last refreshed from their live catalog ("Models last refreshed  Dec 14, 2026, 2:03 PM", or "Not yet"; no
+// row for models without one) and, with Manage, Refresh (a refresh now, its failure said under the list); and, with
+// Manage, Sign in again: the sign-in form in a sheet, its finished attempt handed to `signInAgain`; and its status line
+// under the name (`modelProviderStatus`: "Signed in · subscription", "Signed in · From environment variable
 // OPENAI_API_KEY", with "· changes aren't picked up until Pi restarts" while the server can't follow that variable, or
 // that it needs signing in again). Readers without Manage, and every reader where the part is shown read-only, see the
-// same without Sign in again. "Models 16 ›" with its sheet is also any model provider kind's (`ModelsRow`,
+// same without Refresh and Sign in again. "Models 16 ›" with its sheet is also any model provider kind's (`ModelsRow`,
 // `/v1/web/providers`).
 
-import { Search, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, Search, Stack, Text } from "@earendil-works/elanor-react";
 import type { FlowName } from "@earendil-works/p4/v1/auth";
 import {
 	ActionRow,
@@ -40,8 +42,11 @@ const SIGN_IN_SHEET = "sign-in-again";
 /** The models' list's sheet. */
 const MODELS_SHEET = "models";
 
-/** The Settings part shows the provider's models and Sign in again (its provider's name: the sheet's). */
-export const SETTINGS_READ = ["info", "models"] as const;
+/**
+ * The Settings part shows the provider's models, when they were refreshed, Sign in again and Refresh (its provider's
+ * name: the sheet's).
+ */
+export const SETTINGS_READ = ["info", "models", "modelsRefreshedAt"] as const;
 
 /** The status line shows its sign-in status and where its sign-in comes from. */
 export const STATUS_READ = ["info", "source"] as const;
@@ -96,15 +101,46 @@ function ModelProviderSettings({
 	readonly readOnly: boolean;
 }) {
 	const { t } = useMessages(messages);
-	const { info, models } = held.data;
+	const { info, models, modelsRefreshedAt: refreshed } = held.data;
 	const text = useMessageText();
 	const sheet = useSheet();
 	const action = useAction(held);
-	const again = readOnly ? undefined : held.can.manage?.signInAgain;
+	const manage = readOnly ? undefined : held.can.manage;
+	const again = manage?.signInAgain;
+	// Its own action: a refresh out never makes Sign in again busy, nor the other way round.
+	const refreshing = useAction(manage);
+	// `none`: models without a live catalog (Radius's, say): nothing refreshed, nothing to refresh.
+	const refresh = refreshed.kind === "none" ? undefined : manage?.refreshModels;
 	return (
 		<Stack data-providers-settings gap="xxSmall">
 			<RowList>
 				<ModelsRowView models={models.rows} providerName={info.providerName} />
+				{refreshed.kind === "none" ? null : (
+					// The time and, for Manage, the Refresh beside it: one row.
+					<ValueRow
+						control={
+							<>
+								<span className={styles.refreshed}>
+									{refreshed.kind === "never" ? t("notRefreshedYet") : t("refreshedAt", refreshed.at)}
+								</span>
+								{refresh === undefined ? null : (
+									<Button
+										data-providers-refresh-models=""
+										disabled={refreshing.pending}
+										hierarchy="secondary"
+										onClick={() => void refreshing.run((ctx) => refresh({}, ctx))}
+									>
+										{t("refreshModels")}
+									</Button>
+								)}
+							</>
+						}
+						data={{
+							"data-providers-models-refreshed": refreshed.kind === "never" ? "never" : String(refreshed.at),
+						}}
+						label={t("modelsRefreshedLabel")}
+					/>
+				)}
 				{again === undefined ? null : (
 					<ActionRow
 						data={{ "data-providers-sign-in-again": "" }}
@@ -129,6 +165,7 @@ function ModelProviderSettings({
 					<ErrorLine text={action.error} />
 				</SheetFrame>
 			) : null}
+			<ErrorLine text={refreshing.error} />
 		</Stack>
 	);
 }

@@ -14,6 +14,7 @@ import { parseArgs } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { type JsonValue, reportError } from "@earendil-works/p4/v1";
 import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
+import { modelCatalogOrigin } from "./api/v1/shared/providers.ts";
 import {
 	DEFAULT_PI,
 	DEFAULT_PORT,
@@ -276,6 +277,7 @@ async function serve(resolved: PiDirs, port: number | undefined): Promise<void> 
 			worker: WORKER,
 			onStop: (why) => end(exitCodeOf(why)),
 			supervised,
+			modelCatalogOrigin: configuredCatalog(),
 			onError: (error) => reportError(`p4: ${error.kind}`, error.error, context),
 		},
 		context,
@@ -289,6 +291,16 @@ async function serve(resolved: PiDirs, port: number | undefined): Promise<void> 
 	const link = supervised ? "" : await opening(dirs.data);
 	console.log(`p4 on ${server.dataDir}, port ${server.port}${link}`);
 	process.send?.("listening");
+}
+
+/** Where the server fetches live model catalogs: a bad `P4_MODEL_CATALOG` turns them off, never stops the server. */
+function configuredCatalog(): string | null {
+	try {
+		return modelCatalogOrigin();
+	} catch (error) {
+		reportError("p4: no live model catalogs", error, context);
+		return null;
+	}
 }
 
 /**

@@ -108,30 +108,24 @@ describe("the account", () => {
 		let loads = 0;
 		let gate: Promise<void> = Promise.resolve();
 		const open = Promise.withResolvers<void>();
-		s = await providersServer(
-			[],
-			[
-				accountModels,
+		const gated = defineFacet((_host, self) =>
+			self.contribute(ModelProviderTypes, [
 				{
-					name: "test-gated",
-					facet: defineFacet((_host, self) =>
-						self.contribute(ModelProviderTypes, [
-							{
-								providerType: own.providerType("test-gated"),
-								name: "Gated",
-								load: async () => {
-									loads++;
-									await gate;
-									return provider;
-								},
-							},
-						]),
-					),
+					providerType: own.providerType("test-gated"),
+					name: "Gated",
+					load: async () => {
+						loads++;
+						await gate;
+						return provider;
+					},
 				},
-			],
+			]),
 		);
+		s = await providersServer([], [accountModels, { name: "test-gated", facet: gated }]);
 		const thing = await s.thing();
 		await createAccount(s, thing, own.providerType("test-gated"), GATED_FLOW);
+		// The sign-in loaded the provider (its cut): a restarted server loads it again, at the account's activation.
+		s = await s.restart();
 		const before = loads;
 		gate = open.promise;
 		let live = false;

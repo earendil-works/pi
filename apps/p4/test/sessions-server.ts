@@ -207,8 +207,8 @@ export async function sessionsServer(
 		name: "pi.server",
 		facet: defineFacet((facet) => {
 			facet.serve(ServerRuntime, {
-				// What the sessions, things and environments plugins read of it: the machine, This device's home and Pi's
-				// data and state directories, the current workers, and the host the start pass starts workers through
+				// What the sessions, things, environments and providers plugins read of it: the machine, This device's home,
+				// Pi's data, state and cache directories, the current workers, and the host the start pass starts workers through
 				// (recording them).
 				compose: () =>
 					({
@@ -216,6 +216,9 @@ export async function sessionsServer(
 						home,
 						dataDir: join(own, "data"),
 						stateDir: join(own, "state"),
+						cacheDir: join(own, "cache"),
+						// No live model catalog: the shipped models.
+						modelCatalogOrigin: null,
 						currentWorker: (session: SessionId) => current.get(session),
 						runner,
 						host: recording,

@@ -2,7 +2,11 @@
 // Settings part's and the model picker's texts, the model mentions' groups and descriptions, and
 // the refusals a person can cause. Imported by the contract, the server's objects and every facet that renders.
 
+import { formatTime } from "@earendil-works/p4/v1";
 import { providersPlugin } from "./plugin.ts";
+
+/** How `refreshedAt` shows the time: one options object, so Chord keeps one formatter for it per reader's language. */
+const REFRESHED: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
 /** The providers plugin's texts, by key. */
 export const messages = providersPlugin.messages({
@@ -34,6 +38,13 @@ export const messages = providersPlugin.messages({
 		noModels: "No models for this account.",
 		/** A model provider whose models can't be listed now (its provider's module won't load, say). */
 		modelsUnlisted: "Its models can't be listed right now.",
+		/** When the models were last refreshed from their live catalog: the label, the time, or not yet. */
+		modelsRefreshedLabel: "Models last refreshed",
+		refreshedAt: (at: number) => formatTime(at, REFRESHED),
+		notRefreshedYet: "Not yet",
+		refreshModels: "Refresh",
+		refreshFailed: "Couldn't refresh the models. Try again later.",
+		noCatalog: "This provider's models aren't refreshed here.",
 		// The model picker.
 		model: "Model",
 		/** A model's name as its skeleton's size while the models load; never shown. */

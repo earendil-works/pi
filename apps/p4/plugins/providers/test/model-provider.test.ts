@@ -28,7 +28,7 @@ import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { ids, refused, within } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV2, type ProviderId } from "../contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV2, type ModelProviderV3, type ProviderId } from "../contract.ts";
 import { ModelProviderStore } from "../own.server.ts";
 import { providersPlugin } from "../plugin.ts";
 import { own } from "./own-ids.ts";
@@ -52,7 +52,7 @@ const holding = <T>(
 	principal: P4Principal,
 	workspace: WorkspaceId,
 	thing: ProviderId,
-	fn: (ref: Reference<typeof ModelProviderV2.contract>) => Promise<T>,
+	fn: (ref: Reference<typeof ModelProviderV3.contract>) => Promise<T>,
 ) =>
 	s.host.root(
 		async (ctx) => fn(await ctx.get(Anthropic.contract, { workspace, thing }, { readyTimeout: 2000 })),

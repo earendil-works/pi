@@ -9,12 +9,14 @@
 // agents are the plugin's own (`own.server.ts`).
 
 import type {
+	Api,
 	Context,
 	Ctx,
 	EpochMs,
 	Host,
 	JsonValue,
 	KindName,
+	Model,
 	P4Principal,
 	Provider,
 	Reference,
@@ -46,8 +48,9 @@ export type StoredCredential = {
 
 /**
  * What `authorizeStored` needs of a stored credential's owner: its Secrets, the server's host (whose incarnation holds
- * a refresh lease, and through which writes that outlive the owner's object go) and one transactional step on its row;
- * the rules on the row (a change counts only while it selects the token) are `authorizeStored`'s and `settleStored`'s.
+ * a refresh lease, and through which writes that outlive the owner's object go), one transactional step on its row and
+ * the models its account's cut is made from; the rules on the row (a change counts only while it selects the token)
+ * are `authorizeStored`'s and `settleStored`'s.
  */
 export type CredentialRow = {
 	readonly secrets: Reference<typeof Secrets>;
@@ -62,6 +65,11 @@ export type CredentialRow = {
 	): Promise<T>;
 	/** `settleStored` through the owner's current object, under no caller's context: for a refresh that outlived it. */
 	settleLater(token: string, change: CredentialChange): Promise<boolean>;
+	/**
+	 * The models a rotated credential's account is cut from (its provider's live catalog now): read only when its
+	 * provider cuts (`filterModels`).
+	 */
+	models(ctx: Ctx<P4Principal>): Promise<readonly Model<Api>[]>;
 };
 
 /**
