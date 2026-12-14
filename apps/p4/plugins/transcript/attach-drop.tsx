@@ -26,7 +26,11 @@ export function AttachDropZone({ to, children }: AttachDropProps) {
 				if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false);
 			}}
 			onDragOver={(event) => {
-				if (!takes(event)) return;
+				// The composer no longer attaching mid-drag (its attach part gone): the scrim goes too.
+				if (!takes(event)) {
+					setOver(false);
+					return;
+				}
 				event.preventDefault();
 				event.dataTransfer.dropEffect = "copy";
 				setOver(true);

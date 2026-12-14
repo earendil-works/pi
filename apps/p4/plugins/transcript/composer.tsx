@@ -169,8 +169,12 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	const focusText = useCallback(() => {
 		if (!touch) actions.current?.focus({ at: "caret" });
 	}, [touch]);
-	// How files attach here: the first `attach` part's report (none: the composer takes no files).
-	const [attach, setAttach] = useState<Attach>();
+	const slots = props.slots ?? (props.where.session === undefined ? NO_SESSION_SLOTS : ALL_SLOTS);
+	const attaching = slots.includes("attach");
+	// How files attach here: the first `attach` part's report while the slot is taken (none: the composer takes no
+	// files; the slot dropped, its parts' last report goes with them).
+	const [reported, setAttach] = useState<Attach>();
+	const attach = attaching ? reported : undefined;
 	const attachable = attach !== undefined;
 	const onAttach = useCallback(
 		(files: File[], details: ComposerAttachDetails<MessageChip>) => {
@@ -211,9 +215,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		latest.current.props.notice?.onClose();
 		focusText();
 	}, [focusText]);
-	const slots = props.slots ?? (where.session === undefined ? NO_SESSION_SLOTS : ALL_SLOTS);
 	const controls = slots.includes("controls");
-	const attaching = slots.includes("attach");
 	const footers = slots.includes("footer");
 	const suggesting = slots.includes("suggestions");
 	// Steering or queueing means something only to a session's agent.

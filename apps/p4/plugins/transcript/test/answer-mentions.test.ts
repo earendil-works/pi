@@ -93,6 +93,19 @@ describe("the mentions known by label", () => {
 		const above = [input("z.md"), ...first];
 		assert.ok(sameMentions(mentionsAfter(above, first, known), mentionsOf(above)), "a page above: read again");
 	});
+
+	// Page audit round 2 (transcript-a C2): every commit copied every mention known, also one adding none.
+	it("are the last ones themselves when the items grew by entries without mentions", () => {
+		const first = [
+			{
+				kind: "entry",
+				entry: { kind: INPUT_ENTRY, data: { author: { kind: "pi" }, mentions: [fileMention("a.md", "/w/a.md")] } },
+			},
+		] as unknown as TranscriptItem[];
+		const known = mentionsOf(first);
+		const grown = [...first, { kind: "entry", entry: { kind: "pi.assistant" } }] as unknown as TranscriptItem[];
+		assert.equal(mentionsAfter(grown, first, known), known);
+	});
 });
 
 describe("mentions in text", () => {
