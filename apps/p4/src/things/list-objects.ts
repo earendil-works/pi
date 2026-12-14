@@ -33,6 +33,7 @@ import {
 	type OrderedRows,
 	oneOf,
 	type P4Principal,
+	PartyKey,
 	PersonId,
 	PI_WORKSPACE,
 	type RolePlaceRow,
@@ -52,18 +53,30 @@ import { type AccessHandle, AccessHandles, attachToWorld, Gives, OnPath, ThingsS
 import type { ComputedSource } from "./list-rows.ts";
 import {
 	AgentsPicker,
+	AgentsThingOrder,
 	AllGroups,
 	AllInviteLinks,
 	ArchivedList,
 	ArchivedRowOrder,
+	InheritedRole,
+	InviteAgents,
+	InviteLink,
 	InviteLinks,
+	InvitePreview,
+	LinkPersonOrder,
 	LinkRowOrder,
 	ManagedRowOrder,
+	PartyInherited,
+	PersonRoleRowOrder,
+	PersonRoles,
 	PickerList,
 	PickerRowOrder,
 	PiGroupRowOrder,
 	PiLinkRowOrder,
 	PiPersonRowOrder,
+	PreviewedThingOrder,
+	PrivateLeavingOrder,
+	PrivatePreview,
 	RolePlaceRowOrder,
 	ShareList,
 	ShareRowOrder,
@@ -71,8 +84,10 @@ import {
 } from "./lists.ts";
 import { messages } from "./messages.ts";
 import { admitOwner } from "./owner-access.ts";
+import type { InviteId } from "./people.ts";
 import { thingsPlugin } from "./plugin.ts";
 import type { PathAsker } from "./presence-paths.ts";
+import { Rung } from "./rungs.ts";
 import { idsOfText, TARGET_NAMES_CHUNK, TargetNames, TargetThingOrder, TargetWorkspaceOrder } from "./target-names.ts";
 import { PlacedAnswer, ThingPlace } from "./thing-place.ts";
 
@@ -160,6 +175,48 @@ const TargetNameRows = thingsPlugin.local("target-name-rows", {
 	members: { workspaces: TargetWorkspaceOrder, things: TargetThingOrder },
 });
 
+/** The people of one open invite link, for one caller holding Share where it was made (`InviteLink`). */
+const LinkPeopleRows = thingsPlugin.local("link-people-rows", {
+	version: 1,
+	params: { workspace: WorkspaceId, callerKey: CallerKey, invite: str<InviteId>() },
+	members: { rows: LinkPersonOrder },
+});
+
+/** One person's role rows, for one owner (`PersonRoles`). */
+const PersonRoleRows = thingsPlugin.local("person-role-rows", {
+	version: 1,
+	params: { callerKey: CallerKey, person: PersonId },
+	members: { rows: PersonRoleRowOrder },
+});
+
+/** What a newcomer by one link would get, for one caller who may make it (`InvitePreview`). */
+const InvitePreviewRows = thingsPlugin.local("invite-preview-rows", {
+	version: 1,
+	params: { workspace: WorkspaceId, callerKey: CallerKey, thing: ThingId, role: Rung, group: GroupId },
+	members: { rows: PreviewedThingOrder },
+});
+
+/** The things a place's own agents work on, of one interface, for one caller holding Share there (`InviteAgents`). */
+const InviteAgentsRows = thingsPlugin.local("invite-agents-rows", {
+	version: 1,
+	params: { workspace: WorkspaceId, callerKey: CallerKey, agentsOn: KindName },
+	members: { rows: AgentsThingOrder },
+});
+
+/** The parties Private would stop coming in, for one caller holding Share there (`PrivatePreview`). */
+const PrivateLeavingRows = thingsPlugin.local("private-leaving-rows", {
+	version: 1,
+	params: { workspace: WorkspaceId, callerKey: CallerKey },
+	members: { rows: PrivateLeavingOrder },
+});
+
+/** What one party would have without its own row on one target, for one caller holding Share there (`PartyInherited`). */
+const InheritedValue = thingsPlugin.local("inherited-value", {
+	version: 1,
+	params: { workspace: WorkspaceId, thing: ThingId, party: PartyKey, callerKey: CallerKey },
+	members: { inherited: InheritedRole },
+});
+
 /** Serves the computed lists' sources and list objects, and `Locate`, on `host`. */
 export function serveLists(host: FacetHost<P4Principal>): void {
 	serveLocate(host);
@@ -167,6 +224,7 @@ export function serveLists(host: FacetHost<P4Principal>): void {
 	serveTargetNames(host);
 	serveArchived(host);
 	serveRolePlaces(host);
+	servePreviews(host);
 	host.serve(ThingRows, ({ workspace, callerKey: caller, kind, from }, self) => ({
 		rows: rowsOf(self, { list: "things", workspace, asker: callerOfKey(caller), kind, from }),
 	}));
@@ -542,6 +600,96 @@ function rowsOf<T extends JsonValue>(self: Self, source: ComputedSource): Ordere
 			async (handle) => (await handle.rows(source, observer, ctx)) as FollowAttachment<T[]> | undefined,
 			ctx,
 		),
+	);
+}
+
+/**
+ * The selected link's people, a person's roles and the confirmations' previews (target §10, §11, §14): each a whole list
+ * over the World's source, or a party's inherited role, a value followed as `Locate`'s is; admitted for a Share holder
+ * (Admin) at its workspace (a person's roles: the owners).
+ */
+function servePreviews(host: FacetHost<P4Principal>): void {
+	host.serve(LinkPeopleRows, ({ workspace, callerKey: caller, invite }, self) => ({
+		rows: rowsOf(self, { list: "linkPeople", workspace, asker: callerOfKey(caller), invite }),
+	}));
+	host.serve(
+		InviteLink,
+		({ workspace, invite }, principal, _admitted, self) => ({
+			people: self.list(
+				"rows",
+				self.get(LinkPeopleRows, { workspace, callerKey: callerKey(principal), invite }).rows,
+			).value,
+		}),
+		{ admit: admitSharer },
+	);
+	host.serve(PersonRoleRows, ({ callerKey: caller, person }, self) => ({
+		rows: rowsOf(self, { list: "personRoles", workspace: PI_WORKSPACE, asker: callerOfKey(caller), person }),
+	}));
+	host.serve(
+		PersonRoles,
+		({ person }, principal, _admitted, self) => ({
+			roles: self.list("rows", self.get(PersonRoleRows, { callerKey: callerKey(principal), person }).rows).value,
+		}),
+		{ admit: admitOwner },
+	);
+	host.serve(InvitePreviewRows, ({ workspace, callerKey: caller, thing, role, group }, self) => ({
+		rows: rowsOf(self, { list: "invitePreview", workspace, asker: callerOfKey(caller), thing, role, group }),
+	}));
+	host.serve(
+		InvitePreview,
+		({ workspace, thing, role, group }, principal, _admitted, self) => ({
+			things: self.list(
+				"rows",
+				self.get(InvitePreviewRows, { workspace, callerKey: callerKey(principal), thing, role, group }).rows,
+			).value,
+		}),
+		{ admit: admitSharer },
+	);
+	host.serve(InviteAgentsRows, ({ workspace, callerKey: caller, agentsOn }, self) => ({
+		rows: rowsOf(self, { list: "inviteAgents", workspace, asker: callerOfKey(caller), agentsOn }),
+	}));
+	host.serve(
+		InviteAgents,
+		({ workspace, agentsOn }, principal, _admitted, self) => ({
+			agents: self.list(
+				"rows",
+				self.get(InviteAgentsRows, { workspace, callerKey: callerKey(principal), agentsOn }).rows,
+			).value,
+		}),
+		{ admit: admitSharer },
+	);
+	host.serve(InheritedValue, ({ callerKey: caller, ...target }, self) => {
+		const handles = self.registry(AccessHandles);
+		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
+		self.retryOn(handles);
+		const source = { kind: "inherited", ...target, asker: callerOfKey(caller) } as const;
+		return {
+			inherited: self.follow<InheritedRole>((observer, ctx) =>
+				attachToWorld(
+					handles,
+					async (handle) => (await handle.value(source, observer, ctx)) as FollowAttachment<InheritedRole>,
+					ctx,
+				),
+			) as Watchable<InheritedRole>,
+		};
+	});
+	host.serve(
+		PartyInherited,
+		(params, principal, _admitted, self) => ({
+			inherited: self.get(InheritedValue, { ...params, callerKey: callerKey(principal) }).inherited,
+		}),
+		{ admit: admitSharer },
+	);
+	host.serve(PrivateLeavingRows, ({ workspace, callerKey: caller }, self) => ({
+		rows: rowsOf(self, { list: "privateLeaving", workspace, asker: callerOfKey(caller) }),
+	}));
+	host.serve(
+		PrivatePreview,
+		({ workspace }, principal, _admitted, self) => ({
+			leaving: self.list("rows", self.get(PrivateLeavingRows, { workspace, callerKey: callerKey(principal) }).rows)
+				.value,
+		}),
+		{ admit: admitSharer },
 	);
 }
 

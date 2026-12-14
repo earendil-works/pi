@@ -11,6 +11,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+	type Context,
 	callerKeyOf,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
@@ -19,6 +20,7 @@ import {
 	Locate,
 	obj,
 	type P4Principal,
+	type PersonId,
 	type PluginFacet,
 	plugin,
 	type Reference,
@@ -30,8 +32,9 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { Gives, NEW_AGENTS, type Subtree, serveThingReferences, workspaceServer } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
+import { MovePreview } from "../../src/things/moves.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { eventually } from "../until.ts";
 import { Board, Defaults, FIXED_FACET, resetFixed, TestArea, TestCrew, TestLeaf, TestRoom } from "./kinds.ts";
@@ -847,5 +850,182 @@ describe("what a move changes for holders", () => {
 			context,
 			{ principal: { kind: "person", person: kim, name: "Kim" } },
 		);
+	});
+});
+
+/**
+ * Runs `fn` as person `person` holding `MovePreview` with `params`, its report watched from its first value: the report
+ * member, each failure the watch got (a refusal while held) and its first failure, once it comes. Rejects as the hold
+ * does (a denied caller).
+ */
+function holdingPreview(
+	person: PersonId,
+	params: { readonly parent: WorkspaceId; readonly workspace: WorkspaceId; readonly to: WorkspaceId },
+	fn: (
+		report: Reference<typeof MovePreview>["report"],
+		failures: { readonly all: unknown[]; readonly first: Promise<unknown> },
+		ctx: Context,
+	) => Promise<void>,
+): Promise<void> {
+	return w.host.root(
+		async (ctx) => {
+			const ref = await ctx.get(MovePreview, params, { readyTimeout: 500 });
+			const first = Promise.withResolvers<unknown>();
+			const failures = { all: [] as unknown[], first: first.promise };
+			(await ref.report.watch(ctx)).start(async (call) => {
+				if (call.kind !== "failed") return;
+				failures.all.push(call.error);
+				first.resolve(call.error);
+			});
+			await fn(ref.report, failures, ctx);
+		},
+		context,
+		{ principal: { kind: "person", person, name: "Ada" } },
+	);
+}
+
+// Page audit round 2, §5.9 (base-things M3): the report as an object the dialog holds per destination, read again whole
+// at each change of the World that can touch it (the stored choices with it), instead of a method answered once.
+describe("the move's preview, held", () => {
+	it("keeps the report live: a role at the destination, a group use below, the stored choices read again with them", async () => {
+		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
+		const bob = await store.createPerson({ name: "Bob", madeBy: BY }, context);
+		const a = await make(pi, "A");
+		const b = await make(pi, "B");
+		const moved = await make(a, "W");
+		for (const at of [a, b])
+			await store.setRole(
+				{ workspace: at, party: { kind: "person", person: ada }, role: "editor", source: BY, by: BY },
+				context,
+			);
+		const bobParty = { kind: "person", person: bob } as const;
+		await store.setRole({ workspace: a, party: bobParty, role: "editor", source: BY, by: BY }, context);
+		const lost = await store.make({ kind: Board.name, workspace: a, name: "Box", input: {}, by: BY }, context);
+		await holdingPreview(ada, { parent: a, workspace: moved, to: b }, async (report, failures, ctx) => {
+			assert.deepEqual(
+				report.value.parties.map(({ partyKey }) => partyKey),
+				[`person/${bob}`],
+				"Bob comes in only through A",
+			);
+			assert.deepEqual(report.value.choices, []);
+			await store.setRole({ workspace: b, party: bobParty, role: "viewer", source: BY, by: BY }, context);
+			await until(report, (now) => now.parties.length === 0, within("Bob's row at B keeps him", ctx));
+			// A choice naming the lost thing tells nothing itself; the next change the World tells reads it with the rest.
+			CHOICES.set(moved, lost);
+			const group = await store.makeWorkspaceGroup({ workspace: a, name: "A's" }, context);
+			await store.setRole(
+				{ workspace: moved, party: { kind: "group", group }, role: "editor", source: BY, by: BY },
+				context,
+			);
+			await until(report, (now) => now.groupUses.roles === 1, within("the group's use below", ctx));
+			assert.deepEqual(
+				report.value.choices.map(({ thing, count }) => [thing, count]),
+				[[lost, 1]],
+				"the stored choice read in the same report",
+			);
+			assert.deepEqual(failures.all, []);
+		});
+	});
+
+	it("reads again at what comes down at the destination and at an invite below using a group from above", async () => {
+		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
+		const a = await make(pi, "A");
+		const c = await make(pi, "C");
+		const moved = await make(a, "W");
+		const party = { kind: "person", person: ada } as const;
+		for (const at of [a, c])
+			await store.setRole({ workspace: at, party, role: "editor", source: BY, by: BY }, context);
+		const defaults = { kind: Defaults.name, input: {}, by: BY };
+		const ofA = await store.make({ ...defaults, workspace: a, name: "A's defaults" }, context);
+		const group = await store.makeWorkspaceGroup({ workspace: a, name: "A's" }, context);
+		await holdingPreview(ada, { parent: a, workspace: moved, to: c }, async (report, failures, ctx) => {
+			assert.deepEqual(
+				report.value.things.map(({ thing }) => thing),
+				[ofA],
+				"C gives no Defaults: A's stops coming",
+			);
+			await store.make({ ...defaults, workspace: c, name: "C's defaults" }, context);
+			await until(report, (now) => now.things.length === 0, within("C gives its own Defaults", ctx));
+			await store.createInvite({ workspace: moved, role: "viewer", group, by: party }, context);
+			await until(report, (now) => now.groupUses.invites === 1, within("the invite's group use", ctx));
+			assert.deepEqual(failures.all, []);
+		});
+	});
+
+	it("fails while the move would be refused and comes back with the next report", async () => {
+		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
+		const a = await make(pi, "A");
+		const b = await make(pi, "B");
+		const moved = await make(a, "W");
+		const s1 = await make(moved, "s1", TestLeaf.name);
+		const party = { kind: "person", person: ada } as const;
+		for (const at of [a, b])
+			await store.setRole({ workspace: at, party, role: "editor", source: BY, by: BY }, context);
+		await holdingPreview(ada, { parent: a, workspace: moved, to: b }, async (report, failures, ctx) => {
+			assert.equal(report.value.archivedLeftOut, false);
+			await store.setRole({ workspace: b, party, role: "viewer", source: BY, by: BY }, context);
+			const refusal = await failures.first;
+			assert.ok(isChordError(refusal) && refusal.code === "forbidden", "refused as the move is");
+			await store.setRole({ workspace: b, party, role: "editor", source: BY, by: BY }, context);
+			// An archive below: the next report says archived places are left out.
+			await store.setArchived({ parent: moved, workspace: s1, archived: true }, context);
+			await until(report, (now) => now.archivedLeftOut, within("the report after the refusal", ctx));
+			// Removing the archived one changes no cache: the archive-family write tells it.
+			await store.removeWorkspace({ parent: moved, workspace: s1 }, context);
+			await until(report, (now) => !now.archivedLeftOut, within("the archived one removed below", ctx));
+		});
+	});
+
+	it("folds the changes told while a report is read into one more read", async () => {
+		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
+		const a = await make(pi, "A");
+		const b = await make(pi, "B");
+		const moved = await make(a, "W");
+		const party = { kind: "person", person: ada } as const;
+		for (const at of [a, b])
+			await store.setRole({ workspace: at, party, role: "editor", source: BY, by: BY }, context);
+		const people: PersonId[] = [];
+		for (let i = 0; i < 4; i++) people.push(await store.createPerson({ name: `P${i}`, madeBy: BY }, context));
+		await holdingPreview(ada, { parent: a, workspace: moved, to: b }, async (report, _failures, ctx) => {
+			const start = Promise.withResolvers<void>(),
+				finish = Promise.withResolvers<void>();
+			let reads = 0;
+			waiting = {
+				started: () => {
+					reads++;
+					start.resolve();
+				},
+				wait: finish.promise,
+			};
+			const viewerAtA = (person: PersonId) =>
+				store.setRole(
+					{ workspace: a, party: { kind: "person", person }, role: "viewer", source: BY, by: BY },
+					context,
+				);
+			try {
+				await viewerAtA(people[0]!);
+				// That change's read is out, waiting at the contribution: three more changes come meanwhile.
+				await start.promise;
+				for (const person of people.slice(1)) await viewerAtA(person);
+				finish.resolve();
+				await until(report, (now) => now.parties.length === 4, within("the four people from A", ctx));
+				assert.equal(reads, 2, "the read out, and one more for the three changes told during it");
+			} finally {
+				waiting = undefined;
+				finish.resolve();
+			}
+		});
+	});
+
+	it("is denied without Move at the parent", async () => {
+		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
+		const a = await make(pi, "A");
+		const b = await make(pi, "B");
+		const moved = await make(a, "W");
+		await store.setRole(
+			{ workspace: a, party: { kind: "person", person: ada }, role: "viewer", source: BY, by: BY },
+			context,
+		);
+		await assert.rejects(holdingPreview(ada, { parent: a, workspace: moved, to: b }, async () => {}));
 	});
 });

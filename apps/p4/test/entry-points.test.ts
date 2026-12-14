@@ -300,6 +300,7 @@ describe("the entry points", () => {
 			"WorkerRunnerWraps",
 			"WorkerRunners",
 			"WorkspaceKindOf",
+			"WorkspaceOfKind",
 			"abortWhenLost",
 			"acceptHostKey",
 			"admitOwner",

@@ -584,7 +584,7 @@ export class AccessRules implements Asks {
 		}
 		return {
 			things: previewed,
-			agents: link.agentsOn === undefined ? [] : this.#agentsHere(workspace, link.agentsOn, who),
+			agents: link.agentsOn === undefined ? [] : this.agentsHere(workspace, link.agentsOn, who),
 		};
 	}
 
@@ -592,7 +592,7 @@ export class AccessRules implements Asks {
 	 * The things at `workspace` implementing `implementing` that `who` is let in on and its own agents have a tick on
 	 * now; none outside a session (no own agents' row there: no walk).
 	 */
-	#agentsHere(workspace: WorkspaceId, implementing: KindName, who: Who): ThingId[] {
+	agentsHere(workspace: WorkspaceId, implementing: KindName, who: Who): ThingId[] {
 		const session = sessionOf(workspace);
 		const key = partyKey({ kind: "agent", session });
 		if (this.reads.roles.get({ at: workspace, partyKey: key }) === undefined) return [];

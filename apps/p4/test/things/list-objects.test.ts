@@ -33,13 +33,28 @@ import {
 	type ThingListRow,
 	ThingsList,
 	until,
+	type Watchable,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ids, within } from "@earendil-works/p4/v1/testing";
 import { GroupAccess, ThingsStore, WorkspaceKinds } from "../../src/things/contract.server.ts";
 import { partyKey, sourceKey } from "../../src/things/contract.ts";
 import { hereOf, shareList, shareRow } from "../../src/things/list-rows.ts";
-import { InviteLinks, ShareList, ThingRowOrder } from "../../src/things/lists.ts";
+import {
+	InviteAgents,
+	InviteLink,
+	InviteLinks,
+	InvitePreview,
+	type LinkPerson,
+	PartyInherited,
+	type PersonRoleRow,
+	PersonRoles,
+	type PreviewedThing,
+	type PrivateLeaving,
+	PrivatePreview,
+	ShareList,
+	ThingRowOrder,
+} from "../../src/things/lists.ts";
 import { locatedThing } from "../../src/things/locate.ts";
 import { locatedOf } from "../../src/things/located.ts";
 import type { InviteId } from "../../src/things/people.ts";
@@ -1880,5 +1895,216 @@ describe("Share's answers from the World, round 2", () => {
 		assert.deepEqual([row?.role, row?.rowHere, row?.opens], ["editor", false, true], "Crew's role, Kim's own fields");
 		// Astra, round 3: what Kim would have without a row of her own is hers (Crew's Editor here), not Crew's.
 		assert.deepEqual(row?.inherited, { role: "editor", from: team }, "Kim's own inherited: Crew's Editor at Team");
+	});
+});
+
+/**
+ * Runs `fn` as `principal` holding list object `List` with `params`, its list member `member` followed; its rows now.
+ * Rejects as the hold does (a denied caller).
+ */
+function holdingRows<R>(
+	principal: P4Principal,
+	List: Contract,
+	params: Record<string, unknown>,
+	member: string,
+	fn: (rows: () => readonly R[], watched: Watchable<unknown>, ctx: Ctx<P4Principal>) => Promise<void>,
+): Promise<void> {
+	return w.host.root(
+		async (ctx) => {
+			const ref = (await ctx.get(List as typeof ThingsList, params as never, {
+				readyTimeout: 500,
+			})) as unknown as Record<string, Watchable<{ readonly rows: readonly unknown[] } | undefined>>;
+			const list = ref[member]!;
+			(await list.watch(ctx)).start(async () => {});
+			await until(list, (value) => value !== undefined, within(`the whole ${member}`, ctx));
+			await fn(() => list.value!.rows as readonly R[], list, ctx);
+		},
+		context,
+		{ principal },
+	);
+}
+
+// Page audit round 2, §5.9: the confirmations' facts as objects the sheets hold, live while they show (target §10, §11),
+// a selected link's people and a person's roles held alone (things-a M1, M2, M3; things-b M2).
+describe("the confirmations' previews and the selected rows", () => {
+	it("previews an invite link live: a role of its group's changed, a thing made here; nothing for a link the caller may not make", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team, "admin");
+		const plan = await board(team, "Plan");
+		const crew = await store.makeWorkspaceGroup({ workspace: team, name: "Crew" }, context);
+		const params = { workspace: team, thing: "", role: "viewer", group: crew };
+		await holdingRows<PreviewedThing>(ann.principal, InvitePreview, params, "things", async (rows, list, ctx) => {
+			const ticksOf = (thing: ThingId) => rows().find((row) => row.thing === thing)?.ticks ?? [];
+			assert.ok(!ticksOf(plan).includes("write"), "the link's Viewer reads only");
+			await role(team, { kind: "group", group: crew }, "admin");
+			await until(list, () => ticksOf(plan).includes("write"), within("the group's Admin row", ctx));
+			const notes = await board(team, "Notes");
+			await until(list, () => ticksOf(notes).length > 0, within("a thing made here", ctx));
+		});
+		// A group a Share holder here doesn't manage (an owners' group): such a link would be refused, so it previews nothing.
+		const owners = await store.makeGroup({ name: "Owners' crew", managedBy: { kind: "people" } }, context);
+		await holdingRows<PreviewedThing>(
+			ann.principal,
+			InvitePreview,
+			{ ...params, group: owners },
+			"things",
+			async (rows) => {
+				assert.deepEqual(rows(), [], "no rows for a link its write would refuse");
+			},
+		);
+		const bob = await person("Bob", team, "editor");
+		await assert.rejects(
+			holdingRows(bob.principal, InvitePreview, params, "things", async () => {}),
+			/nothing given here/,
+		);
+	});
+
+	it("lists no agents' things outside a session, for a Share holder; denies anyone else", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team, "admin");
+		const params = { workspace: team, agentsOn: ids.kind("pi.environments.machine") };
+		await holdingRows(ann.principal, InviteAgents, params, "agents", async (rows) => {
+			assert.deepEqual(rows(), [], "a place with no own agents");
+		});
+		const bob = await person("Bob", team, "editor");
+		await assert.rejects(
+			holdingRows(bob.principal, InviteAgents, params, "agents", async () => {}),
+			/nothing given here/,
+		);
+	});
+
+	it("names the parties Private would stop coming in, live as a row is set above", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team, "admin");
+		const kim = await person("Kim", pi, "viewer");
+		await holdingRows<PrivateLeaving>(
+			ann.principal,
+			PrivatePreview,
+			{ workspace: team },
+			"leaving",
+			async (rows, list, ctx) => {
+				const leaving = () => rows().map((row) => row.name);
+				assert.deepEqual(leaving(), ["Kim"], "Kim's Viewer comes from Pi; the owners' Admin rows pass");
+				await person("Leo", pi, "participant");
+				await until(list, () => leaving().includes("Leo"), within("Leo given a role above", ctx));
+				await role(team, kim.party, "viewer");
+				await until(list, () => !leaving().includes("Kim"), within("Kim's own row here keeps her", ctx));
+			},
+		);
+	});
+
+	it("lists one link's people alone, live as a role elsewhere decides whether a revoke removes them", async () => {
+		const family = await plain(pi, "Family");
+		const other = await plain(pi, "Other");
+		const owner = await store.machineOwner({}, context);
+		const asOwner: P4Principal = { kind: "person", person: owner.person, name: owner.name };
+		const by = { kind: "person", person: owner.person } as const;
+		const { link, invite } = await store.createInvite(
+			{ workspace: family, role: "viewer", uses: "unlimited", by },
+			context,
+		);
+		const second = await store.createInvite({ workspace: family, role: "viewer", by }, context);
+		const redeemed = await store.redeemInvite({ link, name: "Mia" }, context);
+		assert.ok(redeemed.kind === "made");
+		assert.equal((await store.redeemInvite({ link: second.link, name: "Bo" }, context)).kind, "made");
+		await holdingRows<LinkPerson>(
+			asOwner,
+			InviteLink,
+			{ workspace: family, invite },
+			"people",
+			async (rows, list, ctx) => {
+				assert.deepEqual(
+					rows().map(({ name, goes }) => [name, goes]),
+					[["Mia", true]],
+					"this link's people only",
+				);
+				await role(other, { kind: "person", person: redeemed.person }, "viewer");
+				await until(
+					list,
+					() => rows()[0]?.goes === false,
+					within("the link's sheet: Mia kept by a role elsewhere", ctx),
+				);
+			},
+		);
+		// A link made elsewhere is no link of this place.
+		await holdingRows<LinkPerson>(asOwner, InviteLink, { workspace: other, invite }, "people", async (rows) => {
+			assert.deepEqual(rows(), []);
+		});
+		// A link that expires has no people from then on, with no write.
+		const brief = await store.createInvite(
+			{ workspace: family, role: "viewer", uses: "unlimited", expires: 1500, by },
+			context,
+		);
+		assert.equal((await store.redeemInvite({ link: brief.link, name: "Ed" }, context)).kind, "made");
+		await holdingRows<LinkPerson>(
+			asOwner,
+			InviteLink,
+			{ workspace: family, invite: brief.invite },
+			"people",
+			async (rows, list, ctx) => {
+				assert.deepEqual(
+					rows().map(({ name }) => name),
+					["Ed"],
+				);
+				await until(list, () => rows().length === 0, within("the brief link expired", ctx));
+			},
+		);
+	});
+
+	it("lists one person's roles for an owner, live; denies anyone else", async () => {
+		const team = await plain(pi, "Team");
+		const kim = await person("Kim", team, "viewer");
+		const plan = await board(team, "Plan");
+		const owner = await store.machineOwner({}, context);
+		const asOwner: P4Principal = { kind: "person", person: owner.person, name: owner.name };
+		await holdingRows<PersonRoleRow>(asOwner, PersonRoles, { person: kim.id }, "roles", async (rows, list, ctx) => {
+			assert.deepEqual(
+				rows().map(({ place, thing, role: rung }) => [place, thing?.name ?? null, rung]),
+				[["Team", null, "viewer"]],
+			);
+			await role(team, kim.party, "editor", plan);
+			await until(list, () => rows().length === 2, within("Kim's row on Plan", ctx));
+			assert.deepEqual(rows().find((row) => row.thing !== null)?.at, plan, "keyed by where it is set");
+		});
+		await assert.rejects(holdingRows(kim.principal, PersonRoles, { person: kim.id }, "roles", async () => {}));
+	});
+
+	it("follows what a party would have without its own row, live as a row from above changes; denies a non-Share holder", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team, "admin");
+		const kim = await person("Kim", pi, "viewer");
+		await role(team, kim.party, "editor");
+		const plan = await board(team, "Plan");
+		const params = { workspace: team, thing: ids.thing(""), party: partyKey(kim.party) };
+		await w.host.root(
+			async (ctx) => {
+				const ref = await ctx.get(PartyInherited, params, { readyTimeout: 500 });
+				const onPlan = await ctx.get(PartyInherited, { ...params, thing: plan }, { readyTimeout: 500 });
+				assert.deepEqual(
+					ref.inherited.value,
+					{ role: "viewer", from: pi },
+					"Kim's Viewer at Pi, not her own Editor",
+				);
+				assert.deepEqual(onPlan.inherited.value, { role: "editor", from: team }, "on Plan: her row at Team");
+				(await ref.inherited.watch(ctx)).start(async () => {});
+				await role(pi, kim.party, "participant");
+				await until(ref.inherited, (now) => now?.role === "participant", within("Kim's row at Pi changed", ctx));
+				await store.unsetRole({ workspace: pi, party: kim.party }, context);
+				await until(ref.inherited, (now) => now === null, within("nothing from above", ctx));
+			},
+			context,
+			{ principal: ann.principal },
+		);
+		const bob = await person("Bob", team, "editor");
+		await assert.rejects(
+			w.host.root(
+				async (ctx) => {
+					await ctx.get(PartyInherited, params, { readyTimeout: 500 });
+				},
+				context,
+				{ principal: bob.principal },
+			),
+			/nothing given here/,
+		);
 	});
 });

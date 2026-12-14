@@ -31,6 +31,7 @@ import type { InterfaceIdentity } from "./interface.ts";
 import { kindView, ThingKindsView, workspaceKindView } from "./kinds-view.ts";
 import { serveLists } from "./list-objects.ts";
 import { serveMe } from "./me-object.ts";
+import { serveMovePreview } from "./move-preview.ts";
 import { serveMyMarks } from "./my-marks.ts";
 import { serveOne } from "./one.ts";
 import { serveOwnerAccess } from "./owner-access.ts";
@@ -108,6 +109,7 @@ export default defineFacet((host) => {
 	serveInterfaceReports(host);
 	serveGives(host);
 	serveLists(host);
+	serveMovePreview(host);
 	serveSelectionList(host);
 	serveOne(host);
 	serveThingsObjects(host);

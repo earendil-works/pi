@@ -25,8 +25,8 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { serveMarks, workspaceServer } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { ThingsStore, WorkspaceKinds } from "../../src/things/contract.server.ts";
+import { ids, within } from "@earendil-works/p4/v1/testing";
+import { ThingsStore, WorkspaceKinds, WorkspaceOfKind } from "../../src/things/contract.server.ts";
 import { partyKey } from "../../src/things/contract.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { TreeWrites } from "../../src/things/tree.ts";
@@ -575,5 +575,32 @@ describe("whether a workspace of a kind exists, not removed", () => {
 		// A standing one sorting after the cut ones is still found.
 		await workspace(pi, "Zed", AgentContainer.name);
 		assert.equal(await store.hasWorkspaceOfKind({ kind: AgentContainer.name }, context), true);
+	});
+
+	// Page audit round 2, §5.9: followed, for a new Pi's onboarding (backup's restore offer), instead of asked once.
+	it("follows it live: one made, archived, removed while archived, its parent removed before the sweep", async (t) => {
+		await w.host.root(async (ctx) => {
+			const kind = { kind: AgentContainer.name };
+			const ref = await ctx.get(WorkspaceOfKind, kind);
+			(await ref.exists.watch(ctx)).start(async () => {});
+			assert.equal(ref.exists.value, false, "none yet");
+			const team = await workspace(pi, "Team");
+			const cohort = await workspace(team, "Cohort", AgentContainer.name);
+			await until(ref.exists, (now) => now, within("one made", ctx));
+			await archive(team, cohort);
+			const fresh = await ctx.get(WorkspaceOfKind, kind);
+			assert.equal(fresh.exists.value, true, "an archived one counts");
+			fresh.release();
+			await store.removeWorkspace({ parent: team, workspace: cohort }, context);
+			await until(ref.exists, (now) => !now, within("the archived one removed", ctx));
+			await workspace(team, "Gone", AgentContainer.name);
+			await until(ref.exists, (now) => now, within("another made", ctx));
+			t.mock.method(TreeWrites.prototype, "clear", async () => {
+				throw new Error("the removal's sweep held");
+			});
+			t.mock.method(console, "error", () => {});
+			await store.removeWorkspace({ workspace: team }, context);
+			await until(ref.exists, (now) => !now, within("its parent removed, the sweep held", ctx));
+		}, context);
 	});
 });

@@ -371,6 +371,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			onPath: async (workspace, asker, observer) => world?.attachOnPath(workspace, asker, observer),
 			line: async (workspace, observer) => world?.attachLine(workspace, observer),
 			activity: async (workspace, observer) => world?.attachActivity(workspace, observer),
+			kindPulse: async (kind, observer) => world?.attachKindPulse(kind, observer),
 			// Asked only once the handle is open: the World exists then.
 			pi: () => world!.pi,
 			archived: async (source, observer) => world?.attachArchived(source, observer),

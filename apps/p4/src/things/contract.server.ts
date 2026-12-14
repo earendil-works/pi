@@ -806,6 +806,18 @@ export const WorkspaceKindOf = thingsPlugin.local("workspace-kind", {
 });
 
 /**
+ * Whether a workspace of workspace kind `kind` exists in this Pi, live or archived, not removed (one below a removed
+ * workspace counts as removed): `Things.hasWorkspaceOfKind`'s rule, live (target §8; a new Pi's onboarding follows it
+ * while it offers a restore). Read again by the method's rule at each commit that may change it: a line of the kind
+ * made, archived or restored, any line removed (a cut) or an archived one. Server code only.
+ */
+export const WorkspaceOfKind = thingsPlugin.local("workspace-of-kind", {
+	version: 1,
+	params: { kind: KindName },
+	members: { exists: bool() },
+});
+
+/**
  * Persons for other plugins' server code (target §10), a facade over the things store's (ERNDL-1290): their names, and
  * the people writes a sign-in makes (a person made by a provider, a provider's groups, an invite link redeemed and
  * spent, the machine's owner). Trusted: server code only.
@@ -1017,6 +1029,15 @@ export type AccessHandle = {
 		observer: FollowObserver<unknown>,
 		context: Context,
 	): Promise<FollowAttachment<boolean> | undefined>;
+	/**
+	 * Attaches to the pulse of workspace kind `kind`'s lines (`WorkspaceOfKind`): a count raised at each commit that may
+	 * change whether a workspace of the kind stands; `undefined` once ended.
+	 */
+	kindPulse(
+		kind: KindName,
+		observer: FollowObserver<unknown>,
+		context: Context,
+	): Promise<FollowAttachment<number> | undefined>;
 	/** Pi's id: fixed for the store's life (`Workspace { workspace: "" }` holds Pi). */
 	pi(): WorkspaceId;
 	/** Attaches to `workspace`'s line as `Workspace.info` shows it (`null`: none); `undefined` once ended. */

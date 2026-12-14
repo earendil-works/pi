@@ -27,19 +27,31 @@ import type {
 } from "@earendil-works/p4/v1";
 import type { AccessRules, GroupMeeting, Who } from "./access-rules.ts";
 import { type AllGroupsSource, allGroups } from "./all-groups.ts";
-import { type AllPeopleSource, allPeople } from "./all-people.ts";
+import { type AllPeopleSource, allPeople, type PersonRolesSource, personRoles } from "./all-people.ts";
 import type { Caches, GroupLine, PersonLine, RoleLine, ThingLine } from "./caches.ts";
 import { type Caller, NO_KIND, type Party, partyKey, partyOf, type Source } from "./contract.ts";
-import { type AllLinksSource, allInviteLinks, type InviteLinksSource, inviteLinks } from "./invite-links.ts";
+import {
+	type AllLinksSource,
+	allInviteLinks,
+	type InviteLinksSource,
+	inviteLinks,
+	type LinkPeopleSource,
+	linkPeople,
+} from "./invite-links.ts";
 import { labelled, labelOf } from "./labels.ts";
 import {
+	AgentsThingOrder,
+	LinkPersonOrder,
 	LinkRowOrder,
 	type ManagedRow,
 	ManagedRowOrder,
+	PersonRoleRowOrder,
 	PickerRowOrder,
 	PiGroupRowOrder,
 	PiLinkRowOrder,
 	PiPersonRowOrder,
+	PreviewedThingOrder,
+	PrivateLeavingOrder,
 	type ShareBy,
 	type ShareRow,
 	ShareRowOrder,
@@ -50,6 +62,16 @@ import {
 import type { LocateSource, PlaceSource } from "./located.ts";
 import type { Kinds } from "./lookup.ts";
 import { type PickerSource, pickerList } from "./picker.ts";
+import {
+	type InheritedSource,
+	type InviteAgentsSource,
+	type InvitePreviewSource,
+	inviteAgents,
+	invitePreview,
+	type MovePulseSource,
+	type PrivatePreviewSource,
+	privateLeaving,
+} from "./previews.ts";
 import type { RoleAnswer } from "./role-at.ts";
 import type { Answer, ThingHere, WorkspaceAccess } from "./rules.ts";
 import { NO_PARENT } from "./tables.ts";
@@ -373,7 +395,7 @@ export function shareList(
  * Thing `thing` as available in the caller's workspace, when they are let in on it there or may share it (a thing of
  * a kind whose ticks are its agents' only has people only through its Share holders, `sharesThing`); else none.
  */
-function onThing(
+export function onThing(
 	r: ListReads,
 	here: Here,
 	thing: ThingId,
@@ -614,7 +636,11 @@ const NO_MEETING: GroupMeeting = { kind: "none" };
  * A keyed value's source as its object names it: where one target sits (`Locate`), or where one thing lives for its
  * asker (`ThingPlace`).
  */
-export type KeyedSource = ({ readonly kind: "locate" } & LocateSource) | ({ readonly kind: "place" } & PlaceSource);
+export type KeyedSource =
+	| ({ readonly kind: "locate" } & LocateSource)
+	| ({ readonly kind: "place" } & PlaceSource)
+	| ({ readonly kind: "inherited" } & InheritedSource)
+	| ({ readonly kind: "movePulse" } & MovePulseSource);
 
 /** A computed list's source as its object names it: which list, where, for whom, filtered how. */
 export type ComputedSource =
@@ -624,7 +650,12 @@ export type ComputedSource =
 	| ({ readonly list: "allLinks"; readonly workspace: WorkspaceId } & AllLinksSource)
 	| ({ readonly list: "allGroups"; readonly workspace: WorkspaceId } & AllGroupsSource)
 	| ({ readonly list: "allPeople"; readonly workspace: WorkspaceId } & AllPeopleSource)
-	| ({ readonly list: "picker" } & PickerSource);
+	| ({ readonly list: "picker" } & PickerSource)
+	| ({ readonly list: "linkPeople" } & LinkPeopleSource)
+	| ({ readonly list: "personRoles"; readonly workspace: WorkspaceId } & PersonRolesSource)
+	| ({ readonly list: "invitePreview" } & InvitePreviewSource)
+	| ({ readonly list: "inviteAgents" } & InviteAgentsSource)
+	| ({ readonly list: "privateLeaving" } & PrivatePreviewSource);
 
 /**
  * The World's spec of `source`'s rows: where and for whom, its list's order, its rows computed over `r`, whole and by
@@ -692,6 +723,18 @@ export function rowsSpecOf(r: ListReads, source: ComputedSource): RowsSpec<Schem
 				compute: () => pickerList(r, source, r.pickerRead),
 				keyed: { kind: "parties", keyOf: partyKeyOf },
 			};
+		// The selected link's people, a person's roles and the confirmations' previews: asked again whole, never patched
+		// by key (`world.ts`).
+		case "linkPeople":
+			return { ...base, order: LinkPersonOrder, compute: () => linkPeople(r, source), keyed: undefined };
+		case "personRoles":
+			return { ...base, order: PersonRoleRowOrder, compute: () => personRoles(r, source), keyed: undefined };
+		case "invitePreview":
+			return { ...base, order: PreviewedThingOrder, compute: () => invitePreview(r, source), keyed: undefined };
+		case "inviteAgents":
+			return { ...base, order: AgentsThingOrder, compute: () => inviteAgents(r, source), keyed: undefined };
+		case "privateLeaving":
+			return { ...base, order: PrivateLeavingOrder, compute: () => privateLeaving(r, source), keyed: undefined };
 	}
 }
 
