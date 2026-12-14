@@ -44,9 +44,20 @@ if (process.env.NODE_TEST_CONTEXT !== undefined) {
 
 /** `context` naming a wait on it (`until` of `/v1`): no deadline; a case that timed out prints it among the waits it began. */
 export function within(what: string, context: Context): Context {
+	return withAbortSignal(
+		begin(() => what),
+		context,
+	);
+}
+
+/**
+ * Keeps a wait the running case begins, named by `what` (read when printed): a case that timed out prints it among the
+ * waits it began, and the answered signal aborts then. Outside a case's body the wait is not kept.
+ */
+export function begin(what: () => string): AbortSignal {
 	const end = new AbortController();
-	begun.current()?.add({ what: () => what, end });
-	return withAbortSignal(end.signal, context);
+	begun.current()?.add({ what, end });
+	return end.signal;
 }
 
 /**

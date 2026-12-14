@@ -264,7 +264,7 @@ view at an address. What is faked is the server side and the browser:
 | any other contract | a `StandIn` of the test's own, `{ serve: (host, calls) => host.serve(Contract, factory, { admit }) }`: Chord's own serve on the stand-in server's host, its members from `standInValue` and `standInRows` (a list: `rows.list(self, "list").value`, the rows' `StandInList` in `serve` too), its methods recording themselves (`calls.record(call)`, or `calls.answer(call, ctx)` to record and answer as `answers` says, `calls.respond(call, ctx)` to answer one recorded already); `RolePlaces` so: `test/page-stand-ins.test.tsx`, "serves a contract with a `StandIn` of the test's own" |
 | other plugins' components | `components: [componentOf(Token, Fake)]`; or a built-in's real page facet, `builtIns: ["things", "layout", …]`, built as a Pi builds it (most pages want `things`: `SheetFrame`, the rows, `PageView`) |
 | the calls the page makes | each recorded in `log.calls` as it is made, once: `MyMarks.set` and `MyPreferences.set` change the model; `SelectionList.more` loads the next page; a kind's stand-in answers its own methods (its `answer` passing one to `answers`); every other (`Workspace`'s, `DefaultApp.setApp`, …) is answered by `answers(call)`, refused where it answers `undefined` |
-| the browser | jsdom, a window per page stand-in; a recorded history (`RecordedWindow`) and `navigation`; media queries from `viewport` (`PHONE`, `DESKTOP`) and `colorScheme`; `localStorage` seeded by `storage`; no layout (`ResizeObserver` never calls back, a range's rects are empty, an element has no animations, an input event no target ranges: what Elanor's composer and Base UI call); `AbortController` and `AbortSignal` the window's (jsdom refuses Node's signal in `addEventListener`); an asset imported by `?url` (a `.wasm`) is its `file:` URL, never fetched. A popup positioned by Floating UI reads its anchor as out of view (every rect is empty), so a list that takes keys only while its anchor shows (Elanor's composer suggestions: Escape, arrows, Enter and Tab) takes none: those keys are a browser case's |
+| the browser | jsdom, a window per page stand-in; a recorded history (`RecordedWindow`) and `navigation`; media queries from `viewport` (`PHONE`, `DESKTOP`) and `colorScheme`; `localStorage` seeded by `storage`; no layout (`ResizeObserver` never calls back, a range's rects are empty, an element has no animations, an input event no target ranges: what Elanor's composer and Base UI call); `AbortController` and `AbortSignal` stay Node's, and the DOM's `addEventListener` takes Node's signal (jsdom alone refuses it; a window's controller as the global would keep closed windows alive; a bridge per signal and window, ended when the window closes: `test/stand-in-window.test.tsx`); an asset imported by `?url` (a `.wasm`) is its `file:` URL, never fetched. A popup positioned by Floating UI reads its anchor as out of view (every rect is empty), so a list that takes keys only while its anchor shows (Elanor's composer suggestions: Escape, arrows, Enter and Tab) takes none: those keys are a browser case's |
 
 ```tsx
 // plugins/coding/test/rail-foot.test.tsx (excerpts)
@@ -297,7 +297,9 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
   their place in the order, so a list's window keeps its end), `setPreference`, `setViewport`, `setLanguage`), `back()`
   and `forward()` (the person's, synchronous), `history` (`index`, `url`, `urls()`); `host` and `server` are the two
   Chord hosts. Text goes into an editor (the composer's field) by `insertText(element, text)` (`/v1/testing/page`): one
-  `insertText` input carrying the whole text, as a browser's input method commits it (the browser driver's `type`);
+  `insertText` input carrying the whole text, as a browser's input method commits it (the browser driver's `type`), at
+  the caret a click put in the field (`await page.user.click(field)` first: unlike the driver's `type` it doesn't
+  click; with no caret in the field it throws, changing nothing);
   `user.keyboard` types a key at a time, and an editor reads that differently (a list answering `@Le` makes a chip at
   the next space). Keys stay `user.keyboard`'s, but a list that takes keys only while its anchor shows takes none here
   (the Faked table, "the browser"): a case pressing Escape, arrows, Enter or Tab in the composer's suggestions keeps
@@ -317,9 +319,15 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
   before it threw, what failed thrown together. A start that fails closes what it opened and throws its own error. A
   case closes its page in `afterEach`.
 - **Waits:** Testing Library's `findBy…` and `waitFor`, with no deadline of their own (the register sets it): the
-  case timeout is the guard. Inside `waitFor` as everywhere, assert on text, counts and `=== null`, never with an
-  element as an operand ("Footguns", "An element in a comparing assertion"): `waitFor` polls, so a check that fails
-  once before it passes runs that failure too.
+  case timeout is the guard, and a case that times out prints the waits it began as `within` does, each by its line
+  in the test file and that line's source (a helper's wait with its callers' lines: `waitFor at x.test.tsx:14: const
+  shows = … \n from x.test.tsx:231: await shows('[data-suggestion="X now"]');`), so a mutation's `fails` names the
+  wait's expression (`test/timed-out.test.ts`; such a wait runs on until the file ends, as `--test-force-exit` ends
+  it); first among them what its page reported so far (`errors`: once the case failed, its teardown's check of them
+  is not reported). A case gives its page to its teardown as soon as it has it, before rendering or waiting, so a
+  first render that throws still closes the page and its error shows in `errors`. Inside `waitFor` as everywhere,
+  assert on text, counts and `=== null`, never with an element as an operand ("Footguns", "An element in a comparing
+  assertion"): `waitFor` polls, so a check that fails once before it passes runs that failure too.
 - **The identity rule's shape** (page.md, "Identity"): render the component, bump it with nothing changed, the
   hook's answer is the same object (`Object.is`); change the source (`behavior.setFacts`, `setTicks`), the answer is a
   new one. The base runs every exported hook's fixture this way on stand-ins: `test/hook-identity-stand-ins.test.tsx`.

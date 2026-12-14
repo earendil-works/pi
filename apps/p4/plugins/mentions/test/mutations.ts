@@ -17,8 +17,10 @@ import { type Mutation, mutate } from "../../../test/mutate.ts";
 const M = "plugins/mentions";
 const WORKER = [`${M}/test/worker.test.ts`];
 const THINGS = [`${M}/test/things-type.test.ts`];
-// The page's rules on page stand-ins (`web.test.tsx`; ERNDL-1768): a wait there that a mutant hangs prints no
-// expression at the case's timeout, so their `fails` name the failed case.
+// The page's rules on page stand-ins (`web.test.tsx`; ERNDL-1768): each `fails` is what the rule's failure prints,
+// never a case's title: an assertion's message, an error the page reported (the case's teardown asserts them), or a
+// wait a mutant hangs, printed at the case's timeout by its line's source (`testing/page/waits.ts`). Without the
+// `@` entry's two spaces the probe's `@` entry no longer merges with it: the conflict is the rule's failure.
 const PAGE = [`${M}/test/web.test.tsx`];
 const MARKS = ["plugins/transcript/test/mention-marks.test.ts"];
 
@@ -30,7 +32,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'trigger: { character: "@", spaces: 2 },',
 		replace: 'trigger: { character: "@" },',
 		tests: PAGE,
-		fails: "✖ a query holds up to two spaces",
+		fails: 'triggers on "@" as p4-test-mention-probe.plans does',
 	},
 	{
 		rule: "ERNDL-1612: words matching nothing after an @ show no list",
@@ -38,7 +40,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'const quiet = match.query.includes(" ");',
 		replace: "const quiet = false;",
 		tests: PAGE,
-		fails: "✖ a query holds up to two spaces",
+		fails: "no list for words that match nothing",
 	},
 	{
 		rule: "a space typed after a mention's text makes its chip",
@@ -46,7 +48,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (spaced === undefined) return;",
 		replace: "return;",
 		tests: PAGE,
-		fails: "✖ a space typed after a mention's text makes its chip",
+		fails: `shows('[data-message] [data-mention-type="pi.mentions.party"]')`,
 	},
 	{
 		rule: "a changed query cancels its running search",
@@ -222,7 +224,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\t\tif (found.query !== match.query || !sources.includes(source))\n\t\t\t\treturn seen === before.seen ? before : { ...before, seen };\n",
 		replace: "",
 		tests: PAGE,
-		fails: "✖ a late report for an older query",
+		fails: `shows('[data-suggestion="X now"]')`,
 	},
 	{
 		rule: "a composer whose check comes or changes checks its chips again",
@@ -230,7 +232,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (check !== undefined) marks.recheck();",
 		replace: "",
 		tests: PAGE,
-		fails: "✖ a restored draft is checked again",
+		fails: 'shows("[data-message] [data-mention-unavailable]")',
 	},
 	{
 		rule: "a draft's subject is checked before its type's describe",
@@ -238,7 +240,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (entry === undefined || checkValue(entry.type.subject, chip.subject) !== undefined) return chip.label;",
 		replace: "if (entry === undefined) return chip.label;",
 		tests: PAGE,
-		fails: "✖ a draft's mention whose subject its type refuses",
+		fails: "reading 'kind'",
 	},
 	{
 		rule: "a source whose list loads reports nothing yet: the groups keep their fixed order",

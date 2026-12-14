@@ -53,6 +53,7 @@ import { startHistoryOf } from "../../web/route.ts";
 import { DESKTOP, type Viewport } from "../browser.ts";
 import { builtFacet, builtInPlugin } from "../plugin-facet.ts";
 import { ids } from "../test-ids.ts";
+import { begin } from "../waits.ts";
 import { WARNING_LINE } from "../warning-line.ts";
 import { type StandInAnswers, type StandInCall, StandInCalls } from "./calls.ts";
 import { StandInMedia } from "./media.ts";
@@ -194,6 +195,9 @@ export async function pageStandIns(options: PageStandInsOptions, context: Contex
 	try {
 		const errors: unknown[] = [];
 		const warnings: string[] = [];
+		// A case that times out prints its page's errors with the waits it began (`../waits.ts`): its teardown's own
+		// check of them is not reported once the case failed (a first render that threw leaves nothing else to read).
+		begin(errorsSoFar(errors));
 		const renders: Renders = new Map();
 		closers.push(recording(errors, warnings, options.allowWarnings, renders));
 		MEDIA.set({ viewport: options.viewport ?? DESKTOP, colorScheme: options.colorScheme ?? "light" });
@@ -469,6 +473,21 @@ async function closeAll(closers: Closer[], context: Context): Promise<void> {
 		}
 	}
 	if (failed.length > 0) throw new AggregateError(failed, "pageStandIns: the page's close failed");
+}
+
+/**
+ * What a case that timed out prints of its page's `errors`, read then: how many, each its message's first line. Made
+ * here, not in `pageStandIns`, so the case's waits keep the errors alone, never the page (a closure keeps its scope).
+ */
+function errorsSoFar(errors: readonly unknown[]): () => string {
+	return () => {
+		if (errors.length === 0) return "pageStandIns: the page reported no error";
+		const lines = errors.map(
+			(error) =>
+				`    ${(error instanceof Error ? `${error.name}: ${error.message}` : (JSON.stringify(error) ?? String(error))).split("\n")[0]!.slice(0, 200)}`,
+		);
+		return `pageStandIns: the page reported ${errors.length === 1 ? "an error" : `${errors.length} errors`}:\n${lines.join("\n")}`;
+	};
 }
 
 /** Throws naming the plugins `report` says failed to load. */
