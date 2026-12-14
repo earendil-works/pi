@@ -6,8 +6,9 @@
 // folders and picks the folder shown; a folder that can't be listed says why, and Retry lists it once it can be; a
 // filter narrows the folders loaded; folders a page at a time (More), and no More past the folders; the file
 // picker lists folders, then files and links, and picks a file by a tap; a start is resolved first (a link, a trailing
-// `/`), so the folder picked is; a link's answer that comes after the picker closed picks nothing; the path line goes
-// to the folders above; without a start the picker opens at the machine's home.
+// `/`), so the folder picked is; a link's answer that comes after the picker closed picks nothing, and one that comes
+// after it left the link's place goes nowhere; the path line goes to the folders above; without a start the picker
+// opens at the machine's home.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -366,6 +367,26 @@ describe("the pickers over a machine's tree", () => {
 		page.render(picker("file", "/r"));
 		await at("/r");
 		assert.deepEqual(picked, [], "a late answer picks nothing");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("a link's answer that comes after the picker left its place goes nowhere", async () => {
+		await open(tree());
+		page.render(picker("file", "/r"));
+		await at("/r");
+		// The link's `info` held back while the path line goes up to `/`; the picker keeps the machine's `Files`.
+		page.frames.gate("link-to-webshop");
+		await enter("link-to-webshop");
+		await waitFor(() => assert.ok(page.frames.held().length > 0, "the link's info held back"));
+		await page.user.click(document.querySelector<HTMLElement>('[data-files-crumb="/"]')!);
+		page.frames.release();
+		// `/`'s listing, asked after the link's info, is answered after it: once a place shows, the late answer has come.
+		await waitFor(() => assert.ok(document.querySelector("[data-files-picker-at] [data-files-rows]") !== null));
+		assert.equal(
+			document.querySelector<HTMLElement>("[data-files-picker-at]")?.dataset.filesPickerAt,
+			"/",
+			"a late link answer goes nowhere",
+		);
 		assert.deepEqual(page.errors, []);
 	});
 

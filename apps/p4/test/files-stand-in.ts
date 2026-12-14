@@ -23,10 +23,11 @@ export class FakeFiles implements StandIn {
 	readonly #nodes = new Map<string, FakeNode>();
 	#denied: boolean;
 
-	/** A tree with `home` (a folder) and `nodes` by full path; the folders above each path are made. */
+	/** A tree with `home` (a folder) and `nodes` by full path; the root and the folders above each path are made. */
 	constructor(home: string, nodes: Readonly<Record<string, FakeNode>>, options: { readonly denied?: boolean } = {}) {
 		this.home = home;
 		this.#denied = options.denied ?? false;
+		this.#nodes.set("/", { kind: "directory" });
 		this.set(home, { kind: "directory" });
 		for (const [path, node] of Object.entries(nodes)) this.set(path, node);
 	}

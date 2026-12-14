@@ -335,12 +335,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the folder shown is resolved",
 	},
 	{
-		rule: "ERNDL-1438: an answer after the picker closed is dropped",
+		// Leaving a place aborts its link's lookup (the picker's close also releases `Files`, which drops the answer
+		// anyway): the late answer goes nowhere.
+		rule: "ERNDL-1438: a link's answer after its place was left is dropped",
 		file: `${F}/picker.tsx`,
-		find: "(target) => {\n\t\t\t\t\tif (lookup.signal.aborted) return;",
-		replace: "(target) => {",
+		find: "useEffect(() => () => latest.current?.abort(), []);",
+		replace: "",
 		tests: PICKER,
-		fails: "a late answer picks nothing",
+		fails: "a late link answer goes nowhere",
 	},
 	{
 		rule: "ERNDL-1598: Files' home is the machine's home as its host gives it (This device's: the server's `home`)",
