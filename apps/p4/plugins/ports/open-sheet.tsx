@@ -1,7 +1,5 @@
-// "Forward a port", an owner's sheet from a machine's section of the port forwards' Settings (Back closes it): the
-// port, an optional name, "Anyone with the link", and Forward; a port already forwarded gets the name and switch given
-// (one forward per port). Done, it closes, and the forward's row shows in the section. A modal on a desktop, a drawer
-// on a phone.
+// "Forward a port", an owner's sheet from a machine's section of the port forwards' Settings: a modal on a desktop, a
+// drawer on a phone. A port already forwarded gets the name and switch given (one forward per port).
 
 import { Button, Stack } from "@earendil-works/elanor-react";
 import type { MachineId } from "@earendil-works/p4/v1/environments";

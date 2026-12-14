@@ -1,11 +1,6 @@
-// The ports plugin's contract (`@earendil-works/p4/v1/ports`): port forwards, a program listening on a port of a
-// machine (a dev server on 5173) reached at an address of its own through whatever carries the machine's forwards (a
-// relay; the carriers are `contract.server.ts`'s, by machine kind). What a forward is as everyone sees it (`Forward`:
-// its id, port, name, whether anyone may open it without signing in, how it was opened, its addresses), a machine's
-// forwards with whether it can forward now (`MachineForwards`), the kind that lets people see and manage them and the
-// agents use them (`PortsKind`, `pi.ports.forwards`, one seeded in Pi), and a machine's forwards live for a person
-// who may see them at a place (`ForwardsOn`). The plugin knows no carrier: a forward's id and addresses are its
-// carrier's. Data only: every facet imports it.
+// The ports plugin's contract (`@earendil-works/p4/v1/ports`): port forwards, a program listening on a machine's port
+// (a dev server on 5173) reached at an address of its own through whatever carries the machine's forwards (a relay).
+// The plugin knows no carrier: a forward's id and addresses are its carrier's. Data only: every facet imports it.
 
 import {
 	admin,

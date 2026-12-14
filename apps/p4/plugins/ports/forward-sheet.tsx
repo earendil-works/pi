@@ -1,7 +1,5 @@
-// A forward's sheet, opened from its row in the port forwards' Settings (`forwards-settings.tsx`): its address with
-// Open and Copy link (and its public address while public; "not known yet" until the Pi's link named them), how it was
-// opened, and for an owner the switch "Anyone with the link" and "Close the forward" last, in the danger colour. The
-// row's sheet: a bottom sheet on a phone, a small modal on a desktop, Back closing it.
+// A forward's sheet, opened from its row in the port forwards' Settings: a bottom sheet on a phone, a small modal on a
+// desktop, Back closing it.
 
 import { CopyButton, Link, Stack } from "@earendil-works/elanor-react";
 import type { MachineId } from "@earendil-works/p4/v1/environments";

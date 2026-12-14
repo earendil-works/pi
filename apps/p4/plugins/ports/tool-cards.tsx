@@ -1,10 +1,7 @@
-// The transcript's cards of the agents' port forward tools: "Forwarded port 5173", "Listed port forwards", "Closed
-// port 5173"; open's and list's results show the forwards with Open and Copy link (and the public address while
-// public). Open is `standalone`: a script's open is a row of its own after the script. What a card shows is looked up
-// as the reader, live: a settled script keeps only its calls' arguments, so the forwards come from the session's
-// machines (`useMachines`), each machine's forwards (`ForwardsOn`) through the port forwards thing in effect there,
-// open's the one of its port the session's agents opened; one closed since shows as closed, from the call's arguments
-// (its name and port: its address is gone with it), so the open's row never stands empty.
+// The transcript's cards of the agents' port forward tools.
+// What a card shows is looked up as the reader, live: a settled script keeps only its calls' arguments. A forward
+// closed since shows as closed from the call's arguments (its address is gone with it), so the open's row never stands
+// empty.
 
 import { CopyButton, Link, Stack, Text } from "@earendil-works/elanor-react";
 import { idOf, type WorkspaceId } from "@earendil-works/p4/v1";

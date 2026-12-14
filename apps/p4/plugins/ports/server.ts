@@ -1,5 +1,4 @@
-// The ports plugin on the server: the forward carriers registry (`ForwardCarriers`, `contract.server.ts`), keyed by
-// machine kind; the port forwards kind (`ports-kind.ts`); and a machine's forwards for its readers (`forwards-on.ts`).
+// The ports plugin on the server.
 
 import { defineFacet, keyedEntries } from "@earendil-works/p4/v1";
 import { ForwardCarriers } from "./contract.server.ts";

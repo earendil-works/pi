@@ -1,12 +1,6 @@
-// The port forwards' Settings part (`ForwardsSettings`): the forwards of every machine the reader sees at the place
-// that can forward (`useMachines`, each machine's forwards live through `ForwardsOn`), a section per machine headed by
-// its name. A forward's row: its name (else its port), its port and how it was opened (a person, a session's agents,
-// or not by this Pi), "Public" at its end while anyone may open it; pressed, its sheet (`forward-sheet.tsx`). A
-// machine that can't forward now says why (signed out, remote access off, offline), its forwards still listed; one
-// whose forwards can't be read keeps its heading and says why; a kind carrying no forwards (an SSH host) isn't shown.
-// A failed read of the machines or of the place says why in place of the part. In a session's Settings it lists only what that session's agents
-// opened. An owner gets "Forward a port" on a machine that can forward (`open-sheet.tsx`); read only (shown from above)
-// nothing to press. One column on a phone and a desktop alike.
+// The port forwards' Settings part (`ForwardsSettings`): the forwards of every machine the reader sees at the place.
+// A kind carrying no forwards (an SSH host) isn't shown. In a session's Settings it lists only what that session's
+// agents opened. One column on a phone and a desktop alike.
 
 import type { PersonId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
