@@ -306,7 +306,10 @@ export function entryRenderer<D extends JsonValue>(
 /** A tool call's state: live from Durable's slots, then from its result entry. */
 export type CallStatus = "pending" | "running" | "parked" | "done" | "error" | "interrupted" | "cancelled";
 
-/** A call's arguments: whole, or only a cut text (a settled script keeps its nested calls' arguments cut). */
+/**
+ * A call's arguments: whole, or only a cut text (a settled script keeps its nested calls' arguments cut): never a JSON
+ * object, as the whole arguments are whenever they parse as one.
+ */
 export type CardArgs =
 	| { readonly kind: "object"; readonly value: JsonObject }
 	| { readonly kind: "cut"; readonly text: string };
@@ -615,8 +618,9 @@ export type SideOpenOptions = { readonly focus?: boolean };
 
 /**
  * What a session area offers what it shows: open a view in it, a side entry by its token at `value` (none: where it
- * was, else its start), or a thing by its id (where it lives is resolved, `ThingPlace`). A view open already stays
- * where it is; else it goes as a tab into the pane that last took a view other than the transcript, else beside the
+ * was, else its start), or a thing by its id (seen where it lives, `ThingPlace`, where the reader's `Locate` there lets
+ * them in; else from the session where its `Locate` does; a hidden row never counts). A view open already stays where
+ * it is; else it goes as a tab into the pane that last took a view other than the transcript, else beside the
  * transcript (a split to its right the first time).
  */
 export type SessionSide = {

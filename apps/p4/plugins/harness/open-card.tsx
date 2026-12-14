@@ -14,7 +14,7 @@
 // with no role where it lives), and at its own place only where the session denies it.
 
 import { Button, ButtonLink, FileCard } from "@earendil-works/elanor-react";
-import type { JsonValue, KindName, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { JsonValue, KindName, LocateAnswer, ManagedRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { ThingPlace } from "@earendil-works/p4/v1";
 import {
 	locatedThing,
@@ -55,8 +55,10 @@ function Shown({ call, details }: { readonly call: CardCall; readonly details: J
 }
 
 /**
- * The thing located as the reader from the session, else at its own place; Open goes to where it was located (the
- * session, for a thing living there or coming down to it), never to its home, which a guest of the session can't open.
+ * The thing as the reader sees it where it lives (`ThingPlace`, then their `Locate` there giving a usable row: let in,
+ * not hidden, `usable`); only where that refuses, from the session (a guest of the session sees a thing coming down to
+ * it, though they have no role where it lives), where a usable row must let them in too. Open goes to it where it was
+ * seen. The session's area places a thing by the same rule (`plugins/coding/thing-place.ts`).
  */
 function Located({
 	session,
@@ -67,19 +69,74 @@ function Located({
 	readonly thing: ThingId;
 	readonly shown: string;
 }) {
-	const first = useLocate({ workspace: session, thing });
-	// Denied from the session, it may still live where the reader is let in: its place asked only then.
-	const elsewhere = first.kind === "denied";
-	const place = useHeld(ThingPlace, elsewhere ? { thing } : undefined, PLACE);
-	const at = place.kind === "ready" ? place.held.data.workspace : undefined;
-	const second = useLocate(at === undefined ? undefined : { workspace: at, thing });
-	const [located, seen] = elsewhere ? [second, at] : [first, session];
-	const row = locatedThing(located);
-	if (row?.letIn && seen !== undefined)
-		return <Line kind={row.kind} name={row.name} shown={shown} target={{ workspace: seen, thing }} />;
-	const denied =
-		located.kind === "denied" || place.kind === "unavailable" || place.kind === "failed" || row?.letIn === false;
-	return denied ? <NotAvailable /> : null;
+	const place = useHeld(ThingPlace, { thing }, PLACE);
+	// The frame that denies carries no place (`""`): never asked as one.
+	const home = place.kind === "ready" && place.held.data.workspace !== "" ? place.held.data.workspace : undefined;
+	const fromHome = useLocate(home === undefined ? undefined : { workspace: home, thing });
+	// The session is asked only once the thing's home settled without a usable row.
+	const refused =
+		place.kind !== "loading" &&
+		(home === undefined || (fromHome.kind !== "loading" && !usable(locatedThing(fromHome))));
+	const fromSession = useLocate(refused ? { workspace: session, thing } : undefined);
+	const seen = seenFrom(place.kind === "loading", home, fromHome, session, fromSession);
+	switch (seen.kind) {
+		case "loading":
+			return null;
+		case "denied":
+			return <NotAvailable />;
+		case "ready":
+			return (
+				<Line
+					kind={seen.row.kind}
+					name={seen.row.name}
+					shown={shown}
+					target={{ workspace: seen.workspace, thing }}
+				/>
+			);
+	}
+}
+
+/** The answer of a `Locate` (`useLocate`'s). */
+type Located = { readonly kind: "loading" } | LocateAnswer;
+
+/** Where the reader sees the thing from, and its row there. */
+type Seen =
+	| { readonly kind: "loading" }
+	| { readonly kind: "denied" }
+	| { readonly kind: "ready"; readonly workspace: WorkspaceId; readonly row: ManagedRow };
+
+/**
+ * Where the reader sees the thing from, in order: its home's usable row (`placeLoading` until its place is held;
+ * `home`, none for a denial; `fromHome`), else the session's (`fromSession`); loading while a step it needs is.
+ */
+function seenFrom(
+	placeLoading: boolean,
+	home: WorkspaceId | undefined,
+	fromHome: Located,
+	session: WorkspaceId,
+	fromSession: Located,
+): Seen {
+	if (placeLoading) return LOADING;
+	if (home !== undefined) {
+		if (fromHome.kind === "loading") return LOADING;
+		const homeRow = locatedThing(fromHome);
+		if (usable(homeRow)) return { kind: "ready", workspace: home, row: homeRow };
+	}
+	if (fromSession.kind === "loading") return LOADING;
+	const sessionRow = locatedThing(fromSession);
+	return usable(sessionRow) ? { kind: "ready", workspace: session, row: sessionRow } : DENIED;
+}
+
+const LOADING: Seen = { kind: "loading" };
+
+const DENIED: Seen = { kind: "denied" };
+
+/**
+ * Whether `row` lets the reader open the thing where it was located: they are let in on it there and it isn't hidden
+ * there (a hidden row says what a Hide holder would get were it shown, not what is there: `override-state.ts`'s rule).
+ */
+function usable(row: ManagedRow | undefined): row is ManagedRow {
+	return row?.letIn === true && !row.hidden;
 }
 
 /** What `Located` reads of the thing's place: where it lives. */

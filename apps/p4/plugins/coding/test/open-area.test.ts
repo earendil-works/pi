@@ -31,11 +31,7 @@ function shown(
 	const to = { kind: "person", person: w.page.as.person, name: w.page.as.name } as const;
 	const things = typeof thing === "string" ? [thing] : [...thing];
 	return w.page.server.host.root(
-		async (ctx) =>
-			(await ctx.get(TranscriptAnswer, { session: w.deployFix })).shown(
-				{ call, things, workspace: w.deployFix, to, step },
-				ctx,
-			),
+		async (ctx) => (await ctx.get(TranscriptAnswer, { session: w.deployFix })).shown({ call, things, to, step }, ctx),
 		context,
 	);
 }
