@@ -50,7 +50,7 @@ import { type ComponentEntry, PageHolds } from "@earendil-works/p4/v1/web/kit";
 import { type BoundFunctions, getQueriesForElement, type queries } from "@testing-library/dom";
 import { type UserEvent, userEvent } from "@testing-library/user-event";
 import type { JSDOM } from "jsdom";
-import { createElement, Fragment, type ReactNode } from "react";
+import { createElement, Fragment, type ReactNode, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { callerKey, SERVER, workerPrincipal } from "../../../../app.ts";
 import { thingsPageFacet } from "../../../../things/page-registries.ts";
@@ -527,17 +527,23 @@ const CONNECTED = { now: () => "connected" as const, follow: () => {} };
 const NO_ANSWERS: StandInAnswers = () => undefined;
 
 /**
- * `node` as the page's content: under `host`, its `engines` (Markdown's, the code colors') and the page's holds (the
- * chrome's frame's).
+ * `node` as the page's content: under React's StrictMode, `host`, its `engines` (Markdown's, the code colors') and the
+ * page's holds (the chrome's frame's). StrictMode renders every component twice and replays each mount (its effects run,
+ * clean up and run again), so a write during render, a side effect run twice and an effect that doesn't clean up show
+ * in the case; the renders counted stay one per commit (`renders.ts`).
  */
 function page(host: Host<P4Principal>, engines: PageEngines, node: ReactNode): ReactNode {
 	return createElement(
-		HostProvider<P4Principal>,
-		{ host },
+		StrictMode,
+		null,
 		createElement(
-			MarkdownEnginesProvider,
-			{ engines: engines.markdown },
-			createElement(CodeTokenizerContext, { value: engines.code }, createElement(Holds), node),
+			HostProvider<P4Principal>,
+			{ host },
+			createElement(
+				MarkdownEnginesProvider,
+				{ engines: engines.markdown },
+				createElement(CodeTokenizerContext, { value: engines.code }, createElement(Holds), node),
+			),
 		),
 	);
 }

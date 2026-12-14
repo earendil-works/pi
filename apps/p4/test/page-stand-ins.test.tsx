@@ -17,11 +17,12 @@
 // with the thing's ticks and denied once they go; any other contract served by a `StandIn` of the test's own; the
 // language followed; a session's worker contract served on its stand-in worker host, a session no stand-in names
 // refused; a real built-in page facet (the layout's `PaneLayout`); renders of a `memo` with a comparison under its key,
-// also inside another `memo`; a React error in `errors`; the close: no reference lingers, the page, its hosts, window
-// and document collectable, the history ended first (no traversal lands while a facet closes, or after), no media
-// listener fires in the next page, every closer runs when one throws, and a start that fails closes what it opened; the
-// entry's names (`test/entry-points.test.ts` pins the other entries': this one installs a page's window in the process
-// that imports it). Run with `node --import @earendil-works/p4/v1/testing/page` (testing.md, "The page, stand-ins").
+// also inside another `memo`; every page under StrictMode (a write in render runs twice, a mount's effect is replayed,
+// one render counted); a React error in `errors`; the close: no reference lingers, the page, its hosts, window and
+// document collectable, the history ended first (no traversal lands while a facet closes, or after), no media listener
+// fires in the next page, every closer runs when one throws, and a start that fails closes what it opened; the entry's
+// names (`test/entry-points.test.ts` pins the other entries': this one installs a page's window in the process that
+// imports it). Run with `node --import @earendil-works/p4/v1/testing/page` (testing.md, "The page, stand-ins").
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -83,7 +84,7 @@ import {
 import { PaneLayout } from "@earendil-works/p4/v1/web/layout";
 import { usePreference } from "@earendil-works/p4/v1/web/preferences";
 import { waitFor } from "@testing-library/dom";
-import { memo } from "react";
+import { memo, useEffect } from "react";
 import { turn } from "../src/api/v1/testing/page/recorded-window.ts";
 import { heldStoreOf } from "../src/api/v1/web/held-store.ts";
 import { conversationStandIn } from "./conversation-stand-in.ts";
@@ -1222,6 +1223,25 @@ describe("page stand-ins: renders", () => {
 		page.render(<Row key="r" />);
 		await page.screen.findByText("row");
 		assert.deepEqual(page.rendered("Row"), ["r"]);
+	});
+
+	it("renders under StrictMode: a write in render runs twice, a mount's effect runs, cleans up, runs again; one render counted", async () => {
+		page = await pageStandIns({}, context);
+		const steps: string[] = [];
+		function Leaky() {
+			steps.push("render");
+			useEffect(() => {
+				steps.push("effect");
+				return () => void steps.push("cleanup");
+			}, []);
+			return <p>leaky</p>;
+		}
+		page.render(<Leaky />);
+		await page.screen.findByText("leaky");
+		await waitFor(() =>
+			assert.equal(steps.join(" "), "render render effect cleanup effect", "StrictMode's double render and replay"),
+		);
+		assert.deepEqual(page.rendered("Leaky"), [null], "one commit, one render counted");
 	});
 
 	it("counts a `memo` around a `memo` with a comparison under the outer one's key", async () => {

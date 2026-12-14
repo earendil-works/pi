@@ -289,9 +289,12 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
 		await waitFor(() => assert.equal(gear()?.dataset.codingPiSettings, "on"));
 ```
 
-- **Driving it:** `render(node)` (under the page's host, its Markdown engines and the code colors' Shiki, one Shiki as
-  the page's, and its page holds: a page test drawing a tool step's code or a transcript loads Shiki and its grammars in
-  jsdom), `screen` (Testing Library's queries over the page), `user` (`user-event`), `behavior` (the setters:
+- **Driving it:** `render(node)` (under React's StrictMode, always: every component renders twice and every mount is
+  replayed, its effects run, cleaned up and run again, so a write during render, a side effect run twice and an effect
+  that doesn't clean up show in the case, and a case that fails under it has its bug in the component, fixed there;
+  under the page's host, its Markdown engines and the code colors' Shiki, one Shiki as the page's, and its page holds: a
+  page test drawing a tool step's code or a transcript loads Shiki and its grammars in jsdom; `rendered` counts commits,
+  so a render counts once), `screen` (Testing Library's queries over the page), `user` (`user-event`), `behavior` (the setters:
   `setFacts`, `setMark`, `setTicks` (a place's: a tick list, `"inert"` or `"none"`, denied; a thing's `[]`: not let in,
   out of the things list, bare in the management listing), `rename`, `addChild`, `removeChild`, `setThings` (marks given
   with a thing are its own; without them it keeps those it had), `setPeople` (a place's or a thing's), `setInvites`,
