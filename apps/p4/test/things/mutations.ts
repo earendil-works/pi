@@ -6588,10 +6588,26 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Q6: a make is refused before its making runs",
 		file: "src/things/make.ts",
-		find: "\tstore.refuseWrite();\n\tconst target = targetOf(store, request);",
-		replace: "\tconst target = targetOf(store, request);",
+		find: "\tstore.refuseWrite();\n",
+		replace: "",
 		tests: [RESTORES],
 		fails: "no workspace's making ran",
+	},
+	{
+		rule: "Q6: a seed attempt still settling a restore's refusal is tried again once it ends",
+		file: "src/things/one.ts",
+		find: "if (running !== undefined && !(await running.then(() => false, isRestoreRefusal))) continue;",
+		replace: "if (running !== undefined) continue;",
+		tests: [RESTORES],
+		fails: "eventually: false did not pass",
+	},
+	{
+		rule: "Q6: a staged Pi is unmarked durably",
+		file: "src/files.ts",
+		find: "\t\tthrow error;\n\t}\n\tawait flushDir(staged);\n}",
+		replace: "\t\tthrow error;\n\t}\n}",
+		tests: ["test/files.test.ts"],
+		fails: "the staging folder flushed after the mark went",
 	},
 	{
 		rule: "Q6: a thing's method of another kind is refused while a restore runs, a replacement too",
@@ -6604,7 +6620,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Q6: the seeded things a restore refused are made once it ends",
 		file: "src/things/store.ts",
-		find: "if (restores.value.end(restore) && live !== undefined) void seeding.all(live);",
+		find: "if (restores.value.end(restore) && live !== undefined) void seeding.afterRestore(live);",
 		replace: "restores.value.end(restore);",
 		tests: [RESTORES],
 		// The wait for the seeded thing on disk never passes: the case's waits name it.

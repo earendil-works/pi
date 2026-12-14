@@ -5186,9 +5186,11 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   page that asked for it: a page going away (a phone locking, a reload) stops waiting, never the restore. Its Cancel
   (`cancelRestore`), a reload of the backup plugin, or the process ending stop it before it is staged; once its mark is
   being written nothing stops it, and the restart follows. The backup thing follows it (`restoring`: pulling, with how
-  many of the sessions are in; staged; failed, with why). A cancelled or failed restore drops what it staged (its mark
-  first, so a restart never takes it) and ends the gate (`Things.endRestore`), the Pi still new; a reloaded backup
-  plugin starts idle and may restore again. A staged restore is never ended: the restart replaces the Pi, so the store
+  many of the sessions are in; staged; failed, with why; stuck). A stopped or failed restore drops what it staged and
+  ends the gate (`Things.endRestore`), the Pi still new; a reloaded backup plugin starts idle and may restore again.
+  The one exception: a restore that failed once its mark may have been written takes the mark off first (durably), and
+  if the mark can't be removed it stays stuck: the Pi stays held, and its next start may become the restored Pi, which
+  the card and the command say (never "nothing changed"). A staged restore is never ended: the restart replaces the Pi, so the store
   it checked is the one replaced. Changes made elsewhere during the restore, in a plugin's own data outside the things
   layer (a preference, a sign-out), are not kept: the restored Pi replaces them, and the restore card says so.
 - **An app's persistent chrome stays mounted for the app's whole life, each part holding what it draws:** whatever

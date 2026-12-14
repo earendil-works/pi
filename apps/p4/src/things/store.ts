@@ -592,9 +592,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			make: ({ key, ...args }, ctx) => {
 				if (args.fixed && (args.caller !== undefined || args.workspace !== world!.pi || key !== undefined))
 					throw invalid("args", "things: a fixed make requires server code, Pi as its workspace, and no key");
-				// A keyed make claims its key first: refused before that, as every make is before its preparation.
-				restores.value.refuseWrite();
 				if (key === undefined) return make(makeStore, { ...args, makes: "thing" }, ctx);
+				// A keyed make claims its key before `make` runs: refused before the claim, as `make` refuses at its entry.
+				restores.value.refuseWrite();
 				return keyed.make(args.kind, key, (thing) => make(makeStore, { ...args, makes: "thing", thing }, ctx), ctx);
 			},
 			makeWorkspace: (args, ctx) => make(makeStore, { ...args, makes: "workspace" }, ctx),
@@ -674,7 +674,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			beginRestore: ({ kind }, ctx) => beginRestore(kind, ctx),
 			endRestore: async ({ restore }) => {
 				// The seeded things a restore refused are made now (a kind loaded meanwhile is usable at once).
-				if (restores.value.end(restore) && live !== undefined) void seeding.all(live);
+				if (restores.value.end(restore) && live !== undefined) void seeding.afterRestore(live);
 				return null;
 			},
 			madePending: pendingRun.madePending(self),

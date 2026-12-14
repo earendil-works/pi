@@ -10,7 +10,7 @@
 // every write before it has committed and every one after it is refused; its facet holds the one gate of the process
 // and serves it base-internal (`ThingRestores`).
 
-import { ChordError, type KindName, uuidv7 } from "@earendil-works/p4/v1";
+import { ChordError, isChordError, type KindName, uuidv7 } from "@earendil-works/p4/v1";
 import type { RestoreId } from "./contract.server.ts";
 import { messages } from "./messages.ts";
 import { thingsPlugin } from "./plugin.ts";
@@ -53,6 +53,16 @@ export class RestoreGate {
 	refuseCall(kind: KindName): void {
 		if (this.#under !== undefined && this.#under.kind !== kind) throw inProgress();
 	}
+}
+
+/** Whether `error` is the refusal of a change while a restore is under way (`refuseWrite`, `refuseCall`). */
+export function isRestoreRefusal(error: unknown): boolean {
+	// The gate's own errors carry their message as their details (`inProgress`).
+	return (
+		isChordError(error, "unavailable") &&
+		(error.details as { readonly message?: { readonly key?: unknown } } | undefined)?.message?.key ===
+			messages.message("restoreInProgress").key
+	);
 }
 
 /** The refusal of a change while a restore is under way. */

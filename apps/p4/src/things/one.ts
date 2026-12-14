@@ -18,6 +18,7 @@ import { OneThing, ThingKinds, ThingsStore } from "./contract.server.ts";
 import { pluginOfName, type Source, sourceKey } from "./contract.ts";
 import type { KindInfo } from "./kind.ts";
 import { type MakeStore, make } from "./make.ts";
+import { isRestoreRefusal } from "./restores.ts";
 import type { Made } from "./tree.ts";
 
 /** What `OneSeeding` works with: the kinds registered now, a read transaction, and the store's make path. */
@@ -65,6 +66,20 @@ export class OneSeeding {
 	async all(ctx: Ctx<P4Principal>): Promise<void> {
 		for (const [kind, { value }] of this.#store.kinds()) {
 			if (value.seed === undefined) continue;
+			await this.thing(kind, ctx).catch(() => {});
+		}
+	}
+
+	/**
+	 * Every seeded kind's thing once a restore ended (`ThingsStore.endRestore`): an attempt still under way is let
+	 * settle first, and one the restore refused is tried again, once, with the kind's registration now. Any other
+	 * failure stays as it was (reported once, tried again at the next start or change).
+	 */
+	async afterRestore(ctx: Ctx<P4Principal>): Promise<void> {
+		for (const [kind, { value }] of this.#store.kinds()) {
+			if (value.seed === undefined) continue;
+			const running = this.#seeding.get(kind);
+			if (running !== undefined && !(await running.then(() => false, isRestoreRefusal))) continue;
 			await this.thing(kind, ctx).catch(() => {});
 		}
 	}

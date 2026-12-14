@@ -4,7 +4,8 @@
 // restore is in progress", so is every method of a thing but those of the restoring kind (an older holder's
 // replacement of a removed method too, and a worker's `Workspace` calls); state and lists stay readable. One restore at
 // a time; ended, writes are taken again and a seeded thing refused meanwhile is made; a late end of one restore never
-// ends the next. Begun on the store's line, deterministically: a write already on the line when it begins is seen once
+// ends the next; a seeded thing whose attempt was still settling its refusal is tried again; an owner's flag waits for
+// it too. Begun on the store's line, deterministically: a write already on the line when it begins is seen once
 // it answers, one queued after it is refused. A begin whose caller is cancelled (queued, or as it answers) leaves no
 // gate up. A crash with a restore under way forgets it: the same data opens taking writes.
 
@@ -32,6 +33,7 @@ import { serveMarks, ThingRecords, Things, thingServer } from "@earendil-works/p
 import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { OneSeeding } from "../../src/things/one.ts";
+import { PendingMakesRun } from "../../src/things/pending-makes.ts";
 import { RestoreGate } from "../../src/things/restores.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { TreeWrites } from "../../src/things/tree.ts";
@@ -369,6 +371,97 @@ describe("a restore under way", () => {
 		assert.equal(seeded(), false, "no seeded thing while the restore runs");
 		await things.endRestore({ restore }, context);
 		await eventually(seeded, (made) => made);
+	});
+
+	it("tries a seeded thing again once it ends when its attempt was still settling a refusal", async (t) => {
+		// Astra's probe (Q6 r2): the pass at the end joined the refused attempt still retiring, and no thing came.
+		const Pending = plugin("test.pending").thing("one", {
+			version: 1,
+			seed: { name: "Pending", input: {} },
+			ticks: { use: { label: { namespace: "test", key: "use", params: [] } } },
+		});
+		const started = Promise.withResolvers<void>();
+		const resume = Promise.withResolvers<void>();
+		const undoing = Promise.withResolvers<void>();
+		const finishUndo = Promise.withResolvers<void>();
+		const undo = PendingMakesRun.prototype.undo;
+		t.mock.method(
+			PendingMakesRun.prototype,
+			"undo",
+			async function (this: PendingMakesRun, ...args: Parameters<typeof undo>) {
+				undoing.resolve();
+				await finishUndo.promise;
+				return undo.call(this, ...args);
+			},
+		);
+		const facet = defineFacet((host) =>
+			thingServer(host, Pending, {
+				implement: () => ({}),
+				making: async () => {
+					started.resolve();
+					await resume.promise;
+				},
+			}),
+		);
+		const reloaded = w.reload(BOARD_PATH, context, facet);
+		try {
+			await started.promise;
+			const { restore } = await things.beginRestore({ kind: Chained.name }, context);
+			// The make reaches its commit, refused; its undo is still under way as the restore ends.
+			resume.resolve();
+			await undoing.promise;
+			await things.endRestore({ restore }, context);
+		} finally {
+			resume.resolve();
+			finishUndo.resolve();
+		}
+		await reloaded;
+		await eventually(
+			() => w.rows("things").some((row) => row.kind === Pending.name),
+			(made) => made,
+		);
+	});
+
+	it("refuses an owner's flag while it runs, and takes it once it ends", async () => {
+		const person = await store.createPerson({ name: "Other", madeBy: BY }, context);
+		const { restore } = await things.beginRestore({ kind: Chained.name }, context);
+		await assert.rejects(store.setOwner({ person, owner: true }, context), restoring);
+		assert.equal((await store.persons.one.page({ person }, 1, context)).items[0]?.owner, false);
+		await things.endRestore({ restore }, context);
+		await store.setOwner({ person, owner: true }, context);
+		assert.equal((await store.persons.one.page({ person }, 1, context)).items[0]?.owner, true);
+	});
+
+	it("leaves the next write alone when its caller was cancelled while it waited", async (t) => {
+		const entered = Promise.withResolvers<void>();
+		const resume = Promise.withResolvers<void>();
+		const real = TreeWrites.prototype.makeWorkspace;
+		t.mock.method(
+			TreeWrites.prototype,
+			"makeWorkspace",
+			async function (this: TreeWrites, ...args: Parameters<typeof real>) {
+				const result = await real.call(this, ...args);
+				entered.resolve();
+				await resume.promise;
+				return result;
+			},
+		);
+		const made = area("first");
+		await entered.promise;
+		const caller = withCancel(context);
+		const begin = things.beginRestore({ kind: Chained.name }, caller.context);
+		caller.cancel(new Error("gone"));
+		await assert.rejects(begin, /gone/);
+		const later = store.createPerson({ name: "second", madeBy: BY }, context).then(
+			() => true,
+			(error: unknown) => {
+				assert.ok(restoring(error), String(error));
+				return false;
+			},
+		);
+		resume.resolve();
+		await made;
+		assert.equal(await later, true, "a cancelled begin blocks no unrelated write");
 	});
 
 	it("is forgotten by a crash: the same data opens taking writes", async () => {
