@@ -4518,6 +4518,7 @@ export class InteractiveMode {
 	}
 
 	renderInitialMessages(): void {
+		this.noticeRebuildPending = false;
 		const entries = this.sessionManager.buildContextEntries();
 		this.renderSessionEntries(entries, {
 			updateFooter: true,
@@ -4571,11 +4572,15 @@ export class InteractiveMode {
 
 	// Historical notices come from the session log. Wait for live replies and tools to reach it.
 	private refreshNotices(): void {
-		this.noticeRebuildPending = this.session.isStreaming || this.bashComponent !== undefined;
-		if (!this.noticeRebuildPending) this.rebuildChatFromMessages();
+		if (this.session.isStreaming || this.bashComponent) {
+			this.noticeRebuildPending = true;
+			return;
+		}
+		this.rebuildChatFromMessages();
 	}
 
 	private rebuildChatFromMessages(): void {
+		this.noticeRebuildPending = false;
 		this.chatContainer.clear();
 		this.renderSessionEntries(this.sessionManager.buildContextEntries());
 	}

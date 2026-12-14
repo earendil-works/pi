@@ -23,6 +23,9 @@ function setup() {
 		showSettingsSelector(): void;
 		handleEvent(event: AgentSessionEvent): Promise<void>;
 		handleBashCommand(command: string): Promise<void>;
+		renderInitialMessages(): void;
+		rebuildChatFromMessages(): void;
+		showStatus(message: string): void;
 	};
 	Object.assign(mode, {
 		runtimeHost: { session },
@@ -30,6 +33,8 @@ function setup() {
 		isInitialized: true,
 		getRegisteredToolDefinition: () => undefined,
 		getMarkdownTransformers: () => [],
+		updateEditorBorderColor: vi.fn(),
+		renderProjectTrustWarningIfNeeded: vi.fn(),
 		pendingTools: new Map(),
 		pendingBashComponents: [],
 		outputPad: 1,
@@ -124,4 +129,21 @@ describe("changing /settings with live chat output", () => {
 		expect(render()).toContain("Cache warmed");
 		expect(render()).toContain("Bash command failed: execution failed");
 	});
+
+	test.each(["renderInitialMessages", "rebuildChatFromMessages"] as const)(
+		"keeps status messages added after %s while a bash command finishes",
+		async (refresh) => {
+			const { mode, session, chat, toggleCacheWarmingNotice, render } = setup();
+			session.executeBash.mockImplementation(async () => {
+				toggleCacheWarmingNotice();
+				// Navigation or reload has already rendered the new notice settings.
+				chat.clear();
+				mode[refresh]();
+				mode.showStatus("Transcript refreshed");
+				return { output: "", exitCode: 0, cancelled: false, truncated: false };
+			});
+			await mode.handleBashCommand("echo first");
+			expect(render()).toContain("Transcript refreshed");
+		},
+	);
 });
