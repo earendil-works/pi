@@ -30,12 +30,18 @@ export function LocationWords({
 	empty,
 	look,
 }: Pick<LocationPickerProps, "workspace" | "value" | "empty" | "look">) {
-	const { t } = useMessages(messages);
 	const text = useMessageText();
+	// `empty`'s words need nothing held.
+	if (value === null && empty !== undefined) return <>{text(empty)}</>;
+	return <Words look={look} value={value} workspace={workspace} />;
+}
+
+/** The machine and the folder (see `LocationWords`), read from the machines, This device and the machine's home. */
+function Words({ workspace, value, look }: Pick<LocationPickerProps, "workspace" | "value" | "look">) {
+	const { t } = useMessages(messages);
 	const machines = useMachines(workspace);
 	const home = useHome(workspace, value?.machine);
 	const devices = useThings(workspace, { kind: ThisDevice });
-	if (value === null && empty !== undefined) return <>{text(empty)}</>;
 	// A machine no row names any more (deleted, out of reach): said so, once the machines are known.
 	const machine =
 		value === null
