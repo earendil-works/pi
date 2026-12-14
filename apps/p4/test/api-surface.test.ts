@@ -13,7 +13,7 @@
 // A test plugin (`test/plugins/<name>/`, bundled as a plugin is) reaches nothing the base's entry points reach by path,
 // through a shared helper neither: it would bundle a second instance of a module every plugin shares through `/v1*`. A
 // page component (a `.tsx` file, a `contract.web.ts`) neither imports nor calls `withTicks`: its rights are its hold's
-// `held.can`.
+// `held.can`. No file a plugin's page facet reaches names `BACKGROUND_CONTEXT`: page code calls through `useAction`.
 
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -129,6 +129,46 @@ function namesWithTicks(text: string, name: string): boolean {
 	};
 	visit(parseAst(text, { lang: name.endsWith(".tsx") ? "tsx" : "ts" }, name));
 	return found;
+}
+
+/**
+ * Whether `text` (the source of `name`) names `BACKGROUND_CONTEXT` anywhere in its code (an import, a use, a member of
+ * a namespace), from its syntax tree: a comment or a string spelling it names nothing.
+ */
+function namesBackgroundContext(text: string, name: string): boolean {
+	let found = false;
+	const visit = (node: unknown): void => {
+		if (found || node === null || typeof node !== "object") return;
+		if (Array.isArray(node)) {
+			for (const child of node) visit(child);
+			return;
+		}
+		const each = node as { type?: string; name?: unknown };
+		if (each.type === "Identifier" && each.name === "BACKGROUND_CONTEXT") found = true;
+		for (const value of Object.values(node)) if (typeof value === "object") visit(value);
+	};
+	visit(parseAst(text, { lang: name.endsWith(".tsx") ? "tsx" : "ts" }, name));
+	return found;
+}
+
+/**
+ * The files of a plugin's page facet naming `BACKGROUND_CONTEXT`: those `web.tsx` and `contract.web.ts` in `folder`
+ * reach by relative import, tests aside, each read through `read` (a file's source, `undefined` where none is).
+ */
+function pagesNamingBackground(folder: string, read: (file: string) => string | undefined): string[] {
+	const reached = new Set<string>();
+	const queue = ["web.tsx", "contract.web.ts"].map((root) => join(folder, root));
+	const named: string[] = [];
+	for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
+		if (reached.has(file) || isTest(file)) continue;
+		reached.add(file);
+		const text = read(file);
+		if (text === undefined) continue;
+		if (namesBackgroundContext(text, file)) named.push(file);
+		for (const spec of specifiers(text, file))
+			if (spec.startsWith(".") && /\.tsx?$/.test(spec)) queue.push(join(dirname(file), spec));
+	}
+	return named.sort();
 }
 
 /** The module specifiers `text` (the source of `name`) imports or re-exports from (see `moduleRefs`). */
@@ -456,6 +496,45 @@ describe("p4's public API", () => {
 		const all = new Set(tests);
 		const twins = tests.filter((file) => file.endsWith(".test.tsx") && all.has(file.replace(/\.tsx$/, ".ts")));
 		assert.deepEqual(twins, [], `name these \`<name>.stand-ins.test.tsx\`: ${twins.join(", ")}`);
+	});
+
+	it("a plugin's page code names no BACKGROUND_CONTEXT: it calls through useAction, whose call gives the context", () => {
+		// Every file the page facet reaches counts, a `.ts` helper as much as a component: a call made under the
+		// background context outlives the screen and reaches no `action.error`. The base's own hooks under `src/`
+		// (`usePagedHold`'s `more`, the held store, page slots, `useAction` itself) are the one exception (page.md).
+		const folders = [
+			...readdirSync(join(APP, "plugins")).map((name) => `plugins/${name}`),
+			...readdirSync(join(APP, "docs/recipes")).map((name) => `docs/recipes/${name}`),
+		].filter((folder) => statSync(join(APP, folder)).isDirectory());
+		const read = (file: string) => (existsSync(join(APP, file)) ? readFileSync(join(APP, file), "utf8") : undefined);
+		const offenders = folders.flatMap((folder) => pagesNamingBackground(folder, read));
+		assert.deepEqual(
+			offenders,
+			[],
+			`call through useAction's run in these, not BACKGROUND_CONTEXT: ${offenders.join(", ")}`,
+		);
+	});
+
+	it("the BACKGROUND_CONTEXT case walks the page facet's graph: a .ts helper counts, a server file does not", () => {
+		const files: Readonly<Record<string, string>> = {
+			"plugins/fx/web.tsx": 'import { Pane } from "./pane.tsx";\nexport const web = Pane;',
+			"plugins/fx/pane.tsx": 'import { load } from "./load.ts";\nexport const Pane = () => load();',
+			"plugins/fx/load.ts":
+				'import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";\nexport const load = () => BACKGROUND_CONTEXT;',
+			"plugins/fx/contract.web.ts": "// BACKGROUND_CONTEXT in a comment names nothing\nexport const token = 1;",
+			"plugins/fx/server.ts":
+				'import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";\nexport const ctx = BACKGROUND_CONTEXT;',
+			"plugins/fx/test/web.test.tsx": 'import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";',
+			"plugins/fy/web.tsx": 'import { ctx } from "./server.ts";\nexport const web = ctx;',
+			"plugins/fy/server.ts":
+				'import * as v1 from "@earendil-works/p4/v1";\nexport const ctx = v1.BACKGROUND_CONTEXT;',
+			"plugins/fz/server.ts": 'import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";',
+		};
+		const read = (file: string) => files[file];
+		assert.deepEqual(pagesNamingBackground("plugins/fx", read), ["plugins/fx/load.ts"]);
+		// A server file the page reaches is page code too, named through a namespace or not.
+		assert.deepEqual(pagesNamingBackground("plugins/fy", read), ["plugins/fy/server.ts"]);
+		assert.deepEqual(pagesNamingBackground("plugins/fz", read), []);
 	});
 
 	it("contract files are .ts", () => {
