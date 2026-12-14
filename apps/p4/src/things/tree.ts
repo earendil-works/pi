@@ -217,9 +217,9 @@ export class TreeWrites {
 	 * `deleted` hooks), every role row, switch and invite link at it, the rows naming a leaf's agents elsewhere, and its
 	 * line; its kind's `deleted` hook runs after the commit (`kind`: its workspace kind when its line was cut, else read
 	 * from its line; none when neither, a clear repeated), and the kinds are told it is gone (`changes.cleared`: their
-	 * job starts with this commit). Safe to repeat.
+	 * job starts with this commit). Safe to repeat. Answers whether its line was an archived one.
 	 */
-	async clear(tx: Tx, changes: Changes, workspace: WorkspaceId, kind: KindName | undefined): Promise<void> {
+	async clear(tx: Tx, changes: Changes, workspace: WorkspaceId, kind: KindName | undefined): Promise<boolean> {
 		const t = this.#t;
 		// Reads first: Chord refuses a `get` on a table after a `deleteWhere` on it in the same transaction.
 		const line = await tx.get(t.workspaces, { workspace });
@@ -245,6 +245,7 @@ export class TreeWrites {
 		tx.delete(t.workspaces, { workspace });
 		if (ofKind !== undefined) changes.retired.push({ thing: workspace, kind: ofKind });
 		changes.cleared.push(workspace);
+		return line !== undefined && line.archivedAt !== NOT_ARCHIVED;
 	}
 
 	/**

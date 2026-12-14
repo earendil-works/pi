@@ -1,11 +1,11 @@
 // `MovePreview` served (target §8, the move dialog's report; `moves.ts`): one source object per move and caller
 // (`MoveReported`) reads the whole report from the store (`ThingsStore.moveReport`: under the move's own check, the
 // World's losses, the group uses, the archived places, every `ThingReferences` contribution) when it starts and again
-// at each pulse of the World's for the move (`world.ts`, `#movePulses`: a count raised by each change that can touch
-// the report; `pulse-reads.ts`). The contributions tell no changes of their own, so they are read again with the rest:
-// the report is never a mix of two moments; a refusal is the member's failure. The object is
-// admitted for a caller holding Move at the parent (`Gives`, live); the store's check refuses the rest of what the move
-// would refuse (Move at the destination, the structure).
+// at each pulse of the World's for the move (`pulses.ts`: a count raised by each change that can touch the report;
+// `pulse-reads.ts`). The contributions tell no changes of their own, so they are read again with the rest: the report
+// is never a mix of two moments; a refusal is the member's failure. The object is admitted for a caller holding Move at
+// the parent (`Gives`, live); the store's check refuses the rest of what the move would refuse (Move at the
+// destination, the structure).
 
 import {
 	type Admission,

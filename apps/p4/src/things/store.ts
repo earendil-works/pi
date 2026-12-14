@@ -487,16 +487,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				}
 			},
 			// The cleanup of a removal committed before any restore began: a restore never holds it up.
-			clear: async (workspace, kind, ctx) => {
-				await writeIn(
-					self.tx.bind(self),
-					async (tx, changes) => {
-						await tree.clear(tx, changes, workspace, kind);
-						return null;
-					},
-					ctx,
-				);
-			},
+			clear: (workspace, kind, ctx) =>
+				writeIn(self.tx.bind(self), (tx, changes) => tree.clear(tx, changes, workspace, kind), ctx),
+			sweptArchived: () => world?.archivedSwept(),
 			hooks,
 			workspaceGoneNames: () =>
 				[...hooks.value].filter(([, { value }]) => value.workspaceGone !== undefined).map(([name]) => name),

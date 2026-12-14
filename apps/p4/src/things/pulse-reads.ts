@@ -1,7 +1,7 @@
 // A value read from the store again at each pulse of the World's (`MovePreview`'s report, `move-preview.ts`;
 // `HasWorkspaceOfKind`, `things-object.ts`): what the World can't keep itself (a read under a transaction, plugins'
-// contributions, archived lines), kept live by a pulse the World raises at each change that can touch it (`world.ts`,
-// `#tellPulse`). The value is read when it is attached and again after each pulse, one read out at a time. A read a
+// contributions, archived lines), kept live by a pulse the World raises at each change that can touch it (`pulses.ts`,
+// `Pulses`). The value is read when it is attached and again after each pulse, one read out at a time. A read a
 // pulse came during answers a moment already past (a report's losses read before the change, its plugins' choices
 // after it), so its answer, a value or a failure, is dropped and the value read again: only a read no pulse overtook is
 // told, so a value is never a mix of two moments. A value the same as the last one told (`sameValue`) is not told
@@ -68,23 +68,12 @@ class PulsedReads<T extends JsonValue> {
 		this.#context = context;
 	}
 
-	/** The first value: read again until no pulse overtook the read; rejects with a failure no pulse overtook. */
+	/** The first value, as no pulse overtook it (`#settled`); rejects with a failure none overtook. */
 	async first(): Promise<T> {
-		for (;;) {
-			this.#overtaken = false;
-			let value: T;
-			try {
-				value = await this.#read(this.#context);
-			} catch (error) {
-				if (this.#overtaken) continue;
-				this.#reading = false;
-				throw error;
-			}
-			if (this.#overtaken) continue;
-			this.#reading = false;
-			this.#told = { value };
-			return value;
-		}
+		const settled = await this.#settled();
+		if (settled.kind === "failed") throw settled.error;
+		this.#told = { value: settled.value };
+		return settled.value;
 	}
 
 	/** Stops telling: the follow detached. */
@@ -108,28 +97,41 @@ class PulsedReads<T extends JsonValue> {
 		});
 	}
 
-	/** Reads the value again until no pulse overtook the read, and tells its answer unless it is the one told last. */
+	/** Reads the value again (`#settled`) and tells its answer unless it is the one told last or the follow detached. */
 	async #readAgain(): Promise<void> {
+		const settled = await this.#settled();
+		if (this.#stopped) return;
+		if (settled.kind === "failed") {
+			this.#told = undefined;
+			this.#observer.advance({ kind: "failed", error: settled.error }, this.#context);
+			return;
+		}
+		const { value } = settled;
+		if (this.#told !== undefined && sameValue(this.#told.value, value)) return;
+		this.#told = { value };
+		this.#observer.advance({ kind: "value", value, ops: [["r", value]], retired: false }, this.#context);
+	}
+
+	/**
+	 * The answer of a read no pulse overtook, a value or a failure: read again while a pulse came during the read (its
+	 * answer is of a moment already past), until one came through or the follow detached.
+	 */
+	async #settled(): Promise<Settled<T>> {
 		for (;;) {
 			this.#overtaken = false;
-			let value: T;
+			let settled: Settled<T>;
 			try {
-				value = await this.#read(this.#context);
+				settled = { kind: "value", value: await this.#read(this.#context) };
 			} catch (error) {
-				if (this.#stopped) return;
-				if (this.#overtaken) continue;
-				this.#reading = false;
-				this.#told = undefined;
-				this.#observer.advance({ kind: "failed", error }, this.#context);
-				return;
+				settled = { kind: "failed", error };
 			}
-			if (this.#stopped) return;
-			if (this.#overtaken) continue;
-			this.#reading = false;
-			if (this.#told !== undefined && sameValue(this.#told.value, value)) return;
-			this.#told = { value };
-			this.#observer.advance({ kind: "value", value, ops: [["r", value]], retired: false }, this.#context);
-			return;
+			if (this.#stopped || !this.#overtaken) {
+				this.#reading = false;
+				return settled;
+			}
 		}
 	}
 }
+
+/** A read's answer: its value, or its failure. */
+type Settled<T> = { readonly kind: "value"; readonly value: T } | { readonly kind: "failed"; readonly error: unknown };

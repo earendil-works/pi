@@ -1091,6 +1091,36 @@ describe("the move's preview, held", () => {
 		});
 	});
 
+	// Astra, M2 recheck: a removal cuts only the archived folder's own line; the sweep clears what was below it later.
+	it("reads again once a removal's sweep cleared archived places below the workspace moved", async () => {
+		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
+		const party = { kind: "person", person: ada } as const;
+		const a = await make(pi, "A");
+		const b = await make(pi, "B");
+		const moved = await make(a, "W");
+		const old = await make(moved, "Old");
+		const inner = await make(old, "Inner", TestLeaf.name);
+		for (const at of [a, b])
+			await store.setRole({ workspace: at, party, role: "admin", source: BY, by: BY }, context);
+		const group = await store.makeWorkspaceGroup({ workspace: a, name: "Crew" }, context);
+		await store.setRole(
+			{ workspace: inner, party: { kind: "group", group }, role: "editor", source: BY, by: BY },
+			context,
+		);
+		await store.createInvite({ workspace: inner, role: "viewer", group, by: party }, context);
+		await store.setArchived({ parent: moved, workspace: old, archived: true }, context);
+		await holdingPreview(ada, { parent: a, workspace: moved, to: b }, async (report, _failures, ctx) => {
+			assert.equal(report.value.archivedLeftOut, true);
+			assert.deepEqual(report.value.groupUses, { roles: 1, invites: 1 });
+			await store.removeWorkspace({ parent: moved, workspace: old }, context);
+			await until(
+				report,
+				(now) => !now.archivedLeftOut && now.groupUses.roles + now.groupUses.invites === 0,
+				within("the sweep cleared Old and Inner", ctx),
+			);
+		});
+	});
+
 	it("fails while the move would be refused and comes back with the next report", async () => {
 		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
 		const a = await make(pi, "A");

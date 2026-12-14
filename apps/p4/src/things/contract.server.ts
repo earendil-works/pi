@@ -809,8 +809,9 @@ export const WorkspaceKindOf = thingsPlugin.local("workspace-kind", {
 /**
  * Whether a workspace of workspace kind `kind` exists in this Pi, live or archived, not removed (one below a removed
  * workspace counts as removed): `Things.hasWorkspaceOfKind`'s rule, live (target §20, "The backup restores only a new
- * Pi": the onboarding follows it while it offers a restore). Read again by the method's rule at each commit that may change it: a line of the kind
- * made, archived or restored, any line removed (a cut) or an archived one. Server code only.
+ * Pi": the onboarding follows it while it offers a restore). Read again by the method's rule at each commit that may
+ * change it: a line of the kind made, archived or restored, any line removed (a cut) or an archived one. Server code
+ * only.
  */
 export const HasWorkspaceOfKind = thingsPlugin.local("has-workspace-of-kind", {
 	version: 1,

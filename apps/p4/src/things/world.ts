@@ -1063,6 +1063,14 @@ export class World {
 		if (!this.#closed) this.#pulses.archivedRemoved(under);
 	}
 
+	/**
+	 * A removal's sweep cleared archived workspaces below the workspace it removed (its run, at its end): the moves'
+	 * pulses told (`pulses.ts`), as no cache tells it.
+	 */
+	archivedSwept(): void {
+		if (!this.#closed) this.#pulses.archivedSwept();
+	}
+
 	/** The party keys person `person`'s lists are filed by: their own and their groups'. */
 	#partiesOf(person: PersonId): readonly PartyKey[] {
 		return partyKeysOf(this.rules.who({ kind: "person", person }));

@@ -36,18 +36,33 @@ function reads(): Reads {
 	};
 }
 
-/** What the attached value's observer was told. */
-function told(): { readonly calls: unknown[]; readonly observer: FollowObserver<unknown> } {
+/** What the attached value's observer was told, and a promise for a call telling `value` (a value, or `"failed"`). */
+function told(): {
+	readonly calls: unknown[];
+	readonly observer: FollowObserver<unknown>;
+	seen(value: unknown): Promise<void>;
+} {
 	const calls: unknown[] = [];
+	const waiting: { readonly value: unknown; readonly resolve: () => void }[] = [];
+	const record = (call: unknown) => {
+		calls.push(call);
+		for (const wait of waiting) if (wait.value === call) wait.resolve();
+	};
 	return {
 		calls,
 		observer: {
 			advance: (call) => {
-				calls.push(call.kind === "value" ? call.value : "failed");
+				record(call.kind === "value" ? call.value : "failed");
 			},
 			end: () => {
-				calls.push("ended");
+				record("ended");
 			},
+		},
+		seen(value) {
+			if (calls.includes(value)) return Promise.resolve();
+			const { promise, resolve } = Promise.withResolvers<void>();
+			waiting.push({ value, resolve });
+			return promise;
 		},
 	};
 }
@@ -97,7 +112,7 @@ describe("a pulsed value", () => {
 
 	it("drops a value or a failure a pulse overtook and reads again; tells no value the same as the last told", async () => {
 		const r = reads();
-		const { calls, observer } = told();
+		const { calls, observer, seen } = told();
 		const { attaching, pulse } = await attached(r, observer);
 		r.started[0]!.resolve(1);
 		await attaching;
@@ -109,37 +124,42 @@ describe("a pulsed value", () => {
 		pulse();
 		r.started[2]!.resolve(7);
 		await r.next(4);
-		// A read's own continuation runs before this case's (it awaited the read first): once the case's await of a
-		// settled read returns, what the read told is in `calls`.
 		r.started[3]!.resolve(2);
-		await r.started[3]!.promise;
+		await seen(2);
 		assert.deepEqual(calls, [2], "neither overtaken answer told");
 		pulse();
 		await r.next(5);
 		r.started[4]!.resolve(2);
+		// The read's own continuation came first (it awaited the read before this case did): no read is out now, so the
+		// next pulse starts one instead of overtaking this one.
 		await r.started[4]!.promise;
 		pulse();
 		await r.next(6);
 		r.started[5]!.resolve(3);
-		await r.started[5]!.promise;
+		await seen(3);
 		assert.deepEqual(calls, [2, 3], "the unchanged 2 not told again, the change to 3 told");
 	});
 
 	it("tells the first value after a failure even when it is the one told before it", async () => {
 		const r = reads();
-		const { calls, observer } = told();
+		const { calls, observer, seen } = told();
 		const { attaching, pulse } = await attached(r, observer);
 		r.started[0]!.resolve(1);
 		await attaching;
 		pulse();
 		await r.next(2);
 		r.started[1]!.reject(new Error("refused"));
-		await r.started[1]!.promise.catch(() => {});
+		await seen("failed");
 		pulse();
 		await r.next(3);
 		r.started[2]!.resolve(1);
 		await r.started[2]!.promise;
-		assert.deepEqual(calls, ["failed", 1], "the first value after the failure told, the same as before it");
+		// One more change: what is told next is either the 1 after the failure or, were it held back, this 5.
+		pulse();
+		await r.next(4);
+		r.started[3]!.resolve(5);
+		await seen(5);
+		assert.deepEqual(calls, ["failed", 1, 5], "the first value after the failure told, the same as before it");
 	});
 
 	// Astra, M2 review: a pulse and a detach in the same commit start no read.

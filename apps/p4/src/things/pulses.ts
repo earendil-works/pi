@@ -4,8 +4,8 @@
 // - a move's (`MovePreview`, `move-preview.ts`): its report reads presence and names (any change of them), what comes
 //   down at the workspace moved and at the destination (a workspace at or above either whose access changed), the
 //   things and workspaces below the workspace moved (a place row at or below it, before or after), the group uses below
-//   it (an invite at or below it), whether archived places lie below it (an archived line removed there: no cache tells
-//   it), and the kinds (any change of them);
+//   it (an invite at or below it), whether archived places lie below it and their uses (an archived line removed there,
+//   or archived lines a removal's sweep cleared, at its end: no cache tells either), and the kinds (any change of them);
 // - a workspace kind's (`HasWorkspaceOfKind`, `things-object.ts`): whether a workspace of the kind stands changes with a
 //   line of the kind made, archived or restored (made in or gone from the line cache), with any line gone (a removal's
 //   cut: the lines below it count as removed whatever their kind), and with an archived line removed.
@@ -103,6 +103,15 @@ export class Pulses {
 	archivedRemoved(under: ReadonlySet<WorkspaceId>): void {
 		for (const [pulse, { workspace }] of this.#moves) if (this.#anyUnder(under, workspace)) this.#tell(pulse);
 		for (const pulses of this.#kinds.values()) for (const pulse of pulses) this.#tell(pulse);
+	}
+
+	/**
+	 * A removal's sweep cleared archived workspaces below the workspace it removed (at its end, once): every move's
+	 * pulse is told, as where the removed workspace was is gone with it (a move's report counts the uses and archived
+	 * places below the workspace moved, which the cut left on disk until this sweep). A whole-subtree removal is rare.
+	 */
+	archivedSwept(): void {
+		for (const pulse of this.#moves.keys()) this.#tell(pulse);
 	}
 
 	/** The kinds changed (what a thing's kind overrides, its agents' ticks): every move's report may differ. */
