@@ -1,10 +1,7 @@
-// The Radius machine kind on the server (`thingServer`): its object over the store (the machine and the last connection
-// problem, live, under Edit; `status` the keeper's), and its hooks. Only the sync makes one (the kind has no make):
-// `making` keeps the machine's Radius id; `made` (after the commit, rerun after a crash) tells the sync which thing it
-// is, so its entry stands once the thing does; `deleted` drops the connection
-// (`machineGone`), every ticket and channel of the machine (`RadiusChannels.forget`), tells the sync (a thing deleted
-// by hand isn't made again) and drops the data. The machine stays enrolled at Radius: removing it there is
-// `RadiusMachines.remove`.
+// The Radius machine kind on the server (`thingServer`): its object over the store and its hooks.
+// Only the sync makes one (the kind has no make): `made` runs after the commit (rerun after a crash), so the sync's
+// entry stands once the thing does. A thing deleted by hand isn't made again; the machine stays enrolled at Radius
+// (removing it there is `RadiusMachines.remove`).
 
 import type { FacetHost, P4Principal } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";

@@ -1,8 +1,9 @@
-// Global Radius owns the Pi's OAuth credential. Auth hands the same pi-ai login to a browser and the commands;
-// Secrets binds it to the seeded Radius thing, and the plugin's own store keeps and refreshes it (`credential.ts`).
-// A sign-in pins the gateway, principal and organization. Every new bearer is checked against them before use. The
-// identity (`Kept`, a document) and the credential (a table, its refresh lease a row's) are two stores of the plugin,
-// joined by the sign-in's fresh id; a start finds them disagreeing only after a stop between the two commits.
+// The Pi's Radius sign-in (`RadiusAccountSignIn`): Global Radius owns the Pi's OAuth credential.
+// Auth hands the same pi-ai login to a browser and the commands; Secrets binds it to the seeded Radius thing, and the
+// plugin's own store keeps and refreshes it (`credential.ts`).
+// A sign-in pins the gateway, principal and organization; every new bearer is checked against them before use.
+// The identity (a document) and the credential (a table, its refresh lease a row's) are two stores, joined by the
+// sign-in's fresh id: a start finds them disagreeing only after a stop between the two commits.
 
 import { createHash } from "node:crypto";
 import {

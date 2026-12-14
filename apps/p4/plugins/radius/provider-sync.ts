@@ -1,7 +1,6 @@
-// Radius's models in Pi (`RadiusModels`, `radius-models.ts`), kept by the Radius thing's models switch (`keepOne`):
-// made in Global under a key, so turning the switch back on restores its id and saved model choices work again;
-// neither turning it off nor deleting it by hand touches the Pi's sign-in or a Radius model provider with its own
-// sign-in.
+// Radius's models in Pi (`RadiusModels`), kept by the Radius thing's models switch: made in Global under a key, so
+// turning the switch back on restores its id and saved model choices work again. Neither turning it off nor deleting
+// it by hand touches the Pi's sign-in or a Radius model provider with its own sign-in.
 
 import { bool, type FacetHost, method, obj, type P4Principal } from "@earendil-works/p4/v1";
 import { builtInKindOf, ProviderId } from "@earendil-works/p4/v1/providers";

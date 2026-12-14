@@ -1,8 +1,7 @@
-// This device's forward carrier (`ForwardCarriers`, `/v1/server/ports`): the forwards kept in this plugin's store
-// (`device-forwards.ts`), carried on this Pi's host link to Radius's relay (`remote-link.ts`). It can forward while the
-// Pi is signed in to Radius and remote access is on (the Radius thing's switch); otherwise its forwards are still
-// listed, and closed or made private, but none opens. A forward's addresses are the relay's templates with its id
-// (`relay-origins.ts`), unknown until a link that named them connected. p4's own port is never forwarded.
+// This device's forward carrier (`ForwardCarriers`, `/v1/server/ports`), on this Pi's host link to Radius's relay. It
+// forwards only while the Pi is signed in to Radius and remote access is on; otherwise its forwards are still listed,
+// closed or made private, but none opens. A forward's addresses are unknown until a link that named them connected.
+// p4's own port is never forwarded.
 
 import { invalid, type Reference, type Watchable } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";

@@ -1,7 +1,6 @@
-// The Radius machines' store (`pi.radius.store`): each Radius machine's own data, one keyed document per machine (the
-// key is its id): its Radius server id; and each machine's last connection problem, in memory (a restart forgets it
-// until the next connection). Read by key, never listed. It checks no caller: the machine kind's hooks write a machine
-// at its make and clear it at its delete, the channels report problems. Server only.
+// The Radius machines' store (`pi.radius.store`): one document per machine, keyed by its id, and its last problem.
+// The last connection problem is in memory only (a restart forgets it until the next connection). Read by key, never
+// listed. It checks no caller: the machine kind's hooks write and clear a machine, the channels report problems.
 
 import { type FacetHost, keyed, method, nul, obj, type P4Principal, Problem, union } from "@earendil-works/p4/v1";
 import { MachineFacts, RadiusMachineId } from "./contract.ts";

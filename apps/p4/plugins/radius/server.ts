@@ -1,15 +1,4 @@
-// The Radius plugin on the server: the Pi's one sign-in to Radius (`account-sign-in.ts`, its credential `credential.ts`
-// and pi-ai's Radius provider `radius-provider.ts`, with the commands' sign-in `command-sign-in.ts`), Radius's models
-// in Pi (the kind `radius-models.ts`, kept by its switch `provider-sync.ts`), the Radius thing that shows it to the
-// owner (`account.ts`), and the sign-in as server code uses it: `RadiusAccess` (`contract.server.ts`: the gateway, the
-// organization and a fresh access token, `undefined` while signed out or asked to sign in again, changing live) and the
-// sign-in's commands (`commands.ts`). On it: the Radius machines (the kind `machine.ts` over its store `store.ts`, the
-// sync of the owner's machines at Radius into Pi `sync.ts`, the owner's machines for their pages `machines.ts` over
-// Radius's API `radius-api.ts`, every channel to a machine through the server's relay `machine-channels.ts`, its
-// connector for the keeper `connector.ts`, its forward carrier `machine-forwards.ts`, and its workers' way to their
-// machines `targets.ts`), Radius's MCP server kept in Pi (`mcp-sync.ts`), and remote access: this Pi's link to Radius's
-// relay and its sign-in through it (`remote.ts`), with This device's port forwards it carries (`device-forwards.ts`,
-// `device-carrier.ts`).
+// The Radius plugin on the server: the Pi's sign-in to Radius, Radius's models, machines and MCP server, remote access.
 
 import { contribute, defineFacet, type Reference } from "@earendil-works/p4/v1";
 import { type Connection, ServerCommands } from "@earendil-works/p4/v1/server";

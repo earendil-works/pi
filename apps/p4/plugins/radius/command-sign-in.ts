@@ -1,11 +1,9 @@
-// The commands' Radius sign-in (`radius-login`, for `p4` and the desktop apps, which have no page): the Pi's Radius
-// sign-in flow (`RADIUS_SIGN_IN`, pi-ai's Radius OAuth) run on the server by device code, the same flow the page's form
-// signs in with, its interaction answering the method question with the device code. Its code shows in `state` (in
-// memory: a restart forgets it); once the owner approved it at Radius, its credential is handed on to sign the Pi in as
-// the choice it started as (a sign-out or another sign-in meanwhile wins). One at a time: a new start ends the one
-// under way, and so do a sign-out, a sign-in on the page and the object's end; once the object ended, nothing of it is
-// written any more. What pi-ai's flow throws may carry what the gateway answered (an `error_description`, a whole
-// body): none of it is shown or logged, only a fixed message and its kind (`nameOf`).
+// The commands' Radius sign-in (`radius-login`, for `p4` and the desktop apps, which have no page), by device code.
+// It runs the page form's flow (`RADIUS_SIGN_IN`) on the server. Its code is kept in memory: a restart forgets it.
+// Once approved, it signs the Pi in as the choice it started as: a sign-out or another sign-in meanwhile wins.
+// One at a time: a new start, a sign-out, a sign-in on the page and the object's end each end the one under way; once
+// the object ended, nothing of it is written. What pi-ai's flow throws may carry the gateway's answer: none of it is
+// shown or logged, only a fixed message and its kind.
 
 import {
 	type AuthEvent,

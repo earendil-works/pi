@@ -1,8 +1,5 @@
-// The Radius sign-in's server commands (`ServerCommands`, the owner's over the data directory's socket, for `p4` and
-// the desktop apps): `radius-status` (the sign-in), `radius-login` (starts a device-code sign-in: the code and where to
-// enter it; once the owner approves it at Radius, the Pi signs in) and `radius-logout` (clears the global credential).
-// Each answers the sign-in as it is then, in the commands' words: signed out
-// (why the last sign-in failed), signing in (the code), signed in, or sign in again (why).
+// The Radius sign-in's server commands (`ServerCommands`), for `p4` and the desktop apps.
+// They are the owner's, over the data directory's socket.
 
 import type { Context, JsonValue, Problem, Reference } from "@earendil-works/p4/v1";
 import type { RadiusAccountSignIn } from "./account-sign-in.ts";

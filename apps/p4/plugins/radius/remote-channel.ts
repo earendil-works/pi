@@ -1,7 +1,5 @@
-// A relayed channel as the host link drives it (`remote-link.ts`), whatever carries it: an HTTP channel on the host
-// socket (`remote-http.ts`) or a WebSocket channel on a socket of its own (`remote-socket.ts`). The link hands it the
-// relay's frames, credit and close; the channel answers through the link's sink. Both go to a server on loopback
-// (`LoopbackTarget`): p4 itself, or the program a forward reaches.
+// A relayed channel as the host link drives it, whether an HTTP channel or a WebSocket channel carries it.
+// Both go to a server on loopback (`LoopbackTarget`): p4 itself, or the program a forward reaches.
 
 import type { FrameType, HostMessage } from "./remote-protocol.ts";
 

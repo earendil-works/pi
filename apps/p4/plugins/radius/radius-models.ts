@@ -1,11 +1,8 @@
-// Radius's models in Pi on the server (`RadiusModels`, a model provider): its kind's object, whose `models` list
-// Radius's models while the Pi is signed in (none otherwise; `info.catalog` says when they can't be read) and whose
-// `authorize` gives the Pi's sign-in's fresh bearer (the sign-in's own: one refresh and identity check for every
-// consumer), `signInAgain` refused (the Pi signs in under Global → Radius); its deletion tells the switch that keeps it
-// (`provider-sync.ts`); and its models' definitions for sessions' workers (`RADIUS_MODEL_DEFINITIONS`, the facet's
-// `ModelDefinitions` entry). The models are pi-ai's Radius provider's (`RadiusModelsOffered`), read once per object at
-// the first sign-in it sees (again at the next change of the sign-in while a read failed) (never while signed out: a gateway this Pi can't use loads nothing); Radius's live catalog
-// is planned ([ERNDL-1730 Live model catalogs]).
+// Radius's models in Pi on the server (`RadiusModels`, a model provider).
+// `authorize` gives the Pi's sign-in's own fresh bearer: one refresh and identity check for every consumer;
+// `signInAgain` is refused (the Pi signs in under Global → Radius). The models are read once per object at the first
+// sign-in it sees (again at the next change of the sign-in while a read failed), never while signed out: a gateway this
+// Pi can't use loads nothing.
 
 import {
 	type Context,

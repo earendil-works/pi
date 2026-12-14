@@ -1,8 +1,7 @@
 // Home's Radius card for the owner: sign this Pi in, then offer remote access, then show its page at Radius.
-// Each step can wait until later on this device, though not while its act is under way. A sign-in that needs renewing
-// says why and offers the same sign-in form as Global → Radius. A read the card needs that fails (Pi's info, the Radius
-// thing's listing or hold) says why on the card, to the owner only. The card reads the sign-in (`account`) through its
-// hold; only the signed-in step watches remote access, and only its last step the link's status.
+// A step can wait until later on this device, though not while its act is under way. A failed read says why on the
+// card, to the owner only. It reads the sign-in through its hold; only the signed-in step watches remote access, and
+// only its last step the link's status.
 
 import { Button, ButtonLink, Card, Heading, Link, Notice, Stack, Text } from "@earendil-works/elanor-react";
 import { type IdOf, idOf, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";

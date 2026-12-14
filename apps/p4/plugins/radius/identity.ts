@@ -1,7 +1,6 @@
-// Who a bearer is at Radius (`GET /v1/context`): the principal, its organization (id and the name to show) and the
-// person's name to show. The Pi's sign-in reads it when it is set and checks it again for every new bearer its Radius
-// account answers. The answer is wire input, checked; every failure is a problem in plain words (`problems.ts`), its
-// status alone (Radius's body is never read).
+// Who a bearer is at Radius (`GET /v1/context`): the principal, its organization and the person's name to show.
+// The Pi's sign-in reads it when set and checks it again for every new bearer. The answer is wire input, checked; a
+// failure becomes a problem from its status alone (Radius's body is never read).
 
 import { type Context, obj, opt, str } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";

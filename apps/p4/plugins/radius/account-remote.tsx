@@ -1,7 +1,6 @@
-// The Radius thing's remote access, below its sign-in in Settings → Radius while the Pi is signed in, as rows under
-// "Remote access": the switch "Remote access" (an owner's to turn; anyone else reads it), saying that the Pi then opens
-// at Radius for its owner alone; its status (off, connecting, online, offline and trying again); once online, the Pi's
-// page in the Radius shell as a link; while offline, why, in a notice. One column on a phone and a desktop alike.
+// The Radius thing's remote access in Settings → Radius, below its sign-in, while the Pi is signed in.
+// The switch is an owner's to turn (anyone else reads it); on, the Pi opens at Radius for its owner alone.
+// One column on a phone and a desktop alike.
 
 import { Link } from "@earendil-works/elanor-react";
 import {

@@ -1,9 +1,7 @@
-// Radius's MCP server the plugin keeps in Pi (`McpSync`, server code of this plugin only; how it is kept:
-// `kept-thing.ts`): an MCP server (the mcp plugin's kind) named "radius", made by this plugin at Radius's MCP address,
-// signed in through the Pi's sign-in to Radius: the plugin's sign-in source (`McpSignInSources`, "pi.radius"), whose
-// requests carry the sign-in's fresh token and whose address is the gateway's `/mcp`, so the token goes nowhere else.
-// Its deletion reaches the plugin through the source (`gone`). Made under the key `pi.radius.mcp` (qualified: the kind is
-// the mcp plugin's), it comes back under the same id when it is made again.
+// Radius's MCP server the plugin keeps in Pi (`McpSync`): an MCP server named "radius", signed in through the Pi's
+// sign-in to Radius (the sign-in source "pi.radius"). The source's address is the gateway's `/mcp`, so the sign-in's
+// token goes nowhere else. Made under the qualified key `pi.radius.mcp` (the kind is the mcp plugin's), it comes back
+// under the same id when made again.
 
 import { bool, contribute, type FacetHost, method, obj, type P4Principal } from "@earendil-works/p4/v1";
 import { McpServerId, McpServerKind } from "@earendil-works/p4/v1/mcp";

@@ -1,7 +1,6 @@
-// Radius's models in Pi on their Settings face: the status line under the name (signed in through Global → Radius, or
-// that Global → Radius needs a sign-in: the provider has no sign-in of its own), and the Settings part: its models
-// ("Models 16 ›", the providers plugin's `ModelsRow`; why they can't be listed while so) and, for a reader who may open
-// it, "Open Global → Radius", where an owner signs the Pi in. Everyone let in on the provider sees the same.
+// Radius's models in Pi on their Settings face: the status line under the name and the Settings part.
+// The provider has no sign-in of its own: an owner signs the Pi in under Global → Radius. Everyone let in on the
+// provider sees the same.
 
 import { Stack, Text } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";

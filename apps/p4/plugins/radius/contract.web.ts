@@ -1,6 +1,5 @@
 // The Radius plugin's web contract (`@earendil-works/p4/v1/web/radius`, target §18): the component it offers others, as
-// a token; its implementation comes with the plugin's web facet (`Components`). `RadiusSetup`: the owner's guided
-// sign-in of the Pi to Radius, step by step (the home app shows it first; a first-run screen may embed it).
+// a token; its implementation comes with the plugin's web facet (`Components`).
 
 import { plugin } from "@earendil-works/p4/v1/web";
 

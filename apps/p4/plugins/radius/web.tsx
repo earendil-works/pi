@@ -1,9 +1,5 @@
-// The Radius plugin's web facet: the Radius thing's look (Radius's cloud; no view of its own: its Settings part,
-// `account-settings.tsx`, is the Pi's Radius connection, the owner's machines and the switches), the Radius machine's
-// look (a computer, as every machine; no make form: the sync makes them; its status line and Settings part
-// `machine-settings.tsx`), Radius's models' look (a key, as every model provider; no make form: the plugin makes them;
-// their status line and Settings part `models-settings.tsx`), the component it offers others (`RadiusSetup`: Home's
-// Radius card, `setup-card.tsx`), the plugin's heading in the add dialog, and its texts.
+// The Radius plugin's web facet: the looks of the Radius thing, machines and models, and Home's card (`RadiusSetup`).
+// Machines and models have no make form: the sync and the plugin make them.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import {

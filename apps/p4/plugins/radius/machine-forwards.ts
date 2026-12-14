@@ -1,14 +1,12 @@
 // The Radius machine's forward carrier (`ForwardCarriers`, `/v1/server/ports`): a machine's forwards are its pi-env
-// agent's (`forwards.json`, which answers while this Pi is down), asked over the machine's connection the keeper keeps
-// (`forwards`, `forwardSet`, `forwardRemove`; an agent without the `forwards` feature can't forward). This Pi tags each
-// forward it opens (`MachineTag`, versioned: this Pi's id and how it was opened), so only its own count as opened by
-// it: anyone else's (another Pi's, one made by hand) show with no opener. One forward per port: opening a port already
-// forwarded changes that forward (its tag kept). The addresses are the agent's (`url`, `publicUrl`). A machine's
-// forwards are asked when the first follower attaches, after each write this Pi makes, and again whenever the keeper's
-// view of the machines or the Pi's sign-in to Radius changes; nothing else is polled, so a change made on the machine by another Pi
-// shows at those moments. Signed out or offline, the machine can't forward and lists nothing. An answer that says what
-// the followers have (most refreshes: another machine connected) is sent to nobody; one that changes keeps every
-// unchanged forward's object and tells the followers only what changed (the status, the forwards that differ).
+// agent's (`forwards.json`, which answers while this Pi is down).
+//
+// This Pi tags each forward it opens (`MachineTag`, versioned), so only its own count as opened by it; anyone else's
+// show with no opener. One forward per port: opening a port already forwarded changes that forward (its tag kept).
+// Forwards are asked when the first follower attaches, after each write this Pi makes, and when
+// the keeper's view of the machines or the sign-in to Radius changes; nothing else is polled, so another Pi's change
+// shows only at those moments. An answer that says what the followers have is sent to nobody; one that changes keeps
+// every unchanged forward's object and sends only what changed.
 
 import {
 	arr,
