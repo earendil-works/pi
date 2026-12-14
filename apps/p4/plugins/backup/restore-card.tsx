@@ -6,15 +6,21 @@
 // then Restore (`restore`): the server stages that Pi and restarts into it; the card waits for the page's connection to
 // go and come back (`PageConnection`: the server restarted, as the restored Pi) and reloads the page into it. Nothing
 // for anyone else, and nothing once the Pi is in use: a restore replaces the Pi whole. A read the card needs that fails
-// (Pi's info, the backup thing's listing or hold) says why on the card, to the owner only.
+// (Pi's info, the backup thing's listing or hold) says why on the card, to the owner only. A backup folder is on one of
+// the Pi's machines, so where the backup is also lists the machines connected and adds one (the add sheet narrowed to the
+// environments plugin's `MachineV1`): a folder on a machine skipped in the first start's Machines step needs that
+// machine first, and the card says so, pointing at Add a machine while This device is the only one.
 
 import { Button, Card, Heading, Stack, Text } from "@earendil-works/elanor-react";
 import { idOf, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
+import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import type { Location } from "@earendil-works/p4/v1/harness";
 import {
+	AddThing,
 	ErrorLine,
 	type Held,
 	PageConnection,
+	RowList,
 	useAction,
 	useMe,
 	useMessages,
@@ -22,7 +28,9 @@ import {
 	useThing,
 	useThings,
 	useWorkspace,
+	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
 import { useEffect, useState } from "react";
 import { type BackupId, BackupKind, type PiBackup, type TargetChoice } from "./contract.ts";
@@ -140,6 +148,7 @@ function Steps({ pi, held }: { readonly pi: WorkspaceId; readonly held: Held<typ
 				) : step.kind === "where" ? (
 					<>
 						<Text>{t("restoreWhy")}</Text>
+						<RestoreMachines pi={pi} />
 						<Stack align="start" direction="row" gap="small">
 							<LocationPicker
 								empty={messages.message("restoreFolder")}
@@ -203,6 +212,48 @@ const DAY_MS = 86_400_000;
 
 /** The backup thing's hold reads no member: its calls are Manage's. */
 const NO_READ = [] as const;
+
+/**
+ * The machines a backup folder may be on, Pi `pi`'s connected ones, and Add a machine: a line that a folder needs its
+ * machine first, another pointing at Add a machine while This device is the only one.
+ */
+function RestoreMachines({ pi }: { readonly pi: WorkspaceId }) {
+	const { t } = useMessages(messages);
+	const machines = useMachines(pi);
+	const [adding, setAdding] = useState(false);
+	return (
+		<Stack gap="small">
+			<Text data-backup-restore-machines-line="">
+				{machines !== undefined && machines.length <= 1 ? t("restoreOnlyThisDevice") : t("restoreOnMachine")}
+			</Text>
+			{machines === undefined || machines.length === 0 ? null : (
+				<RowList>
+					{machines.map((machine) => (
+						<ValueRow
+							data={{ "data-backup-restore-machine": machine.machine }}
+							key={machine.machine}
+							label={machine.name}
+							value={machine.status === "ready" ? t("restoreMachineReady") : t("restoreMachineUnavailable")}
+						/>
+					))}
+				</RowList>
+			)}
+			<Stack align="start" direction="row">
+				<Button data-backup-restore-add-machine="" hierarchy="secondary" onClick={() => setAdding(true)}>
+					{t("restoreAddMachine")}
+				</Button>
+			</Stack>
+			{adding ? (
+				<AddThing
+					kind={MachineV1}
+					onAdded={() => setAdding(false)}
+					onClose={() => setAdding(false)}
+					workspace={pi}
+				/>
+			) : null}
+		</Stack>
+	);
+}
 
 /**
  * "Restoring" until the server is back as the restored Pi: once the page's connection has dropped (the server

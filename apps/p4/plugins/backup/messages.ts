@@ -44,6 +44,13 @@ export const messages = backupPlugin.messages({
 		restoreTitle: "Restore a Pi",
 		restoreWhy: "Bring back one of your Pis from its backup.",
 		restoreFolder: "A folder",
+		restoreOnMachine:
+			"A backup folder is on one of this Pi's machines. If it's on a machine you skipped, add that machine first.",
+		restoreOnlyThisDevice:
+			"Only this device is connected. If the backup is on another computer, add it first with Add a machine.",
+		restoreMachineReady: "Ready",
+		restoreMachineUnavailable: "Unavailable",
+		restoreAddMachine: "Add a machine",
 		restoreWhose: "Whose backup?",
 		restoreNone: "There is no Pi's backup there.",
 		/** A backup to restore: its machine, when it last backed up (`days` before today, in the reader's zone) and its sessions. */
