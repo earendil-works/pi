@@ -1,13 +1,14 @@
 // The `@` search on a machine whose pi-env daemon searches (`openFileSearch`): the daemon walks the folder once into its
 // memory and ranks each query there (fzf-like), so a query costs a round trip, not a listing of the whole folder
-// (`search.ts`, which stays for machines without it). One `FileIndex` per `Files` object, kept while it lives (its `linger` keeps it over typing pauses and a
-// closed list): one walk, of the folder last searched over the connection last reached; another folder or connection
-// starts a new one. A walk goes stale, as nothing tells it of changed files: a query once it is `REFRESH_FACTOR` times
+// (`search.ts`, which stays for machines without it). One `FileIndex` per `Files` object, kept while it lives (its
+// `linger` keeps it over typing pauses and a closed list): one walk, of the folder last searched over the connection
+// last reached; another folder or connection starts a new one. A walk put aside stays open until the searches reading
+// it ended (two places of one composer search two folders at once: neither closes the other's walk under it). A walk goes stale, as nothing tells it of changed files: a query once it is `REFRESH_FACTOR` times
 // as old as it took (at least `REFRESH_MIN_MS`) starts the next walk, and queries answer from the current one until the
 // next is complete, so a refresh never shows a half-walked folder. A query on a walk still under way asks again every
 // `WALKING_MS` until `WALKING_WAIT_MS` after the walk's start, so the first query in a repository sees it whole, and a
 // folder too large for that (a home folder) answers what was found so far. Dotted paths go last unless the query is
-// dotted (`dotted`), as in `search.ts`; otherwise the daemon's order.
+// dotted (`dotted`), as in `search.ts`; otherwise the daemon's order, scored on `search.ts`'s scale (`orderedScores`).
 
 import { awaitWithContext, BACKGROUND_CONTEXT, type Context } from "@earendil-works/p4/v1";
 import type { ExecutionEnv, FileError, Result } from "@earendil-works/p4/v1/server";
@@ -15,7 +16,7 @@ import type { MachineHost } from "@earendil-works/p4/v1/server/environments";
 import type { FilesFound } from "./contract.ts";
 import { dotted } from "./dotted.ts";
 import { must } from "./places.ts";
-import { SEARCH_MAX } from "./search.ts";
+import { orderedScores, SEARCH_MAX } from "./search.ts";
 
 /** The searches of one `Files` object (see the file's head). */
 export class FileIndex {
@@ -34,29 +35,32 @@ export class FileIndex {
 			walk = start(at.env, folder);
 			this.#current = walk;
 		}
-		if (await walk.unsupported) return undefined;
-		const fresh = await this.#fromNext(query, context);
-		if (fresh !== undefined) return answer(fresh, query);
-		// Another query may have put the next walk in its place meanwhile (and ended this one).
-		if (this.#current?.env === at.env && this.#current.folder === folder) walk = this.#current;
-		if (this.#next === undefined && stale(walk)) this.#next = start(at.env, folder);
-		return answer(await this.#walked(walk, query, context), query);
+		const first = walk;
+		const found = await reading(first, async () => {
+			if (await first.unsupported) return undefined;
+			const next = this.#next;
+			const fresh = next === undefined ? undefined : await reading(next, () => this.#fromNext(next, query, context));
+			if (fresh !== undefined) return fresh;
+			// Another query may have put the next walk in its place meanwhile (and put this one aside).
+			const now = this.#current?.env === at.env && this.#current.folder === folder ? this.#current : first;
+			if (this.#next === undefined && stale(now)) this.#next = start(at.env, folder);
+			return reading(now, () => this.#walked(now, query, context));
+		});
+		return found === undefined ? undefined : answer(found, query);
 	}
 
-	/** Ends every walk; the next search starts anew. */
+	/** Puts every walk aside (each closed once no search reads it); the next search starts anew. */
 	close(): void {
-		for (const walk of [this.#current, this.#next]) if (walk !== undefined) end(walk);
+		for (const walk of [this.#current, this.#next]) if (walk !== undefined) retire(walk);
 		this.#current = undefined;
 		this.#next = undefined;
 	}
 
-	/** The next walk's answer once it is complete, which then replaces the current walk; else `undefined`. */
-	async #fromNext(query: string, context: Context): Promise<Found | undefined> {
-		const next = this.#next;
-		if (next === undefined) return undefined;
+	/** Next walk `next`'s answer once it is complete, which then replaces the current walk; else `undefined`. */
+	async #fromNext(next: Walk, query: string, context: Context): Promise<Found | undefined> {
 		const found = await this.#asked(next, query, context);
 		if (!found.complete || this.#next !== next) return undefined;
-		if (this.#current !== undefined) end(this.#current);
+		if (this.#current !== undefined) retire(this.#current);
 		this.#current = next;
 		this.#next = undefined;
 		return found;
@@ -92,11 +96,11 @@ export class FileIndex {
 		return found;
 	}
 
-	/** Drops `walk` wherever it is kept, and ends it. */
+	/** Drops `walk` wherever it is kept, and puts it aside. */
 	#forget(walk: Walk): void {
 		if (this.#current === walk) this.#current = undefined;
 		if (this.#next === walk) this.#next = undefined;
-		end(walk);
+		retire(walk);
 	}
 }
 
@@ -108,7 +112,8 @@ type Found = Extract<Awaited<ReturnType<FileSearch["query"]>>, { ok: true }>["va
 
 /**
  * One walk of `folder` over `env`: its search as it opens (`unsupported`: the daemon has none, released before it),
- * when it started, and how long it took once a query found it complete.
+ * when it started, how long it took once a query found it complete, how many searches read it now, and whether it was
+ * put aside (closed once none does).
  */
 type Walk = {
 	readonly env: ExecutionEnv;
@@ -117,6 +122,8 @@ type Walk = {
 	readonly search: Promise<Result<FileSearch, FileError>>;
 	readonly unsupported: Promise<boolean>;
 	walked?: number;
+	readers: number;
+	retired: boolean;
 };
 
 /** Names a walk leaves out with everything below them, as `listFiles` does for `search.ts`. */
@@ -135,7 +142,27 @@ function start(env: ExecutionEnv, folder: string): Walk {
 		started: Date.now(),
 		search,
 		unsupported: search.then((opened) => !opened.ok && opened.error.code === "not_supported"),
+		readers: 0,
+		retired: false,
 	};
+}
+
+/** `work` reading `walk`, which stays open until it ended (put aside meanwhile: closed then). */
+async function reading<T>(walk: Walk, work: () => Promise<T>): Promise<T> {
+	walk.readers += 1;
+	try {
+		return await work();
+	} finally {
+		walk.readers -= 1;
+		if (walk.retired && walk.readers === 0) end(walk);
+	}
+}
+
+/** Puts `walk` aside: closed now if no search reads it, else once the last one ended. */
+function retire(walk: Walk): void {
+	if (walk.retired) return;
+	walk.retired = true;
+	if (walk.readers === 0) end(walk);
 }
 
 /** Ends `walk`'s search in the daemon, once it opened; a search that failed to open has nothing to end. */
@@ -166,19 +193,23 @@ const WALKING_MS = 50;
 const ASKED = 3 * SEARCH_MAX;
 
 /**
- * What `found` answers for `query`: the best `SEARCH_MAX`, dotted paths last unless `query` is dotted, each scored by
- * its place (the first highest), and cut while the walk is under way or was cut.
+ * What `found` answers for `query`: the best `SEARCH_MAX`, dotted paths last unless `query` is dotted, scored on the
+ * composer's scale in that order (`orderedScores`), and cut while the walk is under way or was cut.
  */
 function answer(found: Found, query: string): FilesFound {
 	const asksDotted = dotted(query);
 	const first = found.matches.filter((match) => asksDotted || !dotted(match.path));
 	const last = asksDotted ? [] : found.matches.filter((match) => dotted(match.path));
 	const best = [...first, ...last].slice(0, SEARCH_MAX);
+	const scores = orderedScores(
+		query,
+		best.map(({ path }) => path),
+	);
 	return {
-		files: best.map(({ path, dir }, index) => ({
+		files: best.map(({ path, dir }, at) => ({
 			path,
 			kind: dir ? "directory" : "file",
-			score: best.length - index,
+			score: scores[at]!,
 		})),
 		partial: !found.complete || found.truncated,
 	};

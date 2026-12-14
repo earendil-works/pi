@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type FolderPath } from "@earendil-works/p4/v1";
+import { rankLabel } from "@earendil-works/p4/v1/mentions";
 import {
 	Connection,
 	type ExecutionEnv,
@@ -98,6 +99,68 @@ describe("a search through the daemon", () => {
 		assert.deepEqual(plain.slice(-2).toSorted(), [".config/env.json", ".env"], "dotted last");
 		assert.deepEqual(plain.slice(0, -2).toSorted(), ["docs/environment.md", "src/env.ts"]);
 		assert.equal((await paths(at, ".env"))[0], ".env", "a dotted query: the daemon's order");
+	});
+
+	// Page audit round 2 (M5): the daemon's finds were scored by their place (20 down to 1), not on one scale with the
+	// listing's search, so another place's loose finds outranked an exact match.
+	it("scores its finds on the composer's scale, in the daemon's order", async () => {
+		await files(["todo", "src/to-do-list.ts"]);
+		const found = await index.search(host(counted().env), dir, "todo", context);
+		assert.ok(found !== undefined);
+		assert.equal(found.files[0]?.path, "todo");
+		assert.equal(found.files[0]?.score, rankLabel("todo", "todo"), "an exact match scores as the composer ranks it");
+		for (let at = 1; at < found.files.length; at++)
+			assert.ok(found.files[at]!.score <= found.files[at - 1]!.score, "never above the one before");
+	});
+
+	// Page audit round 2 (M4): two places of one composer search two folders of one machine; the second search closed
+	// the first's walk while a query of the first still read it.
+	it("keeps a walk put aside open until the search reading it ended", async () => {
+		await files(["a/one.ts", "b/two.ts"]);
+		const seen = counted();
+		// The case's folder's queries wait at `gate` while one is set.
+		let gate: Promise<void> | undefined;
+		const env = Object.assign(Object.create(seen.env) as ExecutionEnv, {
+			openFileSearch: async (...args: Parameters<NonNullable<ExecutionEnv["openFileSearch"]>>) => {
+				const opened = await seen.env.openFileSearch!(...args);
+				if (!opened.ok || args[0] !== dir) return opened;
+				const search = opened.value;
+				return {
+					ok: true as const,
+					value: {
+						query: async (...asked: Parameters<typeof search.query>) => {
+							if (gate !== undefined) await gate;
+							return search.query(...asked);
+						},
+						close: (c: typeof context) => search.close(c),
+					},
+				};
+			},
+		});
+		const at = host(env);
+		await paths(at, "one");
+		let release: () => void = () => {};
+		gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const first = index.search(at, dir, "one", context);
+		await new Promise((turn) => setTimeout(turn, 20));
+		const second = index.search(at, join(dir, "b"), "two", context);
+		await new Promise((turn) => setTimeout(turn, 20));
+		release();
+		assert.deepEqual(
+			(await first)?.files.map(({ path }) => path),
+			["a/one.ts"],
+			"the first search answered from its walk",
+		);
+		assert.deepEqual(
+			(await second)?.files.map(({ path }) => path),
+			["two.ts"],
+		);
+		await eventually(
+			() => seen.closed,
+			(closed) => closed === 1,
+		);
 	});
 
 	it("keeps one walk for a folder over one connection; another folder starts a new one and ends the old", async () => {
