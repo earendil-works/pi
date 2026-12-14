@@ -11,17 +11,23 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type JsonValue } from "@earendil-works/p4/v1";
 import { DESKTOP, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import { insertText, type PageStandIns } from "@earendil-works/p4/v1/testing/page";
+import { useRegistry } from "@earendil-works/p4/v1/web";
+import { MentionTypes, type PathRead } from "@earendil-works/p4/v1/web/mentions";
 import { waitFor } from "@testing-library/dom";
+import { useMemo } from "react";
+import { SESSION, SESSION_PLACE } from "../../../test/mentions-stand-ins.ts";
 import { Files } from "../contract.ts";
+import { FileMention, type FileSubject } from "../file-mention.ts";
 import {
 	type ComposerAt,
 	chipped,
 	field,
 	filesComposer,
 	MACHINE,
+	MAIN,
 	offers,
 	pick,
 	type Sent,
@@ -145,4 +151,41 @@ describe("a folder's chip on stand-ins", () => {
 			await type(p, " @zqnotes");
 			await offers(`${ELSEWHERE}/zqnotes.md`, "the folder's file, said in full");
 		});
+});
+
+/** The file type's path reader in the session's main conversation, its read handed to `reported`. */
+function PathReaderProbe({ reported }: { readonly reported: (read: PathRead<FileSubject> | undefined) => void }) {
+	const Reader = useRegistry(MentionTypes)?.get(FileMention.name)?.value.page.pathReader;
+	const report = useMemo(
+		() => (read: PathRead<JsonValue> | undefined) => reported(read as PathRead<FileSubject>),
+		[reported],
+	);
+	return Reader === undefined ? null : (
+		<Reader report={report} where={{ workspace: SESSION_PLACE, session: SESSION, conversation: MAIN }} />
+	);
+}
+
+// b1793, milestone 5: through a busy-guarded run, a second path asked while the first was out read as naming nothing.
+describe("an answer's paths on stand-ins", () => {
+	it("are read together: each a file's subject, none refused for the one before", async () => {
+		const opened = await open();
+		let read: PathRead<FileSubject> | undefined;
+		const reported = (each: PathRead<FileSubject> | undefined) => {
+			read = each;
+		};
+		opened.render(<PathReaderProbe reported={reported} />);
+		const ready = await waitFor(() => {
+			assert.ok(read !== undefined, "the reader reports");
+			return read;
+		});
+		const [app, abc] = await Promise.all([ready("src/app.ts"), ready("zqabc.txt")]);
+		assert.deepEqual(
+			[app, abc],
+			[
+				{ machine: MACHINE, path: `${DIR}/src/app.ts` },
+				{ machine: MACHINE, path: `${DIR}/zqabc.txt` },
+			],
+			"both paths name their files",
+		);
+	});
 });

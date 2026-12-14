@@ -751,6 +751,23 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/files/test/send.test.ts"],
 		fails: "a PUT that couldn't be sent resolves 0",
 	},
+	{
+		rule: "ERNDL-1789: an answer's paths are read together (overlap, never busy)",
+		file: "plugins/files/file-mention-web.tsx",
+		find: "\tconst run = useRef(action.overlap);\n\tuseLayoutEffect(() => {\n\t\trun.current = action.overlap;\n\t});\n\tuseEffect(\n\t\t() =>\n\t\t\treport(",
+		replace:
+			"\tconst run = useRef(action.run);\n\tuseLayoutEffect(() => {\n\t\trun.current = action.run;\n\t});\n\tuseEffect(\n\t\t() =>\n\t\t\treport(",
+		tests: ["plugins/files/test/file-mention-web.stand-ins.test.tsx"],
+		fails: "both paths name their files",
+	},
+	{
+		rule: "ERNDL-1789: a viewer's next file loads while the one before is out (overlap, never busy)",
+		file: "plugins/files/viewer-load.ts",
+		find: "const ask = useEffectEvent(action.overlap);",
+		replace: "const ask = useEffectEvent(action.run);",
+		tests: ["plugins/files/test/viewer-load.test.tsx"],
+		fails: "reading 'release'",
+	},
 ];
 
 await mutate(MUTATIONS);

@@ -1979,8 +1979,8 @@ const REVIEW_1503: readonly Mutation[] = [
 	{
 		rule: "things-decisions 235: a shown override thing's own face has the Hide switch beside Override here",
 		file: "plugins/things/thing-settings.tsx",
-		find: "{hide === undefined ? null : (",
-		replace: "{hide === undefined || overrideLine ? null : (",
+		find: "{hide === undefined ? (",
+		replace: "{hide === undefined || overrideLine ? (",
 		tests: ["plugins/things/test/thing-row-sheet.test.ts"],
 	},
 	{
@@ -6357,6 +6357,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "<Settings target={target} />",
 		tests: ["plugins/things/test/hosted-view.test.tsx"],
 		fails: "the next target gets a Settings face of its own",
+	},
+	{
+		rule: "a thing from above's Edit where it lives keeps its element while the face's lines settle",
+		file: "plugins/things/thing-settings.tsx",
+		find: "<EditWhereItLives from={row.from} thing={row.thing} />",
+		replace: "<EditWhereItLives from={row.from} key={String(hide === undefined)} thing={row.thing} />",
+		tests: ["plugins/coding/test/back-stack.stand-ins.test.tsx"],
+		fails: "the link's click landed",
 	},
 	{
 		rule: "a route over an erased shape (a registration's, or one of two shapes) sends no value",

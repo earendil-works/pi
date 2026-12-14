@@ -3,8 +3,9 @@
 // Back undoes exactly the last one, a replace adds none, and no two entries in a row show the same screen. A row of the
 // screen shown makes no entry; a place's `/settings` address is the generic Settings face, while a link to a place's or
 // a thing's Settings from the coding app shows them in the app, its arrival address replaced in place; a thing from
-// above's "Edit where it lives" links to its Settings in the coding app at its place, one step (the link's click is the
-// base listener's: test/follow-links.test.ts); a notebook opened from
+// above's "Edit where it lives" links to its Settings in the coding app at its place, one step, clicked as soon as the
+// face shows (the link keeps its element while the face's lines settle; its click is the base listener's:
+// test/follow-links.test.ts); a notebook opened from
 // Settings stays in Settings in the coding app below a place opening with another app; a session's side view toggled
 // on and off, or a view's × on a phone, leaves no entry to Back through. The flows across documents, a real removal and
 // archive under the page in a browser: `back-stack.test.ts` (ERNDL-1768).
@@ -15,7 +16,6 @@ import { constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, standIn } from "@earendil-works/p4/v1/testing/page";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
-import { navigate } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { pathTo } from "../../../test/page-tools.ts";
 import { CardKind } from "../../../test/plugins/chrome-kinds/contract.ts";
@@ -143,11 +143,13 @@ for (const viewport of [DESKTOP, PHONE]) {
 			page = await codingStandIns({ address: above, viewport, kinds: [CodingToolsKind], ...TOOLS }, context);
 			await present("[data-coding-app] [data-things-thing-settings='above']:not([data-drawing])");
 			const before = page.history.index;
-			// A link: the base's one listener follows its click as `navigate(address)` (its rules: test/follow-links.test.ts).
-			const href = (await present("[data-things-where-it-lives]")).getAttribute("href")!;
-			assert.equal(href, `/at/w/${PI}/t/${tools}/settings?from=${CodingApp}`);
-			navigate(href);
-			await landed(pathTo([PI], `/t/${tools}/-/~settings?app=${CodingApp}`));
+			// Clicked as soon as the face shows: the link keeps its element while the place's hold answers and its Hide
+			// line appears (it was drawn again in another place of the line, and the click landed on the old one).
+			const link = await present("[data-things-where-it-lives]");
+			assert.equal(link.getAttribute("href"), `/at/w/${PI}/t/${tools}/settings?from=${CodingApp}`);
+			await page.user.click(link);
+			const there = pathTo([PI], `/t/${tools}/-/~settings?app=${CodingApp}`);
+			await waitFor(() => assert.equal(page!.history.url, there, "the link's click landed"));
 			await present("[data-coding-app] [data-things-thing-settings='here']");
 			assert.equal(page.history.index, before + 1, "one step");
 			page.back();

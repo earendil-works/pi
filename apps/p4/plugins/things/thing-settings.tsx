@@ -298,14 +298,8 @@ function FromLine({
 	const place = placeName(path, row.from, names);
 	// Override here only where `makes` offers the kind (none in a session for session defaults, `appliesOnlyBelow`).
 	const overrideLine = kind.override && !row.hidden && makes !== undefined && mayMake(makes, { name: row.kind });
-	const home = <EditWhereItLives from={row.from} thing={row.thing} />;
-	if (!overrideLine && hide === undefined)
-		return (
-			<>
-				<RowNote>{t("readOnlyFrom", place)}</RowNote>
-				{home}
-			</>
-		);
+	// One tree whatever the lines: "Edit where it lives" keeps its place (and its element) as the hold of the place
+	// answers and Hide or Override here appear.
 	return (
 		<>
 			{overrideLine ? (
@@ -325,7 +319,11 @@ function FromLine({
 					{t("readOnlyFrom", place)}
 				</RowNote>
 			) : null}
-			{hide === undefined ? null : (
+			{hide === undefined ? (
+				overrideLine ? null : (
+					<RowNote>{t("readOnlyFrom", place)}</RowNote>
+				)
+			) : (
 				<RowNote
 					data={{ "data-things-from-line": "hide" }}
 					end={
@@ -345,7 +343,7 @@ function FromLine({
 					{overrideLine ? t("hideHere") : t("hideFrom", place)}
 				</RowNote>
 			)}
-			{home}
+			<EditWhereItLives from={row.from} thing={row.thing} />
 			<ErrorLine text={action.error} />
 			{overriding ? (
 				<AddThing
