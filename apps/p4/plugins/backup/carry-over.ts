@@ -14,6 +14,7 @@ import { randomBytes } from "node:crypto";
 import { open, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
+	type ComposeContext,
 	type Ctx,
 	checkValue,
 	contribute,
@@ -21,6 +22,7 @@ import {
 	keyedEntries,
 	type P4Principal,
 	type Reference,
+	type RegistryTable,
 	reportError,
 	type TableItem,
 } from "@earendil-works/p4/v1";
@@ -36,9 +38,7 @@ type CarriedRecord = CarryOverFile["records"][number];
 /** Serves `RestoreCarryOvers` on `host`, and applies a carried file once the restored Pi is live. */
 export function serveCarryOvers(host: FacetHost<P4Principal>): void {
 	host.serve(RestoreCarryOvers, {
-		// By name: one plugin may contribute several.
-		compose: (table, { report }) =>
-			keyedEntries(table, (entries) => Object.fromEntries(entries.map((entry) => [entry.name, entry])), report),
+		compose: (table, { report }) => carryOversByName(table, report),
 	});
 	contribute(host, backupPlugin.id("carry-over"), (self) => {
 		const runtime = self.registry(ServerRuntime);
@@ -47,6 +47,41 @@ export function serveCarryOvers(host: FacetHost<P4Principal>): void {
 		// after this one); a record whose apply throws stays in the file, and the pass runs again after the backoff.
 		self.on(carryOvers, ({ value }, ctx) => applyCarryOver(runtime.value.dataDir, value, ctx));
 	});
+}
+
+/**
+ * The contributed carry-overs by name (one plugin may contribute several): the first by plugin name wins a name, a
+ * duplicate reported, also within one contribution (its first kept). A carry-over whose filing is invalid (its name
+ * missing or empty, its stage none of `CARRY_OVER_STAGES`) is reported and kept under a key of its own, never its name,
+ * so the restore's preflight (`exportCarryOver`) still finds it and refuses the restore.
+ */
+export function carryOversByName(
+	table: RegistryTable<readonly RestoreCarryOver[]>,
+	report: ComposeContext["report"],
+): ReadonlyMap<string, TableItem<RestoreCarryOver>> {
+	let invalid = 0;
+	const filed = table.map((contribution) => {
+		const byName: Record<string, RestoreCarryOver> = {};
+		for (const carryOver of contribution.value) {
+			const plugins = [contribution.plugin];
+			if (!validFiling(carryOver.name, carryOver)) {
+				report({ message: "a carry-over with an invalid name or stage is contributed", plugins });
+				// Its own key, which its name never matches (`validFiling`): the preflight refuses it.
+				byName[`\0invalid ${invalid++}`] = carryOver;
+			} else if (Object.hasOwn(byName, carryOver.name)) {
+				report({ message: `carry-over "${carryOver.name}" is contributed twice in one contribution`, plugins });
+			} else {
+				byName[carryOver.name] = carryOver;
+			}
+		}
+		return { ...contribution, value: byName };
+	});
+	return keyedEntries(filed, (byName) => byName, report);
+}
+
+/** Whether carry-over `carryOver`, keyed `name`, files as the restored Pi reads: its own name, valid, and its stage. */
+function validFiling(name: string, carryOver: RestoreCarryOver): boolean {
+	return carryOver.name === name && checkValue(CarriedFiling, { name, stage: carryOver.stage }) === undefined;
 }
 
 /**
@@ -64,7 +99,7 @@ export async function exportCarryOver(
 	// Every filing checked before any carry-over exports or anything is sealed: the restored Pi drops a file it would
 	// not read, whole.
 	for (const [name, { value: carryOver, plugin }] of carryOvers) {
-		if (checkValue(CarriedFiling, { name, stage: carryOver.stage }) !== undefined) {
+		if (!validFiling(name, carryOver)) {
 			throw new Error(`backup: plugin ${plugin} contributed a carry-over with an invalid name or stage`);
 		}
 	}

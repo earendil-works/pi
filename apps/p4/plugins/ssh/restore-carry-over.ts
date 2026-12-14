@@ -128,10 +128,7 @@ export function hostsCarryOver({
 				const machine = await withCarried(carried.signIn, async (signIn) => {
 					let machine = found;
 					if (machine === undefined) {
-						const choice = await access.stageCarried(
-							{ person, draft: { workspace: pi, machine: carried.thing }, signIn },
-							ctx,
-						);
+						const choice = await access.stageCarried({ person, signIn }, ctx);
 						const handle = choice.kind === "system" ? undefined : choice.handle;
 						let left = false;
 						try {

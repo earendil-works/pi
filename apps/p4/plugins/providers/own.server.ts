@@ -153,9 +153,9 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 		 * Where a carried login of `providerType` (following `variable`, `""`: none) goes among model providers `among` on
 		 * this Pi, a restored one (see `LoginPlace`): one already holding it from the same source first, then one holding
 		 * it from another (it takes the carried source), then one whose credential can't be used, following the same
-		 * variable before the others. `match` `own` takes only a place matching the login itself (holding it, or one that
-		 * can't be used following its variable); `any` also one that can't be used following another variable. A working
-		 * model provider with another credential is never chosen: a new one is made.
+		 * variable before the others. `match` `variable` takes only one holding it from the same source or one that can't
+		 * be used following its variable; `own` also one holding it from another source; `any` also one that can't be used
+		 * following another variable. A working model provider with another credential is never chosen: a new one is made.
 		 */
 		placeOf: method(
 			obj({
@@ -163,7 +163,7 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 				variable: str(),
 				credential: unknown(),
 				among: arr(ProviderId),
-				match: oneOf("own", "any"),
+				match: oneOf("variable", "own", "any"),
 			}),
 			LoginPlace,
 		),

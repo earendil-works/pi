@@ -10,9 +10,10 @@
 // provider in Pi is made with it (a working one with another credential is never replaced). Both go through the owner's
 // held sign-in, as a sign-in again and a make do, so the credential and its source are kept as any sign-in's. Each
 // model provider takes at most one carried login: two with the same key from different sources (a typed key and a copy
-// following a variable, or two alike) get one each, the logins already held claiming theirs first, then the ones
-// following a login's variable (whatever the logins' order), so a second run finds each held and changes nothing, and a
-// variable's change reaches only the login following it.
+// following a variable, or two alike) get one each, whatever the logins' order: the logins already held claim theirs
+// first, then each login takes one that can't be used following its variable, then one holding its key from another
+// source, then any other, so a second run finds each held and changes nothing, and a variable's change reaches only the
+// login following it.
 
 import {
 	arr,
@@ -77,22 +78,26 @@ export function contributeCarryOver(host: FacetHost<P4Principal>): void {
 					// The model providers a carried login took: each takes at most one.
 					const claimed = new Set<ProviderId>();
 					const free = () => among.filter((provider) => !claimed.has(provider));
-					// First the model providers holding a carried login already, then the ones following a carried
-					// login's variable (or holding its key from another source), then any other place: a login processed
-					// first never takes the place another login matches better.
-					const pending: Carried[] = [];
+					// First the model providers holding a carried login already, then the ones that can't be used following
+					// a carried login's variable, then the ones holding its key from another source, then any other place,
+					// each step over every login before the next: a login processed first never takes the place another
+					// login matches better.
+					let pending: Carried[] = [];
 					for (const login of logins) {
-						const place = await placeOf(login, free(), "own", ctx);
+						const place = await placeOf(login, free(), "variable", ctx);
 						if (place?.kind === "holds") claimed.add(place.provider);
 						else if (place !== undefined) pending.push(login);
 					}
-					const rest: Carried[] = [];
-					for (const login of pending) {
-						const place = (await placeOf(login, free(), "own", ctx))!;
-						if (place.kind === "none") rest.push(login);
-						else claimed.add(await applyLogin(login, place, ctx));
+					for (const match of ["variable", "own"] as const) {
+						const rest: Carried[] = [];
+						for (const login of pending) {
+							const place = (await placeOf(login, free(), match, ctx))!;
+							if (place.kind === "none") rest.push(login);
+							else claimed.add(await applyLogin(login, place, ctx));
+						}
+						pending = rest;
 					}
-					for (const login of rest) {
+					for (const login of pending) {
 						claimed.add(await applyLogin(login, (await placeOf(login, free(), "any", ctx))!, ctx));
 					}
 				},
@@ -102,10 +107,15 @@ export function contributeCarryOver(host: FacetHost<P4Principal>): void {
 }
 
 /**
- * Where carried login `login` goes among model providers `among` (`match` `any`: also to one whose credential can't be
- * used following another variable); `undefined` for a provider type no kind serves.
+ * Where carried login `login` goes among model providers `among` (`match`: see `ModelProviderStore.placeOf`);
+ * `undefined` for a provider type no kind serves.
  */
-async function placeOf(login: Carried, among: readonly ProviderId[], match: "own" | "any", ctx: Ctx<P4Principal>) {
+async function placeOf(
+	login: Carried,
+	among: readonly ProviderId[],
+	match: "variable" | "own" | "any",
+	ctx: Ctx<P4Principal>,
+) {
 	if (builtInKindOf(login.providerType) === undefined) return undefined;
 	const store = await ctx.get(ModelProviderStore, {});
 	const { providerType, variable, credential } = login;

@@ -151,10 +151,11 @@ export const SshAccess = sshPlugin.local("access", {
 		),
 		/**
 		 * Stages a carried sign-in's secrets (copied) for `person`, the new Pi's owner, so a restore's make of a host takes
-		 * it as theirs (`restore-carry-over.ts`), in draft `draft` (the carried host's own, which no page serves, so it
-		 * never replaces a secret the owner staged): the sign-in as a make chooses it (the machine's own setup as it is).
+		 * it as theirs (`restore-carry-over.ts`), under no draft (so it never replaces a secret the owner staged, even in
+		 * the Settings of a restored host of the carried host's id): the sign-in as a make chooses it (the machine's own
+		 * setup as it is). The caller drops it (`dropStaged`) once the make is done.
 		 */
-		stageCarried: method(obj({ person: PersonId, draft: DraftOf, signIn: CarriedSignIn }), SignInChoice),
+		stageCarried: method(obj({ person: PersonId, signIn: CarriedSignIn }), SignInChoice),
 		/** Drops `person`'s staged secret under `handle`: whether it was still there (no make or change took it). */
 		dropStaged: method(obj({ person: PersonId, handle: SecretHandle }), bool()),
 		/** Prepares SSH host `machine` for a connection and answers what the connection needs. */
@@ -190,6 +191,9 @@ export const SshAccess = sshPlugin.local("access", {
 		test: method(obj({ person: PersonId, draft: DraftOf, args: TestArgs }), str()),
 	},
 });
+
+/** What a restore's carried sign-in is staged for: no draft (see `StagedFor`). */
+const CARRIED: StagedFor = { carried: true };
 
 /** The alias SSH host `machine`'s keys are trusted under: its own, so another host's trust never applies to it. */
 export function hostKeyAlias(machine: SshHostId): string {
@@ -549,17 +553,16 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 					await reconcile(await cleanUp(machine, next, ctx));
 					return true;
 				}),
-			stageCarried: async ({ person, draft, signIn }) => {
+			stageCarried: async ({ person, signIn }) => {
 				switch (signIn.kind) {
 					case "system":
 						return signIn;
 					case "password": {
 						if (!mastersSupported()) throw noPasswordHere();
-						const handle = staging.put(
-							person,
-							{ draft, use: "signIn" },
-							{ kind: "password", password: Buffer.from(signIn.password) },
-						);
+						const handle = staging.put(person, CARRIED, {
+							kind: "password",
+							password: Buffer.from(signIn.password),
+						});
 						return { kind: "password", handle };
 					}
 					case "managed":
@@ -573,7 +576,7 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 							passphrase: passphrase === undefined ? undefined : Buffer.from(passphrase),
 							publicKey: signIn.publicKey,
 						};
-						return { kind: signIn.kind, handle: staging.put(person, { draft, use: signIn.kind }, staged) };
+						return { kind: signIn.kind, handle: staging.put(person, CARRIED, staged) };
 					}
 				}
 			},

@@ -54,7 +54,10 @@ export function restoreCarryOver<S extends Schema>(
 	return { ...parts, schema };
 }
 
-/** The carry-overs by name: one entry per name; the first by plugin name wins, a duplicate is reported. */
+/**
+ * The carry-overs by name: one entry per name; the first by plugin name (within a contribution, the first) wins, a
+ * duplicate is reported. An invalid filing is reported and kept under a key of its own, so a restore refuses it.
+ */
 export const RestoreCarryOvers = backupPlugin.registry<
 	readonly RestoreCarryOver[],
 	ReadonlyMap<string, TableItem<RestoreCarryOver>>

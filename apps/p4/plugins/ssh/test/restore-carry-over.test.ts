@@ -368,6 +368,31 @@ describe("applied", () => {
 });
 
 describe("applied, its edges", () => {
+	it("never replaces a secret the owner staged in a restored host's Settings of the carried host's id", async () => {
+		const carried = await staging((draft, ctx) =>
+			draft.stageKey({ key: newKey("phrase"), passphrase: "phrase" }, ctx),
+		);
+		const box = await make("Box", SPARE, { kind: "pasted", handle: carried.handle });
+		const record = await asServer(async (ctx) => (await carryOver()).exported(ctx));
+		// The restored Pi has a host of the carried host's id at another address: the carried one is made anew.
+		await restoredAs(box, LAB);
+		const key = newKey("phrase");
+		const settings = (ctx: Ctx<P4Principal>) => ctx.get(SshDraft, { workspace: k.pi, machine: box });
+		const principal = await owner();
+		const own = await k.host.root(
+			async (ctx) => (await settings(ctx)).stageKey({ key, passphrase: "phrase" }, ctx),
+			context,
+			{ principal },
+		);
+		await apply(record);
+		assert.equal((await hostEntries()).length, 2, "a host is made for the carried one");
+		// The owner's staged secret is still there: a make takes it.
+		const other = await make("Other", BUILD, { kind: "pasted", handle: own.handle });
+		const host = await stored(other);
+		assert.ok(host?.signIn.kind === "pasted");
+		assert.equal(await vaulted(other, host.signIn.token), key);
+	});
+
 	it("leaves a host carried without trusted keys untrusted, never under the restored host's pins", async (t) => {
 		if (process.platform === "win32") return t.skip("no password sign-in on Windows");
 		const staged = await staging((draft, ctx) => draft.stagePassword({ password: "secret", use: "signIn" }, ctx));

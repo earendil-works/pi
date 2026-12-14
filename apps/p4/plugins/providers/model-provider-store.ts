@@ -428,12 +428,12 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						if (stored !== undefined) {
 							if (!sameCredential(stored, carried)) continue;
 							if (row.variable === variable) return { kind: "holds", provider: row.provider };
-							// The same login from another source: it takes the carried one's.
-							sameLogin ??= row.provider;
+							// The same login from another source: it takes the carried one's (not matching `variable`).
+							if (match !== "variable") sameLogin ??= row.provider;
 							continue;
 						}
-						// The first that can't be used (matching `own`, only one following the same variable), unless a
-						// later one follows the same variable.
+						// The first that can't be used (matching `variable` or `own`, only one following the same
+						// variable), unless a later one follows the same variable.
 						const sameVariable = row.variable === variable && variable !== "";
 						if ((place.kind === "none" && match === "any") || sameVariable) {
 							place = { kind: "signInAgain", provider: row.provider };

@@ -303,6 +303,43 @@ describe("the apply", () => {
 		});
 	}
 
+	for (const order of ["first variable's login first", "other variable's login first"] as const) {
+		it(`reserves each login's own variable before another's key match (${order})`, async () => {
+			// A typed key that works, and one following the first variable that can't be used.
+			const typed = await made(Anthropic, "Typed key", "sk-same");
+			const following = await made(Anthropic, "Following key", "sk-old", "ANTHROPIC_API_KEY");
+			await unreadable(following);
+			const login = (provider: string, variable: string) => ({
+				provider,
+				name: "First start key",
+				providerType: "anthropic",
+				variable,
+				credential: { type: "api_key", key: "sk-same" },
+			});
+			const both = [login("first-provider", "ANTHROPIC_API_KEY"), login("other-provider", "OTHER_API_KEY")];
+			if (order === "other variable's login first") both.reverse();
+			await asServer(async (ctx) => (await carryOver()).apply(both, ctx));
+			assert.deepEqual(
+				[...(await providers()).keys()].sort(),
+				[typed, following].sort(),
+				"no model provider is made",
+			);
+			const sourceOf = (provider: ProviderId) =>
+				asServer(async (ctx) => {
+					const store = await ctx.get(ModelProviderStore, {});
+					const [row] = (await store.rows.one.page({ provider }, 1, ctx)).items;
+					return row?.source?.kind === "env" ? row.source.variable : "";
+				});
+			assert.equal(
+				await sourceOf(following),
+				"ANTHROPIC_API_KEY",
+				"the one following the variable keeps following it",
+			);
+			assert.equal(await apiKeyOf(following), "sk-same", "and takes its login");
+			assert.equal(await sourceOf(typed), "OTHER_API_KEY", "the typed key takes the other login's source");
+		});
+	}
+
 	it("gives two carried logins of the same key and source one model provider each, never one between them", async () => {
 		const restored = await made(Anthropic, "Restored key", "sk-same");
 		const login = (provider: string) => ({

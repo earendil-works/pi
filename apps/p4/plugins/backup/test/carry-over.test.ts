@@ -51,7 +51,7 @@ import { MAX_SECRET_VALUE_BYTES, Secrets } from "@earendil-works/p4/v1/server/se
 import { builtInPlugin, pluginFacet, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { storeWithWriter } from "../../../test/store-with-writer.ts";
 import { eventually } from "../../../test/until.ts";
-import { applyCarryOver, exportCarryOver, refreshCarryOver, stageCarryOver } from "../carry-over.ts";
+import { applyCarryOver, carryOversByName, exportCarryOver, refreshCarryOver, stageCarryOver } from "../carry-over.ts";
 import {
 	CARRY_OVER_FILE,
 	type CarryOverStage,
@@ -425,6 +425,46 @@ describe("a restore's carry-over", () => {
 				assert.deepEqual(await readdir(dir), [], "nothing staged");
 			}
 			assert.deepEqual(exported, [], "no export ran");
+		});
+	});
+
+	it("composes a missing name for the preflight to refuse, and keeps the first of a name contributed twice", async () => {
+		await inFolder(async (ctx) => {
+			const named = (name: string | undefined, stage: CarryOverStage = "vault") =>
+				restoreCarryOver(unknown(), {
+					name: name as string,
+					stage,
+					exported: async () => name ?? "none",
+					apply: async () => {},
+				});
+			const conflicts: { message: string; plugins: readonly string[] }[] = [];
+			const report = (conflict: { message: string; plugins: readonly string[] }) => void conflicts.push(conflict);
+			// A missing name: never keyed "undefined", reported, and the preflight refuses the restore.
+			const missing = carryOversByName(
+				[{ plugin: "p4-a", version: 1, value: [named("keys"), named(undefined)] }],
+				report,
+			);
+			assert.equal(missing.has("undefined"), false);
+			assert.deepEqual(conflicts, [
+				{ message: "a carry-over with an invalid name or stage is contributed", plugins: ["p4-a"] },
+			]);
+			await assert.rejects(
+				(async () => stageCarryOver(dir, await exportCarryOver(missing, ctx)))(),
+				/^Error: backup: plugin p4-a contributed a carry-over with an invalid name or stage$/,
+			);
+			assert.deepEqual(await readdir(dir), [], "nothing staged");
+			// A name twice in one contribution: the first kept, the second reported.
+			conflicts.length = 0;
+			const first = named("keys", "vault");
+			const twice = carryOversByName(
+				[{ plugin: "p4-a", version: 1, value: [first, named("keys", "machines")] }],
+				report,
+			);
+			assert.deepEqual([...twice.keys()], ["keys"]);
+			assert.equal(twice.get("keys")?.value, first);
+			assert.deepEqual(conflicts, [
+				{ message: 'carry-over "keys" is contributed twice in one contribution', plugins: ["p4-a"] },
+			]);
 		});
 	});
 
