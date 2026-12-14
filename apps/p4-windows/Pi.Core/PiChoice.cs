@@ -4,7 +4,7 @@
 // The path's environment variables are expanded (`%LOCALAPPDATA%\Pi\Pis\dev`), as the macOS app expands a `~`.
 //
 // A packaged app (MSIX) gets no command line when started from Start or the taskbar; its app execution alias
-// (`pi-app`, Package/AppxManifest.xml) starts it with one: `pi-app -PiDataDirectory <path>`.
+// (`p4`, Package/AppxManifest.xml) starts it with one: `p4 -PiDataDirectory <path>`.
 //
 // TODO: decide whether a choice outlives one launch (the macOS app's `defaults write … PiDataDirectory`: a stored
 // setting).

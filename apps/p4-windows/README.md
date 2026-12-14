@@ -15,7 +15,7 @@ the pipe's holder proved it holds the key the server wrote into its data directo
 PC is chosen on the command line, as the macOS app's `-PiDataDirectory`: `Pi.exe -PiDataDirectory
 %LOCALAPPDATA%\Pi\Pis\dev` shows the Pi in that data directory (`p4 --pi dev`'s, or `p4 --dir <path>`'s;
 `Pi.Core/PiChoice.cs`), never the stand-in: the window waits for one that isn't running. The packaged app gets no
-command line from Start; its app execution alias gives it one: `pi-app -PiDataDirectory %LOCALAPPDATA%\Pi\Pis\dev`.
+command line from Start; its app execution alias gives it one: `p4 -PiDataDirectory %LOCALAPPDATA%\Pi\Pis\dev`.
 Without the default Pi, the app shows the host bridge's shared stand-in pages (`stand-in.html` with
 `stand-in.js`, and the page with no sign-in, `stand-in-signed-out.html` with `stand-in-signed-out.js`, from
 `apps/p4/plugins/host-bridge/spec/fixture/`, ERNDL-1474, section 8, copied into the app's `StandIn` folder by the
@@ -183,7 +183,7 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
   the manifest's publisher name); the package carries its channel's `Pi.appinstaller`, naming the feed and this very
   bundle; launched from its AUMID on a PC where Pi never ran, it shows its page and writes its data to
   `%LocalAppData%\Earendil.PiDev`, nothing to the package's `LocalCache` (mutation-checked: `packagedClassicApp` fails
-  it); started through its alias `pi-app` with `-PiDataDirectory` naming a directory where no Pi runs, it waits for
+  it); started through its alias `p4` with `-PiDataDirectory` naming a directory where no Pi runs, it waits for
   that Pi instead of showing the stand-in's page. The tests touch only packages of the bundle's family (its name and
   signer: a release-signed `Earendil.PiDev` stays), remove those installed before and the bundle's at their end. The
   person's data folder waits at `%LocalAppData%\Earendil.PiDev.package-test` while the data test runs; a run killed
@@ -220,8 +220,8 @@ by Earendil Inc. Development builds stay unpackaged, with the same data folder.
 - `Package/AppxManifest.xml`: the manifest. Name `Earendil.PiDev`; `uap10:RuntimeBehavior="win32App"` with `mediumIL`
   and `runFullTrust`, so the app's writes to AppData and HKCU are real ones, its data in `%LocalAppData%\Earendil.PiDev`
   and not in the package's private folder, which an uninstall deletes; no `uap17:UpdateWhileInUse` (Windows would
-  ignore the forced shutdown Restart to Update needs); the app execution alias `pi-app.exe`, so the packaged app can
-  be started with a command line (`-PiDataDirectory`; not `pi.exe`, the coding agent's command). `pack.ps1` sets
+  ignore the forced shutdown Restart to Update needs); the app execution alias `p4.exe`, so the packaged app can
+  be started with a command line (`-PiDataDirectory`; for now, the same name as p4's own command). `pack.ps1` sets
   Publisher, Version and the architecture.
 - `Package/pack.ps1`: per publish folder (its architecture read from `Pi.exe`), the folder less its `.pdb` files, the
   manifest, the logos and a `resources.pri` that indexes the logos and `Pi.pri` together, in `Pi.pri`'s place (a

@@ -27,12 +27,12 @@
     <Application Id="Pi" Executable="Pi.exe" uap10:RuntimeBehavior="win32App" uap10:TrustLevel="mediumIL">
       <uap:VisualElements DisplayName="Pi" Description="Pi" BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
-      <!-- A command that starts the app with a command line (Start gives it none), so `pi-app -PiDataDirectory <path>`
-           chooses its Pi (Pi.Core/PiChoice.cs). Not `pi.exe`: that is the coding agent's command on Windows. -->
+      <!-- A command that starts the app with a command line (Start gives it none), so `p4 -PiDataDirectory <path>`
+           chooses its Pi (Pi.Core/PiChoice.cs). `p4.exe` for now: it shares its name with p4's own command. -->
       <Extensions>
         <uap5:Extension Category="windows.appExecutionAlias">
           <uap5:AppExecutionAlias>
-            <uap5:ExecutionAlias Alias="pi-app.exe" />
+            <uap5:ExecutionAlias Alias="p4.exe" />
           </uap5:AppExecutionAlias>
         </uap5:Extension>
       </Extensions>

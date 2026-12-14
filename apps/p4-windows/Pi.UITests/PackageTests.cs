@@ -30,7 +30,7 @@ public sealed class PackageTests
 	const string DataName = "Earendil.PiDev";
 
 	/// <summary>The package's app execution alias (its manifest's).</summary>
-	const string Alias = "pi-app.exe";
+	const string Alias = "p4.exe";
 
 	static readonly PackageManager Packages = new();
 	static readonly XNamespace BundleXml = "http://schemas.microsoft.com/appx/2013/bundle";
