@@ -84,6 +84,19 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   stays the lock; the link holds no state, and each use makes it again when it is missing or leads elsewhere
   (`shortLink`). Its folder is private to the user, as the data directory is. The Mac app connects to the long path
   itself (an oversized `sockaddr_un`).
+- **`p4 list`** lists the Pis of this machine (`pis()`: the folders with a Pi's name in the Pis' data folder) that
+  started once (they have a config) or whose sockets something holds, by name: state, port, data directory. Its states
+  (`PiState`, `stateOf`) are `running`, `starting`, `stopped`, `notAnswering`, `supervisorNotAnswering`, `unproven` and
+  `supervisorUnproven` (a process holding the server's or the supervisor's channel could not prove it is this Pi's),
+  and `unknown` for a Pi p4 could not ask (its data directory not private, an answer it does not understand: the error
+  where the directory goes). The text says each by its label (`STATE_LABELS`: "not answering", …), free to change.
+  `--json` prints the same Pis in the same order as one object for programs, version 1, its states the codes, stable:
+  `{ "v": 1, "pis": [{ "name", "state", "port"?, "dataDir" }] }`, `port` left out while a Pi has none (the text's
+  `-`); an `unknown` Pi is `{ "name", "state": "unknown", "dataDir", "error" }`, its error made well formed (an answer
+  quoted in it is cut at a length, which can split a character: valid JSON has no lone surrogate); no Pi, `"pis": []`. `dataDir` is the data directory's real path once `existingDataDir` accepted it (also
+  for a Pi that fails after, its `pi.json` malformed), else the path as built from the name: a directory it resolved
+  and then refused (not private), its error naming the real path. No Pis' data folder is no Pi; one p4 cannot read
+  fails the command (exit 1), as text and as JSON: an empty list would say every Pi is gone.
 - **`p4 stop`** asks `stop`; past `--wait` (10 s, `STOP_MS` in `src/bin.ts`) it kills the server, supervisor and workers
   still running.
 - **`p4 restore [--from <folder> | --radius] [--device <id>]`** makes a new Pi from a backup through the Pi itself,

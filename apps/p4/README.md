@@ -16,7 +16,7 @@ p4 stop            stop it; returns once it is gone (after --wait seconds, at le
 p4 restart         stop, then start in the background
 p4 apply           build the plugins changed since the start or the last apply, roll them out, and name the
                    base files changed since the start ("restart needed": `p4 restart` applies them)
-p4 list            the Pis on this machine and their state
+p4 list            the Pis on this machine and their state (--json: as one JSON object, for the apps that read it)
 p4 paths           where the Pi keeps its files (--json: as one JSON object)
 ```
 

@@ -80,7 +80,7 @@ Options:
   --port <n>    The port for this start (also restore's), on 127.0.0.1 (0: a free one). Without it a Pi listens on its own port:
                 ${DEFAULT_PORT} for the default Pi, else a free one taken at its first start and kept
   --wait <s>    For stop and restart: how long the server gets to stop before it is killed (at least 1; default 10)
-  --json        For paths: print them as one JSON object
+  --json        For paths and list: print one JSON object
   --from <path> For restore: a backup folder on this computer
   --radius      For restore: your Radius account
   --device <id> For restore: whose backup, when the folder holds several Pis'
@@ -115,6 +115,18 @@ const MACHINES_MS = 30_000;
 
 /** No holder of a socket (also for a data directory that does not exist). */
 const NONE = { kind: "none" } as const;
+
+/** What the text says for each state of a listed Pi (`ListedPi`), free to change; the JSON gives the codes. */
+const STATE_LABELS = {
+	running: "running",
+	starting: "starting",
+	stopped: "stopped",
+	notAnswering: "not answering",
+	supervisorNotAnswering: "supervisor not answering",
+	unproven: "held by a process that could not prove it is this Pi's server",
+	supervisorUnproven: "supervisor's pipe held by a process that could not prove it is this Pi's",
+	unknown: "unknown",
+} as const satisfies Readonly<Record<ListedPi["state"], string>>;
 
 /**
  * The variable a background start hands its supervisor the Pi's opened directories in (JSON, `PiDirs`): each start of
@@ -184,7 +196,7 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 	// At least 1 s: a shorter wait would give a healthy server's first answer no time, and kill it unasked.
 	if (flags.wait !== undefined && !(stops && /^\d{1,4}(\.\d+)?$/.test(flags.wait) && Number(flags.wait) >= 1)) usage();
 	if (command === "list" && (flags.pi !== undefined || flags.dir !== undefined)) usage();
-	if (flags.json === true && command !== "paths") usage();
+	if (flags.json === true && command !== "paths" && command !== "list") usage();
 	const restores = command === "restore";
 	const restoreFlags = flags.from !== undefined || flags.radius === true || flags.device !== undefined;
 	if ((restoreFlags && !restores) || (flags.from !== undefined && flags.radius === true)) usage();
@@ -203,7 +215,7 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 		} else if (command === "stop") await stop(dirs.data, waitMs);
 		else if (command === "status") await status(dirs.data);
 		else if (command === "apply") await apply(dirs.data);
-		else if (command === "list") await list();
+		else if (command === "list") await list(flags.json === true);
 		else if (command === "paths") paths(dirs, flags.json === true);
 		else if (command === "restore") {
 			if (flags.from !== undefined) await requireMissingOrEmpty(dirs.data);
@@ -443,7 +455,7 @@ async function status(path: string): Promise<void> {
 	const server = await serverOn(dataDir);
 	if (server.kind !== "running") {
 		const state = await stateOf(dataDir, server);
-		console.log(`${state === "stopped" ? "not running" : state}\n  data directory  ${dataDir}`);
+		console.log(`${state === "stopped" ? "not running" : STATE_LABELS[state]}\n  data directory  ${dataDir}`);
 		process.exitCode = 1;
 		return;
 	}
@@ -708,51 +720,107 @@ async function untilRestarted(dataDir: string, before: number): Promise<Running>
 	}
 }
 
-/** Lists the Pis of this machine (`pis`) that started once, each with its state, port and data directory. */
-async function list(): Promise<void> {
-	const rows: string[][] = [];
-	for (const pi of await pis()) {
-		const row = await rowOf(pi.name, pi.dirs).catch((error: unknown) => [
-			pi.name,
-			"unknown",
-			"-",
-			error instanceof Error ? error.message : String(error),
-		]);
-		if (row !== undefined) rows.push(row);
+/**
+ * A Pi's server as `status` and `list` find it (`stateOf`): a code, stable in `list --json` (programs match it), and
+ * its label (`STATE_LABELS`) for people, free to change.
+ */
+type PiState =
+	| "running"
+	| "starting"
+	| "stopped"
+	| "notAnswering"
+	| "supervisorNotAnswering"
+	| "unproven"
+	| "supervisorUnproven";
+
+/**
+ * A Pi as `list` lists it. One value prints as text and as `list --json`, so the two never disagree. Tagged by
+ * `state` because a Pi p4 could not ask has nothing to report but why. `port` may be missing: a stopped Pi's port is
+ * its config's, and a start with `--port` keeps none, or the config is another shell's. `dataDir` is the real path once
+ * `existingDataDir` accepted it, the directory the Pi's server and channels use, so a program that keys a Pi by it gets
+ * one key whatever links lead there; a refused one has none, so it is the path as built, its error naming the real one.
+ */
+type ListedPi =
+	| { readonly name: string; readonly state: PiState; readonly port?: number; readonly dataDir: string }
+	| { readonly name: string; readonly state: "unknown"; readonly dataDir: string; readonly error: string };
+
+/**
+ * Lists the Pis of this machine (`pis`) that started once, each with its state, port and data directory: as aligned
+ * text, or as one JSON object (`json`) for programs.
+ */
+async function list(json: boolean): Promise<void> {
+	const listed: ListedPi[] = [];
+	for (const { name, dirs } of await pis()) {
+		const pi = await listedOf(name, dirs);
+		if (pi !== undefined) listed.push(pi);
 	}
-	if (rows.length === 0) console.log(`no Pi yet: \`p4\` starts the default one (${DEFAULT_PI})`);
+	if (json) console.log(JSON.stringify({ v: 1, pis: listed }));
+	else printListed(listed);
+}
+
+/** The Pi `name` as listed; `undefined` before its first start. */
+async function listedOf(name: string, dirs: PiDirs): Promise<ListedPi | undefined> {
+	let found: string | undefined;
+	try {
+		found = await existingDataDir(dirs.data);
+	} catch (error) {
+		return notAsked(name, dirs.data, error);
+	}
+	if (found === undefined) return undefined;
+	return asked(name, dirs.config, found).catch((error: unknown) => notAsked(name, found, error));
+}
+
+/**
+ * The Pi `name` whose data directory `dataDir` exists, as its server and supervisor say; `undefined` before its first
+ * start.
+ */
+async function asked(name: string, configDir: string, dataDir: string): Promise<ListedPi | undefined> {
+	const server = await serverOn(dataDir);
+	const state = await stateOf(dataDir, server);
+	// A Pi is there once it started (it has its config then), and while anything holds its sockets: its config may be
+	// another shell's (another `XDG_CONFIG_HOME`).
+	const config = await readConfig(configDir);
+	if (config === undefined && state === "stopped") return undefined;
+	const port = server.kind === "running" ? server.port : config?.port;
+	return { name, state, port, dataDir };
+}
+
+/**
+ * The Pi `name` that p4 could not ask, failing with `error`. The error is made well formed: a socket's answer quoted in
+ * it is cut at a length (`local-socket.ts`), which can split a character, and JSON with a lone surrogate is not valid
+ * I-JSON (RFC 7493; RFC 8259 leaves its reading unpredictable). The other strings come whole: a name `isPiName`
+ * checked, a state of ours, a path decoded from the file system.
+ */
+function notAsked(name: string, dataDir: string, error: unknown): ListedPi {
+	const why = error instanceof Error ? error.message : String(error);
+	return { name, state: "unknown", dataDir, error: why.toWellFormed() };
+}
+
+/** Prints the Pis as aligned columns (an error where the data directory goes), or that there is none. */
+function printListed(listed: readonly ListedPi[]): void {
+	if (listed.length === 0) console.log(`no Pi yet: \`p4\` starts the default one (${DEFAULT_PI})`);
+	const rows = listed.map((pi) =>
+		pi.state === "unknown"
+			? [pi.name, STATE_LABELS[pi.state], "-", pi.error]
+			: [pi.name, STATE_LABELS[pi.state], String(pi.port ?? "-"), pi.dataDir],
+	);
 	const width = (column: number): number => Math.max(...rows.map((row) => row[column]!.length));
 	for (const [name, state, port, dir] of rows) {
 		console.log(`${name!.padEnd(width(0))}  ${state!.padEnd(width(1))}  ${port!.padEnd(width(2))}  ${dir}`);
 	}
 }
 
-/** The Pi `name`'s row of `p4 list`: name, state, port, data directory; `undefined` before its first start. */
-async function rowOf(name: string, dirs: PiDirs): Promise<string[] | undefined> {
-	const dataDir = await existingDataDir(dirs.data);
-	if (dataDir === undefined) return undefined;
-	const server = await serverOn(dataDir);
-	const state = await stateOf(dataDir, server);
-	// A Pi is there once it started (it has its config then), and while anything holds its sockets: its config may be
-	// another shell's (another `XDG_CONFIG_HOME`).
-	const config = await readConfig(dirs.config);
-	if (config === undefined && state === "stopped") return undefined;
-	const port = server.kind === "running" ? server.port : config?.port;
-	return [name, state, String(port ?? "-"), dataDir];
-}
-
 /**
  * What `status` and `list` say of the server on `dataDir`: hung, as it says, or, with no server, starting while its
  * supervisor says it supervises (between two starts), not answering when the supervisor is hung, else stopped.
  */
-async function stateOf(dataDir: string, server: ServerStatus | NoAnswer): Promise<string> {
-	if (server.kind === "silent") return "not answering";
-	if (server.kind === "unproven") return "held by a process that could not prove it is this Pi's server";
+async function stateOf(dataDir: string, server: ServerStatus | NoAnswer): Promise<PiState> {
+	if (server.kind === "silent") return "notAnswering";
+	if (server.kind === "unproven") return "unproven";
 	if (server.kind !== "none") return server.kind;
 	const supervisor = await supervisorOn(dataDir);
-	if (supervisor.kind === "silent") return "supervisor not answering";
-	if (supervisor.kind === "unproven")
-		return "supervisor's pipe held by a process that could not prove it is this Pi's";
+	if (supervisor.kind === "silent") return "supervisorNotAnswering";
+	if (supervisor.kind === "unproven") return "supervisorUnproven";
 	return supervisor.kind === "supervising" ? "starting" : "stopped";
 }
 
