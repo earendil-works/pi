@@ -175,7 +175,7 @@ describe("a draft", () => {
 
 	// Astra, milestone 2 review: an upload-only edit on a full storage evicted another draft's words for a record that
 	// can't be read back.
-	it("writes nothing for a draft of an upload alone, so a full storage gives up no other draft for it", async () => {
+	it("writes nothing for a draft of uploads and their spaces alone, so a full storage gives up no other draft", async () => {
 		const other = `pi.page-slot:${anna}:pi.transcript.draft:${anna}:other`;
 		const words = record(["real draft words ".repeat(30)], 1);
 		page = await openedAsAnna({ [other]: words });
@@ -185,10 +185,18 @@ describe("a draft", () => {
 		const used = Object.entries(storageNow()).reduce((sum, [key, value]) => sum + key.length + value.length, 0);
 		localStorage.setItem("filler", "x".repeat(5_000_000 - used - "filler".length));
 		const upload = { kind: "upload", id: "u1", label: "photo.png" } as const;
-		store!.edit([upload]);
-		assert.deepEqual(store!.read().value, [upload]);
-		assert.equal(localStorage.getItem(other), words, "the other draft kept");
-		assert.equal(localStorage.getItem(RECORD), null, "nothing written for the upload alone");
+		const second = { kind: "upload", id: "u2", label: "notes.txt" } as const;
+		// An upload alone, and as a paste leaves them in the browser: each chip with the space the editor puts after it.
+		for (const value of [[upload], [upload, " "], [upload, " ", second, " "]] satisfies Message[]) {
+			store!.edit(value);
+			assert.deepEqual(store!.read().value, value);
+			assert.equal(localStorage.getItem(other), words, "the other draft kept");
+			assert.equal(localStorage.getItem(RECORD), null, "no record for the chips and their spaces");
+		}
+		localStorage.removeItem("filler");
+		// Without a chip a space is the person's: stored as typed.
+		store!.edit([" "]);
+		assert.deepEqual(JSON.parse(localStorage.getItem(RECORD) ?? "null")?.value, [" "], "a typed space kept");
 		assert.deepEqual(page.errors, []);
 	});
 

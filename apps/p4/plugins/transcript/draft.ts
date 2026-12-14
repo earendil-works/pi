@@ -19,7 +19,7 @@
 import { checkValue, type Host, type PersonId, type SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { type SlotHandle, slotOf, useHost } from "@earendil-works/p4/v1/web";
-import { Message } from "./chips.tsx";
+import { isUpload, Message } from "./chips.tsx";
 import { transcriptWeb } from "./web-plugin.ts";
 
 /** A draft as the composer shows it. */
@@ -147,8 +147,9 @@ function draftStore(words: SlotHandle<Message>, state: SlotHandle<DraftState>): 
 	const current = () => ({ ...state.read(), value: read().value });
 	const change = (next: Partial<DraftState>) => state.set({ ...state.read(), ...next });
 	/**
-	 * Writes `value` as the draft: its words without upload chips stored (none left: the record removed), the draft
-	 * itself kept in page state while it has chips, and `next` with whether storage kept the words.
+	 * Writes `value` as the draft: its words without upload chips stored (none left, or only the spaces the editor puts
+	 * beside a chip: the record removed), the draft itself kept in page state while it has chips, and `next` with whether
+	 * storage kept the words.
 	 */
 	const write = (value: Message, next?: Partial<DraftState>) => {
 		const stored = value.some(isUpload) ? value.filter((segment) => !isUpload(segment)) : value;
@@ -157,7 +158,7 @@ function draftStore(words: SlotHandle<Message>, state: SlotHandle<DraftState>): 
 		// the old chips, or the old words without them, between the two slots' changes.
 		if (live !== undefined || state.read().live !== undefined) change({ live: value });
 		let kept = true;
-		if (stored.length === 0) words.remove();
+		if (stored.length === 0 || (live !== undefined && stored.every(isSpace))) words.remove();
 		else kept = words.set(stored);
 		// An edit with no chips that storage kept as it kept the last one changes nothing else: one change a keystroke.
 		const now = state.read();
@@ -276,8 +277,9 @@ function wordsOf(value: unknown): Message | undefined {
 	return checkValue(Message, kept) === undefined ? (kept as Message) : undefined;
 }
 
-function isUpload(segment: Message[number]): boolean {
-	return typeof segment !== "string" && segment.kind === "upload";
+/** Whether `segment` is words of spaces alone (the editor's beside an inserted chip): nothing to keep. */
+function isSpace(segment: Message[number]): boolean {
+	return typeof segment === "string" && segment.trim() === "";
 }
 
 /** Whether a stored segment is an upload's chip (a trust boundary: any value). */

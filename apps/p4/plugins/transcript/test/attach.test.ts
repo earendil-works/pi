@@ -7,7 +7,7 @@
 // upload turns its chip negative, says why with Retry, and a send holding it sends nothing, Retry landing it (a PUT the
 // browser aborted, or one that couldn't be sent, fails the same way, never left uploading); a send
 // while its file uploads goes once the file landed; Backspace on an upload selects it, a second removes it and cancels
-// the upload. Each state's look is written to `SHOTS` (`P4_SHOTS`), named by its state and form. Skipped without
+// the upload; an upload's chip and the space after it store no draft, so a full storage gives up no other draft. Each state's look is written to `SHOTS` (`P4_SHOTS`), named by its state and form. Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -128,6 +128,9 @@ const plainFile = (name: string, text: string) => `new File([${JSON.stringify(te
 
 /** The field's selector. */
 const FIELD = "[data-coding-session] [data-message]";
+
+/** A page expression: whether the browser's storage holds any composer draft's record (the transcript's slot `draft`). */
+const DRAFT_STORED = "Object.keys(localStorage).some((key) => key.includes(':pi.transcript.draft:'))";
 
 /** Pastes the files the page expressions `files` make into the field, at its caret, as the browser's paste does. */
 async function paste(w: AttachWorld, files: readonly string[]): Promise<void> {
@@ -506,6 +509,11 @@ describe("a file attached in the composer", { skip: BROWSER_SKIP }, () => {
 			await shows(w, chip);
 			// Its bytes on their way: the request held.
 			await browser.wait("window.heldUploads.length === 1");
+			assert.equal(
+				await browser.evaluate<boolean>(DRAFT_STORED),
+				false,
+				"a chip and the space after it store no draft",
+			);
 			// The first press takes the space the paste put after the chip; the next selects the chip.
 			await backspace(w);
 			await backspace(w);
@@ -521,6 +529,55 @@ describe("a file attached in the composer", { skip: BROWSER_SKIP }, () => {
 			await browser.wait("window.heldUploads[0].request.p4Aborted === true");
 			await browser.evaluate("window.releaseUploads()");
 			assert.deepEqual((await uploaded(w)).names, [], "a cancelled upload lands nothing");
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	// Astra, milestone 2 review: a file pasted into a blank composer leaves the chip and a space after it; the space alone
+	// was stored as the draft, and on a full storage it evicted another draft's words.
+	it("pasted into a blank composer on a full storage, gives up no other draft for its chip and space", async () => {
+		const w = await attachWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			await uploadsIn(w, "hold");
+			// A letter typed and taken back: the composer's draft record, named, then gone.
+			await browser.type(FIELD, "x");
+			await browser.wait(DRAFT_STORED);
+			await browser.evaluate(
+				"window.testDraft = Object.keys(localStorage).find((key) => key.includes(':pi.transcript.draft:'))",
+			);
+			await backspace(w);
+			await browser.wait("localStorage.getItem(window.testDraft) === null");
+			// Another draft of real words, then the browser's storage filled to its quota.
+			await browser.evaluate(`(() => {
+				window.otherDraft = window.testDraft.split("/")[0] + "/other";
+				const record = { version: 1, lastUse: 1, evict: "last", value: ["real draft words ".repeat(30)] };
+				localStorage.setItem(window.otherDraft, JSON.stringify(record));
+				let fits = 0;
+				let fails = 6 * 1024 * 1024;
+				while (fails - fits > 1) {
+					const length = Math.floor((fits + fails) / 2);
+					try {
+						localStorage.setItem("test-filler", "x".repeat(length));
+						fits = length;
+					} catch (error) {
+						if (error.name !== "QuotaExceededError") throw error;
+						fails = length;
+					}
+				}
+			})()`);
+			await paste(w, [plainFile("example.txt", "example")]);
+			await shows(w, `${FIELD} [data-chip-kind="upload"]`);
+			await browser.wait("window.heldUploads.length === 1");
+			const seen = await browser.evaluate<{ readonly other: boolean; readonly written: unknown }>(
+				"({ other: localStorage.getItem(window.otherDraft) !== null, written: localStorage.getItem(window.testDraft) })",
+			);
+			await browser.evaluate(`localStorage.removeItem("test-filler"); window.releaseUploads()`);
+			await landed(w, 1);
+			assert.equal(seen.other, true, "the other draft kept");
+			assert.equal(seen.written, null, "nothing stored for the chip and its space");
 			noErrors(w);
 		} finally {
 			await w.close();

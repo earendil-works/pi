@@ -48,6 +48,11 @@ export type MessageChip = MentionChip | Static<typeof PasteChip> | Static<typeof
 /** A message as the composer holds it (Elanor's `ComposerValue`). */
 export type Message = ComposerValue<MessageChip>;
 
+/** Whether `segment` is an upload's chip (`UploadChip`): a file from this browser, never stored. */
+export function isUpload(segment: Message[number]): segment is UploadChip {
+	return typeof segment !== "string" && segment.kind === "upload";
+}
+
 /**
  * The message as parts: words and mentions, in order, what is sent. A paste is its text; a quote chip becomes a
  * blockquote in its own paragraph, also when placed mid-sentence (Markdown has no inline quote); the whitespace around

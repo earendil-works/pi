@@ -17,7 +17,7 @@
 import type { PersonId } from "@earendil-works/p4/v1";
 import { type SlotHandle, slotOf, useHost } from "@earendil-works/p4/v1/web";
 import type { MentionChip } from "@earendil-works/p4/v1/web/mentions";
-import type { Message, MessageChip, UploadChip } from "./chips.tsx";
+import { isUpload, type Message, type MessageChip, type UploadChip } from "./chips.tsx";
 import type { Attach } from "./contract.web.ts";
 import type { DraftStore } from "./draft.ts";
 import { transcriptPlugin } from "./plugin.ts";
@@ -364,10 +364,6 @@ function draftUploads(handle: SlotHandle<UploadsData | undefined>, store: DraftS
 			return { kind: "waiting", landed: landedOf(message, sent) };
 		},
 	};
-}
-
-function isUpload(segment: Message[number]): boolean {
-	return typeof segment !== "string" && segment.kind === "upload";
 }
 
 const READY: Sending = { kind: "ready" };

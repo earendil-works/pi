@@ -199,7 +199,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an emptied draft's record is removed",
 		file: `${T}/draft.ts`,
-		find: "if (stored.length === 0) words.remove();\n\t\telse kept = words.set(stored);",
+		find: "if (stored.length === 0 || (live !== undefined && stored.every(isSpace))) words.remove();\n\t\telse kept = words.set(stored);",
 		replace: "kept = words.set(stored);",
 		tests: [`${T}/test/draft.test.tsx`],
 		fails: "the emptied draft's record removed",
@@ -211,6 +211,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "change({ ...next, live, unsaved: false });",
 		tests: [`${T}/test/draft.test.tsx`],
 		fails: "not saved while storage is full",
+	},
+	{
+		rule: "the spaces beside an upload's chip alone are no words to store",
+		file: `${T}/draft.ts`,
+		find: "stored.length === 0 || (live !== undefined && stored.every(isSpace))",
+		replace: "stored.length === 0",
+		tests: [`${T}/test/draft.test.tsx`],
+		fails: "the other draft kept",
 	},
 	{
 		rule: "an upload's chip is never stored",
