@@ -727,29 +727,49 @@ mod tests {
             WaitForSingleObject,
         };
 
-        /// The grandchild: writes its pid to `pid` in its folder, then sleeps for a minute.
-        const GRANDCHILD: &str = "Set-Content -LiteralPath \"$PSScriptRoot\\pid.tmp\" -Value $PID\r\n\
-            Move-Item -LiteralPath \"$PSScriptRoot\\pid.tmp\" -Destination \"$PSScriptRoot\\pid\"\r\n\
-            Start-Sleep 60\r\n";
+        /// The environment variable naming the file `grandchild_process` writes its pid to.
+        const PID_FILE: &str = "PI_ENV_TEST_GRANDCHILD_PID";
+
+        /// Not a test: the grandchild the commands below start, this test binary run again. It writes its pid to the
+        /// file `PID_FILE` names, then sleeps for a minute. A script interpreter would be slower to start: Windows
+        /// PowerShell took over 20 s on CI's ARM runner, past the deadlines of these tests.
+        #[test]
+        #[ignore = "started by the other tests of this module"]
+        fn grandchild_process() {
+            let Ok(path) = std::env::var(PID_FILE) else {
+                return;
+            };
+            // Renamed into place, so a reader never sees it half written.
+            let draft = format!("{path}.tmp");
+            std::fs::write(&draft, std::process::id().to_string()).unwrap();
+            std::fs::rename(&draft, &path).unwrap();
+            thread::sleep(Duration::from_secs(60));
+        }
 
         /// Starts the grandchild through a `cmd` that exits at once, so its parent is gone.
-        const ORPHAN: &str = "cmd /c start \"\" /b powershell -NoProfile -ExecutionPolicy Bypass -File \"%~dp0grandchild.ps1\"\r\n";
+        const ORPHAN: &str = "cmd /c start \"\" /b %GRANDCHILD%\r\n";
 
         /// Starts the grandchild as a child of the command.
-        const CHILD: &str = "start \"\" /b powershell -NoProfile -ExecutionPolicy Bypass -File \"%~dp0grandchild.ps1\"\r\n";
+        const CHILD: &str = "start \"\" /b %GRANDCHILD%\r\n";
 
         /// Keeps the command running for a minute.
         const WAIT: &str = "ping -n 60 127.0.0.1 >nul\r\n";
 
-        /// A folder with the grandchild and `command.cmd`, which runs `lines`.
+        /// A folder with `command.cmd`, which runs `lines`; `%GRANDCHILD%` in them starts `grandchild_process`, which
+        /// writes its pid to `pid` in the folder.
         fn scripts(lines: &str) -> String {
             let prefix = std::env::temp_dir().join("pi-env-orphans-");
             let folder = sys::mkdtemp(&prefix.to_string_lossy()).unwrap();
-            let folder_path = Path::new(&folder);
-            std::fs::write(folder_path.join("grandchild.ps1"), GRANDCHILD).unwrap();
+            let binary = std::env::current_exe().unwrap();
+            let grandchild = format!(
+                "\"{}\" --ignored --exact exec::tests::orphans::grandchild_process",
+                binary.display()
+            );
             std::fs::write(
-                folder_path.join("command.cmd"),
-                format!("@echo off\r\n{lines}"),
+                Path::new(&folder).join("command.cmd"),
+                format!(
+                    "@echo off\r\nset \"{PID_FILE}=%~dp0pid\"\r\nset GRANDCHILD={grandchild}\r\n{lines}"
+                ),
             )
             .unwrap();
             folder
