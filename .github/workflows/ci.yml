@@ -64,7 +64,7 @@ jobs:
   # p4's repository-wide checks: fast (seconds), and the ones a push straight to main has broken unseen (2026-12-14):
   # plugin tests import only their own files and /v1* (api-surface), every mutation rule finds its line
   # (mutation-paths), no strict assert takes a DOM element (assert-operands), every built-in message has German
-  # (catalogs). p4 needs Node 26.
+  # (catalogs), and the entry points export exactly what they pin (entry-points). p4 needs Node 26.
   p4-checks:
     runs-on: ubuntu-latest
     steps:
@@ -88,7 +88,7 @@ jobs:
         run: >-
           node --conditions=source --disable-warning=ExperimentalWarning --test --test-concurrency=1
           test/api-surface.test.ts test/mutation-paths.test.ts test/assert-operands.test.ts
-          plugins/translations-de/test/catalogs.test.ts
+          plugins/translations-de/test/catalogs.test.ts test/entry-points.test.ts
 
   # Tests are split across parallel jobs so the slowest suites do not run back to back. macOS runs the same suites
   # through test.sh, as a local run there does (isolated home, a deep TMPDIR): file watching (FSEvents), socket path
