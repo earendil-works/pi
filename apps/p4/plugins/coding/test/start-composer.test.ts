@@ -9,7 +9,7 @@
 // whose start screen closes before it went comes back to the field with why; a host moving the token to another place
 // starts it afresh. Sent again, such a message goes into the session its failed first try made, never another one.
 // Placed by another app through its token, the session handed to its `onStarted`: page stand-ins
-// (`start-composer.test.tsx`, ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// (`start-composer.stand-ins.test.tsx`, ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

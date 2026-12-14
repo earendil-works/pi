@@ -29,7 +29,7 @@ const FRAME_STAND_INS = [`${C}/test/session-frame.stand-ins.test.tsx`];
 const AREA_GRID = [`${C}/test/area-grid.test.ts`];
 const AREA = [`${C}/test/session-area.test.ts`];
 const STRIP = [`${C}/test/session-strip.test.ts`];
-const STRIP_STAND_INS = [`${C}/test/session-strip.test.tsx`];
+const STRIP_STAND_INS = [`${C}/test/session-strip.stand-ins.test.tsx`];
 const MODEL = [`${C}/test/rail-model.test.ts`];
 /** Where a group's band begins to draw (`TabBar`'s return). */
 const BAND = '\tconst insert = <span className={styles.insert} data-pane-insert="" />;';
@@ -716,7 +716,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/session-things.tsx`,
 		find: 'if (target.kind === "thing" && view && side !== undefined) side.open(target.thing);',
 		replace: "if (false) side.open(target.thing);",
-		tests: [`${C}/test/open-area.test.tsx`],
+		tests: [`${C}/test/open-area.stand-ins.test.tsx`],
 		fails: "~thing/",
 	},
 	{

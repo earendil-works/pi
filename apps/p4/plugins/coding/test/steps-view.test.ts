@@ -3,7 +3,7 @@
 // desktop's (a pane beside the conversation), on a call `test/plugins/transcript-answer` writes as Durable would: a long
 // output keeps its lines whole, a long one scrolling sideways in its block (never wrapped, nothing scrolling down), cut
 // to its first 12 until Show more opens it. The line's press, its steps, a step's sections and a run going on, on page
-// stand-ins: `steps-view.test.tsx` (ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// stand-ins: `steps-view.stand-ins.test.tsx` (ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

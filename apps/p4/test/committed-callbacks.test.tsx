@@ -10,15 +10,8 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type PathRow, type WorkspaceId } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import {
-	navigate,
-	type RouteShape,
-	type Sheet,
-	useDialog,
-	useHostedRoute,
-	usePageStep,
-	type ViewRoute,
-} from "@earendil-works/p4/v1/web";
+import { navigate, type RouteShape, type Sheet, useHostedRoute, type ViewRoute } from "@earendil-works/p4/v1/web";
+import { useDialog, usePageStep } from "@earendil-works/p4/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import { startTransition, use, useEffect, useLayoutEffect, useState } from "react";
 
@@ -168,7 +161,7 @@ describe("a host kept mounted from one target to the next", () => {
 			});
 			return <View key={at} route={route} name={at} />;
 		}
-		function View({ route, name }: { readonly route: ViewRoute<unknown>; readonly name: string }) {
+		function View({ route, name }: { readonly route: ViewRoute<undefined>; readonly name: string }) {
 			useLayoutEffect(() => {
 				route.replace(undefined, [name]);
 			}, [route, name]);
@@ -209,7 +202,7 @@ describe("a host kept mounted from one target to the next", () => {
 			const route = useHostedRoute(undefined, [], onPiece);
 			return <View key={at} route={route} name={at} />;
 		}
-		function View({ route, name }: { readonly route: ViewRoute<unknown>; readonly name: string }) {
+		function View({ route, name }: { readonly route: ViewRoute<undefined>; readonly name: string }) {
 			useLayoutEffect(() => {
 				route.replace(undefined, [name]);
 			}, [route, name]);

@@ -4,9 +4,9 @@
 // (`report`, each text once per frame, in batches, with its kind), and how tall its content is (for a card sized to its
 // page).
 
-import { BACKGROUND_CONTEXT, reportError } from "@earendil-works/p4/v1";
-import { type Access, useMessages } from "@earendil-works/p4/v1/web";
-import { useEffect, useRef, useState } from "react";
+import { reportError } from "@earendil-works/p4/v1";
+import { type Access, useAction, useMessages } from "@earendil-works/p4/v1/web";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { type HtmlPagesKind, PAGE_ERROR_MAX, PAGE_ERRORS_MAX, type PageReport } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { BRIDGE_CHANNEL } from "./own.ts";
@@ -29,15 +29,18 @@ export function PageFrame({ read, version, onHeight, className }: PageFrameProps
 	const { t } = useMessages(messages);
 	const frame = useRef<HTMLIFrameElement>(null);
 	const [shown, setShown] = useState<{ readonly version: number; readonly url: string }>();
+	// Of the page: held while an address or a report is out. A new version's address is asked at once, the one before
+	// dropped, and each report goes (`overlap`).
+	const action = useAction(read);
+	const run = useEffectEvent(action.overlap);
 	// A version's one-time address, asked again when the version shown changes. `read` is one snapshot per grant.
 	useEffect(() => {
 		let current = true;
-		read.frame({ version }, BACKGROUND_CONTEXT).then(
-			(answer) => {
-				if (current) setShown(answer);
-			},
-			(error: unknown) => reportError("html-pages: a page's frame address failed", error, BACKGROUND_CONTEXT),
-		);
+		void run((ctx) => read.frame({ version }, ctx)).then((answer) => {
+			if (!current) return;
+			if (answer.kind === "done") setShown(answer.value);
+			else reportError("html-pages: a page's frame address failed", answer.error);
+		});
 		return () => {
 			current = false;
 		};
@@ -52,8 +55,9 @@ export function PageFrame({ read, version, onHeight, className }: PageFrameProps
 			timer = undefined;
 			const errors = queued.slice(0, PAGE_ERRORS_MAX);
 			queued = [];
-			read.report({ version: shown.version, errors }, BACKGROUND_CONTEXT).catch((error: unknown) => {
-				reportError("html-pages: a page's errors were not reported", error, BACKGROUND_CONTEXT);
+			void run((ctx) => read.report({ version: shown.version, errors }, ctx)).then((reported) => {
+				if (reported.kind === "failed")
+					reportError("html-pages: a page's errors were not reported", reported.error);
 			});
 		};
 		const heard = (event: MessageEvent) => {

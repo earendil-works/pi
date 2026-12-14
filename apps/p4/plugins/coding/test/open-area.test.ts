@@ -3,7 +3,7 @@
 // the notebook in the area the moment it ends, without the focus: no history call, the address unchanged; on a phone
 // its chip with the unseen dot, Chat still shown; on a desktop its pane beside the transcript (shown at once, so no
 // dot); the card's Open then focuses it (`~thing/<thing>` in the address, a step). Shots of each, looked at. Every thing
-// a script showed, and Things · N's row tap, on page stand-ins: `open-area.test.tsx` (ERNDL-1768).
+// a script showed, and Things · N's row tap, on page stand-ins: `open-area.stand-ins.test.tsx` (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { join } from "node:path";

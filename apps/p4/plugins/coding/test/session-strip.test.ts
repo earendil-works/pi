@@ -2,7 +2,7 @@
 // the cards of `test/plugins/coding-side`, in a browser: many views stay readable (each chip at least 88 px) in a row
 // that scrolls between Chat and Things · N, both pinned, the shown chip scrolled into view as it changes, and a view
 // opened unseen scrolled into view with its dot; the transcript hidden by the stylesheet while a view shows, shown
-// again with Chat. The strip's steps, chips and history moves on page stand-ins: `session-strip.test.tsx`
+// again with Chat. The strip's steps, chips and history moves on page stand-ins: `session-strip.stand-ins.test.tsx`
 // (ERNDL-1768). Shots at 400 px, with 1, 3 and 8 open views. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";

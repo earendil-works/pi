@@ -73,7 +73,7 @@ function chips(): (string | undefined)[] {
 }
 
 /** Whether the transcript's body under the strip is hidden. */
-function chatHidden(): boolean | undefined {
+function chatHidden(): HTMLElement["hidden"] | undefined {
 	return document.querySelector<HTMLElement>(`[data-coding-strip-body='${CHAT}']`)?.hidden;
 }
 
