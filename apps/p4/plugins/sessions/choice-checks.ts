@@ -1,10 +1,7 @@
-// What the agent thing's choices check beyond the tick that gives them (target §9, "Models and locations: one writer"):
-// a model the session's model providers offer (`listOffers` of `SessionModels` of the session's own agents, held as the
-// server), and a move the machine rule allows, to the caller and to the session's agents (Work there), placed on its
-// machine (`placedMove`: the folder as the machine spells it, the one the write stores). They run before the write's
-// transaction; a cleared choice (`null`) checks nothing. And the same model check for a make that makes a
-// session's place (`modelOfferedCheck`: a workspace kind's `check` requirement, asking `SessionModels` of a new
-// session's agents there).
+// What the agent thing's choices check beyond the tick that gives them (target §9): an offered model, an allowed move.
+// A move must be allowed by the machine rule to the caller and to the session's agents (Work there). They run before
+// the write's transaction. A move is placed on its machine: the folder as the machine spells it is the one the write
+// stores.
 
 import {
 	type Caller,

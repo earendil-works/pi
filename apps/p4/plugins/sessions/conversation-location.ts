@@ -1,8 +1,5 @@
-// Where a session's conversation works, on the page (`useConversationLocation`, `/v1/web`), from the session's agent
-// thing (`useSessionAgent`, the hold the composer shares): its chosen location (its own, else the session's for the main
-// conversation, else the main conversation's for a subagent, which follows it; an own `null`: nowhere) and where its
-// run under way works (the worker's report, while it is busy: `null` for a run working nowhere). An archived subagent's
-// too: it reads A's choices, not its lists' rows. Until A's choices are in, it answers A's hold's state.
+// Where a session's conversation works, on the page (`useConversationLocation`), from the session's agent thing.
+// It reads A's choices, not its lists' rows, so it answers for an archived subagent too.
 
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";

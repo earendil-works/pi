@@ -1,16 +1,9 @@
-// The agent thing's tables (target §9, "Agents, ids and data"): one row per agent thing (the session's desired model
-// and location, the report fence, the observed run and times, the next wake), one row per conversation with a choice of
-// its own, and one row per conversation the worker reported: keyed by the agent thing, as every kind's data (target
-// §4), the session an indexed column: the worker, the runner, the start pass and the sweep name sessions. The things a
-// stored choice names (a location's machine, a model's provider) are columns of their own too, indexed with the
-// session, so a move's report counts the choices naming a thing without reading every row (`references.ts`). Those
-// three name the agent thing `agentThing` and its times `<event>At`, and store a busy run's start as `startedAt`;
-// `Agents` version 2 adds the session's stand-in name (`standIn`), which its first message replaces, version 3 the
-// session's main conversation (`main`, `setMain`'s). The location columns' version 2 (`Agents` 4, `Settings` 3,
-// `Conversations` 3) stores a location without pattern or bounds (`StoredLocationOrNull`: a Windows folder too; the
-// wire's `Location` checks it), where version 1 stored a POSIX folder only (`LocationOrNullV1`). And each person's
-// recent folders, per machine (`Recent`, the picker's Recent), keyed by person, machine and folder. SQL only, nothing
-// cached.
+// The agent thing's tables (target §9, "Agents, ids and data") and each person's recent folders.
+// SQL only, nothing cached. Keyed by the agent thing, as every kind's data, the session an indexed column: the worker,
+// the runner, the start pass and the sweep name sessions. The things a stored choice names (a location's machine, a
+// model's provider) are columns of their own, indexed with the session, so a move's report counts the choices naming a
+// thing without reading every row. A stored location has no pattern or bounds (a Windows folder too): the wire's
+// `Location` checks it.
 
 import {
 	type ColumnsOf,

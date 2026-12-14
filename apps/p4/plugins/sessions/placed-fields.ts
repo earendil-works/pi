@@ -1,6 +1,5 @@
-// Fields that may name a location (a subagent's first choices, session defaults' fields) with that location placed:
-// the server's writers and the agents' Defaults make place a location given and keep an absent or cleared one. Shared:
-// the server and the worker import it.
+// Fields that may name a location, with that location placed: a location given is placed, an absent or cleared one
+// kept. Shared by the server and the worker.
 
 import type { Location, LocationInput } from "@earendil-works/p4/v1/harness";
 

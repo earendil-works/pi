@@ -1,8 +1,4 @@
-// The sessions plugin on the server (target §9): the agent thing's store and kind, the session workspace kind,
-// `SessionAccess` (the base's route asks it), the session's worker's objects (`OwnAgent`, `AgentThings`), the facts'
-// publisher, the read mark (`ReadAt`, served so people may set it), the start pass with its sweep, the stored choices a
-// move's report counts (`references.ts`), a person's recent folders for the folder picker (`recent.ts`), and who has a
-// session open now (`SessionPresence`, `presence.ts`).
+// The sessions plugin on the server (target §9).
 
 import { defineFacet } from "@earendil-works/p4/v1";
 import { serveMarks } from "@earendil-works/p4/v1/server";

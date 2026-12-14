@@ -1,9 +1,5 @@
-// The sessions plugin's contract (`@earendil-works/p4/v1/sessions`, target §9, §20): the agent thing
-// (`pi.sessions.agent`: the session's agents, the rights over them, and the session's data, served from its own store),
-// the session workspace kind with its rows' summary and its readers' read mark (`ReadAt`), a conversation's run as the
-// worker reports it, where a session starts, `SessionStart` (what the start pass holds to start a worker) and
-// `AgentConversation`, one agent conversation on the session's worker (the transcript plugin draws it). The objects
-// between a session's worker and the server and a person's recent folders are the plugin's own (`own.ts`).
+// The sessions plugin's contract (`@earendil-works/p4/v1/sessions`, target §9, §20): the agent thing and session kind.
+// The objects between a session's worker and the server and a person's recent folders are the plugin's own (`own.ts`).
 
 import {
 	admin,

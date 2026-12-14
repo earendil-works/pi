@@ -1,8 +1,6 @@
-// The nearest session defaults at or above a workspace, on the page (target §14: `useThings`' rows come nearest last;
-// the nearest is the last row not hidden there, as the server's `nearestDefaults` reads it): their values while the
-// reader may read them, or why they aren't known (loading, the list or the defaults' hold failed). What
-// a make form prefills from (the defaults' own make step, the coding app's start screen and `ProjectMake`), and where
-// the coding app's project screen finds its folder.
+// The nearest session defaults at or above a workspace, on the page, or why they aren't known.
+// `useThings`' rows come nearest last (target §14): the nearest is the last row not hidden, as the server's
+// `nearestDefaults` reads it.
 
 import { idOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import { useThing, useThings } from "@earendil-works/p4/v1/web";

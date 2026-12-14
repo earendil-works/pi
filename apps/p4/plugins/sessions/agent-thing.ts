@@ -1,13 +1,6 @@
-// The agent thing on the server (`thingServer`, target §9, "A is served on the server"): the session's conversations
-// (the archived subagents apart), its main conversation, its desired model and location and each conversation's own
-// choices (a subagent's tools allowlist, which only agents set, and whether it is archived), read from the agent
-// thing's store for whoever is let in on it, people and agents alike; reading it never starts the worker. Configure
-// gives the choices' writes, which check a model the session's providers offer and a move the machine rule allows,
-// placed on its machine (`choice-checks.ts`: the folder as the machine spells it is what is stored); a person's move is
-// their recent folder there. Its `making` writes A's row at the start location
-// the session's making resolved before the one commit of the session and A; its `made`, after that commit, records the
-// make in its maker's recent folders (a person's make only) from the make's own values (its input's location, A's
-// `createdAt`); its `deleted` (A went with its session, or the session's make was refused after A's `making`) stops the
+// The agent thing on the server (`thingServer`, target §9): the session's conversations, model, location and choices.
+// Reading it never starts the worker. A subagent's tools allowlist only agents set. A move stores the folder as the
+// machine spells it. Its `deleted` also runs when the session's make was refused after A's `making`: it stops the
 // session's worker and deletes what it kept, then A's rows.
 
 import {

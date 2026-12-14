@@ -1,7 +1,4 @@
-// The sessions plugin's texts people see (decision 65): the agent thing's and the session defaults' titles and ticks'
-// labels, as Share's preview shows them, the refusals a person can cause, a session row's status marks' names, and the lines
-// a move's dialog shows of them (the stored choices it counts, the folder option). Imported by the kinds, the store and
-// every facet that renders.
+// The sessions plugin's texts people see: titles, ticks' labels, refusals, status marks and a move dialog's lines.
 
 import { sessionsPlugin } from "./plugin.ts";
 

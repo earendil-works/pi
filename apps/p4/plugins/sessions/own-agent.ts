@@ -1,11 +1,8 @@
-// `OwnAgent` served (target §9, "A is served on the server"): a session's worker's object on the server, admitted for
-// that worker only and only while the session is a workspace of the World (archived or removed it is denied, which is
-// how the worker learns its session's work ended: section "Archived"). It gives what the worker's agents follow (the
-// agent thing's desired values, live, and each conversation's own choices, a whole list) and takes its reports: the
-// store applies one through the fence with the worker's incarnation (Chord's, never the report's); once applied, the
-// session's facts are published (`facts.ts`: only when the World shows others) before the report is answered. While the
-// session keeps a stand-in name it says so (`naming`), and takes the name its first message gives
-// (`first-message-name.ts`).
+// `OwnAgent` served (target §9, "A is served on the server"): a session's worker's object on the server.
+// Admitted for that worker only and only while the session is a workspace of the World: denied once archived or
+// removed, which is how the worker learns its session's work ended. A report goes through the fence with the worker's
+// incarnation (Chord's, never the report's); the session's facts are published (only when the World shows others)
+// before the report is answered.
 
 import {
 	type Admission,

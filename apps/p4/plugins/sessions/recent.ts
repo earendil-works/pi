@@ -1,6 +1,5 @@
-// `RecentFolders { machine }` on the server (the folder picker's Recent): a person's own recent folders on a machine,
-// newest first, from the agent thing's store (`AgentStore.recent`, written when they make or move a session), read
-// live while the picker holds it. For a person only, whose rows come from the principal, never from params.
+// `RecentFolders { machine }` on the server: a person's own recent folders on a machine, for the folder picker.
+// The person's rows come from the principal, never from params.
 
 import {
 	type Admission,

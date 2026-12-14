@@ -1,8 +1,7 @@
-// A session's agent thing on the page (target §9): its kind's last row living right here (rows come nearest last),
-// held once per page (one reference, whatever each caller reads), each caller reading only the members it uses, so a
-// change of one it doesn't read (a subagent's activity in `conversations`) renders it not. A list that failed or was
-// refused, and a session without an agent thing of its own, answer failed and unavailable, never loading for good. The
-// main conversation (`useMainConversation`) is A's `main`, answered with the hold's states.
+// A session's agent thing on the page (target §9), held once per page whatever each caller reads.
+// Each caller reads only the members it uses, so a change of one it doesn't read (a subagent's activity in
+// `conversations`) renders it not. A failed or refused list, and a session without an agent thing of its own, answer
+// failed and unavailable, never loading for good.
 
 import { idOf, type SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";

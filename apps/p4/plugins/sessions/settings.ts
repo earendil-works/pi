@@ -1,13 +1,10 @@
-// The settings follower on a session's worker (target §9, "Models and locations: one writer"; §19): `OwnAgent`'s
-// settings and choices as the harness takes them (`SessionSettings`, this facet's one contribution): the main
-// conversation and the defaults for new top-level conversations (`settings`) and each conversation's own choices by key (`choices`, a whole list: a set
-// compaction gives the field, its `null` included, so a clear applies at a worker's first follow too; one never set
-// leaves it out, so an inherited compaction stays). The choices' map is made again only when the list changes, so a
-// change of the defaults alone keeps it and the harness applies no conversation's entry again. `ended` once `OwnAgent`
-// is denied: the session is no workspace of the World (archived or removed), so its work ends, keeping the choices last
-// followed (ended before any were known: `known: false`, no main and no choices), and the follower ends the worker (`WorkerRuntime.end`) at once, as the first to see it. This worker then
-// only stops; once the session is admitted again (restored), its next worker follows the choices and does the work.
-// `undefined` until the agent thing's row is there and both are known.
+// The settings follower on a session's worker (`SessionSettings`, target §9 "Models and locations: one writer"; §19).
+// A set compaction gives the field, its `null` included, so a clear applies at a worker's first follow too; one never
+// set leaves it out, so an inherited compaction stays. The choices' map is made again only when the list changes, so a
+// change of the defaults alone keeps it and the harness applies no conversation's entry again.
+//
+// Once `OwnAgent` is denied (the session archived or removed) it ends, keeping the choices last followed, and ends the
+// worker at once, as the first to see it; once the session is restored, its next worker does the work.
 
 import {
 	type Context,

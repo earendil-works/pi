@@ -1,13 +1,8 @@
-// The agent thing's store (`AgentStore`, target §9): its tables' rows as named queries and every write: A's row made
-// before the session's commit (`insert`), the choices people and agents make (`setModel`, `moveLocation`,
-// `setCompaction`), the recent folders of the person who made a session (`remember`, from the make's values after its
-// commit) or moved it (with the move) (`recent`), the worker's reports through the fence (`report`), the session's
-// stand-in name cleared once its first message named it (`named`), A's removal with the worker's data (`remove`), and
-// the reads a move's report counts the stored choices naming things by (`agentChoices`, `settingChoices`;
-// `references.ts`). Each write is one transaction; the store object holds its line from a body through its commit, so a
-// body's reads are at its commit's turn. Every write but `insert` changes only rows that exist: after A went, a late
-// report or choice writes nothing. Server code of this plugin only: it checks no caller (A's admission gives the
-// methods; the checks a method makes beyond its tick are made before it is called).
+// The agent thing's store (`AgentStore`, target §9): its tables' rows as named queries and every write.
+// Each write is one transaction; the store object holds its line from a body through its commit, so a body's reads are
+// at its commit's turn. Every write but `insert` changes only rows that exist: after A went, a late report or choice
+// writes nothing. It checks no caller: A's admission gives the methods, and a method's checks beyond its tick are made
+// before it is called.
 
 import {
 	and,

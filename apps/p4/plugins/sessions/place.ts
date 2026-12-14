@@ -1,8 +1,6 @@
-// Where an agent asks to work (target §9, "Models and locations: one writer"): a full folder path and a machine by its
-// id or by a name exactly one machine of the session has (left out: the one the conversation works on now), as the
-// agents' tools take it (`pi__sessions__session__edit`, the subagent tool's spawn and configure; `/v1/worker`), and its
-// resolution to a `LocationInput` with the machine's name. The server's checks decide the rest (Work there), and the
-// server places the folder on its machine at the write: what is stored is the machine's spelling, not the agent's.
+// Where an agent asks to work, as the agents' tools take it, and its resolution to a `LocationInput` (target §9).
+// A machine is named by id or by a name exactly one machine of the session has. The server's checks decide the rest,
+// and it places the folder at the write: what is stored is the machine's spelling, not the agent's.
 
 import {
 	type Ctx,

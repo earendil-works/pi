@@ -1,10 +1,6 @@
-// The sessions plugin's page contract (`@earendil-works/p4/v1/web/sessions`, target §20, "Sessions in lists"): the
-// tokens of a session row's status mark (`SessionMark`; its component is the web facet's, `session-mark.tsx`, so a live
-// apply changes it on every open page), drawing a status and a failure's reason (a row's `markOf` and `reasonOf`,
-// `status.ts`), of the first-login ask (`FirstLogin`, `first-login.tsx`), of the folder picker (`LocationPicker`,
-// `location-picker.tsx`; the start screen's pill is its `look="pill"`) and of where a session runs (`SessionLocation`,
-// `session-location.tsx`). A list draws the mark's token per row: each reads the components' registry the page has, in
-// its first render.
+// The sessions plugin's page contract (`@earendil-works/p4/v1/web/sessions`, target §20): its components' tokens.
+// The status mark's component is the web facet's, so a live apply changes it on every open page. A list draws the
+// mark's token per row: each reads the components' registry the page has, in its first render.
 
 import type { MessageData, SessionId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";

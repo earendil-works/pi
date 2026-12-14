@@ -1,17 +1,10 @@
-// The folder picker's choices (`LocationChoices`, inside `LocationPicker`'s popover or sheet), one sheet in two states.
-// Choosing: the machines the person may use where it is used (This device first, then the others by name; an offline
-// one greyed and not offered), a tap only showing that machine's folders below; then on the chosen machine its home,
-// the person's recent folders there (`RecentFolders`, up to five, newest first) and Browse…; a tap on a folder picks it.
-// Browsing (Browse…): the files plugin's folder picker (`FolderPicker`, `/v1/web`) drawn inline here, on the chosen
-// machine, opening at the folder shown (the value's on that machine, else the home), under a bar with Back and the
-// machine's name; its "Use …" picks the folder it shows, placed by the machine first (`Files.folder`: a location stores
-// the machine's spelling; a refusal shows under it; Back, a newer pick or the sheet's close drops an answer still out,
-// a refusal of the machine (Use withdrawn) the picker's own words). Without the files plugin there is no Browse….
-// Browsing is a state of the sheet, not a history step: its Back returns to the choosing state, the page's Back closes
-// the sheet.
-// Only a machine the person may use and that is online is the one whose folders show (the value's, else This device,
-// else the first): one gone offline or out of reach is never picked from or named as another; with none, the sheet
-// says so. Recent folders or a home that can't be read say so too.
+// The folder picker's choices (`LocationChoices`, inside `LocationPicker`'s popover or sheet): choosing and browsing.
+// A browsed folder is placed by the machine first (`Files.folder`): a location stores the machine's spelling. Back, a
+// newer pick or the sheet's close drops an answer still out. Browsing is a state of the sheet, not a history step: its
+// Back returns to choosing, the page's Back closes the sheet.
+//
+// Only a machine the person may use and that is online shows its folders: one gone offline or out of reach is never
+// picked from or named as another.
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import { type FolderPath, type WorkspaceId, withAbortSignal } from "@earendil-works/p4/v1";
