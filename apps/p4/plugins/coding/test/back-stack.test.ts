@@ -282,10 +282,9 @@ describe("the coding app's back stack", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(shows("[data-coding-app] [data-things-settings]"));
 				const before = await index(w);
 				await browser.click(`[data-things-row='${notebook}']`);
-				await browser.click("[data-things-row-open]");
 				await at(w, pathTo([w.pi, w.p3], `/t/${notebook}/-/~settings?app=pi.coding.app`));
 				await browser.wait(shows("[data-coding-app] [data-things-thing-settings]"));
-				assert.equal(await index(w), before + 1, "the row's sheet's entry became the thing's");
+				assert.equal(await index(w), before + 1, "the row's one step");
 				await browser.back();
 				await at(w, settings);
 				clean(w);

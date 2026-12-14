@@ -138,12 +138,7 @@ async function openFromSettings(w: FilesWorld, depth: number): Promise<void> {
 	await w.page.open(address(w.path.slice(0, depth + 1), ["~settings"]));
 	const row = `[data-things-row="${w.thing}"]`;
 	await press({ page: w.page }, row);
-	// A row opens the thing, or its sheet first, whose Open does.
-	await w.page.browser.wait(
-		`document.querySelector("[data-agents-files-note]") !== null || document.querySelector("[data-things-row-open]") !== null`,
-	);
-	if (await w.page.browser.evaluate<boolean>(`document.querySelector("[data-agents-files-note]") === null`))
-		await press({ page: w.page }, `[data-things-row-open="${w.thing}"]`);
+	// A row opens the thing's Settings face.
 	await w.page.browser.wait(`document.querySelector("[data-agents-files-note]") !== null`);
 }
 

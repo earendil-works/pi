@@ -189,8 +189,8 @@ linger 0.
 - **A thing's address names its view to open in one wave.** With `?view=<id>` (also on its arrival address) the page
   host holds that view's object, with its registered `read`, beside `Locate`; a bare `/t/<thing>` waits for `Locate` to
   pick the view, then holds it: two waves. A row that knows its view opens it with
-  `useLinks().open(target, { kind: "view", view })` (a place's Settings face and a thing's row sheet do it through
-  `useOpenThing`, `src/things/use-view-order.ts`).
+  `useLinks().open(target, { kind: "view", view })` (a thing's row sheet and `HereRows`' rows with `tap: "open"` do it
+  through `useOpenThing`, `src/things/use-view-order.ts`).
 - An app's persistent chrome (rail, header data) is held at the app's frame for its whole life, passed down by
   context; a drawer holding its own lists fetches again on an open after the linger let them go
   ([apps.md](apps.md)).

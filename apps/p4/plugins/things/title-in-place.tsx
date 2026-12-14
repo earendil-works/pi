@@ -2,7 +2,8 @@
 // of a host's header it sits in); with `onRename`, pressing it makes it a text field in the title's own type; Enter or
 // leaving it saves a changed name (trimmed; a blank or unchanged one saves nothing), Escape cancels; a refusal shows
 // under it with the text kept. A thing's and a place's face and their host's header (`ThingTitle`, `WorkspaceTitle`)
-// and the person and group pages draw it.
+// and the person and group pages draw it. A thing's title keeps the text being typed in the thing's shared draft
+// (`renaming.ts`), so its Settings face's Rename row starts the edit; any other title in its own state.
 
 import { Heading, Stack } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/p4/v1";
@@ -10,6 +11,7 @@ import { thingsMessages as messages, NAME_MAX } from "@earendil-works/p4/v1";
 import { useAction, useMessages } from "@earendil-works/p4/v1/web";
 import { type KeyboardEvent, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
+import type { TitleDraft } from "./renaming.ts";
 import styles from "./thing-title.module.css";
 
 /** `name` as the title (see the file's head); `onRename` saves a new name, none: read only. */
@@ -17,16 +19,20 @@ export function TitleInPlace({
 	name,
 	onRename,
 	inline = false,
+	draft,
 }: {
 	readonly name: string;
 	readonly onRename: ((name: string, ctx: Context) => Promise<unknown>) | undefined;
 	/** In a host's header: the header's own type, not a heading of the face's. */
 	readonly inline?: boolean;
+	/** Where the text being typed lives (a thing's shared draft); left out, the title's own state. */
+	readonly draft?: TitleDraft;
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction();
 	// The text being edited; `undefined` while the title shows.
-	const [editing, setEditing] = useState<string | undefined>(undefined);
+	const own = useState<string | undefined>(undefined);
+	const [editing, setEditing] = draft ?? own;
 	const title = inline ? (
 		<span className={styles.inlineTitle} data-things-name="">
 			{name}

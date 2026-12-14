@@ -1,11 +1,10 @@
-// A thing row's sheet on a place's Settings face (`thing-row-sheet.tsx`, target §18, §20) for an `override` kind's
-// thing from above, in a browser on the real store, at 400 and 1300 px: its note says in the kind's words what Disable
-// here means (AGENTS.md files: none read here and below; things-decisions 235); Disable here moves it to Disabled here (1),
-// its switch stored; Enable brings it back; its own Settings face has Override here and the Hide switch. Override here
-// only where `makes` offers the kind: Global's Session defaults in a session (they shape only sessions made below their
-// place) have none, on the row sheet nor on their Settings face; in Team, yes. Skipped without `P4_BROWSER_TESTS=1`
-// and `CHROMIUM_BIN`; its shots go to `SHOTS`.
-
+// A thing row's sheet (its ⋯'s) on a place's Settings face (`thing-row-sheet.tsx`, target §18, §20) for an
+// `override` kind's thing from above, in a browser on the real store, at 400 and 1300 px: its note says in the kind's
+// words what Disable here means (AGENTS.md files: none read here and below; things-decisions 235); Disable here moves
+// it to Disabled here (1), its switch stored; Enable brings it back; its own Settings face has Override here and the
+// Hide switch. Override here only where `makes` offers the kind: Global's Session defaults in a session (they shape
+// only sessions made below their place) have none, on the row sheet nor on their Settings face; in Team, yes. Skipped
+// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`; its shots go to `SHOTS`.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -29,7 +28,7 @@ describe("an override thing's row sheet from above", { skip: BROWSER_SKIP }, () 
 						(await store.placesIn(w.pi, ctx)).find(({ kind }) => kind === "pi.prompt.agents-files")!.thing,
 				);
 				await w.probe("settings");
-				await w.page.browser.click(`[data-things-row="${files}"]`);
+				await w.page.browser.click(`[data-things-row-more="${files}"]`);
 				await w.shows(`[data-things-thing-sheet="${files}"] [data-things-row-hide]`);
 				await w.page.browser.wait(
 					`document.querySelector("[data-things-thing-sheet]")?.innerText.includes(${JSON.stringify(
@@ -78,7 +77,7 @@ describe("Override here only where the kind can be made", { skip: BROWSER_SKIP }
 				await w.shows("[data-things-override]");
 				// The session: the row sheet has Hide but no Override here; the Settings face its line, no button.
 				await w.probe("settings", { w: session });
-				await w.page.browser.click(`[data-things-row="${defaults}"]`);
+				await w.page.browser.click(`[data-things-row-more="${defaults}"]`);
 				await w.shows(`[data-things-thing-sheet="${defaults}"] [data-things-row-hide]`);
 				assert.ok(await w.gone("[data-things-row-override]"), "no Override here on the row sheet");
 				await w.probe("settings-thing", { w: session, t: defaults });

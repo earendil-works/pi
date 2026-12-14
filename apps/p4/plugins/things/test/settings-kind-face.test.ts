@@ -1,8 +1,8 @@
 // What a Settings face shows by its kind and its host (`thing-settings.tsx`, `workspace-settings.tsx`,
 // `settings-up.tsx`; target §18 `Settings`, §20 "A place's Settings") in a browser, on the real store, for the owner:
 // a notebook (a view of its own) shows Share, Move and Delete but no Opens with (one view); a card (two views) offers
-// Opens with; a tag (no view) shows no Share; a host offering only Opens with and Inherit things (the coding app's
-// `manage`) leaves out a thing's Move and Delete with their heading, and a place's Move, Archive and Delete; Inherit
+// Opens with; a tag (no view) shows no Share; a host offering only Opens with and Inherit things leaves out a thing's
+// Move and Delete (its Manage Rename alone), and a place's Move, Archive and Delete; Inherit
 // things follows the list; the way up: a thing's face to its place's Settings, a place's to its
 // parent's ("Global Settings"), none at Pi. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -33,12 +33,12 @@ describe("a Settings face by its kind and its host", { skip: BROWSER_SKIP }, () 
 			await w.probe("settings-thing", { t: tag });
 			await w.shows("[data-things-thing-settings]:not([data-drawing]) [data-things-delete]");
 			assert.ok(await w.gone("[data-things-share]"), "no view: configuration, shared through its place");
-			// Hosted by an app with its own Move and Delete: no Manage at all for a notebook (one view).
+			// Hosted by an app with its own Move and Delete: Manage holds Rename alone for a notebook (one view).
 			await w.probe("settings-thing-hosted", { t: plan });
 			await w.shows("[data-things-thing-settings]:not([data-drawing]) [data-things-share]");
-			for (const absent of ["[data-things-manage]", "[data-things-move-open]", "[data-things-delete]"])
+			await w.shows("[data-things-manage] [data-things-rename-start]");
+			for (const absent of ["[data-things-opens-with]", "[data-things-move-open]", "[data-things-delete]"])
 				assert.ok(await w.gone(absent), absent);
-			assert.doesNotMatch(await w.page.browser.text(FACE), /Manage/, "no heading over nothing");
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
 			await w.close();

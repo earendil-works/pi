@@ -105,6 +105,22 @@ const APPLIES_BELOW: readonly Mutation[] = [
 		tests: ["plugins/things/test/thing-row-sheet.test.ts"],
 		fails: "no Override here on its Settings face",
 	},
+	{
+		rule: "a thing's row on a place's Settings face opens the thing's Settings face",
+		file: "plugins/things/workspace-settings.tsx",
+		find: 'else if (row.letIn) links.open({ kind: "thing", workspace, thing: row.thing }, SETTINGS);',
+		replace: "else if (row.letIn) setChosen(row);",
+		tests: ["plugins/things/test/workspace-settings.test.tsx"],
+		fails: "to the gong's Settings face",
+	},
+	{
+		rule: "a thing's Rename row shows only while a renamable title of it shows",
+		file: "plugins/things/thing-settings.tsx",
+		find: "const renames = row.letIn && rename !== undefined && startRename !== undefined;",
+		replace: "const renames = row.letIn && rename !== undefined;",
+		tests: ["plugins/things/test/renaming.test.tsx"],
+		fails: "no Rename row without a title",
+	},
 ];
 
 /** Roles in the World (ERNDL-1503 step 2): making's refusals, the management listing, a view's archive, Private sessions. */

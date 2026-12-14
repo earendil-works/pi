@@ -56,10 +56,10 @@ describe("a fixed thing's Settings", { skip: BROWSER_SKIP }, () => {
 				);
 				assert.doesNotMatch(await w.page.browser.text("[data-things-thing-settings]"), /Manage/);
 				await w.page.browser.screenshot(join(SHOTS, `settings-fixed-${look.replace(", ", "-")}.png`));
-				// Its row's sheet on the workspace's face: no Move or Delete, the same line saying why.
+				// Its row's sheet (its ⋯'s) on the workspace's face: no Move or Delete, the same line saying why.
 				await w.probe("settings", { w: crew.workspace });
 				const sheet = `[data-things-thing-sheet="${crew.badge}"]`;
-				await press(w, `${FACE} [data-things-row="${crew.badge}"]`);
+				await press(w, `${FACE} [data-things-row-more="${crew.badge}"]`);
 				await w.page.browser.settled(sheet);
 				await w.shows(`${sheet} [data-things-row-rename="${crew.badge}"]`);
 				for (const absent of ["[data-things-row-move]", "[data-things-row-delete]"])

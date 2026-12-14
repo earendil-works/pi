@@ -1,7 +1,7 @@
 // The things components' probe page (`plugins/things/test/*-view tests`): the page's one slot showing one component as
 // written, chosen by the address's `?probe=` (`settings`, `settings-thing`, `settings-hosted` and
 // `settings-thing-hosted` (the same as an app with Move, Archive and Delete of its own hosts them: `manage` Opens with
-// and Inherit things only, as the coding app's), `settings-part-read-only` (thing `t`'s
+// and Inherit things only, as the coding app's place faces), `settings-part-read-only` (thing `t`'s
 // Settings part shown read-only, as a level's screen shows a thing from above), `share`, `add` (AddThing open, narrowed
 // by `of`), `add-closed` and `add-opens` (AddThing behind its button, `[data-open-dialog="add"]`, the second with
 // `opens`), `add-override` (AddThing opened on the make form of `?kind=`, overriding thing `t`: Override here),

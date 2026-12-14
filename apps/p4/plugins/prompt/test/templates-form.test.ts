@@ -153,12 +153,7 @@ async function press(page: OpenedPage, selector: string): Promise<void> {
 async function openFromSettings(w: TemplatesWorld, depth: number): Promise<void> {
 	await w.page.open(address(w.path.slice(0, depth + 1), ["~settings"]));
 	await press(w.page, `[data-things-row="${w.thing}"]`);
-	// A row opens the thing, or its sheet first, whose Open does.
-	await w.page.browser.wait(
-		`document.querySelector("[data-templates-note]") !== null || document.querySelector("[data-things-row-open]") !== null`,
-	);
-	if (await w.page.browser.evaluate<boolean>(`document.querySelector("[data-templates-note]") === null`))
-		await press(w.page, `[data-things-row-open="${w.thing}"]`);
+	// A row opens the thing's Settings face.
 	await w.page.browser.wait(`document.querySelector("[data-templates-note]") !== null`);
 }
 

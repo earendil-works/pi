@@ -1,11 +1,14 @@
 // Settings replaces the main area. Keep the last ordinary screen, including a session's focused tab or subagent,
-// across moves within Settings. Close returns there; Back still undoes one move at a time.
+// across moves within Settings. Close returns there; Back still undoes one move at a time. The Manage rows the app's
+// Settings faces offer (`codingManage`): a place's without Move, Archive and Delete (its rail row's ⋯ has them), a
+// thing's with Move and Delete.
 
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	homePath,
 	redirect,
 	type SettingsManage,
+	type SettingsTarget,
 	type Target,
 	useLinks,
 	type ViewPick,
@@ -15,8 +18,18 @@ import { createContext, useLayoutEffect, useRef } from "react";
 import { type CodingRoute, codingRoute, MAIN } from "./app-route.ts";
 import { CodingApp } from "./contract.ts";
 
-/** Move, Archive and Delete live in the rail and the row sheets already. */
-export const CODING_MANAGE: readonly SettingsManage[] = ["opensWith", "inheritThings"];
+/**
+ * The Manage rows the coding app's Settings face of `target` offers: a place's Move, Archive and Delete live on its rail
+ * row's ⋯ already (every place has one), so a place's face leaves them out; a thing has a rail row only with things
+ * shown, so its face keeps Move and Delete.
+ */
+export function codingManage(target: SettingsTarget): readonly SettingsManage[] {
+	return target.kind === "thing" ? THING_MANAGE : PLACE_MANAGE;
+}
+
+const PLACE_MANAGE: readonly SettingsManage[] = ["opensWith", "inheritThings"];
+
+const THING_MANAGE: readonly SettingsManage[] = ["opensWith", "move", "delete"];
 
 /** Opens the current screen's settings, in the app or the host of a placed session frame. */
 export const OpenSettings = createContext<() => void>(() => {});

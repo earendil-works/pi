@@ -13,9 +13,10 @@
 // - The kind's Settings part (`ThingPart`), read only for a thing from above.
 // - Share (`ShareRows`), where the kind's face shows it: its parties, then Add people and Invite link for a Share
 //   holder, then its open invite links.
-// - Manage, for a thing living here and not fixed, each row where the host offers it, the kind's face allows it (Move,
-//   Delete) and the reader's ticks give it: Opens with (a kind with two views or more), Move…, Delete in the danger
-//   colour; no heading when none shows.
+// - Manage, for a thing living here and not fixed, each row where the reader's ticks give it: Rename (Rename's tick,
+//   let in, while a renamable title of the thing shows: it starts that title's edit in place, the face's head or the
+//   host's `ThingTitle`), then where the host offers it and the kind's face allows it (Move, Delete): Opens with (a
+//   kind with two views or more), Move…, Delete in the danger colour; no heading when none shows.
 // A row the reader isn't let in on (they manage it here: Move, Hide or Share) shows the head, Share and Manage only.
 // Titled by its host (`titled: "host"`: the coding app's header names it with `ThingTitle`, the same title renamed in
 // place), the face has no head: the kind's status line alone comes first, after the way up.
@@ -67,6 +68,7 @@ import { ErrorLine } from "./error-line.tsx";
 import { useKindsData } from "./kinds-data.ts";
 import { OpensWithRow, useOpensWithChoices, viewOpensWith } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
+import { useRenameStart } from "./renaming.ts";
 import { SETTINGS, SettingsUp } from "./settings-up.tsx";
 import { ShareRows } from "./share-rows.tsx";
 import { useShareTicks } from "./share-ticks.ts";
@@ -365,9 +367,10 @@ function EditWhereItLives({ from, thing }: { readonly from: WorkspaceId; readonl
 }
 
 /**
- * Manage, for a thing living here and not fixed, each row where the host offers it (`manage`) and the kind's `face`
- * allows it: Opens with (two views or more, let in; given by Rename), Move… (let in, Move), Delete (Move: removing is
- * deleting, behind a confirm); nothing, no heading either, where no row shows.
+ * Manage, for a thing living here and not fixed: Rename (let in, Rename, while a renamable title of the thing shows:
+ * it starts that title's edit), then each row where the host offers it (`manage`) and the kind's `face` allows it:
+ * Opens with (two views or more, let in; given by Rename), Move… (let in, Move), Delete (Move: removing is deleting,
+ * behind a confirm); nothing, no heading either, where no row shows.
  */
 function Manage({
 	workspace,
@@ -392,16 +395,21 @@ function Manage({
 	const opensWith = viewOpensWith(row.view);
 	const choices = useOpensWithChoices(target, opensWith);
 	const name = names.thing(row.kind, row.name);
+	const startRename = useRenameStart(row.thing, name);
 	const offers = (item: "move" | "delete") =>
 		move !== undefined && face.manage.includes(item) && manage.includes(item);
+	const renames = row.letIn && rename !== undefined && startRename !== undefined;
 	const opens = row.letIn && manage.includes("opensWith") && choices.length > 0;
 	const moves = row.letIn && offers("move");
 	const deletes = offers("delete");
-	if (!opens && !moves && !deletes) return null;
+	if (!renames && !opens && !moves && !deletes) return null;
 	return (
 		<>
 			<RowHeading>{t("manage")}</RowHeading>
 			<RowList data={{ "data-things-manage": "" }}>
+				{renames ? (
+					<ActionRow data={{ "data-things-rename-start": "" }} label={t("rename")} onChoose={startRename} plain />
+				) : null}
 				{opens ? (
 					<OpensWithRow
 						choices={choices}

@@ -1,7 +1,7 @@
 // A workspace's Settings face groups its rows (`workspace-settings.tsx`, target §20 "Workspace Settings") in a
 // browser, at both widths: kinds implementing an interface with a heading are one group under it (the add sheet's
 // rule), "Machines N" for This device and boxes of a test machine kind at Pi, folding open in place to all of them a
-// step in (each with its kind; no sheet), a pick opening the thing's sheet; one group across places, with the origin
+// step in (each with its kind; no sheet), a pick's ⋯ opening the thing's sheet; one group across places, with the origin
 // only on each inherited item. The fold's rules on page stand-ins: `workspace-settings.test.tsx`. Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -80,7 +80,7 @@ for (const [form, viewport] of [
 				const group = `document.querySelector('${MACHINES}')`;
 				await w.page.browser.wait(`${group}?.innerText === "Machines\\n3"`);
 				const names = await w.page.browser.evaluate<string[]>(
-					`[...document.querySelectorAll("[data-things-list] button:not([data-things-new-here])")].map(row => row.innerText.split("\\n")[0].split(" (from ")[0])`,
+					`[...document.querySelectorAll("[data-things-list] button:not([data-things-new-here]):not([data-things-row-more])")].map(row => row.innerText.split("\\n")[0].split(" (from ")[0])`,
 				);
 				assert.equal(names[0], "Aardvark", "sort by the notebook's name, not its kind");
 				assert.deepEqual(
@@ -108,7 +108,7 @@ for (const [form, viewport] of [
 				await w.shows(`[data-things-kind-item="${local}"]`);
 				assert.ok(await w.gone(`[data-things-kind-item="${local}"] [data-things-from]`));
 				await w.page.browser.screenshot(`${SHOTS}/settings-machines-mixed-${viewport.width}.png`);
-				await press(w, inherited);
+				await press(w, `[data-things-kind-item]:has([data-things-from="${w.pi}"]) ~ [data-things-row-more]`);
 				await w.shows("[data-things-thing-sheet] [data-things-row-hide]");
 				assert.match(await w.page.browser.text("[data-things-thing-sheet]"), /from Global/);
 				assert.deepEqual(w.page.browser.errors, []);

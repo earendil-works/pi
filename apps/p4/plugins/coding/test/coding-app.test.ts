@@ -4,8 +4,10 @@
 // thing with no view its own Settings face, drawn by `~settings` too with a way out, a session archived while
 // shown going up to its place, its row back after Restore), named by `?app=` at home its rail rooted at Pi, the
 // first-login ask gone live once a model reaches Pi, and a project made with the rail's + New (its folder picked in the
-// folder picker) opened in the app. The app fills the page's main area below the bar, in a browser and in an app's
-// titlebar area (ERNDL-1186).
+// folder picker) opened in the app. A place's Settings face in the app: no Move, Archive or Delete (its rail row has
+// them), a thing's row opening the thing's Settings face in one step, its ⋯ the row sheet without a Settings row; the
+// thing's face with Rename (the header's title edited in place), Move and Delete. The app fills the page's main area
+// below the bar, in a browser and in an app's titlebar area (ERNDL-1186).
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -13,6 +15,7 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { CodingApp } from "@earendil-works/p4/v1/coding";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, SHOTS, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { codingWorld } from "../../../test/coding-world.ts";
 import { pathTo } from "../../../test/page-tools.ts";
@@ -262,6 +265,78 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			await w.close();
 		}
 	});
+
+	for (const viewport of [DESKTOP, PHONE]) {
+		const form = viewport.phone ? "phone" : "desktop";
+		it(`a place's thing row opens its Settings face in one step, its ⋯ its sheet; the thing's face has Rename, Move and Delete (${form})`, async () => {
+			const w = await codingWorld(viewport);
+			try {
+				const { browser } = w.page;
+				const notebook = await w.page.server.host.root(
+					async (ctx) =>
+						(
+							await makeThing(
+								await ctx.get(Things, {}),
+								NotesKind,
+								{ workspace: w.p3, name: "Plan", input: {}, by: BY },
+								ctx,
+							)
+						).thing,
+					context,
+				);
+				const place = pathTo([w.pi, w.p3], "/-/~settings?app=pi.coding.app");
+				const thing = pathTo([w.pi, w.p3], `/t/${notebook}/-/~settings?app=pi.coding.app`);
+				const here = (path: string) =>
+					browser.wait(`location.pathname + location.search === ${JSON.stringify(path)}`);
+				const absent = (selector: string) =>
+					browser.evaluate<boolean>(`document.querySelector(${JSON.stringify(selector)}) === null`);
+				await w.page.open(place);
+				// The place's face: its Move, Archive and Delete are its rail row's.
+				await browser.wait(`document.querySelector('[data-things-row="${notebook}"]') !== null`);
+				for (const row of ["[data-things-move-open]", "[data-things-archive]", "[data-things-delete-place]"])
+					assert.equal(await absent(row), true, row);
+				// The row: the thing's Settings face, one step.
+				const before = (await browser.history()).index;
+				await browser.click(`[data-things-row="${notebook}"]`);
+				await here(thing);
+				assert.equal((await browser.history()).index, before + 1, "one step");
+				await browser.back();
+				await here(place);
+				// Its ⋯: the row sheet, with no Settings row (the row goes there) and Open for its view.
+				await browser.click(`[data-things-row-more="${notebook}"]`);
+				await browser.wait(
+					`document.querySelector('[data-things-thing-sheet="${notebook}"] [data-things-row-view]') !== null`,
+				);
+				assert.equal(await absent("[data-things-row-open]"), true, "no Settings row on the sheet");
+				await browser.back();
+				await browser.wait(`document.querySelector("[data-things-thing-sheet]") === null`);
+				// The thing's face: Rename starts the header's title's edit; Move and Delete there too.
+				await browser.click(`[data-things-row="${notebook}"]`);
+				await here(thing);
+				await browser.wait(`document.querySelector("[data-things-manage] [data-things-move-open]") !== null`);
+				await browser.click("[data-things-manage] [data-things-rename-start]");
+				const field = "[data-coding-settings-path] [data-things-rename]";
+				await browser.wait(`document.activeElement?.matches(${JSON.stringify(field)}) === true`);
+				await browser.evaluate(`document.querySelector(${JSON.stringify(field)}).select()`);
+				await browser.call("Input.insertText", { text: "Plan B" });
+				await browser.enter();
+				await browser.wait(
+					`document.querySelector("[data-coding-settings-path] [aria-current]")?.textContent === "Plan B"`,
+				);
+				await browser.click("[data-things-manage] [data-things-delete]");
+				await browser.click("[data-things-confirm-delete] [data-things-confirm-go]");
+				await here(place);
+				const left = await w.store(async (store, ctx) =>
+					(await store.placeOf(notebook, ctx)) === undefined ? 0 : 1,
+				);
+				assert.equal(left, 0, "deleted");
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
 
 	it("starts a session from a place's Settings face's + New here on the start screen there, as from the rail (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);

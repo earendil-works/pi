@@ -1,9 +1,9 @@
 // A workspace's Settings face's rows and their sheets (`workspace-settings.tsx`, `thing-row-sheet.tsx`; target §20, the
-// one rule for every row) in a browser, on the real store, at both widths: a thing living here whose sheet renames it
-// in place, offers Move…, opens it and deletes it behind its question; a thing from above with its origin whose
-// sheet opens it and hides it here, where it stays, and Hidden here showing it again; a kind's things past one as one
-// row with their count folding their rows open in place, a pick its sheet. Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// one rule for every row) in a browser, on the real store, at both widths: a thing's row opens its Settings face, its
+// ⋯ its sheet; a thing living here whose sheet renames it in place, offers Move…, opens it and deletes it behind its
+// question; a thing from above with its origin whose sheet (no Settings row: the row goes there) opens it and hides it
+// here, where it stays, and Hidden here showing it again; a kind's things past one as one row with their count folding
+// their rows open in place, a pick its Settings face. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -17,14 +17,18 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 		["desktop", DESKTOP],
 		["phone", PHONE],
 	] as const) {
-		it(`a thing here: its row's sheet renames it in place, offers Move…, opens it, deletes it after asking (${form})`, async () => {
+		it(`a thing here: its row opens its Settings face; its ⋯'s sheet renames it in place, offers Move…, opens it, deletes it after asking (${form})`, async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				const plan = await w.thing("Plan", { kind: NotesKind.name });
 				const sheet = `[data-things-thing-sheet="${plan}"]`;
 				const row = `${FACE} [data-things-list] [data-things-row="${plan}"]`;
+				const more = `${row} ~ [data-things-row-more="${plan}"]`;
 				await w.probe("settings");
 				await press(w, row);
+				await w.page.browser.wait(`location.pathname.endsWith(${JSON.stringify(`/t/${plan}/settings`)})`);
+				await w.probe("settings");
+				await press(w, more);
 				await w.page.browser.settled(sheet);
 				await w.shows(`${sheet} [data-things-row-move="${plan}"]`);
 				assert.ok(await w.gone(`${sheet} [data-things-row-hide]`), "a thing here is not hidden here");
@@ -34,7 +38,7 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 				await press(w, `${sheet} [data-things-row-view="${plan}"]`);
 				await w.page.browser.wait(`location.pathname.endsWith(${JSON.stringify(`/${plan}`)})`);
 				await w.probe("settings");
-				await press(w, row);
+				await press(w, more);
 				await w.page.browser.settled(sheet);
 				await press(w, `${sheet} [data-things-row-delete="${plan}"]`);
 				await w.page.browser.settled(`[data-things-confirm-delete="${plan}"]`);
@@ -49,7 +53,7 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
-		it(`a thing from above: its row's sheet hides it here, where it stays; Hidden here shows it again (${form})`, async () => {
+		it(`a thing from above: its ⋯'s sheet hides it here, where it stays; Hidden here shows it again (${form})`, async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				await inPi(w);
@@ -58,10 +62,15 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 				const row = `${FACE} [data-things-list] [data-things-row="${up}"]`;
 				await w.probe("settings");
 				await w.page.browser.wait(`document.querySelector('${row}')?.textContent === "Groceries (from Global)"`);
-				await press(w, row);
+				await press(w, `${row} ~ [data-things-row-more="${up}"]`);
 				await w.page.browser.settled(sheet);
-				await w.shows(`${sheet} [data-things-row-open="${up}"]`);
-				for (const absent of ["[data-things-row-rename]", "[data-things-row-move]", "[data-things-row-delete]"])
+				await w.shows(`${sheet} [data-things-row-view="${up}"]`);
+				for (const absent of [
+					"[data-things-row-open]",
+					"[data-things-row-rename]",
+					"[data-things-row-move]",
+					"[data-things-row-delete]",
+				])
 					assert.ok(await w.gone(`${sheet} ${absent}`), absent);
 				await press(w, `${sheet} [data-things-row-hide="${up}"]`);
 				await w.page.browser.wait(`document.querySelector(${JSON.stringify(sheet)}) === null`);
@@ -103,7 +112,7 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
-		it(`a kind's things past one: one row with their count, folding open in place, a pick its sheet (${form})`, async () => {
+		it(`a kind's things past one: one row with their count, folding open in place, a pick its Settings face (${form})`, async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				const plan = await w.thing("Plan", { kind: NotesKind.name });
@@ -122,7 +131,7 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 					"true",
 				);
 				await press(w, `${items}[data-things-kind-item="${plan}"]`);
-				await w.page.browser.settled(`[data-things-thing-sheet="${plan}"]`);
+				await w.page.browser.wait(`location.pathname.endsWith(${JSON.stringify(`/t/${plan}/settings`)})`);
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();

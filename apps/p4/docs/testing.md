@@ -407,8 +407,8 @@ menu's direction and the phone's real drawer; `notes-view.test.ts` the renders i
   releases, calls, follows; a `follow` after its hold is one more wave). `gateFrames`/`releaseFrames` keep a hold loading as long as the case needs.
   `recordAttribute` catches every value an attribute takes, also before paint.
 - **The first wave:** bring the page to the step before the open (a workspace's `/settings`, its kind's row
-  `[data-things-kind-group="<kind>"]`, the thing's row `[data-things-kind-item="<id>"]`), `gateFrames(page, "")` to hold
-  back every frame, click the open (the row sheet's `[data-things-thing-sheet] [data-things-row-open]`), then
+  `[data-things-kind-group="<kind>"]`, the thing's ⋯ `[data-things-row-more="<id>"]`), `gateFrames(page, "")` to hold
+  back every frame, click the open (the row sheet's `[data-things-thing-sheet] [data-things-row-view]`), then
   `eventually(() => heldFrames(page), …)` until it holds every hold of the open, sent before any answer (`gatedFrames`
   returns too early); release; assert `sentFrames` has no `follow` for those hold ids. The counts per open:
   `test/open-request-waves.test.ts`.

@@ -39,7 +39,7 @@ import { RailRootProvider, useRailModel } from "./rail-data.tsx";
 import { RailFoot } from "./rail-foot.tsx";
 import { RoutedSessionFrame } from "./session-frame.tsx";
 import { SettingsHeader } from "./settings-header.tsx";
-import { CODING_MANAGE, OpenSettings, useSettingsExit } from "./settings-route.tsx";
+import { codingManage, OpenSettings, useSettingsExit } from "./settings-route.tsx";
 import { PluginsScreen, Start, StartOpener } from "./start.tsx";
 
 /** What the app reads of Pi at home: its id. */
@@ -153,7 +153,7 @@ function useMainArea(
 						<SettingsHeader target={target} path={path} close={close} />
 						<div className={styles.hosted} data-coding-hosted-settings="">
 							<SettingsNavigation.Provider value="path">
-								<Settings manage={CODING_MANAGE} target={target} titled="host" />
+								<Settings manage={codingManage(target)} target={target} titled="host" />
 							</SettingsNavigation.Provider>
 						</div>
 					</div>

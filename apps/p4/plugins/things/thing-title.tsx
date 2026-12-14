@@ -2,10 +2,12 @@
 // (`ThingTitle`, `WorkspaceTitle`, behind `/v1/web`'s tokens: the coding app's headers), through the one in-place title
 // (`TitleInPlace`): plain text, pressed a text field in place where the reader may rename (a thing: the workspace's
 // Rename on a thing living here the reader is let in on; a place: its own Rename); Enter or leaving it saves a changed
-// name, Escape cancels, a refusal shows under it with the text kept.
+// name, Escape cancels, a refusal shows under it with the text kept. A thing's renamable title counts itself in the
+// thing's shared draft while mounted (`renaming.ts`), so its Settings face's Rename row starts its edit.
 
 import type { ManagedRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { locatedThing, useLocate, useNames, useWorkspace } from "@earendil-works/p4/v1/web";
+import { useTitleRename } from "./renaming.ts";
 import { TitleInPlace } from "./title-in-place.tsx";
 import { INFO } from "./workspace-info.ts";
 
@@ -52,7 +54,10 @@ export function PlaceName({
 	);
 }
 
-/** The thing's name as the title; with the workspace's Rename (a thing living here, let in), renamed in place. */
+/**
+ * The thing's name as the title; with the workspace's Rename (a thing living here, let in), renamed in place through
+ * the thing's shared draft (its Settings face's Rename row starts it).
+ */
 export function Name({
 	workspace,
 	row,
@@ -67,8 +72,10 @@ export function Name({
 	const held = useWorkspace(workspace, NO_READ);
 	const rename =
 		row.from === null && row.letIn ? (held.kind === "ready" ? held.held.can.rename : undefined) : undefined;
+	const draft = useTitleRename(rename === undefined ? undefined : row.thing);
 	return (
 		<TitleInPlace
+			draft={draft}
 			inline={inline}
 			name={names.thing(row.kind, row.name)}
 			onRename={

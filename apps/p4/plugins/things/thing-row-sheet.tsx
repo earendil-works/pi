@@ -1,5 +1,6 @@
-// A thing row's sheet on a place's Settings face (target §20; the one rule for every row, groups mock 10, 11, 15):
-// Settings first when browsing settings. Open is a separate action for content, also used in a session's Things list.
+// A thing row's sheet on a place's Settings face (target §20; the one rule for every row, groups mock 10, 11, 15): the
+// row's ⋯ opens it (its tap opens the thing's Settings face), or its tap where the reader isn't let in (no Settings to
+// open). Open is a separate action for content, also used in a session's Things list.
 // - A thing living here: Open, Rename (its name in place, Rename's tick), Move… and Delete (Move's tick, behind a
 //   question); a fixed thing (This device, the vault) no Move or Delete, its line saying why.
 // - A thing from above: Open, Override here (an override kind `makes` offers the reader here: the add sheet on its form,
@@ -18,11 +19,9 @@ import {
 	MoveUpIcon,
 	RowList,
 	RowSheet,
-	SettingsIcon,
 	ThingPages,
 	useAction,
 	useKindIcon,
-	useLinks,
 	useMessages,
 	useMessageText,
 	useNames,
@@ -38,10 +37,13 @@ import { ErrorLine } from "./error-line.tsx";
 import { useKindsData } from "./kinds-data.ts";
 import { page } from "./page-messages.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";
-import { SETTINGS } from "./settings-up.tsx";
 import { INFO } from "./workspace-info.ts";
 
-/** `row`'s sheet at `workspace`, `from` the name of the place it comes from (or lives in). */
+/**
+ * `row`'s sheet at `workspace`, `from` the name of the place it comes from (or lives in). `destination`, where the
+ * row's own tap goes: the thing's Settings face (`"settings"`: Open only for a kind with a view of its own, a
+ * configuration kind's Settings face being all it opens to) or the thing (`"view"`: Open for every thing let in).
+ */
 export function ThingRowSheet({
 	workspace,
 	row,
@@ -59,7 +61,6 @@ export function ThingRowSheet({
 	const names = useNames();
 	const icon = useKindIcon();
 	const openThing = useOpenThing();
-	const links = useLinks();
 	const pageOfKind = useRegistry(ThingPages)?.get(row.kind)?.value;
 	const held = useWorkspace(workspace, NO_READ);
 	const ready = held.kind === "ready" ? held.held : undefined;
@@ -115,15 +116,6 @@ export function ThingRowSheet({
 			{({ close, rename: startRename }) => (
 				<>
 					<RowList>
-						{row.letIn && destination === "settings" ? (
-							<ActionRow
-								data={{ "data-things-row-open": row.thing }}
-								Icon={SettingsIcon}
-								label={t("settings")}
-								onChoose={() => links.open({ kind: "thing", workspace, thing: row.thing }, SETTINGS)}
-								plain
-							/>
-						) : null}
 						{row.letIn && (destination === "view" || pageOfKind?.views?.length) ? (
 							<ActionRow
 								data={{ "data-things-row-view": row.thing }}

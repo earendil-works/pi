@@ -2,8 +2,9 @@
 // through `HereRows`, which shares it) on page stand-ins: a kind with one thing is that thing's row; one with more is a
 // fold row with their count and ▾ that opens in place (▴, no count) to its things a step in, by name, with no sheet and
 // no history step, and folds again on the next press; an open fold stays open as its things change live; with
-// `tap: "open"` each thing's row, inside a fold too, has its ⋯. The browser look, both widths and the inherited rows:
-// `workspace-settings.test.ts`.
+// `tap: "open"` each thing's row, inside a fold too, has its ⋯. Settings' rule (the default): a thing's row opens its
+// Settings face in one push, its ⋯ its sheet with no Settings row; a row the reader isn't let in on has no ⋯ and opens
+// its sheet. The browser look, both widths and the inherited rows: `workspace-settings.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -103,6 +104,40 @@ describe("a place's things fold by kind in place", () => {
 		]);
 		await waitFor(() => assert.deepEqual(inside(), ["Bell @1", "Chime @1", "Gong @1"]));
 		assert.equal(fold(), "true ");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("opens a thing's Settings face from its row in one push, its sheet from its ⋯ with no Settings row", async () => {
+		page = await pageStandIns({ tree: TREE, builtIns: ["things"] }, context);
+		page.render(<Here workspace={team} />);
+		await waitFor(() => assert.equal(fold(), "false 2"));
+		await page.user.click(document.querySelector<HTMLElement>(FOLD)!);
+		await waitFor(() => assert.equal(inside().length, 2));
+		const moves = page.log.moves.length;
+		await page.user.click(document.querySelector<HTMLElement>(`[data-things-kind-item="${gong}"]`)!);
+		await waitFor(() => assert.equal(page!.log.moves.length, moves + 1));
+		const [move] = page.log.moves.slice(moves);
+		assert.equal(move?.kind, "push", "one push");
+		assert.ok(move?.to.includes(`/t/${gong}/settings`), `to the gong's Settings face: ${move?.to}`);
+		assert.ok(document.querySelector("[data-things-thing-sheet]") === null, "no sheet");
+		await page.user.click(document.querySelector<HTMLElement>(`[data-things-row-more="${bell}"]`)!);
+		await waitFor(() => assert.ok(document.querySelector(`[data-things-thing-sheet="${bell}"]`) !== null));
+		assert.ok(document.querySelector("[data-things-row-open]") === null, "no Settings row on the sheet");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("opens the sheet of a row the reader isn't let in on, which has no ⋯", async () => {
+		page = await pageStandIns({ tree: TREE, builtIns: ["things"] }, context);
+		page.render(<Here workspace={team} />);
+		await waitFor(() => assert.ok(document.querySelector(`[data-things-row="${lamp}"]`) !== null));
+		assert.ok(document.querySelector(`[data-things-row-more="${lamp}"]`) === null, "no ⋯");
+		const moves = page.log.moves.length;
+		await page.user.click(document.querySelector<HTMLElement>(`[data-things-row="${lamp}"]`)!);
+		await waitFor(() => assert.ok(document.querySelector(`[data-things-thing-sheet="${lamp}"]`) !== null));
+		assert.ok(
+			page.log.moves.slice(moves).every((move) => !move.to.includes("/settings")),
+			"no Settings face opened",
+		);
 		assert.deepEqual(page.errors, []);
 	});
 

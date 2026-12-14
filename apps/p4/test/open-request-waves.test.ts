@@ -9,11 +9,11 @@
 // sends nothing); a workspace's address holds its `Workspace` beside `Locate`; a thing's row opens the thing at the
 // address naming its view, whose hold leaves with `Locate`. The numbers, desktop and phone, as Anna (in Team and Team 2
 // with the management ticks): a workspace's link 2 (its `Locate` and `Workspace`, then its Settings face's lists), its
-// notebooks' fold and a notebook's row sheet 0 (what the face holds already), the sheet's Open 1, a reload of the
-// notebook's address 1, a typed link to a notebook naming no view 2 (`Locate`, then the view's hold with its list), the
-// notebook's Settings face from its title row's ⚙ 1, Back within the linger 0, "+ New here" 1 (the place's things list
-// an override kind's offer reads); Pi opens with nothing there, so its places draw their own views. Every built-in
-// plugin is in, the coding plugin too: the app switcher reads only page-wide holds (the `Apps` registry, Pi,
+// notebooks' fold and a notebook's row sheet from its ⋯ 0 (what the face holds already), the sheet's Open 1, a reload
+// of the notebook's address 1, a typed link to a notebook naming no view 2 (`Locate`, then the view's hold with its
+// list), the notebook's Settings face from its title row's ⚙ 1, Back within the linger 0, "+ New here" 1 (the place's
+// things list an override kind's offer reads); Pi opens with nothing there, so its places draw their own views. Every
+// built-in plugin is in, the coding plugin too: the app switcher reads only page-wide holds (the `Apps` registry, Pi,
 // `DefaultApp`), so it adds no wave to a reload or a typed link (ERNDL-1510). A place's Settings face from the coding
 // app's header button: a project needs its settings lists together in one wave, reopening it needs none.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -296,7 +296,7 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			);
 			seen.sheet = await waves(
 				page,
-				click(`[data-things-kind-item="${tree.notes[0]}"]`),
+				click(`[data-things-row-more="${tree.notes[0]}"]`),
 				present("[data-things-thing-sheet] [data-things-row-view]"),
 			);
 			seen.notebook = await waves(page, click("[data-things-thing-sheet] [data-things-row-view]"), notebook);
@@ -355,7 +355,7 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			);
 			seen.sheet = await waves(
 				page,
-				click(`[data-things-kind-item="${tree.notes[0]}"]`),
+				click(`[data-things-row-more="${tree.notes[0]}"]`),
 				present("[data-things-thing-sheet] [data-things-row-view]"),
 			);
 			seen.notebook = await waves(page, click("[data-things-thing-sheet] [data-things-row-view]"), notebook);
