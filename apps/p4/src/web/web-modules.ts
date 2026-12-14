@@ -1,5 +1,4 @@
-// The host packages a web facet gets from its page (`KINDS.web` in `src/app.ts`): the page's own instances, handed to
-// every plugin's page script, and to a built-in's page facet a page stand-in builds (`/v1/testing/page`).
+// The host packages a web facet gets from its page (`KINDS.web`): the page's own instances, given to every page script.
 
 import * as BaseUiAccordion from "@base-ui/react/accordion";
 import * as BaseUiButton from "@base-ui/react/button";
