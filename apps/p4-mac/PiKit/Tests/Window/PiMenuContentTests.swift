@@ -54,6 +54,23 @@ import Testing
 		#expect(buttons.allSatisfy { !$0.hasSuffix(" ✓") })
 	}
 
+	@Test func aStartingPiIsToldFromARunningOneByItsDotsWords() async throws {
+		// Green both: the words tell them apart (the owner's dots, 2026-12-14).
+		let directory = PiDirectory(sources: [
+			Self.source("This Mac", .loaded([.standIn("default"), .standIn("dev", .starting)]))
+		])
+		let menu = NSHostingMenu(rootView: PiMenuContent(directory: directory, pick: .open(nil, .newWindow)))
+		menu.update()
+		try await until("the menu filled") { menu.items.contains { $0.title == "dev" } }
+		/// What accessibility says of the dot of the item `title`.
+		func words(_ title: String) -> String? {
+			let item = menu.items.first { $0.title == title }
+			return item?.image?.accessibilityDescription
+		}
+		#expect(words("default") == "Running")
+		#expect(words("dev") == "Starting")
+	}
+
 	/// A click's event, with `flags` held.
 	private static func click(_ flags: NSEvent.ModifierFlags) -> NSEvent? {
 		NSEvent.mouseEvent(

@@ -432,8 +432,11 @@ D5):
   loads or failed, each Pi's state dot and name) in the switcher (`PiSwitcher.swift`: a toolbar menu after the window
   buttons, the window's Pi checked; the page gets it as the region `pi-switcher`, its titlebar area after it), in File ›
   New Window for Pi (`PiCommands.swift`, beside New Window ⌘N, on the front window's Pi) and in the Dock's menu
-  (`NSHostingMenu` from the delegate: a pick brings forward a window showing the Pi, else opens one). ⌥ held as a Pi
-  is picked opens it in a new window, read from the pick's own event (`NSApp.currentEvent`).
+  (`NSHostingMenu` from the delegate: a pick brings forward a window showing the Pi, else opens one). ⌥ held as a Pi is
+  picked opens it in a new window, read from the pick's own event (`NSApp.currentEvent`). A Pi's dot
+  (`PiStateDot.swift`) is solid and told by its colour: green while it runs, also while it starts (then pulsing in the
+  switcher, still with Reduce Motion on and in the menus), amber while it does not answer, grey while it is stopped or
+  unknown; VoiceOver says its state's words, which tell starting from running.
 - **The cover** of a window waiting for a named Pi says what the directory says of it (`WindowCover.swift`): starting,
   not running with the command that starts it (`p4 --pi dev`) and Copy, not answering, no longer on this Mac. The
   default Pi's cover says where the app's start of it is, as before.

@@ -1,30 +1,24 @@
-// A Pi's state as the switcher and the menus of Pis show it beside its name (ERNDL-1693, part A): a dot, filled while
-// it runs, half while it starts, hollow while stopped, a warning while it does not answer, dashed while unknown; the
-// directory's state, not the window's. A palette symbol image, so the menus AppKit draws from SwiftUI keep its colour,
-// with the state's words for accessibility.
+// A Pi's state as the switcher and the menus of Pis show it beside its name (ERNDL-1693; the owner's dots, 2026-12-14):
+// a solid dot, told by its colour: green while it runs, also while it starts, grey while it is stopped or its state is
+// unknown, amber while it does not answer. The directory's state, not the window's. In the switcher's label a starting
+// Pi's dot pulses (its opacity), unless Reduce Motion is on; a menu's item cannot animate, so there it stays green. A
+// palette symbol image, so the menus AppKit draws from SwiftUI keep its colour, with the state's words for
+// accessibility: they tell a starting Pi from a running one where the colours alone do not.
 
 import AppKit
 import SwiftUI
 
 extension Pi.State {
-	/// The dot's symbol.
-	private var symbol: String {
-		switch self {
-		case .running: "circle.fill"
-		case .starting: "circle.lefthalf.filled"
-		case .stopped: "circle"
-		case .notAnswering: "exclamationmark.triangle.fill"
-		case .unknown: "circle.dashed"
-		}
-	}
+	/// The dot's symbol: one for every state, told by its colour.
+	static let symbol = "circle.fill"
 
 	/// The dot's colour.
-	private var color: NSColor {
+	var color: NSColor {
 		switch self {
-		case .running: .systemGreen
-		case .starting: .systemYellow
+		case .running, .starting: .systemGreen
+		// The system's amber.
 		case .notAnswering: .systemOrange
-		case .stopped, .unknown: .secondaryLabelColor
+		case .stopped, .unknown: .systemGray
 		}
 	}
 
@@ -39,24 +33,37 @@ extension Pi.State {
 		}
 	}
 
-	/// The dot as a menu item's image: small, in its colour, described in words.
+	/// The dot as an image: small, in its colour, described in words.
 	var dot: NSImage {
 		let configuration = NSImage.SymbolConfiguration(pointSize: 9, weight: .regular)
 			.applying(NSImage.SymbolConfiguration(paletteColors: [color]))
-		let image = NSImage(systemSymbolName: symbol, accessibilityDescription: words)
+		let image = NSImage(systemSymbolName: Self.symbol, accessibilityDescription: words)
 		return image?.withSymbolConfiguration(configuration) ?? NSImage()
 	}
-
-	/// The dot in SwiftUI.
-	var dotImage: Image { Image(nsImage: dot) }
 }
 
-/// A Pi's state dot, in SwiftUI.
+/// A Pi's state dot, in SwiftUI; pulsing while the Pi starts where it may (`pulsing`).
 struct PiStateDot: View {
 	let state: Pi.State
+	/// Whether it may pulse: the switcher's label, not a menu's item.
+	var pulsing = false
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
+	/// The pulse's dim half.
+	@State private var dim = false
 
 	var body: some View {
-		state.dotImage
+		let pulses = Self.pulses(state, where: pulsing, reduceMotion: reduceMotion)
+		Image(nsImage: state.dot)
+			.opacity(pulses && dim ? 0.35 : 1)
+			.animation(pulses ? .easeInOut(duration: 0.8).repeatForever(autoreverses: true) : nil, value: dim)
+			.onAppear { dim = pulses }
+			.onChange(of: pulses) { dim = pulses }
 			.accessibilityLabel(Text(verbatim: state.words))
+	}
+
+	/// Whether the dot of a Pi in `state` pulses: a starting Pi's, where it may (`allowed`), unless Reduce Motion is
+	/// on.
+	static func pulses(_ state: Pi.State, where allowed: Bool, reduceMotion: Bool) -> Bool {
+		state == .starting && allowed && !reduceMotion
 	}
 }

@@ -44,7 +44,7 @@ struct PiSwitcher: View {
 			}
 		} label: {
 			HStack(spacing: 6) {
-				PiStateDot(state: pi?.state ?? .unknown)
+				PiStateDot(state: pi?.state ?? .unknown, pulsing: true)
 				Text(verbatim: name)
 				Image(systemName: "chevron.down")
 					.font(.caption2.weight(.semibold))
