@@ -396,7 +396,7 @@ describe("the entry points", () => {
 		const names = own(web, react);
 		// The icons: components named `<Name>Icon` (a hook such as `useKindIcon` is not one).
 		const isIcon = (name: string) => name.endsWith("Icon") && !name.startsWith("use");
-		assert.equal(names.filter(isIcon).length, 73);
+		assert.equal(names.filter(isIcon).length, 74);
 		assert.deepEqual(
 			names.filter((name) => !isIcon(name)),
 			[
