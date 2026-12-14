@@ -167,6 +167,7 @@ describe("a completion racing a removal (Astra's rule, main's link.test)", () =>
 							ofPersonByLastUse: (_args: { person: PersonId }) => query(SignInsTable),
 						},
 					),
+					people: object.ordered(async () => ({ value: [], detach: () => {} })),
 					issue: async ({ person }) => {
 						issueStarted.resolve();
 						await allowIssue.promise;

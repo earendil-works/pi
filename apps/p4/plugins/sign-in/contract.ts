@@ -5,7 +5,6 @@
 // `SignIns` (`contract.server.ts`); a page signs itself out at `SIGN_OUT_PATH`.
 
 import {
-	arr,
 	bool,
 	EpochMs,
 	int,
@@ -20,7 +19,6 @@ import {
 	SignInId,
 	type Static,
 	str,
-	whileFollowed,
 } from "@earendil-works/p4/v1";
 import { signInPlugin } from "./plugin.ts";
 
@@ -72,17 +70,17 @@ export type PersonSignIns = Static<typeof PersonSignIns>;
 
 /**
  * Every person's sign-ins in a few words, for the owners (This Pi's All people, target §10): one row per person with
- * at least one sign-in, live, by person (a person with none has no row); and ending a person's sign-ins. Owners only
- * (`admitOwner`): any other caller is denied.
+ * at least one sign-in, live, by person id (a person with none has no row), a whole list (a sign-in's use changes
+ * its person's row alone); and ending a person's sign-ins. Owners only (`admitOwner`): any other caller is denied.
  */
 export const PeopleSignIns = signInPlugin.remote("people", {
-	// 2: `endSignIns` (the things layer's `AllPeople.endSignIns` before).
-	version: 2,
+	// 2: `endSignIns` (the things layer's `AllPeople.endSignIns` before). 3: `people` a list.
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
-	/** Followed: the sign-ins are read only while someone follows it. */
-	state: { people: whileFollowed(arr(PersonSignIns)) },
+	/** A list: read only while someone follows it. */
+	state: { people: listOf(PersonSignIns) },
 	methods: {
 		/**
 		 * Ends every sign-in of `person` (their links close); they stay a person and may sign in again by a link.

@@ -3255,7 +3255,7 @@ const PEOPLE: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1607 PeopleSignIns counts each person's sign-ins",
-		file: "plugins/sign-in/people.ts",
+		file: "plugins/sign-in/people-rows.ts",
 		find: "count: (seen?.count ?? 0) + 1,",
 		replace: "count: 1,",
 		tests: ["plugins/sign-in/test/people.test.ts"],

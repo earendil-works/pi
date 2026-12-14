@@ -3382,8 +3382,9 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   lives in, with that place's name; `role` a rung or None), `groups` the groups they are in, each once
   (`{ group, name, managedBy }`); asked again by any change of role rows, presence (groups and members), names
   (persons made, renamed or gone) or workspaces. Their sign-ins are the sign-in plugin's: `PeopleSignIns {}` (`/v1/sign-in`,
-  owners only, followed) answers `people`, one `PersonSignIns { person, count, lastUsedAt }` per person with sign-ins
-  (from the sign-ins read whole and live; a Pi's are its people's devices), and the page joins the two by person.
+  owners only) answers `people`, a whole list of one `PersonSignIns { person, count, lastUsedAt }` per person with
+  sign-ins, by person id (counted over the sign-ins kept in memory, a Pi's people's devices: a sign-in used, made or
+  ended recounts its person's row alone), and the page joins the two by person.
   `AllPeople`'s methods are the owners' acts on a person, each refused at the write's turn unless the caller is an
   owner (`ownersOnly`) and the person exists. **`setOwner({ person, owner })`** makes them an owner (`owner: true`) or
   removes them as one, in one commit with their row at Pi (section 11): on, `(Pi, person, Admin)` written by the system
