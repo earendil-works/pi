@@ -177,8 +177,9 @@ const MUTATIONS: readonly Mutation[] = [
 		rule: "§2: a failure is reported again once it worked in between: the kind's tools",
 		file: `${H}/agent-parts.ts`,
 		find: 'if (built.failure === undefined) this.#reports.worked(kind, "kind tools");',
-		replace: "",
+		replace: "if (built.failure === undefined) {}",
 		tests: PARTS,
+		fails: "the declaration broken again after working: reported again",
 	},
 	{
 		rule: "§2: a failure is reported again once it worked in between: namespace",
@@ -233,8 +234,9 @@ const MUTATIONS: readonly Mutation[] = [
 		rule: "§2: an always-installed extension new under its name reports what it refuses as of now, cached or not",
 		file: `${H}/agent-parts.ts`,
 		find: 'this.#reports.refused(slotKey("plugin", name), "tools", installed.refused);',
-		replace: "",
+		replace: "{}",
 		tests: PARTS,
+		fails: "a cached good extension in between: the bad name reported again",
 	},
 	{
 		rule: "§2: a slot whose part is gone refuses none of its tools",

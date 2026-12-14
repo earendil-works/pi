@@ -2103,7 +2103,7 @@ describe("reports: once while a failure lasts, again once it worked in between",
 		});
 		for (const broken of [true, true, false, true])
 			parts.apply(holdingOf({}), tablesWith({ tools: kindToolsOf(entry(broken)) }));
-		assert.equal(reports("tools broke now"), 2);
+		assert.equal(reports("tools broke now"), 2, "the declaration broken again after working: reported again");
 	});
 
 	it("reports an install refusal again after its part threw, recovered and installed (Astra r2)", () => {
@@ -2142,7 +2142,7 @@ describe("reports: once while a failure lasts, again once it worked in between",
 		const parts = agentParts({}, pluginsOf(good));
 		const bad = () => defineExtension({ name: "p", tools: [directTool("bad-x")] });
 		for (const p of [bad(), good, bad()]) parts.plugins(pluginsOf(p));
-		assert.equal(reports("bad-x "), 2);
+		assert.equal(reports("bad-x "), 2, "a cached good extension in between: the bad name reported again");
 	});
 
 	it("reports a cached always-installed extension's refused tool name again when it comes back (Astra r2)", () => {
@@ -2150,7 +2150,7 @@ describe("reports: once while a failure lasts, again once it worked in between",
 		const parts = agentParts({}, pluginsOf(p));
 		parts.plugins(pluginsOf());
 		parts.plugins(pluginsOf(p));
-		assert.equal(reports("bad-x "), 2);
+		assert.equal(reports("bad-x "), 2, "back after leaving: the cached bad name reported again");
 	});
 
 	it("reports a cached kind's refused verb again when the same holding is applied after a withdrawal (Astra r2)", () => {
