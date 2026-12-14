@@ -2,10 +2,9 @@
 // composer, the mark following the session's row facts live; marking read: the frame writes the reader's ReadAt with
 // the answer time the transcript reports, the rail's row turning read, a lower one refused by the mark's rise rule
 // taken as done (no error), the open session's answer read as it lands and a run's step after it (a message with a tool
-// call) never making it unread, a closed one's answer unread; an answer's Quote goes into the frame's composer for a
-// reader who may write, and a reader who may not gets no Quote and no composer of any kind (a swapped one included).
-// Header items in plugin order, a swapped transcript and the composer's own model state are page stand-ins'
-// (`session-frame.test.tsx`, ERNDL-1768).
+// call) never making it unread, a closed one's answer unread; a reader who may not write gets no Quote and no composer
+// of any kind (a swapped one included). Header items in plugin order, a swapped transcript, the composer's own model
+// state and an answer's Quote into the frame's composer are page stand-ins' (`session-frame.test.tsx`, ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -312,29 +311,6 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			// The closed session's answer: unread.
 			await writer(w.loose).answer("Loose ends, answered.", 2_000_000);
 			await browser.wait(`${markOn(w.loose)} === "unread"`);
-			assert.deepEqual(browser.errors, []);
-			assert.deepEqual(w.page.server.errors, []);
-		} finally {
-			await w.close();
-		}
-	});
-
-	it("quotes an answer into its composer for a reader who may write (desktop)", async () => {
-		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
-		try {
-			const { browser } = w.page;
-			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
-			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
-			await w.page.server.host.root(
-				async (ctx) =>
-					(await ctx.get(TranscriptAnswer, { session: w.deployFix })).answer({ text: "A finished answer." }, ctx),
-				context,
-			);
-			await browser.wait(`document.querySelector("[data-coding-session] [data-transcript-quote]") !== null`);
-			await browser.click("[data-coding-session] [data-transcript-quote]");
-			await browser.wait(
-				`document.querySelector("[data-coding-session] [data-message]")?.textContent.includes("> A finished answer.")`,
-			);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {

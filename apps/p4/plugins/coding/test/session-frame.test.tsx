@@ -2,7 +2,8 @@
 // Durable's own (`test/conversation-stand-in.ts`): the header with every plugin's header items in plugin order before
 // the gear, a transcript a plugin swaps in through `Components` (`replaces`) used with nothing reported, and the
 // default composer (no plugin swaps it), the model its own (with no model here, its state above the field), no model
-// chip in the header. The frame in a browser on the real server: `session-frame.test.ts` (ERNDL-1768).
+// chip in the header; Quote on an answer quotes it into the frame's composer for a reader who may write. The frame in a
+// browser on the real server: `session-frame.test.ts` (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -68,6 +69,31 @@ describe("the session frame", () => {
 		await present("[data-coding-session] [data-composer]");
 		await present("[data-coding-session] [data-composer-state]");
 		assert.ok(document.querySelector("[data-coding-session-header] [data-providers-picker]") === null, "no chip");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("quotes an answer into its composer for a reader who may write (desktop)", async () => {
+		conversations = await conversationStandIn(sessionOf(DEPLOY_FIX), context);
+		page = await codingStandIns(
+			{
+				address: at([PI, P3, DEPLOY_FIX]),
+				viewport: DESKTOP,
+				conversations: [conversations],
+				serve: [sessionModels()],
+			},
+			context,
+		);
+		await present("[data-coding-session] [data-composer]");
+		await conversations.writes.answer({ text: "A finished answer." }, context);
+		await page.user.click(await present("[data-coding-session] [data-transcript-quote]"));
+		await waitFor(() =>
+			assert.ok(
+				document
+					.querySelector("[data-coding-session] [data-message]")
+					?.textContent?.includes("> A finished answer."),
+				"the answer quoted into the composer",
+			),
+		);
 		assert.deepEqual(page.errors, []);
 	});
 });

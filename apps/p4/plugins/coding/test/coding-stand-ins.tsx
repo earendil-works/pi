@@ -1,18 +1,22 @@
 // The coding app's page tests' world on page stand-ins (the browser's `test/coding-world.ts`): Pi (opening with the
 // coding app) > p3, a project, with the session Deploy fix, and the session Loose ends right in Pi, seen by Anna, the
 // owner; the page's root the chrome's (`PageRoot`), with the chrome's, the coding plugin's, the things', the layout's
-// and the preferences' real page facets, at an address.
+// and the preferences' real page facets, at an address; `ThingPlace` answering where each thing of the tree lives.
 
 import {
 	allow,
 	type Context,
 	constant,
+	deny,
 	type KindName,
 	type OpensWith,
 	ordered,
 	type P4Principal,
 	type PluginFacet,
 	type SessionId,
+	type ThingId,
+	ThingPlace,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ListedProvider, type ProviderId, SessionModels } from "@earendil-works/p4/v1/providers";
 import { AgentKind, ConversationInfo, ConversationSetting, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
@@ -44,14 +48,14 @@ export const LOOSE = ids.session("loose");
 /** An editor's Workspace ticks at a place. */
 const EDITOR: StandInPlace["ticks"] = ["move", "rename", "hide", "share"];
 
-/** A session, its agent thing in it (`agentOf`), the reader with every tick on it. */
+/** A session, its agent thing in it (`agentRow`), and `things`. */
 export function sessionPlace(workspace: SessionId, name: string, things: readonly StandInThing[] = []): StandInPlace {
-	return {
-		workspace,
-		kind: SessionWorkspace.name,
-		name,
-		things: [{ thing: agentOf(workspace), kind: AgentKind.name, name: "Agents", ticks: AGENT_TICKS }, ...things],
-	};
+	return { workspace, kind: SessionWorkspace.name, name, things: [agentRow(workspace), ...things] };
+}
+
+/** Session `session`'s agent thing, a fixed part of it, the reader with every tick on it. */
+export function agentRow(session: SessionId): StandInThing {
+	return { thing: agentOf(session), kind: AgentKind.name, name: "Agents", fixed: true, ticks: AGENT_TICKS };
 }
 
 /** Every tick of the agent thing. */
@@ -151,6 +155,24 @@ export type Extras = {
 	readonly piOpensWith?: OpensWith | null;
 };
 
+/**
+ * `ThingPlace` as the World answers the owner: the place each thing of `tree` lives in; denied for every other thing.
+ */
+function thingPlaces(tree: StandInPlace): StandIn {
+	const places = new Map<ThingId, WorkspaceId>();
+	const walk = (place: StandInPlace) => {
+		for (const { thing } of place.things ?? []) places.set(thing, place.workspace);
+		for (const child of place.children ?? []) walk(child);
+	};
+	walk(tree);
+	return {
+		serve: (host) =>
+			host.serve(ThingPlace, ({ thing }) => ({ workspace: constant(places.get(thing)!) }), {
+				admit: ({ thing }) => constant(places.has(thing) ? allow({}) : deny("test: no such thing")),
+			}),
+	};
+}
+
 /** The address of `path` (Pi down to its workspace) in the coding app. */
 export function at(path: readonly (typeof PI | SessionId)[]): string {
 	return pathTo(path, `?app=${CodingApp}`);
@@ -184,11 +206,17 @@ export async function codingStandIns(
 	},
 	context: Context,
 ): Promise<PageStandIns> {
+	const world = tree(options);
 	const page = await pageStandIns(
 		{
 			as: { person: ids.person("anna"), name: "Anna", owner: true },
-			tree: tree(options),
-			serve: [...AGENTS, ...(options.conversations ?? []).map(({ standIn }) => standIn), ...(options.serve ?? [])],
+			tree: world,
+			serve: [
+				...AGENTS,
+				thingPlaces(world),
+				...(options.conversations ?? []).map(({ standIn }) => standIn),
+				...(options.serve ?? []),
+			],
 			components: options.conversations === undefined ? COMPONENTS : [],
 			// The transcript's list, sized: it draws its rows (jsdom lays nothing out).
 			sizes: [{ selector: "[data-transcript-scroller]", height: 800, width: 600 }],

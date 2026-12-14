@@ -3,13 +3,13 @@
 // nearest session defaults the person reads, also where nearer ones they can't read would share it and name a model
 // nobody is offered (made Private, with the model shown, never refused); the first-login sign-in's submit sends only
 // its answer, never a session; a message sent before the place's Defaults have loaded waits for them and starts the
-// session (never "A session can't be started here"); placed by another app through its token (`StartComposer`), the
-// session its first message made goes to the app's `onStarted`, the address left alone. Page audit round 2: with no
-// Defaults the person reads but Private ones there, the session is Private (the page never sends "shared"); a place the
-// person can't reach, and a session (whose `makes` offers no session kind though its Make is there), say at once that
-// no session starts there; a message whose start screen closes before it went comes back to the field with why; a host
-// moving the token to another place starts it afresh. Sent again, such a message goes into the session its failed first
-// try made, never another one. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// session (never "A session can't be started here"). Page audit round 2: with no Defaults the person reads but Private
+// ones there, the session is Private (the page never sends "shared"); a place the person can't reach, and a session
+// (whose `makes` offers no session kind though its Make is there), say at once that no session starts there; a message
+// whose start screen closes before it went comes back to the field with why; a host moving the token to another place
+// starts it afresh. Sent again, such a message goes into the session its failed first try made, never another one.
+// Placed by another app through its token, the session handed to its `onStarted`: page stand-ins
+// (`start-composer.test.tsx`, ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -71,47 +71,6 @@ async function stillScreen(browser: Browser): Promise<void> {
 describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		const width = viewport.phone ? "phone" : "desktop";
-
-		it(`placed by another app, hands the session it started to onStarted and leaves the address (${width})`, async () => {
-			const w = await codingWorld(viewport, "light", "owner", ["test/plugins/coding-start-probe"]);
-			try {
-				const { browser } = w.page;
-				await testModelProvider(
-					w.page.server,
-					{ workspace: w.pi, by: await owner(w.page.server, context) },
-					context,
-				);
-				const address = `${pathTo([w.pi, w.p3])}?app=p4-coding-start-probe.app`;
-				await w.page.open(address);
-				await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
-				await stillScreen(browser);
-				await browser.type(FIELD, "Started elsewhere");
-				await browser.wait(
-					`document.querySelector(${JSON.stringify(FIELD)}).textContent.includes("Started elsewhere")`,
-				);
-				await browser.click(SEND);
-				await browser.wait(`document.querySelector("[data-test-started]") !== null`);
-				const started = await browser.evaluate<string>(
-					`document.querySelector("[data-test-started]").getAttribute("data-test-started")`,
-				);
-				const made = await eventually(
-					() => w.store((store, ctx) => store.children(w.p3, ctx)),
-					(rows) => rows.length === 2,
-				);
-				assert.ok(
-					made.some((row) => row.workspace === started),
-					"the session made in p3 is the one handed over",
-				);
-				assert.equal(
-					await browser.evaluate<string>("location.pathname + location.search"),
-					address,
-					"nothing navigated",
-				);
-				assert.deepEqual(browser.errors, []);
-			} finally {
-				await w.close();
-			}
-		});
 
 		// Page audit round 2 (coding D1): with no Defaults he reads, the page sent `shared: true`, overriding Private ones.
 		it(`is Private where the only Defaults, which the person can't read, keep sessions Private (${width})`, async () => {

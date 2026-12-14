@@ -29,6 +29,7 @@ const FRAME_STAND_INS = [`${C}/test/session-frame.test.tsx`];
 const AREA_GRID = [`${C}/test/area-grid.test.ts`];
 const AREA = [`${C}/test/session-area.test.ts`];
 const STRIP = [`${C}/test/session-strip.test.ts`];
+const STRIP_STAND_INS = [`${C}/test/session-strip.test.tsx`];
 const MODEL = [`${C}/test/rail-model.test.ts`];
 /** Where a group's band begins to draw (`TabBar`'s return). */
 const BAND = '\tconst insert = <span className={styles.insert} data-pane-insert="" />;';
@@ -164,7 +165,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/session-frame.tsx`,
 		find: "(quoted: Quote) => composer.current?.quote(quoted)",
 		replace: "() => undefined",
-		tests: FRAME,
+		tests: FRAME_STAND_INS,
 	},
 	{
 		rule: "no composer of any kind for a reader who may not write",
@@ -390,7 +391,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/area-moves.ts`,
 		find: "const between = narrow && focused !== TRANSCRIPT && view !== undefined;",
 		replace: "const between = false;",
-		tests: STRIP,
+		tests: STRIP_STAND_INS,
 		fails: "a view to another: a replace",
 	},
 	{
@@ -708,12 +709,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: MODEL,
 	},
 
+	// Inside the coding app a row's tap names no view (`useOpenThing` opens a thing by its address where an app draws):
+	// undoing "in the view its row picks" (`to.kind === "view"`) changes nothing a tier can see (it survived in both).
 	{
-		rule: "a tap in Things · N opens the thing in the session's area, in the view its row picks",
+		rule: "a tap in Things · N opens the thing in the session's area",
 		file: `${C}/session-things.tsx`,
-		find: 'const view = to === undefined || to.kind === "view";',
-		replace: "const view = to === undefined;",
-		tests: [`${C}/test/open-area.test.ts`],
+		find: 'if (target.kind === "thing" && view && side !== undefined) side.open(target.thing);',
+		replace: "if (false) side.open(target.thing);",
+		tests: [`${C}/test/open-area.test.tsx`],
 		fails: "~thing/",
 	},
 	{
