@@ -84,11 +84,12 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   itself (an oversized `sockaddr_un`).
 - **`p4 list`** lists the Pis of this machine (`pis()`: the folders with a Pi's name in the Pis' data folder) that
   started once (they have a config) or whose sockets something holds, by name: state, port, data directory. Its states
-  are `running`, `starting`, `stopped`, `not answering`, `supervisor not answering`, the two that say a process holding
-  its server's or supervisor's channel could not prove it is this Pi's (`stateOf`), and `unknown` for a Pi p4 could not
-  ask (its data directory not private, an answer it does not understand: the error where the directory goes).
+  (`PiState`, `stateOf`) are `running`, `starting`, `stopped`, `notAnswering`, `supervisorNotAnswering`, `unproven` and
+  `supervisorUnproven` (a process holding the server's or the supervisor's channel could not prove it is this Pi's),
+  and `unknown` for a Pi p4 could not ask (its data directory not private, an answer it does not understand: the error
+  where the directory goes). The text says each in words (`wordsOf`: "not answering", …), free to change.
   `--json` prints the same Pis in the same order as one object for the hosts (the Mac app's list of Pis), version 1,
-  its words the text's: `{ "v": 1, "pis": [{ "name", "state", "port", "dataDir" }] }`, `port` a number or `null`
+  its states the codes, stable: `{ "v": 1, "pis": [{ "name", "state", "port", "dataDir" }] }`, `port` a number or `null`
   (the text's `-`), an `unknown` Pi with its `"error"` too (made well formed: an answer quoted in it is cut at a
   length); no Pi, `"pis": []`. `dataDir` is the data directory's real path once `existingDataDir` accepted it (also
   for a Pi that fails after, its `pi.json` malformed), else the path as built from the name: a directory it resolved

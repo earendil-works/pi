@@ -443,7 +443,7 @@ async function status(path: string): Promise<void> {
 	const server = await serverOn(dataDir);
 	if (server.kind !== "running") {
 		const state = await stateOf(dataDir, server);
-		console.log(`${state === "stopped" ? "not running" : state}\n  data directory  ${dataDir}`);
+		console.log(`${state === "stopped" ? "not running" : wordsOf(state)}\n  data directory  ${dataDir}`);
 		process.exitCode = 1;
 		return;
 	}
@@ -708,34 +708,45 @@ async function untilRestarted(dataDir: string, before: number): Promise<Running>
 	}
 }
 
-/** What `status` and `list` say of a Pi's server (`stateOf`). */
+/**
+ * A Pi's server as `status` and `list` find it (`stateOf`): a code, stable in `list --json` (the hosts match it), and
+ * its words (`wordsOf`) for people, free to change.
+ */
 type PiState =
 	| "running"
 	| "starting"
 	| "stopped"
-	| "not answering"
-	| "supervisor not answering"
-	| "held by a process that could not prove it is this Pi's server"
-	| "supervisor's pipe held by a process that could not prove it is this Pi's";
+	| "notAnswering"
+	| "supervisorNotAnswering"
+	| "unproven"
+	| "supervisorUnproven";
 
 /**
- * A Pi's row of `p4 list`: its state as its server and supervisor say it, or why p4 could not ask them (`failed`). Its
- * data directory is the real path once `existingDataDir` accepted it, else (refused, its error naming the real path)
- * the path as built from the name.
+ * What the text says for a state, or for a Pi p4 could not ask. A function, not a table: the command runs at the top of
+ * this module, before a constant declared down here would be set.
  */
-type Row =
-	| {
-			readonly kind: "asked";
-			readonly name: string;
-			readonly state: PiState;
-			readonly port: number | undefined;
-			readonly dataDir: string;
-	  }
-	| { readonly kind: "failed"; readonly name: string; readonly dataDir: string; readonly error: string };
+function wordsOf(state: PiState | "unknown"): string {
+	switch (state) {
+		case "running":
+		case "starting":
+		case "stopped":
+		case "unknown":
+			return state;
+		case "notAnswering":
+			return "not answering";
+		case "supervisorNotAnswering":
+			return "supervisor not answering";
+		case "unproven":
+			return "held by a process that could not prove it is this Pi's server";
+		case "supervisorUnproven":
+			return "supervisor's pipe held by a process that could not prove it is this Pi's";
+	}
+}
 
 /**
- * A Pi as `list --json` gives it, version 1, and the text's columns: a failed row is `unknown` with its error, a port
- * the text shows as `-` is `null`.
+ * A Pi as `list` lists it: one object of `list --json` (version 1) and the text's columns. A Pi p4 could not ask is
+ * `unknown`, with why (`error`). Its data directory is the real path once `existingDataDir` accepted it, else (refused,
+ * its error naming the real path) the path as built from the name.
  */
 type ListedPi = {
 	readonly name: string;
@@ -752,27 +763,30 @@ type ListedPi = {
 async function list(json: boolean): Promise<void> {
 	const listed: ListedPi[] = [];
 	for (const pi of await pis()) {
-		const row = await rowOf(pi.name, pi.dirs);
-		if (row !== undefined) listed.push(listedPi(row));
+		const row = await listedOf(pi.name, pi.dirs);
+		if (row !== undefined) listed.push(row);
 	}
 	if (json) console.log(JSON.stringify({ v: 1, pis: listed }));
 	else printListed(listed);
 }
 
-/** The Pi `name`'s row of `p4 list`; `undefined` before its first start. */
-async function rowOf(name: string, dirs: PiDirs): Promise<Row | undefined> {
+/** The Pi `name` as listed; `undefined` before its first start. */
+async function listedOf(name: string, dirs: PiDirs): Promise<ListedPi | undefined> {
 	let found: string | undefined;
 	try {
 		found = await existingDataDir(dirs.data);
 	} catch (error) {
-		return failedRow(name, dirs.data, error);
+		return notAsked(name, dirs.data, error);
 	}
 	if (found === undefined) return undefined;
-	return askedRow(name, dirs.config, found).catch((error: unknown) => failedRow(name, found, error));
+	return asked(name, dirs.config, found).catch((error: unknown) => notAsked(name, found, error));
 }
 
-/** The row of the Pi `name` whose data directory `dataDir` exists; `undefined` before its first start. */
-async function askedRow(name: string, configDir: string, dataDir: string): Promise<Row | undefined> {
+/**
+ * The Pi `name` whose data directory `dataDir` exists, as its server and supervisor say; `undefined` before its first
+ * start.
+ */
+async function asked(name: string, configDir: string, dataDir: string): Promise<ListedPi | undefined> {
 	const server = await serverOn(dataDir);
 	const state = await stateOf(dataDir, server);
 	// A Pi is there once it started (it has its config then), and while anything holds its sockets: its config may be
@@ -780,32 +794,24 @@ async function askedRow(name: string, configDir: string, dataDir: string): Promi
 	const config = await readConfig(configDir);
 	if (config === undefined && state === "stopped") return undefined;
 	const port = server.kind === "running" ? server.port : config?.port;
-	return { kind: "asked", name, state, port, dataDir };
-}
-
-/** The row of the Pi `name` that p4 could not ask, failing with `error`. */
-function failedRow(name: string, dataDir: string, error: unknown): Row {
-	return { kind: "failed", name, dataDir, error: error instanceof Error ? error.message : String(error) };
+	return { name, state, port: port ?? null, dataDir };
 }
 
 /**
- * The row as listed. An error is made well formed: a socket's answer quoted in it is cut at a length
- * (`local-socket.ts`), which can split a character, and a host's JSON parser refuses a lone surrogate. The other
- * strings come whole: a name `isPiName` checked, a state of ours, a path decoded from the file system.
+ * The Pi `name` that p4 could not ask, failing with `error`. The error is made well formed: a socket's answer quoted in
+ * it is cut at a length (`local-socket.ts`), which can split a character, and a host's JSON parser refuses a lone
+ * surrogate. The other strings come whole: a name `isPiName` checked, a state of ours, a path decoded from the file
+ * system.
  */
-function listedPi(row: Row): ListedPi {
-	switch (row.kind) {
-		case "asked":
-			return { name: row.name, state: row.state, port: row.port ?? null, dataDir: row.dataDir };
-		case "failed":
-			return { name: row.name, state: "unknown", port: null, dataDir: row.dataDir, error: row.error.toWellFormed() };
-	}
+function notAsked(name: string, dataDir: string, error: unknown): ListedPi {
+	const why = error instanceof Error ? error.message : String(error);
+	return { name, state: "unknown", port: null, dataDir, error: why.toWellFormed() };
 }
 
 /** Prints the Pis as aligned columns (an error where the data directory goes), or that there is none. */
 function printListed(listed: readonly ListedPi[]): void {
 	if (listed.length === 0) console.log(`no Pi yet: \`p4\` starts the default one (${DEFAULT_PI})`);
-	const rows = listed.map((pi) => [pi.name, pi.state, String(pi.port ?? "-"), pi.error ?? pi.dataDir]);
+	const rows = listed.map((pi) => [pi.name, wordsOf(pi.state), String(pi.port ?? "-"), pi.error ?? pi.dataDir]);
 	const width = (column: number): number => Math.max(...rows.map((row) => row[column]!.length));
 	for (const [name, state, port, dir] of rows) {
 		console.log(`${name!.padEnd(width(0))}  ${state!.padEnd(width(1))}  ${port!.padEnd(width(2))}  ${dir}`);
@@ -817,13 +823,12 @@ function printListed(listed: readonly ListedPi[]): void {
  * supervisor says it supervises (between two starts), not answering when the supervisor is hung, else stopped.
  */
 async function stateOf(dataDir: string, server: ServerStatus | NoAnswer): Promise<PiState> {
-	if (server.kind === "silent") return "not answering";
-	if (server.kind === "unproven") return "held by a process that could not prove it is this Pi's server";
+	if (server.kind === "silent") return "notAnswering";
+	if (server.kind === "unproven") return "unproven";
 	if (server.kind !== "none") return server.kind;
 	const supervisor = await supervisorOn(dataDir);
-	if (supervisor.kind === "silent") return "supervisor not answering";
-	if (supervisor.kind === "unproven")
-		return "supervisor's pipe held by a process that could not prove it is this Pi's";
+	if (supervisor.kind === "silent") return "supervisorNotAnswering";
+	if (supervisor.kind === "unproven") return "supervisorUnproven";
 	return supervisor.kind === "supervising" ? "starting" : "stopped";
 }
 

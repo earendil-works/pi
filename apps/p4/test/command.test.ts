@@ -712,9 +712,15 @@ describe("the p4 command", { concurrency: true }, () => {
 		assert.equal(stopped.code, 1, stopped.out);
 		assert.match(stopped.out, /does not answer.*it was not stopped/);
 		assert.ok(alive(server.pid));
-		const [status, list, start] = await Promise.all([home.p4("status"), home.p4("list"), home.p4()]);
+		const [status, list, json, start] = await Promise.all([
+			home.p4("status"),
+			home.p4("list"),
+			home.p4("list", "--json"),
+			home.p4(),
+		]);
 		assert.deepEqual([status.code, status.out.split("\n")[0]], [1, "not answering"]);
 		assert.match(list.out, /^default\s+not answering\s/m);
+		assert.equal((JSON.parse(json.out) as { pis: { state: string }[] }).pis[0]?.state, "notAnswering");
 		// A start says so at once, not after its start time with "see the log" (Opus N4, Fable nit 3, review round 3).
 		assert.equal(start.code, 1, start.out);
 		assert.match(start.out, /the server on .* does not answer/);
@@ -791,9 +797,15 @@ describe("the p4 command", { concurrency: true }, () => {
 		// Held, answering nothing: as a hung supervisor.
 		const silent = await takeSocket(supervisorSocket(dataDir), context);
 		t.after(() => (silent.kind === "taken" ? silent.socket.release() : undefined));
-		const [status, list] = await Promise.all([p4("status"), p4("list")]);
+		const [status, list, json] = await Promise.all([p4("status"), p4("list"), p4("list", "--json")]);
 		assert.deepEqual([status.code, status.out.split("\n")[0]], [1, "supervisor not answering"]);
 		assert.match(list.out, /^default\s+supervisor not answering\s/m);
+		// The JSON's state is a code the hosts match, apart from the text's words.
+		const listed = JSON.parse(json.out) as { pis: { name: string; state: string }[] };
+		assert.deepEqual(
+			listed.pis.map(({ name, state }) => ({ name, state })),
+			[{ name: "default", state: "supervisorNotAnswering" }],
+		);
 	});
 
 	// Opus, review round 3 (S2): on Linux any local user can hold the abstract socket that guards a take; a start then
