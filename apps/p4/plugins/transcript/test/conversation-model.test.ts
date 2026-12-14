@@ -13,7 +13,8 @@ import { describe, it } from "node:test";
 import type { EntriesQuery } from "@earendil-works/p4/v1/sessions";
 import { actionOverlap } from "../../../test/action-overlap.ts";
 import { collected } from "../../../test/until.ts";
-import { ConversationModel, ConversationModels, type FeedRef } from "../conversation-model.ts";
+import { ConversationModel, ConversationModels, type FeedRef, type Run } from "../conversation-model.ts";
+import type { Gap } from "../rows.ts";
 
 /** An entry of id `id`. */
 const entry = (id: number) => ({
@@ -72,6 +73,56 @@ const now = (flush: () => void) => {
 	flush();
 	return () => {};
 };
+
+/** A view of 50 entries from `start`, the one before them `before` (a hole between where another conversation's are). */
+const sparse = (before: number, start: number) => ({
+	conversation: { id: 1 },
+	entries: Array.from({ length: 50 }, (_, i) => entry(start + i)),
+	before,
+	docs: {},
+});
+
+/**
+ * A feed whose first view is entries 2 to 51 and whose later values the test pushes; a gap's page (`entries` ascending)
+ * waits for `out`, counted in `out.asks` (Durable shares one load among its callers).
+ */
+function sparseFeed() {
+	let listener: ((value: unknown) => void) | undefined;
+	const gate = Promise.withResolvers<never>();
+	const out = { asks: 0, reject: (error: Error) => gate.reject(error) };
+	const ref: FeedRef = {
+		view: {
+			watch: async () => ({
+				value: sparse(1, 2),
+				start: (next) => {
+					listener = (value) => void next({ kind: "value", value });
+				},
+				stop: async () => undefined,
+			}),
+		},
+		entries: async (query) => {
+			if (query.order !== "ascending") return { items: [entry(1)], more: false };
+			out.asks++;
+			return gate.promise;
+		},
+		image: async () => new Uint8Array(),
+	};
+	return { ref, out, push: (value: unknown) => listener?.(value) };
+}
+
+/** The model's gap. */
+function gapOf(model: ConversationModel): Gap {
+	const gap = model.items().find((item) => item.kind === "gap");
+	assert.ok(gap?.kind === "gap", "a gap shown");
+	return gap;
+}
+
+/** How many lines reported a gap's failure, of those `console.error` wrote. */
+function gapReports(reports: {
+	readonly mock: { readonly calls: readonly { readonly arguments: unknown[] }[] };
+}): number {
+	return reports.mock.calls.filter((call) => String(call.arguments[0]).includes("a gap's entries")).length;
+}
 
 describe("the conversation's model", () => {
 	it("follows while followed; a value adding no entry keeps the items; earlier pages to the start", async () => {
@@ -211,12 +262,6 @@ describe("the conversation's model, when a load fails", () => {
 		it(`a failed gap still waits for Retry after ${next} hands it out anew`, async () => {
 			let push: ((value: unknown) => void) | undefined;
 			let asks = 0;
-			const sparse = (before: number, start: number) => ({
-				conversation: { id: 1 },
-				entries: Array.from({ length: 50 }, (_, i) => entry(start + i)),
-				before,
-				docs: {},
-			});
 			const ref: FeedRef = {
 				view: {
 					watch: async () => ({
@@ -261,6 +306,76 @@ describe("the conversation's model, when a load fails", () => {
 			stop();
 		});
 	}
+
+	// Astra, final round: each value handing out the gap anew while its load was out made its row ask again, and the one
+	// shared load's failure was recorded, told and reported once per ask.
+	it("a gap handed out anew while its load is out loads once; its failure is recorded, told and reported once", async (t) => {
+		const reports = t.mock.method(console, "error", () => {});
+		const { ref, push, out } = sparseFeed();
+		const model = new ConversationModel(ref, now);
+		const stop = model.follow(actionOverlap);
+		await settle();
+		// The gap's loads the model makes, through the row's run.
+		let runs = 0;
+		const run: Run = (call) => {
+			runs++;
+			return actionOverlap(call);
+		};
+		let asked = 0;
+		let last: Gap | undefined;
+		for (let step = 0; step < 6; step++) {
+			push({ ...sparse(103, 105), docs: { "pi.live": { step } } });
+			await settle();
+			// As the gap's row does, once for each new item.
+			const next = gapOf(model);
+			if (next !== last) {
+				asked++;
+				model.fillGap(next, run);
+			}
+			last = next;
+		}
+		assert.equal(asked, 6, "each value handed out the gap anew");
+		let notices = 0;
+		model.subscribe(() => notices++);
+		out.reject(new Error("gap down"));
+		await settle();
+		assert.equal(runs, 1, "one load for the gap while it is out");
+		assert.equal(out.asks, 1, "one entries call");
+		assert.equal(notices, 1, "its failure told once");
+		assert.equal(model.gapFailed(gapOf(model)), true, "and recorded");
+		assert.equal(gapReports(reports), 1, "and reported once");
+		stop();
+	});
+
+	it("a gap gone from the items while its load is out records and reports no failure", async (t) => {
+		const reports = t.mock.method(console, "error", () => {});
+		const { ref, push, out } = sparseFeed();
+		const model = new ConversationModel(ref, now);
+		const stop = model.follow(actionOverlap);
+		await settle();
+		push(sparse(103, 105));
+		await settle();
+		const gap = gapOf(model);
+		model.fillGap(gap, actionOverlap);
+		// The entries between come with a value: the gap goes.
+		push({
+			conversation: { id: 1 },
+			entries: Array.from({ length: 153 }, (_, i) => entry(2 + i)),
+			before: 1,
+			docs: {},
+		});
+		await settle();
+		assert.equal(
+			model.items().some((item) => item.kind === "gap"),
+			false,
+			"the gap went",
+		);
+		out.reject(new Error("gap down"));
+		await settle();
+		assert.equal(model.gapFailed(gap), false, "no failure kept for a gap no longer shown");
+		assert.equal(gapReports(reports), 0, "none reported");
+		stop();
+	});
 
 	it("a failed watch is `failed`, not `waiting` (the transcript's skeleton for good); Retry follows again", async () => {
 		const { ref, state } = feed(2);

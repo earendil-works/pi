@@ -1820,7 +1820,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'standing === "present" && ticks.includes("share")',
 		replace: 'standing === "present"',
 		tests: [PEOPLE],
-		fails: 'await shows("denied");',
+		fails: 'await shows("unavailable");',
 	},
 	{
 		rule: "page stand-ins: the owners' lists are an owner's (ERNDL-1738)",
@@ -1828,7 +1828,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "([owner]) => (owner ? PRESENT : DENIED)",
 		replace: "() => PRESENT",
 		tests: [PEOPLE],
-		fails: 'shows("denied | denied | denied")',
+		fails: 'shows("unavailable | unavailable | unavailable")',
 	},
 	{
 		rule: "page stand-ins: a person renames themself (ERNDL-1738)",
@@ -1852,7 +1852,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: '\t\t\tif (this.person(person) === undefined) return "none";\n',
 		replace: "",
 		tests: [PEOPLE],
-		fails: 'shows("Anna | unavailable | denied")',
+		fails: 'shows("Anna | unavailable | unavailable")',
 	},
 	{
 		rule: "page stand-ins: the signed-in person is their row of the Pi's people, live (ERNDL-1738 review)",
@@ -1868,7 +1868,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "literal && workspace === PI_WORKSPACE",
 		replace: "false",
 		tests: [PEOPLE],
-		fails: 'shows("denied,denied,denied,denied | ready,ready")',
+		fails: 'shows("unavailable,unavailable,unavailable,unavailable | ready,ready")',
 	},
 	{
 		rule: "page stand-ins: a thing's parties are seen from a place on its path only (ERNDL-1738 review)",
@@ -1887,6 +1887,22 @@ const MUTATIONS: readonly Mutation[] = [
 			'\t\t\tif (event.type === "pointerup") captured.delete((event as PointerEvent).pointerId);\n\t\t\treturn dispatch.call(this, event);',
 		tests: ["test/stand-in-window.test.tsx"],
 		fails: "a later window listener sees the capture during the up",
+	},
+	{
+		rule: "ERNDL-1789: an HTML page's refused frame address shows its words in the frame's place",
+		file: "plugins/html-pages/page-frame.tsx",
+		find: 'if (answer.kind === "failed") return <ErrorLine text={answer.error} />;',
+		replace: 'if (answer.kind === "failed") return null;',
+		tests: ["plugins/html-pages/test/page-view.stand-ins.test.tsx"],
+		fails: "the refusal's words",
+	},
+	{
+		rule: "ERNDL-1789: an HTML page's frame draws only the answer for the version asked now",
+		file: "plugins/html-pages/page-frame.tsx",
+		find: "loaded !== undefined && loaded.read === read && loaded.version === version ? loaded.answer : undefined;",
+		replace: "loaded?.answer;",
+		tests: ["plugins/html-pages/test/page-view.stand-ins.test.tsx"],
+		fails: "no frame of version 1 under version 2's label",
 	},
 ];
 

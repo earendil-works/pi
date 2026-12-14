@@ -1,11 +1,11 @@
-// A version of a page in its sandboxed frame, as the view (and the transcript's cards) draw it: the frame loads the page
-// route's one-time address (`frame`, asked again for each version shown), and the bridge's messages from that frame
-// alone (`own.ts`, `BridgeMessage`: untrusted, each field checked) say what the page hit, reported to the page
-// (`report`, each text once per frame, in batches, with its kind), and how tall its content is (for a card sized to its
-// page).
+// A version of a page in its sandboxed frame, as the view (and the transcript's cards) draw it: the frame loads the
+// page route's one-time address (`frame`, asked again for each version shown; a refused address is its words in the
+// frame's place, never another version's frame), and the bridge's messages from that frame alone (`own.ts`,
+// `BridgeMessage`: untrusted, each field checked) say what the page hit, reported to the page (`report`, each text once
+// per frame, in batches, with its kind), and how tall its content is (for a card sized to its page).
 
 import { reportError } from "@earendil-works/p4/v1";
-import { type Access, useAction, useMessages } from "@earendil-works/p4/v1/web";
+import { type Access, ErrorLine, useAction, useMessages } from "@earendil-works/p4/v1/web";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { type HtmlPagesKind, PAGE_ERROR_MAX, PAGE_ERRORS_MAX, type PageReport } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -24,11 +24,23 @@ export type PageFrameProps = {
 /** How long a frame gathers errors before it reports them: a page failing in a loop sends one call a second. */
 const REPORT_MS = 1_000;
 
-/** Version `version` of a page in its sandboxed frame. */
+/** What a frame's address answered, for the read and version it was asked for: the address, or why there is none. */
+type Loaded = {
+	readonly read: PageFrameProps["read"];
+	readonly version: number;
+	readonly answer:
+		| { readonly kind: "url"; readonly url: string }
+		| { readonly kind: "failed"; readonly error: string };
+};
+
+/**
+ * Version `version` of a page in its sandboxed frame: nothing while its address is asked, its words where the address
+ * was refused (never another version's frame under this version's label).
+ */
 export function PageFrame({ read, version, onHeight, className }: PageFrameProps) {
 	const { t } = useMessages(messages);
 	const frame = useRef<HTMLIFrameElement>(null);
-	const [shown, setShown] = useState<{ readonly version: number; readonly url: string }>();
+	const [loaded, setLoaded] = useState<Loaded>();
 	// Of the page: held while an address or a report is out. A new version's address is asked at once, the one before
 	// dropped, and each report goes (`overlap`).
 	const action = useAction(read);
@@ -38,16 +50,23 @@ export function PageFrame({ read, version, onHeight, className }: PageFrameProps
 		let current = true;
 		void run((ctx) => read.frame({ version }, ctx)).then((answer) => {
 			if (!current) return;
-			if (answer.kind === "done") setShown(answer.value);
-			else reportError("html-pages: a page's frame address failed", answer.error);
+			setLoaded({
+				read,
+				version,
+				answer: answer.kind === "done" ? { kind: "url", url: answer.value.url } : answer,
+			});
 		});
 		return () => {
 			current = false;
 		};
 	}, [read, version]);
+	// The answer for the read and version asked now; one for another stays undrawn until this one's comes.
+	const answer =
+		loaded !== undefined && loaded.read === read && loaded.version === version ? loaded.answer : undefined;
+	const url = answer?.kind === "url" ? answer.url : undefined;
 	// The bridge: messages from this frame's window only, reported for the version it loaded.
 	useEffect(() => {
-		if (shown === undefined) return;
+		if (url === undefined) return;
 		const sent = new Set<string>();
 		let queued: PageReport[] = [];
 		let timer: ReturnType<typeof setTimeout> | undefined;
@@ -55,7 +74,7 @@ export function PageFrame({ read, version, onHeight, className }: PageFrameProps
 			timer = undefined;
 			const errors = queued.slice(0, PAGE_ERRORS_MAX);
 			queued = [];
-			void run((ctx) => read.report({ version: shown.version, errors }, ctx)).then((reported) => {
+			void run((ctx) => read.report({ version, errors }, ctx)).then((reported) => {
 				if (reported.kind === "failed")
 					reportError("html-pages: a page's errors were not reported", reported.error);
 			});
@@ -78,18 +97,19 @@ export function PageFrame({ read, version, onHeight, className }: PageFrameProps
 			window.removeEventListener("message", heard);
 			if (timer !== undefined) clearTimeout(timer);
 		};
-	}, [read, shown, onHeight]);
-	if (shown === undefined) return <div className={`${styles.frame} ${className ?? ""}`} data-html-pages-loading="" />;
+	}, [read, version, url, onHeight]);
+	if (answer === undefined) return <div className={`${styles.frame} ${className ?? ""}`} data-html-pages-loading="" />;
+	if (answer.kind === "failed") return <ErrorLine text={answer.error} />;
 	return (
 		<iframe
 			className={`${styles.frame} ${className ?? ""}`}
-			data-html-pages-frame={shown.version}
-			key={shown.url}
+			data-html-pages-frame={version}
+			key={answer.url}
 			ref={frame}
 			referrerPolicy="no-referrer"
 			// The route's CSP sandboxes it too; the attribute keeps it sandboxed should a proxy drop the header.
 			sandbox="allow-scripts allow-modals"
-			src={shown.url}
+			src={answer.url}
 			title={t("frameTitle")}
 		/>
 	);

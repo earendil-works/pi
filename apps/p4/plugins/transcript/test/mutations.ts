@@ -782,12 +782,28 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the value merged meanwhile stays",
 	},
 	{
-		rule: "ERNDL-1789: a failed gap is known by its bounds, also when a merge hands it out as a new item",
+		rule: "ERNDL-1789: a failed gap is kept while its bounds are shown, also when a merge hands it out as a new item",
 		file: `${T}/conversation-model.ts`,
-		find: "return this.#failedGaps.some((failed) => sameGap(failed, gap));",
-		replace: "return this.#failedGaps.some((failed) => failed === gap);",
+		find: "for (const key of this.#gaps.keys()) if (!held.has(key)) this.#gaps.delete(key);",
+		replace: "for (const key of this.#gaps.keys()) this.#gaps.delete(key);",
 		tests: [`${T}/test/conversation-model.test.ts`],
 		fails: "the gap's failure is kept by its bounds",
+	},
+	{
+		rule: "ERNDL-1789: one load per gap while it is out, whatever item asks",
+		file: `${T}/conversation-model.ts`,
+		find: "if (this.#gaps.has(key)) return;",
+		replace: "if (this.gapFailed(gap)) return;",
+		tests: [`${T}/test/conversation-model.test.ts`],
+		fails: "one load for the gap while it is out",
+	},
+	{
+		rule: "ERNDL-1789: a gap gone from the items while its load is out records no failure",
+		file: `${T}/conversation-model.ts`,
+		find: 'if (!current) return;\n\t\t\tthis.#gaps.set(key, { kind: "failed" });',
+		replace: 'this.#gaps.set(key, { kind: "failed" });',
+		tests: [`${T}/test/conversation-model.test.ts`],
+		fails: "no failure kept for a gap no longer shown",
 	},
 ];
 
