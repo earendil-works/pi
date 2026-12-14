@@ -303,7 +303,7 @@ function AllLinksSheet({ onClose }: { readonly onClose: () => void }) {
 					<RowHeading>{place}</RowHeading>
 					<RowList>
 						{links.map((each) => (
-							<LinkRowView key={each.invite} link={each.link} onOpen={() => setShown(each.invite)} />
+							<LinkRowView key={each.invite} link={each.link} onOpen={setShown} />
 						))}
 					</RowList>
 				</div>

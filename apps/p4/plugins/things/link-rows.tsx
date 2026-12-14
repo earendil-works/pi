@@ -26,7 +26,7 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import styles from "./link-rows.module.css";
 import { page, RUNG_WORD } from "./page-messages.ts";
@@ -80,7 +80,7 @@ export function LinkRows({
 			<RowHeading>{t("openLinks")}</RowHeading>
 			<RowList data={{ "data-things-links": workspace }}>
 				{shown.map((row) => (
-					<LinkRowView key={row.invite} link={row} onOpen={() => setOpen(row.invite)} />
+					<LinkRowView key={row.invite} link={row} onOpen={setOpen} />
 				))}
 			</RowList>
 			{open === undefined ? null : (
@@ -123,7 +123,14 @@ export function useLinkLine(): (link: LinkRow) => string {
 }
 
 /** One link's row: its name, its line under it; pressing it opens its sheet. */
-export function LinkRowView({ link, onOpen }: { readonly link: LinkRow; readonly onOpen: () => void }) {
+export const LinkRowView = memo(function LinkRowView({
+	link,
+	onOpen,
+}: {
+	readonly link: LinkRow;
+	/** Opens the link's sheet, given its id: one function for the list, so an unchanged row doesn't render. */
+	readonly onOpen: (invite: LinkRow["invite"]) => void;
+}) {
 	const name = useLinkName();
 	const line = useLinkLine();
 	return (
@@ -138,10 +145,10 @@ export function LinkRowView({ link, onOpen }: { readonly link: LinkRow; readonly
 					<span className={styles.line}>{line(link)}</span>
 				</span>
 			}
-			onChoose={onOpen}
+			onChoose={() => onOpen(link.invite)}
 		/>
 	);
-}
+});
 
 /**
  * A link's sheet over the live `link` (`undefined` while its list doesn't say: drawn as last seen), closing once it is

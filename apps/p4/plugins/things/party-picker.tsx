@@ -21,7 +21,7 @@ import {
 	usePicker,
 	type WholeHold,
 } from "@earendil-works/p4/v1/web";
-import { type ReactNode, useMemo, useState } from "react";
+import { memo, type ReactNode, useMemo, useState } from "react";
 import { useDebounced } from "./debounced.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { page } from "./page-messages.ts";
@@ -83,8 +83,8 @@ export function PartyPicker({
 /** A paged list's window: whether more rows follow, and how to load them. */
 type MoreRows = { readonly moreAfter: boolean; more(context: Context): Promise<null> };
 
-/** One party as a choice: its mark and name, ✓ when picked. */
-function PartyChoice({
+/** One party as a choice: its mark and name, ✓ when picked; a memo row (its row object stays while unchanged). */
+const PartyChoice = memo(function PartyChoice({
 	row,
 	name,
 	picked,
@@ -107,7 +107,7 @@ function PartyChoice({
 			onChoose={() => onPick(row)}
 		/>
 	);
-}
+});
 
 /** The persons and groups (the persons only, `parties: "persons"`) offered: whole, by name. */
 function WholeRows({

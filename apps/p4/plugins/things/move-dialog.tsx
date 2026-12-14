@@ -48,7 +48,7 @@ import {
 	useNarrowViewport,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { useKindsData } from "./kinds-data.ts";
 import own from "./move-dialog.module.css";
@@ -74,6 +74,11 @@ function WorkspaceMove({
 	const name = useWorkspaceInfo(workspace)?.name ?? "";
 	const [to, setTo] = useState<WorkspaceId | undefined>(start);
 	const [level, setLevel] = useState<WorkspaceId | undefined>(start ?? parent);
+	// Another level drops the choice: Move never goes to a destination no row shows.
+	const enter = useCallback((next: WorkspaceId | undefined) => {
+		setLevel(next);
+		setTo(undefined);
+	}, []);
 	const mover = useMove(
 		useMemo(() => ({ moving: "workspace", parent, workspace, kind }) as const, [parent, workspace, kind]),
 	);
@@ -108,11 +113,7 @@ function WorkspaceMove({
 						frozen={action.pending}
 						moving={workspace}
 						onChoose={setTo}
-						onLevel={(next) => {
-							// Another level drops the choice: Move never goes to a destination no row shows.
-							setLevel(next);
-							setTo(undefined);
-						}}
+						onLevel={enter}
 						to={to}
 					/>
 				</div>
@@ -138,6 +139,11 @@ function ThingMove({ from, thing, name, to: start, onMoved, onClose }: MoveDialo
 	const { sheet, open } = useDialog(onClose);
 	const [to, setTo] = useState<WorkspaceId | undefined>(start);
 	const [level, setLevel] = useState<WorkspaceId | undefined>(start ?? from);
+	// Another level drops the choice: Move never goes to a destination no row shows.
+	const enter = useCallback((next: WorkspaceId | undefined) => {
+		setLevel(next);
+		setTo(undefined);
+	}, []);
 	const mover = useMove(useMemo(() => ({ moving: "thing", from, thing, name }) as const, [from, thing, name]));
 	// Move at the chosen destination, from its hold (one, the chosen one's): without it the row and Move are disabled.
 	const there = useWorkspace(to, NO_READ);
@@ -168,11 +174,7 @@ function ThingMove({ from, thing, name, to: start, onMoved, onClose }: MoveDialo
 						check={mover.check}
 						frozen={action.pending}
 						onChoose={setTo}
-						onLevel={(next) => {
-							// Another level drops the choice: Move never goes to a destination no row shows.
-							setLevel(next);
-							setTo(undefined);
-						}}
+						onLevel={enter}
 						refused={refused}
 						to={to}
 					/>
@@ -288,7 +290,7 @@ function Level({
  * thing's move holds the chosen destination: `refused` without Move there), so the move is never confirmed where it
  * would be refused.
  */
-function Destination({
+const Destination = memo(function Destination({
 	row,
 	chosen,
 	check,
@@ -331,7 +333,7 @@ function Destination({
 			onChoose={() => (container ? onLevel(row.workspace) : onChoose(row.workspace))}
 		/>
 	);
-}
+});
 
 /**
  * A move's report and its options' offers as read for one destination, with the options chosen (at first those each
