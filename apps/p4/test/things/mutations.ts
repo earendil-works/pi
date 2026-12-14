@@ -3988,7 +3988,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: '\t\tif (r.rules.whenPrivateRole(parties, workspace, undefined).role !== "none") continue;\n',
 		replace: "",
 		tests: ["test/things/list-objects.test.ts"],
-		fails: "Kim's own row here keeps her",
+		fails: "Kim's Viewer comes from Pi; the owners' Admin rows pass",
 	},
 	{
 		rule: "an invite's preview shows nothing for a link its caller may not make (page audit)",

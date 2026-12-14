@@ -598,8 +598,10 @@ describe("whether a workspace of a kind exists, not removed", () => {
 			t.mock.method(TreeWrites.prototype, "clear", async () => {
 				throw new Error("the removal's sweep held");
 			});
-			t.mock.method(console, "error", () => {});
+			const quiet = t.mock.method(console, "error", () => {});
 			await store.removeWorkspace({ workspace: team }, context);
+			// The wait is named on a timeout through the console.
+			quiet.mock.restore();
 			await until(ref.exists, (now) => !now, within("its parent removed, the sweep held", ctx));
 		}, context);
 	});
