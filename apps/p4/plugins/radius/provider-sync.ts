@@ -1,20 +1,18 @@
-// The model provider linked to Global Radius. Its key restores model choices when the owner turns it back on;
-// neither turning it off nor deleting it by hand touches a credential or a standalone Radius provider.
+// Radius's models in Pi (`RadiusModels`, `radius-models.ts`), kept by the Radius thing's models switch (`keepOne`):
+// made in Global under a key, so turning the switch back on restores its id and saved model choices work again;
+// neither turning it off nor deleting it by hand touches the Pi's sign-in or a standalone Radius model provider.
 
-import { bool, contribute, type FacetHost, method, obj, type P4Principal } from "@earendil-works/p4/v1";
+import { bool, type FacetHost, method, obj, type P4Principal } from "@earendil-works/p4/v1";
 import { ProviderId } from "@earendil-works/p4/v1/providers";
 import { makeThing, Things } from "@earendil-works/p4/v1/server";
-import { RadiusProviderAccess, type RadiusProviderAccessValue } from "@earendil-works/p4/v1/server/providers";
-import { RadiusAccountSignIn } from "./account-sign-in.ts";
+import { RadiusModels } from "./contract.ts";
 import { FIRST_KEPT, Kept, keepOne } from "./kept-thing.ts";
-import { messages } from "./messages.ts";
-import { RadiusLogin } from "./own.ts";
 import { radiusPlugin } from "./plugin.ts";
-import { radiusError } from "./problems.ts";
 
-/** The switch and the linked provider's deletion notification. */
+/** The switch and the deletion of Radius's models in Pi. */
 export const ProviderSync = radiusPlugin.local("provider-sync", {
-	version: 3,
+	// 4: the kept thing is the plugin's own kind's.
+	version: 4,
 	params: {},
 	members: {
 		on: bool(),
@@ -23,70 +21,45 @@ export const ProviderSync = radiusPlugin.local("provider-sync", {
 	},
 });
 
+/**
+ * Version 2: the kept thing is a `RadiusModels`; version 1's was a `pi.providers.radius` model provider linked to the
+ * Pi's sign-in, which a made one becomes `going`, so the next pass deletes it and makes the new one (one in the middle
+ * of its make is forgotten). The switch stays.
+ */
 const Linked = radiusPlugin.document("linked-provider", {
 	schema: Kept,
-	version: 1,
+	version: 2,
 	initial: FIRST_KEPT,
 	persist: true,
 	checkpointWhen: () => true,
+	// Version 1 stored the same schema, checked when it was written.
+	migrate: (old) => migrated(old as Kept),
 });
 
-/** Qualified because the provider kind is shared with other makers. */
-export const MODELS_KEY = radiusPlugin.id("models");
+/** Version 1's document `old` as version 2 keeps it (see `Linked`). */
+function migrated(old: Kept): Kept {
+	const { place } = old;
+	if (place.kind === "made") return { on: old.on, place: { kind: "going", thing: place.thing } };
+	return { on: old.on, place: place.kind === "making" ? { kind: "none" } : place };
+}
 
-/** Keeps one linked provider in Global while the switch is on. */
+/** The key of the one `RadiusModels` thing. */
+export const MODELS_KEY = "models";
+
+/** Keeps Radius's models in Global while the switch is on. */
 export function serveProviderSync(host: FacetHost<P4Principal>): void {
 	host.serve(ProviderSync, (_params, self) => {
 		const things = self.get(Things, {});
 		const keeping = keepOne(self, self.document(Linked), "model provider", async (ctx) => {
 			const workspace = await things.pi({}, ctx);
 			const by = { kind: "plugin", plugin: radiusPlugin.name } as const;
-			return (
-				await makeThing(
-					things,
-					RadiusLogin,
-					{
-						workspace,
-						by,
-						key: MODELS_KEY,
-						name: "Radius",
-						input: { source: "radius" },
-					},
-					ctx,
-				)
-			).thing;
+			const made = { workspace, by, key: MODELS_KEY, name: "Radius", input: {} };
+			return (await makeThing(things, RadiusModels, made, ctx)).thing;
 		});
 		return {
 			on: keeping.on,
 			setOn: ({ on }, ctx) => keeping.setOn(on, ctx),
 			gone: ({ thing }, ctx) => keeping.gone(thing, ctx),
 		};
-	});
-	contribute(host, radiusPlugin.id("provider-source"), (self) => {
-		const sync = self.get(ProviderSync, {});
-		const login = self.get(RadiusAccountSignIn, {});
-		const source = self.writable<RadiusProviderAccessValue>({
-			maker: radiusPlugin.name,
-			status: "signInAgain",
-			authorize: async (context) => {
-				const access = login.access.value;
-				if (access === null) throw radiusError(messages.message("notSignedIn"), "");
-				const apiKey = await login.token({ signIn: access.signIn }, context);
-				return { auth: { apiKey }, source: "OAuth" };
-			},
-			gone: async (thing, ctx) => {
-				await sync.gone({ thing }, ctx);
-			},
-		});
-		const follow = () => {
-			const status = login.account.value.status === "signedIn" ? "signedIn" : "signInAgain";
-			if (status !== source.value.status) source.set({ ...source.value, status });
-		};
-		self.open(
-			async () => follow(),
-			() => {},
-		);
-		self.on(login.account, follow);
-		self.contribute(RadiusProviderAccess, source);
 	});
 }

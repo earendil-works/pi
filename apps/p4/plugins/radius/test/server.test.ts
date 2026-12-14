@@ -18,6 +18,7 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { type AttemptId, flowOf } from "@earendil-works/p4/v1/auth";
+import { builtInKindOf } from "@earendil-works/p4/v1/providers";
 import { makeThing, makeWorkspace, OneThing, ServerCommands, Things, thingIdFor } from "@earendil-works/p4/v1/server";
 import { CredentialFlows, CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
@@ -44,8 +45,9 @@ import {
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { eventually } from "../../../test/until.ts";
 import { RadiusAccess, type RadiusAccessValue } from "../contract.server.ts";
-import { type AccountState, RadiusAccount } from "../contract.ts";
-import { LOGIN_FLOW, RadiusLogin } from "../own.ts";
+import { type AccountState, RadiusAccount, RadiusModels } from "../contract.ts";
+import { RadiusCredential } from "../credential.ts";
+import { LOGIN_FLOW } from "../own.ts";
 import { MODELS_KEY } from "../provider-sync.ts";
 
 let radius: StandInRadius;
@@ -145,6 +147,9 @@ function saying(key: string) {
 	return (error: { details?: { message?: { key?: string } } }) => error.details?.message?.key === key;
 }
 
+/** pi-ai's Radius provider's own model provider kind (a standalone sign-in). */
+const Standalone = builtInKindOf("radius")!;
+
 describe("the Pi's sign-in to Radius", () => {
 	it("signs in and gives RadiusAccess its verified token without making a model provider", async () => {
 		assert.equal((await t.host.registry(RadiusAccess, context)).value, undefined);
@@ -164,7 +169,7 @@ describe("the Pi's sign-in to Radius", () => {
 		assert.equal(await access.token(context), "access-1");
 		const store = await thingsStore(t.host, context);
 		const places = await store.placesIn(pi, context);
-		assert.ok(!places.some((place) => place.kind === RadiusLogin.name), "no model provider made");
+		assert.ok(!places.some((place) => place.kind === RadiusModels.name), "no model provider made");
 	});
 
 	it("registers its own OAuth flow apart from the standalone provider", async () => {
@@ -179,7 +184,7 @@ describe("the Pi's sign-in to Radius", () => {
 
 	for (const method of ["oauth", "api_key"] as const) {
 		it(`refuses a standalone ${method} sign-in and leaves it for the provider`, async () => {
-			const attempt = await finishedSignIn(method, owner, flowOf(RadiusLogin));
+			const attempt = await finishedSignIn(method, owner, flowOf(Standalone));
 			await refused(
 				asManager((account, ctx) => account.signIn({ attempt }, ctx)),
 				"invalid",
@@ -189,11 +194,11 @@ describe("the Pi's sign-in to Radius", () => {
 				const by = { kind: "person", person: owner.person } as const;
 				const { thing } = await makeThing(
 					await ctx.get(Things, {}),
-					RadiusLogin,
+					Standalone,
 					{ workspace: pi, name: "Standalone", by, input: { attempt } },
 					ctx,
 				);
-				const provider = await ctx.get(RadiusLogin.contract, { workspace: pi, thing });
+				const provider = await ctx.get(Standalone.contract, { workspace: pi, thing });
 				assert.equal(provider.info.value.method, method, "the standalone attempt is still usable");
 			}, context);
 			assert.deepEqual(await accountUntil(() => true, "the sign-in"), { status: "signedOut" });
@@ -400,15 +405,40 @@ describe("the Pi's sign-in to Radius", () => {
 		assert.equal(await asked, "notSignedIn", "the token is refused once signed out");
 	});
 
-	it("shares one refresh across the linked model provider and concurrent RadiusAccess requests", async () => {
+	// ERNDL-1809: a sign-out wins over a refresh under way, whose bearer is never answered.
+	it("refuses a token whose refresh was under way when the Pi signed out, and stays signed out", async () => {
+		radius.oauth.expiresIn = 0;
+		const access = await signIn();
+		let release = () => {};
+		radius.oauth.holdRefresh = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const before = radius.oauth.refreshes();
+		const asked = access.token(context).then(
+			() => "answered",
+			(error: { details?: { message?: { key?: string } } }) => error.details?.message?.key,
+		);
+		await eventually(
+			async () => radius.oauth.refreshes(),
+			(now) => now > before,
+		);
+		await asManager((account, ctx) => account.signOut({}, ctx));
+		release();
+		assert.notEqual(await asked, "answered", "the refreshed bearer is refused once signed out");
+		assert.deepEqual(await accountUntil(() => true, "the sign-in"), { status: "signedOut" });
+		const credential = await t.host.get(RadiusCredential, {}, context);
+		assert.equal(credential.current.value, null, "no credential selected again");
+	});
+
+	it("shares one refresh across Radius's models and concurrent RadiusAccess requests", async () => {
 		radius.oauth.expiresIn = 0;
 		// These are the only consumers: the machines' sync would ask for a token too.
 		await asManager((account, ctx) => account.setSync({ on: false }, ctx));
 		const access = await signIn();
 		await asManager((account, ctx) => account.setModels({ on: true }, ctx));
 		await t.host.root(async (ctx) => {
-			const thing = thingIdFor(pi, RadiusLogin, MODELS_KEY);
-			const linked = await ctx.get(RadiusLogin.contract, { workspace: pi, thing });
+			const thing = thingIdFor(pi, RadiusModels, MODELS_KEY);
+			const linked = await ctx.get(RadiusModels.contract, { workspace: pi, thing });
 			const before = radius.oauth.refreshes();
 			const [auth, first, second] = await Promise.all([
 				linked.authorize!({}, ctx),

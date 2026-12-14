@@ -1,5 +1,6 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the Radius plugin's rules. The sign-in: signing the
-// Pi in and turning models on or off are an owner's. Only OAuth signs the Pi in. A refresh for another principal
+// Pi in and turning models on or off are an owner's; a deletion of a kept thing refused leaves the switch on, one that
+// didn't finish is tried again, and version 1's linked provider goes for Radius's models. Only OAuth signs the Pi in. A refresh for another principal
 // or organization asks for a sign-in again, an old access's tokens are refused, and a new choice or the object's
 // end stops the commands' sign-in. The machines: nobody makes one by hand, the
 // sync makes a machine Radius lists, deletes one removed there, follows a rename unless renamed in Pi, changes nothing
@@ -65,6 +66,30 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: [`${R}/test/provider-sync.test.ts`],
 		fails: "the models switch is an owner's",
+	},
+	{
+		rule: "a deletion refused leaves the kept thing the plugin's and its switch on (ERNDL-1801)",
+		file: `${R}/kept-thing.ts`,
+		find: 'if (now.kind === "going" && now.thing === place.thing) await write({ on: true, place }, ctx);',
+		replace: "",
+		tests: [`${R}/test/provider-sync.test.ts`],
+		fails: "the switch stays on",
+	},
+	{
+		rule: "a kept thing whose deletion didn't finish is deleted again",
+		file: `${R}/kept-thing.ts`,
+		find: 'if (place.kind === "going") await removeOne(place.thing, ctx);',
+		replace: "",
+		tests: [`${R}/test/provider-sync.test.ts`],
+		fails: "✖ deletes the linked provider version 1 made",
+	},
+	{
+		rule: "version 1's linked provider is deleted for Radius's models",
+		file: `${R}/provider-sync.ts`,
+		find: 'if (place.kind === "made") return { on: old.on, place: { kind: "going", thing: place.thing } };',
+		replace: "",
+		tests: [`${R}/test/provider-sync.test.ts`],
+		fails: "✖ deletes the linked provider version 1 made",
 	},
 	{
 		rule: "sign-out supersedes a pending identity check",

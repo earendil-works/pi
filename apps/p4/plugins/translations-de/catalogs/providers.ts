@@ -18,9 +18,6 @@ export const catalog = {
 		status: "Status",
 		signedIn: "Angemeldet",
 		signedInHow: (how: string) => `Angemeldet · ${how}`,
-		linkedRadiusStatus: "Mit Global → Radius verknüpft",
-		linkedRadiusNeedsSignIn: "Mit Global → Radius verknüpft · Anmeldung erforderlich",
-		openRadius: "Global → Radius öffnen",
 		methodSubscription: "Abonnement",
 		methodApiKey: "API-Schlüssel",
 		fromVariable: (variable: string) => `Aus Umgebungsvariable ${variable}`,
@@ -54,8 +51,6 @@ export const catalog = {
 		modelMention: "Modell",
 		thinkingTitle: "Denkstufen",
 		thinkingMention: "Denkstufe",
-		linkedRadius: "Verwalte diesen Anbieter unter Global → Radius.",
-		linkedRadiusSignIn: "Melde dieses Pi unter Global → Radius an, um diesen Anbieter zu nutzen.",
 		noAttempt:
 			"Dieser Versuch, dich anzumelden, gehört dir nicht, wurde bereits verwendet oder ist abgelaufen. Melde dich erneut an.",
 		notInSession: "Du hast keinen Zugriff auf diese Sitzung.",

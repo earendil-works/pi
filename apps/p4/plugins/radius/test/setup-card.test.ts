@@ -8,7 +8,13 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type P4Principal, type WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	type KindName,
+	type P4Principal,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { builtInKindOf } from "@earendil-works/p4/v1/providers";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
@@ -22,7 +28,7 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { ORGANIZATION, PRINCIPAL, signInRadius, USER_CODE, vaultSeeded } from "../../../test/radius-stand-in.ts";
 import { BY } from "../../../test/things/kind-server.ts";
-import { RadiusLogin } from "../own.ts";
+import { RadiusModels } from "../contract.ts";
 import { type FakeRelay, SHELL, startRelay } from "./fake-relay.ts";
 
 let relay: FakeRelay;
@@ -95,11 +101,14 @@ async function requestCode(browser: OpenedPage["browser"], form: string): Promis
 /** Whether the Radius card is the first of home's column, as a page script. */
 const RADIUS_FIRST = `document.querySelector("[data-home-app]")?.firstElementChild?.firstElementChild?.matches("[data-radius-setup]") === true`;
 
-/** The Radius model providers living in Pi `pi` of `page`'s server. */
-async function providersIn(page: OpenedPage, pi: WorkspaceId): Promise<number> {
+/** The model providers of kind `kind` living in Pi `pi` of `page`'s server. */
+async function providersIn(page: OpenedPage, pi: WorkspaceId, kind: KindName): Promise<number> {
 	const store = await thingsStore(page.server.host, context);
-	return (await store.placesIn(pi, context)).filter((place) => place.kind === RadiusLogin.name).length;
+	return (await store.placesIn(pi, context)).filter((place) => place.kind === kind).length;
 }
+
+/** pi-ai's Radius provider's own model provider kind (a standalone sign-in). */
+const Standalone = builtInKindOf("radius")!;
 
 describe("Home's Radius card", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
@@ -122,7 +131,7 @@ describe("Home's Radius card", { skip: BROWSER_SKIP }, () => {
 				relay.oauth.approve();
 				await browser.wait(present('[data-radius-setup="remote"]'));
 				await browser.wait(`!${present("[data-sessions-first-login]")}`);
-				assert.equal(await providersIn(page, pi), 1, "the linked model provider made");
+				assert.equal(await providersIn(page, pi, RadiusModels.name), 1, "Radius's models made");
 				await browser.settled('[data-radius-setup="remote"] [data-radius-remote]');
 				await browser.screenshot(join(SHOTS, `radius-setup-remote-${form}.png`));
 				await browser.click('[data-radius-setup="remote"] [data-radius-remote]');
@@ -208,11 +217,11 @@ describe("Home's Radius card", { skip: BROWSER_SKIP }, () => {
 			await browser.click("[data-sessions-sign-in]");
 			await browser.wait(present("[data-things-make-choices]"));
 			await browser.type("[data-things-add-query]", "radius");
-			const kind = `[data-things-make="${RadiusLogin.name}"]`;
+			const kind = `[data-things-make="${Standalone.name}"]`;
 			await browser.wait(present(kind));
 			await browser.settled(kind);
 			await browser.click(kind);
-			const form = `[data-providers-sign-in="${RadiusLogin.name}"]`;
+			const form = `[data-providers-sign-in="${Standalone.name}"]`;
 			await browser.wait(present(`${form} [data-providers-start]`));
 			await browser.settled(`${form} [data-providers-start]`);
 			await requestCode(browser, form);
@@ -221,7 +230,7 @@ describe("Home's Radius card", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(present("[data-things-make-go]:not([disabled])"));
 			await browser.click("[data-things-make-go]");
 			await browser.wait(`!${present("[data-sessions-first-login]")}`);
-			assert.equal(await providersIn(page, pi), 1, "the standalone provider was made");
+			assert.equal(await providersIn(page, pi, Standalone.name), 1, "the standalone provider was made");
 			assert.equal(await browser.evaluate(present(start)), true, "Global Radius is still signed out");
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(page.server.errors, []);

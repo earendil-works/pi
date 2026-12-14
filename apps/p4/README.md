@@ -138,7 +138,8 @@ first apply; a release records none, its code changes by an upgrade).
   them with their status, and the entries not loaded with why; for both, a server whose tools are still coming is
   listed as connecting, and a script's call to one waits for it); `radius`
   (the Pi's one sign-in to Radius by browser or device code, Settings → Radius, `RadiusAccess`; separate switches
-  for the linked model provider and MCP server, both using that sign-in; standalone Radius model providers sign in
+  for Radius's models, a model provider kind of the plugin's own, and its MCP server, both using that sign-in;
+  standalone Radius model providers sign in
   independently; the Radius machines, synced from the owner's machines at Radius; remote access, this Pi opened through
   Radius by its owner, once switched on; the forward
   carriers of This device, its forwards kept in the plugin's store and carried on that link, and of the Radius

@@ -173,11 +173,19 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a refresh leases only the token its authorization selected",
-		file: `${P}/model-provider-store.ts`,
-		find: 'if (row?.token !== expectedToken) return { kind: "changed" } as const;',
-		replace: 'if (row === undefined) return { kind: "changed" } as const;',
+		file: `${P}/kept-credential.ts`,
+		find: 'if (row?.token !== token) return { kind: "changed" };',
+		replace: 'if (row === undefined) return { kind: "changed" };',
 		tests: [`${P}/test/model-provider-store.test.ts`],
 		fails: "the old authorization refreshed the new secret",
+	},
+	{
+		rule: "version 3's rows that were no login go as the store opens",
+		file: `${P}/model-provider-store.ts`,
+		find: 'if (token === "") noLogins.push(provider);',
+		replace: 'if (token === "") continue;',
+		tests: [`${P}/test/model-provider-store.test.ts`],
+		fails: "a linked provider's row goes",
 	},
 	{
 		rule: "a stale rotation cannot settle new credential metadata",
@@ -197,7 +205,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "an unreadable credential requires sign-in again",
-		file: `${P}/model-provider-store.ts`,
+		file: `${P}/kept-credential.ts`,
 		find: 'error.code === "pi.secrets.item-unreadable" ||',
 		replace: "",
 		tests: [`${P}/test/model-provider-store.test.ts`],
@@ -205,7 +213,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a vault access refusal does not require sign-in again",
-		file: `${P}/model-provider-store.ts`,
+		file: `${P}/kept-credential.ts`,
 		find: 'error.code === "pi.secrets.item-unreadable" ||',
 		replace: 'error.code === "pi.secrets.item-unreadable" || error.code === "pi.secrets.access-denied" ||',
 		tests: [`${P}/test/model-provider-store.test.ts`],
@@ -213,16 +221,16 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "only an unreadable credential still selected needs sign-in again",
-		file: `${P}/model-provider-store.ts`,
-		find: "authorization.needsSignIn = await settle(\n\t\t\t\t\t\t\t\tselected.provider,\n\t\t\t\t\t\t\t\tselected.token,\n\t\t\t\t\t\t\t\t{ failedAt: epochNow() },\n\t\t\t\t\t\t\t\tcontext,\n\t\t\t\t\t\t\t);",
+		file: `${P}/kept-credential.ts`,
+		find: "authorization.needsSignIn = await row.settle(token, { failedAt: epochNow() }, context);",
 		replace:
-			"await settle(selected.provider, selected.token, { failedAt: epochNow() }, context);\n\t\t\t\t\t\t\tauthorization.needsSignIn = true;",
+			"await row.settle(token, { failedAt: epochNow() }, context);\n\t\t\t\t\tauthorization.needsSignIn = true;",
 		tests: [`${P}/test/model-provider-store.test.ts`],
 		fails: "✖ does not mark a newer sign-in failed when an older credential is unreadable",
 	},
 	{
 		rule: "a failed refresh refuses at once for a while",
-		file: `${P}/model-provider-store.ts`,
+		file: `${P}/kept-credential.ts`,
 		find: "return failedAt > 0 && Date.now() - failedAt < RETRY_AFTER_MS;",
 		replace: "return false;",
 		tests: [`${P}/test/model-provider-store.test.ts`],
@@ -230,7 +238,7 @@ const MUTATIONS: readonly Mutation[] = [
 
 	{
 		rule: "no provider text in the log",
-		file: `${P}/model-provider-store.ts`,
+		file: `${P}/kept-credential.ts`,
 		find: "its request auth failed`, nameOf(error), ctx);",
 		replace: "its request auth failed`, error, ctx);",
 		tests: [`${P}/test/model-provider-store.test.ts`],
@@ -575,8 +583,8 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "pi-ai's OAuth refusal outside a refresh asks for a sign-in again",
-		file: `${P}/model-provider-store.ts`,
-		find: "if (isOAuthRefusal(error) && (await settle(provider, row.token, { failedAt: epochNow() }, ctx))) {",
+		file: `${P}/kept-credential.ts`,
+		find: "if (isOAuthRefusal(error) && (await row.settle(kept.token, { failedAt: epochNow() }, ctx))) {",
 		replace: "if (false) {",
 		tests: [`${P}/test/model-provider-store.test.ts`],
 		fails: "refused as needing a sign-in",
