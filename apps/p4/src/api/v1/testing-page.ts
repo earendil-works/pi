@@ -13,6 +13,7 @@ export { insertText } from "./testing/page/insert-text.ts";
 export type {
 	PlaceTick,
 	StandInFacts,
+	StandInGroup,
 	StandInPlace,
 	StandInPreference,
 	StandInSelection,

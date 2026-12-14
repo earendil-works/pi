@@ -24,17 +24,21 @@ import {
 import { MarkdownEnginesProvider } from "@earendil-works/elanor-markdown/react";
 import {
 	type AnyKind,
+	type ArchivedRow,
 	type Context,
 	defineFacet,
 	type Host,
 	type JsonValue,
+	type LinkRow,
 	type P4Principal,
 	type PersonId,
+	type PiPersonRow,
 	type PluginFacet,
 	type Preference,
 	Server,
 	Session,
 	type SessionId,
+	type ShareRow,
 	type ThingOrWorkspaceId,
 	type ViewId,
 	type WorkspaceId,
@@ -66,6 +70,7 @@ import { recordedLink, type StandInFrames } from "./frames.ts";
 import { StandInMedia } from "./media.ts";
 import {
 	type StandInFacts,
+	type StandInGroup,
 	StandInModel,
 	type StandInPlace,
 	type StandInPreference,
@@ -74,6 +79,7 @@ import {
 	type Standing,
 } from "./model.ts";
 import { type StandInPerson, serveStandIns } from "./objects.ts";
+import { servePeople } from "./people-objects.ts";
 import { standInsPlugin } from "./plugin.ts";
 import { type Move, RecordedWindow } from "./recorded-window.ts";
 import { listen, type Renders } from "./renders.ts";
@@ -92,6 +98,10 @@ export type PageStandInsOptions = {
 	readonly preferences?: readonly StandInPreference[];
 	/** The install's default app (by default none). */
 	readonly defaultApp?: ViewId | null;
+	/** The Pi's people as the owners' All people lists them (`Person` shows each; by default none). */
+	readonly people?: readonly PiPersonRow[];
+	/** The Pi's groups, each with its members (All groups, `Group`, a person's groups, the pickers; by default none). */
+	readonly groups?: readonly StandInGroup[];
 	/**
 	 * The test's own stand-ins served beside the things layer's: a kind's objects (`standIn`), the rows of their lists
 	 * (`standInRows`), any other contract's object (a `StandIn` of the test's own: `{ serve: (host, calls) => … }`); one
@@ -152,6 +162,12 @@ export type StandInBehavior = {
 	addChild(parent: WorkspaceId, place: StandInPlace): void;
 	removeChild(workspace: WorkspaceId): void;
 	setThings(workspace: WorkspaceId, things: readonly StandInThing[]): void;
+	/** The parties with a role at a place, or on a thing, as its Share lists them. */
+	setPeople(row: ThingOrWorkspaceId, people: readonly ShareRow[]): void;
+	/** A place's open invite links. */
+	setInvites(workspace: WorkspaceId, invites: readonly LinkRow[]): void;
+	/** The archived places below a place, as its archive lists them. */
+	setArchived(workspace: WorkspaceId, archived: readonly ArchivedRow[]): void;
 	/** A Selection's rows under a workspace, in its order (a row left out: aged out). */
 	setRows(selection: { readonly name: string }, workspace: WorkspaceId, rows: readonly ThingOrWorkspaceId[]): void;
 	setPreference(preference: Preference, value: JsonValue): void;
@@ -251,6 +267,8 @@ export async function pageStandIns(options: PageStandInsOptions, context: Contex
 			options.selections ?? [],
 			options.preferences ?? [],
 			options.defaultApp ?? null,
+			options.people ?? [],
+			options.groups ?? [],
 		);
 		const calls = new StandInCalls(options.answers ?? NO_ANSWERS);
 		const { server, host, frames } = await hosts(
@@ -386,6 +404,7 @@ async function hosts(
 			kinds: options.kinds ?? [],
 			workspaceKinds: options.workspaceKinds ?? [],
 		});
+		servePeople(serving, model, person, calls);
 		for (const standIn of standIns) if (standIn.session === undefined) standIn.serve(serving, calls);
 	});
 	// A session's worker reached as the server's route reaches it (`server.ts`, `host.route(Session, …)`): the worker's
@@ -531,6 +550,9 @@ function behaviorOf(
 		addChild: (parent, place) => model.addChild(parent, place),
 		removeChild: (workspace) => model.removeChild(workspace),
 		setThings: (workspace, things) => model.setThings(workspace, things),
+		setPeople: (row, people) => model.setPeople(row, people),
+		setInvites: (workspace, invites) => model.setInvites(workspace, invites),
+		setArchived: (workspace, archived) => model.setArchived(workspace, archived),
 		setRows: (selection, workspace, rows) => model.setRows(selection.name, workspace, rows),
 		setPreference: (preference, value) => model.setPreference(preference, value),
 		setViewport: (viewport, colorScheme) =>

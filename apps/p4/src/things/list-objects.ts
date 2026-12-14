@@ -77,7 +77,7 @@ import { idsOfText, TARGET_NAMES_CHUNK, TargetNames, TargetThingOrder, TargetWor
 import { PlacedAnswer, ThingPlace } from "./thing-place.ts";
 
 /** How many rows a paged list's first page and each `more` take (target §14: a page of 50). */
-const PAGE = 50;
+export const PAGE = 50;
 
 /** Where things come from, as a list's param says it (`""`: both). */
 const From = oneOf("", "here", "above");

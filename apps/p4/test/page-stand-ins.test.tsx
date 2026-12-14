@@ -32,15 +32,17 @@ import {
 	contribute,
 	DefaultApp,
 	defineFacet,
+	listOf,
 	MyMarks,
+	obj,
 	ordered,
 	PI_WORKSPACE,
 	Pi,
 	plugin,
-	RolePlaceRow,
-	RolePlaces,
 	SelectionList,
 	type SelectionRow,
+	Server,
+	str,
 	ThingKindsView,
 	Translations,
 	until,
@@ -70,7 +72,6 @@ import {
 	useManagedThings,
 	useMessages,
 	useNarrowViewport,
-	useRolePlaces,
 	useSelection,
 	useSheet,
 	useThing,
@@ -97,6 +98,24 @@ const bell = ids.thing("bell", BellKind);
 const PI = ids.kind("pi.things.pi");
 const SESSION = ids.kind("pi.sessions.session");
 const PROJECT = ids.kind("pi.coding.project");
+
+/** A notice, a row of the test's own contract. */
+const Notice = obj({ id: str(), text: str() });
+
+/** The notices' order: by id. */
+const NoticeOrder = ordered(Notice, { key: ["id"] });
+
+/** A contract no stand-in of the base serves: the server's notices, a list. */
+const Notices = plugin("test.stand-in-notices").remote("notices", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { list: listOf(Notice) },
+});
+
+/** What a notices' reader reads: the list. */
+const NOTICES = ["list"] as const;
 
 /** Pi (a bell from above) > webshop (a project, a second bell) > Deploy fix (working). */
 const TREE: StandInPlace = {
@@ -1088,25 +1107,17 @@ describe("page stand-ins: any other contract", () => {
 	afterEach(() => page?.close(context));
 
 	it("serves a contract with a `StandIn` of the test's own: its list over rows the test sets, live", async () => {
-		const RolePlaceOrder = ordered(RolePlaceRow, { key: ["workspace"] });
-		const place = (workspace: WorkspaceId, name: string) => ({
-			workspace,
-			kind: PROJECT,
-			name,
-			role: "editor" as const,
-			path: [{ workspace, name }],
-		});
-		const places = standInRows("role-places", RolePlaceOrder, [place(webshop, "webshop")]);
+		const notices = standInRows("notices", NoticeOrder, [{ id: "a", text: "first" }]);
 		page = await pageStandIns(
 			{
 				tree: TREE,
 				serve: [
-					places,
+					notices,
 					{
 						serve: (host) =>
 							host.serve(
-								RolePlaces,
-								(_params, _principal, _admitted, self) => ({ list: places.list(self, "list").value }),
+								Notices,
+								(_params, _principal, _admitted, self) => ({ list: notices.list(self, "list").value }),
 								{ admit: () => constant(allow({})) },
 							),
 					},
@@ -1114,15 +1125,18 @@ describe("page stand-ins: any other contract", () => {
 			},
 			context,
 		);
-		function Places() {
-			const rows = useRolePlaces(pi, {});
-			return rows.kind === "ready" ? <p>{rows.rows.map((row) => row.name).join()}</p> : null;
+		function Shown() {
+			const held = useHeld(Notices, {}, NOTICES);
+			return held.kind === "ready" ? <p>{held.held.data.list.rows.map((row) => row.text).join()}</p> : null;
 		}
-		page.render(<Places />);
-		await page.screen.findByText("webshop");
-		places.set([place(webshop, "webshop"), place(ids.workspace("docs"), "docs")]);
+		page.render(<Shown />);
+		await page.screen.findByText("first");
+		notices.set([
+			{ id: "b", text: "second" },
+			{ id: "a", text: "first" },
+		]);
 		// In the list's order: by key.
-		await page.screen.findByText("docs,webshop");
+		await page.screen.findByText("first,second");
 		assert.deepEqual(page.errors, []);
 	});
 

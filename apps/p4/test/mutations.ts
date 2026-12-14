@@ -4,6 +4,9 @@
 
 import { type Mutation, mutate } from "./mutate.ts";
 
+/** The page stand-ins' people lists' test (ERNDL-1738). */
+const PEOPLE = "test/stand-in-people.test.tsx";
+
 /** The mutations, one per rule the design names. */
 const MUTATIONS: readonly Mutation[] = [
 	{
@@ -1754,6 +1757,46 @@ const MUTATIONS: readonly Mutation[] = [
 			'\trecorded.addEventListener("popstate", () =>\n\t\tqueueMicrotask(() => dom.window.dispatchEvent(new dom.window.PopStateEvent("popstate"))),\n\t);\n',
 		tests: ["test/popstate-back.test.tsx"],
 		fails: "no stack after the Forward",
+	},
+	{
+		rule: "page stand-ins: the archive is paged as the real one, 50 first (ERNDL-1738)",
+		file: "src/api/v1/testing/page/people-objects.ts",
+		find: "self.get(ArchivedRows, { workspace: params.workspace }).rows, { first: PAGE }",
+		replace: "self.get(ArchivedRows, { workspace: params.workspace }).rows",
+		tests: [PEOPLE],
+		fails: 'shows("50 Old 60 true")',
+	},
+	{
+		rule: "page stand-ins: a place's invite links and pickers are a Share holder's (ERNDL-1738)",
+		file: "src/api/v1/testing/page/people-objects.ts",
+		find: 'standing === "present" && ticks.includes("share")',
+		replace: 'standing === "present"',
+		tests: [PEOPLE],
+		fails: 'await shows("denied");',
+	},
+	{
+		rule: "page stand-ins: the owners' lists are an owner's (ERNDL-1738)",
+		file: "src/api/v1/testing/page/people-objects.ts",
+		find: "constant(person.owner ? PRESENT : DENIED)",
+		replace: "constant(PRESENT)",
+		tests: [PEOPLE],
+		fails: 'shows("denied | denied | denied")',
+	},
+	{
+		rule: "page stand-ins: a person renames themself (ERNDL-1738)",
+		file: "src/api/v1/testing/page/people-objects.ts",
+		find: "? allow({ granted: RENAME })",
+		replace: "? allow({ granted: NO_RENAME })",
+		tests: [PEOPLE],
+		fails: 'shows("Anna no groups rename | Crew: Leo change")',
+	},
+	{
+		rule: "page stand-ins: a place's rung is the nearest own role row on its way (ERNDL-1738)",
+		file: "src/api/v1/testing/page/model.ts",
+		find: "\t\t\tif (place.role !== undefined) return place.role;\n\t\t\tplace = place.parent === null ? undefined : this.#places.get(place.parent);",
+		replace: "\t\t\tif (place.role !== undefined) return place.role;\n\t\t\tplace = undefined;",
+		tests: [PEOPLE],
+		fails: "Docs:editor:Root/Team/Docs",
 	},
 ];
 

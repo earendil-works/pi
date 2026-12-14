@@ -133,6 +133,8 @@ function tree(more: Extras): StandInPlace {
 		name: "Root",
 		...(more.piOpensWith === null ? {} : { opensWith: more.piOpensWith ?? { kind: "app", app: CodingApp } }),
 		ticks: EDITOR,
+		// Anna's own role: an owner's Admin at Pi (`RolePlaces`: Pi and every place below).
+		role: "admin",
 		makes: [SessionWorkspace.name, Project.name],
 		things: more.thingsInPi ?? [],
 		children: [
