@@ -65,7 +65,8 @@ const NO_CHANGE: Static<typeof Changed> = { path: "", folder: "", seq: 0 };
 
 /** A folder's rows as a source and how its read stands (see the file's head): `refresh` reads it again. */
 const FolderRows = filesPlugin.local("folder-rows", {
-	version: 1,
+	// 2: a path in either system's spelling (`FilePath`: a Windows one too).
+	version: 2,
 	params: { workspace: WorkspaceId, machine: MachineId, path: FilePath, folders: bool() },
 	members: { rows: FolderEntryOrder, status: FolderRead, refresh: method(obj({})) },
 });

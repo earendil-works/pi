@@ -272,7 +272,8 @@ export const FILES_UPLOAD_MAX = 2 * 1024 * 1024 * 1024;
  * failure with its words (so a holder never takes a failed read for an empty folder), and `refresh` reads again.
  */
 export const FolderListing = filesPlugin.remote("folder", {
-	version: 1,
+	// 2: a path in either system's spelling (`FilePath`: a Windows one too).
+	version: 2,
 	params: { workspace: WorkspaceId, machine: MachineId, path: FilePath, folders: bool(), screen: str({ max: 200 }) },
 	hostAddress: () => Server(),
 	// An admitted person's admission carries no data.
@@ -292,7 +293,8 @@ export const FolderListing = filesPlugin.remote("folder", {
  * of reach, is its failure with its words. Admitted as `Files` is.
  */
 export const FileShown = filesPlugin.remote("file", {
-	version: 1,
+	// 2: a path in either system's spelling (`FilePath`: a Windows one too).
+	version: 2,
 	params: { workspace: WorkspaceId, machine: MachineId, path: FilePath },
 	hostAddress: () => Server(),
 	// An admitted person's admission carries no data.
