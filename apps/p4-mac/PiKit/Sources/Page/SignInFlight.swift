@@ -41,27 +41,24 @@ enum SignInFlights {
 
 	/// What a window needing a sign-in gets of its Pi's flights.
 	enum Taken {
-		/// The flight under way to the same origin, joined, and its number.
-		case joined(Task<Redemption, Never>, number: Int)
-		/// A new flight, running the window's post, and its number.
-		case started(Task<Redemption, Never>, number: Int)
-		/// A flight under way the window may not join (to another origin, or the one it saw fail): it waits for its
-		/// end, holding nothing, then asks again.
+		/// The flight under way to the same origin, joined.
+		case joined(Task<Redemption, Never>)
+		/// A new flight, running the window's post.
+		case started(Task<Redemption, Never>)
+		/// A flight under way to another origin: the window waits for its end, holding nothing, then asks again.
 		case busy(Task<Redemption, Never>)
 	}
 
-	/// The flight of the Pi with data store `id` to `origin`: the one under way, joined, unless it is the one numbered
-	/// `failed` (which the window waited for and saw fail) or goes to another origin, which the window waits for
-	/// instead (one post at a time per data store: a link asked for uses up the one before); else a new one running
+	/// The flight of the Pi with data store `id` to `origin`: the one under way, joined; one to another origin is
+	/// waited for (one post at a time per data store: a link asked for uses up the one before); else a new one running
 	/// `post`.
 	///
-	/// A flight is gone once it ended, before those waiting for it go on. A sign-in it gave is `kept`.
-	static func flight(
-		_ id: UUID, to origin: URL, excluding failed: Int? = nil, post: @escaping @MainActor () async -> Redemption
-	) -> Taken {
+	/// A flight is gone once it ended, before those waiting for it go on: one that failed is never joined again. A
+	/// sign-in it gave is `kept`.
+	static func flight(_ id: UUID, to origin: URL, post: @escaping @MainActor () async -> Redemption) -> Taken {
 		if let flight = flights[id] {
-			guard flight.origin == origin, flight.number != failed else { return .busy(flight.outcome) }
-			return .joined(flight.outcome, number: flight.number)
+			guard flight.origin == origin else { return .busy(flight.outcome) }
+			return .joined(flight.outcome)
 		}
 		numbered += 1
 		let number = numbered
@@ -73,7 +70,7 @@ enum SignInFlights {
 			return redemption
 		}
 		flights[id] = Flight(origin: origin, number: number, outcome: outcome)
-		return .started(outcome, number: number)
+		return .started(outcome)
 	}
 
 	/// A window of the Pi with data store `id` starts signing in.

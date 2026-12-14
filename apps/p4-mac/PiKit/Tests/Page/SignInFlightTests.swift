@@ -1,8 +1,8 @@
 // The Pi's sign-in in flight (SignInFlight.swift): a window needing one while one is under way joins it, the post run
 // once; one that ended is gone before those waiting for it go on, so the next starts anew, also after a failure; a
-// window that saw a flight fail joins the next one, not that one; another origin of the same data store waits for the
-// one under way, then has its own; another Pi starts at once; the sign-in a flight gave is kept for the Pi's windows
-// while one of them signs in or a flight runs, and forgotten after.
+// window that saw a flight fail shares the next one; another origin of the same data store waits for the one under way,
+// then has its own; another Pi starts at once; the sign-in a flight gave is kept for the Pi's windows while one of them
+// signs in or a flight runs, and forgotten after.
 
 import Foundation
 import Testing
@@ -17,7 +17,7 @@ import Testing
 	/// The outcome of what `taken` gives: its flight's, none for one the window may not join.
 	private static func outcome(_ taken: SignInFlights.Taken) async -> Redemption? {
 		switch taken {
-		case .joined(let outcome, _), .started(let outcome, _): await outcome.value
+		case .joined(let outcome), .started(let outcome): await outcome.value
 		case .busy: nil
 		}
 	}
@@ -47,7 +47,7 @@ import Testing
 		let held = HeldPost()
 		let first = SignInFlights.flight(pi, to: origin, post: held.post(.kept("token")))
 		let second = SignInFlights.flight(pi, to: origin, post: held.post(.kept("other")))
-		guard case .started(_, let number) = first, case .joined(_, number) = second else {
+		guard case .started(let flight) = first, case .joined(flight) = second else {
 			Issue.record("the second joins the first: \(first), \(second)")
 			return
 		}
@@ -66,24 +66,13 @@ import Testing
 		#expect(await Self.outcome(next) == .kept("token"))
 	}
 
-	@Test func aWindowThatSawAFlightFailJoinsTheNextOneNotThatOne() async {
+	@Test func theWindowsThatSawAFlightFailShareTheNextOne() async {
 		let held = HeldPost()
-		let first = SignInFlights.flight(pi, to: origin, post: held.post(.failed))
-		guard case .started(_, let failed) = first else {
-			Issue.record("\(first)")
-			return
-		}
-		// The failed flight still under way for the window that saw it fail: waited for, not joined.
-		let waiting = SignInFlights.flight(pi, to: origin, excluding: failed) { .kept("too early") }
-		guard case .busy = waiting else {
-			Issue.record("waits: \(waiting)")
-			return
-		}
-		held.open.yield()
-		_ = await Self.outcome(first)
-		let next = SignInFlights.flight(pi, to: origin, excluding: failed, post: held.post(.kept("next")))
-		let also = SignInFlights.flight(pi, to: origin, excluding: failed) { .kept("own") }
-		guard case .started(_, let number) = next, case .joined(_, number) = also else {
+		let failed = SignInFlights.flight(pi, to: origin) { .failed }
+		_ = await Self.outcome(failed)
+		let next = SignInFlights.flight(pi, to: origin, post: held.post(.kept("next")))
+		let also = SignInFlights.flight(pi, to: origin) { .kept("own") }
+		guard case .started(let flight) = next, case .joined(flight) = also else {
 			Issue.record("one next flight, shared: \(next), \(also)")
 			return
 		}
