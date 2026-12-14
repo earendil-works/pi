@@ -1461,8 +1461,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "page slots: a full storage is told by its exception's name, whatever its realm",
 		file: "src/api/v1/web/page-slot.ts",
-		find: 'return name === "QuotaExceededError" ? "full" : "refused";',
-		replace: 'return error instanceof DOMException && name === "QuotaExceededError" ? "full" : "refused";',
+		find: 'return thrown?.name === "QuotaExceededError" ? "full" : "refused";',
+		replace: 'return error instanceof DOMException && error.name === "QuotaExceededError" ? "full" : "refused";',
 		tests: ["plugins/transcript/test/draft.test.tsx"],
 		fails: "the paste saved once the layout went",
 	},

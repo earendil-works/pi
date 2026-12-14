@@ -534,9 +534,8 @@ function tryWrite(storage: SlotStorageArea, name: string, text: string): "writte
 	} catch (error) {
 		// The DOMException for a full storage, told by its name (as every engine sets it), not its class: the storage
 		// may be another realm's (a frame's, jsdom's on the page stand-ins), whose class is not this one's.
-		const name =
-			typeof error === "object" && error !== null ? (error as { readonly name?: unknown }).name : undefined;
-		return name === "QuotaExceededError" ? "full" : "refused";
+		const thrown = error as { readonly name?: unknown } | null | undefined;
+		return thrown?.name === "QuotaExceededError" ? "full" : "refused";
 	}
 }
 
