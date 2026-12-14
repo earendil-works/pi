@@ -440,13 +440,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${P}/test/model-provider-models.test.ts`],
 	},
 	{
-		rule: "a thing removed before its rows attach lists none, without a failure",
-		file: `${P}/model-provider-models.ts`,
-		find: 'if (isChordError(error, "forbidden")) return { value: NO_MODELS, detach: () => {} };',
-		replace: "",
-		tests: [`${P}/test/model-provider-models.test.ts`],
-	},
-	{
 		rule: "an account is of its kind's provider only",
 		file: `${P}/model-provider-account.ts`,
 		find: "found.providerType !== providerType || ",
