@@ -438,7 +438,7 @@ D5):
   (`NSHostingMenu` from the delegate: a pick brings forward a window showing the Pi, else opens one). ⌥ held as a Pi is
   picked opens it in a new window, read from the pick's own event (`NSApp.currentEvent`). A Pi's dot
   (`PiStateDot.swift`) is solid and told by its colour: green while it runs, also while it starts (then pulsing in the
-  switcher, still with Reduce Motion on and in the menus), amber while it does not answer, grey while it is stopped or
+  switcher, steady with Reduce Motion on and in the menus), amber while it does not answer, grey while it is stopped or
   unknown; VoiceOver says its state's words, which tell starting from running.
 - **The cover** of a window waiting for a named Pi says what the directory says of it (`WindowCover.swift`): starting,
   not running with the command that starts it (`p4 --pi dev`) and Copy, not answering, no longer on this Mac. The

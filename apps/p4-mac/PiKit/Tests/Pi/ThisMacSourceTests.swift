@@ -117,7 +117,7 @@ import Testing
 		#expect(source.title == "This Mac")
 	}
 
-	@Test func theDefaultPiComesFirstStartableInItsStateThenTheOthersAsListedANameOnce() async throws {
+	@Test func theDefaultPiComesFirstInItsStateThenTheOthersAsListedANameOnce() async throws {
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }
 		try Self.list(

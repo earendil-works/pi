@@ -245,6 +245,7 @@ final class PiUITests: XCTestCase {
 		let files = FileManager.default
 		let data = root.appending(path: "Library/Application Support/Pi/Pis/idle", directoryHint: .isDirectory)
 		let config = root.appending(path: ".config/pi/pis/idle", directoryHint: .isDirectory)
+		defer { for folder in [data, config] { try? files.removeItem(at: folder) } }
 		for folder in [data, config] {
 			try files.createDirectory(
 				at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])

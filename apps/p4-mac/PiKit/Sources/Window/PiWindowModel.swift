@@ -695,10 +695,14 @@ final class PiWindowModel {
 	/// rechecks).
 	@ObservationIgnored private var lastRoute: String?
 
-	/// Keeps the page's route as its address changes, for the model's life: WebPage's navigation events come after the
-	/// address moved, so a read there alone may find the page gone on (to `about:blank`, say).
+	/// Keeps the page's route as its address changes, for the model's life.
+	///
+	/// It follows what `route` reads, the history's current entry (and the page's address, which moves with it).
+	/// WebPage's navigation events come after the address moved: read there, the page may have gone on (to
+	/// `about:blank`, say: Astra, ERNDL-1693 v2 recheck).
 	private func followAddress() {
 		withObservationTracking {
+			_ = page.backForwardList.currentItem?.url
 			_ = page.url
 		} onChange: { [weak self] in
 			Task { @MainActor in
@@ -765,9 +769,6 @@ final class PiWindowModel {
 			if case .reload(let origin, let fallback) = deferredLoad {
 				deferredLoad = .load(origin: origin, route: route ?? fallback)
 			}
-			// The page may leave the Pi's documents (`about:blank`): the route it showed last is the window's to load
-			// when it comes back to this Pi (Astra, ERNDL-1693 v2 recheck).
-			if let route { lastRoute = route }
 			apply(.navigationStarted)
 		case .committed:
 			// The document before is gone, with its dialogs.
