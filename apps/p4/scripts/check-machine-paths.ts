@@ -17,12 +17,20 @@
 // none of these (a plugin's folder name, a URL's path, a worker's own data folder on the server's machine) says why in
 // a comment holding `machine-paths:`, on it or right above it. With no folder named it checks p4 itself (its
 // `plugins/` and `src/`); a folder named is an app (its `plugins/`, and `src/` if it has one), a plugin root or one
-// plugin's folder.
+// plugin's folder, whose facets' relative imports outside it (a repository's shared code) are read for the facets'
+// rule too.
 
 import { existsSync, readdirSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type Expression, type Node, type SourceFile, SyntaxKind, type TypeNode } from "typescript/unstable/ast";
+import {
+	type EntityName,
+	type Expression,
+	type Node,
+	type SourceFile,
+	SyntaxKind,
+	type TypeNode,
+} from "typescript/unstable/ast";
 import {
 	isAsExpression,
 	isCallExpression,
@@ -35,6 +43,7 @@ import {
 	isNoSubstitutionTemplateLiteral,
 	isParenthesizedExpression,
 	isPropertyAccessExpression,
+	isQualifiedName,
 	isRegularExpressionLiteral,
 	isStringLiteral,
 	isTemplateExpression,
@@ -70,15 +79,21 @@ function main(): void {
 			if (tree !== join(folder, "src")) entries.push(...files.filter((file) => ENTRIES.has(fileName(file))));
 		}
 	}
-	parsed(
-		sources.map(({ file }) => file),
-		(sourceOf) => {
+	// A facet's relative import outside the folders checked (a repository's shared code beside a plugin named alone) is
+	// parsed too, in a next pass, so the facets' reach is whole; it is held to the facets' rule, not the folders'.
+	const files = sources.map(({ file }) => file);
+	let outside: readonly string[] = [];
+	for (;;) {
+		const missing = parsed([...files, ...outside], (sourceOf) => {
+			const reach = reached(entries, sourceOf);
+			if (reach.missing.length > 0) return reach.missing;
 			for (const { file, where } of sources) checkFile(sourceOf(file)!, file, where);
-			const facets = new Set<string>();
-			for (const entry of entries) visit(entry, sourceOf, facets);
-			for (const file of facets) checkPathImport(sourceOf(file)!, file);
-		},
-	);
+			for (const file of reach.facets) checkPathImport(sourceOf(file)!, file);
+			return [];
+		});
+		if (missing.length === 0) break;
+		outside = [...outside, ...missing];
+	}
 	for (const { file, line, rule, text } of findings) console.log(`${shown(file)}:${line}: ${rule}: ${text.trim()}`);
 	if (findings.length > 0) {
 		console.log(`check:machine-paths: ${findings.length} finding(s); docs/plugins.md §7, "Store only placed paths"`);
@@ -87,10 +102,10 @@ function main(): void {
 }
 
 /**
- * Runs `check` with the parsed source of each of `files` (one project of exactly them: nothing resolved, no library),
- * then closes the parser.
+ * What `check` answers with the parsed source of each of `files` (one project of exactly them: nothing resolved, no
+ * library); the parser closed after it.
  */
-function parsed(files: readonly string[], check: (sourceOf: (file: string) => SourceFile | undefined) => void): void {
+function parsed<T>(files: readonly string[], check: (sourceOf: (file: string) => SourceFile | undefined) => T): T {
 	// A project file of the guard's own, read from memory: it names the files, so the parser reads only those.
 	const config = join(FOLDERS[0]!, "tsconfig.check-machine-paths.json");
 	const text = JSON.stringify({
@@ -106,7 +121,7 @@ function parsed(files: readonly string[], check: (sourceOf: (file: string) => So
 	});
 	try {
 		const program = api.updateSnapshot({ openProjects: [config] }).getProject(config)!.program;
-		check((file) => program.getSourceFile(file));
+		return check((file) => program.getSourceFile(file));
 	} finally {
 		api.close();
 	}
@@ -184,7 +199,8 @@ function nameOf(expression: Expression): string | undefined {
 	if (isNonNullExpression(expression) || isParenthesizedExpression(expression)) return nameOf(expression.expression);
 	if (isCallExpression(expression)) return nameOf(expression.expression);
 	if (isIdentifier(expression)) return expression.text;
-	if (isPropertyAccessExpression(expression) && isIdentifier(expression.name)) return expression.name.text;
+	// A private field's name (`this.#folder`) keeps its `#`, which a path name may end after.
+	if (isPropertyAccessExpression(expression)) return expression.name.text;
 	return undefined;
 }
 
@@ -217,18 +233,20 @@ function pathJoin(node: Node): Node | undefined {
 function minted(node: Node): boolean {
 	if (isAsExpression(node) || isTypeAssertion(node)) return namesFolderPath(node.type);
 	return (
-		isCallExpression(node) &&
-		isIdentifier(node.expression) &&
-		node.expression.text === "str" &&
-		(node.typeArguments ?? []).some(namesFolderPath)
+		isCallExpression(node) && nameOf(node.expression) === "str" && (node.typeArguments ?? []).some(namesFolderPath)
 	);
 }
 
-/** Whether type `type` names `FolderPath` (alone or in a union, an array, ...). */
+/** The last name of type name `name`: `FolderPath`, also qualified (`p4.FolderPath`). */
+function lastNameOf(name: EntityName): string {
+	return isQualifiedName(name) ? name.right.text : name.text;
+}
+
+/** Whether type `type` names `FolderPath` (alone or in a union, an array, qualified: `p4.FolderPath`, ...). */
 function namesFolderPath(type: TypeNode): boolean {
 	let named = false;
 	const walk = (node: Node): void => {
-		if (isTypeReferenceNode(node) && isIdentifier(node.typeName) && node.typeName.text === "FolderPath") named = true;
+		if (isTypeReferenceNode(node) && lastNameOf(node.typeName) === "FolderPath") named = true;
 		else node.forEachChild(walk);
 	};
 	walk(type);
@@ -257,17 +275,32 @@ function checkPathImport(source: SourceFile, file: string): void {
 /** A plugin's files a page or a worker loads from: its contracts, its page entry and its worker entry. */
 const ENTRIES = new Set(["contract.ts", "contract.web.ts", "contract.worker.ts", "web.tsx", "web.ts", "worker.ts"]);
 
-/** Adds `file` and every parsed file it imports by relative path to `reached`. */
-function visit(file: string, sourceOf: (file: string) => SourceFile | undefined, reached: Set<string>): void {
-	const source = sourceOf(file);
-	// A file outside the trees checked (none parsed) is no plugin's.
-	if (reached.has(file) || source === undefined) return;
-	reached.add(file);
-	for (const { from } of valueImports(source)) {
-		if (!from.startsWith("./") && !from.startsWith("../")) continue;
-		const target = resolve(dirname(file), from);
-		if (/\.tsx?$/.test(target)) visit(target, sourceOf, reached);
-	}
+/**
+ * The files the facet entries `entries` load (each entry and every file it imports by relative path, a value's import
+ * only), and those of them not parsed yet (`missing`: outside the folders checked); a source that isn't there is none.
+ */
+function reached(
+	entries: readonly string[],
+	sourceOf: (file: string) => SourceFile | undefined,
+): { readonly facets: ReadonlySet<string>; readonly missing: readonly string[] } {
+	const facets = new Set<string>();
+	const missing: string[] = [];
+	const visit = (file: string): void => {
+		if (facets.has(file) || missing.includes(file)) return;
+		const source = sourceOf(file);
+		if (source === undefined) {
+			if (existsSync(file)) missing.push(file);
+			return;
+		}
+		facets.add(file);
+		for (const { from } of valueImports(source)) {
+			if (!from.startsWith("./") && !from.startsWith("../")) continue;
+			const target = resolve(dirname(file), from);
+			if (/\.tsx?$/.test(target)) visit(target);
+		}
+	};
+	for (const entry of entries) visit(entry);
+	return { facets, missing };
 }
 
 /**

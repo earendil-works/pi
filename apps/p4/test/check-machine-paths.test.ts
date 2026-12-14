@@ -202,6 +202,48 @@ describe("the machine-paths guard", () => {
 		assert.deepEqual(missed, [], "every appended split found");
 	});
 
+	it("reports a namespace's FolderPath minted and a private field's split; passes a namespace's type annotation", async (t) => {
+		// Astra B, ERNDL-1769 round 4: `p4.FolderPath` and `p4.str<…>` passed the node rules; `this.#folder` did too.
+		const root = await tree({
+			"plugins/acme/server.ts": [
+				'import * as p4 from "@earendil-works/p4/v1";',
+				"export const guess = (s: string) => s as p4.FolderPath;",
+				"export const column = p4.str<p4.FolderPath>();",
+				"export const plain = p4.str<FolderPath>();",
+				"export function byFolder(path: p4.FolderPath) { return path; }",
+				'class Pick { #folder = ""; names() { return this.#folder.split("/"); } }',
+			].join("\n"),
+		});
+		t.after(() => rm(root, { recursive: true, force: true }));
+		assert.deepEqual(
+			places(guard(root).lines),
+			[
+				"plugins/acme/server.ts:2",
+				"plugins/acme/server.ts:3",
+				"plugins/acme/server.ts:4",
+				"plugins/acme/server.ts:6",
+			],
+			"qualified names read",
+		);
+	});
+
+	it("follows a plugin's facets into shared code outside the one plugin named", async (t) => {
+		// Astra B, round 4: named alone, a plugin's import of `../shared/vote.ts` was left unread.
+		const root = await tree({
+			"suite/polls/web.tsx":
+				'import { folder } from "../shared/vote.ts";\nexport const view = <div>{folder("a", "b")}</div>;\n',
+			"suite/shared/vote.ts": 'export { join as folder } from "node:path";\n',
+			"suite/shared/types.ts": 'import { join } from "node:path";\nexport type Vote = string;\n',
+		});
+		t.after(() => rm(root, { recursive: true, force: true }));
+		assert.deepEqual(
+			places(guard(join(root, "suite", "polls")).lines),
+			["../shared/vote.ts:1"],
+			"the shared file read",
+		);
+		assert.deepEqual(places(guard(join(root, "suite")).lines), ["shared/vote.ts:1"], "the same from the root");
+	});
+
 	it("passes comments, strings, a type's import and a route constant's template", async (t) => {
 		const root = await tree({
 			"plugins/acme/worker.ts": [
