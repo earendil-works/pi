@@ -196,7 +196,10 @@ describe("the coding tools' page side on stand-ins", () => {
 			const p = await open(viewport, ["bash"], []);
 			p.render(<Sheet override />);
 			await waitFor(() =>
-				assert.ok(document.querySelector('[data-tools-override-source="denied"]') !== null, "its source refused"),
+				assert.ok(
+					document.querySelector('[data-tools-override-source="unavailable"]') !== null,
+					"its source refused",
+				),
 			);
 			await switchesShown(true);
 			assert.deepEqual(await make(p), { disabled: [] }, "made with every tool on");
@@ -238,7 +241,7 @@ describe("the coding tools' page side on stand-ins", () => {
 		// Pi's coding tools not let in any more: the page's hold of them is denied.
 		p.behavior.setTicks(tools, []);
 		await waitFor(() =>
-			assert.ok(document.querySelector('[data-tools-override-source="denied"]') !== null, "its source denied"),
+			assert.ok(document.querySelector('[data-tools-override-source="unavailable"]') !== null, "its source denied"),
 		);
 		assert.ok(
 			document.querySelector("[data-tools-switches]") !== null,

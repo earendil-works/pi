@@ -152,7 +152,9 @@ describe("the coding tools' page side", { skip: BROWSER_SKIP }, () => {
 					// Team goes quiet: Pi's coding tools are hidden there, so the person reads them no more.
 					await w.store((s, ctx) => s.setDefaults({ workspace: w.team, showsThings: false }, ctx));
 					// The page's hold of Pi's coding tools is denied now.
-					await w.page.browser.wait(`document.querySelector('[data-tools-override-source="denied"]') !== null`);
+					await w.page.browser.wait(
+						`document.querySelector('[data-tools-override-source="unavailable"]') !== null`,
+					);
 					assert.equal(
 						await w.page.browser.evaluate(`document.querySelector("[data-tools-switches]") !== null`),
 						true,
