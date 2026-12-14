@@ -1,10 +1,12 @@
 # Installing Pi Roam from the command line (planned)
 
 How a person installs Pi Roam with one command, `curl … | sh`, from `dl.earendil.com`. The command can install the
-whole thing (the `p4` server and its machine) or only the machine (pi-env, enrolled with Radius). None of this is built
-yet ([ERNDL-1827 Install Pi Roam from a terminal](https://linear.app/earendil/issue/ERNDL-1827)). The Mac app
-(`apps/p4-mac`) and the Windows app (`apps/p4-windows`) keep their own packages and updaters; this is the install for
-a terminal: macOS and Linux first, then Windows.
+whole thing (the `p4` server and its machine) or only the machine (pi-env, enrolled with Radius). Built: the pieces and
+their manifest ("The build"), dl's manifest kind and the `sh` installer; not yet: the release workflow, the PowerShell
+installer and Radius's switch ([ERNDL-1827 Install Pi Roam from a
+terminal](https://linear.app/earendil/issue/ERNDL-1827)). The Mac app (`apps/p4-mac`) and the Windows
+app (`apps/p4-windows`) keep their own packages and updaters; this is the install for a terminal: macOS and Linux
+first, then Windows.
 
 ## The two modes
 
@@ -18,6 +20,12 @@ curl -fsSL https://pi.dev/roam/install.sh | PI_ENV_CODE=CODE sh -s -- --machine 
   Radius's "Add machine" and "Re-enroll" commands run. No Node, no p4.
 - **Both** (the default): Node, pi-env and p4 for this machine, the `p4` command on `PATH`, and the machine part as
   above, from the same pi-env piece, so the enrolled agent and the server's daemons are one version at install time.
+  The machine part runs only when the command names it (`--gateway`, `--code`, `--code-stdin`, `PI_ENV_CODE` or
+  `--name`; `--gateway` alone is the device flow); otherwise the installer says how to enroll later and leaves the
+  machine as it is, so a plain `curl … | sh` never waits on a browser.
+
+The gateway defaults to production's, `https://radius.pi.dev`; Radius's commands always name theirs, so staging's
+enroll with staging. `PI_INSTALLER_DL_BASE` points the installer at another dl origin, for tests.
 
 The installer is a POSIX `sh` script served by pi.dev (`public/roam/install.sh` in the pi.dev repository), and a
 PowerShell script beside it (`install.ps1`), the machine mode first. They download only from `dl.earendil.com`.
@@ -37,20 +45,32 @@ small file:
   binary unchanged (Node signs its macOS binaries); and `bin/esbuild`, the native binary of the esbuild version p4
   depends on (`apps/p4/package.json`), for the platform. No npm: p4 never runs it, and starts every process of its own
   with `process.execPath` (the supervisor in `src/bin.ts`, the workers in `plugins/runner/worker-process.ts`). The
-  Node version is the one `apps/p4-mac/scripts/node.env` pins, which gets each platform's hashes: the Mac app and the
-  command run one Node.
+  Node version is the one `apps/p4-mac/scripts/node.env` pins with each platform's hashes (the unsuffixed ones
+  darwin-arm64's, the Mac app's): the Mac app and the command run one Node.
 - **pi-env:** one system's daemon in the layout of pi-env's `bin/`, `pi-env-<system>/pi-env`, so the pieces of one
-  version unpack into one folder that `P4_PI_ENV_DAEMONS` names (`src/daemons.ts`). The version and the daemons are
+  version unpack into one folder, which the p4 piece reaches as pi-env's `bin/` (below). The version and the daemons are
   the ones `apps/p4-mac/scripts/pi-env-daemons.txt` pins. A server needs every system's daemon, because it deploys
   them to SSH hosts; a machine needs its own.
 - **p4:** the `node_modules` of `npm run release:p4:local`'s install (`scripts/release-local.ts`), without npm's `.bin`
-  links, pi-env's `bin/` and the `@esbuild/<platform>` package: what is left is JavaScript and the same for every
-  platform. `<build>` is the build's version: its commit's committer time in UTC to the minute (`202612140837`), as
-  the Mac app's (`apps/p4-mac/scripts/build-version.sh`).
+  links and hidden lock, pi-env's `bin/` and the `@esbuild/<platform>` package: what is left is JavaScript and the
+  same for every platform; `bin/p4`, the launcher (`scripts/p4-launcher.sh`, below), which belongs to the build it
+  starts; and relative links where the platform's files were, into the build's folder ("On disk"):
+  `node_modules/@earendil-works/pi-env/bin -> ../../../pi-env`, where `src/daemons.ts` finds the daemons, and for each
+  platform with a Node piece `node_modules/@esbuild/<platform>/` with the npm package's own `package.json` and
+  `bin/esbuild -> ../../../../node/bin/esbuild`, which esbuild resolves (its `lib/main.js`, by
+  `require.resolve("@esbuild/<platform>/bin/esbuild")`, through links). `<build>` is the build's version: its
+  commit's committer time in UTC to the minute (`202612140837`), as the Mac app's
+  (`apps/p4-mac/scripts/build-version.sh`).
 
 A file's name says what is in it, and a name never comes back with other bytes: the Node pin, the esbuild version, the
 pi-env version and the build are in the names. Archives are gzip, not xz: `tar -xzf` works on every system the machine
-mode serves, including Termux and minimal containers, where `tar -J` often does not.
+mode serves, including Termux and minimal containers, where `tar -J` often does not. An archive has no top folder: the
+Node piece holds `bin/node`, `bin/esbuild` and `LICENSE`; a pi-env piece `pi-env-<system>/pi-env` (`pi-env.exe` on
+Windows, still `.tar.gz`: "both" unpacks every system's with `tar`); the p4 piece `bin/p4` and `node_modules/`, its
+links dangling until the installer makes the build's `node` and `pi-env` links. An archive's bytes depend only on what
+it holds (`scripts/tar-gz.ts`): entries in byte order of their paths, one fixed time, owner and group 0, modes 755 or
+644, gzip level 9 by the pinned Node's zlib, always on one platform (Linux x64, the `pieces` job's runner below): the
+zlib's deflate has code per CPU.
 
 ### Platforms
 
@@ -60,16 +80,18 @@ mode serves, including Termux and minimal containers, where `tar -J` often does 
 | Linux x64, arm64 with glibc | yes | yes |
 | Linux with musl (Alpine) | no: nodejs.org has no official build | yes |
 | Android (Termux) | no: nodejs.org has no official build | yes |
-| Windows x64, arm64 | later: a `.zip` Node piece and `install.ps1`'s both mode | yes |
+| Windows x64, arm64 | later: a `.zip` Node piece (the one `.zip`) and `install.ps1`'s both mode | yes |
 
-The installer refuses "both" where it has no Node piece, and says `--machine` works there. After unpacking, it runs
-`node --version`: a Linux whose glibc is older than the official build needs fails there with a message, not at the
-first start.
+The installer refuses "both" where it has no Node piece, on Android, and on musl (`ldd --version` says so, or a
+`/lib/ld-musl-*` loader exists; pi-env's `linux-*` daemons run there), and says `--machine` works there. After
+unpacking, it runs `node --version`: a Linux whose glibc is older than the official build needs fails there with a
+message, not at the first start.
 
 ## The manifest
 
-Each channel of the app on dl has a manifest, `https://dl.earendil.com/<app>/<channel>/manifest.json`, naming the
-current build's pieces by exact file; there are no version ranges, so every install is a combination CI tested.
+dl's app is `pi-roam`, with one channel, `nightly`, until there is a stable one. Each channel has a manifest,
+`https://dl.earendil.com/pi-roam/<channel>/manifest.json` (now `…/pi-roam/nightly/manifest.json`), naming the current
+build's pieces by exact file; there are no version ranges, so every install is a combination CI tested.
 
 ```json
 {
@@ -79,57 +101,90 @@ current build's pieces by exact file; there are no version ranges, so every inst
 	"node": "v26.13.1",
 	"piEnv": "1.9.0",
 	"pieces": {
-		"p4": { "file": "p4-202612140837.tar.gz", "sha256": "<hex>", "size": 31457280 },
+		"p4": { "file": "p4-202612140837.tar.gz", "sha256": "<hex>", "size": 37910354 },
 		"node": {
-			"darwin-arm64": { "file": "node-v26.13.1-esbuild-0.28.2-darwin-arm64.tar.gz", "sha256": "<hex>", "size": 29360128 },
-			"linux-x64": { "file": "node-v26.13.1-esbuild-0.28.2-linux-x64.tar.gz", "sha256": "<hex>", "size": 18874368 }
+			"darwin-arm64": { "file": "node-v26.13.1-esbuild-0.28.2-darwin-arm64.tar.gz", "sha256": "<hex>", "size": 49071233 },
+			"linux-x64": { "file": "node-v26.13.1-esbuild-0.28.2-linux-x64.tar.gz", "sha256": "<hex>", "size": 53929869 }
 		},
 		"piEnv": {
-			"android-arm64": { "file": "pi-env-1.9.0-android-arm64.tar.gz", "sha256": "<hex>", "size": 4718592 },
-			"linux-x64": { "file": "pi-env-1.9.0-linux-x64.tar.gz", "sha256": "<hex>", "size": 5242880 }
+			"android-arm64": { "file": "pi-env-1.9.0-android-arm64.tar.gz", "sha256": "<hex>", "size": 2611216 },
+			"linux-x64": { "file": "pi-env-1.9.0-linux-x64.tar.gz", "sha256": "<hex>", "size": 2872168 }
 		}
 	}
 }
 ```
 
 The keys of `node` and `piEnv` are systems as pi-env names them (`<platform>-<arch>`: `linux`, `android`, `darwin`,
-`windows`; `x64`, `arm64`). Every file is `https://dl.earendil.com/<app>/<channel>/files/<file>`. The installer
-checks each download's size and SHA-256 against the manifest before it unpacks anything.
+`windows`; `x64`, `arm64`). Every file is `https://dl.earendil.com/pi-roam/<channel>/files/<file>`. The installer
+checks each download's size and SHA-256 against the manifest before it unpacks anything. A build of a checkout with
+changes has `-dirty` after its `sha`, which dl refuses: only a commit's build is published.
+
+CI writes the manifest as above: each piece's object on one line, its keys in the order `file`, `sha256`, `size`. The
+`sh` installer reads it with `grep` and `sed`, as no JSON parser is on every machine it serves (no Node before the
+Node piece, often no `python3` or `jq`); dl serves the manifest byte for byte, so the layout CI writes is the one the
+installer reads. Any other reader parses it as JSON.
 
 ## dl.earendil.com
 
-dl (`src/dl/` in the earendil-pkg repository) serves desktop apps today: a channel's feed is a Sparkle appcast or an App
-Installer file, its files are `.dmg`, `.delta`, `.msix` or `.msixbundle`, and a channel has one current file. The
-command needs:
+dl (`src/dl/` in the earendil-pkg repository, its README's "Pi Roam manifests") registers `pi-roam` with the channel
+`nightly`, published only by `p4-mac-release.yml` on main from a job of the GitHub environment `p2-mac-release`, as
+`pi-mac-dev` is (the names change when p4 is renamed). A feed named `*.json` is a manifest, published through the path
+the XML feeds take (newest run wins, listed files never change). A publish is refused unless:
 
-- **A JSON feed kind**, `manifest.json`, checked as the XML feeds are: it parses, has `format` 1, and every file it
-  names is an uploaded file of the channel with the size the manifest gives.
-- **`.tar.gz` files** (and `.zip` with the Windows pieces), served as downloads like the others.
-- **The current build** of `GET /<app>/<channel>` is the p4 piece; `/download` has no use for a command install (the
-  website shows the install command).
+- the body is UTF-8 JSON, one object; every object has exactly its keys, none twice (`JSON.parse` keeps the last of two,
+  the installer's `grep` the first);
+- `format` is 1, `build` 12 digits, `node` and `piEnv` versions, `sha` a full lowercase commit SHA equal to the
+  publish's `?sha=`;
+- `pieces.p4` is one piece, `pieces.node` and `pieces.piEnv` one or more, keyed by system; each piece is `file`, a
+  lowercase hex `sha256` and a positive `size`;
+- every piece is an uploaded file of the channel with that size and that SHA-256 (dl keeps the hash R2 checked at the
+  upload);
+- every piece is on one line in exactly the form above (LF line endings, no escapes in a file name), and no other line
+  names a piece's file: the layout the installer reads is the one dl checked.
 
-What dl does already holds: a file the published feed lists is never replaced, and an upload with that name and the
+`.tar.gz` files are served as `application/gzip` downloads, the manifest byte for byte as `application/json` with the
+headers that keep a browser from running anything in it. `GET /pi-roam/<channel>` describes the build (its version
+`build`, its file the p4 piece); `/download` redirects to the p4 piece, of no use to a command install.
+
+What dl did already holds: a file the published feed lists is never replaced, and an upload with that name and the
 same SHA-256 answers `200` with `existing: true` without reading the body. CI then sends every piece of a build each
-time, and dl stores only new bytes; a pin reused with other bytes is refused with `409`. Files no feed lists expire,
-so the pieces the current manifest names stay. Each piece is well below the 100 MB a request body may carry.
+time, and dl stores only new bytes; a pin reused with other bytes is refused with `409`. A publish that wins deletes
+the files its feed does not list once they are older than 30 days, so the pieces the current manifest names stay.
+Files belong to a channel: a stable channel will store its own copies of the Node and pi-env pieces. Each piece is
+well below the 100 MB a request body may carry (a Node piece about 50 MB, the p4 piece 38 MB, a pi-env piece 3 MB).
 
 ## The build
 
-A release workflow in this repository (as `p4-mac-release.yml` is for the Mac app) builds a commit newer than the
-channel's (`apps/p4-mac/scripts/channel.sh`'s rule), after `p4-release.yml`'s release test passed on it:
+The Mac app's release workflow, `p4-mac-release.yml`, builds the pieces in the same run as the app, from the commit its
+`pick` job chose (newer than the channel's, `apps/p4-mac/scripts/channel.sh`'s rule), after `p4-release.yml`'s release
+test passed on it: the app and the command ship one build, on one Node and one pi-env. Its `pieces` job (Linux x64, no
+environment, no key) runs steps 1 and 2 when the run publishes the nightly, and hands the channel folder to
+`publish-roam` as one tar, checked by its sha256; `publish-roam` runs step 3.
 
-1. the Node pieces from nodejs.org's archives, checked against `node.env`, with esbuild's binary of p4's version for
-   each platform from npm, checked against the repository's `package-lock.json` integrity;
-2. the pi-env pieces from the pinned pi-env release, checked against `pi-env-daemons.txt`;
-3. the p4 piece from `release:p4:local`, which keeps refusing to build without every daemon (the release test needs
-   them), with pi-env's `bin/` taken out afterwards;
-4. the publish, one channel at a time, as `apps/p4-mac/scripts/publish.sh` does: every piece, then the manifest, each
-   request with a GitHub Actions OIDC token for dl, from a job of the channel's environment.
+1. `npm run pieces:p4:local -- --out <dir>` (`scripts/install-pieces.ts`) writes the pieces and the manifest into a
+   folder laid out as the channel (`manifest.json`, `files/<file>`):
+   - the Node pieces from nodejs.org's archives, checked against `node.env`, with esbuild's binary of p4's version for
+     each platform from npm, checked against the repository's `package-lock.json` integrity;
+   - the pi-env pieces from the pinned pi-env release, its `bin/` checked against `pi-env-daemons.txt`;
+   - the p4 piece from `release:p4:local` built by the pinned Node, which keeps refusing to build without every daemon
+     (the release test needs them); it refuses a native file, a link outside `.bin` and a file naming the release's
+     folder;
+2. `npm run pieces:p4:trial -- --pieces <dir> --out <dir>` (`scripts/install-trial.ts`) installs this machine's pieces
+   in the layout below, runs `p4` through its link (start, `apply`, a session's worker, stop; none of its processes
+   has `P4_PI_ENV_DAEMONS` or `ESBUILD_BINARY_PATH`) and p4's release test against the build, on its Node;
+3. the publish, one channel at a time (concurrency group `dl-pi-roam-nightly`, never cancelled): `channel.sh` asks
+   pi-roam's channel under that lock (pick asked the app's; only a commit newer than pi-roam's publishes), then
+   `apps/p4-mac/scripts/publish-pieces.sh`, `publish.sh`'s sibling for a manifest, checks every piece against the
+   manifest, uploads every piece, then the manifest, each request with a GitHub Actions OIDC token for dl, and checks
+   that dl serves the manifest byte for byte. It is a job of its own in the Mac app's environment (`p2-mac-release`),
+   as dl requires the token's `environment` claim, naming none of its secrets: an environment's secrets reach only a
+   job that names them, so the signing and Sparkle keys stay out of it. A failed signing or notarization of the app
+   does not hold back the pieces, nor the reverse.
 
 ## On disk
 
-The pieces are kept apart, each once, and a build is a folder that points at the pieces it runs with. The folder's
-place joins the layout in `packages/env/docs/paths.md` when it is built: `~/Library/Application Support/Pi/Install` on
+The pieces are kept apart, each once, and a build is a folder that points at the pieces it runs with. The folder is
+in the layout of `packages/env/docs/paths.md`, the installer's row: `~/Library/Application Support/Pi/Install` on
 macOS, `$XDG_DATA_HOME/pi/install` on Linux (default `~/.local/share/pi/install`). The Mac app's `Runtime` folder is
 not used: a server started from there is the app's.
 
@@ -137,29 +192,33 @@ not used: a server started from there is the app's.
 install/
   node/node-v26.13.1-esbuild-0.28.2-darwin-arm64/bin/{node,esbuild}
   pi-env/1.9.0/pi-env-<system>/pi-env           every system's daemon
-  p4/202612140837/node_modules/…
+  p4/202612140837/{bin/p4,node_modules/…}
   p4/202612140837/node   -> ../../node/node-v26.13.1-esbuild-0.28.2-darwin-arm64
   p4/202612140837/pi-env -> ../../pi-env/1.9.0
   current                -> p4/202612140837
+  previous               -> p4/202612131015          the build current named before
 ```
 
-- **The `p4` command** is a small `sh` launcher in `~/.local/bin` (the installer offers to add it to `PATH` in the
-  shell's profile, as pi.dev's coding agent installer does). It resolves `current` once and runs that build's
-  `node/bin/node` on `node_modules/@earendil-works/p4/dist/p4.js`, with `P4_PI_ENV_DAEMONS` set to the build's
-  `pi-env` and `ESBUILD_BINARY_PATH` to its `node/bin/esbuild`. Node is never put on `PATH`: the person's own `node`,
-  and what the agent's commands find, stay theirs.
-- **An update** (the installer run again; later `p4 upgrade`, which reads the same manifest) downloads the pieces not
-  there yet, unpacks the build, and then switches `current` by writing a new link beside it and renaming it over it. A
-  running server keeps the paths it started with, its workers too, until `p4 restart`.
-- **Pruning** keeps `current`'s build, the build before it, the build a running server runs from (`p4 status`' pid),
-  and the pieces they point at; it removes the rest.
+- **The `p4` command** is a link in `~/.local/bin` to `current/bin/p4` (the installer offers to add the folder to
+  `PATH` in the shell's profile, as pi.dev's coding agent installer does). The launcher, a small `sh` script, follows
+  the links to its own path once, so it runs the build `current` named when it started: that build's `node/bin/node`
+  on `node_modules/@earendil-works/p4/dist/p4.js`. It sets no variable: p4 finds the daemons and esbuild's binary
+  through the build's links (the p4 piece's, above), so nothing of the install reaches the agent's commands, which
+  inherit the server's environment (a project's own esbuild of another version would refuse an `ESBUILD_BINARY_PATH`
+  of this one). Node is never put on `PATH`: the person's own `node`, and what the agent's commands find, stay theirs.
+- **An update** (the installer run again; later `p4 upgrade`, which reads the same manifest) downloads and checks
+  every piece not there yet before it unpacks any, unpacks each into `install/.staging-<pid>` and renames it into
+  place (a piece's folder is whole or absent; one already there is trusted, as its name never comes back with other
+  bytes), then points `previous` at the old build and switches `current`: a new link beside it renamed over it (`mv
+  -T`, `mv -h` on macOS; a plain `mv` would move it into the folder the old link names). A running server keeps the
+  paths it started with, its workers too, until `p4 restart`.
+- **Pruning** keeps `current`'s build, `previous`'s, every build a running process runs from (a command line in `ps`
+  naming `install/p4/<build>/`: the launcher resolves its real path, so every Pi's supervisor, server and workers name
+  their build), and the pieces they point at; it removes the rest, and staging folders whose installer is gone. When
+  `ps` cannot be read it keeps every build.
 - **The machine part** runs `pi-env install` from the build's own daemon; pi-env copies it into its data folder and runs
   its service from there (`packages/env/docs/agent.md`). The machine mode does the same from a temporary folder and
   keeps nothing else.
-
-`P4_PI_ENV_DAEMONS` and `ESBUILD_BINARY_PATH` are p4's own. They must not reach the commands the agent runs: a
-project's own esbuild of another version refuses a binary of another version. Check what the agent's command
-environment inherits from the server's before the launcher sets them.
 
 ## What this replaces
 
@@ -183,12 +242,7 @@ or `openssl`, and the enrollment code on standard input, never on a command line
 - **Signing the manifest.** Today the trust is TLS to dl and the SHA-256 the manifest gives, as Radius's script trusts
   npm. An Ed25519 signature of the manifest is checked by `p4 upgrade` in Node easily; in `sh` only with OpenSSL 3,
   which macOS lacks.
-- **Names:** dl's app (`pi-roam`?), the channels (`nightly` first), the command (`p4` for now; `pi` is the coding
-  agent), and the URL on pi.dev.
-- **The default gateway.** Radius's scripts take it from the deployment serving them, so staging enrolls with staging;
-  pi.dev's script defaults to production, and Radius's commands keep naming the gateway.
-- **Enrolling in "both"**: at install, as the machine mode (a device flow without a code), or later from the Pi's
-  Radius sign-in.
+- **Names:** the command (`p4` for now; `pi` is the coding agent) and the URL on pi.dev.
 - **pi-env per system for the server:** "both" downloads all eight daemons now; fetching a remote system's daemon from
   dl when an SSH host first needs it would leave seven out.
 - **Analytics** (ERNDL-1795): pi.dev counts the script's downloads; dl's downloads do not reach pi.dev.
