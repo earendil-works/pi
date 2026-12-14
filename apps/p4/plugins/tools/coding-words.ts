@@ -1,13 +1,6 @@
-// The coding tools' cards' words (Max's Ticker spec, "Label"; target §18, "Tool cards"): each call's verb in the past
-// tense and what it acted on ("Ran npm test", "Searched rg theme.css", "Read build.mjs", "Wrote build.mjs", "Edited
-// build.mjs": a file by its name, a settled script's by the path its tool's summary kept), in the present while it runs
-// ("Running npm test", a command's first line only); its step's description (a failure's first line, a command's reason
-// when its exit code doesn't say it, else a command's last output line, a read's lines, a file's path; a file tool's
-// known failure in its words: "No such file: server/secrets.json"); a failed command's word ("exit 1", "timed out",
-// "aborted"; a script's command's from the error code mode keeps of it); a run's summary per tool ("Ran 2 commands");
-// and what the steps' details show (`command-detail.tsx`, `file-details.tsx`): a command's errors, a write's content in
-// its file's language (a read's output too), an edit's changes (Durable's diff once done, else the replacements asked
-// for, read as Durable reads them) in its file's, a failure's error. The cards are joined in `coding-cards.tsx`.
+// The coding tools' cards' words (Max's Ticker spec, "Label"; target §18, "Tool cards").
+// A settled script's call names its file by the path its tool's summary kept. An edit's changes are Durable's diff once
+// done, else the replacements asked for, read as Durable reads them.
 
 import { lastName, type MessageData } from "@earendil-works/p4/v1";
 import { codeLanguage } from "@earendil-works/p4/v1/web";

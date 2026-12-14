@@ -1,7 +1,6 @@
-// A diff's lines in an edit's Changes (`code-block.tsx`): each marked as added, removed, a hunk's head or context by its
-// sign, on the positive and negative fills; the code after the sign (and Durable's line number) colored in the edited
-// file's language where it shows. The file's two sides tokenize apart, the old (context and removed lines) and the new
-// (context and added), so a line opening a string or a comment on one side never colors the other's lines.
+// A diff's lines in an edit's Changes, marked by their sign and colored in the edited file's language.
+// The two sides tokenize apart, the old (context and removed lines) and the new (context and added), so a line opening
+// a string or a comment on one side never colors the other's lines.
 
 import type { HighlightedLines } from "@earendil-works/elanor-react";
 import { type CodeColors, CodeLines, type ShownLines, useCodeColors } from "@earendil-works/p4/v1/web";

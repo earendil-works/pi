@@ -1,10 +1,6 @@
-// The coding tools' switches (target §3, §18, §20 "Override here"): one switch per tool the kind knows
-// (`CODING_TOOLS`), on unless switched off. The kind's Settings part (`CodingToolsSettings`: shown to a Read holder; a
-// switch flipped by an Edit holder switches its tool at once, as every switch in Settings does, and only its tool
-// (`switchTool`: another person's flip meanwhile stays), unless shown read-only, as a thing from above is; the kind has
-// no view, so opening one shows its Settings face with it) and its make form (`CodingToolsMake`: the same note and
-// switches, starting from the thing it overrides, Override here, else all on; always ready, the frame's Make hands them
-// on). Run commands says under it that it can also change files. One column, desktop and phone alike.
+// The coding tools' switches (target §3, §18, §20 "Override here"): the kind's Settings part and its make form.
+// A flip switches only its tool (`switchTool`), so another person's flip meanwhile stays. One column, desktop and phone
+// alike.
 
 import { Stack } from "@earendil-works/elanor-react";
 import type { ThingId } from "@earendil-works/p4/v1";

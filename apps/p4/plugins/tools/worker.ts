@@ -1,14 +1,10 @@
-// The tools plugin on a session's worker: the coding tools' harness part (target §6). The agent gets Durable's coding
-// tools that the nearest coding tools thing it holds (`override`: the last held; none held, as in a quiet place: no
-// tools) doesn't switch off (its `disabled`, read through Use), offered to the model (`direct`) and callable from
-// scripts. A switch is followed, not only the grant: the part's `again` (`againWhen` over `disabled`) gives the part
-// again when the switched-off set changes, so the next request lacks a tool switched off. A call is checked again:
-// each tool waits out `loading`, then runs only while its thing is still the nearest the part was last given, its
-// reference is live and grants Use, and the tool is not switched off now; so a call the model emitted before the
-// harness dropped a tool (switched off, or replaced by a nearer thing's) is refused, and a call already running
-// finishes (decision 116). The tools act on the conversation's environment (`api.env`, the machine part's), never on
-// the thing; `read` fits the images it returns with the worker's one image processor (`WorkerRuntime.images`). The
-// kind's tools for the agents (make, read, switch) are `agent-tools.ts`'.
+// The tools plugin on a session's worker: the coding tools' harness part (target §6).
+// A switch is followed, not only the grant: the part is given again when the switched-off set changes (`againWhen` over
+// `disabled`), so the next request lacks a tool switched off. A call is checked again (its thing still the nearest
+// given, its reference live with Use, the tool not switched off now), so a call the model emitted before the harness
+// dropped a tool is refused; a call already running finishes. No coding tools thing held (a quiet place): no tools.
+//
+// The tools act on the conversation's environment (`api.env`), never on the thing.
 
 import { type Context, contribute, defineFacet, forbidden, until, withTicks } from "@earendil-works/p4/v1";
 import { createCodingTools, type Extension, WorkerRuntime } from "@earendil-works/p4/v1/worker";
