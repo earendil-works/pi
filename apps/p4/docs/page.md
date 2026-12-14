@@ -523,11 +523,16 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
 - **A list keeps its reader's row, not the pixel**: rows whose heights may come out otherwise when the list is drawn
   again (a virtual list's rows, estimated until drawn; rows loaded anew) carry `data-scroll-anchor="<a key stable for
   the row>"`. The chrome keeps the rows the scroller showed with their offsets, and on Back puts the first of them drawn
-  at its offset again, at the pixel position until one is drawn, however the rows above it measure now (the transcript's
-  rows: `plugins/transcript/list/virtual-list.tsx`). A list that places itself as it mounts (follows its end, jumps to
-  the chosen row) must yield while the chrome puts it back: the scroller carries `data-restoring` meanwhile (`"end"`
-  while it goes to its end, which such a list follows anyway), so a scroll then is the reader's place, not one to undo
-  (the transcript: a restore away from the end stops its following).
+  at its offset again, however the rows above it measure now. A list that places itself must do two more things (the
+  transcript's list, `plugins/transcript/list/virtual-list.tsx`, does both). First, yield while the chrome puts it back:
+  the scroller carries `data-restoring` meanwhile (`"end"` while it goes to its end, which such a list follows anyway);
+  otherwise it neither follows its end nor keeps its rows in place by hand, and a scroll then is the reader's place, not
+  one to undo. Second, bring in the row it is put back by: while none of the rows is drawn, the scroller carries
+  `data-scroll-wanted="<key>"` (the first row it showed). The list loads until that row is among its rows (earlier pages
+  one after another), then sets `data-scroll-wanted-at` on the scroller to where the row's top lies in its content (in
+  pixels from the content's top, as `scrollTop` counts), again as its layout changes, and drops it once
+  `data-scroll-wanted` goes. The chrome scrolls there, so the list draws the row, and then places the row at its offset.
+  Without an answer the chrome scrolls to the pixel position on the way, and a row not loaded leaves the list there.
 - Sheets draw in `SheetFrame { title: string, onClose, children }` (modal from 48rem, drawer below); every dismissal
   calls `onClose`, which is your `sheet.close()`, and its close button is `[data-sheet-close]`
   (`plugins/things/sheet-frame.tsx`). A question before an act is the one confirm, `ConfirmSheet { title, text, act,

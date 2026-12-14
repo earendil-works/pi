@@ -15,7 +15,7 @@ import { BROWSER_SKIP, type Browser, DESKTOP, PHONE, type Viewport } from "@eare
 import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
 import { pathTo } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
-import { frames, leaveTheEnd, rest } from "../../../test/transcript-page.ts";
+import { frames, leaveTheEnd, loadAll, rest } from "../../../test/transcript-page.ts";
 
 const ANSWER = "test/plugins/transcript-answer";
 
@@ -210,6 +210,49 @@ describe("Back keeps a screen's scroll position in the coding app", { skip: BROW
 				await browser.wait(`!(${drawn(TRANSCRIPT)})`);
 				heldRow(await back(browser, TRANSCRIPT, TOP_ROW_OF, "history.back"), left);
 				// And once the rows above settled.
+				await rest(browser);
+				const settled = await browser.evaluate<TopRow>(TOP_ROW);
+				assert.equal(settled.key, left.key, "the same row at the top");
+				assert.ok(
+					Math.abs(settled.offset - left.offset) <= 1,
+					`at its place: ${settled.offset} for ${left.offset}`,
+				);
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+	// Back after a reload on the session's Settings page (or once the conversation's hold let go, 30 s after the
+	// transcript went): the transcript loads its last page only, so the row the reader saw is not among its rows. The
+	// chrome asks for it (`data-scroll-wanted`), the list loads earlier pages until it is in and answers where it lies
+	// (`data-scroll-wanted-at`), and the row is put back at its offset.
+	for (const viewport of [{ ...PHONE, height: 400 }, DESKTOP] as const satisfies readonly Viewport[])
+		it(`the row at the transcript's top is loaded and put back after a reload and Back (${viewport.phone ? "phone" : "desktop"})`, async () => {
+			const w = await codingWorld(viewport, "light", "owner", [ANSWER]);
+			try {
+				const { browser } = w.page;
+				await w.page.open(pathTo([w.pi, w.p3, w.deployFix], "?app=pi.coding.app"));
+				await browser.wait(drawn("[data-composer]"));
+				await converse(w, 40, 0, varied);
+				await browser.wait(`document.querySelector("${TRANSCRIPT}")?.textContent.includes("Answer 39.")`);
+				await loadAll(browser);
+				// A tenth of the way down: rows of an earlier page than the last.
+				await browser.evaluate(
+					`void (() => { const s = document.querySelector("${TRANSCRIPT}"); s.scrollTop = Math.round(s.scrollHeight / 10); })()`,
+				);
+				await frames(browser, 5);
+				await rest(browser);
+				const left = await browser.evaluate<TopRow>(TOP_ROW);
+				await browser.click(SESSION_GEAR);
+				await browser.wait(`!(${drawn(TRANSCRIPT)})`);
+				await browser.reload();
+				await browser.wait(drawn(SETTINGS));
+				await browser.evaluate("void history.back()");
+				await browser.wait(drawn(TRANSCRIPT));
+				await browser.wait(
+					`(() => { const row = ${TOP_ROW}; return row.key === ${JSON.stringify(left.key)} && Math.abs(row.offset - ${left.offset}) <= 1; })()`,
+				);
 				await rest(browser);
 				const settled = await browser.evaluate<TopRow>(TOP_ROW);
 				assert.equal(settled.key, left.key, "the same row at the top");

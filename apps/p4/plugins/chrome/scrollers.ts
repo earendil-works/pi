@@ -11,10 +11,13 @@
 // offset from the scroller's top. Arriving at an entry with scrollers kept, each is put back (`restore.ts`) once an
 // element at its place is drawn, however late its screen draws it, until the person acts on the main area or the page
 // moves on: by the first of its rows drawn, put at its offset again (however the rows above it measure now: estimated,
-// or loaded anew), at the pixel position until one is; it carries `data-restoring` meanwhile (`"end"` while it goes to
-// its end), so a list placing itself (the transcript, following its end) tells that scroll from its own. A scroller
-// kept at a place no element takes again (a state class changed, the screen draws otherwise) stays at its start, as
-// before; one inside another scrolled one (a code block scrolled sideways in a transcript) is not kept.
+// or loaded anew), at the pixel position until one is (or where the list says the first lies: while none is drawn the
+// scroller carries `data-scroll-wanted`, its key, and a list loading its rows in pages loads until it is in and answers
+// `data-scroll-wanted-at`); it carries `data-restoring` meanwhile (`"end"` while it goes to its end), so a list placing
+// itself (the transcript, following its end) tells that scroll from its own. A scroller kept at a place no element
+// takes again (a state class changed, the screen draws otherwise) stays at its start, as before; one inside another
+// scrolled one (a code block scrolled sideways in a transcript) is not kept.
+
 import { EntryRecord, type EntryStorage } from "./entry-positions.ts";
 import { chromePlugin } from "./plugin.ts";
 import { type Aim, PERSON, restore, type Waiting } from "./restore.ts";
@@ -147,9 +150,17 @@ export class Scrollers {
 			// the restore's scroll from its own by the mark, and a restore to its end (`"end"`), which it follows anyway,
 			// from one to a place it must stay at (page.md, "Back keeps your own scrollers too").
 			element.dataset.restoring = kept[3] ? "end" : "";
-			const restored = restore(element, aim, () => this.#waiting.delete(element));
-			if (restored.kind === "waiting") this.#waiting.set(element, { restore: restored, kept });
-			else
+			const restored = restore(element, aim, () => {
+				this.#waiting.delete(element);
+				delete element.dataset.scrollWanted;
+			});
+			if (restored.kind === "waiting") {
+				this.#waiting.set(element, { restore: restored, kept });
+				// None of its rows drawn: a list that draws only some of its rows (a virtual list) brings the first in and
+				// says where it lies (page.md, "A list keeps its reader's row").
+				const first = kept[4][0];
+				if (first !== undefined && !aim().final) element.dataset.scrollWanted = first[0];
+			} else
 				requestAnimationFrame(() => {
 					if (!this.#waiting.has(element)) delete element.dataset.restoring;
 				});
@@ -214,8 +225,9 @@ function anchorsShown(scroller: HTMLElement): readonly ScrollAnchor[] {
 
 /**
  * Where a kept scroller goes, worked out at each try of its restore: by the first of its rows drawn, put where it was
- * (however the rows above it measure now); until one is drawn, at the pixel position on the way (a list draws the rows
- * there); without rows, the position itself, or its content's end.
+ * (however the rows above it measure now); until one is drawn, where the list says the first lies
+ * (`data-scroll-wanted-at`, the list drawing the rows there), else at the pixel position on the way; without rows, the
+ * position itself, or its content's end.
  */
 function aimOf(scroller: HTMLElement, kept: KeptScroller): () => Aim {
 	const [, top, left, end, anchors] = kept;
@@ -227,7 +239,10 @@ function aimOf(scroller: HTMLElement, kept: KeptScroller): () => Aim {
 			const shift = row.getBoundingClientRect().top - viewTop(scroller) - offset;
 			return { position: [scroller.scrollTop + shift, left], final: true };
 		}
-		return pixels;
+		// The list's answer: a number of its own writing, for the row the chrome asked for (`find`).
+		const at = Number(scroller.dataset.scrollWantedAt);
+		if (scroller.dataset.scrollWantedAt === undefined || !Number.isFinite(at)) return pixels;
+		return { position: [at - anchors[0]![1], left], final: false };
 	};
 }
 

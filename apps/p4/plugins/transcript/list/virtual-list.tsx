@@ -17,7 +17,10 @@
 // range change that would drop exactly the rows the last one added keeps them (no oscillation at an edge). A hidden
 // list (a phone pane not shown) measures nothing. The chrome puts the scroller back where the reader left it at Back,
 // Forward and a reload (page.md, "Back keeps your own scrollers too"): a restore away from the end is the reader's
-// place, so the list stops following the end instead of pinning it back (`putBackAway`).
+// place, so the list stops following the end instead of pinning it back (`puttingBack`). A row the chrome puts it back by
+// that the list hasn't loaded (`data-scroll-wanted`: after a reload, or once the conversation's hold let go) is loaded,
+// earlier pages one after another, and the list says where it lies (`data-scroll-wanted-at`), so the chrome scrolls
+// there and then places the row drawn (`seek`).
 
 import { IconButton } from "@earendil-works/elanor-react";
 import { ArrowDownwardIcon } from "@earendil-works/p4/v1/web";
@@ -55,21 +58,14 @@ export type VirtualListProps<R extends { readonly key: string }> = {
 };
 
 /**
- * Whether the page's chrome is putting the scroller back to a place the reader left it at (Back, Forward, a reload: it
- * carries `data-restoring` meanwhile, `"end"` where the reader left it at its end, which the list follows anyway;
- * page.md "Back keeps your own scrollers too").
+ * Whether the page's chrome is putting the scroller back to a place the reader left it at, away from the end (Back,
+ * Forward, a reload: it carries `data-restoring` meanwhile, `"end"` where the reader left it at its end, which the list
+ * follows anyway; page.md "A list keeps its reader's row"): the reader's place, as if they scrolled there, so the list
+ * neither follows the end nor keeps its first row by hand meanwhile (the chrome places it).
  */
 function puttingBack(element: HTMLElement): boolean {
 	const restoring = element.dataset.restoring;
 	return restoring !== undefined && restoring !== "end";
-}
-
-/**
- * Whether the chrome put the scroller back away from the end: the reader's place, as if they scrolled there, so the
- * list stops following the end instead of pinning it back.
- */
-function putBackAway(element: HTMLElement): boolean {
-	return puttingBack(element) && element.scrollHeight - element.clientHeight - element.scrollTop > AT_END;
 }
 
 /** Where the first visible row was: its key and its top relative to the scroll position. */
@@ -211,23 +207,48 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		element.scrollTop += delta;
 	}, []);
 
+	/**
+	 * Answers the row the chrome wants to put the list back by (`data-scroll-wanted`): loads earlier entries until it is
+	 * among the rows, then says where its top lies in the scroller (`data-scroll-wanted-at`), again as the layout
+	 * changes; drops the answer once the chrome wants none.
+	 */
+	const seek = useCallback(() => {
+		const element = scroller.current;
+		if (element === null) return;
+		const wanted = element.dataset.scrollWanted;
+		if (wanted === undefined) {
+			delete element.dataset.scrollWantedAt;
+			return;
+		}
+		const current = layoutRef.current;
+		const index = current.indexOf(wanted);
+		if (index === undefined) {
+			latest.current.onEarlier();
+			return;
+		}
+		const at = String(Math.round(current.offset(index) + state.current.origin));
+		if (element.dataset.scrollWantedAt !== at) element.dataset.scrollWantedAt = at;
+	}, []);
+
 	/** Follows the end, or keeps the first visible row where the rows above changed; then places the rows. */
 	const afterLayout = useCallback(() => {
 		const s = state.current;
 		const element = scroller.current;
 		if (element === null) return;
 		const current = layoutRef.current;
-		if (s.following && s.glide === undefined && putBackAway(element)) {
+		const putBack = puttingBack(element);
+		if (s.following && s.glide === undefined && putBack) {
 			s.following = false;
 			setAway(true);
 		} else if (s.following && s.glide === undefined) pin();
-		else if (byHand && s.anchor !== undefined) {
+		else if (byHand && s.anchor !== undefined && !putBack) {
 			const index = current.indexOf(s.anchor.key);
 			if (index !== undefined)
 				keep(current.offset(index) - (element.scrollTop + s.pending - s.origin) - s.anchor.top);
 		}
 		place();
-	}, [byHand, keep, pin, place]);
+		seek();
+	}, [byHand, keep, pin, place, seek]);
 
 	// After every layout: measure the rows that entered the DOM (a hidden list measures nothing, its rows read 0), and
 	// draw again if that changed the layout (the end's held room counts from its total); then `afterLayout`.
@@ -376,13 +397,17 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 				],
 			];
 			for (const [type, listener] of listeners) element.addEventListener(type, listener, { passive: true });
+			// The chrome starting to put the list back, or asking for a row: heard at once, not at the next layout.
+			const marks = new MutationObserver(afterLayout);
+			marks.observe(element, { attributes: true, attributeFilter: ["data-restoring", "data-scroll-wanted"] });
 			return () => {
+				marks.disconnect();
 				for (const [type, listener] of listeners) element.removeEventListener(type, listener);
 				latest.current.scrollerRef?.(null);
 				scroller.current = null;
 			};
 		},
-		[observer, settle],
+		[observer, settle, afterLayout],
 	);
 
 	const onScroll = () => {
