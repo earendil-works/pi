@@ -1,8 +1,8 @@
 // The conformance cases every host runs (`spec/conformance.ts`, as `conformance.json`): the page's and a host's readers
 // take each message as the cases say, the route keys are the page's own as they say, and the reference host and window
 // (`spec/reference-host.ts`, `spec/reference-window.ts`) follow every trace. The desktop hosts' readers (Swift on
-// macOS, C# on Windows) run these cases in their own CI; here, without their SDKs, their sources' lower bound of a
-// number is checked against the cases, so the two can't drift from the spec's "from 1".
+// macOS, C# on Windows) run these cases in their own test suites; here, without their SDKs, their sources' lower bound
+// of a number is checked against the cases, so the two can't drift from the spec's "from 1".
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
