@@ -49,9 +49,6 @@ public struct Pi: Identifiable, Hashable, Sendable {
 	let state: State
 	/// How a window reaches it, best first.
 	let routes: [Route]
-	/// Whether the app starts it: the default Pi, whose runtime the app carries (ERNDL-1198); named Pis are listed,
-	/// never started (decision A2).
-	let startable: Bool
 }
 
 extension Pi {

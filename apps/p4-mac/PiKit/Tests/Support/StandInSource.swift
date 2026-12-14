@@ -46,10 +46,9 @@ final class StandInSource: PiSource {
 
 extension Pi {
 	/// This Mac's Pi `name` in `state`, its data directory under `/pis`.
-	static func standIn(_ name: String, _ state: State = .running, startable: Bool = false) -> Pi {
+	static func standIn(_ name: String, _ state: State = .running) -> Pi {
 		Pi(
 			id: .local(name: name), name: name, state: state,
-			routes: [.socket(dataDirectory: URL(filePath: "/pis/\(name)", directoryHint: .isDirectory))],
-			startable: startable)
+			routes: [.socket(dataDirectory: URL(filePath: "/pis/\(name)", directoryHint: .isDirectory))])
 	}
 }

@@ -7,7 +7,8 @@
 // preference. Each page is given its Pi through a directory of its own, listing the stand-in Pi, not through anything
 // the process shares (Astra, review round 20: two tests setting a user default at once overwrote each other's); in
 // `OnScreen`, as the real windows take the keyboard and the accessibility client's attention. A page passes the
-// directory's refreshPis on to its model, which asks it when the page's Pi does not answer.
+// directory's refreshPis on to its model, which asks it when the page's Pi does not answer. Only the default Pi's page
+// gets the app's start.
 
 import AppKit
 import Foundation
@@ -16,6 +17,18 @@ import Testing
 import WebKit
 
 @testable import PiKit
+
+@Suite @MainActor struct PiPageStartTests {
+	@Test func aNamedPisPageGetsNoStartTheDefaultPisGetsTheApps() throws {
+		// ERNDL-1693, decision A2: the app starts only the default Pi.
+		let folder = try temporaryDirectory()
+		defer { try? FileManager.default.removeItem(at: folder) }
+		let localPi = LocalPi(dataDirectory: folder, payload: nil, copies: RuntimeCopies(root: folder))
+		#expect(PiPage.start(of: .defaultPi, localPi) === localPi)
+		#expect(PiPage.start(of: .local(name: "dev"), localPi) == nil)
+		#expect(PiPage.start(of: .defaultPi, nil) == nil)
+	}
+}
 
 extension OnScreen {
 	@Suite @MainActor struct PiPageTests {
@@ -48,7 +61,7 @@ extension OnScreen {
 					.loaded([
 						Pi(
 							id: .local(name: "test"), name: "test", state: .running,
-							routes: [.socket(dataDirectory: pi.dataDirectory)], startable: false)
+							routes: [.socket(dataDirectory: pi.dataDirectory)])
 					]))
 			])
 			let host = NSHostingView(
@@ -196,7 +209,7 @@ extension OnScreen {
 				.loaded([
 					Pi(
 						id: .local(name: "silent"), name: "silent", state: .running,
-						routes: [.socket(dataDirectory: folder)], startable: false)
+						routes: [.socket(dataDirectory: folder)])
 				]))
 			let directory = PiDirectory(sources: [source])
 			directory.launched()

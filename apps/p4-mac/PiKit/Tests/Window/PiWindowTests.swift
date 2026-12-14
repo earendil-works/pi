@@ -51,8 +51,7 @@ extension OnScreen {
 		/// This Mac's Pi `name` in the data directory of `pi`, running.
 		private func listed(_ name: String, _ pi: TestPi) -> Pi {
 			Pi(
-				id: .local(name: name), name: name, state: .running, routes: [.socket(dataDirectory: pi.dataDirectory)],
-				startable: false)
+				id: .local(name: name), name: name, state: .running, routes: [.socket(dataDirectory: pi.dataDirectory)])
 		}
 
 		/// A window on `one` (the Pi `one` of a directory that also lists `two`) until `body` returns.

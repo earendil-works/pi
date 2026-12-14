@@ -24,16 +24,14 @@ extension OnScreen {
 		@Test func itsPisAreItsSourcesMergedByIdentityInTheirOrder() throws {
 			let elsewhere = Pi(
 				id: .local(name: "dev"), name: "dev elsewhere", state: .stopped,
-				routes: [.socket(dataDirectory: URL(filePath: "/elsewhere/dev", directoryHint: .isDirectory))],
-				startable: false)
-			let first = StandInSource(.loaded([.standIn("default", startable: true), .standIn("dev")]))
+				routes: [.socket(dataDirectory: URL(filePath: "/elsewhere/dev", directoryHint: .isDirectory))])
+			let first = StandInSource(.loaded([.standIn("default"), .standIn("dev")]))
 			let second = StandInSource(.failed(why: "gone", [.standIn("remote"), elsewhere]))
 			let directory = PiDirectory(sources: [first, second])
 			#expect(directory.pis.map(\.name) == ["default", "dev", "remote"])
 			let dev = try #require(directory.pi(.local(name: "dev")))
 			#expect(dev.state == .running, "named and in the state its first source says")
 			#expect(dev.routes == Pi.standIn("dev").routes + elsewhere.routes, "its routes each source's in turn")
-			#expect(directory.pi(.defaultPi)?.startable == true)
 			#expect(directory.pi(.local(name: "test")) == nil)
 		}
 

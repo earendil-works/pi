@@ -60,8 +60,7 @@ public final class PiDirectory {
 				let first = merged[at]
 				merged[at] = Pi(
 					id: first.id, name: first.name, state: first.state,
-					routes: first.routes + pi.routes.filter { !first.routes.contains($0) },
-					startable: first.startable || pi.startable)
+					routes: first.routes + pi.routes.filter { !first.routes.contains($0) })
 			}
 		}
 		return merged

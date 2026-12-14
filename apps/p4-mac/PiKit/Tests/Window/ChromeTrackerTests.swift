@@ -249,7 +249,7 @@ extension OnScreen {
 			source.listing = .loaded([
 				Pi(
 					id: .local(name: "dev"), name: "a much longer name", state: .running,
-					routes: Pi.standIn("dev").routes, startable: false)
+					routes: Pi.standIn("dev").routes)
 			])
 			try await until("measured again as AppKit laid it out") {
 				guard let item = window.piSwitcher, try pageRect(of: item, in: window).width > switcher.width else {

@@ -2,8 +2,8 @@
 // says in its words, one it has no word for as unknown, a Pi without a name p4 takes or an absolute data directory (one
 // with a NUL too) left out, an answer that is no JSON object or lacks its Pis refused. The source, on a payload the
 // test makes (Support/StandInRuntime.swift) whose Node acts as `p4 list --json`: loading until its first answer; the
-// default Pi always first, startable, in the data directory the app's start asks, its state as listed, else unknown;
-// the other Pis as listed, never startable, a name once; a failed run and a bad answer keep the Pis before in a failed
+// default Pi always first, in the data directory the app's start asks, its state as listed, else unknown;
+// the other Pis as listed, a name once; a failed run and a bad answer keep the Pis before in a failed
 // listing, a good answer after loads; no p4 fails it with the default Pi listed. And the real p4 of this checkout, on a
 // temporary home.
 
@@ -98,7 +98,7 @@ import Testing
 				.socket(
 					dataDirectory: URL(
 						filePath: "/home/Library/Application Support/Pi/Pis/default", directoryHint: .isDirectory))
-			], startable: true)
+			])
 	}
 
 	/// Has the stand-in p4 list `pis`.

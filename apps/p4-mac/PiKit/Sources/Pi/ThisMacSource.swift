@@ -4,7 +4,7 @@
 // name goes into the cover's command) is left out and logged; a bad answer, or a run that failed, keeps the Pis before
 // in the listing `failed` and is logged.
 //
-// The default Pi is always listed, first: the app starts it (ERNDL-1198), so it is the one startable Pi. Its data
+// The default Pi is always listed, first: the app starts it (ERNDL-1198), and no other (decision A2). Its data
 // directory is the one the app's start asks (`Pi.ID.presumedRoute`, LocalPi.swift), whatever p4 says, so its windows
 // and its start reach the same Pi; its state is as p4 lists it, else `unknown`. Named Pis are listed, never started
 // (decision A2).
@@ -120,14 +120,14 @@ final class ThisMacSource: PiSource {
 			Pi(
 				id: .defaultPi, name: Pi.defaultName,
 				state: listed.first { $0.name == Pi.defaultName }?.state ?? .unknown,
-				routes: [Pi.ID.defaultPi.presumedRoute(home: home)], startable: true)
+				routes: [Pi.ID.defaultPi.presumedRoute(home: home)])
 		]
 		var names: Set = [Pi.defaultName]
 		for pi in listed where names.insert(pi.name).inserted {
 			pis.append(
 				Pi(
 					id: .local(name: pi.name), name: pi.name, state: pi.state,
-					routes: [.socket(dataDirectory: pi.dataDirectory)], startable: false))
+					routes: [.socket(dataDirectory: pi.dataDirectory)]))
 		}
 		return pis
 	}

@@ -65,8 +65,7 @@ struct PiPage: View {
 		}
 		.ignoresSafeArea()
 		.task {
-			// The app's start is the default Pi's: a page of another Pi has none.
-			let started = pi == .defaultPi ? localPi : nil
+			let started = Self.start(of: pi, localPi)
 			let model =
 				self.model
 				?? PiWindowModel(
@@ -80,6 +79,15 @@ struct PiPage: View {
 			model?.detach()
 		}
 		.frame(minWidth: 480, minHeight: 360)
+	}
+}
+
+extension PiPage {
+	/// What starts the Pi `pi` names: the app's start (`localPi`) for the default Pi, the one the app starts; none for
+	/// another (ERNDL-1693, decision A2: the app starts only the default Pi; a stopped named Pi's cover shows the
+	/// command that starts it).
+	static func start(of pi: Pi.ID, _ localPi: LocalPi?) -> LocalPi? {
+		pi == .defaultPi ? localPi : nil
 	}
 }
 
