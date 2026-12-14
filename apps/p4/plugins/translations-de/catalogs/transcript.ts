@@ -42,6 +42,7 @@ export const catalog = {
 		sessionView: "Unterhaltung",
 		denied: "Du kannst diese Unterhaltung nicht lesen.",
 		missing: "Diese Unterhaltung ist hier nicht vorhanden.",
+		composerUnavailable: "Du kannst hier nicht an diese Unterhaltung senden.",
 		loading: "Wird geladen…",
 		loadingConversation: "Unterhaltung wird geladen",
 		earlier: "Frühere Nachrichten",
@@ -192,6 +193,7 @@ export const catalog = {
 				? `Kontext: ${formatNumber(used)} Tokens`
 				: `Kontext: ${formatNumber(used)} von ${formatNumber(size)} Tokens belegt`,
 		contextName: "Kontext",
+		contextUnknownName: "Kontext: unbekannt, bis frühere Nachrichten geladen sind",
 		contextShare: (share: number) => `${formatNumber(share, PERCENT)} belegt`,
 		contextUsed: "Belegt",
 		contextFree: "Frei",

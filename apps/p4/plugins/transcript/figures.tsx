@@ -1,19 +1,22 @@
 // The figures below the composer, at the footer's end: how full the context is (Elanor's `Meter` and "used/size",
 // "9.3K/128K"), the newest request's cache hit rate ("CH 99%") and what the conversation cost, in whole dollars ("$0",
 // "<$1", "$12"). Always there: before the first answer empty ("0/128K", "CH –", "$0"), a skeleton where a value loads
-// (the conversation's first view; the context's size while the model's window loads); a narrow composer (a phone's)
+// (the conversation's first view, or while it isn't current: a failed view, which the transcript says; the context's
+// size while the model's window loads); the context's size "–" while what it rests on isn't loaded (the reader's
+// earlier messages: Durable's measure is in an answer further back); a narrow composer (a phone's)
 // keeps all three and leaves the window's size out ("9.3K": the meter shows how full it is, the name and the popover
 // say the size), so the model picker beside them keeps some room. Each is a quiet control that
 // opens Elanor's `Popover` with the figure in detail: a title and a headline figure, a bar of its parts and a row per
 // part, each part's colour (a data-viz colour) the same in the bar and its row's dot, a row about the whole without a
 // dot. Context: the part used, the room left of the window. Cache: the newest request's prompt by where it came from,
 // the conversation's own rate. Cost: the conversation's by kind, the last answer's. All of it from committed state
-// (`conversation-figures.ts`): the figures render once per commit, never per streamed token.
+// (`conversation-figures.ts`): the figures render once per commit, never per streamed token, and the spend is summed
+// once per ledger.
 
 import { Meter, Popover, Skeleton } from "@earendil-works/elanor-react";
 import { useMessages, usePopup } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useMemo, useSyncExternalStore } from "react";
-import { cacheHitRate, conversationFigures, promptOf, type Usage } from "./conversation-figures.ts";
+import { cacheHitRate, promptOf, spentOf, transcriptFigures, type Usage } from "./conversation-figures.ts";
 import type { ConversationModel } from "./conversation-model.ts";
 import styles from "./figures.module.css";
 import { messages } from "./messages.ts";
@@ -32,9 +35,10 @@ export function ConversationFigures({
 	const state = useSyncExternalStore(model.subscribe, () => model.state());
 	const items = useSyncExternalStore(model.subscribe, () => model.items());
 	const ledger = useSyncExternalStore(model.subscribe, () => model.ledger());
-	const figures = useMemo(() => conversationFigures(items, ledger), [items, ledger]);
-	const loading = state === "waiting";
-	const { context, last, spent } = figures;
+	const { context, last } = useMemo(() => transcriptFigures(items), [items]);
+	const spent = useMemo(() => (ledger === undefined ? undefined : spentOf(ledger)), [ledger]);
+	// What a view that isn't there or isn't current says is the transcript's: the figures wait for a current one.
+	const loading = state !== "ready";
 	const rate = last === undefined ? null : (cacheHitRate(last) ?? null);
 	const cost = spent?.cost.total ?? 0;
 	const share = shareOf(context, size);
@@ -43,7 +47,13 @@ export function ConversationFigures({
 			<Figure
 				detail={<ContextDetail context={context} size={size} />}
 				kind="context"
-				name={loading || size === undefined ? t("contextName") : t("contextFigureName", context, size)}
+				name={
+					loading || size === undefined
+						? t("contextName")
+						: context === undefined
+							? t("contextUnknownName")
+							: t("contextFigureName", context, size)
+				}
 			>
 				{/*
 				 * Near the window's end, where compaction comes: a warning from 80%, negative from 95%. Hidden from
@@ -61,7 +71,7 @@ export function ConversationFigures({
 					</Meter.Track>
 				</Meter.Root>
 				<Shown loading={loading || size === undefined} sample="0.0K/000K">
-					{t("tokenCount", context)}
+					{context === undefined ? t("noFigure") : t("tokenCount", context)}
 					<span className={styles.size}>{t("contextSize", size ?? null)}</span>
 				</Shown>
 			</Figure>
@@ -87,9 +97,12 @@ export function ConversationFigures({
 	);
 }
 
-/** The share of window `size` that `context` tokens fill, at most all of it; `undefined` without a window. */
-function shareOf(context: number, size: number | null | undefined): number | undefined {
-	return size === null || size === undefined ? undefined : Math.min(context / size, 1);
+/**
+ * The share of window `size` that `context` tokens fill, at most all of it; `undefined` without a window or a known
+ * context.
+ */
+function shareOf(context: number | undefined, size: number | null | undefined): number | undefined {
+	return size === null || size === undefined || context === undefined ? undefined : Math.min(context / size, 1);
 }
 
 /** A figure's text, or a skeleton about as wide as the figure usually is while it loads. */
@@ -139,23 +152,27 @@ type Part = { readonly key: PartKey; readonly label: string; readonly value: num
 /** The parts' keys: the context used; the prompt from the cache, written to it and not cached; the output. */
 type PartKey = "used" | "read" | "written" | "input" | "output";
 
-/** The context in detail: the part used and the room left of the model's window (`size`). */
-function ContextDetail({ context, size }: { context: number; size: number | null | undefined }) {
+/**
+ * The context in detail: the part used and the room left of the model's window (`size`); `context` undefined: not
+ * known until earlier messages load.
+ */
+function ContextDetail({ context, size }: { context: number | undefined; size: number | null | undefined }) {
 	const { t } = useMessages(messages);
 	const known = size !== null && size !== undefined;
 	const share = shareOf(context, size);
+	const used = context === undefined ? t("noFigure") : t("tokenCount", context);
 	return (
 		<Section
-			figure={share === undefined ? t("tokenCount", context) : t("contextShare", share)}
+			figure={share === undefined ? used : t("contextShare", share)}
 			foot={
 				<Foot label={t("contextFree")}>
-					{known ? t("tokenCount", Math.max(size - context, 0)) : t("noFigure")}
+					{known && context !== undefined ? t("tokenCount", Math.max(size - context, 0)) : t("noFigure")}
 					{known ? <span className={styles.of}> {t("contextOf", size)}</span> : null}
 				</Foot>
 			}
-			parts={[{ key: "used", label: t("contextUsed"), value: context, shown: t("tokenCount", context) }]}
+			parts={[{ key: "used", label: t("contextUsed"), value: context ?? 0, shown: used }]}
 			title={t("contextName")}
-			whole={known ? size : context}
+			whole={known ? size : (context ?? 0)}
 		/>
 	);
 }

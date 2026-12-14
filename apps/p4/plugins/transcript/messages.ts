@@ -48,6 +48,8 @@ export const messages = transcriptPlugin.messages({
 		sessionView: "Conversation",
 		denied: "You can't read this conversation.",
 		missing: "This conversation isn't here.",
+		/** Where the composer goes when the session's agent thing isn't there for the reader (no reason given). */
+		composerUnavailable: "You can't send to this conversation here.",
 		loading: "Loading…",
 		loadingConversation: "Loading the conversation",
 		earlier: "Earlier messages",
@@ -219,6 +221,8 @@ export const messages = transcriptPlugin.messages({
 				? `Context: ${formatNumber(used)} tokens`
 				: `Context: ${formatNumber(used)} of ${formatNumber(size)} tokens used`,
 		contextName: "Context",
+		/** The context figure's name while its size isn't known: the measure is in an answer not loaded yet. */
+		contextUnknownName: "Context: not known until earlier messages load",
 		contextShare: (share: number) => `${formatNumber(share, PERCENT)} used`,
 		contextUsed: "Used",
 		contextFree: "Free",
