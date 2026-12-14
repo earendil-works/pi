@@ -55,6 +55,7 @@ import {
 	Notes,
 	PlacedNotes,
 	partValue,
+	pendingWatch,
 	RawPeer,
 	rawParent,
 	rawProvider,
@@ -1329,21 +1330,13 @@ type Opened = { readonly opened?: unknown; readonly rejected?: string; readonly 
  * waiting watch is then cancelled.
  */
 async function opened(member: Watchable<unknown>): Promise<Opened> {
-	const cancelled = withCancel(context);
-	let outcome: Opened | undefined;
-	const watching = member.watch(cancelled.context).then(
-		async (watch) => {
-			outcome = { opened: watch.value };
-			await watch.stop();
-		},
-		(error: Error) => {
-			outcome ??= { rejected: error.message };
-		},
-	);
+	const watch = pendingWatch(member);
 	await delivered();
-	if (outcome !== undefined) {
-		await watching;
-		return outcome;
+	const result = watch.result();
+	if (result !== "pending") {
+		await watch.done;
+		// Values are JSON: an error is the rejection.
+		return result instanceof Error ? { rejected: result.message } : { opened: result };
 	}
 	let read = "";
 	try {
@@ -1351,10 +1344,8 @@ async function opened(member: Watchable<unknown>): Promise<Opened> {
 	} catch (error) {
 		read = (error as Error).message;
 	}
-	outcome = { waiting: read };
-	cancelled.cancel(new Error("cancelled"));
-	await watching;
-	return outcome;
+	await watch.cancel();
+	return { waiting: read };
 }
 
 describe('references sharing one wire hold (decision "References share one wire hold")', () => {

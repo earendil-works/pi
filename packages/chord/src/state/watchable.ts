@@ -28,11 +28,12 @@ export interface Subscriber {
 	 */
 	endAfterDelivery(): void;
 	/**
-	 * The source can start a watch now though this batch gave no call (ERNDL-1797: a failure gained a last good value
-	 * while its subscribers had been told one, so no second failure call is sent): only a subscriber waiting to open a
-	 * watch (`openWhenValued`) takes it; the others had the failure.
+	 * Check the source again, though this batch gave no call (ERNDL-1797): its subscribers were told a failure with no
+	 * last good value, and in this batch it gained one (a value and a failure in one batch, a derive read mid-batch, a
+	 * reference's move to a member failed after a value) or, for a reference's member, its move made it ended. No
+	 * second failure call is sent; only a subscriber waiting to open a watch (`openWhenValued`) takes it.
 	 */
-	startableNow?(): void;
+	recheck?(): void;
 }
 
 /**
@@ -228,11 +229,11 @@ export abstract class Source implements Watchable<JsonValue> {
 	}
 
 	/**
-	 * Tells its subscribers that a watch can start now though this batch gives them no call (`Subscriber.startableNow`):
-	 * a failure its subscribers were told already now has a last good value (a value and a failure in one batch).
+	 * Tells its subscribers to check it again though this batch gives them no call (`Subscriber.recheck`): called only
+	 * when a failure they were told with no last good value gained one, so a repeated failure walks no subscriber.
 	 */
-	protected tellStartable(): void {
-		if (this.#subscribers !== undefined) for (const subscriber of this.#subscribers) subscriber.startableNow?.();
+	protected tellRecheck(): void {
+		if (this.#subscribers !== undefined) for (const subscriber of this.#subscribers) subscriber.recheck?.();
 	}
 
 	/** Queues one frame on every watch and feeds it to every subscriber. */
@@ -348,14 +349,13 @@ export async function openWhenValued<W>(source: Source, open: () => W, context: 
 		ended = true;
 		frame.resolve();
 	};
-	// Woken by every frame, a failure too (a re-bind to a member failed after a value is startable by a failure call),
-	// and by a failure gaining a last value with no call (`startableNow`).
+	// Woken by every frame, a failure too, and by a recheck with no call (`Subscriber.recheck`).
 	const wake = () => frame.resolve();
-	const waiting: Subscriber = { advance: wake, end, endAfterDelivery: end, startableNow: wake };
+	const waiting: Subscriber = { advance: wake, end, endAfterDelivery: end, recheck: wake };
 	source.subscribe(waiting);
 	try {
 		// Followed now, it may have one at once (a followed member over a document of this host). Each pass waits for the
-		// source's next frame, `startableNow` or its end: nothing polls.
+		// source's next frame, recheck or end: nothing polls.
 		while (!ended && !source.ended && !startable(source)) {
 			await awaitWithContext(frame.promise, context);
 			frame = Promise.withResolvers<void>();

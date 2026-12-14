@@ -75,11 +75,17 @@ const NO_FAILURE = undefined;
 /** What its watches had before a move: a failure they were told. */
 const TOLD: unique symbol = Symbol("told");
 
+/**
+ * What its watches had before a move: a failure they were told with no last good value (nothing a watch could start
+ * at), as `TOLD`; a move that gives a last value or an end is what a watch waiting to open is told to check (ERNDL-1797).
+ */
+const TOLD_NO_LAST: unique symbol = Symbol("told, no last value");
+
 /** What its watches had before a move: no value and no failure (they wait for a first outcome). */
 const NOTHING: unique symbol = Symbol("nothing");
 
-/** What its watches have before a move: a value, or neither (`TOLD`, `NOTHING`). */
-type Shown = JsonValue | typeof TOLD | typeof NOTHING;
+/** What its watches have before a move: a value, or neither (`TOLD`, `TOLD_NO_LAST`, `NOTHING`). */
+type Shown = JsonValue | typeof TOLD | typeof TOLD_NO_LAST | typeof NOTHING;
 
 /** What `#keep` keeps of a followed member nothing follows: nothing (ERNDL-1242). */
 const NOTHING_KEPT: WatchStart = NONE_START;
@@ -420,8 +426,9 @@ export class ReferenceSource extends Source implements Dependent {
 
 	/**
 	 * Delivers a move's frame: the diff from the watches' value to the new member's; a failure unless they were told one
-	 * already (a first one reaches watches waiting for a first outcome, ERNDL-1242; told one, a new member failed with a
-	 * last good value tells a watch waiting to open that it can, ERNDL-1797); nothing while the new member has none.
+	 * already (a first one reaches watches waiting for a first outcome, ERNDL-1242; told one with no last value, a new
+	 * member failed with a last value, or an ended one, tells a watch waiting to open to check again, ERNDL-1797); nothing
+	 * while the new member has none.
 	 */
 	deliver(context: Context): void {
 		const framed = this.#framed;
@@ -431,16 +438,21 @@ export class ReferenceSource extends Source implements Dependent {
 		if (start.kind === "none") return;
 		const before = framed.shown;
 		if (start.kind === "failed") {
-			if (before !== TOLD) this.#call({ kind: "failed", error: handedOut(start.error) }, context);
-			// Told one already, a member failed with a last good value now: a watch waiting to open can (ERNDL-1797).
-			else if (start.last !== undefined && this.#passed !== undefined)
-				for (const subscriber of this.#passed) subscriber.startableNow?.();
+			// Told a failure with nothing to start at, a move to a member failed with a last good value, or onto an ended
+			// reference's member (a re-exposure), is what a watch waiting to open checks again (ERNDL-1797); no second
+			// failure call.
+			if (before === TOLD_NO_LAST) {
+				if (start.last !== undefined || this.ended) this.tellRecheck();
+			} else if (before !== TOLD) this.#call({ kind: "failed", error: handedOut(start.error) }, context);
 			return;
 		}
 		const after = start.value;
 		if (after === before) return;
 		// After a failure or with no value framed: whole, even when unchanged.
-		const ops: readonly Op[] = before === TOLD || before === NOTHING ? [["r", after]] : diffRevisions(before, after);
+		const ops: readonly Op[] =
+			before === TOLD || before === TOLD_NO_LAST || before === NOTHING
+				? [["r", after]]
+				: diffRevisions(before, after);
 		if (ops.length > 0) this.#call({ kind: "value", value: after, ops, retired: false }, context);
 	}
 
@@ -494,14 +506,22 @@ export class ReferenceSource extends Source implements Dependent {
 	}
 
 	/**
-	 * What its watches have before a move: its value; `TOLD` when they had a failure since it, `NOTHING` when they had
-	 * neither (their next value is whole, `[["r", value]]`, even when unchanged).
+	 * What its watches have before a move: its value; `TOLD` when they had a failure since it (`TOLD_NO_LAST` when no
+	 * last good value went with it), `NOTHING` when they had neither (their next value is whole, `[["r", value]]`, even
+	 * when unchanged).
 	 */
 	#shown(): Shown {
 		const state = this.#state;
 		if (state.kind === "held" && state.told) return TOLD;
 		const start = this.start();
-		return start.kind === "value" ? start.value : start.kind === "failed" ? TOLD : NOTHING;
+		if (start.kind === "value") return start.value;
+		if (start.kind === "failed") return start.last === undefined ? TOLD_NO_LAST : TOLD;
+		return NOTHING;
+	}
+
+	/** Tells its watches and subscribers, which it holds itself, to check it again (`Source.tellRecheck`). */
+	protected override tellRecheck(): void {
+		if (this.#passed !== undefined) for (const subscriber of this.#passed) subscriber.recheck?.();
 	}
 
 	/** Its last good value, which watches opened while it is failed start at; `undefined` when it never had one. */

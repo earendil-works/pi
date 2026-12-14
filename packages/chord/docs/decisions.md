@@ -5348,7 +5348,7 @@ failure, and the shared-hold join's "a watch on it rejects with its error".
   waited through, as a reference's first values already were (`firstValues`). It rejects only when the source ends (its
   end's error) or the context aborts.
 - **How:** `openWhenValued` keeps one waiting subscriber, a follower (so a followed list stays followed and its backoff
-  runs). It wakes on each frame of the source, on its end, and on `Subscriber.startableNow`; after each wake it opens if
+  runs). It wakes on each frame of the source, on its end, and on `Subscriber.recheck`; after each wake it opens if
   the source is `startable`, else waits again: nothing polls. Both callers (`Source.watch`, `Binding.watch`) ask
   `startable` instead of `valueless`; `Source.watch` checks for reentrancy before it waits (a watch inside a commit or
   a compute throws `invalid/reentrant`, as before). `watchStore`, `useWatch` and `TuiScope.watch` are unchanged. No
@@ -5364,9 +5364,16 @@ failure, and the shared-hold join's "a watch on it rejects with its error".
   - **A failure gaining a last value** (Astra, round 1): a failure after a failure sends no call (its subscribers were
     told one), also when the second has a last good value (a value and a failure in one batch, a derive read
     mid-batch, a re-bind to a member failed after a value). A waiting watch would then wait while a new one opened at
-    once. Framed sources, derives and reference members tell their subscribers `startableNow` in exactly that case;
-    only the waiting subscriber takes it, so open watches, holds over a link and routines get no second failure, and a
-    repeated failure with no last value wakes nobody.
+    once. Framed sources, derives and reference members tell their subscribers `recheck` in exactly that case: their
+    frame marker keeps apart a failure told with no last value (`TOLD_NO_LAST`) and one told with a last value
+    (`TOLD`), so only a failure that gained a last value in the batch calls it, and a repeated failure, with or
+    without a last value, walks no subscriber (Astra, round 2: 50 open watches across 20 repeated failures were
+    walked 1,000 times when the check was "has a last value"). Only the waiting subscriber takes it, so open watches,
+    holds over a link and routines get no second failure. No second registry of waiters, no new field per source.
+  - **A move onto an ended chain** (Astra, round 2): a reference's member re-bound (a facade reloaded) onto a member
+    that forwards to a reference ended before the move tells the waiting subscriber nothing (it was passed along after
+    the end), so the move's frame tells `recheck` when it makes the member ended too; the waiter finds it ended and
+    rejects with that end. No failure call, no end of other subscribers; a derive between them is still no end.
   - **`self.follow` before its attachment** (Astra, round 1): a watch asked for then throws its `not_ready` at once, as
     before: a use before the attachment is an activation-order error (an opener awaiting it would wait for its own
     activation), not a first failure.

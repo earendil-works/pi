@@ -2949,12 +2949,14 @@ The rule: a followed member (`listOf`, `whileFollowed`, section 5) runs only whi
   there (`openWhenValued`). A failure before that is waited through, as a reference's first values are
   (`firstValues`): the source recovers on its own while followed (a derive recomputes, a list's source attaches again
   after its backoff, a later binding brings the member back), and the waiting follow is what keeps it followed.
-  - **What wakes it:** each frame of the source (a value; a failure, since a re-bind to a member failed with a last
-    value is a failure call), its end, and `Subscriber.startableNow`: a failure that gains a last value while its
-    subscribers were told one already (a value and a failure in one batch, a derive read mid-batch, a re-bind to a
-    member failed after a value) sends no second failure call, so the source tells the waiting subscriber alone.
-    Nothing polls: each pass waits for one of these; one waiting subscriber per pending watch is removed when it
-    resolves, rejects or aborts.
+  - **What wakes it:** each frame of the source (a value, a failure), its end, and `Subscriber.recheck`. A failure
+    after a failure sends no call, so when its subscribers were told a failure with no last value and the batch gave
+    it one (a value and a failure in one batch, a derive read mid-batch, a re-bind to a member failed after a value),
+    or a reference member's move made it ended (a re-bind onto an ended re-exposed reference), the source tells its
+    subscribers to check again, and only the waiting one acts. The source's frame marker says which kind of failure
+    its subscribers were told, so a repeated failure, with a last value or without, walks no subscriber. Nothing
+    polls: each pass waits for one of these; one waiting subscriber per pending watch is removed when it resolves,
+    rejects or aborts.
   - **What rejects it:** the context's abort, or the source's end, with the end's error (`Source.ended`, which each
     source that can end answers from its own state: its owner, reference or attempt gone). A reference's member
     rejects with its reference's end (`released` for a release while a watch waited), never the member's own failure

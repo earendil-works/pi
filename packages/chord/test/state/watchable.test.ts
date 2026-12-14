@@ -19,8 +19,15 @@ import {
 	valueless,
 	type WatchStart,
 } from "../../src/state/internal.ts";
-import type { Watchable } from "../../src/watch.ts";
-import { delivered, expectCollected, fakeTimers, framesOf, loaded } from "../support.ts";
+import {
+	delivered,
+	expectCollected,
+	fakeTimers,
+	framesOf,
+	loaded,
+	type PendingWatch,
+	pendingWatch,
+} from "../support.ts";
 
 const Num = defineDocument("num", { schema: obj({ n: int() }), version: 1, initial: () => ({ n: 0 }) });
 const Counter = local("app.counter", {
@@ -339,59 +346,39 @@ describe("a watch of a source failed before its first value, over time (ERNDL-17
 	});
 });
 
-/** A framed source a test fails and sets inside batches of its own, or inside the running one (`failNow`, `putNow`). */
-class Fed extends FramedSource {
-	constructor(batch: Batch) {
-		super(batch, { label: "fed", report: () => {} });
-	}
-
-	failNow(): void {
-		this.failWith(new Error("failed"));
-	}
-
-	putNow(value: JsonValue): void {
-		this.set(value);
-	}
-}
-
-/** A watch of `source` under a context of its own: what it gave so far (`pending` until it opened or rejected). */
-function waiting(source: Watchable<unknown>) {
-	const cancelled = withCancel(context);
-	let result: unknown = "pending";
-	const done = source.watch(cancelled.context).then(
-		async (watch) => {
-			result = watch.value;
-			await watch.stop();
-		},
-		(error: unknown) => {
-			result = error;
-		},
-	);
-	return {
-		result: () => result,
-		done,
-		cancel: async () => {
-			cancelled.cancel(new Error("cancelled"));
-			await done;
-		},
-	};
-}
-
 // Astra, ERNDL-1797 review round 1.
 describe("reentrancy of a watch waiting to open (ERNDL-1797)", () => {
 	it("refuses a watch of a failed source asked for inside a compute, before it subscribes", async () => {
 		const batch = new Batch(() => {}, undefined);
-		const source = new Fed(batch);
-		batch.commit(() => source.failNow(), context);
-		const pending = batch.compute(() => waiting(source));
+		const source = new Failing(batch);
+		source.fail(new Error("failed"));
+		const pending = batch.compute(() => pendingWatch(source));
 		await pending.done;
 		expect(pending.result()).toMatchObject({ code: "invalid", reason: "reentrant" });
 		expect(source.followers).toBe(0);
 	});
 
+	// Astra, ERNDL-1797 review round 2.
+	it("refuses a watch inside a compute before it asks anything, whatever the source's state; openWatch too", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const source = new Failing(batch);
+		for (const state of ["none", "failed", "value"]) {
+			if (state === "failed") source.fail(new Error("failed"));
+			if (state === "value") source.put({ n: 1 });
+			const before = source.starts;
+			const pending = batch.compute(() => pendingWatch(source));
+			await pending.done;
+			expect(pending.result()).toMatchObject({ code: "invalid", reason: "reentrant" });
+			expect(() => batch.compute(() => source.openWatch(context))).toThrow(
+				expect.objectContaining({ reason: "reentrant" }),
+			);
+			expect([source.watched, source.followers, source.starts]).toEqual([false, 0, before]);
+		}
+	});
+
 	it("refuses a direct watch of a failed derive asked for from another derive's compute", async () => {
 		const Leaf = local("app.leaf", { version: 1, params: {}, members: { value: int(), fail: method() } });
-		let pending: ReturnType<typeof waiting> | undefined;
+		let pending: PendingWatch | undefined;
 		const { host } = await loaded((h) =>
 			h.serve(Leaf, (_params, self) => {
 				const bad = self.writable(false);
@@ -402,7 +389,7 @@ describe("reentrancy of a watch waiting to open (ERNDL-1797)", () => {
 				const trigger = self.writable(false);
 				const action = self.derive([trigger], ([fire]) => {
 					// The source's own derive: a direct watch of it, as a plugin's code may write.
-					if (fire) pending = waiting(value);
+					if (fire) pending = pendingWatch(value);
 					return 1;
 				});
 				return {
@@ -431,7 +418,7 @@ describe("the end of a source a watch waits on (ERNDL-1797)", () => {
 
 	/** A watch of `source` asked for now; `settles(expected)` checks what it gave and that nothing follows the source. */
 	function pendingOn(source: Source) {
-		const pending = waiting(source);
+		const pending = pendingWatch(source);
 		return async (expected: unknown) => {
 			await delivered();
 			try {
