@@ -38,8 +38,8 @@ const SIGN_IN_SHEET = "sign-in-again";
 /** The models' list's sheet. */
 const MODELS_SHEET = "models";
 
-/** The Settings part shows the provider's models and Sign in again. */
-export const SETTINGS_READ = ["info"] as const;
+/** The Settings part shows the provider's models and Sign in again (its provider's name: the sheet's). */
+export const SETTINGS_READ = ["info", "models"] as const;
 
 /** The status line shows its sign-in status and where its sign-in comes from. */
 export const STATUS_READ = ["info", "source"] as const;
@@ -94,14 +94,14 @@ function ModelProviderSettings({
 	readonly readOnly: boolean;
 }) {
 	const { t } = useMessages(messages);
-	const { info } = held.data;
+	const { info, models } = held.data;
 	const sheet = useSheet();
 	const action = useAction(held);
 	const again = readOnly ? undefined : held.can.manage?.signInAgain;
 	return (
 		<Stack data-providers-settings gap="xxSmall">
 			<RowList>
-				<ModelsRowView models={info.models} providerName={info.providerName} />
+				<ModelsRowView models={models.rows} providerName={info.providerName} />
 				{again === undefined ? null : (
 					<ActionRow
 						data={{ "data-providers-sign-in-again": "" }}

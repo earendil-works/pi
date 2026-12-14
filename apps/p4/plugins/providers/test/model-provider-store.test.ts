@@ -41,7 +41,7 @@ import { RecordWrites, THINGS_STORE } from "../../../test/things/faults.ts";
 import { world } from "../../../test/things/world.ts";
 import { eventually } from "../../../test/until.ts";
 import { fileVaultKeyPath, gateKeyRead } from "../../../test/vault-key.ts";
-import { ModelProviderV1, ProviderId, ProviderTypeId } from "../contract.ts";
+import { ModelProviderV2, ProviderId, ProviderTypeId } from "../contract.ts";
 import { serveBuiltInKind } from "../model-provider.ts";
 import { RowsV1, RowsV3 } from "../model-provider-store.ts";
 import { ModelProviderStore } from "../own.server.ts";
@@ -1053,7 +1053,7 @@ describe("an old store", () => {
 			],
 			{ at: join(root, "data", "store.sqlite") },
 		);
-		const provider = ids.thing("old", ModelProviderV1);
+		const provider = ids.thing("old", ModelProviderV2);
 		await (await old.host.get(OldStore, {}, context)).put(
 			{ provider, providerType: TEST_OAUTH, token: "t" },
 			context,
@@ -1112,10 +1112,10 @@ describe("an old store", () => {
 			],
 			{ at: join(root, "data", "store.sqlite") },
 		);
-		const login = ids.thing("login", ModelProviderV1);
-		const linked = ids.thing("linked", ModelProviderV1);
+		const login = ids.thing("login", ModelProviderV2);
+		const linked = ids.thing("linked", ModelProviderV2);
 		// The Radius plugin's credential was keyed by the Radius thing's id.
-		const radius = ids.thing("radius-account", ModelProviderV1);
+		const radius = ids.thing("radius-account", ModelProviderV2);
 		const RADIUS = own.providerType("radius");
 		const store = await old.host.get(OldStoreV3, {}, context);
 		await store.put({ provider: login, providerType: TEST_OAUTH, token: "t", linked: false, signIn: "" }, context);

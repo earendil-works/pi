@@ -27,7 +27,7 @@ import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { ids, refused, within } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1, type ProviderId } from "../contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV2, type ProviderId } from "../contract.ts";
 import { ModelProviderStore } from "../own.server.ts";
 import { providersPlugin } from "../plugin.ts";
 import { own } from "./own-ids.ts";
@@ -51,7 +51,7 @@ const holding = <T>(
 	principal: P4Principal,
 	workspace: WorkspaceId,
 	thing: ProviderId,
-	fn: (ref: Reference<typeof ModelProviderV1.contract>) => Promise<T>,
+	fn: (ref: Reference<typeof ModelProviderV2.contract>) => Promise<T>,
 ) =>
 	s.host.root(
 		async (ctx) => fn(await ctx.get(Anthropic.contract, { workspace, thing }, { readyTimeout: 2000 })),
@@ -94,13 +94,19 @@ describe("making a model provider", () => {
 		);
 		assert.ok(s.w.rows("secrets").some((secret) => secret.thing === thing && secret.token === token));
 
-		const info = await holding(ann, s.pi, thing, async (ref) => ref.info.value);
+		const { info, models } = await holding(ann, s.pi, thing, async (ref) => {
+			const watch = await ref.models.watch(context);
+			const read = { info: ref.info.value, models: watch.value.rows };
+			await watch.stop();
+			return read;
+		});
 		assert.equal(info.providerType, "anthropic");
 		assert.equal(info.providerName, "Anthropic");
 		assert.equal(info.method, "api_key");
 		assert.equal(info.status, "signedIn");
-		assert.ok(info.models.length > 0);
-		assert.ok(!JSON.stringify(info).includes(marker) && !JSON.stringify(info).includes(token));
+		assert.ok(models.length > 0);
+		for (const shown of [info, models])
+			assert.ok(!JSON.stringify(shown).includes(marker) && !JSON.stringify(shown).includes(token));
 		const provider = await s.host.get(ModelProviderStore, {}, context);
 		const visible = (await provider.rows.one.page({ provider: thing }, 1, context)).items[0]!;
 		assert.deepEqual(Object.keys(visible).sort(), [
@@ -150,7 +156,7 @@ describe("making a model provider", () => {
 								const signIn = await holdProviderSignIn(
 									s.host,
 									{
-										provider: ids.thing(thing, ModelProviderV1),
+										provider: ids.thing(thing, ModelProviderV2),
 										providerType: own.providerType("anthropic"),
 										flow: flowOf(Anthropic),
 										credential: { type: "api_key", key: "sk-faux-refused" },
@@ -163,7 +169,7 @@ describe("making a model provider", () => {
 							},
 							deleted: async (thing, ctx) => {
 								const store = await ctx.get(ModelProviderStore, {});
-								await store.remove({ provider: ids.thing(thing, ModelProviderV1) }, ctx);
+								await store.remove({ provider: ids.thing(thing, ModelProviderV2) }, ctx);
 							},
 						}),
 					),
@@ -181,7 +187,7 @@ describe("making a model provider", () => {
 			},
 			context,
 		);
-		const thing = ids.thing(await entered.promise, ModelProviderV1);
+		const thing = ids.thing(await entered.promise, ModelProviderV2);
 		try {
 			await s.things.setArchived({ parent: s.pi, workspace: workspace, archived: true }, context);
 			release.resolve();
@@ -327,7 +333,7 @@ describe("a login following an environment variable", () => {
 			},
 			context,
 		);
-		const thing = ids.thing(made, ModelProviderV1);
+		const thing = ids.thing(made, ModelProviderV2);
 		const sourceNow = () =>
 			s.host.root(
 				async (ctx) => (await ctx.get(Anthropic.contract, { workspace: ws, thing })).source.value,

@@ -16,7 +16,7 @@ import {
 	type ModelProviderType,
 	ModelProviderTypes,
 } from "./contract.server.ts";
-import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1, type ProviderTypeId } from "./contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV2, type ProviderTypeId } from "./contract.ts";
 import { labelsOf, piAiFlow } from "./credential-flows.ts";
 import { serveEnvFollow } from "./env-follow.ts";
 import { BUILT_IN_PROVIDERS, type BuiltInProvider, providerTypeOf } from "./kinds.ts";
@@ -28,7 +28,7 @@ import { firstByKey } from "./registries.ts";
 import { serveSessionModels } from "./session-models.ts";
 
 export default defineFacet((host, self) => {
-	thingInterface(host, ModelProviderV1);
+	thingInterface(host, ModelProviderV2);
 	host.serve(ModelProviderTypes, { compose: firstByKey((type: ModelProviderType) => type.providerType) });
 	host.serve(ModelDefinitions, { compose: firstByKey((source: ModelDefinitionSource) => source.kind) });
 	serveModelProviderStore(host);

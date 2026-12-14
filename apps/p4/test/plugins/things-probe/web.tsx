@@ -26,7 +26,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
-import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
+import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import {
 	AddThing,
 	FromLabel,
@@ -52,9 +52,9 @@ export default defineFacet((_host, self) => {
 });
 
 /** What `?of=` narrows a component to: notes, or the model providers' interface. */
-const OF: Readonly<Record<string, typeof NotesKind | typeof ModelProviderV1>> = {
+const OF: Readonly<Record<string, typeof NotesKind | typeof ModelProviderV2>> = {
 	notes: NotesKind,
-	providers: ModelProviderV1,
+	providers: ModelProviderV2,
 };
 
 /** What an app with its own Move, Archive and Delete offers on its Settings faces (the coding app's choice). */
@@ -128,7 +128,7 @@ function Probe({
 	readonly w: WorkspaceId;
 	readonly t: ThingId;
 	readonly party: { readonly p: PersonId; readonly g: GroupId };
-	readonly of: typeof NotesKind | typeof ModelProviderV1 | undefined;
+	readonly of: typeof NotesKind | typeof ModelProviderV2 | undefined;
 	readonly from: WorkspaceId | null;
 	readonly start: { readonly kind: KindName; readonly overrides?: ThingId } | undefined;
 }) {

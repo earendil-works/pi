@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, ordered } from "@earendil-works/p4/v1";
-import { ListedProvider, ModelProviderV1, SessionModels } from "@earendil-works/p4/v1/providers";
+import { ListedProvider, ModelProviderV2, SessionModels } from "@earendil-works/p4/v1/providers";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, type StandIn, standInRows } from "@earendil-works/p4/v1/testing/page";
 import type { AppProps } from "@earendil-works/p4/v1/web";
@@ -18,14 +18,14 @@ const pi = ids.workspace("pi");
 const MODELS: StandIn = {
 	serve: (host) => {
 		const listed = standInRows("listed", ordered(ListedProvider, { key: ["provider"], order: ["at"] }), [
-			{ provider: ids.thing("radius", ModelProviderV1), name: "Radius", at: 0 },
+			{ provider: ids.thing("radius", ModelProviderV2), name: "Radius", at: 0 },
 		]);
 		listed.serve(host);
 		host.serve(
 			SessionModels,
 			(_params, _principal, _admitted, self) => ({
 				complete: constant(true),
-				providers: constant([ids.thing("radius", ModelProviderV1)]),
+				providers: constant([ids.thing("radius", ModelProviderV2)]),
 				listed: listed.list(self, "listed").value,
 				definition: async () => null,
 				list: async () => [],

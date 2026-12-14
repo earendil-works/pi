@@ -1,4 +1,4 @@
-// Radius's models in Pi (`RadiusModels`) against `ModelProviderV1`'s contract test kit (`modelProviderCases`,
+// Radius's models in Pi (`RadiusModels`) against `ModelProviderV2`'s contract test kit (`modelProviderCases`,
 // `/v1/testing`): what every model provider kind keeps, for the one the plugin made at the owner's sign-in, held in a
 // session's place below Pi by its owner (Manage), a Viewer of Pi and the session's agents.
 

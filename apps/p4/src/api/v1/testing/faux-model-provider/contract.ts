@@ -5,19 +5,21 @@
 // (`server.ts`).
 
 import { arr, editor, type JsonObject, obj, opt, plugin, str } from "@earendil-works/p4/v1";
-import { type ModelId, ModelProviderV1, type ProviderTypeId } from "@earendil-works/p4/v1/providers";
+import { type ModelId, ModelProviderV1, ModelProviderV2, type ProviderTypeId } from "@earendil-works/p4/v1/providers";
 
 /** The maker of the test model provider's names (its plugin name, target §2 "Names"). */
 export const fauxPlugin = plugin("pi.test-model-provider");
 
-/** The test model provider kind. */
-export const FauxModelProvider = fauxPlugin.thing("faux", {
-	implements: ModelProviderV1,
-	version: 1,
-	make: { atLeast: editor, for: "people" },
-	ticks: {},
-	input: obj({ script: opt(arr(str({ max: 10_000 }))) }),
-});
+/** The test model provider kind. Version 2 implements `ModelProviderV2` (its models a list of their own). */
+export const FauxModelProvider = fauxPlugin
+	.thing("faux", {
+		implements: ModelProviderV1,
+		version: 1,
+		make: { atLeast: editor, for: "people" },
+		ticks: {},
+		input: obj({ script: opt(arr(str({ max: 10_000 }))) }),
+	})
+	.evolve((e) => e, { implements: ModelProviderV2 });
 
 /** The pi-ai provider id of its models (made here, the test kind's own). */
 export const FAUX_PROVIDER = "faux" as ProviderTypeId;

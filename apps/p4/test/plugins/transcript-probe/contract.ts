@@ -18,7 +18,7 @@ import {
 	str,
 } from "@earendil-works/p4/v1";
 import { InputAuthor } from "@earendil-works/p4/v1/harness";
-import { type ModelId, ModelProviderV1, type ProviderTypeId } from "@earendil-works/p4/v1/providers";
+import { type ModelId, ModelProviderV1, ModelProviderV2, type ProviderTypeId } from "@earendil-works/p4/v1/providers";
 import { transcriptProbePlugin } from "./plugin.ts";
 
 /**
@@ -26,13 +26,15 @@ import { transcriptProbePlugin } from "./plugin.ts";
  * choose it as they choose any) whose one model, `m1`, answers only once its run is aborted (a run a test stops) or the
  * probe lets it (`letAnswer`).
  */
-export const ProbeProvider = transcriptProbePlugin.thing("provider", {
-	implements: ModelProviderV1,
-	version: 1,
-	make: { atLeast: editor, for: "people" },
-	ticks: {},
-	input: obj({}),
-});
+export const ProbeProvider = transcriptProbePlugin
+	.thing("provider", {
+		implements: ModelProviderV1,
+		version: 1,
+		make: { atLeast: editor, for: "people" },
+		ticks: {},
+		input: obj({}),
+	})
+	.evolve((e) => e, { implements: ModelProviderV2 });
 
 /** The pi-ai provider id of its model (the probe's own). */
 export const PROBE_PROVIDER = "probe" as ProviderTypeId;

@@ -32,14 +32,14 @@ import {
 } from "@earendil-works/p4/v1";
 import { hold } from "@earendil-works/p4/v1/worker";
 import type { InterfaceHeld, SessionObjects, SessionSettings } from "@earendil-works/p4/v1/worker/harness";
-import { type ModelId, type ModelInfo, type ModelProviderV1, type ProviderId, SessionModels } from "./contract.ts";
+import { type ModelId, type ModelInfo, type ModelProviderV2, type ProviderId, SessionModels } from "./contract.ts";
 import type { ModelProviderRequests } from "./contract.worker.ts";
 import { heldProvider } from "./held-provider.ts";
 import { ModelProviderModels, NOT_OFFERED } from "./own.ts";
 import { providersPlugin } from "./plugin.ts";
 
 /** A model provider held as the interface. */
-type Held = InterfaceHeld<typeof ModelProviderV1>;
+type Held = InterfaceHeld<typeof ModelProviderV2>;
 
 /** No models (a provider none of whose models is held). */
 const NONE: readonly Model<Api>[] = Object.freeze([]);

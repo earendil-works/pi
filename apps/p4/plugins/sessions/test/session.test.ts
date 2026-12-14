@@ -35,7 +35,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
-import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
+import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import { callerKey, OneThing, Things } from "@earendil-works/p4/v1/server";
 import { MachineHosts } from "@earendil-works/p4/v1/server/environments";
 import {
@@ -173,7 +173,7 @@ describe("making a session", () => {
 		const ann = await s.n.person("Ann");
 		const provider = ids.thing(
 			await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context),
-			ModelProviderV1,
+			ModelProviderV2,
 		);
 		const MODEL = { provider, model: ids.model("faux-1"), thinking: "medium" } as const;
 		await piDefaults({ model: MODEL, location: null, shared: true, opensWith: null });
@@ -187,7 +187,7 @@ describe("making a session", () => {
 		const ann = await s.n.person("Ann");
 		const provider = ids.thing(
 			await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context),
-			ModelProviderV1,
+			ModelProviderV2,
 		);
 		const far = { provider, model: ids.model("faux-1"), thinking: "medium" } as const;
 		const near = { provider, model: ids.model("faux-thinking"), thinking: "low" } as const;
@@ -223,7 +223,7 @@ describe("making a session", () => {
 		const ann = await s.n.person("Ann");
 		const provider = ids.thing(
 			await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context),
-			ModelProviderV1,
+			ModelProviderV2,
 		);
 		const rows = async () => (await s.store.agents.all.page({}, 100, context)).items.length;
 		const before = await rows();

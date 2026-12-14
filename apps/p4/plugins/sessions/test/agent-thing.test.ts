@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, ticksOf, until } from "@earendil-works/p4/v1";
 import { MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
+import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { MachineConnections } from "@earendil-works/p4/v1/server/environments";
 import { ids, ROOT_CONVERSATION, refused, testModelProvider, within } from "@earendil-works/p4/v1/testing";
@@ -171,7 +171,7 @@ describe("reading it", () => {
 				[null, location, { rows: [], moreAfter: false }],
 			);
 			const model = {
-				provider: ids.thing("p1", ModelProviderV1),
+				provider: ids.thing("p1", ModelProviderV2),
 				model: ids.model("m1"),
 				thinking: "high",
 			} as const;
@@ -330,7 +330,7 @@ describe("a reload while held", () => {
 		const ann = await s.n.person("Ann");
 		await s.n.holding(ann, session, agent, async (ref, ctx) => {
 			await s.n.world.reload(SESSIONS, context);
-			const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m3"), thinking: "off" } as const;
+			const model = { provider: ids.thing("p1", ModelProviderV2), model: ids.model("m3"), thinking: "off" } as const;
 			await s.store.setModel({ agentThing: agent, model }, context);
 			await until(ref.model, (value) => value?.model === "m3", within("the model after the reload", ctx));
 		});
@@ -342,7 +342,7 @@ describe("choosing", () => {
 		const ann = await s.n.person("Ann");
 		const provider = ids.thing(
 			await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context),
-			ModelProviderV1,
+			ModelProviderV2,
 		);
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
@@ -360,7 +360,7 @@ describe("choosing", () => {
 		const ann = await s.n.person("Ann");
 		const provider = ids.thing(
 			await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context),
-			ModelProviderV1,
+			ModelProviderV2,
 		);
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
@@ -375,7 +375,7 @@ describe("choosing", () => {
 				ref.setModel!(
 					{
 						model: {
-							provider: ids.thing("no-provider", ModelProviderV1),
+							provider: ids.thing("no-provider", ModelProviderV2),
 							model: ids.model("faux-1"),
 							thinking: "off",
 						},

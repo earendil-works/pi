@@ -5,9 +5,16 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, Pi } from "@earendil-works/p4/v1";
-import type { ModelProviderInfo, ProviderTypeId } from "@earendil-works/p4/v1/providers";
+import type { ModelInfo, ModelProviderInfo, ProviderTypeId } from "@earendil-works/p4/v1/providers";
+import { ModelRows } from "@earendil-works/p4/v1/server/providers";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/p4/v1/testing/page";
+import {
+	type PageStandIns,
+	pageStandIns,
+	standIn,
+	standInRows,
+	standInValue,
+} from "@earendil-works/p4/v1/testing/page";
 import { ThingPart } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { RadiusAccount, RadiusModels } from "../contract.ts";
@@ -17,23 +24,25 @@ const pi = ids.workspace("pi");
 const account = ids.thing("account", RadiusAccount);
 const models = ids.thing("models", RadiusModels);
 
-/** The provider's `info` while the Pi is signed in: one model. */
+/** The provider's `info` while the Pi is signed in. */
 const SIGNED_IN: ModelProviderInfo = {
 	// pi-ai's Radius provider id, made here for the stand-in.
 	providerType: "radius" as ProviderTypeId,
 	providerName: "Radius",
 	method: "oauth",
 	status: "signedIn",
-	models: [
-		{
-			model: ids.model("radius-1"),
-			name: "Radius One",
-			reasoning: false,
-			contextWindow: 1000,
-			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-		},
-	],
 };
+
+/** Its models while the Pi is signed in: one. */
+const MODELS: ModelInfo[] = [
+	{
+		model: ids.model("radius-1"),
+		name: "Radius One",
+		reasoning: false,
+		contextWindow: 1000,
+		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+	},
+];
 
 /** The provider's status line and Settings part, as its face shows them. */
 function Provider() {
@@ -48,9 +57,11 @@ function Provider() {
 describe("Radius's models' Settings face", () => {
 	let page: PageStandIns;
 	let info: ReturnType<typeof standInValue<ModelProviderInfo>>;
+	const rows = standInRows("radius-models", ModelRows, MODELS);
 
 	beforeEach(async () => {
 		info = standInValue<ModelProviderInfo>(SIGNED_IN);
+		rows.set(MODELS);
 		page = await pageStandIns(
 			{
 				tree: {
@@ -65,8 +76,10 @@ describe("Radius's models' Settings face", () => {
 				builtIns: ["things", "mentions", "transcript", "preferences", "providers"],
 				facets: [{ name: "radius", facet: radiusWeb }],
 				serve: [
+					rows,
 					standIn(RadiusModels, ({ self, answer }) => ({
 						info: info.watch(self),
+						models: rows.list(self, "models").value,
 						authorize: (args, ctx) => answer("authorize", args, ctx),
 						signInAgain: (args, ctx) => answer("signInAgain", args, ctx),
 					})),
@@ -101,7 +114,8 @@ describe("Radius's models' Settings face", () => {
 	it("says Global → Radius needs a sign-in while the Pi is signed out", async () => {
 		page.render(<Provider />);
 		await page.screen.findByText("Signed in through Global → Radius");
-		info.set({ ...SIGNED_IN, status: "signInAgain", models: [] });
+		info.set({ ...SIGNED_IN, status: "signInAgain" });
+		rows.set([]);
 		await page.screen.findByText("Global → Radius needs a sign-in");
 		assert.deepEqual(page.errors, []);
 	});

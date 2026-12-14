@@ -37,7 +37,7 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { type ConversationKey, conversationKey, type ModelChoice, ThinkingLevel } from "@earendil-works/p4/v1/harness";
-import { type ModelId, ModelProviderV1, type ProviderId } from "@earendil-works/p4/v1/providers";
+import { type ModelId, ModelProviderV2, type ProviderId } from "@earendil-works/p4/v1/providers";
 import { chord, type ToolExecutionApi } from "@earendil-works/p4/v1/worker";
 import {
 	answered,
@@ -191,7 +191,7 @@ function editSession(here: SessionObjects["here"], agent: SessionObjects["agent"
 			"settings are not yours to change. `location`: `folder`, a full path, and `machine`, a machine's id or a name " +
 			"exactly one machine here has (left out: the one you work on; needs Work there). `model` takes a model's " +
 			`\`provider\` and \`model\` (a mentioned model's, \`<mention type="pi.providers.model" …/>\`, or a row of ` +
-			`${agentTool(ModelProviderV1.name, "models")}) with a \`thinking\` level; \`thinking\` alone changes only ` +
+			`${agentTool(ModelProviderV2.name, "models")}) with a \`thinking\` level; \`thinking\` alone changes only ` +
 			"the level of the model you run on now (a mentioned level's `level`); a model that thinks less uses its " +
 			"nearest level. To change model and level, give both in one call. `name` renames the session; " +
 			"`shared: false` makes it Private (needs Share, Admin). Change only what you were asked to; a mention alone " +

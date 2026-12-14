@@ -1,5 +1,5 @@
 // A built-in model provider kind on the server (`serveBuiltInKind`): the kind's object over the model providers' store
-// (`info` from its row and its account, `source` from its row and whether its variable is followed now, `authorize`
+// (`info` from its row, `models` its account's rows as a list, `source` from its row and whether its variable is followed now, `authorize`
 // under Use, `signInAgain` under Manage) and its hooks: `making` has the store keep the maker's own finished sign-in
 // through Auth before the make commits.
 
@@ -8,7 +8,6 @@ import {
 	invalid,
 	type P4Principal,
 	type PersonId,
-	type Reference,
 	type Self,
 	type Watchable,
 } from "@earendil-works/p4/v1";
@@ -37,7 +36,9 @@ export function serveBuiltInKind(
 			const account = self.get(ModelProviderAccount, { provider, providerType: type.providerType });
 			const row = self.liveQuery(store.rows.one, { provider }, { first: 1 });
 			return {
-				info: infoOf(self, row, account, type),
+				info: infoOf(self, row, type),
+				// Read whole: a model list shows every model of its provider.
+				models: self.list("models", account.infos).value,
 				// A thing whose row is gone (removed with it a moment ago) has no source left: its stored one.
 				source: self.derive([row, store.notFollowed], ([{ rows }, notFollowed]) =>
 					sourceInfo(rows[0]?.source ?? STORED, notFollowed),
@@ -80,17 +81,13 @@ function sourceInfo(source: ModelProviderRow["source"], notFollowed: readonly st
 	return { ...source, followed: !notFollowed.includes(source.variable) };
 }
 
-/**
- * A model provider's `info`: its row (`row`: how it signed in, whether it needs sign-in again) and its account's
- * models (`ModelProviderAccount`, shared by every holder).
- */
+/** A model provider's `info`: its row (`row`: how it signed in, whether it needs sign-in again). */
 function infoOf(
 	self: Self<P4Principal>,
 	row: Watchable<{ readonly rows: readonly ModelProviderRow[] }>,
-	account: Reference<typeof ModelProviderAccount>,
 	type: ModelProviderType,
 ): Watchable<ModelProviderInfo> {
-	return self.derive([row, account.account], ([{ rows }, now]): ModelProviderInfo => {
+	return self.derive([row], ([{ rows }]): ModelProviderInfo => {
 		const found = rows[0];
 		return {
 			providerType: type.providerType,
@@ -98,7 +95,6 @@ function infoOf(
 			method: found?.method ?? "api_key",
 			// A thing whose row is gone (removed with it a moment ago) can be signed in to again only.
 			status: found?.status ?? "signInAgain",
-			models: now?.infos ?? [],
 		};
 	});
 }

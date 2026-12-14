@@ -28,7 +28,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { AttemptId } from "@earendil-works/p4/v1/auth";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
-import { ModelProviderV1, ProviderId } from "@earendil-works/p4/v1/providers";
+import { ModelProviderV1, ModelProviderV2, ProviderId } from "@earendil-works/p4/v1/providers";
 import { messages } from "./messages.ts";
 import { radiusPlugin } from "./plugin.ts";
 
@@ -454,13 +454,16 @@ export const RadiusMachineId = str<RadiusMachineId>();
 
 /**
  * Radius's models in Pi (`pi.radius.models`, a model provider): the one thing of it is made by this plugin only, in
- * Global while the Pi is signed in to Radius and the Radius thing's `models` switch is on (no make). Its `info` lists
+ * Global while the Pi is signed in to Radius and the Radius thing's `models` switch is on (no make). Its `models` list
  * Radius's models while the Pi is signed in, none otherwise; Use's `authorize` gives the Pi's sign-in's fresh bearer;
  * `signInAgain` is refused: the Pi signs in under Global → Radius. It can be moved and shared as any model provider.
+ * Version 2 implements `ModelProviderV2` (the models a list of their own).
  */
-export const RadiusModels = radiusPlugin.thing("models", {
-	implements: ModelProviderV1,
-	version: 1,
-	ticks: {},
-	input: obj({}),
-});
+export const RadiusModels = radiusPlugin
+	.thing("models", {
+		implements: ModelProviderV1,
+		version: 1,
+		ticks: {},
+		input: obj({}),
+	})
+	.evolve((e) => e, { implements: ModelProviderV2 });

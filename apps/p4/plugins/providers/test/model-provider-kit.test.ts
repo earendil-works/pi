@@ -1,4 +1,4 @@
-// The built-in model provider kinds against `ModelProviderV1`'s contract test kit (`modelProviderCases`,
+// The built-in model provider kinds against `ModelProviderV2`'s contract test kit (`modelProviderCases`,
 // `/v1/testing`): what every model provider kind keeps, for a provider a person made with an API key.
 
 import { modelProviderCases } from "@earendil-works/p4/v1/testing";

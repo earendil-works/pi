@@ -41,7 +41,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { memo, type ReactNode, type Ref, useCallback, useImperativeHandle, useMemo, useState } from "react";
 import type { ProviderId, ProviderRows } from "./contract.ts";
-import { ModelProviderV1 } from "./contract.ts";
+import { ModelProviderV2 } from "./contract.ts";
 import type { ModelPickerHandle, ModelPickerProps, ModelPickerVariant } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { groupedModels, type ListedModel, listedProviders, type ModelGroup, rankedModels } from "./model-list.ts";
@@ -454,7 +454,7 @@ function PickModel({
 			</SearchableDropdown.Root>
 			{adding && addProvidersAt !== undefined ? (
 				<AddThing
-					kind={ModelProviderV1}
+					kind={ModelProviderV2}
 					onAdded={() => setAdding(false)}
 					onClose={() => setAdding(false)}
 					workspace={addProvidersAt}

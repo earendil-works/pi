@@ -46,7 +46,7 @@ import {
 	type ListedProvider,
 	type ModelId,
 	type ModelInfo,
-	ModelProviderV1,
+	ModelProviderV2,
 	type ProviderId,
 	type ProviderRows,
 	SessionModels,
@@ -204,7 +204,7 @@ class ProviderHolding {
 			.sort(([a, one], [b, other]) => other.depth - one.depth || (a < b ? -1 : a > b ? 1 : 0))
 			.flatMap(([thing, { kind, implements: face }]) => {
 				// The answers are keyed by thing id: `Object.entries` gives the key as text.
-				const provider = idOf(ModelProviderV1, { thing: thing as ThingId, kind, implements: face });
+				const provider = idOf(ModelProviderV2, { thing: thing as ThingId, kind, implements: face });
 				return provider === undefined ? [] : [provider];
 			});
 		this.#kinds = Object.fromEntries(this.#providers.map((provider) => [provider, answers[provider]!.kind]));

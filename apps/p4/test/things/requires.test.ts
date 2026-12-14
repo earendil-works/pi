@@ -20,7 +20,7 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
+import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import type { Requirement } from "@earendil-works/p4/v1/server";
 import { modelOfferedCheck } from "@earendil-works/p4/v1/server/sessions";
 import { builtInPlugin, ids, pluginFacet, testModelProvider } from "@earendil-works/p4/v1/testing";
@@ -202,7 +202,7 @@ describe("a `check` requirement: the sessions plugin's model check (ERNDL-1260)"
 			const require = (provider: string, model: string) => {
 				FIXED.requires = [
 					modelOfferedCheck(space, {
-						provider: ids.thing(provider, ModelProviderV1),
+						provider: ids.thing(provider, ModelProviderV2),
 						model: ids.model(model),
 						thinking: "off",
 					}),

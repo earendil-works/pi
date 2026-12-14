@@ -35,7 +35,7 @@ import type { InterfaceHeld, SessionObjects, SessionSettings } from "@earendil-w
 import {
 	BUILT_IN_MODEL_PROVIDERS,
 	type ModelId,
-	ModelProviderV1,
+	ModelProviderV2,
 	type ProviderId,
 	SessionModels,
 } from "../contract.ts";
@@ -57,7 +57,7 @@ afterEach(() => s.close());
 /** What one case gets: the session's id, the held model provider, two of its models, and the case's own parts. */
 type Case = {
 	readonly session: SessionId;
-	readonly held: InterfaceHeld<typeof ModelProviderV1>;
+	readonly held: InterfaceHeld<typeof ModelProviderV2>;
 	readonly models: readonly ModelId[];
 	readonly ctx: Ctx<P4Principal>;
 };
@@ -73,16 +73,18 @@ async function withSession<T>(fn: (c: Case) => Promise<T>): Promise<T> {
 	return s.host.root(
 		async (ctx) => {
 			const ref = await ctx.get(Anthropic.contract, { workspace: session, thing });
-			const held: InterfaceHeld<typeof ModelProviderV1> = {
+			const held: InterfaceHeld<typeof ModelProviderV2> = {
 				thing,
 				workspace: session,
 				depth: 0,
 				kind: Anthropic.name,
-				implements: ModelProviderV1.name,
+				implements: ModelProviderV2.name,
 				ref,
 				granted: ref.granted,
 			};
-			const models = ref.info.value.models.map(({ model }) => model);
+			const watch = await ref.models.watch(ctx);
+			const models = watch.value.rows.map(({ model }) => model);
+			await watch.stop();
 			return fn({ session, held, models, ctx });
 		},
 		context,
@@ -329,7 +331,7 @@ function settable<T>(initial: T) {
 const STAND_IN = ids.session("s");
 
 /** The stand-in session's model provider. */
-const P = ids.thing("P", ModelProviderV1);
+const P = ids.thing("P", ModelProviderV2);
 
 /**
  * The models in use over a stand-in session: `SessionModels` listing provider `P` (complete), its rows offering `rows`,

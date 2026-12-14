@@ -1,16 +1,23 @@
-// A model provider's Settings face: its own sign-in, and a Sign in again whose finished attempt `signInAgain` refuses
-// says why inside its sheet, which stays open.
+// A model provider's Settings face: its own sign-in, its models' count following its models list, and a Sign in again
+// whose finished attempt `signInAgain` refuses says why inside its sheet, which stays open.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { constant, BACKGROUND_CONTEXT as context, Pi } from "@earendil-works/p4/v1";
 import type { AttemptId } from "@earendil-works/p4/v1/auth";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/p4/v1/testing/page";
+import {
+	type PageStandIns,
+	pageStandIns,
+	standIn,
+	standInRows,
+	standInValue,
+} from "@earendil-works/p4/v1/testing/page";
 import { componentOf, ThingPart } from "@earendil-works/p4/v1/web";
 import { SignInForm, type SignInFormProps } from "@earendil-works/p4/v1/web/auth";
 import { waitFor } from "@testing-library/dom";
-import { builtInKindOf } from "../contract.ts";
+import { builtInKindOf, type ModelInfo } from "../contract.ts";
+import { ModelRows } from "../model-rows.ts";
 import { own } from "./own-ids.ts";
 
 const pi = ids.workspace("pi");
@@ -35,8 +42,18 @@ function FinishedSignIn({ onDone }: SignInFormProps) {
 	);
 }
 
+/** A model's summary, named `name`. */
+const model = (name: string): ModelInfo => ({
+	model: own.model(name),
+	name,
+	reasoning: false,
+	contextWindow: 1000,
+	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+});
+
 describe("a Radius model provider", () => {
 	let page: PageStandIns;
+	const models = standInRows("models", ModelRows, [model("a")]);
 
 	beforeEach(async () => {
 		page = await pageStandIns(
@@ -51,14 +68,15 @@ describe("a Radius model provider", () => {
 				components: [componentOf(SignInForm, FinishedSignIn)],
 				// `signInAgain` refused: no answer for it.
 				serve: [
-					standIn(Radius, ({ answer }) => ({
+					models,
+					standIn(Radius, ({ self, answer }) => ({
 						info: constant({
 							providerType: own.providerType("radius"),
 							providerName: "Radius",
 							method: "oauth",
 							status: "signedIn",
-							models: [],
 						}),
+						models: models.list(self, "models").value,
 						source: constant({ kind: "stored" as const }),
 						authorize: (args, ctx) => answer("authorize", args, ctx),
 						signInAgain: (args, ctx) => answer("signInAgain", args, ctx),
@@ -76,6 +94,16 @@ describe("a Radius model provider", () => {
 		await page.screen.findByText("Signed in · subscription");
 		await page.screen.findByText("Sign in again");
 		await page.screen.findByText("Models");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("counts its models as its models list has them", async () => {
+		models.set([model("a")]);
+		page.render(<Provider thing={personal} />);
+		const count = () => document.querySelector("[data-providers-models-open]")?.textContent ?? "";
+		await waitFor(() => assert.match(count(), /Models\s*1$/));
+		models.set([model("a"), model("b")]);
+		await waitFor(() => assert.match(count(), /Models\s*2$/));
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -111,6 +139,8 @@ describe("a login following an environment variable", () => {
 		followed: true,
 	});
 
+	const models = standInRows("anthropic-models", ModelRows, []);
+
 	beforeEach(async () => {
 		source.set({ kind: "env", variable: "ANTHROPIC_API_KEY", followed: true });
 		page = await pageStandIns(
@@ -124,14 +154,15 @@ describe("a login following an environment variable", () => {
 				builtIns: ["things", "mentions", "transcript", "preferences", "providers"],
 				components: [componentOf(SignInForm, FinishedSignIn)],
 				serve: [
+					models,
 					standIn(Anthropic, ({ self, answer }) => ({
 						info: constant({
 							providerType: own.providerType("anthropic"),
 							providerName: "Anthropic",
 							method: "api_key",
 							status: "signedIn",
-							models: [],
 						}),
+						models: models.list(self, "models").value,
 						source: source.watch(self),
 						authorize: (args, ctx) => answer("authorize", args, ctx),
 						signInAgain: (args, ctx) => answer("signInAgain", args, ctx),

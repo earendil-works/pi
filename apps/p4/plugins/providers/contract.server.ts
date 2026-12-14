@@ -1,6 +1,7 @@
 // The providers plugin's contract for server code (`@earendil-works/p4/v1/server/providers`): pi-ai's providers
 // the built-in kinds sign in with (`ModelProviderTypes`), where a model provider kind defines its models
-// (`ModelDefinitions`, with pi-ai's models as summaries and plain definitions: `modelInfo`, `modelDefinition`), whether
+// (`ModelDefinitions`, with pi-ai's models as summaries and plain definitions: `modelInfo`, `modelDefinition`), a
+// kind's models as the rows of its `models` list (`ModelRows`, `modelRows`), whether
 // a list offers a model (`listOffers`), the sign-in flow over a pi-ai provider's login (`piAiFlow`), and a pi-ai
 // credential a plugin stores in Secrets with its request auth, refreshed under its row's lease (`authorizeStored`,
 // `settleStored`), as the built-in kinds keep theirs.
@@ -28,6 +29,7 @@ import type { CredentialChange } from "./stored-credential.ts";
 export { piAiFlow } from "./credential-flows.ts";
 export { listOffers } from "./list-offers.ts";
 export { modelDefinition, modelInfo } from "./model-definitions.ts";
+export { ModelRows, modelRows } from "./model-rows.ts";
 export { authorizeStored, CredentialChange, settleStored } from "./stored-credential.ts";
 
 /**

@@ -25,13 +25,13 @@ import {
 	ListedProvider,
 	LoginSource,
 	ModelId,
-	ModelInfo,
 	ProviderId,
 	ProviderRows,
 	ProviderTypeId,
 	RequestAuth,
 	SignInMethod,
 } from "./contract.ts";
+import { ModelRows } from "./model-rows.ts";
 import { providersPlugin } from "./plugin.ts";
 import { CredentialChange } from "./stored-credential.ts";
 
@@ -119,17 +119,17 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 
 /**
  * Model provider `provider`'s account at pi-ai's provider `providerType` (its kind's), the same for every holder: its
- * pi-ai provider, its provider's name, its account's models as pi-ai's definitions (plain JSON) and as summaries;
- * `null` while it has no row of that provider (or its provider is gone). Live once its provider is loaded.
+ * account's models as summaries (`infos`, the rows its `models` list reads; none while it has no row of that provider
+ * or its provider is gone), and one of them as pi-ai's definition (plain JSON; `null`: it has no such model). Live once
+ * its provider is loaded.
  */
 export const ModelProviderAccount = providersPlugin.local("model-provider-account", {
-	version: 1,
+	// 2: the models an ordered member and a definition by id (they were two parallel arrays, rebuilt at each change).
+	version: 2,
 	params: { provider: ProviderId, providerType: ProviderTypeId },
 	members: {
-		account: union([
-			nul(),
-			obj({ providerType: ProviderTypeId, providerName: str(), models: arr(unknown()), infos: arr(ModelInfo) }),
-		]),
+		infos: ModelRows,
+		definition: method(obj({ model: ModelId }), union([nul(), unknown()])),
 	},
 });
 

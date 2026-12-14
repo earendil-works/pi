@@ -127,8 +127,9 @@ describe("Radius's models in Pi", () => {
 			assert.equal(ref.info.value.providerType, RADIUS_PROVIDER);
 			assert.equal(ref.info.value.status, "signedIn");
 			assert.equal(ref.info.value.method, "oauth");
+			const models = await ref.models.watch(ctx);
 			assert.deepEqual(
-				ref.info.value.models.map(({ model }) => model),
+				models.value.rows.map(({ model }) => model),
 				["radius-chat"],
 				"Radius's models offered",
 			);
@@ -140,7 +141,8 @@ describe("Radius's models in Pi", () => {
 			assert.equal((await ref.authorize!({}, ctx)).auth.apiKey, BEARER);
 			await w.managing((account, ctx) => account.signOut({}, ctx));
 			assert.equal(credential.current.value, null, "sign-out clears the selection");
-			await until(ref.info, (now) => now.models.length === 0, within("no models signed out", ctx));
+			await until(ref.models, (now) => now.rows.length === 0, within("no models signed out", ctx));
+			await models.stop();
 			assert.equal(await definitions.definition(thing, ids.model("radius-chat"), ctx), undefined, "none defined");
 		}, context);
 	});
@@ -182,10 +184,12 @@ describe("Radius's models in Pi", () => {
 		await w.t.host.root(async (ctx) => {
 			const ref = await ctx.get(RadiusModels.contract, { workspace: w.pi, thing });
 			assert.equal((await ref.authorize!({}, ctx)).auth.apiKey, BEARER);
+			const models = await ref.models.watch(ctx);
 			await w.managing((account, ctx) => account.signOut({}, ctx));
 			await accessUntil(w.t, (value) => value === undefined, "the access gone");
-			const out = await until(ref.info, (now) => now.status === "signInAgain", within("signed out", ctx));
-			assert.deepEqual(out.models, [], "no models while signed out");
+			await until(ref.info, (now) => now.status === "signInAgain", within("signed out", ctx));
+			await until(ref.models, (now) => now.rows.length === 0, within("no models while signed out", ctx));
+			await models.stop();
 			await assert.rejects(ref.authorize!({}, ctx), "no authorization while signed out");
 			await w.signIn();
 			await until(ref.info, (now) => now.status === "signedIn", within("signed in again", ctx));
@@ -282,11 +286,13 @@ describe("Radius's models with a gateway this Pi can't use", () => {
 			within("the models' object after the restart", context),
 		);
 		assert.equal(state.kind, "live", "the models' object goes live");
-		assert.equal(offered.models.value, null);
+		assert.equal(await offered.definition({ model: ids.model("radius-chat") }, context), null);
 		await next.host.root(async (ctx) => {
 			const ref = await ctx.get(RadiusModels.contract, { workspace: w.pi, thing });
 			assert.equal(ref.info.value.status, "signInAgain");
-			assert.deepEqual(ref.info.value.models, []);
+			const models = await ref.models.watch(ctx);
+			assert.deepEqual(models.value.rows, []);
+			await models.stop();
 		}, context);
 	});
 });

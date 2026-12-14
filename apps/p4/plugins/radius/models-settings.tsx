@@ -20,11 +20,14 @@ import { messages } from "./messages.ts";
 import { SETTINGS } from "./own.ts";
 import styles from "./settings.module.css";
 
-/** What the status line and the Settings part read: the provider's `info`, plain. */
-export const MODELS_READ = ["info"] as const;
+/** What the status line reads: the provider's `info`, plain (never drawn again for a model). */
+export const STATUS_READ = ["info"] as const;
+
+/** What the Settings part reads: also its models. */
+export const MODELS_READ = ["info", "models"] as const;
 
 /** The status line: see the file's head. */
-export function RadiusModelsStatus({ held }: ThingSettingsProps<typeof RadiusModels, typeof MODELS_READ>) {
+export function RadiusModelsStatus({ held }: ThingSettingsProps<typeof RadiusModels, typeof STATUS_READ>) {
 	const { t } = useMessages(messages);
 	const { status } = held.data.info;
 	return (
@@ -37,10 +40,10 @@ export function RadiusModelsStatus({ held }: ThingSettingsProps<typeof RadiusMod
 
 /** The Settings part: see the file's head. */
 export function RadiusModelsSettings({ held }: ThingSettingsProps<typeof RadiusModels, typeof MODELS_READ>) {
-	const { models, providerName } = held.data.info;
+	const { info, models } = held.data;
 	return (
 		<RowList data={{ "data-radius-models-settings": "" }}>
-			<ModelsRow models={models} providerName={providerName} />
+			<ModelsRow models={models.rows} providerName={info.providerName} />
 			<GlobalRadius />
 		</RowList>
 	);
