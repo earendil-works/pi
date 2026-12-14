@@ -4531,8 +4531,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1793: Archive runs on the parent's action (its Move): a call out keeps the parent held",
 		file: "plugins/things/workspace-settings.tsx",
-		find: "onChoose={() => archiving.run((ctx) => move.archiveWorkspace({ workspace, archived: true }, ctx))}",
-		replace: "onChoose={() => action.run((ctx) => move.archiveWorkspace({ workspace, archived: true }, ctx))}",
+		find: "archiving.run((ctx) => move.archiveWorkspace({ workspace, archived: true }, ctx))",
+		replace: "action.run((ctx) => move.archiveWorkspace({ workspace, archived: true }, ctx))",
 		tests: ["plugins/things/test/workspace-settings.test.tsx"],
 		fails: "the parent kept, the child let go",
 	},

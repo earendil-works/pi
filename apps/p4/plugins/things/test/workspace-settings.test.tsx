@@ -33,7 +33,7 @@ import {
 import { appView, HereRows, RowList, Settings, useAction, useHeld, useManagedThings } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
-import { heldStoreOf, paramsKey } from "../../../src/api/v1/web/held-store.ts";
+import { heldProbe } from "../../../test/held-probe.ts";
 import { BellKind, messages } from "../../../test/plugins/hooks-probe/contract.ts";
 import { HereRowsView } from "../workspace-settings.tsx";
 
@@ -417,13 +417,15 @@ describe("a place's Archive, a row's Hide here", () => {
 		page.render(<Settings target={{ kind: "workspace", workspace: team }} />);
 		await press(page, "[data-things-archive]");
 		await waitFor(() => assert.ok(page.log.calls.some(({ method }) => method === "archiveWorkspace")));
-		const store = heldStoreOf(page.host);
-		const read = (workspace: typeof pi) => store.peek(Workspace, paramsKey({ workspace }))?.state.value.kind;
+		const held = heldProbe(page.host);
 		page.render(<p>away</p>);
 		// Settings' holds were given back: Team lingers.
-		await waitFor(() => assert.ok(store.lingering > 0));
-		store.drain();
-		const after = { parent: read(pi), team: read(team) };
+		await waitFor(() => assert.ok(held.lingering > 0));
+		held.drain();
+		const after = {
+			parent: held.state(Workspace, { workspace: pi }),
+			team: held.state(Workspace, { workspace: team }),
+		};
 		answer();
 		assert.deepEqual(after, { parent: "live", team: undefined }, "the parent kept, the child let go");
 		assert.deepEqual(page.errors, []);

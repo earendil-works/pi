@@ -111,9 +111,9 @@ describe("the restore card", { skip: BROWSER_SKIP }, () => {
 		try {
 			await aSession(owner.page.server, owner.pi);
 			await owner.page.open("/");
-			await owner.page.browser.wait(present("[data-home-app]"));
-			// The card asks once it holds the backup thing: give it that long before reading.
-			await new Promise((resolve) => setTimeout(resolve, 1500));
+			// The card draws nothing before and after its `isNew` answers, so nothing on the page marks the answer: read it
+			// once Home drew its app tiles, its last section, whose holds load beside the card's.
+			await owner.page.browser.wait(present("[data-home-app] [data-app-tiles] [data-app-tile]"));
 			assert.equal(await owner.page.browser.evaluate(present("[data-backup-restore]")), false, "in use");
 		} finally {
 			await owner.page.close(context);
