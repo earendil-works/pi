@@ -27,11 +27,13 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import {
 	allow,
+	type Context as Ctx,
 	constant,
 	BACKGROUND_CONTEXT as context,
 	contribute,
 	DefaultApp,
 	defineFacet,
+	type JsonValue,
 	MyMarks,
 	ordered,
 	PI_WORKSPACE,
@@ -45,6 +47,8 @@ import {
 	Translations,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import type { ConversationKey } from "@earendil-works/p4/v1/harness";
+import { AgentConversation } from "@earendil-works/p4/v1/sessions";
 import { DESKTOP, ids, PHONE, Place } from "@earendil-works/p4/v1/testing";
 import * as testingPage from "@earendil-works/p4/v1/testing/page";
 import {
@@ -53,6 +57,7 @@ import {
 	type StandInPlace,
 	standIn,
 	standInRows,
+	standInValue,
 } from "@earendil-works/p4/v1/testing/page";
 import {
 	AddThing,
@@ -1099,6 +1104,60 @@ describe("page stand-ins: any other contract", () => {
 		places.set([place(webshop, "webshop"), place(ids.workspace("docs"), "docs")]);
 		// In the list's order: by key.
 		await page.screen.findByText("docs,webshop");
+		assert.deepEqual(page.errors, []);
+	});
+
+	/** What the feed's reader reads: its view. */
+	const VIEW = ["view"] as const;
+
+	it("serves a session's worker contract with `StandIn.session`, on that session's host, live", async () => {
+		const session = ids.session("release-notes");
+		const conversation = "1" as ConversationKey;
+		const view = standInValue<JsonValue>(null);
+		page = await pageStandIns(
+			{
+				tree: TREE,
+				serve: [
+					{
+						session,
+						serve: (host, calls) =>
+							host.serve(
+								AgentConversation,
+								(params, _principal, _admitted, self) => {
+									const answer = (method: string) => (args: unknown, ctx: Ctx) =>
+										calls.answer({ contract: AgentConversation.name, params, method, args }, ctx);
+									return {
+										view: () => view.watch(self),
+										entries: answer("entries"),
+										image: answer("image"),
+										submit: answer("submit"),
+										withdraw: answer("withdraw"),
+										abort: (ctx: Ctx) =>
+											calls.answer(
+												{ contract: AgentConversation.name, params, method: "abort", args: undefined },
+												ctx,
+											),
+									};
+								},
+								{ admit: () => constant(allow({ granted: ["read", "send"] })) },
+							),
+					},
+				],
+			},
+			context,
+		);
+		function Feed() {
+			const feed = useHeld(AgentConversation, { session, conversation }, VIEW);
+			return feed.kind === "ready" ? (
+				<p>{`${JSON.stringify(feed.held.data.view)} ${feed.held.can.send === undefined ? "reads" : "sends"}`}</p>
+			) : (
+				<p>{feed.kind}</p>
+			);
+		}
+		page.render(<Feed />);
+		await page.screen.findByText("null sends");
+		view.set({ entries: 1 });
+		await page.screen.findByText('{"entries":1} sends');
 		assert.deepEqual(page.errors, []);
 	});
 });

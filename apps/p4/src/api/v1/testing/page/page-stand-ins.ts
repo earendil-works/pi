@@ -32,6 +32,8 @@ import {
 	type PluginFacet,
 	type Preference,
 	Server,
+	Session,
+	type SessionId,
 	type ThingOrWorkspaceId,
 	type ViewId,
 	type WorkspaceId,
@@ -43,7 +45,7 @@ import { type UserEvent, userEvent } from "@testing-library/user-event";
 import type { JSDOM } from "jsdom";
 import { createElement, Fragment, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { callerKey, SERVER } from "../../../../app.ts";
+import { callerKey, SERVER, workerPrincipal } from "../../../../app.ts";
 import { thingsPageFacet } from "../../../../things/page-registries.ts";
 import { Pi } from "../../../../things/workspace.ts";
 import { type PageEngines, pageEngines } from "../../../../web/engines.ts";
@@ -350,13 +352,49 @@ async function hosts(
 	closers.push((ctx) => server.close(ctx));
 	const host = createHost<P4Principal>({ principalKey: callerKey, onError });
 	closers.push((ctx) => host.close(ctx));
+	const standIns = options.serve ?? [];
 	const served = defineFacet((serving) => {
 		serveStandIns(serving, model, person, calls, {
 			kinds: options.kinds ?? [],
 			workspaceKinds: options.workspaceKinds ?? [],
 		});
-		for (const standIn of options.serve ?? []) standIn.serve(serving, calls);
+		for (const standIn of standIns) if (standIn.session === undefined) standIn.serve(serving, calls);
 	});
+	// A worker host for each session a stand-in names (`StandIn.session`), serving those stand-ins, reached as the
+	// server's route reaches a session's worker (`server.ts`, `host.route(Session, …)`): the worker's host connected over
+	// a link to the server as its parent, trusted both ways, the server taking it as the session's worker. No route
+	// without one: a hold of a worker's contract then fails as not served, as before.
+	const workers = new Map<SessionId, Host<P4Principal>>();
+	for (const standIn of standIns) {
+		const { session } = standIn;
+		if (session === undefined || workers.has(session)) continue;
+		const worker = createHost<P4Principal>({
+			address: Session({ session }),
+			principal: workerPrincipal(session),
+			principalKey: callerKey,
+			onError,
+		});
+		closers.push((ctx) => worker.close(ctx));
+		const facet = defineFacet((serving) => {
+			for (const each of standIns) if (each.session === session) each.serve(serving, calls);
+		});
+		throwFailed(await worker.load([{ name: standInsPlugin.name, facet }], context));
+		workers.set(session, worker);
+	}
+	if (workers.size > 0)
+		server.route(
+			Session,
+			{
+				// Only the sessions a stand-in names have a worker.
+				authorize: (_principal, { params: { session } }) => workers.has(session),
+				resolve: async ({ params: { session } }, routing) => {
+					const [up, down] = memoryLinkPair();
+					workers.get(session)!.connect(up, { principal: SERVER, trusted: true }, routing);
+					return { link: down, principal: workerPrincipal(session), trusted: true };
+				},
+			},
+			context,
+		);
 	throwFailed(await server.load([{ name: standInsPlugin.name, facet: served }], context));
 	const [toServer, fromPage] = memoryLinkPair();
 	server.accept(fromPage, { principal: { kind: "person", person: person.person, name: person.name } }, context);
