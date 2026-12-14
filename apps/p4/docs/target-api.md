@@ -1835,42 +1835,43 @@ which a watchdog kills when the worker dies without its close; on Windows only w
   machine offline or removed). An agent's Work is checked at each channel and followed: its loss closes the agent's
   channels; a delete closes the machine's, a sign-out every one.
 - **Machine paths: one spelling, the machine's.** A path a person, an agent or a program typed (`C:/Users/ANNA/work/`,
-  NFC `한글` where the disk keeps NFD, a link, an 8.3 name) is not the machine's spelling, and two spellings of one
-  folder compared as text are two folders; case folding in JavaScript is not NTFS's either (`ς` and `σ`). So the
-  machine decides: every path p4 stores or compares is **placed** first, by `placedFolder(env, path, context)`
-  (`/v1/server`, the one minting point of `FolderPath`): the machine's `env.canonicalPath` (its realpath: links
-  resolved, the on-disk case and long names on Windows, the on-disk Unicode form on macOS), a folder there, joined as
-  its system joins one; refused `not_found`, `not_directory` or `invalid` (no full path). No path is `.normalize()`d.
-  A request takes a `TypedPath` (any full path; `LocationInput`, `McpTransportInput`), a stored row or an answer a
-  `FolderPath` (a strict schema, `PLACED_PATH_PATTERN`: a tripwire for a path that skipped the machine; a column stores
-  `FolderColumn`, no pattern), and the writers place at the write: `placedLocation(workspace, location, ctx)` for
-  server code with a `ctx` (the keeper's `place`: refused in words when the machine isn't there or can't be reached,
-  the folder is missing or a file), `placedFolder(host.env, …)` with a host. The writers: the agent thing's
-  `moveLocation` and `addAgent`, a session's start, a project's make (placed in its parent: its fixed Defaults, made
-  in the same commit, can't reach a machine from the new project), session defaults' `setFields` (a Defaults' make
-  takes placed values: the page's form gets them from `Files.folder` and `Files.home`, the agents' `make` places its
-  location first with `placedFolder` (`/v1/worker`, the same function) through the environment they get on its
-  machine, then makes once, so a location that can't be placed makes nothing), a terminal's open (the agents' `cwd` too), an MCP stdio server's folder (on
-  This device), the backup folder target's choice, the SSH and Radius connectors' `home` (once per connect), and
-  Files' `home`, `folder` and `complete` (its answer's `folder`: what the `@` completion's chips and keys are built
-  from). Equality is then `===` everywhere (no comparison key). The page and the plugins take a path apart by
-  `full-paths.ts`, never `node:path` in a page or worker facet; `npm run check:machine-paths` (part of `npm run
-  check`) holds p4's own code to it, reading its tokens, and a plugin's author runs it on their own folders
+  NFC `한글` where the disk keeps NFD, a link, an 8.3 name) is not the machine's spelling, and two spellings of one folder
+  compared as text are two folders; case folding in JavaScript is not NTFS's either (`ς` and `σ`). So the machine
+  decides: every path p4 stores or compares is **placed** first, by `placedFolder(env, path, context)` (`/v1/server`,
+  the one minting point of `FolderPath`): the machine's `env.canonicalPath` (its realpath: links resolved, the on-disk
+  case and long names on Windows, the on-disk Unicode form on macOS), a folder there, joined as its system joins one;
+  refused `not_found`, `not_directory` or `invalid` (no full path). No path is `.normalize()`d. A request takes a
+  `TypedPath` (any full path; `LocationInput`, `McpTransportInput`), a stored row or an answer a `FolderPath` (a strict
+  schema, `PLACED_PATH_PATTERN`: a tripwire for a path that skipped the machine; a column stores `FolderColumn`, no
+  pattern), and the writers place at the write: `placedLocation(workspace, location, ctx)` for server code with a `ctx`
+  (the keeper's `place`: refused in words when the machine isn't there or can't be reached, the folder is missing or a
+  file), `placedFolder(host.env, …)` with a host. The writers: the agent thing's `moveLocation` and `addAgent`, a
+  session's start, a project's make (placed in its parent: its fixed Defaults, made in the same commit, can't reach a
+  machine from the new project), session defaults' `setFields` (a Defaults' make takes placed values: the page's form
+  gets them from `Files.folder` and `Files.home`, the agents' `make` places its location first with `placedFolder`
+  (`/v1/worker`, the same function) through the environment they get on its machine, then makes once, so a location that
+  can't be placed makes nothing), a terminal's open (the agents' `cwd` too), an MCP stdio server's folder (on This
+  device), the backup folder target's choice, the SSH and Radius connectors' `home` (once per connect), and Files'
+  `home`, `folder` and `complete` (its answer's `folder`: what the `@` completion's chips and keys are built from).
+  Equality is then `===` everywhere (no comparison key). The page and the plugins take a path apart by `full-paths.ts`,
+  never `node:path` in a page or worker facet; `npm run check:machine-paths` (part of `npm run check`) holds p4's own
+  code to it, matching syntax nodes TypeScript's own parser gives, and a plugin's author runs it on their own folders
   (`plugins.md` §7, "Store only placed paths").
-- **A machine's folders on the page** are the files plugin's: `Files { workspace, machine }` (held by a person with
-  Use on the machine there) reaches them, and the folder and file pickers (section 18) browse through it: any folder
-  its connection reaches, Pi's own data folder too. Its followed `home` (version 6) is the host's `home`, placed, and `folder({ path })` (version 7) a folder placed
-  (what the location picker's Browse… stores), so `~` names
-  one folder for Files, the pickers and a new session's start (This device's is the server option `home`). A folder's
-  entries are a list of their own, `FolderListing { workspace, machine, path, folders, screen }` (`entries`: folders
-  first, then by name, `FILES_PAGE` at first, `more` widening it; `folders`: only its folders), the folder read once by
-  the server while followed (shared by every screen of it) and again after an upload landed in it or at `refresh`; what
-  a shown path names is `FileShown { workspace, machine, path }` (`entry`, followed, read again when an upload lands on
-  it). A followed read that fails answers why as its value (`ReadFailure`: `home`, `entry`, a listing's `status`), so a
-  holder shows the failure and its Retry (`refresh`), never an empty folder or a load that doesn't end. A file attached to a message from the browser lands in the workspace's uploads folder
-  in that home, `~/.pi/p4/uploads/<workspace>/`, outside any project (`Files.attach({ name })`, version 5 (ERNDL-1511):
-  the folder made when missing, the file named `<8 hex>-<name>` so two of one name never meet, its path and a single-use
-  upload address answered; section 18, "The composer's parts").
+- **A machine's folders on the page** are the files plugin's: `Files { workspace, machine }` (held by a person with Use
+  on the machine there) reaches them, and the folder and file pickers (section 18) browse through it: any folder its
+  connection reaches, Pi's own data folder too. Its followed `home` (version 6) is the host's `home`, placed, and
+  `folder({ path })` (version 7) a folder placed (what the location picker's Browse… stores), so `~` names one folder
+  for Files, the pickers and a new session's start (This device's is the server option `home`). A folder's entries are a
+  list of their own, `FolderListing { workspace, machine, path, folders, screen }` (`entries`: folders first, then by
+  name, `FILES_PAGE` at first, `more` widening it; `folders`: only its folders), the folder read once by the server
+  while followed (shared by every screen of it) and again after an upload landed in it or at `refresh`; what a shown
+  path names is `FileShown { workspace, machine, path }` (`entry`, followed, read again when an upload lands on it). A
+  followed read that fails answers why as its value (`ReadFailure`: `home`, `entry`, a listing's `status`), so a holder
+  shows the failure and its Retry (`refresh`), never an empty folder or a load that doesn't end. A file attached to a
+  message from the browser lands in the workspace's uploads folder in that home, `~/.pi/p4/uploads/<workspace>/`,
+  outside any project (`Files.attach({ name })`, version 5 (ERNDL-1511): the folder made when missing, the file named
+  `<8 hex>-<name>` so two of one name never meet, its path and a single-use upload address answered; section 18, "The
+  composer's parts").
 - **Lists:** `thingsSourceOf(self, { workspace, callerKey, kind: MachineV1 })` (ERNDL-1427, planned) lists the things of
   every kind implementing the interface, `{ kind: SshHost }` one kind's; list filters take `kind` the same way (section
   14). The access rules are unchanged; no global walk, no list per kind.
@@ -2857,8 +2858,9 @@ await topLevel(api, context)                          // "is the caller a subage
   models and locations: a send without a conversation goes to it, the session's model goes into it while it has none,
   the session's location is its, the reporter follows and reports it, and the session is named from its first input.
 - **On the server and the page** a choice for the main conversation is taken before any report names it, a move of it
-  moves the session's default (the store decides, by A's `main` in the write), and the session's views draw it (`useMainConversation`; their loading rows
-  until A answers, so no other conversation's transcript is ever drawn in its place).
+  moves the session's default (the store decides, by A's `main` in the write), and the session's views draw it
+  (`useMainConversation`; their loading rows until A answers, so no other conversation's transcript is ever drawn in its
+  place).
 - **Top-level by its record:** what only the session's top-level conversations may do (`scope: "main"`, the session's
   own fields of `pi__sessions__session__edit`) checks the calling conversation's record (`owner` unset), never its id.
 - A fork of the main conversation gets a new id, its own inbox, `pi.usage` and `pi.provider`, and Durable copies no
