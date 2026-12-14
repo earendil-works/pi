@@ -36,7 +36,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/plugins-chip.tsx`,
 		find: "useHeld(ControlPlugins, owner ? {} : undefined, read)",
 		replace: "useHeld(ControlPlugins, me === undefined ? undefined : {}, read)",
-		tests: [`${C}/test/plugins-chip.test.ts`],
+		tests: [`${C}/test/plugins-chip.test.tsx`],
 	},
 	{
 		rule: "a sign-out the server refuses rejects, the page signed in",
@@ -355,7 +355,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/popup.ts",
 		find: 'if (event.navigationType === "traverse") setOpen(false);',
 		replace: "",
-		tests: [`${C}/test/history-moves.test.ts`],
+		tests: [`${C}/test/history-moves.test.tsx`],
 		fails: 'querySelector("[data-account-popup]") === null',
 	},
 	{
@@ -563,7 +563,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/view-boundary.tsx`,
 		find: 'reportError("chrome: the page\'s view failed", error, BACKGROUND_CONTEXT);',
 		replace: "void error;",
-		tests: [`${C}/test/view-boundary.test.ts`],
+		tests: [`${C}/test/view-boundary.test.tsx`],
 	},
 	{
 		rule: "ERNDL-1254 phone: a View sheet asked for closes when the page's view changes in place",

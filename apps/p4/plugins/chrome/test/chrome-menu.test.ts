@@ -2,7 +2,7 @@
 // an app placing the chrome's items itself (`frame: "own"`, the test app's `p4-test-app.own`): the chrome adds none of
 // its own items to the bar at either width, its menu no account; the account the app placed is in the viewport's form,
 // on a desktop the account menu with the person's name (no sheet), on a phone the button opening the account sheet.
-// Light and dark.
+// One scheme, the light one (the account's form at each width on page stand-ins: `chrome-menu.test.tsx`, ERNDL-1768).
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -53,7 +53,8 @@ async function ownBarPage(
 }
 
 describe("the chrome's menu and account placed by an app in the title bar", { skip: BROWSER_SKIP }, () => {
-	for (const colorScheme of ["light", "dark"] as const) {
+	// One run each, the light scheme's, the entries seen: the rest is `chrome-menu.test.tsx`'s (ERNDL-1768).
+	for (const colorScheme of ["light"] as const) {
 		it(`gives the account as the desktop's menu on a desktop (${colorScheme})`, async () => {
 			await ownBarPage(DESKTOP, colorScheme, async ({ browser }) => {
 				await browser.click("[data-own-trailing] [data-account-menu]");

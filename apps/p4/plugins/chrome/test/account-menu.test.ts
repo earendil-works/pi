@@ -1,7 +1,8 @@
-// The account menu (`account-menu.tsx`) in a browser: who is signed in, their own page, and Sign out, which ends the page's sign-in and shows the page signed out, no error shown
-// on the way; a sign-out that fails (the server erring or gone) or that the server refuses (another provider's sign-in)
-// shows the chrome's words beside the menu, the page stays signed in, and a second click signs out. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The account menu (`account-menu.tsx`) in a browser: Sign out, which ends the page's sign-in and shows the page signed
+// out, no error shown on the way (who is signed in and their own page: `top-bar.test.tsx`, ERNDL-1768); a sign-out that
+// fails (the server erring or gone) or that the server refuses (another provider's sign-in) shows the chrome's words
+// beside the menu, the page stays signed in, and a second click signs out. Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -10,7 +11,6 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, openPage, owner } from "@earendil-works/p4/v1/testing";
 import {
-	at,
 	chromePage,
 	ERROR_TEXT,
 	failSignOut,
@@ -28,18 +28,6 @@ const WATCH_ERRORS = `new MutationObserver(() => {
 const TOKEN = `localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)})`;
 
 describe("the account menu", { skip: BROWSER_SKIP }, () => {
-	it("names the person and opens their own page", async () => {
-		await chromePage("anna", async (page) => {
-			await page.open("/");
-			await page.browser.click("[data-account-menu]");
-			await page.browser.wait(
-				`document.querySelector(":is([data-account-popup], [data-account-sheet])")?.textContent.includes("Signed in as anna")`,
-			);
-			await page.browser.click(":is([data-account-popup], [data-account-sheet]) [data-account-me]");
-			await at(page, "/me");
-		});
-	});
-
 	it("signs out: the page shows itself signed out, no error on the way", async () => {
 		await chromePage("anna", async (page) => {
 			await page.open("/");
