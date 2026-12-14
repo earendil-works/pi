@@ -960,9 +960,9 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "presence: who is here lets in only those let in on the session (a lost access takes them out)",
-		file: `${S}/presence.ts`,
-		find: "(given === null ? NOT_HERE : HERE)",
-		replace: "HERE",
+		file: `${S}/session-access.ts`,
+		find: "(given === null ? NOT_LET_IN : LET_IN)",
+		replace: "LET_IN",
 		tests: [`${S}/test/presence.test.ts`],
 	},
 	{
