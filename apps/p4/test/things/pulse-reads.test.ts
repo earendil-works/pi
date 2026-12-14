@@ -84,9 +84,10 @@ describe("a pulsed value", () => {
 		const { attaching, pulse } = await attached(r, observer);
 		pulse();
 		r.started[0]!.resolve(1);
-		await r.next(2);
+		await r.started[0]!.promise;
+		assert.equal(r.started.length, 2, "the overtaken first value is never the attachment's: read again");
 		r.started[1]!.resolve(2);
-		assert.equal((await attaching)!.value, 2, "the overtaken first value is never the attachment's");
+		assert.equal((await attaching)!.value, 2);
 		assert.deepEqual(calls, []);
 		const failing = reads();
 		const second = await attached(failing, told().observer);

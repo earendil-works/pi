@@ -34,7 +34,7 @@ import {
 import { Gives, NEW_AGENTS, type Subtree, serveThingReferences, workspaceServer } from "@earendil-works/p4/v1/server";
 import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
-import { MovePreview } from "../../src/things/moves.ts";
+import { MovePreview, type MoveReport } from "../../src/things/moves.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { eventually } from "../until.ts";
 import { Board, Defaults, FIXED_FACET, resetFixed, TestArea, TestCrew, TestLeaf, TestRoom } from "./kinds.ts";
@@ -1013,6 +1013,7 @@ describe("the move's preview, held", () => {
 				await store.make({ kind: Defaults.name, workspace: b, name: "B's", input: {}, by: BY }, context);
 				CHOICES.set(moved, lost);
 				finish.resolve();
+				await until(report, (now) => now.things.length === 0, within("the report after the overtaken read", ctx));
 				await replaced.promise;
 				assert.deepEqual(told, [[0, 0]], "never a choice naming a loss that is no loss any more");
 			} finally {
@@ -1031,23 +1032,40 @@ describe("the move's preview, held", () => {
 		for (const at of [a, b])
 			await store.setRole({ workspace: at, party, role: "editor", source: BY, by: BY }, context);
 		const box = await store.make({ kind: Board.name, workspace: a, name: "Box", input: {}, by: BY }, context);
-		await holdingPreview(ada, { parent: a, workspace: moved, to: b }, async (report, failures, ctx) => {
+		await holdingPreview(ada, { parent: a, workspace: moved, to: b }, async (report, _failures, ctx) => {
 			const told: string[] = [];
+			const renamed = Promise.withResolvers<void>();
 			(await report.watch(ctx)).start(async (call) => {
 				told.push(call.kind);
+				if (call.kind === "value" && call.value.things.some(({ name }) => name === "Unboxed")) renamed.resolve();
 			});
 			const start = Promise.withResolvers<void>(),
 				finish = Promise.withResolvers<void>();
-			waiting = { started: start.resolve, wait: finish.promise };
+			// The first read's contribution fails; the next one's recovers.
+			let reads = 0;
+			waiting = {
+				started: () => {
+					reads++;
+					if (reads === 1) start.resolve();
+					else failContribution = false;
+				},
+				wait: finish.promise,
+			};
+			failContribution = true;
 			try {
+				// A rename starts a read whose contribution fails; another rename comes while it waits: the failure is
+				// of a moment already past.
 				await store.rename({ thing: box, name: "Renamed" }, context);
 				await start.promise;
-				await store.setRole({ workspace: b, party, role: "viewer", source: BY, by: BY }, context);
+				await store.rename({ thing: box, name: "Unboxed" }, context);
 				finish.resolve();
-				await failures.first;
-				assert.deepEqual(told, ["failed"], "the read the rename started is past: only the refusal");
+				const unboxed = (now: MoveReport) => now.things.some(({ name }) => name === "Unboxed");
+				await until(report, unboxed, within("the read after the overtaken failure", ctx));
+				await renamed.promise;
+				assert.deepEqual(told, ["value"], "the overtaken failure never told: only the next read's report");
 			} finally {
 				waiting = undefined;
+				failContribution = false;
 				finish.resolve();
 			}
 		});

@@ -3957,7 +3957,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\t\tif (this.#stopped) return;\n\t\t\tif (this.#overtaken) continue;\n\t\t\tthis.#reading = false;\n\t\t\tif (this.#told",
 		replace: "\t\t\tif (this.#stopped) return;\n\t\t\tthis.#reading = false;\n\t\t\tif (this.#told",
 		tests: ["test/things/move-workspace.test.ts"],
-		fails: "never a choice naming a loss that is no loss any more",
+		fails: "the report after the overtaken read",
 	},
 	{
 		rule: "a pulsed read drops a failure a pulse overtook (page audit)",
@@ -3965,7 +3965,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\t\t\tif (this.#overtaken) continue;\n\t\t\t\tthis.#reading = false;\n\t\t\t\tthis.#told = undefined;\n",
 		replace: "\t\t\t\tthis.#reading = false;\n\t\t\t\tthis.#told = undefined;\n",
 		tests: ["test/things/move-workspace.test.ts"],
-		fails: "the read the rename started is past: only the refusal",
+		fails: "the read after the overtaken failure",
 	},
 	{
 		rule: "a pulsed value's first read is read again when a pulse overtook it (page audit)",
@@ -3973,7 +3973,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\t\tif (this.#overtaken) continue;\n\t\t\tthis.#reading = false;\n\t\t\tthis.#told = { value };\n\t\t\treturn value;\n",
 		replace: "\t\t\tthis.#reading = false;\n\t\t\tthis.#told = { value };\n\t\t\treturn value;\n",
 		tests: ["test/things/pulse-reads.test.ts"],
-		fails: "the overtaken first value is never the attachment's",
+		fails: "the overtaken first value is never the attachment's: read again",
 	},
 	{
 		rule: "a pulsed value read again the same is not told again (page audit)",
@@ -3997,7 +3997,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\tif (this.#reading) {\n\t\t\tthis.#overtaken = true;\n\t\t\treturn;\n\t\t}\n",
 		replace: "\t\tif (this.#reading) return;\n",
 		tests: ["test/things/move-workspace.test.ts"],
-		fails: "the four people from A",
+		fails: "the report after the overtaken read",
 	},
 	{
 		rule: "a pulsed read waits for the commit that pulsed it to end (page audit)",
