@@ -354,7 +354,9 @@ class OnRoutine {
 
 	/**
 	 * Follows `source`, failed with no value, until its first good value (`true`), or until it or the owner ends
-	 * (`false`): a subscriber of its own, since a watch has nothing to start at.
+	 * (`false`). A subscriber of its own rather than `watch`, which waits too (ERNDL-1797): a routine waits for a value,
+	 * while a watch also opens at a failure with a last good value, which a routine must not call with, and a source's
+	 * end ends a routine quietly where a watch rejects.
 	 */
 	#firstValue(source: Source): Promise<boolean> {
 		const signal = this.#owner.context.abortSignal;

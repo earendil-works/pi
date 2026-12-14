@@ -201,8 +201,11 @@ export class Derive extends Source implements Dependent {
 			after = this.value;
 		} catch (error) {
 			// A failure its watches were not told yet, also a first one of a derive that never had a value (its
-			// subscribers wait for its first outcome); none: nothing to tell.
-			if (before !== TOLD && this.#state.kind === "failed") this.failWatches(error, context);
+			// subscribers wait for its first outcome); none: nothing to tell. Told one, a last good value it gained in
+			// the batch (a value read mid-batch, then a failure) tells a watch waiting to open that it can (ERNDL-1797).
+			if (this.#state.kind !== "failed") return;
+			if (before !== TOLD) this.failWatches(error, context);
+			else if (this.#good !== NO_VALUE) this.tellStartable();
 			return;
 		}
 		this.#retired = false;

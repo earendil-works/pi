@@ -2945,23 +2945,37 @@ The rule: a followed member (`listOf`, `whileFollowed`, section 5) runs only whi
   paused and never retried. A rejection cannot tell a failure the source recovers from from an end, so the wait is
   `watch`'s. `watch` on a source whose start is `none` (a paused reader, a derive over one, a reference's or replica's
   followed member) or a failure with no last good value (a first run that failed, a member failed or not granted
-  before the reference saw a value) follows it until a watch can start: a value, or a failure after one (a re-bind to
-  a member failed with a last value), then opens there (`openWhenValued`). A failure before that is waited through, as
-  a reference's first values are (`firstValues`): the source recovers on its own while followed (a derive recomputes,
-  a list's source attaches again after its backoff, a later binding brings the member back), and the waiting follow is
-  what keeps it followed. It rejects only when the source ends (with the end's error: `Source.ended`, which each source
-  that can end answers from its own state, its owner, reference or attempt gone) or the context aborts. Each pass of
-  the wait is for the source's next frame or its end: nothing polls, and one waiting subscriber per pending watch is
-  removed when it resolves, rejects or aborts. So a UI binding (`useWatch`, `watchStore`, `TuiScope.watch`) keeps its
-  watch while its component is mounted (D5) and shows the member once it heals. While it waits its snapshot is
-  `undefined` (a read throws the failure; `ref.state` shows a failed reference); a failure that arrives during the wait
-  is not pushed to it, since a watch starts at a value (`WatchHandle.value` is `T`). Reading `.value` follows nothing:
-  it throws `not_ready` or the failure. `openWatch` (keyed watches, document handles) still throws when there is
-  nothing to start at. **Native sources keep the old rule:** a `NativeWatchable`'s `watch` (a writable, a registry
-  value) with a failure and no last value (a registry whose first `compose` threw) still rejects with the failure. The
-  change covers the JSON sources members and derives are made of, where the dropped watch was found; a native has no
-  followed member behind it that a watch's follow would make run, and a registry's readers wait for a usable value
-  through `host.registry` (as `useRegistry` does) before they watch.
+  before the reference saw a value) follows it until a watch can start: a value, or a failure after one, then opens
+  there (`openWhenValued`). A failure before that is waited through, as a reference's first values are
+  (`firstValues`): the source recovers on its own while followed (a derive recomputes, a list's source attaches again
+  after its backoff, a later binding brings the member back), and the waiting follow is what keeps it followed.
+  - **What wakes it:** each frame of the source (a value; a failure, since a re-bind to a member failed with a last
+    value is a failure call), its end, and `Subscriber.startableNow`: a failure that gains a last value while its
+    subscribers were told one already (a value and a failure in one batch, a derive read mid-batch, a re-bind to a
+    member failed after a value) sends no second failure call, so the source tells the waiting subscriber alone.
+    Nothing polls: each pass waits for one of these; one waiting subscriber per pending watch is removed when it
+    resolves, rejects or aborts.
+  - **What rejects it:** the context's abort, or the source's end, with the end's error (`Source.ended`, which each
+    source that can end answers from its own state: its owner, reference or attempt gone). A reference's member
+    rejects with its reference's end (`released` for a release while a watch waited), never the member's own failure
+    a read keeps; one that forwards directly to an ended reference's member (a re-exposure, chains too) rejects with
+    that reference's end at once, while one with a kept value still opens at it (section 7). A derive over an ended
+    source is no end: it stays live on what it computes. A watch asked for inside a commit or a compute throws
+    `invalid/reentrant` before it waits. A `self.follow` source watched before it attached throws its `not_ready` at
+    once: a use before the attachment is an activation-order error, not a failure to wait through.
+  - **What a UI shows meanwhile:** a UI binding (`useWatch`, `watchStore`, `TuiScope.watch`) keeps its watch while its
+    component is mounted (D5) and shows the member once it heals. While it waits its snapshot is `undefined`: only a
+    read of the member shows its failure (it throws it); `ref.state` is the object's state, `live` in these cases. A
+    failure that arrives during the wait is not pushed to it, since a watch starts at a value (`WatchHandle.value` is
+    `T`). Reading `.value` follows nothing: it throws `not_ready` or the failure.
+  - **Native sources reject:** a `NativeWatchable`'s `watch` (a writable, a registry value) with a failure and no last
+    value (a registry whose first `compose` threw) rejects with the failure (the owner's decision). A native has no
+    followed member behind it that a watch's follow would make run, and a registry's readers wait for a usable value
+    through `host.registry` (as `useRegistry` does) before they watch.
+  - **The direct keyed opens reject too:** `ref.member.watch(key, ctx)` and `ref.member.at(key).watch(ctx)` open the
+    key's source at once (`openWatch`) and reject when it has nothing to start at, as document handles do. A key is
+    loaded before it is watched, but an older reader's key is read through a version mapping, which can fail with no
+    last value; the same key re-exposed as a member is a member and waits.
 - **Activation computes the derives** whose sources have values; one over a followed member nobody follows yet
   (`none`) computes once that member has a value.
 
@@ -2993,8 +3007,9 @@ type NativeWatchCall<T> = { kind: "value"; value: T } | { kind: "failed"; error:
   value arrives as `[["r", value]]` (folded with the failure for a busy listener). A failed derive recomputes on every
   later change of its sources and on a re-bind (self-healing). Nor does a recoverable failure reject a JSON source's
   `watch`: one asked for before the source's first value waits for it (section 11, "A source with nothing to start a
-  watch at", which also says why natives keep rejecting). A watch ends only when nothing can come back: its owner
-  ended (`ended`), `stop()` or a cancelled context, a throwing listener (`listener_error`), `storage_failed`. `self.on`
+  watch at", which also says why natives and the direct keyed opens reject). A watch ends only when nothing can come
+  back: its owner ended (`ended`), `stop()` or a cancelled context, a throwing listener (`listener_error`),
+  `storage_failed`. `self.on`
   handlers are not called for failures: a routine waits for the next good value (the failure is reported where it
   happens: the derive's owner reports `derive_failed { object, member?, error }` once per failure episode, the first
   failure after a value or after creation, not for a derive failing only because a source failed). `ref.state` stays

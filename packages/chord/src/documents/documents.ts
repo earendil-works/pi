@@ -286,7 +286,7 @@ export class Documents {
 
 	/** Throws `released` once the object ended. */
 	assertLive(): void {
-		if (this.#state === "ended") throw this.released();
+		if (this.ended) throw this.released();
 	}
 
 	/** Throws `released` once `token` is sealed or the object is ending: no new work takes the line. */

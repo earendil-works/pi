@@ -27,6 +27,12 @@ export interface Subscriber {
 	 * ends `ended` once it delivered what it was given, others end now.
 	 */
 	endAfterDelivery(): void;
+	/**
+	 * The source can start a watch now though this batch gave no call (ERNDL-1797: a failure gained a last good value
+	 * while its subscribers had been told one, so no second failure call is sent): only a subscriber waiting to open a
+	 * watch (`openWhenValued`) takes it; the others had the failure.
+	 */
+	startableNow?(): void;
 }
 
 /**
@@ -129,6 +135,8 @@ export abstract class Source implements Watchable<JsonValue> {
 	 * followed until it has (`openWhenValued`), then watched; rejects only when it ends or `context` aborts first.
 	 */
 	async watch(context: Context): Promise<Watch<JsonValue>> {
+		// Checked before the wait too: a reentrant watch never subscribes (`openWatch` checks for its direct callers).
+		this.batch.assertOutside("watch");
 		if (!startable(this)) return openWhenValued(this, () => this.openWatch(context), context);
 		return this.openWatch(context);
 	}
@@ -217,6 +225,14 @@ export abstract class Source implements Watchable<JsonValue> {
 		// Allocated only for a retirement, which is rare.
 		const visited = new Set<Dependent>();
 		this.dependents.sourceRetired(visited);
+	}
+
+	/**
+	 * Tells its subscribers that a watch can start now though this batch gives them no call (`Subscriber.startableNow`):
+	 * a failure its subscribers were told already now has a last good value (a value and a failure in one batch).
+	 */
+	protected tellStartable(): void {
+		if (this.#subscribers !== undefined) for (const subscriber of this.#subscribers) subscriber.startableNow?.();
 	}
 
 	/** Queues one frame on every watch and feeds it to every subscriber. */
@@ -324,18 +340,22 @@ export function notReady(error: unknown): boolean {
  * the end's error) or `context` aborts.
  */
 export async function openWhenValued<W>(source: Source, open: () => W, context: Context): Promise<W> {
+	// An ended source tells a new subscriber nothing: it opens (throwing the end's error) with no waiter registered.
+	if (source.ended) return open();
 	let frame = Promise.withResolvers<void>();
 	let ended = false;
 	const end = () => {
 		ended = true;
 		frame.resolve();
 	};
-	// Woken by every frame, a failure too: a re-bind to a member failed after a value is startable by a failure call.
-	const waiting: Subscriber = { advance: () => frame.resolve(), end, endAfterDelivery: end };
+	// Woken by every frame, a failure too (a re-bind to a member failed after a value is startable by a failure call),
+	// and by a failure gaining a last value with no call (`startableNow`).
+	const wake = () => frame.resolve();
+	const waiting: Subscriber = { advance: wake, end, endAfterDelivery: end, startableNow: wake };
 	source.subscribe(waiting);
 	try {
 		// Followed now, it may have one at once (a followed member over a document of this host). Each pass waits for the
-		// source's next frame or its end: nothing polls, and a source that ended before the call says so (`ended`).
+		// source's next frame, `startableNow` or its end: nothing polls.
 		while (!ended && !source.ended && !startable(source)) {
 			await awaitWithContext(frame.promise, context);
 			frame = Promise.withResolvers<void>();

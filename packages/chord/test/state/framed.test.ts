@@ -206,7 +206,7 @@ describe("a framed source failing and recovering in one batch", () => {
 		}, context);
 		expect(calls).toEqual([]);
 		expect(errors).toEqual([]);
-		expect(source.detached).toBe(true);
+		expect(source.ended).toBe(true);
 	});
 });
 
@@ -424,5 +424,28 @@ describe("a framed source's availability (ERNDL-1242)", () => {
 		expect([watch.value, source.followers]).toEqual([{ n: 1 }, 1]);
 		await watch.stop();
 		expect(source.followers).toBe(0);
+	});
+
+	// Astra, ERNDL-1797 review round 1: told a failure, the next failure sends no call, though it now has a last value.
+	it("opens a watch waiting through a failure when a value and a failure in one batch give it a last value", async () => {
+		const { source, batch, calls, subscribe } = fed();
+		subscribe();
+		batch.commit(() => source.fail(new Error("first run failed")), context);
+		let opened: unknown = "pending";
+		const watching = source.watch(context).then((watch) => {
+			opened = watch.value;
+			return watch;
+		});
+		await microtasks();
+		expect(opened).toBe("pending");
+		batch.commit(() => {
+			source.put({ n: 2 });
+			source.fail(new Error("failed again"));
+		}, context);
+		const watch = await watching;
+		// Open at the last value, as a watch asked for now; the subscriber told the failure gets no second one.
+		expect([watch.value, (await source.watch(context)).value]).toEqual([{ n: 2 }, { n: 2 }]);
+		expect(calls.map(({ kind }) => kind)).toEqual(["failed"]);
+		await watch.stop();
 	});
 });

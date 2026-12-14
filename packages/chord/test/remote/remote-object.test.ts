@@ -2800,8 +2800,8 @@ describe("a followed member's replica (ERNDL-1242)", () => {
 			expect((await again).value).toEqual(["third"]);
 		});
 
-		it("drops the first follow's fresh failure: the later watch is not rejected", async () => {
-			const { peer, hold, again } = await refollowed();
+		it("drops the first follow's fresh failure: the member still has no outcome, and the later watch opens", async () => {
+			const { peer, hold, again, feed: f } = await refollowed();
 			const error = wireError(new ChordError({ code: "unavailable", message: "old failure" }));
 			peer.send({
 				kind: "state",
@@ -2810,6 +2810,9 @@ describe("a followed member's replica (ERNDL-1242)", () => {
 				],
 			});
 			await delivered();
+			// Dropped (Astra, ERNDL-1797 review round 1: the waiting watch no longer rejects on a failure, so only the
+			// read tells that the stale failure was not taken).
+			expect(() => f.items.value).toThrow(expect.objectContaining({ code: "not_ready" }));
 			peer.send(items(hold, [["r", ["third"]]], 3));
 			expect((await again).value).toEqual(["third"]);
 		});

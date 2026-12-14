@@ -203,6 +203,33 @@ describe("activation", () => {
 		expect([a.attachments, a.detached]).toEqual([a.attachments, a.attachments]);
 		await host.close(context);
 	});
+
+	// Astra, ERNDL-1797 review round 1: a use before the attachment is an activation-order error, not a first failure a
+	// watch waits through (an opener awaiting it would wait for its own activation).
+	it("a watch asked for before it attached (in a native's open) rejects `not_ready` at once", async () => {
+		const runtime = new Runtime(3);
+		let early: Promise<unknown> | undefined;
+		const { host } = await loaded((h) =>
+			h.serve(View, (_, self) => {
+				const a = self.follow(runtime.attach);
+				self.open(
+					async () => {
+						early = a.watch(context).then(
+							() => "opened",
+							(error: ChordError) => error.code,
+						);
+						return null;
+					},
+					async () => {},
+				);
+				return { a, sum: constant(0) };
+			}),
+		);
+		const view = await host.get(View, {}, context);
+		expect(await early).toBe("not_ready");
+		expect((await view.a.watch(context)).value).toEqual({ n: 3 });
+		await host.close(context);
+	});
 });
 
 describe("ends (R4)", () => {

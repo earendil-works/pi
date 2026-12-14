@@ -180,9 +180,23 @@ export class ReferenceSource extends Source implements Dependent {
 		this.#unseen = seen;
 	}
 
-	/** Whether its reference ended: it keeps what a read gave then, and nothing reaches a watch of it any more. */
+	/**
+	 * Whether its reference ended, or the reference's member it forwards to directly did (a re-exposure of an ended
+	 * reference, chains too): nothing reaches a watch of it from there, so a watch waiting to open rejects (`#end`).
+	 */
 	override get ended(): boolean {
-		return this.#state.kind === "ended";
+		return this.#end !== undefined;
+	}
+
+	/**
+	 * The end's error of its reference, or of the reference it forwards to directly (`ended`): what a watch with nothing
+	 * to open at rejects with, never the member's failure a read keeps. A derive between them is no forwarding: it
+	 * computes on the last value and stays live (design §7).
+	 */
+	get #end(): ChordError | undefined {
+		const state = this.#state;
+		if (state.kind === "ended") return state.error;
+		return state.kind === "bound" && state.source instanceof ReferenceSource ? state.source.#end : undefined;
 	}
 
 	/** Whether it never had a value (a watch waits for its reference's values first). */
@@ -266,7 +280,8 @@ export class ReferenceSource extends Source implements Dependent {
 		try {
 			start = this.start();
 			if (start.kind === "none") throw this.unreadable();
-			if (start.kind === "failed" && start.last === undefined) throw start.error;
+			// Ended (here or where it forwards to): the end's error, `released` for a release while a watch waited.
+			if (start.kind === "failed" && start.last === undefined) throw this.#end ?? start.error;
 			const value = start.kind === "value" ? start.value : start.last!;
 			watch = new Watch(value, () => this.unsubscribe(watch), this.batch.reportListener);
 			this.subscribe(watch);
@@ -391,17 +406,22 @@ export class ReferenceSource extends Source implements Dependent {
 		// Ended first: whatever stops following it now changes nothing (its reference told its object it left).
 		this.#state = { kind: "ended", error, kept };
 		this.#framed = undefined;
-		// A copy: an ending watch unsubscribes itself.
+		// A copy: an ending watch unsubscribes itself. Each subscriber dropped is a follow let go of (as
+		// `Source.endWatches` does); the leases and derives that follow it let go on their own.
 		const passed = this.#passed;
 		this.#passed = undefined;
-		if (passed !== undefined) for (const subscriber of [...passed]) subscriber.end(ENDED);
+		if (passed !== undefined)
+			for (const subscriber of [...passed]) {
+				this.unfollow();
+				subscriber.end(ENDED);
+			}
 		this.dependents.invalidate();
 	}
 
 	/**
 	 * Delivers a move's frame: the diff from the watches' value to the new member's; a failure unless they were told one
-	 * already (a first one reaches watches waiting for a first outcome, ERNDL-1242); nothing while the new member has
-	 * none.
+	 * already (a first one reaches watches waiting for a first outcome, ERNDL-1242; told one, a new member failed with a
+	 * last good value tells a watch waiting to open that it can, ERNDL-1797); nothing while the new member has none.
 	 */
 	deliver(context: Context): void {
 		const framed = this.#framed;
@@ -412,6 +432,9 @@ export class ReferenceSource extends Source implements Dependent {
 		const before = framed.shown;
 		if (start.kind === "failed") {
 			if (before !== TOLD) this.#call({ kind: "failed", error: handedOut(start.error) }, context);
+			// Told one already, a member failed with a last good value now: a watch waiting to open can (ERNDL-1797).
+			else if (start.last !== undefined && this.#passed !== undefined)
+				for (const subscriber of this.#passed) subscriber.startableNow?.();
 			return;
 		}
 		const after = start.value;

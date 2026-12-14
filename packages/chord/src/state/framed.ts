@@ -82,11 +82,6 @@ export abstract class FramedSource extends Source {
 		return this.#state.kind === "failed" ? this.#state : undefined;
 	}
 
-	/** Whether its owner ended. */
-	get detached(): boolean {
-		return this.#state.kind === "detached";
-	}
-
 	get value(): JsonValue {
 		const state = this.#state;
 		if (state.kind === "value") return state.value;
@@ -204,7 +199,8 @@ export abstract class FramedSource extends Source {
 	/**
 	 * Delivers the batch's one frame, of the state the batch left: the ops its changes said, else the diff from the
 	 * value its watches had before the batch, or one failure call unless they were told one already (a first failure
-	 * reaches watchers waiting for a first outcome, ERNDL-1242).
+	 * reaches watchers waiting for a first outcome, ERNDL-1242); told one, a failure with a last good value now (a value
+	 * and a failure in one batch) tells a watch waiting to open that it can (ERNDL-1797).
 	 */
 	deliver(context: Context): void {
 		const before = this.#framed;
@@ -220,7 +216,9 @@ export abstract class FramedSource extends Source {
 			if (ops.length > 0) this.publish(after, ops, false, context);
 			return;
 		}
-		if (state.kind === "failed" && before !== TOLD) this.failWatches(state.error, context);
+		if (state.kind !== "failed") return;
+		if (before !== TOLD) this.failWatches(state.error, context);
+		else if (state.last !== undefined) this.tellStartable();
 	}
 
 	/**

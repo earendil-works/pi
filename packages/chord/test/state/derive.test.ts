@@ -734,6 +734,35 @@ describe("a derive's availability (ERNDL-1242)", () => {
 		expect(calls[1]).toMatchObject({ kind: "value", value: 2, ops: [["r", 2]] });
 	});
 
+	// Astra, ERNDL-1797 review round 1: read mid-batch, a derive gains a last good value though its frame is a failure
+	// its subscribers were told already.
+	it("opens a watch waiting through its failure when a read mid-batch gave it a last good value", async () => {
+		const { source, derive, batch, calls } = overLoading(([value]) => {
+			if (value === "bad") throw new Error("compute threw");
+			return value as JsonValue;
+		});
+		void derive.start();
+		batch.commit(() => source.fail(new Error("first run failed")), context);
+		let opened: unknown = "pending";
+		const watching = derive.watch(context).then((watch) => {
+			opened = watch.value;
+			return watch;
+		});
+		await delivered();
+		expect(opened).toBe("pending");
+		batch.commit(() => {
+			source.put("good");
+			// Computed now, in the batch: its last good value.
+			expect(derive.value).toBe("good");
+			source.put("bad");
+		}, context);
+		const watch = await watching;
+		expect(watch.value).toBe("good");
+		// The subscriber told the first failure gets no second one.
+		expect(calls.map((call) => (call as { kind: string }).kind)).toEqual(["failed"]);
+		await watch.stop();
+	});
+
 	it("tells a first failure of its own compute once its source has a value, and reports it", () => {
 		const error = new Error("compute threw");
 		const { source, derive, batch, calls, reports } = overLoading(() => {

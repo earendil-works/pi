@@ -2,7 +2,7 @@
 // watchable's value (`undefined` when it has none, never a throw), and subscribing calls back on every change until
 // unsubscribed.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import {
 	bool,
@@ -24,6 +24,7 @@ import {
 	str,
 } from "../../../src/index.ts";
 import { watchStore } from "../../../src/react/stores.ts";
+import { fakeTimers } from "../../support.ts";
 
 const Notes = local("test.notes", { version: 1, params: {}, members: { text: str(), write: method(str()) } });
 
@@ -119,12 +120,8 @@ describe("a watch store", () => {
 	});
 });
 
-const settle = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** Waits until `done` holds, in steps of 10 ms, at most `steps` of them. */
-async function until(done: () => boolean, steps = 300): Promise<void> {
-	for (let step = 0; step < steps && !done(); step++) await settle(10);
-}
+/** Runs the timers due within `ms` of fake time, and the work they start. */
+const advance = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 
 // A list over an ordered source whose first attach rejects: the list's first outcome is a failure, and the source
 // attaches again after its backoff (1 s) while the list is followed, which heals it.
@@ -216,22 +213,26 @@ async function panelHost() {
 }
 
 describe("a watch store over a member whose first outcome is a failure (ERNDL-1797)", () => {
+	fakeTimers();
+
 	it("calls back once a list another reader follows heals, and for every change after", async () => {
 		const { host, attaches, addRow } = await listHost();
 		const screen = host.hold(Screen, {}, context);
-		await until(() => screen.state.value.kind === "live");
+		await advance();
+		expect(screen.state.value.kind).toBe("live");
 		const lease = followMembers(screen, ["list"]);
 		const store = watchStore(screen.list);
 		let calls = 0;
 		const unsubscribe = store.subscribe(() => calls++);
-		await settle(50);
+		await advance();
 		expect([calls, store.snapshot(), attaches()]).toEqual([0, undefined, 1]);
 		expect(() => screen.list.value).toThrow("first attach failed");
-		await until(() => calls > 0);
+		// The source attaches again after its backoff (1 s).
+		await advance(1_000);
 		expect([attaches(), idsOf(store.snapshot())]).toEqual([2, ["a"]]);
 		const healed = calls;
 		addRow();
-		await until(() => calls > healed);
+		await advance();
 		expect([calls - healed, idsOf(store.snapshot())]).toEqual([1, ["a", "b"]]);
 		unsubscribe();
 		lease();
@@ -245,7 +246,7 @@ describe("a watch store over a member whose first outcome is a failure (ERNDL-17
 		const store = watchStore(screen.list);
 		let calls = 0;
 		const unsubscribe = store.subscribe(() => calls++);
-		await until(() => calls > 0);
+		await advance(1_000);
 		expect([calls, attaches(), idsOf(store.snapshot())]).toEqual([1, 2, ["a"]]);
 		unsubscribe();
 		screen.release();
@@ -258,9 +259,9 @@ describe("a watch store over a member whose first outcome is a failure (ERNDL-17
 		const store = watchStore(screen.list);
 		let calls = 0;
 		const unsubscribe = store.subscribe(() => calls++);
-		await settle(50);
+		await advance();
 		unsubscribe();
-		await settle(1500);
+		await advance(1_500);
 		expect([calls, attaches()]).toEqual([0, 1]);
 		expect(() => screen.list.value).toThrow("a followed member has a value only while something follows it");
 		screen.release();
@@ -273,13 +274,13 @@ describe("a watch store over a member whose first outcome is a failure (ERNDL-17
 		const store = watchStore(panel.plain);
 		let calls = 0;
 		const unsubscribe = store.subscribe(() => calls++);
-		await settle();
+		await advance();
 		const atStart = calls;
 		await panel.breakPlain(context);
-		await settle();
+		await advance();
 		const afterFailure = calls;
 		await panel.heal(context);
-		await settle();
+		await advance();
 		expect([atStart, afterFailure, calls, store.snapshot()]).toEqual([1, 2, 3, 1]);
 		unsubscribe();
 		panel.release();
@@ -295,7 +296,7 @@ describe("a watch store over a member whose first outcome is a failure (ERNDL-17
 		const store = watchStore(panel.plain);
 		let calls = 0;
 		store.subscribe(() => calls++);
-		await settle();
+		await advance();
 		expect([calls, store.snapshot()]).toEqual([0, 1]);
 		await host.close(context);
 	});

@@ -25,6 +25,7 @@ import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/p
 import { plugin, slotOf, useMe, usePageSlot } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { type ReactNode, useState } from "react";
+import { heldStoreOf, paramsKey } from "../src/api/v1/web/held-store.ts";
 import { type SlotStorageArea, Slots } from "../src/api/v1/web/page-slot.ts";
 import { Me } from "../src/things/me.ts";
 
@@ -236,7 +237,10 @@ describe("page slots and a Me failed when first followed", () => {
 		storage.setItem(record(anna, Stored.name, "p"), JSON.stringify({ version: 2, lastUse: 1, value: 7 }));
 		const slots = new Slots(page, storage, () => 2);
 		const stored = slots.handle(Stored, "p");
-		await new Promise((resolve) => setTimeout(resolve, 50));
+		// The slots' own reference to Me, joined to the failed hold: no value of its own.
+		const joined = heldStoreOf(page).peek(Me, paramsKey({}));
+		assert.ok(joined !== undefined && joined !== other);
+		await waitFor(() => assert.throws(() => joined.me.value, /Me failed/));
 		assert.ok(stored.read() === 0, "the person is not known while Me has no value");
 		good!.set(true);
 		await waitFor(() => assert.ok(stored.read() === 7, "the record read once Me told who"));
