@@ -19,7 +19,6 @@ import {
 	AddThing,
 	AppCannotShow,
 	CheckRow,
-	ChoiceList,
 	ChoiceRow,
 	Components,
 	ConfirmSheet,
@@ -120,7 +119,6 @@ export default defineFacet((_host, self) => {
 		componentOf(InputRow, rows.InputRow),
 		componentOf(TextRow, rows.TextRow),
 		componentOf(ActionRow, rows.ActionRow),
-		componentOf(ChoiceList, rows.ChoiceList),
 		componentOf(ChoiceRow, rows.ChoiceRow),
 		componentOf(SearchField, rows.SearchField),
 	]);

@@ -27,7 +27,6 @@ import {
 	CheckIcon,
 	CheckRow,
 	ChevronRightIcon,
-	ChoiceList,
 	ChoiceRow,
 	RowHeading,
 	RowList,
@@ -250,7 +249,7 @@ function Level({
 	if (info === undefined || rows === undefined || kinds === undefined) return null;
 	const here = { workspace: info.workspace, kind: info.kind, move: ready?.can.move !== undefined };
 	return (
-		<ChoiceList>
+		<RowList>
 			{info.parent === null ? null : (
 				<ChoiceRow
 					data={{ "data-things-move-up": "" }}
@@ -283,7 +282,7 @@ function Level({
 					row={row}
 				/>
 			))}
-		</ChoiceList>
+		</RowList>
 	);
 }
 

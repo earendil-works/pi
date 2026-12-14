@@ -22,7 +22,6 @@ import {
 	CheckIcon,
 	ChevronLeftIcon,
 	ChevronRightIcon,
-	ChoiceList,
 	ChoiceRow,
 	ComputerIcon,
 	ErrorLine,
@@ -30,6 +29,7 @@ import {
 	HistoryIcon,
 	HomeIcon,
 	RowHeading,
+	RowList,
 	useComponent,
 	useErrorText,
 	useHeld,
@@ -138,7 +138,7 @@ function Choose({
 	return (
 		<Stack className={styles.choices} data-sessions-location-choose="" gap="xxSmall">
 			<RowHeading>{t("machineHeading")}</RowHeading>
-			<ChoiceList>
+			<RowList>
 				{rows.map((row) => {
 					const offline = row.status === "unavailable";
 					const current = row.machine === machine?.machine;
@@ -155,7 +155,7 @@ function Choose({
 						/>
 					);
 				})}
-			</ChoiceList>
+			</RowList>
 			{machine === undefined ? (
 				<Text data-sessions-location-none="">{t("noMachine")}</Text>
 			) : (
@@ -206,7 +206,7 @@ function Folders({
 	return (
 		<>
 			<RowHeading>{t("folderOnMachine", machine.name)}</RowHeading>
-			<ChoiceList>
+			<RowList>
 				<ChoiceRow
 					current={homeFolder !== undefined && current(homeFolder)}
 					data={{ "data-sessions-location-home": "" }}
@@ -246,7 +246,7 @@ function Folders({
 						onChoose={() => onBrowse(shownFolder)}
 					/>
 				) : null}
-			</ChoiceList>
+			</RowList>
 			{/* The recent folders that can't be read say so, never shown as none. */}
 			{held.kind === "failed" ? <ErrorLine text={held.error} /> : null}
 		</>

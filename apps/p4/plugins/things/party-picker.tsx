@@ -11,8 +11,8 @@ import { compareNames, matchesWords } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	CheckIcon,
-	ChoiceList,
 	ChoiceRow,
+	RowList,
 	RowNote,
 	SearchField,
 	useAction,
@@ -166,7 +166,7 @@ function Rows({
 	if (hold.rows.length === 0) return <RowNote data={{ "data-things-picker-none": "" }}>{t("noneFoundHere")}</RowNote>;
 	return (
 		<>
-			<ChoiceList>
+			<RowList>
 				{hold.rows.map(render)}
 				{more?.moreAfter === true ? (
 					<ActionRow
@@ -177,7 +177,7 @@ function Rows({
 						plain
 					/>
 				) : null}
-			</ChoiceList>
+			</RowList>
 			<ErrorLine text={action.error} />
 		</>
 	);

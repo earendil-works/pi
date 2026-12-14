@@ -503,7 +503,6 @@ describe("the entry points", () => {
 				"AppCannotShow",
 				"Apps",
 				"CheckRow",
-				"ChoiceList",
 				"ChoiceRow",
 				"CodeLines",
 				"CodeText",

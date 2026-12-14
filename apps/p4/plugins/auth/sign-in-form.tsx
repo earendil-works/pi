@@ -23,7 +23,6 @@ import type { Context } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	CheckIcon,
-	ChoiceList,
 	ChoiceRow,
 	ErrorLine,
 	NotAvailable,
@@ -187,7 +186,7 @@ export function SignInFormView({
 	return (
 		<div className={styles.form} data-providers-sign-in={flow}>
 			{methods.length > 1 && chosen !== undefined ? (
-				<ChoiceList>
+				<RowList>
 					{methods.map(({ method: id, label: name }) => (
 						<ChoiceRow
 							current={id === chosen}
@@ -203,7 +202,7 @@ export function SignInFormView({
 							}}
 						/>
 					))}
-				</ChoiceList>
+				</RowList>
 			) : null}
 			{shown === undefined || chosen === undefined ? null : (
 				<AttemptSteps

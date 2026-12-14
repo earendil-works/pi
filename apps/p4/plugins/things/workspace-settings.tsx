@@ -42,7 +42,6 @@ import {
 	ArchiveIcon,
 	CheckIcon,
 	ChevronRightIcon,
-	ChoiceList,
 	ChoiceRow,
 	DeleteIcon,
 	groupRows,
@@ -694,7 +693,7 @@ function StartAppSheet({
 		<SheetFrame onClose={sheet.close} title={t("startApp")}>
 			<Stack gap="small">
 				<Text>{t("startAppLine")}</Text>
-				<ChoiceList>
+				<RowList>
 					{listed.map((each) => (
 						<ChoiceRow
 							current={each.id === current}
@@ -707,7 +706,7 @@ function StartAppSheet({
 							onChoose={each.id === current ? undefined : () => pick(each.id)}
 						/>
 					))}
-				</ChoiceList>
+				</RowList>
 				<ErrorLine text={action.error} />
 			</Stack>
 		</SheetFrame>

@@ -61,7 +61,7 @@ import makeStyles from "./make-step.module.css";
 import { OffersHold } from "./offers-hold.tsx";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
-import { ChoiceList, ChoiceRow, FoldRow } from "./rows.tsx";
+import { ChoiceRow, FoldRow, RowList } from "./rows.tsx";
 import { INFO } from "./workspace-info.ts";
 
 /** What the sheet starts on: one kind's make form, and the thing it overrides (Override here). */
@@ -344,26 +344,24 @@ function Choices({
 					{shown.recommended.length === 0 ? null : (
 						<Stack align="stretch" data-things-recommended="" gap="xSmall">
 							<Heading level={4}>{t("recommendedHere")}</Heading>
-							<ChoiceList>{shown.recommended.map((offer) => row(offer, false))}</ChoiceList>
+							<RowList>{shown.recommended.map((offer) => row(offer, false))}</RowList>
 						</Stack>
 					)}
 					{shown.places.length === 0 ? null : (
 						<Stack align="stretch" data-things-places="" gap="xSmall">
 							<Heading level={4}>{t("places")}</Heading>
-							<ChoiceList>{shown.places.map((offer) => row(offer, false))}</ChoiceList>
+							<RowList>{shown.places.map((offer) => row(offer, false))}</RowList>
 						</Stack>
 					)}
 					{shown.things.length === 0 ? null : (
 						<Stack align="stretch" data-things-things="" gap="xSmall">
 							<Heading level={4}>{t("things")}</Heading>
-							<ChoiceList>
-								{shown.things.map((choice) => choiceRow(choice, isFolded(choice, foldedHere)))}
-							</ChoiceList>
+							<RowList>{shown.things.map((choice) => choiceRow(choice, isFolded(choice, foldedHere)))}</RowList>
 						</Stack>
 					)}
 					{shown.configuration.length === 0 ? null : (
 						<Stack align="stretch" data-things-configuration="" gap="xSmall">
-							<ChoiceList>
+							<RowList>
 								<FoldRow
 									count={shown.configuration.length}
 									data={{ "data-things-configuration-fold": unfolded ? "open" : "folded" }}
@@ -373,7 +371,7 @@ function Choices({
 									open={unfolded}
 								/>
 								{unfolded ? shown.configuration.map((choice) => choiceRow(choice, false)) : null}
-							</ChoiceList>
+							</RowList>
 						</Stack>
 					)}
 				</Stack>
@@ -450,7 +448,7 @@ function GroupStep({
 				</Button>
 			</div>
 			<Heading level={4}>{group.title}</Heading>
-			<ChoiceList>
+			<RowList>
 				{kinds.map((offer) => {
 					const plugin = titles?.get(offer.plugin)?.title;
 					return (
@@ -464,7 +462,7 @@ function GroupStep({
 						/>
 					);
 				})}
-			</ChoiceList>
+			</RowList>
 		</Stack>
 	);
 }

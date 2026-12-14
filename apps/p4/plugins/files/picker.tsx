@@ -33,11 +33,11 @@ import type { MachineId } from "@earendil-works/p4/v1/environments";
 import {
 	CheckIcon,
 	ChevronRightIcon,
-	ChoiceList,
 	ChoiceRow,
 	DescriptionIcon,
 	FolderIcon,
 	LinkIcon,
+	RowList,
 	SheetFrame,
 	useAction,
 	useErrorText,
@@ -394,7 +394,7 @@ function Listing({
 				value={filter}
 			/>
 			<div data-files-rows="">
-				<ChoiceList>
+				<RowList>
 					{pick === "folder" ? (
 						<ChoiceRow
 							data={{ "data-files-use": "" }}
@@ -417,7 +417,7 @@ function Listing({
 							onChoose={() => action.run((ctx) => calls.more({}, ctx))}
 						/>
 					) : null}
-				</ChoiceList>
+				</RowList>
 				{all.length === 0 ? (
 					<Text className={styles.note}>{t(pick === "folder" ? "noFolders" : "empty")}</Text>
 				) : null}

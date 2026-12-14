@@ -9,11 +9,11 @@ import type { WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import {
 	ChevronRightIcon,
-	ChoiceList,
 	ChoiceRow,
 	DescriptionIcon,
 	FolderIcon,
 	LinkIcon,
+	RowList,
 	UploadFileIcon,
 	useAction,
 	useMessages,
@@ -48,14 +48,14 @@ export function FilesRows({
 	const sending = uploads.uploads.filter((upload) => upload.folder === folder);
 	return (
 		<Stack align="stretch" data-files-rows="" gap="xxSmall">
-			<ChoiceList>
+			<RowList>
 				<ChoiceRow
 					data={{ "data-files-upload-here": folder }}
 					Icon={UploadFileIcon}
 					name={t("uploadHere")}
 					onChoose={() => onUpload(folder)}
 				/>
-			</ChoiceList>
+			</RowList>
 			{sending.length === 0 ? null : (
 				<Stack align="stretch" data-files-uploads="" gap="xxSmall">
 					{sending.map((upload) => {
@@ -130,7 +130,7 @@ const Entries = memo(function Entries({
 			if (rows.length === 0) return <Text className={styles.faded}>{t("empty")}</Text>;
 			return (
 				<>
-					<ChoiceList>
+					<RowList>
 						{rows.map((entry) => (
 							<EntryRow entry={entry} key={entry.path} onOpen={onOpen} />
 						))}
@@ -143,7 +143,7 @@ const Entries = memo(function Entries({
 								onChoose={() => action.run((ctx) => calls.more({}, ctx))}
 							/>
 						) : null}
-					</ChoiceList>
+					</RowList>
 					{refusal}
 				</>
 			);

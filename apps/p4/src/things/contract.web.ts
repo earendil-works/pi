@@ -101,7 +101,6 @@ export { Recommended, type RecommendedByPlace, type RecommendedEntry } from "./r
 export {
 	ActionRow,
 	CheckRow,
-	ChoiceList,
 	ChoiceRow,
 	InputRow,
 	type PickOption,
@@ -488,8 +487,6 @@ export type TitleRowProps = {
 	/** The screen's own buttons, before the gear. */
 	readonly actions?: ReactNode;
 	readonly gear?: TitleGear;
-	/** Last in the row. */
-	readonly end?: ReactNode;
 	readonly level: 1 | 2;
 	readonly data?: Readonly<Record<`data-${string}`, string>>;
 };
@@ -497,7 +494,7 @@ export type TitleRowProps = {
 /**
  * The one title row of a screen (target §18: a placed session frame's header, the chrome's row over a page no app
  * draws): `lead`, the title block (`mark`, the name, "· Settings" muted after it while its Settings show, `line` beside
- * it on a desktop, under it on a phone), `actions`, the gear, `end`. The title gives way first (truncated), every
+ * it on a desktop, under it on a phone), `actions`, the gear. The title gives way first (truncated), every
  * button keeps its size. The gear opens and closes the shown thing's Settings, pressed while they show; one whose
  * screen is Settings alone is pressed and inert.
  */

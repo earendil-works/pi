@@ -77,7 +77,7 @@ function Item({
 }: {
 	readonly Icon: ComponentType | undefined;
 	readonly children: ReactNode;
-	/** A button, a link (to `href`), or neither. */
+	/** A button (pressed: `onClick`), a link (to `href`), or neither. */
 	readonly as: "div" | "button" | "link";
 	readonly href?: string;
 	readonly onClick?: () => void;
@@ -114,7 +114,7 @@ function Item({
 					{content}
 				</button>
 			) : as === "link" ? (
-				<a {...shared} href={href} onClick={onClick}>
+				<a {...shared} href={href}>
 					{content}
 				</a>
 			) : (
@@ -171,11 +171,11 @@ function Label({ label, description }: { readonly label: ReactNode; readonly des
 	);
 }
 
-/** A label after its icon and a checkbox at the end; the whole row its label. */
-export function CheckRow({ label, checked, onChange, Icon, data }: CheckRowProps) {
+/** A label and a checkbox at the end; the whole row its label. */
+export function CheckRow({ label, checked, onChange, data }: CheckRowProps) {
 	const id = useId();
 	return (
-		<Item as="div" Icon={Icon}>
+		<Item as="div" Icon={undefined}>
 			<label className={styles.switchLabel} htmlFor={id}>
 				<span className={styles.label}>{label}</span>
 				<Checkbox.Root checked={checked} id={id} onCheckedChange={(on: boolean) => onChange(on)} {...data}>
@@ -187,8 +187,8 @@ export function CheckRow({ label, checked, onChange, Icon, data }: CheckRowProps
 }
 
 /**
- * A label and its value: with `onChoose` the whole row is its button and ends with ›; with `control`, the caller's
- * control stands at its end in the value's place.
+ * A label and its value: with `onChoose` the whole row is its button and ends with ›, with `href` its link; with
+ * `control`, the caller's control stands at its end in the value's place.
  */
 export function ValueRow({ label, value, control, onChoose, href, more, Icon, data }: ValueRowProps) {
 	const end = (
@@ -297,7 +297,7 @@ function PickSheetRow<V extends string>({ label, options, value, onPick, shown, 
 					{(close, Title) => (
 						<>
 							<Title className={styles.pickTitle}>{label}</Title>
-							<ChoiceList>
+							<RowList>
 								{options.map((option) => (
 									<ChoiceRow
 										data={{ "data-pick-option": option.value }}
@@ -311,7 +311,7 @@ function PickSheetRow<V extends string>({ label, options, value, onPick, shown, 
 										}}
 									/>
 								))}
-							</ChoiceList>
+							</RowList>
 						</>
 					)}
 				</SmallSheet>
@@ -334,12 +334,11 @@ export function InputRow({
 	secret = false,
 	autoFocus = false,
 	end,
-	Icon,
 	data,
 }: InputRowProps) {
 	const id = useId();
 	return (
-		<Item as="div" Icon={Icon}>
+		<Item as="div" Icon={undefined}>
 			<label className={styles.inputLabel} htmlFor={id}>
 				<Label description={description} label={label} />
 			</label>
@@ -385,7 +384,7 @@ export function TextRow({ text, empty, onChoose, whole, data }: TextRowProps) {
 
 /**
  * An action: its icon, its label in the link colour (the danger colour with `danger`, the text's with `plain`); the
- * whole row its button.
+ * whole row its button, or its link with `href`.
  */
 export function ActionRow({ label, Icon, onChoose, href, danger, plain, disabled, data }: ActionRowProps) {
 	return (
@@ -438,11 +437,6 @@ export function FoldRow({
 	);
 }
 
-/** A list of `ChoiceRow`s: a `RowList`. */
-export function ChoiceList({ children }: { readonly children: ReactNode }) {
-	return <RowList>{children}</RowList>;
-}
-
 /** A choice (see the file's head), on the rows' one grid; `data` its test and probe hooks. */
 export function ChoiceRow({ Icon, name, end, onChoose, href, current, depth, disabled, more, data }: ChoiceRowProps) {
 	const narrow = useNarrowViewport();
@@ -475,7 +469,7 @@ export function ChoiceRow({ Icon, name, end, onChoose, href, current, depth, dis
 					{content}
 				</button>
 			) : (
-				<a {...shared} href={href} onClick={onChoose}>
+				<a {...shared} href={href}>
 					{content}
 				</a>
 			)}

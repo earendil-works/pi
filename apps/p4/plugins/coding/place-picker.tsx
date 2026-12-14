@@ -13,12 +13,12 @@ import { type KindName, matchesWords, Pi, type WorkspaceId } from "@earendil-wor
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	CheckIcon,
-	ChoiceList,
 	ChoiceRow,
 	ErrorLine,
 	KeyboardArrowDownIcon,
 	NotAvailable,
 	PickerShell,
+	RowList,
 	SearchField,
 	useKindIcon,
 	useMessages,
@@ -163,7 +163,7 @@ function PlaceList({
 				placeholder={t("findPlace")}
 				value={query}
 			/>
-			<ChoiceList>
+			<RowList>
 				{shown.map((place) => (
 					<ChoiceRow
 						current={place.workspace === value}
@@ -180,7 +180,7 @@ function PlaceList({
 						onChoose={() => onPick(place.workspace)}
 					/>
 				))}
-			</ChoiceList>
+			</RowList>
 		</Stack>
 	);
 }
