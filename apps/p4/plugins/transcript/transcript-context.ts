@@ -11,12 +11,12 @@
 import type { ImageViewerHandle, ImageViewerItem } from "@earendil-works/elanor-react";
 import type { Context, SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { createContext, useCallback, useContext, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 import { callStatus } from "./cards.ts";
 import type { CallStatus, Quote } from "./contract.web.ts";
 import type { ConversationModel } from "./conversation-model.ts";
 import type { WaitingLines } from "./in-place.ts";
-import type { LiveStore, SliceKey, SliceOf } from "./live-store.ts";
+import type { LiveNestedSlot, LiveSlot, LiveStore, SliceKey, SliceOf } from "./live-store.ts";
 import type { PictureUrls } from "./picture-urls.ts";
 import type { Reveals } from "./reveals.ts";
 import type { CallRef } from "./rows.ts";
@@ -101,3 +101,25 @@ export function useCallStatus(call: CallRef): CallStatus {
 
 /** What a settled call's status follows: nothing. */
 const NOTHING_FOLLOWED = (): void => {};
+
+/**
+ * `call`'s live slot and its nested slots (a script's calls) while it runs, re-rendering at the frames that change
+ * them; a settled call follows neither (its card reads its result: `toolCallOf`). One pair while both stay.
+ */
+export function useCallSlots(call: CallRef): readonly [LiveSlot | undefined, readonly LiveNestedSlot[] | undefined] {
+	const { live } = useTranscript().model;
+	const settled = call.result !== undefined;
+	const slotKey = `slot:${call.toolCall}` as const;
+	const nestedKey = `nested:${call.toolCall}` as const;
+	const followSlot = useCallback(
+		(listener: () => void) => (settled ? NOTHING_FOLLOWED : live.subscribe(slotKey, listener)),
+		[live, slotKey, settled],
+	);
+	const followNested = useCallback(
+		(listener: () => void) => (settled ? NOTHING_FOLLOWED : live.subscribe(nestedKey, listener)),
+		[live, nestedKey, settled],
+	);
+	const slot = useSyncExternalStore(followSlot, () => (settled ? undefined : live.get(slotKey)));
+	const nested = useSyncExternalStore(followNested, () => (settled ? undefined : live.get(nestedKey)));
+	return useMemo(() => [slot, nested] as const, [slot, nested]);
+}

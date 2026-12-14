@@ -54,7 +54,8 @@ function SubagentSender({ sender }: { readonly sender: Extract<SenderLineProps["
 			) : (
 				<button
 					{...PANE_OPENS}
-					aria-label={t("openSubagent", sender.name)}
+					// The name with its outcome ("reviewer · failed"): a label of the name alone would hide it.
+					aria-label={t("openSubagent", words)}
 					className={styles.senderOpen}
 					data-transcript-sender-open={sender.conversation}
 					onClick={() => open(sender.conversation)}

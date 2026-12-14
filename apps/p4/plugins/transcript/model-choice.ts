@@ -7,7 +7,7 @@ import type { Context } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import type { ProviderRows } from "@earendil-works/p4/v1/providers";
 import { useAction, useMessages } from "@earendil-works/p4/v1/web";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ComposerProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 
@@ -92,7 +92,8 @@ export function useModelChoice(
 		},
 		[setter, chosen, saved, showing, dismiss, run],
 	);
-	return { chosen, notice, choose };
+	// One answer while its parts are: a caller may key a memo on it.
+	return useMemo(() => ({ chosen, notice, choose }), [chosen, notice, choose]);
 }
 
 /**

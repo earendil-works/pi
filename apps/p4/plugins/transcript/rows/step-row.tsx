@@ -11,14 +11,13 @@ import { callFailed, cardCallOf, toolCallOf } from "../cards.ts";
 import { StepsPane, ToolCards, useSessionSide } from "../contract.web.ts";
 import type { CallRef } from "../rows.ts";
 import { useRunShown } from "../steps-shown.ts";
-import { useCallStatus, useLiveSlice, useTranscript } from "../transcript-context.ts";
+import { useCallSlots, useCallStatus, useTranscript } from "../transcript-context.ts";
 
 /** `call`'s line. */
 export function StepRow({ call }: { readonly call: CallRef }) {
 	const { session, conversation } = useTranscript();
 	const side = useSessionSide();
-	const slot = useLiveSlice(`slot:${call.toolCall}`);
-	const nested = useLiveSlice(`nested:${call.toolCall}`);
+	const [slot, nested] = useCallSlots(call);
 	const status = useCallStatus(call);
 	const cards = useRegistry(ToolCards);
 	// A call known only by its result has no arguments its tool's card could read: the generic words.

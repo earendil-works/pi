@@ -61,6 +61,7 @@ import { type StreamingStep, streamingCallPart, streamingId, useStreamingSteps }
 import {
 	TranscriptContext,
 	type TranscriptShared,
+	useCallSlots,
 	useCallStatus,
 	useLiveSelection,
 	useLiveSlice,
@@ -309,8 +310,7 @@ function useStepScroll(root: RefObject<HTMLDivElement | null>, step: string | un
  */
 const CallStep = memo(function CallStep({ call }: { readonly call: CallRef }) {
 	const { session } = useTranscript();
-	const slot = useLiveSlice(`slot:${call.toolCall}`);
-	const nested = useLiveSlice(`nested:${call.toolCall}`);
+	const [slot, nested] = useCallSlots(call);
 	const status = useCallStatus(call);
 	const cards = useRegistry(ToolCards);
 	// A call known only by its result has no arguments its tool's card could read: the generic words.

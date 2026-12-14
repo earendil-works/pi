@@ -229,7 +229,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a composer whose check comes or changes checks its chips again",
 		file: "plugins/transcript/composer.tsx",
-		find: "if (check !== undefined) marks.recheck();",
+		find: "useEffect(() => marks.recheck(), [check, marks]);",
 		replace: "",
 		tests: PAGE,
 		fails: 'shows("[data-message] [data-mention-unavailable]")',

@@ -253,11 +253,11 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	);
 	const marks = useMemo(() => mentionMarks(() => latest.current.props.check), []);
 	useEffect(() => marks.close, [marks]);
-	// A check that arrives or changes (the hold went live, a reload) asks again: a restored draft's chips included.
+	// A check that arrives or changes (the hold went live, a reload) asks again, a restored draft's chips included; one
+	// that goes (Send withdrawn) clears the marks and drops an ask under way.
 	const { check } = props;
-	useEffect(() => {
-		if (check !== undefined) marks.recheck();
-	}, [check, marks]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs at each change of `check`, which `marks` reads through `latest`.
+	useEffect(() => marks.recheck(), [check, marks]);
 	const content = useMemo(
 		() => (
 			<>

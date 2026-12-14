@@ -13,7 +13,7 @@ import { activityWords, nestedToolCall, toolCallOf } from "../cards.ts";
 import { type NestedCall, ToolCards } from "../contract.web.ts";
 import { messages } from "../messages.ts";
 import type { CallRef, ResultRef } from "../rows.ts";
-import { useCallStatus, useLiveSlice, useTranscript } from "../transcript-context.ts";
+import { useCallSlots, useCallStatus, useTranscript } from "../transcript-context.ts";
 import styles from "./rows.module.css";
 
 /** `results`, in order; `inline` for one call's shown in place. */
@@ -58,8 +58,7 @@ function Heading({ results }: { readonly results: readonly ResultRef[] }) {
 /** One call's result, by its card. */
 function Result({ call, inline }: { readonly call: CallRef; readonly inline: boolean }) {
 	const { session } = useTranscript();
-	const slot = useLiveSlice(`slot:${call.toolCall}`);
-	const nested = useLiveSlice(`nested:${call.toolCall}`);
+	const [slot, nested] = useCallSlots(call);
 	const status = useCallStatus(call);
 	const Card = useRegistry(ToolCards)?.get(call.name)?.value.card.result;
 	const tool = useMemo(() => toolCallOf(call, slot, nested, status, session), [call, slot, nested, status, session]);
