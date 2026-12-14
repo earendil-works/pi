@@ -53,7 +53,7 @@ import { ErrorLine } from "./error-line.tsx";
 import { useKindsData } from "./kinds-data.ts";
 import own from "./move-dialog.module.css";
 import { page } from "./page-messages.ts";
-import { useWorkspaceInfo } from "./workspace-info.ts";
+import { INFO } from "./workspace-info.ts";
 
 /** Moving a workspace or a thing, in a sheet (see the file's head; the token `MoveDialog`'s). */
 export function MoveDialog(props: MoveDialogProps) {
@@ -71,7 +71,9 @@ function WorkspaceMove({
 }: MoveDialogProps & { readonly moving: "workspace" }) {
 	const { t } = useMessages(page);
 	const { sheet, open } = useDialog(onClose);
-	const name = useWorkspaceInfo(workspace)?.name ?? "";
+	// The moving workspace's own hold, the page's one reference to it: its name once ready.
+	const moving = useWorkspace(workspace, INFO);
+	const name = moving.kind === "ready" ? moving.held.data.info.name : "";
 	const [to, setTo] = useState<WorkspaceId | undefined>(start);
 	const [level, setLevel] = useState<WorkspaceId | undefined>(start ?? parent);
 	// Another level drops the choice: Move never goes to a destination no row shows.
