@@ -181,6 +181,22 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "const SessionLine = (function SessionLine(",
 		tests: [`${B}/test/backup-settings.test.tsx`],
 	},
+	{
+		rule: "ERNDL-1793: a folder picked while the last pick is out goes too (overlap)",
+		file: `${B}/backup-settings.tsx`,
+		find: "\t\taction.overlap((ctx) =>\n\t\t\tmanage.setTarget(",
+		replace: "\t\taction.run((ctx) =>\n\t\t\tmanage.setTarget(",
+		tests: [`${B}/test/backup-settings.test.tsx`],
+		fails: "the second pick went with the first still out",
+	},
+	{
+		rule: "ERNDL-1793: a folder picked while the last look is out looks too (overlap)",
+		file: `${B}/restore-card.tsx`,
+		find: "const found = await action.overlap((ctx) => manage.backupsIn(target, ctx));",
+		replace: "const found = await action.run((ctx) => manage.backupsIn(target, ctx));",
+		tests: [`${B}/test/restore-card.test.tsx`],
+		fails: "the second look went with the first still out",
+	},
 ];
 
 await mutate(MUTATIONS);

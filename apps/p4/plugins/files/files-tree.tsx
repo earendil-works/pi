@@ -104,10 +104,6 @@ export function FilesTree({
 		(): UploadActions => ({ onCancel: cancel, onReplace: replace, onRetry: again }),
 		[cancel, replace, again],
 	);
-	// A Retry's call is the tree's: its refusal shows above the tree.
-	const action = useAction();
-	const { run } = action;
-	const retry = useCallback((calls: ListingCalls) => void run((ctx) => calls.refresh({}, ctx)), [run]);
 	const expand = useCallback(
 		(next: string[]) => onExpanded(next.filter((path) => reached(root, path, next))),
 		[root, onExpanded],
@@ -150,12 +146,11 @@ export function FilesTree({
 				onDragStart={drag}
 				onDrop={dropped}
 				onOpen={onOpen}
-				onRetry={retry}
 				onUpload={onUpload}
 				over={over}
 			/>
 		),
-		[actions, dragging, drag, dropped, onOpen, retry, onUpload, over],
+		[actions, dragging, drag, dropped, onOpen, onUpload, over],
 	);
 	const rootView = shown[0]?.view;
 	return (
@@ -175,11 +170,6 @@ export function FilesTree({
 			{rootView?.kind === "listed" && rootView.rows.length === 0 ? (
 				<Text className={styles.faded}>{t("empty")}</Text>
 			) : null}
-			{action.error === undefined ? null : (
-				<Text className={styles.error} role="alert">
-					{action.error}
-				</Text>
-			)}
 			<UploadStates value={uploads.states}>
 				<FileTree.Root
 					aria-label={root}
@@ -279,7 +269,6 @@ function Row({
 	over,
 	actions,
 	onOpen,
-	onRetry,
 	onUpload,
 	onDragStart,
 	onDragOver,
@@ -289,14 +278,12 @@ function Row({
 	readonly over: string | null;
 	readonly actions: UploadActions;
 	readonly onOpen: (entry: FileEntry) => void;
-	readonly onRetry: (calls: ListingCalls) => void;
 	readonly onUpload: (folder: string) => void;
 	/** Puts the entry's mention on a drag starting from its row. */
 	readonly onDragStart: (entry: FileEntry) => (event: DragEvent) => void;
 	readonly onDragOver: (folder: string) => (event: DragEvent) => void;
 	readonly onDrop: (folder: string) => (event: DragEvent) => void;
 }) {
-	const { t } = useMessages(messages);
 	switch (node.kind) {
 		case "entry": {
 			const { entry } = node;
@@ -339,19 +326,8 @@ function Row({
 					<FileTree.ItemLabel className={styles.faded}>{node.name}</FileTree.ItemLabel>
 				</FileTree.Item>
 			);
-		case "failed": {
-			const { calls } = node;
-			return (
-				<FileTree.Item data-files-failed="" onClick={calls === undefined ? undefined : () => onRetry(calls)}>
-					<FileTree.ItemIcon>
-						<FolderIcon />
-					</FileTree.ItemIcon>
-					<FileTree.ItemLabel className={styles.error} role="alert">
-						{calls === undefined ? node.text : t("failedRetry", node.text)}
-					</FileTree.ItemLabel>
-				</FileTree.Item>
-			);
-		}
+		case "failed":
+			return <FailedRow calls={node.calls} text={node.text} />;
 		case "upload":
 			return (
 				<FileTree.Item className={styles.uploadRow}>
@@ -362,6 +338,28 @@ function Row({
 				</FileTree.Item>
 			);
 	}
+}
+
+/**
+ * A folder whose listing failed: its words, and Retry where the listing can be asked again (its own calls: two folders
+ * retried one after the other each ask; a Retry's refusal shows in its row).
+ */
+function FailedRow({ calls, text }: { readonly calls: ListingCalls | undefined; readonly text: string }) {
+	const { t } = useMessages(messages);
+	const action = useAction(calls);
+	return (
+		<FileTree.Item
+			data-files-failed=""
+			onClick={calls === undefined ? undefined : () => void action.run((ctx) => calls.refresh({}, ctx))}
+		>
+			<FileTree.ItemIcon>
+				<FolderIcon />
+			</FileTree.ItemIcon>
+			<FileTree.ItemLabel className={styles.error} role="alert">
+				{action.error ?? (calls === undefined ? text : t("failedRetry", text))}
+			</FileTree.ItemLabel>
+		</FileTree.Item>
+	);
 }
 
 /** A folder's More: widens its list by a page (pending while the call is out). */

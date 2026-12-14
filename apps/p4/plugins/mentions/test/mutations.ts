@@ -266,6 +266,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${M}/test/rank.test.ts`],
 		fails: "no words: no word match",
 	},
+	{
+		rule: "ERNDL-1793: a new query's search never waits on the old one (overlap, never busy)",
+		file: `${M}/mention-search.ts`,
+		find: "const { overlap } = useAction();",
+		replace: "const { run: overlap } = useAction();",
+		tests: PAGE,
+		fails: "probeSearches?.pla",
+	},
 ];
 
 await mutate(MUTATIONS);

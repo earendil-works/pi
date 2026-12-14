@@ -6,7 +6,6 @@ import {
 	type Access,
 	ActionRow,
 	ConfirmSheet,
-	type Held,
 	RowHeading,
 	RowList,
 	RowNote,
@@ -27,9 +26,6 @@ import { RadiusSignIn } from "./sign-in-parts.tsx";
 
 /** The Radius thing as Manage gives it (its Settings parts' and Home's card's). */
 export type Managed = Access<typeof RadiusAccount.contract, "manage">;
-
-/** The Radius thing as a part holds it: what its calls act on. */
-export type HeldAccount = Held<typeof RadiusAccount.contract>;
 
 /** The Settings part: see the file's head. */
 export function RadiusAccountSettings({ held, readOnly }: ThingSettingsProps<typeof RadiusAccount>) {
@@ -61,16 +57,16 @@ export function RadiusAccountSettings({ held, readOnly }: ThingSettingsProps<typ
 				</RowList>
 			)}
 			{account.status === "signedIn" || readOnly ? null : owner ? (
-				<RadiusSignIn held={held} manage={manage} press="row" />
+				<RadiusSignIn manage={manage} press="row" />
 			) : (
 				<RowNote data={{ "data-radius-owner-only": "" }}>{t("ownerOnly")}</RowNote>
 			)}
 			{owner && account.status !== "signedOut" ? <SignOut manage={manage} /> : null}
 			{inUse ? (
 				<>
-					<AccountSwitches held={held} manage={manage} owner={owner} />
-					<AccountRemote held={held} manage={manage} owner={owner} />
-					<AccountMachines held={held} manage={manage} owner={owner} />
+					<AccountSwitches manage={manage} owner={owner} />
+					<AccountRemote manage={manage} owner={owner} />
+					<AccountMachines manage={manage} owner={owner} />
 				</>
 			) : null}
 		</div>

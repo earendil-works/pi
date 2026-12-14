@@ -5,8 +5,8 @@
 // claimed; the whole address, its query, `code#state` or a bare code goes to the flow as that address. On a loopback
 // page the return finishes it: one step, "Waiting for you to sign in…", the paste under "Doesn't work?". A flow
 // waiting on the page's own origin (Pi's callback) is the same. The attempt's texts as the server said them: Auth's
-// messages with the provider's name, a flow's own words as they are. The flow's choice of way and the real flow behind it:
-// `sign-in-form.test.ts`, `plugins/providers/test/sign-in-form.test.ts`.
+// messages with the provider's name, a flow's own words as they are. Cancel goes while a paste is still out. The flow's
+// choice of way and the real flow behind it: `sign-in-form.test.ts`, `plugins/providers/test/sign-in-form.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -36,6 +36,7 @@ function waitingOn(back: string): Attempt {
 		flow: FLOW,
 		method: "oauth",
 		thing: null,
+		chose: null,
 		prompt: {
 			prompt: PASTE,
 			type: "manual_code",
@@ -198,6 +199,34 @@ describe(`"Doesn't work?"'s paste`, () => {
 		await on.user.click(sheet()!.querySelector<HTMLButtonElement>("[data-providers-submit]")!);
 		await waitFor(() => assert.ok(sheet() === null, "closed once taken"));
 		assert.equal(answers(on).length, 2);
+		assert.deepEqual(on.errors, []);
+	});
+});
+
+// ERNDL-1793: Cancel runs its own calls, so an answer out never makes it busy.
+describe("cancelling while an answer is out", () => {
+	it("cancels: Cancel never waits on the paste the flow hasn't answered yet", async () => {
+		let take = () => {};
+		const on = await pressed(
+			"http://localhost:8788/",
+			waitingOn(RETURN),
+			() =>
+				new Promise<null>((resolve) => {
+					take = () => resolve(null);
+				}),
+		);
+		await on.user.click(await on.screen.findByRole("button", { name: "Doesn't work?" }));
+		await on.screen.findByText("Paste the address you ended up on");
+		await paste(on, "abc#xyz");
+		await waitFor(() => assert.equal(answers(on).length, 1));
+		await on.user.click(document.querySelector<HTMLButtonElement>("[data-providers-cancel]")!);
+		await waitFor(() =>
+			assert.deepEqual(
+				on.log.calls.filter(({ method }) => method === "cancel").map(({ args }) => args),
+				[{ attempt: ATTEMPT }],
+			),
+		);
+		take();
 		assert.deepEqual(on.errors, []);
 	});
 });

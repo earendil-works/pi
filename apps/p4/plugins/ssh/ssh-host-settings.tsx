@@ -12,7 +12,6 @@ import { Button, Heading, Stack, Text } from "@earendil-works/elanor-react";
 import {
 	type Access,
 	ErrorLine,
-	type Held,
 	type ThingSettingsProps,
 	useAction,
 	useHeld,
@@ -56,7 +55,6 @@ export function SshHostSettings({ workspace, thing, readOnly, held }: ThingSetti
 				<HostSettings
 					address={address}
 					edit={edit}
-					held={held}
 					signIn={signIn}
 					thing={thing}
 					workspace={workspace}
@@ -75,14 +73,12 @@ export function SshHostSettings({ workspace, thing, readOnly, held }: ThingSetti
 function HostSettings({
 	workspace,
 	thing,
-	held,
 	edit,
 	address,
 	signIn,
 }: {
 	readonly workspace: ThingSettingsProps<typeof SshHost>["workspace"];
 	readonly thing: ThingSettingsProps<typeof SshHost>["thing"];
-	readonly held: Held<typeof SshHost.contract>;
 	readonly edit: Editing;
 	readonly address: SshAddress;
 	readonly signIn: SignInView;
@@ -91,9 +87,9 @@ function HostSettings({
 	const drafting = useHeld(SshDraft, { workspace, machine: thing }, DRAFT);
 	const draft = drafting.kind === "ready" ? drafting.held : undefined;
 	// One per act, so each says its own: a test, saving the Connection, saving or staging a sign-in.
-	const testing = useAction(held);
-	const saving = useAction(held);
-	const signing = useAction(held);
+	const testing = useAction(edit);
+	const saving = useAction(edit);
+	const signing = useAction(edit);
 	// One act at a time: each stages the sign-in being replaced, or saves what another tests.
 	const busy = testing.pending || saving.pending || signing.pending;
 	const saved = useMemo(() => draftOf(address), [address]);

@@ -64,8 +64,9 @@ export function BackupSettings({
 	// The reads are Manage's: a holder without it has no part (its hold is refused before it draws).
 	if (manage === undefined) return null;
 	const folder = folderOf(target);
+	// A pick while the one before is out goes too (`overlap`): the latest wins.
 	const choose = (location: Location) =>
-		action.run((ctx) =>
+		action.overlap((ctx) =>
 			manage.setTarget({ type: "folder", settings: { machine: location.machine, path: location.folder } }, ctx),
 		);
 	return (

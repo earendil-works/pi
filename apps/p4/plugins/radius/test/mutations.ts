@@ -587,6 +587,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "const MachineRow = (function MachineRow({",
 		tests: [`${R}/test/account-machines.test.tsx`],
 	},
+	{
+		rule: "ERNDL-1793: each opening asks for its own code, an earlier ask still out or not (overlap)",
+		file: `${R}/account-machines.tsx`,
+		find: "const asked = await enrolling.overlap((ctx) => radius.plain.enroll({}, ctx));",
+		replace: "const asked = await enrolling.run((ctx) => radius.plain.enroll({}, ctx));",
+		tests: [`${R}/test/account-machines.test.tsx`],
+		fails: "install code-2",
+	},
 ];
 
 await mutate(MUTATIONS);

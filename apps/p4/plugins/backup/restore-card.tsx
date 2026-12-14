@@ -149,7 +149,8 @@ function Steps({
 	if (progress.kind === "staged") return <Restored />;
 	if (progress.kind === "stuck") return <Stuck problem={progress.problem} />;
 	const look = async (target: TargetChoice) => {
-		const found = await action.run((ctx) => manage.backupsIn(target, ctx));
+		// A place picked while the last one's look is out looks too (`overlap`), as a pick does.
+		const found = await action.overlap((ctx) => manage.backupsIn(target, ctx));
 		if (found.kind === "done") setStep({ kind: "whose", target, backups: found.value });
 	};
 	const fromFolder = (location: Location) =>

@@ -14,25 +14,17 @@ import {
 	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import type { HeldAccount, Managed } from "./account-settings.tsx";
+import type { Managed } from "./account-settings.tsx";
 import type { RemoteStatus } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { ProblemNotice } from "./problem-notice.tsx";
 
 /** The remote access rows: see the file's head. `owner`: the reader is an owner. */
-export function AccountRemote({
-	held,
-	manage,
-	owner,
-}: {
-	readonly held: HeldAccount;
-	readonly manage: Managed;
-	readonly owner: boolean;
-}) {
+export function AccountRemote({ manage, owner }: { readonly manage: Managed; readonly owner: boolean }) {
 	const { t } = useMessages(messages);
 	const on = useWatch(manage.remote);
 	const status = useWatch(manage.remoteStatus);
-	const action = useAction(held);
+	const action = useAction(manage);
 	if (on === undefined || status === undefined) return null;
 	return (
 		<>

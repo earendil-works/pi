@@ -3,16 +3,24 @@
 // device id shown; one of today or yesterday says so with the time of day; a backup the target kept no time for says
 // so; the backup thing's hold failing says why on the card instead of drawing nothing; a restore under way shows how far
 // it is, that changes made elsewhere are not kept, and Cancel, and a cancelled one says so above the steps; a stuck one
-// says the Pi stays held, with no steps. The browser twin
+// says the Pi stays held, with no steps; a folder picked while the last look is out looks too. The browser twin
 // (`restore-card.test.ts`) shows the card on a fresh Pi's home, at both widths.
 
 import assert from "node:assert/strict";
 import { it, type TestContext } from "node:test";
-import { constant, BACKGROUND_CONTEXT as context, defineFacet, formatTime, Translations } from "@earendil-works/p4/v1";
+import {
+	constant,
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	type FolderPath,
+	formatTime,
+	Translations,
+} from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { pageStandIns, standIn, standInValue } from "@earendil-works/p4/v1/testing/page";
 import { componentOf } from "@earendil-works/p4/v1/web";
-import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
+import { LocationPicker, type LocationPickerProps } from "@earendil-works/p4/v1/web/sessions";
 import { waitFor } from "@testing-library/dom";
 import { BackupKind, type PiBackup, type RestoreProgress } from "../contract.ts";
 import { messages } from "../messages.ts";
@@ -259,4 +267,68 @@ it("says a stuck restore holds the Pi, with no steps to try again", async (t) =>
 	assert.match(said, /the mark couldn't be removed/);
 	assert.match(said, /mark sync failed/);
 	assert.ok(document.querySelector("[data-backup-restore-radius]") === null, "no steps to try again");
+});
+
+/** A folder picker that picks `~/a`, then `~/b`, on its two buttons. */
+function TwoFolders({ onChange }: LocationPickerProps) {
+	const machine = "this-device" as MachineId;
+	return (
+		<>
+			<button type="button" onClick={() => onChange?.({ machine, folder: "~/a" as FolderPath })}>
+				a
+			</button>
+			<button type="button" onClick={() => onChange?.({ machine, folder: "~/b" as FolderPath })}>
+				b
+			</button>
+		</>
+	);
+}
+
+// ERNDL-1793: a place picked while the last one's look is out looks too (`overlap`), as a pick does.
+it("looks in a second folder picked while the first one's look is out: both go, in order", async (t) => {
+	const looked: string[] = [];
+	const answers: (() => void)[] = [];
+	const page = await pageStandIns(
+		{
+			as: { person: ids.person("anna"), name: "Anna", owner: true },
+			tree: {
+				workspace: ids.workspace("pi"),
+				kind: ids.kind("pi.things.pi"),
+				name: "Pi",
+				things: [
+					{ thing: ids.thing("backup", BackupKind), kind: BackupKind.name, name: "Backup", ticks: ["manage"] },
+				],
+			},
+			components: [componentOf(LocationPicker, TwoFolders)],
+			serve: [
+				standIn(BackupKind, () => ({
+					enabled: () => constant(false),
+					target: () => constant(null),
+					server: () => constant(null),
+					counts: () => constant({ synced: 0, retrying: 0, paused: 0, stopped: 0 }),
+					setEnabled: async () => null,
+					setTarget: async () => null,
+					restore: async () => null,
+					isNew: async () => true,
+					restoring: () => constant({ kind: "idle" }),
+					cancelRestore: async () => null,
+					backupsIn: (target) =>
+						new Promise<PiBackup[]>((resolve) => {
+							looked.push(JSON.stringify(target.settings));
+							answers.push(() => resolve([]));
+						}),
+				})),
+			],
+		},
+		context,
+	);
+	t.after(() => page.close(context));
+	page.render(<RestoreCard />);
+	await page.user.click(await page.screen.findByRole("button", { name: "a" }));
+	await waitFor(() => assert.equal(looked.length, 1));
+	await page.user.click(page.screen.getByRole("button", { name: "b" }));
+	await waitFor(() => assert.equal(looked.length, 2, "the second look went with the first still out"));
+	assert.ok(looked[0]!.includes("~/a") && looked[1]!.includes("~/b"), "in order");
+	for (const answer of answers) answer();
+	assert.deepEqual(page.errors, []);
 });

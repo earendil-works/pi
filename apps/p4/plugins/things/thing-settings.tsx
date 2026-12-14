@@ -437,7 +437,7 @@ function Manage({
 							rename === undefined
 								? undefined
 								: (next) =>
-										action.run((ctx) =>
+										action.overlap((ctx) =>
 											rename.setView(
 												{ thing: row.thing, view: next?.kind === "view" ? next.view : null },
 												ctx,

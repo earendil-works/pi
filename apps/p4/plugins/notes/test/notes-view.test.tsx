@@ -1,11 +1,12 @@
 // The notes page's rows (`notes-view.tsx`, `NotesScreen`) on page stand-ins: with 40 notes loaded, a note the writer
 // adds renders only its own row, an edit renders only that row (moved to the top: the notebook shows the newest first),
-// a removal renders none (cost audit 5). The rows' list is a Chord list over rows the test serves and changes as the
-// notes server would, so a note that didn't change keeps its object, as on the real server. The browser twin
+// a removal renders only its own row (its Delete's call out; cost audit 5). The rows' list is a Chord list over rows
+// the test serves and changes as the notes server would, so a note that didn't change keeps its object, as on the real
+// server. The browser twin
 // (`notes-view.test.ts`) counts the same renders in the page's production build, at both widths, light and dark.
 // An add or an edit keeps the writer's text until the server took it: a refusal keeps it to correct, with its words,
 // and text typed while the add was out stays (contexts report C9). Delete and More take one press while their call is
-// out (page audit round 2).
+// out (page audit round 2); two rows' Deletes one after the other both go (each row runs its own calls).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -136,7 +137,7 @@ describe("the notes page's rows", () => {
 
 	afterEach(() => page.close(context));
 
-	it(`with ${NOTES} notes loaded, an add renders only its row, an edit only that row (moved up), a removal none`, async () => {
+	it(`with ${NOTES} notes loaded, an add renders only its row, an edit only that row (moved up), a removal only its own`, async () => {
 		page.render(<Notebook />);
 		await waitFor(() => assert.equal(texts().length, NOTES));
 		assert.equal(page.rendered("NoteRow").length, NOTES);
@@ -154,11 +155,11 @@ describe("the notes page's rows", () => {
 		await page.user.click(page.screen.getByRole("button", { name: "Save" }));
 		await waitFor(() => assert.equal(texts()[0], "note 10 edited"));
 		assert.deepEqual([...new Set(page.rendered("NoteRow"))], [ids40[10]]);
-		// A removal of "note 20": no row renders.
+		// A removal of "note 20": only its own row renders (its Delete's call out, on the row's own action), no other.
 		const row20 = page.screen.getByText("note 20").closest("li")!;
 		await page.user.click(row20.querySelector("button:last-of-type")!);
 		await waitFor(() => assert.equal(texts().length, NOTES));
-		assert.deepEqual(page.rendered("NoteRow"), []);
+		assert.deepEqual([...new Set(page.rendered("NoteRow"))], [ids40[20]]);
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -221,6 +222,25 @@ describe("the notes page's rows", () => {
 		open();
 		await waitFor(() => assert.equal(texts().length, NOTES - 1));
 		assert.equal(page.log.calls.filter(({ method }) => method === "remove").length, 1);
+		assert.deepEqual(page.errors, []);
+	});
+
+	// ERNDL-1793: each row runs its own calls, so a second row's Delete is never busy by the first's.
+	it("two rows deleted one after the other, the first still out: both go", async () => {
+		page.render(<Notebook />);
+		await waitFor(() => assert.equal(texts().length, NOTES));
+		let open = () => {};
+		removeGate = new Promise((resolve) => {
+			open = resolve;
+		});
+		const removeOf = (text: string) =>
+			page.screen.getByText(text).closest("li")!.querySelector("button:last-of-type")!;
+		await page.user.click(removeOf("note 5"));
+		await page.user.click(removeOf("note 6"));
+		open();
+		await waitFor(() => assert.equal(texts().length, NOTES - 2));
+		assert.equal(texts().includes("note 5") || texts().includes("note 6"), false);
+		assert.equal(page.log.calls.filter(({ method }) => method === "remove").length, 2);
 		assert.deepEqual(page.errors, []);
 	});
 

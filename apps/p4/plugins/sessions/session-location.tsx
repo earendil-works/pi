@@ -98,12 +98,13 @@ const Movable = memo(function Movable({
 	readonly later: boolean;
 }) {
 	const { t } = useMessages(messages);
-	const { run, error } = useAction(held);
+	const { overlap, error } = useAction(held);
 	// As the move dialog's folder option: the main conversation's moves the session's default (new conversations) with
-	// it; a subagent's moves alone. One function while Configure, the conversation and the action stay.
+	// it; a subagent's moves alone. A pick while the one before is out goes too (the latest wins). One function while
+	// Configure, the conversation and the action stay.
 	const move = useMemo(
-		() => (location: Location) => void run((ctx) => moveWork(configure, conversation, location, ctx)),
-		[configure, conversation, run],
+		() => (location: Location) => void overlap((ctx) => moveWork(configure, conversation, location, ctx)),
+		[configure, conversation, overlap],
 	);
 	return (
 		<div className={styles.picked}>

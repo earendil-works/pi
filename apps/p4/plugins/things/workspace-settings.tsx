@@ -789,7 +789,7 @@ function Manage({
 								onChoose={
 									rename === undefined
 										? undefined
-										: (next) => action.run((ctx) => rename.setOpensWith({ opensWith: next }, ctx))
+										: (next) => action.overlap((ctx) => rename.setOpensWith({ opensWith: next }, ctx))
 								}
 								opensWith={opensWith}
 								target={target}

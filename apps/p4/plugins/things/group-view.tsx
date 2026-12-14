@@ -363,7 +363,7 @@ function UsedIn({ group, workspace }: { readonly group: GroupId; readonly worksp
 						share === undefined
 							? undefined
 							: (value) =>
-									action.run((ctx) =>
+									action.overlap((ctx) =>
 										share.setRole(
 											{
 												party: { kind: "group", group },
