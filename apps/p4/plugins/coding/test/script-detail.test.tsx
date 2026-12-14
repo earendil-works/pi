@@ -33,10 +33,15 @@ let page: PageStandIns | undefined;
 let conversations: ConversationStandIn | undefined;
 
 afterEach(async () => {
-	await page?.close(context);
-	await conversations?.close(context);
-	page = undefined;
+	// The harness closes also when the page's close throws (its errors), after the page.
+	const previous = conversations;
 	conversations = undefined;
+	try {
+		await page?.close(context);
+	} finally {
+		page = undefined;
+		await previous?.close(context);
+	}
 });
 
 /** Plan, a note in Deploy fix the reader may read: what the agent's `open` shows. */

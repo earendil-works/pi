@@ -5,7 +5,8 @@
 // "no such conversation" first), Durable's window as of its first hold (60 answers: the newest 50 and `before`), a key
 // that was no conversation once is looked up again at a later hold; a page closing while a first lookup waits on the
 // harness leaves nothing unhandled; closing a page with a session's hold still out (its frames gated, or a hold in use)
-// reports nothing: the page and the server close before the workers.
+// reports nothing: the page and the server close before the workers. The probe's writes (a streaming answer, its
+// commit, a follow-up queued while a run goes on) arrive live.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -14,7 +15,7 @@ import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { AgentConversation } from "@earendil-works/p4/v1/sessions";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import { type ConversationView, useAction, useHeld } from "@earendil-works/p4/v1/web";
+import { type ConversationView, type LiveState, useAction, useHeld } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { type ConversationStandIn, conversationStandIn } from "./conversation-stand-in.ts";
 
@@ -61,10 +62,15 @@ describe("a session's conversations on page stand-ins", () => {
 	let conversations: ConversationStandIn | undefined;
 
 	afterEach(async () => {
-		await page?.close(context);
-		await conversations?.close(context);
-		page = undefined;
+		// The harness closes also when the page's close throws (its errors), after the page.
+		const previous = conversations;
 		conversations = undefined;
+		try {
+			await page?.close(context);
+		} finally {
+			page = undefined;
+			await previous?.close(context);
+		}
 	});
 
 	it("serves Durable's view of the main conversation, an answer written arriving live", async () => {
@@ -98,13 +104,13 @@ describe("a session's conversations on page stand-ins", () => {
 		function Live() {
 			const held = useHeld(AgentConversation, { session, conversation: ROOT_CONVERSATION }, VIEW);
 			if (held.kind !== "ready") return <p data-feed="">{held.kind}</p>;
-			const view = held.held.data.view as ConversationView | null;
-			const docs = (view?.docs ?? {}) as {
-				"pi.live"?: { generation?: { message?: { content: { type: string; text?: string }[] } } };
-				"pi.inbox"?: { items?: unknown[] };
-			};
-			const live = docs["pi.live"]?.generation?.message?.content.map((part) => part.text ?? "").join("") ?? "-";
-			return <p data-feed="">{`${live} ${docs["pi.inbox"]?.items?.length ?? 0} ${answers(view) || "-"}`}</p>;
+			const view = held.held.data.view as ConversationView;
+			const live = view.docs["pi.live"] as LiveState | undefined;
+			const inbox = view.docs["pi.inbox"] as { items: unknown[] } | undefined;
+			const partial = live?.generation?.message?.content
+				.map((part) => (part.type === "text" ? part.text : ""))
+				.join("");
+			return <p data-feed="">{`${partial ?? "-"} ${inbox?.items.length ?? 0} ${answers(view) || "-"}`}</p>;
 		}
 		page.render(<Live />);
 		await waitFor(() => assert.equal(feed(), "- 0 -"));

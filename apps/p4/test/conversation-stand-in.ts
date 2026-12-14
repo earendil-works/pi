@@ -33,12 +33,13 @@ export type ConversationStandIn = {
 	readonly writes: AnswerWrites;
 	/**
 	 * The writes into the main conversation as the browser tests' probe makes them (all but its model's `letAnswer`: no
-	 * model answers here).
+	 * model answers here). A follow-up `queue`s while a run goes on (`busy`): on an idle conversation Durable starts a
+	 * run, which fails at once here, with no model.
 	 */
 	readonly probe: ProbeWrites;
 	/**
 	 * Durable's harness the conversations live in, for a test of the stand-in itself (a commit held open, Durable's own
-	 * observation to compare with); a page's case writes through `writes`.
+	 * observation to compare with); a page's case writes through `writes` or `probe`.
 	 */
 	readonly harness: Harness;
 	/** Closes the harness (its observations end with it): a case's teardown, after its page closed. */

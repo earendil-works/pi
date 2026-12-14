@@ -355,9 +355,10 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
   session), written as the browser tests' writers write: `writes` as the answer writer
   (`test/plugins/transcript-answer/writes.ts`: an answer, a step, a call, an input, a run, a script's `open`), `probe`
   as the probe (`test/plugins/transcript-probe/writes.ts`: a fixture of entries, an answer streaming in `pi.live`, a run
-  going on, messages by their senders, a follow-up queued through Durable while a run goes on, a compaction, a stop, a
-  failure, the probe's entry kind, calls, live slots and scripts; its page facet draws its entry kind and tool card,
-  given in `facets`); no model answers here, so a case about a real run (an answer released, a queue running on, a
+  going on, messages by their senders, a follow-up queued through Durable while a run goes on (after `busy`: queued on
+  an idle conversation, Durable starts a run, which fails at once here, no model), a compaction, a stop, a failure, the
+  probe's entry kind, calls, live slots and scripts; its page facet draws its entry kind and tool card, given in
+  `facets`); no model answers here, so a case about a real run (an answer released, a queue running on, a
   run an abort stops) stays in the browser; give the transcript's scroller a size (`sizes`) and it draws the rows.
   Its calls (`entries`, `image`, `submit`, `withdraw`, `abort`, and the composer's `Mentions.check` on the worker) are
   recorded and answered by the case's `answers`: the pages before Durable's window are the case's. Image references
