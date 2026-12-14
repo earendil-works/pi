@@ -9,7 +9,9 @@
 //     new Pi sealed still opens and new secrets are kept; finishing removes the new Pi's key, unused now, and finishing
 //     again changes nothing;
 //   - a wrong recovery key is refused, nothing written, the carry-over still asking;
-//   - two choices at once: the first is taken, the other refused while the typed key is written;
+//   - two choices at once: the first is taken, the other refused while the typed key is written (still asking);
+//   - a backup taken during a migration: the primary's key typed, the source's is asked for too (`partly`), its secret
+//     still locked; both typed, every secret opens; without the source's, the restored vault is kept, its secret locked;
 //   - the kept key gone again (its file only), the next pass asks again, and the typed key goes back into its folder;
 // - the restored Pi's own key here (restored on the machine it ran on), applying keeps its vault and its values;
 // - a record that is no vault, or a vault whose key is not here, is refused, the selection unchanged.
@@ -41,6 +43,7 @@ import { FileVaultKind, VaultRecovery } from "../contract.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
 import { fileVaultKeyPath } from "../file-vault.ts";
 import { secretsPlugin } from "../plugin.ts";
+import { VaultMigration } from "../vault-migration.ts";
 
 /** The vault carry-over's name. */
 const VAULT = secretsPlugin.id("vault");
@@ -57,6 +60,11 @@ type Restored = {
 		readonly dataDir: string;
 		/** The recovery key the old Pi's Settings showed its owner. */
 		readonly recoveryKey: string;
+		/**
+		 * Backed up during a migration (`midMigration`): the vault it switched to (the primary one then, the old secret
+		 * left in `vault`, its source), a secret kept there after the switch, and its recovery key, shown then.
+		 */
+		readonly migrated?: { readonly vault: ThingId; readonly token: string; readonly recoveryKey: string };
 	};
 	/** The new Pi's exported vault record and a value it sealed, both from before the restore. */
 	readonly carried: JsonValue;
@@ -69,11 +77,13 @@ const OLD_VALUE = Uint8Array.of(41, 19, 12);
 /**
  * Runs `test` on a restore: an old Pi keeps a secret and backs its server store up; a new Pi exports its vault record
  * and seals a value, stops, and its server store is replaced by the old Pi's (`beforeStart` runs then, on the old and
- * new data directories); then it starts again, restored.
+ * new data directories); then it starts again, restored. With `midMigration`, the old Pi switches to a second file vault
+ * and keeps a second secret there before its backup.
  */
 async function withRestore(
 	test: (restored: Restored) => Promise<void>,
 	beforeStart: (oldDataDir: string, newDataDir: string, vault: ThingId) => Promise<void> = async () => {},
+	{ midMigration = false }: { readonly midMigration?: boolean } = {},
 ): Promise<void> {
 	// Leave room for the servers' Unix sockets on macOS.
 	const root = await realpath(await mkdtemp(join(tmpdir(), "p4-c-")));
@@ -95,6 +105,7 @@ async function withRestore(
 			const vault = await until(one.thing, (value) => value !== "", within("the old Pi's vault", context));
 			const token = await (await oldPi.host.get(Secrets, {}, context)).put({ thing, value: OLD_VALUE }, context);
 			const recoveryKey = await asOwner(oldPi, (recovery, ctx) => recovery.recoveryKey({}, ctx));
+			const migrated = midMigration ? await switchVault(oldPi, thing) : undefined;
 			const { store } = (await oldPi.host.registry(ServerRuntime, context)).value;
 			const snapshot = encodeSnapshot(store.export(context));
 			await remote.putBatch("server-device", 0, store.lastSeq, "device", snapshot, context, { archive: true });
@@ -118,7 +129,19 @@ async function withRestore(
 			await beforeStart(oldPi.dataDir, newPi.dataDir, vault);
 			const server = await newPi.restart(context);
 			fresh = server;
-			await test({ server, old: { thing, token, vault, dataDir: oldPi.dataDir, recoveryKey }, carried, sealed });
+			await test({
+				server,
+				old: {
+					thing,
+					token,
+					vault,
+					dataDir: oldPi.dataDir,
+					recoveryKey,
+					...(migrated === undefined ? {} : { migrated }),
+				},
+				carried,
+				sealed,
+			});
 		} finally {
 			await fresh?.close(context);
 			await oldPi.close(context);
@@ -127,6 +150,24 @@ async function withRestore(
 		await rm(root, { recursive: true, force: true });
 	}
 }
+
+/**
+ * Switches `server` to a second file vault, its migration not finished (the first vault its source), and keeps a secret
+ * for `thing` there: the vault, the secret's token and the recovery key Settings shows then.
+ */
+async function switchVault(server: TestServer, thing: ThingId) {
+	const migration = await server.host.get(VaultMigration, {}, context);
+	const { person } = await owner(server, context);
+	await migration.prepare({ kind: FileVaultKind.name, person, name: "Second vault", input: {} }, context);
+	const { primaryVault } = await migration.switchVault({}, context);
+	assert.ok(primaryVault !== null);
+	const token = await (await server.host.get(Secrets, {}, context)).put({ thing, value: MIGRATED_VALUE }, context);
+	const recoveryKey = await asOwner(server, (recovery, ctx) => recovery.recoveryKey({}, ctx));
+	return { vault: primaryVault.vault, token, recoveryKey };
+}
+
+/** The secret kept after the switch, in the vault switched to. */
+const MIGRATED_VALUE = Uint8Array.of(7, 7);
 
 /** The vault's carry-over on `server`. */
 async function vaultCarryOver(server: TestServer) {
@@ -289,8 +330,8 @@ it("takes the first of two choices at once: the other is refused while the typed
 		);
 		assert.equal(
 			await asOwner(server, async (recovery) => recovery.asking.value),
-			false,
-			"no ask while it is written",
+			true,
+			"still asking while it is written: the form stays",
 		);
 		resume.resolve();
 		await typed;
@@ -315,6 +356,59 @@ it("asks again at the next pass once the kept key is gone, and takes it back int
 		const value = await withSecret(secrets, { thing: old.thing, token: old.token }, (b) => [...b], context);
 		assert.deepEqual(value, [...OLD_VALUE], "the old secret opens");
 	});
+});
+
+it("asks for both keys of a backup taken during a migration, and keeps every secret once both are typed", async () => {
+	await withRestore(
+		async ({ server, old, carried }) => {
+			const migrated = old.migrated;
+			assert.ok(migrated !== undefined);
+			const secrets = await server.host.get(Secrets, {}, context);
+			const read = (token: string) =>
+				withSecret(secrets, { thing: old.thing, token }, (bytes) => [...bytes], context);
+			const applying = await applyAsking(server, carried);
+			await asOwner(server, (recovery, ctx) => recovery.restoreKey({ key: migrated.recoveryKey }, ctx));
+			const state = await asOwner(server, async (recovery) => ({
+				asking: recovery.asking.value,
+				partly: recovery.partly.value,
+			}));
+			assert.deepEqual(state, { asking: true, partly: true }, "the source's key is asked for too, not done");
+			assert.deepEqual(await read(migrated.token), [...MIGRATED_VALUE], "the switched-to vault's secret opens");
+			await assert.rejects(read(old.token), { code: secretsPlugin.id("key-missing") }, "the source's stays locked");
+			await asOwner(server, (recovery, ctx) => recovery.restoreKey({ key: old.recoveryKey }, ctx));
+			await applying.done;
+			assert.equal((await selection(server)).primaryVault?.vault, migrated.vault, "the restored selection is kept");
+			assert.deepEqual(await read(old.token), [...OLD_VALUE], "the source's secret opens");
+			assert.deepEqual(await read(migrated.token), [...MIGRATED_VALUE]);
+		},
+		undefined,
+		{ midMigration: true },
+	);
+});
+
+it("keeps the restored vault without the source's key of a backup taken during a migration, its secrets locked", async () => {
+	await withRestore(
+		async ({ server, old, carried }) => {
+			const migrated = old.migrated;
+			assert.ok(migrated !== undefined);
+			const applying = await applyAsking(server, carried);
+			await asOwner(server, (recovery, ctx) => recovery.restoreKey({ key: migrated.recoveryKey }, ctx));
+			await asOwner(server, (recovery, ctx) => recovery.withoutKey({}, ctx));
+			await applying.done;
+			assert.equal((await selection(server)).primaryVault?.vault, migrated.vault, "kept, not adopted");
+			const secrets = await server.host.get(Secrets, {}, context);
+			await assert.rejects(
+				withSecret(secrets, { thing: old.thing, token: old.token }, () => null, context),
+				{
+					code: secretsPlugin.id("key-missing"),
+				},
+			);
+			const value = await withSecret(secrets, { thing: old.thing, token: migrated.token }, (b) => [...b], context);
+			assert.deepEqual(value, [...MIGRATED_VALUE]);
+		},
+		undefined,
+		{ midMigration: true },
+	);
 });
 
 it("keeps the restored vault and its values when its key is here", async () => {

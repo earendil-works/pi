@@ -44,13 +44,20 @@ const READ_AS: Readonly<Record<string, string>> = { I: "1", L: "1", O: "0" };
 export function recoveryKeyBytes(text: string): Uint8Array | undefined {
 	const typed = text.replace(/[\s-]+/g, "").toUpperCase();
 	if (typed.length !== KEY_TEXT) return undefined;
+	// Every character checked before any key byte is decoded: a refused text leaves no partial key behind.
+	const values = [...typed].map((character) => ALPHABET.indexOf(READ_AS[character] ?? character));
+	if (values.some((value) => value < 0)) return undefined;
+	// Only the text `recoveryKeyText` writes: a last character with its unused bits set is a typo, not the key.
+	const unused = KEY_TEXT * BITS - SECRET_KEY_BYTES * 8;
+	if ((values[KEY_TEXT - 1]! & ((1 << unused) - 1)) !== 0) {
+		values.fill(0);
+		return undefined;
+	}
 	const bytes = new Uint8Array(SECRET_KEY_BYTES);
 	let buffer = 0;
 	let bits = 0;
 	let at = 0;
-	for (const character of typed) {
-		const value = ALPHABET.indexOf(READ_AS[character] ?? character);
-		if (value < 0) return undefined;
+	for (const value of values) {
 		buffer = ((buffer << BITS) | value) & 0x1fff;
 		bits += BITS;
 		if (bits >= 8) {
@@ -58,10 +65,6 @@ export function recoveryKeyBytes(text: string): Uint8Array | undefined {
 			bytes[at++] = (buffer >> bits) & 0xff;
 		}
 	}
-	// Only the text `recoveryKeyText` writes: a last character with its unused bits set is a typo, not the key.
-	if ((buffer & ((1 << bits) - 1)) !== 0) {
-		bytes.fill(0);
-		return undefined;
-	}
+	values.fill(0);
 	return bytes;
 }

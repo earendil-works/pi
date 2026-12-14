@@ -4416,8 +4416,12 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   `RestoreKey` card): the recovery key typed back (`restoreKey`, checked against the restored vault's fingerprint before
   the file vault writes it) keeps the restored vault and its values; "I don't have it" (`withoutKey`) adopts the new
   Pi's vault (no migration) and drops every value of another vault, unreadable here anyway, so their things see
-  `item-missing` and ask to sign in again. The first choice taken wins, the other refused (`not-asked`) while it is
-  under way; a typed key refused leaves it asking; each pass asks again (a restart or a reload too). Its `finish`
+  `item-missing` and ask to sign in again; the card asks before that (a danger `ConfirmSheet`). The first choice taken
+  wins, the other refused (`not-asked`) while it is under way (`asking` stays true meanwhile, so the form and the typed
+  key stay); a typed key refused leaves it asking; each pass asks again (a restart or a reload too). A backup taken
+  during a migration also needs its source vault's key: a typed key is matched against every vault whose key is
+  missing, and while the source's still is (`partly`), it is asked for too; going on without it keeps the restored
+  vault, the source's values locked. Its `finish`
   removes the new Pi's key file once no vault uses it (the restored vault kept). The recovery key is the built-in file
   vault's 32 key bytes in Crockford base32, groups of four joined by `-` (separators, spaces and case ignored as typed,
   I and L read as 1, O as 0), shown to the owner in Settings' This Pi (`RecoveryKeyRow`, also beside the backup
@@ -6378,8 +6382,10 @@ is an app, `appView(self, { id: HomeApp, title, icon, component: HomeAppView })`
 start the plugin offers it as the install's default (`offerDefaultApp`, above). It draws a launcher: every listed app as
 tiles, the chrome's `AppTiles` (the app switcher's own entries, so the same apps in the same order, new apps
 showing up by themselves; each tile the app's icon and title, a link to where the switcher's entry goes; at home, home's
-own app has none, nor has the app drawing the page). First, for Pi's owner (anyone else gets nothing), the Radius
-plugin's `RadiusSetup` (`/v1/web/radius`), signing this Pi in to Radius one step at a time over the Radius thing in
+own app has none, nor has the app drawing the page). First, for Pi's owner of a restored Pi whose vault key is not
+here, the secrets plugin's `RestoreKey` (`/v1/web/secrets`): one line and a field for the recovery key, and "I don't
+have it", which asks first (the old logins dropped, each signed in to again) (section 15, "A restore's carry-over").
+Then, for Pi's owner (anyone else gets nothing), the Radius plugin's `RadiusSetup` (`/v1/web/radius`), signing this Pi in to Radius one step at a time over the Radius thing in
 Pi (section 15, "The Pi's sign-in to Radius"), each step a card headed "Radius" with at most one line of words and its
 buttons: signed out, one line of what it brings (this Pi from anywhere, Radius models, the owner's machines, backups),
 the same OAuth `SignInForm` as Settings → Radius, and Not now, which puts the step off to one

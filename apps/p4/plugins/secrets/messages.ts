@@ -21,10 +21,15 @@ export const messages = secretsPlugin.messages({
 		recoveryKeyCopy: "Copy",
 		recoveryKeyCopied: "Copied",
 		restoreKeyTitle: "Bring your logins back",
-		restoreKeyWhy:
-			"This Pi was restored from a backup. Its logins are encrypted with its recovery key, which is not on this machine. Paste it to keep them, or go on without them and sign in again.",
+		restoreKeyWhy: "Paste your recovery key to keep this Pi's logins.",
+		restoreKeyPartly:
+			"That key brought some logins back. The rest are in the vault used before: paste its recovery key too.",
 		restoreKeyField: "Recovery key",
 		restoreKeyUse: "Restore logins",
 		restoreKeyWithout: "I don't have it",
+		withoutKeyTitle: "Go on without the recovery key?",
+		withoutKeyText: "This Pi's old logins are dropped: you sign in to each again.",
+		withoutKeyPartlyText: "The logins in the vault used before stay locked: you sign in to each again.",
+		withoutKeyAct: "Drop old logins",
 	},
 });

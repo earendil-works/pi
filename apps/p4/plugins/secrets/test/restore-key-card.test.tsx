@@ -2,7 +2,9 @@
 // Home) on page stand-ins:
 // - while a restore asks, the owner's typed key goes to `restoreKey`, and the card goes once nothing asks;
 // - a wrong key's refusal shows its words under the field, the card still there;
-// - "I don't have it" calls `withoutKey`;
+// - a slow refusal keeps the form and the typed key, then shows its words;
+// - "I don't have it" asks first: Cancel changes nothing, the danger act calls `withoutKey`;
+// - with only a migration's source vault's key missing (`partly`), the card and the question say so;
 // - nothing for anyone but the owner, nor while nothing asks.
 
 import assert from "node:assert/strict";
@@ -39,14 +41,18 @@ const TEXTS = defineFacet((_host, self) => {
 /** A recovery key as the owner types it. */
 const KEY = "7K2M-Q9XD-0000";
 
-/** `VaultRecovery` asking as `asking` says, each call recorded and answered as the test's `answers` say. */
-function recovery(asking: StandInValue<boolean>): StandIn {
+/**
+ * `VaultRecovery` asking as `asking` says (`partly` as `partly` says), each call recorded and answered as the test's
+ * `answers` say.
+ */
+function recovery(asking: StandInValue<boolean>, partly: StandInValue<boolean>): StandIn {
 	return {
 		serve: (host, calls) =>
 			host.serve(
 				VaultRecovery,
 				(_params, _principal, _admitted, self) => ({
 					asking: asking.watch(self),
+					partly: partly.watch(self),
 					recoveryKey: (args, ctx) =>
 						calls.answer({ contract: VaultRecovery.name, params: {}, method: "recoveryKey", args }, ctx),
 					restoreKey: (args, ctx) =>
@@ -59,15 +65,20 @@ function recovery(asking: StandInValue<boolean>): StandIn {
 	};
 }
 
-/** The card drawn for Anna, Pi's owner or not, `VaultRecovery` asking as `asking` says. */
-async function card(owner: boolean, asking: StandInValue<boolean>, answers?: StandInAnswers): Promise<PageStandIns> {
+/** The card drawn for Anna, Pi's owner or not, `VaultRecovery` asking as `asking` and `partly` say. */
+async function card(
+	owner: boolean,
+	asking: StandInValue<boolean>,
+	answers?: StandInAnswers,
+	partly = standInValue<boolean>(false),
+): Promise<PageStandIns> {
 	const page = await pageStandIns(
 		{
-			// `ErrorLine`, the things plugin's.
+			// `ErrorLine` and `ConfirmSheet`, the things plugin's.
 			builtIns: ["things"],
 			facets: [{ name: "secrets-test-texts", facet: TEXTS }],
 			as: { person: ids.person("anna"), name: "Anna", owner },
-			serve: [recovery(asking)],
+			serve: [recovery(asking, partly)],
 			...(answers === undefined ? {} : { answers }),
 		},
 		context,
@@ -138,11 +149,55 @@ describe("the restore's ask for the recovery key", () => {
 		assert.ok(document.querySelector("[data-secrets-restore-key]") !== null);
 	});
 
-	it("goes on without the key for the owner's \u201cI don't have it\u201d", async () => {
+	it("keeps the form and the typed key while a slow refusal comes, then shows its words", async () => {
+		const refusal = Promise.withResolvers<void>();
+		page = await card(true, standInValue<boolean>(true), async (call) => {
+			if (call.method !== "restoreKey") return undefined;
+			await refusal.promise;
+			throw new PluginError(secretsPlugin.id("recovery-key-wrong"), "wrong", {
+				message: messages.message("recoveryKeyWrong"),
+			});
+		});
+		await shown();
+		await page.user.type(field(), KEY);
+		await page.user.click(document.querySelector("[data-secrets-restore-key-use]")!);
+		await waitFor(() => assert.deepEqual(callsOf(page!, "restoreKey"), [{ key: KEY }]));
+		assert.ok(document.querySelector("[data-secrets-restore-key]") !== null, "the form stays while it is checked");
+		assert.equal(field().value, KEY);
+		refusal.resolve();
+		await page.screen.findByText("That is not this Pi's recovery key. Check it and try again.");
+		assert.equal(field().value, KEY, "the typed key stays to correct");
+	});
+
+	it("asks before going on without the key: Cancel changes nothing, the danger act calls `withoutKey`", async () => {
 		page = await card(true, standInValue<boolean>(true), () => null);
 		await shown();
 		await page.user.click(document.querySelector("[data-secrets-restore-key-without]")!);
+		await page.screen.findByText("This Pi's old logins are dropped: you sign in to each again.");
+		await page.user.click(document.querySelector("[data-secrets-restore-key-confirm] [data-things-confirm-cancel]")!);
+		await waitFor(() => assert.ok(document.querySelector("[data-secrets-restore-key-confirm]") === null));
+		assert.deepEqual(callsOf(page, "withoutKey"), [], "Cancel calls nothing");
+		await page.user.click(document.querySelector("[data-secrets-restore-key-without]")!);
+		await page.user.click(
+			await waitFor(() => {
+				const go = document.querySelector<HTMLElement>(
+					"[data-secrets-restore-key-confirm] [data-things-confirm-go]",
+				);
+				assert.ok(go);
+				return go;
+			}),
+		);
 		await waitFor(() => assert.deepEqual(callsOf(page!, "withoutKey"), [{}]));
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("says only the vault used before is still missing, and that its logins stay locked without its key", async () => {
+		page = await card(true, standInValue<boolean>(true), () => null, standInValue<boolean>(true));
+		await page.screen.findByText(
+			"That key brought some logins back. The rest are in the vault used before: paste its recovery key too.",
+		);
+		await page.user.click(document.querySelector("[data-secrets-restore-key-without]")!);
+		await page.screen.findByText("The logins in the vault used before stay locked: you sign in to each again.");
 		assert.deepEqual(page.errors, []);
 	});
 

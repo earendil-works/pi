@@ -22,6 +22,7 @@ export function serveVaultRecovery(host: FacetHost<P4Principal>): void {
 			const backends = vaultBackendLookup(self);
 			return {
 				asking: restore.asking,
+				partly: restore.partly,
 				recoveryKey: async (_args, ctx) => {
 					const { primaryVault } = await values.vaultSelection({}, ctx);
 					// No vault yet (a first start cut short): no key to show.

@@ -23,10 +23,16 @@ export const catalog = {
 		recoveryKeyCopy: "Kopieren",
 		recoveryKeyCopied: "Kopiert",
 		restoreKeyTitle: "Hol deine Anmeldungen zurück",
-		restoreKeyWhy:
-			"Dieses Pi wurde aus einer Sicherung wiederhergestellt. Seine Anmeldungen sind mit seinem Wiederherstellungsschlüssel verschlüsselt, der nicht auf diesem Rechner liegt. Füge ihn ein, um sie zu behalten, oder mach ohne sie weiter und melde dich erneut an.",
+		restoreKeyWhy: "Füge deinen Wiederherstellungsschlüssel ein, um die Anmeldungen dieses Pi zu behalten.",
+		restoreKeyPartly:
+			"Dieser Schlüssel hat einige Anmeldungen zurückgebracht. Die übrigen liegen im zuvor genutzten Tresor: Füge auch dessen Wiederherstellungsschlüssel ein.",
 		restoreKeyField: "Wiederherstellungsschlüssel",
 		restoreKeyUse: "Anmeldungen wiederherstellen",
 		restoreKeyWithout: "Ich habe ihn nicht",
+		withoutKeyTitle: "Ohne Wiederherstellungsschlüssel weitermachen?",
+		withoutKeyText: "Die alten Anmeldungen dieses Pi werden verworfen: Du meldest dich bei jeder erneut an.",
+		withoutKeyPartlyText:
+			"Die Anmeldungen im zuvor genutzten Tresor bleiben gesperrt: Du meldest dich bei jeder erneut an.",
+		withoutKeyAct: "Alte Anmeldungen verwerfen",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

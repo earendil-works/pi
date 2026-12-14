@@ -28,6 +28,7 @@ const RECOVERY: StandIn = {
 			VaultRecovery,
 			() => ({
 				asking: constant(false),
+				partly: constant(false),
 				recoveryKey: (args, ctx) =>
 					calls.answer({ contract: VaultRecovery.name, params: {}, method: "recoveryKey", args }, ctx),
 				restoreKey: (args, ctx) =>

@@ -4,10 +4,12 @@
 // restored Pi whose own key is here (restored on the machine it ran on, or its key copied over first) keeps its own,
 // and its secrets with it. One whose key is missing waits for the owner's choice (`VaultRestore`, asked on Home through
 // `VaultRecovery`): the recovery key typed back, the restored vault is kept; "I don't have it", the carried vault is
-// adopted. The records after it wait with it; the owner's browser sign-in, at the stage before, is back already, so the
-// owner can answer. Once every carried record applied, the new Pi's key, now unused when the restored vault was kept, is
-// removed (`finish`).
+// adopted. A backup taken during a migration also needs its source vault's key: asked for too, and without it the
+// restored vault is kept with the source's values locked. The records after it wait with it; the owner's browser
+// sign-in, at the stage before, is back already, so the owner can answer. Once every carried record applied, the new
+// Pi's key, now unused when the restored vault was kept, is removed (`finish`).
 
+import { createHash } from "node:crypto";
 import {
 	bool,
 	type Context,
@@ -33,31 +35,43 @@ import { RegisteredVault } from "./vault-selection.ts";
 
 /**
  * The vault's carry-over and the owner's choice it waits for, in memory (a restart or a reload asks again): `asking`
- * while a carried vault record waits for it; `restoreKey` with the recovery key the owner typed (checked against the
- * restored vault's fingerprint, then written), or `withoutKey`. Both are refused while nothing asks, and while the other
- * is under way: the first one taken is the choice.
+ * while a carried vault record waits for it, also while a typed key is checked (the form stays); `partly` once the
+ * restored primary vault's key is back but a migration's source vault's is still missing. `restoreKey` with a recovery
+ * key the owner typed (checked against the fingerprint of each vault whose key is missing, then written; the ask stays
+ * while another is missing), or `withoutKey` (the carried vault adopted, or, `partly`, the restored one kept with the
+ * source's values locked). Both are refused while nothing asks, and while the other is under way: the first one taken
+ * is the choice.
  */
 export const VaultRestore = secretsPlugin.local("vault-restore", {
 	version: 1,
 	params: {},
 	members: {
 		asking: bool(),
+		partly: bool(),
 		restoreKey: method(obj({ key: str({ max: 200 }) })),
 		withoutKey: method(obj({})),
 	},
 });
 
+/** What the carry-over asks for: the restored primary vault, and the vaults (it, a migration's source) whose key is missing. */
+type Asked = { readonly primary: RegisteredVault; readonly missing: readonly RegisteredVault[] };
+
 /**
- * Where the owner's choice stands: nothing asks; the carry-over asks, for restored vault `vault`; a choice under way (a
- * typed key being checked and written); the choice made, for the carry-over to take.
+ * Where the owner's choice stands: nothing asks; the carry-over asks; a choice under way (a typed key being checked and
+ * written), what was asked kept to ask again if it fails; the choice made, for the carry-over to take.
  */
 type ChoiceState =
 	| { readonly kind: "idle" }
-	| { readonly kind: "asking"; readonly vault: RegisteredVault }
-	| { readonly kind: "choosing" }
+	| ({ readonly kind: "asking" } & Asked)
+	| ({ readonly kind: "choosing" } & Asked)
 	| { readonly kind: "chosen"; readonly choice: "kept" | "adopted" };
 
 const IDLE: ChoiceState = { kind: "idle" };
+
+/** Whether `asked`'s primary vault's key is back (only a migration's source is missing). */
+function primaryHere({ primary, missing }: Asked): boolean {
+	return !missing.some((vault) => vault.vault === primary.vault);
+}
 
 /** Serves `VaultRestore` on `host`, untraced (a call carries the recovery key), which contributes the vault's carry-over. */
 export function serveVaultRestore(host: FacetHost<P4Principal>): void {
@@ -67,25 +81,26 @@ export function serveVaultRestore(host: FacetHost<P4Principal>): void {
 			const values = self.get(EncryptedValueStore, {});
 			const backends = vaultBackendLookup(self);
 			const state = self.writable<ChoiceState>(IDLE);
-			// Asks the owner about `vault`, then waits for the choice: the backup's carry-over waits with it. Each pass asks
+			// Asks the owner for `asked`, then waits for the choice: the backup's carry-over waits with it. Each pass asks
 			// anew: a choice an earlier pass took is spent, also when that pass failed after it.
-			const ask = async (vault: RegisteredVault, context: Context): Promise<"kept" | "adopted"> => {
-				if (state.value.kind !== "choosing") state.set({ kind: "asking", vault });
+			const ask = async (asked: Asked, context: Context): Promise<"kept" | "adopted"> => {
+				if (state.value.kind !== "choosing") state.set({ kind: "asking", ...asked });
 				try {
-					const chosen = await until(state, (now) => now.kind === "chosen", context);
-					// `until` answers a value its test passed: a choice.
-					return (chosen as Extract<ChoiceState, { kind: "chosen" }>).choice;
+					const now = await until(state, (each) => each.kind === "chosen", context);
+					if (now.kind !== "chosen") throw new Error("secrets: the restore's ask ended without a choice");
+					return now.choice;
 				} finally {
 					// A choice under way finishes on its own; any other state ends with the pass.
 					if (state.value.kind !== "choosing") state.set(IDLE);
 				}
 			};
-			// The asked-for vault, the choice now under way; refused unless the carry-over asks.
-			const claim = (): RegisteredVault => {
+			// What the carry-over asks for, the choice now under way; refused unless it asks.
+			const claim = (): Asked => {
 				const now = state.value;
 				if (now.kind !== "asking") throw secretError("not-asked");
-				state.set({ kind: "choosing" });
-				return now.vault;
+				const asked = { primary: now.primary, missing: now.missing };
+				state.set({ kind: "choosing", ...asked });
+				return asked;
 			};
 			self.contribute(RestoreCarryOvers, [
 				{
@@ -94,15 +109,23 @@ export function serveVaultRestore(host: FacetHost<P4Principal>): void {
 					exported: async (ctx) => (await values.vaultSelection({}, ctx)).primaryVault,
 					apply: async (record, ctx) => {
 						const carried = carriedVault(record);
-						const { primaryVault } = await values.vaultSelection({}, ctx);
-						if (primaryVault !== null && (await readable(backends, primaryVault, ctx))) return;
+						const { primaryVault, activeMigration } = await values.vaultSelection({}, ctx);
+						const missing: RegisteredVault[] = [];
+						// A backup taken during a migration holds values in its source vault too.
+						const source =
+							activeMigration !== null && "source" in activeMigration ? activeMigration.source : null;
+						for (const vault of [primaryVault, source]) {
+							if (vault !== null && !(await readable(backends, vault, ctx))) missing.push(vault);
+						}
+						if (primaryVault !== null && missing.length === 0) return;
 						// Its key must be here: a selection naming a missing key would refuse every secret just the same.
 						await withVaultKey(backends.forKey(carried.vault, ctx), carried, ctx, () => {});
-						if (primaryVault === null || (await ask(primaryVault, ctx)) === "adopted") {
+						if (primaryVault === null || (await ask({ primary: primaryVault, missing }, ctx)) === "adopted") {
 							await values.adopt(carried, ctx);
 							return;
 						}
-						// Kept: the typed key was written. Gone again meanwhile, this throws, and the next pass asks again.
+						// Kept: its key was typed back, or was here. Gone again meanwhile, this throws, and the next pass asks
+						// again.
 						await withVaultKey(backends.forKey(primaryVault.vault, ctx), primaryVault, ctx, () => {});
 					},
 					finish: {
@@ -128,29 +151,47 @@ export function serveVaultRestore(host: FacetHost<P4Principal>): void {
 				},
 			]);
 			return {
-				asking: self.derive([state], ([now]) => now.kind === "asking"),
+				asking: self.derive([state], ([now]) => now.kind === "asking" || now.kind === "choosing"),
+				partly: self.derive(
+					[state],
+					([now]) => (now.kind === "asking" || now.kind === "choosing") && primaryHere(now),
+				),
 				restoreKey: async ({ key }, ctx) => {
-					const vault = claim();
+					const asked = claim();
+					let left: readonly RegisteredVault[];
 					try {
-						const backend = fileVaultOf(await backends.forKey(vault.vault, ctx));
 						const bytes = recoveryKeyBytes(key);
 						if (bytes === undefined) throw secretError("recovery-key-wrong");
 						try {
-							await backend.restoreKey(vault.vault, vault.fingerprint, bytes, ctx);
+							const fingerprint = createHash("sha256").update(bytes).digest("hex");
+							const vault = asked.missing.find((each) => each.fingerprint === fingerprint);
+							if (vault === undefined) throw secretError("recovery-key-wrong");
+							await fileVaultOf(await backends.forKey(vault.vault, ctx)).restoreKey(
+								vault.vault,
+								vault.fingerprint,
+								bytes,
+								ctx,
+							);
+							left = asked.missing.filter((each) => each !== vault);
 						} finally {
 							bytes.fill(0);
 						}
 					} catch (error) {
 						// Nothing chosen: the carry-over asks again, for another try or the other choice.
-						state.set({ kind: "asking", vault });
+						state.set({ kind: "asking", ...asked });
 						throw error;
 					}
-					state.set({ kind: "chosen", choice: "kept" });
+					// Another vault's key still missing (a migration's source): asked for too.
+					state.set(
+						left.length > 0
+							? { kind: "asking", primary: asked.primary, missing: left }
+							: { kind: "chosen", choice: "kept" },
+					);
 					return null;
 				},
 				withoutKey: async () => {
-					claim();
-					state.set({ kind: "chosen", choice: "adopted" });
+					const asked = claim();
+					state.set({ kind: "chosen", choice: primaryHere(asked) ? "kept" : "adopted" });
 					return null;
 				},
 			};
