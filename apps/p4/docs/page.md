@@ -224,8 +224,9 @@ linger 0.
   too.
 - **While a call is out, its object stays held:** leaving the screen, the linger and its cap never cancel it (a save
   waiting for a reconnect lands after its view is gone). Once it settled, the object lingers as any. Only for
-  `useAction(of)`: pass the snapshot whose method the call runs. `useAction()` keeps nothing, also not an object its
-  call closes over; it is for calls on no held object (a callback a parent hands down, a list's `more`, signing out).
+  `useAction(of)`: pass the snapshot whose method the call runs (a component that saves for its parent takes it as
+  `of: Owned`, `/v1/web`'s type of a snapshot). `useAction()` keeps nothing, also not an object its call closes over; it
+  is for calls on no held object (a callback a parent hands down, a list's `more`, signing out).
 
 ```tsx
 const action = useAction(held);

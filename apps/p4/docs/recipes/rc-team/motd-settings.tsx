@@ -20,8 +20,9 @@ export function MotdSettings({ held, readOnly }: ThingSettingsProps<typeof MotdK
 	const [draft, setDraft] = useState<string>();
 	const save = async () => {
 		if (edit === undefined || draft === undefined) return;
-		// Typed back to the text: nothing to write, and the field follows the text again.
-		if (draft === text) return setDraft(undefined);
+		// Typed back to the text: nothing to write, and the field follows the text again; unless a write is out (a
+		// revert of it is a write of its own).
+		if (draft === text && !action.pending) return setDraft(undefined);
 		const sent = draft;
 		// A save while the last one is out goes too (`overlap`): each text typed counts.
 		const result = await action.overlap((ctx) => edit.setText({ text: sent }, ctx));

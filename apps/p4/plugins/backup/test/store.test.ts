@@ -5,8 +5,8 @@
 // session forgotten leaves its count; where backups go is kept with an id (the same place saved again keeps it; another
 // place or another type is a new target, every session due again there, none counted or listed there until it reports
 // for it, a late report of the target before dropped) and cleared, and a choice that does not open is refused with why,
-// the last good one kept; of two picks the latest is stored, an earlier one checked after it refused at its commit; a
-// store version 1 wrote opens with its states nobody's target and its counts none.
+// the last good one kept; of two picks the latest committed is stored, an earlier one checked after it refused at its
+// commit, one cancelled before its commit counting for nothing; a store version 1 wrote opens with its states nobody's target and its counts none.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -34,6 +34,7 @@ import {
 	str,
 	unknown,
 	until,
+	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import { callerKey, openNodeSqliteDatabase, ServerRuntime, type SessionSyncStore } from "@earendil-works/p4/v1/server";
 import { ids, refused, thingsStore, within } from "@earendil-works/p4/v1/testing";
@@ -468,6 +469,65 @@ describe("where backups go", () => {
 					"invalid",
 					"targetSuperseded",
 				);
+			},
+			[type],
+		);
+	});
+
+	// Astra, ERNDL-1793 round 2: a later pick whose transaction was cancelled before its commit still counted as saved.
+	it("counts only a pick that committed: a later one cancelled before its commit supersedes nothing", async () => {
+		const slow = Promise.withResolvers<void>();
+		const started = Promise.withResolvers<void>();
+		const cancel = new AbortController();
+		const type = {
+			name: "pi.cancel-target",
+			facet: defineFacet((host) =>
+				contribute(host, "cancel-target", (self) =>
+					self.contribute(BackupTargets, {
+						type: "cancel",
+						label: { namespace: "cancel-target", key: "label", params: [] },
+						settings: obj({ path: str() }),
+						open: async (settings) => {
+							if ((settings as { path: string }).path === "a") {
+								started.resolve();
+								await slow.promise;
+							}
+							return opened;
+						},
+						complete: async (settings) => settings,
+						// The later pick's transaction compares places: it is cancelled right there, before its commit.
+						samePlace: (a, b) => {
+							if ((b as { path: string }).path === "b") cancel.abort();
+							return (a as { path: string }).path === (b as { path: string }).path;
+						},
+					}),
+				),
+			),
+		};
+		await withBackup(
+			async (world) => {
+				await asOwner(world, async (backup, ctx) => {
+					await backup.setTarget({ type: "cancel", settings: { path: "initial" } }, ctx);
+					const first = backup.setTarget({ type: "cancel", settings: { path: "a" } }, ctx).then(
+						() => "saved",
+						(error: unknown) => error,
+					);
+					await started.promise;
+					try {
+						await assert.rejects(
+							backup.setTarget({ type: "cancel", settings: { path: "b" } }, withAbortSignal(cancel.signal, ctx)),
+						);
+						assert.deepEqual(
+							backup.target.value?.settings,
+							{ path: "initial" },
+							"the cancelled pick saved nothing",
+						);
+					} finally {
+						slow.resolve();
+					}
+					assert.equal(await first, "saved", "the earlier pick, the latest committed, is saved");
+				});
+				assert.deepEqual((await targetOf(world))?.settings, { path: "a" });
 			},
 			[type],
 		);

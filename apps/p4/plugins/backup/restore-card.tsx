@@ -159,13 +159,14 @@ function Steps({
 			try {
 				return await manage.backupsIn(target, withAbortSignal(mine.signal, ctx));
 			} catch (error) {
-				// Overtaken by a later pick: its refusal (the abort's included) is no one's to read.
-				if (latestLook.current !== mine) return undefined;
+				// Overtaken by a later pick (aborted: its call ends at once): its refusal is no one's to read.
+				if (latestLook.current !== mine) return [];
 				throw error;
 			}
 		});
-		// An overtaken look was aborted: its call ends at once, refused, and answers nothing here.
-		if (found.kind === "done" && found.value !== undefined) setStep({ kind: "whose", target, backups: found.value });
+		// Only the latest pick's answer is offered.
+		if (found.kind === "done" && latestLook.current === mine)
+			setStep({ kind: "whose", target, backups: found.value });
 	};
 	const fromFolder = (location: Location) =>
 		look({ type: "folder", settings: { machine: location.machine, path: location.folder } });

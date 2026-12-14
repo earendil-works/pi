@@ -12,6 +12,7 @@ import {
 	eq,
 	evolveTable,
 	type FacetHost,
+	int,
 	invalid,
 	type JsonValue,
 	json,
@@ -94,6 +95,17 @@ const Settings = backupPlugin.document("settings", {
 	persist: true,
 	// One small value that rarely changes: a checkpoint each time keeps it a single row.
 	checkpointWhen: () => true,
+});
+
+/**
+ * The newest where-backups-go pick committed, by its number (`setTarget` numbers picks as they come in): in memory, the
+ * object's while it lives, so it moves only with a transaction that commits. A pick checked after a newer one was saved
+ * (its target opened slower) is refused at its commit, so the place stored is the latest pick's.
+ */
+const TargetPicks = backupPlugin.document("target-picks", {
+	schema: obj({ saved: int() }),
+	version: 1,
+	initial: () => ({ saved: 0 }),
 });
 
 /**
@@ -192,9 +204,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const rows = self.table(Sessions);
 		const counts = self.document(StateCounts);
 		const things = self.get(Things, {});
-		// Where-backups-go picks, numbered as they come in, and the newest one committed: a pick checked after a newer
-		// one was saved (its target opened slower) is refused at its commit, so the place stored is the latest pick's.
-		const picks = { asked: 0, saved: 0 };
+		// Where-backups-go picks, numbered as they come in; the newest committed is `TargetPicks`'.
+		const picksSaved = self.document(TargetPicks);
+		let picksAsked = 0;
 		/**
 		 * Whether a workspace of session `session`'s id exists, live or archived (a report comes from that session's own
 		 * worker, so its kind needs no check).
@@ -227,12 +239,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					: { target: row.target, type: row.type, settings: row.settings as JsonValue };
 			}),
 			setTarget: async (asked, ctx) => {
-				const pick = ++picks.asked;
+				const pick = ++picksAsked;
 				const choice = asked === null ? null : await completeChoice(targets.value, asked, ctx);
 				if (choice !== null) await checkTarget(targets.value, choice, ctx);
 				// Checked: installed, its settings of its schema.
 				const type = choice === null ? undefined : targets.value.get(choice.type)?.value;
 				await self.tx(async (tx) => {
+					const picks = await tx.draft(picksSaved);
 					if (pick < picks.saved)
 						throw invalid("args", "backup: a newer pick of where backups go was saved first", {
 							message: messages.message("targetSuperseded"),

@@ -248,6 +248,30 @@ describe("an SSH host's Settings, a test's result", () => {
 	});
 });
 
+// Opus, ERNDL-1793 round 2: Trust pressed on an earlier run's panel while the automatic check was out was busy behind
+// it, its keys marked trusted with no test sent. The check is an action of its own, and a check's start takes the
+// earlier result (and its Trust) away.
+describe("an SSH host's Settings, the fields' own check", () => {
+	it("says Testing while it is out and offers no earlier run's Trust meanwhile", async () => {
+		const out = Promise.withResolvers<string>();
+		const draft = draftStandIn();
+		const on = await opened({ draft, answers: (call) => (call.method === "test" ? out.promise : undefined) });
+		try {
+			on.render(<Settings />);
+			await on.user.type(await control("[data-ssh-host]"), "x");
+			await on.user.tab();
+			await waitFor(() => assert.equal(tests(on).length, 1));
+			await waitFor(() =>
+				assert.equal(document.querySelector("[data-ssh-test-run]")?.textContent, "Testing…", "the check shows"),
+			);
+			assert.ok(document.querySelector("[data-ssh-trust]") === null, "no Trust of an earlier run");
+		} finally {
+			out.resolve("r1");
+		}
+		assert.deepEqual(on.errors, []);
+	});
+});
+
 describe("an SSH host's Settings, its sign-in", () => {
 	it("Replace key on a Pi's-key host stages Pi's key at once, so its public key shows", async () => {
 		const on = await opened({

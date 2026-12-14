@@ -42,7 +42,10 @@ export class Resource {
 	}
 }
 
-/** A snapshot of a held object (`held`, `held.can.<tick>`, `held.plain`, or a spread copy of one): what names it. */
+/**
+ * A snapshot of a held object (`held`, `held.can.<tick>`, `held.plain`, or a spread copy of one): what names it to
+ * `useAction`, and what a component that saves for its parent takes (`of: Owned`).
+ */
 export type Owned = { readonly [RESOURCE]: Resource };
 
 /** What every reference has besides its members, which no `Access` carries. */

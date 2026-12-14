@@ -439,8 +439,9 @@ export function TallySettings({ held, readOnly }: ThingSettingsProps<typeof Tall
   const [draft, setDraft] = useState<string>();
   const save = async () => {
     if (edit === undefined || draft === undefined) return;
-    // Typed back to the goal: nothing to write, and the field follows the goal again.
-    if (draft === String(goal)) return setDraft(undefined);
+    // Typed back to the goal: nothing to write, and the field follows the goal again; unless a write is out (a
+    // revert of it is a write of its own).
+    if (draft === String(goal) && !action.pending) return setDraft(undefined);
     const sent = draft;
     // A save while the last one is out goes too (`overlap`): each text typed counts.
     const result = await action.overlap((ctx) => edit.setGoal({ goal: Number(sent) }, ctx));

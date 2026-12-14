@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, ordered } from "@earendil-works/p4/v1";
 import { MachineRow, Machines } from "@earendil-works/p4/v1/environments";
-import { ModelProviderV1, SessionModels } from "@earendil-works/p4/v1/providers";
+import { ListedProvider, ModelProviderV1, SessionModels } from "@earendil-works/p4/v1/providers";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
@@ -24,6 +24,27 @@ import { DEFAULTS, DefaultsSettings } from "../defaults-form.tsx";
 const pi = ids.workspace("pi");
 const thing = ids.thing("defaults", SessionDefaultsKind);
 const provider = ids.thing("test", ModelProviderV1);
+
+/** The models a new session's agents get at Pi: none, the list whole. */
+const MODELS: StandIn = (() => {
+	const listed = standInRows("listed", ordered(ListedProvider, { key: ["provider"], order: ["at"] }), []);
+	return {
+		serve: (host) => {
+			listed.serve(host);
+			host.serve(
+				SessionModels,
+				(_params, _principal, _admitted, self) => ({
+					complete: constant(true),
+					providers: constant([]),
+					listed: listed.list(self, "listed").value,
+					definition: async () => null,
+					list: async () => [],
+				}),
+				{ admit: () => constant(allow({})) },
+			);
+		},
+	};
+})();
 
 /** `Machines` at Pi: none. */
 const MACHINES: StandIn = (() => {
@@ -92,20 +113,7 @@ it("takes a second model picked while the first one's write is out: both go, in 
 			components: [componentOf(ModelPicker, TwoModels)],
 			serve: [
 				MACHINES,
-				{
-					serve: (host) =>
-						host.serve(
-							SessionModels,
-							() => ({
-								providers: constant([]),
-								names: constant({}),
-								complete: constant(true),
-								definition: async () => null,
-								list: async () => [],
-							}),
-							{ admit: () => constant(allow({})) },
-						),
-				},
+				MODELS,
 				standIn(SessionDefaultsKind, () => ({
 					defaults: () => constant(FIRST_DEFAULTS),
 					setFields: (args) =>

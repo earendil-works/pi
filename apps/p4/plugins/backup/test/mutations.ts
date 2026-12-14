@@ -200,8 +200,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1793: the restore card offers only the latest pick's backups",
 		file: `${B}/restore-card.tsx`,
-		find: "\t\tlatestLook.current?.abort();\n",
-		replace: "",
+		find: 'if (found.kind === "done" && latestLook.current === mine)',
+		replace: 'if (found.kind === "done")',
 		tests: [`${B}/test/restore-card.test.tsx`],
 		fails: "the latest pick's backups are offered",
 	},
@@ -212,6 +212,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "const found = await looking.run(async (ctx) => {",
 		tests: [`${B}/test/restore-card.test.tsx`],
 		fails: "the second look went with the first still out",
+	},
+	{
+		rule: "ERNDL-1793: only a committed pick counts (the saved number lives in the transaction's draft)",
+		file: `${B}/store.ts`,
+		find: "const picks = await tx.draft(picksSaved);",
+		replace: "const picks = picksSaved.value as { saved: number };",
+		tests: [`${B}/test/store.test.ts`],
+		fails: "the earlier pick, the latest committed, is saved",
 	},
 ];
 
