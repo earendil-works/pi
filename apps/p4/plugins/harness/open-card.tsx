@@ -10,8 +10,8 @@
 //
 // What a call says: its details while it is live (the thing and whom it was shown to: `OpenDetails`); once its script
 // settled, only its arguments (`{"thing":…}`) and its turn's author (`CardCall.turn`). Either way the thing is located
-// as the reader, from the session they read it in (a thing coming down to it is seen there by a guest of the session
-// with no role where it lives), and at its own place only where the session denies it.
+// as the reader (`Located`): where it lives, and from the session only where that refuses (a guest of the session sees
+// a thing coming down to it).
 
 import { Button, ButtonLink, FileCard } from "@earendil-works/elanor-react";
 import type { JsonValue, KindName, LocateAnswer, ManagedRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";

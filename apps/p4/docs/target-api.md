@@ -1114,7 +1114,7 @@ or a thing; removing a place or a thing."):
   that writes nothing): a person's input; a turn another session's agent, a subagent's report or Durable's own
   continuation started is refused ("nobody to show it to"). It answers `{ opened: true, for: "<the asker's name>" }`
   and, before that, writes its details `{ thing, to: { person, name } }`, so the call's live slot has them (where the
-  thing lives is the reader's to find: the card locates it from the session).
+  thing lives is the reader's to find: the card locates it as the reader).
   Nothing else is stored: the page does the showing (section 18, "Tool cards": its card is `standalone` and opens the
   thing for the asker by `arrived`).
 - **`pi__things__workspace__rename({ name, workspace?, thing? })`**: renames, as the agents, the session itself

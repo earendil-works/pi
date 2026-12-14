@@ -247,7 +247,8 @@ with a note after it.
   tools are named as pi names them, `mcp__<server>__<tool>` in `mcp__<server>`, as are those of the stdio servers of
   `mcp.json` files the mcp plugin runs where the agents work (the things' first, names.md). A name that fails the
   harness's checks is left out and reported once while it is given so (given right in between, or not at all, and
-  wrong again: reported again; a refused provider id alike); the first extension with a tool name keeps it. Many actions: one tool per verb, never a flag parameter.
+  wrong again: reported again; a refused provider id alike); the first extension with a tool name keeps it. Many
+  actions: one tool per verb, never a flag parameter.
 - **Ids** come from `pi__things__workspace__things`, `__workspaces` or a make's answer; each description names the
   source of every id it takes (the table above).
 - **Describe every field the model reads.** Chord's schema builders take no annotations; wrap a parameter's or an
