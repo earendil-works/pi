@@ -134,11 +134,14 @@ export function serveSync(host: FacetHost<P4Principal>): void {
 		// The listing's rows, each with where its machine is in Pi, in the list's order.
 		const shown = self.derive([listing, synced], ([last, { machines }]) => rowsOf(last, machines));
 		self.onLive((ctx) => sync.run(ctx));
-		// A sign-in, a sign-out or a sign-in to another account: a pass now. The first value is the one the first
-		// pass reads.
+		// A sign-in, a sign-out or a sign-in to another account: the listing of the access before goes at once (its rows
+		// are another account's), and a pass now. The first value is the one the first pass reads.
 		let seen: { readonly access: RadiusAccessValue | undefined } | undefined;
 		self.on(access, ({ value }) => {
-			if (seen !== undefined && seen.access !== value) void sync.wake().catch(() => {});
+			if (seen !== undefined && seen.access !== value) {
+				listing.set(NOT_LISTED);
+				void sync.wake().catch(() => {});
+			}
 			seen = { access: value };
 		});
 		return {
@@ -254,7 +257,10 @@ class MachineSync {
 		return this.#inLine(async () => {
 			const now = this.#parts.access.value;
 			if (now === undefined) throw radiusError(messages.message("notSignedIn"), "");
-			const machine = (await this.#parts.api.list(context)).find((one) => one.server === server);
+			const listed = await this.#parts.api.list(context);
+			// Signed in again while it listed: the answer is the account's before, and so would the machine be.
+			if (this.#parts.access.value !== now) throw radiusError(messages.message("signedInAgain"), "");
+			const machine = listed.find((one) => one.server === server);
 			if (machine === undefined) throw radiusError(messages.message("notListed"), "");
 			const entry = this.#entryOf(server);
 			if (entry !== undefined && entry.place.kind !== "deleted") return;
@@ -305,17 +311,17 @@ class MachineSync {
 
 	/**
 	 * Lists the owner's machines with access `now`, keeping the listing (its readers see the rows that changed: `rows`
-	 * tells splices); `undefined` when it failed.
+	 * tells splices); `undefined` when it failed, or when the Pi signed in again (or out) while it listed: that answer,
+	 * or its failure, is the access before's, kept nowhere (the change's own pass lists again).
 	 */
 	async #list(now: RadiusAccessValue, context: Ctx<P4Principal>): Promise<readonly ListedMachine[] | undefined> {
-		try {
-			const machines = await this.#parts.api.list(context);
-			this.#parts.listing.set({ kind: "listed", organization: now.organization, machines });
-			return machines;
-		} catch (error) {
-			this.#parts.listing.set({ kind: "failed", problem: problemOf(error, FAILED) });
-			return undefined;
-		}
+		const answered = await this.#parts.api.list(context).then(
+			(machines) => ({ kind: "listed", organization: now.organization, machines }) as const,
+			(error: unknown) => ({ kind: "failed", problem: problemOf(error, FAILED) }) as const,
+		);
+		if (this.#parts.access.value !== now) return undefined;
+		this.#parts.listing.set(answered);
+		return answered.kind === "listed" ? answered.machines : undefined;
 	}
 
 	/** Makes, renames and deletes what Radius's listing `machines` of `organization` asks. */

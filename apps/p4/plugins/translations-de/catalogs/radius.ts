@@ -100,6 +100,7 @@ export const catalog = {
 		removeConfirm: "Entfernen",
 		removed: "Von Radius entfernt.",
 		notListed: "Dieser Rechner gehört momentan nicht zu deinen Rechnern bei Radius.",
+		signedInAgain: "Dieser Pi hat sich inzwischen neu bei Radius angemeldet. Versuch es noch einmal.",
 		notAgent: "Nur der Agent einer Sitzung, der auf diesem Rechner arbeitet, darf sich mit ihm verbinden.",
 		staleTarget: "Diese Verbindung zum Rechner ist nicht mehr gültig. Frage den Rechner erneut an.",
 		machineOffline:

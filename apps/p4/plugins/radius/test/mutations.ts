@@ -181,8 +181,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "only a machine Radius lists now is added",
 		file: `${R}/sync.ts`,
-		find: "const machine = (await this.#parts.api.list(context)).find((one) => one.server === server);",
-		replace: "const machine = (await this.#parts.api.list(context))[0];",
+		find: "const machine = listed.find((one) => one.server === server);",
+		replace: "const machine = listed[0];",
 		tests: SYNC,
 		fails: "only a machine Radius lists now is added",
 	},

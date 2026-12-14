@@ -234,6 +234,40 @@ describe("the sync of the owner's machines into Pi", () => {
 		await w.sync();
 		assert.deepEqual(await names(), [["Build box", box]], "another organization's machine stays");
 	});
+
+	it("shows none of the account before's machines once signed in again, not even when its listing answers late", async () => {
+		w.radius.add("Build box");
+		await w.signIn();
+		await rowsUntil((now) => now.length === 1, "the first account's machine shown");
+		const first = (await w.t.host.registry(RadiusAccess, context)).value;
+		// A pass whose listing is still out when the Pi signs in again, to another organization that lists none.
+		const release = w.radius.holdListing();
+		const asked = w.radius.listings();
+		const passing = w.sync();
+		await eventually(async () => assert.equal(w.radius.listings(), asked + 1, "the held listing asked"));
+		w.radius.machines.splice(0, 1);
+		w.radius.oauth.organization = "org-2";
+		const commands = (await w.t.host.registry(ServerCommands, context)).value;
+		await commands.get("radius-login")?.run(context);
+		await until(
+			await w.t.host.registry(RadiusAccess, context),
+			(now) => now !== undefined && now !== first,
+			within("signed in to org-2", context),
+		);
+		assert.deepEqual(
+			await listingUntil((now) => now.kind === "none", "the listing before gone"),
+			{ kind: "none" },
+			"the first account's listing goes with its access",
+		);
+		assert.deepEqual(await rowsUntil(() => true, "the rows now"), [], "no machine of the first account");
+		// Its late answer is the first account's: kept nowhere.
+		release();
+		await passing;
+		assert.deepEqual(await rowsUntil(() => true, "the rows after the late answer"), [], "the late answer not shown");
+		await w.sync();
+		assert.deepEqual(await listingUntil((now) => now.kind === "listed", "listed again"), { kind: "listed" });
+		assert.deepEqual(await rowsUntil(() => true, "the second account's rows"), []);
+	});
 });
 
 describe("who may change the machines in Pi", () => {
