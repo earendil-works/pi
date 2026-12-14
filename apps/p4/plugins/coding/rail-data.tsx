@@ -318,8 +318,8 @@ type InfoHeld = Held<typeof Workspace, readonly ["info"]>;
 
 /**
  * The facts of `held` (none while it isn't ready), with what the reader may make there (`makes`; none where they may
- * make nothing): one object while what the rail reads of them stays, so a report of the level's own activity changes
- * nothing.
+ * make nothing): one object while what the rail reads of them stays, so a change of what it doesn't read (the level's
+ * parent, Private, its things from above) changes nothing.
  */
 function useFactsOf(held: InfoHeld | undefined, makes: readonly KindName[] | undefined): LevelFacts | undefined {
 	const info = held?.data.info;

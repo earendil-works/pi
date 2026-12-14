@@ -114,8 +114,9 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { browser } = w.page;
 			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
-			// In the window's title bar on a desktop.
+			// In the window's title bar on a desktop; no status at all until the facts are in.
 			const mark = `document.querySelector("[data-coding-title-mark]")?.dataset.codingTitleMark`;
+			// The session's facts read: idle, its own icon.
 			await browser.wait(`${mark} === "idle"`);
 			const facts = (attention: "working" | "none") =>
 				w.page.server.host.root(async (ctx) => {
