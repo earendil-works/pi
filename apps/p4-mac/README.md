@@ -17,8 +17,9 @@ xcodebuild -scheme Pi -derivedDataPath build/dd build      # build/dd/Build/Prod
 open build/dd/Build/Products/Debug/Pi.app
 ```
 
-Or `open Pi.xcodeproj` and run. The app shows the default Pi (its data directory
-`~/Library/Application Support/Pi/Pis/default`, where `p4` on macOS keeps it: `packages/env/docs/paths.md`; no
+Or `make run`: it builds the app, starts the default Pi from this checkout unless it runs (`make run DIR=<path>`: a
+Pi in that directory) and runs the app in the foreground; `make stop` stops the Pi. Or `open Pi.xcodeproj` and run.
+The app shows the default Pi (its data directory `~/Library/Application Support/Pi/Pis/default`, where `p4` on macOS keeps it: `packages/env/docs/paths.md`; no
 variable moves it); another one with `-PiDataDirectory <path>` (the data directory `p4 --dir` names) as a launch
 argument or `defaults write com.earendil.pi.dev PiDataDirectory <path>`. A Debug build carries no runtime and starts no
 Pi: while none answers, it waits, and its window says to start one with `p4`. The packaged app starts its own
