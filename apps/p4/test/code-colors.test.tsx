@@ -172,14 +172,15 @@ function Probe(props: { readonly code: string; readonly shown?: ShownLines; read
 /** Records the clock and the calls made when its layout effect runs: after its siblings' before it. */
 function Mark(props: {
 	readonly at: number;
-	readonly marks: { readonly clock: number; readonly calls: number }[];
+	readonly marks: { readonly at: number; readonly clock: number; readonly calls: number }[];
 	readonly clock: () => number;
 	readonly calls: readonly unknown[];
 }) {
 	const { at, marks, clock, calls } = props;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a mark per window asked for, `at` its one input.
 	useLayoutEffect(() => {
-		marks.push({ clock: clock(), calls: calls.length });
+		// Once per window: StrictMode's replayed mount runs this again.
+		if (marks.at(-1)?.at !== at) marks.push({ at, clock: clock(), calls: calls.length });
 	}, [at]);
 	return null;
 }
@@ -362,7 +363,7 @@ describe("useCodeColors' tokenizing", () => {
 			load: async () => ({ kind: "ready", tokenize }),
 			warm: async () => {},
 		};
-		const marks: { readonly clock: number; readonly calls: number }[] = [];
+		const marks: { readonly at: number; readonly clock: number; readonly calls: number }[] = [];
 		const answers: CodeColors[] = [];
 		const render = (from: number) =>
 			page.render(
@@ -450,11 +451,15 @@ describe("useCodeColors' tokenizing", () => {
 			return split.apply(this, args);
 		});
 		try {
-			for (const from of [0, 64, 192]) {
+			render({ from: 0, to: 64 });
+			await waitFor(() => assert.equal(answers.at(-1)?.from, 0));
+			// StrictMode calls the memo twice at the mount, both of one render.
+			assert.equal(splits, 2, "the mount's split");
+			for (const from of [64, 192]) {
 				render({ from, to: from + 64 });
 				await waitFor(() => assert.equal(answers.at(-1)?.from, from));
 			}
-			assert.equal(splits, 1, "one split of the code");
+			assert.equal(splits, 2, "no split for another window");
 		} finally {
 			t.mock.restoreAll();
 			await page.close(context);
@@ -506,7 +511,8 @@ describe("useCodeColors' tokenizing", () => {
 
 	it("reports a failed load, leaves the code plain, and loads again at the next use", async () => {
 		const page = await pageStandIns({}, context);
-		const { tokenizer, loads } = standInTokenizer({ failLoads: 1 });
+		// The mount loads twice, its first failing before StrictMode's replayed mount loads again: both fail, each said.
+		const { tokenizer, loads } = standInTokenizer({ failLoads: 2 });
 		const answers: CodeColors[] = [];
 		const render = (code: string) =>
 			page.render(
@@ -516,18 +522,16 @@ describe("useCodeColors' tokenizing", () => {
 			);
 		try {
 			render("a");
-			await waitFor(() => assert.equal(page.errors.length, 1));
-			assert.match(
-				String(page.errors[0]),
-				/p4 web: the code colors could not load: Error: the grammar's chunk failed/,
-			);
+			await waitFor(() => assert.equal(page.errors.length, 2));
+			for (const error of page.errors)
+				assert.match(String(error), /p4 web: the code colors could not load: Error: the grammar's chunk failed/);
 			assert.deepEqual(
 				answers.map((each) => each.lines.length),
 				[0],
 			);
 			render("b");
 			await waitFor(() => assert.equal(answers.at(-1)?.lines[0]?.[0]?.content, "b"));
-			assert.equal(loads(), 2);
+			assert.equal(loads(), 3);
 		} finally {
 			(page.errors as unknown[]).length = 0;
 			await page.close(context);
@@ -585,7 +589,8 @@ describe("CodeLines' blocks on screen", () => {
 		try {
 			page.render(<Inline />);
 			await committed.promise;
-			assert.deepEqual([observers, told.length], [1, 1], "one observer, told once");
+			// The mount's observer, made again by StrictMode's replayed mount (the first disconnected): none after it.
+			assert.deepEqual([observers, told.length], [2, 1], "one observer kept, told once");
 		} finally {
 			await page.close(context);
 		}
