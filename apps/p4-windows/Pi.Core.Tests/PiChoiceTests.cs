@@ -40,15 +40,20 @@ public sealed class PiChoiceTests
 	[TestMethod]
 	public void WhatP4RefusesIsRefused()
 	{
-		Assert.IsInstanceOfType<PiChoice.Refused>(Of("--pi", "dev", "--dir", @"C:\Pis\dev"));
-		Assert.IsInstanceOfType<PiChoice.Refused>(Of("--dir", @"C:\Pis\dev", "--pi", "dev"));
-		Assert.IsInstanceOfType<PiChoice.Refused>(Of("--pi", "Dev"), "upper case");
+		var together = new PiChoice.Refused("--pi and --dir can't be given together.");
+		Assert.AreEqual(together, Of("--pi", "dev", "--dir", @"C:\Pis\dev"));
+		Assert.AreEqual(together, Of("--dir", @"C:\Pis\dev", "--pi", "dev"));
+		Assert.AreEqual(new PiChoice.Refused("No Pi can be named Dev."), Of("--pi", "Dev"), "upper case");
 		Assert.IsInstanceOfType<PiChoice.Refused>(Of("--pi", "-dev"), "a name starting with -");
 		Assert.IsInstanceOfType<PiChoice.Refused>(Of("--pi", new string('a', 33)), "longer than 32");
 		Assert.IsInstanceOfType<PiChoice.Refused>(Of("--pi", "dev\n"), "a line break after it");
-		Assert.IsInstanceOfType<PiChoice.Refused>(Of("--pi"), "no value");
-		Assert.IsInstanceOfType<PiChoice.Refused>(Of("--dir", ""), "an empty value");
-		Assert.IsInstanceOfType<PiChoice.Refused>(Of("--dir="), "an empty value after =");
+		var noName = new PiChoice.Refused("--pi needs a value.");
+		var noPath = new PiChoice.Refused("--dir needs a value.");
+		Assert.AreEqual(noName, Of("--pi"), "no value");
+		Assert.IsInstanceOfType<PiChoice.Refused>(Of("--pi", "--dir", "x"), "another option where its value goes");
+		Assert.AreEqual(noName, Of("--pi", "--pi", "dev"), "no value the first time");
+		Assert.AreEqual(noPath, Of("--dir", ""), "an empty value");
+		Assert.AreEqual(noPath, Of("--dir="), "an empty value after =");
 	}
 
 	[TestMethod]

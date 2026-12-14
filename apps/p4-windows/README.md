@@ -13,7 +13,7 @@ origin and owner links over p4's command channel on Windows, the server's named 
 the pipe's holder proved it holds the key the server wrote into its data directory (`Pi.Core/LocalPiChannel.cs`; p4's
 `apps/p4/src/local-pipe.ts`, ERNDL-1059); the app never starts or stops that Pi (`p4 start` does). Another Pi on this
 PC is chosen on the command line as p4 chooses it: `Pi.exe --pi dev` shows `p4 --pi dev`'s Pi, `Pi.exe --dir <path>`
-`p4 --dir <path>`'s (a command line p4 refuses, the app refuses in a message box, saying why; `Pi.Core/PiChoice.cs`),
+`p4 --dir <path>`'s (for a command line p4 refuses, the window says why in a dialog and closes; `Pi.Core/PiChoice.cs`),
 never the stand-in: the window waits for one that isn't running. The packaged app gets no command line from Start;
 its app execution alias gives it one: `pi-app --pi dev`. Restart to Update starts the new version on the same Pi.
 Without the default Pi, the app shows the host bridge's shared stand-in

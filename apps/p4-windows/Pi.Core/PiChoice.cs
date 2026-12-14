@@ -3,9 +3,10 @@
 // neither: the default Pi (`%LOCALAPPDATA%\Pi\Pis\default`). The macOS app chooses a Pi by its data directory too
 // (PiChoice.swift: the default Pi, or a directory); there it is the launch argument `-PiDataDirectory`, a user default.
 //
-// The last one given wins, as in p4. Where p4 refuses a command line, so does the app: `--pi` and `--dir` together, a
-// name p4 refuses, an option with no value or an empty one. Other arguments are left alone, unlike p4: Windows starts the app with its own
-// (`--updated`, Updater.cs). System.CommandLine parses (`--pi dev`, `--pi=dev`); no `@file` is read as a response file.
+// The last one given wins, as in p4. Where p4 refuses a command line, so does the app, saying why in a sentence of its
+// own (PiWindow shows it): `--pi` and `--dir` together, a name p4 refuses, an option with no value or an empty one.
+// Other arguments are left alone, unlike p4: Windows starts the app with its own (`--updated`, Updater.cs).
+// System.CommandLine parses (`--pi dev`, `--pi=dev`); no `@file` is read as a response file.
 //
 // A path's environment variables are expanded (`%LOCALAPPDATA%\Pi\Pis\dev` from PowerShell, which leaves them as
 // written), as the macOS app expands a `~`; a relative one is taken from the working directory, as p4 takes it.
@@ -34,11 +35,11 @@ public abstract partial record PiChoice
 	/// <summary>The Pi kept in the directory <paramref name="Path"/>, a full path: <c>--dir &lt;path&gt;</c>.</summary>
 	public sealed record InDirectory(string Path) : PiChoice;
 
-	/// <summary>A command line p4 would refuse, and why.</summary>
+	/// <summary>A command line p4 would refuse, and why, as a sentence a person reads.</summary>
 	public sealed record Refused(string Reason) : PiChoice;
 
-	/// <summary>How to name a Pi on the app's command line, said with a refusal.</summary>
-	public const string Usage = "Usage: Pi [--pi <name> | --dir <path>]";
+	/// <summary>How to name a Pi on the app's command line, said after a refusal.</summary>
+	public const string Usage = "Start Pi with --pi <name> or --dir <path>.";
 
 	/// <summary>
 	/// The Pi the command line <paramref name="arguments"/> (the program first, as <c>Environment.GetCommandLineArgs</c>
@@ -48,15 +49,16 @@ public abstract partial record PiChoice
 	{
 		var pi = Repeatable("--pi");
 		var dir = Repeatable("--dir");
-		pi.Validators.Add(result => Check(result, name => IsPiName(name) ? null : $"no Pi can be named {name}"));
+		pi.Validators.Add(result => Check(result, name => IsPiName(name) ? null : $"No Pi can be named {name}."));
 		dir.Validators.Add(result => Check(result, _ => null));
 		var command = new Command("Pi") { Options = { pi, dir }, TreatUnmatchedTokensAsErrors = false };
 		command.Validators.Add(result =>
 		{
 			if (result.GetResult(pi) is not null && result.GetResult(dir) is not null)
-				result.AddError("--pi and --dir name two Pis");
+				result.AddError("--pi and --dir can't be given together.");
 		});
 		var parsed = command.Parse([.. arguments.Skip(1)], new ParserConfiguration { ResponseFileTokenReplacer = null });
+		// Every error is a validator's own: the arity takes any count, unknown tokens and response files are off.
 		if (parsed.Errors.Count > 0) return new Refused(parsed.Errors[0].Message);
 		if (parsed.GetValue(pi) is [.., var name]) return new Named(name);
 		if (parsed.GetValue(dir) is not [.., var directory]) return new DefaultPi();
@@ -64,17 +66,21 @@ public abstract partial record PiChoice
 			System.IO.Path.GetFullPath(Environment.ExpandEnvironmentVariables(directory), workingDirectory));
 	}
 
-	/// <summary>The option <paramref name="name"/>, one value after each time it is given (p4: the last one wins).</summary>
+	/// <summary>
+	/// The option <paramref name="name"/>, at most one value after each time it is given (p4: the last one wins). Any
+	/// count is taken, so a missing value is <see cref="Check"/>'s to say, in its words.
+	/// </summary>
 	static Option<string[]> Repeatable(string name) =>
-		new(name) { Arity = ArgumentArity.OneOrMore, AllowMultipleArgumentsPerToken = false };
+		new(name) { Arity = ArgumentArity.ZeroOrMore, AllowMultipleArgumentsPerToken = false };
 
 	/// <summary>
-	/// Refuses the option <paramref name="result"/> when a value is empty, else when <paramref name="refusal"/> names a
-	/// reason for its last value.
+	/// Refuses the option <paramref name="result"/> when a time it is given has no value or an empty one, else when
+	/// <paramref name="refusal"/> names a reason for its last value.
 	/// </summary>
 	static void Check(OptionResult result, Func<string, string?> refusal)
 	{
-		if (result.Tokens.Any(token => token.Value.Length == 0)) result.AddError($"{result.Option.Name} needs a value");
+		if (result.Tokens.Count < result.IdentifierTokenCount || result.Tokens.Any(token => token.Value.Length == 0))
+			result.AddError($"{result.Option.Name} needs a value.");
 		else if (result.Tokens is [.., { Value: var last }] && refusal(last) is { } reason) result.AddError(reason);
 	}
 
