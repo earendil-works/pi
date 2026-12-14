@@ -118,10 +118,31 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${S}/test/worker.test.ts`],
 	},
 	{
+		rule: "a change before the reporter's attachment answered wins over the attachment's older view",
+		file: `${S}/reporter.ts`,
+		find: "if (!advanced) this.#record(seen, watched.value);",
+		replace: "this.#record(seen, watched.value);",
+		tests: [`${S}/test/reporter.test.ts`],
+	},
+	{
+		rule: "the reporter's pass runs after an observer's advance returned, never inside it",
+		file: `${S}/reporter.ts`,
+		find: "queueMicrotask(() => void this.#send());",
+		replace: "void this.#send();",
+		tests: [`${S}/test/reporter.test.ts`],
+	},
+	{
+		rule: "a conversation is reported once observed, never with a stand-in state",
+		file: `${S}/reporter.ts`,
+		find: "\t\t\tobserved: false,",
+		replace: "\t\t\tobserved: true,",
+		tests: [`${S}/test/reporter.test.ts`],
+	},
+	{
 		rule: "a report whose answer didn't arrive makes the next one whole",
 		file: `${S}/reporter.ts`,
-		find: "this.#whole = true;\n\t\t\t\t\treturn;",
-		replace: "return;",
+		find: "this.#whole = true;\n\t\t\t\t\tcontinue;",
+		replace: "continue;",
 		tests: [`${S}/test/worker.test.ts`],
 	},
 	{
@@ -334,8 +355,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the reporter reads nothing of a harness closing at the session's end",
 		file: `${S}/reporter.ts`,
-		find: "if (now === undefined || now.harness.closing) return;",
-		replace: "if (now === undefined) return;",
+		find: "if (harness === undefined || harness.closing) return;",
+		replace: "if (harness === undefined) return;",
 		tests: [`${S}/test/worker.test.ts`],
 	},
 	{
