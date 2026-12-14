@@ -3141,8 +3141,8 @@ export const SessionPresence = sessionsPlugin.remote("presence", {        // hel
   state: { count: int({ min: 0 }), first: arr(PresentPerson, { max: FIRST_HERE }) },   // FIRST_HERE = 4
 });
 export const SessionHere = sessionsPlugin.remote("here", {                // held only while a list of them shows
-  version: 1, params: { session: SessionId }, hostAddress: () => Server(), admission: obj({}),
-  state: { list: listOf(PresentPerson) }, methods: { more: method() },   // everyone by name, 50 a page
+  version: 2, params: { session: SessionId }, hostAddress: () => Server(), admission: obj({}),
+  state: { list: listOf(PresentPerson) },                                 // everyone by name, one whole list
 });
 // a page: holding the presence is being here
 const presence = useHeld(SessionPresence, { session }, ["count"]);
@@ -3156,8 +3156,9 @@ const others = presence.kind === "ready" ? presence.held.data.count - 1 : 0;
 - **What a holder gets:** `SessionPresence` says how many (`count`) and the first four by name (`first`: an indicator's
   three faces of others besides the reader, who may be one of them; the page leaves the reader out); `first` stays
   the same array while the first ones are the same, so a join further down sends its holders only the count.
-  `SessionHere` lists everyone by name, a page at a time (`more`), live, over an ordered member of the session's
-  people: held only while someone looks at it (the Share sheet's people here now, marked in its one list).
+  `SessionHere` lists everyone by name, whole (the people here are at most the people let in, and its one screen shows
+  them all), live, over an ordered member of the session's people that tells a join or a leave as that row alone
+  (`sortedSplices`): held only while someone looks at it (the Share sheet's people here now, marked in its one list).
 - **Who may hold them:** anyone let in on the session's agent thing (`SessionAccess`'s answer, live), so a revoked
   invite or a removal (Remove from here) denies the person's holds and takes them out for everyone; the server too,
   never a session's worker. Holding the presence is the only way to be here: the list can't name someone who isn't.
@@ -5336,8 +5337,9 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   a container query on the frame, under 40rem); on a phone one compact element, a people icon and the count of others.
   Named "Anna, Leo, and 1 more are here" (label and tooltip: two names at most, then how many more); nothing while the
   reader is the only one here, however many tabs they have. Either form's press opens the Share sheet (a sheet on both
-  widths, `useSheet`): the session's `Share` given who is here (`here`, from `SessionHere`, held while it shows and read
-  a page at a time to its end), one list: the people here first, marked "here now", the reader's row "(you)", then
+  widths, `useSheet`): the session's `Share` given who is here (`here`, from `SessionHere`, one whole list held while it
+  shows; a refused list says so above Share; the sheet stays open when the last other person leaves, only the
+  indicator going), one list: the people here first, marked "here now", the reader's row "(you)", then
   everyone else by role and name; the actions (Add people, Invite link, Private) above it. **Things · N** (ERNDL-1314)
   counts the things living in the session but its fixed parts, of any kind (its own agent thing among them; none: no
   button), and groups them as the session's Settings face does (`HereRows`: by kind or interface group, a group

@@ -1,6 +1,6 @@
 // Who has a session open now (target §9, "Who is here"), served on the server: `SessionPresence { session }`, held by
 // every page showing the session, says how many people hold it and the first few by name; `SessionHere { session }`,
-// held only while someone looks at the list, gives everyone by name, a page at a time. It is Chord's presence (design
+// held only while someone looks at the list, gives everyone by name, one whole list. It is Chord's presence (design
 // §19): the host's list of the references to `SessionPresence` objects (`host.references`), one entry per tab from the
 // moment its hold is allowed until it is released, its link drops or its admission turns to a denial (a revoked
 // invite, a removal: the session's `SessionAccess` answer gone). Nothing is stored, sent or timed. One host-wide object
@@ -17,12 +17,12 @@ import {
 	constant,
 	deny,
 	type FacetHost,
-	type FollowObserver,
 	map,
 	ordered,
 	type P4Principal,
 	type Presence,
 	SessionId,
+	sortedSplices,
 } from "@earendil-works/p4/v1";
 import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
 import { FIRST_HERE, PresentPerson, SessionHere, SessionPresence } from "./contract.ts";
@@ -40,19 +40,16 @@ type BySession = Record<string, PresentPerson[]>;
 
 /**
  * A session's people in `SessionHere`'s order: by name, then by id, as Chord compares them (by UTF-16 code unit), so
- * `bySession`, sorted by it, and the pages' ends agree: a join past a page's end never pulls rows into it.
+ * `bySession`, sorted by it, and the list agree.
  */
 const HereOrder = ordered(PresentPerson, { key: ["person"], order: ["name", "person"] });
 
-/** A session's people as an ordered member, for `SessionHere`'s pages (a list reads it through a reference). */
+/** A session's people as an ordered member, for `SessionHere`'s list (a list reads it through a reference). */
 const HereRows = sessionsPlugin.local("here-rows", {
 	version: 1,
 	params: { session: SessionId },
 	members: { rows: HereOrder },
 });
-
-/** How many people `SessionHere` sends at first, and per `more`. */
-const PAGE = 50;
 
 /** Serves `SessionPresence`, `SessionHere` and what is behind them (`Presences`, `HereRows`) on `host`. */
 export function servePresence(host: FacetHost<P4Principal>): void {
@@ -81,23 +78,23 @@ export function servePresence(host: FacetHost<P4Principal>): void {
 	host.serve(HereRows, ({ session }, self) => {
 		const { bySession: all } = self.get(Presences, {});
 		return {
-			// Attached only while a list reads it: the session's row now, then each new one whole.
+			// Attached only while a list reads it: the session's row now, then each change as the rows that joined and
+			// left (`sortedSplices`), so a join tells the list one row and the rows that stay keep their objects.
 			rows: self.ordered(async (observer, ctx) => {
 				const watch = await all.watch(ctx);
-				let shown = watch.value[session] ?? NOBODY;
+				// The session's row in `Presences` (shared: compared by identity) and the rows told last.
+				let row = watch.value[session] ?? NOBODY;
+				let shown = row;
 				watch.start(async (call, context) => {
 					if (call.kind === "failed") return observer.advance(call, context);
 					const next = call.value[session] ?? NOBODY;
-					if (next === shown) return;
-					shown = next;
-					// A new row whole: a replace (Chord's watch op `r`).
-					const replaced: Parameters<FollowObserver<PresentPerson[]>["advance"]>[0] = {
-						kind: "value",
-						value: next,
-						ops: [["r", next]],
-						retired: false,
-					};
-					observer.advance(replaced, context);
+					if (next === row) return;
+					row = next;
+					// A copy: `sortedSplices` puts unchanged rows back as `shown`'s objects, and `next` is shared.
+					const after = [...next];
+					const ops = sortedSplices(shown, after, HereOrder);
+					shown = after;
+					if (ops.length > 0) observer.advance({ kind: "value", value: after, ops, retired: false }, context);
 				});
 				return { value: shown, detach: () => void watch.stop() };
 			}),
@@ -106,8 +103,8 @@ export function servePresence(host: FacetHost<P4Principal>): void {
 	host.serve(
 		SessionHere,
 		({ session }, _principal, _admitted, self) => {
-			const list = self.list("here", self.get(HereRows, { session }).rows, { first: PAGE });
-			return { list: list.value, more: (ctx) => list.more(ctx) };
+			// Whole: the people here are at most the people let in, and its one screen shows them all.
+			return { list: self.list("here", self.get(HereRows, { session }).rows).value };
 		},
 		{ admit: admitted },
 	);
