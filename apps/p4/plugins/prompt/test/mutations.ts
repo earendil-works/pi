@@ -132,7 +132,8 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "Pi's first, then s1's by name",
 	},
 	// No rule for the editor keyed by its thing: every way to another thing's Settings face changes the history entry,
-	// which closes the editor's sheet first (web.test.ts' "keeps Anna's draft to its own thing" pins the outcome).
+	// which closes the editor's sheet first (instructions-settings.test.tsx' "keeps Anna's draft to its own thing" pins the
+	// outcome).
 	{
 		rule: "a session's own agents (Editors of it) don't make AGENTS.md files: agents only at Admin",
 		file: `${P}/contract.ts`,
