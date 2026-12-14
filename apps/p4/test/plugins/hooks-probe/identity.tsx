@@ -371,10 +371,12 @@ export function LoopsProbe({ w, t }: { readonly w: WorkspaceId; readonly t: Thin
 	);
 }
 
-/** A parent keeping what its child reflects up, its renders counted. */
+/** A parent keeping what its child reflects up, its renders counted (once per commit: StrictMode renders twice). */
 function LoopParent(props: { readonly name: string; readonly inputs: Inputs; readonly bumps: number }) {
 	const [, setDerived] = useState<unknown>(undefined);
-	counts.loops.renders[props.name] = (counts.loops.renders[props.name] ?? 0) + 1;
+	useLayoutEffect(() => {
+		counts.loops.renders[props.name] = (counts.loops.renders[props.name] ?? 0) + 1;
+	});
 	return <LoopChild {...props} reflect={setDerived} />;
 }
 
