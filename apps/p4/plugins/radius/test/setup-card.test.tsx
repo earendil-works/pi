@@ -73,6 +73,7 @@ async function card(served: Served): Promise<PageStandIns> {
 						signOut: (args, ctx) => answer("signOut", args, ctx),
 						setSync: (args, ctx) => answer("setSync", args, ctx),
 						addMachine: (args, ctx) => answer("addMachine", args, ctx),
+						enroll: (args, ctx) => answer("enroll", args, ctx),
 						setModels: (args, ctx) => answer("setModels", args, ctx),
 						setTools: (args, ctx) => answer("setTools", args, ctx),
 						setRemote: async () => (served.setRemote ?? (async () => null))(),
