@@ -1,11 +1,6 @@
 // p4's API v1 for worker facets (`@earendil-works/p4/v1/worker`): the base's names for a session's worker and the
-// packages it pins, one instance per worker (a plugin inlines none of them). The worker's process values
-// (`WorkerRuntime`) and what keeps it alive (`WorkerBusy`), both served by the base; Durable's and pi-ai's roots whole
-// with Durable's store storage, environments, image fitting and code mode (pi-codemode's worker sandbox), for the
-// harness plugin, which must share the worker's one Durable; pi-env's client and the daemons the base finds
-// (`piEnvDaemons`), pi-mcp's tool helpers; Chord's sync layer for uploads from a store's outbox; `chord` and `hold` (a
-// tool's Chord scope). Built-in plugins' worker contracts (the harness's `thingHarness`, `SessionObjects`,
-// `HarnessPlugins`, ...) are `@earendil-works/p4/v1/worker/<plugin>`.
+// packages it pins. One instance per worker, a plugin inlines none of them: the harness must share the worker's one
+// Durable.
 
 import { type ChordStore, defineRegistry, type Host } from "@earendil-works/chord";
 import type { Context } from "@earendil-works/chord/context";

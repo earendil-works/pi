@@ -1,15 +1,8 @@
-// The page stand-ins' browser window: a jsdom window made the process's own (`window`, `document`, `navigator`,
-// `location`, `localStorage`, the DOM's interfaces, `addEventListener` on the window, ...), as a page's code reads
-// them, bare or through `window`. A page stand-in opens one of its own (`openWindow`), so nothing one case's page left
-// (its history owner, its sheets, its storage, its listeners) reaches the next; the register (`dom.ts`) opens the first
-// before anything loads React DOM, which decides at its load whether there is a DOM. What jsdom has no part of is given
-// here: no layout (a no-op `ResizeObserver` and `IntersectionObserver`, which never call back, `scrollIntoView` and an
-// element's `scrollTo`, which move nothing, and empty rects of a range), no animations (`getAnimations`), no target
-// ranges of an input event (`getTargetRanges`), no hit testing to redirect a captured pointer (`setPointerCapture`
-// keeps the record, nothing retargeted); a size the test gives elements (`ElementSize`: `clientHeight` and
-// `clientWidth`, no layout); and the DOM's `addEventListener` takes Node's `AbortSignal`
-// (`AbortController` and `AbortSignal` stay Node's), which jsdom alone refuses. The window's own `history`,
-// `navigation` and `matchMedia` come from the caller (`page-stand-ins.ts`).
+// The page stand-ins' browser window: a jsdom window made the process's own, as a page's code reads it.
+// Each page stand-in opens its own, so nothing one case's page left reaches the next; the register opens the first
+// before anything loads React DOM, which decides at its load whether there is a DOM. What jsdom lacks is given here
+// (no layout, animations or pointer hit testing: those move nothing), and the DOM's `addEventListener` takes Node's
+// `AbortSignal`, which jsdom alone refuses.
 
 import { JSDOM } from "jsdom";
 import { ORIGIN } from "./origin.ts";

@@ -1,11 +1,5 @@
-// The contract test kit of a model provider kind (`ModelProviderV3`, the providers plugin's `/v1/providers`): what
-// every implementation keeps, as cases a plugin's test runs against a provider of its kind that a person made and
-// signed in (the providers plugin's against its built-in kinds). Everyone let in reads its `info` (its pi-ai provider,
-// signed in, its models listed), its `models` list (read whole, each model once, by name then id) and when its models
-// were last refreshed (`modelsRefreshedAt`); the agents' Use gives `authorize`, one request's auth, and a person has
-// none; Manage gives `signInAgain`, which refuses an attempt that is no finished sign-in and leaves the provider signed
-// in, and `refreshModels`, which refreshes models that have a live catalog (their time then says so) and is refused
-// for models without one (`none`); nobody else gets it, and an outsider holds nothing.
+// The contract test kit of a model provider kind (`ModelProviderV3`): what every implementation keeps, as cases a
+// plugin's test runs against a provider of its kind that a person made and signed in.
 
 import assert from "node:assert/strict";
 import { describe, it, type TestContext } from "node:test";

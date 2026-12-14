@@ -1,8 +1,5 @@
-// The contract test kit of a machine kind's connector (`MachineConnector`, the environments plugin's
-// `/v1/server/environments`): what every implementation of `MachineV1` keeps, as cases a plugin's test runs against its
-// own connector (the environments plugin's against This device). A connect answers a host ready to use: its home a
-// full path to a folder there, commands running and files written and read back through its environment, its hidden
-// paths full paths; closing a connection ends only that one, and the next connect works again.
+// The contract test kit of a machine kind's connector (`MachineConnector`): what every implementation of `MachineV1`
+// keeps, as cases a plugin's test runs against its own connector.
 
 import assert from "node:assert/strict";
 import { describe, it, type TestContext } from "node:test";

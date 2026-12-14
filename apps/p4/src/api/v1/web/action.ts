@@ -1,19 +1,11 @@
-// A component's calls (target §5, §18): `useAction(of?)` answers whether a call it ran is still out and the last
-// refusal in the reader's words, and `run(call)`, which answers the call's `Result` and never throws or rejects (a
-// call that throws before its first `await` is a refusal too, and ends as one). `run` takes one call at a time: a
-// second one while a call is out answers `busy` at once and runs nothing, so a control pressed twice writes once;
-// `overlap(call)` runs calls meant to overlap (sends, picks, a search as the person types, marks), never refused.
-// The calls belong to the object `of` names (any snapshot of it: `held`, `held.can.<tick>`, `held.plain`, a spread
-// copy; none: the component's own), and while one is out the page keeps that object held (`HeldStore.keep`): no linger
-// or cap cancels it, its view gone or not. A visit is the time the component shows one object; the calls of a visit
-// are its own: a change of object starts a new visit, clean, so back on the first object (A, B, A) nothing of the
-// earlier visit shows, and a call an earlier visit's `run` starts (a saved callback, a late continuation) still runs
-// and answers its caller but changes nothing shown now, nor makes the new visit busy. Visits are React state: each
-// render derives its visit from the committed one, and an effect stores a new one after its commit (a render React
-// abandons stores nothing).
-// So an optimistic guess composes with it: `startTransition(async () => { guess(); await action.run(call); })` drops
-// the guess when the call answered, after the answering host's commits (Chord: a call settles after the changes it
-// committed reached the page). Browser only, exported from `/v1/web`.
+// A component's calls (`useAction`, target §5, §18).
+// `run` takes one call at a time (a second answers `busy`), so a control pressed twice writes once. While a call is
+// out the page keeps its object held, so no linger or cap cancels it. A change of object starts a new visit, clean: an
+// earlier visit's call still answers its caller but changes nothing shown now. Visits are React state stored by an
+// effect after commit, so a render React abandons stores nothing.
+//
+// An optimistic guess composes: `startTransition(async () => { guess(); await action.run(call); })` drops the guess
+// after the answering host's commits (Chord settles a call after its changes reached the page).
 
 import { useHost } from "@earendil-works/chord/react";
 import { useEffect, useMemo, useRef, useState } from "react";

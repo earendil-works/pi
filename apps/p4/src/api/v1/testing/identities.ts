@@ -1,11 +1,12 @@
-// Who a test is (`person`, `owner`, and `testServer`'s sign-ins): a test signs a client or a page in as a person who
-// exists in the things store, made here as the owner would by hand (`manual`: no source's cleanup takes them), or as the
-// machine's owner; both run as the server on the test's server, through the things layer's own store, so a plugin's
-// test never imports it. The sign-ins: one more core facet of a test server only, which authenticates a request
-// carrying a token `testServer` issued in the test's own process (`Authorization: Bearer <token>`), as the principal it
-// was issued for: a person's with a sign-in id of its own per token, as the sign-in plugin issues them (the base records
-// each link under it). p4's base has no sign-in of its own (a plugin brings one); this facet lets a plugin's end-to-end
-// test reach the server as a page does without one. Never part of a Pi's own server: only `testServer` passes it.
+// Who a test is (`person`, `owner`, and `testServer`'s sign-ins).
+// People are made in the things store as the owner would by hand (`manual`: no source's cleanup takes them), as the
+// server on the test's server through the things layer's own store, so a plugin's test never imports it.
+//
+// The sign-ins are one more core facet of a test server only: it authenticates a request carrying a token `testServer`
+// issued in the test's own process (`Authorization: Bearer <token>`) as the principal it was issued for, a person's
+// with a sign-in id of its own per token, as the sign-in plugin issues them. p4's base has no sign-in of its own (a
+// plugin brings one); this lets a plugin's end-to-end test reach the server as a page does. Never part of a Pi's own
+// server: only `testServer` passes it.
 
 import { defineFacet, type Facet } from "@earendil-works/chord";
 import type { Context } from "@earendil-works/chord/context";

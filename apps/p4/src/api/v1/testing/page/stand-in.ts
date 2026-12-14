@@ -1,10 +1,6 @@
-// What a test serves on a page stand-in's server beside the things layer's objects (`pageStandIns`' `serve`): a kind's
-// object for each of its things (`standIn`), admitted by the ticks the model gives the person on the thing where it is
-// held, of that kind (live: a ticks change grants or denies it as the things layer would) and named by its row, each
-// of its methods recorded as it is called; the rows of a list such an object shows (`standInRows`: a source the test
-// sets live, read by the object as a Chord list, so its rows keep their identity and page as the real list's do); a
-// value it shows (`standInValue`); and any other contract, served by the test itself (a `StandIn` of its own: `serve`
-// gets the server's host and the calls' log, or with `session` that session's stand-in worker host).
+// What a test serves on a page stand-in's server beside the things layer's objects (`pageStandIns`' `serve`).
+// A kind's object is admitted by the ticks the model gives the person on its thing, live, as the things layer would;
+// a list's rows are read as a Chord list, so they keep their identity and page as the real list's do.
 
 import {
 	type AdmitSelf,

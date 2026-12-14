@@ -1,8 +1,7 @@
-// The contract test kit of a vault kind's key custody (`VaultBackend`, the secrets plugin's `/v1/server/secrets`): what
-// every implementation of `VaultV1` keeps, as cases a plugin's test runs against its own backend (the secrets plugin's
-// against the built-in file vault). Fingerprints are SHA-256 of the key in lowercase hex; a provision never replaces a
-// key; a load answers a fresh 32-byte buffer of exactly that key, never provisions, and reports an absent key as
-// `pi.secrets.key-missing`; vaults' keys are apart.
+// The contract test kit of a vault kind's key custody (`VaultBackend`, `/v1/server/secrets`): what every `VaultV1`
+// keeps, as cases a plugin's test runs against its own backend. Fingerprints are SHA-256 of the key in lowercase hex; a
+// provision never replaces a key; a load answers a fresh 32-byte buffer of exactly that key, never provisions, and
+// reports an absent key as `pi.secrets.key-missing`; vaults' keys are apart.
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";

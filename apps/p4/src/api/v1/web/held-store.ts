@@ -1,11 +1,9 @@
-// The page's reference store (target §5, §18; what `useHeld` and `useHeldEach` take through, `held.ts`): one reference
-// per contract and params for the whole page, its users counted. A reference no component uses any more lingers
-// `HELD_LINGER_MS`, still following what its takes named, so Back, Forward and a switch between tabs or screens within
-// that time reopen what was shown with no message; at most `HELD_LINGER_CAP` references linger after each synchronous
-// burst: one queued microtask releases the oldest still unused first. References in use never count toward the cap and
-// are never released. A call out on a reference (`useAction`'s, through `keep`) counts as a user until it settles, so
-// no linger or cap cancels it. A hold the host refuses is a refusal shared by the readers that come while one reads it,
-// attempted anew once none does. Browser only (base).
+// The page's reference store (target §5, §18): one reference per contract and params for the whole page, users counted.
+// An unused reference lingers, still following, so Back, Forward and a switch of tabs or screens reopen what was shown
+// with no message; at most `HELD_LINGER_CAP` linger after each synchronous burst (the oldest unused released first).
+// References in use never count toward the cap and are never released; a call out on one counts as a user until it
+// settles, so no linger or cap cancels it. A refused hold is shared by the readers that come while one reads
+// it, attempted anew once none does. Browser only (base).
 
 import {
 	BACKGROUND_CONTEXT,

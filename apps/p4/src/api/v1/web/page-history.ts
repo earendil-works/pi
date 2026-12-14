@@ -1,27 +1,20 @@
-// The page's history, one owner per page (target §21 "Back, reload, links"): every move of the history (a route's push
-// or replace, the entry of a stack of sheets pushed or left) goes through `PageHistory`, made when it is asked. One
-// thing waits: a traversal is asynchronous in every browser, so a move asked while one of the owner's own traversals is
-// on its way (a stack's close) is made once that traversal committed (a push made before would be undone by its
-// landing, a replace would rewrite the entry being left), in the order asked, but a replace ahead of the waiting
-// pushes: it is about the entry the page goes to. The browser's Navigation API (required: Chrome 102, Safari 26.2,
-// Firefox 147; the page's entry checks for it) tells of every move before it commits, the person's Back and Forward
-// among them: one of theirs drops the moves waiting. A traversal goes to an entry by its key (`navigation.traverseTo`).
-// A navigation first lets the sheets leave their entry (`onNavigate`): with a stack open it replaces the stack's entry.
-// No two entries in a row show one address, so every Back moves the page: a navigation to where the page is makes no
-// entry but renews the current one in place (a new key: a new screen, as a link to the page shown reloads it in a
-// browser; a stack open there closes instead), and a replace that gives the entry the address of the one below it is
-// followed by a traversal back to that entry (a view closed, a page gone up from a place deleted under it). A stack's
-// push tells its asker how it went, in the operation that made it, never inferred from a later event: made, or not made
-// (dropped by the person's traversal while it waited, or refused). Only the owner touches navigation: page code never
-// cancels or intercepts one (target §21), so every traversal the owner starts commits unless the person's own Back or
-// Forward overtakes it; a write the browser refuses (past its rate limit, past its state's size) is reported, nothing
-// more. A callback never runs while its operation is mid-update: `pushState` and `replaceState` fire the Navigation
-// API's events synchronously, so the sheets' landing runs inside the owner's write; a write's result, a sheet's `ended`
-// and each of its subscribers' notices are collected (`later`) and called once the outermost operation (`operation`:
-// each of the owner's and the sheets' entry points, and the events they follow) has written all its state and asked all
-// its moves, also when it threw, so a callback starts from a coherent state and what it asks comes after them. Each is
-// called on its own: a throw is reported, the next is still called. Browser only; the owner takes the window it works
-// on, so its tests give it a recorded one.
+// The page's history, one owner per page (`PageHistory`, target §21 "Back, reload, links"): every move goes through it.
+// A traversal is asynchronous in every browser, so a move asked while the owner's own traversal is on its way waits for
+// it to commit (a push made before would be undone by its landing, a replace would rewrite the entry being left), in
+// order, but a replace ahead of waiting pushes: it is about the entry the page goes to. The person's Back or Forward
+// (told by the Navigation API before it commits) drops the moves waiting. The Navigation API is required (Chrome 102,
+// Safari 26.2, Firefox 147; the page's entry checks for it).
+//
+// No two entries in a row show one address, so every Back moves the page: a navigation to where the page is renews the
+// current entry in place (a new key), and a replace giving the entry the address of the one below traverses back to it.
+// A stack's push tells its asker how it went in the operation that made it, never inferred from a later event. Page
+// code never cancels or intercepts a navigation, so the owner's traversals commit unless the person overtakes them; a
+// write the browser refuses (rate limit, state size) is reported, nothing more.
+//
+// `pushState` and `replaceState` fire the Navigation API's events synchronously, so callbacks are collected and called
+// once the outermost operation has written all its state, also when it threw: a callback starts from a coherent state.
+// Each is called on its own (a throw is reported). The owner takes the window it works on, so tests give it a recorded
+// one. Browser only.
 
 import { BACKGROUND_CONTEXT, reportError } from "../index.ts";
 

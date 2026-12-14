@@ -1,9 +1,8 @@
 // `admitBySessionAccess` (target §9, "Reaching the worker"): a session worker's object admitted from its caller's
-// answer on the session's agent thing (`SessionAccess`, asked of the server, live): a person granted exactly the
-// answer's ticks the object's contract declares (the answer carries every tick its ticks give: Send alone is Read and
-// Send), denied with none; the session's own worker and the server granted every tick the contract declares; another
-// session's worker denied. So a worker object (the transcript, a conversation) checks Read, Send and Stop without a
-// tick graph of its own.
+// `SessionAccess` answer on the session's agent thing, so a worker object checks Read, Send and Stop without a tick
+// graph of its own. A person gets exactly the answer's ticks the contract declares: the answer carries every tick its
+// ticks give (Send alone is Read and Send). The session's own worker and the server get every declared tick; another
+// session's worker is denied.
 
 import {
 	type Admit,

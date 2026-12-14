@@ -1,14 +1,12 @@
-// p4's browser driver for page tests (`/v1/testing`): a headless Chromium (`CHROMIUM_BIN`; on slayer the Playwright
-// image's through `chromium-docker`) driven over the DevTools protocol, one per test process, each page (`Browser`) in
-// a browser context and window of its own: a page's start costs a context, not a Chromium (about 60 ms against 300 ms
-// for a Chromium's start and 100 ms to 900 ms for its stop). Outside the test runner a Chromium lives while a page of
-// it is open, so a script that closed its pages exits. It opens a URL, sizes the viewport (a phone with touch, or a
-// desktop), waits for an expression, clicks and types as a person would (real input events), steps through the history
-// as the browser's buttons do, and takes screenshots. The page's console and uncaught errors are kept. Browser tests
-// run only when asked (`P4_BROWSER_TESTS=1` with `CHROMIUM_BIN`), never in a plain `npm test`. Its waits have no
-// deadline of their own (a deadline races the machine's speed, ERNDL-1412): the case's timeout is the hang guard, and a
-// case that times out names the wait it stopped in, with the page's address, its console and a screenshot. A DevTools
-// call is such a wait too (a navigation answers once the server did); a closed socket fails every call waiting.
+// p4's browser driver for page tests (`/v1/testing`): a headless Chromium (`CHROMIUM_BIN`) over the DevTools protocol.
+// One Chromium per test process, each page (`Browser`) in a browser context and window of its own: a page's start costs
+// a context (about 60 ms), not a Chromium (300 ms to start, 100 ms to 900 ms to stop). Outside the test runner a
+// Chromium lives while a page of it is open, so a script that closed its pages exits. Browser tests run only when asked
+// (`P4_BROWSER_TESTS=1` with `CHROMIUM_BIN`), never in a plain `npm test`.
+//
+// Its waits, DevTools calls among them, have no deadline of their own (a deadline races the machine's speed): the
+// case's timeout is the hang guard, and a case that times out names the wait it stopped in, with the page's address,
+// its console and a screenshot. A closed socket fails every call waiting.
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";

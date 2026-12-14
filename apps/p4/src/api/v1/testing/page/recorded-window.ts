@@ -1,17 +1,8 @@
-// A browser's window as the page's history owner sees it (`src/api/v1/web/page-history.ts`), recorded for the tests of
-// the owner and the sheets and for a page stand-in's history (`page-stand-ins.ts`): entries with a URL, a state, a key
-// and an id (a new one at each replace), the Navigation API's entries and its `currententrychange`'s `from` naming each
-// with its address in full (an entry's address a path of `ORIGIN`, resolved against it), a replaced entry out of the
-// list (its index -1), as a browser's do; `pushState` and `replaceState` as the History API makes them (a `navigate`
-// event, then `currententrychange`, both at once); `navigation.traverseTo` in a later task, as a browser traverses,
-// aborted by the person's own traversal (`back`, `forward`, `traverse`); other page code's
-// `navigation.updateCurrentEntry` (`updateNavigationState`: `currententrychange` alone, of no navigation type); the
-// navigation that loaded the document (`navigation.activation`), as the test gives it. Every move the page made is
-// recorded twice: as the call (`calls`) and as where it went (`moves`); each landing is told to `landed`, which a page
-// stand-in uses to move its document's address; a traversal's `popstate` (its listeners: a page stand-in forwards it to
-// its window) follows its `currententrychange` at once, or comes alone (`traverse(delta, "popstate")`: WebKit's Back in
-// a cross-origin frame, which withholds the entry change). Ended (`end`, a page stand-in's close), a traversal on its way never
-// lands (its promises rejected as the person's own Back rejects them), and nothing moves the history any more.
+// A browser's window as the page's history owner sees it, recorded for the owner's and the sheets' tests and for a page
+// stand-in's history. It moves as a browser's does: `navigation.traverseTo` lands in a later task and the person's own
+// traversal aborts it; a traversal's `popstate` may come alone (`traverse(delta, "popstate")`: WebKit's Back in a
+// cross-origin frame withholds the entry change). Ended (a page stand-in's close), a traversal on its way never lands
+// and nothing moves the history any more.
 
 import type { EntryChange, HistoryNavigation, HistoryWindow, NavigationEvent } from "../../web/page-history.ts";
 import { ORIGIN } from "./origin.ts";

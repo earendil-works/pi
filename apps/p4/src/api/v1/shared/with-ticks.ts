@@ -1,10 +1,7 @@
-// `withTicks`: a reference narrowed by ticks of its contract. A member a tick gives is on a reference exactly while its
-// binding is granted that tick (Chord's ticks: `granted` holds the granted ticks, the ticks they give and the members
-// those give), which TypeScript cannot see; `withTicks(ref, "write")` answers the reference typed with every member
-// Write gives (and the ticks it gives give), or `undefined` unless every tick named is granted. Each argument is one
-// tick the call checks: a union-valued one (a tick chosen at runtime) guarantees only what every tick it may be gives.
-// A thing held as an interface (`InterfaceRef`, the things layer's) narrows the same way, by its interface's ticks.
-// Browser-safe: the API module exports it.
+// `withTicks`: a reference narrowed by ticks of its contract.
+// A member a tick gives is on a reference exactly while its binding is granted that tick, which TypeScript cannot see.
+// A union-valued tick (chosen at runtime) guarantees only what every tick it may be gives. Browser-safe: the API module
+// exports it.
 
 import type { Contract, CurrentTicks, Reference, TickName } from "@earendil-works/chord";
 import type { ThingInterface } from "../../../things/interface.ts";

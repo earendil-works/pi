@@ -1,7 +1,5 @@
-// Another plugin loaded as a plugin in a test (`pluginFacet`, `builtInPlugin`): a test that runs a plugin's facet beside
-// others on a host of its own (`kindServer`'s `beside`, a stand-in server) gets each other plugin's facet built and
-// evaluated as a Pi builds it, never by importing that plugin's files: a test reaches another plugin only through its
-// contracts, as its production code does.
+// Another plugin loaded as a plugin in a test (`pluginFacet`, `builtInPlugin`), its facet built as a Pi builds it,
+// never by importing that plugin's files: a test reaches another plugin only through its contracts, as production does.
 
 import { mkdtemp, realpath, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";

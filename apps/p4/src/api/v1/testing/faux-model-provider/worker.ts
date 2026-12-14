@@ -1,7 +1,6 @@
-// The test model provider on a session's worker: its kind registered, and its request code (`ModelProviderCode`): a
-// faux provider answering each request with the script's next answer (the script in the request's environment, as
-// `authorize` gives it; by the number of answers the conversation has, the last one repeating): a text, a tool call for
-// an answer `callAnswer` made, or several for one `callsAnswer` made.
+// The test model provider on a session's worker: its kind and a faux provider answering with the script's next answer.
+// The script comes in the request's environment, as `authorize` gives it; the next answer is picked by the number of
+// answers the conversation has, the last one repeating.
 
 import { defineFacet, type JsonObject, type Provider } from "@earendil-works/p4/v1";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/p4/v1/worker";

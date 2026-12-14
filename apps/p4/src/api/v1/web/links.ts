@@ -1,13 +1,7 @@
-// The page's links to its own addresses (target §21, "The chrome" and "Back, reload, links"): both ways of the link
-// base, and the page's one listener for them. The link base is where such a link goes outside the page: a framing host
-// (the Radius shell) gives one, its page of the Pi; the host bridge contributes it to `LinkBase`, which the base's page
-// facet serves. `useLinkHref` puts an address under the base, so Copy Link and a Ctrl or middle click reach the host's
-// page, never the bare Pi origin; `ownAddress` takes a link's URL back to the address it names. A link site writes only
-// `<a href={href(path)}>`, and a plain click on it moves the page in place (`followLinks`), a `navigate` through the
-// history owner, never a load. Every other click stays the browser's: one it can't cancel, a modifier key or another
-// button (a new tab, a window, a download), a link with a target or a download, an edited one, a fragment of this page,
-// a link elsewhere or to an address the router does not read (`ownAddress`). `followLinks` is started by the base's
-// page facet. Browser only, but `ownAddress` is pure.
+// The page's links to its own addresses (target §21, "Back, reload, links"): the link base and the page's one listener.
+// Addresses go under the link base a framing host (the Radius shell) gives, so Copy Link and a Ctrl or middle click
+// reach the host's page, never the bare Pi origin. A plain click on an own link moves the page in place, never a load;
+// every other click stays the browser's. Browser only, but `ownAddress` is pure.
 
 import { defineRegistry } from "@earendil-works/chord";
 import { useRegistry } from "@earendil-works/chord/react";

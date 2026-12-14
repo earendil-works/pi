@@ -1,11 +1,8 @@
-// Code drawn colored where it shows (target §18): `CodeText` draws code in its language, `CodeLines` draws lines with
-// colors a caller gathers (a diff's two sides) and tells which lines are on screen. Lines go in blocks of
-// `BLOCK_LINES`, inline spans in the caller's `<pre>` or `<code>` (which gives the font), so the text reads, selects
-// and copies as it is; an `IntersectionObserver` tells which blocks show (the first until it does), and only their lines
-// take the colors' spans (`code-colors.ts` says why). A block gets only its own lines' colors (none: one empty value),
-// so a block scrolled away keeps no colors of a window shown before, and draws again only once they change; a block
-// holding an end of the page's selection stays as it is until the selection moves, so scrolling never drops a
-// selection. Written with `createElement`: `/v1/web` loads as plain modules (Node strips types but runs no JSX).
+// Code drawn colored where it shows (`CodeText`, `CodeLines`, target §18), in blocks of `BLOCK_LINES`.
+// Lines are inline spans in the caller's `<pre>` or `<code>`, so the text reads, selects and copies as it is. Only the
+// blocks on screen take the colors' spans (`code-colors.ts` says why); a block scrolled away keeps none. A block
+// holding an end of the page's selection stays until the selection moves, so scrolling never drops a selection.
+// Written with `createElement`: `/v1/web` loads as plain modules (Node strips types but runs no JSX).
 
 import { HighlightedCode, type HighlightedLines } from "@earendil-works/elanor-react";
 import {

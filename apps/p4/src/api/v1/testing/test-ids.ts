@@ -1,7 +1,6 @@
-// A test's typed ids (`/v1/testing`): the one place a test makes an id, key-free brand or time from a literal
-// (`ids.workspace("w1")`), so a test's ids are as typed as the code's. Types only: each returns its argument, but a
-// folder, which goes through the placed spelling's mint (`mintedFolder`: joined, its schema checked; no machine asked,
-// so a test folder is placed only where the test made it real, `realpath` first).
+// A test's typed ids (`/v1/testing`): the one place a test makes an id, key-free brand or time from a literal.
+// Types only, but a folder goes through the placed spelling's mint: no machine asked, so a test folder is placed only
+// where the test made it real, `realpath` first.
 
 import type { Brand, Contract } from "@earendil-works/chord";
 import type {

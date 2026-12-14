@@ -1,8 +1,5 @@
-// A plugin's test's hosts (`/v1/testing`): `testPlugin`, one facet built as production builds it, on a host of its own
-// beside the base's facet; `testServer`, p4's real server in the test's process with the built-in plugins and the
-// plugins under test, its session workers as real processes, clients signed in as any principal the test names
-// (`identities.ts`: p4's base has no sign-in of its own); `workerScripts`, the worker scripts of a root's plugins as a
-// Pi builds them, what a runner's (or a wrap's) start and reload ship.
+// A plugin's test's hosts (`/v1/testing`): one facet on a host of its own, or p4's real server in the test's process.
+// Clients sign in as any principal the test names (`identities.ts`): p4's base has no sign-in of its own.
 
 import { mkdir, mkdtemp, readdir, realpath, rm, stat, symlink } from "node:fs/promises";
 import { hostname, tmpdir, userInfo } from "node:os";

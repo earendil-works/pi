@@ -1,8 +1,5 @@
-// The components plugins offer each other as typed tokens (target §18, "A component's token is a component"): a token
-// (`ComponentToken`, made by `/v1/web`'s `plugin(...).component` through `defineComponent`) is a React component that
-// renders the implementation the `Components` registry has for it; `componentOf` pairs a token with its
-// implementation, `useComponent` reads it. Browser only: `/v1/web` exports the author's names, `/v1/web/kit` the
-// token's and entry's types.
+// The components plugins offer each other as typed tokens (target §18, "A component's token is a component").
+// Browser only.
 
 import { defineRegistry, type TableItem } from "@earendil-works/chord";
 import { useRegistry } from "@earendil-works/chord/react";

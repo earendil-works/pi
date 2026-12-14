@@ -1,18 +1,9 @@
-// The page's sheets in the history (target §21 "Back, reload, links"): the open sheets, a modal stack, are one history
-// entry with the same address as the page under them and a marker in the history's state, so the browser's and the
-// phone's Back close the whole stack. `useSheet` is the only code that pushes, leaves or reads that entry, through the
-// page's history owner (`page-history.ts`): each hook's ids are its own (two components may both use "new-session" and
-// only the one asked opens); the first sheet pushes the stack's entry and shows once that push was made; a sheet opened
-// above it, or an inner sheet's `close()`, changes only what is open; the last sheet's close hides it and goes back to
-// the entry below; a navigation with sheets open replaces the stack's entry with its page, the sheets closing as that
-// write lands; and a stack's entry with no stack open is passed in the person's direction: reached by Forward or a
-// forward jump (also one that loads a new document), on to the entry after it when the page can see one (the last
-// entry, or one followed by another site's page: below it); by Back, a reload or a restored tab, back to the entry
-// below it, so a reload never shows a stale dialog. A traversal is taken from the Navigation API's entry change, or from
-// `popstate` alone where the browser withholds that change (WebKit, in a cross-origin frame), once either way. Its
-// callbacks (an opener's `ended`, its subscribers) follow the
-// owner's rule: called once the operation that produced them ended (`page-history.ts`). Browser only; the coordinator
-// takes the window it works on, so its tests give it a recorded one.
+// The page's sheets in the history (`useSheet`, target §21 "Back, reload, links"): the open sheets, a modal stack, are
+// one history entry with the page's address, so the browser's and the phone's Back close the whole stack. A stack's
+// entry with no stack open is passed in the person's direction, so a reload never shows a stale dialog. A traversal is
+// taken from the Navigation API's entry change, or from `popstate` alone where the browser withholds it (WebKit in a
+// cross-origin frame), once either way. Callbacks run once the operation that produced them ended
+// (`page-history.ts`). The coordinator takes the window it works on, so tests give it a recorded one. Browser only.
 
 import { useCallback, useEffect, useId, useInsertionEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import {

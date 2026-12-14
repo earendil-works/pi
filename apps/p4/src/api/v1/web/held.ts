@@ -1,11 +1,6 @@
-// The page's held objects (target §5, §18): one reference per contract and params for the whole page, shared by every
-// component of every plugin that holds it (`useHeld`, `useHeldEach`), answered as a `Hold`: loading, unavailable,
-// failed, or ready with its `Held` snapshot (`access.ts`: the values of the members the holder reads, what each granted
-// tick lets it do, what no tick gives). A holder names the state members it reads
-// (`read`); its hold follows the followed ones among them (Chord's `host.hold` `follow`), so its first answer carries
-// them; a later holder naming more adds them (Chord's `followMembers`), and the reference follows every member its
-// holders named until it is released. The references, their linger and their cap are the page's store
-// (`held-store.ts`). Browser only, exported from `/v1/web`.
+// The page's held objects (`useHeld`, `useHeldEach`, target §5, §18): one reference per contract and params per page.
+// A hold follows the members its holder reads, so its first answer carries them; the reference follows every member
+// its holders named until it is released. Browser only, exported from `/v1/web`.
 
 import { followedNames } from "@earendil-works/chord";
 import { useHost, watchStore } from "@earendil-works/chord/react";

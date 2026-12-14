@@ -1,11 +1,6 @@
-// A kind's tests' server (`/v1/testing`'s `kindServer`; testing.md, "What runs where: the tiers"): the kind's server facet
-// beside the things plugin's on a test host (`thingsHost`: a SQLite store, counted work), the places test plugin's
-// (`Place`: the workspaces a case makes) and the facets the kind needs beside it, with what
-// a kind's cases set up there: people put into a workspace, workspaces with a session's agent put in, things of the
-// kind, ticks given or withheld, a thing held by one caller or several at once, the counted work, a reload of the
-// kind's facet, and the kind's harness part (its worker facet, built as a session's worker builds it) given real
-// references held as the session's worker: its things, and the session's `Workspace` (this tier serves no agent thing:
-// a part reading `agent` is tested with `testHarness`).
+// A kind's tests' server (`/v1/testing`'s `kindServer`; testing.md, "What runs where: the tiers").
+// The kind's harness part gets real references held as the session's worker, but this tier serves no agent thing: a
+// part reading `agent` is tested with `testHarness`.
 
 import assert from "node:assert/strict";
 import type { TestedPlugin } from "@earendil-works/chord/plugins";
