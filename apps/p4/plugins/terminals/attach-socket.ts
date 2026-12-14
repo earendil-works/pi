@@ -3,8 +3,8 @@
 // the server's pings is replaced (an idle terminal sends nothing else, so a dead connection would look open); the
 // output drawn is acknowledged in batches. Every close but a final one (the program ended, Use withdrawn, the terminal
 // gone) is followed by a new socket. An address refused for good (no Use on the terminal's machine, the terminal gone,
-// no sign-in: `forbidden`, `gone`, `invalid`) ends the loop too, its refusal told (`onRefused`); a failure of the link
-// is tried again. Each attempt's call ends with it; an abandoned socket's late close changes nothing. Each socket starts
+// no sign-in: `forbidden`, `gone`, `invalid`) ends the loop too, its refusal told (`onRefused`); a failure of the link,
+// or the host restarting across an apply or a server restart (`unavailable`), is tried again. Each attempt's call ends with it; an abandoned socket's late close changes nothing. Each socket starts
 // over: the server sends a snapshot first, and the counts of acknowledged bytes are the socket's own.
 
 import {
@@ -48,7 +48,10 @@ const SILENCE_MS = 3 * PING_MS;
 /** The closes after which no socket is opened again: the program ended, the person's Use withdrawn, the terminal gone. */
 const FINAL_CLOSES: ReadonlySet<number> = new Set([CLOSE_ENDED, CLOSE_FORBIDDEN, CLOSE_GONE]);
 
-/** The refusals of an address that no new attempt changes: Use withheld, the terminal gone, no sign-in. */
+/**
+ * The refusals of an address that no new attempt changes: Use withheld, the terminal gone, no sign-in. The host
+ * restarting (an apply, a server restart) refuses `unavailable`: tried again, as a failure of the link.
+ */
 const FINAL_REFUSALS: ReadonlySet<ChordErrorCode> = new Set(["forbidden", "gone", "invalid"]);
 
 /** One terminal's attach socket, connected from `start` until `stop`. */

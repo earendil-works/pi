@@ -12,6 +12,7 @@
 import {
 	BACKGROUND_CONTEXT,
 	type Caller,
+	ChordError,
 	type ComposeContext,
 	type Ctx,
 	contribute,
@@ -116,10 +117,17 @@ function theHost(table: RegistryTable<RunningTerminals>, { report }: ComposeCont
 	return first?.value ?? RESTARTING;
 }
 
-/** The host while live, else the refusal of a call made while it restarts (the caller tries again). */
+/**
+ * The host while live, else the refusal of a call made while it restarts: `unavailable`, a passing state the caller
+ * tries again after (a terminal's view reconnects), never a refusal for good (`invalid`, `forbidden`, `gone`).
+ */
 export function liveHost(running: RunningTerminals): TerminalHost {
 	if (running.kind === "live") return running.host;
-	throw invalid("args", "terminals: the terminals restart; try again", { message: messages.message("restarting") });
+	throw new ChordError({
+		code: "unavailable",
+		message: "terminals: the terminals restart; try again",
+		details: { message: messages.message("restarting") },
+	});
 }
 
 /** How long a reattach waits after a failure at first; it doubles up to `RETRY_MAX_MS`. */
