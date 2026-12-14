@@ -1,9 +1,7 @@
 // The page's own drag over the page while the host carries it (`spec/README.md`, "Capabilities", `fileDrag`): a drag
 // whose files the host took never reaches the page's web view, so the host says where it is (`over`) and where it was
-// dropped (`drop`), and the page plays it there as a browser would, with the data its source put on it at its start:
-// `dragenter` and `dragleave` as the element under the point changes (each the other's related target), `dragover` at
-// each point, and the `drop`, each bubbling and cancelable, at the point in the viewport. The source's `dragend` stays
-// the browser's own, at the drag's end.
+// dropped (`drop`), and the page plays it there as a browser would, with the data its source put on it at its start.
+// The source's `dragend` stays the browser's own, at the drag's end.
 
 import type { Point } from "./spec/schemas.ts";
 
