@@ -66,7 +66,6 @@ function WorkspaceMove({
 	parent,
 	workspace,
 	kind,
-	to: start,
 	onMoved,
 	onClose,
 }: MoveDialogProps & { readonly moving: "workspace" }) {
@@ -75,8 +74,8 @@ function WorkspaceMove({
 	// The moving workspace's own hold, the page's one reference to it: its name once ready.
 	const moving = useWorkspace(workspace, INFO);
 	const name = moving.kind === "ready" ? moving.held.data.info.name : "";
-	const [to, setTo] = useState<WorkspaceId | undefined>(start);
-	const [level, setLevel] = useState<WorkspaceId | undefined>(start ?? parent);
+	const [to, setTo] = useState<WorkspaceId>();
+	const [level, setLevel] = useState<WorkspaceId | undefined>(parent);
 	// Another level drops the choice: Move never goes to a destination no row shows.
 	const enter = useCallback((next: WorkspaceId | undefined) => {
 		setLevel(next);
@@ -137,11 +136,11 @@ function WorkspaceMove({
 }
 
 /** Moving `thing`, living in `from`: a destination, then Move (no report: a thing takes nothing with it). */
-function ThingMove({ from, thing, name, to: start, onMoved, onClose }: MoveDialogProps & { readonly moving: "thing" }) {
+function ThingMove({ from, thing, name, onMoved, onClose }: MoveDialogProps & { readonly moving: "thing" }) {
 	const { t } = useMessages(page);
 	const { sheet, open } = useDialog(onClose);
-	const [to, setTo] = useState<WorkspaceId | undefined>(start);
-	const [level, setLevel] = useState<WorkspaceId | undefined>(start ?? from);
+	const [to, setTo] = useState<WorkspaceId>();
+	const [level, setLevel] = useState<WorkspaceId | undefined>(from);
 	// Another level drops the choice: Move never goes to a destination no row shows.
 	const enter = useCallback((next: WorkspaceId | undefined) => {
 		setLevel(next);

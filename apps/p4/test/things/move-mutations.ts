@@ -132,14 +132,6 @@ export const MOVES: readonly Mutation[] = [
 		fails: "its parent's Move here is disabled",
 	},
 	{
-		rule: "ERNDL-1343: the dialog opens on the destination given, at its level",
-		file: "plugins/things/move-dialog.tsx",
-		find: "useState<WorkspaceId | undefined>(start ?? parent);",
-		replace: "useState<WorkspaceId | undefined>(parent);",
-		tests: [DIALOG],
-		fails: "opened on the destination's level, chosen",
-	},
-	{
 		rule: "ERNDL-1343: a paged window told empty while more follow asks its next page itself",
 		file: "src/things/lists-page.ts",
 		find: "if (more === undefined || list === undefined || !empty) return;",

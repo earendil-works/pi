@@ -431,25 +431,16 @@ other than `markBelow` for the host to show (the session's own view and the codi
 
 ## Footguns
 
-**Writing the read mark before the marks are held.**
+**Writing the read mark yourself.**
 
 ```ts
-// wrong: a report that comes before MyMarks is held writes nothing, and is lost
+// wrong: a report that comes before MyMarks is held writes nothing, and is lost; a failure goes nowhere
 const onShown = (answeredAt: EpochMs) => {
-	if (marks !== undefined) void markRead(marks, session, answeredAt, ctx);
+	if (marks !== undefined) void marks.plain.set({ workspace: session, row: session, mark: ReadAt.name, value: answeredAt }, ctx);
 };
-// right: keep the newest report, write once held (mark-read.ts useMarkRead)
-const onShown = useCallback(
-	(answeredAt: EpochMs) =>
-		setShown((before) =>
-			before?.session === session && before.answeredAt >= answeredAt ? before : { session, answeredAt },
-		),
-	[session],
-);
-useEffect(() => {
-	if (marks === undefined || shown?.session !== session) return;
-	void run((ctx) => markRead(marks, session, shown.answeredAt, ctx));
-}, [marks, shown, session, run]);
+// right: the transcript's hook keeps the newest report, writes it once the marks are held, takes a lower mark as done,
+// and answers any other refusal (or the marks' hold failing) as its `error`
+const { onShown, error } = useMarkRead(session);
 ```
 
 **The incarnation from the report.** A restarted or old worker could claim to be current.

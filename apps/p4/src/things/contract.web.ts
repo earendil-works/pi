@@ -329,10 +329,8 @@ export type Moving =
 	  }
 	| { readonly moving: "thing"; readonly from: WorkspaceId; readonly thing: ThingId; readonly name: string };
 
-/** What `MoveDialog` moves and where it starts. */
+/** What `MoveDialog` moves. */
 export type MoveDialogProps = Moving & {
-	/** The destination chosen already, else none. */
-	readonly to?: WorkspaceId;
 	/** After the move committed (and its options' steps ran), with where it went. */
 	readonly onMoved?: (to: WorkspaceId) => void;
 	readonly onClose: () => void;

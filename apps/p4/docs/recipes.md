@@ -800,9 +800,9 @@ See: target [§8 "A workspace kind"](target-api.md#a-workspace-kind).
 An app draws the whole main area for a path and a focus, its own way. It draws wherever a place on the address's path
 opens with it (Opens with, holding below) or the address names it (`?app=`: the switcher's pick, lasting until a move
 reaches a workspace whose own Opens with names another registered app);
-a workspace kind whose workspaces should open in it answers `opensWith` from its `making`. It gets how the address names
-it (`choice`), the path rows from Pi (inert ancestors named), the focus, and its own piece after `-`, decides what the
-focus shows, and says so where it can't show a place (`AppCannotShow`). Its links and moves (`useLinks()`, by a
+a workspace kind whose workspaces should open in it answers `opensWith` from its `making`. It gets the path rows from
+Pi (inert ancestors named), the focus, and its own piece after `-`, decides what the focus shows, and says so where it
+can't show a place (`AppCannotShow`). Its links and moves (`useLinks()`, by a
 target's ids alone) stay in it, but for a workspace whose own Opens with names another app. The hub app's piece is `~settings` or nothing ([a settings screen per
 level](#i-want-a-settings-screen-per-level-in-my-app)).
 
@@ -1607,8 +1607,11 @@ import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import { Button, Stack } from "@earendil-works/elanor-react";
 import type { ChildRow, WorkspaceId } from "@earendil-works/p4/v1";
 import { ErrorLine, MoveDialog, NotAvailable, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
+import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { useState } from "react";
+import { messages } from "./messages.ts";
 
+/** The workspaces right below `team`, each with its Move to. */
 export function TeamRows({ team }: { readonly team: WorkspaceId }) {
   const hold = useWorkspace(team, CHILDREN);
   const { t } = useMessages(messages);
@@ -1637,17 +1640,25 @@ export function TeamRows({ team }: { readonly team: WorkspaceId }) {
           {hold.held.data.children.rows.map((row) => (
             <span key={row.workspace}>
               {row.name}
-              <Button onClick={() => setMoving(row)}>{t("moveTo")}</Button>
+              {hold.held.can.move === undefined ? null : (
+                <Button {...PANE_OPENS} onClick={() => setMoving(row)}>
+                  {t("moveTo")}
+                </Button>
+              )}
             </span>
           ))}
         </Stack>
       );
   }
 }
+
+/** What the list reads of the team: its children, whole and live. */
+const CHILDREN = ["children"] as const;
 ```
 
-- The dialog offers only the destinations the reader may move to (Move there, a kind holding workspaces, never the
-  workspace itself or below it), reading Move there once one is chosen: the rows hold nothing of their own.
+- A row's Move to shows only where the reader has Move on the team (the move is the parent's method); the dialog
+  offers only the destinations the reader may move to (Move there, a kind holding workspaces, never the workspace
+  itself or below it), reading Move there once one is chosen: the rows hold nothing of their own.
 - The report names what the caller may see and counts the rest, with each plugin's stored choices naming a lost
   thing (`ThingReferences`); stored choices aren't rewritten (a location there reads as unavailable).
 - An open page follows the new path in place; a cold link to the old path is Not available.

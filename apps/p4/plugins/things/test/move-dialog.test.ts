@@ -1,7 +1,7 @@
 // `MoveDialog` (`move-dialog.tsx`; target §8 "Moving a workspace"), in a browser on the move probe, over the real
 // things store, on rows: the destination picked level by level (Up, a workspace holding others gone into, "Move to" the
-// level itself), the moved workspace never a destination nor entered; opened on the destination given, at its level,
-// chosen; where it is now and a leaf never a destination (a leaf held for nothing); the report read for the destination
+// level itself), the moved workspace never a destination nor entered, the parent's level first; where it is now and a
+// leaf never a destination (a leaf held for nothing); the report read for the destination
 // (nothing lost, a thing that stops coming named); the kinds' options as checkboxes on at first as they say, run after
 // the move; Move commits through the parent's `Workspace` and the sheet closes; Back closes the sheet first; another
 // level entered drops the destination chosen. Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -11,6 +11,7 @@ import { describe, it } from "node:test";
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP, DESKTOP, ids, type PageWorld, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
+import { pickDestination } from "../../../test/things/move-pick.ts";
 import { eventually } from "../../../test/until.ts";
 
 /** The move probe. */
@@ -97,7 +98,8 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 			const a = await w.workspace("A", w.team);
 			const b = await w.workspace("B", ids.workspace(a));
 			const moved = await w.workspace("W", ids.workspace(a));
-			await w.probe("dialog", { w: a, ws: moved, to: b, option: "on" });
+			await w.probe("dialog", { w: a, ws: moved, option: "on" });
+			await pickDestination(w, 0, [b]);
 			await w.page.browser.wait(
 				`document.querySelector("[data-things-move-report]")?.textContent.includes("stay as they are") === true`,
 			);
@@ -128,7 +130,8 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 					ctx,
 				),
 			);
-			await w.probe("dialog", { w: a, ws: moved, to: b });
+			await w.probe("dialog", { w: a, ws: moved });
+			await pickDestination(w, 1, [b]);
 			await w.shows("[data-things-move-report]");
 			const text = await w.page.browser.text("[data-things-move-report]");
 			for (const line of [
@@ -144,25 +147,7 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	// Opus, ERNDL-1343 round 1 recheck: the destination given and the destination rule, each pinned.
-	it("opens on the destination given, two levels away: its level drawn, its Move here chosen", async () => {
-		const w = await pageWorld({ as: "owner", plugins: PLUGINS });
-		try {
-			const a = await w.workspace("A", w.team);
-			const b = await w.workspace("B", w.team);
-			const c = await w.workspace("C", ids.workspace(b));
-			const moved = await w.workspace("W", ids.workspace(a));
-			await w.probe("dialog", { w: a, ws: moved, to: c });
-			await w.shows("[data-things-move-here]");
-			const here = await w.page.browser.evaluate<{ level: string; current: boolean }>(
-				`(({ dataset }) => ({ level: dataset.thingsMoveHere, current: dataset.current !== undefined }))(document.querySelector("[data-things-move-here]"))`,
-			);
-			assert.deepEqual(here, { level: c, current: true }, "opened on the destination's level, chosen");
-		} finally {
-			await w.close();
-		}
-	});
-
+	// Opus, ERNDL-1343 round 1 recheck: the destination rule pinned.
 	it("never offers where the workspace is now: its parent's Move here disabled", async () => {
 		const w = await pageWorld({ as: "owner", plugins: PLUGINS });
 		try {

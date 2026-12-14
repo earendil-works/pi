@@ -871,8 +871,9 @@ view renders only once its hold is ready.
 - **Names:** `useNames()` gives `{ kind(name), thing(kind, name), place(kind, name) }` (`place`: a workspace by its
   name, the root by its kind's title, "Global", never its stored name: names.md "The root on the page"); an agent
   author shows by its session's name where `useTargetNames({ workspaces: sessions })` (section 14, "Names by id")
-  names that session, else as "an agent" (the hidden-names rule, section 8): one call for every author a view shows,
-  never a hold per author (the notes view's).
+  names that session with the reader present there, else as "an agent" (the hidden-names rule, section 8: an inert
+  crumb of the session names the place, never its agent as an author): one call for every author a view shows, never a
+  hold per author (the notes view's).
 - **Times** show with `formatTime(at, options)`, in the reader's language (a message may take it, as notes'
   `written` does).
 - **Texts from another plugin:** a plugin translates another's messages by contributing a catalog for that namespace,
@@ -2379,10 +2380,12 @@ await family.moveWorkspace({ workspace: kids, to: work }, ctx);                 
   choices by the thing, or what the subtree holds by key), decided by reading no more index entries than the subtree has
   workspaces.
 - **The page:** `MoveDialog` (a token; `moving: "workspace"`, a thing's is above; a destination picked level by level
-  over `useWorkspace(x).children`, opened on the destination given, enabled where the caller has Move, the kind may go,
-  it isn't where the workspace is now nor the moved workspace or below it, a row's `Workspace` held only to read Move
-  where the rest allows it; the report; the kinds' options; Move). An app offers it from a row's Move to, on a desktop
-  and a phone alike; there is no drag-and-drop of workspaces. A workspace kind's plugin adds a line of its own with
+  from the parent's level, the level shown held (`useWorkspace(level, ["info", "children"])`, its rows the ready
+  `held.data.children`), a row enabled where the kind may go, the reader is present there, and it isn't where the
+  workspace is now nor the moved workspace or below it, nothing held per row; Move at the destination read once one is
+  chosen, through the move's report, refused as the move would be; the report; the kinds' options; Move). An app offers
+  it from a row's Move to where the reader has Move on the parent, on a desktop and a phone alike; there is no
+  drag-and-drop of workspaces. A workspace kind's plugin adds a line of its own with
   `moveOption(self, { kinds, offer })`: `offer({ workspace, kind, to, host }, ctx)` answers `{ label, byDefault,
   run(ctx) }` or nothing; chosen lines run after the move. The sessions plugin's: a moved session
   works in its new project's folder (its nearest Defaults' location), through the agent thing's `moveLocation` for the
@@ -4670,7 +4673,7 @@ plugin's in its web contract, the same token in every copy of it), the implement
 
 | Hook | What |
 |---|---|
-| `useWorkspace`, `useThing`, `useThings`, `useManagedThings`, `usePeople`, `usePicker`, `useAgentsPicker`, `useArchived`, `useLocate`, `useSelection`, `useMakeIn` | sections 8, 14 (the nearest and the one here: `useThings`' last row); `useThing`, `useWorkspace` and `useThingAs` take a `read` and answer a `Hold` (section 5), `useWorkspace(PI_WORKSPACE, read)` holds Pi and `useWorkspace(undefined, read)` holds nothing; a workspace reference's `info` is a `WorkspaceInfo`, tagged by `present` (section 8), its `activity` its row's facts (followed only while read), its `children` the level below (section 14) |
+| `useWorkspace`, `useThing`, `useThings`, `useManagedThings`, `usePeople`, `usePicker`, `useAgentsPicker`, `useArchived`, `useLocate`, `useSelection`, `useMakeIn` | sections 8, 14 (the nearest and the one here: `useThings`' last row); `useThing` and `useWorkspace` take a `read` and answer a `Hold` (section 5), `useWorkspace(PI_WORKSPACE, read)` holds Pi and `useWorkspace(undefined, read)` holds nothing; a workspace reference's `info` is a `WorkspaceInfo`, tagged by `present` (section 8), its `activity` its row's facts (followed only while read), its `children` the level below (section 14) |
 | `useSessionModels`, `useModelNotice`, `useMachines` | sections 14, 18, 20 (no `useSessionRows` or `useSessionRowsOf`: a sidebar reads Selections, section 20) |
 | `usePerson(person, read)`, `useMe`, `usePreference` | sections 10, 11, 16 (`usePerson`: the person themself's and the owners' `Person`, held while live) |
 | `useWatch`, `useEvents`, `useAction(of?)` (section 5: `of` any snapshot of the object, `held` or `held.can.<tick>`; `run` answers a `Result`, one call at a time, `overlap` never busy), `useMessages`, `useErrorText` *(reference)*, `useMessageText` *(reference)*, `useNames`, `useAgentName` | reading, events, calls, texts and names |
@@ -4976,9 +4979,9 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
   each step its words (`running` while it runs, else `describe`), its title line ending, never cut, with how it failed
   (its card's `failure` word, "exit 1", else Failed or Interrupted, as a step row says it) and, once it ran, how long it
   took ("exit 1 · 2.3s"), and its `description` (left out: why it failed, else the first line of the card's `input`),
-  opening to its `input` (left out: the arguments as JSON) and its `output` (left out: its text, in the card's
-  `outputLanguage` when it gives one, or for a failure without text its error diagnostics' words; `null`: nothing;
-  `detail` in its place where the card has one; an image result as its images), as code with a copy button, its lines
+  opening to its `input` (left out: the arguments as JSON) and its output (its text, in the card's `outputLanguage`
+  when it gives one, or for a failure without text its error diagnostics' words; `detail` in its place where the card
+  has one; an image result as its images), as code with a copy button, its lines
   whole (a long one scrolls sideways inside the block, never wrapped), the first 12 of longer code until Show more, code
   in a language colored where it shows (`CodeText`; a failure's error and a command's output plain); under them
   Durable's warnings ("Output truncated…") and a read cut short ("Showing lines 1-2000 of 5000", an info note coded
@@ -5699,25 +5702,12 @@ export const ReadAt = sessionsPlugin.mark("read-at", int<EpochMs>({ min: 0 }), N
 const unreadSession = unread(ReadAt, SessionSummary.field("answeredAt"));
 serveMarks(host, [ReadAt]);                                       // sessions/server.ts: a mark nobody serves is refused
 
-// marking read: whatever shows the session, with the newest answer shown (in the coding app its session frame, from
-// the transcript's onShown); a report before the reader's marks are held waits for them; a lower value than the
-// stored one is refused (`markBelow`), which is done
-const hold = useHeld(MyMarks, {}, []);                             // loading until this component has taken it
-const marks = hold.kind === "ready" ? hold.held.plain : undefined; // `set` is plain: given by no tick
-const waiting = useRef<number | undefined>(undefined);             // the newest answer reported meanwhile
-const onShown = (answeredAt: number) => {
-  if (marks === undefined) waiting.current = answeredAt;
-  else void marks.set({ workspace: session, row: session, mark: ReadAt.name, value: answeredAt }, ctx)
-    .catch((failure) => {
-      if (!(isChordError(failure, "invalid") && messageOf(failure)?.key === "markBelow")) reportError(..., failure, ctx);
-    });
-};
-useEffect(() => {                                                  // written once the marks are held
-  const at = waiting.current;
-  if (marks === undefined || at === undefined) return;
-  waiting.current = undefined;
-  onShown(at);
-}, [marks]);
+// marking read: whatever shows the session, with the newest answer shown, through the transcript's hook
+// (`/v1/web/transcript`, `transcript/mark-read.ts`): a report before the reader's marks are held waits for them; a
+// lower value than the stored one is refused (`markBelow`), which is done; any other refusal, or the marks' hold
+// failing, is its `error`, for the host to show (the coding app's session frame, above the transcript)
+const { onShown, error } = useMarkRead(session);
+<Transcript conversation={main} onShown={onShown} session={session} />
 ```
 
 `MyMarks.set` checks the mark's schema and that the person is present in the session, refusing alike for a session that
@@ -5798,7 +5788,7 @@ sidebar is [ERNDL-1656](https://linear.app/earendil/issue/ERNDL-1656), built: "T
 
 ### The view
 
-`CodingAppView` (`AppProps`: `{ choice, root, path, focus, route }`) keeps the rail's state in its frame and draws the
+`CodingAppView` (`AppProps`: `{ root, path, focus, route }`) keeps the rail's state in its frame and draws the
 rail beside what `focus` names. With no focus (the app's start) the main area is the start screen: the start composer,
 its Where preset to the root, with no title and no gear (the place is its Where pill; Pi's Settings is the rail foot's
 ⚙, a place's its row's ⋯, "A place's Settings", below); on a phone only the ☰ opening the rail stands above it. A rail
@@ -7155,7 +7145,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | things with no people tick invisible to their managers | the management listing: bare rows for Hide and Move holders |
 | `Views` registered per kind | all-workspace views (`workspaceView`) and each workspace kind's; a target's views, chosen by Opens with or the address, the last choice remembered per person and workspace |
 | the navigator; `/` opening the first topmost workspace | home (`/`) is drawn by an app (`?app=`, the owner's default for everyone, the first listed app in plugin order): the home app's launcher (`pi.home.app`, a fresh Pi's default), or another; Start in only on a page load at `/` |
-| a view reading `useRoute`'s `rest` and calling `navigate` with `targetPath`; one view per target in the address | each view's piece through its host (`ViewRoute`, `RouteShape`, `HostedView`; `navigate` for the base and hosts only); nested views, each address naming its app or view (`?app=`, `?view=`) and its target's full path from Pi; apps chosen by the address or a place's Opens with (`appView`, every app global, `listed: false` for one no switcher offers; `AppProps` `{ choice, root, path, focus, route }`), `WorkspaceViewProps` `{ workspace, route }` |
+| a view reading `useRoute`'s `rest` and calling `navigate` with `targetPath`; one view per target in the address | each view's piece through its host (`ViewRoute`, `RouteShape`, `HostedView`; `navigate` for the base and hosts only); nested views, each address naming its app or view (`?app=`, `?view=`) and its target's full path from Pi; apps chosen by the address or a place's Opens with (`appView`, every app global, `listed: false` for one no switcher offers; `AppProps` `{ root, path, focus, route }`), `WorkspaceViewProps` `{ workspace, held, route }` (its `read`), a person's and a group's view given where `Locate` placed them (`located`) |
 | groups a workspace manages, used anywhere | given roles only inside that workspace's subtree; its Share holders change the members |
 | the old person page (name, groups, sign-ins), no rename | the things plugin's person and group pages (`pi.things.person`, `pi.things.group`), `Person` for the person themself and the owners, `PersonDetails` on the page and `/me`, a person's own rename (a label patch); a member here through a group opens through it (`Locate`'s `through`) |
 | coding tools fixed things of the coding workspace, made in its own commit ([ERNDL-1268](https://linear.app/earendil/issue/ERNDL-1268)) | coding tools seeded in Pi (`seed`, `override`, every tool on), a nearer one made by Override here; no Coding workspace kind; the subagents with [ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266), planned |
