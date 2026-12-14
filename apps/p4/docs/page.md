@@ -391,6 +391,8 @@ slotOf(host, Draft, notebook).set(""); // the same outside React: read, set, sub
   are cheap to lose; leave it out for them.
 - A handle's `set` answers whether storage kept the value: `false` when the value lives in page state alone (storage
   refused, full or absent). Say so where losing it matters (the composer's "This draft can't be saved on this device").
+  It is that set's answer: a record evicted later for another part's write tells no one (the page shows the value
+  still; a page load finds it gone).
   `usePageSlot`'s setter is `useState`'s and answers nothing.
 - A set is stored before the slot's readers are told, so a write a reader makes then is the one that stays.
 - **Across a plugin reload:** a part's live value is bound to the slot's stored `version`, and declarations are
@@ -401,9 +403,9 @@ slotOf(host, Draft, notebook).set(""); // the same outside React: read, set, sub
   at the slot's version (used late, or a version a reload skipped) takes nothing back. A slot without `stored` keeps
   its value whatever the new code declares: change its shape under a new name.
 - **Every piece of browser state is a page slot** (sizes, switches, things put off, recent choices, layouts, drafts),
-  never `localStorage` of your own: a slot is per person, versioned, bounded and catches a full storage where it
-  writes, never in your handler. Slots don't follow other tabs: a change in one tab shows in another
-  from its next page load. Four things stay outside, by what they are:
+  never `localStorage` of your own: a slot is per person, versioned, bounded and catches a full storage where it writes,
+  never in your handler. Slots don't follow other tabs: a change in one tab shows in another from its next page load.
+  Four things stay outside, by what they are:
   - the theme a page draws before its connection and `Me` answer (chrome's `remembered-theme.ts`) and the text size
     (chrome's `text-size.tsx`, its own key per browser, followed across tabs): both drawn in the page's first paint,
     before any person is known, so they are the origin's;

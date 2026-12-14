@@ -316,7 +316,8 @@ press and a release once there.
   (`upload-notices.tsx`); a send holding a failed upload sends nothing, one holding uploads under way leaves the field
   and goes once they landed (one failing puts it back where it was sent, without taking the focus); one holding an
   upload the code before a plugin reload started sends nothing and says to wait or remove it. Upload chips are never
-  read back from storage (`draft.ts`), so a page load drops them.
+  stored (`draft.ts`: while a draft holds one, the draft as the composer holds it is page state beside the stored
+  words), so a page load drops them.
 - `AttachDrop { to, children }`: the conversation's view (transcript and composer) as a drop zone for files, its scrim
   shown while files are dragged over and the composer `to` names can attach; the session's own view and the coding
   app's frame wrap their conversation in it (`attach-drop.tsx`).

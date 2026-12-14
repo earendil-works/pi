@@ -2,9 +2,10 @@
 // (failure, refused sends put back, send count) in the slot `drafts` beside it, by person and draft key, so a reload of
 // the plugin (a new declaration of the slots) finds them; the words stored per person and device and read back at the
 // first render once the person is known (a chip's JSON subject as it was), a stored draft the chips' schema refuses
-// dropped, an upload's chip not read back, an emptied draft's record removed; the composer's "not saved" from the
-// slot's answer; the words outlasting every layout when storage is full (`evict: "last"`); a refused send comes back
-// before what was written since, in the order sent.
+// dropped; an upload's chip never stored (the draft holding it page state), an old record's dropped when read back, an
+// upload alone writing nothing that could evict words; an emptied draft's record removed; the composer's "not saved"
+// from the slot's answer; the words outlasting every layout when storage is full (`evict: "last"`); a refused send
+// comes back before what was written since, in the order sent.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -35,8 +36,9 @@ const Words = plugin("pi.transcript").pageSlot<Message>("draft", {
 });
 const Drafts = plugin("pi.transcript").pageSlot<SlotValue>("drafts", { initial: undefined });
 
-/** The store the probe rendered, and what it showed last. */
+/** The store the probe rendered, and every value it rendered. */
 let store: DraftStore | undefined;
+let rendered: Message[] = [];
 
 /** Renders Anna's draft `notes` once the page knows her, keeping its store. */
 function Probe() {
@@ -52,6 +54,7 @@ function Shown() {
 	const drafts = useDraftStore(anna, "notes");
 	store = drafts;
 	const { value } = useSyncExternalStore(drafts.subscribe, drafts.read);
+	rendered.push(value);
 	return (
 		<output data-draft="">{value.map((segment) => (typeof segment === "string" ? segment : "")).join("")}</output>
 	);
@@ -62,6 +65,7 @@ describe("a draft", () => {
 
 	beforeEach(() => {
 		store = undefined;
+		rendered = [];
 	});
 
 	afterEach(async () => {
@@ -102,7 +106,7 @@ describe("a draft", () => {
 		page = await openedAsAnna({ [RECORD]: record(["kept"]) });
 		page.render(<Probe />);
 		await waitFor(() => assert.ok(store !== undefined));
-		assert.deepEqual(store!.read().value, ["kept"]);
+		assert.deepEqual(rendered[0], ["kept"], "the first render shows the stored words");
 		await page.close(context);
 		store = undefined;
 		page = await openedAsAnna({ [RECORD]: record([{ kind: "unknown" }]) });
@@ -112,19 +116,79 @@ describe("a draft", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("reads no upload chip back: a page load ended its upload", async () => {
+	it("never stores an upload's chip: the words are stored without it, the draft keeps it for the page", async () => {
 		page = await openedAsAnna();
 		page.render(<Probe />);
 		await waitFor(() => assert.ok(store !== undefined));
-		store!.edit(["see ", { kind: "upload", id: "u1", label: "photo.png" }, " here"]);
-		await waitFor(() => assert.ok(localStorage.getItem(RECORD) !== null));
+		const upload = { kind: "upload", id: "u1", label: "photo.png" } as const;
+		store!.edit(["see ", upload, " here"]);
+		assert.deepEqual(store!.read().value, ["see ", upload, " here"], "the draft shows the chip");
+		assert.deepEqual(
+			JSON.parse(localStorage.getItem(RECORD) ?? "null")?.value,
+			["see ", " here"],
+			"the record holds no upload chip",
+		);
 		const kept = storageNow();
 		await page.close(context);
 		store = undefined;
 		page = await openedAsAnna(kept);
 		page.render(<Probe />);
 		await waitFor(() => assert.ok(store !== undefined));
-		assert.deepEqual(store!.read().value, ["see ", " here"], "the upload's chip left out");
+		assert.deepEqual(store!.read().value, ["see ", " here"]);
+		assert.deepEqual(page.errors, []);
+	});
+
+	// The editor is given the draft at each change: a value between the two slots' changes (the new words without the
+	// chip) dropped the chip just attached, so nothing uploaded (attach.test.ts).
+	it("shows its readers only whole drafts as a chip comes and goes, never the words without it", async () => {
+		page = await openedAsAnna();
+		page.render(<Probe />);
+		await waitFor(() => assert.ok(store !== undefined));
+		const drafts = store!;
+		const upload = { kind: "upload", id: "u1", label: "photo.png" } as const;
+		const before: Message = ["see "];
+		const withChip: Message = ["see ", upload];
+		const after: Message = ["see ", "it"];
+		drafts.edit(before);
+		const seen: Message[] = [];
+		const stop = drafts.subscribe(() => seen.push(drafts.read().value));
+		drafts.edit(withChip);
+		drafts.edit(after);
+		stop();
+		const whole = [before, withChip, after];
+		assert.deepEqual(
+			seen.filter((value) => !whole.includes(value)).length,
+			0,
+			"every value read between changes is a whole draft",
+		);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("drops an old record's upload chips as it is read back, keeping the words around them", async () => {
+		const upload = { kind: "upload", id: "u1", label: "photo.png" };
+		page = await openedAsAnna({ [RECORD]: record(["before ", upload, " after"]) });
+		page.render(<Probe />);
+		await waitFor(() => assert.ok(store !== undefined));
+		assert.deepEqual(store!.read().value, ["before ", " after"], "the upload's chip left out");
+		assert.deepEqual(page.errors, []);
+	});
+
+	// Astra, milestone 2 review: an upload-only edit on a full storage evicted another draft's words for a record that
+	// can't be read back.
+	it("writes nothing for a draft of an upload alone, so a full storage gives up no other draft for it", async () => {
+		const other = `pi.page-slot:${anna}:pi.transcript.draft:${anna}:other`;
+		const words = record(["real draft words ".repeat(30)], 1);
+		page = await openedAsAnna({ [other]: words });
+		page.render(<Probe />);
+		await waitFor(() => assert.ok(store !== undefined));
+		// The page's storage full but for a few units (jsdom's: 5,000,000 of them).
+		const used = Object.entries(storageNow()).reduce((sum, [key, value]) => sum + key.length + value.length, 0);
+		localStorage.setItem("filler", "x".repeat(5_000_000 - used - "filler".length));
+		const upload = { kind: "upload", id: "u1", label: "photo.png" } as const;
+		store!.edit([upload]);
+		assert.deepEqual(store!.read().value, [upload]);
+		assert.equal(localStorage.getItem(other), words, "the other draft kept");
+		assert.equal(localStorage.getItem(RECORD), null, "nothing written for the upload alone");
 		assert.deepEqual(page.errors, []);
 	});
 

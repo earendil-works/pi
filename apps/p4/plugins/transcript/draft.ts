@@ -5,11 +5,12 @@
 // closed tab keeps them; what storage couldn't keep (refused, or full even then) is said (`unsaved`, from the slot's
 // `set`). Every change is written at once: a 400 KB draft (a 5,000-line paste) takes 1 ms to write, 2 ms with the CPU
 // four times slower (Chrome), well inside a frame, so no write is deferred and none is lost when the page goes. An
-// emptied draft's record is removed; an upload's chip is not read back (`uploads.ts`: a page load ends the upload). The
-// rest (the last failure, the sends put back, the send count) is page state in a slot beside it (`Drafts`). What acts
-// on both is this module's functions over the slots (`DraftStore`, made per slot part by the running code). A send
-// refused after its composer went (a reload, a closed pane) still comes back into the draft, before what was written
-// since.
+// emptied draft's record is removed. An upload's chip is never stored (`uploads.ts`: a page load ends the upload):
+// while a draft has one, the draft as the composer holds it is page state beside the stored words, which leave the chip
+// out (an old record holding one has it dropped when read back). The rest (the last failure, the sends put back, the
+// send count) is page state in a slot beside it (`Drafts`). What acts on both is this module's functions over the slots
+// (`DraftStore`, made per slot part by the running code). A send refused after its composer went (a reload, a closed
+// pane) still comes back into the draft, before what was written since.
 //
 // p4 (Astra, round 2): refused sends come back in the order they were sent, also when answered out of order or with an
 // edit between them. A send not yet answered lives only in this page's memory: a page closed or loaded before it was
@@ -86,20 +87,22 @@ function draftStoreOf(host: Host, person: PersonId, draft: string): DraftStore {
 const EMPTY: Message = [];
 
 /**
- * Every draft's words, by person and draft key: stored per person and device, given up last on a full storage. A
- * record read back goes through the chips' schema (a trust boundary: another version's shape is dropped), its upload
- * chips left out.
+ * Every draft's words (its upload chips left out), by person and draft key: stored per person and device, given up last
+ * on a full storage. A record read back goes through the chips' schema (a trust boundary: another version's shape is
+ * dropped), an old record's upload chips left out.
  */
 const DraftWords = transcriptWeb.pageSlot<Message>("draft", {
 	initial: EMPTY,
 	stored: { version: 1, parse: wordsOf, evict: "last" },
 });
 
-/** Every draft's state beside its words (see `DraftState`), by person and draft key, from its first change on. */
-const Drafts = transcriptWeb.pageSlot<DraftState | undefined>("drafts", { initial: undefined });
-
-/** A draft's state beside its words, page state only. */
+/** A draft's state beside its stored words, page state only. */
 type DraftState = {
+	/**
+	 * The draft as the composer holds it while it has upload chips (`undefined`: none, the words are the draft): the
+	 * chips are never stored (a page load ends their uploads), so the stored words leave them out.
+	 */
+	readonly live: Message | undefined;
 	/** The last write of the words: storage refused it, or couldn't fit it. */
 	readonly unsaved: boolean;
 	/** Why the last send or stop failed, until it is closed or the next send. */
@@ -111,7 +114,10 @@ type DraftState = {
 };
 
 /** A draft's state before its first change. */
-const FRESH: DraftState = { unsaved: false, failure: undefined, restored: [], sends: 0 };
+const FRESH: DraftState = { live: undefined, unsaved: false, failure: undefined, restored: [], sends: 0 };
+
+/** Every draft's state beside its words (see `DraftState`), by person and draft key. */
+const Drafts = transcriptWeb.pageSlot<DraftState>("drafts", { initial: FRESH });
 
 /**
  * The stores of the running code, by the words' slot part: made again by new code after a reload of the plugin, over
@@ -127,27 +133,36 @@ type Restored = { readonly send: number; readonly message: Message };
  * changes (what `useSyncExternalStore` compares); the focus requests of a message taken back are the running code's
  * own, no data.
  */
-function draftStore(words: SlotHandle<Message>, state: SlotHandle<DraftState | undefined>): DraftStore {
+function draftStore(words: SlotHandle<Message>, state: SlotHandle<DraftState>): DraftStore {
 	const focusers = new Set<() => void>();
-	let shown: { readonly words: Message; readonly state: DraftState | undefined; readonly draft: Draft } | undefined;
+	let shown: { readonly words: Message; readonly state: DraftState; readonly draft: Draft } | undefined;
 	const read = (): Draft => {
-		const value = words.read();
+		const stored = words.read();
 		const now = state.read();
-		if (shown?.words === value && shown.state === now) return shown.draft;
-		const draft: Draft = { value, unsaved: now?.unsaved ?? false, failure: now?.failure };
-		shown = { words: value, state: now, draft };
+		if (shown?.words === stored && shown.state === now) return shown.draft;
+		const draft: Draft = { value: now.live ?? stored, unsaved: now.unsaved, failure: now.failure };
+		shown = { words: stored, state: now, draft };
 		return draft;
 	};
-	const current = () => ({ value: words.read(), ...(state.read() ?? FRESH) });
-	const change = (next: Partial<DraftState>) => state.set({ ...(state.read() ?? FRESH), ...next });
-	/** Writes `value` as the words (an empty draft's record removed), and `next` with whether storage kept them. */
+	const current = () => ({ ...state.read(), value: read().value });
+	const change = (next: Partial<DraftState>) => state.set({ ...state.read(), ...next });
+	/**
+	 * Writes `value` as the draft: its words without upload chips stored (none left: the record removed), the draft
+	 * itself kept in page state while it has chips, and `next` with whether storage kept the words.
+	 */
 	const write = (value: Message, next?: Partial<DraftState>) => {
+		const stored = value.some(isUpload) ? value.filter((segment) => !isUpload(segment)) : value;
+		const live = stored === value ? undefined : value;
+		// With chips before or after, the draft shown changes first, so no reader (the editor) sees the new words with
+		// the old chips, or the old words without them, between the two slots' changes.
+		if (live !== undefined || state.read().live !== undefined) change({ live: value });
 		let kept = true;
-		if (value.length === 0) words.remove();
-		else kept = words.set(value);
-		// An edit storage kept as it kept the last one changes nothing else: one change per keystroke.
-		if (next === undefined && (state.read() ?? FRESH).unsaved === !kept) return;
-		change({ ...next, unsaved: !kept });
+		if (stored.length === 0) words.remove();
+		else kept = words.set(stored);
+		// An edit with no chips that storage kept as it kept the last one changes nothing else: one change a keystroke.
+		const now = state.read();
+		if (next === undefined && now.unsaved === !kept && now.live === live) return;
+		change({ ...next, live, unsaved: !kept });
 	};
 	/**
 	 * The draft with `message` put back at its start, among the messages put back still whole there in the order they
@@ -175,7 +190,7 @@ function draftStore(words: SlotHandle<Message>, state: SlotHandle<DraftState | u
 			};
 		},
 		edit: (value) => {
-			if (value !== words.read()) write(value);
+			if (value !== read().value) write(value);
 		},
 		sent: () => {
 			const sends = current().sends + 1;
@@ -203,7 +218,7 @@ function draftStore(words: SlotHandle<Message>, state: SlotHandle<DraftState | u
 		},
 		failed: (reason) => change({ failure: reason }),
 		dismiss: () => {
-			if (state.read()?.failure !== undefined) change({ failure: undefined });
+			if (state.read().failure !== undefined) change({ failure: undefined });
 		},
 	};
 }
@@ -259,6 +274,10 @@ function wordsOf(value: unknown): Message | undefined {
 	const kept = Array.isArray(value) ? value.filter((segment) => !isStoredUpload(segment)) : value;
 	// Checked against the chips' schema just now.
 	return checkValue(Message, kept) === undefined ? (kept as Message) : undefined;
+}
+
+function isUpload(segment: Message[number]): boolean {
+	return typeof segment !== "string" && segment.kind === "upload";
 }
 
 /** Whether a stored segment is an upload's chip (a trust boundary: any value). */
