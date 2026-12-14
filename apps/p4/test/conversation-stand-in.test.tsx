@@ -91,6 +91,36 @@ describe("a session's conversations on page stand-ins", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
+	it("writes as the browser tests' probe does: an answer streaming in pi.live, then committed; a follow-up queued while a run goes on", async () => {
+		conversations = await conversationStandIn(session, context);
+		page = await pageStandIns({ serve: [conversations.standIn] }, context);
+		/** The live answer's text, the queued inputs' count and the committed answers. */
+		function Live() {
+			const held = useHeld(AgentConversation, { session, conversation: ROOT_CONVERSATION }, VIEW);
+			if (held.kind !== "ready") return <p data-feed="">{held.kind}</p>;
+			const view = held.held.data.view as ConversationView | null;
+			const docs = (view?.docs ?? {}) as {
+				"pi.live"?: { generation?: { message?: { content: { type: string; text?: string }[] } } };
+				"pi.inbox"?: { items?: unknown[] };
+			};
+			const live = docs["pi.live"]?.generation?.message?.content.map((part) => part.text ?? "").join("") ?? "-";
+			return <p data-feed="">{`${live} ${docs["pi.inbox"]?.items?.length ?? 0} ${answers(view) || "-"}`}</p>;
+		}
+		page.render(<Live />);
+		await waitFor(() => assert.equal(feed(), "- 0 -"));
+		await conversations.probe.stream({ text: "Half an answer", deltas: 1, commit: false }, context);
+		await waitFor(() => assert.equal(feed(), "Half an answer 0 -", "the partial answer in pi.live"));
+		await conversations.probe.stream({ text: "Whole", deltas: 1 }, context);
+		await waitFor(() => assert.equal(feed(), "- 0 Whole", "committed, the partial gone"));
+		await conversations.probe.busy({ on: true }, context);
+		await conversations.probe.queue(
+			{ text: "later", from: { kind: "person", person: ids.person("leo"), name: "Leo" } },
+			context,
+		);
+		await waitFor(() => assert.equal(feed(), "- 1 Whole", "queued while the run goes on"));
+		assert.deepEqual(page.errors, []);
+	});
+
 	it("follows a branch's view from its first hold, for a reader with Read alone", async () => {
 		conversations = await conversationStandIn(session, context, ["read"]);
 		const branch = await conversations.writes.branch({}, context);
