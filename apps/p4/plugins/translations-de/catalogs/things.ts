@@ -11,6 +11,7 @@ export const catalog = {
 		noView: "Hier gibt es noch keine Ansicht dafür.",
 		selectionUnknown: "Diese Liste ist nicht verfügbar.",
 		selectionOwners: "Nur Eigentümer dürfen diese Liste sehen.",
+		targetNamesTooMany: "Zu viele Namen auf einmal angefragt.",
 		catchingUp: "Dies wurde gerade aktualisiert. Versuche es gleich noch einmal.",
 		notReachable: "Dies ist von hier aus nicht erreichbar.",
 		tickPresent: "Anwesend",
