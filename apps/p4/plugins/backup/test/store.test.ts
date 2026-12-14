@@ -6,7 +6,8 @@
 // place or another type is a new target, every session due again there, none counted or listed there until it reports
 // for it, a late report of the target before dropped) and cleared, and a choice that does not open is refused with why,
 // the last good one kept; of two picks the latest committed is stored, an earlier one checked after it refused at its
-// commit, one cancelled before its commit counting for nothing; a store version 1 wrote opens with its states nobody's target and its counts none.
+// commit, one cancelled before its commit counting for nothing, the count going on from the saved pick after a live
+// reload; a store version 1 wrote opens with its states nobody's target and its counts none.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -49,10 +50,12 @@ import {
 	asOwner,
 	type BackupWorld,
 	backupOf,
+	catchLoads,
 	folderChoice,
 	listed,
 	newSession,
 	oneOf,
+	reloadBackup,
 	setTarget,
 	targetOf,
 	withBackup,
@@ -531,6 +534,24 @@ describe("where backups go", () => {
 			},
 			[type],
 		);
+	});
+
+	// Opus and Astra, ERNDL-1793 round 3: the pick count started at 0 again after a live reload while the saved number
+	// stayed, so the next picks were refused as older.
+	it("counts on from the saved pick after a live reload: the next pick saves", async (t) => {
+		const caught = catchLoads(t);
+		await withBackup(async (world) => {
+			const folder = folderChoice(world);
+			await setTarget(world, folder);
+			await setTarget(world, null);
+			await reloadBackup(world, caught);
+			const after = await setTarget(world, folder).then(
+				() => "saved",
+				(error: unknown) => error,
+			);
+			assert.equal(after, "saved", "the pick after the reload is saved");
+			assert.equal((await targetOf(world))?.type, "folder");
+		});
 	});
 
 	it("refuses a choice that does not open, saying why, and keeps the last good one", async () => {

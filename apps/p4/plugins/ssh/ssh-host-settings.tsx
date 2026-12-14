@@ -93,6 +93,9 @@ function HostSettings({
 	// automatic check (`pressing`), nothing else may.
 	const pressing = testing.pending || saving.pending || signing.pending;
 	const busy = pressing || checking.pending;
+	// Which test started last, a press's or the fields' own check: only its refusal shows, so an older one's never
+	// masks or outlives it.
+	const [latest, setLatest] = useState<"press" | "check">("press");
 	const saved = useMemo(() => draftOf(address), [address]);
 	// The address as edited; none: the host's own, as another editor changes it too.
 	const [edited, setEdited] = useState<AddressDraft | undefined>(undefined);
@@ -162,6 +165,12 @@ function HostSettings({
 		if (ticket !== newest.current) return;
 		setCurrent(prepared === undefined ? { run: started } : { run: started, signIn: prepared.choice });
 	};
+	/** Runs test `call` on a press (`testing`): the newest test started, so its outcome is the one shown. */
+	const pressTest = (call: (ctx: Context) => Promise<void>) =>
+		testing.run((ctx) => {
+			setLatest("press");
+			return call(ctx);
+		});
 	const saveAddress = () =>
 		saving.run(async (ctx) => {
 			if (checked === undefined) return;
@@ -201,7 +210,7 @@ function HostSettings({
 				<StatusLines edit={edit} />
 				<TestButton
 					disabled={checked === undefined || busy || draft === undefined}
-					onTest={() => testing.run(testCall(trusted, "connection"))}
+					onTest={() => pressTest(testCall(trusted, "connection"))}
 					testing={testing.pending || checking.pending}
 				/>
 				<DraftLine drafting={drafting} />
@@ -209,7 +218,7 @@ function HostSettings({
 					<TestPanel
 						disabled={pressing}
 						onTrust={(keys) =>
-							testing.run(async (ctx) => {
+							pressTest(async (ctx) => {
 								// Only a Trust that runs marks the keys trusted (a press while another is out is busy).
 								setTrusted(keys);
 								// A saved secret doesn't go along to a new key: the sign-in comes again with it.
@@ -222,7 +231,7 @@ function HostSettings({
 						workspace={workspace}
 					/>
 				)}
-				<ErrorLine text={testing.error ?? checking.error} />
+				<ErrorLine text={latest === "check" ? checking.error : testing.error} />
 			</Stack>
 			<Connection
 				canSave={
@@ -243,7 +252,10 @@ function HostSettings({
 					// Once per address: leaving Port for a button after Host checked it starts no second check.
 					if (!moved || trusted.length > 0 || busy || settled.current === checked) return;
 					settled.current = checked;
-					void checking.overlap(testCall([], "hostKey"));
+					void checking.overlap((ctx) => {
+						setLatest("check");
+						return testCall([], "hostKey")(ctx);
+					});
 				}}
 				secretAgain={needsSecret && !secretReady}
 				typed={typed}
@@ -267,7 +279,7 @@ function HostSettings({
 						data-ssh-check-again
 						disabled={busy || draft === undefined || checked === undefined}
 						hierarchy="tertiary"
-						onClick={() => testing.run(testCall([], "hostKey"))}
+						onClick={() => pressTest(testCall([], "hostKey"))}
 					>
 						{t("checkAgain")}
 					</Button>

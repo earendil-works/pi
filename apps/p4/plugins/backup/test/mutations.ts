@@ -221,6 +221,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${B}/test/store.test.ts`],
 		fails: "the earlier pick, the latest committed, is saved",
 	},
+	{
+		rule: "ERNDL-1793: the pick count goes on from the saved pick after a live reload",
+		file: `${B}/store.ts`,
+		find: "picksAsked ??= picksSaved.value.saved;",
+		replace: "picksAsked ??= 0;",
+		tests: [`${B}/test/store.test.ts`],
+		fails: "the pick after the reload is saved",
+	},
 ];
 
 await mutate(MUTATIONS);

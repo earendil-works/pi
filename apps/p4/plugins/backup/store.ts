@@ -204,9 +204,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const rows = self.table(Sessions);
 		const counts = self.document(StateCounts);
 		const things = self.get(Things, {});
-		// Where-backups-go picks, numbered as they come in; the newest committed is `TargetPicks`'.
+		// Where-backups-go picks, numbered as they come in; the newest committed is `TargetPicks`'. The count starts from
+		// the saved number at the first pick, not here: a live reload keeps the document, and Chord fills it in only
+		// after this factory ran.
 		const picksSaved = self.document(TargetPicks);
-		let picksAsked = 0;
+		let picksAsked: number | undefined;
 		/**
 		 * Whether a workspace of session `session`'s id exists, live or archived (a report comes from that session's own
 		 * worker, so its kind needs no check).
@@ -239,6 +241,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					: { target: row.target, type: row.type, settings: row.settings as JsonValue };
 			}),
 			setTarget: async (asked, ctx) => {
+				picksAsked ??= picksSaved.value.saved;
 				const pick = ++picksAsked;
 				const choice = asked === null ? null : await completeChoice(targets.value, asked, ctx);
 				if (choice !== null) await checkTarget(targets.value, choice, ctx);

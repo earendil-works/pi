@@ -31,12 +31,9 @@ import {
 	type Context,
 	BACKGROUND_CONTEXT as context,
 	contribute,
-	createHost,
 	defineFacet,
-	type Host,
 	obj,
 	type P4Principal,
-	type PluginFacet,
 	sessionOf,
 	withCancel,
 	withTicks,
@@ -57,10 +54,8 @@ import {
 } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
-	builtInPlugin,
 	ids,
 	owner as machineOwner,
-	pluginFacet,
 	refused,
 	type TestServer,
 	testServer,
@@ -82,10 +77,12 @@ import {
 	archive,
 	asOwner,
 	type BackupWorld,
+	catchLoads,
 	folderChoice,
 	type Managed,
 	newSession,
 	oneOf,
+	reloadBackup,
 	withBackup,
 } from "./backup-world.ts";
 
@@ -853,27 +850,6 @@ async function holdMark(t: TestContext, world: BackupWorld) {
 		return sync.call(this);
 	});
 	return { entered: entered.promise, resume, mark };
-}
-
-/** The facets each host is loaded with, caught (by `catchLoads`) so a case can reload one plugin with new code. */
-type CaughtLoads = (host: TestServer["host"]) => readonly PluginFacet<P4Principal>[];
-
-/** Catches every host's `load` from now on, for `reloadBackup`. */
-function catchLoads(t: TestContext): CaughtLoads {
-	// Every host's class: the one `createHost` makes.
-	const prototype = Object.getPrototypeOf(createHost<P4Principal>({ onError: () => {} })) as Host<P4Principal>;
-	const load = t.mock.method(prototype, "load");
-	return (host) => load.mock.calls.filter((call) => call.this === host).at(-1)!.arguments[0];
-}
-
-/** Reloads the world's backup plugin with fresh code (a new facet of it), as an apply does. */
-async function reloadBackup(world: BackupWorld, caught: CaughtLoads): Promise<void> {
-	const fresh = await pluginFacet(builtInPlugin("backup"), "server", context);
-	const facets = caught(world.t.host).map((each) =>
-		each.name === world.t.plugin.name ? { ...each, facet: fresh.facet } : each,
-	);
-	const report = await world.t.host.reload(facets, context);
-	assert.deepEqual(report.failed, [], "the backup plugin reloaded");
 }
 
 /** The probe plugin: a session worker's writer. */

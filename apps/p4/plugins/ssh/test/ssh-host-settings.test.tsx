@@ -1,6 +1,7 @@
 // The SSH host's Settings part (`ssh-host-settings.tsx`) on page stand-ins, for Anna with Edit: each act says its own
 // state and its own refusal. Saving the Connection never reads as "Testing…" (only a test running does), and a save
-// refused says so under the Connection. Its sections and the real host in a browser: `web.test.ts`.
+// refused says so under the Connection; of a press's test and the fields' own check, the newest one's refusal shows.
+// Its sections and the real host in a browser: `web.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -268,6 +269,51 @@ describe("an SSH host's Settings, the fields' own check", () => {
 		} finally {
 			out.resolve("r1");
 		}
+		assert.deepEqual(on.errors, []);
+	});
+
+	// Astra, ERNDL-1793 round 3: the press's refusal always won over the check's, also an older one; and a check's
+	// refusal outlived a later press that passed. The newest test's outcome shows.
+	it("says the newest test's refusal: a check's after a press's", async () => {
+		let count = 0;
+		const on = await opened({
+			answers: async ({ method }) => {
+				if (method !== "test") return undefined;
+				throw new Error(++count === 1 ? "manual refusal" : "field refusal");
+			},
+		});
+		on.render(<Settings />);
+		await on.user.click(await control("[data-ssh-test-run]"));
+		await on.screen.findByText("manual refusal");
+		await on.user.type(await control("[data-ssh-host]"), "x");
+		await on.user.tab();
+		await waitFor(() => assert.equal(count, 2));
+		await waitFor(() =>
+			assert.equal(document.querySelector("[data-ssh-settings] [data-error-line]")?.textContent, "field refusal"),
+		);
+		assert.deepEqual(on.errors, []);
+	});
+
+	it("says nothing of a check's refusal once a later press passed", async () => {
+		let count = 0;
+		const on = await opened({
+			answers: async ({ method }) => {
+				if (method !== "test") return undefined;
+				if (++count === 1) throw new Error("field refusal");
+				return "r2";
+			},
+		});
+		on.render(<Settings />);
+		await on.user.type(await control("[data-ssh-host]"), "x");
+		await on.user.tab();
+		await on.screen.findByText("field refusal");
+		const test = await control("[data-ssh-test-run]");
+		await waitFor(() => assert.equal(test.disabled, false));
+		await on.user.click(test);
+		await waitFor(() => assert.equal(count, 2));
+		await waitFor(() =>
+			assert.ok(document.querySelector("[data-ssh-settings] [data-error-line]") === null, "no refusal"),
+		);
 		assert.deepEqual(on.errors, []);
 	});
 });
