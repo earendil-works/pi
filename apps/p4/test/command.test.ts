@@ -809,6 +809,16 @@ describe("the p4 command", { concurrency: true }, () => {
 		);
 	});
 
+	// Astra, ERNDL-1693's recheck: on Windows a launched p4 found the person's Pis through USERPROFILE, APPDATA and
+	// LOCALAPPDATA, which the home alone did not move.
+	it("gives a launched p4 its temporary home on every system, Windows's profile and app data folders too", () => {
+		const env = envWithHome("/tmp/p4-home");
+		assert.deepEqual(
+			[env.HOME, env.USERPROFILE, env.APPDATA, env.LOCALAPPDATA],
+			["/tmp/p4-home", "/tmp/p4-home", undefined, undefined],
+		);
+	});
+
 	// Astra, ERNDL-1693's last review round (nit): a holder that could not prove it is this Pi's, of the supervisor's
 	// pipe or of the server's, is said by its code in the JSON, the hosts' match, and by its words in the text. Windows
 	// only: there another process may hold a channel's pipe name (local-pipe.ts); a POSIX socket is proven by its file.

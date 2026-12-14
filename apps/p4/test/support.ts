@@ -74,10 +74,15 @@ export async function written(path: string, text: string): Promise<void> {
 
 /**
  * This process's environment with the home `home` and no `XDG_VARIABLES`, for `p4` launched on a temporary home: the
- * machine's own XDG directories are never touched.
+ * machine's own XDG directories are never touched. On Windows the home is `USERPROFILE` (Node's `homedir()`), and a
+ * Pi's folders are `APPDATA`'s and `LOCALAPPDATA`'s: those are dropped, so the folders are the home's own, as
+ * `piDirsIn` has them (Astra, ERNDL-1693's recheck: the person's Pis were listed, and stopped after the case).
  */
 export function envWithHome(home: string): NodeJS.ProcessEnv {
-	return withoutXdg({ ...process.env, HOME: home });
+	const env = withoutXdg({ ...process.env, HOME: home, USERPROFILE: home });
+	delete env.APPDATA;
+	delete env.LOCALAPPDATA;
+	return env;
 }
 
 /** `env` with its `XDG_VARIABLES` removed (`process.env` itself too: a test's process then uses its home's defaults). */
