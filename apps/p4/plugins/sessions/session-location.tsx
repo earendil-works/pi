@@ -14,7 +14,7 @@
 // under them. Nothing while it loads, for a session working nowhere, or a reader not let in on its agent thing; a
 // failed read says why.
 
-import type { FolderPath, SessionId } from "@earendil-works/p4/v1";
+import type { SessionId } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
 import {
@@ -34,7 +34,7 @@ import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import { memo, useMemo } from "react";
 import { LocationPicker } from "./contract.web.ts";
 import { useConversationLocation } from "./conversation-location.ts";
-import { HOME, shortened, useHome } from "./location-words.tsx";
+import { HOME, type Home, shortened, useHome } from "./location-words.tsx";
 import { messages } from "./messages.ts";
 import { moveWork } from "./move-work.ts";
 import { type SessionAgent, useSessionAgent } from "./session-agent.ts";
@@ -146,7 +146,7 @@ const Line = memo(function Line({
 }: {
 	readonly machine: string;
 	readonly folder: string;
-	readonly home: FolderPath | null;
+	readonly home: Home;
 	readonly here: boolean;
 }) {
 	const { t } = useMessages(messages);

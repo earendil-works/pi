@@ -1,13 +1,21 @@
 // A location in plain words (the folder picker's trigger, a read-only row, the choices' recent folders): the machine
 // and the folder, the folder as `~/…` below the machine's home once that home is known (asked once per held `Files`
-// object: the files plugin's server object, as the person holds it, reaches the machine and answers its home).
+// object: the files plugin's server object, as the person holds it, reaches the machine and answers its home; a home
+// that can't be had leaves full paths, and says so where a choice depends on it).
 
 import { BACKGROUND_CONTEXT, type FolderPath, type WorkspaceId } from "@earendil-works/p4/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { Files } from "@earendil-works/p4/v1/files";
-import { type PlainAccess, useHeld, useMessages, useMessageText, useThings } from "@earendil-works/p4/v1/web";
+import {
+	type PlainAccess,
+	useErrorText,
+	useHeld,
+	useMessages,
+	useMessageText,
+	useThings,
+} from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { LocationPickerProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 
@@ -44,38 +52,53 @@ export function LocationWords({
 /** How a home folder reads. */
 export const HOME = "~";
 
-/** `folder` as `~` or `~/…` when it is `home` or below it, else as it is. */
-export function shortened(folder: string, home: FolderPath | null): string {
-	if (home === null) return folder;
-	if (folder === home) return HOME;
-	return folder.startsWith(`${home}/`) ? `${HOME}${folder.slice(home.length)}` : folder;
+/** A machine's home as the page has it: being asked, known, or not to be had (its words, where the failure gave some). */
+export type Home =
+	| { readonly kind: "asking" }
+	| { readonly kind: "known"; readonly home: FolderPath }
+	| { readonly kind: "failed"; readonly error: string | undefined };
+
+/** `folder` as `~` or `~/…` when it is the known home or below it, else as it is. */
+export function shortened(folder: string, home: Home): string {
+	if (home.kind !== "known") return folder;
+	if (folder === home.home) return HOME;
+	return folder.startsWith(`${home.home}/`) ? `${HOME}${folder.slice(home.home.length)}` : folder;
 }
 
 /**
- * Machine `machine`'s home once reached (`Files { workspace, machine }`'s `home`, asked once per held object); none
- * for none, while it is asked, or when it can't be answered (the words then show full paths).
+ * Machine `machine`'s home (`Files { workspace, machine }`'s `home`, asked once per held object): asking for none and
+ * while it is asked; failed when the hold or the answer failed, or the reader is kept out (the words then show full
+ * paths, the choices say so).
  */
-export function useHome(workspace: WorkspaceId, machine: MachineId | undefined): FolderPath | null {
+export function useHome(workspace: WorkspaceId, machine: MachineId | undefined): Home {
 	const hold = useHeld(Files, machine === undefined ? undefined : { workspace, machine }, NO_READ);
 	// The reference's own method: one function per held object.
 	const ask = hold.kind === "ready" ? hold.held.plain.home : undefined;
-	const [known, setKnown] = useState<{ readonly of: HomeOf; readonly home: FolderPath }>();
+	const errorText = useErrorText();
+	const [answered, setAnswered] = useState<{ readonly of: HomeOf; readonly home: Home }>();
 	useEffect(() => {
 		if (ask === undefined) return;
 		let shown = true;
 		homeOf(ask).then(
 			(home) => {
-				if (shown) setKnown({ of: ask, home });
+				if (shown) setAnswered({ of: ask, home: { kind: "known", home } });
 			},
-			// Unknown stays unknown: the words show the full path.
-			() => {},
+			(error: unknown) => {
+				if (shown) setAnswered({ of: ask, home: { kind: "failed", error: errorText(error) } });
+			},
 		);
 		return () => {
 			shown = false;
 		};
-	}, [ask]);
-	return known !== undefined && known.of === ask ? known.home : null;
+	}, [ask, errorText]);
+	const refused = hold.kind === "failed" ? hold.error : hold.kind === "unavailable" ? hold.why : undefined;
+	return useMemo((): Home => {
+		if (hold.kind === "failed" || hold.kind === "unavailable") return { kind: "failed", error: refused };
+		return answered !== undefined && answered.of === ask ? answered.home : ASKING;
+	}, [hold.kind, refused, answered, ask]);
 }
+
+const ASKING = { kind: "asking" } as const;
 
 /** A held `Files` object's `home`. */
 type HomeOf = PlainAccess<typeof Files>["home"];
