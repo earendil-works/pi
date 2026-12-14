@@ -6,6 +6,7 @@
 // (`stagedDir`), marks it complete (`completeStaged`), and restarts the server (`ServerRuntime.restart`), which takes the
 // staged data before it opens anything. A restore cut off leaves no mark: its staged data is dropped at the next start,
 // and the Pi stays the new one it was. One restore at a time, and none once one is staged: the staging folder is one.
+// Only a supervised server restores (`p4 start`): a foreground one (`p4 server`) would only stop at the restart.
 
 import { rm } from "node:fs/promises";
 import {
@@ -59,6 +60,13 @@ export function serveOnboarding(host: FacetHost<P4Principal>): void {
 			isNew: async (_args, ctx) => !(await used(things, ctx)),
 			backupsIn: (choice, ctx) => withTarget(choice, targets.value, (target) => backupsAt(target.remote, ctx), ctx),
 			restore: async ({ target, device }, ctx) => {
+				// The restore ends in a restart: without a supervisor the server would only stop, and the page wait for a
+				// Pi that never comes back. Refused before anything is staged.
+				if (!runtime.value.supervised) {
+					throw invalid("args", "backup: no supervisor would start the server again", {
+						message: messages.message("notSupervised"),
+					});
+				}
 				if (restoring) {
 					throw invalid("args", "backup: a restore is under way or done", {
 						message: messages.message("restoring"),
