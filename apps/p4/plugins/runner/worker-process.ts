@@ -1,14 +1,13 @@
-// One session worker as a forked process: a process group of its own (killed as one at its end; the tools' processes
-// get groups of their own, which the worker kills itself, with the harness: ERNDL-1265 "p4: harness reimplemented"),
-// its IPC link made at the fork. It ships reloads one after another, knows what the worker runs from what the worker
-// says (`PluginRuntime.runs` with `ready` and each reload's answer), and counts its exit only once its link closed and
-// the commits its calls queued in the server's store settled, so nothing it reported lands after it. A worker whose
-// link is gone, by either side (Chord's `TellingLink` tells which), gets the grace to exit and is killed after it; a
-// running one's exit then is a lost link (its session may start again), not a crash. It decides a rollout as Chord's
-// workers do (`sameStart` before `ready`, `runsAll` after) and keeps no plugin code for it. What its plugins did goes
-// to the base (`ServerRuntime.workerReported`), each report naming this process by its number (the server's clock at
-// its fork): its `ready` report, each reload's, a reload it skips once ready because it runs the set (nothing fails
-// there), and its exit, so the owner's `pi.control.plugins` shows each running worker's failures.
+// One session worker as a forked process, its IPC link made at the fork.
+// Its process group is its own, killed as one at its end; the tools' processes get groups of their own, which the
+// worker kills itself. Its exit counts only once its link closed and the commits its calls queued in the server's store
+// settled, so nothing it reported lands after it. A worker whose link is gone, by either side, gets the grace to exit
+// and is killed after it; a running one's exit then is a lost link (its session may start again), not a crash.
+//
+// It ships reloads one after another, knows what the worker runs from what the worker says, and decides a rollout as
+// Chord's workers do (`sameStart` before `ready`, `runsAll` after), keeping no plugin code for it. Each report to the
+// base names this process by its number (the server's clock at its fork), so the owner's `pi.control.plugins` shows
+// each running worker's failures.
 
 import { type ChildProcess, type ForkOptions, fork, type SpawnOptions } from "node:child_process";
 import { join } from "node:path";

@@ -1,12 +1,15 @@
-// The local runner: each session's worker as a process on this machine (`worker-process.ts`), one operation at a time
-// per session (a start waits for the previous worker's exit). A crash fails the session until `retry` or a rollout; a
-// running worker's lost link (either side's heartbeat, a protocol error) is no crash: its session's next start forks
-// again, as Chord's workers do, and only a second loss within a minute of that recovery fails it. A stop suspends it
-// until `retry` (a rollout, a stop and the runner's close recover the route, never lift a stop; the base holds every
-// restart against the session's start the route has not settled). A rollout reaches every running or starting
-// worker, a start that has not forked yet included. `close` refuses new starts, forks nothing for a start under way,
-// stops every worker at once, not after what its session queued (a start queued behind a worker that no longer
-// answers would wait for its exit forever), and recovers every session it retires for the next runner.
+// The local runner: each session's worker as a process on this machine, one operation at a time per session (a start
+// waits for the previous worker's exit).
+//
+// A crash fails the session until `retry` or a rollout. A running worker's lost link (either side's heartbeat, a
+// protocol error) is no crash: the next start forks again, as Chord's workers do, and only a second loss within a
+// minute of that recovery fails it. A stop suspends the session until `retry`: a rollout, a stop and `close` recover
+// the route, never lift a stop (the base holds every restart against a start the route has not settled). A rollout
+// also reaches a start that has not forked yet.
+//
+// `close` refuses new starts, forks nothing for a start under way and stops every worker at once, not after what its
+// session queued: a start queued behind a worker that no longer answers would wait for its exit forever. It recovers
+// every session it retires for the next runner.
 
 import { readdir, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
