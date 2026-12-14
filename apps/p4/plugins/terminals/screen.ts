@@ -1,6 +1,5 @@
-// A terminal's screen in the DOM: its rows (`row-drawing.ts`), the cursor, and a scrollbar while the rows shown are up
-// in the scrollback; the cell's size measured in the screen's font, the screen's size in cells, and which cells hold
-// text (a long press there is the browser's selection, elsewhere the field's Paste menu).
+// A terminal's screen in the DOM: its rows, the cursor, and a scrollbar while the rows shown are up in the scrollback.
+// It knows which cells hold text: a long press there is the browser's selection, elsewhere the field's Paste menu.
 
 import type { Frame, VtTerminal } from "./ghostty.ts";
 import { drawRow } from "./row-drawing.ts";

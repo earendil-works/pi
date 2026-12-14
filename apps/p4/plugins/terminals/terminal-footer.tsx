@@ -1,9 +1,6 @@
-// The status line across the foot of the Terminals pane, small and muted, its items apart by middle dots: where the
-// shown terminal runs (machine and short folder, the whole path as its tooltip), its state (running, connecting, the
-// machine out of reach, or how its program ended), and once it ended Start again here (a small link-style button: a new
-// terminal where it ran, in its place). `TerminalFooter` reads its terminal's reachability of the screens
-// (`useReachable`), rendering at each screen update; the line itself (`FooterLine`) is a memo component reading whether
-// the view is connected (`useConnectionOf`): an update of another's screen, or of this one's output, draws nothing.
+// The status line across the foot of the Terminals pane: where the shown terminal runs, its state, Start again here.
+// Only `TerminalFooter` renders at each screen update; the line itself (`FooterLine`) is a memo component, so an update
+// of another's screen, or of this one's output, draws nothing.
 
 import { Button, Text } from "@earendil-works/elanor-react";
 import { useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";

@@ -1,13 +1,10 @@
-// The page's end of a terminal's attach socket (`socket-protocol.ts`): kept connected by the connection loop
-// (`keepConnected`), each attempt with a fresh single-use address from `Terminals.attach`; a socket silent for three of
-// the server's pings is replaced (an idle terminal sends nothing else, so a dead connection would look open); the
-// output drawn is acknowledged in batches. Every close but a final one (the program ended, Use withdrawn, the terminal
-// gone) is followed by a new socket. An address refused for good (no Use on the terminal's machine, the terminal gone,
-// no sign-in: `forbidden`, `gone`, `invalid`) ends the loop too, its refusal told (`onRefused`); a failure of the link,
-// or the host restarting across an apply or a server restart (`unavailable`), is tried again. Each attempt's call goes
-// through the view's latest `useAction` `overlap` and ends with the attempt; an abandoned socket's late close changes
-// nothing. Each socket starts over: the server sends a snapshot first, and the counts of acknowledged bytes are the
-// socket's own.
+// The page's end of a terminal's attach socket (`socket-protocol.ts`), kept connected, a fresh address per attempt.
+// A socket silent for three of the server's pings is replaced: an idle terminal sends nothing else, so a dead
+// connection would look open. Every close but a final one (the program ended, Use withdrawn, the terminal gone) is
+// followed by a new socket; an address refused for good (`forbidden`, `gone`, `invalid`) ends the loop too, while a
+// failure of the link or `unavailable` (the host restarting across an apply or a server restart) is tried again. An
+// abandoned socket's late close changes nothing. Each socket starts over: the server sends a snapshot first, and its
+// acknowledged byte counts are its own.
 
 import {
 	type ChordErrorCode,

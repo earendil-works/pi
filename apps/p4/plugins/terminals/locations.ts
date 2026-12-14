@@ -1,7 +1,6 @@
-// Where a session's conversations work, as a terminal opens there: read from the session's agent thing (its
-// conversations as the worker reported them, each with its location; the session's own location for a conversation
-// not reported yet) as the caller, who is present in the session. A person's terminal opens where a conversation
-// works; an agent's on a machine one of the session's conversations works on.
+// Where a session's conversations work, as a terminal opens there, read from the session's agent thing.
+// Read as the caller, who is present in the session. A person's terminal opens where a conversation works; an agent's
+// on a machine one of the session's conversations works on.
 
 import { type Ctx, forbidden, type P4Principal, type SessionId, until } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";

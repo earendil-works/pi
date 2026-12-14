@@ -1,6 +1,6 @@
-// Bindings for libghostty-vt (./vendor/ghostty), loaded by the page's terminal view and by the server's headless copy
-// of each running terminal. Plain WebAssembly: pointers and size_t are 32-bit, struct layouts come from
-// ghostty_type_json(), and structs passed by value travel as pointers (the wasm32 C ABI).
+// Bindings for libghostty-vt (./vendor/ghostty), for the page's terminal view and the server's headless terminals.
+// Plain WebAssembly: pointers and size_t are 32-bit, struct layouts come from ghostty_type_json(), and structs passed
+// by value travel as pointers (the wasm32 C ABI).
 
 type Fn = (...args: (number | bigint)[]) => number;
 /** `types` of ghostty_type_json(): structs have `fields`, packed bit sets (style flags) have `bits`. */

@@ -1,11 +1,6 @@
-// The desktop's list of the session's terminals on the pane's right edge, as an editor's terminal panel lists them,
-// shown also with one terminal: its border a splitter (its width kept per browser, `list-width.ts`), New as a small
-// icon row at its top (`new-terminal.tsx`), then each terminal as a quiet row of Elanor's tree (one level, compact,
-// the shown one selected): its icon and name, a small marker while it has news (`terminal-mark.tsx`), an ended one
-// muted with a stop mark, and its × on hover and on the selected row (kill; the busy confirm is the pane's; an ended
-// one is removed). A row is a step to its terminal. `TerminalList` reads the titles and the markers of the screens
-// (`pane-screens.ts`), rendering at each screen update; the list itself (`ListView`) and its rows are memo
-// components: an update renders only the row whose name or marker it changed.
+// The desktop's list of the session's terminals on the pane's right edge, as an editor's terminal panel lists them.
+// Only `TerminalList` renders at each screen update; the list itself (`ListView`) and its rows are memo components, so
+// an update renders only the row whose name or marker it changed.
 
 import { FileTree } from "@earendil-works/elanor-react";
 import { CloseIcon, useMessages } from "@earendil-works/p4/v1/web";

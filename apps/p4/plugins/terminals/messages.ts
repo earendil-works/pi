@@ -1,6 +1,4 @@
-// The terminals plugin's texts people read: the side pane's (its list or switcher, New and Kill, its empty state, its
-// footer's place and state, the key row, paste), a machine's kept terminals in its Settings, and the
-// server's refusals. Imported by every facet that renders and by the server's refusals.
+// The terminals plugin's texts people read: its pane's, a machine's kept terminals in Settings, the server's refusals.
 
 import { terminalsPlugin } from "./plugin.ts";
 

@@ -1,7 +1,4 @@
-// The terminals plugin on the server: its store (`store.ts`), the host holding every terminal and its attachment to
-// the machine's kept terminal (`host.ts`), the page's `Terminals { session }` (`terminals-object.ts`), the agents'
-// `TerminalTools { session }` (`tools-object.ts`), the attach socket carrying a terminal's bytes (`attach.ts`), a
-// machine's kept terminals for its Settings (`machine-terminals.ts`), and the page's permission to compile WebAssembly.
+// The terminals plugin on the server: what it serves, and the page's permission to compile WebAssembly.
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
 import { Http } from "@earendil-works/p4/v1/server";

@@ -1,6 +1,6 @@
-// Where a session works: its own agent thing's location (the main conversation's machine and folder), where a new
-// terminal of the pane opens. The pane says so up front when it works nowhere, instead of offering New, and says why
-// when the lookup failed (a failure is not "nowhere"). One answer while it says the same.
+// Where a session works (its own agent thing's location), where a new terminal of the pane opens.
+// When it works nowhere the pane says so up front instead of offering New; a failed lookup is not "nowhere": it
+// says why.
 
 import { idOf, type SessionId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";

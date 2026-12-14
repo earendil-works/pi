@@ -1,6 +1,6 @@
-// tmux key names (the agents' `terminal__send`) as key presses for libghostty's encoder (the server's headless
-// terminal): `Enter`, `C-c`, `M-x`, `S-Up`, `F5`, `^D`. The server encodes them in the terminal's current modes
-// (application cursor keys, the kitty protocol), as the page encodes a browser's key presses.
+// tmux key names (the agents' `terminal__send`: `Enter`, `C-c`, `M-x`) as key presses for libghostty's encoder.
+// The server encodes them in the terminal's current modes (application cursor keys, the kitty protocol), as the page
+// encodes a browser's key presses.
 
 import type { KeyInput } from "./ghostty.ts";
 

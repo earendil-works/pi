@@ -1,6 +1,4 @@
-// One terminal of the pane, drawn live (`terminal-session.ts`): its screen with the hidden field, under it a note when
-// the clipboard can't be read (or, once it can't be shown at all, why: nothing could draw it, or its attach was
-// refused for good), and on a touch screen the key row. A tap or click focuses the field (and opens the on-screen keyboard) unless it selected text to copy.
+// One terminal of the pane, drawn live (`terminal-session.ts`).
 // Keyed by its terminal: another terminal is another session. A memo component: the pane's renders (a screen update
 // elsewhere, a refusal) leave it alone.
 

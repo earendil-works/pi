@@ -1,10 +1,7 @@
-// One terminal as the server holds it while its row exists: the headless terminal (libghostty-vt) following its
-// program's output, which answers the program's queries and gives an attaching page its screen; its latest output for
-// the agents (`OutputRing`); its viewers (the attach sockets); what waits on it (the agents' waits); its title, size
-// and colors; and its attachment to the machine's kept terminal while there is one. Output arrives at the machine's
-// absolute offsets: bytes before what it has are dropped (a reattach repeats them), a gap is skipped. Bytes that only
-// replay what the machine kept from before the attachment (after a restart or a reload) draw the screen but never make
-// the headless terminal answer the program: those queries were answered long ago.
+// One terminal as the server holds it while its row exists, around its headless terminal (libghostty-vt).
+// Output arrives at the machine's absolute offsets: bytes before what it has are dropped (a reattach repeats them), a
+// gap is skipped. Bytes that only replay what the machine kept from before the attachment (after a restart or a reload)
+// draw the screen but never make the headless terminal answer the program: those queries were answered long ago.
 
 import { type EpochMs, epochNow, NO_TIME } from "@earendil-works/p4/v1";
 import type { RemoteTerminal } from "@earendil-works/p4/v1/server";

@@ -1,13 +1,8 @@
-// The terminals host on the server (`TerminalHost`, one per Pi, held for the plugin's life): every terminal of every
-// session as a `RunningTerminal`, each attached to its machine's kept terminal (pi-env keeps the program, not the
-// connection: `MachineHost.terminals`, reached through the keeper). At its start (the server's, or a reload of this
-// plugin) it reads the stored terminals and reattaches each from offset 0, replaying the machine's kept output into a
-// fresh headless terminal; one whose kept terminal is gone is marked ended. A lost attachment (a dropped connection, a
-// machine offline) is tried again, continuing where the output stopped, backing off while the machine can't be
-// reached. It follows each session holding terminals: archived or removed (the server gets nothing there any more,
-// confirmed by `Things.archivedOf`), the session's programs are killed and its rows deleted. Its own objects reach it
-// through the plugin's registry `RunningTerminals`; each session's screens (title, reachability, last output) are
-// watched on the host itself (`watchScreens`), every held terminal's until its row goes, an ended one's title kept.
+// The terminals host on the server (`TerminalHost`, one per Pi, held for the plugin's life).
+// pi-env keeps the program, not the connection: at its start (the server's, or a reload of this plugin) the host
+// reattaches each stored terminal from offset 0, replaying the machine's kept output into a fresh headless terminal; a
+// lost attachment is tried again where the output stopped, backing off while the machine can't be reached. A session
+// archived or removed (confirmed by `Things.archivedOf`) has its programs killed and its rows deleted.
 
 import {
 	BACKGROUND_CONTEXT,

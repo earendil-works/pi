@@ -1,7 +1,5 @@
-// What the agents' calls wait for before they answer (`TerminalWait`): the output quiet for a while, the program's
-// end, or the new output, as plain text, matching a pattern; at most a timeout each (a timeout is no error). A wait
-// also ends when the program ends or the terminal closes, and when the call is cancelled (its context's abort). And the
-// wait before a new terminal's command is typed: its shell's first prompt out (`shellReady`).
+// What the agents' calls wait for before they answer (`TerminalWait`), and the wait for a new terminal's shell's first
+// prompt before its command is typed (`shellReady`). A timeout is no error.
 
 import type { Context } from "@earendil-works/p4/v1";
 import type { TerminalWait } from "./own.ts";

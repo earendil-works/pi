@@ -1,8 +1,6 @@
-// One terminal shown on the page: its attach socket (`attach-socket.ts`), a libghostty-vt terminal on the page fed
-// with what the socket delivers (`output-pump.ts`; each socket starts with a snapshot, which makes the terminal anew),
-// drawn into DOM rows (`screen.ts`), the keyboard (`keyboard-input.ts`), the pointer (`pointer-input.ts`) and the
-// selection (`selection-hold.ts`); its size follows its box in cells, both told to the server; its colours are a
-// palette over the page's (`terminal-palette.ts`, pi's TUI rule), the page's colours told to the server. The page's terminal never answers the program: the server's own terminal does.
+// One terminal shown on the page: its attach socket feeding a libghostty-vt terminal drawn into DOM rows.
+// Each socket starts with a snapshot, which makes the terminal anew. Its size in cells and the page's colours are told
+// to the server. The page's terminal never answers the program: the server's own terminal does.
 
 import type { ConnectionState, Context } from "@earendil-works/p4/v1";
 import type { Action } from "@earendil-works/p4/v1/web";

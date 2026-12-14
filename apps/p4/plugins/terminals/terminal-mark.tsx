@@ -1,8 +1,5 @@
-// How the pane names and marks a terminal wherever it lists one (the desktop's list, a phone's switcher), quietly, as an
-// editor's terminal panel does: its name (its program's title, else the name it was opened with, else "Terminal N";
-// the number added only where names repeat, "zsh · 2"), a terminal icon (an ended one's a stop mark, its row muted),
-// and a small marker while it has new output or ended since the person last looked (`unseen.ts`). A title is kept once
-// seen, so an ended terminal keeps the name it had while it ran.
+// How the pane names and marks a terminal wherever it lists one (the desktop's list, a phone's switcher).
+// A title is kept once seen, so an ended terminal keeps the name it had while it ran.
 
 import { StopCircleIcon, TerminalIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
