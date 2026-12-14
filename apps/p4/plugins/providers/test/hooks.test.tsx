@@ -13,7 +13,7 @@ import { type PageStandIns, pageStandIns, type StandIn, standInRows } from "@ear
 import { PageView, usePageView } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import pickerPage from "../../../test/plugins/providers-picker/web.tsx";
-import { type ModelId, ModelInfo, type ProviderId, SessionModels } from "../contract.ts";
+import { ListedProvider, type ModelId, ModelInfo, type ProviderId, SessionModels } from "../contract.ts";
 import { ModelProviderModels } from "../own.ts";
 
 const pi = ids.workspace("pi");
@@ -26,15 +26,21 @@ const MODELS = standInRows("faux-models", ordered(ModelInfo, { key: ["model"], o
 	{ model: "faux-thinking" as ModelId, name: "faux-thinking", reasoning: true, contextWindow: 1000, cost: COST },
 ]);
 
+/** The listed provider: Faux, named so. */
+const LISTED = standInRows("listed", ordered(ListedProvider, { key: ["provider"], order: ["at"] }), [
+	{ provider: FAUX, name: "Faux", at: 0 },
+]);
+
 /** A new session's models at Pi: Faux's; a session the person isn't let in on refuses them. */
 const SERVED: StandIn = {
 	serve: (host, calls) => {
 		MODELS.serve(host);
+		LISTED.serve(host);
 		host.serve(
 			SessionModels,
-			(params) => ({
+			(params, _principal, _admitted, self) => ({
 				providers: constant([FAUX]),
-				names: constant({ [FAUX]: "Faux" }),
+				listed: LISTED.list(self, "listed").value,
 				complete: constant(true),
 				definition: (args, ctx) =>
 					calls.answer({ contract: SessionModels.name, params, method: "definition", args }, ctx),

@@ -360,8 +360,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a session's model rows are named as its list names them",
 		file: `${P}/contract.web.ts`,
-		find: "name: names[provider] ?? providerName,",
-		replace: "name: providerName,",
+		find: "rows.push({ provider, name, providerName, models: models.rows });",
+		replace: "rows.push({ provider, name: providerName, providerName, models: models.rows });",
 		tests: [`${P}/test/contract.web.test.tsx`],
 	},
 	{

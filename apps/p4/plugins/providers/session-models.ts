@@ -8,7 +8,7 @@
 // publishes the list nearest last, complete only once every listed provider's rows are in; while not, only providers
 // listed before stay listed, so a provider is never listed before its models, and what takes away applies at once.
 // Each row is named by its thing's name as the answers carry it ("Personal Radius"; its provider's name for a thing
-// with none), so two logins of one provider are told apart; `SessionModels.names` gives the page those names.
+// with none), so two logins of one provider are told apart; `SessionModels.listed` gives the page those names, a list.
 // `SessionModels` gives the server and a session's own worker (of its `own` list) one model's definition and the merged
 // rows filtered by a search.
 
@@ -27,6 +27,7 @@ import {
 	PluginError,
 	type Self,
 	sessionOf,
+	sortedSplices,
 	type ThingId,
 	type Watchable,
 	type WorkspaceId,
@@ -42,6 +43,7 @@ import {
 } from "@earendil-works/p4/v1/server";
 import { ModelDefinitions } from "./contract.server.ts";
 import {
+	type ListedProvider,
 	type ModelId,
 	type ModelInfo,
 	ModelProviderV1,
@@ -50,7 +52,7 @@ import {
 	SessionModels,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { type ProviderSet, SessionModelSet } from "./own.server.ts";
+import { ListedOrder, type ProviderSet, SessionModelSet } from "./own.server.ts";
 import { ModelProviderModels, NOT_OFFERED } from "./own.ts";
 import { filtered } from "./search.ts";
 
@@ -84,14 +86,14 @@ export function serveSessionModels(host: FacetHost<P4Principal>): void {
 	host.serve(
 		SessionModels,
 		({ workspace, agents }, _principal, _admitted, self) => {
-			const chosen = self.get(SessionModelSet, { workspace, agents }).set;
+			const models = self.get(SessionModelSet, { workspace, agents });
+			const chosen = models.set;
 			const definitions = self.registry(ModelDefinitions);
 			return {
 				complete: self.derive([chosen], ([set]) => set.complete),
 				providers: self.derive([chosen], ([set]) => set.providers),
-				names: self.derive([chosen], ([set]) =>
-					Object.fromEntries(set.rows.map((row) => [row.provider, row.name])),
-				),
+				// Read whole: a session's providers are few.
+				listed: self.list("listed", models.listed).value,
 				definition: async ({ provider, model }, ctx) => {
 					const set = chosen.value;
 					// The listed provider's rows now: a model it no longer lists is refused, never defined.
@@ -135,7 +137,28 @@ function providerSet(self: Self<P4Principal>, answers: Watchable<Answers>) {
 	);
 	self.on(answers, ({ value }) => holding.value.sync(value));
 	// A writable is no member: the member follows it.
-	return { set: self.derive([published], ([now]) => now) };
+	return {
+		set: self.derive([published], ([now]) => now),
+		// Attached only while a list reads it: the listed providers, then the splices of each change (an unchanged
+		// provider's row kept: a set republished for a model change sends none of it).
+		listed: self.ordered(async (observer, ctx) => {
+			const watch = await published.watch(ctx);
+			let shown = listedOf(watch.value);
+			watch.start(async (call, context) => {
+				if (call.kind === "failed") return observer.advance(call, context);
+				const next = listedOf(call.value);
+				const ops = sortedSplices(shown, next, ListedOrder);
+				shown = next;
+				if (ops.length > 0) observer.advance({ kind: "value", value: next, ops, retired: false }, context);
+			});
+			return { value: shown, detach: () => void watch.stop() };
+		}),
+	};
+}
+
+/** `set`'s listed providers with their names and places. */
+function listedOf(set: ProviderSet): ListedProvider[] {
+	return set.rows.map(({ provider, name }, at) => ({ provider, name, at }));
 }
 
 /** One listed provider's object, as held: its reference, and its name and rows once they arrived. */

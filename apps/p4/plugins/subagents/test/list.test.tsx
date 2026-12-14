@@ -13,7 +13,7 @@ import {
 	ordered,
 	sessionOf,
 } from "@earendil-works/p4/v1";
-import { SessionModels } from "@earendil-works/p4/v1/providers";
+import { ListedProvider, SessionModels } from "@earendil-works/p4/v1/providers";
 import { AgentKind, ConversationInfo, ConversationSetting, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
@@ -51,18 +51,21 @@ const main = ROWS[0]!.conversation;
 const first = ROWS[1]!.conversation;
 
 const MODELS: StandIn = {
-	serve: (host) =>
+	serve: (host) => {
+		const listed = standInRows("listed", ordered(ListedProvider, { key: ["provider"], order: ["at"] }), []);
+		listed.serve(host);
 		host.serve(
 			SessionModels,
-			() => ({
+			(_params, _principal, _admitted, self) => ({
 				providers: constant([]),
-				names: constant({}),
+				listed: listed.list(self, "listed").value,
 				complete: constant(true),
 				definition: async () => null,
 				list: async () => [],
 			}),
 			{ admit: () => constant(allow({})) },
-		),
+		);
+	},
 };
 
 const conversations = standInRows("conversations", Conversations, ROWS);

@@ -193,7 +193,7 @@ The contracts' names now (each described in its section):
 | notes | `Author`, `messages`, `Note`, `NotebookId`, `NoteId`, `NotesKind`, `NotesOrder`, `NotesPage`, `NotesView`, `NoteText` |  |  |  |
 | preferences | `messages`, `MyPreferences`, `PreferenceKey`, `readPreferenceValue` | `Preferences` |  | `PreferenceView`, `preferenceView`, `PreferenceViews`, `usePreference` |
 | prompt | `AgentsFilesId`, `AgentsFilesKind`, `AgentsFilesSwitches`, `InstructionsId`, `InstructionsKind`, `InstructionsText`, `messages`, `SkillsId`, `SkillsKind`, `SkillsSwitches`, `SomeSkillsSwitches`, `SomeSwitches`, `SomeTemplatesSwitches`, `TemplatesId`, `TemplatesKind`, `TemplatesSwitches` |  |  |  |
-| providers | `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `builtInKindOf`, `LoginSource`, `LoginSourceInfo`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelProviderInput`, `ModelProviderV1`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `SignInMethod` | `authorizeStored`, `CredentialChange`, `CredentialRow`, `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `modelDefinition`, `modelInfo`, `ModelProviderType`, `ModelProviderTypes`, `piAiFlow`, `settleStored`, `StoredCredential` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `ModelsRow`, `ModelsRowProps`, `useModelNotice`, `useSessionModels` |
+| providers | `BUILT_IN_MODEL_PROVIDERS`, `BUILT_IN_PROVIDERS`, `builtInKindOf`, `LoginSource`, `LoginSourceInfo`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelProviderInput`, `ModelProviderV1`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `ListedProvider`, `SignInMethod` | `authorizeStored`, `CredentialChange`, `CredentialRow`, `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `modelDefinition`, `modelInfo`, `ModelProviderType`, `ModelProviderTypes`, `piAiFlow`, `settleStored`, `StoredCredential` | `ModelProviderCode`, `ModelProviderRequests` | `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `ModelsRow`, `ModelsRowProps`, `SessionModelsHold`, `useModelNotice`, `useSessionModels` |
 | radius | `AccountState`, `Enrollment`, `InPi`, `ListedMachine`, `Listing`, `MachineFacts`, `messages`, `RadiusAccount`, `RadiusAccountId`, `RadiusMachine`, `RadiusMachineId`, `RadiusMachineInput`, `RadiusMachineRow`, `RadiusModels`, `RadiusServerId`, `RemoteStatus`, `SignInAgainWhy` | `RadiusAccess`, `RadiusAccessValue` |  | `RadiusSetup` |
 | secrets | `FileVaultKind`, `messages`, `VaultV1` | `MAX_SECRET_VALUE_BYTES`, `SECRET_KEY_BYTES`, `secretError`, `Secrets`, `VaultBackend`, `VaultBackends`, `withSecret` |  |  |
 | shell-env |  | `ShellEnv`, `ShellVariableFollower`, `ShellVariableFollowers` |  |  |
@@ -4223,10 +4223,11 @@ Pickers use actor projections, not raw rows:
     provider thing shared by every session and page, followed only while followed (the model picker's holds name
     `models`). Any signed-in person, session workers and the server are admitted: its rows carry no secret and no
     workspace or thing name (`providerName` is the provider's, "Anthropic").
-  - `SessionModels { workspace, agents }`, small: `providers` (the model provider things some agents in the workspace
-    may Use, nearest last, as every list ordered by nearness), `names` (each listed provider's name as people know it
-    there: its thing's, "Personal Radius", else its provider's for a thing with none; read from the agents' answers, so
-    a reader present there sees the names they would see in the place's things) and `complete` (the answers are in and every listed
+  - `SessionModels { workspace, agents }` (version 4), small: `providers` (the model provider things some agents in the
+    workspace may Use, nearest last, as every list ordered by nearness: the server's and the worker's), `listed` (a list
+    of them, each `ListedProvider { provider, name, at }`: its name as people know it there, its thing's, "Personal
+    Radius", else its provider's for a thing with none, read from the agents' answers, so a reader present there sees
+    the names they would see in the place's things; `at` its place, nearest last; what a page reads) and `complete` (the answers are in and every listed
     provider's rows arrived; a provider is never listed before its rows). `agents` names which: `own`, the session
     `workspace`'s own agents (`agent:S`), for a caller `SessionAccess` lets in on the agent thing; `new`, a new session's
     agents there (`NEW_AGENTS`: Editor of their session, so Participant on things from above, section 11), for anyone
@@ -4243,10 +4244,12 @@ Pickers use actor projections, not raw rows:
   - `useSessionModels(workspace, agents)` holds the provider list and each listed provider's
     `ModelProviderModels` through `useHeld` (one hold per provider for the page, shared across sessions) and answer
     `ProviderRows[]` (`{ provider, name, providerName, models }`, `provider` the model provider's thing id, a
-    `ProviderId`, a `ModelChoice`'s `provider`; `name` its name as people know it there, `SessionModels`' `names`, what
+    `ProviderId`, a `ModelChoice`'s `provider`; `name` its name as people know it there, `SessionModels`' `listed`, what
     pickers and the `@` hints show, so two logins of one provider, "Radius" and "Personal Radius", are told apart;
-    `providerName` its pi-ai provider's, "Radius") in the session's order, `undefined` while loading, not complete or denied (`useHeldEach`,
-    `/v1/web`: the page's holds for a list of params that changes). `useModelNotice(models, choice)` answers what
+    `providerName` its pi-ai provider's, "Radius") in the session's order, as a hold's states: `loading` (also while
+    not complete), `unavailable` with why (the host's words, else the plugin's), `failed` with its words, `ready` with
+    the rows (`useHeldEach`, `/v1/web`: the page's holds for a list of params that changes); every reader says a refusal
+    or a failure instead of waiting for good (the start screen then makes its session without a model). `useModelNotice(models, choice)` answers what
     a host says above its field when no model can answer (no model offered there, or the choice no longer offered, and
     that messages get no answer until that changes), `undefined` while either loads or while the choice is offered or
     one can be chosen; the picker's toolbar look draws by the same rule. `<ModelPicker models value onChange?

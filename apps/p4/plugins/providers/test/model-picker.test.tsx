@@ -18,13 +18,12 @@ import {
 	type StandIn,
 	type StandInList,
 	standInRows,
-	standInValue,
 } from "@earendil-works/p4/v1/testing/page";
 import { PageView, usePageView } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { createRef, type RefObject, useState } from "react";
 import pickerPage from "../../../test/plugins/providers-picker/web.tsx";
-import { type ModelId, ModelInfo, type ProviderId, SessionModels } from "../contract.ts";
+import { ListedProvider, type ModelId, ModelInfo, type ProviderId, SessionModels } from "../contract.ts";
 import { type ModelPickerHandle, useSessionModels } from "../contract.web.ts";
 import { ModelPickerView } from "../model-picker.tsx";
 import { ModelProviderModels } from "../own.ts";
@@ -63,13 +62,14 @@ const ten = (provider: string): ModelInfo[] => Array.from({ length: 10 }, (_, n)
  * (its hold loads till then).
  */
 function served(
-	providers: ReturnType<typeof standInValue<string[]>>,
+	listed: StandInList<typeof ListedProvider>,
 	models: ReadonlyMap<ProviderId, StandInList<typeof ModelInfo>>,
 	loaded: Promise<void>,
 ): StandIn {
 	return {
 		serve: (host, calls) => {
 			for (const list of models.values()) list.serve(host);
+			listed.serve(host);
 			host.serve(DeltaRows, (_params, self) => ({
 				rows: self.ordered(async () => {
 					await loaded;
@@ -79,8 +79,9 @@ function served(
 			host.serve(
 				SessionModels,
 				(params, _principal, _admitted, self) => ({
-					providers: providers.watch(self) as never,
-					names: constant({}),
+					// The page reads the listed providers alone.
+					providers: constant([]),
+					listed: listed.list(self, "listed").value,
 					complete: constant(true),
 					definition: (args, ctx) =>
 						calls.answer({ contract: SessionModels.name, params, method: "definition", args }, ctx),
@@ -103,11 +104,26 @@ function served(
 	};
 }
 
+/** The order of the listed providers. */
+const Listed = ordered(ListedProvider, { key: ["provider"], order: ["at"] });
+
+/** `providers` listed, nearest last, each named by its provider. */
+function listedOf(providers: readonly ProviderId[]): ListedProvider[] {
+	return providers.map((provider, at) => ({ provider, name: `${provider} name`, at }));
+}
+
 /** The picker over the session's models, its handle in `handle` once it can open its list. */
 function Picker({ handle }: { readonly handle: RefObject<ModelPickerHandle | null> }) {
-	const rows = useSessionModels(pi, "new");
+	const models = useSessionModels(pi, "new");
 	const [value, setValue] = useState<ModelChoice | null>(null);
-	return <ModelPickerView models={rows} onChange={setValue} ref={handle} value={value} />;
+	return (
+		<ModelPickerView
+			models={models.kind === "ready" ? models.rows : undefined}
+			onChange={setValue}
+			ref={handle}
+			value={value}
+		/>
+	);
 }
 
 /** How many model rows the open list shows. */
@@ -118,7 +134,7 @@ describe("the model picker's rows", () => {
 	afterEach(() => page?.close(context));
 
 	it("renders only the row a change touches, and stays open while a provider joining loads", async () => {
-		const providers = standInValue<string[]>([alpha, beta, gamma]);
+		const providers = standInRows("listed", Listed, listedOf([alpha, beta, gamma]));
 		const models = new Map([alpha, beta, gamma].map((provider) => [provider, listOfTen(provider)]));
 		const loaded = Promise.withResolvers<void>();
 		page = await pageStandIns({ serve: [served(providers, models, loaded.promise)] }, context);
@@ -132,7 +148,7 @@ describe("the model picker's rows", () => {
 		models.get(alpha)!.set([...ten(alpha), model("p-a-new")]);
 		await waitFor(() => assert.equal(shownRows(), 31));
 		assert.deepEqual(page.rendered("ModelRow"), [`${alpha}\np-a-new`], "only the added model's row");
-		providers.set([alpha, beta, gamma, delta]);
+		providers.set(listedOf([alpha, beta, gamma, delta]));
 		// The list's change drew the picker again: still open, its rows as they were while Delta loads.
 		await waitFor(() => assert.notEqual(page!.rendered("ModelPickerView").length, 0));
 		assert.equal(shownRows(), 31, "the list stays open");
@@ -142,7 +158,7 @@ describe("the model picker's rows", () => {
 	});
 
 	it("keeps its handle while what opens the list stays", async () => {
-		const providers = standInValue<string[]>([alpha, beta, gamma]);
+		const providers = standInRows("listed", Listed, listedOf([alpha, beta, gamma]));
 		const models = new Map([alpha, beta, gamma].map((provider) => [provider, listOfTen(provider)]));
 		page = await pageStandIns({ serve: [served(providers, models, Promise.withResolvers<void>().promise)] }, context);
 		const handle = createRef<ModelPickerHandle>();

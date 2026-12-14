@@ -7,7 +7,15 @@
 // device. Until a folder is picked the frame's Make is held, saying so.
 
 import type { Location, ModelChoice } from "@earendil-works/p4/v1/harness";
-import { type MakeProps, PrivateChoice, RowList, useMakeState, useMessages, ValueRow } from "@earendil-works/p4/v1/web";
+import {
+	ErrorLine,
+	type MakeProps,
+	PrivateChoice,
+	RowList,
+	useMakeState,
+	useMessages,
+	ValueRow,
+} from "@earendil-works/p4/v1/web";
 import { ModelPicker, useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import { LocationPicker, useNearestDefaults } from "@earendil-works/p4/v1/web/sessions";
 import { useState } from "react";
@@ -17,7 +25,8 @@ import { messages } from "./messages.ts";
 /** The make form (see the file's head). */
 export function ProjectMake({ workspace, onState }: MakeProps<ProjectInput>) {
 	const { t } = useMessages(messages);
-	const models = useSessionModels(workspace, "new");
+	const held = useSessionModels(workspace, "new");
+	const models = held.kind === "ready" ? held.rows : undefined;
 	const nearest = useNearestDefaults(workspace);
 	const defaults = nearest.kind === "ready" ? nearest.defaults : undefined;
 	const [location, setLocation] = useState<Location | null>(null);
@@ -65,6 +74,9 @@ export function ProjectMake({ workspace, onState }: MakeProps<ProjectInput>) {
 				<ModelPicker models={models} onChange={setModel} value={shownModel} variant="rows" />
 				<PrivateChoice checked={priv} onChange={setPrivate} />
 			</RowList>
+			{held.kind === "failed" || held.kind === "unavailable" ? (
+				<ErrorLine text={held.kind === "failed" ? held.error : held.why} />
+			) : null}
 		</div>
 	);
 }

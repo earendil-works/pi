@@ -69,7 +69,7 @@ function ModelSource({ query, where, scope, purpose, report }: SourceProps<Model
 	// Nothing to list for cmd+K: no models held or followed for it.
 	const lists = purpose === "insert";
 	// A session's own agents in its own workspace; a new session's anywhere else (a chip names no session).
-	const rows = useSessionModels(
+	const models = useSessionModels(
 		lists ? scope.workspace : undefined,
 		scope.workspace === where.session ? "own" : "new",
 	);
@@ -78,14 +78,18 @@ function ModelSource({ query, where, scope, purpose, report }: SourceProps<Model
 			report({ query, items: [], done: true });
 			return;
 		}
-		// Still loading: the list waits for it, so its group takes its place. A hold refused looks the same (`useRows`
-		// can't tell them apart), but the composer's person is let in on the session, or present where it is made.
-		if (rows === undefined) {
-			report({ query, items: [], done: false });
-			return;
+		switch (models.kind) {
+			// Still loading: the list waits for it, so its group takes its place.
+			case "loading":
+				return report({ query, items: [], done: false });
+			case "unavailable":
+				return report({ query, items: [], done: true, error: models.why });
+			case "failed":
+				return report({ query, items: [], done: true, error: models.error });
+			case "ready":
+				return report({ query, items: matchingModels(models.rows, query), done: true });
 		}
-		report({ query, items: matchingModels(rows, query), done: true });
-	}, [query, lists, rows, report]);
+	}, [query, lists, models, report]);
 	return null;
 }
 

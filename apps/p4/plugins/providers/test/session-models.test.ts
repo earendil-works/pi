@@ -15,6 +15,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
+	followMembers,
 	type P4Principal,
 	type ParamsOf,
 	type Reference,
@@ -23,8 +24,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
 import { ids, refused, testModelProvider, within } from "@earendil-works/p4/v1/testing";
-import { FauxModelProvider } from "../../../src/api/v1/testing/faux-model-provider/contract.ts";
-import { fauxServer } from "../../../test/faux-model-provider.ts";
+import { FauxModelProvider, fauxServer } from "../../../test/faux-model-provider.ts";
 import { collected } from "../../../test/until.ts";
 import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1, SessionModels } from "../contract.ts";
 import { SessionModelSet } from "../own.server.ts";
@@ -253,7 +253,15 @@ describe("SessionModels' names", () => {
 		const personal = await s.make(ann, s1, Anthropic, "Personal Anthropic");
 		await holding(worker(s1), SessionModels, { workspace: s1, agents: "own" }, async (ref, ctx) => {
 			assert.deepEqual(await completed(ref, "the list"), [work, personal]);
-			assert.deepEqual(ref.names.value, { [work]: "Work key", [personal]: "Personal Anthropic" });
+			followMembers(ref, ["listed"]);
+			const listed = await until(ref.listed, (list) => list.rows.length === 2, within("the listed names", ctx));
+			assert.deepEqual(
+				listed.rows.map(({ provider, name, at }) => [provider, name, at]),
+				[
+					[work, "Work key", 0],
+					[personal, "Personal Anthropic", 1],
+				],
+			);
 			const rows = await ref.list!({}, ctx);
 			assert.deepEqual(
 				rows.map(({ name, providerName }) => [name, providerName]),

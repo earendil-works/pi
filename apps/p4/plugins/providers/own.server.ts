@@ -11,6 +11,7 @@ import {
 	nul,
 	obj,
 	oneOf,
+	ordered,
 	PersonId,
 	queries,
 	type Static,
@@ -21,6 +22,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { AttemptId, FlowName } from "@earendil-works/p4/v1/auth";
 import {
+	ListedProvider,
 	LoginSource,
 	ModelId,
 	ModelInfo,
@@ -145,13 +147,16 @@ export const ProviderSet = obj({
 /** Which model providers reach some agents (see `ProviderSet`). */
 export type ProviderSet = Static<typeof ProviderSet>;
 
+/** The listed providers in their order, nearest last. */
+export const ListedOrder = ordered(ListedProvider, { key: ["provider"], order: ["at"] });
+
 /**
  * The model providers some agents in `workspace` may Use (`agents`, as `SessionModels` names them): one computation
  * over one view of their answers, for every holder of `SessionModels` with the same params.
  */
 export const SessionModelSet = providersPlugin.local("session-model-set", {
-	// 2: keyed by a workspace and which agents there, the set one member.
-	version: 2,
+	// 2: keyed by a workspace and which agents there, the set one member. 3: the listed providers as an ordered member.
+	version: 3,
 	params: { workspace: WorkspaceId, agents: oneOf("own", "new") },
-	members: { set: ProviderSet },
+	members: { set: ProviderSet, listed: ListedOrder },
 });

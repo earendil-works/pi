@@ -15,7 +15,7 @@ import { Composer, type ComposerProps } from "@earendil-works/p4/v1/web/transcri
 import { waitFor } from "@testing-library/dom";
 import { DRAFT, mentionsStandIns, WHERE } from "../../../test/mentions-stand-ins.ts";
 import { PlanMention } from "../../../test/plugins/mention-probe/contract.ts";
-import { type ModelId, ModelInfo, type ProviderId, SessionModels } from "../contract.ts";
+import { ListedProvider, type ModelId, ModelInfo, type ProviderId, SessionModels } from "../contract.ts";
 import { ModelMention, ThinkingMention } from "../model-mention.ts";
 import { ModelProviderModels } from "../own.ts";
 
@@ -31,15 +31,21 @@ const MODELS = standInRows("faux-models", ordered(ModelInfo, { key: ["model"], o
 	},
 ]);
 
+/** The listed provider: Faux, named so. */
+const LISTED = standInRows("listed", ordered(ListedProvider, { key: ["provider"], order: ["at"] }), [
+	{ provider: FAUX, name: "Faux", at: 0 },
+]);
+
 /** The session's models: Faux's. */
 const SESSION_MODELS: StandIn = {
 	serve: (host, calls) => {
 		MODELS.serve(host);
+		LISTED.serve(host);
 		host.serve(
 			SessionModels,
-			(params) => ({
+			(params, _principal, _admitted, self) => ({
 				providers: constant([FAUX]),
-				names: constant({ [FAUX]: "Faux" }),
+				listed: LISTED.list(self, "listed").value,
 				complete: constant(true),
 				definition: (args, ctx) =>
 					calls.answer({ contract: SessionModels.name, params, method: "definition", args }, ctx),

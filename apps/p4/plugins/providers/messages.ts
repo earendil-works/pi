@@ -61,6 +61,7 @@ export const messages = providersPlugin.messages({
 		// Refusals a person can cause.
 		noAttempt: "That attempt to sign in isn't yours, was used, or ran out. Try signing in again.",
 		notInSession: "Nothing of this session is given to you.",
+		modelsUnavailable: "The models here aren't given to you.",
 		notPresent: "You are not in this workspace.",
 		notOffered: "This model is not offered here.",
 		signInFirst: "Sign in to this provider again.",

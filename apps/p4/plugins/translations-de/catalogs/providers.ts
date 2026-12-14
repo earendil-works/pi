@@ -54,6 +54,7 @@ export const catalog = {
 		noAttempt:
 			"Dieser Versuch, dich anzumelden, gehört dir nicht, wurde bereits verwendet oder ist abgelaufen. Melde dich erneut an.",
 		notInSession: "Du hast keinen Zugriff auf diese Sitzung.",
+		modelsUnavailable: "Die Modelle hier sind dir nicht freigegeben.",
 		notPresent: "Du bist nicht in diesem Arbeitsbereich.",
 		notOffered: "Dieses Modell wird hier nicht angeboten.",
 		signInFirst: "Melde dich erneut bei diesem Anbieter an.",

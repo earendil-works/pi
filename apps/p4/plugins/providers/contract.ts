@@ -10,6 +10,8 @@ import {
 	bool,
 	editor,
 	type IdOf,
+	int,
+	listOf,
 	lit,
 	map,
 	method,
@@ -192,6 +194,15 @@ export const ProviderRows = obj({ provider: ProviderId, name: str(), providerNam
 export type ProviderRows = Static<typeof ProviderRows>;
 
 /**
+ * A listed model provider as `SessionModels` lists it: the provider (its thing's id), its name as its row has it
+ * (`ProviderRows`' `name`), and its place in the list (`at`, nearest last).
+ */
+export const ListedProvider = obj({ provider: ProviderId, name: str(), at: int() });
+
+/** A listed model provider (see `ListedProvider`). */
+export type ListedProvider = Static<typeof ListedProvider>;
+
+/**
  * The model providers some agents in workspace `workspace` may Use, nearest last: `agents` says which, `own` the
  * session `workspace`'s own agents (`agent:S`, for everyone the session's agent thing lets in, `SessionAccess`), `new`
  * a new session's agents there (`NEW_AGENTS`, for everyone present there); the caller knows which (a session's
@@ -202,13 +213,17 @@ export type ProviderRows = Static<typeof ProviderRows>;
  * `Model`) as its provider's account has it now, and the merged rows filtered by a search.
  */
 export const SessionModels = providersPlugin.remote("session-models", {
-	// 2: keyed by a workspace and which agents there, `NewSessionModels` merged in. 3: the providers' names.
-	version: 3,
+	// 2: keyed by a workspace and which agents there, `NewSessionModels` merged in. 3: the providers' names. 4: the
+	// providers with their names one list (`listed`), the names' map gone.
+	version: 4,
 	params: { workspace: WorkspaceId, agents: oneOf("own", "new") },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	/** `names`: each listed provider's name as its row has it (`ProviderRows`' `name`), by provider. */
-	state: { complete: bool(), providers: arr(ProviderId), names: map(str()) },
+	/**
+	 * `providers`: the listed providers' ids, for the server and the worker; `listed`: each with its name and place, for
+	 * a page's picker (an unchanged provider's row kept).
+	 */
+	state: { complete: bool(), providers: arr(ProviderId), listed: listOf(ListedProvider) },
 	methods: {
 		/**
 		 * Model `model` of model provider `provider` as pi-ai's definition; refused for one not listed or not offered.

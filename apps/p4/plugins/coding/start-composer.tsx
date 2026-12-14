@@ -56,7 +56,7 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { ModelPicker, useSessionModels } from "@earendil-works/p4/v1/web/providers";
+import { ModelPicker, type SessionModelsHold, useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import {
 	FirstLogin,
 	type NearestDefaults,
@@ -148,7 +148,8 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 	const held = useWorkspace(where, NO_READ);
 	// What the reader may make there (Present's): a session only where it offers the session kind.
 	const makes = useWatch(held.kind === "ready" ? held.held.can.present?.makes : undefined);
-	const models = useSessionModels(where, "new");
+	const offered = useSessionModels(where, "new");
+	const models = offered.kind === "ready" ? offered.rows : undefined;
 	const nearest = useNearestDefaults(where);
 	const defaults = nearest.kind === "ready" ? nearest.defaults : undefined;
 	// Untouched, the model shows the nearest readable Defaults' one, else the first one the nearest provider offers, and
@@ -162,7 +163,7 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 	// The first messages on their way, each into the session its send made or tried again (several sends may overlap).
 	const [firsts, setFirsts] = useState<readonly FirstMessage[]>([]);
 	const retry = slotOf(useHost(), Retry, place);
-	const start = startState(held, makes, nearest, models, t("cantStartHere"), { where, model: shownModel, location });
+	const start = startState(held, makes, nearest, offered, t("cantStartHere"), { where, model: shownModel, location });
 	const whenKnown = useWhenKnown(start.kind === "waiting" ? undefined : start);
 	// A session not made yet has no run to steer or wait for: `whenBusy` means nothing here.
 	const send = async (parts: readonly SendPart[], _whenBusy: WhenBusy, context: Context) => {
@@ -256,14 +257,14 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 
 /**
  * What a send at `where` starts with (see `StartState`): a place refused, failed or making no session for the reader
- * refuses at once, whatever still loads; failed Defaults refuse (their privacy and model are unknown); else it waits for
- * what still loads.
+ * refuses at once, whatever still loads; failed Defaults refuse (their privacy and model are unknown), and so do models
+ * refused or failed (nothing would answer); else it waits for what still loads.
  */
 function startState(
 	held: Hold<typeof Workspace, readonly []>,
 	makes: Makes | undefined,
 	nearest: NearestDefaults,
-	models: readonly ProviderRows[] | undefined,
+	offered: SessionModelsHold,
 	cantStart: string,
 	chosen: {
 		readonly where: WorkspaceId;
@@ -283,7 +284,10 @@ function startState(
 	if (make === undefined || present === undefined) return { kind: "refused", error: cantStart };
 	if (makes !== undefined && !mayMake(makes, SessionWorkspace)) return { kind: "refused", error: cantStart };
 	if (nearest.kind === "failed") return { kind: "refused", error: nearest.error };
-	if (makes === undefined || nearest.kind === "loading" || models === undefined) return WAITING;
+	// The models refused or failed: no model to answer the first message, said rather than waited for.
+	if (offered.kind === "failed") return { kind: "refused", error: offered.error };
+	if (offered.kind === "unavailable") return { kind: "refused", error: offered.why };
+	if (makes === undefined || nearest.kind === "loading" || offered.kind === "loading") return WAITING;
 	return { kind: "ready", ...chosen, make, private: nearest.defaults?.shared === false };
 }
 

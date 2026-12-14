@@ -116,8 +116,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a start sent before the place's Defaults have loaded waits for them, never refused",
 		file: `${C}/start-composer.tsx`,
-		find: 'if (makes === undefined || nearest.kind === "loading" || models === undefined) return WAITING;',
-		replace: "if (makes === undefined || models === undefined) return WAITING;",
+		find: 'if (makes === undefined || nearest.kind === "loading" || offered.kind === "loading") return WAITING;',
+		replace: 'if (makes === undefined || offered.kind === "loading") return WAITING;',
 		tests: [`${C}/test/start-composer.test.ts`],
 		fails: "a message sent before the place's Defaults have loaded waits for them",
 	},
