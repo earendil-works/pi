@@ -1,6 +1,8 @@
 // Where a session runs (`session-location.tsx`) on page stand-ins, counting renders: another conversation's activity
 // (a subagent starting, its last activity moving) changes A's `conversations`, which the line reads for its own
-// conversation's running location only; the line keeps its answer, so the picker it draws renders not.
+// conversation's running location only; the line keeps its answer, so the picker it draws renders not. It follows a move
+// made elsewhere live, and reads a folder outside the home as its full path (the browser's `session-location.test.ts`,
+// ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -15,6 +17,7 @@ import {
 	type StandIn,
 	standIn,
 	standInRows,
+	standInValue,
 } from "@earendil-works/p4/v1/testing/page";
 import { componentOf, ErrorLine, PickerShell, type PickerShellProps } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
@@ -92,6 +95,9 @@ function Activity() {
 }
 
 const conversations = standInRows("conversations", Conversations, ROWS);
+
+/** Where A says the session works: a source a case moves, as a move made elsewhere does. */
+const location = standInValue<typeof where>(where);
 const settings = standInRows(
 	"settings",
 	Settings,
@@ -127,7 +133,7 @@ function opened(components: Parameters<typeof pageStandIns>[0]["components"]): P
 					archivedConversations: conversations.list(self, "archivedConversations").value,
 					settings: settings.list(self, "settings").value,
 					model: constant(null),
-					location: constant(where),
+					location: location.watch(self),
 					main: constant(main),
 					setModel: (args, ctx) => answer("setModel", args, ctx),
 					moveLocation: (args, ctx) => answer("moveLocation", args, ctx),
@@ -148,7 +154,28 @@ describe("where a session runs", () => {
 
 	beforeEach(async () => {
 		conversations.set(ROWS);
+		location.set(where);
 		page = await opened([componentOf(LocationPicker, LocationPickerView), componentOf(PickerShell, Shell)]);
+	});
+
+	/** Waits until the picker's line reads `text`. */
+	const reads = (text: string) =>
+		waitFor(() => assert.equal(document.querySelector("[data-sessions-location]")?.textContent, text));
+
+	// The browser's `session-location.test.ts` moved it on the real store (ERNDL-1768).
+	it("follows a move made elsewhere, live", async () => {
+		page.render(<SessionLocationView session={sessionOf(session)} />);
+		await reads("slayer · ~/pi");
+		location.set({ machine, folder: "/home/a/elsewhere" } as never);
+		await reads("slayer · ~/elsewhere");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("reads a folder outside the home as its full path", async () => {
+		location.set({ machine, folder: "/srv/pi" } as never);
+		page.render(<SessionLocationView session={sessionOf(session)} />);
+		await reads("slayer · /srv/pi");
+		assert.deepEqual(page.errors, []);
 	});
 
 	afterEach(() => page.close(context));

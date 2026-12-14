@@ -11,7 +11,7 @@
 
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, sessionOf, until, type WorkspaceId } from "@earendil-works/p4/v1";
 import { MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
@@ -153,21 +153,6 @@ describe("where a session runs", { skip: BROWSER_SKIP }, () => {
 		});
 	}
 
-	it("follows a move made elsewhere, live", async () => {
-		await opened(WIDE, owner, async (page) => {
-			const folder = join(page.server.home, "code", "webshop");
-			await mkdir(folder, { recursive: true });
-			const { pi, session, machine } = await madeAt(page.server, folder);
-			await page.open(sessionAddress(pi, session));
-			await reads(page, PICKER, "~/code/webshop");
-			const { agentThing } = await stored(page.server, session);
-			const agents = await page.server.host.get(AgentStore, {}, context);
-			const elsewhere = { machine, folder: ids.folder(join(page.server.home, "elsewhere")) };
-			await agents.moveLocation({ agentThing, conversation: ROOT_CONVERSATION, location: elsewhere }, context);
-			await reads(page, PICKER, "~/elsewhere");
-		});
-	});
-
 	for (const viewport of [NARROW, WIDE]) {
 		const look = viewport.phone ? "phone" : "desktop";
 		// A Viewer has no Use of the machine: its home stays unknown to them, so the folder reads as its full path.
@@ -201,13 +186,4 @@ describe("where a session runs", { skip: BROWSER_SKIP }, () => {
 			});
 		});
 	}
-
-	it("reads a folder outside the home as its full path", async () => {
-		await opened(WIDE, owner, async (page) => {
-			const outside = dirname(page.server.home);
-			const { pi, session } = await madeAt(page.server, outside);
-			await page.open(sessionAddress(pi, session));
-			await reads(page, PICKER, outside);
-		});
-	});
 });
