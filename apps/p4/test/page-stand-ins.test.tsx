@@ -1163,10 +1163,15 @@ describe("page stand-ins: any other contract", () => {
 			await conversations.writes.answer({ text: "done" }, context);
 			await page.screen.findByText("1 sends");
 			assert.deepEqual(page.errors, []);
-			await page.close(context);
 		} finally {
-			page = undefined;
-			await conversations.close(context);
+			// Closed here, also when an assertion failed: the page before the conversations, a throwing close still
+			// releasing the harness.
+			try {
+				await page?.close(context);
+			} finally {
+				page = undefined;
+				await conversations.close(context);
+			}
 		}
 	});
 
@@ -1192,7 +1197,12 @@ describe("page stand-ins: any other contract", () => {
 				page = undefined;
 			}
 		} finally {
-			await conversations.close(context);
+			try {
+				await page?.close(context);
+			} finally {
+				page = undefined;
+				await conversations.close(context);
+			}
 		}
 	});
 });

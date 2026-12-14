@@ -9,7 +9,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type SessionId, sessionOf, until, withTicks } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, sessionOf, until, withTicks } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { AgentConversation } from "@earendil-works/p4/v1/sessions";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
@@ -221,10 +221,10 @@ describe("a session's conversations on page stand-ins", () => {
 	});
 });
 
-/** The first value of conversation `conversation`'s view of session `of` as the page holds it (`null`: no conversation). */
-function firstView(page: PageStandIns, conversation: ConversationKey, of: SessionId = session) {
+/** The first value of conversation `conversation`'s view as the page holds it (`null`: no conversation). */
+function firstView(page: PageStandIns, conversation: ConversationKey) {
 	return page.host.root(async (ctx) => {
-		const held = withTicks(await ctx.get(AgentConversation, { session: of, conversation }), "read")!;
+		const held = withTicks(await ctx.get(AgentConversation, { session, conversation }), "read")!;
 		// Durable's view (`unknown` on the contract).
 		return (await until(held.view, () => true, ctx)) as ConversationView | null;
 	}, context);
