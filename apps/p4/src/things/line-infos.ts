@@ -27,6 +27,7 @@ import { addTo, removeFrom } from "./keyed-sets.ts";
 import type { SummaryReads } from "./summaries.ts";
 import { NO_PARENT, opensWithOf } from "./tables.ts";
 import type { WorkspaceActivity } from "./workspace.ts";
+import { sameValue } from "./world-rows.ts";
 
 /**
  * A workspace's line as `Workspace.info` shows it: its name, workspace kind and parent (`null`: Pi), what it opens
@@ -121,12 +122,17 @@ class LineFollows<T extends JsonValue> {
 		return { value: watcher.last, detach: () => removeFrom(this.#watchers, workspace, watcher) };
 	}
 
-	/** Tells the followers of each line `lines` changed in what this part shows. */
+	/**
+	 * Tells the followers of each line `lines` changed in what this part shows; a line nobody follows is not compared (a
+	 * subtree move changes every line below it).
+	 */
 	apply(lines: readonly CachedChange<WorkspaceLine>[]): void {
 		if (this.#watchers.size === 0) return;
 		for (const { before, after } of lines) {
+			const workspace = (after ?? before)!.workspace;
+			if (!this.#watchers.has(workspace)) continue;
 			if (before !== undefined && after !== undefined && this.#same(before, after)) continue;
-			this.#tell(after?.workspace ?? before!.workspace);
+			this.#tell(workspace);
 		}
 	}
 
@@ -195,14 +201,16 @@ function activityOf(line: WorkspaceLine, summaries: SummaryReads, context: Conte
 	};
 }
 
-/** Whether a line's change leaves its row facts as they were (a kind's summary in use changing is `resummarized`). */
+/**
+ * Whether a line's change leaves its row facts as they were (a kind's summary in use changing is `resummarized`). The
+ * summary is compared by value, last: a changed record decodes its JSON afresh, so a rename's carries an equal object.
+ */
 function sameActivity(before: WorkspaceLine, after: WorkspaceLine): boolean {
 	return (
 		before.touchedAt === after.touchedAt &&
 		before.attention === after.attention &&
-		before.summary === after.summary &&
 		before.summaryVersion === after.summaryVersion &&
-		// A line's kind decides which summary in use reads it.
-		before.kind === after.kind
+		// A stored summary is strict JSON (checked at its write).
+		sameValue(before.summary as JsonValue, after.summary as JsonValue)
 	);
 }

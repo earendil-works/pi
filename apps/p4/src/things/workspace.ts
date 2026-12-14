@@ -9,7 +9,7 @@
 // Editor for people and Admin for agents, Share at Admin. A workspace on a path to where the caller is present, where
 // they aren't present themselves, is held inert: `info`, `children` toward their presence, nothing else (target §8,
 // "Inert ancestors"). Its row's facts (when last touched, what it asks of its viewers, its summary) are `activity`,
-// apart from `info` and followed only while read: a turn changes them, and only the session header's mark draws them.
+// apart from `info` and followed only while read: a turn changes them, so only what draws them reads them.
 // Two ticks are internal, granted by the admission, never by rung (decision 173): `present`, which gives `makes` and
 // `activity`, to everyone present (an inert holder has neither), and `make`, which gives `makeThing` and
 // `makeWorkspace`, while `makes` offers anything (each kind's `make` decides). The things layer declares one workspace

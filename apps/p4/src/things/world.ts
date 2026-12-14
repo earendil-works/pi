@@ -523,6 +523,14 @@ export class World {
 	}
 
 	/**
+	 * The summaries in use of `kinds` changed (judged at a registry change or before a write that publishes the first
+	 * summary of a new form): the followers of their workspaces' row facts told them anew, migrated.
+	 */
+	summariesChanged(kinds: readonly KindName[]): void {
+		this.#infos.resummarized(kinds);
+	}
+
+	/**
 	 * The registered workspace kinds changed (and with them the summaries of `summaries`, the kinds whose summary in use
 	 * changed): the make catalog is built again; only when what `makes` and a view's selection read of it
 	 * differs (field by field) does it replace the one in use, every view asked and every Selection's view resolved
@@ -530,7 +538,6 @@ export class World {
 	 */
 	catalogChanged(summaries: readonly KindName[]): void {
 		const next = this.#makeCatalog();
-		this.#infos.resummarized(summaries);
 		if (this.#catalog !== undefined && sameCatalog(this.#catalog, next)) {
 			this.views.redeclaredFor(summaries);
 			return;

@@ -3,16 +3,16 @@
 // in with the internal `present` and the `Workspace` ticks their rung has, and sees its info, what they may make there
 // and the workspaces right below (`children`, a whole list followed only while watched), and its row's facts
 // (`activity`, followed only while watched); one on a path to where they are present, not present here, is let in inert
-// (no tick: `info`, `children` toward their presence, nothing else; target §8, "Inert ancestors"), anyone else denied (no existence oracle); each tick they hold grants its
-// members (Move: `removeThing`, `moveThing`, `archiveWorkspace`, `removeWorkspace`, `moveWorkspace`, `moveReport`;
-// Rename: `setName`, `setOpensWith`, `renameThing`, `setView`; Hide: `hideThing`, `setShowsThings`; Share: `setRole`,
-// `unsetRole`, `setPrivate`, `invite`, `revokeInvite`, `makeGroup`, `removeGroup`), and the internal tick `make`
-// (`makeThing`, `makeWorkspace`) is granted while `makes` offers anything (decision 173). Every change is one write of
-// the things store; a role a person or an agent sets is by hand (source `manual`, no one's to take back) and records
-// who set it (`by`), the server's the things layer's; a make keeps who did it (the person, the agent or the plugin) as
-// history. What the design checks at the commit (a make's kind, a move's two ends, an archive's Move, Share for a role)
-// is checked in the write's own operation. An archived workspace is held by nobody: its line is no workspace of the
-// World's until restored (target §8).
+// (no tick: `info`, `children` toward their presence, nothing else; target §8, "Inert ancestors"), anyone else denied
+// (no existence oracle); each tick they hold grants its members (Move: `removeThing`, `moveThing`, `archiveWorkspace`,
+// `removeWorkspace`, `moveWorkspace`, `moveReport`; Rename: `setName`, `setOpensWith`, `renameThing`, `setView`; Hide:
+// `hideThing`, `setShowsThings`; Share: `setRole`, `unsetRole`, `setPrivate`, `invite`, `revokeInvite`, `makeGroup`,
+// `removeGroup`), and the internal tick `make` (`makeThing`, `makeWorkspace`) is granted while `makes` offers anything
+// (decision 173). Every change is one write of the things store; a role a person or an agent sets is by hand (source
+// `manual`, no one's to take back) and records who set it (`by`), the server's the things layer's; a make keeps who did
+// it (the person, the agent or the plugin) as history. What the design checks at the commit (a make's kind, a move's
+// two ends, an archive's Move, Share for a role) is checked in the write's own operation. An archived workspace is held
+// by nobody: its line is no workspace of the World's until restored (target §8).
 
 import {
 	type Admission,
@@ -81,7 +81,6 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 		({ workspace: named }, principal, { granted, workspace }, self) => {
 			const key = callerKey(principal);
 			const lines = self.get(WorkspaceLineInfo, { workspace });
-			const line = lines.line;
 			const children = self.list("children", self.get(ChildRows, { workspace, callerKey: key }).rows).value;
 			const store = self.get(ThingsStore, {});
 			// The admission's own source (`""` for Pi: one source per hold), its answer keyed by the resolved id.
@@ -95,8 +94,8 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 			return {
 				// Inert (no `present` granted: Chord exposes no `makes` and no method), the line's id, name, kind and parent.
 				info: granted.has("present")
-					? self.derive([line], ([info]) => presentInfo(workspace, info))
-					: self.derive([line], ([info]) => inertInfo(workspace, info)),
+					? self.derive([lines.line], ([info]) => presentInfo(workspace, info))
+					: self.derive([lines.line], ([info]) => inertInfo(workspace, info)),
 				children,
 				// Given by `present`: built only for a present holder.
 				makes: () => self.derive([own], ([answer]) => answer?.makes ?? NOTHING),

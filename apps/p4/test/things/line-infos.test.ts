@@ -1,15 +1,16 @@
 // The lines `Workspace` follows (`line-infos.ts`), in their two parts: a held line's change told in its commit to the
 // followers of the part it changed (`info`: name, kind, parent, Opens with, the defaults; `activity`: the row's facts),
-// a change of nothing a part shows told to none of its followers, a kind's summary in use changed tells only the
-// activity followers of that kind's workspaces, and a follower let go of is told nothing more and kept by nothing.
+// a change of nothing a part shows told to none of its followers (a stored summary compared by value), a kind's summary
+// in use changed tells only the activity followers of that kind's workspaces, and a follower let go of is told nothing
+// more and kept by nothing.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type EpochMs } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, defineSummary, type EpochMs, obj, plugin, str } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { LineInfos } from "../../src/things/line-infos.ts";
 import { collected } from "../until.ts";
-import { probe } from "./world-probe.ts";
+import { probe, probeKinds } from "./world-probe.ts";
 
 /** An observer counting what it was told, and the last value. */
 function observer() {
@@ -76,6 +77,31 @@ describe("a followed line", () => {
 		held.detach();
 		await write((tx) => tx.update(tables.workspaces, { workspace: ids.workspace("a") }, { attention: "none" }));
 		assert.equal(seen.seen.told, 1);
+	});
+
+	it("tells `activity`'s followers nothing for a rename or a move of a line with a stored summary, and its change", async (t) => {
+		const Busy = plugin("test").workspace("busy", {
+			leaf: true,
+			input: obj({}),
+			summary: defineSummary({ version: 1, schema: obj({ title: str() }), fields: ["title"] }),
+		});
+		const { world, write, put, tables } = await probe(t, probeKinds([Busy]));
+		const [root, other, workspace] = [ids.workspace("pi"), ids.workspace("b"), ids.workspace("a")];
+		await write((tx) => {
+			put.line(tx, root);
+			put.line(tx, other, root);
+			put.line(tx, workspace, root, { kind: Busy.name });
+		});
+		await write((tx) => tx.update(tables.workspaces, { workspace }, { summary: { title: "hi" }, summaryVersion: 1 }));
+		const seen = observer();
+		const held = (await world.attachActivity(workspace, seen))!;
+		// A changed record decodes its summary afresh: an equal object, not the same one.
+		await write((tx) => tx.update(tables.workspaces, { workspace }, { name: "Renamed" }));
+		await write((tx) => put.move(tx, workspace, other));
+		assert.equal(seen.seen.told, 0);
+		await write((tx) => tx.update(tables.workspaces, { workspace }, { summary: { title: "next" } }));
+		assert.deepEqual([seen.seen.told, (seen.seen.value as { summary: unknown }).summary], [1, { title: "next" }]);
+		held.detach();
 	});
 
 	it("tells the activity followers of a kind's workspaces when its summary in use changed, and no one else", async (t) => {

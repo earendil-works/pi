@@ -1081,8 +1081,8 @@ const RESHAPED: Mutation[] = [
 	{
 		rule: "target §8: an inert hold's info has only its id, name, kind, parent and Opens with",
 		file: "src/things/workspace-object.ts",
-		find: ": self.derive([line], ([info]) => inertInfo(workspace, info)),",
-		replace: ": self.derive([line], ([info]) => presentInfo(workspace, info)),",
+		find: ": self.derive([lines.line], ([info]) => inertInfo(workspace, info)),",
+		replace: ": self.derive([lines.line], ([info]) => presentInfo(workspace, info)),",
 		tests: [WORKSPACE_OBJECT],
 	},
 	{
@@ -1105,6 +1105,20 @@ const RESHAPED: Mutation[] = [
 		find: "\t\tbefore.summaryVersion === after.summaryVersion &&",
 		replace: "\t\tbefore.summaryVersion === after.summaryVersion &&\n\t\tbefore.name === after.name &&",
 		tests: ["test/things/line-infos.test.ts"],
+	},
+	{
+		rule: "target §8: a stored summary is compared by value: a rename or a move tells no follower of `activity`",
+		file: "src/things/line-infos.ts",
+		find: "\t\tsameValue(before.summary as JsonValue, after.summary as JsonValue)",
+		replace: "\t\tbefore.summary === after.summary",
+		tests: ["test/things/line-infos.test.ts"],
+	},
+	{
+		rule: "target §14: a summary change is told to the held workspaces' `activity` where it is judged",
+		file: "src/things/store.ts",
+		find: "\t\t\tworld?.summariesChanged(changed);\n",
+		replace: "",
+		tests: ["test/things/row-facts.test.ts"],
 	},
 	{
 		rule: "target §14: a kind's summary in use changed tells only the followers of its workspaces' `activity`",

@@ -1,22 +1,22 @@
 // The `Workspace` object (`workspace-object.ts`, target §8, §11, §14): everyone present (a rung there, target §11's who
 // wins) is let in and sees `info` (its name, workspace kind, parent's id, Opens with, Private, its default for things
-// from above and its row's facts), `makes` and `children` (the level whole and live, followed only while watched; Pi's
-// for `""`); one on a path to where they are present is held inert (`info` without facts but its Opens with, children
-// toward their presence, no `makes`, no method), denied in the commit that takes that path away; anyone else is denied
-// as for a missing workspace. Its ticks follow the caller's rung, from rows here or above, live: Move (Editor:
-// `removeThing`, `moveThing`, the workspaces right below), Rename (Editor: `setName`, `setOpensWith` on itself,
-// `renameThing`/`setView` on things living here), Hide (people at Editor, agents at Admin: `hideThing`,
-// `setShowsThings`), Share (Admin: `setRole`, `unsetRole`, `setPrivate`, `invite`, `revokeInvite`, `makeGroup`).
-// `removeThing` deletes a thing living here; `hideThing` hides only what comes from above and never an override thing
-// (showing one is allowed); `moveThing` is one commit checked at both ends (Move here and at `from`, let in at `from`,
-// not hidden on the way down, not fixed, one override thing per place); the people calls refuse a party the pickers
-// don't offer, the owner's row at Pi and a workspace-managed group outside its subtree, need Admin on a thing they
-// name, and a row for a session's agents outside it makes that session Private; `archiveWorkspace` (Move here)
-// archives a workspace right below or restores one through the nearest live workspace above, races and repeats
-// included, waits for a make's `made`, and makes it and what is below unreadable until restored (holders denied, let
-// in again); `Things.archivedOf` by key; `makes` is computed again only when its basis (the caller's rung, the
-// override things here, the catalog) changed, and a member's registration asks the views only when it changes what
-// they read.
+// from above), `makes`, `children` (the level whole and live, followed only while watched; Pi's for `""`) and
+// `activity` (its row's facts, live, apart from `info`); one on a path to where they are present is held inert (the
+// inert `info`, its Opens with included, children toward their presence, no `makes`, no `activity`, no method), denied
+// in the commit that takes that path away; anyone else is denied as for a missing workspace. Its ticks follow the
+// caller's rung, from rows here or above, live: Move (Editor: `removeThing`, `moveThing`, the workspaces right below),
+// Rename (Editor: `setName`, `setOpensWith` on itself, `renameThing`/`setView` on things living here), Hide (people at
+// Editor, agents at Admin: `hideThing`, `setShowsThings`), Share (Admin: `setRole`, `unsetRole`, `setPrivate`,
+// `invite`, `revokeInvite`, `makeGroup`). `removeThing` deletes a thing living here; `hideThing` hides only what comes
+// from above and never an override thing (showing one is allowed); `moveThing` is one commit checked at both ends (Move
+// here and at `from`, let in at `from`, not hidden on the way down, not fixed, one override thing per place); the
+// people calls refuse a party the pickers don't offer, the owner's row at Pi and a workspace-managed group outside its
+// subtree, need Admin on a thing they name, and a row for a session's agents outside it makes that session Private;
+// `archiveWorkspace` (Move here) archives a workspace right below or restores one through the nearest live workspace
+// above, races and repeats included, waits for a make's `made`, and makes it and what is below unreadable until
+// restored (holders denied, let in again); `Things.archivedOf` by key; `makes` is computed again only when its basis
+// (the caller's rung, the override things here, the catalog) changed, and a member's registration asks the views only
+// when it changes what they read.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -146,7 +146,7 @@ function holding<T>(
 	});
 }
 
-/** A present holder's info (its facts, defaults and app): an inert one fails the test. */
+/** A present holder's info (its defaults and app): an inert one fails the test. */
 function shown(info: WorkspaceInfo): Extract<WorkspaceInfo, { readonly present: true }> {
 	assert.ok(info.present, "a present holder's info");
 	return info;

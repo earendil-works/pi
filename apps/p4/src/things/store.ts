@@ -276,6 +276,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			}
 			const changed = summaries.notify(declared, ctx);
 			forms.record(kinds.value, new Set([...kinds.value.keys(), ...summaries.followedKinds()]), ctx);
+			// Told where judged: either registry's handler may run first and judge the other's kinds too.
+			world?.summariesChanged(changed);
 			return changed;
 		};
 		// A kind's summary as its registry declares it now.
@@ -914,7 +916,10 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				// starts is queued ahead of this write). A write of other facts judges nothing.
 				const declared = declaredKind(args.kind)?.summary;
 				if (args.summary !== undefined && declared !== summaries.of(args.kind)) {
-					if (summaries.judge(args.kind, declared, live!)) world?.views.redeclaredFor([args.kind]);
+					if (summaries.judge(args.kind, declared, live!)) {
+						world?.views.redeclaredFor([args.kind]);
+						world?.summariesChanged([args.kind]);
+					}
 					forms.record(kinds.value, [args.kind], live!);
 				}
 				return write((tx) => facts.set(tx, args, declared), ctx);
