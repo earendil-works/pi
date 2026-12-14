@@ -138,10 +138,15 @@ class ConversationImpl<Tool extends ToolRegistration> implements Conversation {
 		return this.#host.submissions.admit(tx, this.id, submission);
 	}
 
-	async compact(instructions: string | undefined, context: Context): Promise<TaskId<CompactionResult>> {
+	compact(instructions: string | undefined, context: Context): Promise<TaskId<CompactionResult>> {
+		return this.#host.harness.commitWith((tx) => this.admitCompaction(tx, instructions), context);
+	}
+
+	async admitCompaction(tx: Tx, instructions?: string): Promise<TaskId<CompactionResult>> {
+		if (!this.#host.harness.ownsTransaction(tx)) throw new Error("The transaction belongs to another Session");
 		this.#host.tasks.resume();
 		const input = { reason: "manual", ...(instructions === undefined ? {} : { instructions }) } as const;
-		return this.#host.harness.commitWith((tx) => createCompaction(tx, this.id, input), context);
+		return createCompaction(tx, this.id, input);
 	}
 
 	async reset(handoff: string | undefined, context: Context): Promise<void> {
