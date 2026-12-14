@@ -1,8 +1,9 @@
 // The parts that hold a conversation's feed (`conversation-hold.ts`: the transcript, the steps view) on page stand-ins:
 // a hold that failed says why (the hold's words), never "You can't read this conversation." nor "Press a run…" (a stand-in
 // page's session host serves no feed unless the test does: its hold fails); a hold refused with words says those words
-// (the feed served on the session's host, denying). The session's composer over a feed it may send to: the session's
-// agent thing refused or failed says so where the composer goes (no composer drawn without a word).
+// (the feed served on the session's host, denying). The session's composer: over a feed it may send to, the session's
+// agent thing refused or failed says so where the composer goes (no composer drawn without a word); a reader without
+// Send gets nothing there.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -19,7 +20,8 @@ import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { AgentConversation, AgentKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, type StandIn } from "@earendil-works/p4/v1/testing/page";
-import type { ViewRoute } from "@earendil-works/p4/v1/web";
+import { useHeld, type ViewRoute } from "@earendil-works/p4/v1/web";
+import { useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
 import { waitFor } from "@testing-library/dom";
 import type { StepsSpot } from "../contract.web.ts";
 import { ConversationModels } from "../conversation-model.ts";
@@ -156,9 +158,22 @@ describe("a conversation's hold refused with words", () => {
 	});
 });
 
+/** Marks the page `data-known` once the conversation's feed is held and the session's agent thing failed. */
+function Known() {
+	const fed = useHeld(AgentConversation, { session: sessionOf(session), conversation }, NO_READ);
+	const agent = useSessionAgent(sessionOf(session), AGENT_READ);
+	return fed.kind === "ready" && agent.kind === "failed" ? <span data-known="" /> : null;
+}
+
+/** A hold reading no member. */
+const NO_READ = [] as const;
+
+/** What the composer reads of the agent thing. */
+const AGENT_READ = ["settings", "model", "main"] as const;
+
 // fix2-transcript (transcript-b P3): the session's agent thing refused or failed left no composer and no word; untested
 // then, as a stand-in page served no session's feed for the composer to get past.
-describe("the session's composer over a feed it may send to", () => {
+describe("the session's composer: Send on the feed, the agent thing held", () => {
 	let page: PageStandIns | undefined;
 
 	afterEach(() => page?.close(context));
@@ -180,6 +195,33 @@ describe("the session's composer over a feed it may send to", () => {
 		await composer(["read"], "The agents are down.");
 		await waitFor(() =>
 			assert.equal(document.querySelector("[data-error-line]")?.textContent, "The agents are down."),
+		);
+	});
+
+	// The screens that draw it (the session's view, coding's frame) gate it too, but a host of `SessionComposer` that
+	// doesn't (the probe page, a swapped one) leaves it to the composer.
+	it("draws nothing for a reader without Send, not even the agent thing's failure", async () => {
+		page = await sessionPage([feed(() => constant(allow({ granted: ["read"] })))], ["read"]);
+		page.behavior.failHolds(AgentKind.contract, "The agents are down.");
+		page.render(
+			<>
+				<Known />
+				<div data-composer-slot="">
+					<SessionComposerView
+						session={sessionOf(session)}
+						conversation={conversation}
+						models={new ConversationModels(FRAMES)}
+					/>
+				</div>
+			</>,
+		);
+		// Both known: a composer would draw at once, the agent thing's failure where it goes.
+		await waitFor(() =>
+			assert.ok(document.querySelector("[data-known]") !== null, "the feed held, the agent thing failed"),
+		);
+		assert.ok(
+			document.querySelector("[data-composer-slot]")?.childElementCount === 0,
+			"nothing where the composer goes without Send",
 		);
 	});
 

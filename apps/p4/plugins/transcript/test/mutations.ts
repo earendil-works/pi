@@ -3,10 +3,11 @@
 // row measured as it is drawn, a row leaving the DOM unobserved, following only the reader's input (our scroll ending
 // never ending the reader's move), the end holding only measured room, and rows memoized; a run's line per step, never
 // per token, a compaction's one marker, an answer of only thinking shown; who sent a message (ERNDL-1485); the session
-// view's composer only with Send; a side entry's route of one type from the entry to its host, parsed by its own shape;
-// an opened step's lines (nothing after a card's own part, Waiting whatever draws, pictures counting as output); a
-// turn's results under their heading (none in place), the cards' summaries joined, a settled script's calls' among them
-// by their cards and tools' subjects; `PathChip` the path's chip; a run's line marked only in its own area.
+// view's composer only with Send, and the composer itself only over a feed granted Send; a side entry's route of one
+// type from the entry to its host, parsed by its own shape; an opened step's lines (nothing after a card's own part,
+// Waiting whatever draws, pictures counting as output); a turn's results under their heading (none in place), the
+// cards' summaries joined, a settled script's calls' among them by their cards and tools' subjects; `PathChip` the
+// path's chip; a run's line marked only in its own area.
 // `AgentConversation`'s rules (images as references, who sends) are the sessions plugin's.
 // Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/transcript/test/mutations.ts
@@ -564,6 +565,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "{true && shown !== undefined ? (",
 		tests: [`${T}/test/session-view.test.ts`],
 		fails: `document.querySelector("[data-test-composer]") === null`,
+	},
+	{
+		rule: "the session's composer draws only over a feed granted Send",
+		file: `${T}/session-composer.tsx`,
+		find: `if (hold.kind !== "ready" || sender === undefined) return null;`,
+		replace: `if (hold.kind !== "ready") return null;`,
+		tests: [`${T}/test/hold-states.test.tsx`],
+		fails: "nothing where the composer goes without Send",
 	},
 	{
 		rule: "a side entry's component reading a route value needs the shape that parses it",
