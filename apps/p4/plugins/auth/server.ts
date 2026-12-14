@@ -1,5 +1,4 @@
-// Auth's server facet: collects sign-in flows, serves people's attempts, holds pending browser returns, and serves the
-// browser's return (`callback-route.ts`).
+// Auth's server facet: sign-in flows, people's attempts, pending browser returns and the callback route.
 
 import { defineFacet, type TableItem } from "@earendil-works/p4/v1";
 import { serveCallbackRoute } from "./callback-route.ts";

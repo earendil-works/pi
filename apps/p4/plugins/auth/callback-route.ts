@@ -1,7 +1,6 @@
-// Auth's callback route (`OAUTH_CALLBACK_PATH`): the browser's return from a provider's sign-in page, a public
-// navigation from another site, delivered only to the matching, still-running attempt, once (`OAuthReturnReceiver`:
-// Auth's own and every other flow's that returns the browser to Pi), answered with a static page that says Pi received
-// the reply (the flow's exchange is still ahead), or that it couldn't finish.
+// Auth's callback route (`OAUTH_CALLBACK_PATH`): the browser's return from a provider's sign-in page.
+// A public navigation from another site: delivered only to the matching, still-running attempt, once. Its page says Pi
+// received the reply (the flow's exchange is still ahead), or that it couldn't finish.
 
 import { createHash } from "node:crypto";
 import type { FacetSelf } from "@earendil-works/p4/v1";
