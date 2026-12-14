@@ -19,6 +19,7 @@ import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
 	type AppChoice,
 	type AppProps,
+	ErrorLine,
 	HostedView,
 	NotAvailable,
 	Settings,
@@ -56,6 +57,9 @@ export function CodingAppView({ choice, root, path, focus, route }: AppProps<Cod
 	const railRoot = root ?? path[0]?.workspace ?? piId;
 	// Going up to Global can change the rail's root. The return from Settings belongs to the app, not the rail.
 	const main = useMainArea(railRoot, path, focus, route);
+	// At home with Pi's hold refused or failed: said, never a blank screen.
+	if (pi.kind === "unavailable") return <NotAvailable />;
+	if (pi.kind === "failed") return <ErrorLine text={pi.error} />;
 	if (railRoot === undefined || main === null) return null;
 	// One rail per root: another root starts it afresh.
 	return (
@@ -131,9 +135,10 @@ function useMainArea(
 ) {
 	// The focus's own path row: the path ends at the focused workspace.
 	const sessionFocus = focus?.kind === "workspace" && path.at(-1)!.kind === SessionWorkspace.name;
-	// `~side` and `~thing` name a view of a session's area: anything else has none, so the address falls back to the main
-	// area in place.
-	const straySide = (route.value.kind === "side" || route.value.kind === "thing") && !sessionFocus;
+	// `~side`, `~thing` and `~c` name a view of a session's area or one of its conversations: anything else has none, so
+	// the address falls back to the main area in place.
+	const kind = route.value.kind;
+	const straySide = (kind === "side" || kind === "thing" || kind === "conversation") && !sessionFocus;
 	useEffect(() => {
 		if (straySide) route.replace(MAIN);
 	}, [straySide, route]);
