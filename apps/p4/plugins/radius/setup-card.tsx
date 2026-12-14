@@ -33,8 +33,10 @@ import { RadiusSignIn } from "./sign-in-parts.tsx";
 /** The card, for Pi's owner; nothing for anyone else or while Pi loads, why when its read failed. */
 export function RadiusSetupCard() {
 	const me = useMe();
-	const hold = useWorkspace(PI_WORKSPACE, INFO);
-	if (me?.kind !== "person" || !me.owner) return null;
+	const owner = me?.kind === "person" && me.owner;
+	// Held for an owner only: anyone else holds nothing (a hold whose `info` is never read warns).
+	const hold = useWorkspace(owner ? PI_WORKSPACE : undefined, INFO);
+	if (!owner) return null;
 	switch (hold.kind) {
 		case "loading":
 		case "unavailable":
