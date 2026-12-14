@@ -1,14 +1,4 @@
-// The backup plugin on the server: its store (`store.ts`) and the doors to it, and the backup target types. The owner
-// turns the Pi's backup on or off and sets where backups go through the backup thing, the one of its kind in Pi
-// (`BackupKind`); each session's worker sees that and reports its state (`SessionBackup`). The owner sees how many
-// sessions are in each state (the thing's `counts`) and the sessions in one state (`BackupsList`). The target types are
-// a registry (`BackupTargets`, `targets.ts`), the folder its first entry (`folder.ts`). A worker streams its store's
-// slots through `SessionBackup` to the target (`uploads.ts`). Sessions nobody opens are caught up: their workers
-// started a few at a time until each is uploaded once (`catch-up.ts`). The server's own store, the session index, is
-// backed up too, and goes before each session's slot (`server-backup.ts`). A session deleted here has its backup
-// deleted at the target too, and leaves the counts, the lists and the catch-up (the kind's `workspaceGone`,
-// `deletions.ts`). A new Pi is restored from a backup through the thing too: staged, then the server restarts into it
-// (`onboarding.ts`).
+// The backup plugin on the server: its store and the doors to it (the backup thing and its remotes), and target types.
 
 import { allow, constant, defineFacet, deny } from "@earendil-works/p4/v1";
 import { callerOfPrincipal, givesTo, thingServer } from "@earendil-works/p4/v1/server";

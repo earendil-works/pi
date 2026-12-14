@@ -1,21 +1,14 @@
-// The owner's restore card (`RestoreBackup`), on a new Pi only (`isNew`): where the backup is, a folder on one of the
-// Pi's machines (the settings' `LocationPicker`) or the owner's Radius account (the Pi signed in to it first: the target
-// refuses otherwise, and the card says why); then whose backup, the Pis found there newest first, each by the machine
-// it ran on, when it last backed up (today and yesterday by the time of day) and how many sessions a restore of it
-// takes (`backupsIn`): what a person tells two Pis of one machine apart by, where a device id would be a random string;
-// then Restore (`restore`): the server stages that Pi and restarts into it. Meanwhile the card shows how far the restore
-// is (`restoring`: how many of the sessions are in), that changes made elsewhere meanwhile are not kept, and Cancel
-// (`cancelRestore`). The restore runs on the server whether or not the page stays: its Cancel, a reload of the backup
-// plugin, or the process ending stop it before it is staged. A failed or stopped restore says why above the steps,
-// the Pi still new; a stuck one (its mark couldn't be removed) says so with no steps: the Pi's next start may become
-// the restored Pi. Once staged the
-// card waits for the page's connection to go and come back (`PageConnection`: the server restarted, as the restored
-// Pi) and reloads the page into it. Nothing
-// for anyone else, and nothing once the Pi is in use: a restore replaces the Pi whole. A read the card needs that fails
-// (Pi's info, the backup thing's listing or hold) says why on the card, to the owner only. A backup folder is on one of
-// the Pi's machines, so where the backup is also lists the machines connected and adds one (the add sheet narrowed to the
-// environments plugin's `MachineV1`): a folder on a machine skipped in the first start's Machines step needs that
-// machine first, and the card says so, pointing at Add a machine while This device is the only one.
+// The owner's restore card (`RestoreBackup`), on a new Pi only: where the backup is, whose, then Restore.
+// The Pis found are shown by the machine each ran on, when it last backed up and how many sessions a restore takes:
+// what a person tells two Pis of one machine apart by, where a device id would be a random string.
+//
+// The restore runs on the server whether or not the page stays. A stuck one (its mark couldn't be removed) says so: the
+// Pi's next start may become the restored Pi. Once staged, the card waits for the page's connection to go and come back
+// (the server restarted as the restored Pi) and reloads the page. Nothing once the Pi is in use: a restore replaces the
+// Pi whole.
+//
+// A backup folder is on one of the Pi's machines, so the card also lists and adds machines: a folder on a machine
+// skipped in the first start's Machines step needs that machine first.
 
 import { Button, Card, Heading, Stack, Text } from "@earendil-works/elanor-react";
 import { idOf, PI_WORKSPACE, type Problem, type WorkspaceId, withAbortSignal } from "@earendil-works/p4/v1";

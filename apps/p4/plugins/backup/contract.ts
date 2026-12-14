@@ -1,10 +1,6 @@
-// The backup plugin's contract (`@earendil-works/p4/v1/backup`, target §19): the one backup thing in Pi (`BackupKind`:
-// whether the Pi is backed up, where backups go, an overview; its Settings part embeds in any app's settings screen:
-// `<ThingPart workspace={pi} thing={backup} part="Settings" />`), its state and the targets it offers. Each store (the
-// server's, one per session) uploads its outbox to the backup target. A session's row keeps only its state
-// (`BackupState`) and changes only when that state changes: what changes on every upload stays in the server's memory,
-// since the server's store is backed up too and every write to it would start another upload. The session stores'
-// backup object and the uploads' wire shapes are the plugin's own (`own.ts`).
+// The backup plugin's contract (`@earendil-works/p4/v1/backup`, target §19): the one backup thing in Pi.
+// A session's row keeps only its state and changes only when that state changes: what changes on every upload stays in
+// the server's memory, since the server's store is backed up too and every write to it would start another upload.
 
 import {
 	arr,

@@ -1,10 +1,8 @@
-// The Radius target type (ERNDL-1161): the owner's Radius account, through the owner's Radius access (`RadiusAccess`:
-// the gateway, the organization and a fresh bearer; the Radius plugin's sign-in contributes it). Radius keeps the
-// slots of one (organization, user) in one Durable Object and their bodies in R2, both named from those two ids alone,
-// so a new Pi signed in as the same person finds them (`radius-remote.ts`). The settings record the organization: the
-// same person in another organization is another account, so a choice opens only while the access is to that
-// organization. Slots name this Pi's backup device, which is also its server id at Radius. A session deleted here is
-// deleted at Radius: its slots, their bodies in R2 and its description.
+// The Radius target type: the owner's Radius account, through the owner's Radius access (`RadiusAccess`).
+// Radius names a user's slots and their bodies from (organization, user) alone, so a new Pi signed in as the same
+// person finds them. The settings record the organization: the same person in another organization is another
+// account, so a choice opens only while the access is to that organization. Slots name this Pi's backup device, which
+// is also its server id at Radius.
 
 import {
 	type Context,

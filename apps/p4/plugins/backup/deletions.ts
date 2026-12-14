@@ -1,13 +1,8 @@
-// A deleted session's backup goes too (Cristina, f3a873224): deleting a session on this Pi deletes its backup at the
-// target, while another Pi that has the session (restored from this backup) keeps it, and its next upload backs it up
-// anew (its uploader finds the backup gone and uploads it whole). A session is a workspace with its id, so the things
-// layer tells of a deleted one as of any removed workspace: the backup kind's `workspaceGone` (`server.ts`) asks
-// `Deletions`, after the commit that removed it, tried again with backoff until it succeeds. A workspace this Pi backed
-// up nothing for changes nothing (no target opened). First the session's lane in `Uploads` is drained (`uploads.ts`):
-// an upload that began before the removal (its `begin` past the World's check) ends its write, aborted or published,
-// and no later `begin` passes, so nothing writes the session's slots after the deletion; deleting a workspace with
-// sessions in it tells of each. With no target chosen, the rows just go (no backup to reach); a target that does not
-// open throws, and the things layer tries again. A restore takes only what the restored index lists, so a deleted
+// Deleting a session's backup at the target when the session is deleted on this Pi. Another Pi restored from this
+// backup keeps the session, and its next upload finds the backup gone and uploads it whole.
+// Asked after the commit that removed the workspace, retried with backoff until it succeeds. The session's lane in
+// `Uploads` is drained first: an upload begun before the removal ends its write and no later `begin` passes, so nothing
+// writes the session's slots after the deletion. A restore takes only what the restored index lists, so a deleted
 // session never comes back through it.
 
 import {

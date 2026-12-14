@@ -1,13 +1,11 @@
-// This Pi server's device id, as its backup slots name it (`BackupDevice`, once per server; every session's worker
-// gets it through `SessionBackup.device`): per installation, in a private file of the data directory and not in the
-// server's store, because that store is backed up: a Pi restored onto another server names its new slots with its own
-// device, so the history shows which server continued a session, and a server finding another's slot where it expected
-// its own knows another continued the session. Two servers on the same account have two ids: the account says whose
-// backup it is, the device which server wrote each slot.
+// This Pi server's device id, as its backup slots name it (`BackupDevice`).
+// Per installation, in a private file of the data directory, not in the server's store, because that store is backed
+// up: a Pi restored onto another server names its new slots with its own device, so the history shows which server
+// continued a session, and a server finding another's slot where it expected its own knows another continued it.
+// Two servers on one account have two ids: the account says whose backup it is, the device which server wrote a slot.
 //
 // Caveat: a copy of the whole data directory made by hand (not a backup and a restore) carries this file along, and the
-// two servers then share an id (ERNDL-1094, "a machine's identity is a file that a copy of the data directory
-// duplicates"). How devices get their ids (ERNDL-731) decides whether this file stays.
+// two servers then share an id.
 
 import { type Context, type FacetHost, type P4Principal, uuidv7 } from "@earendil-works/p4/v1";
 import { type ExecutionEnv, NodeExecutionEnv, ServerRuntime } from "@earendil-works/p4/v1/server";
