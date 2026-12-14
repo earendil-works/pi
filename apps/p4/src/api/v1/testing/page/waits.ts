@@ -1,32 +1,37 @@
-// Testing Library's waits on page stand-ins (`waitFor`, `findBy…`) named as `within` names a wait (`../waits.ts`): each
-// is kept for the case whose body begins it, as its call site in the test file and that line's source, and its callers
-// there (`waitFor at plugins/notes/test/notes-view.test.tsx:110: await waitFor(() => …)`; a wrapped call's next lines
-// too), so a case that times out prints
-// the waits it began, the last where it stopped. No deadline (testing.md rule 3): the case's timeout is the guard. A
-// wait that timed out goes on until the process ends (Testing Library has no way to stop one), which the stand-ins'
-// `--test-force-exit` ends.
+// Testing Library's waits on page stand-ins (`waitFor`, `findBy…`, and every call of user-event's, which runs through
+// the same wrapper) named as `within` names a wait (`../waits.ts`): each is kept for the case whose body begins it
+// while it is pending, as its call site in the test file and that line's source (a wrapped call's next lines too), and
+// its callers there (`at plugins/notes/test/notes-view.test.tsx:110: await waitFor(() => …)`), so a case that times out
+// prints the waits it still waits for, the last where it stopped; a wait that answered or failed is forgotten. The
+// call site is read only then: the wait keeps its stack as text (a string holds no frame's objects). No deadline
+// (testing.md rule 3): the case's timeout is the guard. A wait that timed out goes on until the process ends (Testing
+// Library has no way to stop one), which the stand-ins' `--test-force-exit` ends.
 
 import { readFileSync } from "node:fs";
 import { relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { configure } from "@testing-library/dom";
-import { begin } from "../waits.ts";
+import { pending } from "../waits.ts";
 
 /** Names every Testing Library wait from now on (the register calls it once). */
 export function nameWaits(): void {
 	configure({
-		asyncWrapper: (run) => {
+		asyncWrapper: async (run) => {
 			// The wait's caller is on the stack now: Testing Library calls this synchronously from `waitFor`.
-			const site = callSite(new Error().stack ?? "");
-			begin(() => site);
-			return run();
+			const stack = new Error().stack ?? "";
+			const wait = pending(() => callSite(stack));
+			try {
+				return await run();
+			} finally {
+				wait.settle();
+			}
 		},
 	});
 }
 
 /**
  * The frames of `stack` in the test's own files (none of a package's, nor the stand-ins'), the innermost first, at most
- * three: `waitFor at <file>:<line>: <source>`, each caller after it (a helper of the file, then its case's line).
+ * three: `at <file>:<line>: <source>`, each caller after it (a helper of the file, then its case's line).
  */
 function callSite(stack: string): string {
 	const own: string[] = [];
@@ -40,7 +45,7 @@ function callSite(stack: string): string {
 		own.push(`${relative(process.cwd(), path)}:${number}: ${sourceLine(path, number)}`);
 		if (own.length === 3) break;
 	}
-	return own.length === 0 ? "waitFor (its caller not found on the stack)" : `waitFor at ${own.join("\n    from ")}`;
+	return own.length === 0 ? "a wait (its caller not found on the stack)" : `at ${own.join("\n    from ")}`;
 }
 
 /**

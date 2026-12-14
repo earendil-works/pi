@@ -6,8 +6,9 @@
 // A case names and ends its own waits only, never those of cases running beside it (`concurrency: true`), whether it
 // passed, its teardown failed or it timed out. Each fixture of `test/timed-out/` runs under a `node --test` of its own,
 // cases that depend on each other within one fixture, so each case here also runs alone (`--test-name-pattern`).
-// A page stand-in case that timed out names the Testing Library waits it began, by their lines and their source, and
-// what its page reported (a first render that threw).
+// A page stand-in case that timed out names the Testing Library waits it still waits for (one that answered is not
+// named), by their lines and their source, and what its page reported (a first render that threw, a rendered element
+// logged, shown in one line), also for a page opened before each case; a case after it runs.
 // The browser's cases are skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -81,13 +82,33 @@ describe("a page stand-in case that timed out", () => {
 		assert.equal(passed, false, output);
 		assert.ok(
 			output.includes(
-				'stops in a page wait: the waits it began, the last where it stopped:\n  waitFor at test/timed-out/page-wait.tsx:12: await waitFor(() => assert.ok(document.querySelector("[data-never]") !== null, "never drawn"));',
+				'stops in a page wait: the waits it began, the last where it stopped:\n  at test/timed-out/page-wait.tsx:12: await waitFor(() => assert.ok(document.querySelector("[data-never]") !== null, "never drawn"));',
 			),
 			output,
 		);
 		assert.ok(
 			output.includes(
-				'stops in a helper\'s page wait: the waits it began, the last where it stopped:\n  waitFor at test/timed-out/page-wait.tsx:16: const shows = (selector: string) => waitFor(() => assert.ok(document.querySelector(selector) !== null, selector));\n    from test/timed-out/page-wait.tsx:19: await shows("[data-never]");',
+				'stops in a helper\'s page wait: the waits it began, the last where it stopped:\n  at test/timed-out/page-wait.tsx:16: const shows = (selector: string) => waitFor(() => assert.ok(document.querySelector(selector) !== null, selector));\n    from test/timed-out/page-wait.tsx:19: await shows("[data-never]");',
+			),
+			output,
+		);
+		assert.ok(
+			output.includes(
+				'stops in a wait after one that answered: the waits it began, the last where it stopped:\n  at test/timed-out/page-wait.tsx:31: await waitFor(() => assert.ok(document.querySelector("[data-later]") !== null, "the later wait"));\n',
+			),
+			output,
+		);
+		assert.doesNotMatch(output, /the answered wait/, "a wait that answered is not printed");
+		assert.ok(
+			output.includes(
+				"stops in a wait after its page reported a rendered element: the waits it began, the last where it stopped:\n  pageStandIns: the page reported an error:\n    [ 'button failed:', [HTMLButtonElement] ]\n",
+			),
+			output,
+		);
+		assert.match(output, /✔ runs after a case whose page reported a rendered element/);
+		assert.ok(
+			output.includes(
+				'stops in a wait after the render it asked threw: the waits it began, the last where it stopped:\n  pageStandIns: the page reported an error:\n    Error: the render threw\n  at test/timed-out/page-wait.tsx:56: await page.screen.findByText("never drawn");',
 			),
 			output,
 		);

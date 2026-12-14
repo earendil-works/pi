@@ -55,9 +55,24 @@ export function within(what: string, context: Context): Context {
  * waits it began, and the answered signal aborts then. Outside a case's body the wait is not kept.
  */
 export function begin(what: () => string): AbortSignal {
+	return pending(what).signal;
+}
+
+/**
+ * Keeps a wait the running case begins, as `begin` does, until `settle` forgets it (a wait that answered, kept no
+ * longer: a case that times out prints only what it still waits for).
+ */
+export function pending(what: () => string): { readonly signal: AbortSignal; settle(): void } {
 	const end = new AbortController();
-	begun.current()?.add({ what, end });
-	return end.signal;
+	const waits = begun.current();
+	const wait = { what, end };
+	waits?.add(wait);
+	return { signal: end.signal, settle: () => void waits?.delete(wait) };
+}
+
+/** The current case's key (its waits), to note something once per case; `undefined` outside a case's body. */
+export function currentCase(): object | undefined {
+	return begun.current();
 }
 
 /**

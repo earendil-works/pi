@@ -6,6 +6,7 @@
 // path). Testing Library's waits get no deadline of their own: the case timeout is the one guard (testing.md, rule 3),
 // and a case that times out names the waits it began (`waits.ts`). Imports nothing of React, Elanor or the base's page
 // code: what the register loads is loaded before its hooks are.
+
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { fileURLToPath } from "node:url";

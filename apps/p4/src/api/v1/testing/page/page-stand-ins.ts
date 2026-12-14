@@ -12,6 +12,7 @@
 // them all, the last first, so nothing of a page (a lingering hold's timer, a traversal, a media listener, a host)
 // outlives it.
 
+import { inspect } from "node:util";
 import {
 	createHost,
 	followActiveLanguage,
@@ -53,7 +54,7 @@ import { startHistoryOf } from "../../web/route.ts";
 import { DESKTOP, type Viewport } from "../browser.ts";
 import { builtFacet, builtInPlugin } from "../plugin-facet.ts";
 import { ids } from "../test-ids.ts";
-import { begin } from "../waits.ts";
+import { begin, currentCase } from "../waits.ts";
 import { WARNING_LINE } from "../warning-line.ts";
 import { type StandInAnswers, type StandInCall, StandInCalls } from "./calls.ts";
 import { recordedLink, type StandInFrames } from "./frames.ts";
@@ -202,8 +203,11 @@ export async function pageStandIns(options: PageStandInsOptions, context: Contex
 		const errors: unknown[] = [];
 		const warnings: string[] = [];
 		// A case that times out prints its page's errors with the waits it began (`../waits.ts`): its teardown's own
-		// check of them is not reported once the case failed (a first render that threw leaves nothing else to read).
-		begin(errorsSoFar(errors));
+		// check of them is not reported once the case failed (a first render that threw leaves nothing else to read). Noted
+		// for each case that uses the page: the one it starts in, and each case that renders on it (a page opened in a
+		// `beforeEach` belongs to no case until then).
+		const reportErrors = errorsReporter(errors);
+		reportErrors();
 		const renders: Renders = new Map();
 		closers.push(recording(errors, warnings, options.allowWarnings, renders));
 		MEDIA.set({ viewport: options.viewport ?? DESKTOP, colorScheme: options.colorScheme ?? "light" });
@@ -243,7 +247,10 @@ export async function pageStandIns(options: PageStandInsOptions, context: Contex
 		return {
 			host,
 			server,
-			render: (node) => root.render(page(host, engines, node)),
+			render: (node) => {
+				reportErrors();
+				root.render(page(host, engines, node));
+			},
 			screen: getQueriesForElement(dom.window.document.body),
 			user: userEvent.setup({ document: dom.window.document }),
 			behavior: behaviorOf(model, language),
@@ -485,18 +492,47 @@ async function closeAll(closers: Closer[], context: Context): Promise<void> {
 }
 
 /**
- * What a case that timed out prints of its page's `errors`, read then: how many, each its message's first line. Made
- * here, not in `pageStandIns`, so the case's waits keep the errors alone, never the page (a closure keeps its scope).
+ * Notes `errors` for the case running when it is called (once per case): a case that times out prints them, read then
+ * (`errorsSoFar`). Made here, not in `pageStandIns`, so the case's waits keep the errors alone, never the page (a
+ * closure keeps its scope).
  */
+function errorsReporter(errors: readonly unknown[]): () => void {
+	const noted = new WeakSet<object>();
+	return () => {
+		const now = currentCase();
+		if (now === undefined || noted.has(now)) return;
+		noted.add(now);
+		begin(errorsSoFar(errors));
+	};
+}
+
+/** What a case that timed out prints of the page's `errors`: how many, each its first line. */
 function errorsSoFar(errors: readonly unknown[]): () => string {
 	return () => {
 		if (errors.length === 0) return "pageStandIns: the page reported no error";
-		const lines = errors.map(
-			(error) =>
-				`    ${(error instanceof Error ? `${error.name}: ${error.message}` : (JSON.stringify(error) ?? String(error))).split("\n")[0]!.slice(0, 200)}`,
-		);
+		const lines = errors.map((error) => `    ${firstLine(error)}`);
 		return `pageStandIns: the page reported ${errors.length === 1 ? "an error" : `${errors.length} errors`}:\n${lines.join("\n")}`;
 	};
+}
+
+/**
+ * One reported error's first line, at most 200 characters: an error's name and message, a text as it is, anything else
+ * (a `console.error`'s arguments, a DOM node among them) inspected one level deep, never serialized whole (a React
+ * node's fiber is circular and large).
+ */
+function firstLine(error: unknown): string {
+	const text =
+		error instanceof Error
+			? `${error.name}: ${error.message}`
+			: typeof error === "string"
+				? error
+				: inspect(error, {
+						depth: 0,
+						breakLength: Number.POSITIVE_INFINITY,
+						customInspect: false,
+						maxStringLength: 200,
+					});
+	return (text.split("\n")[0] ?? "").slice(0, 200);
 }
 
 /** Throws naming the plugins `report` says failed to load. */

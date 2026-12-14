@@ -7,6 +7,7 @@
 // rects of a range), no animations (`getAnimations`), no target ranges of an input event (`getTargetRanges`); and the
 // DOM's `addEventListener` takes Node's `AbortSignal` (`AbortController` and `AbortSignal` stay Node's), which jsdom
 // alone refuses. The window's own `history`, `navigation` and `matchMedia` come from the caller (`page-stand-ins.ts`).
+
 import { JSDOM } from "jsdom";
 
 /** The origin of a page stand-in's addresses. */
