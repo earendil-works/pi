@@ -1,8 +1,8 @@
-// What a page stand-in's page sends its server (`PageStandIns.frames`, `testing/page/frames.ts`): every frame the page's
-// end of the link sends, read as the browser driver reads a socket's (holds with their id, contract and params, a
-// follow of a hold's id when a reader of more members joins it), in the order sent; and the gate: from the first frame naming its text on, every
-// frame is held back in order, so the hold it names stays loading on the page, until `release` sends them (all, or the
-// first `count`).
+// What a page stand-in's page sends its server (`PageStandIns.frames`, `testing/page/frames.ts`): every frame the
+// page's end of the link sends, read as the browser driver reads a socket's (holds with their id, contract and params,
+// a follow of a hold's id when a reader of more members joins it), in the order sent; and the gate: from the first
+// frame naming its text on, every frame is held back in order, so the hold it names stays loading on the page, until
+// `release` sends them (all, or the first `count`).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
