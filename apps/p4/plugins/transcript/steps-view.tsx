@@ -10,7 +10,9 @@
 // short, each a quiet line. It holds the conversation's feed (`useConversationHold`: the transcript's reference, its
 // model the transcript's; while it loads, without Read or when it failed, it says so) and finds the run in the
 // committed rows, built as at detail 2 (at 1 as at 1: a turn's one run), by one of its steps (`stepId`), with the
-// streaming answer's steps while it is the run going on; a note's step (detail 1) opens to its text. It opens at the
+// streaming answer's steps while it is the run going on; a note's step (detail 1) opens to its text. A run the loaded
+// entries don't hold (an address opened again after a reload) is further back: Load earlier loads the page before
+// (loading, a failure with Retry, as the transcript's edge); once the conversation's start is loaded, it isn't there. It opens at the
 // step the pressed line showed, opened, else at its end, and stays at its end as steps come; while it shows a run, the
 // run's line keeps its pressed look (`useShowRun`). Its pictures open its own picture viewer.
 
@@ -43,7 +45,7 @@ import { answerOf, entryTime } from "./content.ts";
 import type { CardCall, SidePartProps, StepsSpot, ToolCall, ToolCard, ToolDiagnostic } from "./contract.web.ts";
 import { ToolCards } from "./contract.web.ts";
 import { useConversationHold } from "./conversation-hold.ts";
-import type { ConversationModel, ConversationModels } from "./conversation-model.ts";
+import type { ConversationModel, ConversationModels, Earlier } from "./conversation-model.ts";
 import { DetailLevel } from "./detail.ts";
 import { WaitingLines } from "./in-place.ts";
 import { messages } from "./messages.ts";
@@ -118,7 +120,7 @@ function HeldRun(props: {
 		case "loading":
 			return <Said text={t("loading")} />;
 		case "unavailable":
-			return <Said text={t("denied")} />;
+			return <Said text={hold.why ?? t("denied")} />;
 		case "failed":
 			return <Failed error={hold.error} />;
 		case "ready":
@@ -169,12 +171,14 @@ function Run(props: { readonly session: SessionId; readonly spot: StepsSpot; rea
 
 /**
  * The run's committed steps (from the rows built as the transcript builds them) and, while it is the run going on, the
- * streaming answer's; nothing to show (`Empty`) for a run the loaded entries don't hold. Exported for its stand-in
- * test, which renders it inside a transcript's shared parts.
+ * streaming answer's; a run the loaded entries don't hold is further back (`FurtherBack`), or not there once the
+ * conversation's start is loaded. Exported for its stand-in test, which renders it inside a transcript's shared parts.
  */
 export function Steps({ spot }: { readonly spot: StepsSpot }) {
+	const { t } = useMessages(messages);
 	const { model, session } = useTranscript();
 	const items = useSyncExternalStore(model.subscribe, () => model.items());
+	const earlier = useSyncExternalStore(model.subscribe, () => model.earlier());
 	const cards = useRegistry(ToolCards);
 	const [detail] = usePreference(DetailLevel);
 	// Whole runs, thinking among the calls (detail 2), also where the transcript shows thinking or calls as rows of their
@@ -197,7 +201,8 @@ export function Steps({ spot }: { readonly spot: StepsSpot }) {
 	const streaming = useStreamingSteps(model.live, going, false, committedAt);
 	const first = streaming[0];
 	const known = row !== undefined || (first !== undefined && streamingId(first) === spot.run);
-	const [open, setOpen] = useState<readonly string[]>(() => (spot.step === undefined ? [] : [spot.step]));
+	// Never changed in place: a new array per change (Timeline takes a mutable one).
+	const [open, setOpen] = useState<string[]>(() => (spot.step === undefined ? [] : [spot.step]));
 	// A later press on the line at another step opens that one too.
 	const [pressed, setPressed] = useState(spot.step);
 	if (pressed !== spot.step) {
@@ -206,10 +211,10 @@ export function Steps({ spot }: { readonly spot: StepsSpot }) {
 	}
 	const root = useRef<HTMLDivElement>(null);
 	useStepScroll(root, spot.step, steps.length + streaming.length);
-	if (!known) return <Empty />;
+	if (!known) return earlier === "start" ? <Said text={t("runGone")} /> : <FurtherBack earlier={earlier} />;
 	return (
 		<div ref={root} className={styles.steps} data-transcript-steps={spot.run}>
-			<Timeline.Root value={[...open]} onValueChange={(value) => setOpen(value.map(String))}>
+			<Timeline.Root value={open} onValueChange={(value) => setOpen(value.map(String))}>
 				{steps.map((step) =>
 					step.kind === "call" ? (
 						<CallStep key={stepId(step)} call={step.call} />
@@ -237,6 +242,31 @@ export function Steps({ spot }: { readonly spot: StepsSpot }) {
 
 /** No committed steps. */
 const NO_STEPS: readonly Step[] = [];
+
+/** A run further back than the loaded entries: Load earlier, its load going on, or its failure with Retry. */
+function FurtherBack({ earlier }: { readonly earlier: Exclude<Earlier, "start"> }) {
+	const { t } = useMessages(messages);
+	const { model } = useTranscript();
+	return (
+		<div className={styles.empty} data-transcript-steps="" data-transcript-further={earlier}>
+			<Text className={styles.muted} role={earlier === "failed" ? "alert" : undefined}>
+				{earlier === "failed" ? t("earlierFailed") : t("runFurther")}
+			</Text>
+			{earlier === "loading" ? (
+				<Text className={styles.muted}>{t("loadingEarlier")}</Text>
+			) : (
+				<Button
+					data-transcript-load-earlier=""
+					density="compact"
+					hierarchy="secondary"
+					onClick={earlier === "failed" ? model.retryEarlier : () => model.loadEarlier()}
+				>
+					{earlier === "failed" ? t("retry") : t("loadEarlier")}
+				</Button>
+			)}
+		</div>
+	);
+}
 
 /**
  * Scrolls the view to the opened step `step` (its line near the view's top) when it shows and at each press, else to

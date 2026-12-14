@@ -5,8 +5,9 @@
 // from its header, an EXIF turn applied), several as squares the grid sizes; each named "Image N of M", loaded lazily.
 // Once every picture of the grid has loaded or failed, each loaded one is a button that opens the transcript's viewer on
 // it (`PictureViewer`, Max's ImageViewer spec) with the grid's whole gallery, which the viewer holds while it is open.
+// A picture whose bytes failed says so on its cell, with Retry.
 
-import { ImageGrid, ImageViewer, type ImageViewerItem } from "@earendil-works/elanor-react";
+import { Button, ImageGrid, ImageViewer, type ImageViewerItem } from "@earendil-works/elanor-react";
 import type { ImageReference } from "@earendil-works/p4/v1/sessions";
 import { useMessages } from "@earendil-works/p4/v1/web";
 import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
@@ -83,7 +84,19 @@ function Grid({ images }: { readonly images: readonly ImageReference[] }) {
 							width={lone ? (image.width ?? undefined) : undefined}
 							height={lone ? (image.height ?? undefined) : undefined}
 						/>
-						{index === shown.length - 1 && more > 0 ? (
+						{states[index]?.kind === "failed" ? (
+							<ImageGrid.Overlay data-transcript-image-failed="">
+								{t("pictureFailed")}
+								<Button
+									data-transcript-retry=""
+									density="compact"
+									hierarchy="secondary"
+									onClick={() => urls.retry(image)}
+								>
+									{t("retry")}
+								</Button>
+							</ImageGrid.Overlay>
+						) : index === shown.length - 1 && more > 0 ? (
 							<ImageGrid.Overlay>{t("morePictures", more)}</ImageGrid.Overlay>
 						) : null}
 					</ImageGrid.Item>

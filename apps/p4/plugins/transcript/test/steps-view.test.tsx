@@ -1,6 +1,7 @@
 // The steps view's run (`steps-view.tsx`, `Steps`) on page stand-ins, counting renders: with 20 settled steps, a later
 // run's start and end render none of them (each step a memo, a settled call's status its result's), and a step
-// appended to a going run renders that step alone.
+// appended to a going run renders that step alone. A run the loaded entries don't hold is further back, with Load
+// earlier, never "Press a run…".
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -96,9 +97,10 @@ describe("the steps view's run", () => {
 		];
 		const { live, flush } = liveStore();
 		const conversation = items(first);
-		// The run reads the shared parts' model (items, live slices) and session; no pictures here.
+		// The run reads the shared parts' model (items, where earlier entries stand, live slices) and session; no
+		// pictures here.
 		const shared = {
-			model: { live, subscribe: conversation.subscribe, items: conversation.items },
+			model: { live, subscribe: conversation.subscribe, items: conversation.items, earlier: () => "start" },
 			session: ids.session("session"),
 			conversation: ids.conversation("1"),
 		} as unknown as TranscriptShared;
@@ -129,6 +131,47 @@ describe("the steps view's run", () => {
 			flush();
 			await waitFor(() => assert.equal(document.querySelector("[data-busy]")?.textContent, "false"));
 			assert.deepEqual(page.rendered("CallStep"), [], "no step at its end");
+			assert.deepEqual(page.errors, []);
+		} finally {
+			await page.close(context);
+			globalThis.AbortController = nativeAbort;
+		}
+	});
+
+	// Page audit round 2 (transcript-b P2): after a reload the address's run is not in the newest page, and the view
+	// told the reader to press a run.
+	it("says a run not loaded is further back, and Load earlier loads the page before", async () => {
+		id = 0;
+		const { live } = liveStore();
+		const conversation = items([
+			{ kind: "earlier" },
+			entry("pi.user", { role: "user", content: "go", timestamp: 1 }),
+		]);
+		let loads = 0;
+		const shared = {
+			model: {
+				live,
+				subscribe: conversation.subscribe,
+				items: conversation.items,
+				earlier: () => "more",
+				loadEarlier: () => loads++,
+			},
+			session: ids.session("session"),
+			conversation: ids.conversation("1"),
+		} as unknown as TranscriptShared;
+		const page = await pageStandIns({}, context);
+		const nativeAbort = globalThis.AbortController;
+		globalThis.AbortController = window.AbortController;
+		try {
+			page.render(
+				<TranscriptContext value={shared}>
+					<Steps spot={{ conversation: ids.conversation("1"), run: "old" }} />
+				</TranscriptContext>,
+			);
+			await page.screen.findByText("This run is further back in the conversation.");
+			assert.ok(!document.body.textContent?.includes("Press a run"));
+			await page.user.click(page.screen.getByRole("button", { name: "Load earlier messages" }));
+			assert.equal(loads, 1);
 			assert.deepEqual(page.errors, []);
 		} finally {
 			await page.close(context);

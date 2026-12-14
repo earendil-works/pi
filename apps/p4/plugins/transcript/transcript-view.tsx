@@ -100,7 +100,7 @@ export function TranscriptView(props: TranscriptProps & { readonly parts: Transc
 		case "unavailable":
 			return (
 				<Text className={styles.denied} data-transcript-denied="">
-					{t("denied")}
+					{hold.why ?? t("denied")}
 				</Text>
 			);
 		case "failed":

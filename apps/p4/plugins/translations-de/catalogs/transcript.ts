@@ -102,6 +102,9 @@ export const catalog = {
 		output: "Ausgabe",
 		stepsTitle: "Schritte",
 		stepsEmpty: "Wähle in der Unterhaltung eine Arbeitszeile des Agenten, um ihre Schritte zu sehen.",
+		runFurther: "Dieser Lauf liegt weiter zurück in der Unterhaltung.",
+		loadEarlier: "Frühere Nachrichten laden",
+		runGone: "Dieser Lauf ist nicht in dieser Unterhaltung.",
 		detail: "Detailgrad der Unterhaltung",
 		detailLevel: (level: number): string =>
 			level === 1 ? "Nur Antworten" : level === 2 ? "Standard" : level === 3 ? "Mit Gedanken" : "Jeder Schritt",
@@ -180,6 +183,7 @@ export const catalog = {
 		showLess: "Weniger anzeigen",
 		imageOf: (index: number, count: number) => `Bild ${index} von ${count}`,
 		morePictures: (count: number) => `+${formatNumber(count)}`,
+		pictureFailed: "Das Bild konnte nicht geladen werden.",
 		pictureCount: (index: number, count: number) => `${formatNumber(index)} von ${formatNumber(count)}`,
 		pictureActions: "Aktionen",
 		pictureDownload: "Herunterladen",

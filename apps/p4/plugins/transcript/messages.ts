@@ -117,6 +117,10 @@ export const messages = transcriptPlugin.messages({
 		/** The steps view: its title, what it says without a run, a step's sections. */
 		stepsTitle: "Steps",
 		stepsEmpty: "Press a run of the agent's work in the transcript to see its steps.",
+		/** A run the steps view's address names that the loaded entries don't hold: further back, or not there. */
+		runFurther: "This run is further back in the conversation.",
+		loadEarlier: "Load earlier messages",
+		runGone: "This run isn't in this conversation.",
 		input: "Input",
 		error: "Error",
 		images: (count: number): string => (count === 1 ? "Image" : "Images"),
@@ -205,6 +209,8 @@ export const messages = transcriptPlugin.messages({
 		showLess: "Show less",
 		imageOf: (index: number, count: number) => `Image ${index} of ${count}`,
 		morePictures: (count: number) => `+${formatNumber(count)}`,
+		/** A picture whose bytes couldn't be had, on its cell with Retry. */
+		pictureFailed: "Couldn't load the picture.",
 		/** The picture viewer: where the picture is, its buttons. */
 		pictureCount: (index: number, count: number) => `${formatNumber(index)} of ${formatNumber(count)}`,
 		pictureActions: "Actions",
