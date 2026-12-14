@@ -414,6 +414,31 @@ extension OnScreen {
 			}
 		}
 
+		@Test func aWindowWhoseSharedSignInWasRefusedSignsInWithAFlightOfItsOwn() async throws {
+			// ERNDL-1693, decision D4b: a new flight only once the one a window waited for failed.
+			let pi = try TestPi()
+			defer { pi.close() }
+			pi.useUpNextLink()
+			pi.holdRedeems(true)
+			defer { pi.holdRedeems(false) }
+			try await holding(pi) { held in
+				let windows = [held, held.another(pi)]
+				windows[0].attach(testWindow())
+				windows[0].run()
+				try await until("the first link posted, held") { pi.posts == 1 }
+				windows[1].attach(testWindow())
+				windows[1].run()
+				try await until("the second waits for it") {
+					if case .redeeming = windows[1].model.state { return true }
+					return false
+				}
+				// The first post is refused: its link was used up.
+				pi.holdRedeems(false)
+				for window in windows { try await loaded(window.model, pi) }
+				#expect(!windows[1].model.machine.recovered, "signed in, not recovered from a failure")
+			}
+		}
+
 		@Test func aSignInKeptOnAnotherOriginOfTheSameStoreIsNotUsed() async throws {
 			// Opus and Astra, review round 39: a Pi started again on another port has the same data store, not the same
 			// sign-in; its token must not go to the other origin.
