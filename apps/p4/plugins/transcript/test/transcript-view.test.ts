@@ -648,7 +648,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				// The draft is kept on the device: the next opening starts without it.
 				await read(
 					w,
-					`for (const key of Object.keys(localStorage)) if (key.startsWith("pi.transcript.composer:")) localStorage.removeItem(key)`,
+					`for (const key of Object.keys(localStorage)) if (key.includes(":pi.transcript.draft:")) localStorage.removeItem(key)`,
 				);
 				await read(w, "(window.paintedGaps = [], window.paintedHeights = [])");
 				// Its own text: the cases after it wait for LONG's last paragraph. The deltas come a few frames apart, so

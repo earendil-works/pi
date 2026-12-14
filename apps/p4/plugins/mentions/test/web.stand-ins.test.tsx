@@ -23,7 +23,7 @@ import { insertText, type PageStandIns } from "@earendil-works/p4/v1/testing/pag
 import { Composer, type ComposerProps } from "@earendil-works/p4/v1/web/transcript";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
-import { DRAFT, draftKey, LEO, mentionsStandIns, WHERE } from "../../../test/mentions-stand-ins.ts";
+import { DRAFT, LEO, mentionsStandIns, storedDraft, WHERE } from "../../../test/mentions-stand-ins.ts";
 import { PlanMention } from "../../../test/plugins/mention-probe/contract.ts";
 import { MENTIONS_MAX, PartyMention } from "../contract.ts";
 
@@ -68,7 +68,7 @@ async function open(
 	options: { readonly draft?: unknown; readonly dropped?: true; readonly check?: ComposerProps["check"] } = {},
 ): Promise<Opened & { readonly setCheck: (check: ComposerProps["check"]) => void }> {
 	const page = await mentionsStandIns(viewport, context, {
-		storage: options.draft === undefined ? {} : { [draftKey(DRAFT)]: JSON.stringify(options.draft) },
+		storage: options.draft === undefined ? {} : storedDraft(DRAFT, options.draft),
 	});
 	const sent: Sent[] = [];
 	// Given to the teardown at once, before anything that may fail (a first render throwing, a wait timing out): the page

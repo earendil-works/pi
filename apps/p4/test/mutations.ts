@@ -1459,6 +1459,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "destroy is not a function",
 	},
 	{
+		rule: "page slots: a full storage is told by its exception's name, whatever its realm",
+		file: "src/api/v1/web/page-slot.ts",
+		find: 'return name === "QuotaExceededError" ? "full" : "refused";',
+		replace: 'return error instanceof DOMException && name === "QuotaExceededError" ? "full" : "refused";',
+		tests: ["plugins/transcript/test/draft.test.tsx"],
+		fails: "the paste saved once the layout went",
+	},
+	{
 		rule: "page slots: set answers whether storage kept the value",
 		file: "src/api/v1/web/page-slot.ts",
 		find: 'if (first !== "full") return first === "written";',

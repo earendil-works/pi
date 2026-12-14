@@ -175,6 +175,11 @@ export function mentionsStandIns(
 /** Where the session's composer writes. */
 export const WHERE = { workspace: SESSION_PLACE, session: SESSION } as const;
 
-/** The composer's draft key of the session's main conversation, and the key it is stored under for Anna. */
+/** The composer's draft key of the session's main conversation. */
 export const DRAFT = `${SESSION}/1`;
-export const draftKey = (name: string) => `pi.transcript.composer:${ANNA}:${name}`;
+
+/** Anna's draft `name` stored as `draft`: the page's storage as the transcript's stored page slot `draft` keeps it. */
+export function storedDraft(name: string, draft: unknown): Readonly<Record<string, string>> {
+	const record = JSON.stringify({ version: 1, lastUse: 1, value: draft, evict: "last" });
+	return { [`pi.page-slot:${ANNA}:pi.transcript.draft:${ANNA}:${name}`]: record };
+}

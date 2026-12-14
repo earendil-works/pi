@@ -386,13 +386,12 @@ slotOf(host, Draft, notebook).set(""); // the same outside React: read, set, sub
 - A stored slot holds JSON (`StoredSlotValue`, and the compiler refuses `stored` for a slot whose whole type isn't
   one): `null` says absence, since a record can't hold `undefined`
   (`pageSlot<number | null>("width", { initial: null, stored: { version: 1, schema: nullable(num()) } })`).
-- `stored: { …, evict: "last" }` is for the person's own words (the composer's draft, ERNDL-1792, planned): a full
+- `stored: { …, evict: "last" }` is for the person's own words (the composer's draft, `transcript/draft.ts`): a full
   storage gives up such a record only once none of the person's other records is left. Layouts, widths and switches
   are cheap to lose; leave it out for them.
 - A handle's `set` answers whether storage kept the value: `false` when the value lives in page state alone (storage
-  refused, full or absent). Say so where losing it matters (the composer's "This draft can't be saved on this device",
-  ERNDL-1792, planned: `transcript/draft.ts` still keeps its own record until then). `usePageSlot`'s setter is
-  `useState`'s and answers nothing.
+  refused, full or absent). Say so where losing it matters (the composer's "This draft can't be saved on this device").
+  `usePageSlot`'s setter is `useState`'s and answers nothing.
 - A set is stored before the slot's readers are told, so a write a reader makes then is the one that stays.
 - **Across a plugin reload:** a part's live value is bound to the slot's stored `version`, and declarations are
   ordered as made (a reload runs the plugin's code again, making newer ones). A newer declaration of the same version
@@ -401,9 +400,9 @@ slotOf(host, Draft, notebook).set(""); // the same outside React: read, set, sub
   then on, also after a rollback to the old version; a declaration of another version older than the newest one met
   at the slot's version (used late, or a version a reload skipped) takes nothing back. A slot without `stored` keeps
   its value whatever the new code declares: change its shape under a new name.
-- **Every piece of browser state is a page slot** (sizes, switches, things put off, recent choices, layouts; drafts:
-  ERNDL-1792, planned), never `localStorage` of your own: a slot is per person, versioned, bounded and catches a full
-  storage where it writes, never in your handler. Slots don't follow other tabs: a change in one tab shows in another
+- **Every piece of browser state is a page slot** (sizes, switches, things put off, recent choices, layouts, drafts),
+  never `localStorage` of your own: a slot is per person, versioned, bounded and catches a full storage where it
+  writes, never in your handler. Slots don't follow other tabs: a change in one tab shows in another
   from its next page load. Four things stay outside, by what they are:
   - the theme a page draws before its connection and `Me` answer (chrome's `remembered-theme.ts`) and the text size
     (chrome's `text-size.tsx`, its own key per browser, followed across tabs): both drawn in the page's first paint,

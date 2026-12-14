@@ -93,7 +93,7 @@ async function composerWorld(look: (typeof LOOKS)[number], role: "participant" |
 		show: async (query = "") => {
 			await world.page.open(`${at}${query}`);
 			await world.page.browser.evaluate(
-				`for (const key of Object.keys(localStorage)) if (key.startsWith("pi.transcript.composer:")) localStorage.removeItem(key)`,
+				`for (const key of Object.keys(localStorage)) if (key.includes(":pi.transcript.draft:")) localStorage.removeItem(key)`,
 			);
 			await world.page.open(`${at}${query}`);
 		},

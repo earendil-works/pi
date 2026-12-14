@@ -304,7 +304,10 @@ press and a release once there.
   steer (taken at its next step), Alt+Enter queues it until the run ended (`followUp`); in a session (`where.session`)
   a right click or a long press on Send opens its menu (`send-menu.tsx`, Max's Composer spec), Steer and Queue with
   their keys, just above Send. Its `draft` key (`<session>/<conversation>`) keeps the draft per person and device
-  across page loads; a stored draft the chips' schema refuses (an older shape) is dropped. `state` (`{ text, live }`) is a warning
+  across page loads: its words are the transcript's stored page slot `draft` (`draft.ts`, `evict: "last"`: a full
+  storage gives up every layout and width before them), the failure, the sends put back and the send count a page
+  slot beside it; a stored draft the chips' schema refuses (an older shape) is dropped, and storage that can't keep
+  the words (refused, or full even then) shows "This draft can't be saved on this device". `state` (`{ text, live }`) is a warning
   without a × above the field while it is given; `notice` an event with a ×. Files from the browser (pasted, dropped,
   picked with Attach) go in through the first `attach` part (`attachers.tsx`; the files plugin's uploads into the
   session's uploads folder on the conversation's machine): each an upload chip at the caret at once, uploading at once
@@ -313,7 +316,7 @@ press and a release once there.
   (`upload-notices.tsx`); a send holding a failed upload sends nothing, one holding uploads under way leaves the field
   and goes once they landed (one failing puts it back where it was sent, without taking the focus); one holding an
   upload the code before a plugin reload started sends nothing and says to wait or remove it. Upload chips are never
-  stored (`draft.ts`), so a page load drops them.
+  read back from storage (`draft.ts`), so a page load drops them.
 - `AttachDrop { to, children }`: the conversation's view (transcript and composer) as a drop zone for files, its scrim
   shown while files are dragged over and the composer `to` names can attach; the session's own view and the coding
   app's frame wrap their conversation in it (`attach-drop.tsx`).
