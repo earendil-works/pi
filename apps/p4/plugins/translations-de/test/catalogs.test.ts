@@ -31,6 +31,7 @@ import { messages as loginImport } from "@earendil-works/p4/v1/login-import";
 import { messages as mcp } from "@earendil-works/p4/v1/mcp";
 import { messages as mentions } from "@earendil-works/p4/v1/mentions";
 import { messages as notes } from "@earendil-works/p4/v1/notes";
+import { messages as pages } from "@earendil-works/p4/v1/pages";
 import { messages as ports } from "@earendil-works/p4/v1/ports";
 import { messages as preferences } from "@earendil-works/p4/v1/preferences";
 import { messages as prompt } from "@earendil-works/p4/v1/prompt";
@@ -66,6 +67,7 @@ const pluginSources: Record<string, Messages<string, Catalog>> = {
 	"mcp/messages.ts": mcp,
 	"mentions/messages.ts": mentions,
 	"notes/messages.ts": notes,
+	"pages/messages.ts": pages,
 	"ports/messages.ts": ports,
 	"preferences/messages.ts": preferences,
 	"prompt/messages.ts": prompt,

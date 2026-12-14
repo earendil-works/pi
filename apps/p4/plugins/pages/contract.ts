@@ -1,0 +1,137 @@
+// The page kind (`pi.pages.page`): an HTML page the agent or a person writes (a chart, a report, a prototype, a tool for
+// one person), every version kept. A page lives in one workspace (its home); people and agents with Editor there may
+// make one (its maker is Admin of it). Read (at Viewer) sees its newest version and what it reported going wrong,
+// reads any version and reports what an open page hit (`report`); Write (at Participant) includes Read and writes the
+// next version, whole or by exact replacements. A page has no state shared between its viewers:
+// what several people use at once is a plugin's kind with a view of its own. Data only (`@earendil-works/p4/v1/pages`):
+// every facet imports it.
+
+import {
+	arr,
+	EpochMs,
+	editor,
+	type IdOf,
+	int,
+	method,
+	obj,
+	opt,
+	participant,
+	type Static,
+	str,
+	viewer,
+} from "@earendil-works/p4/v1";
+import { messages } from "./messages.ts";
+import { pagesPlugin } from "./plugin.ts";
+
+// The plugin's message catalog, for translations (`translations-de`).
+export { messages } from "./messages.ts";
+
+/**
+ * The largest page, in UTF-8 bytes (2 MiB, as p2's artifacts): far above what a model writes in one go, room for data
+ * written into the page, and a stop for a runaway or a pasted file before it fills the store and the agent's context.
+ * The store checks it on every version written (`write`, `edit`, a make's first version).
+ */
+export const PAGE_BYTES_MAX = 2 * 1024 * 1024;
+
+/**
+ * A version's HTML: a whole document. The schema bounds its UTF-16 code units by `PAGE_BYTES_MAX`, a loose bound (a
+ * code unit is at least one UTF-8 byte) that refuses an oversized argument before it reaches the store, which checks
+ * the bytes.
+ */
+export const PageHtml = str({ min: 1, max: PAGE_BYTES_MAX });
+
+/** A version's number: 1 for the first, one more for each written after it. */
+export const PageVersion = int({ min: 1 });
+
+/** An exact replacement in a page's newest version: `old` occurs in it exactly once. */
+export const PageEdit = obj({ old: str({ min: 1, max: PAGE_BYTES_MAX }), new: str({ max: PAGE_BYTES_MAX }) });
+
+/** An exact replacement (see `PageEdit`). */
+export type PageEdit = Static<typeof PageEdit>;
+
+/** How many replacements one edit takes. */
+export const PAGE_EDITS_MAX = 100;
+
+/** The replacements of one edit, applied in order: 1 to `PAGE_EDITS_MAX`. */
+export const PageEdits = arr(PageEdit, { min: 1, max: PAGE_EDITS_MAX });
+
+/** A version as lists show it: its number and when it was written. */
+export const PageVersionRow = obj({ version: PageVersion, writtenAt: EpochMs });
+
+/** A version as lists show it (see `PageVersionRow`). */
+export type PageVersionRow = Static<typeof PageVersionRow>;
+
+/** A version read whole: its number, when it was written, and its HTML. */
+export const PageRead = obj({ version: PageVersion, writtenAt: EpochMs, html: str() });
+
+/** A version read whole (see `PageRead`). */
+export type PageRead = Static<typeof PageRead>;
+
+/** The longest error text an open page reports; past it the page's text is cut. */
+export const PAGE_ERROR_MAX = 2_000;
+
+/** How many errors a page keeps for its newest version: the first ones it reported, each text once. */
+export const PAGE_ERRORS_MAX = 20;
+
+/** What one report of an open page carries: up to `PAGE_ERRORS_MAX` texts, each cut to `PAGE_ERROR_MAX`. */
+export const PageErrorTexts = arr(str({ max: PAGE_ERROR_MAX }), { max: PAGE_ERRORS_MAX });
+
+/** An error the newest version reported in an open page: its text and when it first came. */
+export const PageError = obj({ text: str({ max: PAGE_ERROR_MAX }), at: EpochMs });
+
+/** An error a page reported (see `PageError`). */
+export type PageError = Static<typeof PageError>;
+
+/** What a page's newest version reported going wrong: the version, and its errors in the order they first came. */
+export const PageErrors = obj({ version: PageVersion, errors: arr(PageError) });
+
+/** What a page's newest version reported going wrong (see `PageErrors`). */
+export type PageErrors = Static<typeof PageErrors>;
+
+/**
+ * A page: Read sees its newest version and its errors, reads any version and reports
+ * what an open page hit; Write includes Read and writes the next version.
+ */
+export const PagesKind = pagesPlugin.thing("page", {
+	version: 1,
+	make: { atLeast: editor },
+	state: {
+		/** The newest version (its number, when it was written); live for every reader, watched or not. */
+		newest: PageVersionRow,
+		/** What the newest version reported going wrong in open pages; empty once a newer version is written. */
+		errors: PageErrors,
+	},
+	methods: {
+		/** Version `version` whole (the newest when left out); refused for a version the page doesn't have. */
+		readVersion: method(obj({ version: opt(PageVersion) }), PageRead),
+		/**
+		 * What an open page of version `version` hit (each text cut to `PAGE_ERROR_MAX`): kept while it is the newest,
+		 * each text once, the first `PAGE_ERRORS_MAX`; dropped for an older version.
+		 */
+		report: method(obj({ version: PageVersion, errors: PageErrorTexts })),
+		/** Writes the next version whole; answers its number. */
+		writeVersion: method(obj({ html: PageHtml }), PageVersion),
+		/**
+		 * Writes the next version as the newest with `edits` applied in order, each `old` occurring exactly once in the
+		 * text it applies to; answers its number. Refused, writing nothing, when one doesn't apply.
+		 */
+		edit: method(obj({ edits: PageEdits }), PageVersion),
+	},
+	ticks: {
+		// Reporting comes with reading: whoever opens a page runs it, so whoever opens it says what it hit (bounded per
+		// version by `PAGE_ERRORS_MAX`).
+		read: {
+			label: messages.message("tickRead"),
+			gives: ["newest", "errors", "readVersion", "report"],
+			atLeast: viewer,
+		},
+		// An editing tick gives the reading one (target §3): nobody writes a page they can't see.
+		write: { label: messages.message("tickWrite"), gives: ["read", "writeVersion", "edit"], atLeast: participant },
+	},
+	/** The first version. */
+	input: obj({ html: PageHtml }),
+});
+
+/** A page's id: a thing of `PagesKind`. */
+export type PageId = IdOf<typeof PagesKind>;
+export const PageId = str<PageId>();

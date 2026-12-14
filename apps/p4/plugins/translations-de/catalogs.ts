@@ -14,6 +14,7 @@ import { catalog as loginImport } from "./catalogs/login-import.ts";
 import { catalog as mcp } from "./catalogs/mcp.ts";
 import { catalog as mentions } from "./catalogs/mentions.ts";
 import { catalog as notes } from "./catalogs/notes.ts";
+import { catalog as pages } from "./catalogs/pages.ts";
 import { catalog as ports } from "./catalogs/ports.ts";
 import { catalog as preferences } from "./catalogs/preferences.ts";
 import { catalog as prompt } from "./catalogs/prompt.ts";
@@ -45,6 +46,7 @@ export const catalogs = [
 	mcp,
 	mentions,
 	notes,
+	pages,
 	ports,
 	preferences,
 	prompt,
