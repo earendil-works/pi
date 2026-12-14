@@ -82,7 +82,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "only the reader's own input stops following the end",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "if (s.user && s.glide === undefined &&",
+		find: "if ((s.user || putBack) && s.glide === undefined &&",
 		replace: "if (s.glide === undefined &&",
 		tests: PAGE,
 	},
@@ -151,8 +151,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "following, each layout pins the end",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "\t\tif (s.following && s.glide === undefined) pin();\n\t\telse if (byHand",
-		replace: "\t\tif (false) pin();\n\t\telse if (byHand",
+		find: "\t\t} else if (s.following && s.glide === undefined) pin();\n\t\telse if (byHand",
+		replace: "\t\t} else if (false) pin();\n\t\telse if (byHand",
 		tests: PAGE,
 		fails: "frames short of the end",
 	},

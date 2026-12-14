@@ -796,16 +796,17 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1186 the main area's position: none for a page that never drew",
 		file: `${C}/entry-scroll.ts`,
-		find: 'if (at?.kind !== "drawn" ||',
-		replace: 'if (at === undefined || at.kind === "restoring" ||',
+		find: 'if (at === undefined || at.kind === "loading" || at.entry !== currentId()) return;\n\t\t\tkept.set(at.entry, inside.take());\n\t\t\tif (at.kind !== "drawn" || clipped.current) return;',
+		replace:
+			'if (at === undefined || at.entry !== currentId()) return;\n\t\t\tif (at.kind !== "loading") kept.set(at.entry, inside.take());\n\t\t\tif (at.kind === "restoring" || clipped.current) return;',
 		tests: [`${C}/test/entry-loading.test.ts`],
 		fails: "scrollTop === 540",
 	},
 	{
 		rule: "ERNDL-1186 the main area's position: a waiting restore's entry keeps its position",
 		file: `${C}/entry-scroll.ts`,
-		find: 'if (at?.kind !== "drawn" ||',
-		replace: 'if (at === undefined || at.kind === "loading" ||',
+		find: 'if (at.kind !== "drawn" || clipped.current) return;',
+		replace: "if (clipped.current) return;",
 		tests: [`${C}/test/entry-restore.test.ts`],
 		fails: "scrollTop === 2000",
 	},
@@ -916,7 +917,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1186 the main area's position: kept over a reload of another entry",
 		file: `${C}/entry-positions.ts`,
-		find: "this.#storage.setItem(RECORD, JSON.stringify(Object.fromEntries(record)));",
+		find: "this.#storage.setItem(this.#name, JSON.stringify(Object.fromEntries(record)));",
 		replace: 'throw new Error("refused");',
 		tests: [`${C}/test/entry-scroll.test.ts`],
 		fails: "scrollTop === 800",
@@ -1070,7 +1071,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1186 the main area's position: no scroll anchoring while a restore waits",
 		file: `${C}/restore.ts`,
-		find: '\telement.dataset.restoring = "";\n',
+		find: '\telement.dataset.restoring ??= "";\n',
 		replace: "",
 		tests: [`${C}/test/entry-restore-moves.test.ts`],
 		fails: "scrollTop === 2400",
@@ -1078,8 +1079,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1186 the main area's positions: the frame's own capped too",
 		file: `${C}/entry-positions.ts`,
-		find: "else latest(this.#pageOnly, id, position);",
-		replace: "else this.#pageOnly.set(id, position);",
+		find: "else latest(this.#pageOnly, id, value);",
+		replace: "else this.#pageOnly.set(id, value);",
 		tests: [`${C}/test/entry-positions.test.ts`],
 		fails: "the frame's oldest dropped",
 	},
@@ -1110,8 +1111,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1186 the main area's position: no retry that cannot move the main area",
 		file: `${C}/restore.ts`,
-		find: '\t\tif (Math.abs(closer[0] - element.scrollTop) >= 1 || Math.abs(closer[1] - element.scrollLeft) >= 1)\n\t\t\telement.scrollTo({ top, left, behavior: "instant" });',
-		replace: '\t\telement.scrollTo({ top, left, behavior: "instant" });',
+		find: '\t\tif (Math.abs(closer[0] - element.scrollTop) >= 1 || Math.abs(closer[1] - element.scrollLeft) >= 1)\n\t\t\telement.scrollTo({ top: closer[0], left: closer[1], behavior: "instant" });',
+		replace: '\t\telement.scrollTo({ top: closer[0], left: closer[1], behavior: "instant" });',
 		tests: [`${C}/test/entry-restore-yields.test.ts`],
 		fails: "scrollTop === 120",
 	},

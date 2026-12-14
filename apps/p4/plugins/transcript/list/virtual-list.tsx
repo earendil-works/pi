@@ -15,7 +15,9 @@
 // visible row in place: the browser's `overflow-anchor` where it has it (the spacers are never anchors), else by hand
 // (Safari): held as a transform of the rows while a finger is down or a fling runs, written to `scrollTop` at rest. A
 // range change that would drop exactly the rows the last one added keeps them (no oscillation at an edge). A hidden
-// list (a phone pane not shown) measures nothing.
+// list (a phone pane not shown) measures nothing. The chrome puts the scroller back where the reader left it at Back,
+// Forward and a reload (page.md, "Back keeps your own scrollers too"): a restore away from the end is the reader's
+// place, so the list stops following the end instead of pinning it back (`putBackAway`).
 
 import { IconButton } from "@earendil-works/elanor-react";
 import { ArrowDownwardIcon } from "@earendil-works/p4/v1/web";
@@ -51,6 +53,24 @@ export type VirtualListProps<R extends { readonly key: string }> = {
 	/** The element the list scrolls (for observers that need it as their root). */
 	readonly scrollerRef?: (element: HTMLDivElement | null) => void;
 };
+
+/**
+ * Whether the page's chrome is putting the scroller back to a place the reader left it at (Back, Forward, a reload: it
+ * carries `data-restoring` meanwhile, `"end"` where the reader left it at its end, which the list follows anyway;
+ * page.md "Back keeps your own scrollers too").
+ */
+function puttingBack(element: HTMLElement): boolean {
+	const restoring = element.dataset.restoring;
+	return restoring !== undefined && restoring !== "end";
+}
+
+/**
+ * Whether the chrome put the scroller back away from the end: the reader's place, as if they scrolled there, so the
+ * list stops following the end instead of pinning it back.
+ */
+function putBackAway(element: HTMLElement): boolean {
+	return puttingBack(element) && element.scrollHeight - element.clientHeight - element.scrollTop > AT_END;
+}
 
 /** Where the first visible row was: its key and its top relative to the scroll position. */
 type Anchor = { readonly key: string; readonly top: number };
@@ -197,7 +217,10 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		const element = scroller.current;
 		if (element === null) return;
 		const current = layoutRef.current;
-		if (s.following && s.glide === undefined) pin();
+		if (s.following && s.glide === undefined && putBackAway(element)) {
+			s.following = false;
+			setAway(true);
+		} else if (s.following && s.glide === undefined) pin();
 		else if (byHand && s.anchor !== undefined) {
 			const index = current.indexOf(s.anchor.key);
 			if (index !== undefined)
@@ -367,10 +390,11 @@ export function VirtualList<R extends { readonly key: string }>(props: VirtualLi
 		const s = state.current;
 		if (element === null) return;
 		const atEnd = element.scrollHeight - element.clientHeight - element.scrollTop <= AT_END;
-		// Only the reader's own moves say where they want to be: ours (a glide's too), and the browser's anchoring as rows
-		// grow, don't.
+		// Only the reader's own moves say where they want to be, and the chrome putting the reader's place back (`putBack`):
+		// ours (a glide's too), and the browser's anchoring as rows grow, don't.
 		s.ours = s.programmatic !== undefined && Math.abs(element.scrollTop - s.programmatic) <= 1;
-		if (s.user && s.glide === undefined && !s.ours && s.following !== atEnd) {
+		const putBack = puttingBack(element);
+		if ((s.user || putBack) && s.glide === undefined && !s.ours && s.following !== atEnd) {
 			s.following = atEnd;
 			setAway(!atEnd);
 			if (!atEnd) {

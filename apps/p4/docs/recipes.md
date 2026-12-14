@@ -2845,6 +2845,30 @@ first sheet is a button: inside a pane a press on it is then that open alone.
 
 See: target [§21 "Back, reload, links"](target-api.md#back-reload-links).
 
+### I want my pane's scroll position kept on Back
+
+Nothing to write: the chrome keeps every scroller inside the main area per history entry, as a browser keeps a
+document's ([`page.md`](page.md) "Phone and desktop", "Back keeps your own scrollers too"). A list scrolled in its own
+pane, the reader opening a row (a step) and coming Back, finds the list where it was, from the first frame, though your
+view mounted again:
+
+```tsx
+// Kept as it is: an ordinary scroller, its class from your CSS module.
+<div className={styles.list}>{rows.map((row) => <Row key={row.id} row={row} />)}</div>
+```
+
+- The chrome knows the element by its place: from the main area down, each element's tag, `class` and index among
+  like siblings. Draw the same tree at the same entry; put state on a wrapper in a data attribute, not a class.
+- Rows that come after the view mounts are waited for (until 500 ms pass with no growth), as for the main area.
+- A scroller that places itself as it mounts (follows its end, jumps to the chosen row) checks
+  `element.dataset.restoring` first: while it is set, the chrome is putting it back, and a scroll then is the reader's
+  place (`"end"`: to its end) (`plugins/transcript/list/virtual-list.tsx`, `putBackAway`).
+
+Test it in the browser: scroll, step away (`navigate` or a link), `browser.back()`, then read the scroller's
+`scrollTop` at every frame (`plugins/chrome/test/entry-scrollers.test.ts`).
+
+See: target [§21 "The chrome"](target-api.md#the-chrome) ("Scrolling").
+
 ### I want the built-in Settings and Share
 
 The things layer's components render as written, through their tokens: `<Settings target={...} />`, `<Share workspace

@@ -525,6 +525,21 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   document's scrolling: on every page whose document scrolled before (all but a session's transcript, which scrolls in
   its own scroller), the browser's toolbar no longer shrinks as the page scrolls, and a tap on the status bar no longer
   scrolls to the top.
+- **Back keeps your own scrollers too** (`plugins/chrome/scrollers.ts`): every element inside the main area that
+  scrolls (a pane's `overflow: auto`, an app's screen below its header, a list) keeps its position per history entry as
+  the main area does, also over a reload, though the screen Back returns to is drawn anew. You do nothing for it: the
+  chrome hears every scroll inside the main area and knows the element by its place in the tree (from the main area
+  down, each element's tag, its `class` and its index among siblings with both), puts it back once an element at that
+  place is drawn, and again as its content grows, by the main area's rules above (500 ms of quiet, the person's act or
+  another scroll ends it). So draw the same tree at the same entry: a scroller whose ancestors' classes changed (a state
+  class on a wrapper) or that sits among a varying number of like siblings is not found and starts at its start. Keep
+  state in data attributes, not classes, on a scroller's ancestors. A scroller left at its content's end is put at its
+  end, where it is then. A scroller that places itself as it mounts (a list following its end, a jump to the chosen row)
+  must yield while the chrome puts it back: the scroller carries `data-restoring` meanwhile (`"end"` while it goes to
+  its end, which such a list follows anyway), so a scroll then is the reader's place, not one to undo (`plugins/transcript/list/virtual-list.tsx`: a restore away from the end stops its
+  following). A virtual list lands on the same rows if it keeps its rows' measured heights (the transcript's
+  `heights`); one that estimates them again lands on the same pixel offset. A scroller in a sheet or a popup (a portal
+  outside the main area) is not kept: Back closes it.
 - Sheets draw in `SheetFrame { title: string, onClose, children }` (modal from 48rem, drawer below); every dismissal
   calls `onClose`, which is your `sheet.close()`, and its close button is `[data-sheet-close]`
   (`plugins/things/sheet-frame.tsx`). A question before an act is the one confirm, `ConfirmSheet { title, text, act,

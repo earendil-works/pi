@@ -80,8 +80,10 @@
 	overflow: auto;
 }
 
-/* No scroll anchoring while a position is put back (entry-scroll.ts): the restore places the main area itself. */
-.main[data-restoring] {
+/* No scroll anchoring while a position is put back (entry-scroll.ts, scrollers.ts): the restore places the main area,
+ * or a scroller inside it, itself. */
+.main[data-restoring],
+.main [data-restoring] {
 	overflow-anchor: none;
 }
 
