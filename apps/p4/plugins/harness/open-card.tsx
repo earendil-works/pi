@@ -18,6 +18,7 @@ import type { JsonValue, KindName, ManagedRow, ThingId, WorkspaceId } from "@ear
 import { ThingPlace } from "@earendil-works/p4/v1";
 import {
 	ErrorLine,
+	type Hold,
 	locatedThing,
 	useHeld,
 	useKindIcon,
@@ -75,10 +76,12 @@ function Located({
 	const fromHome = useLocate(home === undefined ? undefined : { kind: "thing", workspace: home, thing });
 	// The session is asked only once the thing's home settled without a usable row.
 	const refused =
-		place.kind !== "loading" &&
-		(home === undefined || (fromHome.kind !== "loading" && !usable(locatedThing(fromHome))));
+		place.kind === "unavailable" ||
+		(place.kind === "ready" &&
+			(home === undefined ||
+				(fromHome.kind !== "loading" && fromHome.kind !== "failed" && !usable(locatedThing(fromHome)))));
 	const fromSession = useLocate(refused ? { kind: "thing", workspace: session, thing } : undefined);
-	const seen = seenFrom(place.kind === "loading", home, fromHome, session, fromSession);
+	const seen = seenFrom(place, home, fromHome, session, fromSession);
 	switch (seen.kind) {
 		case "loading":
 			return null;
@@ -109,19 +112,22 @@ type Seen =
 	| { readonly kind: "ready"; readonly workspace: WorkspaceId; readonly row: ManagedRow };
 
 /**
- * Where the reader sees the thing from, in order: its home's usable row (`placeLoading` until its place is held;
- * `home`, none for a denial; `fromHome`), else the session's (`fromSession`); loading while a step it needs is.
+ * Where the reader sees the thing from, in order: its home's usable row (`place`'s hold; `home`, none for a denial;
+ * `fromHome`), else the session's (`fromSession`), asked only for a refusal or an unusable row; a failure at home is
+ * the answer, with its words; loading while a step it needs is.
  */
 function seenFrom(
-	placeLoading: boolean,
+	place: Hold<typeof ThingPlace, typeof PLACE>,
 	home: WorkspaceId | undefined,
 	fromHome: Located,
 	session: WorkspaceId,
 	fromSession: Located,
 ): Seen {
-	if (placeLoading) return LOADING;
+	if (place.kind === "loading") return LOADING;
+	if (place.kind === "failed") return place;
 	if (home !== undefined) {
 		if (fromHome.kind === "loading") return LOADING;
+		if (fromHome.kind === "failed") return fromHome;
 		const homeRow = locatedThing(fromHome);
 		if (usable(homeRow)) return { kind: "ready", workspace: home, row: homeRow };
 	}

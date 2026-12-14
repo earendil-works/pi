@@ -8,7 +8,7 @@
 
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { slotOf, useHost, usePageSlot } from "@earendil-works/p4/v1/web";
+import { slotOf, useHost } from "@earendil-works/p4/v1/web";
 import { useEffect, useId, useSyncExternalStore } from "react";
 import { useSessionSide } from "./contract.web.ts";
 import { transcriptWeb } from "./web-plugin.ts";
@@ -29,7 +29,7 @@ const NONE: readonly ShownRun[] = [];
 
 /**
  * The runs each session's steps views show, by session. Its name is new with the entries' `area`, so a live reload never
- * reads an entry of the old shape.
+ * reads an entry of the old shape: a stand-in until ERNDL-1792's slot version check, which drops the rename.
  */
 const StepsShown = transcriptWeb.pageSlot<readonly ShownRun[]>("steps-shown-in-areas", { initial: NONE });
 
@@ -37,7 +37,8 @@ const StepsShown = transcriptWeb.pageSlot<readonly ShownRun[]>("steps-shown-in-a
 export function useShowRun(session: SessionId, conversation: ConversationKey, run: string): void {
 	const viewer = useId();
 	const area = useSessionSide()?.area ?? viewer;
-	const [, set] = usePageSlot(StepsShown, session);
+	// The setter alone, no subscription: a view showing a run renders not for another area's change.
+	const { set } = slotOf(useHost(), StepsShown, session);
 	// Its entry replaced in one set when it shows another run (the line it left and the line it shows render once each),
 	// taken away when the view goes.
 	useEffect(() => {

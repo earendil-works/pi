@@ -764,6 +764,15 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/steps-shown.test.tsx`],
 		fails: 'marks("a"), "true false"',
 	},
+	{
+		rule: "ERNDL-1789: a steps view sets its entry without following the slot",
+		file: `${T}/steps-shown.ts`,
+		find: "const { set } = slotOf(useHost(), StepsShown, session);",
+		replace:
+			"const { set, subscribe, read } = slotOf(useHost(), StepsShown, session);\n\tuseSyncExternalStore(subscribe, read);",
+		tests: [`${T}/test/steps-shown.test.tsx`],
+		fails: "only the view whose run changed",
+	},
 ];
 
 await mutate(MUTATIONS);

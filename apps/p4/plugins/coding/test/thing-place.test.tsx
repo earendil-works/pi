@@ -1,7 +1,8 @@
 // Where a thing opened in a session's area is seen from (`thing-place.ts`) on page stand-ins: from its own place
 // (`ThingPlace`) where the reader's `Locate` there gives a usable row; else from the session where a usable row lets
 // them in there (asked only then), a thing coming down from a place where they have no role (a guest of the session);
-// unavailable where neither does. A row hidden in the session is no usable one: what a Hide holder would get were it
+// unavailable where neither does; a failure at home (its place's hold, or its Locate there) is failed, with no
+// fallback. A row hidden in the session is no usable one: what a Hide holder would get were it
 // shown. The owner's case, hidden in the session and read at its home, needs the World: `session-things.test.ts`.
 
 import assert from "node:assert/strict";
@@ -11,6 +12,7 @@ import {
 	constant,
 	BACKGROUND_CONTEXT as context,
 	deny,
+	Locate,
 	type ThingId,
 	ThingPlace,
 	type WorkspaceId,
@@ -138,4 +140,36 @@ describe("where a thing in a session's area is seen from", () => {
 		assert.equal(await placed(shelved, new Map()), "unavailable", "its place denies");
 		assert.equal(await placed(shelved, new Map([[shelved, p3]])), "unavailable", "no usable row at its place");
 	});
+
+	// Astra, milestone 3: a failure at home fell through to the session as though refused (the fallback is for a
+	// refusal or an unusable row only).
+	for (const [what, contract, where] of [
+		["its place's hold", ThingPlace.name, undefined],
+		["its home's Locate", Locate.name, p3],
+	] as const) {
+		it(`answers ${what} failing as failed, never the session's row`, async () => {
+			page = await pageStandIns(
+				{
+					as: { person: ids.person("kim"), name: "Kim" },
+					tree: TREE,
+					serve: [thingPlace(new Map([[plan, p3]]))],
+					allowWarnings: "a hold the test breaks is reported",
+				},
+				context,
+			);
+			const hold = page.host.hold.bind(page.host);
+			Object.assign(page.host, {
+				hold: (...args: Parameters<typeof hold>) => {
+					const params = args[1] as { readonly workspace?: string };
+					if (args[0].name === contract && (where === undefined || params.workspace === where))
+						throw new Error("test hold down");
+					return hold(...args);
+				},
+			});
+			page.render(<Placed thing={plan} />);
+			await waitFor(() =>
+				assert.equal(document.querySelector<HTMLElement>("[data-placed]")?.dataset.placed, "failed"),
+			);
+		});
+	}
 });

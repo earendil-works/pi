@@ -1,11 +1,9 @@
-// The docs' read-mark samples run as written (Opus and Astra, round 1): sessions.md's footgun "Writing the read mark
-// before the marks are held", its right side (the transcript's `useMarkRead`, which the coding app's frame uses too),
-// and the recipe "a mark that only rises", each cut from its document, its types stripped, and run against a real
-// server's `MyMarks` as a person whose read mark is already further: the refusal (`markBelow`) is taken as done, not
-// as an error; a newer answer is stored; any other refusal (a session the person isn't present in) stays the action's
-// error. The page's hooks are stand-ins with the same behaviour (`useAction` records a rejection as its error; the
-// effect runs after the report, as a commit runs it), the transcript plugin's `markRead` is its code's, and
-// `messageOf` reads a refusal's message as `/v1/web`'s does (Node can't load the page's modules).
+// The docs' read-mark sample runs as written (Opus and Astra, round 1): the recipe "a mark that only rises", cut from
+// its document, its types stripped, and run against a real server's `MyMarks` as a person whose read mark is already
+// further: the refusal (`markBelow`) is taken as done, not as an error; a newer answer is stored; any other refusal (a
+// session the person isn't present in) stays the action's error. The page's hooks are stand-ins with the same behaviour
+// (`useAction` records a rejection as its error), and `messageOf` reads a refusal's message as `/v1/web`'s does (Node
+// can't load the page's modules).
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -15,7 +13,6 @@ import { runInNewContext } from "node:vm";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	type EpochMs,
 	isChordError,
 	MyMarks,
 	type P4Principal,
@@ -50,23 +47,6 @@ function messageOf(error: unknown): { readonly key: string } | undefined {
 }
 
 /**
- * The transcript plugin's `markRead` (`transcript/mark-read.ts`), with this file's `messageOf`: it takes the held
- * snapshot's `plain` and calls its `set`.
- */
-async function markRead(
-	marks: Reference<typeof MyMarks>,
-	session: SessionId,
-	answeredAt: EpochMs,
-	ctx: Ctx<P4Principal>,
-): Promise<void> {
-	try {
-		await marks.set({ workspace: session, row: session, mark: ReadAt.name, value: answeredAt }, ctx);
-	} catch (failure: unknown) {
-		if (!(isChordError(failure, "invalid") && messageOf(failure)?.key === "markBelow")) throw failure;
-	}
-}
-
-/**
  * A sample's surroundings: the page's hooks as stand-ins; the last error recorded (the action's, or the one reported)
  * and every write it started, to wait for.
  */
@@ -84,42 +64,17 @@ function surroundings(marks: Reference<typeof MyMarks>, ctx: Ctx<P4Principal>) {
 	// The held snapshot both samples get as their `marks` (`MyMarks`' `set` is given by no tick).
 	const held = { data: {}, can: {}, plain: marks };
 	const scope = {
-		useCallback: <F>(fn: F) => fn,
 		marks: held,
 		action,
 		ReadAt,
 		isChordError,
 		messageOf,
-		markRead,
 	};
 	return { state, scope };
 }
 
 /** The samples, each as a function of the session and the value to mark read. */
 const SAMPLES: readonly { readonly name: string; readonly code: () => string; readonly call: string }[] = [
-	{
-		name: "sessions.md's mark written once the marks are held",
-		code: () => {
-			const body = cut(
-				"sessions.md",
-				"const onShown = useCallback(",
-				"}, [marks, shown, session, run]);",
-				"// right:",
-			);
-			// The report, then the effect a commit runs after it: `shown` is the sample's state, `run` the action's.
-			return `const mark = (session, value) => {
-let shown;
-const setShown = (next) => { shown = next(shown); };
-const run = (fn) => action.run(fn);
-let effect;
-const useEffect = (fn) => { effect = fn; };
-${body}
-onShown(value);
-effect();
-}`;
-		},
-		call: "(session, value) => mark(session, value)",
-	},
 	{
 		name: "the recipe's mark that only rises",
 		code: () => {

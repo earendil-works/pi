@@ -1,9 +1,10 @@
 // The notes kind's view (target §5, §24): a notebook's notes for every caller (each holds Read, which Write includes),
 // and for a writer an add box and each note's Edit and Delete, offered by tick (`held.can.write`). The view reads its
 // list (`read: ["list"]` on its registration), so its host draws it once the rows are in.
-// Authors show by name: a person's comes with the note, a session's agent by its session's name where the reader may
-// hold that session, else "an agent" (the hidden-names rule): the sessions of the shown notes' agents are named
-// together, in one `useTargetNames` for the view, never a hold per author. A row renders again only when its note, its
+// Authors show by name: a person's comes with the note, a session's agent by its session's name where the reader is
+// present in that session, else "an agent" (the hidden-names rule; an inert crumb of the session names it, never its
+// agent): the sessions of the shown notes' agents are named together, in one `useTargetNames` for the view, never a
+// hold per author. A row renders again only when its note, its
 // agent's name or the writer changes: the server keeps an unchanged note's object, so a note added renders one row.
 // Each control runs its own calls (`useAction` of the Write tick: the add box, each row, More), its refusal under it.
 
@@ -47,14 +48,19 @@ export function NotesScreen({ held }: ThingViewProps<typeof NotesKind, typeof NO
 				<Text className={styles.faded}>{t("empty")}</Text>
 			) : (
 				<ul className={styles.rows}>
-					{list.rows.map((note) => (
-						<NoteRow
-							agent={note.author.kind === "agent" ? agents.get(note.author.session)?.name : undefined}
-							key={note.note}
-							note={note}
-							write={write}
-						/>
-					))}
+					{list.rows.map((note) => {
+						// Named only to a reader present in the session: an inert crumb names the place, never its agent as an
+						// author (target §8, "Hidden names").
+						const session = note.author.kind === "agent" ? agents.get(note.author.session) : undefined;
+						return (
+							<NoteRow
+								agent={session?.present ? session.name : undefined}
+								key={note.note}
+								note={note}
+								write={write}
+							/>
+						);
+					})}
 				</ul>
 			)}
 			{more && list.moreAfter && (
@@ -83,7 +89,7 @@ function agentSessions(notes: readonly Note[]): SessionId[] {
 }
 
 /**
- * One note: its text and author (`agent`: an agent author's session's name, where the reader may hold that session),
+ * One note: its text and author (`agent`: an agent author's session's name, where the reader is present in it),
  * with Edit and Delete for a writer, its refusals under it.
  */
 const NoteRow = memo(function NoteRow({

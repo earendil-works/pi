@@ -13,8 +13,9 @@ const NO_READ = [] as const;
 
 /**
  * The reader's read mark on `session` from what the transcript shows: the newest answer reported (`onShown`) is
- * written (`markRead`) once the reader's `MyMarks` is held (a report before then is kept, not lost); a refusal other
- * than for being lower is the view's `error`. One object while both stay.
+ * written (`markRead`) once the reader's `MyMarks` is held (a report before then is kept, not lost, while it loads);
+ * the view's `error` is the marks' hold's own failure, in its words, else a write's refusal other than
+ * for being lower. One object while both stay.
  */
 export function useMarkRead(session: SessionId): {
 	readonly onShown: (answeredAt: EpochMs) => void;
@@ -22,7 +23,9 @@ export function useMarkRead(session: SessionId): {
 } {
 	const hold = useHeld(MyMarks, {}, NO_READ);
 	const marks = hold.kind === "ready" ? hold.held : undefined;
-	const { overlap, error } = useAction(marks);
+	const { overlap, error: refused } = useAction(marks);
+	// The marks can't be held: no write will go, so the view says why rather than waiting for good.
+	const error = hold.kind === "failed" ? hold.error : refused;
 	// The newest answer reported, with the session it was reported for (the view may show another one since).
 	const [shown, setShown] = useState<{ readonly session: SessionId; readonly answeredAt: EpochMs }>();
 	const onShown = useCallback(
@@ -32,7 +35,8 @@ export function useMarkRead(session: SessionId): {
 			),
 		[session],
 	);
-	// A new report, or the marks' arrival, writes; a write again of the same value changes nothing (the mark only rises).
+	// A new report, or the marks' arrival, writes; a write again of the same value changes nothing (the mark only
+	// rises).
 	useEffect(() => {
 		if (marks === undefined || shown?.session !== session) return;
 		void overlap((ctx) => markRead(marks.plain, session, shown.answeredAt, ctx));

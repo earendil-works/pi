@@ -7,8 +7,9 @@
 // An add or an edit keeps the writer's text until the server took it: a refusal keeps it to correct, with its words,
 // and text typed while the add was out stays (contexts report C9). Delete and More take one press while their call is
 // out (page audit round 2); two rows' Deletes one after the other both go (each row runs its own calls). An agent author
-// shows its session's name where the reader may hold the session, else "an agent", the sessions named together in one
-// names hold for the view, live (a rename renders only that agent's rows).
+// shows its session's name where the reader is present in the session, else "an agent" (also where the session is an
+// inert crumb for them), the sessions named together in one names hold for the view, live (a rename renders only that
+// agent's rows).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -276,7 +277,7 @@ describe("the notes' agent authors", () => {
 	let page: PageStandIns;
 	afterEach(() => page.close(context));
 
-	it("an agent shows its session's name where the reader may hold it, else an agent; one names hold, live", async () => {
+	it("an agent shows its session's name where the reader is present in it, else an agent; one names hold, live", async () => {
 		const at = epochNow();
 		const note = (n: number, author: Note["author"]): Note => ({
 			note: `n${n}` as NoteId,
@@ -302,12 +303,13 @@ describe("the notes' agent authors", () => {
 					things: [{ thing: notebook, kind: NotesKind.name, name: "Plans", ticks: ["read"] }],
 					children: [
 						{ workspace: ids.workspace("s1"), kind: ids.kind("pi.sessions.session"), name: "Deploy fix" },
-						// A session the reader may not hold: its name never reaches the page.
+						// A session the reader isn't present in, an inert crumb (a role on a thing in it): its name names
+						// the place, never its agent as an author.
 						{
 							workspace: ids.workspace("s2"),
 							kind: ids.kind("pi.sessions.session"),
 							name: "Secret run",
-							ticks: "none",
+							ticks: "inert",
 						},
 					],
 				},
@@ -338,7 +340,13 @@ describe("the notes' agent authors", () => {
 			},
 		});
 		page.render(<Notebook />);
-		await waitFor(() => assert.deepEqual(authors(), ["Deploy fix", "an agent", "Deploy fix", "Ada", "Pi"]));
+		await waitFor(() =>
+			assert.deepEqual(
+				authors(),
+				["Deploy fix", "an agent", "Deploy fix", "Ada", "Pi"],
+				"an agent named only where the reader is present in its session",
+			),
+		);
 		assert.equal(held.filter((name) => name === TargetNames.name).length, 1, "one names hold for the view");
 		assert.equal(held.filter((name) => name === Workspace.name).length, 0, "no session held per author");
 		// A rename of the session renders only its agent's rows.
@@ -346,8 +354,8 @@ describe("the notes' agent authors", () => {
 		page.behavior.rename(ids.workspace("s1"), "Deploy hotfix");
 		await waitFor(() => assert.deepEqual(authors(), ["Deploy hotfix", "an agent", "Deploy hotfix", "Ada", "Pi"]));
 		assert.deepEqual([...page.rendered("NoteRow")].sort(), ["n0", "n2"]);
-		// Once the reader may no longer hold the session, its name goes.
-		page.behavior.setTicks(ids.workspace("s1"), "none");
+		// Once the reader is no longer present in the session (an inert crumb now), its name goes.
+		page.behavior.setTicks(ids.workspace("s1"), "inert");
 		await waitFor(() => assert.deepEqual(authors(), ["an agent", "an agent", "an agent", "Ada", "Pi"]));
 		assert.deepEqual(page.errors, []);
 	});
