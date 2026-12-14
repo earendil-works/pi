@@ -19,6 +19,7 @@ import {
 	useMemo,
 	useRef,
 } from "react";
+import type { AnyRouteShape } from "../api/v1/web/route.ts";
 
 const CurrentContext = createContext(true);
 
@@ -36,17 +37,25 @@ export function PageCurrent({ current, children }: { readonly current: boolean; 
 export function useHostedRoute(shape: undefined, piece: readonly string[], onPiece: OnPiece): ViewRoute<undefined>;
 /** The view's route over `piece` in `shape` (see the file's head). */
 export function useHostedRoute<R>(shape: RouteShape<R>, piece: readonly string[], onPiece: OnPiece): ViewRoute<R>;
-/** The view's route over `piece`, its shape a registration's (none: no segments of its own). */
+/** The view's route over `piece`, its shape a registration's (none: no segments of its own, and no value to send). */
 export function useHostedRoute<R>(
 	shape: RouteShape<R> | undefined,
 	piece: readonly string[],
 	onPiece: OnPiece,
-): ViewRoute<R | undefined>;
+): ViewRoute<R> | ViewRoute<undefined>;
+/** The route over `piece` of a shape the base keeps erased (a registration's): the value of no type it knows. */
+export function useHostedRoute(
+	shape: AnyRouteShape | undefined,
+	piece: readonly string[],
+	onPiece: OnPiece,
+): ViewRoute<unknown>;
 export function useHostedRoute<R>(
-	shape: RouteShape<R> | undefined,
+	erased: RouteShape<R> | AnyRouteShape | undefined,
 	piece: readonly string[],
 	onPiece: OnPiece,
 ): ViewRoute<R> {
+	// An erased shape formats only what its own `parse` answered, the route's values here.
+	const shape = erased as RouteShape<R> | undefined;
 	const same = useSamePiece(piece);
 	// The latest committed host callback, so the route object stays while only the host re-rendered; written at commit,
 	// before any layout effect (a view mounting under a host that stayed corrects its piece with this commit's host), so

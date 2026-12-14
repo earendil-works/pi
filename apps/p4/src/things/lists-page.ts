@@ -483,7 +483,8 @@ function useWhole<R, C extends WholeContract = WholeContract>(Type: C, params: P
 	// Every whole list object has its `list` (`lists.ts`), which TypeScript can't see of the union's generic member.
 	const hold = useHeld(Type, params, LIST as unknown as Read<C>);
 	if (hold.kind !== "ready") return hold;
-	// Each caller names `Type`'s own row as `R` (`lists.ts`); the union of the list objects can't carry which.
+	// Each caller names `Type`'s own row as `R` (`lists.ts`); the union of the list objects can't carry which. Through
+	// `unknown`: a generic `C`'s `Read<C>` maps to no member TypeScript knows (`ReadData` distributes over it).
 	const data = hold.held.data as unknown as { readonly list: { readonly rows: readonly unknown[] } };
 	return wholeOf(data.list) as WholeHold<R>;
 }

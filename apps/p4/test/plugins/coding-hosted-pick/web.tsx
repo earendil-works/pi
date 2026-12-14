@@ -14,7 +14,7 @@ const messages = hostedPick.messages({ en: { title: "Pick" } });
 export const PickView = hostedPick.view("pick");
 
 export default defineFacet((_host, self) => {
-	workspaceView(self, {
+	workspaceView<readonly [], string | undefined>(self, {
 		id: PickView,
 		title: messages.message("title"),
 		route: {

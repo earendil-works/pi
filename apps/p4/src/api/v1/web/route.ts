@@ -85,8 +85,10 @@ export type RouteOf<K extends Route["kind"]> = Extract<Route, { readonly kind: K
 export type ViewRoute<R> = {
 	readonly value: R;
 	readonly inner: readonly string[];
-	go(value: R, inner?: readonly string[]): void;
-	replace(value: R, inner?: readonly string[]): void;
+	// Function properties, not methods: checked contravariantly, so a component sending `undefined` takes no route of a
+	// shape that can't format it.
+	readonly go: (value: R, inner?: readonly string[]) => void;
+	readonly replace: (value: R, inner?: readonly string[]) => void;
 };
 
 /**
@@ -96,7 +98,18 @@ export type ViewRoute<R> = {
  */
 export type RouteShape<R> = {
 	parse(segments: readonly string[]): { readonly value: R; readonly inner: readonly string[] } | undefined;
-	format(value: R): readonly string[];
+	// A function property (not a method): checked contravariantly, so a shape that formats `string` is no shape of
+	// `string | undefined` (an app or a view whose component may send `undefined` needs a shape that formats it).
+	readonly format: (value: R) => readonly string[];
+};
+
+/**
+ * Any piece's shape, its value's type erased: what the base's registries keep of a view's or an app's `route` (a
+ * value its `parse` answers goes back only to the same shape's `format`). Not exported from `/v1/web`.
+ */
+export type AnyRouteShape = {
+	parse(segments: readonly string[]): { readonly value: unknown; readonly inner: readonly string[] } | undefined;
+	readonly format: (value: never) => readonly string[];
 };
 
 /** How a hosted part records a change of its piece: a history entry (`push`), or in place (`replace`). */

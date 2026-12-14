@@ -36,6 +36,7 @@ import {
 import { type ComponentType, createElement, type ReactNode } from "react";
 import { NO_READ } from "../api/v1/web/access.ts";
 import { UNAVAILABLE, useNamedHeld } from "../api/v1/web/held.ts";
+import type { AnyRouteShape } from "../api/v1/web/route.ts";
 import { collect, collectedByKey } from "./collect.ts";
 import { type NotReady, useLocate } from "./lists-page.ts";
 import { thingsPlugin } from "./plugin.ts";
@@ -120,7 +121,7 @@ export type HostedEntry<P> = {
 	readonly id: ViewId;
 	readonly title: MessageData;
 	readonly component: ComponentType<P>;
-	readonly route: RouteShape<unknown> | undefined;
+	readonly route: AnyRouteShape | undefined;
 	readonly area: "main" | "page";
 	readonly nests: boolean;
 };
@@ -230,7 +231,11 @@ export function workspaceEntry<R extends Read<typeof Workspace>, P>(
 
 /** `view` as hosts keep it, drawn by `component`: its route's type erased, its defaults filled (`main`, nesting allowed). */
 export function entryOf<V>(
-	view: Omit<ViewOf<unknown, unknown>, "component">,
+	view: Omit<HostedEntry<V>, "component" | "route" | "area" | "nests"> & {
+		readonly route?: AnyRouteShape;
+		readonly area?: "main" | "page";
+		readonly nests?: boolean;
+	},
 	component: ComponentType<V>,
 ): HostedEntry<V> {
 	return {

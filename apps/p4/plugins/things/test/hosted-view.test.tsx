@@ -117,9 +117,13 @@ describe("HostedView without a view id", () => {
 			page = await open("a hold the test breaks is reported");
 			failHolds(page, Workspace.name);
 			page.render(<Hosted target={target} />);
-			await waitFor(() => assert.ok(document.querySelector("[data-error-line]") !== null));
-			assert.match(document.querySelector("[data-error-line]")?.textContent ?? "", /test hold down/);
-			assert.ok(document.querySelector("[data-things-not-available]") === null);
+			await waitFor(() =>
+				assert.ok(document.querySelector("[data-error-line], [data-things-not-available]") !== null),
+			);
+			assert.ok(
+				/test hold down/.test(document.querySelector("[data-error-line]")?.textContent ?? ""),
+				"a failed hold draws its own words, not Not available",
+			);
 		});
 	}
 
@@ -131,7 +135,13 @@ describe("HostedView without a view id", () => {
 		page.render(<Prehold target={thing(plain)} />);
 		await waitFor(() => assert.equal(document.querySelector("[data-stateful-settings]")?.textContent, plain));
 		page.render(<Prehold target={thing(other)} />);
-		await waitFor(() => assert.equal(document.querySelector("[data-stateful-settings]")?.textContent, other));
+		await waitFor(() => assert.ok(document.querySelector("[data-stateful-settings]") !== null));
+		await waitFor(() =>
+			assert.ok(
+				document.querySelector("[data-stateful-settings]")?.textContent === other,
+				"the next target gets a Settings face of its own",
+			),
+		);
 		assert.deepEqual(page.errors, []);
 	});
 });

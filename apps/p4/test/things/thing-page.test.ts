@@ -48,6 +48,7 @@ import {
 	type ThingSettingsProps,
 	type ThingViewProps,
 	thingPage,
+	useHostedRoute,
 	useThing,
 	useWorkspace,
 	type WorkspaceViewProps,
@@ -377,6 +378,12 @@ describe("a kind's views: the page's registration is the one list", () => {
 			appView(self, { ...app, component: Tabbed });
 			// @ts-expect-error a Settings piece needs a route
 			appView(self, { ...app, component: Plain, settingsPiece: "settings" });
+			// @ts-expect-error a component that may send `undefined` needs a shape that formats it (Astra, milestone 3)
+			appView(self, { ...app, component: (_: AppProps<string | undefined>) => null, route: TAB });
+			// A route whose shape may be none sends no value one of its two routes can't take.
+			const maybe = useHostedRoute(flag ? TAB : undefined, [], () => {});
+			// @ts-expect-error `undefined` reaches the shape's formatter where there is one
+			maybe.go(undefined);
 			const TabbedPerson = (_: PersonViewProps<string>) => null;
 			personView(self, { id: ids.view("test.person"), title: title("person"), component: TabbedPerson, route: TAB });
 			// @ts-expect-error a view component taking a piece's value, and no route

@@ -199,7 +199,7 @@ describe("a hook call's tracker", () => {
 	/** A ready answer of `info` with `value`. */
 	const answer = (value: unknown) => {
 		const held = heldOf(Type, ref, undefined, INFO, "info", [value]);
-		return { kind: "ready", held, connection: "current" } as const;
+		return { kind: "ready", held } as const;
 	};
 
 	it("keeps the shared values, can and plain; the same wrapper while the answer is, a new one when it changes", () => {

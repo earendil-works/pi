@@ -35,7 +35,7 @@ const messages = probe.messages({ en: { app: "Piece" } });
 const APP = "p4-piece-probe.app";
 const pieceWeb = defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
-	appView(self, {
+	appView<string | undefined>(self, {
 		id: probe.app("app"),
 		title: messages.message("app"),
 		icon: FolderIcon,

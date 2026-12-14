@@ -18,6 +18,7 @@ import type {
 } from "@earendil-works/p4/v1";
 import type { RouteShape, Target, ViewRoute } from "@earendil-works/p4/v1/web";
 import { type ComponentType, createContext, createElement } from "react";
+import type { AnyRouteShape } from "../api/v1/web/route.ts";
 import { collect, collectedByKey } from "./collect.ts";
 import { thingsPlugin } from "./plugin.ts";
 
@@ -79,7 +80,7 @@ export type RegisteredApp = {
 	readonly title: MessageData;
 	readonly icon: ComponentType;
 	readonly component: ComponentType<AppProps<unknown>>;
-	readonly route: RouteShape<unknown> | undefined;
+	readonly route: AnyRouteShape | undefined;
 	/** Its piece showing the focus's Settings face (`AppView.settingsPiece` formatted), if it has one. */
 	readonly settingsPiece: readonly string[] | undefined;
 	readonly listed: boolean;
@@ -108,7 +109,7 @@ export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {
 			icon: app.icon,
 			// The host parses the piece with this entry's own shape, so the app only ever gets values of `R`.
 			component: drawnBy(app.id, app.component as unknown as ComponentType<AppProps<unknown>>),
-			route: app.route as RouteShape<unknown> | undefined,
+			route: app.route,
 			settingsPiece: app.settingsPiece === undefined ? undefined : app.route?.format(app.settingsPiece),
 			listed: app.listed ?? true,
 			frame: app.frame,

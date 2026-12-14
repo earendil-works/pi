@@ -72,8 +72,9 @@ const NO_PARAMS: readonly never[] = [];
 
 /**
  * `useHeld` for a base hold that only carries a follow set for the readers to come (the page host's hold of an
- * address's target with what its asked view reads, before that view mounts): tracked by no one, as a page hold is
- * (`read-tracker.ts`), since it reads members it never renders by design. Not exported from `/v1/web`.
+ * address's target with what its asked view reads, before that view mounts): its take follows `read`, its answers
+ * watch no member (a member's change renders its holder not), and no one tracks it, as a page hold (`read-tracker.ts`).
+ * Not exported from `/v1/web`.
  */
 export function useCarriedHeld<C extends Contract, const R extends Read<C> = readonly []>(
 	Type: C,
@@ -90,6 +91,9 @@ export function useCarriedHeld<C extends Contract, const R extends Read<C> = rea
 type Who = { readonly kind: "named"; readonly name: string } | { readonly kind: "site" } | { readonly kind: "carrier" };
 
 const SITE: Who = { kind: "site" };
+
+/** What a carrier's answers watch: no member. */
+const NO_MEMBERS: readonly string[] = [];
 const CARRIER: Who = { kind: "carrier" };
 
 /**
@@ -172,10 +176,14 @@ function useHeldOf<C extends Contract, const R extends Read<C> = readonly []>(
 	});
 	const same = useSameSources(sources);
 	const errorText = useErrorText();
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `readKey` is `read` by value.
+	// A carrier's take follows `read` for the readers to come, but its answers watch no member: a member's change renders
+	// it not (its holder decides the page, the view below reads the members itself).
+	const watched = who.kind === "carrier" ? NO_MEMBERS : read;
+	const watchedKey = who.kind === "carrier" ? "" : readKey;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `watchedKey` is `watched` by value.
 	const watch = useMemo(
-		() => new HoldsWatch(store, Type, same, read, readKey, errorText),
-		[store, Type, same, readKey, errorText],
+		() => new HoldsWatch(store, Type, same, watched, watchedKey, errorText),
+		[store, Type, same, watchedKey, errorText],
 	);
 	const answers = useSyncExternalStore(watch.subscribe, watch.snapshot, watch.snapshot) as readonly Hold<C, R>[];
 	// One tracker per hook call, made at its first tracked render (where its call site's stack is taken); none under a
