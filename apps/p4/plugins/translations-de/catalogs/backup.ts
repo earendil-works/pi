@@ -45,6 +45,13 @@ export const catalog = {
 		restoreTitle: "Ein Pi wiederherstellen",
 		restoreWhy: "Hol eines deiner Pis aus seiner Sicherung zurück.",
 		restoreFolder: "Ein Ordner",
+		restoreOnMachine:
+			"Ein Sicherungsordner liegt auf einem der Rechner dieses Pi. Liegt er auf einem Rechner, den du übersprungen hast, füge diesen zuerst hinzu.",
+		restoreOnlyThisDevice:
+			"Nur dieser Rechner ist verbunden. Liegt die Sicherung auf einem anderen Computer, füge ihn zuerst mit „Rechner hinzufügen“ hinzu.",
+		restoreMachineReady: "Bereit",
+		restoreMachineUnavailable: "Nicht erreichbar",
+		restoreAddMachine: "Rechner hinzufügen",
 		restoreWhose: "Wessen Sicherung?",
 		restoreNone: "Dort liegt keine Sicherung eines Pi.",
 		restoreBackup: (name: string, at: number | null, days: number, sessions: number) =>
