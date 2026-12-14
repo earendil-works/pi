@@ -4746,9 +4746,13 @@ shows its Settings face; its make form ("Override here") starts from the switche
 
 Each built-in kind or workspace kind with an input to ask has its own make form (`Make`, given `MakeProps`, section 5),
 drawn by the add sheet as rows under the frame's name and over its one Make (a new session has none: it starts on
-the coding app's start screen at the place, `MakeElsewhere`, which sends the model it shows and the privacy of the
-nearest defaults the person reads, never leaving either to the server's nearest defaults, which may be ones the person
-can't read; its first message names it, section 9 "A session's name"): a project's (`ProjectMake`: the Folder row, the
+the coding app's start screen at the place, `MakeElsewhere`, which sends the model it shows, never leaving it to the
+server's nearest defaults, which may be ones the person can't read; and its privacy by the rule "never shared against
+any Defaults": `shared: false` when the nearest defaults the person reads keep sessions Private, else no `shared` at
+all, so the server takes the real nearest defaults' (the page never sends `shared: true`: defaults it can't read, a
+refused or failed read, or defaults changed before the make never turn a session shared); a place it can't reach, one
+whose `makes` lacks the session kind, or failed defaults refuse at once and say why under Where; its first message
+names it, section 9 "A session's name"): a project's (`ProjectMake`: the Folder row, the
 folder picker `LocationPicker` for the machine and the folder, "Choose" until one is picked, the model rows prefilled
 from the nearest defaults the person reads, Private; missing a
 folder until one is picked), the session defaults' (`DefaultsMake`: the Settings

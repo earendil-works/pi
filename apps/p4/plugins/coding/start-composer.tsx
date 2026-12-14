@@ -10,29 +10,56 @@
 // session: the models a new session there gets, prefilled from the nearest Defaults the person reads, else the first
 // model the nearest provider offers). Nothing under it. The composer's `@` looks at the chosen place, working where the
 // session would (the composer's `location`: its files there), and in the places its chips add, as a session's composer
-// does; a chip naming another place moves nothing (the agent moves itself if asked). Send makes the session in the chosen place as the session
-// kind's make does (the model, the privacy the Defaults there give, the location; named by the kind's title, a stand-in
-// its first message replaces: `nameFromFirstMessage`), then sends the message as its first input through the new
-// session's conversation, and opens the session in the app (a push: Back returns to the start), or hands it to the
-// placing view's `onStarted` (another app showing it in place: `StartComposer`, `contract.web.ts`). A send made
-// before the place, its Defaults and the models it gets have loaded waits for them. A failed make or send gives the
-// message back to the field with its reason.
+// does; a chip naming another place moves nothing (the agent moves itself if asked). Send makes the session in the
+// chosen place as the session kind's make does (the model and the location; its privacy by the rule "never shared
+// against any Defaults": `shared: false` when the Defaults the person reads keep sessions Private, else no `shared`,
+// so the server takes the real nearest Defaults': never `shared: true`, which unreadable, refused or since changed
+// Defaults would turn into sharing against them; named by the kind's title, a stand-in its first message replaces:
+// `nameFromFirstMessage`), then sends the message as its first input through the new session's conversation, and opens
+// the session in the app (a push: Back returns to the start), or hands it to the placing view's `onStarted` (another app
+// showing it in place: `StartComposer`, `contract.web.ts`). A send made before the place, its Defaults and the models it
+// gets have loaded waits for them; a place that can't be reached or makes no session for the reader (the session kind
+// not among what it offers), or whose Defaults failed, refuses at once, and says why under Where. A failed make or
+// send gives the message back to the field with its reason: also a new session whose agent thing or conversation is
+// refused, or sends nothing for the reader, and a start screen closed before the message went. Several sends may be on
+// their way at once, each into the session it made. The implementation is keyed by its place, so a host moving it to
+// another place starts it afresh.
 
 import { Heading } from "@earendil-works/elanor-react";
-import { awaitWithContext, type Context, type SessionId, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	awaitWithContext,
+	type Context,
+	type Makes,
+	mayMake,
+	type SessionId,
+	sessionOf,
+	type Workspace,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import type { Location, ModelChoice } from "@earendil-works/p4/v1/harness";
 import type { ProviderRows } from "@earendil-works/p4/v1/providers";
 import { AgentConversation, type SendPart, SessionWorkspace, type WhenBusy } from "@earendil-works/p4/v1/sessions";
-import { PiMark, useHeld, useLinks, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
+import {
+	ErrorLine,
+	type Held,
+	type Hold,
+	PiMark,
+	useHeld,
+	useLinks,
+	useMessages,
+	useWatch,
+	useWorkspace,
+} from "@earendil-works/p4/v1/web";
 import { ModelPicker, useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import {
 	FirstLogin,
+	type NearestDefaults,
 	StartLocationPicker,
 	useMainConversation,
 	useNearestDefaults,
 } from "@earendil-works/p4/v1/web/sessions";
 import { Composer } from "@earendil-works/p4/v1/web/transcript";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import styles from "./coding.module.css";
 import type { StartComposerProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
@@ -44,14 +71,45 @@ type FirstMessage = {
 	readonly session: SessionId;
 	readonly parts: readonly SendPart[];
 	readonly context: Context;
+	/** Settles the send once (a later call does nothing): sent, or refused with why. */
 	readonly done: (outcome: { readonly ok: true } | { readonly ok: false; readonly error: unknown }) => void;
 };
+
+/**
+ * What a send starts the session with, as a render knows it: still loading (the place, its rights, its Defaults or the
+ * models it gets), refused (the place can't be reached or makes no session for the reader, its Defaults failed), or
+ * ready with the place's Make, the model shown and the location picked.
+ */
+type StartState =
+	| { readonly kind: "waiting" }
+	| { readonly kind: "refused"; readonly error: string }
+	| {
+			readonly kind: "ready";
+			readonly where: WorkspaceId;
+			readonly make: MakeTick;
+			readonly model: ModelChoice | null;
+			readonly location: Location | null | undefined;
+			/** The Defaults the person reads keep sessions Private. */
+			readonly private: boolean;
+	  };
+
+/** What Make gives on the place's hold. */
+type MakeTick = NonNullable<Held<typeof Workspace, readonly []>["can"]["make"]>;
 
 /** The place's and the conversation's holds read nothing: what the reader may do there (Make, Send). */
 const NO_READ = [] as const;
 
+const WAITING: StartState = { kind: "waiting" };
+
 /** The start composer, its Where preset to `place` (see the file's head): `StartComposer`'s implementation. */
-export function StartComposerImpl({ place, onStarted }: StartComposerProps) {
+export function StartComposerImpl(props: StartComposerProps) {
+	// Keyed by its place: a host placing it at another place starts afresh (Where, its picks, the model), whatever the
+	// host keys itself.
+	return <StartComposerAt key={props.place} {...props} />;
+}
+
+/** The start composer at `place` (see `StartComposerImpl`). */
+function StartComposerAt({ place, onStarted }: StartComposerProps) {
 	const { t } = useMessages(messages);
 	// The places Where offers: at or below the rail's root; outside the app (a project's view drawn alone), at or
 	// below the screen's place.
@@ -59,6 +117,8 @@ export function StartComposerImpl({ place, onStarted }: StartComposerProps) {
 	// Where the session is made: the screen's place until the person picks another.
 	const [where, setWhere] = useState(place);
 	const held = useWorkspace(where, NO_READ);
+	// What the reader may make there (Present's): a session only where it offers the session kind.
+	const makes = useWatch(held.kind === "ready" ? held.held.can.present?.makes : undefined);
 	const models = useSessionModels(where, "new");
 	const nearest = useNearestDefaults(where);
 	const defaults = nearest.kind === "ready" ? nearest.defaults : undefined;
@@ -70,47 +130,53 @@ export function StartComposerImpl({ place, onStarted }: StartComposerProps) {
 	// session there; another place starts again from its own.
 	const [picked, setPicked] = useState<{ readonly at: WorkspaceId; readonly location: Location | null }>();
 	const location = picked?.at === where ? picked.location : undefined;
-	const [first, setFirst] = useState<FirstMessage | undefined>(undefined);
-	// What a send starts the session with, as this render knows it: `undefined` while the place, its Defaults or the
-	// models it gets still load, so a send made at once waits for them instead of being refused.
-	const start =
-		held.kind === "loading" || nearest.kind === "loading" || models === undefined
-			? undefined
-			: {
-					make: held.kind === "ready" ? held.held.can.make : undefined,
-					model: shownModel,
-					shared: defaults?.shared !== false,
-					location,
-					// The Defaults failed: their privacy is unknown, so nothing is made (the message stays).
-					refused: nearest.kind === "failed" ? nearest.error : undefined,
-				};
-	const whenKnown = useWhenKnown(start);
+	// The first messages on their way, each into the session its send made (several sends may overlap).
+	const [firsts, setFirsts] = useState<readonly FirstMessage[]>([]);
+	const start = startState(held, makes, nearest, models, t("cantStartHere"), { where, model: shownModel, location });
+	const whenKnown = useWhenKnown(start.kind === "waiting" ? undefined : start);
 	// A session not made yet has no run to steer or wait for: `whenBusy` means nothing here.
 	const send = async (parts: readonly SendPart[], _whenBusy: WhenBusy, context: Context) => {
-		const { make, model, shared, location, refused } = await whenKnown(context);
-		if (refused !== undefined) throw new Error(refused);
-		if (make === undefined) throw new Error(t("cantStartHere"));
+		// The place of this send, as the person saw it when sending.
+		const asked = where;
+		const known = await whenKnown(context);
+		if (known.kind === "refused") throw new Error(known.error);
+		// The person picked another place while this send waited for the first one's answers.
+		if (known.where !== asked) throw new Error(t("cantStartHere"));
 		// A session with no model could only fail its first run: the message stays, the picker is right there.
-		if (model === null) throw new Error(t("chooseModelFirst"));
-		const { workspace } = await make.makeWorkspace(
+		if (known.model === null) throw new Error(t("chooseModelFirst"));
+		const { workspace } = await known.make.makeWorkspace(
 			{
 				kind: SessionWorkspace.name,
 				name: t("sessionName"),
-				// As the session kind's make form sends them: the privacy the Defaults give, the model shown.
+				// As the session kind's make form sends them: the model shown, Private as the Defaults the person reads say;
+				// else its privacy is the server's read of the Defaults there (never "shared" from a page that may not see
+				// them all).
 				input: {
-					model,
-					shared,
+					model: known.model,
+					...(known.private ? { shared: false } : {}),
 					// Left out while untouched: the server then takes the Defaults' preset, as the add sheet's make does.
-					...(location === undefined ? {} : { location }),
+					...(known.location === undefined ? {} : { location: known.location }),
 					// The message about to be sent names the session (target §9, "A session's name").
 					nameFromFirstMessage: true,
 				},
 			},
 			context,
 		);
-		const outcome = await new Promise<Parameters<FirstMessage["done"]>[0]>((done) =>
-			setFirst({ session: sessionOf(workspace), parts, context, done }),
-		);
+		const outcome = await new Promise<Parameters<FirstMessage["done"]>[0]>((settle) => {
+			let settled = false;
+			const first: FirstMessage = {
+				session: sessionOf(workspace),
+				parts,
+				context,
+				done: (result) => {
+					if (settled) return;
+					settled = true;
+					setFirsts((now) => now.filter((each) => each !== first));
+					settle(result);
+				},
+			};
+			setFirsts((now) => [...now, first]);
+		});
 		if (!outcome.ok) throw outcome.error;
 	};
 	// The location shown: the person's pick here, else the Defaults' (`null`: This device's home).
@@ -135,19 +201,54 @@ export function StartComposerImpl({ place, onStarted }: StartComposerProps) {
 						/>
 					)}
 				</span>
+				{/* Why no session starts at this place (Where stays, to pick another). */}
+				<ErrorLine text={start.kind === "refused" ? start.error : undefined} />
 			</div>
 			<FirstLogin workspace={where} />
 			<Composer draft={`start/${place}`} footer={footer} location={shownLocation} send={send} where={writes} />
-			{first === undefined ? null : (
-				<FirstSend first={first} key={first.session} onEnd={() => setFirst(undefined)} onStarted={onStarted} />
-			)}
+			{firsts.map((first) => (
+				<FirstSend first={first} key={first.session} onStarted={onStarted} />
+			))}
 		</div>
 	);
 }
 
 /**
- * `value` as the last render has it, once it is known: a call while it is `undefined` (still loading) waits until a
- * render knows it; `context`'s end ends the wait.
+ * What a send at `where` starts with (see `StartState`): a place refused, failed or making no session for the reader
+ * refuses at once, whatever still loads; failed Defaults refuse (their privacy and model are unknown); else it waits for
+ * what still loads.
+ */
+function startState(
+	held: Hold<typeof Workspace, readonly []>,
+	makes: Makes | undefined,
+	nearest: NearestDefaults,
+	models: readonly ProviderRows[] | undefined,
+	cantStart: string,
+	chosen: {
+		readonly where: WorkspaceId;
+		readonly model: ModelChoice | null;
+		readonly location: Location | null | undefined;
+	},
+): StartState {
+	switch (held.kind) {
+		case "unavailable":
+			return { kind: "refused", error: held.why ?? cantStart };
+		case "failed":
+			return { kind: "refused", error: held.error };
+		case "loading":
+			return nearest.kind === "failed" ? { kind: "refused", error: nearest.error } : WAITING;
+	}
+	const { make, present } = held.held.can;
+	if (make === undefined || present === undefined) return { kind: "refused", error: cantStart };
+	if (makes !== undefined && !mayMake(makes, SessionWorkspace)) return { kind: "refused", error: cantStart };
+	if (nearest.kind === "failed") return { kind: "refused", error: nearest.error };
+	if (makes === undefined || nearest.kind === "loading" || models === undefined) return WAITING;
+	return { kind: "ready", ...chosen, make, private: nearest.defaults?.shared === false };
+}
+
+/**
+ * `value` as the last commit has it, once it is known: a call while it is `undefined` (still loading) waits until a
+ * commit knows it; `context`'s end ends the wait.
  */
 function useWhenKnown<T>(value: T | undefined): (context: Context) => Promise<T> {
 	const latest = useRef(value);
@@ -184,17 +285,17 @@ function firstOffered(rows: readonly ProviderRows[] | undefined): ModelChoice | 
 
 /**
  * Sends `first` as the new session's first input once its conversation is held with Send, then opens the session (or
- * hands it to `onStarted`, given); a refusal ends it with the error (the composer gives the message back).
+ * hands it to `onStarted`, given); the session's agent thing or its conversation refused or failed, or held without
+ * Send, ends it with why (the composer gives the message back), as does the start screen closing first.
  */
 function FirstSend({
 	first,
-	onEnd,
 	onStarted,
 }: {
 	readonly first: FirstMessage;
-	readonly onEnd: () => void;
 	readonly onStarted: StartComposerProps["onStarted"];
 }) {
+	const { t } = useMessages(messages);
 	const links = useLinks();
 	// The new session's main conversation, once A answers it.
 	const main = useMainConversation(first.session);
@@ -204,6 +305,22 @@ function FirstSend({
 		NO_READ,
 	);
 	const sender = feed.kind === "ready" ? feed.held.can.send : undefined;
+	// Why the message can't go (`undefined`: it can, or it still waits for A or the conversation).
+	const refused =
+		main.kind === "failed"
+			? main.error
+			: main.kind === "unavailable" || feed.kind === "unavailable" || (feed.kind === "ready" && sender === undefined)
+				? t("firstNotSent")
+				: feed.kind === "failed"
+					? feed.error
+					: undefined;
+	const started = useEffectEvent((session: SessionId) => {
+		if (onStarted === undefined) links.open({ kind: "workspace", workspace: session });
+		else onStarted(session);
+	});
+	useEffect(() => {
+		if (refused !== undefined) first.done({ ok: false, error: new Error(refused) });
+	}, [refused, first]);
 	const sent = useRef(false);
 	useEffect(() => {
 		if (sender === undefined || sent.current) return;
@@ -215,12 +332,24 @@ function FirstSend({
 			.then(
 				() => {
 					first.done({ ok: true });
-					if (onStarted === undefined) links.open({ kind: "workspace", workspace: first.session });
-					else onStarted(first.session);
+					started(first.session);
 				},
 				(error: unknown) => first.done({ ok: false, error }),
-			)
-			.finally(onEnd);
-	}, [sender, first, links, onEnd, onStarted]);
+			);
+	}, [sender, first]);
+	// The screen closing before the send answered: the message goes back to its draft with why, never lost (a send
+	// under way settles first). Settled a microtask after the cleanup, unless the effect ran again meanwhile (React
+	// replaying a mount runs it again in the same commit).
+	const mounted = useRef(false);
+	const notSent = t("firstNotSent");
+	useEffect(() => {
+		mounted.current = true;
+		return () => {
+			mounted.current = false;
+			queueMicrotask(() => {
+				if (!mounted.current) first.done({ ok: false, error: new Error(notSent) });
+			});
+		};
+	}, [first, notSent]);
 	return null;
 }
