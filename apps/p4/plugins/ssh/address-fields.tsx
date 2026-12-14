@@ -101,29 +101,37 @@ export function AddressFields({
 	);
 }
 
-/** The owner's ssh aliases, asked once per form; none for anyone else (the object admits owners only). */
-function useAliases(
-	owner: boolean,
-): readonly { readonly alias: string; readonly port?: number; readonly user?: string }[] {
+/**
+ * The owner's ssh aliases, asked once per hold of them; none for anyone else (the object admits owners only), and none
+ * once the hold is gone (no longer an owner): what an answer found shows only while its hold is the one held.
+ */
+function useAliases(owner: boolean): readonly Alias[] {
 	const hold = useHeld(SshConfigHosts, owner ? {} : undefined, NO_READ);
 	const hosts = hold.kind === "ready" ? hold.held.plain : undefined;
-	const [aliases, setAliases] = useState<readonly { alias: string; port?: number; user?: string }[]>([]);
+	const [found, setFound] = useState<{ readonly of: object; readonly aliases: readonly Alias[] } | undefined>(
+		undefined,
+	);
 	useEffect(() => {
 		if (hosts === undefined) return;
 		let shown = true;
 		// Asked once, not under an action: a failure leaves no suggestions, nothing to report.
 		hosts
 			.list(BACKGROUND_CONTEXT)
-			.then((found) => {
-				if (shown) setAliases(found);
+			.then((aliases) => {
+				if (shown) setFound({ of: hosts, aliases });
 			})
 			.catch(() => {});
 		return () => {
 			shown = false;
 		};
 	}, [hosts]);
-	return aliases;
+	return hosts !== undefined && found?.of === hosts ? found.aliases : NO_ALIASES;
 }
+
+/** An alias of the owner's ssh configuration, with the port and user it gives. */
+type Alias = { readonly alias: string; readonly port?: number; readonly user?: string };
+
+const NO_ALIASES: readonly Alias[] = [];
 
 /** The aliases are asked for, not read. */
 const NO_READ = [] as const;

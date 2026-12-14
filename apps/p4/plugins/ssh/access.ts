@@ -22,6 +22,7 @@ import {
 	type Ctx,
 	type FacetHost,
 	forbidden,
+	int,
 	invalid,
 	keyed,
 	method,
@@ -53,24 +54,22 @@ import { fingerprintOf } from "./fingerprint.ts";
 import { makeManagedKey } from "./managed-key.ts";
 import { mastersSupported } from "./master.ts";
 import { messages } from "./messages.ts";
-import { SshTarget, TestArgs, TestRun } from "./own.ts";
+import { DraftOf, KeptRun, PasswordUse, SshTarget, StagedKey, TestArgs, type TestRun } from "./own.ts";
 import { sshPlugin } from "./plugin.ts";
+import { problemOf } from "./problems.ts";
 import { type RouteAuth, writeRoute } from "./route.ts";
 import { HostRuntime } from "./runtime.ts";
-import { checkKey, clearStaged, type Staged, Staging } from "./staging.ts";
+import { checkKey, clearStaged, type Staged, type StagedFor, Staging } from "./staging.ts";
 import { SshStore, type StoredHost, type StoredSignIn } from "./store.ts";
 import { runTest, type TestPlan, type TestSignIn } from "./tester.ts";
 
-/** A staged key's handle and public key, with the public key's type and fingerprint. */
-const StagedKey = obj({ handle: SecretHandle, publicKey: str(), type: str(), fingerprint: str() });
-
 /** The SSH hosts' one writer: see the file's head. */
 export const SshAccess = sshPlugin.local("access", {
-	version: 3,
+	version: 4,
 	params: {},
 	members: {
-		/** Each person's last Test connection (`null`: none), by person, in memory. */
-		runs: keyed(obj({ run: union([TestRun, nul()]) })),
+		/** Each person's last Test connection with the draft it was asked through (`null`: none), by person, in memory. */
+		runs: keyed(obj({ run: union([KeptRun, nul()]) })),
 		/** Each host's last connection problem (`null`: its last connection worked), by host, in memory. */
 		problems: keyed(obj({ problem: union([Problem, nul()]) })),
 		/**
@@ -103,18 +102,28 @@ export const SshAccess = sshPlugin.local("access", {
 		changeSignIn: method(obj({ machine: SshHostId, signIn: SignInChoice, person: opt(PersonId) })),
 		/** Prepares SSH host `machine` for a connection and answers what the connection needs. */
 		prepare: method(obj({ machine: SshHostId }), SshTarget),
-		/** Records SSH host `machine`'s last connection problem (`null`: it worked). */
-		report: method(obj({ machine: SshHostId, problem: union([Problem, nul()]) })),
+		/**
+		 * Records SSH host `machine`'s last connection problem (`null`: it worked), from a connection prepared at
+		 * `revision`: dropped once the host changed since (a newer connection's word stands) or is gone. A preparation
+		 * that fails records its own problem.
+		 */
+		report: method(obj({ machine: SshHostId, revision: int(), problem: union([Problem, nul()]) })),
 		/** Forgets SSH host `machine` (it is gone): its pins, its keys, its master, its files, its data. Safe to repeat. */
 		forget: method(obj({ machine: SshHostId })),
-		/** Stages `person`'s password; its handle. */
-		stagePassword: method(obj({ person: PersonId, password: str() }), SecretHandle),
-		/** Stages `person`'s pasted private key (checked: it must open); its handle and public key. */
-		stageKey: method(obj({ person: PersonId, key: str(), passphrase: opt(str()) }), StagedKey),
-		/** Makes Pi's key for `person`'s new host, staged; its handle and public key. */
-		stageManagedKey: method(obj({ person: PersonId }), StagedKey),
-		/** Runs `person`'s Test connection (their rights checked by the caller); its id (its states go to `runs`). */
-		test: method(obj({ person: PersonId, args: TestArgs }), str()),
+		/** Stages `person`'s password for `use` in their draft `draft`, replacing its last one; its handle. */
+		stagePassword: method(obj({ person: PersonId, draft: DraftOf, use: PasswordUse, password: str() }), SecretHandle),
+		/**
+		 * Stages `person`'s pasted private key (checked: it must open) in their draft `draft`, replacing its last one; its
+		 * handle and public key.
+		 */
+		stageKey: method(obj({ person: PersonId, draft: DraftOf, key: str(), passphrase: opt(str()) }), StagedKey),
+		/** Pi's key for `person`'s draft `draft`, staged: the one staged already while it waits, else a new one. */
+		stageManagedKey: method(obj({ person: PersonId, draft: DraftOf }), StagedKey),
+		/**
+		 * Runs `person`'s Test connection through their draft `draft` (their rights checked by the caller); its id (its
+		 * states go to `runs`).
+		 */
+		test: method(obj({ person: PersonId, draft: DraftOf, args: TestArgs }), str()),
 	},
 });
 
@@ -125,8 +134,9 @@ export function hostKeyAlias(machine: SshHostId): string {
 
 /** Each person's last Test connection, in memory: a page follows it; a restart forgets it. */
 const Runs = sshPlugin.document("runs", {
-	schema: obj({ run: union([TestRun, nul()]) }),
-	version: 2,
+	schema: obj({ run: union([KeptRun, nul()]) }),
+	// 3: the run names the draft it was asked through. Kept in memory only, so nothing older is ever read.
+	version: 3,
 	keyed: true,
 	initial: () => ({ run: null }),
 });
@@ -162,9 +172,10 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 			live.resolve(ctx);
 			await untilAborted(ctx).finally(async () => {
 				staging.close();
-				// The tests' children stop with the object: ended, and awaited.
+				// The tests' children stop with the object: ended, and awaited, also those a newer test ended that still
+				// unwind.
 				for (const { stop } of tests.values()) stop.abort();
-				await Promise.all([...tests.values()].map(({ done }) => done));
+				await Promise.all([...running]);
 			});
 		});
 		const files = filesOf(() => serverRuntime.value.dataDir);
@@ -181,8 +192,10 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 			}
 			return files.route(machine);
 		};
-		// Each person's running test, ended by the next, its deadline, or the object's end.
-		const tests = new Map<PersonId, { readonly stop: AbortController; readonly done: Promise<unknown> }>();
+		// Each person's running test, ended by the next, its deadline, or the object's end; and every test still
+		// unwinding (one a newer test ended stops its children before it settles).
+		const tests = new Map<PersonId, { readonly stop: AbortController }>();
+		const running = new Set<Promise<unknown>>();
 		/** Runs `step` for host `machine` once every earlier step for it settled. */
 		const locked = <T>(machine: SshHostId, step: () => Promise<T>): Promise<T> => {
 			const next = (chains.get(machine) ?? Promise.resolve()).catch(() => {}).then(step);
@@ -219,6 +232,15 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 			await store.set({ thing: machine, host: cleaned }, ctx);
 			return cleaned;
 		};
+		/** Records host `machine`'s last connection problem, unless a newer one's stands (see `report`). */
+		const recordProblem = (machine: SshHostId, problem: Problem | null, ctx: Ctx<P4Principal>) =>
+			problems.change(
+				machine,
+				(draft) => {
+					draft.problem = problem;
+				},
+				ctx,
+			);
 		/** `choice` as stored: a staged secret of `person` taken into the vault for host `machine`. */
 		const signInOf = async (
 			machine: SshHostId,
@@ -245,6 +267,7 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 		const testSignIn = async (
 			choice: NonNullable<TestArgs["signIn"]>,
 			args: TestArgs,
+			machine: DraftOf["machine"],
 			person: PersonId,
 			ctx: Ctx<P4Principal>,
 		): Promise<TestSignIn> => {
@@ -257,9 +280,8 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 				case "pasted":
 					return copyOf(staging.peek(person, choice.handle));
 				case "saved": {
-					const { machine } = args;
-					const stored = machine === undefined ? undefined : await store.hosts.get(machine, ctx);
-					if (machine === undefined || stored === undefined) throw staleHandle();
+					const stored = machine === "" ? undefined : await store.hosts.get(machine, ctx);
+					if (machine === "" || stored === undefined) throw staleHandle();
 					if (stored.signIn.kind === "system") await ownerOnly(person, ctx);
 					const elsewhere =
 						stored.address.host !== args.address.host ||
@@ -287,11 +309,55 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 			});
 		};
 		/** Settings' test without new keys: host `machine`'s own pins, while the test keeps its host and port. */
-		const ownPins = async (args: TestArgs, ctx: Ctx<P4Principal>): Promise<readonly string[]> => {
-			const stored = args.machine === undefined ? undefined : await store.hosts.get(args.machine, ctx);
+		const ownPins = async (
+			args: TestArgs,
+			machine: DraftOf["machine"],
+			ctx: Ctx<P4Principal>,
+		): Promise<readonly string[]> => {
+			const stored = machine === "" ? undefined : await store.hosts.get(machine, ctx);
 			if (stored === undefined) return [];
 			const same = stored.address.host === args.address.host && stored.address.port === args.address.port;
 			return same ? stored.hostKeys : [];
+		};
+		/** Prepares host `machine` (stored as `found`) for a connection: what the connection needs. */
+		const prepared = async (machine: SshHostId, found: StoredHost, ctx: Ctx<P4Principal>): Promise<SshTarget> => {
+			const stored = await cleanUp(machine, found, ctx);
+			if (!sameKeys(trusted.get(machine), stored.hostKeys)) await trust(machine, stored.address, stored.hostKeys);
+			const base = {
+				...addressOf(stored.address),
+				knownHostsFile: files.knownHosts,
+				hostKeyAlias: hostKeyAlias(machine),
+				revision: stored.revision,
+			};
+			const { signIn } = stored;
+			switch (signIn.kind) {
+				case "system":
+					return signIn.identityFile === undefined ? base : { ...base, identityFile: signIn.identityFile };
+				case "password": {
+					if (!mastersSupported()) throw noPasswordHere();
+					const routed = await route(machine, stored.address, "password");
+					const password = () =>
+						withSecret(secrets, { thing: machine, token: signIn.token }, (bytes) => Buffer.from(bytes), ctx);
+					const target = { ...base, configFile: routed };
+					const master = await runtime.value.master(machine, stored.revision, target, password);
+					return { ...target, controlPath: master.controlPath };
+				}
+				case "managed":
+				case "pasted": {
+					const socket = await agent.value.socket();
+					if (!(await agent.value.holds(machine, signIn.publicKey))) {
+						await mkdir(files.keys, { recursive: true, mode: 0o700 });
+						await writeFile(files.publicKey(machine), `${signIn.publicKey}\n`, { mode: 0o600 });
+						await loadKey(secrets, runtime.value, agent.value, machine, signIn, ctx);
+					}
+					return {
+						...base,
+						identityFile: files.publicKey(machine),
+						identityAgent: socket,
+						configFile: await route(machine, stored.address, "key"),
+					};
+				}
+			}
 		};
 		return {
 			runs,
@@ -342,7 +408,7 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 						retired: signIn === undefined ? old.retired : [...old.retired, ...retiredOf(old.signIn)],
 					};
 					await store.set({ thing: machine, host: next }, ctx);
-					await runtime.value.drop(machine);
+					await runtime.value.forget(machine);
 					await cleanUp(machine, next, ctx);
 					return null;
 				}),
@@ -359,7 +425,7 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 						retired: [...old.retired, ...retiredOf(old.signIn)],
 					};
 					await store.set({ thing: machine, host: next }, ctx);
-					await runtime.value.drop(machine);
+					await runtime.value.forget(machine);
 					await cleanUp(machine, next, ctx);
 					return null;
 				}),
@@ -367,60 +433,21 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 				locked(machine, async () => {
 					const found = await store.hosts.get(machine, ctx);
 					if (found === undefined) throw new Error(`ssh: no SSH host ${machine}`);
-					const stored = await cleanUp(machine, found, ctx);
-					if (!sameKeys(trusted.get(machine), stored.hostKeys))
-						await trust(machine, stored.address, stored.hostKeys);
-					const base = {
-						...addressOf(stored.address),
-						knownHostsFile: files.knownHosts,
-						hostKeyAlias: hostKeyAlias(machine),
-						revision: stored.revision,
-					};
-					const { signIn } = stored;
-					switch (signIn.kind) {
-						case "system":
-							return signIn.identityFile === undefined ? base : { ...base, identityFile: signIn.identityFile };
-						case "password": {
-							if (!mastersSupported()) throw noPasswordHere();
-							const routed = await route(machine, stored.address, "password");
-							const password = () =>
-								withSecret(
-									secrets,
-									{ thing: machine, token: signIn.token },
-									(bytes) => Buffer.from(bytes),
-									ctx,
-								);
-							const target = { ...base, configFile: routed };
-							const master = await runtime.value.master(machine, stored.revision, target, password);
-							return { ...target, controlPath: master.controlPath };
-						}
-						case "managed":
-						case "pasted": {
-							const socket = await agent.value.socket();
-							if (!(await agent.value.holds(machine, signIn.publicKey))) {
-								await mkdir(files.keys, { recursive: true, mode: 0o700 });
-								await writeFile(files.publicKey(machine), `${signIn.publicKey}\n`, { mode: 0o600 });
-								await loadKey(secrets, runtime.value, agent.value, machine, signIn, ctx);
-							}
-							return {
-								...base,
-								identityFile: files.publicKey(machine),
-								identityAgent: socket,
-								configFile: await route(machine, stored.address, "key"),
-							};
-						}
-					}
+					// A preparation that fails is the host's last problem: recorded here, in order with the writes, so a
+					// change made since never gets an older preparation's word.
+					return prepared(machine, found, ctx).catch(async (error: unknown) => {
+						await recordProblem(machine, problemOf(error), ctx);
+						throw error;
+					});
 				}),
-			report: async ({ machine, problem }, ctx) => {
-				await problems.change(
-					machine,
-					(draft) => {
-						draft.problem = problem;
-					},
-					ctx,
-				);
-				return null;
-			},
+			report: ({ machine, revision, problem }, ctx) =>
+				locked(machine, async () => {
+					const stored = await store.hosts.get(machine, ctx);
+					// A host gone, or changed since this connection was prepared: a newer connection tells.
+					if (stored?.revision !== revision) return null;
+					await recordProblem(machine, problem, ctx);
+					return null;
+				}),
 			forget: ({ machine }, ctx) =>
 				locked(machine, async () => {
 					const stored = await store.hosts.get(machine, ctx);
@@ -429,7 +456,7 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 					for (const { publicKey } of keys) {
 						if (publicKey !== "") await agent.value.remove(publicKey);
 					}
-					await runtime.value.drop(machine);
+					await runtime.value.forget(machine);
 					trusted.delete(machine);
 					routed.delete(machine);
 					const alias = hostKeyAlias(machine);
@@ -441,12 +468,13 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 					await store.clear({ thing: machine }, ctx);
 					return null;
 				}),
-			stagePassword: async ({ person, password }) => {
+			stagePassword: async ({ person, draft, use, password }) => {
 				if (!mastersSupported()) throw noPasswordHere();
-				return staging.put(person, { kind: "password", password: Buffer.from(password) });
+				return staging.put(person, { draft, use }, { kind: "password", password: Buffer.from(password) });
 			},
-			stageKey: async ({ person, key, passphrase }) => {
-				staging.room(person);
+			stageKey: async ({ person, draft, key, passphrase }) => {
+				const use: StagedFor = { draft, use: "pasted" };
+				staging.room(person, use);
 				const privateKey = Buffer.from(`${key.replaceAll("\r\n", "\n").trim()}\n`);
 				const phrase = passphrase === undefined ? undefined : Buffer.from(passphrase);
 				const publicKey = await checkKey(privateKey, phrase, runtime.value.broker, runtime.value.dir).catch(
@@ -457,9 +485,19 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 					},
 				);
 				const staged: Staged = { kind: "key", managed: false, privateKey, passphrase: phrase, publicKey };
-				return { handle: staging.put(person, staged), publicKey, ...fingerprintOf(publicKey) };
+				return { handle: staging.put(person, use, staged), publicKey, ...fingerprintOf(publicKey) };
 			},
-			stageManagedKey: async ({ person }) => {
+			stageManagedKey: async ({ person, draft }) => {
+				const use: StagedFor = { draft, use: "managed" };
+				// The key this draft shows already, while it waits: a form opened again shows the same key.
+				const kept = staging.waiting(person, use);
+				if (kept?.staged.kind === "key") {
+					return {
+						handle: kept.handle,
+						publicKey: kept.staged.publicKey,
+						...fingerprintOf(kept.staged.publicKey),
+					};
+				}
 				const { privateKey, publicKey } = makeManagedKey("p4-ssh");
 				const staged: Staged = {
 					kind: "key",
@@ -469,12 +507,13 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 					publicKey,
 				};
 				privateKey.fill(0);
-				return { handle: staging.put(person, staged), publicKey, ...fingerprintOf(publicKey) };
+				return { handle: staging.put(person, use, staged), publicKey, ...fingerprintOf(publicKey) };
 			},
-			test: async ({ person, args }, ctx) => {
+			test: async ({ person, draft, args }, ctx) => {
 				oneKeyPerType(args.hostKeys);
-				const signIn = args.signIn === undefined ? undefined : await testSignIn(args.signIn, args, person, ctx);
-				const hostKeys = args.hostKeys.length > 0 ? args.hostKeys : await ownPins(args, ctx);
+				const signIn =
+					args.signIn === undefined ? undefined : await testSignIn(args.signIn, args, draft.machine, person, ctx);
+				const hostKeys = args.hostKeys.length > 0 ? args.hostKeys : await ownPins(args, draft.machine, ctx);
 				const installKey = args.install === undefined ? undefined : staging.peek(person, args.install.key);
 				const installPassword =
 					args.install === undefined ? undefined : staging.peek(person, args.install.password);
@@ -488,13 +527,18 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 				tests.get(person)?.stop.abort();
 				const stop = new AbortController();
 				const deadline = setTimeout(() => stop.abort(), TEST_MS);
-				const show = async (run: TestRun) => {
-					if (stop.signal.aborted && run.status === "running") return;
+				// Only the person's current test reports: one a newer test ended may still be unwinding, and its end
+				// would replace the newer run. The current one's deadline ends it with a report, its steps still
+				// unwinding after that tell nothing.
+				const current = () => tests.get(person)?.stop === stop;
+				const show = async (test: TestRun) => {
+					if (!current() || (stop.signal.aborted && test.status === "running")) return;
 					const own = await live.promise;
+					if (!current()) return;
 					await runs.change(
 						person,
-						(draft) => {
-							draft.run = run;
+						(kept) => {
+							kept.run = { draft, test };
 						},
 						own,
 					);
@@ -508,8 +552,10 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 						if (signIn !== undefined) clearTest(signIn);
 						install?.password.fill(0);
 						if (tests.get(person)?.stop === stop) tests.delete(person);
+						running.delete(done);
 					});
-				tests.set(person, { stop, done });
+				tests.set(person, { stop });
+				running.add(done);
 				return id;
 			},
 		};

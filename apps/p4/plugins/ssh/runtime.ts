@@ -122,6 +122,15 @@ export class HostRuntime {
 		await kept.master.close();
 	}
 
+	/**
+	 * Forgets host `machine`'s sign-in state (it changed or is gone): its master ends and a sign-in refused before is
+	 * forgotten, so a deleted host keeps nothing here.
+	 */
+	async forget(machine: SshHostId): Promise<void> {
+		this.#refused.delete(machine);
+		await this.drop(machine);
+	}
+
 	/** Ends every master and the broker, and removes the folder. */
 	async close(): Promise<void> {
 		for (const machine of [...this.#masters.keys()]) await this.drop(machine);

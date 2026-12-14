@@ -37,7 +37,8 @@ function personOf(w: PageWorld) {
 function buildBox(w: PageWorld): Promise<SshHostId> {
 	return w.page.server.host.root(async (ctx) => {
 		const person = personOf(w);
-		const staged = await (await ctx.get(SshAccess, {})).stageManagedKey({ person }, ctx);
+		const draft = { workspace: w.team, machine: "" as const };
+		const staged = await (await ctx.get(SshAccess, {})).stageManagedKey({ person, draft }, ctx);
 		const things = await ctx.get(Things, {});
 		const input = {
 			address: { host: "build.example" },

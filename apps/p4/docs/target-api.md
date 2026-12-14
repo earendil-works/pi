@@ -1752,15 +1752,20 @@ which a watchdog kills when the worker dies without its close; on Windows only w
   tools, as the session's worker reports them to `pi.mcp.file-report` (section 9, "Reaching the worker"); `null` while
   no worker reports. So showing the Settings part never starts a worker nor keeps one up; it says the session isn't
   running instead.
-- **The SSH host** (`pi.ssh.host`, the ssh plugin; version 2, version 1's holders refused): its address (`{ host, port?,
-  user? }`) and its sign-in in its own store, given with the trusted keys' fingerprints, the last connection problem,
-  `setAddress` and `setSignIn` by its Edit tick (people). A sign-in is a password, Pi's key, a pasted private key
+- **The SSH host** (`pi.ssh.host`, the ssh plugin; version 3, older holders refused): its address (`{ host, port?,
+  user? }`) and its sign-in in its own store, given with the trusted keys' fingerprints (a list, one row per key type),
+  the last connection problem (one from a connection prepared before the host changed is dropped), `setAddress` and
+  `setSignIn` by its Edit tick (people). A sign-in is a password, Pi's key, a pasted private key
   (OpenSSH or PEM, with an optional passphrase), or the server machine's own SSH setup (owners only). Every secret
-  (password, key, passphrase) reaches the server staged in the person's own `SshDraft` under a one-time handle (target
-  §15's rule: never in a make's input), and goes into the vault at the make or `setSignIn` that takes it.
-  `SshDraft.test` runs Test connection on the server, each step live (reach: DNS and TCP; host key: new, matching the
-  server user's `~/.ssh/known_hosts`, or changed, never trusted silently; sign-in: the methods the host offers on a
-  refusal; Pi on the host: system, home, round trip), for a person who may make the host there or holds Edit on it. One
+  (password, key, passphrase) reaches the server staged in the person's own `SshDraft { workspace, machine }` (a make's,
+  `machine` `""`, or one host's Settings') under a one-time handle (target §15's rule: never in a make's input), one per
+  use of the draft (staging again replaces it; Pi's key is handed out again while it waits), and goes into the vault
+  at the make or `setSignIn` that takes it. `SshDraft.test` runs Test connection on the server, each step live (reach:
+  DNS and TCP; host key: new, matching the server user's `~/.ssh/known_hosts`, or changed, never trusted silently;
+  sign-in: the methods the host offers on a refusal; Pi on the host: system, home, round trip), for a person who may
+  make the host there (a make) or holds Edit on it (its Settings); its `run` (passed only through Pi on the host,
+  checked for the host key alone), `steps` and `presented` keys (lists) are the person's last test while it was asked
+  through that draft. Only the person's current test reports: one a newer test ended never replaces it. One
   writer on the server runs a host's makes, saves, connection preparations and delete one at a time, and pins trusted
   keys at the make or save that brings them (only the server writes Pi's known-hosts file). A saved password or pasted
   key stays bound to its destination: a new host, port or host key comes with the sign-in again, and a test of the saved

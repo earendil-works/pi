@@ -2,7 +2,8 @@
 // and after each drop. It prepares the host (`SshAccess`: trusted keys, its key in Pi's agent or its master
 // connection), connects over SSH and waits for the daemon's `hello`, so a host that can't be reached now (offline, a
 // sign-in refused, no daemon for its system) makes it unavailable (`machineStatus`); what went wrong is kept as the
-// host's last problem for its Settings, and cleared by the next connection that works. The host is the whole remote
+// host's last problem for its Settings (one from a connection prepared before the host changed is dropped), and
+// cleared by the next connection that works. The host is the whole remote
 // machine from `/`, its platform the system pi-env detected, its kept terminals through the same connection; nothing
 // of Pi's is on it to hide. The keeper closes what a connect opened.
 
@@ -36,18 +37,21 @@ async function connectHost(
 	machine: SshHostId,
 	context: Context,
 ): Promise<MachineConnection> {
+	// A preparation that fails records its problem itself; what follows reports at the revision it was prepared for, so
+	// a host changed since keeps the newer connection's word.
+	const target = await access.prepare({ machine }, context);
+	const { revision } = target;
 	let opened: ReturnType<typeof connectTo> | undefined;
 	let home: FolderPath;
 	try {
-		const target = await access.prepare({ machine }, context);
 		opened = connectTo(target, { sshConnection, piEnvDaemons });
 		home = (await opened.connection.info(context.abortSignal)).home as FolderPath;
 	} catch (error) {
 		opened?.connection.close();
-		await access.report({ machine, problem: problemOf(error) }, context);
+		await access.report({ machine, revision, problem: problemOf(error) }, context);
 		throw error;
 	}
-	await access.report({ machine, problem: null }, context);
+	await access.report({ machine, revision, problem: null }, context);
 	const { connection, remote } = opened;
 	const env = new RemoteExecutionEnv({ connection, id: filesOf(machine), cwd: ROOT });
 	// The connection started, so pi-env detected the host's system.
