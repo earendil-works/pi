@@ -62,7 +62,7 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
-.error {
+.problem {
 	-webkit-user-select: text;
 	user-select: text;
 }
