@@ -1,8 +1,9 @@
 // The MCP server's Settings face: the status line under its name (`McpServerStatus`: Connected with its tools' count,
 // Connecting…, Can't connect, Needs a sign-in), and its Settings part (`McpServerSettings`): what went wrong in plain
 // words with the details to expand or copy, "Tools 3 ›" opening the tools the server lists in a sheet, then for Edit
-// (unless the part is read-only) how it is reached (`TransportFields`) with Save once changed, Sign in while the server
-// asks for it, Sign in again and Sign out while a sign-in is kept (Auth's sign-in form in a sheet,
+// (unless the part is read-only) how it is reached (`TransportFields`: as edited, else the server's own, followed, so
+// another editor's save shows) with Save once changed, Sign in while the server asks for it (its sheet the row's own:
+// it goes with the server's HTTP address), Sign in again and Sign out while a sign-in is kept (Auth's sign-in form in a sheet,
 // started through the server, its finished attempt handed to `signIn`), and Reconnect; read only (shown from above),
 // how it is reached as values (`TransportRows`), nothing to press. A server signed in through a
 // sign-in source (Radius's) says so, and offers Reconnect alone: its address and sign-in are the source's.
@@ -32,7 +33,7 @@ import {
 import { SignInForm } from "@earendil-works/p4/v1/web/auth";
 import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { memo, useMemo, useState } from "react";
-import type { McpServerKind, McpStatus, McpTool, McpTransport } from "./contract.ts";
+import type { McpServerId, McpServerKind, McpStatus, McpTool, McpTransport } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { MCP_FLOW, OAUTH, sameTransport, statusProblem } from "./own.ts";
 import styles from "./server-settings.module.css";
@@ -86,15 +87,6 @@ export function McpServerSettings({ thing, held, readOnly }: ThingSettingsProps<
 	const transport = useWatch(editing?.transport);
 	const signedIn = useWatch(editing?.signedIn);
 	const edit = readOnly ? undefined : editing;
-	const action = useAction(held);
-	// A sign-in starts through the thing (Edit); the server reads the page's origin from Chord's admission of its link.
-	const forThing = useMemo(
-		() =>
-			edit === undefined
-				? undefined
-				: { thing, start: (method: string, context: Context) => edit.startSignIn({ method }, context) },
-		[edit, thing],
-	);
 	if (status === undefined || tools === undefined) return null;
 	const problem = statusProblem(status);
 	const signIn: SignInRow =
@@ -122,30 +114,8 @@ export function McpServerSettings({ thing, held, readOnly }: ThingSettingsProps<
 				<TransportRows transport={transport} />
 			) : null}
 			{edit === undefined || source !== null || transport === undefined || transport === null ? null : (
-				<Editing
-					edit={edit}
-					held={held}
-					onSignIn={() => sheet.open(SIGN_IN_SHEET)}
-					signIn={signIn}
-					transport={transport}
-				/>
+				<Editing edit={edit} held={held} signIn={signIn} thing={thing} transport={transport} />
 			)}
-			{edit !== undefined && transport?.kind === "http" && sheet.isOpen(SIGN_IN_SHEET) ? (
-				<SheetFrame onClose={sheet.close} title={t("signInAction")}>
-					<SignInForm
-						flow={MCP_FLOW}
-						forThing={forThing}
-						// A page not served over HTTPS has no HTTPS return: its browser method returns locally already.
-						methods={location.protocol === "https:" ? undefined : HTTP_PAGE_METHODS}
-						name={nameOf(transport)}
-						onDone={async (attempt) => {
-							const signed = await action.run((ctx) => edit.signIn({ attempt }, ctx));
-							if (signed.kind === "done") sheet.close();
-						}}
-					/>
-					<ErrorLine text={action.error} />
-				</SheetFrame>
-			) : null}
 			{sheet.isOpen(TOOLS_SHEET) ? (
 				<SheetFrame onClose={sheet.close} title={t("tools")}>
 					<ToolList tools={tools} />
@@ -190,49 +160,53 @@ type HeldServer = Held<typeof McpServerKind.contract>;
  */
 type SignInRow = "ask" | "again" | "none";
 
-/** How the server is reached, Save once changed, the sign-in's rows (`signIn`, opening with `onSignIn`), Reconnect. */
+/**
+ * How the server is reached (as edited, else the server's own, followed: another editor's change shows), Save once
+ * changed, the sign-in's rows (`signIn`) with its sheet for an HTTP server, Reconnect.
+ */
 function Editing({
+	thing,
 	edit,
 	held,
 	transport,
 	signIn,
-	onSignIn,
 }: {
+	readonly thing: McpServerId;
 	readonly edit: Edit;
 	readonly held: HeldServer;
 	readonly transport: McpTransport;
 	readonly signIn: SignInRow;
-	readonly onSignIn: () => void;
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
-	const [draft, setDraft] = useState(() => draftOf(transport));
+	// What the person typed; none: the server's transport, as it changes.
+	const [edited, setEdited] = useState<ReturnType<typeof draftOf> | undefined>(undefined);
+	const saved = useMemo(() => draftOf(transport), [transport]);
+	const draft = edited ?? saved;
 	const checked = useMemo(() => checkedTransport(draft), [draft]);
 	const changed = checked.kind === "ready" && !sameTransport(checked.transport, transport);
 	return (
 		<Stack align="stretch" gap="small">
-			<TransportFields onChange={setDraft} value={draft} />
+			<TransportFields onChange={setEdited} value={draft} />
 			{checked.kind === "missing" ? <RowNote>{t(checked.key)}</RowNote> : null}
 			<div>
 				<Button
 					data-mcp-save
 					disabled={!changed || action.pending}
-					onClick={() => {
-						if (checked.kind === "ready")
-							action.run((ctx) => edit.setTransport({ transport: checked.transport }, ctx));
+					onClick={async () => {
+						if (checked.kind !== "ready") return;
+						const sent = edited;
+						const result = await action.run((ctx) => edit.setTransport({ transport: checked.transport }, ctx));
+						// Saved: the fields follow the server again, unless typed on since.
+						if (result.kind === "done") setEdited((now) => (now === sent ? undefined : now));
 					}}
 				>
 					{t("save")}
 				</Button>
 			</div>
 			<RowList>
-				{signIn === "none" ? null : (
-					<ActionRow
-						data={{ ...PANE_OPENS, "data-mcp-sign-in": signIn }}
-						Icon={KeyIcon}
-						label={t(signIn === "ask" ? "signInAction" : "signInAgainAction")}
-						onChoose={onSignIn}
-					/>
+				{transport.kind !== "http" || signIn === "none" ? null : (
+					<SignIn edit={edit} held={held} signIn={signIn} thing={thing} transport={transport} />
 				)}
 				{signIn === "again" ? (
 					<ActionRow
@@ -253,6 +227,62 @@ function Editing({
 			</RowList>
 			<ErrorLine text={action.error} />
 		</Stack>
+	);
+}
+
+/**
+ * The sign-in row of an HTTP server (Sign in, or Sign in again) and, while open, its sheet: Auth's form, signing the
+ * server in through the thing. The sheet is this component's own, so a server that stops asking (another editor gave it
+ * a program to run) takes its sheet and its history entry with it; a sign-in answering after its sheet was closed closes
+ * no other.
+ */
+function SignIn({
+	thing,
+	edit,
+	held,
+	transport,
+	signIn,
+}: {
+	readonly thing: McpServerId;
+	readonly edit: Edit;
+	readonly held: HeldServer;
+	readonly transport: Extract<McpTransport, { readonly kind: "http" }>;
+	readonly signIn: Exclude<SignInRow, "none">;
+}) {
+	const { t } = useMessages(messages);
+	const sheet = useSheet();
+	const action = useAction(held);
+	// A sign-in starts through the thing (Edit); the server reads the page's origin from Chord's admission of its link.
+	const forThing = useMemo(
+		() => ({ thing, start: (method: string, context: Context) => edit.startSignIn({ method }, context) }),
+		[edit, thing],
+	);
+	return (
+		<>
+			<ActionRow
+				data={{ ...PANE_OPENS, "data-mcp-sign-in": signIn }}
+				Icon={KeyIcon}
+				label={t(signIn === "ask" ? "signInAction" : "signInAgainAction")}
+				onChoose={() => sheet.open(SIGN_IN_SHEET)}
+			/>
+			{sheet.isOpen(SIGN_IN_SHEET) ? (
+				<SheetFrame onClose={sheet.close} title={t("signInAction")}>
+					<SignInForm
+						flow={MCP_FLOW}
+						forThing={forThing}
+						// A page not served over HTTPS has no HTTPS return: its browser method returns locally already.
+						methods={location.protocol === "https:" ? undefined : HTTP_PAGE_METHODS}
+						name={nameOf(transport)}
+						onDone={async (attempt) => {
+							const signed = await action.run((ctx) => edit.signIn({ attempt }, ctx));
+							// Closed meanwhile (Back), the sheet isn't this one's to close: another may be open.
+							if (signed.kind === "done" && sheet.isOpen(SIGN_IN_SHEET)) sheet.close();
+						}}
+					/>
+					<ErrorLine text={action.error} />
+				</SheetFrame>
+			) : null}
+		</>
 	);
 }
 
