@@ -322,8 +322,8 @@ export const AccountState = union([
 export type AccountState = Static<typeof AccountState>;
 
 /**
- * Version 5: Global Radius owns the OAuth credential. Only the owner can sign in or out and switch the linked model provider
- * on or off. Standalone providers keep their own credentials and are never linked by signing in here.
+ * Version 5: Global Radius owns the OAuth credential. Only the owner can sign in or out and switch the model provider
+ * over that sign-in on or off. Radius model providers with their own sign-in keep their credentials.
  */
 const RadiusAccountV5 = RadiusAccountV4.evolve((e) =>
 	e
@@ -426,6 +426,3 @@ export const RadiusModels = radiusPlugin.thing("models", {
 	ticks: {},
 	input: obj({}),
 });
-
-/** The id of Radius's models in Pi. */
-export type RadiusModelsId = IdOf<typeof RadiusModels>;

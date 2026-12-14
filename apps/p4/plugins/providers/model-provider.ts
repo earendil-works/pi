@@ -66,7 +66,7 @@ export function serveBuiltInKind(
 	});
 }
 
-/** Only a person supplies or replaces a standalone provider's credential. */
+/** Only a person supplies or replaces a model provider's credential. */
 function personOf(by: By, flow: FlowName): PersonId {
 	if (by.kind !== "person" || by.person === undefined) {
 		throw invalid("args", `providers: a person signs in to ${flow}`, { message: messages.message("noAttempt") });

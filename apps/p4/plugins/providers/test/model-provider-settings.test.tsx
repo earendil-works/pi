@@ -15,9 +15,9 @@ import { own } from "./own-ids.ts";
 
 const pi = ids.workspace("pi");
 const Radius = builtInKindOf("radius")!;
-const standalone = ids.thing("standalone", Radius);
+const personal = ids.thing("personal", Radius);
 
-function Provider({ thing }: { readonly thing: typeof standalone }) {
+function Provider({ thing }: { readonly thing: typeof personal }) {
 	return (
 		<>
 			<ThingPart part="Status" thing={thing} workspace={pi} />
@@ -45,7 +45,7 @@ describe("a Radius model provider", () => {
 					workspace: pi,
 					kind: Pi.name,
 					name: "Root",
-					things: [{ thing: standalone, kind: Radius.name, name: "Personal", ticks: ["manage", "read"] }],
+					things: [{ thing: personal, kind: Radius.name, name: "Personal", ticks: ["manage", "read"] }],
 				},
 				builtIns: ["things", "mentions", "transcript", "preferences", "providers"],
 				components: [componentOf(SignInForm, FinishedSignIn)],
@@ -71,8 +71,8 @@ describe("a Radius model provider", () => {
 
 	afterEach(() => page.close(context));
 
-	it("keeps a standalone provider's own sign-in", async () => {
-		page.render(<Provider thing={standalone} />);
+	it("keeps a provider's own sign-in", async () => {
+		page.render(<Provider thing={personal} />);
 		await page.screen.findByText("Signed in · subscription");
 		await page.screen.findByText("Sign in again");
 		await page.screen.findByText("Models");
@@ -80,7 +80,7 @@ describe("a Radius model provider", () => {
 	});
 
 	it("says a refused Sign in again inside its sheet, which stays open", async () => {
-		page.render(<Provider thing={standalone} />);
+		page.render(<Provider thing={personal} />);
 		await page.user.click(await page.screen.findByText("Sign in again"));
 		await page.user.click(await page.screen.findByRole("button", { name: "Finish" }));
 		const sheetError = () =>

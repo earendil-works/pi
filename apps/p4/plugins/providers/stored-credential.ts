@@ -1,12 +1,14 @@
-// A pi-ai credential kept in Secrets under a thing and selected by a row of its owner's store (a model provider's in
-// this plugin's store; any plugin's credential of its own), and one request's auth from it (`authorizeKept`), refreshed
-// when it expired. A provider may refuse its old refresh token after rotating it, so a refresh runs under the row's
-// lease (`holder`: the server host's incarnation), which serializes refreshes across the owner's reloads: a lease of a
-// host that is gone holds nothing; one of the host still running is waited for, never taken. A refresh writes the
-// rotated credential at its leased token before it releases the lease, through a reference that outlives the caller and
-// the owner's object; its metadata and the release count only while the row still selects that token. A credential that
-// needed sign-in again is refused at once for a while (`cooling`): pi-ai reports a refresh refusal and a network
-// failure alike. Only the server resolves credentials; nothing a provider threw is logged but pi-ai's error codes.
+// A pi-ai credential stored in Secrets under a thing and selected by a row of its owner's store (a model provider's in
+// this plugin's store; any plugin's credential of its own), and one request's auth from it (`authorizeStored`),
+// refreshed when it expired. The owner gives one transactional step on its row (`CredentialRow.step`); the rules on it
+// live here: a change counts only while the row still selects the token it was made for (`settleStored`). A provider
+// may refuse its old refresh token after rotating it, so a refresh runs under the row's lease (`holder`: the server
+// host's incarnation), which serializes refreshes across the owner's reloads: a lease of a host that is gone holds
+// nothing; one of the host still running is waited for, never taken. A refresh writes the rotated credential at its
+// leased token before it releases the lease, through a reference that outlives the caller and the owner's object; its
+// metadata and the release count only while the row still selects that token. A credential that needed sign-in again is
+// refused at once for a while (`cooling`): pi-ai reports a refresh refusal and a network failure alike. Only the server
+// resolves credentials; nothing a provider threw is logged but pi-ai's error codes.
 
 import {
 	type Api,
@@ -33,7 +35,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { createModels, ModelsError } from "@earendil-works/p4/v1/server";
 import { MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
-import type { KeptChange, KeptCredential, KeptLease, KeptRow } from "./contract.server.ts";
+import type { CredentialChange, CredentialRow, StoredCredential } from "./contract.server.ts";
 import type { ModelId, RequestAuth } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { providersPlugin } from "./plugin.ts";
@@ -42,21 +44,21 @@ import { providersPlugin } from "./plugin.ts";
 export const RELEASED = { holder: "" } as const;
 
 /**
- * One request's auth from `kept`, the credential its owner's row selects now: refreshed when it expired, under the
+ * One request's auth from `stored`, the credential its owner's row selects now: refreshed when it expired, under the
  * row's lease (`row`, the owner's writes). Throws `pi.providers.sign-in-again` while it needs a sign-in again (a
  * refresh refused, a credential unusable or refused by pi-ai, cooling), `pi.providers.auth-failed` for any other
  * failure (logged by pi-ai's error code only). The owner runs one at a time per credential.
  */
-export async function authorizeKept(
-	kept: KeptCredential,
+export async function authorizeStored(
+	stored: StoredCredential,
 	pi: Provider,
-	row: KeptRow,
+	row: CredentialRow,
 	ctx: Ctx<P4Principal>,
 ): Promise<RequestAuth> {
-	if (cooling(kept.failedAt)) throw needsSignIn(kept.thing);
+	if (cooling(stored.failedAt)) throw needsSignIn(stored.thing);
 	const authorization: Authorization = { needsSignIn: false };
 	const models = createModels({
-		credentials: credentialsOf(kept, pi, row, authorization, ctx),
+		credentials: credentialsOf(stored, pi, row, authorization, ctx),
 		authContext: NO_AMBIENT,
 	});
 	models.setProvider(pi);
@@ -64,42 +66,62 @@ export async function authorizeKept(
 	try {
 		result = await models.getAuth(pi.id);
 	} catch (error) {
-		reportError(`providers: ${kept.thing}: its request auth failed`, nameOf(error), ctx);
-		if (authorization.needsSignIn) throw needsSignIn(kept.thing);
+		reportError(`providers: ${stored.thing}: its request auth failed`, nameOf(error), ctx);
+		if (authorization.needsSignIn) throw needsSignIn(stored.thing);
 		// pi-ai's OAuth refusal outside a refresh (its `toAuth` refusing a credential, one of another Radius gateway,
 		// say) needs a sign-in again as a failed refresh does, while the row still selects that credential (a sign-in
 		// again meanwhile is not cooled).
-		if (isOAuthRefusal(error) && (await row.settle(kept.token, { failedAt: epochNow() }, ctx))) {
-			throw needsSignIn(kept.thing);
+		if (isOAuthRefusal(error) && (await settleStored(row, stored.token, { failedAt: epochNow() }, ctx))) {
+			throw needsSignIn(stored.thing);
 		}
-		throw new PluginError(providersPlugin.id("auth-failed"), `providers: ${kept.thing}: its request auth failed`);
+		throw new PluginError(providersPlugin.id("auth-failed"), `providers: ${stored.thing}: its request auth failed`);
 	}
 	if (result === undefined) {
-		await row.settle(kept.token, { failedAt: epochNow() }, ctx);
-		throw needsSignIn(kept.thing);
+		await settleStored(row, stored.token, { failedAt: epochNow() }, ctx);
+		throw needsSignIn(stored.thing);
 	}
 	// Working again without a refresh.
-	if (kept.failedAt > 0) await row.settle(kept.token, { failedAt: NO_TIME }, ctx);
+	if (stored.failedAt > 0) await settleStored(row, stored.token, { failedAt: NO_TIME }, ctx);
 	return requestAuth(result);
 }
 
+/** Changes `row` by `change` while it still selects `token`; whether it did. */
+export function settleStored(
+	row: CredentialRow,
+	token: string,
+	change: CredentialChange,
+	context: Context,
+): Promise<boolean> {
+	return row.step((found) => (found?.token === token ? { change, answer: true } : { answer: false }), context);
+}
+
+/** A refresh lease asked of the owner's row (see `takeLease`). */
+type Lease =
+	| { readonly kind: "leased"; readonly row: StoredCredential }
+	| { readonly kind: "held" }
+	| { readonly kind: "cooling" }
+	| { readonly kind: "changed" }
+	| { readonly kind: "busy" };
+
 /**
- * The lease of `row` (read in the transaction that writes it) for host incarnation `holder`, while it still selects
- * `token`: `changed` (it selects another, or is gone), `cooling` (it needed sign-in a moment ago), `held` (a refresh of
- * this host runs), else `leased`: the owner writes `{ holder }` in the same transaction.
+ * The refresh lease of `row` for host incarnation `holder`, while it still selects `token`: `changed` (it selects
+ * another, or is gone), `cooling` (it needed sign-in a moment ago), `held` (a refresh of this host runs), else `leased`
+ * (written in the same transaction).
  */
-export function leaseOf(row: KeptCredential | undefined, token: string, holder: string): KeptLease {
-	if (row?.token !== token) return { kind: "changed" };
-	if (cooling(row.failedAt)) return { kind: "cooling" };
-	if (row.holder === holder) return { kind: "held" };
-	return { kind: "leased", row };
+function takeLease(row: CredentialRow, token: string, holder: string, context: Context): Promise<Lease> {
+	return row.step((found): { change?: CredentialChange; answer: Lease } => {
+		if (found?.token !== token) return { answer: { kind: "changed" } };
+		if (cooling(found.failedAt)) return { answer: { kind: "cooling" } };
+		if (found.holder === holder) return { answer: { kind: "held" } };
+		return { change: { holder }, answer: { kind: "leased", row: found } };
+	}, context);
 }
 
 /** Whether authorization discovered that the selected credential needs sign-in again. */
 type Authorization = { needsSignIn: boolean };
 
 /**
- * No ambient credentials: a kept credential resolves only what it stored, never the server's environment variables or
+ * No ambient credentials: a stored credential resolves only what it stored, never the server's environment variables or
  * files (the Pi's own keys become model providers of their own).
  */
 const NO_AMBIENT: AuthContext = { env: async () => undefined, fileExists: async () => false };
@@ -110,9 +132,9 @@ const POLL_MS = 50;
 
 /** The credential selected when this authorization started, read again under the lease for refresh. */
 function credentialsOf(
-	selected: KeptCredential,
+	selected: StoredCredential,
 	pi: Provider,
-	row: KeptRow,
+	row: CredentialRow,
 	authorization: Authorization,
 	context: Context,
 ): CredentialStore {
@@ -124,7 +146,7 @@ function credentialsOf(
 			} catch (error) {
 				if (authorization.needsSignIn) {
 					authorization.needsSignIn = false;
-					authorization.needsSignIn = await row.settle(token, { failedAt: epochNow() }, context);
+					authorization.needsSignIn = await settleStored(row, token, { failedAt: epochNow() }, context);
 				}
 				throw error;
 			}
@@ -140,7 +162,7 @@ function credentialsOf(
 			if (leased.kind === "changed") throw new Error("providers: the credential changed");
 			if (leased.kind === "busy") throw new Error("providers: a refresh of this credential still runs");
 			let result: Credential;
-			let change: KeptChange = RELEASED;
+			let change: CredentialChange = RELEASED;
 			try {
 				const current = await credentialOf(row, leased.row, authorization, context);
 				let next: Credential | undefined;
@@ -176,21 +198,17 @@ function credentialsOf(
 			return result;
 		},
 		delete: async () => {
-			throw new Error("providers: a kept credential is removed through its owner");
+			throw new Error("providers: a stored credential is removed through its owner");
 		},
 	};
 }
 
 /** Leases the selected credential, waiting for a refresh of this host (including one across a reload). */
-async function lease(
-	row: KeptRow,
-	token: string,
-	context: Context,
-): Promise<Exclude<KeptLease, { readonly kind: "held" }> | { readonly kind: "busy" }> {
+async function lease(row: CredentialRow, token: string, context: Context): Promise<Exclude<Lease, { kind: "held" }>> {
 	const me = row.host.incarnation;
 	const until = performance.now() + WAIT_MS;
 	for (;;) {
-		const leased = await row.lease(token, me, context);
+		const leased = await takeLease(row, token, me, context);
 		if (leased.kind !== "held") return leased;
 		if (performance.now() >= until) return { kind: "busy" };
 		await sleep(POLL_MS, context);
@@ -198,9 +216,9 @@ async function lease(
 }
 
 /** A change that outlives the owner's object (a reload) is settled by its successor, without the caller's context. */
-async function ifStill(row: KeptRow, token: string, change: KeptChange): Promise<boolean> {
+async function ifStill(row: CredentialRow, token: string, change: CredentialChange): Promise<boolean> {
 	try {
-		return await row.settle(token, change, BACKGROUND_CONTEXT);
+		return await settleStored(row, token, change, BACKGROUND_CONTEXT);
 	} catch (error) {
 		if (!isChordError(error, "released") && !isChordError(error, "unavailable")) throw error;
 		return row.settleLater(token, change);
@@ -209,8 +227,8 @@ async function ifStill(row: KeptRow, token: string, change: KeptChange): Promise
 
 /** The credential `selected` names, read from Secrets; one that can't be used needs a sign-in again. */
 async function credentialOf(
-	row: KeptRow,
-	selected: KeptCredential,
+	row: CredentialRow,
+	selected: StoredCredential,
 	authorization: Authorization,
 	context: Context,
 ): Promise<Credential> {
@@ -251,7 +269,7 @@ export function unusable(error: unknown): boolean {
 
 const credentialDecoder = new TextDecoder("utf-8", { fatal: true });
 
-/** Reads authenticated bytes that only a kept credential's writer serialized. */
+/** Reads authenticated bytes that only a stored credential's writer serialized. */
 export function decodeCredential(value: Uint8Array): Credential {
 	try {
 		return JSON.parse(credentialDecoder.decode(value)) as Credential;

@@ -62,7 +62,7 @@ export const LoginSourceInfo = union([
 	obj({ kind: lit("env"), variable: str({ min: 1 }), followed: bool() }),
 ]);
 
-/** Version 3's sources: also the Pi's own Radius sign-in (a provider the Radius plugin linked). Kept for its history. */
+/** Version 3's sources: also the Pi's own Radius sign-in (the Radius plugin's provider over it). Kept for its history. */
 const LoginSourceInfoV3 = union([LoginSourceInfo, obj({ kind: lit("radius") })]);
 
 /** Where a model provider's credential comes from, as everyone let in on it sees it (see `LoginSourceInfo`). */

@@ -1,7 +1,7 @@
 // Home's Radius card (`setup-card.tsx`, the Radius plugin's `RadiusSetup` drawn by the home app) in a browser on a
 // fresh Pi with every built-in plugin, its Radius a fake relay (`fake-relay.ts`, which also answers the sign-in side),
 // at the phone's and the desktop's widths: the owner's home shows the card first; Sign in to Radius signs in by device
-// code with the shared sign-in form, and the linked provider takes the place of the first-login ask. The next step
+// code with the shared sign-in form, and Radius's models take the place of the first-login ask. The next step
 // offers remote access; Not now puts a step off across a reload. A failed refresh offers a fresh sign-in in place.
 // A member gets no card. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -107,8 +107,8 @@ async function providersIn(page: OpenedPage, pi: WorkspaceId, kind: KindName): P
 	return (await store.placesIn(pi, context)).filter((place) => place.kind === kind).length;
 }
 
-/** pi-ai's Radius provider's own model provider kind (a standalone sign-in). */
-const Standalone = builtInKindOf("radius")!;
+/** pi-ai's Radius model provider kind: a Radius login, with a sign-in of its own. */
+const RadiusLogin = builtInKindOf("radius")!;
 
 describe("Home's Radius card", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
@@ -205,7 +205,7 @@ describe("Home's Radius card", { skip: BROWSER_SKIP }, () => {
 		}
 	}
 
-	it("leaves a standalone Radius OAuth attempt to the model provider while Home stays signed out", async () => {
+	it("leaves a Radius login's OAuth attempt to the model provider while Home stays signed out", async () => {
 		relay.oauth.approveAtOnce = false;
 		const { page, pi } = await freshPi(DESKTOP, "owner");
 		try {
@@ -217,11 +217,11 @@ describe("Home's Radius card", { skip: BROWSER_SKIP }, () => {
 			await browser.click("[data-sessions-sign-in]");
 			await browser.wait(present("[data-things-make-choices]"));
 			await browser.type("[data-things-add-query]", "radius");
-			const kind = `[data-things-make="${Standalone.name}"]`;
+			const kind = `[data-things-make="${RadiusLogin.name}"]`;
 			await browser.wait(present(kind));
 			await browser.settled(kind);
 			await browser.click(kind);
-			const form = `[data-providers-sign-in="${Standalone.name}"]`;
+			const form = `[data-providers-sign-in="${RadiusLogin.name}"]`;
 			await browser.wait(present(`${form} [data-providers-start]`));
 			await browser.settled(`${form} [data-providers-start]`);
 			await requestCode(browser, form);
@@ -230,7 +230,7 @@ describe("Home's Radius card", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(present("[data-things-make-go]:not([disabled])"));
 			await browser.click("[data-things-make-go]");
 			await browser.wait(`!${present("[data-sessions-first-login]")}`);
-			assert.equal(await providersIn(page, pi, Standalone.name), 1, "the standalone provider was made");
+			assert.equal(await providersIn(page, pi, RadiusLogin.name), 1, "the Radius login was made");
 			assert.equal(await browser.evaluate(present(start)), true, "Global Radius is still signed out");
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(page.server.errors, []);

@@ -1,9 +1,10 @@
-// Radius's models in Pi on the server (`RadiusModels`, a model provider): its kind's object, whose `info` lists Radius's
-// models while the Pi is signed in (none otherwise) and whose `authorize` gives the Pi's sign-in's fresh bearer (the
-// sign-in's own: one refresh and identity check for every consumer), `signInAgain` refused (the Pi signs in under
-// Global → Radius); its deletion tells the switch that keeps it (`provider-sync.ts`); and its models' definitions for
-// sessions' workers (`RADIUS_MODEL_DEFINITIONS`, the facet's `ModelDefinitions` entry). The models are pi-ai's Radius provider's (`RadiusModelsOffered`), read once
-// per object; Radius's live catalog is planned ([ERNDL-1730 Live model catalogs]).
+// Radius's models in Pi on the server (`RadiusModels`, a model provider): its kind's object, whose `info` lists
+// Radius's models while the Pi is signed in (none otherwise) and whose `authorize` gives the Pi's sign-in's fresh
+// bearer (the sign-in's own: one refresh and identity check for every consumer), `signInAgain` refused (the Pi signs in
+// under Global → Radius); its deletion tells the switch that keeps it (`provider-sync.ts`); and its models' definitions
+// for sessions' workers (`RADIUS_MODEL_DEFINITIONS`, the facet's `ModelDefinitions` entry). The models are pi-ai's
+// Radius provider's (`RadiusModelsOffered`), read once per object at the first sign-in it sees (never while signed out:
+// a gateway this Pi can't use loads nothing); Radius's live catalog is planned ([ERNDL-1730 Live model catalogs]).
 
 import {
 	arr,
@@ -13,14 +14,16 @@ import {
 	nul,
 	obj,
 	type P4Principal,
+	reportError,
 	union,
 	unknown,
 } from "@earendil-works/p4/v1";
 import { ModelInfo, type ModelProviderInfo } from "@earendil-works/p4/v1/providers";
-import { loadProvider, thingServer } from "@earendil-works/p4/v1/server";
+import { thingServer } from "@earendil-works/p4/v1/server";
 import { type ModelDefinitionSource, modelDefinition, modelInfo } from "@earendil-works/p4/v1/server/providers";
 import { RadiusAccountSignIn } from "./account-sign-in.ts";
 import { RadiusModels } from "./contract.ts";
+import { radiusProviderLoader } from "./credential.ts";
 import { messages } from "./messages.ts";
 import { RADIUS_PROVIDER } from "./own.ts";
 import { radiusPlugin } from "./plugin.ts";
@@ -55,15 +58,18 @@ export const RADIUS_MODEL_DEFINITIONS: ModelDefinitionSource = {
 export function serveRadiusModels(host: FacetHost<P4Principal>): void {
 	host.serve(RadiusModelsOffered, (_params, self) => {
 		const login = self.get(RadiusAccountSignIn, {});
+		const radius = radiusProviderLoader();
 		const shipped = self.writable<{ definitions: JsonValue[]; infos: ModelInfo[] } | null>(null);
-		self.open(
-			async () => {
-				// pi-ai has a Radius provider: the plugin is built on it.
-				const models = (await loadProvider(RADIUS_PROVIDER))!.getModels();
-				shipped.set({ definitions: models.map(modelDefinition), infos: models.map(modelInfo) });
-			},
-			() => {},
-		);
+		/** Reads the models once the Pi is signed in (its gateway one pi-ai's provider can use), once. */
+		const load = async () => {
+			if (shipped.value !== null || login.account.value.status !== "signedIn") return;
+			const models = (await radius()).getModels();
+			shipped.set({ definitions: models.map(modelDefinition), infos: models.map(modelInfo) });
+		};
+		self.open(load, () => {});
+		self.on(login.account, async (_call, ctx) => {
+			await load().catch((error: unknown) => reportError("radius: Radius's models were not read", error, ctx));
+		});
 		return {
 			models: self.derive([login.account, shipped], ([account, models]) =>
 				account.status === "signedIn" ? models : null,
@@ -76,12 +82,12 @@ export function serveRadiusModels(host: FacetHost<P4Principal>): void {
 			const offered = self.get(RadiusModelsOffered, {});
 			return {
 				info: self.derive(
-					[offered.models],
-					([models]): ModelProviderInfo => ({
+					[login.account, offered.models],
+					([account, models]): ModelProviderInfo => ({
 						providerType: RADIUS_PROVIDER,
 						providerName: PROVIDER_NAME,
 						method: "oauth",
-						status: models === null ? "signInAgain" : "signedIn",
+						status: account.status === "signedIn" ? "signedIn" : "signInAgain",
 						models: models?.infos ?? [],
 					}),
 				),

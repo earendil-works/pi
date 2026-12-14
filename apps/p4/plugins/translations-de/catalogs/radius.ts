@@ -26,7 +26,7 @@ export const catalog = {
 		signOut: "Von Radius abmelden",
 		signOutTitle: "Dieses Pi von Radius abmelden?",
 		signOutHint:
-			"Bis du dich wieder anmeldest, kannst du verknüpfte Radius-Modelle, Werkzeuge, Rechner und den Fernzugriff nicht nutzen. Separat angemeldete Modellanbieter bleiben angemeldet.",
+			"Bis du dich wieder anmeldest, kannst du Radius-Modelle, Werkzeuge, Rechner und den Fernzugriff nicht nutzen. Separat angemeldete Modellanbieter bleiben angemeldet.",
 		signOutConfirm: "Abmelden",
 		setupTitle: "Radius",
 		setupWhy: "Öffne dieses Pi von überall, mit Radius-Modellen, deinen Rechnern und Sicherungen.",

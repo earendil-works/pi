@@ -1,6 +1,8 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the Radius plugin's rules. The sign-in: signing the
 // Pi in and turning models on or off are an owner's; a deletion of a kept thing refused leaves the switch on, one that
-// didn't finish is tried again, and version 1's linked provider goes for Radius's models. Only OAuth signs the Pi in. A refresh for another principal
+// didn't finish is tried again, and version 1's provider over the sign-in (made, or its make interrupted) goes for
+// Radius's models; a start keeps only the selected credential's secret, pi-ai's Radius provider is made once per
+// object, and Radius's models read nothing while signed out. Only OAuth signs the Pi in. A refresh for another principal
 // or organization asks for a sign-in again, an old access's tokens are refused, and a new choice or the object's
 // end stops the commands' sign-in. The machines: nobody makes one by hand, the
 // sync makes a machine Radius lists, deletes one removed there, follows a rename unless renamed in Pi, changes nothing
@@ -81,15 +83,47 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'if (place.kind === "going") await removeOne(place.thing, ctx);',
 		replace: "",
 		tests: [`${R}/test/provider-sync.test.ts`],
-		fails: "✖ deletes the linked provider version 1 made",
+		fails: "✖ deletes the provider version 1 made",
 	},
 	{
-		rule: "version 1's linked provider is deleted for Radius's models",
+		rule: "version 1's provider is deleted for Radius's models",
 		file: `${R}/provider-sync.ts`,
-		find: 'if (place.kind === "made") return { on: old.on, place: { kind: "going", thing: place.thing } };',
+		find: 'return place.kind === "made" ? { on: old.on, place: { kind: "going", thing: place.thing } } : old;',
+		replace: "return old;",
+		tests: [`${R}/test/provider-sync.test.ts`],
+		fails: "✖ deletes the provider version 1 made",
+	},
+	{
+		rule: "a version 1 make a stop interrupted leaves no second provider",
+		file: `${R}/provider-sync.ts`,
+		find: "if ((await things.nameOf({ thing: old }, ctx)) !== null) await things.remove({ thing: old }, ctx);",
 		replace: "",
 		tests: [`${R}/test/provider-sync.test.ts`],
-		fails: "✖ deletes the linked provider version 1 made",
+		fails: "✖ deletes the thing of a version 1 make",
+	},
+	{
+		rule: "a start keeps only the selected credential's secret",
+		file: `${R}/credential.ts`,
+		find: "if (row !== undefined) await secrets.keepOnly({ thing: row.thing, token: row.token }, ctx);",
+		replace: "",
+		tests: [`${R}/test/credential.test.ts`],
+		fails: "only the selected one stays",
+	},
+	{
+		rule: "pi-ai's Radius provider is made once per object",
+		file: `${R}/credential.ts`,
+		find: "return authorizeStored(storedOf(row), await radius(), credentialRow(), ctx);",
+		replace: "return authorizeStored(storedOf(row), await radiusProviderLoader()(), credentialRow(), ctx);",
+		tests: [`${R}/test/credential.test.ts`],
+		fails: "no provider made for five reads",
+	},
+	{
+		rule: "Radius's models read nothing while the Pi isn't signed in",
+		file: `${R}/radius-models.ts`,
+		find: 'if (shipped.value !== null || login.account.value.status !== "signedIn") return;',
+		replace: "if (shipped.value !== null) return;",
+		tests: [`${R}/test/provider-sync.test.ts`],
+		fails: "the models' object goes live",
 	},
 	{
 		rule: "sign-out supersedes a pending identity check",

@@ -20,7 +20,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { AttemptId, FlowName } from "@earendil-works/p4/v1/auth";
-import { KeptChange } from "./contract.server.ts";
+import { CredentialChange } from "./contract.server.ts";
 import {
 	LoginSource,
 	ModelId,
@@ -77,7 +77,7 @@ export type ProviderSignIn = Static<typeof ProviderSignInInput>;
 export const ModelProviderStore = providersPlugin.local("model-providers", {
 	// 5: a row's `source`, the variables not followed; 6: `create` and `replace` take a finished sign-in's attempt;
 	// 7: `keyChanged` says what failed, `rows.following` the rows following a variable.
-	// 8: Global Radius's own credential and a provider linked to it. 9: model providers' own logins only again.
+	// 8: Global Radius's own credential and the Radius plugin's provider over it. 9: model providers' own logins only again.
 	version: 9,
 	params: {},
 	members: {
@@ -97,7 +97,7 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 		/** One request's auth for model provider `provider`, refreshed here when it expired (one refresh at a time). */
 		authorize: method(obj({ provider: ProviderId }), RequestAuth),
 		/** Changes metadata only while the row selects `expectedToken`; answers whether it did. */
-		settle: method(obj({ provider: ProviderId, expectedToken: str(), change: KeptChange }), bool()),
+		settle: method(obj({ provider: ProviderId, expectedToken: str(), change: CredentialChange }), bool()),
 		/**
 		 * Variable `variable` now holds `key`: every login following it that holds another key takes it, at its
 		 * credential's token as a rotation, so a sign-in again meanwhile keeps its own; whether one did (`changed`), and

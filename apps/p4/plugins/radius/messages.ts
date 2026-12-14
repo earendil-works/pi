@@ -24,7 +24,7 @@ export const messages = radiusPlugin.messages({
 		signOut: "Sign out of Radius",
 		signOutTitle: "Sign this Pi out of Radius?",
 		signOutHint:
-			"Linked Radius models, tools, machines and remote access stop until you sign in again. Model providers with their own sign-in keep working.",
+			"Radius models, tools, machines and remote access stop until you sign in again. Model providers with their own sign-in keep working.",
 		signOutConfirm: "Sign out",
 		setupTitle: "Radius",
 		setupWhy: "Open this Pi from anywhere, with Radius models, your machines and backups.",

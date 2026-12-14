@@ -1,7 +1,7 @@
 // Radius's models in Pi (`RadiusModels`) and the switch that keeps them: made at sign-in by default, a stable id even
-// after deletion by hand, a sign-in that belongs to Global Radius (never the provider's own, nor a standalone Radius
-// model provider's), a deletion refused in an archived place leaving the switch on, and a store whose version 1 kept a
-// `pi.providers.radius` provider linked to the sign-in.
+// after deletion by hand, a sign-in that belongs to Global Radius (never the provider's own, nor a Radius login's), a
+// deletion refused in an archived place leaving the switch on, no models and no load with a gateway this Pi can't use,
+// and a store whose version 1 kept a `pi.providers.radius` provider over the sign-in (made, or its make interrupted).
 
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
@@ -27,7 +27,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
 import { builtInKindOf } from "@earendil-works/p4/v1/providers";
-import { callerKey, openNodeSqliteDatabase, Things, thingIdFor } from "@earendil-works/p4/v1/server";
+import { callerKey, makeThing, openNodeSqliteDatabase, Things, thingIdFor } from "@earendil-works/p4/v1/server";
 import { CredentialSignIns } from "@earendil-works/p4/v1/server/auth";
 import { ModelDefinitions } from "@earendil-works/p4/v1/server/providers";
 import {
@@ -36,6 +36,7 @@ import {
 	person,
 	refused,
 	TEST_PLACES,
+	type TestServer,
 	testServer,
 	thingsStore,
 	within,
@@ -49,6 +50,7 @@ import { FIRST_KEPT, Kept } from "../kept-thing.ts";
 import { RADIUS_PROVIDER } from "../own.ts";
 import { radiusPlugin } from "../plugin.ts";
 import { MODELS_KEY, ProviderSync } from "../provider-sync.ts";
+import { RadiusModelsOffered } from "../radius-models.ts";
 import { BEARER, startRadius } from "./radius.ts";
 import { accessUntil, type RadiusWorld, radiusWorld } from "./radius-world.ts";
 
@@ -71,8 +73,8 @@ export function radiusProvider(options) {
 	},
 });
 
-/** pi-ai's Radius provider's own model provider kind (the providers plugin's: a standalone sign-in). */
-const Standalone = builtInKindOf(RADIUS_PROVIDER)!;
+/** pi-ai's Radius model provider kind (the providers plugin's): a Radius login, with a sign-in of its own. */
+const RadiusLogin = builtInKindOf(RADIUS_PROVIDER)!;
 
 let w: RadiusWorld;
 let thing: IdOf<typeof RadiusModels>;
@@ -90,11 +92,11 @@ async function waitForModels() {
 	assert.deepEqual(found, [{ thing, name: "Radius" }], "one Radius models provider");
 }
 
-/** An independent API-key sign-in ready to use on a standalone Radius model provider. */
-function standaloneAttempt(host: Host<P4Principal>, owner: Extract<P4Principal, { kind: "person" }>) {
+/** An API-key sign-in ready to use on a Radius login. */
+function loginAttempt(host: Host<P4Principal>, owner: Extract<P4Principal, { kind: "person" }>) {
 	return host.root(async (ctx) => {
 		const signIns = await ctx.get(CredentialSignIns, { person: owner.person });
-		return signIns.hold({ flow: flowOf(Standalone), credential: { type: "api_key", key: "standalone" } }, ctx);
+		return signIns.hold({ flow: flowOf(RadiusLogin), credential: { type: "api_key", key: "own-key" } }, ctx);
 	}, context);
 }
 
@@ -201,7 +203,7 @@ describe("Radius's models in Pi", () => {
 			),
 			"forbidden",
 		);
-		const attempt = await standaloneAttempt(w.t.host, w.owner);
+		const attempt = await loginAttempt(w.t.host, w.owner);
 		await w.t.host.root(
 			async (ctx) => {
 				const ref = await ctx.get(RadiusModels.contract, { workspace: w.pi, thing });
@@ -212,20 +214,20 @@ describe("Radius's models in Pi", () => {
 		);
 	});
 
-	it("leave a standalone Radius model provider alone", async () => {
+	it("leave a Radius login alone", async () => {
 		await w.signIn();
 		await waitForModels();
-		const attempt = await standaloneAttempt(w.t.host, w.owner);
+		const attempt = await loginAttempt(w.t.host, w.owner);
 		const made = await w.ownerAtPi((pi, ctx) =>
-			withTicks(pi, "make")!.makeThing({ kind: Standalone.name, name: "Radius", input: { attempt } }, ctx),
+			withTicks(pi, "make")!.makeThing({ kind: RadiusLogin.name, name: "Radius", input: { attempt } }, ctx),
 		);
 		await w.managing((account, ctx) => account.setModels({ on: false }, ctx));
 		await w.managing((account, ctx) => account.signOut({}, ctx));
-		assert.deepEqual(await providers(Standalone.name), [{ thing: made.thing, name: "Radius" }]);
+		assert.deepEqual(await providers(RadiusLogin.name), [{ thing: made.thing, name: "Radius" }]);
 		await w.t.host.root(async (ctx) => {
-			const ref = await ctx.get(Standalone.contract, { workspace: w.pi, thing: made.thing });
+			const ref = await ctx.get(RadiusLogin.contract, { workspace: w.pi, thing: made.thing });
 			assert.equal(ref.source.value.kind, "stored");
-			assert.equal((await ref.authorize!({}, ctx)).auth.apiKey, "standalone");
+			assert.equal((await ref.authorize!({}, ctx)).auth.apiKey, "own-key");
 		}, context);
 	});
 
@@ -254,6 +256,41 @@ describe("Radius's models in Pi", () => {
 	});
 });
 
+describe("Radius's models with a gateway this Pi can't use", () => {
+	let next: TestServer | undefined;
+
+	beforeEach(async () => {
+		w = await radiusWorld();
+		thing = thingIdFor(w.pi, RadiusModels, MODELS_KEY);
+	});
+
+	afterEach(async () => {
+		await next?.close(context);
+		next = undefined;
+		await w?.close();
+	});
+
+	it("say Global → Radius needs a sign-in and list no models, never loading pi-ai's provider", async () => {
+		await w.signIn();
+		await waitForModels();
+		process.env.P4_RADIUS_GATEWAY = "not-a-url";
+		next = await w.t.restart(context);
+		const offered = next.host.hold(RadiusModelsOffered, {}, context);
+		const state = await until(
+			offered.state,
+			(now) => now.kind === "live" || (now.kind === "failed" && now.cause.kind !== "waiting"),
+			within("the models' object after the restart", context),
+		);
+		assert.equal(state.kind, "live", "the models' object goes live");
+		assert.equal(offered.models.value, null);
+		await next.host.root(async (ctx) => {
+			const ref = await ctx.get(RadiusModels.contract, { workspace: w.pi, thing });
+			assert.equal(ref.info.value.status, "signInAgain");
+			assert.deepEqual(ref.info.value.models, []);
+		}, context);
+	});
+});
+
 describe("the models switch", () => {
 	beforeEach(async () => {
 		w = await radiusWorld();
@@ -277,7 +314,7 @@ describe("the models switch", () => {
 	});
 });
 
-describe("a store whose version 1 kept a linked provider", () => {
+describe("a store whose version 1 kept a provider over the sign-in", () => {
 	/** Version 1's switch document: the same schema, its place a `pi.providers.radius` model provider. */
 	const LinkedV1 = radiusPlugin.document("linked-provider", {
 		schema: Kept,
@@ -309,56 +346,65 @@ describe("a store whose version 1 kept a linked provider", () => {
 		});
 	});
 
-	it("deletes the linked provider version 1 made and makes Radius's models in its place", async () => {
+	/**
+	 * A Pi from before, its version 1 thing a `pi.providers.radius` made in Pi (by the plugin's key with `keyed`, as
+	 * version 1 made it, else a person's: any one of the kind stands in), its switch's document at `place` of it; then
+	 * the server on today's code on its data, with the stand-in Radius, for `check`.
+	 */
+	async function upgraded(
+		keyed: boolean,
+		place: (old: ThingId) => Kept["place"],
+		check: (t: TestServer, old: ThingId, made: ThingId) => Promise<void>,
+	) {
 		const radius = await startRadius();
 		process.env.P4_RADIUS_GATEWAY = radius.gateway;
 		try {
-			// A Pi from before: its linked provider a `pi.providers.radius` thing (any one of the kind stands in).
 			const first = await testServer({ plugins: [TEST_PLACES], leaveOut: ["radius"] }, context);
-			let linked: ThingId;
+			let old: ThingId;
 			try {
 				const owner = await ownerOf(first, context);
 				await vaultSeeded(first.host, context);
-				const attempt = await standaloneAttempt(first.host, owner);
+				const attempt = await loginAttempt(first.host, owner);
 				const pi = await first.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
-				linked = (
-					await first.host.root(
-						async (ctx) =>
-							withTicks(await ctx.get(Workspace, { workspace: pi }), "make")!.makeThing(
-								{ kind: Standalone.name, name: "Radius", input: { attempt } },
-								ctx,
-							),
-						context,
-						{ principal: owner },
-					)
-				).thing;
+				const make = { name: "Radius", input: { attempt } };
+				old = await first.host.root(
+					async (ctx) =>
+						keyed
+							? (
+									await makeThing(
+										await ctx.get(Things, {}),
+										RadiusLogin,
+										{
+											...make,
+											workspace: pi,
+											by: { kind: "person", person: owner.person },
+											key: radiusPlugin.id("models"),
+										},
+										ctx,
+									)
+								).thing
+							: (
+									await withTicks(await ctx.get(Workspace, { workspace: pi }), "make")!.makeThing(
+										{ kind: RadiusLogin.name, ...make },
+										ctx,
+									)
+								).thing,
+					context,
+					{ principal: owner },
+				);
+				if (keyed) assert.equal(old, thingIdFor(pi, RadiusLogin, radiusPlugin.id("models")), "version 1's id");
 				await first.stop(context);
 			} catch (error) {
 				await first.close(context);
 				throw error;
 			}
 			await onStore(join(first.dataDir, "server", "store.sqlite"), oldFacet, async (host) => {
-				await (await host.get(OldSync, {}, context)).put(
-					{ on: true, place: { kind: "made", thing: linked } },
-					context,
-				);
+				await (await host.get(OldSync, {}, context)).put({ on: true, place: place(old) }, context);
 			});
 			const t = await testServer({ plugins: [TEST_PLACES], dataDir: first.dataDir }, context);
 			try {
-				const store = await thingsStore(t.host, context);
-				await eventually(
-					async () => store.thing(linked, context),
-					(row) => row === undefined,
-				);
-				await signInRadius(t.host, context);
 				const pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
-				const made = thingIdFor(pi, RadiusModels, MODELS_KEY);
-				await eventually(
-					async () => store.thing(made, context),
-					(row) => row !== undefined,
-				);
-				const sync = await t.host.get(ProviderSync, {}, context);
-				assert.equal(sync.on.value, true, "the switch stays");
+				await check(t, old, thingIdFor(pi, RadiusModels, MODELS_KEY));
 				assert.deepEqual(t.errors, []);
 			} finally {
 				await t.close(context);
@@ -367,6 +413,30 @@ describe("a store whose version 1 kept a linked provider", () => {
 			await radius.close();
 			delete process.env.P4_RADIUS_GATEWAY;
 		}
+	}
+
+	/** Waits until `t`'s Pi holds `made` and not `old`, signed in; the switch stays on. */
+	async function replaced(t: TestServer, old: ThingId, made: ThingId) {
+		const store = await thingsStore(t.host, context);
+		await eventually(
+			async () => store.thing(old, context),
+			(row) => row === undefined,
+		);
+		await signInRadius(t.host, context);
+		await eventually(
+			async () => store.thing(made, context),
+			(row) => row !== undefined,
+		);
+		const sync = await t.host.get(ProviderSync, {}, context);
+		assert.equal(sync.on.value, true, "the switch stays");
+	}
+
+	it("deletes the provider version 1 made and makes Radius's models in its place", async () => {
+		await upgraded(false, (old) => ({ kind: "made", thing: old }), replaced);
+	});
+
+	it("deletes the thing of a version 1 make a stop interrupted before it was recorded made", async () => {
+		await upgraded(true, () => ({ kind: "making" }), replaced);
 	});
 });
 

@@ -12,7 +12,7 @@
 // not picked up now (the follower's watch failed) are kept in memory (`notFollowed`), for the logins' `source`: the
 // shell environment plugin's next start (a reload or the server's start) follows them again.
 //
-// A request's auth refreshes the credential under its row's lease (`authorizeKept`, `kept-credential.ts`: a refresh
+// A request's auth refreshes the credential under its row's lease (`authorizeStored`, `stored-credential.ts`: a refresh
 // updates only the secret it leased, across reloads and past its caller), one request at a time per model provider.
 
 import {
@@ -44,20 +44,20 @@ import {
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import { saveSignInCredential } from "@earendil-works/p4/v1/server/auth";
 import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
-import { type KeptChange, type KeptRow, ModelProviderTypes } from "./contract.server.ts";
+import { type CredentialRow, ModelProviderTypes } from "./contract.server.ts";
 import { type LoginSource, ModelId, ProviderId, ProviderTypeId, SignInMethod } from "./contract.ts";
+import { DeviceId, ModelProviderStore, type ProviderSignIn, STORED } from "./own.server.ts";
+import { providersPlugin } from "./plugin.ts";
 import {
-	authorizeKept,
+	authorizeStored,
 	decodeCredential,
-	leaseOf,
 	modelsOf,
 	nameOf,
 	RELEASED,
+	settleStored,
 	unusable,
 	writeCredential,
-} from "./kept-credential.ts";
-import { DeviceId, ModelProviderStore, type ProviderSignIn, STORED } from "./own.server.ts";
-import { providersPlugin } from "./plugin.ts";
+} from "./stored-credential.ts";
 import { Turns } from "./turns.ts";
 
 /**
@@ -168,27 +168,19 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					throw new PluginError(providersPlugin.id("provider-failed"), "providers: its provider could not load");
 				}
 			};
-			/** Changes metadata only while the model provider still selects the secret the writer used. */
-			const settle = (provider: ProviderId, expectedToken: string, change: KeptChange, context: Context) =>
-				self.tx(async (tx) => {
-					if ((await tx.get(rows, { provider }))?.token !== expectedToken) return false;
-					tx.update(rows, { provider }, change);
-					return true;
-				}, context);
-			/** The writes `authorizeKept` makes on model provider `provider`'s row. */
-			const keptRow = (provider: ProviderId): KeptRow => {
+			/** Model provider `provider`'s row as `authorizeStored` and `settleStored` change it. */
+			const credentialRow = (provider: ProviderId): CredentialRow => {
 				const { host } = runtime.value;
 				return {
 					secrets,
 					host,
-					lease: (token, holder, context) =>
+					step: (decide, context) =>
 						self.tx(async (tx) => {
-							const row = await tx.get(rows, { provider });
-							const lease = leaseOf(row && { ...row, thing: provider }, token, holder);
-							if (lease.kind === "leased") tx.update(rows, { provider }, { holder });
-							return lease;
+							const found = await tx.get(rows, { provider });
+							const { change, answer } = decide(found && { ...found, thing: provider });
+							if (change !== undefined) tx.update(rows, { provider }, change);
+							return answer;
 						}, context),
-					settle: (token, change, context) => settle(provider, token, change, context),
 					settleLater: (token, change) =>
 						host.root(
 							async (ctx) =>
@@ -342,9 +334,10 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						const row = await read(provider, ctx);
 						if (row === undefined) throw invalid("args", `providers: no model provider ${provider}`);
 						const pi = await providerOf(row.providerType);
-						return authorizeKept({ ...row, thing: provider }, pi, keptRow(provider), ctx);
+						return authorizeStored({ ...row, thing: provider }, pi, credentialRow(provider), ctx);
 					}),
-				settle: ({ provider, expectedToken, change }, ctx) => settle(provider, expectedToken, change, ctx),
+				settle: ({ provider, expectedToken, change }, ctx) =>
+					settleStored(credentialRow(provider), expectedToken, change, ctx),
 				keyChanged: ({ variable, key }, ctx) =>
 					changes.run(variable, async () => {
 						const providers: ProviderId[] = [];

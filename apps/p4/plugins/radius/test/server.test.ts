@@ -98,7 +98,7 @@ async function oneOf(kind: KindName, ctx: Ctx<P4Principal>): Promise<ThingId> {
 	return until((await ctx.get(OneThing, { kind })).thing, (thing) => thing !== "", within(`the one ${kind}`, ctx));
 }
 
-/** Finishes `flow` by device code (approved at once), or by API key for a standalone provider. */
+/** Finishes `flow` by device code (approved at once), or by API key for a Radius login. */
 function finishedSignIn(method: "oauth" | "api_key", who: Person = owner, flow = LOGIN_FLOW): Promise<AttemptId> {
 	return t.host.root(
 		async (ctx) => {
@@ -147,8 +147,8 @@ function saying(key: string) {
 	return (error: { details?: { message?: { key?: string } } }) => error.details?.message?.key === key;
 }
 
-/** pi-ai's Radius provider's own model provider kind (a standalone sign-in). */
-const Standalone = builtInKindOf("radius")!;
+/** pi-ai's Radius model provider kind: a Radius login, with a sign-in of its own. */
+const RadiusLogin = builtInKindOf("radius")!;
 
 describe("the Pi's sign-in to Radius", () => {
 	it("signs in and gives RadiusAccess its verified token without making a model provider", async () => {
@@ -172,7 +172,7 @@ describe("the Pi's sign-in to Radius", () => {
 		assert.ok(!places.some((place) => place.kind === RadiusModels.name), "no model provider made");
 	});
 
-	it("registers its own OAuth flow apart from the standalone provider", async () => {
+	it("registers its own OAuth flow apart from a Radius login's", async () => {
 		assert.equal(LOGIN_FLOW, flowOf(RadiusAccount));
 		const flows = (await t.host.registry(CredentialFlows, context)).value;
 		assert.deepEqual(
@@ -183,8 +183,8 @@ describe("the Pi's sign-in to Radius", () => {
 	});
 
 	for (const method of ["oauth", "api_key"] as const) {
-		it(`refuses a standalone ${method} sign-in and leaves it for the provider`, async () => {
-			const attempt = await finishedSignIn(method, owner, flowOf(Standalone));
+		it(`refuses a Radius login's ${method} sign-in and leaves it for the login`, async () => {
+			const attempt = await finishedSignIn(method, owner, flowOf(RadiusLogin));
 			await refused(
 				asManager((account, ctx) => account.signIn({ attempt }, ctx)),
 				"invalid",
@@ -194,12 +194,12 @@ describe("the Pi's sign-in to Radius", () => {
 				const by = { kind: "person", person: owner.person } as const;
 				const { thing } = await makeThing(
 					await ctx.get(Things, {}),
-					Standalone,
-					{ workspace: pi, name: "Standalone", by, input: { attempt } },
+					RadiusLogin,
+					{ workspace: pi, name: "Personal Radius", by, input: { attempt } },
 					ctx,
 				);
-				const provider = await ctx.get(Standalone.contract, { workspace: pi, thing });
-				assert.equal(provider.info.value.method, method, "the standalone attempt is still usable");
+				const provider = await ctx.get(RadiusLogin.contract, { workspace: pi, thing });
+				assert.equal(provider.info.value.method, method, "the login's attempt is still usable");
 			}, context);
 			assert.deepEqual(await accountUntil(() => true, "the sign-in"), { status: "signedOut" });
 		});
@@ -438,10 +438,10 @@ describe("the Pi's sign-in to Radius", () => {
 		await asManager((account, ctx) => account.setModels({ on: true }, ctx));
 		await t.host.root(async (ctx) => {
 			const thing = thingIdFor(pi, RadiusModels, MODELS_KEY);
-			const linked = await ctx.get(RadiusModels.contract, { workspace: pi, thing });
+			const models = await ctx.get(RadiusModels.contract, { workspace: pi, thing });
 			const before = radius.oauth.refreshes();
 			const [auth, first, second] = await Promise.all([
-				linked.authorize!({}, ctx),
+				models.authorize!({}, ctx),
 				access.token(ctx),
 				access.token(ctx),
 			]);
