@@ -282,7 +282,7 @@ export interface App<P extends Principal> {
 	 * Builds the dirty plugins and rolls them out: the server, every worker kind, then the clients; never by itself. Calls
 	 * run one after another (a later one builds after the earlier one rolled out); one whose context aborts while it
 	 * waits stops waiting and builds nothing (`Plugins.apply`). Every save completed before the call counts (the apply's
-	 * sweep). It answers the base files changed since the start (`restartNeeded`): a base change is applied by a restart
+	 * verify). It answers the base files changed since the start (`restartNeeded`): a base change is applied by a restart
 	 * (decision "A base change answers restart needed"). Before `baseWatched` settled it waits for it (the answer covers
 	 * the base code the start records), bounded by `context` and the close; once its rollout ran it never rejects.
 	 */
