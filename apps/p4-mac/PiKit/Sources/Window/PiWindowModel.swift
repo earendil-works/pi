@@ -5,11 +5,11 @@
 // `apply` (a load, the app's `hello` through the bridge, BridgeOutbox.swift, the pointer given again), the ones that
 // take time in the current run's task group, which brings their results back as events (with no run going on they are
 // dropped, and a load waits: the next run starts a sign-in step over and the load). A result of a sign-in before, or of
-// a run given up, belongs to no window any more and is dropped. So the model signs in (asks the Pi's command channel
-// for its origin, every second while no Pi answers: the window starts none, the app's start is LocalPi.swift's, whose
-// end ends the wait at once; checks the sign-in kept in the Pi's own
-// data store, PiDataStore.swift, and redeems an owner link only when none is kept or the kept one is refused,
-// PageSignIn.swift), and loads the window's last known route (the Pi's root when there is none) once the window's safe
+// a run given up, belongs to no window any more and is dropped. So the model signs in (asks the Pi's connection,
+// PiConnection.swift, for its origin, every second while no Pi answers: the window starts none, the app's start is
+// LocalPi.swift's, whose end ends the wait at once; checks the sign-in kept in the Pi's own data store,
+// PiDataStore.swift, and redeems a sign-in link only when none is kept or the kept one is refused, PageSignIn.swift),
+// and loads the window's last known route (the route it last showed of the Pi, else its root) once the window's safe
 // areas are measured, so the app has values to answer the page's `hello` with. The page shows by itself only once it
 // said `ready` to the latest `hello` the app sent (the values with it are on screen); until then, and again for each
 // new document (a reload, a page restored from the back-forward cache) and each page `hello` or `bye`, the window shows
@@ -67,7 +67,7 @@ import WebKit
 @Observable
 final class PiWindowModel {
 	/// The window's table: its state, and what recovery reads.
-	private(set) var machine = WindowMachine()
+	private(set) var machine: WindowMachine
 	/// How many runs started: only the latest does the window's effects and ends its sign-in (`follow(signing:)`).
 	@ObservationIgnored private(set) var runs = 0
 	/// How many sign-ins started: an effect's result counts only in the sign-in that asked.
@@ -86,7 +86,7 @@ final class PiWindowModel {
 	@ObservationIgnored private let store: WKWebsiteDataStore
 	/// The Pi's data store's identifier: its windows redeem owner links one at a time by it.
 	@ObservationIgnored private let storeID: UUID
-	@ObservationIgnored private let channel: CommandChannel
+	@ObservationIgnored private let connection: any PiConnection
 	@ObservationIgnored private let bridge: HostBridge
 	/// The files a drag carries out of the page (the bridge's `fileDrag`).
 	@ObservationIgnored private let fileDrag: FileDrag
@@ -108,17 +108,17 @@ final class PiWindowModel {
 		if let localFollower { localPi?.unfollow(localFollower) }
 	}
 
-	/// The model of a window showing the Pi in `dataDirectory`, which `localPi` starts (none: nothing starts it); a
-	/// link to another site goes to `open` (the person's browser).
+	/// The model of a window showing the Pi `route` reaches, which `localPi` starts (none: nothing starts it), its page
+	/// loading `shown` once signed in (the route the window last showed of that Pi; none: the Pi's root); a link to
+	/// another site goes to `open` (the person's browser).
 	init(
-		dataDirectory: URL, localPi: LocalPi? = nil,
+		route: Pi.Route, shown: String? = nil, localPi: LocalPi? = nil,
 		open: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
 	) {
-		// Resolved once, for the channel and the store alike: a link moved meanwhile cannot sign another Pi in here.
-		let directory = piDataDirectory(dataDirectory)
-		channel = CommandChannel(dataDirectory: directory)
+		machine = WindowMachine(route: shown)
+		// Made once, for the connection and the store alike.
+		(connection, storeID) = route.connection()
 		var configuration = WebPage.Configuration()
-		storeID = piDataStoreID(for: directory)
 		store = WKWebsiteDataStore(forIdentifier: storeID)
 		configuration.websiteDataStore = store
 		bridge = HostBridge(configuration: &configuration)
@@ -186,7 +186,8 @@ final class PiWindowModel {
 		self.closing = closing
 	}
 
-	private func detach() {
+	/// Stops following the window: it closed, or it shows another Pi now (PiWindow.swift).
+	func detach() {
 		fileDrag.window = nil
 		fileDrag.reset()
 		forwarder?.stop()
@@ -309,7 +310,7 @@ final class PiWindowModel {
 	private func result(of effect: WindowState.Effect, _ signIn: Int) async -> WindowState.Event? {
 		switch effect {
 		case .ask:
-			(try? await channel.origin()).map { .connected(origin: $0) } ?? .noPi
+			(try? await connection.origin()).map { .connected(origin: $0) } ?? .noPi
 		case .check(let origin):
 			.checked(checked(await checkKeptSignIn(on: origin, in: page)))
 		case .redeem(let origin):
@@ -398,7 +399,7 @@ final class PiWindowModel {
 			case .none, .refused: if group.kept?.token == kept.token { group.kept = nil }
 			}
 		}
-		guard !Task.isCancelled, signIn == signIns, let link = try? await channel.ownerLink(for: origin),
+		guard !Task.isCancelled, signIn == signIns, let link = try? await connection.signInLink(for: origin),
 			!Task.isCancelled, signIn == signIns
 		else { return .failed }
 		// The post, once under way, ends: a window closed meanwhile still gives the group the sign-in the Pi gave.
@@ -546,6 +547,10 @@ final class PiWindowModel {
 			+ (url.fragment(percentEncoded: true).map { "#" + $0 } ?? "")
 		return route.hasPrefix("/_p4/") ? nil : route
 	}
+
+	/// The route the window shows of its Pi, for the window to load again when it comes back to it: the page's, else
+	/// the last known one (a window signing in again).
+	var shownRoute: String? { route ?? machine.route }
 
 	/// The page's route, if the web view holds a page of the Pi the state names.
 	private var route: String? {

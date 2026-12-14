@@ -74,7 +74,8 @@ extension OnScreen {
 			var failure: (any Error)?
 			// The model, its runs and its windows end with this block: nothing holds the page and its store after it.
 			do {
-				let held = Held(PiWindowModel(dataDirectory: pi.dataDirectory, localPi: localPi, open: open))
+				let held = Held(
+					PiWindowModel(route: .socket(dataDirectory: pi.dataDirectory), localPi: localPi, open: open))
 				do { try await body(held) } catch { failure = error }
 				let all = [held] + held.others
 				for held in all { held.model.page.stopLoading() }
@@ -104,7 +105,9 @@ extension OnScreen {
 
 			/// Another window's model of the same Pi, ended with this one.
 			func another(_ pi: TestPi) -> Held {
-				let other = Held(PiWindowModel(dataDirectory: pi.dataDirectory, open: { Issue.record("opened \($0)") }))
+				let other = Held(
+					PiWindowModel(
+						route: .socket(dataDirectory: pi.dataDirectory), open: { Issue.record("opened \($0)") }))
 				others.append(other)
 				return other
 			}
