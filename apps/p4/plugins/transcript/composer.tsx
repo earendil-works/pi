@@ -6,7 +6,7 @@
 // field is empty, Stop replaces Send, and Escape stops (only then: something written, even a space, keeps the run
 // going). The draft is per person and draft key (draft.ts); a reload of the plugin or the page keeps it. A send empties
 // the field at once, so one can go on writing; a refused one comes back, chips and all, before what was written since,
-// with the reason above the field (also for a send started elsewhere: `sending`); a queued message taken back to edit
+// with the reason above the field; a queued message taken back to edit
 // (the transcript's Edit) comes back the same way, with no reason, and the focus goes to the field. Above the field,
 // Elanor's notices: a state the placing view gives (`state`: no model to answer, a warning without a ×), an event it
 // gives (`notice`: a refused pick, with a ×), the draft not saved, the draft's last failure, and its files'
@@ -52,7 +52,6 @@ import {
 	chipSelectable,
 	type Message,
 	type MessageChip,
-	partsValue,
 	pastedValue,
 	quotedValue,
 	renderChip,
@@ -127,9 +126,10 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			// Enter submits even when the send button is disabled: drop an empty message here.
 			const parts = toParts(message);
 			if (parts.every((part) => typeof part === "string" && part.trim() === "")) return;
-			// A failed upload sends nothing: its notice stays (spec, "Send with a failed file").
+			// A failed upload sends nothing: its notice stays (spec, "Send with a failed file"); nor one the code before a
+			// reload started: its notice says to wait or remove it.
 			const sending = uploads.sending(message);
-			if (sending.kind === "failed") return;
+			if (sending.kind === "failed" || sending.kind === "stranded") return;
 			if (details.event?.type === "click") {
 				// A tap on Send closes a phone's keyboard (spec row). Pressed with a keyboard, Send turns disabled as the
 				// field empties, so the focus goes back to the text.
@@ -147,24 +147,15 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			};
 			latest.current.props.notice?.onClose();
 			if (sending.kind === "ready") send(message, parts);
-			// Sent once its files landed; one failing puts it back, its failed chip saying so with its notice.
+			// Sent once its files landed; one failing puts it back where it was sent, its failed chip saying so with its
+			// notice (no focus taken: the person may be writing elsewhere).
 			else
 				void sending.landed.then((landed) =>
-					landed === undefined ? store.takenBack(message) : send(landed, toParts(landed)),
+					landed === undefined ? store.returned(message, sendNumber) : send(landed, toParts(landed)),
 				);
 		},
 		[store, uploads, touch],
 	);
-	const { sending } = props;
-	useEffect(() => {
-		if (sending === undefined || !store.take(sending.sent)) return;
-		// Its answer through `run`: a refusal in the reader's words.
-		void latest.current
-			.run(() => sending.sent)
-			.then((result) => {
-				if (result.kind === "failed") store.refused(partsValue(sending.parts), result.error);
-			});
-	}, [sending, store]);
 	// Elanor's `submit` calls `onSubmit` at once, or not at all.
 	const sendAs = useCallback((whenBusy: WhenBusy) => {
 		picked.current = whenBusy;

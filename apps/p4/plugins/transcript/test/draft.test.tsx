@@ -98,4 +98,27 @@ describe("a draft", () => {
 		assert.deepEqual(store!.read().value, []);
 		assert.deepEqual(page.errors, []);
 	});
+
+	// Page audit round 2 (transcript-a P6): two sends whose uploads failed came back as messages taken back, each before
+	// the others (the later send first) and each taking the focus as the transcript's Edit does.
+	it("puts sends that couldn't go back in the order sent, with no failure and no focus request", async () => {
+		page = await opened();
+		page.render(<Probe />);
+		await waitFor(() => assert.ok(store !== undefined));
+		const drafts = store!;
+		let focused = 0;
+		const stop = drafts.onTakenBack(() => focused++);
+		drafts.edit(["first"]);
+		const one = drafts.sent();
+		drafts.edit(["second"]);
+		const two = drafts.sent();
+		drafts.edit(["later"]);
+		drafts.returned(["second"] satisfies Message, two);
+		drafts.returned(["first"] satisfies Message, one);
+		await waitFor(() => assert.equal(page!.screen.getByText(/later/).textContent, "first\nsecond\nlater"));
+		assert.equal(drafts.read().failure, undefined);
+		assert.equal(focused, 0);
+		stop();
+		assert.deepEqual(page.errors, []);
+	});
 });

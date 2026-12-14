@@ -96,16 +96,6 @@ export function toText(value: Message): string {
 		.join("");
 }
 
-/** `parts` as a composer value again: words, and each mention as a new chip (a refused send's, put back). */
-export function partsValue(parts: readonly SendPart[]): Message {
-	return parts.map((part) =>
-		typeof part === "string"
-			? part
-			: // The editor's id of the chip: a key within the draft, never sent nor a stored record's id.
-				{ kind: "mention", id: crypto.randomUUID(), label: part.label, type: part.type, subject: part.subject },
-	);
-}
-
 /**
  * What a sent message said as a composer value again (a queued message taken back to edit): its words, and each mention
  * whose stored place still holds its words (`@<label>`) as a new chip there; any other stays words.

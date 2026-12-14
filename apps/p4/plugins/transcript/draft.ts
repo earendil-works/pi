@@ -39,13 +39,17 @@ export type DraftStore = {
 	readonly sent: () => number;
 	/**
 	 * A send refused for `reason`: puts `message` back before the current draft, on a line of its own, among the
-	 * refused sends still whole at its start in the order they were sent (`send`: the number `sent` answered; none: a
-	 * send started elsewhere, before them all).
+	 * refused sends still whole at its start in the order they were sent (`send`: the number `sent` answered).
 	 */
-	readonly refused: (message: Message, reason: string, send?: number) => void;
+	readonly refused: (message: Message, reason: string, send: number) => void;
 	/**
-	 * A queued message taken back to edit: puts `message` back before the current draft, as a refused send started
-	 * elsewhere comes back, with no failure, and asks the composer showing the draft for the focus.
+	 * A send that couldn't go (one of its uploads failed): puts `message` back as a refused send of number `send` (in
+	 * the order sent among the others put back), with no failure (the uploads' notice says why) and no focus request.
+	 */
+	readonly returned: (message: Message, send: number) => void;
+	/**
+	 * A queued message taken back to edit: puts `message` back before the current draft, before the sends put back,
+	 * with no failure, and asks the composer showing the draft for the focus.
 	 */
 	readonly takenBack: (message: Message) => void;
 	/** Calls `focus` when a message is taken back into the draft (`takenBack`); answers how to stop. */
@@ -54,8 +58,6 @@ export type DraftStore = {
 	readonly failed: (reason: string) => void;
 	/** Closes the failure's notice. */
 	readonly dismiss: () => void;
-	/** `true` only the first time `sent` is asked about, so its refusal comes back once. */
-	readonly take: (sent: Promise<unknown>) => boolean;
 };
 
 /** The draft key of `session`'s `conversation` in `SessionComposer`: where a queued message taken back goes. */
@@ -115,18 +117,16 @@ function draftKey(person: PersonId, draft: string): string {
 
 const EMPTY: Message = [];
 
-/** A refused send or a message taken back, put back: its send's number (0: sent elsewhere) and its message. */
+/** A refused send or a message taken back, put back: its send's number (0: taken back) and its message. */
 type Restored = { readonly send: number; readonly message: Message };
 
 /**
  * A draft's store over its slot part `handle`, starting from the draft stored under `storageKey` at its first read
  * (localStorage is read only then: a store whose part the page has read before never reads it). The focus requests of
- * a message taken back, and the sends started elsewhere already taken, are the running code's own, no data: a send
- * started elsewhere and still unanswered across a reload of the plugin is taken again by a composer shown after it.
+ * a message taken back are the running code's own, no data.
  */
 function draftStore(handle: SlotHandle<DraftData | undefined>, storageKey: string): DraftStore {
 	const focusers = new Set<() => void>();
-	const taken = new WeakSet<Promise<unknown>>();
 	const current = (): DraftData => {
 		const kept = handle.read();
 		if (kept !== undefined) return kept;
@@ -146,7 +146,7 @@ function draftStore(handle: SlotHandle<DraftData | undefined>, storageKey: strin
 	const withValue = (value: Message) => ({ value, unsaved: !stored(storageKey, value) });
 	/**
 	 * The draft with `message` put back at its start, among the messages put back still whole there in the order they
-	 * were sent (`send`: the number `sent` answered; 0: sent elsewhere, before them all), and the messages put back now.
+	 * were sent (`send`: the number `sent` answered; 0: taken back, before them all), and the messages put back now.
 	 */
 	const putBack = (message: Message, send: number): { readonly value: Message; readonly restored: Restored[] } => {
 		const draft = current();
@@ -170,9 +170,13 @@ function draftStore(handle: SlotHandle<DraftData | undefined>, storageKey: strin
 			change({ ...withValue(EMPTY), failure: undefined, restored: [], sends });
 			return sends;
 		},
-		refused: (message, reason, send = 0) => {
+		refused: (message, reason, send) => {
 			const { value, restored } = putBack(message, send);
 			change({ ...withValue(value), restored, failure: reason });
+		},
+		returned: (message, send) => {
+			const { value, restored } = putBack(message, send);
+			change({ ...withValue(value), restored });
 		},
 		takenBack: (message) => {
 			const { value, restored } = putBack(message, 0);
@@ -188,11 +192,6 @@ function draftStore(handle: SlotHandle<DraftData | undefined>, storageKey: strin
 		failed: (reason) => change({ failure: reason }),
 		dismiss: () => {
 			if (current().failure !== undefined) change({ failure: undefined });
-		},
-		take: (sent) => {
-			if (taken.has(sent)) return false;
-			taken.add(sent);
-			return true;
 		},
 	};
 }

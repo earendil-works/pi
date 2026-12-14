@@ -161,11 +161,6 @@ export type ComposerProps = {
 		  ) => Promise<readonly MentionAvailability[]>)
 		| undefined;
 	/**
-	 * A send of this draft started elsewhere (a new session's first message, written on a new-session screen). If it is
-	 * refused, its parts come back into the field (mentions as chips) with the reason. Taken once per `sent`.
-	 */
-	readonly sending?: { readonly parts: readonly SendPart[]; readonly sent: Promise<unknown> } | undefined;
-	/**
 	 * An event notice from the placing view (a refused model pick), shown above the field before the draft's notices;
 	 * its × and the next send call `onClose` (read when called: a new function renders nothing).
 	 */
