@@ -25,6 +25,7 @@ import {
 	type P4Principal,
 	Person,
 	PersonId,
+	type Static,
 	str,
 	ThingId,
 	WorkspaceId,
@@ -52,7 +53,7 @@ import {
 import { PersonInfo } from "../../../../things/person.ts";
 import type { StandInCalls } from "./calls.ts";
 import type { StandInModel } from "./model.ts";
-import { admitAt, admitOwner } from "./objects.ts";
+import { admitAt, admitAtId, admitOwner } from "./objects.ts";
 import { GroupMemberOrder, PersonGroupOrder } from "./people-orders.ts";
 import { standInsPlugin } from "./plugin.ts";
 
@@ -119,6 +120,9 @@ const PersonSeeds = standInsPlugin.local("person-seeds", {
 	members: { access: oneOf("self", "owner", "none"), info: PersonInfo },
 });
 
+/** A group's info (`Group.info`). */
+type GroupInfoRow = Static<typeof GroupInfo>;
+
 /** A group of the Pi: what `Group` admits it with and shows of it. */
 const GroupSeeds = standInsPlugin.local("group-seeds", {
 	version: 1,
@@ -130,10 +134,9 @@ const GroupSeeds = standInsPlugin.local("group-seeds", {
 export function servePeople(host: FacetHost<P4Principal>, model: StandInModel, calls: StandInCalls): void {
 	serveSources(host, model);
 	// Share's list and the pickers look the place up by the id as given; the archive and `RolePlaces` by standing.
-	const present = admitAt(model, ({ standing }) => standing === "present", true);
-	const sharer = admitAt(model, ({ standing, ticks }) => standing === "present" && ticks.includes("share"), true);
+	const present = admitAtId(model, ({ standing }) => standing === "present");
+	const sharer = admitAtId(model, ({ standing, ticks }) => standing === "present" && ticks.includes("share"));
 	const reached = admitAt(model, ({ standing }) => standing !== "none");
-	const owner = admitOwner;
 	host.serve(
 		ShareList,
 		({ workspace, thing }, _principal, _admitted, self) => ({
@@ -191,17 +194,17 @@ export function servePeople(host: FacetHost<P4Principal>, model: StandInModel, c
 				calls.answer({ contract: AllPeople.name, params, method: "removePerson", args }, ctx),
 			setOwner: (args, ctx) => calls.answer({ contract: AllPeople.name, params, method: "setOwner", args }, ctx),
 		}),
-		{ admit: owner },
+		{ admit: admitOwner },
 	);
 	host.serve(
 		AllGroups,
 		(_params, _principal, _admitted, self) => ({ list: self.list("list", self.get(PiRows, {}).groups).value }),
-		{ admit: owner },
+		{ admit: admitOwner },
 	);
 	host.serve(
 		AllInviteLinks,
 		(_params, _principal, _admitted, self) => ({ list: self.list("list", self.get(PiRows, {}).links).value }),
-		{ admit: owner },
+		{ admit: admitOwner },
 	);
 	host.serve(
 		Person,
@@ -239,10 +242,15 @@ export function servePeople(host: FacetHost<P4Principal>, model: StandInModel, c
 		{
 			admit: ({ group }, _principal, self) => {
 				const seed = self.get(GroupSeeds, { group });
-				return self.derive([seed.grant, seed.info], ([{ seeded, ticks }, info]) =>
+				// The info of its first allow, kept as the real admission keeps it: a rename follows in `info` and
+				// re-admits nobody (only the group's presence and the ticks change the admission).
+				let first: GroupInfoRow | undefined;
+				return self.derive([seed.grant, seed.info], ([{ seeded, ticks }, info]) => {
+					if (!seeded) return DENIED;
+					first ??= info;
 					// The seed's ticks are Group's (`StandInGroup.ticks`).
-					seeded ? allow({ granted: ticks as "change"[], info }) : DENIED,
-				);
+					return allow({ granted: ticks as "change"[], info: first });
+				});
 			},
 		},
 	);

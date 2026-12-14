@@ -650,12 +650,17 @@ export class StandInModel {
 		return this.#groups.find(({ info }) => info.group === group);
 	}
 
-	/** Group `group`'s info, live; a group gone (its holders denied in the same change) unnamed. */
+	/**
+	 * Group `group`'s info, live. A group gone (its holders denied in the same change) keeps the info it had, as the
+	 * real `Group` never shows info no row had; a group the seed never had answers an unnamed one, read only behind its
+	 * denial.
+	 */
 	groupInfo(group: GroupId): StandInValue<GroupInfoRow> {
-		return this.#value(
-			`group-info:${group}`,
-			(): GroupInfoRow => this.group(group)?.info ?? { group, name: "", managedBy: { kind: "people" } },
-		);
+		const key = `group-info:${group}`;
+		return this.#value(key, (): GroupInfoRow => {
+			const kept = this.#values.get(key)?.source.value as GroupInfoRow | undefined;
+			return this.group(group)?.info ?? kept ?? { group, name: "", managedBy: { kind: "people" } };
+		});
 	}
 
 	/** What `Group` admits group `group` with, live: whether the Pi has it, and the person's ticks on it. */
@@ -664,11 +669,6 @@ export class StandInModel {
 			const seed = this.group(group);
 			return seed === undefined ? NO_GROUP : { seeded: true, ticks: [...(seed.ticks ?? [])] };
 		});
-	}
-
-	/** Whether the signed-in person is an owner, live: what the owners' objects admit by. */
-	owner(): StandInValue<boolean> {
-		return this.#value("owner", (): boolean => this.#owner());
 	}
 
 	/** Group `group`'s members, one row each, by person. */

@@ -153,9 +153,9 @@ function acceptNodeSignals(window: JSDOM["window"], lifetime: AbortSignal): void
  * makes it the one element capturing pointer `id` (taking it from another), `releasePointerCapture(id)` ends its
  * capture, `hasPointerCapture(id)` answers whether it holds it, and a `pointerup` or `pointercancel` of that pointer
  * releases it once its dispatch is over, as a browser does after either: every listener it reaches, a window's among
- * them, still sees the capture, and one stopping its propagation doesn't keep it. Nothing is retargeted (events go where the test dispatches them: there is
- * no layout to leave), no `gotpointercapture` or `lostpointercapture` is fired, and an id is taken as given (a browser
- * refuses one of no active pointer).
+ * them, still sees the capture, and one stopping its propagation doesn't keep it. Nothing is retargeted (events go
+ * where the test dispatches them: there is no layout to leave), no `gotpointercapture` or `lostpointercapture` is
+ * fired, and an id is taken as given (a browser refuses one of no active pointer).
  */
 function capturePointers(window: JSDOM["window"]): void {
 	const captured = new Map<number, Element>();

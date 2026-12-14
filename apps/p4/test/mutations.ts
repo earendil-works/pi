@@ -1833,7 +1833,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "page stand-ins: the owners' lists are an owner's (ERNDL-1738)",
 		file: "src/api/v1/testing/page/objects.ts",
-		find: "([owner]) => (owner ? PRESENT : DENIED)",
+		find: "([me]) => (ownerOf(me) ? PRESENT : DENIED)",
 		replace: "() => PRESENT",
 		tests: [PEOPLE],
 		fails: 'shows("unavailable | unavailable | unavailable")',
@@ -1873,8 +1873,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "page stand-ins: Share's lists and the pickers take PI_WORKSPACE as no place (ERNDL-1738 review)",
 		file: "src/api/v1/testing/page/objects.ts",
-		find: "literal && workspace === PI_WORKSPACE",
-		replace: "false",
+		find: "workspace === PI_WORKSPACE ? constant(DENIED)",
+		replace: "false ? constant(DENIED)",
 		tests: [PEOPLE],
 		fails: 'shows("unavailable,unavailable,unavailable,unavailable | ready,ready")',
 	},
@@ -1887,6 +1887,16 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [PEOPLE],
 		fails: 'shows("Anna | none")',
 	},
+	{
+		rule: "page stand-ins: a group's rename re-admits nobody (ERNDL-1738 recheck)",
+		file: "src/api/v1/testing/page/people-objects.ts",
+		find: 'return allow({ granted: ticks as "change"[], info: first });',
+		replace: 'return allow({ granted: ticks as "change"[], info });',
+		tests: [PEOPLE],
+		fails: "the rename answered",
+	},
+	// No rule for a group gone keeping the info it had (ERNDL-1738 recheck): its holders are denied in the same change,
+	// before anything reads the info, so no test sees the info told then.
 	{
 		rule: "page stand-ins: a pointer's capture ends once its up's dispatch is over (ERNDL-1738 review)",
 		file: "src/api/v1/testing/page/window.ts",

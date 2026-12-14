@@ -29,6 +29,7 @@ import {
 	type PiPersonRow,
 	partyKey,
 	type ShareRow,
+	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
@@ -466,6 +467,90 @@ describe("page stand-ins: the Pi's people and groups, live", () => {
 		// Plan lives in Team: seen from Docs below it, not from Other beside it.
 		await shows("Anna | none");
 		assert.deepEqual(page.errors, []);
+	});
+
+	// Astra, ERNDL-1738 recheck: the admission carried the group's info, so a rename changed it and the object was made
+	// again: the rename's own call failed (its admission changed) and a member's add still out was cut off.
+	describe("a group renamed while held", () => {
+		const kids = ids.group("kids");
+		const KIDS: StandInGroup = {
+			info: { group: kids, name: "Kids", managedBy: { kind: "people" } },
+			members: [],
+			ticks: ["change"],
+		};
+		const RENAMED: StandInGroup = { ...KIDS, info: { ...KIDS.info, name: "Children" } };
+
+		it("answers the rename that renamed it", async () => {
+			page = await pageStandIns(
+				{
+					groups: [KIDS],
+					answers: () => {
+						page!.behavior.setGroups([RENAMED]);
+						return null;
+					},
+				},
+				context,
+			);
+			await page.host.root(async (ctx) => {
+				const ref = await ctx.get(Group, { group: kids });
+				(await ref.info.watch(ctx)).start(async () => {});
+				const renamed = await ref.renameGroup!({ name: "Children" }, ctx).catch((error: unknown) => String(error));
+				assert.equal(renamed, null, "the rename answered");
+				await until(ref.info, (info) => info.name === "Children", ctx);
+			}, context);
+			assert.deepEqual(page.errors, []);
+		});
+
+		it("keeps a member's add still out, and its members' list as it was", async () => {
+			const asked = Promise.withResolvers<void>();
+			const answer = Promise.withResolvers<null>();
+			page = await pageStandIns(
+				{
+					groups: [KIDS],
+					answers: () => {
+						asked.resolve();
+						return answer.promise;
+					},
+				},
+				context,
+			);
+			await page.host.root(async (ctx) => {
+				const ref = await ctx.get(Group, { group: kids });
+				(await ref.info.watch(ctx)).start(async () => {});
+				(await ref.members.watch(ctx)).start(async () => {});
+				const members = await until(ref.members, (list) => list !== undefined, ctx);
+				const add = ref.addMember!({ person: leo }, ctx).catch((error: unknown) => String(error));
+				await asked.promise;
+				page!.behavior.setGroups([RENAMED]);
+				await until(ref.info, (info) => info.name === "Children", ctx);
+				answer.resolve(null);
+				assert.equal(await add, null, "the add answered, not cut off");
+				assert.ok(ref.members.value === members, "the same members' list");
+			}, context);
+			assert.deepEqual(page.errors, []);
+		});
+
+		// Opus, ERNDL-1738 recheck: a group gone made up an info no row had (its holders, denied in the same change, never
+		// read it): what they see, only its row's name.
+		it("tells no info no row had when it goes", async () => {
+			page = await pageStandIns({ groups: [KIDS] }, context);
+			await page.host.root(async (ctx) => {
+				const ref = await ctx.get(Group, { group: kids });
+				const names: string[] = [];
+				(await ref.info.watch(ctx)).start(async () => {
+					if (ref.info.value !== undefined) names.push(ref.info.value.name);
+				});
+				await until(ref.info, (info) => info.name === "Kids", ctx);
+				page!.behavior.setGroups([]);
+				await until(ref.state, (state) => state.kind === "failed", ctx);
+				assert.deepEqual(
+					names.filter((name) => name !== "Kids"),
+					[],
+					"only the name a row had",
+				);
+			}, context);
+			assert.deepEqual(page.errors, []);
+		});
 	});
 });
 

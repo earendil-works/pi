@@ -16,7 +16,6 @@ import {
 	type AnyKind,
 	allow,
 	arr,
-	bool,
 	type Context,
 	constant,
 	type FacetHost,
@@ -110,35 +109,61 @@ const SelectionRows = standInsPlugin.local("selection-rows", {
 	members: { rows: SelectionRowOrder },
 });
 
-/** Who the page is signed in as, and whether they are an owner (`StandInModel.me`, `owner`): what `Me` answers. */
+/** Who the page is signed in as (`StandInModel.me`): what `Me` answers, and whether they are an owner. */
 export const SignedInRows = standInsPlugin.local("signed-in", {
 	version: 1,
 	params: {},
-	members: { me: MeValue, owner: bool() },
+	members: { me: MeValue },
 });
 
 /** A list's admission for a person it admits. */
 export const PRESENT = allow({});
 
+/** An admission of a place's object, by the person's standing at the place it names. */
+type AdmitAt = (
+	params: { readonly workspace: WorkspaceId },
+	principal: P4Principal,
+	self: AdmitSelf,
+) => ReturnType<typeof admitStanding>;
+
 /**
  * An admission of a person standing at the object's place (`workspace`) as `admits` says, live, as the things layer's
- * admissions follow it. `PI_WORKSPACE` stands for Pi as the things layer's standing resolves it; with `literal`, the
- * place is the id as given, as an admission looking it up among the places' grants by key takes it (`PI_WORKSPACE`
- * names none: refused).
+ * admissions follow it; `PI_WORKSPACE` stands for Pi, as the things layer's standing resolves it.
  */
-export function admitAt(model: StandInModel, admits: (grant: PlaceGrant) => boolean, literal = false) {
-	return ({ workspace }: { readonly workspace: WorkspaceId }, _principal: P4Principal, self: AdmitSelf) =>
-		literal && workspace === PI_WORKSPACE
-			? constant(DENIED)
-			: self.derive([self.get(PlaceGrants, { workspace: model.resolved(workspace) }).grant], ([grant]) =>
-					// The grant's ticks are the Workspace's (`StandInModel.grant`).
-					admits(grant as PlaceGrant) ? PRESENT : DENIED,
-				);
+export function admitAt(model: StandInModel, admits: (grant: PlaceGrant) => boolean): AdmitAt {
+	return ({ workspace }, _principal, self) => admitStanding(model, model.resolved(workspace), admits, self);
 }
 
-/** An admission of an owner (`StandInModel.owner`), live: an owner made or unmade is admitted or denied at once. */
+/**
+ * `admitAt` for an object whose real admission looks its place up among the places' grants by the id as given:
+ * `PI_WORKSPACE` names no place there, so it is refused.
+ */
+export function admitAtId(model: StandInModel, admits: (grant: PlaceGrant) => boolean): AdmitAt {
+	return ({ workspace }, _principal, self) =>
+		workspace === PI_WORKSPACE ? constant(DENIED) : admitStanding(model, workspace, admits, self);
+}
+
+/** The admission of a person standing at `workspace` as `admits` says, live. */
+function admitStanding(
+	model: StandInModel,
+	workspace: WorkspaceId,
+	admits: (grant: PlaceGrant) => boolean,
+	self: AdmitSelf,
+) {
+	return self.derive([self.get(PlaceGrants, { workspace: model.resolved(workspace) }).grant], ([grant]) =>
+		// The grant's ticks are the Workspace's (`StandInModel.grant`).
+		admits(grant as PlaceGrant) ? PRESENT : DENIED,
+	);
+}
+
+/** Whether `me` is an owner. */
+function ownerOf(me: MeValue): boolean {
+	return me.kind === "person" && me.owner;
+}
+
+/** An admission of an owner (`StandInModel.me`), live: an owner made or unmade is admitted or denied at once. */
 export function admitOwner(_params: unknown, _principal: P4Principal, self: AdmitSelf) {
-	return self.derive([self.get(SignedInRows, {}).owner], ([owner]) => (owner ? PRESENT : DENIED));
+	return self.derive([self.get(SignedInRows, {}).me], ([me]) => (ownerOf(me) ? PRESENT : DENIED));
 }
 
 /**
@@ -178,7 +203,7 @@ export function serveStandIns(
 		},
 		{ admit: () => constant(PRESENT) },
 	);
-	host.serve(SignedInRows, (_params, self) => ({ me: model.me().watch(self), owner: model.owner().watch(self) }));
+	host.serve(SignedInRows, (_params, self) => ({ me: model.me().watch(self) }));
 	host.serve(Me, (_params, _principal, self) => ({ me: self.get(SignedInRows, {}).me }));
 	host.serve(
 		MyMarks,
@@ -200,7 +225,7 @@ export function serveStandIns(
 		}),
 		{
 			admit: (_params, _principal, self) =>
-				self.derive([self.get(SignedInRows, {}).owner], ([owner]) => allow({ granted: owner ? SET : NO_TICKS })),
+				self.derive([self.get(SignedInRows, {}).me], ([me]) => allow({ granted: ownerOf(me) ? SET : NO_TICKS })),
 		},
 	);
 	const view = kindsViewOf(kinds.kinds, kinds.workspaceKinds);
