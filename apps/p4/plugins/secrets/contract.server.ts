@@ -1,7 +1,8 @@
 // The server-only API for storing and replacing secret bytes for things by opaque token (`Secrets`), sealing bytes kept
-// outside it (`seal`, `unseal`: a restore's carry-over across the restart), and what a vault
-// kind's plugin implements: the key custody of a kind implementing `VaultV1` (`VaultBackend`, contributed to
-// `VaultBackends`; its stable errors through `secretError`; `vaultBackendCases` in `/v1/testing` checks one).
+// outside it (`seal`, `unseal`: a restore's carry-over across the restart), which refusals say a value is not to be
+// had here (`valueUnavailable`, `valueDamaged`), and what a vault kind's plugin implements: the key custody of a kind
+// implementing `VaultV1` (`VaultBackend`, contributed to `VaultBackends`; its stable errors through `secretError`;
+// `vaultBackendCases` in `/v1/testing` checks one).
 
 import {
 	bytes,
@@ -9,6 +10,7 @@ import {
 	method,
 	obj,
 	opt,
+	PluginError,
 	type Reference,
 	type Static,
 	str,
@@ -94,4 +96,22 @@ export async function withSecret<T>(
 	} finally {
 		value.fill(0);
 	}
+}
+
+/**
+ * Whether `error` says the value is not to be had on this Pi (missing, damaged, not bound to the thing, or sealed with a
+ * key this machine lacks), as opposed to a vault failing now (`vault-failed`, worth a retry), which passes as `false`.
+ */
+export function valueUnavailable(error: unknown): boolean {
+	return error instanceof PluginError && UNAVAILABLE.has(error.code);
+}
+
+/** The refusals `valueUnavailable` answers `true` for. */
+const UNAVAILABLE = new Set<string>(
+	(["item-missing", "item-unreadable", "key-missing", "access-denied"] as const).map((code) => secretsPlugin.id(code)),
+);
+
+/** Whether `error` says the value is damaged (`item-unreadable`: its ciphertext or tag fails): it will never open. */
+export function valueDamaged(error: unknown): boolean {
+	return error instanceof PluginError && error.code === secretsPlugin.id("item-unreadable");
 }

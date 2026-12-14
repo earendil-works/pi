@@ -75,6 +75,13 @@ export class Staging {
 		return staged;
 	}
 
+	/** Drops `person`'s secret under `handle`, cleared: whether it was still there (no make or change took it). */
+	drop(person: PersonId, handle: string): boolean {
+		if (this.#entries.get(handle)?.person !== person) return false;
+		this.#drop(handle);
+		return true;
+	}
+
 	/** Drops every staged secret, cleared. */
 	close(): void {
 		for (const handle of [...this.#entries.keys()]) this.#drop(handle);

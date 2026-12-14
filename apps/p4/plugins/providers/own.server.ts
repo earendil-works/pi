@@ -107,8 +107,9 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 	// 5: a row's `source`, the variables not followed; 6: `create` and `replace` take a finished sign-in's attempt;
 	// 7: `keyChanged` says what failed, `rows.following` the rows following a variable.
 	// 8: Global Radius's own credential and the Radius plugin's provider over it.
-	// 9: model providers' own logins only again. 10: `logins` and `placeOf`, a restore's carry-over.
-	version: 10,
+	// 9: model providers' own logins only again. 10: `logins` and `placeOf`, a restore's carry-over. 11: both take the
+	// model providers they look at (`among`).
+	version: 11,
 	params: {},
 	members: {
 		/** The variables whose changes are not picked up now (`setNotFollowed`), in memory only. */
@@ -142,16 +143,20 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 		/** This Pi's device id, made at its first use (an OAuth sign-in that sends one). */
 		device: method(obj({}), DeviceId),
 		/**
-		 * Every model provider's login whose credential can be read, plaintext: what a restore carries over (the
-		 * carry-over seals it). Server code of this plugin only, never answered to anyone else.
+		 * The login of every model provider among `among` whose credential can be read, plaintext: what a restore carries
+		 * over (the carry-over seals it). Server code of this plugin only, never answered to anyone else.
 		 */
-		logins: method(obj({}), arr(CarriedLogin)),
+		logins: method(obj({ among: arr(ProviderId) }), arr(CarriedLogin)),
 		/**
-		 * Where a carried login of `providerType` (following `variable`, `""`: none) goes on this Pi, a restored
-		 * one (see `LoginPlace`): one already holding it first, then one whose credential can't be used, following the same
+		 * Where a carried login of `providerType` (following `variable`, `""`: none) goes among model providers `among` on
+		 * this Pi, a restored one (see `LoginPlace`): one already holding it from the same source first, then one holding
+		 * it from another (it takes the carried source), then one whose credential can't be used, following the same
 		 * variable before the others. A working model provider with another credential is never chosen: a new one is made.
 		 */
-		placeOf: method(obj({ providerType: ProviderTypeId, variable: str(), credential: unknown() }), LoginPlace),
+		placeOf: method(
+			obj({ providerType: ProviderTypeId, variable: str(), credential: unknown(), among: arr(ProviderId) }),
+			LoginPlace,
+		),
 	},
 });
 

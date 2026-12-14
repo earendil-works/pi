@@ -21,7 +21,6 @@ import {
 	obj,
 	oneOf,
 	type P4Principal,
-	PluginError,
 	query,
 	str,
 	ThingId,
@@ -37,7 +36,7 @@ import {
 	type StoredCredential,
 	settleStored,
 } from "@earendil-works/p4/v1/server/providers";
-import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
+import { Secrets, valueUnavailable, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { radiusPlugin } from "./plugin.ts";
 import { radiusProviderLoader } from "./radius-provider.ts";
 
@@ -132,7 +131,17 @@ export function serveCredential(host: FacetHost<P4Principal>): void {
 						),
 				};
 			};
-			let line: Promise<unknown> = Promise.resolve();
+			// One at a time: a refresh is never asked twice of one credential here, and the credential is never read while
+			// a refresh replaces it. The tail keeps neither outcome (a credential read stays its caller's alone).
+			let tail: Promise<void> = Promise.resolve();
+			const inLine = <T>(fn: () => Promise<T>): Promise<T> => {
+				const run = tail.then(fn);
+				tail = run.then(
+					() => undefined,
+					() => undefined,
+				);
+				return run;
+			};
 			return {
 				current: self.derive([selected], ([found]) => {
 					const row = found[0];
@@ -160,51 +169,40 @@ export function serveCredential(host: FacetHost<P4Principal>): void {
 					if (previous !== undefined) await secrets.remove({ thing: previous.thing, token: previous.token }, ctx);
 					return null;
 				},
-				// One request at a time: a refresh is never asked twice of one credential here.
-				authorize: ({ signIn }, ctx) => {
-					const run = line.then(async () => {
+				authorize: ({ signIn }, ctx) =>
+					inLine(async () => {
 						const row = await read(ctx);
 						if (row?.signIn !== signIn) throw invalid("args", "radius: this Radius sign-in is no longer current");
 						return authorizeStored(storedOf(row), await radius(), credentialRow(), ctx);
-					});
-					line = run.catch(() => undefined);
-					return run;
-				},
+					}),
 				settle: ({ token, change }, ctx) => settleStored(credentialRow(), token, change, ctx),
-				// In line with the refreshes: never a credential a refresh is replacing.
-				credential: ({ signIn }, ctx) => {
-					const run = line.then(async () => {
+				credential: ({ signIn }, ctx) =>
+					inLine(async () => {
 						const row = await read(ctx);
 						if (row?.signIn !== signIn) return null;
 						try {
+							// Decoded from the vault's bytes themselves (a view): no copy of the plaintext outlives `withSecret`.
 							return await withSecret(
 								secrets,
 								{ thing: row.thing, token: row.token },
-								(bytes) => JSON.parse(Buffer.from(bytes).toString("utf8")),
+								(bytes) =>
+									JSON.parse(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("utf8")),
 								ctx,
 							);
 						} catch (error) {
 							if (unreadable(error)) return null;
 							throw error;
 						}
-					});
-					line = run.catch(() => undefined);
-					return run;
-				},
+					}),
 			};
 		},
 		{ untraced: true },
 	);
 }
 
-/** The secrets' refusals that say the value is not to be had here, as opposed to a vault failing now. */
-const UNREADABLE = new Set(
-	["key-missing", "access-denied", "item-missing", "item-unreadable"].map((code) => `pi.secrets.${code}`),
-);
-
-/** Whether `error` says the credential's secret can't be read on this Pi (see `UNREADABLE`), or is not JSON. */
+/** Whether `error` says the credential's secret can't be read on this Pi (`valueUnavailable`), or is not JSON. */
 function unreadable(error: unknown): boolean {
-	return error instanceof SyntaxError || (error instanceof PluginError && UNREADABLE.has(error.code));
+	return error instanceof SyntaxError || valueUnavailable(error);
 }
 
 /** The row as `authorizeStored` reads it: an OAuth credential. */

@@ -4,7 +4,8 @@
 // identity (`Kept`, a document) and the credential (a table, its refresh lease a row's) are two stores of the plugin,
 // joined by the sign-in's fresh id; a start finds them disagreeing only after a stop between the two commits.
 // A restore carries the sign-in, credential included (`carried`), and the restored Pi signs in with it again (`adopt`):
-// the restored credential was sealed with the old machine's key.
+// the restored credential was sealed with the old machine's key. Adopting restores the carried pin with the credential
+// and verifies it as any bearer is (`token`): refreshed when it expired, refused when it names another account.
 
 import { createHash } from "node:crypto";
 import {
@@ -27,6 +28,7 @@ import {
 	reportError,
 	type Static,
 	str,
+	type ThingId,
 	union,
 	unknown,
 	until,
@@ -87,8 +89,9 @@ export const RadiusAccountSignIn = radiusPlugin.local("account-sign-in", {
 		/** The current sign-in with its credential; `null` signed out, asked to sign in again, or unreadable here. */
 		carried: method(obj({}), union([CarriedSignIn, nul()])),
 		/**
-		 * Signs the Pi in with carried sign-in `signIn` as its owner, as the commands' sign-in does, in place of the one
-		 * it has; nothing when it is signed in with that credential already.
+		 * Signs the Pi in with the carried sign-in as its owner, its pin (gateway, principal, organization) with its
+		 * credential, in place of the one it has, then verifies it as every bearer is; nothing when it is signed in as
+		 * that pin already with a credential it can read. One that names another account shows as such (sign in again).
 		 */
 		adopt: method(CarriedSignIn),
 	},
@@ -224,13 +227,14 @@ export function serveAccountSignIn(host: FacetHost<P4Principal>): void {
 				carried: (_args, ctx) => flow.carried(ctx),
 				adopt: async (carried, ctx) => {
 					const now = await flow.carried(ctx);
-					if (now !== null && sameSignIn(now, carried)) return null;
+					if (now !== null && samePin(now, carried)) return null;
+					if (!flow.ofThisGateway(carried, ctx)) return null;
 					command.stop();
 					const claim = flow.choose();
 					const person = await (await ctx.get(Things, {})).owner({}, ctx);
 					const signIns = await ctx.get(CredentialSignIns, { person });
 					const attempt = await signIns.hold({ flow: LOGIN_FLOW, credential: carried.credential }, ctx);
-					await flow.signIn(person, attempt, claim, ctx);
+					await flow.adopt(person, attempt, claim, carried, ctx);
 					return null;
 				},
 			};
@@ -316,17 +320,76 @@ class SignInFlow {
 			},
 			ctx,
 		);
-		await this.#inLine(async () => {
+		await this.#commit(thing, token, { gateway, ...metadata.who }, metadata.hash, claim, ctx);
+	}
+
+	/**
+	 * Signs in with `carried`, held as `attempt`: its pin and its credential committed unverified, then verified by
+	 * `token` (a refresh when its access token expired, `/v1/context` against the pin). A credential that names another
+	 * account, or whose refresh is refused, leaves the Pi asking for a sign-in again, as for any sign-in; one that can't
+	 * be verified now is verified by the next use.
+	 */
+	async adopt(
+		person: PersonId,
+		attempt: AttemptId,
+		claim: Claim,
+		carried: CarriedSignIn,
+		ctx: Ctx<P4Principal>,
+	): Promise<void> {
+		const { credential: _credential, ...pin } = carried;
+		const gateway = this.#gateway;
+		if (gateway === undefined || pin.gateway !== gateway) return;
+		const account = await ctx.get(OneThing, { kind: RadiusAccount.name });
+		const thing = await until(account.thing, (id) => id !== "", ctx);
+		const { token } = await saveSignInCredential(
+			{ person, attempt, flow: LOGIN_FLOW, thing, binding: "unbound" },
+			(credential) => {
+				oauthOf(credential as Credential, gateway);
+				return { value: credential, metadata: null };
+			},
+			ctx,
+		);
+		const signIn = await this.#commit(thing, token, pin, undefined, claim, ctx);
+		if (signIn === undefined) return;
+		await until(this.#credentials.current, (current) => current?.signIn === signIn, ctx);
+		// The account shows a refusal (another account, a session ended); a failure now is retried by the next use.
+		await this.token(signIn, ctx).catch(() => undefined);
+	}
+
+	/**
+	 * Whether `carried` was signed in at the configured gateway; reported when not (the gateway changed over the restart,
+	 * or none is configured): the owner signs in again by hand, and the restore's other carry-overs go on.
+	 */
+	ofThisGateway(carried: CarriedSignIn, context: Context): boolean {
+		if (this.#gateway !== undefined && carried.gateway === this.#gateway) return true;
+		reportError("radius: the carried sign-in is of another gateway than this Pi's; it is dropped", "", context);
+		return false;
+	}
+
+	/**
+	 * Selects credential `token` under `thing` as a new sign-in pinned to `identity`, verified already when `hash` (its
+	 * bearer's) is given; its id, or `undefined` (and the credential removed) once another choice superseded `claim`.
+	 */
+	#commit(
+		thing: ThingId,
+		token: string,
+		identity: Omit<Identity, "signIn">,
+		hash: string | undefined,
+		claim: Claim,
+		ctx: Ctx<P4Principal>,
+	): Promise<string | undefined> {
+		return this.#inLine(async () => {
 			if (!this.holds(claim)) {
 				await (await ctx.get(Secrets, {})).remove({ thing, token }, ctx);
-				return;
+				return undefined;
 			}
 			const signIn = uuidv7();
 			await this.#credentials.signIn({ thing, token, signIn }, ctx);
 			await this.#kept.change((draft) => {
-				draft.state = { kind: "signedIn", identity: { signIn, gateway, ...metadata.who } };
+				draft.state = { kind: "signedIn", identity: { signIn, ...identity } };
 			}, ctx);
-			this.#verified = { signIn, hash: metadata.hash };
+			this.#verified = hash === undefined ? undefined : { signIn, hash };
+			return signIn;
 		});
 	}
 
@@ -415,11 +478,10 @@ class SignInFlow {
 
 /** pi-ai checks its own gateway, which may have changed since we pinned the destination of `/v1/context`. */
 async function initialBearer(credential: Credential, gateway: string): Promise<string> {
-	if (credential.type !== OAUTH) throw oauthOnly();
-	if (credential.gateway !== gateway) throw radiusError(messages.message("accountFailed"), "wrong issuing gateway");
+	const checked = oauthOf(credential, gateway);
 	try {
 		const oauth = (await loadProvider(RADIUS_PROVIDER))?.auth.oauth;
-		const bearer = (await oauth?.toAuth(credential))?.apiKey;
+		const bearer = (await oauth?.toAuth(checked))?.apiKey;
 		if (bearer !== undefined) return bearer;
 	} catch (error) {
 		throw radiusError(messages.message("accountFailed"), nameOf(error));
@@ -427,19 +489,19 @@ async function initialBearer(credential: Credential, gateway: string): Promise<s
 	throw radiusError(messages.message("accountFailed"), "");
 }
 
+/** `credential` as pi-ai's Radius OAuth credential issued by `gateway`; refused when it is not one. */
+function oauthOf(credential: Credential, gateway: string): Extract<Credential, { type: typeof OAUTH }> {
+	if (credential.type !== OAUTH) throw oauthOnly();
+	if (credential.gateway !== gateway) throw radiusError(messages.message("accountFailed"), "wrong issuing gateway");
+	return credential;
+}
+
 /**
- * Whether two carried sign-ins are the same login: the same person at the same gateway with the same refresh token
- * (the access token changes at each refresh). Field by field, never serialized.
+ * Whether two sign-ins have the same pin: the same principal and organization at the same gateway (a refresh changes
+ * the credential, so an adopt applied again finds the sign-in it made). Field by field, never serialized.
  */
-function sameSignIn(a: CarriedSignIn, b: CarriedSignIn): boolean {
-	const refresh = (carried: CarriedSignIn) => (carried.credential as { refresh?: unknown } | null)?.refresh;
-	return (
-		a.gateway === b.gateway &&
-		a.principal === b.principal &&
-		a.organization === b.organization &&
-		refresh(a) !== undefined &&
-		refresh(a) === refresh(b)
-	);
+function samePin(a: CarriedSignIn, b: CarriedSignIn): boolean {
+	return a.gateway === b.gateway && a.principal === b.principal && a.organization === b.organization;
 }
 
 /** Only the hash, never the verified bearer, survives the request. */

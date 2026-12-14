@@ -19,6 +19,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
 	BACKGROUND_CONTEXT,
+	bool,
 	type Ctx,
 	type FacetHost,
 	forbidden,
@@ -46,7 +47,7 @@ import {
 	piEnvDaemons,
 	ServerRuntime,
 } from "@earendil-works/p4/v1/server";
-import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
+import { Secrets, valueUnavailable, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { Agent, agentPaths } from "./agent.ts";
 import { SecretHandle, SignInChoice, SshAddress, SshHostId, SshHostKeys } from "./contract.ts";
 import { fingerprintOf } from "./fingerprint.ts";
@@ -66,7 +67,7 @@ const StagedKey = obj({ handle: SecretHandle, publicKey: str(), type: str(), fin
 
 /** The SSH hosts' one writer: see the file's head. */
 export const SshAccess = sshPlugin.local("access", {
-	// 4: `adopt`.
+	// 4: `adopt`, `stageCarried`, `dropStaged`.
 	version: 4,
 	params: {},
 	members: {
@@ -105,10 +106,21 @@ export const SshAccess = sshPlugin.local("access", {
 		/**
 		 * Puts what a restore carried over on SSH host `machine` (`restore-carry-over.ts`): its address, its trusted keys
 		 * (none: the ones it has) and its sign-in, the secrets themselves taken into the vault; the sign-in it had is
-		 * retired. Server code only, no person: the new Pi's owner chose it before the restore. A host gone meanwhile
-		 * changes nothing.
+		 * retired. Server code only, no person: the new Pi's owner chose it before the restore. Whether it changed the
+		 * host: a host that holds all of it already (the carry-over applied again) and a host gone meanwhile change
+		 * nothing, so its revision and connections stay.
 		 */
-		adopt: method(obj({ machine: SshHostId, address: SshAddress, hostKeys: SshHostKeys, signIn: CarriedSignIn })),
+		adopt: method(
+			obj({ machine: SshHostId, address: SshAddress, hostKeys: SshHostKeys, signIn: CarriedSignIn }),
+			bool(),
+		),
+		/**
+		 * Stages a carried sign-in's secrets (copied) for `person`, the new Pi's owner, so a restore's make of a host takes
+		 * it as theirs (`restore-carry-over.ts`): the sign-in as a make chooses it (the machine's own setup as it is).
+		 */
+		stageCarried: method(obj({ person: PersonId, signIn: CarriedSignIn }), SignInChoice),
+		/** Drops `person`'s staged secret under `handle`: whether it was still there (no make or change took it). */
+		dropStaged: method(obj({ person: PersonId, handle: SecretHandle }), bool()),
 		/** Prepares SSH host `machine` for a connection and answers what the connection needs. */
 		prepare: method(obj({ machine: SshHostId }), SshTarget),
 		/** Records SSH host `machine`'s last connection problem (`null`: it worked). */
@@ -374,12 +386,17 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 			adopt: ({ machine, address, hostKeys, signIn }, ctx) =>
 				locked(machine, async () => {
 					const old = await store.hosts.get(machine, ctx);
-					if (old === undefined) return null;
+					if (old === undefined) return false;
 					oneKeyPerType(hostKeys);
 					if (signIn.kind === "password" && !mastersSupported()) throw noPasswordHere();
-					const stored = await carried(secrets, machine, signIn, ctx);
 					const pins = hostKeys.length > 0 ? hostKeys : old.hostKeys;
+					if (await holds(secrets, machine, old, { address, hostKeys: pins, signIn }, ctx)) {
+						await cleanUp(machine, old, ctx);
+						return false;
+					}
+					// Trusted before the secrets go in: a trust that fails leaves no token behind.
 					if (pins.length > 0) await trust(machine, address, pins);
+					const stored = await carried(secrets, machine, signIn, ctx);
 					const next: StoredHost = {
 						address,
 						hostKeys: pins,
@@ -387,11 +404,50 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 						revision: old.revision + 1,
 						retired: [...old.retired, ...retiredOf(old.signIn)],
 					};
-					await store.set({ thing: machine, host: next }, ctx);
+					try {
+						await store.set({ thing: machine, host: next }, ctx);
+					} catch (error) {
+						await removeAll(secrets, machine, retiredOf(stored), ctx);
+						throw error;
+					}
 					await runtime.value.drop(machine);
-					await cleanUp(machine, next, ctx);
-					return null;
+					const cleaned = await cleanUp(machine, next, ctx);
+					// A sign-in of one token at most sweeps the tokens of an earlier try that stopped between its puts and
+					// its write (a crash); the host keeps no other.
+					const kept = retiredOf(stored);
+					if (cleaned.retired.length === 0 && kept.length <= 1) {
+						await secrets.keepOnly(
+							{ thing: machine, ...(kept[0] === undefined ? {} : { token: kept[0].token }) },
+							ctx,
+						);
+					}
+					return true;
 				}),
+			stageCarried: async ({ person, signIn }) => {
+				switch (signIn.kind) {
+					case "system":
+						return signIn;
+					case "password": {
+						if (!mastersSupported()) throw noPasswordHere();
+						const handle = staging.put(person, { kind: "password", password: Buffer.from(signIn.password) });
+						return { kind: "password", handle };
+					}
+					case "managed":
+					case "pasted": {
+						const managed = signIn.kind === "managed";
+						const passphrase = signIn.kind === "pasted" ? signIn.passphrase : undefined;
+						const staged: Staged = {
+							kind: "key",
+							managed,
+							privateKey: Buffer.from(signIn.privateKey),
+							passphrase: passphrase === undefined ? undefined : Buffer.from(passphrase),
+							publicKey: signIn.publicKey,
+						};
+						return { kind: signIn.kind, handle: staging.put(person, staged) };
+					}
+				}
+			},
+			dropStaged: async ({ person, handle }) => staging.drop(person, handle),
 			prepare: ({ machine }, ctx) =>
 				locked(machine, async () => {
 					const found = await store.hosts.get(machine, ctx);
@@ -657,7 +713,7 @@ async function vaulted(
 	return { kind, token, publicKey: staged.publicKey, passphrase };
 }
 
-/** A carried sign-in put into the vault for host `machine`: its stored sign-in. */
+/** A carried sign-in put into the vault for host `machine`: its stored sign-in. A put that fails takes the earlier out. */
 async function carried(
 	secrets: Reference<typeof Secrets>,
 	machine: SshHostId,
@@ -674,10 +730,75 @@ async function carried(
 			return { kind: "managed", token: await put(signIn.privateKey), publicKey: signIn.publicKey };
 		case "pasted": {
 			const token = await put(signIn.privateKey);
-			const passphrase = signIn.passphrase === undefined ? "" : await put(signIn.passphrase);
-			return { kind: "pasted", token, publicKey: signIn.publicKey, passphrase };
+			try {
+				const passphrase = signIn.passphrase === undefined ? "" : await put(signIn.passphrase);
+				return { kind: "pasted", token, publicKey: signIn.publicKey, passphrase };
+			} catch (error) {
+				await removeAll(secrets, machine, [{ token }], ctx);
+				throw error;
+			}
 		}
 	}
+}
+
+/** Takes `tokens` of host `machine` out of the vault, as far as it can: the caller's failure is the one it reports. */
+async function removeAll(
+	secrets: Reference<typeof Secrets>,
+	machine: SshHostId,
+	tokens: readonly { readonly token: string }[],
+	ctx: Ctx<P4Principal>,
+): Promise<void> {
+	for (const { token } of tokens) await secrets.remove({ thing: machine, token }, ctx).catch(() => {});
+}
+
+/**
+ * Whether host `machine`'s stored data `old` holds `carried` already: its address, its trusted keys and its sign-in,
+ * the secrets the same bytes (one the vault can't give here is not held; a vault failing passes on).
+ */
+async function holds(
+	secrets: Reference<typeof Secrets>,
+	machine: SshHostId,
+	old: StoredHost,
+	carried: { readonly address: SshAddress; readonly hostKeys: readonly string[]; readonly signIn: CarriedSignIn },
+	ctx: Ctx<P4Principal>,
+): Promise<boolean> {
+	if (!sameAddress(old.address, carried.address) || !sameKeys(old.hostKeys, carried.hostKeys)) return false;
+	const same = (token: string, value: Uint8Array) =>
+		withSecret(
+			secrets,
+			{ thing: machine, token },
+			(bytes) => Buffer.from(value.buffer, value.byteOffset, value.byteLength).equals(bytes),
+			ctx,
+		).catch((error: unknown) => {
+			if (valueUnavailable(error)) return false;
+			throw error;
+		});
+	const { signIn } = carried;
+	const was = old.signIn;
+	switch (signIn.kind) {
+		case "system":
+			return was.kind === "system" && was.identityFile === signIn.identityFile;
+		case "password":
+			return was.kind === "password" && (await same(was.token, signIn.password));
+		case "managed":
+			return (
+				was.kind === "managed" && was.publicKey === signIn.publicKey && (await same(was.token, signIn.privateKey))
+			);
+		case "pasted": {
+			if (was.kind !== "pasted" || was.publicKey !== signIn.publicKey) return false;
+			const phrase =
+				signIn.passphrase === undefined
+					? was.passphrase === ""
+					: was.passphrase !== "" && (await same(was.passphrase, signIn.passphrase));
+			return phrase && (await same(was.token, signIn.privateKey));
+		}
+	}
+}
+
+/** Whether two addresses are the same: host, port and user, an omitted port only the same as an omitted one. */
+export function sameAddress(a: SshAddress, b: SshAddress): boolean {
+	// An omitted port is the one the server user's ssh configuration gives the host (`route.ts`), not always 22.
+	return a.host === b.host && a.port === b.port && a.user === b.user;
 }
 
 /** The vault tokens (with a key's public key) a replaced sign-in leaves to clean up. */

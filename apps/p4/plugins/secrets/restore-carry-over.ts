@@ -4,16 +4,8 @@
 // the restored Pi adopts it when its own key isn't here; a restored Pi whose own key is here (restored on the machine
 // it ran on, or its key copied over first) keeps its own, and its secrets with it.
 
-import {
-	type Context,
-	checkValue,
-	contribute,
-	type FacetHost,
-	invalid,
-	type P4Principal,
-	PluginError,
-} from "@earendil-works/p4/v1";
-import { RestoreCarryOvers } from "@earendil-works/p4/v1/server/backup";
+import { type Context, contribute, type FacetHost, type P4Principal, PluginError } from "@earendil-works/p4/v1";
+import { RestoreCarryOvers, restoreCarryOver } from "@earendil-works/p4/v1/server/backup";
 import { EncryptedValueStore } from "./encrypted-value-store.ts";
 import { secretsPlugin } from "./plugin.ts";
 import { withVaultKey } from "./secret-encryption.ts";
@@ -26,23 +18,18 @@ export function contributeCarryOver(host: FacetHost<P4Principal>): void {
 		const values = self.get(EncryptedValueStore, {});
 		const backends = vaultBackendLookup(self);
 		self.contribute(RestoreCarryOvers, [
-			{
+			restoreCarryOver(RegisteredVault, {
 				name: secretsPlugin.id("vault"),
 				stage: "vault",
 				exported: async (ctx) => (await values.vaultSelection({}, ctx)).primaryVault,
-				apply: async (record, ctx) => {
-					// A record this plugin exported, read back from a file (a trust boundary).
-					if (checkValue(RegisteredVault, record) !== undefined) {
-						throw invalid("args", "secrets: the carried vault is not one this plugin exported");
-					}
-					const carried = record as RegisteredVault;
+				apply: async (carried, ctx) => {
 					const { primaryVault } = await values.vaultSelection({}, ctx);
 					if (primaryVault !== null && (await readable(backends, primaryVault, ctx))) return;
 					// Its key must be here: a selection naming a missing key would refuse every secret just the same.
 					await withVaultKey(backends.forKey(carried.vault, ctx), carried, ctx, () => {});
 					await values.adopt(carried, ctx);
 				},
-			},
+			}),
 		]);
 	});
 }

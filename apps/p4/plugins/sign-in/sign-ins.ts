@@ -7,11 +7,18 @@
 // 60 s, or any request within an hour or a day for a media element's ranged reads). A link
 // is recorded under its sign-in by the base before any hook; this plugin's hook only checks that the
 // sign-in still exists, and a revoke deletes the row, then closes the sign-in's links (`ServerRuntime.closeLinks`).
-// Tokens are random, kept only as SHA-256 hashes, compared in constant time. The owner's sign-ins are carried over a
-// restore (`restore-carry-over.ts`), written for the restored Pi's owner.
+// Tokens are random, kept only as SHA-256 hashes, compared in constant time.
+//
+// The owner's sign-ins are carried over a restore (`RestoreCarryOvers`, stage `browser`, the first, so the owner's
+// browser is signed in again as soon as the restored Pi is live). A restore replaces the server store, and with it this
+// table: the token the owner's browser keeps names a sign-in only the new Pi had. The new Pi's owner's rows are carried
+// as they are (the secret only as its hash) and written again for the restored Pi's owner: the browser's token then
+// signs in as the restored owner.
 
 import {
 	and,
+	arr,
+	awaitWithContext,
 	type Context,
 	EpochMs,
 	epochNow,
@@ -21,12 +28,14 @@ import {
 	inArray,
 	json,
 	lt,
+	obj,
 	oneOf,
 	P4Principal,
 	PersonId,
 	query,
 	reportError,
 	SignInId,
+	type Static,
 	sleep,
 	str,
 	TOKEN_PROTOCOL,
@@ -39,17 +48,27 @@ import {
 	LinkOpened,
 	matchesHash,
 	newToken,
+	People,
 	PersonsRemoved,
 	ServerRuntime,
 } from "@earendil-works/p4/v1/server";
-import { RestoreCarryOvers } from "@earendil-works/p4/v1/server/backup";
+import { carryOverPending, RestoreCarryOvers, restoreCarryOver } from "@earendil-works/p4/v1/server/backup";
 import { SignIns, type UrlTokenLasts } from "./contract.server.ts";
 import { signInOf } from "./contract.ts";
+import { OWNER } from "./owner.ts";
 import { signInPlugin } from "./plugin.ts";
-import { type CarriedSignIn, signInsCarryOver } from "./restore-carry-over.ts";
 
 /** How long a sign-in lives unused: 400 days. */
 const SIGN_IN_IDLE_MS = 400 * 24 * 60 * 60_000;
+
+/** The owner's sign-ins' carry-over's name (`RestoreCarryOvers`). */
+const CARRY_OVER_NAME = signInPlugin.id("owner-sign-ins");
+
+/**
+ * How long a request whose sign-in is unknown waits at most for a restore's carried sign-ins to be written (they apply
+ * first, at the restart): 30 s, a decided bound; after it, the sign-in is unknown.
+ */
+const CARRIED_WAIT_MS = 30_000;
 
 /** How often a sign-in's `lastUsedAt` is written at most: once a minute. */
 const TOUCH_MS = 60_000;
@@ -93,6 +112,45 @@ export const SignInsTable = signInPlugin.table("sign-ins", {
 		by_last_used: ["lastUsedAt", "signIn"],
 	},
 });
+
+/**
+ * Person `person`'s sign-ins (index `by_person_last_used`, walked backwards): the latest used first, then by id
+ * (descending, so one walk serves both). `lastUsedAt` is written at most once a minute.
+ */
+function ofPerson(person: PersonId) {
+	return query(SignInsTable)
+		.where((r) => eq(r.person, person))
+		.orderBy((r) => r.lastUsedAt, "desc")
+		.orderBy((r) => r.signIn, "desc");
+}
+
+/** One carried sign-in: its row less the person it signs in and its principal, which the restored Pi's owner makes. */
+const CarriedSignIn = obj({
+	signIn: SignInId,
+	hash: str({ min: 1 }),
+	provider: str(),
+	subject: str(),
+	label: str(),
+	kind: oneOf("browser", "device"),
+	createdAt: EpochMs,
+	lastUsedAt: EpochMs,
+});
+
+/** One carried sign-in. */
+type CarriedSignIn = Static<typeof CarriedSignIn>;
+
+/** The carry-over's record: the new Pi's owner's sign-ins. */
+const CarriedSignIns = arr(CarriedSignIn);
+
+/**
+ * Carried sign-in `row` as the restored Pi's owner `owner`'s: their person and principal; the owner link's identity is
+ * the owner's person, so the restored owner's here; another provider's subject (Radius's principal) stays.
+ */
+function restored(row: CarriedSignIn, owner: { readonly person: PersonId; readonly name: string }) {
+	const { person, name } = owner;
+	const principal: P4Principal = { kind: "person", person, name, signIn: row.signIn };
+	return { ...row, subject: row.provider === OWNER ? person : row.subject, person, principal };
+}
 
 /** A URL token not yet expired (a single-use one not yet used): its sign-in, path and end. */
 type UrlToken = { readonly signIn: SignInId; readonly path: string; readonly expiresAt: EpochMs };
@@ -161,23 +219,57 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				closeLinks(ended);
 			}
 		};
+		// Whether the owner's carried sign-ins may still be on their way after a restore's restart: until a look finds
+		// their record no longer pending (the file never comes back while the process runs). `applied` settles once this
+		// object's carry-over wrote them.
+		let carrying = true;
+		const applied = Promise.withResolvers<void>();
+		/**
+		 * Whether a sign-in unknown here may be one the restore carries: then waits until the carried sign-ins are
+		 * written, at most `CARRIED_WAIT_MS` (the browser's first request after the restart may come first, and a 401
+		 * makes it forget its token for good).
+		 */
+		const carried = async (context: Context): Promise<boolean> => {
+			if (!carrying) return false;
+			if (!(await carryOverPending(runtime.value.dataDir, CARRY_OVER_NAME))) {
+				carrying = false;
+				return false;
+			}
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			const bound = new Promise<void>((resolve) => {
+				timer = setTimeout(resolve, CARRIED_WAIT_MS);
+			});
+			try {
+				await awaitWithContext(Promise.race([applied.promise, bound]), context);
+			} catch (error) {
+				// The request ended meanwhile: nobody waits for its answer.
+				if (context.abortSignal?.aborted === true) return false;
+				throw error;
+			} finally {
+				clearTimeout(timer);
+			}
+			return true;
+		};
 		/**
 		 * The principal `token` signs in, or `undefined`. Its sign-in's row is read by key, and what the read makes due
 		 * written in the same transaction: its last use (at most once a minute), or its end when it was unused too long
 		 * (its links closed after the commit). Of concurrent requests of one sign-in, one writes; the others read its
-		 * write.
+		 * write. A sign-in unknown while a restore's carried sign-ins wait is read again once they are written.
 		 */
 		const authenticate = async (token: string, context: Context): Promise<P4Principal | undefined> => {
 			const signIn = idOf(token);
 			// A trust boundary: `signIn` is the client's; the keyed read finds only a sign-in of that id.
 			if (signIn === undefined) return undefined;
-			const found = await self.tx(async (tx) => {
-				const now = epochNow();
-				const use = useOf(token, signIn, await tx.get(table, { signIn }), now);
-				if (use.kind === "idle") tx.delete(table, { signIn });
-				if (use.kind === "signed-in" && use.touch) tx.update(table, { signIn }, { lastUsedAt: now });
-				return use;
-			}, context);
+			const read = () =>
+				self.tx(async (tx) => {
+					const now = epochNow();
+					const use = useOf(token, signIn, await tx.get(table, { signIn }), now);
+					if (use.kind === "idle") tx.delete(table, { signIn });
+					if (use.kind === "signed-in" && use.touch) tx.update(table, { signIn }, { lastUsedAt: now });
+					return use;
+				}, context);
+			let found = await read();
+			if (found.kind === "none" && (await carried(context))) found = await read();
 			if (found.kind === "idle") closeLinks([signIn]);
 			return found.kind === "signed-in" ? found.principal : undefined;
 		};
@@ -233,30 +325,32 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 		});
 		// The persons removed from the Pi: their sign-ins end (the things store's job calls it after the commit).
 		self.contribute(PersonsRemoved, async (persons, ctx) => void (await revokeOf(persons, ctx)));
-		// The table's part of the owner's carry-over: here, where the table is.
+		// The owner's sign-ins' part of a restore's carry-over (see the file head), here, where the table is.
 		self.contribute(RestoreCarryOvers, [
-			signInsCarryOver({
-				ofPerson: async (person, ctx) => {
+			restoreCarryOver(CarriedSignIns, {
+				name: CARRY_OVER_NAME,
+				stage: "browser",
+				exported: async (ctx) => {
+					const owner = await (await ctx.get(People, {})).owner({}, ctx);
 					const rows: CarriedSignIn[] = [];
-					// Index `by_person_last_used`: one person's (their devices: few), read whole.
-					const theirs = query(SignInsTable)
-						.where((r) => eq(r.person, person))
-						.orderBy((r) => r.lastUsedAt, "desc")
-						.orderBy((r) => r.signIn, "desc");
-					for await (const row of table.rows(theirs, ctx)) {
+					for await (const row of table.rows(ofPerson(owner.person), ctx)) {
 						const { signIn, hash, provider, subject, label, kind, createdAt, lastUsedAt } = row;
 						rows.push({ signIn, hash, provider, subject, label, kind, createdAt, lastUsedAt });
 					}
-					return rows;
+					return rows.length === 0 ? null : rows;
 				},
-				write: (rows, ctx) =>
-					self.tx(async (tx) => {
-						for (const row of rows) {
+				apply: async (carried, ctx) => {
+					const owner = await (await ctx.get(People, {})).owner({}, ctx);
+					await self.tx(async (tx) => {
+						for (const row of carried) {
 							const held = await tx.get(table, { signIn: row.signIn });
-							// An id another person's sign-in holds is theirs: never taken over.
-							if (held === undefined || held.person === row.person) tx.put(table, row);
+							// An id another person's sign-in holds is theirs: never taken over. The same row written
+							// again is the same row: an apply run again after a crash changes nothing.
+							if (held === undefined || held.person === owner.person) tx.put(table, restored(row, owner));
 						}
-					}, ctx),
+					}, ctx);
+					applied.resolve();
+				},
 			}),
 		]);
 		return {
@@ -267,11 +361,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				{
 					// Index `by_person_last_used`, walked backwards: one person's, the latest used first, then by id
 					// (descending, so one walk serves both). `lastUsedAt` is written at most once a minute.
-					ofPersonByLastUse: ({ person }: { person: PersonId }) =>
-						query(SignInsTable)
-							.where((r) => eq(r.person, person))
-							.orderBy((r) => r.lastUsedAt, "desc")
-							.orderBy((r) => r.signIn, "desc"),
+					ofPersonByLastUse: ({ person }: { person: PersonId }) => ofPerson(person),
 					// Index `by_identity`: one identity's.
 					ofIdentity: ({ provider, subject }: { provider: string; subject: string }) =>
 						query(SignInsTable)

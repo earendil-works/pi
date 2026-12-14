@@ -3,7 +3,7 @@
 // provider type, variable and credential), nothing with none; the apply puts a login into the model provider of its type
 // whose credential can't be used (its id works again, its source kept), leaves one that holds it as it is (so a second
 // run changes nothing), and makes a new model provider in Pi for a login with no such provider, never replacing a
-// working one with another credential.
+// working one with another credential. Only Pi's own model providers count: a project's is neither carried nor replaced.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -13,6 +13,7 @@ import {
 	type JsonValue,
 	keyedEntries,
 	type ThingId,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
 import { Things } from "@earendil-works/p4/v1/server";
@@ -20,11 +21,12 @@ import { type RestoreCarryOver, RestoreCarryOvers } from "@earendil-works/p4/v1/
 import { Secrets } from "@earendil-works/p4/v1/server/secrets";
 import { BUILT_IN_MODEL_PROVIDERS, type ProviderId, type ProviderTypeId } from "../contract.ts";
 import { ModelProviderStore } from "../own.server.ts";
-import { holdProviderSignIn, type ProvidersServer, providersServer } from "./server-world.ts";
+import { holdProviderSignIn, type ProvidersServer, providersServer, storedProviderIds } from "./server-world.ts";
 
-/** The Anthropic and OpenAI kinds (each by an API key). */
+/** The Anthropic, OpenAI (each by an API key) and Amazon Bedrock (by an AWS profile, say) kinds. */
 const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.anthropic")!;
 const OpenAI = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.openai")!;
+const Bedrock = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "pi.providers.amazon-bedrock")!;
 
 /** The carry-over registry, served as the backup plugin serves it. */
 const CarryOvers = defineFacet((host) => {
@@ -56,26 +58,36 @@ const asServer = <T>(fn: (ctx: Parameters<RestoreCarryOver["apply"]>[1]) => Prom
 const apiKeyOf = (provider: ProviderId) =>
 	asServer(async (ctx) => (await (await ctx.get(ModelProviderStore, {})).authorize({ provider }, ctx)).auth.apiKey);
 
-/** Every model provider's provider type, by id. */
+/** Every readable model provider's credential, by id (`among`: every model provider's thing). */
 const providers = () =>
 	asServer(async (ctx) => {
-		const logins = await (await ctx.get(ModelProviderStore, {})).logins({}, ctx);
-		return new Map(logins.map(({ provider, providerType }) => [provider, providerType]));
+		const among = storedProviderIds(s.w);
+		const logins = await (await ctx.get(ModelProviderStore, {})).logins({ among }, ctx);
+		return new Map(logins.map(({ provider, credential }) => [provider, credential]));
 	});
 
 /** Drops every secret of model provider `provider`: its credential can't be read, as on a restored Pi. */
 const unreadable = (provider: ThingId) =>
 	asServer(async (ctx) => (await ctx.get(Secrets, {})).keepOnly({ thing: provider }, ctx));
 
-/** The owner makes a model provider of `Kind` named `name` in Pi with API key `key`, following `variable` if given. */
-async function made(Kind: typeof Anthropic, name: string, key: string, variable?: string): Promise<ProviderId> {
+/**
+ * The owner makes a model provider of `Kind` named `name` in `workspace` (Pi) with API key `key` (a credential as
+ * given), following `variable` if given.
+ */
+async function made(
+	Kind: typeof Anthropic,
+	name: string,
+	key: string | { readonly type: "api_key"; readonly env: Record<string, string> },
+	variable?: string,
+	workspace: WorkspaceId = s.pi,
+): Promise<ProviderId> {
 	const person = await asServer(async (ctx) => (await ctx.get(Things, {})).owner({}, ctx));
 	const { attempt } = await holdProviderSignIn(
 		s.host,
 		{
 			person,
 			flow: flowOf(Kind),
-			credential: { type: "api_key", key },
+			credential: typeof key === "string" ? { type: "api_key", key } : key,
 			...(variable === undefined ? {} : { source: { kind: "env", variable } }),
 			provider: "" as ProviderId,
 			providerType: "" as ProviderTypeId,
@@ -83,7 +95,7 @@ async function made(Kind: typeof Anthropic, name: string, key: string, variable?
 		context,
 	);
 	const thing = await s.things.make(
-		{ kind: Kind.name, name, workspace: s.pi, input: { attempt }, by: { kind: "person", person } },
+		{ kind: Kind.name, name, workspace, input: { attempt }, by: { kind: "person", person } },
 		context,
 	);
 	// A thing of a model provider kind.
@@ -105,6 +117,13 @@ describe("the export", () => {
 				name: "Work key",
 			},
 		]);
+	});
+
+	it("carries only Pi's own model providers, never a private project's", async () => {
+		const project = await s.workspace("Private project");
+		await s.things.setPrivate({ workspace: project, private: true }, context);
+		await made(Anthropic, "Project key", "sk-project", undefined, project);
+		assert.equal(await asServer(async (ctx) => (await carryOver()).exported(ctx)), null);
 	});
 
 	it("carries nothing without a login", async () => {
@@ -144,6 +163,55 @@ describe("the apply", () => {
 		await apply();
 		assert.deepEqual([...(await providers()).keys()], [restored]);
 		assert.equal(await apiKeyOf(restored), "sk-same");
+	});
+
+	it("leaves a private project's model provider alone, even one that can't be used: Pi gets its own", async () => {
+		const project = await s.workspace("Private project");
+		await s.things.setPrivate({ workspace: project, private: true }, context);
+		const theirs = await made(Anthropic, "Project key", "sk-carried", undefined, project);
+		const broken = await made(Anthropic, "Broken project key", "sk-broken", undefined, project);
+		await unreadable(broken);
+		await asServer(async (ctx) => (await carryOver()).apply(carried("sk-carried"), ctx));
+		const after = storedProviderIds(s.w).filter((provider) => provider !== theirs && provider !== broken);
+		assert.equal(after.length, 1, "a model provider is made in Pi");
+		assert.equal(await apiKeyOf(after[0]!), "sk-carried");
+		const where = await asServer(async (ctx) => (await carryOver()).exported(ctx));
+		assert.deepEqual(
+			(where as { provider: ProviderId }[]).map(({ provider }) => provider),
+			after,
+			"it is Pi's, not the project's",
+		);
+	});
+
+	it("tells two Bedrock profiles apart: another profile is another login", async () => {
+		const work = await made(Bedrock, "Work profile", { type: "api_key", env: { AWS_PROFILE: "work" } });
+		const login = [
+			{
+				provider: "new-pi-provider",
+				name: "Home profile",
+				providerType: "amazon-bedrock",
+				variable: "",
+				credential: { type: "api_key", env: { AWS_PROFILE: "home" } },
+			},
+		];
+		const apply = () => asServer(async (ctx) => (await carryOver()).apply(login, ctx));
+		await apply();
+		const after = await providers();
+		assert.equal(after.size, 2, "the carried profile gets a model provider of its own");
+		assert.deepEqual(after.get(work), { type: "api_key", env: { AWS_PROFILE: "work" } }, "the working one is kept");
+		await apply();
+		assert.equal((await providers()).size, 2, "a second run finds it held");
+	});
+
+	it("gives a model provider holding the same key the carried login's source", async () => {
+		const restored = await made(Anthropic, "Typed key", "sk-same");
+		await asServer(async (ctx) => (await carryOver()).apply(carried("sk-same", "ANTHROPIC_API_KEY"), ctx));
+		assert.deepEqual([...(await providers()).keys()], [restored], "no model provider is made");
+		const rows = await asServer(
+			async (ctx) =>
+				(await (await ctx.get(ModelProviderStore, {})).rows.one.page({ provider: restored }, 1, ctx)).items,
+		);
+		assert.deepEqual(rows[0]?.source, { kind: "env", variable: "ANTHROPIC_API_KEY" });
 	});
 
 	it("makes a model provider in Pi for a login with none of its type to take it, never replacing a working one", async () => {

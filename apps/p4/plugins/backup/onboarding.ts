@@ -34,7 +34,6 @@ import {
 	BACKGROUND_CONTEXT,
 	bool,
 	type Context,
-	type Ctx,
 	type FacetHost,
 	invalid,
 	method,
@@ -59,7 +58,7 @@ import {
 } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { type CarryOverFile, exportCarryOver, stageCarryOver } from "./carry-over.ts";
-import { type RestoreCarryOver, RestoreCarryOvers } from "./contract.server.ts";
+import { RestoreCarryOvers } from "./contract.server.ts";
 import { BackupKind, PiBackup, RestoreProgress, TargetChoice } from "./contract.ts";
 import { messages, ownMessage } from "./messages.ts";
 import { backupPlugin } from "./plugin.ts";
@@ -154,9 +153,11 @@ export function serveOnboarding(host: FacetHost<P4Principal>): void {
 				}
 				const own: Running = { cancel: new AbortController(), stop: undefined, phase: "pulling" };
 				running = own;
+				const carrying = carryOvers.value;
 				const parts: RestoreParts = {
 					targets: targets.value,
-					carryOvers: carryOvers.value,
+					// A root of its own, under `context`: the restore's cancellation reaches the exporters.
+					exportCarried: (context) => server.root((ctx) => exportCarryOver(carrying, ctx), context),
 					dataDir,
 					own,
 					tell,
@@ -167,10 +168,7 @@ export function serveOnboarding(host: FacetHost<P4Principal>): void {
 				// Its own lifetime, not the caller's: a reference of its own from the server's root, under no caller's
 				// cancellation, so a page going away (a phone locking, a reload) stops waiting, never the restore.
 				const restored = server
-					.root(
-						async (root) => restoreOn(await root.get(Things, {}), parts, target, device, root),
-						BACKGROUND_CONTEXT,
-					)
+					.root(async (root) => restoreOn(await root.get(Things, {}), parts, target, device), BACKGROUND_CONTEXT)
 					.then(() => {
 						// Staged: the server restarts into it, whether or not anyone still waits (the caller first hears it went
 						// through).
@@ -204,8 +202,8 @@ function stop(running: Running | undefined, why: "cancel" | "reload"): void {
 /** What a restore works with: the targets and data directory read before it began, its state, and whom it tells. */
 type RestoreParts = {
 	readonly targets: ReadonlyMap<string, TableItem<BackupTargetType>>;
-	/** The carry-overs, read before it began: what the new Pi set up, carried over the restore. */
-	readonly carryOvers: ReadonlyMap<string, TableItem<RestoreCarryOver>>;
+	/** Exports the carry-overs read before it began (what the new Pi set up, carried over the restore) under `context`. */
+	readonly exportCarried: (context: Context) => Promise<CarryOverFile | undefined>;
 	readonly dataDir: string;
 	readonly own: Running;
 	/** Tells the restore's object how it stands (nobody, once a reload ended that object). */
@@ -217,16 +215,15 @@ type RestoreParts = {
 /**
  * Restores device `device`'s Pi from the target `target` through `things` (a reference of the restore's own; see the
  * file's head): the Pi held still first (a refusal there is only that), then the check that it is new, the carry-overs'
- * export (under `root`, the restore's own root context), the pull into staging with the exported records beside it, and
- * its mark, in a committing phase no stop reaches. A failure or a stop ends in `failed` (`failedOn`); a
- * mark written stands once it is in, whatever is told after it.
+ * export (under the restore's cancellation, told as the pull's start so its Cancel shows), the pull into staging with
+ * the exported records beside it, and its mark, in a committing phase no stop reaches. A failure or a stop ends in
+ * `failed` (`failedOn`); a mark written stands once it is in, whatever is told after it.
  */
 async function restoreOn(
 	things: Reference<typeof Things>,
 	parts: RestoreParts,
 	target: TargetChoice,
 	device: string,
-	root: Ctx<P4Principal>,
 ): Promise<void> {
 	const { own, dataDir } = parts;
 	let gate: RestoreId;
@@ -243,10 +240,11 @@ async function restoreOn(
 		if (await used(things, context)) {
 			throw invalid("args", "backup: this Pi is not new", { message: messages.message("notNewPi") });
 		}
-		// What the new Pi set up, read and sealed first: a carry-over that fails refuses the restore before any pull.
-		const carried: CarryOverFile | undefined = await exportCarryOver(parts.carryOvers, root);
-		context.abortSignal?.throwIfAborted();
+		// Told first: the page shows the restore under way, with its Cancel, while the exporters run.
 		parts.tell({ kind: "pulling", done: 0, total: 0 });
+		// What the new Pi set up, read and sealed first: a carry-over that fails refuses the restore before any pull.
+		const carried = await parts.exportCarried(context);
+		context.abortSignal?.throwIfAborted();
 		await pullStaged(target, device, parts.targets, dataDir, context, (done, total) =>
 			parts.tell({ kind: "pulling", done, total }),
 		);

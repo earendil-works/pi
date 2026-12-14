@@ -1,15 +1,17 @@
 // The Radius sign-in's carry-over of a restore (`restore-carry-over.ts`), on p4's real servers against the stand-in
 // Radius's sign-in side: a signed-in Pi exports its sign-in with its credential, a signed-out one nothing; applied on
 // another Pi (the restored one), it signs that Pi's Radius thing in as the same person, with the carried credential's
-// access token and its vault holding one credential, also when applied again or over a sign-in the restored Pi had; a
-// record this plugin did not export is refused.
+// access token and its vault holding one credential, also when applied again or over a sign-in the restored Pi had (of
+// another person); a sign-in of another gateway is reported and dropped, the restore going on; a carried access token that expired is refreshed, and a refresh naming another organization than
+// the carried pin leaves the Pi asking for a sign-in again; a record this plugin did not export fails its schema (the
+// backup plugin drops it).
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import {
 	type Ctx,
+	checkValue,
 	BACKGROUND_CONTEXT as context,
-	type JsonValue,
 	type P4Principal,
 	type ThingId,
 	until,
@@ -22,11 +24,14 @@ import { ids, owner as machineOwner, type TestServer, testServer, within } from 
 import {
 	ORGANIZATION,
 	ORGANIZATION_NAME,
+	PRINCIPAL,
 	type StandInRadius,
 	signInRadius,
 	startOAuthRadius,
 	USER,
+	vaultSeeded,
 } from "../../../test/radius-stand-in.ts";
+import type { CarriedSignIn } from "../account-sign-in.ts";
 import { RadiusAccess, type RadiusAccessValue } from "../contract.server.ts";
 import { type AccountState, RadiusAccount } from "../contract.ts";
 
@@ -106,9 +111,11 @@ async function carryOver(t: TestServer): Promise<RestoreCarryOver> {
 /** What `t` exports. */
 const exported = async (t: TestServer) => t.host.root(async (ctx) => (await carryOver(t)).exported(ctx), context);
 
-/** Applies `record` on `t`. */
-const apply = async (t: TestServer, record: JsonValue) =>
-	t.host.root(async (ctx) => (await carryOver(t)).apply(record, ctx), context);
+/** Applies `record` on `t`, once its vault is seeded (as the `vault` stage's carry-over comes first on a restored Pi). */
+async function apply(t: TestServer, record: unknown): Promise<void> {
+	await vaultSeeded(t.host, context);
+	await t.host.root(async (ctx) => (await carryOver(t)).apply(record, ctx), context);
+}
 
 /** How many credentials `t`'s vault keeps for its Radius thing. */
 async function credentials(t: TestServer): Promise<number> {
@@ -149,9 +156,11 @@ describe("the Radius sign-in carried over a restore", () => {
 		assert.equal(await credentials(restored), 1, "the vault keeps the one credential kept");
 	});
 
-	it("replaces a sign-in the restored Pi had", async () => {
+	it("replaces a sign-in the restored Pi had, of another person", async () => {
+		radius.oauth.principal = "principal-0";
 		await signIn(restored);
 		const before = await accessOf(restored);
+		radius.oauth.principal = PRINCIPAL;
 		await signIn(fresh);
 		await apply(restored, (await exported(fresh))!);
 		const access = await accessOtherThan(restored, before);
@@ -159,11 +168,62 @@ describe("the Radius sign-in carried over a restore", () => {
 		assert.equal(await credentials(restored), 1, "the restored sign-in's credential left the vault");
 	});
 
-	it("refuses a record it did not export", async () => {
-		await assert.rejects(apply(restored, { gateway: "" }), /not one this plugin exported/);
-		await accountUntil(restored, (a) => a.status === "signedOut", "still signed out");
+	it("refreshes a carried access token that expired, with its refresh token", async () => {
+		await signIn(fresh);
+		const record = expired((await exported(fresh))!);
+		await apply(restored, record);
+		await accountUntil(restored, (a) => a.status === "signedIn", "the restored Pi signed in");
+		assert.equal(await (await accessOf(restored)).token(context), "access-2", "the refreshed access token");
+		assert.equal(radius.oauth.refreshes(), 1);
+	});
+
+	it("refuses a carried credential that names another organization than its pin", async () => {
+		await signIn(fresh);
+		const record = expired((await exported(fresh))!);
+		radius.oauth.organization = "org-2";
+		await apply(restored, record);
+		const account = await accountUntil(restored, (a) => a.status !== "signedOut", "the restored Pi's sign-in");
+		assert.deepEqual(account, {
+			status: "signInAgain",
+			why: "otherAccount",
+			gateway: radius.gateway,
+			organization: ORGANIZATION_NAME,
+			user: USER,
+		});
+		assert.equal((await restored.host.registry(RadiusAccess, context)).value, undefined, "no access");
+	});
+
+	it("drops, reported, a carried sign-in of another gateway than the restored Pi's, without failing the restore", async () => {
+		await signIn(fresh);
+		const record = (await exported(fresh))!;
+		const logged = mock.method(console, "error", () => {});
+		try {
+			await apply(restored, { ...record, gateway: "http://127.0.0.1:1" });
+		} finally {
+			logged.mock.restore();
+		}
+		const lines = logged.mock.calls.map((call) => String(call.arguments[0]));
+		assert.ok(
+			lines.some((line) => line.includes("another gateway")),
+			"reported",
+		);
+		assert.deepEqual(await accountUntil(restored, () => true, "the restored Pi's account"), { status: "signedOut" });
+		assert.equal(await credentials(restored), 0, "nothing kept");
+	});
+
+	it("refuses a record it did not export: its schema, which the backup plugin checks before any apply", async () => {
+		const { schema } = await carryOver(restored);
+		assert.notEqual(checkValue(schema, { gateway: "" }), undefined);
 	});
 });
+
+/** `record` with its access token expired: past its expiry, and no longer taken by Radius. */
+function expired(record: unknown): CarriedSignIn {
+	const carried = record as CarriedSignIn;
+	const credential = carried.credential as { access: string; expires: number };
+	radius.oauth.valid.delete(credential.access);
+	return { ...carried, credential: { ...credential, expires: Date.now() - 1000 } };
+}
 
 /** `server`'s access once it is another than `before`. */
 async function accessOtherThan(server: TestServer, before: RadiusAccessValue): Promise<RadiusAccessValue> {

@@ -5,7 +5,8 @@
 //   values, unreadable here, are dropped (missing, so their things ask to sign in again), and new secrets are kept;
 //   applying again changes nothing;
 // - the restored Pi's own key here (restored on the machine it ran on), applying keeps its vault and its values;
-// - a record that is no vault, or a vault whose key is not here, is refused, the selection unchanged.
+// - a record that is no vault fails the carry-over's schema (the backup plugin drops it); a vault whose key is not
+//   here is refused, the selection unchanged.
 
 import assert from "node:assert/strict";
 import { copyFile, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
@@ -13,11 +14,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { encodeSnapshot } from "@earendil-works/chord/sync";
-import { BACKGROUND_CONTEXT as context, type JsonValue, type ThingId, until } from "@earendil-works/p4/v1";
+import { checkValue, BACKGROUND_CONTEXT as context, type ThingId, until } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { FileSystemSyncRemote, NodeExecutionEnv, OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { RestoreCarryOvers } from "@earendil-works/p4/v1/server/backup";
-import { refused, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
+import { type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { restoreServerStore } from "../../../test/server-restore.ts";
 import { type Sealed, Secrets, withSecret } from "../contract.server.ts";
 import { FileVaultKind } from "../contract.ts";
@@ -35,7 +36,7 @@ type Restored = {
 	/** The old Pi's thing and its secret's token, restored with its store. */
 	readonly old: { readonly thing: ThingId; readonly token: string; readonly vault: ThingId; readonly dataDir: string };
 	/** The new Pi's exported vault record and a value it sealed, both from before the restore. */
-	readonly carried: JsonValue;
+	readonly carried: unknown;
 	readonly sealed: Sealed;
 };
 
@@ -103,10 +104,16 @@ async function withRestore(
 	}
 }
 
-/** Applies `record` as the vault's carry-over on `server`. */
-async function apply(server: TestServer, record: JsonValue): Promise<void> {
+/** The vault's carry-over on `server`. */
+async function vaultCarryOver(server: TestServer) {
 	const carryOver = (await server.host.registry(RestoreCarryOvers, context)).value.get(VAULT)?.value;
 	assert.ok(carryOver !== undefined);
+	return carryOver;
+}
+
+/** Applies `record` as the vault's carry-over on `server`. */
+async function apply(server: TestServer, record: unknown): Promise<void> {
+	const carryOver = await vaultCarryOver(server);
 	await server.host.root((ctx) => carryOver.apply(record, ctx), context);
 }
 
@@ -170,10 +177,11 @@ async function copyKey(from: string, to: string, vault: ThingId): Promise<void> 
 	await copyFile(fileVaultKeyPath(from, vault), target);
 }
 
-it("refuses a record that is no vault, or a vault whose key is not here, the selection unchanged", async () => {
+it("refuses a record that is no vault (its schema), or a vault whose key is not here, the selection unchanged", async () => {
 	await withRestore(async ({ server, carried }) => {
 		const before = await selection(server);
-		await refused(apply(server, { vault: 1 }), "invalid");
+		const { schema } = await vaultCarryOver(server);
+		assert.notEqual(checkValue(schema, { vault: 1 }), undefined, "the backup plugin drops it: no apply sees it");
 		const elsewhere = { ...(carried as { vault: string; fingerprint: string }), fingerprint: "a".repeat(64) };
 		await assert.rejects(apply(server, elsewhere), { code: secretsPlugin.id("key-missing") });
 		assert.deepEqual(await selection(server), before);

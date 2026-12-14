@@ -4,24 +4,24 @@
 // pasted key and its passphrase) were in the vault's table, which the restore replaces too. Pi's key is one per host, in the
 // vault, never a file of the data directory: it is carried like any other secret. Exported: each host's name, address,
 // trusted keys and sign-in with its secrets read from the vault (the record is sealed). Applied on the restored Pi:
-// the host in Pi at the same address (host, port, user) gets the carried keys and sign-in (`SshAccess.adopt`), so its
-// sessions keep their machine; with none, a host is made in Pi under the carried host's id as its key (made once, even
-// when the apply runs again after a crash), then gets them the same way.
+// the host in Pi at the same address (host, port and user, an omitted port only the same as an omitted one: ssh's
+// configuration gives it) gets the carried keys and sign-in (`SshAccess.adopt`), so its sessions keep their machine;
+// with none, a host is made in Pi under the carried host's id as its key (made once, even when the apply runs again
+// after a crash) with the carried sign-in, staged for the owner's make (`SshAccess.stageCarried`): never published with
+// another. Applied again, a host that holds what was carried changes nothing (its revision, its connections).
+// The carried secrets are decoded once, into buffers cleared once the host has them.
 
 import {
 	arr,
 	type Ctx,
-	checkValue,
 	contribute,
 	type FacetHost,
 	idOf,
 	int,
-	invalid,
 	lit,
 	obj,
 	opt,
 	type P4Principal,
-	PluginError,
 	type Reference,
 	type Static,
 	str,
@@ -29,10 +29,10 @@ import {
 	union,
 } from "@earendil-works/p4/v1";
 import { callerKey, Gives, makeThing, Things } from "@earendil-works/p4/v1/server";
-import { RestoreCarryOvers } from "@earendil-works/p4/v1/server/backup";
+import { RestoreCarryOvers, restoreCarryOver } from "@earendil-works/p4/v1/server/backup";
 import { reconnectMachine } from "@earendil-works/p4/v1/server/environments";
-import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
-import { SshAccess } from "./access.ts";
+import { Secrets, valueUnavailable, withSecret } from "@earendil-works/p4/v1/server/secrets";
+import { SshAccess, sameAddress } from "./access.ts";
 import { type SshAddress, SshHost, type SshHostId } from "./contract.ts";
 import type { CarriedSignIn } from "./own.ts";
 import { sshPlugin } from "./plugin.ts";
@@ -58,8 +58,6 @@ const RecordHost = obj({
 /** The ssh plugin's carried record: the hosts in Pi. */
 const CarriedHosts = obj({ hosts: arr(RecordHost) });
 
-type CarriedHosts = Static<typeof CarriedHosts>;
-
 /** Contributes the SSH hosts' carry-over on `host`. */
 export function contributeCarryOver(host: FacetHost<P4Principal>): void {
 	contribute(host, sshPlugin.id("carry-over"), (self) => {
@@ -68,7 +66,7 @@ export function contributeCarryOver(host: FacetHost<P4Principal>): void {
 		const access = self.get(SshAccess, {});
 		const secrets = self.get(Secrets, {});
 		self.contribute(RestoreCarryOvers, [
-			{
+			restoreCarryOver(CarriedHosts, {
 				name: sshPlugin.id("hosts"),
 				stage: "machines",
 				exported: async (ctx) => {
@@ -84,47 +82,45 @@ export function contributeCarryOver(host: FacetHost<P4Principal>): void {
 					return hosts.length === 0 ? null : { hosts };
 				},
 				apply: async (record, ctx) => {
-					// A record this plugin exported, read back from a file (a trust boundary).
-					if (checkValue(CarriedHosts, record) !== undefined) {
-						throw invalid("args", "ssh: the carried hosts are not ones this plugin exported");
-					}
 					const pi = await things.pi({}, ctx);
-					const owner = await things.owner({}, ctx);
-					for (const carried of (record as CarriedHosts).hosts) {
-						const machine =
-							(await sameAddress(things, store, carried.address, ctx)) ??
-							(
-								await makeThing(
-									things,
-									SshHost,
-									{
-										workspace: pi,
-										name: carried.name,
-										// The machine's own setup until `adopt` below: the owner's to choose.
-										input: {
-											address: carried.address,
-											hostKeys: carried.hostKeys,
-											signIn: { kind: "system" },
-										},
-										by: { kind: "person", person: owner },
-										key: carried.thing,
-									},
-									ctx,
-								)
-							).thing;
+					const person = await things.owner({}, ctx);
+					// Read once; each host in Pi takes one carried host at most.
+					const inPi = await addressesInPi(things, store, ctx);
+					for (const carried of record.hosts) {
 						const { address, hostKeys } = carried;
-						await access.adopt({ machine, address, hostKeys, signIn: signInOf(carried.signIn) }, ctx);
-						await reconnectMachine(machine, ctx);
+						const at = inPi.findIndex((host) => sameAddress(host.address, address));
+						const found = at === -1 ? undefined : inPi.splice(at, 1)[0]?.thing;
+						await withCarried(carried.signIn, async (signIn) => {
+							let machine = found;
+							if (machine === undefined) {
+								const choice = await access.stageCarried({ person, signIn }, ctx);
+								const handle = choice.kind === "system" ? undefined : choice.handle;
+								let left = false;
+								try {
+									const input = { address, hostKeys, signIn: choice };
+									const by = { kind: "person", person } as const;
+									const args = { workspace: pi, name: carried.name, input, by, key: carried.thing };
+									machine = (await makeThing(things, SshHost, args, ctx)).thing;
+								} finally {
+									if (handle !== undefined) left = await access.dropStaged({ person, handle }, ctx);
+								}
+								// The make took the carried sign-in: the host has it all. Still staged (a host made under the
+								// key before answered) or the machine's own setup: adopted as any host.
+								if (handle !== undefined && !left) return;
+							}
+							if (await access.adopt({ machine, address, hostKeys, signIn }, ctx))
+								await reconnectMachine(machine, ctx);
+						});
 					}
 				},
-			},
+			}),
 		]);
 	});
 }
 
-/** `undefined` for a secret the vault can't give (missing, unreadable, its key gone); any other failure passes on. */
+/** `undefined` for a secret not to be had here (`valueUnavailable`); any other failure (a vault failing) passes on. */
 function unreadable(error: unknown): undefined {
-	if (error instanceof PluginError && error.code.startsWith("pi.secrets.")) return undefined;
+	if (valueUnavailable(error)) return undefined;
 	throw error;
 }
 
@@ -144,25 +140,18 @@ async function hostsInPi(
 	});
 }
 
-/** The SSH host in Pi at `address` (host, port, user: the port's default the same as 22), if any. */
-async function sameAddress(
+/** The SSH hosts in Pi with their addresses. */
+async function addressesInPi(
 	things: Reference<typeof Things>,
 	store: Reference<typeof SshStore>,
-	address: SshAddress,
 	ctx: Ctx<P4Principal>,
-): Promise<SshHostId | undefined> {
+): Promise<{ readonly thing: SshHostId; readonly address: SshAddress }[]> {
+	const found: { readonly thing: SshHostId; readonly address: SshAddress }[] = [];
 	for (const { thing } of await hostsInPi(things, ctx)) {
-		const stored = (await store.hosts.get(thing, ctx))?.address;
-		if (
-			stored !== undefined &&
-			stored.host === address.host &&
-			(stored.port ?? 22) === (address.port ?? 22) &&
-			stored.user === address.user
-		) {
-			return thing;
-		}
+		const address = (await store.hosts.get(thing, ctx))?.address;
+		if (address !== undefined) found.push({ thing, address });
 	}
-	return undefined;
+	return found;
 }
 
 /** Host `machine`'s stored sign-in with its secrets read from the vault, in base64. */
@@ -172,8 +161,14 @@ async function exportedSignIn(
 	signIn: StoredSignIn,
 	ctx: Ctx<P4Principal>,
 ): Promise<Static<typeof RecordSignIn>> {
+	// Encoded from a view: no copy of the secret is left behind.
 	const read = (token: string) =>
-		withSecret(secrets, { thing: machine, token }, (bytes) => Buffer.from(bytes).toString("base64"), ctx);
+		withSecret(
+			secrets,
+			{ thing: machine, token },
+			(bytes) => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64"),
+			ctx,
+		);
 	switch (signIn.kind) {
 		case "system":
 			return signIn;
@@ -191,9 +186,29 @@ async function exportedSignIn(
 	}
 }
 
-/** A record's sign-in as the hosts' writer takes it: its secrets as bytes. */
-function signInOf(signIn: Static<typeof RecordSignIn>): CarriedSignIn {
-	const bytes = (text: string) => new Uint8Array(Buffer.from(text, "base64"));
+/**
+ * Runs `use` with a record's sign-in as the hosts' writer takes it, its secrets decoded once into buffers of its own,
+ * cleared once `use` settles (it succeeded or failed).
+ */
+export async function withCarried<T>(
+	signIn: Static<typeof RecordSignIn>,
+	use: (signIn: CarriedSignIn) => Promise<T>,
+): Promise<T> {
+	const decoded: Buffer[] = [];
+	const bytes = (text: string) => {
+		const owned = Buffer.from(text, "base64");
+		decoded.push(owned);
+		return owned;
+	};
+	try {
+		return await use(carriedOf(signIn, bytes));
+	} finally {
+		for (const owned of decoded) owned.fill(0);
+	}
+}
+
+/** A record's sign-in with its secrets as `bytes` decodes them. */
+function carriedOf(signIn: Static<typeof RecordSignIn>, bytes: (text: string) => Uint8Array): CarriedSignIn {
 	switch (signIn.kind) {
 		case "system":
 			return signIn;

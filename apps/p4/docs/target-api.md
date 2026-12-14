@@ -4394,19 +4394,30 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   the vault, apart from any row); `Secrets.unseal({ sealed })` opens one with the exact key it names, also a vault no
   thing here records (the file vault's key path, as for a seed interrupted before its thing). Nothing is stored.
 - **A restore's carry-over** (the backup plugin's `RestoreCarryOvers`, section 19): a restore replaces the new Pi whole
-  and restarts into it; what the new Pi's first start set up would be gone. Before the restore marks its staged data
-  complete, each contributed carry-over exports its record (`null`: nothing to carry), sealed with the new Pi's key into
-  `restore-carry-over.json` in the staging folder (a carry-over that throws refuses the restore, nothing marked); the
-  start moves it into the data directory with the stores (never uploaded: a backup sends stores only). Once live, the
-  restored Pi applies the records in stage order, `vault`, `sign-ins`, `machines`, each opened with `unseal` (the new
-  Pi's key lives outside the data directory and survives) and dropped from the file once applied, the file with the
-  last. A record whose carry-over is not contributed yet waits, the ones after it with it, until the registry changes;
-  one whose apply throws stays for the next pass; a damaged file is dropped. `apply` matches what the restored Pi has
-  first (the model provider of the same type and account, the host at the same address) and changes it, adding only
-  what has no match, so a rerun after a crash ends the same. The secrets plugin's own record, applied first, is the new
-  Pi's vault selection: a restored Pi whose own key is here (restored on its old machine, or the key copied over
-  first) keeps its vault and its values; one whose key isn't adopts the new Pi's vault (no migration) and drops every
-  value of another vault, unreadable here anyway, so their things see `item-missing` and ask to sign in again.
+  and restarts into it; what the new Pi's first start set up would be gone. A carry-over is made with
+  `restoreCarryOver(schema, { name, stage, exported, apply })`: its record's schema types both halves. Before the
+  restore marks its staged data complete, each contributed carry-over exports its record (`null`: nothing to carry),
+  under the restore's cancellation (its Cancel or a reload stops a blocked export; the page shows the restore under way
+  meanwhile). Each record's JSON is sealed with the new Pi's key in chunks of at most `MAX_SECRET_VALUE_BYTES` (a
+  record has no size bound) into `restore-carry-over.json` in the staging folder (a carry-over that throws refuses the
+  restore, nothing marked); the start moves it into the data directory with the stores (never uploaded: a backup sends
+  stores only). Once live, the restored Pi applies the records in stage order: `browser` (the owner's browser
+  sign-ins, first so the owner is signed in again as early as possible), `vault`, `sign-ins`, `machines`. Each is
+  opened with `unseal` (the new Pi's key lives outside the data directory and survives), its chunks put together,
+  checked once against its carry-over's schema (the file is the trust boundary: `apply` gets the typed record), and
+  dropped from the file once applied, the file with the last. A record whose carry-over is not contributed yet waits,
+  the ones after it with it, until the registry changes; one whose apply throws stays for the next pass, as does one
+  whose key isn't here (`key-missing`); one damaged (`item-unreadable`, not JSON) or failing its schema is reported and
+  dropped; a damaged file is dropped. `apply` matches what the restored Pi has first (the model provider of the same
+  type and account, the host at the same address) and changes it, adding only what has no match, so a rerun after a
+  crash ends the same. The secrets plugin's own record is the new Pi's vault selection: a restored Pi whose own key is
+  here (restored on its old machine, or the key copied over first) keeps its vault and its values; one whose key isn't
+  adopts the new Pi's vault (no migration) and drops every value of another vault, unreadable here anyway, so their
+  things see `item-missing` and ask to sign in again. That drop is final: a key copied over later can't bring back
+  what was dropped. The owner's choice before it and a recovery key are planned
+  ([ERNDL-1812](https://linear.app/earendil/issue/ERNDL-1812)); until then the adopt-and-drop is automatic. A
+  plugin tells whether a secret can't be had here with the secrets contract's `valueUnavailable(error)`
+  (`item-missing`, `item-unreadable`, `key-missing`, `access-denied`); `vault-failed` passes on.
 - **Deferred pluggability:** changing custody is a whole-Pi migration problem, not plugin registration or workspace
   selection. Key transfer, re-encryption, crash recovery and retirement are tracked in
   [ERNDL-1521](https://linear.app/earendil/issue/ERNDL-1521).
@@ -5105,7 +5116,7 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | server | `MachineHosts` (`pi.environments.hosts`) | a machine kind's connector to a machine's host (`{ kind, connect }`, answering `{ host, close }`), read only by the keeper | kept, fed by each machine kind's connector |
 | server | `MachineConnections` (`pi.environments.connections`) | the environments plugin's keeper alone (`MachineKeep`: a machine's kept host, its status), read through `reachMachine` by the backup's folder target, Files and Terminals, and through `machineStatus` by machine kinds (new) | |
 | server | `BackupTargets` (`pi.backup.targets`, the backup plugin's) | a backup target type: its name, its settings' schema, how to open a target with them, and whether two settings name the same place (another place is another target, its sessions uploaded whole); the folder first, one Pi's alone (two Pis never share a backup folder: a folder is on a machine's own disk, and a Pi restored on a new machine backs up to its own); the first in plugin order wins a name (not in the backup plugin's contract yet: a `contract.server.ts` exports it with its first other contributor) | kept |
-| server | `RestoreCarryOvers` (`pi.backup.restore-carry-overs`, the backup plugin's, `/v1/server/backup`) | what a plugin's first-start step set up, carried over a restore: its name, its stage (`vault`, `sign-ins`, `machines`), `exported` (on the new Pi before the restore is staged; a throw refuses the restore) and `apply` (on the restored Pi after the restart, matching what was restored first; idempotent); the secrets plugin's vault, then the sign-ins and logins, then the machines (section 15, "A restore's carry-over") (new) | |
+| server | `RestoreCarryOvers` (`pi.backup.restore-carry-overs`, the backup plugin's, `/v1/server/backup`) | what a plugin's first-start step set up, carried over a restore: its name, its stage (`browser`, `vault`, `sign-ins`, `machines`), its record's schema (checked once by the backup plugin; `restoreCarryOver` types both halves by it), `exported` (on the new Pi before the restore is staged, under its cancellation; a throw refuses the restore) and `apply` (on the restored Pi after the restart, matching what was restored first; idempotent); the owner's browser sign-ins, then the secrets plugin's vault, then the sign-ins and logins, then the machines (section 15, "A restore's carry-over") (new) | |
 | web | `MachineSettingsParts` (`pi.environments.machine-settings-parts`) | what other plugins add at the end of every machine's Settings part (`MachineSettingsExtras` draws them; the terminals plugin's running terminals) | new |
 | server | `SignInProviders` (`pi.sign-in.providers`, the sign-in plugin's) | a sign-in provider: its name, title and routes under `/_p4/sign-in/<name>/` (new) | |
 | server | `Authenticators` (`chord.http.authenticators`) | how a request is signed in; the sign-in plugin's reads its tokens | kept |

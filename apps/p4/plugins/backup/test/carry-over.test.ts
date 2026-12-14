@@ -4,9 +4,11 @@
 // - applying: records apply in stage order whatever order they were contributed in, each leaving the file once applied
 //   and the file going with the last; a record whose carry-over is not contributed waits, the ones after it with it,
 //   and applies once it is; a throwing apply keeps its record and the ones after it for the next pass; a damaged file
-//   is dropped, nothing applied;
+//   is dropped, nothing applied; a record past one secret's size is sealed in chunks and comes back whole; a record
+//   whose seal is damaged, or not of its carry-over's schema, is dropped and the ones after it apply; one whose key
+//   isn't here stays for the next pass;
 // - plugin tier, through the backup thing: a carry-over whose export throws refuses the restore, nothing marked
-//   complete and no restart.
+//   complete and no restart; one whose export blocks is stopped by the restore's Cancel, which shows meanwhile.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -19,10 +21,12 @@ import {
 	BACKGROUND_CONTEXT as context,
 	contribute,
 	defineFacet,
-	type JsonValue,
+	int,
 	type P4Principal,
 	type TableItem,
+	unknown,
 	until,
+	untilAborted,
 } from "@earendil-works/p4/v1";
 import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
 import {
@@ -34,11 +38,13 @@ import {
 	stagedDir,
 	uploadSession,
 } from "@earendil-works/p4/v1/server";
+import { MAX_SECRET_VALUE_BYTES } from "@earendil-works/p4/v1/server/secrets";
 import { type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { storeWithWriter } from "../../../test/store-with-writer.ts";
-import { applyCarryOver, CARRY_OVER_FILE, exportCarryOver, stageCarryOver } from "../carry-over.ts";
-import { type CarryOverStage, type RestoreCarryOver, RestoreCarryOvers } from "../contract.server.ts";
-import { asOwner, folderChoice, withBackup } from "./backup-world.ts";
+import { eventually } from "../../../test/until.ts";
+import { applyCarryOver, CARRY_OVER_FILE, type CarryOverFile, exportCarryOver, stageCarryOver } from "../carry-over.ts";
+import { type CarryOverStage, type RestoreCarryOver, RestoreCarryOvers, restoreCarryOver } from "../contract.server.ts";
+import { asOwner, folderChoice, newSession, withBackup } from "./backup-world.ts";
 
 /** What the carry-overs a case makes did, in order: `<name> <record>` per apply. */
 type Log = string[];
@@ -47,11 +53,11 @@ type Log = string[];
 function carryOver(
 	name: string,
 	stage: CarryOverStage,
-	record: JsonValue | null,
+	record: unknown,
 	log: Log,
-	apply?: (record: JsonValue) => Promise<void>,
+	apply?: (record: unknown) => Promise<void>,
 ): RestoreCarryOver {
-	return {
+	return restoreCarryOver(unknown(), {
 		name,
 		stage,
 		exported: async () => record,
@@ -60,12 +66,17 @@ function carryOver(
 			(async (value) => {
 				log.push(`${name} ${JSON.stringify(value)}`);
 			}),
-	};
+	});
 }
 
 /** The carry-overs as the registry composes them, by name. */
 function registry(...carryOvers: RestoreCarryOver[]): ReadonlyMap<string, TableItem<RestoreCarryOver>> {
 	return new Map(carryOvers.map((value) => [value.name, { value, plugin: "p4-test" }]));
+}
+
+/** `dir`'s carry-over file, as written. */
+async function fileIn(dir: string): Promise<CarryOverFile> {
+	return JSON.parse(await readFile(join(dir, CARRY_OVER_FILE), "utf8")) as CarryOverFile;
 }
 
 /** The names of the records left in `dir`'s carry-over file, in its order; `undefined` without one. */
@@ -130,13 +141,24 @@ describe("a restore's carry-over", () => {
 				watching("machines", "machines"),
 				watching("signs", "sign-ins"),
 				watching("keys", "vault"),
+				watching("owner", "browser"),
 			);
 			await stageCarryOver(dir, await exportCarryOver(all, ctx));
 			await applyCarryOver(dir, all, ctx);
-			assert.deepEqual(log, ['keys {"n":"keys"}', 'signs {"n":"signs"}', 'machines {"n":"machines"}']);
+			assert.deepEqual(log, [
+				'owner {"n":"owner"}',
+				'keys {"n":"keys"}',
+				'signs {"n":"signs"}',
+				'machines {"n":"machines"}',
+			]);
 			assert.deepEqual(
 				seen,
-				[["machines", "signs", "keys"], ["signs", "machines"], ["machines"]],
+				[
+					["machines", "signs", "keys", "owner"],
+					["keys", "signs", "machines"],
+					["signs", "machines"],
+					["machines"],
+				],
 				"each applied record left the file before the next applied",
 			);
 			assert.equal(await left(dir), undefined, "the file went with the last");
@@ -179,6 +201,71 @@ describe("a restore's carry-over", () => {
 		});
 	});
 
+	it("seals a record past one secret's size in chunks, and applies it whole", async () => {
+		await inFolder(async (ctx) => {
+			const log: Log = [];
+			// Values each within a secret's size, together past it.
+			const big = Array.from({ length: 3 }, (_, i) => String(i).repeat(MAX_SECRET_VALUE_BYTES - 100));
+			const all = registry(carryOver("big", "sign-ins", big, log));
+			await stageCarryOver(dir, await exportCarryOver(all, ctx));
+			// ASCII: its JSON's length is its byte count.
+			const chunks = Math.ceil(JSON.stringify(big).length / MAX_SECRET_VALUE_BYTES);
+			assert.ok(chunks > 1);
+			assert.equal((await fileIn(dir)).records[0]?.sealed.length, chunks, "a chunk per secret's size");
+			await applyCarryOver(dir, all, ctx);
+			assert.deepEqual(log, [`big ${JSON.stringify(big)}`]);
+			assert.equal(await left(dir), undefined);
+		});
+	});
+
+	it("drops a record whose seal is damaged, or not of its carry-over's schema, and applies the ones after it", async () => {
+		await inFolder(async (ctx) => {
+			const log: Log = [];
+			const counted = (name: string, stage: CarryOverStage, record: unknown) =>
+				restoreCarryOver(int(), {
+					name,
+					stage,
+					exported: async () => record as number,
+					apply: async (value) => {
+						log.push(`${name} ${value}`);
+					},
+				});
+			const all = registry(
+				counted("owner", "browser", 1),
+				counted("keys", "vault", "not a number"),
+				counted("machines", "machines", 3),
+			);
+			await stageCarryOver(dir, await exportCarryOver(all, ctx));
+			// A bit flipped in the first record's tag: it never opens.
+			const file = await fileIn(dir);
+			const sealed = file.records[0]!.sealed[0]!;
+			const tag = Buffer.from(sealed.tag, "base64");
+			tag[0]! ^= 1;
+			const damaged = { ...sealed, tag: tag.toString("base64") };
+			file.records[0] = { ...file.records[0]!, sealed: [damaged] };
+			await writeFile(join(dir, CARRY_OVER_FILE), JSON.stringify(file));
+			await applyCarryOver(dir, all, ctx);
+			assert.deepEqual(log, ["machines 3"], "the damaged and the wrong one dropped, the next applied");
+			assert.equal(await left(dir), undefined);
+		});
+	});
+
+	it("keeps a record whose key isn't here for the next pass", async () => {
+		await inFolder(async (ctx) => {
+			const log: Log = [];
+			const all = registry(carryOver("keys", "vault", 1, log));
+			await stageCarryOver(dir, await exportCarryOver(all, ctx));
+			const file = await fileIn(dir);
+			const sealed = file.records[0]!.sealed[0]!;
+			// Sealed with a key no vault here has.
+			file.records[0] = { ...file.records[0]!, sealed: [{ ...sealed, fingerprint: "0".repeat(64) }] };
+			await writeFile(join(dir, CARRY_OVER_FILE), JSON.stringify(file));
+			await assert.rejects(applyCarryOver(dir, all, ctx), /key/);
+			assert.deepEqual(log, []);
+			assert.deepEqual(await left(dir), ["keys"], "kept");
+		});
+	});
+
 	it("drops a damaged file, applying nothing", async () => {
 		await inFolder(async (ctx) => {
 			const log: Log = [];
@@ -196,14 +283,34 @@ const THROWING = {
 	facet: defineFacet((host) => {
 		contribute(host, "p4-test-carry-over.throwing", (self) => {
 			self.contribute(RestoreCarryOvers, [
-				{
+				restoreCarryOver(unknown(), {
 					name: "p4-test-carry-over.throwing",
 					stage: "sign-ins",
 					exported: async () => {
 						throw new Error("carry-over test: no export");
 					},
 					apply: async () => {},
-				},
+				}),
+			]);
+		});
+	}),
+};
+
+/** A plugin whose carry-over's export waits until its context is cancelled. */
+const BLOCKING = {
+	name: "p4-test-carry-over-blocking",
+	facet: defineFacet((host) => {
+		contribute(host, "p4-test-carry-over-blocking.blocking", (self) => {
+			self.contribute(RestoreCarryOvers, [
+				restoreCarryOver(unknown(), {
+					name: "p4-test-carry-over-blocking.blocking",
+					stage: "sign-ins",
+					exported: async (ctx) => {
+						await untilAborted(ctx);
+						return null;
+					},
+					apply: async () => {},
+				}),
 			]);
 		});
 	}),
@@ -256,6 +363,45 @@ describe("a restore whose carry-over can't export", () => {
 				);
 			},
 			[THROWING],
+		);
+	});
+});
+
+describe("a restore whose carry-over's export blocks", () => {
+	it("shows its Cancel meanwhile, and its Cancel stops the export and lets the Pi take changes again", async (t) => {
+		await withBackup(
+			async (world) => {
+				const runtime = (await world.t.host.registry(ServerRuntime, context)).value;
+				// A server a supervisor runs (`p4 start`): the only one a restore goes on for.
+				const supervised = runtime as { supervised: boolean };
+				const was = supervised.supervised;
+				supervised.supervised = true;
+				t.after(() => {
+					supervised.supervised = was;
+				});
+				const restart = t.mock.method(runtime, "restart", () => {});
+				const restoring = asOwner(world, (backup, ctx) =>
+					backup.restore({ target: folderChoice(world), device: "a" }, ctx),
+				);
+				restoring.catch(() => {});
+				// Told before the export: the page shows the restore under way, with its Cancel.
+				const restoringNow = () =>
+					asOwner(world, async (backup, ctx) => {
+						const watch = await backup.restoring.watch(ctx);
+						try {
+							return watch.value;
+						} finally {
+							await watch.stop();
+						}
+					});
+				await eventually(restoringNow, (now) => now.kind === "pulling");
+				await asOwner(world, (backup, ctx) => backup.cancelRestore({}, ctx));
+				await assert.rejects(restoring, /the restore was stopped/);
+				assert.equal(existsSync(join(stagedDir(world.dataDir), CARRY_OVER_FILE)), false, "no carry-over file");
+				assert.equal(restart.mock.callCount(), 0, "no restart");
+				await newSession(world, "after");
+			},
+			[BLOCKING],
 		);
 	});
 });
