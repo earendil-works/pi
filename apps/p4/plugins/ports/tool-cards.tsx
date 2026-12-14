@@ -22,9 +22,7 @@ export const PORT_CARDS: readonly { readonly tool: string; readonly card: ToolCa
 	{
 		tool: OPEN_TOOL,
 		card: {
-			describe: (call) => ({
-				label: { kind: "tool", verb: messages.message("cardForwarded"), object: portOf(call) },
-			}),
+			describe: (call) => ({ kind: "tool", verb: messages.message("cardForwarded"), object: portOf(call) }),
 			running: (call) => ({ kind: "tool", verb: messages.message("cardForwarding"), object: portOf(call) }),
 			summary: (count) => ({ message: messages.message("cardRuns", count), count }),
 			hasResult: (call) => (call.status === "done" ? "after" : false),
@@ -36,7 +34,7 @@ export const PORT_CARDS: readonly { readonly tool: string; readonly card: ToolCa
 	{
 		tool: LIST_TOOL,
 		card: {
-			describe: () => ({ label: { kind: "tool", verb: messages.message("cardListed"), object: undefined } }),
+			describe: () => ({ kind: "tool", verb: messages.message("cardListed"), object: undefined }),
 			running: () => ({ kind: "tool", verb: messages.message("cardListing") }),
 			hasResult: (call) => (call.status === "done" ? "after" : false),
 			result: ({ call }) => <Forwards call={call} port={undefined} />,
@@ -45,7 +43,7 @@ export const PORT_CARDS: readonly { readonly tool: string; readonly card: ToolCa
 	{
 		tool: CLOSE_TOOL,
 		card: {
-			describe: (call) => ({ label: { kind: "tool", verb: messages.message("cardClosed"), object: portOf(call) } }),
+			describe: (call) => ({ kind: "tool", verb: messages.message("cardClosed"), object: portOf(call) }),
 			running: (call) => ({ kind: "tool", verb: messages.message("cardClosing"), object: portOf(call) }),
 		},
 	},

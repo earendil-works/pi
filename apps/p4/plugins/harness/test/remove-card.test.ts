@@ -15,7 +15,7 @@ const call = (args: CardCall["args"]): CardCall => ({
 });
 
 /** The card's verb's message key for `args`. */
-const verb = (args: CardCall["args"]) => (REMOVE_CARD.describe!(call(args)).label.verb as MessageData).key;
+const verb = (args: CardCall["args"]) => (REMOVE_CARD.describe!(call(args)).verb as MessageData).key;
 
 describe("the remove card", () => {
 	it("says a thing or a place, from whole arguments or how a script's cut text starts", () => {

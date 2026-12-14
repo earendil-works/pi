@@ -13,21 +13,20 @@
 // composer (`AttachDrop`).
 
 import { Notice } from "@earendil-works/elanor-react";
-import { checkValue, type EpochMs, MyMarks, type SessionId, sessionOf } from "@earendil-works/p4/v1";
+import { checkValue, sessionOf } from "@earendil-works/p4/v1";
 import { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { AgentConversation } from "@earendil-works/p4/v1/sessions";
 import {
 	ErrorLine,
 	NotAvailable,
 	type RouteShape,
-	useAction,
 	useHeld,
 	type ViewRoute,
 	type WorkspaceViewProps,
 } from "@earendil-works/p4/v1/web";
 import { SessionLocation, useMainConversation } from "@earendil-works/p4/v1/web/sessions";
 import { SubagentsBar, SubagentTitle } from "@earendil-works/p4/v1/web/subagents";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import {
 	AttachDrop,
 	type OpenConversation,
@@ -36,7 +35,7 @@ import {
 	type SessionComposerHandle,
 	Transcript,
 } from "./contract.web.ts";
-import { markRead } from "./mark-read.ts";
+import { useMarkRead } from "./mark-read.ts";
 import styles from "./session-view.module.css";
 
 /** A hold reading no member. */
@@ -139,33 +138,4 @@ function useConversationOpener(
 		},
 		[],
 	);
-}
-
-/**
- * The reader's read mark on `session` from what the transcript shows: the newest answer reported (`onShown`) is
- * written (`markRead`) once the reader's `MyMarks` is held (a report before then is kept, not lost); a refusal other
- * than for being lower is the view's `error`.
- */
-function useMarkRead(session: SessionId): {
-	readonly onShown: (answeredAt: EpochMs) => void;
-	readonly error: string | undefined;
-} {
-	const hold = useHeld(MyMarks, {}, NO_READ);
-	const marks = hold.kind === "ready" ? hold.held : undefined;
-	const { overlap, error } = useAction(marks);
-	// The newest answer reported, with the session it was reported for (the view may show another one since).
-	const [shown, setShown] = useState<{ readonly session: SessionId; readonly answeredAt: EpochMs }>();
-	const onShown = useCallback(
-		(answeredAt: EpochMs) =>
-			setShown((before) =>
-				before?.session === session && before.answeredAt >= answeredAt ? before : { session, answeredAt },
-			),
-		[session],
-	);
-	// A new report, or the marks' arrival, writes; a write again of the same value changes nothing (the mark only rises).
-	useEffect(() => {
-		if (marks === undefined || shown?.session !== session) return;
-		void overlap((ctx) => markRead(marks.plain, session, shown.answeredAt, ctx));
-	}, [marks, shown, session, overlap]);
-	return { onShown, error };
 }

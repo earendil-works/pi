@@ -51,7 +51,7 @@ function plainCard(line: LineOf): ToolCard {
 		object: callLine(line, call.args),
 	});
 	return {
-		describe: (call) => ({ label: label(call) }),
+		describe: (call) => label(call),
 		running: label,
 		summary: (count) => ({ message: messages.message("cardTerminals", count), count }),
 		detail: Output,

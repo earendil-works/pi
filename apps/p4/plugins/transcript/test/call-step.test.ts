@@ -72,11 +72,6 @@ describe("a call's step output", () => {
 				"a failure's error in no language",
 			);
 	});
-
-	it("is the card's own output as it gives it", () => {
-		const own: ToolCard = { output: () => ({ code: "own" }), outputLanguage: () => "ts" };
-		assert.deepEqual(stepOutput(own, read), { code: "own" });
-	});
 });
 
 /** A row of `stepLines`' table: each of its cells the values it holds (`ANY`: every one), and the lines it says. */
@@ -91,7 +86,7 @@ type Row = {
 const PLACES: readonly StepPlace[] = ["run", "script"];
 const PARTS: readonly StepPart[] = ["none", "own", "reused"];
 const STATUSES: readonly CallStatus[] = ["pending", "running", "parked", "done", "error", "interrupted", "cancelled"];
-const OUTPUTS: readonly StepOutputShown[] = ["shown", "none", "declined"];
+const OUTPUTS: readonly StepOutputShown[] = ["shown", "none"];
 const OVER: readonly CallStatus[] = ["done", "error", "interrupted", "cancelled"];
 const UNDER_WAY: readonly CallStatus[] = ["pending", "running"];
 
@@ -103,11 +98,10 @@ const QUIET: StepLines = { status: undefined, note: undefined };
 /** `stepLines`' table, row by row as its doc comment writes it. */
 const TABLE: readonly Row[] = [
 	{ place: PLACES, part: PARTS, status: ["parked"], output: OUTPUTS, lines: WAITING },
-	{ place: PLACES, part: ["none"], status: UNDER_WAY, output: ["none", "declined"], lines: RUNNING },
+	{ place: PLACES, part: ["none"], status: UNDER_WAY, output: ["none"], lines: RUNNING },
 	{ place: PLACES, part: ["none"], status: UNDER_WAY, output: ["shown"], lines: QUIET },
 	{ place: PLACES, part: ["own", "reused"], status: UNDER_WAY, output: OUTPUTS, lines: QUIET },
 	{ place: PLACES, part: PARTS, status: OVER, output: ["shown"], lines: QUIET },
-	{ place: PLACES, part: PARTS, status: OVER, output: ["declined"], lines: QUIET },
 	{ place: PLACES, part: ["own"], status: OVER, output: ["none"], lines: QUIET },
 	{ place: ["run"], part: ["none"], status: OVER, output: ["none"], lines: { status: undefined, note: "noOutput" } },
 	{
@@ -160,10 +154,9 @@ describe("an opened step's lines", () => {
 			height: null,
 		};
 		const image: ToolCall = { ...CALL, name: "read", output: "", images: [picture] };
-		assert.equal(outputShown(undefined, image, null), "shown", "a picture alone is the output");
-		assert.deepEqual(stepLines("run", "done", "none", outputShown(undefined, image, null)), QUIET);
-		assert.equal(outputShown(undefined, CALL, { code: "ls" }), "shown");
-		assert.equal(outputShown(undefined, CALL, null), "none");
-		assert.equal(outputShown({ output: () => null }, CALL, null), "declined");
+		assert.equal(outputShown(image, null), "shown", "a picture alone is the output");
+		assert.deepEqual(stepLines("run", "done", "none", outputShown(image, null)), QUIET);
+		assert.equal(outputShown(CALL, { code: "ls" }), "shown");
+		assert.equal(outputShown(CALL, null), "none");
 	});
 });

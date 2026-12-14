@@ -113,7 +113,7 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("marks the session read with what the transcript showed; a lower time is taken as done (desktop)", async () => {
+	it("marks the session read with what the transcript showed; a lower time is taken as done, another refusal shown (desktop)", async () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", PARTS);
 		try {
 			const { browser } = w.page;
@@ -159,6 +159,16 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			await readMark(2000);
 			// The page has had the answers (the refusal came first on the link) and drawn after them.
 			await frames(browser);
+			assert.equal(
+				await browser.evaluate<boolean>(`document.querySelector("[data-coding-session] [data-notice]") === null`),
+				true,
+				"a refusal taken as done shows nothing",
+			);
+			// Another refusal (a time the mark can't hold: not a whole number) is the frame's to show, above the
+			// transcript.
+			await shown(2500.5);
+			await browser.wait(`document.querySelector("[data-coding-session] [data-notice='warning']") !== null`);
+			await readMark(2000);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
@@ -180,7 +190,8 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	// Astra on ERNDL-1267: a warm view switching sessions kept the transcript's shown state; the frame is keyed by session.
+	// Astra on ERNDL-1267: a warm view switching sessions kept the transcript's shown state; the frame is keyed by
+	// session.
 	it("marks a newer answer read on return after the rail switched sessions (desktop)", async () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
 		const answer = (session: SessionId, text: string, at: number) =>
@@ -299,7 +310,8 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			);
 			await frames(browser);
 			assert.equal(await browser.evaluate(markOn(w.deployFix)), "idle");
-			// A step after it (a message with a tool call, as a run's next step writes it) moves its activity, not its answer.
+			// A step after it (a message with a tool call, as a run's next step writes it) moves its activity, not its
+			// answer.
 			await writer(w.deployFix).step();
 			const stepped = await eventually(
 				() => factsOf(w.deployFix),

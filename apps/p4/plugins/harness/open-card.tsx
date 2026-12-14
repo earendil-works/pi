@@ -33,7 +33,7 @@ import { detailsOf, openForAsker, thingArgument } from "./open-shown.ts";
 
 /** The `open` tool's card. */
 export const OPEN_CARD: ToolCard = {
-	describe: () => ({ label: { kind: "tool", verb: messages.message("cardShowed") } }),
+	describe: () => ({ kind: "tool", verb: messages.message("cardShowed") }),
 	running: () => ({ kind: "tool", verb: messages.message("cardShowing") }),
 	summary: (count) => ({ message: messages.message("cardShowedThings", count), count }),
 	hasResult: (call) => (call.status === "done" ? "after" : false),

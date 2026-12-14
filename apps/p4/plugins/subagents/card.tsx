@@ -16,7 +16,7 @@ import styles from "./subagents.module.css";
 export const subagentCard: ToolCard = {
 	describe: (call) => {
 		const { verb, name } = wordsOf(call);
-		return { label: { kind: "agent", verb, object: name } };
+		return { kind: "agent", verb, object: name };
 	},
 	running: (call) => {
 		const { verb, name, spawn } = wordsOf(call);

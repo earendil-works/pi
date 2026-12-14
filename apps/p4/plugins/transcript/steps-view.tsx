@@ -389,7 +389,6 @@ function CallItem(props: {
 			<Timeline.Panel>
 				<CallParts
 					place="run"
-					card={card}
 					tool={tool}
 					input={input}
 					output={output}

@@ -61,7 +61,7 @@ export function cardWords(label: Label | undefined, call: CardCall, text: (messa
  */
 export function callLabel(card: ToolCard | undefined, call: CardCall): Label | undefined {
 	const running = call.status === "running" || call.status === "pending";
-	return (running ? card?.running?.(call) : undefined) ?? card?.describe?.(call).label;
+	return (running ? card?.running?.(call) : undefined) ?? card?.describe?.(call);
 }
 
 /** A short string argument the generic card names a call by: at most this long. */

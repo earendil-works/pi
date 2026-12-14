@@ -14,13 +14,14 @@
 // from a run that ended for want of a model (`onPickModel`); one who may not gets none of them, whichever composer
 // `Components` has. The subagents' bar (`SubagentsBar`) sits above the main conversation's composer; the frame's
 // conversation opener (`OpenConversationProvider`) goes to a subagent's view and back through the area's moves. Only
-// the main conversation's answers mark the session read. Archived or gone for the reader, it is "Not available" in
-// place, the address kept. Placed by another app (`SessionFrame`, `contract.web.ts`: `PlacedSessionFrame`), the frame
-// keeps its focused view and conversation in its own state, never the address (no history step: Back is the placing
-// app's), and its settings button opens the session's Settings face where moves go (`useLinks().open`). The header goes
-// to the window's title bar, a placed frame's to the frame's own top (`MainHeader`, `HeaderPlace`).
+// the main conversation's answers mark the session read (the transcript's `useMarkRead`; a refusal shows above the
+// transcript). Archived or gone for the reader, it is "Not available" in place, the address kept. Placed by another app
+// (`SessionFrame`, `contract.web.ts`: `PlacedSessionFrame`), the frame keeps its focused view and conversation in its
+// own state, never the address (no history step: Back is the placing app's), and its settings button opens the
+// session's Settings face where moves go (`useLinks().open`). The header goes to the window's title bar, a placed
+// frame's to the frame's own top (`MainHeader`, `HeaderPlace`).
 
-import { Skeleton } from "@earendil-works/elanor-react";
+import { Notice, Skeleton } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { AgentConversation } from "@earendil-works/p4/v1/sessions";
@@ -49,6 +50,7 @@ import {
 	SessionParts,
 	SessionSideProvider,
 	Transcript,
+	useMarkRead,
 } from "@earendil-works/p4/v1/web/transcript";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type CodingRoute, codingRoute } from "./app-route.ts";
@@ -57,7 +59,6 @@ import { useAreaMoves } from "./area-moves.ts";
 import styles from "./coding.module.css";
 import type { SessionFrameProps } from "./contract.web.ts";
 import { HeaderPlace } from "./main-header.tsx";
-import { useMarkRead } from "./mark-read.ts";
 import { SessionArea } from "./session-area.tsx";
 import { SessionHeader } from "./session-header.tsx";
 import { type FrameParts, frameParts } from "./session-parts.ts";
@@ -75,8 +76,8 @@ function Placed({ session }: SessionFrameProps) {
 	const [piece, setPiece] = useState<readonly string[]>([]);
 	const route = useHostedRoute(codingRoute, piece, setPiece);
 	const links = useLinks();
-	// The settings button opens the session's Settings face where moves go (the placing app's Settings piece, else the base's face):
-	// it never shows in the frame, so there is nothing to close.
+	// The settings button opens the session's Settings face where moves go (the placing app's Settings piece, else the
+	// base's face): it never shows in the frame, so there is nothing to close.
 	const settings = useCallback(
 		() => links.open({ kind: "workspace", workspace: session }, SETTINGS_FACE),
 		[links, session],
@@ -187,7 +188,7 @@ function FrameBody({
 			),
 		[things, session],
 	);
-	const onShown = useMarkRead(session);
+	const { onShown, error: markError } = useMarkRead(session);
 	const composer = useRef<SessionComposerHandle>(null);
 	// The conversation shown: the subagent's the view is bound to, else the main one.
 	const shown = bound ?? main;
@@ -209,6 +210,13 @@ function FrameBody({
 		() => (
 			<AttachDrop to={composer}>
 				<div className={styles.conversation}>
+					{/* A read mark the server refused (not for being lower: that one is done). */}
+					{markError === undefined ? null : (
+						<Notice.Root data-notice="warning" semantic="warning">
+							<Notice.Icon />
+							<Notice.Title>{markError}</Notice.Title>
+						</Notice.Root>
+					)}
 					<Transcript
 						conversation={shown}
 						onPickModel={writes ? pickModel : undefined}
@@ -225,7 +233,7 @@ function FrameBody({
 				</div>
 			</AttachDrop>
 		),
-		[main, shown, subagent, writes, pickModel, quote, onShown, session],
+		[main, shown, subagent, writes, pickModel, quote, onShown, markError, session],
 	);
 	return (
 		<OpenConversationProvider value={open}>

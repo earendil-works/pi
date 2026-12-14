@@ -207,7 +207,7 @@ The contracts' names now (each described in its section):
 | terminals | `messages`, `TerminalId` |  |  | `TerminalsPane` |
 | things | `messages` |  |  |  |
 | tools | `CODING_TOOLS`, `CodingTool`, `CodingToolsId`, `CodingToolsKind`, `Disabled`, `messages` |  |  |  |
-| transcript | `messages`, `SessionView` |  |  | `ArrivedCall`, `Attach`, `AttachDrop`, `AttachDropProps`, `AttacherProps`, `AttachResult`, `CallStatus`, `CardArgs`, `CardCall`, `Composer`, `ComposerButtonProps`, `ComposerHandle`, `ComposerPart`, `composerPart`, `ComposerParts`, `ComposerProps`, `ComposerSegment`, `entryRenderer`, `EntryRendererEntry`, `EntryRendererProps`, `EntryRenderers`, `Label`, `markRead`, `MessageSender`, `NestedCall`, `OpenConversation`, `OpenConversationProvider`, `PathChip`, `PathChipProps`, `Quote`, `SenderLine`, `SenderLineProps`, `SessionComposer`, `SessionComposerHandle`, `SessionComposerProps`, `SessionPart`, `SessionPartProps`, `SessionParts`, `SessionSide`, `SessionSideProvider`, `ShownImage`, `SideOpenOptions`, `SideOpens`, `sidePart`, `SidePartProps`, `SidePlacement`, `TextItem`, `TextSourceProps`, `ToolCall`, `ToolCard`, `toolCard`, `ToolCardEntry`, `ToolCards`, `ToolDiagnostic`, `Transcript`, `TranscriptProps`, `useOpenConversation`, `useSessionSide` |
+| transcript | `messages`, `SessionView` |  |  | `ArrivedCall`, `Attach`, `AttachDrop`, `AttachDropProps`, `AttacherProps`, `AttachResult`, `CallStatus`, `CardArgs`, `CardCall`, `Composer`, `ComposerButtonProps`, `ComposerHandle`, `ComposerPart`, `composerPart`, `ComposerParts`, `ComposerProps`, `ComposerSegment`, `entryRenderer`, `EntryRendererEntry`, `EntryRendererProps`, `EntryRenderers`, `Label`, `MessageSender`, `NestedCall`, `OpenConversation`, `OpenConversationProvider`, `PathChip`, `PathChipProps`, `Quote`, `SenderLine`, `SenderLineProps`, `SessionComposer`, `SessionComposerHandle`, `SessionComposerProps`, `SessionPart`, `SessionPartProps`, `SessionParts`, `SessionSide`, `SessionSideProvider`, `ShownImage`, `SideOpenOptions`, `SideOpens`, `sidePart`, `SidePartProps`, `SidePlacement`, `TextItem`, `TextSourceProps`, `ToolCall`, `ToolCard`, `toolCard`, `ToolCardEntry`, `ToolCards`, `ToolDiagnostic`, `Transcript`, `TranscriptProps`, `useMarkRead`, `useOpenConversation`, `useSessionSide` |
 
 **Host packages.** Besides the API's entry points, a facet imports the packages its kind's process hands it (`KINDS` in
 `apps/p4/src/app.ts`), one instance each; its build leaves them out. Server and worker facets get the API alone. A web
@@ -4901,8 +4901,8 @@ its tools cards from its page facet:
 ```tsx
 // rc-tally/web.tsx (the tally recipe): ADD_TOOL = agentTool(TallyKind.name, "add"), the installed name calls carry
 toolCard(self, ADD_TOOL, {
-  describe: (call) => ({ label: { kind: "edit", verb: messages.message("cardCounted"),
-    object: call.args.kind === "object" ? String(call.args.value.tally) : undefined } }),
+  describe: (call) => ({ kind: "edit", verb: messages.message("cardCounted"),
+    object: call.args.kind === "object" ? String(call.args.value.tally) : undefined }),
   summary: (count) => ({ message: messages.message("cardCountedTimes", count), count }),   // "Counted 3 times"
   hasResult: (call) => (call.status === "done" ? "after" : false),
   result: ({ call }) => <p>{call.output}</p>,
@@ -4945,7 +4945,7 @@ type Label = {
 type StepCode = { code: string; language?: string };                 // `bash`, `javascript`, `json`: colored
 
 type ToolCard = {
-  describe?(call: CardCall): { label: Label };                      // "Ran npm test"
+  describe?(call: CardCall): Label;                                 // "Ran npm test"
   running?(call: CardCall): Label;                                  // "Running npm test"
   description?(call: ToolCall): MessageData | string | undefined;  // its step's second line: what came of it (a
                                                                     // string as it is, a message translated)
@@ -4955,14 +4955,12 @@ type ToolCard = {
   result?: ComponentType<{ call: ToolCall; inline: boolean }>;
   input?(call: ToolCall): StepCode | null;                          // its step's input; null: none to show (not asked
                                                                     // for cut arguments: their text shows)
-  output?(call: ToolCall): StepCode | null;                         // its step's output; null: none
   outputLanguage?(call: ToolCall): string | undefined;              // the language its text output is in (a read's:
                                                                     // its file's), colored; never a failure's error
   detail?: ComponentType<{ call: ToolCall }>;                       // its step's part in place of the output; also a
                                                                     // script's call's (whole arguments, no callDetail):
                                                                     // no diagnostics, its error as its output
-  callInput?: ComponentType<{ call: NestedCall }>;                  // when a script calls it
-  callDetail?: ComponentType<{ call: NestedCall }>;
+  callDetail?: ComponentType<{ call: NestedCall }>;                 // a script's call's part in place of its output
   standalone?: true;                                                // its calls are rows of their own
   arrived?(call: ArrivedCall, at: { reader: PersonId | undefined; side: SessionSide | undefined }): void;
 };
@@ -5020,7 +5018,7 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
   calls, 1 failed"), each a step of its own on one line: its own tool's card's icon and words (the generic words for a
   tool without one) and at the line's end, never cut, a failure's or a stop's word and the time it took ("Read
   secrets.json · Failed"). A call opens to what a call of the run shows: its card's `description` (in the opened part,
-  so its line stays one line; not when it failed), `callInput` (else its `input`), `callDetail` in place of its output
+  so its line stays one line; not when it failed), its `input`, `callDetail` in place of its output
   (nothing after it), else while its arguments are whole its `detail` (a command's terminal, a write's content, an
   edit's changes), else its error or output (arguments kept only cut show as their text). A waiting call says it waits,
   whatever draws it; Durable keeps a call's output only while the call runs, so a call over without one says it isn't
@@ -5590,33 +5588,12 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   sessions unread for good:
 
   ```ts
-  // coding/mark-read.ts: what the frame passes as the transcript's onShown; a report before the reader's marks are
-  // held is kept and written once they are; `markRead` (the transcript plugin's) takes `markBelow` as done
-  function useMarkRead(session: SessionId): (answeredAt: EpochMs) => void {
-    const hold = useHeld(MyMarks, {}, NO_READ);                       // `set` is plain: the hold reads nothing
-    const marks = hold.kind === "ready" ? hold.held : undefined;
-    const waiting = useRef<EpochMs | undefined>(undefined);
-    const report = useCallback(
-      (answeredAt: EpochMs) => {
-        if (marks === undefined) {
-          waiting.current = answeredAt;
-          return;
-        }
         markRead(marks.plain, session, answeredAt, BACKGROUND_CONTEXT).catch((failure: unknown) =>
-          reportError("coding: marking a session read failed", failure, BACKGROUND_CONTEXT),
-        );
-      },
-      [marks, session],
-    );
-    useEffect(() => {
-      const answeredAt = waiting.current;
-      if (marks === undefined || answeredAt === undefined) return;
-      waiting.current = undefined;
-      report(answeredAt);
-    }, [marks, report]);
-    return report;
-  }
-
+  // coding/session-frame.tsx: the transcript's own hook (`/v1/web/transcript`, `transcript/mark-read.ts`): a report
+  // before the reader's marks are held is kept and written once they are; a write below the stored mark (`markBelow`:
+  // another device read further) is done; another refusal is its `error`, shown above the transcript
+  const { onShown, error } = useMarkRead(session);
+  <Transcript conversation={shown} onShown={subagent ? undefined : onShown} session={session} />
   ```
 
   A value below the stored one (another device read further) is refused by the mark's rise rule, with the message key

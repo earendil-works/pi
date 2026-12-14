@@ -404,8 +404,9 @@ in `transcript-view.tsx`).
 
 **Writing it:** only what shows a session marks it. The transcript reports the newest answer on screen (`onShown`);
 the host sets `MyMarks.set({ workspace: session, row: session, mark: ReadAt.name, value }, ctx)` once the marks are
-held, and a refusal with message key `markBelow` is done (the transcript's `markRead(marks, session, answeredAt,
-ctx)`, `/v1/web/transcript`, does this over the held `MyMarks`: `set` is plain).
+held, and a refusal with message key `markBelow` is done. The transcript's `useMarkRead(session)` (`/v1/web/transcript`)
+does this over the held `MyMarks` (`set` is plain): its `onShown` goes to the transcript, its `error` is a refusal
+other than `markBelow` for the host to show (the session's own view and the coding app's frame).
 
 ## Rules
 
@@ -436,7 +437,7 @@ ctx)`, `/v1/web/transcript`, does this over the held `MyMarks`: `set` is plain).
 const onShown = (answeredAt: EpochMs) => {
 	if (marks !== undefined) void markRead(marks, session, answeredAt, ctx);
 };
-// right: keep the newest report, write once held (session-view.tsx useMarkRead)
+// right: keep the newest report, write once held (mark-read.ts useMarkRead)
 const onShown = useCallback(
 	(answeredAt: EpochMs) =>
 		setShown((before) =>
@@ -499,8 +500,7 @@ Paths under `apps/p4/plugins/`.
   `transcript/figures.tsx` (`ConversationFigures`).
 - Extension points: `transcript/contract.web.ts` (`entryRenderer`, `toolCard`, `SessionParts`, `composerPart`); the
   smallest card: `transcript/codemode-card.ts`.
-- Read marks: `transcript/shown.ts` (`ShownTracker`), `transcript/session-view.tsx` (`useMarkRead`),
-  `transcript/mark-read.ts` (`markRead`).
+- Read marks: `transcript/shown.ts` (`ShownTracker`), `transcript/mark-read.ts` (`useMarkRead`, `markRead`).
 
 ## Don't copy
 

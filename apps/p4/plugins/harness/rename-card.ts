@@ -11,7 +11,7 @@ export const RENAME_TOOL = agentTool(Workspace.name, "rename");
 
 /** The `rename` tool's card. */
 export const RENAME_CARD: ToolCard = {
-	describe: (call) => ({ label: { kind: "edit", verb: messages.message("cardRenamed"), object: quoted(call) } }),
+	describe: (call) => ({ kind: "edit", verb: messages.message("cardRenamed"), object: quoted(call) }),
 	running: (call) => ({ kind: "edit", verb: messages.message("cardRenaming"), object: quoted(call) }),
 	summary: (count) => ({ message: messages.message("cardRenamedTimes", count), count }),
 };

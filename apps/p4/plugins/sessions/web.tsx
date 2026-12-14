@@ -64,7 +64,7 @@ export default defineFacet((_host, self) => {
 	moveOption(self, followFolder);
 	// The agents' edit of their session: a move says the folder, any other edit what it changed.
 	toolCard(self, agentTool(SessionWorkspace.name, "edit"), {
-		describe: (call) => ({ label: editLabel(call) }),
+		describe: (call) => editLabel(call),
 		summary: (count) => ({ message: messages.message("cardEditedTimes", count), count }),
 	});
 	self.contribute(Translations, messages.translations);

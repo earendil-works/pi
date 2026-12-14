@@ -32,7 +32,7 @@ export function callFailed(status: CallStatus): boolean {
  * or how it ended ("exit 1", "timed out", "aborted"). Its step is its terminal block (`command-detail.tsx`).
  */
 export const bashWords: CodingWords = {
-	describe: (call) => ({ label: commandLabel(commandOf(call), "cardRan", "cardSearched") }),
+	describe: (call) => commandLabel(commandOf(call), "cardRan", "cardSearched"),
 	running: (call) => commandLabel(firstLine(commandOf(call)) ?? "", "cardRunning", "cardSearching"),
 	// A failure's reason or first line says what went wrong; a success's last line is its result.
 	description: (call) =>
@@ -79,7 +79,7 @@ export function commandErrors(call: ToolCall): string | undefined {
  * file's language.
  */
 export const readWords: CodingWords = {
-	describe: (call) => ({ label: fileLabel(readPath(call), "read", "cardRead") }),
+	describe: (call) => fileLabel(readPath(call), "read", "cardRead"),
 	running: (call) => fileLabel(readPath(call), "read", "cardReading"),
 	description: (call) => fileFailure(call, readPath(call)) ?? readRangeOf(call) ?? readPath(call),
 	summary: (count) => ({ message: messages.message("readFiles", count), count }),
@@ -90,7 +90,7 @@ export const readWords: CodingWords = {
 
 /** write's words: "Wrote" the file's name, described by its path. Its step shows its content (`file-details.tsx`). */
 export const writeWords: CodingWords = {
-	describe: (call) => ({ label: fileLabel(targetOf(call), "edit", "cardWrote") }),
+	describe: (call) => fileLabel(targetOf(call), "edit", "cardWrote"),
 	running: (call) => fileLabel(targetOf(call), "edit", "cardWriting"),
 	description: (call) => fileFailure(call, targetOf(call)) ?? targetOf(call),
 	summary: (count) => ({ message: messages.message("wroteFiles", count), count }),
@@ -98,7 +98,7 @@ export const writeWords: CodingWords = {
 
 /** edit's words: "Edited" the file's name, described by its path. Its step shows its changes (`file-details.tsx`). */
 export const editWords: CodingWords = {
-	describe: (call) => ({ label: fileLabel(targetOf(call), "edit", "cardEdited") }),
+	describe: (call) => fileLabel(targetOf(call), "edit", "cardEdited"),
 	running: (call) => fileLabel(targetOf(call), "edit", "cardEditing"),
 	description: (call) => fileFailure(call, targetOf(call)) ?? targetOf(call),
 	summary: (count) => ({ message: messages.message("editedFiles", count), count }),

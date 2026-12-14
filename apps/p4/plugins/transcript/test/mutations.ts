@@ -630,8 +630,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an opened step adds nothing after a card's own part",
 		file: `${T}/call-step.ts`,
-		find: 'if (output !== "none" || part === "own") return QUIET;',
-		replace: 'if (output !== "none") return QUIET;',
+		find: 'if (output === "shown" || part === "own") return QUIET;',
+		replace: 'if (output === "shown") return QUIET;',
 		tests: [`${T}/test/call-step.test.ts`],
 		fails: "nothing after a call of the run's part",
 	},
@@ -646,8 +646,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a call's pictures are its output, as its text",
 		file: `${T}/call-step.ts`,
-		find: 'if (output !== null || tool.images.length > 0) return "shown";',
-		replace: 'if (output !== null) return "shown";',
+		find: 'return output !== null || tool.images.length > 0 ? "shown" : "none";',
+		replace: 'return output !== null ? "shown" : "none";',
 		tests: [`${T}/test/call-step.test.ts`],
 		fails: "a picture alone is the output",
 	},

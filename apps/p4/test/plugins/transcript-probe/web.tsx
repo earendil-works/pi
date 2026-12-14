@@ -61,11 +61,9 @@ export default defineFacet((_host, self) => {
 			window.describeCalls ??= [];
 			window.describeCalls.push(call);
 			return {
-				label: {
-					kind: "tool",
-					verb: messages.message("probed"),
-					object: call.args.kind === "object" ? String(call.args.value.what) : undefined,
-				},
+				kind: "tool",
+				verb: messages.message("probed"),
+				object: call.args.kind === "object" ? String(call.args.value.what) : undefined,
 			};
 		},
 		summary: (count) => ({ message: messages.message("probes", count), count }),

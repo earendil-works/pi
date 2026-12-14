@@ -16,7 +16,8 @@ export type RemovedDetails = { readonly name: string; readonly removed: "thing" 
 /** The `remove` tool's card. */
 export const REMOVE_CARD: ToolCard = {
 	describe: (call) => ({
-		label: { kind: "edit", verb: messages.message(placeOf(call) ? "cardRemovedPlace" : "cardRemovedThing") },
+		kind: "edit",
+		verb: messages.message(placeOf(call) ? "cardRemovedPlace" : "cardRemovedThing"),
 	}),
 	running: () => ({ kind: "edit", verb: messages.message("cardRemoving") }),
 	summary: (count) => ({ message: messages.message("cardRemovedTimes", count), count }),

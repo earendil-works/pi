@@ -54,7 +54,7 @@ import { transcriptPlugin } from "./plugin.ts";
 import { transcriptWeb } from "./web-plugin.ts";
 
 // A session marked read up to the newest answer a view shows (the reader's `ReadAt`; the mark only rises).
-export { markRead } from "./mark-read.ts";
+export { useMarkRead } from "./mark-read.ts";
 
 /**
  * What a transcript shows and reports: a session's conversation, and `onShown`, called with the newest answer's time
@@ -406,7 +406,7 @@ export type StepCode = { readonly code: string; readonly language?: string };
  */
 export type ToolCard = {
 	/** The call's words in the past tense ("Ran npm test"). */
-	describe?(call: CardCall): { label: Label };
+	describe?(call: CardCall): Label;
 	/** Its words while it runs ("Running npm test"); left out: `describe`'s. */
 	running?(call: CardCall): Label;
 	/**
@@ -432,11 +432,9 @@ export type ToolCard = {
 	 * asked for arguments kept only cut (a settled script's long call): their cut text shows instead.
 	 */
 	input?(call: ToolCall): StepCode | null;
-	/** What the call gave back, as code, in its step; `null`: nothing. Left out: its text output. */
-	output?(call: ToolCall): StepCode | null;
 	/**
 	 * The language its text output is in, colored in its step (a read's: its file's, `codeLanguage`); left out or
-	 * `undefined`: plain. Not for a card's own `output`, nor a failure's error.
+	 * `undefined`: plain. Not for a failure's error.
 	 */
 	outputLanguage?(call: ToolCall): string | undefined;
 	/**
@@ -446,7 +444,6 @@ export type ToolCard = {
 	 */
 	detail?: ComponentType<{ call: ToolCall }>;
 	/** When a script calls it. */
-	callInput?: ComponentType<{ call: NestedCall }>;
 	callDetail?: ComponentType<{ call: NestedCall }>;
 	/**
 	 * Its calls also show as rows of their own: a script's call right after the script's card (besides its place in the
