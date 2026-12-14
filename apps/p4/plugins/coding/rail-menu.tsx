@@ -318,19 +318,21 @@ function PhoneActions({
 								asked.current = dialog;
 								close();
 							}}
-							render={(item, run, disabled) => (
-								<ActionRow
-									danger={item.danger}
-									data={{ "data-coding-action": item.id }}
-									disabled={item.kind === "link" ? undefined : disabled}
-									href={item.kind === "link" ? item.href : undefined}
-									Icon={iconOf(item)}
-									key={item.id}
-									label={<ItemTitle item={item} />}
-									onChoose={item.kind === "link" ? undefined : run}
-									plain={!item.danger}
-								/>
-							)}
+							render={(item, run, disabled) => {
+								const row = {
+									danger: item.danger,
+									data: { "data-coding-action": item.id },
+									Icon: iconOf(item),
+									label: <ItemTitle item={item} />,
+									plain: !item.danger,
+								};
+								// A link or an action, never both (the row's press).
+								return item.kind === "link" ? (
+									<ActionRow key={item.id} {...row} href={item.href} />
+								) : (
+									<ActionRow key={item.id} {...row} disabled={disabled} onChoose={run} />
+								);
+							}}
 						/>
 					)}
 				</RowSheet>

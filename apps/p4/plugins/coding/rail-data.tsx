@@ -14,7 +14,6 @@
 
 import type { KindName, PathRow, Workspace, WorkspaceId } from "@earendil-works/p4/v1";
 import {
-	type AppChoice,
 	Apps,
 	type Held,
 	type Hold,
@@ -78,19 +77,11 @@ export function useRailRoot(): WorkspaceId | undefined {
 }
 
 /**
- * The rail's model for the app rooted at `root` (`choice`: how the address names the app; the address's `path` and
- * `focus`): one object while what it is made of stays (see the file's head).
+ * The rail's model for the app rooted at `root` (the address's `path` and `focus`): one object while what it is made
+ * of stays (see the file's head).
  */
-export function useRailModel(
-	root: WorkspaceId,
-	choice: AppChoice,
-	path: readonly PathRow[],
-	focus: Target | null,
-): RailModel {
+export function useRailModel(root: WorkspaceId, path: readonly PathRow[], focus: Target | null): RailModel {
 	const [switches, setSwitches] = useRailSwitches();
-	// The address's choice by value: each navigation names it afresh, the model stays.
-	const chosen = choice.app;
-	const app = useMemo((): AppChoice => ({ kind: "app", app: chosen }), [chosen]);
 	const selected = useSelection(focus);
 	const host = useHost();
 	// What the main area shows, mirrored from the address for the rows (each reads whether it is the one): made with
@@ -134,15 +125,14 @@ export function useRailModel(
 		}, [path, root]),
 	);
 	const menus = useMemo(
-		() => railMenusOf({ root, choice: app, rows, actions, apps, appTitle, links, source: FRAME_LEVELS, act }),
-		[root, app, rows, actions, apps, appTitle, links, act],
+		() => railMenusOf({ root, rows, actions, apps, appTitle, links, source: FRAME_LEVELS, act }),
+		[root, rows, actions, apps, appTitle, links, act],
 	);
 	return useMemo(
 		() =>
 			railModelOf({
 				root,
 				rootPath,
-				choice: app,
 				sections,
 				rows,
 				actions,
@@ -157,7 +147,7 @@ export function useRailModel(
 				act,
 				menus,
 			}),
-		[root, rootPath, app, sections, rows, actions, iconOf, apps, names, appTitle, switches, state, links, act, menus],
+		[root, rootPath, sections, rows, actions, iconOf, apps, names, appTitle, switches, state, links, act, menus],
 	);
 }
 

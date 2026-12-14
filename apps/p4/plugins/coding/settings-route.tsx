@@ -51,14 +51,14 @@ export function useSettingsExit(
 		const piece = [...codingRoute.format(route.value), ...route.inner];
 		const target = focus ?? (root === undefined ? undefined : { kind: "workspace" as const, workspace: root });
 		previous.current = () => {
-			if (target === undefined) redirect(homePath(piece, { kind: "app", app: CodingApp }));
+			if (target === undefined) redirect(homePath(piece, CodingApp));
 			else links.replace(target, { kind: "piece", piece });
 		};
 	}, [focus, root, route, hosted, links]);
 	const onlySettings = hosted?.kind === "settings";
 	return useCallback(() => {
 		if (previous.current !== undefined) previous.current();
-		else if (onlySettings) redirect(homePath([], { kind: "app", app: CodingApp }));
+		else if (onlySettings) redirect(homePath([], CodingApp));
 		else route.replace(MAIN);
 	}, [onlySettings, route]);
 }

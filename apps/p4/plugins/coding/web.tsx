@@ -90,7 +90,7 @@ export default defineFacet((host, self) => {
 	self.contribute(MakeElsewhere, [
 		{
 			kind: SessionWorkspace.name,
-			open: (place) => navigate(homePath(["~new", place], { kind: "app", app: CodingApp })),
+			open: (place) => navigate(homePath(["~new", place], CodingApp)),
 		},
 	]);
 	self.contribute(Translations, messages.translations);

@@ -85,7 +85,7 @@ function surroundings(marks: Reference<typeof MyMarks>, ctx: Ctx<P4Principal>) {
 	// recipe's as its `marks`.
 	const held = { data: {}, can: {}, plain: marks };
 	const scope = {
-		useHeld: () => ({ kind: "ready", held, connection: "current" }),
+		useHeld: () => ({ kind: "ready", held }),
 		useAction: () => action,
 		useRef: <T>(current: T) => ({ current }),
 		useCallback: <F>(fn: F) => fn,

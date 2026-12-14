@@ -29,7 +29,6 @@
 
 import type { Contract, ParamsOf, PathRow, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
-	type AppChoice,
 	homePath,
 	navigate,
 	type OnPiece,
@@ -41,7 +40,6 @@ import {
 import { type Route, useRoute } from "@earendil-works/p4/v1/web/kit";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { NO_READ } from "../api/v1/web/access.ts";
-import { answerCache } from "../api/v1/web/answer-cache.ts";
 import { type Face, targetPath, useAddress } from "../api/v1/web/route.ts";
 import { type AppPick, appNamed, arrivalOf, pickApp, pickHomeApp } from "./app-order.ts";
 import { Apps, type RegisteredApp, type RegisteredApps } from "./apps.ts";
@@ -68,8 +66,6 @@ export type PageShown =
 	| {
 			readonly kind: "app";
 			readonly app: RegisteredApp;
-			/** How the address names it: `?app=`. */
-			readonly choice: AppChoice;
 			/** The app's root on the path (`null`: no run of rows naming it in Opens with reaches the target). */
 			readonly root: WorkspaceId | null;
 			/** The registered apps it was picked from, among which a move from it picks (`appOfLink`). */
@@ -152,13 +148,13 @@ type PiecePage = Extract<PageShown, { readonly kind: "app" | "target" }>;
 export function usePageStep(page: PiecePage, current: boolean): OnPiece {
 	const ids = useMemo(() => page.path.map(({ workspace }) => workspace), [page.path]);
 	const { target } = page;
-	const app = page.kind === "app" ? page.choice.app : undefined;
+	const app = page.kind === "app" ? page.app.id : undefined;
 	const view = page.kind === "target" && page.face.kind === "view" ? page.face.view : undefined;
 	return useCallback<OnPiece>(
 		(piece, how) => {
-			const choice: AppChoice | undefined = app === undefined ? undefined : { kind: "app", app };
-			const face: Face = choice ?? (view === undefined ? NONE : { kind: "view", view });
-			const path = target === undefined ? homePath(piece, choice) : targetPath(ids, target, face, piece);
+			const face: Face =
+				app !== undefined ? { kind: "app", app } : view === undefined ? NONE : { kind: "view", view };
+			const path = target === undefined ? homePath(piece, app) : targetPath(ids, target, face, piece);
 			if (how === "push") navigate(path);
 			else if (current) redirect(path);
 		},
@@ -419,12 +415,10 @@ function fromHome(route: Extract<Route, { readonly kind: "home" }>, app: AppPick
 		case "none":
 			return shown({ kind: "nothing" });
 		case "app": {
-			if (route.app?.app !== app.app.id)
-				return { kind: "replace", path: homePath(route.piece, { kind: "app", app: app.app.id }) };
+			if (route.app?.app !== app.app.id) return { kind: "replace", path: homePath(route.piece, app.app.id) };
 			return shown({
 				kind: "app",
 				app: app.app,
-				choice: choiceOf(app.app),
 				root: null,
 				apps: app.apps,
 				target: undefined,
@@ -450,15 +444,8 @@ function fromApp(
 	}
 	const start = target.kind === "workspace" && target.workspace === app.root;
 	const focus = start ? null : target;
-	const choice = choiceOf(app.app);
-	return shown({ kind: "app", app: app.app, choice, root: app.root, apps: app.apps, target, path, end, focus, piece });
+	return shown({ kind: "app", app: app.app, root: app.root, apps: app.apps, target, path, end, focus, piece });
 }
-
-/**
- * How the address names `app` (`AppProps.choice`): one object per registration, so an app keyed on its choice runs
- * again only when the app does, never for a move inside it (the address's own `?app=` is a new object per address).
- */
-const choiceOf = answerCache((app: RegisteredApp): AppChoice => ({ kind: "app", app: app.id }));
 
 /**
  * The Settings face of the target (its `/settings` address, any piece or choice after it replaced away), shown where

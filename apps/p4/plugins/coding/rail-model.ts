@@ -41,7 +41,6 @@ import type {
 import { compareNames, Pi } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import {
-	type AppChoice,
 	type Destination,
 	type GroupedRows,
 	groupRows,
@@ -54,6 +53,7 @@ import {
 import type { ComponentType } from "react";
 import type { CodingRailRow, CodingRailSection, RailAction, RailRow } from "./contract.web.ts";
 import { messages } from "./messages.ts";
+import { CodingApp } from "./plugin.ts";
 
 /** The rail's two switches, stored per person on this device (`rail-switches.ts`). */
 export type RailSwitches = { readonly showThings: boolean };
@@ -185,8 +185,6 @@ export type RailInputs = {
 	readonly root: WorkspaceId;
 	/** Pi down to the root. */
 	readonly rootPath: readonly WorkspaceId[];
-	/** How the address names the app drawing the rail (`AppProps.choice`). */
-	readonly choice: AppChoice;
 	readonly sections: readonly CodingRailSection[];
 	readonly rows: ReadonlyMap<KindName, CodingRailRow>;
 	readonly actions: readonly RailAction[];
@@ -266,7 +264,7 @@ export type RailMenus = {
 /** What the menus are computed from: the part of the model's inputs a menu reads. */
 export type MenuInputs = Pick<
 	RailInputs,
-	"root" | "choice" | "rows" | "actions" | "apps" | "appTitle" | "links" | "source" | "act"
+	"root" | "rows" | "actions" | "apps" | "appTitle" | "links" | "source" | "act"
 >;
 
 /** The rows' menus over `inputs` (see `RailMenus`). */
@@ -587,9 +585,9 @@ function lookOf(row: RailRow, inputs: RailInputs): RowLook {
  * arrival from the rail resolves its tap (a place's own Opens with naming a registered app wins, anything else stays in
  * the drawing app); `undefined` while the registry loads.
  */
-function ownApp(own: OpensWith, inputs: Pick<RailInputs, "apps" | "choice">): ViewId | undefined {
+function ownApp(own: OpensWith, inputs: Pick<RailInputs, "apps">): ViewId | undefined {
 	if (own?.kind !== "app" || inputs.apps?.byId.has(own.app) !== true) return undefined;
-	return own.app === inputs.choice.app ? undefined : own.app;
+	return own.app === CodingApp ? undefined : own.app;
 }
 
 /** The registered app `app` as a row names it (title and icon), if registered. */
@@ -646,7 +644,7 @@ function itemsOf(row: RailRow, own: LevelFacts, parent: LevelFacts | undefined, 
 		const isRoot = row.workspace === root;
 		// "Open in Coding": the row in the app drawing the rail, where its tap leaves it (a place's own Opens with).
 		const away = row.workspaceKind === SessionWorkspace.name ? undefined : ownApp(own.opensWith, inputs);
-		const shown = away === undefined ? undefined : appOf(inputs.choice.app, inputs);
+		const shown = away === undefined ? undefined : appOf(CodingApp, inputs);
 		if (shown !== undefined)
 			base.push({
 				id: "pi.coding.open-in",
@@ -654,7 +652,7 @@ function itemsOf(row: RailRow, own: LevelFacts, parent: LevelFacts | undefined, 
 				icon: shown.icon,
 				danger: false,
 				kind: "link",
-				href: inputs.links.href(target, { kind: "app", app: inputs.choice.app }),
+				href: inputs.links.href(target, { kind: "app", app: CodingApp }),
 			});
 		// A session's own settings are its header's ⚙ once open; what it makes, its own composer's.
 		if (row.workspaceKind !== SessionWorkspace.name) {

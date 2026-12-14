@@ -14,7 +14,6 @@ import {
 	ErrorLine,
 	type MakeProps,
 	type OverriddenStart,
-	type ReadOf,
 	RowList,
 	RowNote,
 	SwitchRow,
@@ -23,7 +22,6 @@ import {
 	useMakeState,
 	useMessages,
 	useOverriddenStart,
-	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { ModelPicker, useSessionModels } from "@earendil-works/p4/v1/web/providers";
@@ -86,14 +84,12 @@ function FromThing({
 		SessionDefaultsKind,
 		props.workspace,
 		thing,
-		useDefaults,
+		DEFAULTS,
+		(data) => data.defaults,
 		FIRST_DEFAULTS,
 	);
 	return start === undefined ? null : <MakeForm {...props} source={source} value={start} />;
 }
-
-/** The defaults, as Read gives them. */
-const useDefaults = (read: ReadOf<typeof SessionDefaultsKind> | undefined) => useWatch(read?.defaults);
 
 /**
  * The make form over `value`: the rows, each change kept here and the whole defaults told to the frame; `source`, how

@@ -178,8 +178,8 @@ const NO_PAGE: Extract<PageShown, { readonly kind: "target" }> = {
 	content: { kind: "none" },
 };
 
-/** No value read: what `useOverriddenStart` reads from the thing (its start is then the first values, `FIRST`). */
-const useNoValue = (): number | undefined => undefined;
+/** What `useOverriddenStart` picks from the thing's members it reads (none): the first values, `FIRST`. */
+const pickFirst = () => FIRST;
 
 const FIRST = 0;
 
@@ -242,7 +242,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useOpenConversation: () => useOpenConversation(),
 	useOpenThing: () => useOpenThing(),
 	useOpensWith: ({ w }) => useOpensWith(w),
-	useOverriddenStart: ({ w, t }) => useOverriddenStart(BellKind, w, t, useNoValue, FIRST),
+	useOverriddenStart: ({ w, t }) => useOverriddenStart(BellKind, w, t, NO_READ, pickFirst, FIRST),
 	usePageSlot: () => usePageSlot(SLOT, "identity"),
 	usePageStep: () => {
 		const page = usePageView();

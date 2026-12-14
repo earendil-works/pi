@@ -356,13 +356,15 @@ function PosterMake({ onState }: MakeProps<{ title: string }>) {
 }
 ```
 
-A form that overrides starts from the thing it overrides through `useOverriddenStart` (`/v1/web`): it holds the thing,
-keeps the first value read (also once the place goes quiet under the open sheet), and gives the kind's first values
-where the thing can't be read from the start, so the form is never blank:
+A form that overrides starts from the thing it overrides through `useOverriddenStart` (`/v1/web`): it holds the thing
+reading the members you name (its first answer carries them), keeps the first value you pick of them (also once the
+place goes quiet under the open sheet), and gives the kind's first values where the thing can't be read from the
+start, so the form is never blank:
 
 ```ts
-const { start, source } = useOverriddenStart(CodingToolsKind, props.workspace, thing, useOff, ALL_ON); // switches.tsx
-const useOff = (read: ReadOf<typeof CodingToolsKind> | undefined) => useWatch(read?.disabled);
+// tools/switches.tsx
+const OFF = ["disabled"] as const;
+const { start, source } = useOverriddenStart(CodingToolsKind, props.workspace, thing, OFF, (data) => data.disabled, ALL_ON);
 ```
 
 Agents are offered only kinds that give agents a tick. Server code calls `makeThing(things, Kind, { workspace, name,

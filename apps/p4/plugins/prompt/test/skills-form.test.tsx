@@ -27,6 +27,7 @@ import { SkillsKind } from "../contract.ts";
 import { HOME_FOLDER } from "../listed-location.ts";
 import { SkillsSettings } from "../skills-form.tsx";
 import { SkillOrder, type SkillRow, SkillsList, SkippedOrder, type SkippedRow } from "../skills-list.ts";
+import { SWITCHES } from "../switches-form.tsx";
 import { MACHINE, PI, PROJECT, placeStandIns, readOnlyAt, SESSION, thingAtPi, WORK } from "./place-stand-ins.tsx";
 
 const pi = ids.workspace("pi");
@@ -38,7 +39,7 @@ const NO_ROUTE = { value: undefined, inner: [], go: () => {}, replace: () => {} 
 
 /** The part, held as its host holds it. */
 function Part() {
-	const hold = useThing(SkillsKind, pi, skills, []);
+	const hold = useThing(SkillsKind, pi, skills, SWITCHES);
 	return hold.kind === "ready" ? (
 		<SkillsSettings held={hold.held} readOnly={false} route={NO_ROUTE} thing={skills} workspace={pi} />
 	) : null;

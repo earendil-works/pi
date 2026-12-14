@@ -29,7 +29,7 @@ import { offered } from "./offered.ts";
 import { type ListAt, type PlaceLine, PlaceList } from "./place-location.tsx";
 import { isMentionable } from "./skill-mention.ts";
 import { SkillsList } from "./skills-list.ts";
-import { type SwitchesLook, SwitchesMake, SwitchRows, useSwitches } from "./switches-form.tsx";
+import { type SWITCHES, type SwitchesLook, SwitchesMake, SwitchRows } from "./switches-form.tsx";
 
 /** The skills' texts and data attributes in the shared switch parts. */
 const LOOK: SwitchesLook = { prefix: "skills", note: "skillsNote", labels: { user: "user", project: "project" } };
@@ -43,12 +43,16 @@ export function SkillsMake(props: MakeProps<SkillsSwitches>) {
  * The Settings part: the note and the switches, turned with Edit where the part isn't read-only, then the skills they
  * give at the place shown; nothing without Read.
  */
-export function SkillsSettings({ workspace, thing, held, readOnly }: ThingSettingsProps<typeof SkillsKind>) {
+export function SkillsSettings({
+	workspace,
+	thing,
+	held,
+	readOnly,
+}: ThingSettingsProps<typeof SkillsKind, typeof SWITCHES>) {
 	const action = useAction(held);
 	const { t } = useMessages(messages);
-	const switches = useSwitches(held.can.read);
+	const switches = held.data;
 	const edit = readOnly ? undefined : held.can.edit;
-	if (switches === undefined) return null;
 	const set = edit?.set;
 	return (
 		<Stack gap="xxSmall">

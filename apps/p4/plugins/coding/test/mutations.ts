@@ -546,8 +546,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Open in Coding only where the row's tap leaves the coding app",
 		file: `${C}/rail-model.ts`,
-		find: "const shown = away === undefined ? undefined : appOf(inputs.choice.app, inputs);",
-		replace: "const shown = appOf(inputs.choice.app, inputs);",
+		find: "const shown = away === undefined ? undefined : appOf(CodingApp, inputs);",
+		replace: "const shown = appOf(CodingApp, inputs);",
 		tests: MODEL,
 	},
 

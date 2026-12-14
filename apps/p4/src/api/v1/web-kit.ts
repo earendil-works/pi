@@ -87,7 +87,7 @@ export { useOpensWith } from "../../things/use-opens-with.ts";
 export { useOpenThing } from "../../things/use-view-order.ts";
 export { useDrawingApp } from "../../things/view-host.ts";
 export type { ComponentEntry, ComponentToken } from "./web/component-tokens.ts";
-export { type Route, useRoute } from "./web/route.ts";
+export { type AppChoice, type Route, useRoute } from "./web/route.ts";
 
 /**
  * The page's root: the one component the base renders inside the page's host (the chrome plugin's: the top bar, the

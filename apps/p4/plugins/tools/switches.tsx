@@ -12,7 +12,6 @@ import {
 	ErrorLine,
 	type MakeProps,
 	type OverriddenStart,
-	type ReadOf,
 	RowList,
 	RowNote,
 	SwitchRow,
@@ -54,12 +53,19 @@ export function CodingToolsMake({ overrides, ...props }: Props) {
  * the first read, also once they can't be read any more, or every tool on where they can't be read from the start.
  */
 function FromThing({ thing, ...props }: Props & { readonly thing: ThingId }) {
-	const { start, source } = useOverriddenStart(CodingToolsKind, props.workspace, thing, useOff, ALL_ON);
+	const { start, source } = useOverriddenStart(
+		CodingToolsKind,
+		props.workspace,
+		thing,
+		OFF,
+		(data) => data.disabled,
+		ALL_ON,
+	);
 	return start === undefined ? null : <MakeForm {...props} source={source} start={start} />;
 }
 
-/** The tools switched off, as Read gives them. */
-const useOff = (read: ReadOf<typeof CodingToolsKind> | undefined) => useWatch(read?.disabled);
+/** What the form starts from: the tools switched off. */
+const OFF = ["disabled"] as const;
 
 /**
  * The make form over the switches `start`: the note and the switches, each turn telling the frame; `source` says how

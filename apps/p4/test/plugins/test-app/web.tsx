@@ -274,17 +274,15 @@ function GlobalApp(props: AppProps<string | undefined>) {
 }
 
 /**
- * An app as the tests read it: its id, how the address names it (`app` or `pick`), root, path (inert rows in
- * parentheses), focus and tab as `data-`; the opening probe; two tabs; for a workspace focus, the items view hosted
- * with the rest of the piece.
+ * An app as the tests read it: its id, root, path (inert rows in parentheses), focus and tab as `data-`; the opening
+ * probe; two tabs; for a workspace focus, the items view hosted with the rest of the piece.
  */
-function AppProbe({ app, choice, root, path, focus, route }: AppProps<string | undefined> & { readonly app: string }) {
+function AppProbe({ app, root, path, focus, route }: AppProps<string | undefined> & { readonly app: string }) {
 	const tab = route.value;
 	const onItems: OnPiece = (inner, how) => (how === "push" ? route.go(tab, inner) : route.replace(tab, inner));
 	return (
 		<section
 			data-app={app}
-			data-choice={choice.kind}
 			data-focus={focus === null ? "" : keyOf(focus)}
 			data-path={path.map(({ workspace, present }) => (present ? workspace : `(${workspace})`)).join("/")}
 			data-root={root ?? ""}

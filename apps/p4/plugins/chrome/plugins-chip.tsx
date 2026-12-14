@@ -48,7 +48,7 @@ export function usePluginsChip(): PluginsStatus {
 const NO_CHIP: PluginsStatus = { kind: "none" };
 
 /** The coding app's Plugins page, in the home form (the app's id and its piece are the coding app's). */
-export const PLUGINS_PAGE = homePath(["~plugins"], { kind: "app", app: CodingApp });
+export const PLUGINS_PAGE = homePath(["~plugins"], CodingApp);
 
 /**
  * The chip, for a state that shows one: its icon and words, on a phone its icon alone; its words its accessible name

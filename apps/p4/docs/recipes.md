@@ -2766,7 +2766,7 @@ export function TeamsHome({ path }: AppProps) {
 
 - At home it gets `{ root: null, path: [], focus: null }`.
 - Link to it with `homePath(piece, app)`: the chrome's Plugins chip links the coding app's Plugins page so,
-  `homePath(["~plugins"], { kind: "app", app: CodingApp })`, the app's id as data.
+  `homePath(["~plugins"], CodingApp)`, the app's id as data.
 - The global apps to read are the coding app (`plugins/coding/web.tsx`) and the home app (`plugins/home`).
 
 See: target [§21 "Home"](target-api.md#home).

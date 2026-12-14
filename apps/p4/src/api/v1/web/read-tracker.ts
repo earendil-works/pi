@@ -116,7 +116,7 @@ export class ReadTracker {
 		for (const member of Object.keys(data)) this.#offered.add(member);
 		// The snapshot's `Resource` with it: the wrapper names the same object (`useAction`).
 		const held = { data: new Proxy<typeof data>(data, this.#record), can, plain, [RESOURCE]: hold.held[RESOURCE] };
-		const wrapper: AnyHold = { kind: "ready", held, connection: hold.connection };
+		const wrapper: AnyHold = { kind: "ready", held };
 		this.#wrappers.set(hold, wrapper);
 		return wrapper;
 	}

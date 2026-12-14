@@ -23,7 +23,6 @@ import {
 	ErrorLine,
 	type MakeProps,
 	NotAvailable,
-	type ReadOf,
 	RowList,
 	RowNote,
 	type Sheet,
@@ -40,7 +39,7 @@ import {
 	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { memo, useMemo, useState } from "react";
+import { memo, useState } from "react";
 import type { McpStatus } from "./contract.ts";
 import { McpFileStatus, type PlaceStatus } from "./file-status.ts";
 import { FIRST_SWITCHES, type McpFilesId, McpFilesKind, type McpFilesSwitches } from "./files-kind.ts";
@@ -66,18 +65,15 @@ export function McpFilesMake({ overrides, ...props }: Props) {
  * first read, also once they can't be read any more, or `FIRST_SWITCHES` where they can't be read from the start.
  */
 function FromThing({ thing, ...props }: Props & { readonly thing: ThingId }) {
-	const { start } = useOverriddenStart(McpFilesKind, props.workspace, thing, useSwitches, FIRST_SWITCHES);
-	return start === undefined ? null : <MakeForm {...props} start={start} />;
-}
-
-/** The two switches, as Read gives them; `undefined` until both are in. One object while both stay. */
-function useSwitches(read: ReadOf<typeof McpFilesKind> | undefined): McpFilesSwitches | undefined {
-	const machineFile = useWatch(read?.machineFile);
-	const projectFile = useWatch(read?.projectFile);
-	return useMemo(
-		() => (machineFile === undefined || projectFile === undefined ? undefined : { machineFile, projectFile }),
-		[machineFile, projectFile],
+	const { start } = useOverriddenStart(
+		McpFilesKind,
+		props.workspace,
+		thing,
+		SWITCHES,
+		({ machineFile, projectFile }) => ({ machineFile, projectFile }),
+		FIRST_SWITCHES,
 	);
+	return start === undefined ? null : <MakeForm {...props} start={start} />;
 }
 
 /** The make form over the switches `start`: the note and the switches, each turn telling the frame. */

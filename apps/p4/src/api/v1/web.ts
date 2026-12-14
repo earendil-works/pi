@@ -157,7 +157,6 @@ export {
 	pageHold,
 	personView,
 	pluginTitle,
-	type ReadOf,
 	Recommended,
 	type RegisteredApp,
 	type RegisteredApps,
@@ -248,7 +247,6 @@ export {
 export { PiMark } from "./web/pi-mark.ts";
 export { type Popup, usePopup } from "./web/popup.ts";
 export {
-	type AppChoice,
 	homePath,
 	navigate,
 	type OnPiece,

@@ -46,11 +46,9 @@ const ROWS: readonly PathRow[] = [PI, LAB].map((workspace) => ({
 
 /** An app page of `drawn` among `apps`, at the lab. */
 function appPage(drawn: RegisteredApp, apps: RegisteredApps): PageShown {
-	const choice = { kind: "app", app: drawn.id } as const;
 	return {
 		kind: "app",
 		app: drawn,
-		choice,
 		root: null,
 		apps,
 		target: TARGET,

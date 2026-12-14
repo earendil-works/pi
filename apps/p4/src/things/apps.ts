@@ -16,21 +16,19 @@ import type {
 	ViewId,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import type { AppChoice, RouteShape, Target, ViewRoute } from "@earendil-works/p4/v1/web";
+import type { RouteShape, Target, ViewRoute } from "@earendil-works/p4/v1/web";
 import { type ComponentType, createContext, createElement } from "react";
 import { collect, collectedByKey } from "./collect.ts";
 import { thingsPlugin } from "./plugin.ts";
 
 /**
- * What an app gets: how the address names it (`choice`: `?app=`; its moves and links to other places name the app
- * `appOfLink` answers from it), its root on the path (the
- * highest workspace of the run of path rows naming it in Opens with that reaches down to the address's workspace;
- * `null` with none, as at home or where only the address names it), the path rows from Pi down to the address's
- * workspace, the focus (`null` at home and at the app's start: the path ending at its root with no thing, person or
- * group), and its own piece of the address (after `-`), as views get theirs.
+ * What an app gets: its root on the path (the highest workspace of the run of path rows naming it in Opens with that
+ * reaches down to the address's workspace; `null` with none, as at home or where only the address names it), the path
+ * rows from Pi down to the address's workspace, the focus (`null` at home and at the app's start: the path ending at
+ * its root with no thing, person or group), and its own piece of the address (after `-`), as views get theirs. Which
+ * app it is, the app knows (its own id); its subtree reads it with `useDrawingApp`.
  */
 export type AppProps<R = undefined> = {
-	readonly choice: AppChoice;
 	readonly root: WorkspaceId | null;
 	readonly path: readonly PathRow[];
 	readonly focus: Target | null;
@@ -100,7 +98,7 @@ export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {
 			title: app.title,
 			icon: app.icon,
 			// The host parses the piece with this entry's own shape, so the app only ever gets values of `R`.
-			component: drawnBy(app.component as unknown as ComponentType<AppProps<unknown>>),
+			component: drawnBy(app.id, app.component as unknown as ComponentType<AppProps<unknown>>),
 			route: app.route as RouteShape<unknown> | undefined,
 			settingsPiece: app.settingsPiece === undefined ? undefined : app.route?.format(app.settingsPiece),
 			listed: app.listed ?? true,
@@ -115,10 +113,10 @@ export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {
  */
 export const DrawingApp = createContext<ViewId | undefined>(undefined);
 
-/** `View`, its subtree told the app drawing it (`DrawingApp`); made once per registration, so it never remounts. */
-function drawnBy(View: ComponentType<AppProps<unknown>>): ComponentType<AppProps<unknown>> {
+/** `View`, its subtree told it is app `id` (`DrawingApp`); made once per registration, so it never remounts. */
+function drawnBy(id: ViewId, View: ComponentType<AppProps<unknown>>): ComponentType<AppProps<unknown>> {
 	return function Drawn(props: AppProps<unknown>) {
-		return createElement(DrawingApp.Provider, { value: props.choice.app }, createElement(View, props));
+		return createElement(DrawingApp.Provider, { value: id }, createElement(View, props));
 	};
 }
 

@@ -12,6 +12,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+	BACKGROUND_CONTEXT as context,
 	type KindName,
 	type Party,
 	partyKey,
@@ -20,6 +21,8 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { ServerRuntime } from "@earendil-works/p4/v1/server";
+import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import {
 	BROWSER_SKIP,
 	Browser,
@@ -274,7 +277,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	it("useAgentsPicker: a page read now, the newest first, the next at `more`, by name from the query", async () => {
+	it("useAgentsPicker: a page read now, the newest first, the next at `more`, by name from the query; read anew after a reconnect", async () => {
 		await probing(async (w) => {
 			const { team } = w;
 			await w.role(w.party, "admin", { workspace: team });
@@ -298,6 +301,15 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			await shows(w.page, `a.rows[0].name === "S59" && a.rows[1].name === "S58"`);
 			await w.page.browser.click("[data-more]");
 			await shows(w.page, `a.kind === "ready" && a.rows.length === 60 && a.moreAfter === false`);
+			// The page's links drop (as a revoke closes them) and it links again: its first page is read anew.
+			const signIn = await w.page.server.host.root(
+				async (ctx) =>
+					(await (await ctx.get(SignIns, {})).rows.ofPersonByLastUse.page({ person: w.page.as.person }, 10, ctx))
+						.items[0]!.signIn,
+				context,
+			);
+			(await w.page.server.host.registry(ServerRuntime, context)).value.closeLinks(signIn);
+			await shows(w.page, `a.kind === "ready" && a.rows.length === 50 && a.moreAfter === true`);
 			// Another query on the same screen, the picker still mounted: its first page is read.
 			await w.page.browser.click("[data-requery]");
 			await shows(w.page, `a.kind === "ready" && a.rows.length === 10 && a.rows[1].name === "S01"`);

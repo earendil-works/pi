@@ -27,7 +27,7 @@ import { TemplatesKind, type TemplatesSwitches } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { offered } from "./offered.ts";
 import { type ListAt, type PlaceLine, PlaceList } from "./place-location.tsx";
-import { type SwitchesLook, SwitchesMake, SwitchRows, useSwitches } from "./switches-form.tsx";
+import { type SWITCHES, type SwitchesLook, SwitchesMake, SwitchRows } from "./switches-form.tsx";
 import { isCommandName } from "./template-file.ts";
 import { type Template, TemplatesList } from "./templates-list.ts";
 
@@ -47,12 +47,16 @@ export function TemplatesMake(props: MakeProps<TemplatesSwitches>) {
  * The Settings part: the note and the switches, turned with Edit where the part isn't read-only, then the templates
  * they give at the place shown; nothing without Read.
  */
-export function TemplatesSettings({ workspace, thing, held, readOnly }: ThingSettingsProps<typeof TemplatesKind>) {
+export function TemplatesSettings({
+	workspace,
+	thing,
+	held,
+	readOnly,
+}: ThingSettingsProps<typeof TemplatesKind, typeof SWITCHES>) {
 	const action = useAction(held);
 	const { t } = useMessages(messages);
-	const switches = useSwitches(held.can.read);
+	const switches = held.data;
 	const edit = readOnly ? undefined : held.can.edit;
-	if (switches === undefined) return null;
 	const set = edit?.set;
 	return (
 		<Stack gap="xxSmall">

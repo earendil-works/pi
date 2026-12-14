@@ -487,7 +487,7 @@ describe("a kind's view as thingPage holds it, in a browser", { skip: BROWSER_SK
 		assert.equal(await w.gone("[data-bell]"), true);
 	});
 
-	it("keeps the view up while the thing loads again after it was live (the link dropped)", async () => {
+	it("keeps the view up, its hold one answer, while the thing loads again after it was live (the link dropped)", async () => {
 		const bell = await w.bell({ role: "editor" });
 		await view(w.team, bell);
 		await w.page.browser.click("[data-mount]");
@@ -502,10 +502,8 @@ describe("a kind's view as thingPage holds it, in a browser", { skip: BROWSER_SK
 			`hooksProbe.connections.length >= 3 && hooksProbe.connections.at(-1) === "connected" && document.querySelector("[data-bell]") !== null`,
 		);
 		assert.equal(await w.value("window.lost"), false, "the view stayed up while it loaded again");
-		// The reference was live, loaded again (states are kept as they change) and is live again.
-		await w.page.browser.wait(
-			`hooksProbe.states[0] === "current" && hooksProbe.states.length >= 3 && hooksProbe.states.at(-1) === "current"`,
-		);
+		// The hold stayed ready with its one answer while the reference loaded again: no holder rendered for the drop.
+		assert.deepEqual(await w.value("hooksProbe.states"), ["ready"]);
 		assert.equal(await w.value("window.lost"), false, "the view stayed up while it loaded again");
 		assert.equal(await w.value("hooksProbe.mounts"), 1);
 		await w.page.browser.click("[data-ring]");

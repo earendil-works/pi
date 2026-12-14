@@ -238,10 +238,10 @@ export function atPath(at: RouteOf<"at">): string {
 	return from === undefined ? withChoice(path, face) : `${path}?from=${from}`;
 }
 
-/** The address of home drawn by the app `app` names (none: the page host resolves it) with that app's `piece`. */
-export function homePath(piece: readonly string[], app?: AppChoice): string {
+/** The address of home drawn by app `app` (none: the page host resolves it) with that app's `piece`. */
+export function homePath(piece: readonly string[], app?: ViewId): string {
 	const path = piece.length === 0 ? "/" : pathOf([PIECE, ...piece]);
-	return withChoice(path, app ?? NONE);
+	return withChoice(path, app === undefined ? NONE : { kind: "app", app });
 }
 
 /**

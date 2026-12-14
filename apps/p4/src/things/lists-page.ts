@@ -24,11 +24,13 @@ import {
 } from "@earendil-works/p4/v1";
 import {
 	type Hold,
+	PageConnection,
 	type Read,
 	type Target,
 	useHeld,
 	useHeldEach,
 	useHost,
+	useRegistry,
 	useScreenId,
 } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useState } from "react";
@@ -563,16 +565,16 @@ type AgentsOf = Reference<typeof AgentsPicker>["agents"];
 
 /**
  * The agents the picker offers for `query`, a page at a time through the held object's `agents`: its first page at
- * each query and each time the hold's connection is current again (a reconnect, a rebind), the next at `more`, rows
+ * each query and each time the page's connection is up again (`PageConnection`: a reconnect), the next at `more`, rows
  * appended with a repeated key dropped (a session moved across the cursor between pages). The rows of the last query
  * stay shown until the new query's first page is in; those of another picker (another workspace) never show.
  */
 function useAgentPages(hold: Hold<typeof AgentsPicker>, query: string): PagedHold<PickerRow> {
 	const agents = hold.kind === "ready" ? hold.held.plain.agents : undefined;
-	const current = hold.kind === "ready" && hold.connection === "current";
+	const connected = useRegistry(PageConnection) === "connected";
 	const [pages, setPages] = useState<AgentPages | undefined>(undefined);
 	useEffect(() => {
-		if (agents === undefined || !current) return;
+		if (agents === undefined || !connected) return;
 		const abort = new AbortController();
 		agents({ query }, withAbortSignal(abort.signal, BACKGROUND_CONTEXT)).then(
 			(page) => {
@@ -583,7 +585,7 @@ function useAgentPages(hold: Hold<typeof AgentsPicker>, query: string): PagedHol
 			},
 		);
 		return () => abort.abort();
-	}, [agents, current, query]);
+	}, [agents, connected, query]);
 	const errorText = useErrorText();
 	const ready = useMemo((): PagedHold<PickerRow> | undefined => {
 		if (agents === undefined || pages?.agents !== agents) return undefined;

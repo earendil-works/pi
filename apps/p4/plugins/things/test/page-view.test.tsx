@@ -3,7 +3,7 @@
 // still drawn while the next address loads (`current={false}`) leaves the address as it is, whatever asks, and asks
 // again once it turns current, still mounted (`PageCurrent`), once only when its piece turns unreadable in the very
 // render it turns current. The app renders again only for its props (the frame's own renders draw it not), and its
-// `choice` is one object while it names the same app (a move inside it keeps it). In a browser, the kept page while a
+// subtree knows it by its id (`useDrawingApp`), across a move inside it too. In a browser, the kept page while a
 // real move waits: `test/drawn-page.test.ts`.
 
 import assert from "node:assert/strict";
@@ -92,13 +92,22 @@ function GearApp({ route }: AppProps<"main" | "settings">) {
 	);
 }
 
-/** Every `choice` the probe app was rendered with, in order. */
-const choices: unknown[] = [];
+/** The app each render of the probe app's subtree read as drawing it (`useDrawingApp`), in order. */
+const drawing: (string | undefined)[] = [];
 
-/** The probe app: its mark, each render's `choice` kept. */
-function PieceApp({ choice }: AppProps<string | undefined>) {
-	choices.push(choice);
-	return <p data-piece-app="" />;
+/** The probe app: its mark, and a part of it reading the app drawing it. */
+function PieceApp(_props: AppProps<string | undefined>) {
+	return (
+		<p data-piece-app="">
+			<DrawingReader />
+		</p>
+	);
+}
+
+/** A part of the probe app: each render, the app it reads as drawing it. */
+function DrawingReader() {
+	drawing.push(useDrawingApp());
+	return null;
 }
 
 /** The page as a frame draws it, current, renders again (with nothing of the page changed) at each press of its bump. */
@@ -231,7 +240,7 @@ describe("the app's renders", () => {
 	let page: PageStandIns | undefined;
 	afterEach(async () => {
 		await page?.close(context);
-		choices.length = 0;
+		drawing.length = 0;
 	});
 
 	it("render it again only for its props, not at the frame's own renders", async () => {
@@ -247,18 +256,14 @@ describe("the app's renders", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("give it one choice object while it names the same app, across a move inside it", async () => {
+	it("tell its subtree it is the app drawing it, by its id, across a move inside it", async () => {
 		page = await opened(`/w/${pi}?app=${APP}`);
 		page.render(<Bumping />);
 		await waitFor(() => assert.ok(document.querySelector("[data-piece-app]") !== null));
-		const [first] = choices;
 		navigate(`/w/${pi}/-/ok?app=${APP}`);
 		await waitFor(() => assert.equal(location.pathname + location.search, `/w/${pi}/-/ok?app=${APP}`));
-		await waitFor(() => assert.ok(choices.length > 1, "the app rendered for its new piece"));
-		assert.ok(
-			choices.every((choice) => choice === first),
-			"the same choice object for the same app",
-		);
+		await waitFor(() => assert.ok(drawing.length > 1, "the app rendered for its new piece"));
+		assert.deepEqual(new Set(drawing), new Set([APP]), "every render read the app's own id");
 		assert.deepEqual(page.errors, []);
 	});
 });

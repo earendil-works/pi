@@ -21,7 +21,7 @@ import { atPath, RESERVED_SEGMENTS, routeOf, targetPath, VIEW_ID } from "../src/
 function pathOf(route: Route): string {
 	switch (route.kind) {
 		case "home":
-			return homePath(route.piece, route.app);
+			return homePath(route.piece, route.app?.app);
 		case "me":
 			return "/me";
 		case "target":

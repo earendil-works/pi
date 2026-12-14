@@ -58,7 +58,7 @@ const INFO = ["info"] as const;
 const seen = {
 	/** The bell view's mounts. */
 	mounts: 0,
-	/** Each connection (or state) the bell view's hold passed through, in order. */
+	/** Each answer the bell view's hold gave (its kind), in order: a new entry per new answer object. */
 	states: [] as string[],
 	/** The page's connection states, in order. */
 	connections: [] as string[],
@@ -149,18 +149,17 @@ function Probe({ query }: { readonly query: URLSearchParams }) {
 }
 
 /**
- * The bell's view: its count and a Ring button; it counts its mounts and the connections its hold passed through (its
- * own `useThing` of the bell, the page's one reference).
+ * The bell's view: its count and a Ring button; it counts its mounts and the answers its hold gave (its own `useThing`
+ * of the bell, the page's one reference).
  */
 function BellView({ workspace, thing, held }: ThingViewProps<typeof BellKind>) {
 	const hold = useThing(BellKind, workspace, thing, NO_READ);
-	const state = hold.kind === "ready" ? hold.connection : hold.kind;
 	useEffect(() => {
 		seen.mounts += 1;
 	}, []);
 	useEffect(() => {
-		seen.states.push(state);
-	}, [state]);
+		seen.states.push(hold.kind);
+	}, [hold]);
 	const rings = useWatch(held.can.hear?.rings);
 	const ring = held.can.pull;
 	return (

@@ -44,9 +44,7 @@ export function useSwitcherEntries(page: PageShown, apps: RegisteredApps | undef
 			apps === undefined
 				? NO_ENTRIES
 				: entriesOf(apps, (app) =>
-						target === undefined
-							? based(homePath([], { kind: "app", app }))
-							: links.href(target, { kind: "app", app }),
+						target === undefined ? based(homePath([], app)) : links.href(target, { kind: "app", app }),
 					),
 		[apps, links, based, target],
 	);

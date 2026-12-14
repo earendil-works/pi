@@ -37,7 +37,6 @@ const MODELS: StandIn = {
 
 /** Home's props at home: no root, path or focus, its piece none. */
 const AT_HOME: AppProps = {
-	choice: { kind: "app", app: ids.view("pi.home.app") },
 	root: null,
 	path: [],
 	focus: null,

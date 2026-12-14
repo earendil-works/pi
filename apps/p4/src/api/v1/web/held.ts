@@ -1,7 +1,7 @@
 // The page's held objects (target §5, §18): one reference per contract and params for the whole page, shared by every
 // component of every plugin that holds it (`useHeld`, `useHeldEach`), answered as a `Hold`: loading, unavailable,
 // failed, or ready with its `Held` snapshot (`access.ts`: the values of the members the holder reads, what each granted
-// tick lets it do, what no tick gives) and whether its connection is current. A holder names the state members it reads
+// tick lets it do, what no tick gives). A holder names the state members it reads
 // (`read`); its hold follows the followed ones among them (Chord's `host.hold` `follow`), so its first answer carries
 // them; a later holder naming more adds them (Chord's `followMembers`), and the reference follows every member its
 // holders named until it is released. The references, their linger and their cap are the page's store
@@ -31,15 +31,15 @@ import { namedHolder, ReadTracker, siteHolder, Tracking } from "./read-tracker.t
  * gone, or a member its holder reads not given by its grant: nothing of it is shown; `why`, the refusal's words in the
  * reader's language where the host refused with a message, as the machine rule does), failed (the host refused the
  * hold, the object is broken, or a member its holder reads failed: `error` in the reader's words), or ready with its
- * snapshot and whether its connection is current (`reconnecting`: a link drop or a rebind under way; the snapshot is
- * the last one, calls wait). A new object when its state, its rights or a read member's value changes, so it may be a
- * memo's dependency or a `memo` component's prop as it is.
+ * snapshot (also while a link drop or a rebind is under way: the last snapshot, calls wait; the page's connection is
+ * `PageConnection`). A new object when its state, its rights or a read member's value changes, so it may be a memo's
+ * dependency or a `memo` component's prop as it is; a reconnect alone answers the same object.
  */
 export type Hold<C extends Contract, R extends Read<C> = readonly []> =
 	| { readonly kind: "loading" }
 	| { readonly kind: "unavailable"; readonly why: string | undefined }
 	| { readonly kind: "failed"; readonly error: string }
-	| { readonly kind: "ready"; readonly held: Held<C, R>; readonly connection: "current" | "reconnecting" };
+	| { readonly kind: "ready"; readonly held: Held<C, R> };
 
 /**
  * The page's one reference to `Type(params)` (none while `params` is none: loading), shared by every component of every
@@ -363,7 +363,7 @@ class HoldsWatch {
 		}
 		const granted = (ref as { readonly granted?: ReadonlySet<string> }).granted;
 		const held = heldOf(this.#Type, ref, granted, this.#read, this.#readKey, values);
-		return readyAnswerOf(held, reconnecting ? "reconnecting" : "current");
+		return readyAnswerOf(held);
 	}
 }
 
@@ -430,10 +430,9 @@ function sameAnswer(
 	}
 }
 
-/** A ready answer: one per snapshot and connection. */
+/** A ready answer: one per snapshot, so a link drop and its reconnect render no holder again. */
 const readyAnswerOf = answerCache(
-	(held: AnyHeld, connection: "current" | "reconnecting"): Hold<Contract, Read<Contract>> =>
-		({ kind: "ready", held, connection }) as Hold<Contract, Read<Contract>>,
+	(held: AnyHeld): Hold<Contract, Read<Contract>> => ({ kind: "ready", held }) as Hold<Contract, Read<Contract>>,
 );
 
 /**
