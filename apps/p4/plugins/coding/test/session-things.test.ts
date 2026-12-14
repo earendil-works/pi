@@ -2,7 +2,8 @@
 // desktop's (1300 px): a script calling `open` for the reader (written as Durable writes it, step by step, by
 // `test/plugins/transcript-answer`) shows its card as a row of its own after the script's, while it runs and once it
 // settled (a file card: "Plan", "shown to Anna", Open), at the same row; a guest of the session, not let in on a
-// notebook made in another session, sees "Showed something", "Not available" and no Open. Things · N in the session's
+// notebook made in another session, sees "Showed something", "Not available" and no Open; one made above the session
+// (coming down to it) is shown to them, and Open shows it in the session's area. Things · N in the session's
 // header counts the session's things but its fixed parts (its agent thing; `session-things-rows.test.ts` for another
 // kind's) and lists them as Settings does, a popover on a desktop and a sheet on a phone; Settings, its own
 // path, lists a place's fixed part of another kind (a crew's badge, `test/plugins/fixed-probe`). Shots of each, looked
@@ -111,6 +112,34 @@ for (const { name, viewport } of LOOKS) {
 				);
 				assert.ok(unavailable.includes("Showed something") && unavailable.includes("Not available"), unavailable);
 				assert.equal(await browser.evaluate(`document.querySelector("[data-things-shown-open]") === null`), true);
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it("shows a guest of the session a thing coming down from above, and Open shows it in the session's area", async () => {
+			const w = await codingWorld(viewport, "light", "guest", [ANSWER]);
+			try {
+				const { browser } = w.page;
+				// Made in p3, Deploy fix's parent: Kim, a guest of Deploy fix only, has no role there, and sees it come down.
+				const plan = await notebook(w, w.p3, "Plan");
+				await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+				await browser.wait(`document.querySelector("[data-transcript]") !== null`);
+				const owner = await machineOwner(w.page.server, context).then(({ person }) => person);
+				const anna = { kind: "person", person: owner, name: "Anna" } as const;
+				for (const step of ["start", "end", "settle"] as const) await shown(w, "s3", plan, w.p3, anna, step);
+				const card = `document.querySelector("[data-things-shown='${plan}']")`;
+				await browser.wait(`${card}?.textContent.startsWith("Plan") === true`);
+				await browser.click(`[data-things-shown='${plan}'] [data-things-shown-open]`);
+				// The notebook's own view (Kim reads it: no add box), drawn in the area, not "Not available".
+				await browser.wait(
+					`[...document.querySelectorAll("[data-coding-view]")].some((view) => view.textContent.includes("No notes yet.") && view.checkVisibility())`,
+				);
+				assert.equal(
+					await browser.evaluate(`document.querySelector("[data-things-not-available]") === null`),
+					true,
+				);
 				assert.deepEqual(browser.errors, []);
 			} finally {
 				await w.close();

@@ -8,12 +8,13 @@
 // call ends while the asker's transcript is shown, the thing opens there without taking the focus; nobody else's opens
 // anything.
 //
-// What a call says: its details while it is live (the thing, where it lives, whom it was shown to: `OpenDetails`);
-// once its script settled, only its arguments (`{"thing":…}`) and its turn's author (`CardCall.turn`), so the place is
-// looked up as the reader (from the session, else the thing's own place).
+// What a call says: its details while it is live (the thing and whom it was shown to: `OpenDetails`); once its script
+// settled, only its arguments (`{"thing":…}`) and its turn's author (`CardCall.turn`). Either way the thing is located
+// as the reader, from the session they read it in (a thing coming down to it is seen there by a guest of the session
+// with no role where it lives), and at its own place only where the session denies it.
 
 import { Button, ButtonLink, FileCard } from "@earendil-works/elanor-react";
-import type { JsonObject, JsonValue, KindName, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { JsonValue, KindName, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { ThingPlace } from "@earendil-works/p4/v1";
 import {
 	locatedThing,
@@ -50,32 +51,32 @@ function Shown({ call, details }: { readonly call: CardCall; readonly details: J
 	const asker = given?.to.name ?? (call.turn?.kind === "person" ? call.turn.name : undefined);
 	if (call.status !== "done" || thing === undefined) return null;
 	const shown = asker === undefined ? t("cardShown") : t("cardShownTo", asker);
-	return <Located session={call.session} shown={shown} thing={thing} workspace={given?.workspace} />;
+	return <Located session={call.session} shown={shown} thing={thing} />;
 }
 
-/** The thing located as the reader: at `workspace` when the call said, else from the session, else at its place. */
+/**
+ * The thing located as the reader from the session, else at its own place; Open goes to where it was located (the
+ * session, for a thing living there or coming down to it), never to its home, which a guest of the session can't open.
+ */
 function Located({
 	session,
-	workspace,
 	thing,
 	shown,
 }: {
 	readonly session: WorkspaceId;
-	readonly workspace: WorkspaceId | undefined;
 	readonly thing: ThingId;
 	readonly shown: string;
 }) {
-	const from = workspace ?? session;
-	const first = useLocate({ workspace: from, thing });
+	const first = useLocate({ workspace: session, thing });
 	// Denied from the session, it may still live where the reader is let in: its place asked only then.
-	const elsewhere = workspace === undefined && first.kind === "denied";
+	const elsewhere = first.kind === "denied";
 	const place = useHeld(ThingPlace, elsewhere ? { thing } : undefined, PLACE);
 	const at = place.kind === "ready" ? place.held.data.workspace : undefined;
 	const second = useLocate(at === undefined ? undefined : { workspace: at, thing });
-	const [located, seen] = elsewhere ? [second, at] : [first, from];
+	const [located, seen] = elsewhere ? [second, at] : [first, session];
 	const row = locatedThing(located);
 	if (row?.letIn && seen !== undefined)
-		return <Line kind={row.kind} name={row.name} shown={shown} target={{ workspace: row.from ?? seen, thing }} />;
+		return <Line kind={row.kind} name={row.name} shown={shown} target={{ workspace: seen, thing }} />;
 	const denied =
 		located.kind === "denied" || place.kind === "unavailable" || place.kind === "failed" || row?.letIn === false;
 	return denied ? <NotAvailable /> : null;
@@ -152,14 +153,7 @@ function NotAvailable() {
 	);
 }
 
-/** The thing a call names: its argument, whole or in a settled script's cut text (`{"thing":…}`). */
+/** The thing a call's whole arguments name; a cut text (no longer JSON, `CardArgs`) names none. */
 function thingOf(call: CardCall): ThingId | undefined {
-	if (call.args.kind === "object") return thingArgument(call.args.value);
-	try {
-		// The cut text of the arguments' JSON: a trust boundary (a model's).
-		return thingArgument(JSON.parse(call.args.text) as JsonObject);
-	} catch {
-		// Cut short: no thing to name.
-		return undefined;
-	}
+	return call.args.kind === "object" ? thingArgument(call.args.value) : undefined;
 }

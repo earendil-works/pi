@@ -87,7 +87,9 @@ export const SessionArea = memo(function SessionArea({
 	return (
 		<div className={styles.area} data-coding-area={focused}>
 			{viewEntries(grid).map(([pane, view]) =>
-				view.kind === "thing" ? <ThingName key={pane} onName={names.set} pane={pane} thing={view.thing} /> : null,
+				view.kind === "thing" ? (
+					<ThingName key={pane} onName={names.set} pane={pane} session={session} thing={view.thing} />
+				) : null,
 			)}
 			{moves.narrow ? (
 				<SessionStrip act={act} end={stripEnd} focused={focused} panes={panes} tree={grid.tree} />
@@ -128,15 +130,17 @@ function useNames(): {
 /** A thing view's name, reported to `onName`: the thing's own (its path rows' last), "Not available" when denied. */
 function ThingName({
 	pane,
+	session,
 	thing,
 	onName,
 }: {
 	readonly pane: PaneId;
+	readonly session: SessionId;
 	readonly thing: ThingId;
 	readonly onName: (pane: PaneId, name: string | undefined) => void;
 }) {
 	const { t } = useMessages(messages);
-	const place = useThingPlace(thing);
+	const place = useThingPlace(session, thing);
 	const rows = usePathRows(place.kind === "ready" ? { kind: "thing", workspace: place.workspace, thing } : undefined);
 	const name =
 		place.kind === "denied"
@@ -187,22 +191,24 @@ export const ViewContent = memo(function ViewContent({
 	if (thing === undefined) return null;
 	return (
 		<div className={styles.areaView} data-coding-view={pane}>
-			<ThingContent onPiece={onPiece} piece={piece} thing={thing} />
+			<ThingContent onPiece={onPiece} piece={piece} session={session} thing={thing} />
 		</div>
 	);
 });
 
-/** A thing where it lives, or "Not available" (naming nothing) while the reader may not see it. */
+/** A thing seen from the session or its place, or "Not available" (naming nothing) while the reader may not see it. */
 function ThingContent({
+	session,
 	thing,
 	piece,
 	onPiece,
 }: {
+	readonly session: SessionId;
 	readonly thing: ThingId;
 	readonly piece: readonly string[];
 	readonly onPiece: OnPiece;
 }) {
-	const place = useThingPlace(thing);
+	const place = useThingPlace(session, thing);
 	if (place.kind === "loading") return <Skeleton data-coding-view-loading="" />;
 	if (place.kind === "denied") return <NotAvailable />;
 	return <PlacedThing onPiece={onPiece} piece={piece} target={{ kind: "thing", workspace: place.workspace, thing }} />;

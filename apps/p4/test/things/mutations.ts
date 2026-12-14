@@ -2921,16 +2921,16 @@ const OPEN: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1314: open refuses a thing the agents can't reach (nothing named)",
 		file: "plugins/harness/open-tool.ts",
-		find: "\tif (at !== undefined) return at;\n",
-		replace: "\treturn at ?? session;\n",
+		find: "\tif (place !== undefined && (await letInFrom(place.workspace.value, thing, ctx))) return;\n",
+		replace: "\treturn;\n",
 		tests: ["plugins/harness/test/open-tool.test.ts"],
 		fails: "is no thing you can reach",
 	},
 	{
 		rule: "ERNDL-1314: open finds a thing at its own place where the agents have a role",
 		file: "plugins/harness/open-tool.ts",
-		find: "const at = place === undefined ? undefined : await letInFrom(place.workspace.value, thing, ctx);",
-		replace: "const at = undefined;",
+		find: "if (place !== undefined && (await letInFrom(place.workspace.value, thing, ctx))) return;",
+		replace: "if (place === undefined) return;",
 		tests: ["plugins/harness/test/open-tool.test.ts"],
 	},
 	{
