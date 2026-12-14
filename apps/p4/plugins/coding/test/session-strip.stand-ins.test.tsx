@@ -15,13 +15,13 @@ import { constant, BACKGROUND_CONTEXT as context, sessionOf } from "@earendil-wo
 import { ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, standIn } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
+import { codingStandIns, DEPLOY_FIX, P3, PI, sessionModels } from "../../../test/coding-stand-ins.tsx";
 import { type ConversationStandIn, conversationStandIn } from "../../../test/conversation-stand-in.ts";
 import { pathTo } from "../../../test/page-tools.ts";
 import { CardKind } from "../../../test/plugins/chrome-kinds/contract.ts";
 import chromeKinds from "../../../test/plugins/chrome-kinds/web.tsx";
 import codingSide from "../../../test/plugins/coding-side/web.tsx";
 import { CodingApp } from "../contract.ts";
-import { codingStandIns, DEPLOY_FIX, P3, PI, sessionModels } from "./coding-stand-ins.tsx";
 
 const NOTES = "p4-test-coding-side.notes";
 /** The transcript's pane id. */

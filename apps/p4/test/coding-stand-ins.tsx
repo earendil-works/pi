@@ -1,9 +1,10 @@
 // The coding app's page tests' world on page stand-ins (the browser's `test/coding-world.ts`): Pi (opening with the
 // coding app) > p3, a project, with the session Deploy fix, and the session Loose ends right in Pi, seen by Anna, the
-// owner; the page's root the chrome's (`PageRoot`), with the chrome's, the coding plugin's, the things', the layout's
-// and the preferences' real page facets (the mentions plugin's for its registry), at an address; `ThingPlace` answering
-// where each thing of the tree lives; who is here in a session and the owner's plugins served quiet (no one, nothing
-// changed), so no hold of the frame waits unbound.
+// owner, each session with its agent thing (`test/agent-stand-in.ts`); the page's root the chrome's (`PageRoot`), with
+// the chrome's, the coding plugin's, the things', the layout's and the preferences' real page facets (the mentions
+// plugin's for its registry), at an address; `ThingPlace` answering where each thing of the tree lives; who is here in
+// a session and the owner's plugins served quiet (no one, nothing changed), so no hold of the frame waits unbound. The
+// coding plugin's tests and those of plugins drawn in its frame (the subagents') use it.
 
 import {
 	allow,
@@ -16,10 +17,12 @@ import {
 	type P4Principal,
 	type PluginFacet,
 	type SessionId,
+	sessionOf,
 	type ThingId,
 	ThingPlace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { CodingApp, Project } from "@earendil-works/p4/v1/coding";
 import {
 	ControlPlugins,
 	FailingOrder,
@@ -28,14 +31,8 @@ import {
 	ProblemOrder,
 } from "@earendil-works/p4/v1/control";
 import { ListedProvider, type ProviderId, SessionModels } from "@earendil-works/p4/v1/providers";
-import {
-	AgentKind,
-	ConversationInfo,
-	ConversationSetting,
-	SessionPresence,
-	SessionWorkspace,
-} from "@earendil-works/p4/v1/sessions";
-import { ids, ROOT_CONVERSATION, type Viewport } from "@earendil-works/p4/v1/testing";
+import { AgentKind, SessionPresence, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { ids, type Viewport } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
 	pageStandIns,
@@ -44,7 +41,6 @@ import {
 	type StandInPlace,
 	type StandInThing,
 	type StandInValue,
-	standIn,
 	standInRows,
 	standInValue,
 } from "@earendil-works/p4/v1/testing/page";
@@ -52,9 +48,9 @@ import { componentOf, useRegistry } from "@earendil-works/p4/v1/web";
 import { type ComponentEntry, PageRoot } from "@earendil-works/p4/v1/web/kit";
 import { SubagentsBar } from "@earendil-works/p4/v1/web/subagents";
 import { SessionComposer, Transcript } from "@earendil-works/p4/v1/web/transcript";
-import type { ConversationStandIn } from "../../../test/conversation-stand-in.ts";
-import { pathTo } from "../../../test/page-tools.ts";
-import { CodingApp, Project } from "../contract.ts";
+import { type AgentsStandIn, agentOf, agentsStandIn } from "./agent-stand-in.ts";
+import type { ConversationStandIn } from "./conversation-stand-in.ts";
+import { pathTo } from "./page-tools.ts";
 
 export const PI = ids.workspace("pi");
 export const P3 = ids.workspace("p3");
@@ -76,45 +72,6 @@ export function agentRow(session: SessionId): StandInThing {
 
 /** Every tick of the agent thing. */
 const AGENT_TICKS = ["read", "send", "stop", "configure", "archive"];
-
-/** Session `session`'s agent thing. */
-export function agentOf(session: SessionId) {
-	return ids.thing(`agent-${session}`, AgentKind);
-}
-
-/** A's conversations and choices: none but the main one, idle. */
-const CONVERSATIONS = standInRows("conversations", ordered(ConversationInfo, { key: ["conversation"] }), [
-	{
-		conversation: ROOT_CONVERSATION,
-		name: "main",
-		model: null,
-		location: null,
-		run: { kind: "idle" },
-		lastActivityAt: ids.epochMs(1),
-	},
-]);
-const SETTINGS = standInRows("settings", ordered(ConversationSetting, { key: ["conversation"] }), []);
-
-/** Every session's agent thing: the main conversation, no model or location; its methods answered by the case. */
-const AGENTS: readonly StandIn[] = [
-	CONVERSATIONS,
-	SETTINGS,
-	standIn(AgentKind, ({ self, answer }) => ({
-		conversations: CONVERSATIONS.list(self, "conversations").value,
-		archivedConversations: CONVERSATIONS.list(self, "archivedConversations").value,
-		settings: SETTINGS.list(self, "settings").value,
-		model: constant(null),
-		location: constant(null),
-		main: constant(ROOT_CONVERSATION),
-		setModel: (args, ctx) => answer("setModel", args, ctx),
-		moveLocation: (args, ctx) => answer("moveLocation", args, ctx),
-		setCompaction: (args, ctx) => answer("setCompaction", args, ctx),
-		setMain: (args, ctx) => answer("setMain", args, ctx),
-		addAgent: (args, ctx) => answer("addAgent", args, ctx),
-		setTools: (args, ctx) => answer("setTools", args, ctx),
-		archiveAgent: (args, ctx) => answer("archiveAgent", args, ctx),
-	})),
-];
 
 /**
  * The transcript and the composer (the transcript plugin's, loaded for its registry of session parts) and the subagents'
@@ -152,6 +109,19 @@ function tree(more: Extras): StandInPlace {
 			...(more.inPi ?? []),
 		],
 	};
+}
+
+/**
+ * The sessions whose agent things a world serves: those of `tree`, and those whose conversations a case gives (a session
+ * the case adds live).
+ */
+function agentSessions(tree: StandInPlace, conversations: readonly ConversationStandIn[]): SessionId[] {
+	const inTree = (place: StandInPlace): SessionId[] => [
+		...(place.kind === SessionWorkspace.name ? [sessionOf(place.workspace)] : []),
+		...(place.children ?? []).flatMap(inTree),
+	];
+	const given = conversations.flatMap(({ standIn }) => (standIn.session === undefined ? [] : [standIn.session]));
+	return [...new Set([...inTree(tree), ...given])];
 }
 
 /** What a case adds to the world. */
@@ -256,6 +226,11 @@ export async function codingStandIns(
 		 * transcript plugin's own, drawing them.
 		 */
 		readonly conversations?: readonly ConversationStandIn[];
+		/**
+		 * The sessions' agent things (`test/agent-stand-in.ts`), for a case that sets their lists: by default those of the
+		 * tree's sessions and of the sessions `conversations` names, each with its main conversation alone.
+		 */
+		readonly agents?: AgentsStandIn;
 		/** More built-in plugins' real page facets (a thing kind's views: `["notes"]`). */
 		readonly builtIns?: readonly string[];
 		/** What the owner's plugins say (`ControlPlugins.status`): by default nothing changed. */
@@ -269,7 +244,7 @@ export async function codingStandIns(
 			as: { person: ids.person("anna"), name: "Anna", owner: true },
 			tree: world,
 			serve: [
-				...AGENTS,
+				...(options.agents ?? agentsStandIn(agentSessions(world, options.conversations ?? []))).standIns,
 				thingPlaces(world),
 				...quiet(options.pluginsStatus ?? standInValue<PluginsStatus>({ kind: "none" })),
 				...(options.conversations ?? []).map(({ standIn }) => standIn),

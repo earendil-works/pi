@@ -19,13 +19,13 @@ import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import type { PaneId } from "@earendil-works/p4/v1/web/layout";
 import { waitFor } from "@testing-library/dom";
+import { at, codingStandIns, DEPLOY_FIX, P3, PI, sessionPlace } from "../../../test/coding-stand-ins.tsx";
 import { pathTo } from "../../../test/page-tools.ts";
 import codingFrameProbe from "../../../test/plugins/coding-frame-probe/web.tsx";
 import codingSide from "../../../test/plugins/coding-side/web.tsx";
 import { Areas, areaPart } from "../area-grid.ts";
 import type { AreaActions } from "../area-moves.ts";
 import { ViewContent } from "../session-area.tsx";
-import { at, codingStandIns, DEPLOY_FIX, P3, PI, sessionPlace } from "./coding-stand-ins.tsx";
 
 const NOTES = "p4-test-coding-side.notes";
 const OTHER = "p4-test-coding-side.other";

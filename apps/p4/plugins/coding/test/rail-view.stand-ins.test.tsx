@@ -21,12 +21,13 @@ import { DESKTOP, ids, PHONE, Place, type Viewport } from "@earendil-works/p4/v1
 import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import { waitFor } from "@testing-library/dom";
+import { agentOf } from "../../../test/agent-stand-in.ts";
+import { at, codingStandIns, LOOSE, P3, PI, sessionPlace } from "../../../test/coding-stand-ins.tsx";
 import { pathTo } from "../../../test/page-tools.ts";
 import codingDeepPins from "../../../test/plugins/coding-deep-pins/web.tsx";
 import codingPins from "../../../test/plugins/coding-pins/web.tsx";
 import codingRailReplaced from "../../../test/plugins/coding-rail-replaced/web.tsx";
 import testApp from "../../../test/plugins/test-app/web.tsx";
-import { agentOf, at, codingStandIns, LOOSE, P3, PI, sessionPlace } from "./coding-stand-ins.tsx";
 
 let page: PageStandIns | undefined;
 

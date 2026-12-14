@@ -13,7 +13,7 @@ import { DESKTOP, ids } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import { waitFor } from "@testing-library/dom";
-import { at, codingStandIns, DEPLOY_FIX, LOOSE, P3, PI } from "./coding-stand-ins.tsx";
+import { at, codingStandIns, DEPLOY_FIX, LOOSE, P3, PI } from "../../../test/coding-stand-ins.tsx";
 
 let page: PageStandIns | undefined;
 

@@ -12,10 +12,10 @@ import { SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/ses
 import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { insertText, type PageStandIns, standIn } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
+import { codingStandIns, P3, PI, sessionModels, sessionPlace } from "../../../test/coding-stand-ins.tsx";
 import { type ConversationStandIn, conversationStandIn } from "../../../test/conversation-stand-in.ts";
 import { pathTo } from "../../../test/page-tools.ts";
 import startProbe from "../../../test/plugins/coding-start-probe/web.tsx";
-import { codingStandIns, P3, PI, sessionModels, sessionPlace } from "./coding-stand-ins.tsx";
 
 /** The start screen's field and its Send. */
 const FIELD = "[data-coding-start-composer] [data-message]";

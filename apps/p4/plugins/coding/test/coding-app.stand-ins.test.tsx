@@ -28,12 +28,12 @@ import {
 } from "@earendil-works/p4/v1/testing/page";
 import { homePath, navigate, PageView, usePageView } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
+import { at, codingStandIns, DEPLOY_FIX, sessionModels } from "../../../test/coding-stand-ins.tsx";
 import { pathTo } from "../../../test/page-tools.ts";
 import { CardKind, TagKind } from "../../../test/plugins/chrome-kinds/contract.ts";
 import chromeKinds from "../../../test/plugins/chrome-kinds/web.tsx";
 import testApp from "../../../test/plugins/test-app/web.tsx";
 import { CodingApp, Project } from "../contract.ts";
-import { at, codingStandIns, DEPLOY_FIX, sessionModels } from "./coding-stand-ins.tsx";
 
 const pi = ids.workspace("pi");
 const p3 = ids.workspace("p3");

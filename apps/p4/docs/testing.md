@@ -101,6 +101,7 @@ the store itself.
 | `pageWorld({ plugins, as, viewport, colorScheme })`: `store`, `thing`, `person`, `group`, `workspace`, `role`, `hide`, `rename`, `recordFrames`, `holds`, `probe` | `/v1/testing` | a page test's world: a test server with the plugins under test and Team, a `Place`, its person by role (owner, guest, a rung); real data written as server code; what the page holds. One plugin under test is the page's root, a probe (the chrome and home are left out): `probe(name, params)` opens `/w/<w>?probe=<name>&w=<w>&…` (Team unless `params.w`), and the probe reads `probe`, `w` and its own params from the query to draw the component under test. A probe page has no page decision, so it doesn't resolve an arrival address (`/at/…`): a move from it stays at the arrival address the open pushes, and a test that needs the canonical address after a move uses a chrome world (`paging(…, { chrome: true })`) |
 | `onEveryPage`, `LOOKS`, frame recorder and gate (`recordFrames`, `sentHolds`, `gateFrames`, ...), `recordAttribute`, `recordHistory`, `historyMoves`, `at(page, path)`, `pathTo`, `press`, `THINGS_PROBE` | `test/page-tools.ts` | the role-by-look matrix on the things probe; what the page sends; history calls; wait for an address; a click on what is drawn for good |
 | `paging(who, fn, { viewport, chrome, plugins })` | `test/test-app-page.ts` | a page on the test app's tree (`chrome: true`: the real chrome) |
+| `codingStandIns(options, ctx)`, `agentsStandIn(sessions)` | `test/coding-stand-ins.tsx`, `test/agent-stand-in.ts` | the coding app's world on page stand-ins (Pi > p3 > Deploy fix, the chrome's frame), for the coding plugin's tests and those of plugins drawn in its frame (the subagents'); a session's agent thing, its lists set live ("The page, stand-ins") |
 | `sessionsServer`, `asAgents(host, session, fn, ctx)`, `agentThingOf` | `test/sessions-server.ts` | the sessions plugin on a kind server (the sessions plugin's own tests: `plugins/sessions/test/sessions.ts`, on its module); what a session's agents do to their agent thing, through its contract |
 
 A things module's test imports `@earendil-works/p4/v1` first.
@@ -320,7 +321,9 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
   for as long as the case needs: the browser's `recordFrames`, `sentHolds`, `gateFrames`, `heldFrames`,
   `releaseFrames`; `test/stand-in-frames.test.tsx`; waves of one round trip stay a browser case's, `open-request-waves`),
   `rendered(name)` (the renders of a component by its function's name since the last
-  read, each its key: a `memo` row that didn't render isn't counted; a `memo` with a comparison counts under its key),
+  read, each its key: a `memo` row that didn't render isn't counted; a `memo` with a comparison counts under its key;
+  a component the case loads from its source, never a built-in's from `builtIns`: Chord's plugin build minifies its
+  names, so a count of its renders stays a browser case's, which counts them by the row they draw),
   and `errors` empty at the end (the hosts', React's and every `console.error`, `reportError` among them, and every
   `reportWarning`: a member a component reads and never uses, page.md "Holds"; `close` throws on one written as the
   page unmounts). A test that warns on purpose says why: `pageStandIns({ …, allowWarnings: "<why>" })`, its warnings
@@ -353,7 +356,8 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
   view Durable's own from a Durable harness in memory, followed as the sessions plugin's worker follows it (attached at
   a conversation's first hold: Durable's window of its newest entries, `null` for a key that is no conversation of the
   session), written as the browser tests' writers write: `writes` as the answer writer
-  (`test/plugins/transcript-answer/writes.ts`: an answer, a step, a call, an input, a run, a script's `open`), `probe`
+  (`test/plugins/transcript-answer/writes.ts`: an answer, a step, a call, an input with its mentions, a branch, a run,
+  a script's `open`), `probe`
   as the probe (`test/plugins/transcript-probe/writes.ts`: a fixture of entries, an answer streaming in `pi.live`, a run
   going on, messages by their senders, a follow-up queued through Durable while a run goes on (after `busy`: queued on
   an idle conversation, Durable starts a run, which fails at once here, no model), a compaction, a stop, a failure, the
@@ -363,7 +367,13 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
   Its calls (`entries`, `image`, `submit`, `withdraw`, `abort`, and the composer's `Mentions.check` on the worker) are
   recorded and answered by the case's `answers`: the pages before Durable's window are the case's. Image references
   are not mapped on stand-ins (the view is Durable's, not the sessions plugin's): a case about images stays in the
-  browser. Close it after the page.
+  browser. Close it after the page. The session's agent thing (A) beside them: `agentsStandIn(sessions)`
+  (`test/agent-stand-in.ts`), each session's A with its `conversations`, archived subagents and choices as lists the
+  case sets live, in the order the sessions plugin serves them, and its `main` a value; `reportedRow` and
+  `nameSetting` are the rows a subagent's registration and work make, held against a real server's
+  (`test/agent-stand-in.test.ts`). The transcript's and the coding app's worlds serve it
+  (`plugins/transcript/test/transcript-stand-ins.tsx`, `test/coding-stand-ins.tsx`); the subagents' world sets it
+  (`plugins/subagents/test/subagents-stand-ins.tsx`).
 
 **Which tier.** Page stand-ins for what the components decide: the rows drawn from a seed and how they change live,
 a grant change, the exact history moves of an act, a sheet and Back, the calls a control makes, renders per row, a
