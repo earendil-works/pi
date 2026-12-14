@@ -331,21 +331,30 @@ it("looks in a second folder picked while the first one's look is out, and offer
 	await page.user.click(page.screen.getByRole("button", { name: "b" }));
 	await waitFor(() => assert.equal(looked.length, 2, "the second look went with the first still out"));
 	assert.ok(looked[0]!.includes("~/a") && looked[1]!.includes("~/b"), "in order");
+	/**
+	 * A round trip on the same link: an answer sent before it, or a call ended by its abort, has reached the page; React
+	 * renders what it set on its scheduler's next turn.
+	 */
+	const roundTrip = async () => {
+		const probe = page.host.hold(
+			BackupKind.contract,
+			{ workspace: ids.workspace("pi"), thing: ids.thing("backup", BackupKind) },
+			context,
+		);
+		await withTicks(probe, "manage")!.isNew({}, context);
+		probe.release();
+		await new Promise((resolve) => setImmediate(resolve));
+	};
+	// The earlier look, aborted by the second pick, ended at once: an overtaken look offers nothing, so the card stays
+	// on where the backup is until the latest pick answers.
+	await roundTrip();
+	assert.ok(page.screen.queryByRole("button", { name: "b" }) !== null, "an overtaken look offers nothing");
 	// The later pick answers first, the earlier one last.
 	const backup = (device: string): PiBackup => ({ device, name: device, backedUpAt: NEWER, sessions: 1 });
 	answers[1]!([backup("in-b")]);
 	await waitFor(() => assert.ok(document.querySelector('[data-backup-restore-device="in-b"]') !== null));
 	answers[0]!([backup("in-a")]);
-	// A round trip on the same link: the earlier answer, sent before it, has reached the page; React renders what it set
-	// on its scheduler's next turn.
-	const probe = page.host.hold(
-		BackupKind.contract,
-		{ workspace: ids.workspace("pi"), thing: ids.thing("backup", BackupKind) },
-		context,
-	);
-	await withTicks(probe, "manage")!.isNew({}, context);
-	probe.release();
-	await new Promise((resolve) => setImmediate(resolve));
+	await roundTrip();
 	const offered = [...document.querySelectorAll("[data-backup-restore-device]")].map((button) =>
 		button.getAttribute("data-backup-restore-device"),
 	);

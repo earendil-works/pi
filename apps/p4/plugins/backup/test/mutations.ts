@@ -203,7 +203,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'if (found.kind === "done" && latestLook.current === mine)',
 		replace: 'if (found.kind === "done")',
 		tests: [`${B}/test/restore-card.test.tsx`],
-		fails: "the latest pick's backups are offered",
+		fails: "an overtaken look offers nothing",
 	},
 	{
 		rule: "ERNDL-1793: a folder picked while the last look is out looks too (overlap)",
