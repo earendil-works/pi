@@ -5,7 +5,8 @@
 // offer) and the merged rows filtered by a search; of a workspace that is no session it lists none. `agents: "new"`
 // lists what a new session's agents there would get, for anyone present there. Each listed provider is named by its
 // thing ("Personal Anthropic"; `names` and the rows' `name`), its pi-ai provider's name beside it, so two logins of one
-// provider are told apart. `ModelProviderModels` names the provider, never the thing.
+// provider are told apart. `ModelProviderModels` names the provider, never the thing, and lists no models of a thing
+// removed while followed, reporting no failure.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -281,6 +282,29 @@ describe("ModelProviderModels", () => {
 			const { rows: models } = await until(ref.models, (list) => list.rows.length > 0, within("the rows", context));
 			assert.equal(ref.providerName.value, "Anthropic");
 			assert.ok(models.every(({ model, name }) => model.length > 0 && name.length > 0));
+			await watch.stop();
+		});
+	});
+
+	it("lists no models of a thing removed while its models are followed, and reports no failure", async () => {
+		const ann = await s.person("Ann");
+		const thing = await s.make(ann, s.pi, Anthropic);
+		await holding(ann, ModelProviderModels, { provider: thing }, async (ref, ctx) => {
+			const watch = await ref.models.watch(ctx);
+			await until(ref.models, (list) => list.rows.length > 0, within("the rows", context));
+			// Its next call: the rows, or a failure.
+			const next = Promise.withResolvers<readonly unknown[] | "failed">();
+			watch.start(async (call) => next.resolve(call.kind === "value" ? call.value.rows : "failed"));
+			// Removed: the server's hold of the thing is denied, nothing of it given any more.
+			await s.things.remove({ workspace: s.pi, thing }, context);
+			const rows = await next.promise;
+			// A failure is reported on a microtask of its batch: let those run.
+			await new Promise(setImmediate);
+			assert.deepEqual(rows, []);
+			assert.deepEqual(
+				s.w.errors.filter(({ kind }) => kind === "follow_failed"),
+				[],
+			);
 			await watch.stop();
 		});
 	});

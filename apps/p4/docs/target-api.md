@@ -4166,10 +4166,10 @@ Pickers use actor projections, not raw rows:
   when it uses it.
   - `ModelProviderModels { provider }`: one model provider's summary rows, `{ providerName, models: listOf(ModelInfo) }`
     (`ModelInfo { model, name, reasoning, contextWindow, cost }`, `model` a `ModelId`; a list read whole, by name, so an
-    unchanged model keeps its row and sends nothing), one object per model provider thing shared by every session and
-    page, followed only while followed (the model picker's holds name `models`). Any signed-in person, session workers
-    and the server are admitted: its rows carry no secret and no workspace or thing name (`providerName` is the
-    provider's, "Anthropic").
+    unchanged model keeps its row and sends nothing; none while its thing is removed or archived), one object per model
+    provider thing shared by every session and page, followed only while followed (the model picker's holds name
+    `models`). Any signed-in person, session workers and the server are admitted: its rows carry no secret and no
+    workspace or thing name (`providerName` is the provider's, "Anthropic").
   - `SessionModels { workspace, agents }`, small: `providers` (the model provider things some agents in the workspace
     may Use, nearest last, as every list ordered by nearness), `names` (each listed provider's name as people know it
     there: its thing's, "Personal Radius", else its provider's for a thing with none; read from the agents' answers, so

@@ -2,8 +2,10 @@
 // provider thing, shared by every session and page that holds it. Its rows are the thing's `info` read as the server
 // through the interface (`thingAs(self, ModelProviderV1)`), so any kind implementing it lists its models the same way;
 // `models` is a list read whole over an ordered source (`ProviderModelRows`), each change of the thing's models told as
-// the splices that make it, so an unchanged model keeps its row and sends nothing; followed only while watched. Admitted to the server, sessions' workers and any signed-in person:
-// its rows carry no secret and name no workspace or thing (`providerName` is the provider's name, never the thing's).
+// the splices that make it, so an unchanged model keeps its row and sends nothing; followed only while watched; a thing
+// removed or archived lists no models (no failure) until it is back. Admitted to the server, sessions' workers and any
+// signed-in person: its rows carry no secret and name no workspace or thing (`providerName` is the provider's name,
+// never the thing's).
 // Which model providers a session may use is `SessionModels`'.
 
 import {
@@ -13,6 +15,7 @@ import {
 	BACKGROUND_CONTEXT,
 	constant,
 	type FacetHost,
+	isChordError,
 	ordered,
 	type P4Principal,
 	PI_WORKSPACE,
@@ -67,16 +70,21 @@ export function serveModelProviderModels(host: FacetHost<P4Principal>): void {
 				throw error;
 			}
 		});
-		const models = self.derive([info], ([now]) => sortedModels(now.models));
 		return {
 			providerName: self.derive([info], ([now]) => now.providerName),
-			// Attached only while a list reads it: the models now, then each change told as the splices that make it.
+			// Attached only while a list reads it: the models now, then each change told as the splices that make it. It
+			// watches the follow itself, never a derive over it: a live follow always has a value to open at (a paused
+			// derive over a failed follow has none, and its watch would throw).
 			rows: self.ordered(async (observer, ctx) => {
-				const watch = await models.watch(ctx);
-				let before = watch.value;
+				const watch = await info.watch(ctx);
+				let before = sortedModels(watch.value.models);
 				watch.start(async (call, context) => {
-					if (call.kind === "failed") return observer.advance(call, context);
-					const after = call.value;
+					// A thing removed or archived is denied to the server's hold (`forbidden`, the things layer's "nothing
+					// given here"): no models are given then, none listed, and they come back with the thing. That is no
+					// failure of these rows; passed on, Chord would report it as one (`follow_failed`). Any other failure is.
+					if (call.kind === "failed" && !isChordError(call.error, "forbidden"))
+						return observer.advance(call, context);
+					const after = call.kind === "failed" ? NO_MODELS : sortedModels(call.value.models);
 					const ops = sortedSplices(before, after, ModelRows);
 					before = after;
 					if (ops.length > 0) observer.advance({ kind: "value", value: after, ops, retired: false }, context);
@@ -95,6 +103,9 @@ export function serveModelProviderModels(host: FacetHost<P4Principal>): void {
 		{ admit: admitSignedIn },
 	);
 }
+
+/** The rows of a thing not given to the server (removed or archived); never changed. */
+const NO_MODELS: ModelInfo[] = [];
 
 /** `models` in `ModelRows`' order: by name, then id, by UTF-16 code unit (as Chord compares them). */
 function sortedModels(models: readonly ModelInfo[]): ModelInfo[] {
