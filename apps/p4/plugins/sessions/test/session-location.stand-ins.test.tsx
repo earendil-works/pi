@@ -21,7 +21,12 @@ import {
 	plugin,
 	sessionOf,
 } from "@earendil-works/p4/v1";
-import { messages as environmentsMessages, type MachineId, MachineRow, Machines } from "@earendil-works/p4/v1/environments";
+import {
+	messages as environmentsMessages,
+	type MachineId,
+	MachineRow,
+	Machines,
+} from "@earendil-works/p4/v1/environments";
 import { Files } from "@earendil-works/p4/v1/files";
 import { AgentKind, ConversationInfo, ConversationSetting, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
@@ -33,9 +38,9 @@ import {
 	standInRows,
 	standInValue,
 } from "@earendil-works/p4/v1/testing/page";
-import { ChoiceList, ChoiceRow, componentOf, ErrorLine, PickerShell, useHeld } from "@earendil-works/p4/v1/web";
-import { FolderPicker, type FolderPickerProps } from "@earendil-works/p4/v1/web/files";
-import type { ChoiceListProps, ChoiceRowProps, PickerShellProps } from "@earendil-works/p4/v1/web/kit";
+import { ChoiceRow, componentOf, ErrorLine, PickerShell, RowList, useHeld } from "@earendil-works/p4/v1/web";
+import { FolderPicker, type PickerProps } from "@earendil-works/p4/v1/web/files";
+import type { ChoiceRowProps, PickerShellProps, RowListProps } from "@earendil-works/p4/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import { type ComponentType, useState } from "react";
 import { servedFolders } from "../../../test/folder-stand-in.ts";
@@ -73,7 +78,7 @@ const fifth = ROWS[5]!.conversation;
 let placings: PromiseWithResolvers<string>[] = [];
 
 /** Whether the person may use the machine now: `Files`' admission follows it (Use withdrawn while open). */
-const usable = standInValue(true);
+const usable = standInValue<boolean>(true);
 
 /** What `Files`' admission reads: `usable`, live. */
 const Usable = plugin("test.machine-use").local("usable", { version: 1, params: {}, members: { now: bool() } });
@@ -141,8 +146,8 @@ function Row({ data, name, onChoose }: ChoiceRowProps) {
 	);
 }
 
-/** A choice list's stand-in: its rows. */
-function Rows({ children }: ChoiceListProps) {
+/** A row list's stand-in: its rows. */
+function Rows({ children }: RowListProps) {
 	return children;
 }
 
@@ -150,7 +155,7 @@ function Rows({ children }: ChoiceListProps) {
 const NO_READ = [] as const;
 
 /** The folder picker's stand-in: once `Files` is held (as the real one shows a folder), two "Use" buttons. */
-function Picker({ workspace, machine, onPick }: FolderPickerProps) {
+function Picker({ workspace, machine, onPick }: PickerProps) {
 	if (useHeld(Files, { workspace, machine }, NO_READ).kind !== "ready") return null;
 	return (
 		<>
@@ -288,13 +293,13 @@ describe("where a session runs", () => {
 
 	/** The page with the location picker, its sheet's rows, and its folder picker drawn by `picker` (none: the files
 	 * plugin's own). */
-	const browsing = (picker?: ComponentType<FolderPickerProps>) =>
+	const browsing = (picker?: ComponentType<PickerProps>) =>
 		opened(
 			[
 				componentOf(LocationPicker, LocationPickerView),
 				componentOf(PickerShell, Shell),
 				componentOf(ChoiceRow, Row),
-				componentOf(ChoiceList, Rows),
+				componentOf(RowList, Rows),
 				...(picker === undefined ? [] : [componentOf(FolderPicker, picker)]),
 			],
 			{ builtIns: picker === undefined ? ["environments", "files"] : ["environments"] },

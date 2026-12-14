@@ -14,7 +14,7 @@
 // says so. Recent folders or a home that can't be read say so too.
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, type FolderPath, type WorkspaceId, withCancel } from "@earendil-works/p4/v1";
+import { type FolderPath, type WorkspaceId, withAbortSignal } from "@earendil-works/p4/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { Files } from "@earendil-works/p4/v1/files";
 import type { Location } from "@earendil-works/p4/v1/harness";
@@ -30,8 +30,8 @@ import {
 	HomeIcon,
 	RowHeading,
 	RowList,
+	useAction,
 	useComponent,
-	useErrorText,
 	useHeld,
 	useMessages,
 	useThings,
@@ -279,28 +279,28 @@ function Browse({
 	const { t } = useMessages(messages);
 	const Picker = useComponent(FolderPicker);
 	const hold = useHeld(Files, { workspace, machine }, NO_READ);
-	const errorText = useErrorText();
 	const [error, setError] = useState<string>();
 	// The placing under way (its cancel): a newer pick and the browsing's end (Back, the sheet's close) cancel it, so a
 	// late answer picks nothing.
 	const placing = useRef<() => void>(undefined);
 	useEffect(() => () => placing.current?.(), []);
 	const files = hold.kind === "ready" ? hold.held.plain : undefined;
+	// A newer pick goes at once (`overlap`), the placing before it cancelled.
+	const action = useAction(files);
 	if (Picker === undefined) return null;
 	// The picker hands back the folder it shows; the machine places it (the spelling a location stores).
 	const pick = (held: NonNullable<typeof files>, path: string) => {
 		placing.current?.();
 		setError(undefined);
-		const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
-		placing.current = cancel;
-		held.folder({ path }, context).then(
-			(folder) => {
-				if (!context.abortSignal?.aborted) onPick(folder);
-			},
-			(failed: unknown) => {
-				if (!context.abortSignal?.aborted) setError(errorText(failed));
-			},
-		);
+		const placed = new AbortController();
+		placing.current = () => placed.abort();
+		void action
+			.overlap((ctx) => held.folder({ path }, withAbortSignal(placed.signal, ctx)))
+			.then((folder) => {
+				if (placed.signal.aborted) return;
+				if (folder.kind === "done") onPick(folder.value);
+				else setError(folder.error);
+			});
 	};
 	return (
 		<Stack align="stretch" className={styles.choices} data-sessions-location-browsing="" gap="xxSmall">

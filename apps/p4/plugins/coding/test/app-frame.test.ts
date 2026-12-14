@@ -10,7 +10,7 @@
 // The desktop's sidebar collapses to a rail and opens again by one control that keeps the focus, without moving; the choice is kept per person on the device; the title bar stays as it was, the collapsed rail keeps
 // the account and Pi's ⚙ reachable and named in tooltips (the things switch left out), the list hidden with its scroll position and folds kept, the
 // start screen's composer in place; the phone keeps its drawer. No history step as it collapses and opens, and the
-// owner's Plugins chip at the rail's head, are page stand-ins' (`app-frame.test.tsx`, ERNDL-1768).
+// owner's Plugins chip at the rail's head, are page stand-ins' (`app-frame.stand-ins.test.tsx`, ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";

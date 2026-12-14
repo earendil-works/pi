@@ -25,7 +25,7 @@ const PROJECT = [`${C}/test/project.test.ts`];
 const APP = [`${C}/test/coding-app.test.ts`];
 const APP_STAND_INS = [`${C}/test/coding-app.test.tsx`];
 const FRAME = [`${C}/test/session-frame.test.ts`];
-const FRAME_STAND_INS = [`${C}/test/session-frame.test.tsx`];
+const FRAME_STAND_INS = [`${C}/test/session-frame.stand-ins.test.tsx`];
 const AREA_GRID = [`${C}/test/area-grid.test.ts`];
 const AREA = [`${C}/test/session-area.test.ts`];
 const STRIP = [`${C}/test/session-strip.test.ts`];
@@ -399,7 +399,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/session-frame.tsx`,
 		find: "if (denied) remove();",
 		replace: "if (false) remove();",
-		tests: [`${C}/test/session-area.test.tsx`],
+		tests: [`${C}/test/session-area.stand-ins.test.tsx`],
 		fails: "the stored area dropped",
 	},
 	{
@@ -475,7 +475,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-menu.tsx`,
 		find: "const own = menus.source.useFacts(held ? levels.own : undefined);",
 		replace: "const own = menus.source.useFacts(undefined);",
-		tests: [`${C}/test/rail-view.test.tsx`],
+		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
 	},
 
 	{
@@ -491,7 +491,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\t\t\t{level.places.map((row) => (\n\t\t\t\t\t<WorkspaceItem key={rowKey(row)} model={model} row={row} />\n\t\t\t\t))}\n\t\t\t\t{model.showThings && held.present ? (\n\t\t\t\t\t<LevelThingRows model={model} path={held.path} workspace={level.workspace} />\n\t\t\t\t) : null}\n",
 		replace:
 			"\t\t\t\t{model.showThings && held.present ? (\n\t\t\t\t\t<LevelThingRows model={model} path={held.path} workspace={level.workspace} />\n\t\t\t\t) : null}\n\t\t\t\t{level.places.map((row) => (\n\t\t\t\t\t<WorkspaceItem key={rowKey(row)} model={model} row={row} />\n\t\t\t\t))}\n",
-		tests: [`${C}/test/rail-view.test.tsx`],
+		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
 	},
 
 	{
@@ -556,7 +556,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/area-moves.ts`,
 		find: "const view = closed.focus === TRANSCRIPT || narrow ? undefined : closed.grid.views[closed.focus];",
 		replace: "const view = closed.focus === TRANSCRIPT ? undefined : closed.grid.views[closed.focus];",
-		tests: [`${C}/test/back-stack.test.tsx`],
+		tests: [`${C}/test/back-stack.stand-ins.test.tsx`],
 	},
 	{
 		rule: "4b an inert row has no menu",
@@ -675,7 +675,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-sections.tsx`,
 		find: '\tif (!model.folds(row) || opening === "folded") return null;\n',
 		replace: "\tif (!model.folds(row)) return null;\n",
-		tests: [`${C}/test/rail-data.test.tsx`],
+		tests: [`${C}/test/rail-data.stand-ins.test.tsx`],
 	},
 
 	{
@@ -690,7 +690,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/app-frame.tsx`,
 		find: "<Drawer.Portal keepMounted>",
 		replace: "<Drawer.Portal>",
-		tests: [`${C}/test/rail-view.test.tsx`],
+		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
 	},
 
 	{

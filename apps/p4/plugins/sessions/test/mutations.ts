@@ -587,7 +587,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/first-login.tsx`,
 		find: "const reached = models !== undefined && models.providers.length > 0;",
 		replace: "const reached = models !== undefined && models.providers.length >= 0;",
-		tests: ["plugins/coding/test/coding-app.test.tsx"],
+		tests: ["plugins/coding/test/coding-app.stand-ins.test.tsx"],
 	},
 	{
 		rule: "DefaultsMake starts from the thing it overrides",

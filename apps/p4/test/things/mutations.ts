@@ -902,8 +902,8 @@ const MOVED_IN: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1271 moved-in: a row keeps its props while its note and the writer stay",
 		file: "plugins/notes/notes-view.tsx",
-		find: "<NoteRow key={note.note} note={note} write={write} />",
-		replace: "<NoteRow key={note.note} note={note} write={write && { ...write }} />",
+		find: "\t\t\t\t\t\t\t\twrite={write}\n",
+		replace: "\t\t\t\t\t\t\t\twrite={write && { ...write }}\n",
 		tests: [HOOKS.rows],
 		fails: "only the new row renders",
 	},
@@ -4553,7 +4553,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/workspace-settings.tsx",
 		find: "archiving.run((ctx) => move.archiveWorkspace({ workspace, archived: true }, ctx))",
 		replace: "action.run((ctx) => move.archiveWorkspace({ workspace, archived: true }, ctx))",
-		tests: ["plugins/things/test/workspace-settings.test.tsx"],
+		tests: ["plugins/things/test/workspace-settings.stand-ins.test.tsx"],
 		fails: "the parent kept, the child let go",
 	},
 	{

@@ -48,7 +48,8 @@ import {
 	standInRows,
 	standInValue,
 } from "@earendil-works/p4/v1/testing/page";
-import { type ComponentEntry, componentOf, PageRoot, useRegistry } from "@earendil-works/p4/v1/web";
+import { componentOf, useRegistry } from "@earendil-works/p4/v1/web";
+import { type ComponentEntry, PageRoot } from "@earendil-works/p4/v1/web/kit";
 import { SubagentsBar } from "@earendil-works/p4/v1/web/subagents";
 import { SessionComposer, Transcript } from "@earendil-works/p4/v1/web/transcript";
 import type { ConversationStandIn } from "../../../test/conversation-stand-in.ts";

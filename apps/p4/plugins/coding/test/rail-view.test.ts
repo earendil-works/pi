@@ -10,7 +10,7 @@
 // small mark after it in its link, a tap on the mark opening Home there, its ⋯ "Open in Coding" showing it in the coding
 // app once; the root's Archive listing a session archived inside a project "in" it (touch targets, a long place name
 // cut first), Restore bringing it back, Delete removing it after its one question, its list kept across navigation.
-// The rest is page stand-ins' (`rail-view.test.tsx`, `rail-states.test.tsx`, ERNDL-1768).
+// The rest is page stand-ins' (`rail-view.stand-ins.test.tsx`, `rail-states.test.tsx`, ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { join } from "node:path";

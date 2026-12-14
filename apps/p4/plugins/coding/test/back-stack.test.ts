@@ -7,7 +7,7 @@
 // deleting the place one is on goes up to its parent in place, Back returning to where one was before (also when that
 // was the parent: no second entry of it; phone); a place archived or removed by someone else while shown goes up the
 // same way, past every place archived with it, on the real store (desktop). The rest is page stand-ins'
-// (`back-stack.test.tsx`, ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// (`back-stack.stand-ins.test.tsx`, ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
