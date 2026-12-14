@@ -20,7 +20,6 @@ import {
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { AttemptId, FlowName } from "@earendil-works/p4/v1/auth";
-import { CredentialChange } from "./contract.server.ts";
 import {
 	LoginSource,
 	ModelId,
@@ -32,6 +31,7 @@ import {
 	SignInMethod,
 } from "./contract.ts";
 import { providersPlugin } from "./plugin.ts";
+import { CredentialChange } from "./stored-credential.ts";
 
 /** A credential used as stored: the source of a row with no variable, and of a model provider with no row. */
 export const STORED: LoginSource = { kind: "stored" };
@@ -77,7 +77,8 @@ export type ProviderSignIn = Static<typeof ProviderSignInInput>;
 export const ModelProviderStore = providersPlugin.local("model-providers", {
 	// 5: a row's `source`, the variables not followed; 6: `create` and `replace` take a finished sign-in's attempt;
 	// 7: `keyChanged` says what failed, `rows.following` the rows following a variable.
-	// 8: Global Radius's own credential and the Radius plugin's provider over it. 9: model providers' own logins only again.
+	// 8: Global Radius's own credential and the Radius plugin's provider over it.
+	// 9: model providers' own logins only again.
 	version: 9,
 	params: {},
 	members: {

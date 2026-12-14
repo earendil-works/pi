@@ -2,8 +2,8 @@
 // Pi in and turning models on or off are an owner's; a deletion of a kept thing refused leaves the switch on, one that
 // didn't finish is tried again, and version 1's provider over the sign-in (made, or its make interrupted) goes for
 // Radius's models; a start keeps only the selected credential's secret, pi-ai's Radius provider is made once per
-// object, and Radius's models read nothing while signed out. Only OAuth signs the Pi in. A refresh for another principal
-// or organization asks for a sign-in again, an old access's tokens are refused, and a new choice or the object's
+// object, and Radius's models read nothing while signed out. Only OAuth signs the Pi in. A refresh for another
+// principal or organization asks for a sign-in again, an old access's tokens are refused, and a new choice or the object's
 // end stops the commands' sign-in. The machines: nobody makes one by hand, the
 // sync makes a machine Radius lists, deletes one removed there, follows a rename unless renamed in Pi, changes nothing
 // with the sync off, leaves another organization's machines, remembers a hand delete until an owner adds it back (only

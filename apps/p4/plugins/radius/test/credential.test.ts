@@ -43,7 +43,10 @@ afterEach(async () => {
 	await w?.close();
 });
 
-/** The Radius thing's committed secret records and encrypted values in the store at `dataDir`, by count. */
+/**
+ * The Radius thing's secret records and encrypted values in the store at `dataDir`, by count, read from the things
+ * store's and Secrets' tables by name: no `/v1` read lists a thing's encrypted values, and a leftover is in both.
+ */
 function secretsOf(dataDir: string, account: ThingId): readonly number[] {
 	using db = new DatabaseSync(join(dataDir, "server", "store.sqlite"), { readOnly: true });
 	return ["pi.things.store:pi.things.secrets", "pi.secrets.encrypted-value-store:pi.secrets.encrypted-values"].map(

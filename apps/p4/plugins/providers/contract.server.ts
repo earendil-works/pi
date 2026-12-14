@@ -7,49 +7,28 @@
 // The model providers' store, one provider's account models and the computation of which model providers reach some
 // agents are the plugin's own (`own.server.ts`).
 
-import {
-	arr,
-	type Context,
-	type Ctx,
+import type {
+	Context,
+	Ctx,
 	EpochMs,
-	type Host,
-	type JsonValue,
-	type KindName,
-	nul,
-	obj,
-	opt,
-	type P4Principal,
-	type Provider,
-	type Reference,
-	type Static,
-	str,
-	type TableItem,
-	type ThingId,
-	union,
+	Host,
+	JsonValue,
+	KindName,
+	P4Principal,
+	Provider,
+	Reference,
+	TableItem,
+	ThingId,
 } from "@earendil-works/p4/v1";
 import type { Secrets } from "@earendil-works/p4/v1/server/secrets";
-import { ModelId, type ProviderId, type ProviderTypeId, SignInMethod } from "./contract.ts";
+import type { ModelId, ProviderId, ProviderTypeId, SignInMethod } from "./contract.ts";
 import { providersPlugin } from "./plugin.ts";
+import type { CredentialChange } from "./stored-credential.ts";
 
 export { piAiFlow } from "./credential-flows.ts";
 export { listOffers } from "./list-offers.ts";
 export { modelDefinition, modelInfo } from "./model-definitions.ts";
-export { authorizeStored, settleStored } from "./stored-credential.ts";
-
-/**
- * A change of the row selecting a stored credential: how it signs in now, its refresh lease's holder (`""`: none), when
- * it last needed a sign-in (0: it works), its account's model ids after a rotation (`null`: all of them). An owner
- * keeps the fields its row has (one with all of its provider's models keeps no `models`).
- */
-export const CredentialChange = obj({
-	method: opt(SignInMethod),
-	holder: opt(str()),
-	failedAt: opt(EpochMs),
-	models: opt(union([arr(ModelId), nul()])),
-});
-
-/** A change of the row selecting a stored credential (see `CredentialChange`). */
-export type CredentialChange = Static<typeof CredentialChange>;
+export { authorizeStored, CredentialChange, settleStored } from "./stored-credential.ts";
 
 /**
  * A pi-ai credential stored in Secrets under thing `thing` at `token`, as the owner's row selecting it has it: how it

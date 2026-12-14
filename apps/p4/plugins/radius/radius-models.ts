@@ -23,12 +23,12 @@ import { thingServer } from "@earendil-works/p4/v1/server";
 import { type ModelDefinitionSource, modelDefinition, modelInfo } from "@earendil-works/p4/v1/server/providers";
 import { RadiusAccountSignIn } from "./account-sign-in.ts";
 import { RadiusModels } from "./contract.ts";
-import { radiusProviderLoader } from "./credential.ts";
 import { messages } from "./messages.ts";
 import { RADIUS_PROVIDER } from "./own.ts";
 import { radiusPlugin } from "./plugin.ts";
 import { radiusError } from "./problems.ts";
 import { ProviderSync } from "./provider-sync.ts";
+import { radiusProviderLoader } from "./radius-provider.ts";
 
 /**
  * The models Radius's models in Pi offer now: pi-ai's Radius provider's, as definitions (plain JSON) and as summaries,

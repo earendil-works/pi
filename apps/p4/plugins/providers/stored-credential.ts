@@ -14,31 +14,54 @@ import {
 	type Api,
 	type AuthContext,
 	type AuthResult,
+	arr,
 	BACKGROUND_CONTEXT,
 	type Context,
 	type Credential,
 	type CredentialStore,
 	type Ctx,
-	type EpochMs,
+	EpochMs,
 	epochNow,
 	type Host,
 	invalid,
 	isChordError,
 	type Model,
 	NO_TIME,
+	nul,
+	obj,
+	opt,
 	type P4Principal,
 	PluginError,
 	type Provider,
 	reportError,
+	type Static,
 	sleep,
+	str,
 	type ThingId,
+	union,
 } from "@earendil-works/p4/v1";
 import { createModels, ModelsError } from "@earendil-works/p4/v1/server";
 import { MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
-import type { CredentialChange, CredentialRow, StoredCredential } from "./contract.server.ts";
-import type { ModelId, RequestAuth } from "./contract.ts";
+import type { CredentialRow, StoredCredential } from "./contract.server.ts";
+import { ModelId, type RequestAuth, SignInMethod } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { providersPlugin } from "./plugin.ts";
+
+/**
+ * A change of the row selecting a stored credential: how it signs in now, its refresh lease's holder (`""`: none), when
+ * it last needed a sign-in (0: it works), its account's model ids after a rotation (`null`: all of them). An owner
+ * keeps the fields its row has (one with all of its provider's models keeps no `models`). Declared here and re-exported
+ * by the contract file: the plugin's own store imports it, and the contract file imports the store through `piAiFlow`.
+ */
+export const CredentialChange = obj({
+	method: opt(SignInMethod),
+	holder: opt(str()),
+	failedAt: opt(EpochMs),
+	models: opt(union([arr(ModelId), nul()])),
+});
+
+/** A change of the row selecting a stored credential (see `CredentialChange`). */
+export type CredentialChange = Static<typeof CredentialChange>;
 
 /** A lease released: nobody holds the credential. */
 export const RELEASED = { holder: "" } as const;
@@ -100,8 +123,7 @@ type Lease =
 	| { readonly kind: "leased"; readonly row: StoredCredential }
 	| { readonly kind: "held" }
 	| { readonly kind: "cooling" }
-	| { readonly kind: "changed" }
-	| { readonly kind: "busy" };
+	| { readonly kind: "changed" };
 
 /**
  * The refresh lease of `row` for host incarnation `holder`, while it still selects `token`: `changed` (it selects
@@ -204,7 +226,11 @@ function credentialsOf(
 }
 
 /** Leases the selected credential, waiting for a refresh of this host (including one across a reload). */
-async function lease(row: CredentialRow, token: string, context: Context): Promise<Exclude<Lease, { kind: "held" }>> {
+async function lease(
+	row: CredentialRow,
+	token: string,
+	context: Context,
+): Promise<Exclude<Lease, { kind: "held" }> | { readonly kind: "busy" }> {
 	const me = row.host.incarnation;
 	const until = performance.now() + WAIT_MS;
 	for (;;) {

@@ -66,7 +66,10 @@ export const RadiusTargets = radiusPlugin.remote("targets", {
 // pi-ai's provider id, written out here once: the brand is made here.
 export const RADIUS_PROVIDER = "radius" as ProviderTypeId;
 
-/** Auth resumes attempts by flow. Home must never adopt an attempt meant for a Radius model provider with its own sign-in. */
+/**
+ * Auth resumes attempts by flow. Home must never adopt an attempt meant for a Radius model provider with its own
+ * sign-in.
+ */
 export const LOGIN_FLOW = flowOf(RadiusAccount);
 
 /** The Settings face, as a view host takes it. */

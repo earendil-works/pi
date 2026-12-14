@@ -20,14 +20,13 @@ import {
 	obj,
 	oneOf,
 	type P4Principal,
-	type Provider,
 	query,
 	str,
 	ThingId,
 	union,
 } from "@earendil-works/p4/v1";
 import { RequestAuth } from "@earendil-works/p4/v1/providers";
-import { loadProvider, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import {
 	authorizeStored,
 	CredentialChange,
@@ -36,8 +35,8 @@ import {
 	settleStored,
 } from "@earendil-works/p4/v1/server/providers";
 import { Secrets } from "@earendil-works/p4/v1/server/secrets";
-import { RADIUS_PROVIDER } from "./own.ts";
 import { radiusPlugin } from "./plugin.ts";
+import { radiusProviderLoader } from "./radius-provider.ts";
 
 /** The Pi's Radius credential, server-only: see the file's head. */
 export const RadiusCredential = radiusPlugin.local("credential", {
@@ -59,7 +58,8 @@ export const RadiusCredential = radiusPlugin.local("credential", {
 
 /**
  * The selected credential (`slot` `"pi"`, the one row): the Radius thing it is kept under, its Secrets token, the
- * sign-in's id, when it last needed a sign-in (0: it works), and which server host holds its refresh lease (`""`: none).
+ * sign-in's id, when it last needed a sign-in (0: it works), and which server host holds its refresh lease (`""`:
+ * none).
  */
 const Credentials = radiusPlugin.table("credential", {
 	version: 1,
@@ -166,26 +166,6 @@ export function serveCredential(host: FacetHost<P4Principal>): void {
 		},
 		{ untraced: true },
 	);
-}
-
-/**
- * pi-ai's Radius provider for one object's life (at the gateway this Pi uses): made at the first call and the same one
- * answered after it, so a request never builds it again; callers while it loads share the load, and a failed load is
- * forgotten, so the next call tries again.
- */
-export function radiusProviderLoader(): () => Promise<Provider> {
-	let loaded: Promise<Provider> | undefined;
-	return () => {
-		if (loaded === undefined) {
-			// pi-ai has a Radius provider: the plugin is built on it.
-			const loading = loadProvider(RADIUS_PROVIDER).then((provider) => provider!);
-			loaded = loading;
-			loading.catch(() => {
-				if (loaded === loading) loaded = undefined;
-			});
-		}
-		return loaded;
-	};
 }
 
 /** The row as `authorizeStored` reads it: an OAuth credential. */

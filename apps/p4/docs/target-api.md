@@ -4322,16 +4322,17 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   Settings → Radius) owns the credential. Manage is an Admin's; only an owner signs in, signs out or changes a switch.
   Settings and Home use the same `SignInForm` for pi-ai's Radius login (OAuth only, browser or device code).
   Its Auth flow is named `pi.radius.account`, not `pi.providers.radius`, so Home never resumes or adopts an
-  attempt meant for a Radius model provider with its own sign-in. The owner hands the finished attempt to `signIn`. The plugin checks
-  the gateway and reads the principal, organization and name at `/v1/context` before selecting the credential.
+  attempt meant for a Radius model provider with its own sign-in. The owner hands the finished attempt to `signIn`.
+  The plugin checks the gateway and reads the principal, organization and name at `/v1/context` before selecting the
+  credential.
   `saveSignInCredential` stores it in Secrets under the fixed thing,
   not a model provider. The plugin's own store selects and refreshes it (`credential.ts`, its table `credential`) through
   the same pi-ai code and refresh lease as a model provider's (`authorizeStored`, section 7). It works even with no model
   provider. Each choice takes a generation so a late approval cannot overwrite a newer choice. Each selected sign-in
   gets a fresh id: its identity and credential must name the same sign-in. `signOut` drops the global credential, not
-  the switches or any model provider with its own sign-in. No model provider becomes the global sign-in, and a credential kept before
-  the plugin kept its own (the providers plugin held it then) is not carried over: the owner signs in once after each
-  change.
+  the switches or any model provider with its own sign-in. No model provider becomes the global sign-in, and a
+  credential kept before the plugin kept its own (the providers plugin held it then) is not carried over: the owner
+  signs in once after each change.
   Server code uses `RadiusAccess` (`/v1/server/radius`, section 19). Concurrent callers share one request for a fresh
   bearer. Each new bearer (compared by hash) must match both the principal and organization at `/v1/context` before
   use. A changed identity, an ended session or another gateway asks for a fresh sign-in (`account`, `AccountState`,

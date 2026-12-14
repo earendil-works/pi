@@ -1,7 +1,7 @@
-// The Radius plugin on the server: the Pi's one sign-in to Radius (`account-sign-in.ts`, its credential
-// `credential.ts`, with the commands' sign-in `command-sign-in.ts`), Radius's models in Pi (the kind
-// `radius-models.ts`, kept by its switch `provider-sync.ts`), the Radius thing that shows it to the owner
-// (`account.ts`), and the sign-in as server code uses it: `RadiusAccess` (`contract.server.ts`: the gateway, the
+// The Radius plugin on the server: the Pi's one sign-in to Radius (`account-sign-in.ts`, its credential `credential.ts`
+// and pi-ai's Radius provider `radius-provider.ts`, with the commands' sign-in `command-sign-in.ts`), Radius's models
+// in Pi (the kind `radius-models.ts`, kept by its switch `provider-sync.ts`), the Radius thing that shows it to the
+// owner (`account.ts`), and the sign-in as server code uses it: `RadiusAccess` (`contract.server.ts`: the gateway, the
 // organization and a fresh access token, `undefined` while signed out or asked to sign in again, changing live) and the
 // sign-in's commands (`commands.ts`). On it: the Radius machines (the kind `machine.ts` over its store `store.ts`, the
 // sync of the owner's machines at Radius into Pi `sync.ts`, the owner's machines for their pages `machines.ts` over

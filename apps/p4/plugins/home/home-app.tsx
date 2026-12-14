@@ -2,7 +2,7 @@
 // owner, the Radius plugin's `RadiusSetup` (signing this Pi in to Radius, step by step; without the Radius plugin, the
 // static About Radius card under the tiles instead); then, while it applies, the first-login ask at Pi (the sessions
 // plugin's `FirstLogin`: "Models", the owner's login import, the login import plugin's `ImportLogins`,
-// its second card; a provider such as the linked Radius provider dismisses it) and the owner's restore of
+// its second card; a provider such as Radius's models dismisses it) and the owner's restore of
 // a new Pi (the backup plugin's `RestoreBackup`); then every app the reader can reach as tiles: the chrome's
 // `AppTiles`, the app switcher's own entries, so new apps show up by themselves and the set and order are the
 // switcher's. Its piece is none (`appView` without `route`); it reads no path or focus: at home both are empty, and
