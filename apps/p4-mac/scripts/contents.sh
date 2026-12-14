@@ -50,15 +50,15 @@ status=$?
 previous="$(mktemp -d)"
 trap 'rm -rf "$previous"' EXIT
 if ! run="$(./scripts/previous-contents.sh "$name" "$previous/report")"; then
-	echo "::warning title=Pi.app's contents::the previous nightly's contents report could not be fetched: no diff"
-	echo "No diff: the previous nightly's contents report could not be fetched." >"$out/diff.md"
+	echo "::warning title=Pi.app's contents::the last signed build's contents report could not be fetched: no diff"
+	echo "No diff: the last signed build's contents report could not be fetched." >"$out/diff.md"
 elif [ -z "$run" ]; then
-	echo "No diff: no earlier signed nightly has a contents report." >"$out/diff.md"
+	echo "No diff: no earlier signed build, of any channel, has a contents report." >"$out/diff.md"
 elif ! node scripts/contents.ts diff "$previous/report" "$out"; then
 	echo "::warning title=Pi.app's contents::the contents report of run $run could not be compared: no diff"
 	echo "No diff: the contents report of run $run could not be compared." >"$out/diff.md"
 else
-	echo "Compared with the nightly of run $run." >>"$out/diff.md"
+	echo "Compared with the signed build of run $run." >>"$out/diff.md"
 fi
 
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then cat "$out/diff.md" "$out/summary.md" >>"$GITHUB_STEP_SUMMARY"; fi
