@@ -101,7 +101,14 @@ export type PathReaderProps<R extends JsonValue> = {
  * from the home folder `~/…`, or relative to where the conversation works): a subject, or `undefined` when it names
  * nothing the reader may open (the words stay as written); it rejects when it can't be asked now (asked again later).
  */
-export type PathRead<R extends JsonValue> = (path: string) => Promise<R | undefined>;
+export type PathRead<R extends JsonValue> = (path: string) => Promise<PathSubject<R> | undefined>;
+
+/**
+ * What a path names, as its reader found it: the mention's subject, and how its chip is labelled from the words that
+ * wrote it (the words themselves, or as the type labels such a mention: a folder's with a slash at its end, which says
+ * where a click on it goes).
+ */
+export type PathSubject<R extends JsonValue> = { readonly subject: R; readonly label: (written: string) => string };
 
 /**
  * What a source is rendered with: the query, where the composer is, the place it looks in (`scope`: the list renders a

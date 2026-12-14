@@ -1,5 +1,8 @@
-// The Files pane's folder on a phone: one folder at a time as rows, in the pickers' look (`ChoiceRow`).
-// The entries are drawn by a part of their own that an upload's progress doesn't render.
+// The Files pane's folder on a phone: one folder at a time as rows, in the pickers' look (`ChoiceRow`): "Upload here…"
+// first (the device's file picker), the uploads into this folder as cards, then its entries (a folder with its ›, a
+// link, a file), a tap opening each where it leads (`onOpen`: a folder a step, a file in the File pane's pending tab), More while the
+// list goes on; loading, an empty folder and a failure (with Retry) as notes. The entries are the folder's
+// `FolderListing` (`useListings`), drawn by a part of their own that an upload's progress doesn't render.
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/p4/v1";

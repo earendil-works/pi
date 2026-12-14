@@ -188,6 +188,11 @@
 	white-space: nowrap;
 }
 
+/* A pending tab (a preview the next one replaces): its title in italics until the person keeps it. */
+.tab[data-pane-pending] .title {
+	font-style: italic;
+}
+
 .close {
 	color: inherit;
 	flex: none;

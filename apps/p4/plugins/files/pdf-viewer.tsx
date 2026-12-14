@@ -16,6 +16,7 @@ export const PDF_VIEWER: FileViewer = {
 	title: messages.message("viewerPdf"),
 	extensions: ["pdf"],
 	holds: "bytes",
+	previews: true,
 	component: PdfViewer,
 };
 

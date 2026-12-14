@@ -63,7 +63,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1659: the page route shows only HTML",
 		file: `${F}/download.ts`,
-		find: 'if (served === "page" && !isPage(name)) return { kind: "error", status: 404 };',
+		find: 'if (served.kind === "page" && !isPage(name)) return { kind: "error", status: 404 };',
 		replace: "",
 		tests: SERVER,
 		fails: "the page route shows only HTML",
@@ -95,7 +95,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1659: a file only the text viewer shows has no preview in place",
 		file: `${F}/file-preview.tsx`,
-		find: "if (listedViewers(name, registered).length === 0) return null;",
+		find: "if (!listedViewers(name, registered).some((viewer) => viewer.previews)) return null;",
 		replace: "",
 		tests: PANE,
 		fails: "the text file is its link only",
@@ -111,7 +111,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1659: a file tapped in the Files pane opens in the File pane",
 		file: `${F}/files-pane.tsx`,
-		find: 'if (entry.kind === "file") return openFile(entry.path);',
+		find: 'if (entry.kind === "file") return openFile(entry.path, tab);',
 		replace: 'if (entry.kind === "file") return go(entry.path);',
 		tests: PANE,
 		fails: "~side/pi.files.file",

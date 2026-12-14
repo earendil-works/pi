@@ -19,7 +19,7 @@ import { defineMentionType, type MentionWhere } from "@earendil-works/p4/v1/ment
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { DescriptionIcon, type EntryRecord } from "@earendil-works/p4/v1/web";
-import { mentionType } from "@earendil-works/p4/v1/web/mentions";
+import { mentionType, type PathSubject } from "@earendil-works/p4/v1/web/mentions";
 import { waitFor } from "@testing-library/dom";
 import { KnownMentionsContext, PathChipPart } from "../answer-chips.tsx";
 import { resultPlacement } from "../cards.ts";
@@ -224,8 +224,8 @@ describe("PathChip", () => {
 
 	/** The paths' reader: `notes.md` names the thing `t-notes`, any other path nothing. */
 	function paths(): PathMentions {
-		const read = (path: string): Promise<JsonValue | undefined> =>
-			Promise.resolve(path === "notes.md" ? "t-notes" : undefined);
+		const read = (path: string): Promise<PathSubject<JsonValue> | undefined> =>
+			Promise.resolve(path === "notes.md" ? { subject: "t-notes", label: (written: string) => written } : undefined);
 		const found = new PathMentions();
 		found.setReader({ type: Probed.name, read });
 		return found;

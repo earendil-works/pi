@@ -44,6 +44,7 @@ function Tree({
 			machine={machine}
 			onExpanded={setShown}
 			onFiles={NOTHING}
+			onKeep={NOTHING}
 			onOpen={NOTHING}
 			onUpload={NOTHING}
 			root={root}

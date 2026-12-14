@@ -549,6 +549,11 @@
 }
 
 /* A view's chip's name, cut at about twelve characters (the chip's min width keeps it readable). */
+/* The pending view's chip (a preview the next one replaces): its name in italics until the person keeps it. */
+.viewChip[data-coding-pending] {
+	font-style: italic;
+}
+
 .viewChip .chipTab {
 	max-inline-size: 12ch;
 	overflow: hidden;

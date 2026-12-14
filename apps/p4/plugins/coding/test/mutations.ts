@@ -11,10 +11,11 @@
 // Opens with, the menu table, + New and ⚙), the registries' composition, the settings sheet's model (levels, claims,
 // override sections, an unknown section), the route's section id, the starter pass, the rail's
 // root at home, the sheet's route moves, the rail's holds and its rows' cost; ERNDL-1438's: a folder picked fills
-// the project's field, This device left out of its input and listed once; and ERNDL-1659's: a view placed apart in a
-// pane of its own, a side entry only `open` opens with no toggle. A rail dialog keeping its row's levels held has no
-// rule: an unused reference lingers 30 s (`HELD_LINGER_MS`), so a dialog's call made in that time can't tell held from
-// lingering on either tier without a sleep (ERNDL-1768). Run by hand (through `heavy.sh test`; the
+// the project's field, This device left out of its input and listed once; and ERNDL-1659's: a view placed grouped
+// with its own tabs, the pending tab's place taken by the next pending view, a side entry only `open` opens with no
+// toggle. A rail dialog keeping its row's levels held has no rule: an unused reference lingers 30 s (`HELD_LINGER_MS`),
+// so a dialog's call made in that time can't tell held from lingering on either tier without a sleep (ERNDL-1768). Run
+// by hand (through `heavy.sh test`; the
 // page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/coding/test/mutations.ts
 
@@ -306,12 +307,20 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "each part once",
 	},
 	{
-		rule: "ERNDL-1659: a view placed apart opens in a pane of its own under the last group",
+		rule: "a view placed grouped joins its entry's other tabs",
 		file: `${C}/area-grid.ts`,
-		find: 'return splitPane(withTab(tree, group, pane, false), pane, group, "bottom");',
-		replace: "return withTab(tree, group, pane, true);",
+		find: "return groups.find((group) => group.tabs.some((tab) => sameEntry(grid.views[tab], view)));",
+		replace: "return undefined;",
 		tests: AREA_GRID,
-		fails: "a pane of its own under the last group",
+		fails: "the files together",
+	},
+	{
+		rule: "the next pending view takes the pending tab's place",
+		file: `${C}/area-grid.ts`,
+		find: 'if (options.tab === "pending" && into !== undefined) {',
+		replace: "if (false) {",
+		tests: AREA_GRID,
+		fails: "the replaced view is no view of the area",
 	},
 	{
 		rule: "ERNDL-1659: a side entry only `open` opens gets no toggle",
@@ -332,8 +341,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1314: the first view splits off to the transcript's right, the transcript keeping 60 %",
 		file: `${C}/area-grid.ts`,
-		find: "? firstSplit(openPane(grid.tree, pane, TRANSCRIPT))",
-		replace: "? openPane(grid.tree, pane, TRANSCRIPT)",
+		find: "return firstSplit(openPane(tree, pane, TRANSCRIPT));",
+		replace: "return openPane(tree, pane, TRANSCRIPT);",
 		tests: AREA_GRID,
 		fails: "the transcript keeps 60 %",
 	},
@@ -365,8 +374,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1314: an open without the focus moves no history",
 		file: `${C}/area-moves.ts`,
-		find: "if (options?.focus !== false) {",
-		replace: "if (true) {",
+		find: "	if (!focus) return;\n",
+		replace: "",
 		tests: AREA,
 		fails: "no history step",
 	},

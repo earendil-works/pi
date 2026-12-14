@@ -1,5 +1,5 @@
-// The text viewer (`text-viewer.tsx`) on page stand-ins: a file's text as it is, colored in the language its name says
-// (`codeLanguage`), plain for a name that names none; the card told it shows.
+// The text viewer (`text-viewer.tsx`) on page stand-ins: a file's text as it is, a line each, numbered, colored in the
+// language its name says (`codeLanguage`), plain for a name that names none; the card told it shows.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -23,8 +23,15 @@ function file(name: string, text: string): ViewedFile {
 
 const SOURCE = "def a():\n    return 'b'\n";
 
+/** The lines `shown` draws, each its number and its text. */
+function lines(shown: Element): string[] {
+	return [...shown.querySelectorAll("[data-line]")].map(
+		(line) => `${line.getAttribute("data-line")} ${line.textContent}`,
+	);
+}
+
 describe("the text viewer", () => {
-	it("shows a file's text as it is, colored in the language its name says, plain for a name that names none", async () => {
+	it("shows a file's text as it is, numbered by line, colored in the language its name says, plain for a name that names none", async () => {
 		const page = await pageStandIns({}, context);
 		const statuses: ViewerStatus[] = [];
 		const onStatus = (status: ViewerStatus) => void statuses.push(status);
@@ -55,10 +62,10 @@ describe("the text viewer", () => {
 					"the file's keywords in the keyword color",
 				);
 			});
-			assert.equal(py.textContent, SOURCE);
+			assert.deepEqual(lines(py), ["1 def a():", "2     return 'b'", "3 "], "a line each, numbered");
 			const license = document.querySelector('[data-case="license"] [data-files-text]');
 			assert.equal(license?.querySelector("span[style]") === null, true);
-			assert.equal(license?.textContent, SOURCE);
+			assert.deepEqual(license === null ? [] : lines(license), ["1 def a():", "2     return 'b'", "3 "]);
 			assert.deepEqual(statuses, [{ kind: "shown" }, { kind: "shown" }]);
 		} finally {
 			await page.close(context);

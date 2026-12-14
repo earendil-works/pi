@@ -941,7 +941,9 @@ self.contribute(SessionParts, [
 - `header` items show before the gear, every plugin's, in plugin order. Each `side` entry gets a toggle in the header
   and opens as a view of the session's area: beside the transcript, as a tab, or wherever the person drags it. An
   entry that only opens at something (the File pane, at a file) takes `opens: "open"`: no toggle; `placement`
-  `"below"` opens it the first time under the transcript, `"apart"` in a pane of its own under the views before it.
+  `"below"` opens it the first time under the transcript, `"grouped"` with its own other tabs, else in a pane of its
+  own right beside the transcript. `tabs: "each"` gives it a tab per piece (the File pane: a tab per file, titled by
+  `tabTitle`, the file's name); left out, one tab whose piece moves.
 - The token's part is `<plugin>.<short>`: the address carries the focused entry's, `~side/<part>/<piece…>`.
 - A side entry's piece is its own: declare its `RouteShape` of the token's type (as a view's), read `route.value`,
   move with `route.go` (opening a file: a Back step on a desktop) or `route.replace` (another folder). On a phone one
@@ -949,7 +951,12 @@ self.contribute(SessionParts, [
 - `sidePart` keeps the token, your component and your route shape of one type, and parses the piece itself: a
   component that reads `route.value` needs the shape (without one, the token's type is `undefined`).
 - To open it from inside the session (a tool card's "open beside"): `useSessionSide()?.open(FilesPane, spot)`, or a
-  thing by its id: `useSessionSide()?.open(thing)`; `{ focus: false }` places it without moving the person's focus.
+  thing by its id: `useSessionSide()?.open(thing)`; `{ focus: false }` places it without moving the person's focus;
+  `{ pending: true }` opens it as the area's pending tab (in italics, as a code editor's preview tab): the next pending
+  open takes its place, in place while it is shown, until the person keeps it with a double-click on its tab (a double
+  tap on its chip). The Files pane opens a tapped file so, and a double-clicked one kept. The pending tab is the pane
+  grid's own (`PaneGroup.pending` in its tree): any host of `PaneLayout` opens one with `openPending` (`/v1/web/layout`)
+  and the grid draws and keeps it.
   `useSessionSide()` is `undefined` where a session shows without an area (its own view, a hosted view): offer
   nothing there.
 - A control in the entry that opens something (`route.go`, `useSessionSide()?.open`, a link's `open`, a first sheet)
@@ -961,7 +968,7 @@ See: target [§18](target-api.md#18-reusing-built-ins) (`SessionParts`), [§20](
 
 ### I want files of a type shown my way
 
-A file shows in a card (the File pane, a tool card's preview) by every viewer listing its extension. Add yours from
+A file shows (the File pane, a tool card's preview) by every viewer listing its extension. Add yours from
 your web facet with `fileViewer` (`/v1/web/files`); your component draws inside the card's media and reports how it stands:
 
 ```tsx
@@ -969,6 +976,7 @@ your web facet with `fileViewer` (`/v1/web/files`); your component draws inside 
 fileViewer(self, {
 	viewer: mdPlugin.id("rendered"), title: messages.message("rendered"), extensions: ["md", "markdown"],
 	holds: "text", // the text viewer stays a tab after yours; "bytes" leaves it out
+	previews: true, // a tool card's file shows in place by it; false where the card holds its text already
 	component: ({ file, place, onStatus }) => { /* file.text(ctx), file.url("once", ctx); onStatus({ kind: "shown" }) */ },
 });
 ```
@@ -979,9 +987,15 @@ fileViewer(self, {
 - Read through `file`: `text(ctx)` (the text up to `Files.read`'s limit), `url(lasts, ctx)` (a download address:
   `"once"` for a fetch, `"day"` for a player's ranged reads), `page(ctx)` (an HTML file as a sandboxed page). The page's
   CSP is the page's: a blob URL shows in an `img`, a frame or a player; anything else a plugin's own `Http` `csp`.
-- `place` is `"pane"` (the File pane: the whole file) or `"inline"` (cut to the card's height).
+- `place` is `"pane"` (the File pane: the whole file, flat, no card around it) or `"inline"` (a card, cut to its
+  height).
+- A file type your plugin knows (its extension's MIME type): `fileTypes(self, [{ extension: "rs", type: "text/x-rust" }])`
+  (`/v1/files`), from your page facet for the File pane's foot and from your server facet for the download route's
+  type. A download stays an attachment (never shown on Pi's origin), so a type makes nothing run; how a file shows is
+  your viewer's.
 - `FilePreview { session, path }` shows a file in place by its viewers (nothing for a file only the text viewer
-  shows); the transcript's `PathChip { path }` is its chip, opening it in the File pane.
+  shows); the transcript's `PathChip { path }` is its chip, opening it in the File pane's pending tab (a folder's, its
+  label ending in a slash, in the Files pane).
 
 See: target [§18](target-api.md#18-reusing-built-ins) (`FileViewers`, `FilePreview`).
 

@@ -501,6 +501,7 @@ function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }
 				insertBefore={target?.kind === "tabs" ? target.before : undefined}
 				onClose={(panes) => shared.latest.current.onClose(panes)}
 				onDrag={shared.startDrag}
+				onKeep={(pane) => shared.latest.current.onChange({ kind: "keep", pane })}
 				onShow={show}
 				panes={shared.panes}
 			/>

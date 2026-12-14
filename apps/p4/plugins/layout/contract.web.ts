@@ -1,7 +1,12 @@
-// The layout plugin's contract for web facets (`@earendil-works/p4/v1/web/layout`, target §21, "The pane grid").
-// The layout hands its host edits by ids (`PaneEdit`), which the host applies to its whole tree (`applyPaneEdit`); the
-// host keeps its tree where it wants it to last (a stored page slot of its own). Dragging and resizing are the
-// component's; which panes close, and what the history does then, is the host's (`onClose`).
+// The layout plugin's contract for web facets (`@earendil-works/p4/v1/web/layout`, target §18, §21, "The pane grid"):
+// the pane layout every view places (`PaneLayout`: its panes, and a tree of splits and tab groups the host keeps as
+// JSON), the edits the layout hands its host (`PaneEdit`: what the person changed, by ids, which the host applies to
+// its whole tree with `applyPaneEdit`), what a host does with that tree itself (plain data and pure functions: make
+// one, open, activate, split or close panes, put one pane in another's place, open a pane as a group's pending tab and
+// keep it, keep only known ones, read one back from storage), how a component outside a layout starts a drag a layout
+// may accept (`startPaneDrag`). A host keeps its tree where it wants it to last (a stored page slot of its own, read
+// back with `parsePaneTree`). Dragging and resizing are the component's; which panes close, and what the history does
+// then, is the host's (`onClose`).
 
 import type { ComponentType, ReactNode } from "react";
 import type { PaneDrop } from "./pane-drag.ts";
@@ -17,8 +22,11 @@ export {
 	closePanes,
 	groupOf,
 	groupsOf,
+	keepPane,
 	keepPanes,
+	markPending,
 	openPane,
+	openPending,
 	type PaneEdge,
 	type PaneEdit,
 	type PaneGroup,
@@ -29,6 +37,7 @@ export {
 	panesOf,
 	paneTree,
 	parsePaneTree,
+	replacePane,
 	splitPane,
 } from "./tree.ts";
 
@@ -36,7 +45,9 @@ export {
  * A pane: its id (as the tree names it), its tab's title and icon (`icon`, before the title on its tab and on the
  * drag's ghost; none: the title alone), whether the person may close it, a header row of its own under its tab (a
  * view's controls; on a phone, under the chips), whether it is new to the person (`unseen`: a dot on its tab or chip
- * until the host clears it), and its content (drawn while its group shows it).
+ * until the host clears it), and its content (drawn while its group shows it). Whether it is pending is the tree's
+ * (`PaneGroup.pending`, `openPending`): its tab's title in italics until the person keeps it with a double-click on it
+ * (on a phone a double tap on its chip), which the layout hands the host as an edit (`onChange`, `keep`).
  */
 export type Pane = {
 	readonly pane: PaneId;

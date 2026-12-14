@@ -1,8 +1,13 @@
-// The pane layout below 48rem of the viewport (`PaneLayout`): one pane at a time under a row of Elanor chips.
-// A press in the shown pane focuses nothing: the pane shown is the focused one, or the host focuses none of the tree's.
-// A swipe belongs to the innermost layout under the finger: one starting inside a nested layout, or on an element
-// taking its touches itself (a canvas), is never this layout's. The same tree as the split form: a pane opened here
-// shows in its group on a wider screen.
+// The pane layout below 48rem of the viewport (`PaneLayout`): one pane at a time under a row of Elanor chips, one per
+// open pane in the tree's order (a new one with its dot), the shown one marked and scrolled into view; a tap on a chip
+// shows its pane (a focus change by its tab, `by: "tab"`: the host pushes it), a double tap on a pending pane's chip
+// (its title in italics) keeps it (the edit `keep`), its remove button closes it; the shown pane's header sits under
+// the chips; a swipe sideways on the pane goes to the neighbour, as its chip does (each hands the host the tab shown
+// as an edit, `activate`). Panes the host doesn't list have no chip. A press in
+// the shown pane focuses nothing: the pane shown is the focused one, or the host focuses none of the tree's. A swipe
+// belongs to the innermost layout under the finger: one starting inside a nested layout, or on an element taking its
+// touches itself (a canvas), is never this layout's. The same tree as the split form: a pane opened here shows in its
+// group on a wider screen.
 
 import { Chip } from "@earendil-works/elanor-react";
 import { useMessages } from "@earendil-works/p4/v1/web";
@@ -19,6 +24,7 @@ export function PaneChips(props: PaneLayoutProps & { readonly root: RefObject<HT
 	const byId = new Map(props.panes.map((pane) => [pane.pane, pane]));
 	const open = panesOf(props.tree).flatMap((pane) => byId.get(pane) ?? []);
 	const firstActive = groupsOf(props.tree).find((group) => group.active !== null && byId.has(group.active))?.active;
+	const pending = new Set(groupsOf(props.tree).flatMap((group) => group.pending ?? []));
 	const shown =
 		open.find((pane) => pane.pane === props.focused) ?? open.find((pane) => pane.pane === firstActive) ?? open[0];
 	const index = shown === undefined ? -1 : open.indexOf(shown);
@@ -42,14 +48,24 @@ export function PaneChips(props: PaneLayoutProps & { readonly root: RefObject<HT
 			<div className={styles.chips} data-pane-chips="" ref={chips} role="tablist" aria-label={t("tabs")}>
 				{open.map((pane) => (
 					<Chip.Root
+						className={pending.has(pane.pane) ? styles.pending : undefined}
 						data-active={pane === shown ? "" : undefined}
 						data-pane-chip={pane.pane}
+						data-pane-pending={pending.has(pane.pane) ? "" : undefined}
 						key={pane.pane}
 						variant={pane === shown ? "soft" : "outline"}
 					>
 						<Chip.Label
 							render={
-								<button aria-selected={pane === shown} onClick={() => go(pane.pane)} role="tab" type="button" />
+								<button
+									aria-selected={pane === shown}
+									onClick={() => go(pane.pane)}
+									onDoubleClick={() => {
+										if (pending.has(pane.pane)) props.onChange({ kind: "keep", pane: pane.pane });
+									}}
+									role="tab"
+									type="button"
+								/>
 							}
 						>
 							{pane.title}

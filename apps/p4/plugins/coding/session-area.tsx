@@ -1,7 +1,13 @@
-// A session's area (target §20, "The session frame"): under its header, the transcript and every view opened in it.
-// On a desktop the layout plugin's pane grid, the transcript never closable; on a phone one view at a time under the
-// session's strip. A thing is shown where it lives where the reader is let in there, else seen from the session
-// (`thing-place.ts`); "Not available" (naming nothing) while the reader may not see it.
+// A session's area (target §20, "The session frame"): under the session's header, the transcript and every view opened
+// in it (a side entry of `SessionParts`, a thing by its id), from the area's moves (`area-moves.ts`). On a desktop it is
+// the layout plugin's pane grid (`PaneLayout`): the transcript alone at first, never closable; views as tabs and panes
+// the person drags, splits and resizes. On a phone one view shows at a time under the session's strip
+// (`session-strip.tsx`). A side entry renders over its piece; a thing is shown where it lives where the reader is let
+// in there, else seen from the session (`thing-place.ts`), by the view order, as a tab resolves it (its kind's view,
+// else its Settings face), "Not available" (naming nothing) while the reader may not see it. A view's title is its
+// entry's own for its piece (an open file's name), else its entry's, or the thing's name (its path rows' last); its
+// tab's icon the transcript's, an entry's own, none for a thing (a pending tab, the tree's, the layout draws in
+// italics and keeps by itself); a view shown to the person is no longer unseen.
 
 import { Skeleton } from "@earendil-works/elanor-react";
 import type { SessionId, ThingId } from "@earendil-works/p4/v1";
@@ -62,7 +68,10 @@ export const SessionArea = memo(function SessionArea({
 			return [
 				{
 					pane,
-					title: entry === undefined ? (names.of.get(pane) ?? t("loading")) : text(entry.title),
+					title:
+						entry === undefined
+							? (names.of.get(pane) ?? t("loading"))
+							: (entry.tabTitle(view.piece) ?? text(entry.title)),
 					icon: entry?.icon,
 					closable: true,
 					unseen: grid.unseen.includes(pane),

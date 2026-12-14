@@ -1,6 +1,22 @@
-// The Files pane, a side entry of a session view: one machine's files as the person reaches them from the session.
-// A link a tap resolves first; only the latest tap acts (another tap, a move of the pane or its end drops a lookup
-// under way). The tree's open folders, its root and its current row stay while the pane moves between its spots.
+// The Files pane, a side entry of a session view (`SessionParts`): one machine's files as the person reaches them from
+// the session (`Files { workspace: session, machine }`), at the spot its piece names, else where the view's
+// conversation starts (the session's location, a subagent's own, else This device's home). A refused hold (no Use on
+// the machine, or withdrawn) shows the refusal.
+// - A folder: its path as crumbs (`~ › code`, `crumbs.tsx`), a step each (a push). On a desktop the folder is the root
+//   of a tree (`files-tree.tsx`): folders expand in place; on a phone one folder at a time as rows
+//   (`files-rows.tsx`), a folder a step deeper.
+// - A file: a tap opens it in the File pane (`file-pane.tsx`, `useSessionSide`) as the area's pending tab (in italics:
+//   the next file tapped takes its place), a double-click on a desktop as a tab kept; the pane itself stays where it
+//   is, on a desktop the file the tree's current row. A link a tap resolves first: a folder is a step, a file opens; only
+//   the latest tap acts (another tap, a move of the pane or its end drops a lookup under way). A spot
+//   naming a file (a link into the pane) shows its folder (on a desktop the root kept when the file is in it), the file
+//   the tree's current row.
+// - Uploads (`useUploads`, their bytes through `send.ts`): on a desktop a drop from the device onto a folder's row (it
+//   highlights) or onto the tree's free space (its root), and every folder's menu "Upload here…"; on a phone "Upload
+//   here…" first in the folder. Each upload a card under its folder until it landed; the server reads a folder again
+//   when an upload landed in it (its `FolderListing`), and the spot shown when it names the file (`FileShown`).
+// The tree's open folders, its root and its current row stay while the pane moves between its spots; each folder shown
+// is listed by the server while it shows (`folders.ts`), and the machine's home is `Files`' followed `home`.
 
 import { Text } from "@earendil-works/elanor-react";
 import { parentPath, pathBelow, type SessionId, type WorkspaceId, withAbortSignal } from "@earendil-works/p4/v1";
@@ -31,6 +47,9 @@ export function FilesPane({ session, conversation, route }: SidePartProps<FilesS
 
 /** Where the pane goes: a step in the history. */
 type Go = (spot: FilesSpot) => void;
+
+/** How a file opens in the File pane: as the area's pending tab (a tap), or kept (a double-click). */
+type FileTab = "pending" | "kept";
 
 /** The pane of one session's view of `conversation`: at `spot`, else at the conversation's start. */
 function SessionFiles({
@@ -99,7 +118,10 @@ function MachineFiles({
 	const hold = useMachineFiles(session, machine, HOME);
 	const side = useSessionSide();
 	const toFolder = useCallback((to: string) => go({ machine, path: to }), [go, machine]);
-	const toFile = useCallback((to: string) => side?.open(FilePane, { machine, path: to }), [side, machine]);
+	const toFile = useCallback(
+		(to: string, tab: FileTab) => side?.open(FilePane, { machine, path: to }, { pending: tab === "pending" }),
+		[side, machine],
+	);
 	return (
 		<HeldPart hold={hold}>
 			{(held) => (
@@ -162,7 +184,7 @@ function Browser({
 	readonly home: string;
 	readonly path: string | undefined;
 	readonly go: (path: string) => void;
-	readonly onFile: (path: string) => void;
+	readonly onFile: (path: string, tab: FileTab) => void;
 }) {
 	const narrow = useNarrowViewport();
 	const uploads = useUploads(files);
@@ -191,9 +213,9 @@ function Browser({
 	// The file opened from the pane last: the tree's current row while no spot names a file.
 	const [opened, setOpened] = useState<string>();
 	const openFile = useCallback(
-		(file: string) => {
+		(file: string, tab: FileTab) => {
 			setOpened(file);
-			onFile(file);
+			onFile(file, tab);
 		},
 		[onFile],
 	);
@@ -207,11 +229,11 @@ function Browser({
 		},
 		[path],
 	);
-	const open = useCallback(
-		(entry: FileEntry) => {
+	const opening = useCallback(
+		(entry: FileEntry, tab: FileTab) => {
 			latest.current?.abort();
 			if (entry.kind === "directory") return go(entry.path);
-			if (entry.kind === "file") return openFile(entry.path);
+			if (entry.kind === "file") return openFile(entry.path, tab);
 			// A link leads where it resolves; one that doesn't (dangling, refused) opens, and the File pane says why.
 			const lookup = new AbortController();
 			latest.current = lookup;
@@ -219,12 +241,14 @@ function Browser({
 				(resolved) => {
 					if (lookup.signal.aborted) return;
 					if (resolved.kind === "done" && resolved.value.kind === "directory") go(resolved.value.path);
-					else openFile(resolved.kind === "done" ? resolved.value.path : entry.path);
+					else openFile(resolved.kind === "done" ? resolved.value.path : entry.path, tab);
 				},
 			);
 		},
 		[files, go, openFile, overlap],
 	);
+	const open = useCallback((entry: FileEntry) => opening(entry, "pending"), [opening]);
+	const keep = useCallback((entry: FileEntry) => opening(entry, "kept"), [opening]);
 	return (
 		<>
 			<input
@@ -264,6 +288,7 @@ function Browser({
 							machine={machine}
 							onExpanded={setExpanded}
 							onFiles={upload}
+							onKeep={keep}
 							onOpen={open}
 							onRoot={setKept}
 							onUpload={pickInto}
@@ -329,7 +354,10 @@ function DesktopSpot({
 	expanded,
 	onExpanded,
 	onFiles,
+	onKeep,
 }: SpotProps & {
+	/** Opens a file a double-click names as a tab kept. */
+	readonly onKeep: (entry: FileEntry) => void;
 	readonly kept: string | undefined;
 	readonly opened: string | undefined;
 	readonly expanded: readonly string[];
@@ -351,6 +379,7 @@ function DesktopSpot({
 				machine={machine}
 				onExpanded={onExpanded}
 				onFiles={onFiles}
+				onKeep={onKeep}
 				onOpen={onOpen}
 				onUpload={onUpload}
 				root={root}

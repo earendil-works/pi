@@ -1,6 +1,15 @@
-// A tab group's band from 48rem (`pane-splits.tsx`): Elanor's tabs, one per pane, drawn as a code editor's view tabs.
-// Closing asks the host (`onClose`), which closes the tabs and moves the history; the menus close when the page
-// traverses.
+// A tab group's band from 48rem (`pane-splits.tsx`): Elanor's tabs, one per pane, a group of one pane too, drawn as a
+// code editor's view tabs (the look in `tab-bar.module.css`). Each tab is its pane's icon (`Pane.Icon`, if it has
+// one), its title (in italics while the group's pending tab, `PaneGroup.pending`: a double-click keeps it, `onKeep`),
+// its dot while unseen
+// (`Pane.unseen`) and its × (Elanor's icon button) where the person may close it; the tab in use is the one the group
+// shows. A press on a tab shows its pane and makes it the focus (also a press on
+// the tab in use of a group not focused); a tab is dragged to reorder, move or split (its drag begins here), and a
+// tab dropped on the band joins the group at the insertion mark. Closing: the ×, a middle click, the tab's context
+// menu, or the band's ⋯ (Elanor's menu, the same items for the tab in use, reachable by keyboard and touch): Close,
+// and with more than one tab Close others, Close to the right, Close all. A band wider than its group scrolls, with
+// "+n" listing the tabs out of sight (Elanor's menu) to show one. Closing asks the host (`onClose`), which closes them
+// and moves the history; the menus close when the page traverses (`usePopup`).
 
 import { Button, ContextMenu, IconButton, Menu, Tabs } from "@earendil-works/elanor-react";
 import { CloseIcon, ExpandMoreIcon, MoreHorizIcon, useMessages, usePopup } from "@earendil-works/p4/v1/web";
@@ -22,11 +31,12 @@ export type TabBarProps = {
 	readonly insertBefore: PaneId | null | undefined;
 	readonly onShow: (pane: PaneId) => void;
 	readonly onClose: (panes: readonly PaneId[]) => void;
+	readonly onKeep: (pane: PaneId) => void;
 	readonly onDrag: (pane: PaneId, event: ReactPointerEvent) => void;
 };
 
 /** A group's band (see the file's head). */
-export function TabBar({ group, panes, inUse, focused, insertBefore, onShow, onClose, onDrag }: TabBarProps) {
+export function TabBar({ group, panes, inUse, focused, insertBefore, onShow, onClose, onKeep, onDrag }: TabBarProps) {
 	const { t } = useMessages(messages);
 	const scroller = useRef<HTMLDivElement>(null);
 	// The tabs drawn: the group's whose panes the host supplies (one array while both stay: the band renders on every
@@ -56,9 +66,11 @@ export function TabBar({ group, panes, inUse, focused, insertBefore, onShow, onC
 									shown={shown}
 									panes={panes}
 									active={tab === inUse}
+									pending={tab === group.pending}
 									closesRight={index < lastClosable}
 									onShow={onShow}
 									onClose={onClose}
+									onKeep={onKeep}
 									onDrag={onDrag}
 								/>
 							</Fragment>
@@ -89,9 +101,11 @@ function PaneTab({
 	shown,
 	panes,
 	active,
+	pending,
 	closesRight,
 	onShow,
 	onClose,
+	onKeep,
 	onDrag,
 }: {
 	readonly pane: PaneId;
@@ -99,10 +113,13 @@ function PaneTab({
 	readonly shown: readonly PaneId[];
 	readonly panes: ReadonlyMap<PaneId, Pane>;
 	readonly active: boolean;
+	/** Whether it is its group's pending tab. */
+	readonly pending: boolean;
 	/** Whether a closable tab is to its right (Close to the right is offered). */
 	readonly closesRight: boolean;
 	readonly onShow: (pane: PaneId) => void;
 	readonly onClose: (panes: readonly PaneId[]) => void;
+	readonly onKeep: (pane: PaneId) => void;
 	readonly onDrag: (pane: PaneId, event: ReactPointerEvent) => void;
 }) {
 	const { t } = useMessages(messages);
@@ -111,7 +128,14 @@ function PaneTab({
 	return (
 		<ContextMenu.Root {...popup}>
 			<ContextMenu.Trigger
-				render={<span className={styles.tab} data-active={active ? "" : undefined} data-pane-tab={pane} />}
+				render={
+					<span
+						className={styles.tab}
+						data-active={active ? "" : undefined}
+						data-pane-pending={pending ? "" : undefined}
+						data-pane-tab={pane}
+					/>
+				}
 			>
 				{/* A press, not Tabs' value change: a press on the tab in use still makes its pane the focus. */}
 				<Tabs.Tab
@@ -121,10 +145,15 @@ function PaneTab({
 						if (event.button === MIDDLE && tab.closable) onClose([pane]);
 					}}
 					onClick={() => onShow(pane)}
+					onDoubleClick={() => {
+						if (pending) onKeep(pane);
+					}}
 					onPointerDown={(event) => onDrag(pane, event)}
 				>
 					<PaneIcon pane={tab} />
-					<span className={styles.title}>{tab.title}</span>
+					<span className={styles.title} data-pane-title="">
+						{tab.title}
+					</span>
 				</Tabs.Tab>
 				<Unseen pane={tab} />
 				{tab.closable ? (

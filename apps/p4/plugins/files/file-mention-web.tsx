@@ -1,10 +1,24 @@
-// The `file` mention type on the page (target §18 "Mentions on the page"): the `@` source, the chip, the path reader.
-// Each place searches one machine's folder through `Files` held at the place's workspace (Use on the machine there).
-// A place with no conversation or location searches where a session made there would work, so the start screen,
-// before any session exists, finds files where its pill says the session will work.
-//
-// A path an answer writes is a file mention only once the machine says it names a file or a folder; until then, and
-// outside a session, it shows as written.
+// The `file` mention type on the page (ERNDL-710, target §18 "Mentions on the page"): the `@` source looks in the
+// place it is rendered for (the list renders it once per place: the composer's own, then those its chips add; an item
+// two places find shows once, keyed by its machine and path, `fileKey`). In a place it searches one machine's folder
+// through `Files { workspace, machine }` held at the place's workspace (Use on the machine there): the composer's own
+// place inside a session where its conversation works (`ConversationStart`, the session's `useFilesStart` for
+// cmd+K), a place with a location there (`null`: This device at its home), any other where a session made there would
+// work (`usePlaceStart`: the nearest session defaults' location, else This device at its home). So the start screen,
+// before any session exists, finds files where its pill says the session will work. Searched through `Files.search`
+// on the server after a short pause in typing and cancelled when the query changes (`useMentionSearch`), with a file
+// or folder icon, dotted paths (a dotfile, anything in a dot folder) after the rest unless the query is dotted; the
+// composer's own place labels them relative to its working folder and completes a path-shaped query (`/…`, `~/…`,
+// `../…`, or one holding a `/`) one folder at a time, as a shell does; another place says them `~/…` or full, beside
+// its place's name where it is another workspace (`fileSearch`, `FileScope`). A place with no machine to search, or
+// where the person may not use the machine, finds nothing. A folder's chip adds its folder as a place (`scope`: a
+// folder's label ends in a slash), so "@~/notes/ @todo" finds `todo.md` there. Its chip is the generic one; a click on
+// a sent one opens the Files pane beside the conversation at it, a folder shown, a file previewed in its folder
+// (`OpenAt`'s `side`, where the session shows with a side pane); one dragged out carries its full path as text, and
+// for a host that takes files a file's own bytes (`file-drag.ts`).
+// The paths a conversation's answers write are read where it works (`PathReader`, once per conversation: its start,
+// its machine's `Files`): a path is a file mention once the machine says it names a file or a folder (`filePathRead`);
+// until then, and outside a session, it shows as written.
 
 import type { FacetSelf, SessionId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";

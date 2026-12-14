@@ -502,15 +502,26 @@ describe("the download route", () => {
 		assert.equal(past.status, 416);
 	});
 
-	it("types media by its name, every other file as bytes, each an attachment", async () => {
+	it("types a file by the type its name says, a name none says as bytes, each an attachment", async () => {
 		await writeFile(join(dir, "beep.wav"), "RIFF");
 		await writeFile(join(dir, "a.txt"), "hello");
+		await writeFile(join(dir, "x.svg"), "<svg/>");
+		await writeFile(join(dir, "blob.unknownext"), "?");
 		const auth = { authorization: `Bearer ${server.token(await someone())}` };
 		const sound = await get(route(join(dir, "beep.wav")), auth);
 		assert.equal(sound.headers.get("content-type"), "audio/wav");
 		assert.match(sound.headers.get("content-disposition") ?? "", /^attachment;/, "a navigation saves it");
-		const text = await get(route(join(dir, "a.txt")), auth);
-		assert.equal(text.headers.get("content-type"), "application/octet-stream");
+		assert.equal((await get(route(join(dir, "a.txt")), auth)).headers.get("content-type"), "text/plain");
+		const drawing = await get(route(join(dir, "x.svg")), auth);
+		assert.equal(drawing.headers.get("content-type"), "image/svg+xml");
+		assert.match(
+			drawing.headers.get("content-disposition") ?? "",
+			/^attachment;/,
+			"saved, never shown on Pi's origin",
+		);
+		assert.equal(drawing.headers.get("x-content-type-options"), "nosniff");
+		const other = await get(route(join(dir, "blob.unknownext")), auth);
+		assert.equal(other.headers.get("content-type"), "application/octet-stream");
 	});
 
 	it("is signed in once by the address `download` answers", async () => {

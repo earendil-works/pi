@@ -56,14 +56,18 @@ export const messages = filesPlugin.messages({
 		/** A PDF in a browser without a viewer of its own for PDFs in a page (Chrome on Android). */
 		noPdfViewer: "This browser can't show PDFs here. Download it to read it.",
 		/** The viewers' names, each a tab of a file's card when it has several. */
-		viewerText: "Text",
+		viewerText: "Source",
+		viewerMarkdown: "Rendered",
 		viewerPicture: "Picture",
 		viewerSound: "Sound",
 		viewerVideo: "Video",
 		viewerPdf: "PDF",
 		viewerPage: "Page",
-		/** The viewer tabs' group. */
+		/** A file's type as its name says it (a MIME type), after its size. */
+		sizeAndType: (size: string, type: string) => `${size} · ${type}`,
+		/** The viewers' menu, and its trigger's name for a screen reader with the one shown. */
 		viewers: "Show as",
+		viewersOf: (shown: string) => `Show as: ${shown}`,
 		notFound: "This file or folder is not here.",
 		notFolder: "This is not a folder.",
 		notFile: "This is not a file.",

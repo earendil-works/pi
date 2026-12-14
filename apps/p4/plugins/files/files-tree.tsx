@@ -1,7 +1,17 @@
-// The Files pane's tree on a desktop (Elanor's `FileTree`): one folder as its root, folders expanding in place.
-// Each folder shown holds a `FolderListing` of its own; a collapse lets go of it and of every folder below it. The rows
-// are made of the listings and the uploads under way (grouped by folder once per change), never of how an upload
-// stands: a byte sent renders its card alone (`UploadStates`), not the tree.
+// The Files pane's tree on a desktop (Elanor's `FileTree`): one folder as its root, each folder shown (the root and
+// every expanded folder whose folders above are expanded too) a `FolderListing` of its own (`useListings`: the server
+// reads it once while shown and again after an upload landed in it), folders expanding in place (an expand holds that
+// folder's listing; a collapse lets go of it and of every folder below it), More a row of its own widening a folder's
+// list. The open file is the tree's current row. A double-click on a file or a link opens it kept (`onKeep`). A file
+// or a link a tap opens (`onOpen`: the pane opens it where it
+// leads); a folder a tap expands. Each entry's row drags as a mention of it (`FileMention`, labelled by its name, a
+// folder's ending in a slash; its full path as the drag's text): dropped on a conversation's view it goes into the
+// composer as its chip (`AttachDrop`). Each folder row has a menu with "Upload here…", and takes files dropped from the
+// device (it highlights while they are over it); files dropped on the tree's free space go to its root. An upload's
+// card stands first under its folder (the root's first in the tree) until it landed. The tree's rows are made of the
+// listings and the uploads under way (grouped by folder once per change), never of how an upload stands: a byte sent
+// renders its card alone (`UploadStates`), not the tree. A failed listing is a row saying why; a tap on it reads the
+// folder again (`refresh`).
 
 import { FileTree, IconButton, Menu, Text } from "@earendil-works/elanor-react";
 import { appendedPath, pathBelow, type WorkspaceId } from "@earendil-works/p4/v1";
@@ -63,6 +73,7 @@ export function FilesTree({
 	current,
 	onExpanded,
 	onOpen,
+	onKeep,
 	onUpload,
 	onFiles,
 }: {
@@ -75,6 +86,7 @@ export function FilesTree({
 	readonly current: string | undefined;
 	readonly onExpanded: (expanded: readonly string[]) => void;
 	readonly onOpen: (entry: FileEntry) => void;
+	readonly onKeep: (entry: FileEntry) => void;
 	readonly onUpload: (folder: string) => void;
 	/** Uploads files dropped on a folder into it. */
 	readonly onFiles: (picked: readonly File[], folder: string) => void;
@@ -136,12 +148,13 @@ export function FilesTree({
 				onDragOver={dragging}
 				onDragStart={drag}
 				onDrop={dropped}
+				onKeep={onKeep}
 				onOpen={onOpen}
 				onUpload={onUpload}
 				over={over}
 			/>
 		),
-		[actions, dragging, drag, dropped, onOpen, onUpload, over],
+		[actions, dragging, drag, dropped, onOpen, onKeep, onUpload, over],
 	);
 	const rootView = shown[0]?.view;
 	return (
@@ -265,6 +278,7 @@ function Row({
 	over,
 	actions,
 	onOpen,
+	onKeep,
 	onUpload,
 	onDragStart,
 	onDragOver,
@@ -274,6 +288,7 @@ function Row({
 	readonly over: string | null;
 	readonly actions: UploadActions;
 	readonly onOpen: (entry: FileEntry) => void;
+	readonly onKeep: (entry: FileEntry) => void;
 	readonly onUpload: (folder: string) => void;
 	/** Puts the entry's mention on a drag starting from its row. */
 	readonly onDragStart: (entry: FileEntry) => (event: DragEvent) => void;
@@ -289,6 +304,7 @@ function Row({
 						data-files-entry={entry.name}
 						draggable
 						onClick={() => onOpen(entry)}
+						onDoubleClick={() => onKeep(entry)}
 						onDragStart={onDragStart(entry)}
 					>
 						<FileTree.ItemIcon>{entry.kind === "symlink" ? <LinkIcon /> : undefined}</FileTree.ItemIcon>

@@ -25,7 +25,8 @@ export const FilesPane = filesWeb.sidePart<FilesSpot | undefined>("pane");
 
 /**
  * The File pane, a side entry of `SessionParts` showing one file by its viewers
- * (`~side/pi.files.file/<machine>/<path…>`): the Files pane and a file's chip open it, no toggle does.
+ * (`~side/pi.files.file/<machine>/<path…>`), a tab per file grouped beside the chat: the Files pane and a file's
+ * chip open it (as the pending tab, which the next file replaces until the person keeps it), no toggle does.
  */
 export const FilePane = filesWeb.sidePart<FilesSpot | undefined>("file");
 
@@ -73,6 +74,8 @@ export type FileViewerProps = {
  * A way to show files, a tab of the file's card (`title`, "Page", "Picture") for the names whose extension it lists
  * (lower case, no dot): `viewer` names it, `<plugin>.<short>`. `holds` says what such files are: `text` (a page, a
  * drawing in SVG, Markdown: the text viewer is a tab after it) or `bytes` (a picture, a sound: only its own tab).
+ * `previews` says whether a tool card's file shows in place by it (`FilePreview`: a picture, a page), or not because
+ * the card holds the file's text already (Markdown rendered: its words are the card's).
  * `Viewer` draws the file inside the card's media, mounted while loading and on failure too (it reports both through
  * `onStatus`, the card showing its placeholder and its text).
  */
@@ -81,6 +84,7 @@ export type FileViewer = {
 	readonly title: MessageData;
 	readonly extensions: readonly string[];
 	readonly holds: "text" | "bytes";
+	readonly previews: boolean;
 	readonly component: ComponentType<FileViewerProps>;
 };
 

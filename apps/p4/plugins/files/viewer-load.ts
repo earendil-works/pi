@@ -1,11 +1,15 @@
-// What a viewer loads of its file before it draws it (`useViewerLoad`), and a file's bytes as the viewers fetch them.
-// Asked once per file, never again for another language or `onStatus`: a download asked again would restart a sound
-// and fetch a picture again. An answer that comes after the viewer left or the file changed is dropped and released.
+// What a viewer loads of its file before it draws it (`useViewerLoad`): asked once per file through the viewer's
+// `useAction`, in a context aborted when the viewer leaves or the file changes (never for another language or another
+// `onStatus`: a download asked again would restart a sound and fetch a picture again); an answer that comes after is
+// dropped (and released), a failure reported to the card (`onStatus`, the latest one) in the error's words; a file's
+// text as the viewers that draw it load it (`useViewerText`: shown once read, failed for a file past what `Files.read`
+// answers as text); and a file's bytes as the viewers fetch them (`bytesOf`).
 
 import { type Context, withAbortSignal } from "@earendil-works/p4/v1";
-import { useAction } from "@earendil-works/p4/v1/web";
+import { useAction, useMessages } from "@earendil-works/p4/v1/web";
 import { useEffect, useEffectEvent, useState } from "react";
 import type { ViewedFile, ViewerStatus } from "./contract.web.ts";
+import { messages } from "./messages.ts";
 
 /** A viewer's load: its value, and what releases it once the viewer no longer shows it (a blob URL). */
 export type Loaded<T> = { readonly value: T; readonly release?: () => void };
@@ -41,6 +45,26 @@ export function useViewerLoad<T>(
 		};
 	}, [file, load]);
 	return loaded?.file === file ? loaded.value : undefined;
+}
+
+/**
+ * File `file`'s text once read (`undefined` while it loads, after it failed, and for a file past what `Files.read`
+ * answers as text, which says it can't be shown here), its status reported through `onStatus`.
+ */
+export function useViewerText(file: ViewedFile, onStatus: (status: ViewerStatus) => void): string | undefined {
+	const { t } = useMessages(messages);
+	const text = useViewerLoad(file, textOf, onStatus);
+	const status = text === undefined ? undefined : text === null ? "tooLarge" : "shown";
+	useEffect(() => {
+		if (status === "shown") onStatus({ kind: "shown" });
+		else if (status === "tooLarge") onStatus({ kind: "failed", text: t("tooLarge") });
+	}, [status, onStatus, t]);
+	return text ?? undefined;
+}
+
+/** `file`'s text, `null` when `read` answers none. */
+async function textOf(file: ViewedFile, ctx: Context): Promise<Loaded<string | null>> {
+	return { value: (await file.text(ctx)) ?? null };
 }
 
 /** File `file`'s bytes through a single-use download address, `undefined` when the route answers otherwise. */

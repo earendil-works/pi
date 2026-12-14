@@ -256,7 +256,7 @@ export type PathChipProps = { readonly path: string; readonly label?: string };
 
 /**
  * A path drawn as an answer draws it (section 18, "An answer's mentions"): the chip of what the conversation's path
- * reader finds it names (a file's, opening the File pane beside the conversation), its words as plain text while it is
+ * reader finds it names (a file's or a folder's, opening the Files pane beside the conversation at it), its words as plain text while it is
  * read, where it names nothing and outside a transcript. A tool card's result names its file with it (the write
  * tool's).
  */
@@ -505,7 +505,8 @@ type SideHostProps = {
  * area (`title` and `Icon` name it on its toggle and tab). `part` is a name the plugin makes, unique across plugins: a
  * side entry's is its token's, which the address carries. A side entry is made by `sidePart`: its `component` parses
  * the piece with the entry's own shape and hands the entry the route, `pieceOf` formats a value of the token's type
- * into a piece, so a host passes segments and never a value, and `placement` says where it opens the first time.
+ * into a piece, so a host passes segments and never a value, `placement` says where it opens the first time, and
+ * `tabs` whether it is one tab or a tab per piece, each titled by `tabTitle` where that names it.
  */
 export type SessionPart =
 	| { readonly slot: "header"; readonly part: string; readonly component: ComponentType<SessionPartProps> }
@@ -521,7 +522,17 @@ export type SessionPart =
 			readonly placement: SidePlacement;
 			/** How the person opens it: a header `toggle`, or only through what opens it (`useSessionSide().open`). */
 			readonly opens: SideOpens;
+			/** One tab for the entry, or a tab per piece (see `SideTabs`). */
+			readonly tabs: SideTabs;
+			/** The title of the entry's tab at `piece`: its own (an open file's name), `undefined` for the entry's `title`. */
+			readonly tabTitle: (piece: readonly string[]) => string | undefined;
 	  };
+
+/**
+ * How many tabs a side entry has: `one`, its piece moving inside it (the Files pane at its folder), or `each`, a tab per
+ * piece (an open file: every file opened is a tab of its own, and opening one already open shows its tab).
+ */
+export type SideTabs = "one" | "each";
 
 /**
  * How a side entry opens: by its `toggle` in the session's header (the Files pane, the terminals), or only by `open`
@@ -531,15 +542,16 @@ export type SideOpens = "toggle" | "open";
 
 /**
  * Where a side entry opens when it isn't open yet: `beside` the transcript (with the views opened before it), `below`
- * it (a split under the transcript, a terminal's place), or `apart` (a split under the views opened before it, halving
- * their pane, an open file's place: the Files pane that opened it stays in sight above it). Where the person moves it
- * afterwards is kept.
+ * it (a split under the transcript, a terminal's place), or `grouped` (with the entry's other tabs, else in a group of
+ * its own split off right beside the transcript: an open file's place, files together next to the chat, the Files pane
+ * staying in sight). Where the person moves it afterwards is kept.
  */
-export type SidePlacement = "beside" | "below" | "apart";
+export type SidePlacement = "beside" | "below" | "grouped";
 
 /**
  * A side entry as a plugin gives it: its token, its name and icon, its component over the token's value, where it
- * opens (left out: `beside`) and how (left out: `toggle`).
+ * opens (left out: `beside`) and how (left out: `toggle`), its tabs (left out: `one`) and a tab's own title for a value
+ * (left out: always `title`).
  */
 type SideEntry<V> = {
 	readonly token: SidePartToken<V>;
@@ -548,6 +560,8 @@ type SideEntry<V> = {
 	readonly component: ComponentType<SidePartProps<V>>;
 	readonly placement?: SidePlacement;
 	readonly opens?: SideOpens;
+	readonly tabs?: SideTabs;
+	readonly tabTitle?: (value: V) => string | undefined;
 };
 
 /**
@@ -576,6 +590,13 @@ export function sidePart<V>(entry: SideEntry<V> & { readonly route?: RouteShape<
 		pieceOf: (value) => (shape === undefined ? [] : shape.format(value as V)),
 		placement: entry.placement ?? "beside",
 		opens: entry.opens ?? "toggle",
+		tabs: entry.tabs ?? "one",
+		tabTitle: (piece) => {
+			const title = entry.tabTitle;
+			if (title === undefined || shape === undefined) return undefined;
+			const parsed = shape.parse(piece);
+			return parsed === undefined ? undefined : title(parsed.value);
+		},
 	};
 }
 
@@ -605,9 +626,12 @@ export const SessionParts = transcriptPlugin.registry<readonly SessionPart[], re
 /**
  * How a view opens: `focus` (the default) makes it the focused view, named by the address (a history step); `false`
  * leaves the focus and the address alone: the view is placed, active only in a pane other than the focused one, and
- * marked unseen until it is first shown (the phone's strip: a dot).
+ * marked unseen until it is first shown (the phone's strip: a dot). `pending` opens it as the area's pending tab (its
+ * title in italics, as a code editor's preview tab): the next pending open takes its place, in place (no step when the
+ * pending tab is the one shown), until the person keeps it (a double-click on its tab, a double tap on its chip) or it
+ * is opened without `pending`. The area is the person's own on this device, so the pending tab is too.
  */
-export type SideOpenOptions = { readonly focus?: boolean };
+export type SideOpenOptions = { readonly focus?: boolean; readonly pending?: boolean };
 
 /**
  * What a session area offers what it shows: its key, and open a view in it, a side entry by its token at `value` (none:
