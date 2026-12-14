@@ -229,6 +229,12 @@ export type ServerRuntime = {
 	 */
 	readonly home: FolderPath;
 	/**
+	 * The plugin roots, real paths in Chord's order: p4's built-in one first, the owner's last (`plugins/` in the Pi's
+	 * config directory: where the owner's own plugins go, made at the start when missing). None on `testPlugin`'s
+	 * stand-in server, which loads its plugin from no root.
+	 */
+	readonly pluginRoots: readonly string[];
+	/**
 	 * The machine the server runs on: its OS user's name and its host name (what the owner and this device are first
 	 * named).
 	 */
@@ -359,8 +365,8 @@ export type WorkerPluginsReport =
 	| { readonly kind: "exited"; readonly incarnation: WorkerIncarnation };
 
 /** The server's process values (`ServerRuntime`), served by the base. */
-// 2: `home` replaced `workRoot`. 3: `stateDir` and `cacheDir`. 4: `modelCatalogOrigin`.
-export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 4 });
+// 2: `home` replaced `workRoot`. 3: `stateDir` and `cacheDir`. 4: `modelCatalogOrigin`. 5: `pluginRoots`.
+export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 5 });
 
 /**
  * A started session worker as the route gets it: the link to its host, and what to do when the route does not take that

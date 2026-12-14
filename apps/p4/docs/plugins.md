@@ -18,7 +18,8 @@ plugins/<plugin>/     a folder of a repository (the built-ins: apps/p4/plugins/,
   worker.ts           worker facet: thingTools (an acting kind's tools) or thingHarness (a shaping part) (harness.md)
   web.tsx             page facet: thingPage, views (page.md)
   test/               one test file per source file
-  README.md           what it does, for people choosing plugins; CHANGELOG.md for its releases (optional)
+  README.md           what it does, for people choosing plugins and for agents; CHANGELOG.md for its releases (optional)
+  docs/<topic>.md     more docs for people and agents (optional)
 ```
 
 `server.ts` runs once per Pi as trusted code, `web.tsx` per tab as the person, `worker.ts` per session as its agent.
@@ -35,6 +36,10 @@ plugins/<plugin>/     a folder of a repository (the built-ins: apps/p4/plugins/,
   `pi.<folder>`. A short name is kebab case too (no `_`, no `--`: names.md "Kebab case" says why). `/v1` exports no raw
   definer, and no registration checks whose name you declare: a clash shows as Chord's "served twice" or a registry's
   duplicate report. Ticks, members, columns, message keys, tool names and command names stay short.
+- **Docs** are what agents read about a plugin: its `README.md` (doc id: the plugin's path, `notes`) and its
+  `docs/<topic>.md` (`notes:<topic>`), listed and read by the identity plugin's `docs__list` and `docs__read` from the
+  folder at each call. Each starts with a `# Title` line, then one short paragraph the listing shows as its summary
+  (`plugins/identity/README.md`).
 
 **Layouts.** A plugin root holds repositories (Chord's `plugin-authoring.md`, "Layout"); Chord names each plugin by
 its folder's path in the root (the Plugins tab shows it) and reads a repository's plugins from its `package.json`:

@@ -318,7 +318,9 @@ A section is Durable's `{ key, render(input, ctx) }` (or `section(key, render)`)
 content does. The harness's own `senders` section follows code mode's: it tells the model that every user message
 starts with a sender block. The mentions plugin's `mentions` section (an always-installed extension, `HarnessPlugins`)
 tells it how to read the `<mention>` blocks after an input's said text, and how to name a file, a person or a thing in
-its answers so the transcript draws its chip (target-api §18, "An answer's mentions"). A key is unique in the part and
+its answers so the transcript draws its chip (target-api §18, "An answer's mentions"). The identity plugin's
+`identity` section (always installed too) says what the agent is, Pi Roam, and points it to the docs tools
+(`docs__list`, `docs__read`: Pi Roam's docs and every plugin's `README.md` and `docs/*.md`, plugins.md §1). A key is unique in the part and
 `instructions` is reserved; a tagged section's key matches `^[a-z][a-z0-9_-]*$` (it is the tag), an untagged one's (`tag: false`) is any
 non-empty text (the AGENTS.md files' sections are keyed by the file's path). The machine part's section reads the request's environment:
 

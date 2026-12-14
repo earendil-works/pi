@@ -171,6 +171,8 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 		modelCatalogOrigin: null,
 		// No environments plugin here: nothing reads it.
 		home: ids.folder(join(root, "home")),
+		// No plugin here reads them.
+		pluginRoots: [],
 		machine: { user: userInfo().username, hostname: hostname() },
 		host: server,
 		store,

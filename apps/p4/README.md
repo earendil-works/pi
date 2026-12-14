@@ -60,7 +60,7 @@ not over HTTP, and sends no token: the trust boundary is the OS user. Every proc
 apply (the owner's programs, plugins, an agent's tools); no other user can. On Windows the socket is a named pipe,
 whose name any local user could take: there the server proves itself with a key in the data directory before the
 command asks, so another user can keep a Pi from starting but never answer as it. p4 runs on Windows, and every command
-says first that "p4 on Windows is in progress (ERNDL-1059)": a stop that has to kill ends each process at once (no
+says first that "Pi Roam on Windows is in progress (ERNDL-1059)": a stop that has to kill ends each process at once (no
 process groups, no graceful signals there), and SSH hosts refuse with those same words. The built-in key vault works
 there, its key unencrypted beside the data directory and protected only by the profile's access list, which the
 command says too.
@@ -116,7 +116,9 @@ first apply; a release records none, its code changes by an upgrade).
   kinds' parts and tools, `thingHarness` and `thingTools`, and the agents' things tools);
   `sessions` (the session workspace kind and its agent thing); `transcript` (a conversation, and on the page the
   transcript and the composer, with its parts: buttons, completions and how files attach; the conversation's drop
-  zone for files); `mentions` (mention types: `@` in the composer,
+  zone for files); `identity` (Pi Identity: the agents' `identity` section saying what they are, Pi Roam, and the
+  docs tools `docs__list` and `docs__read` over Pi Roam's docs and every plugin's `README.md` and `docs/*.md`);
+  `mentions` (mention types: `@` in the composer,
   mentions stored in an input and expanded for the agent at send, people and agents as the first type); `notes` (the
   model kind); `tools` (the coding tools: read, write, edit, bash, and the file tools' cards); `files` (a machine's
   files from a session: `Files` on the server, the download, page and upload routes, the Files pane and the File pane,

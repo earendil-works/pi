@@ -213,6 +213,8 @@ function serverStubs(host: Host<P4Principal>, store: ChordStore, dirs: PiDirs, h
 		// The plugin tier reaches no catalog: the shipped models and the saved catalogs.
 		modelCatalogOrigin: null,
 		home,
+		// The plugin tier loads its plugins itself, from no root.
+		pluginRoots: [],
 		machine: { user: userInfo().username, hostname: hostname() },
 		host,
 		store,
