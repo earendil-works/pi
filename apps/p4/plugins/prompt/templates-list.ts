@@ -1,12 +1,9 @@
-// `TemplatesList` (`pi.prompt.templates-list`): the prompt templates a person working at one location may pick, as the
-// server finds them on the location's machine (`templates-found.ts`), for the page (the Settings part, the `/` source,
-// also before a session exists) and a session's worker (filling a template in at a send). Served on the server
-// (`templates-object.ts`), admitted by the machine rule (a person with Use on the machine at `workspace`, a session's
-// agents with Work), live: a template created, changed or removed changes the list. Every template either switch could
-// give is listed with its source, also several of one name; the holder keeps those the switches of the prompt
-// templates thing in effect turn on and settles a name clash after them (`offered.ts`).
-// A template's text is not listed: it is read from its file when a send fills it in. Plugin-internal, data only: the
-// server, the worker and the page import it.
+// `TemplatesList` (`pi.prompt.templates-list`): the prompt templates a person working at one location may pick.
+// Live, admitted by the machine rule (a person with Use on the machine at `workspace`, a session's agents with Work).
+// Every template either switch could give is listed, also several of one name: the holder keeps those the switches of
+// the prompt templates thing in effect turn on and settles a name clash after them (`offered.ts`). A template's text
+// is not listed: it is read from its file when a send fills it in.
+// Plugin-internal, data only: the server, the worker and the page import it.
 
 import {
 	int,

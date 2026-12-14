@@ -1,8 +1,4 @@
-// The prompt plugin's web facet: its kinds' page entries (each its title and icon, no view of its own, and its Settings
-// part, which the coding app's settings sheet and the base's Settings show: the instructions' text; the AGENTS.md
-// files', the skills' and the prompt templates' notes and switches, with what an agent at the place gets; their make
-// steps, prefilled from above), the plugin's heading in the add dialog, the skill mention's `@` source, the prompt
-// templates' `/` completion, and its texts.
+// The prompt plugin's web facet: its kinds' page entries and Settings parts, the skill `@` source, the `/` completion.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import {

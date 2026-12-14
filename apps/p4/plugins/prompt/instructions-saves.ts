@@ -1,8 +1,7 @@
-// An instructions thing's saves on the page (the editor of `instructions-settings.tsx`): one queue per thing, kept in
-// a page slot, so it outlives the editor. Closing the editor with a save out and opening it again joins the same queue,
-// so an earlier opening's last text never lands after the new edits. The queue sends the text asked last whenever the
-// save out lands, one save at a time, until the store holds it. A refusal stops it (the next ask tries again) and says
-// why to whichever opening shows it.
+// An instructions thing's saves on the page: one queue per thing, kept in a page slot, so it outlives the editor.
+// Opening the editor again with a save out joins the same queue, so an earlier opening's last text never lands after
+// the new edits. One save at a time, the text asked last, until the store holds it; a refusal stops the queue (the next
+// ask tries again).
 
 import { plugin, type Result, type SlotHandle, slotOf, useHost, usePageSlot } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";

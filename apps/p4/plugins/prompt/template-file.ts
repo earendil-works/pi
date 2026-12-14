@@ -1,7 +1,4 @@
-// A prompt template file read as pi reads it (`loadTemplateFromFile`): its frontmatter (`frontmatter.ts`) gives the
-// template's `description`, else its body's first non-empty line stands for it (cut to 60 characters, `...` marking a
-// cut), and its `argument-hint` (optional); the rest, trimmed, is its body, the text a send fills in. Any other key is
-// ignored. The template's name is its file's (`templates-found.ts`).
+// A prompt template file read as pi reads it (`loadTemplateFromFile`). The template's name is its file's.
 
 import { frontmatterOf, nonEmpty } from "./frontmatter.ts";
 

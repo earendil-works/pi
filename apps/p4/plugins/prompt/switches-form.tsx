@@ -1,8 +1,5 @@
-// What the Settings parts of the prompt plugin's kinds with a user and a project switch (skills, prompt templates)
-// share: the members the switches are (`SWITCHES`, what their holds read), the make form (`SwitchesMake`: the kind's note and the two
-// switches, starting from the thing it overrides when the sheet gives one, else both on; always ready) and the two
-// switch rows (`SwitchRows`, project first, as the lists have them). Each kind names its texts and its data attributes
-// (`SwitchesLook`).
+// What the Settings parts of the prompt plugin's kinds with a user and a project switch (skills, templates) share.
+// The switch rows go project first, as the lists have them.
 
 import type { ThingId } from "@earendil-works/p4/v1";
 import {

@@ -1,12 +1,7 @@
-// Where an agent at a place works, for the prompt plugin's page parts that list what a location gives (the AGENTS.md
-// files', the skills' and the prompt templates' Settings parts, the skills' `@` source, the templates' `/` source). In
-// a session: where a conversation works now (its run's place while it runs, else its chosen one; the main conversation
-// when none is named). Before or without a session: where a new session there starts, the nearest Session defaults'
-// location, else This device at its home (as the reader sees This device there: none listed, its home isn't theirs to
-// look at). And `PlaceList`, the list under a Settings part's switches at every place: in a session for its main
-// conversation's agent, at a project or Global for a new session's, shown only under the thing in effect at the place
-// as the reader sees it (the place's things of the kind, the last let in on and not disabled there); shown under
-// another thing, one line says a nearer one applies.
+// Where an agent at a place works, for the prompt plugin's page parts that list what a location gives, and `PlaceList`.
+// Without a session, the fallback This device at its home is taken as the reader sees This device there: none listed,
+// its home isn't theirs to look at. `PlaceList` shows only under the thing in effect at the place as the reader sees
+// it; under another thing, one line says a nearer one applies.
 
 import {
 	type KindName,

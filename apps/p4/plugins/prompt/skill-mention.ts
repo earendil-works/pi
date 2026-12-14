@@ -1,7 +1,5 @@
-// The skill mention type (`pi.prompt.skill`, target §6 and §18, "Mentions"): a skill, by its name, as the skills found
-// where the conversation works name it. A message names one ("@commit the staged files") and the agent reads the
-// skill's text in pi's skill block. Shared by the page side (`skill-mention-web.tsx`: the `@` source) and the worker
-// side (`skill-expansion.ts`). Data only.
+// The skill mention type (`pi.prompt.skill`, target §6 and §18, "Mentions"): a skill, by its name as the skills
+// found where the conversation works name it. Data only: shared by the page side and the worker side.
 
 import { checkValue, obj, type Static, str } from "@earendil-works/p4/v1";
 import { defineMentionType } from "@earendil-works/p4/v1/mentions";

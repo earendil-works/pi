@@ -1,25 +1,10 @@
-// The AGENTS.md files kind's prompt sections: a heading section (`project_context`), then one section per `AGENTS.md`
-// file keyed by the file's path, on another machine than the server's prefixed with that machine's name
-// (`gpu:/home/ann/AGENTS.md`; `tag: false`: the text is the file tagged with its path), as the worker's loads keep
-// them per location (`loads.ts`: watched, read once and again after a change), so an edited or a new file sends only
-// its own section, and the update the model reads names the file. The nearest AGENTS.md files thing the agent holds
-// decides which files, by its switches, in this order: the server's global file (`serverGlobal`: the file of `~/.pi/p4`
-// on the machine the server and this worker run on, read here directly); the hands' global file (`machineGlobal`: the
-// same folder's through the request's environment, `~` that machine's home, resolved by the environment), only when
-// the hands are another machine (their files another namespace than the server's): on This device it is the server's
-// file, which `serverGlobal` alone decides; then from `/` down to the working folder (`workingFolder`), each folder's
-// file, through the request's environment. A folder's file is the first of pi's names that reads: `AGENTS.override.md`,
-// `AGENTS.md`, `AGENTS.MD`, `CLAUDE.md`, `CLAUDE.MD` (`NAMES`). A name that can't be read as a text file (missing, a
-// folder, unreadable) gives way to the next; a file whose text is empty gives its folder nothing; a byte-order mark is
-// dropped; a folder reached twice on one machine (the same real path: the working folder at or below `~/.pi/p4`, or
-// linked to it) is read once, where it came first. The text is pi's own `project_context`, split by file: the heading
-// line, then each file tagged with its path, globals first, nearest last, no size limit; each file kept with its key
-// and its tagged text (`ContextFile`). The part has a section for every file the loads know in any location
-// (`AgentsLoads.keys`); a conversation's request renders those of its own files and leaves the others out. With none of
-// its own, the heading is left out too, so nothing about AGENTS.md is sent, as pi does. No environment, only the
-// server's file. The names and the global folder (`NAMES`, `GLOBAL_FOLDER`) are shared with the server's list of the
-// files (`agents-files-found.ts`). A thing that goes away keeps its last switches here until the harness gives the part again
-// without it (a reference keeps its last state, plugins.md §7).
+// The AGENTS.md files kind's prompt sections: a heading, then one section per `AGENTS.md` file keyed by its path.
+// A section per file, so an edited or a new file sends only its own section, and the update the model reads names the
+// file. The hands' global file is read only when the hands are another machine: on This device it is the server's
+// file. A folder reached twice on one machine (the same real path) is read once, where it came first. The part has a
+// section for every file the loads know in any location; a request renders only its own, and with none of its own
+// leaves the heading out too, so nothing about AGENTS.md is sent, as pi does. A thing that goes away keeps its last
+// switches here until the harness gives the part again without it (plugins.md §7).
 
 import { type Context, withTicks } from "@earendil-works/p4/v1";
 import type { ExecutionEnv, PromptSection } from "@earendil-works/p4/v1/worker";

@@ -1,14 +1,6 @@
-// The skills kind's page parts: its make form (`SkillsMake`, the shared `SwitchesMake`: the note and the two switches,
-// starting from the skills thing it overrides when the sheet gives one, else both on; always ready) and its Settings
-// part (`SkillsSettings`: the note and the switches, turned with Edit, each turn saved at once, unless the host shows
-// the part read-only). Under the switches, at every place, the skills an agent there gets (`PlaceList`, as the
-// AGENTS.md files' part): in a session its main conversation's agent, where it works now ("This session's agent
-// gets:"); at a project or Global a new session's, where new sessions there start ("New sessions here get:"). As the
-// server finds them there (`SkillsList`, held as the person: the machine rule decides), offered by the switches shown
-// (`offered.ts`): one row per skill, its name, its description and its file's full path; then the skill files left
-// out, each its path and why (no description, or its name taken by a skill before it). One line instead for
-// "Reading…", a machine that can't be reached, a reader the machine isn't given to, a session working nowhere, a nearer
-// skills thing in effect, and none found. One column, desktop and phone alike.
+// The skills kind's page parts: its make form (`SkillsMake`) and its Settings part (`SkillsSettings`).
+// The skills listed under the switches are held as the person: the machine rule decides. One column, desktop and phone
+// alike.
 
 import { Stack } from "@earendil-works/elanor-react";
 import {

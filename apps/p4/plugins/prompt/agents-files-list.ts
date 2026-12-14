@@ -1,8 +1,6 @@
-// `AgentsFilesList` (`pi.prompt.agents-files-list`): the AGENTS.md files an agent working at one location gets, as the
-// server finds them on the location's machine, for the AGENTS.md files' Settings part. Served on the server
-// (`agents-files-object.ts`), admitted by the machine rule (a person with Use on the machine at `workspace`), live: a
-// file created, emptied or removed changes the list. Every file each switch could give is listed with its switch; the
-// holder keeps those its switches turn on. Plugin-internal, data only: the server and the page import it.
+// `AgentsFilesList` (`pi.prompt.agents-files-list`): the AGENTS.md files an agent working at one location gets.
+// Live, admitted by the machine rule (a person with Use on the machine at `workspace`). Every file each switch could
+// give is listed with its switch; the holder keeps those its switches turn on.
 
 import {
 	int,

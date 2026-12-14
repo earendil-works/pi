@@ -1,14 +1,6 @@
-// The prompt templates kind's page parts: its make form (`TemplatesMake`, the shared `SwitchesMake`: the note and the
-// two switches, starting from the thing it overrides when the sheet gives one, else both on; always ready) and its
-// Settings part (`TemplatesSettings`: the note and the switches, turned with Edit, each turn saved at once, unless the
-// host shows the part read-only). Under the switches, at every place, the templates a person there may pick
-// (`PlaceList`, as the skills' part): in a session where its main conversation works now ("This session offers:"); at a
-// project or Global where new sessions there start ("New sessions here offer:"). As the server finds them there
-// (`TemplatesList`, held as the person: the machine rule decides), offered by the switches shown (`offered.ts`): one
-// row per template, its name, its description, its argument hint and its file's full path; then the template files
-// left out, each its path and the file whose template has its name. One line instead for "Reading…", a machine that
-// can't be reached, a reader the machine isn't given to, a session working nowhere, a nearer prompt templates thing in
-// effect, and none found. One column, desktop and phone alike.
+// The prompt templates kind's page parts: its make form (`TemplatesMake`) and its Settings part (`TemplatesSettings`).
+// The templates listed under the switches are held as the person: the machine rule decides. One column, desktop and
+// phone alike.
 
 import { Stack } from "@earendil-works/elanor-react";
 import {

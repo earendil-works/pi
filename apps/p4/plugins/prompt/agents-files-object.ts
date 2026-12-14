@@ -1,10 +1,7 @@
-// `AgentsFilesList` served on the server (`agents-files-list.ts`), and behind it one server-local object per location
-// (`AgentsFilesAt`) that finds the location's files once for every holder (`agents-files-found.ts`), following the
-// location as every list of the plugin does (`location-lists.ts`): the location's machine reached through the keeper,
-// the server's own machine through the facet's environment, every candidate file watched on both before a look, a
-// look again after each report and each change of the keeper's machines. The list admits a person with Use on the
-// machine at the workspace (the machine rule, as `Files`), with the machine's kind as its admission: which connector
-// reaches it, and whether it is the server's own machine.
+// `AgentsFilesList` served on the server, and behind it one server-local object per location (`AgentsFilesAt`) that
+// finds the location's files once for every holder. Every candidate file is watched, on the location's machine and on
+// the server's own, before a look. The list admits by the machine rule, with the machine's kind as its admission: which
+// connector reaches it, and whether it is the server's own machine.
 
 import { type Admission, constant, deny, type FacetHost, KindName, type P4Principal } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";

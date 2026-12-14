@@ -1,10 +1,7 @@
-// What a holder of a skills or prompt templates list offers (the page's `@` and `/` completions and Settings lists, the
-// worker's prompt section, skill mention and template fill alike): the entries the switches of the thing in effect turn
-// on, the first of each name kept, so project entries beat user ones (the server lists project ones first), and every
-// later one of a taken name left out, naming the kept one's file. The server lists every entry either switch could give
-// and picks no winner: only the holder knows the switches, so a name clash is settled after them. With `review.md` in
-// both the project's and the user's templates folder and project templates off, the user's `review` is offered.
-// Plugin-internal and pure: every host imports it.
+// What a holder of a skills or prompt templates list offers: the entries the switches turn on, the first of each name.
+// Project entries beat user ones (the server lists them first). The server lists every entry either switch could give
+// and picks no winner: only the holder knows the switches, so a name clash is settled after them (with `review.md` in
+// both templates folders and project templates off, the user's `review` is offered).
 
 /** The two switches of a skills or prompt templates thing (`SkillsSwitches`, `TemplatesSwitches`: one shape). */
 export type Switches = { readonly user: boolean; readonly project: boolean };

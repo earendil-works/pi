@@ -1,19 +1,6 @@
-// The prompt plugin's kinds: what reaches the agent's prompt besides the harness's own. The instructions kind
-// (`pi.prompt.instructions`, target §18): a text written for the agents of a workspace. It adds up, any number per
-// place: every instructions thing from Pi down to a session reaches that session's agent (each place's by name, the
-// nearest place last), but those hidden at a place on the way (Hide: a set of rules at a project, a session below
-// keeping only some).
-// Read (people and agents, Viewer) gives the text: people see it, the agents get it in their prompt; Edit changes it
-// (`set`). Edit and making one are a person's at Editor, the agents' only at Admin (it changes what agents do: a setup
-// agent writes them, a session's own agents, Editors of their session, don't). The AGENTS.md files kind
-// (`pi.prompt.agents-files`): while the agents hold one, `AGENTS.md` files reach their prompt, by its three switches;
-// the plugin seeds one in Pi, and a nearer one replaces it for its subtree (`override`). The skills kind
-// (`pi.prompt.skills`): while the agents hold one, the skills found on the machine their conversation works on are
-// listed in their prompt, by its two switches (user skills, project skills); seeded in Pi and overridden as AGENTS.md
-// files are. The prompt templates kind (`pi.prompt.templates`): the prompt templates found on the machine a session
-// works on, which people pick with `/` at the start of a message and the worker fills in at the send (never in the
-// agents' prompt), by its two switches (user templates, project templates); seeded in Pi and overridden as the skills
-// are. Data only (`@earendil-works/p4/v1/prompt`): every facet imports it.
+// The prompt plugin's kinds (`@earendil-works/p4/v1/prompt`): what reaches the agent's prompt besides the harness's.
+// Instructions (target §18): Edit and making one are a person's at Editor, the agents' only at Admin, since it changes
+// what agents do: a setup agent writes them, a session's own agents (Editors of their session) don't.
 
 import { admin, bool, editor, type IdOf, method, obj, opt, type Static, str, viewer } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";

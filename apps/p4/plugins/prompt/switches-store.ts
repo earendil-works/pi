@@ -1,8 +1,6 @@
-// The stores of the prompt plugin's kinds with a user and a project switch (`SkillsStore`, `pi.prompt.skills-store`;
-// `TemplatesStore`, `pi.prompt.templates-store`), and both kinds served over them (`serveSwitchesKinds`, each kind by
-// the one `serveSwitchesKind`): each thing's switches, one keyed document per thing (the key is the thing's id), all
-// on until first written. Never listed, sorted or searched, so a document, not a table: read by key, loaded while held,
-// a write one stored change. A store checks no caller (the things layer admits). Server only.
+// The stores of the prompt plugin's kinds with a user and a project switch (skills, templates), and both kinds served.
+// Each thing's switches are one document keyed by the thing's id, all on until first written. Never listed, sorted or
+// searched, so a document, not a table. A store checks no caller (the things layer admits). Server only.
 
 import {
 	type Ctx,

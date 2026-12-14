@@ -1,26 +1,13 @@
-// The AGENTS.md files the agents' conversations work with, kept per location (as p2's watched prompt loads): one
-// load per location (a machine and a folder) a conversation of the session works at now (the harness's `locations`: a
-// running run's pinned place, else the wanted one), opened as the location appears (a move warms the new folder) and
-// closed as it goes (the old folder's watchers stop), all closed at the worker's end. A load watches before it reads:
-// the candidate files through the location's environment (the global folder and every folder from `/` down to the
-// working one) and the server's global file (one watcher for all the loads, each report marking every load), so a
-// change made during a read is never missed. It reads once at its
-// opening, again at once after a watcher's report (in the background, every switch on: one read at a time, one more
-// when a report came during it), so the keys change before the next request, and at a request whose switches differ
-// from the last read's; between them a request reads nothing (one during a read joins it). Where an environment can't watch (or its watcher
-// failed), the load reads at every request instead (no timers). A request reads through its own environment (the
-// harness's for that request): one with none at its location (Work withdrawn, the machine gone) gets only the server's
-// file, and the load lets the location's watchers and read go, watching and reading again at the next request with one.
-// A request of a conversation whose location is not known (no harness yet) or nowhere reads through the request's
-// environment, as before the loads. The loads know the files' keys (`keys`, one AGENTS.md section each): those of
-// every load's files, merged in prompt order, and of the reads outside a load; a read with every switch on gives a
-// load's (or the outside reads') keys anew, one with fewer adds what it found. A change of that set is told (`onKeys`),
-// so the part is given again with a section more or less: a file created anywhere adds one, a file gone from every
-// location (or its location left) drops one. A file on another machine is keyed with that machine's name, read at
-// each read from what the agents hold (`attachHolding`: the machine they work on is held). Work several callers share
-// (a read, a watch's start) runs under the loads' own context, ended at their close (a load's own close only stops its
-// watchers: a read under way still answers): each caller only waits on it with its own, so one leaving ends it for no
-// other.
+// The AGENTS.md files the agents' conversations work with, kept per location: one load per location in use now.
+// A load watches before it reads, so a change made during a read is never missed; the server's global file has one
+// watcher for all the loads. A load reads at its opening and again at once after a watcher's report (one read at a
+// time, one more when a report came during it), so the keys change before the next request; between them a request
+// reads nothing unless its switches differ from the last read's (one during a read joins it). Where an environment
+// can't watch, the load reads at every request instead (no timers).
+//
+// Work several callers share (a read, a watch's start) runs under the loads' own context, ended at their close (a
+// load's own close only stops its watchers: a read under way still answers): each caller only waits on it with its
+// own, so one leaving ends it for no other.
 
 import {
 	awaitWithContext,

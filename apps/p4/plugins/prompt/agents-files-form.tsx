@@ -1,17 +1,7 @@
-// The AGENTS.md files kind's page parts: its make form (`AgentsFilesMake`: the note and the switches, starting from the
-// AGENTS.md files it overrides when the sheet gives one ("Override here", or "+ New" where one applies from above),
-// else all on; always ready, the frame's Make hands all three on) and its Settings part (`AgentsFilesSettings`: a short
-// note and the switches, shown to a reader and turned by a caller with Edit, each turn saved at once, unless the host
-// shows the part read-only). Under the switches, at every place, the files an agent there gets (`PlaceList`, shared with
-// the skills): in a session, its main conversation's agent, where it works now ("This session's agent gets:"); at a
-// project or Global, a new session's, where new sessions there start (the nearest Session defaults' location, else This device's home: "New sessions here
-// get:"). One row lists them, one full path a line, in prompt order, each whole, as the server finds them there
-// (`AgentsFilesList`, held as the person: the machine rule decides), kept by the switches shown. The switches are those
-// of the thing in effect at the place as the reader sees it (the place's things of the kind, the last let in on and not
-// disabled there): shown under another thing (a nearer one overrides it), the part says so in one line instead, and
-// holds no list. A reader the machine isn't given to sees one line saying the files can't be shown; so do "Reading…",
-// a machine that can't be reached, a session working nowhere, and none found. Read only whatever the reader may edit.
-// One column, desktop and phone alike.
+// The AGENTS.md files kind's make form (`AgentsFilesMake`) and Settings part (`AgentsFilesSettings`).
+// The make form starts from the switches of the AGENTS.md files it overrides when the sheet gives one, else all on.
+// The files listed under the switches are held as the person (the machine rule decides), and only under the thing in
+// effect at the place as the reader sees it: under another thing (a nearer one overrides it), one line says so.
 
 import { Stack } from "@earendil-works/elanor-react";
 import type { ThingId } from "@earendil-works/p4/v1";
