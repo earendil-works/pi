@@ -1,6 +1,8 @@
 // An MCP server's Settings part (`server-settings.tsx`) on page stand-ins, its tools' sheet open: the connection going
 // from connected to connecting draws none of the tools again (the tools stay while it reconnects), and one tool's
-// description changing draws that tool's row alone. The part in a browser on the real server: `web.test.ts`.
+// description changing draws that tool's row alone. Read only (seen from a place below), an Editor sees the status,
+// the tools and the address as a value, nothing to press; a Viewer sees the status and the tools, no field (both moved
+// from `web.test.ts`, ERNDL-1768). The part in a browser on the real server: `web.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -19,7 +21,7 @@ import { SignInForm, type SignInFormProps } from "@earendil-works/p4/v1/web/auth
 import { waitFor } from "@testing-library/dom";
 import { McpServerKind, type McpStatus, type McpTool, type McpTransport } from "../contract.ts";
 import { messages } from "../messages.ts";
-import { McpServerSettings } from "../server-settings.tsx";
+import { McpServerSettings, McpServerStatus } from "../server-settings.tsx";
 import mcpWeb from "../web.tsx";
 
 const pi = ids.workspace("pi");
@@ -94,11 +96,19 @@ describe("an MCP server's tools on the page", () => {
 	});
 });
 
-/** The part for Anna with Edit. */
-function EditPart() {
+/** The part for Anna with Edit, or as its host shows it read only (`readOnly`). */
+function EditPart({ readOnly = false }: { readonly readOnly?: boolean }) {
 	const hold = useThing(McpServerKind, pi, server, []);
 	return hold.kind === "ready" ? (
-		<McpServerSettings held={hold.held} readOnly={false} route={NO_ROUTE} thing={server} workspace={pi} />
+		<McpServerSettings held={hold.held} readOnly={readOnly} route={NO_ROUTE} thing={server} workspace={pi} />
+	) : null;
+}
+
+/** The status line under the server's name, held as its host holds it. */
+function Status() {
+	const hold = useThing(McpServerKind, pi, server, []);
+	return hold.kind === "ready" ? (
+		<McpServerStatus held={hold.held} readOnly={false} route={NO_ROUTE} thing={server} workspace={pi} />
 	) : null;
 }
 
@@ -111,10 +121,14 @@ function FakeSignIn({ onDone }: SignInFormProps) {
 	);
 }
 
-/** The part with Edit on a page: the server's transport and status the case's. */
+/**
+ * The part with Edit on a page (Read alone: `ticks`): the server's transport and status the case's, its tools `listed`
+ * (by default none).
+ */
 async function editable(
 	transport: StandInValue<McpTransport | null>,
 	status: StandInValue<McpStatus>,
+	{ ticks = ["read", "use", "edit"], listed = [] }: { readonly ticks?: string[]; readonly listed?: McpTool[] } = {},
 ): Promise<PageStandIns> {
 	return pageStandIns(
 		{
@@ -123,7 +137,7 @@ async function editable(
 				workspace: pi,
 				kind: ids.kind("pi.things.pi"),
 				name: "Pi",
-				things: [{ thing: server, kind: McpServerKind.name, name: "Files", ticks: ["read", "use", "edit"] }],
+				things: [{ thing: server, kind: McpServerKind.name, name: "Files", ticks }],
 			},
 			components: [componentOf(SignInForm, FakeSignIn)],
 			// The plugin's page facet: its texts.
@@ -132,7 +146,7 @@ async function editable(
 				standIn(McpServerKind, ({ self, answer }) => ({
 					transport: () => transport.watch(self),
 					status: () => status.watch(self),
-					tools: () => constant([]),
+					tools: () => constant(listed),
 					source: () => constant(null),
 					inputSchemas: () => constant({}),
 					outputSchemas: () => constant({}),
@@ -203,6 +217,48 @@ describe("an MCP server's Settings with Edit", () => {
 				["traverse"],
 			),
 		);
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+describe("an MCP server's Settings, read only", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	/** The case's page, connected at `AT_A` with one tool, as `ticks` let the reader in. */
+	const connected = (ticks?: string[]) =>
+		editable(standInValue<McpTransport | null>(AT_A), standInValue<McpStatus>({ kind: "connected" }), {
+			...(ticks === undefined ? {} : { ticks }),
+			listed: tools("Reads").slice(0, 1),
+		});
+
+	it("shows an Editor its address read only, nothing to press", async () => {
+		page = await connected();
+		page.render(<EditPart readOnly />);
+		await waitFor(() =>
+			assert.match(
+				document.querySelector('[data-mcp-transport="http"] [data-mcp-url]')?.textContent ?? "",
+				/a\.example/,
+			),
+		);
+		await shown("[data-mcp-tools-open]");
+		for (const absent of ["[data-mcp-save]", "[data-mcp-reconnect]", "input"])
+			assert.ok(document.querySelector(absent) === null, `no ${absent}`);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("shows a Viewer the status and the tools, no field", async () => {
+		page = await connected(["read"]);
+		page.render(
+			<>
+				<Status />
+				<EditPart />
+			</>,
+		);
+		await shown('[data-mcp-status="connected"]');
+		await shown("[data-mcp-tools-open]");
+		assert.ok(document.querySelector("[data-mcp-url]") === null, "no address field");
+		assert.ok(document.querySelector("[data-mcp-reconnect]") === null, "no Reconnect");
 		assert.deepEqual(page.errors, []);
 	});
 });
