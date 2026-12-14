@@ -194,10 +194,11 @@ summary from the cards' `summary` ("Thought" for a run of only thinking, "used w
 summary) with its step count and the run's time. Its steps are never rows: inside a session area (`useSessionSide`)
 the line is a button with a chevron that shows the run in the steps view (`StepsPane`, `steps-view.tsx` on the Timeline
 stand-in, `stand-ins/timeline.tsx`) at the step in front, the run named by its first step (`stepId`), never by its
-row's key, which follows the row before it; the line keeps its pressed look while the view shows its run
-(`steps-shown.ts`, a page slot per session in which each steps view keeps its own entry, so closing one view leaves
-another's line pressed; a line reads only whether its own run shows). The view finds the run in the rows it builds as the transcript does,
-from the same model (`ConversationModels`), with the streaming answer's steps while the run goes on
+row's key, which follows the row before it; the line keeps its pressed look while its area's view shows its run
+(`steps-shown.ts`, a page slot per session in which each steps view keeps its own entry with its area's key,
+`SessionSide.area`, so closing one view leaves another's line pressed and two areas showing different runs each press
+only their own line; a line reads only whether its own run shows in its area). The view finds the run in the rows it
+builds as the transcript does, from the same model (`ConversationModels`), with the streaming answer's steps while the run goes on
 (`streaming-steps.ts`); a run the loaded entries don't hold shows what to press, while the feed loads, without Read
 or when it failed the view says that instead (`conversation-hold.ts`, the transcript's and the composer's hold too). What a turn's calls made for the reader
 is a `results` row (each card's `result`, `rows/results-row.tsx`): after the turn's answer once the turn is over, under

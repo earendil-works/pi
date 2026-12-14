@@ -11,6 +11,7 @@ import { pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import type { EntryRecord } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
+import { type SessionSide, SessionSideProvider } from "../contract.web.ts";
 import { LiveStore } from "../live-store.ts";
 import { ActivityRow, NO_STEPS } from "../rows/activity-row.tsx";
 import type { CallRef, Step } from "../rows.ts";
@@ -175,19 +176,21 @@ describe("a run's line", () => {
 		}
 		try {
 			page.render(
-				<TranscriptContext value={shared}>
-					{[0, 1, 2].map((at) => (
-						<ActivityRow
-							key={at}
-							line={`act${at}`}
-							steps={[callStep(at, true)]}
-							state="settled"
-							after={false}
-							answeredAt={undefined}
-						/>
-					))}
-					<Showing />
-				</TranscriptContext>,
+				<SessionSideProvider value={AREA}>
+					<TranscriptContext value={shared}>
+						{[0, 1, 2].map((at) => (
+							<ActivityRow
+								key={at}
+								line={`act${at}`}
+								steps={[callStep(at, true)]}
+								state="settled"
+								after={false}
+								answeredAt={undefined}
+							/>
+						))}
+						<Showing />
+					</TranscriptContext>
+				</SessionSideProvider>,
 			);
 			await waitFor(() => assert.equal(document.querySelectorAll("[data-transcript-activity]").length, 3));
 			await waitFor(() => assert.ok(document.querySelector('[data-marked="true false"]') !== null));
@@ -201,3 +204,6 @@ describe("a run's line", () => {
 		}
 	});
 });
+
+/** A session area around the lines and the steps view: a line is marked only where its area's view shows its run. */
+const AREA: SessionSide = { area: "area", open: () => {} };

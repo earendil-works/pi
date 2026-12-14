@@ -38,7 +38,7 @@ describe("a file mention's spot", () => {
 		const at = fileOpenAt({ machine: M1, path: "/home/anna/deploy.md" }, "deploy.md");
 		assert.equal(at.kind, "side");
 		const opened: unknown[][] = [];
-		if (at.kind === "side") at.show({ open: (...args: unknown[]) => opened.push(args) } as SessionSide);
+		if (at.kind === "side") at.show({ area: "area", open: (...args: unknown[]) => opened.push(args) } as SessionSide);
 		assert.deepEqual(opened, [[FilePane, { machine: M1, path: "/home/anna/deploy.md" }]]);
 		assert.deepEqual(filesRoute.format({ machine: M1, path: "/home/anna/deploy.md" }), [
 			M1,
@@ -51,7 +51,7 @@ describe("a file mention's spot", () => {
 	it("opens a folder's chip, its label ending in a slash, in the Files pane at the folder", () => {
 		const at = fileOpenAt({ machine: M1, path: "/home/anna/notes" }, "~/notes/");
 		const opened: unknown[][] = [];
-		if (at.kind === "side") at.show({ open: (...args: unknown[]) => opened.push(args) } as SessionSide);
+		if (at.kind === "side") at.show({ area: "area", open: (...args: unknown[]) => opened.push(args) } as SessionSide);
 		assert.deepEqual(opened, [[FilesPane, { machine: M1, path: "/home/anna/notes" }]]);
 	});
 

@@ -23,7 +23,7 @@ import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { type SidePartToken, useNarrowViewport, useScreenId, type ViewRoute } from "@earendil-works/p4/v1/web";
 import { groupOf, type PaneEdit, type PaneFocus, type PaneId } from "@earendil-works/p4/v1/web/layout";
 import type { SessionSide, SideOpenOptions, SidePlacement } from "@earendil-works/p4/v1/web/transcript";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef } from "react";
 import { type CodingRoute, MAIN } from "./app-route.ts";
 import {
 	type AreaFocus,
@@ -138,15 +138,18 @@ export function useAreaMoves(
 		if (!acted && grid !== stored) setStored(grid);
 	});
 	const act = useMemo(() => areaActions(latest), []);
+	// The area's key, once for its life (`SessionSide.area`).
+	const area = useId();
 	const side = useMemo<SessionSide>(
 		() => ({
+			area,
 			open: (target: SidePartToken<unknown> | ThingId, value?: unknown, options?: SideOpenOptions) => {
 				// The overloads' two forms: a thing's id (a text) with its options, or an entry's token, value, options.
 				if (typeof target === "string") openIn(latest, { kind: "thing", thing: target }, value as SideOpenOptions);
 				else openIn(latest, { kind: "part", part: target.part, value }, options);
 			},
 		}),
-		[],
+		[area],
 	);
 	const openParts = useMemo(
 		() => new Set(Object.values(grid.views).flatMap((view) => (view.kind === "part" ? [view.part] : []))),

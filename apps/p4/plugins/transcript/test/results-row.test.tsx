@@ -236,7 +236,7 @@ describe("PathChip", () => {
 	it("is the chip of what the path names, opening it at the session's side; its words until then", async () => {
 		page = await pageStandIns({ builtIns: BUILT_INS, facets: [{ name: "p4-results-probe", facet: cards }] }, context);
 		const opens: unknown[] = [];
-		const side: SessionSide = { open: (...args: unknown[]) => void opens.push(args) };
+		const side: SessionSide = { area: "area", open: (...args: unknown[]) => void opens.push(args) };
 		page.render(
 			<KnownMentionsContext value={new KnownMentions(where)}>
 				<PathMentionsContext value={paths()}>

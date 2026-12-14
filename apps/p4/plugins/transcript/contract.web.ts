@@ -621,13 +621,18 @@ export const SessionParts = transcriptPlugin.registry<readonly SessionPart[], re
 export type SideOpenOptions = { readonly focus?: boolean };
 
 /**
- * What a session area offers what it shows: open a view in it, a side entry by its token at `value` (none: where it
- * was, else its start), or a thing by its id (seen where it lives, `ThingPlace`, where the reader's `Locate` there lets
- * them in; else from the session where its `Locate` does; a hidden row never counts). A view open already stays where
- * it is; else it goes as a tab into the pane that last took a view other than the transcript, else beside the
- * transcript (a split to its right the first time).
+ * What a session area offers what it shows: its key, and open a view in it, a side entry by its token at `value` (none:
+ * where it was, else its start), or a thing by its id (seen where it lives, `ThingPlace`, where the reader's `Locate`
+ * there lets them in; else from the session where its `Locate` does; a hidden row never counts). A view open already
+ * stays where it is; else it goes as a tab into the pane that last took a view other than the transcript, else beside
+ * the transcript (a split to its right the first time).
  */
 export type SessionSide = {
+	/**
+	 * The area's key, made by its host once per area and kept for its life: page state of one area keys by it (the steps
+	 * marker: a run's line is pressed only where this area's steps view shows it).
+	 */
+	readonly area: string;
 	open<V>(entry: SidePartToken<V>, value?: V, options?: SideOpenOptions): void;
 	open(thing: ThingId, options?: SideOpenOptions): void;
 };

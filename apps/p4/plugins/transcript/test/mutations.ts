@@ -6,7 +6,7 @@
 // view's composer only with Send; a side entry's route of one type from the entry to its host, parsed by its own shape;
 // an opened step's lines (nothing after a card's own part, Waiting whatever draws, pictures counting as output); a
 // turn's results under their heading (none in place), the cards' summaries joined, a settled script's calls' among them
-// by their cards and tools' subjects; `PathChip` the path's chip.
+// by their cards and tools' subjects; `PathChip` the path's chip; a run's line marked only in its own area.
 // `AgentConversation`'s rules (images as references, who sends) are the sessions plugin's.
 // Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/transcript/test/mutations.ts
@@ -755,6 +755,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "if (isFullPath(bare)) return /[\\\\/]./.test(bare) ? bare : undefined;",
 		tests: ["plugins/transcript/test/answer-mentions.test.ts"],
 		fails: "file:///C:/",
+	},
+	{
+		rule: "ERNDL-1789: a run's line is marked only where its own area's steps view shows the run",
+		file: `${T}/steps-shown.ts`,
+		find: "slot.read().some((each) => each.area === area && each.conversation === conversation && each.run === run)",
+		replace: "slot.read().some((each) => each.conversation === conversation && each.run === run)",
+		tests: [`${T}/test/steps-shown.test.tsx`],
+		fails: 'marks("a"), "true false"',
 	},
 ];
 
