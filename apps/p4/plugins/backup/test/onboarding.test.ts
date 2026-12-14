@@ -268,6 +268,7 @@ const heldTargetType = {
 				settings: obj({}),
 				open: async () => ({
 					kind: "open",
+					settings: {},
 					target: {
 						// Only the listing is asked before the pull: it waits for its call's end.
 						remote: {
@@ -285,7 +286,6 @@ const heldTargetType = {
 						close: async () => {},
 					},
 				}),
-				complete: async (settings) => settings,
 				samePlace: () => true,
 			}),
 		),
@@ -548,6 +548,7 @@ describe("a restore under way", () => {
 						settings: obj({}),
 						open: async () => ({
 							kind: "open",
+							settings: {},
 							target: {
 								remote: new FileSystemSyncRemote(new NodeExecutionEnv({ cwd: folder }), folder),
 								// The device's id: the backup's own brand, made here for the test.
@@ -559,7 +560,6 @@ describe("a restore under way", () => {
 								},
 							},
 						}),
-						complete: async (settings) => settings,
 						samePlace: () => true,
 					}),
 				),

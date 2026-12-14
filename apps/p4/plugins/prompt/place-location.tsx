@@ -102,10 +102,7 @@ export function useHomeHere(workspace: WorkspaceId): PlaceLocation {
 }
 
 /** `machine`'s `folder` as a location, one object while both stay; `undefined` without a machine. */
-function usePlaced(
-	machine: MachineId | undefined,
-	folder: FolderPath | typeof HOME_FOLDER | undefined,
-): PlaceLocation | undefined {
+function usePlaced(machine: MachineId | undefined, folder: string | undefined): PlaceLocation | undefined {
 	return useMemo(
 		() => (machine === undefined || folder === undefined ? undefined : { kind: "at", machine, folder }),
 		[machine, folder],
