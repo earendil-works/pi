@@ -97,7 +97,7 @@ const INSTRUCTIONS = [
 	"Pick a page when one person looks at it, nothing it does is saved, and it needs no live Pi data. Anything " +
 		"multiplayer (several people change it), persistent (it keeps data: a board, a calendar) or reading live Pi " +
 		"data, files or machines while open is a plugin instead.",
-	`Make one with make, then show it to the person beside the transcript with ${OPEN}.`,
+	`Make one with make; it shows in the transcript (as do write and edit). Show it beside the transcript with ${OPEN}.`,
 	"Change it with edit (exact replacements in the newest version, each old text occurring exactly once), or write when " +
 		"most of it changes. Every version is kept; read reads one.",
 	"Errors an open page hits (its console's errors, uncaught errors, blocked resources) come with the next request in " +

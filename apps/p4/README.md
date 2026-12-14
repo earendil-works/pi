@@ -121,6 +121,9 @@ first apply; a release records none, its code changes by an upgrade).
   files from a session: `Files` on the server, the download, page and upload routes, the Files pane and the File pane,
   `FilePreview` and the viewers any plugin adds, `FileViewers`; the composer's attachments, uploaded to the
   session's uploads folder);
+  `html-pages` (HTML pages the agent writes, every version kept, each shown in a sandboxed frame of its own origin
+  through the page route, the HTML itself the agents' only; what an open page hits reaches the agents' next request,
+  with who reported it; the tools' cards draw the version a call wrote in the transcript);
   `terminals` (a session's terminals, kept by the machine's pi-env daemon so programs outlive the page, an apply and a
   restart: `Terminals` and the attach socket on the server, the agents' `terminal__*` tools, the Terminals pane below
   the chat, the running terminals in a machine's Settings);
