@@ -98,22 +98,28 @@ async function oneOf(kind: KindName, ctx: Ctx<P4Principal>): Promise<ThingId> {
 	return until((await ctx.get(OneThing, { kind })).thing, (thing) => thing !== "", within(`the one ${kind}`, ctx));
 }
 
-/** Finishes `flow` by device code (approved at once), or by API key for a Radius login. */
+/** pi-ai's Radius flow's way by device code, which the start answers its choice of way with. */
+const BY_DEVICE_CODE = { kind: "option", option: "device-code" } as const;
+
+/**
+ * Finishes `flow` by device code (approved at once: the start answers pi-ai's choice of way, so nothing is asked), or
+ * by API key for a Radius login (its key asked and answered).
+ */
 function finishedSignIn(method: "oauth" | "api_key", who: Person = owner, flow = LOGIN_FLOW): Promise<AttemptId> {
 	return t.host.root(
 		async (ctx) => {
 			const signIns = await ctx.get(CredentialSignIns, { person: who.person });
-			const attempt = await signIns.start({ flow, method }, ctx);
-			const asked = await until(
-				signIns.attempt,
-				(now) => now?.status === "working" && now.prompt !== null,
-				within("the sign-in's question", ctx),
-			);
-			const prompt = asked?.status === "working" ? asked.prompt : null;
-			await signIns.answer(
-				{ prompt: prompt!.prompt, value: method === "oauth" ? "device-code" : "radius-key" },
-				ctx,
-			);
+			const way = method === "oauth" ? BY_DEVICE_CODE : undefined;
+			const attempt = await signIns.start({ flow, method, way }, ctx);
+			if (method === "api_key") {
+				const asked = await until(
+					signIns.attempt,
+					(now) => now?.status === "working" && now.prompt !== null,
+					within("the sign-in's question", ctx),
+				);
+				const prompt = asked?.status === "working" ? asked.prompt : null;
+				await signIns.answer({ prompt: prompt!.prompt, value: "radius-key" }, ctx);
+			}
 			await until(signIns.attempt, (now) => now?.status === "done", within("the sign-in done", ctx));
 			return attempt;
 		},
