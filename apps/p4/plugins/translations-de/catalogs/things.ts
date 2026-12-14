@@ -39,7 +39,6 @@ export const catalog = {
 		mayNotMake: "Du darfst dies hier nicht erstellen.",
 		makePeopleOnly: "Nur Personen erstellen dies: Bitte eine Person darum.",
 		makeAgentsNoUse: "Agenten können diesen Typ nicht verwenden und erstellen ihn daher nicht.",
-		makeOneHere: "Dieser Ort hat bereits eines: Bearbeite es.",
 		makeNeedsViewer: "Dafür ist hier die Rolle Betrachter erforderlich.",
 		makeNeedsParticipant: "Dafür ist hier die Rolle Teilnehmer erforderlich.",
 		makeNeedsEditor: "Dafür ist hier die Rolle Bearbeiter erforderlich.",

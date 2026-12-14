@@ -709,10 +709,10 @@ export class AccessRules implements Asks {
 	 */
 	#makes(workspace: WorkspaceId, here: KindName, role: Role, audience: Audience, memo: MakesMemo | undefined): Makes {
 		const catalog = this.#s.catalog();
+		// One keyed read per `override` kind (a handful), not a walk of every thing living there (instructions add up).
 		const oneHere = new Set<KindName>();
-		for (const { kind } of this.reads.places.index("here").get(workspace).values()) {
-			const listed = catalog.kind(kind);
-			if (listed?.kind === "thing" && listed.override) oneHere.add(kind);
+		for (const kind of catalog.overrides) {
+			if (this.reads.places.index("ofKind").get(workspace, kind).size > 0) oneHere.add(kind);
 		}
 		const basis = memo?.makes;
 		if (

@@ -248,7 +248,7 @@ for (const [form, viewport] of [
 				await w.close();
 			}
 		});
-		// ERNDL-1699: a configuration thing (no view of its own) is shared through its place, never invited to.
+		// ERNDL-1699: a configuration thing is shared through its place, never invited to.
 		it("offers no thing whose kind's face shows no Share", async () => {
 			const w = await pageWorld({
 				as: "owner",

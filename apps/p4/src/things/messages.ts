@@ -46,7 +46,6 @@ export const messages = thingsPlugin.messages({
 		mayNotMake: "You may not make this here.",
 		makePeopleOnly: "Only people make this: ask a person.",
 		makeAgentsNoUse: "Agents can't use this kind, so they don't make it.",
-		makeOneHere: "This place already has one: edit it.",
 		makeNeedsViewer: "This needs Viewer here.",
 		makeNeedsParticipant: "This needs Participant here.",
 		makeNeedsEditor: "This needs Editor here.",

@@ -110,10 +110,15 @@ describe("a kind's page entry", () => {
 				settings: { component: View },
 				make: { component: Make },
 			});
-			thingPage(self, Defaults, { title: title("defaults"), icon: View, views: [] });
+			thingPage(self, Defaults, { title: title("defaults"), icon: View, views: [], configuration: true });
 		});
 		const pages = (await (await pageHost([{ name: "test-board", facet }])).registry(ThingPages, context)).value;
 		assert.deepEqual([...pages.keys()].sort(), [Board.name, Defaults.name]);
+		// Configuration only where the registration says so: Board, left out, is content.
+		assert.deepEqual(
+			[pages.get(Board.name)?.value.configuration, pages.get(Defaults.name)?.value.configuration],
+			[false, true],
+		);
 		const board = pages.get(Board.name)!;
 		assert.equal(board.plugin, "test-board");
 		assert.deepEqual(
@@ -153,12 +158,15 @@ describe("a kind's page entry", () => {
 		assert.deepEqual(errors, []);
 	});
 
-	it("registers a kind without its look, with its data and version chain", async () => {
+	it("registers a kind without its look, with its data and version chain, as content", async () => {
 		const facet = defineFacet((_host, self) => thingPage(self, Remote));
 		const entry = (await (await pageHost([{ name: "test-remote", facet }])).registry(ThingPages, context)).value.get(
 			Remote.name,
 		)?.value;
-		assert.deepEqual([entry?.info, entry?.title, entry?.views], [Remote.info, undefined, []]);
+		assert.deepEqual(
+			[entry?.info, entry?.title, entry?.views, entry?.configuration],
+			[Remote.info, undefined, [], false],
+		);
 	});
 
 	it("keeps a taken kind's entry of the first plugin by name and reports the second", async () => {

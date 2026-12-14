@@ -200,10 +200,18 @@ const ROLES_1503: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1503 a second thing of an override kind in one place is refused naming why",
 		file: "src/things/makes.ts",
-		find: '\tif (kind.kind === "thing" && kind.override && oneHere) return { key: "makeOneHere" };\n',
+		find: '\tif (kind.kind === "thing" && kind.override && oneHere) return { key: "oneHere" };\n',
 		replace: "",
 		tests: ["test/things/making-rules.test.ts"],
-		fails: "makeOneHere",
+		fails: "forbidden oneHere",
+	},
+	{
+		rule: "makes leaves out an override kind living here, read by kind at the place",
+		file: "src/things/access-rules.ts",
+		find: 'if (this.reads.places.index("ofKind").get(workspace, kind).size > 0) oneHere.add(kind);',
+		replace: "",
+		tests: ["test/things/making-rules.test.ts"],
+		fails: "forbidden oneHere",
 	},
 	{
 		rule: "ERNDL-1503 the management listing lists a thing from above once for a Hide holder",
@@ -2418,12 +2426,12 @@ const SHARE: readonly Mutation[] = [
 		fails: "[data-things-share]",
 	},
 	{
-		rule: "ERNDL-1699: a kind with no view of its own shows no Share on its face",
+		rule: "ERNDL-1699: a configuration kind shows no Share on its face",
 		file: "src/things/thing-page.ts",
 		find: "share: page?.face?.share ?? heading?.face?.share ?? !isConfiguration(page),",
 		replace: "share: page?.face?.share ?? heading?.face?.share ?? true,",
 		tests: ["plugins/things/test/settings-kind-face.test.ts"],
-		fails: "no view: configuration, shared through its place",
+		fails: "configuration: shared through its place",
 	},
 	{
 		rule: "ERNDL-1699: a thing offers Opens with only with two views or more",

@@ -4,19 +4,19 @@
 // with one from above reading "Override here"; in Things an interface implemented by more than one offered kind is one
 // row named by its heading ("Model provider"), whose pick lists its kinds as a step of its own, its back control
 // returning to the list (`add-offers.ts`, `offers-hold.tsx`); where the place's workspace kind folds configuration
-// (`workspacePage`'s `configuration`: a session), the configuration kinds (`isConfiguration`) not
-// recommended there go under one row after them, "Configuration" with its line and count, folded shut and opened in
-// place (the fold is the sheet's own state, kept across its steps, never stored or in the address), a search showing
-// the matching ones in Things, marked "Configuration"; one search field, bounded by the query's wire bound, filtering
-// both and kept across the steps. A pick of a kind shows its make step in the same sheet: its make form
-// (`MakeProps`: the sheet's name field inside it, one Make; an override kind's form gets the thing it overrides) or,
-// for a kind without one, the name and Make; its back control returns to where it was picked (the list, "All kinds",
-// or the interface's step, its heading), or with `start` (opened on one kind's form: "+ New"'s menu, Override here)
-// closes the sheet. A kind made elsewhere (the caller's `instead`, else the `MakeElsewhere` registry's entry: the
-// coding app's Session opens its start screen) does that when picked, no make step. Done, with `opens` what was
-// made opens through the view host while the sheet is open (the page takes the sheet's entry, so Back lands where the
-// person was; a make answered after Back opens nothing), then `onAdded` gets it; without, the sheet closes and
-// `onAdded` gets it. The maker is Admin of what they made.
+// (`workspacePage`'s `configuration`: a session), the configuration kinds (`isConfiguration`) not recommended there go
+// under one row after them, "Configuration" with its line and count, folded shut and opened in place (the fold is the
+// sheet's own state, kept across its steps, never stored or in the address), a search showing the matching ones in
+// Things, marked "Configuration"; one search field, bounded by the query's wire bound, filtering both and kept across
+// the steps. A pick of a kind shows its make step in the same sheet: its make form (`MakeProps`: the sheet's name field
+// inside it, one Make; an override kind's form gets the thing it overrides) or, for a kind without one, the name and
+// Make; its back control returns to where it was picked (the list, "All kinds", or the interface's step, its heading),
+// or with `start` (opened on one kind's form: "+ New"'s menu, Override here) closes the sheet. A kind made elsewhere
+// (the caller's `instead`, else the `MakeElsewhere` registry's entry: the coding app's Session opens its start screen)
+// does that when picked, no make step. Done, with `opens` what was made opens through the view host while the sheet is
+// open (the page takes the sheet's entry, so Back lands where the person was; a make answered after Back opens
+// nothing), then `onAdded` gets it; without, the sheet closes and `onAdded` gets it. The maker is Admin of what they
+// made.
 
 import { Button, Heading, Stack, Text } from "@earendil-works/elanor-react";
 import { type KindName, NAME_MAX, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";

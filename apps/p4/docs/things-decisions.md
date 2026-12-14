@@ -3488,19 +3488,25 @@ builds it.
 
 ## Kinds' placement: no one per place, `appliesOnlyBelow` (ERNDL-1800, 2026-12-14)
 
-268. DECIDED (Mario, 2026-12-14, on [ERNDL-1800 Kinds: drop onePerPlace (instructions many per place, hidden below as
-     needed); appliesBelow → appliesOnlyBelow; placement fields
-     documented](https://linear.app/earendil/issue/ERNDL-1800); target §3, §5, §8, §14, §18; supersedes 229's
+268. DECIDED (Mario, 2026-12-14, on [ERNDL-1800 Kinds: drop onePerPlace (instructions many per place, hidden below
+     as needed); appliesBelow → appliesOnlyBelow; placement fields documented](https://linear.app/earendil/issue/ERNDL-1800),
+     with two calls the main session took on the plan, marked below; target §3, §5, §8, §14, §18; supersedes 229's
      `onePerPlace`): **a kind is additive or `override`; instructions are any number per place.**
      - **Problem:** instructions were one per place (`onePerPlace`), so a set of rules at a project was one text, and a
        session below couldn't keep only some of them.
-     - **Taken:** `onePerPlace` dropped (the kind field, its catalog flag, its Settings rule set
-       `onePerPlaceStateOf`). Every instructions thing from Pi down reaches a session's agents, each place's by name,
-       the nearest place last; one hidden at a place on the way (Disable here, the Hide every additive thing has) is
-       left out there and below, its siblings elsewhere keep it. The one-here rule stays for `override` kinds alone.
-     - **`appliesOnlyBelow`** (was `appliesBelow`; one name for the field and its refusal): a kind whose things only
-       shape workspaces made below them (session defaults) lives nowhere that holds no workspaces: not made there,
-       not made with a new leaf, not moved there.
-     - **Configuration is the page registration's word** (Mario, the same day): `thingPage`'s `configuration: true`
-       (left out: content), never read from the kind's views; Share's default and a session's "+ New" fold follow it.
+     - **Taken (Mario):** `onePerPlace` dropped (the kind field, its catalog flag, its Settings rule set
+       `onePerPlaceStateOf`): every instructions thing from Pi down reaches a session's agents, the nearest place last,
+       but one hidden at a place on the way (Disable here, the Hide every additive thing has), which is left out there
+       and below while its siblings elsewhere keep it. The one-here rule stays for `override` kinds alone, one message
+       for the offer and the commit (`oneHere`). `appliesBelow` renamed `appliesOnlyBelow`, one name for the field and
+       its refusal.
+     - **The order within a place (the main session, on the plan):** each place's by name (`compareNames`), sorted by
+       the instructions part at each request; rejected: changing the holding's order for every kind.
+     - **`appliesOnlyBelow` everywhere a thing lands (the main session, folding in a review of the first build):** a kind
+       whose things only shape workspaces made below them (session defaults) lives nowhere that holds no workspaces:
+       not made there, not made with a new leaf, not moved there.
+     - **Configuration is the page registration's word** (Mario, the same day): `thingPage`'s `configuration: true`,
+       never read from the kind's views; Share's default and a session's "+ New" fold follow it. A registration that
+       says nothing, `thingPage(self, Kind)` too, is content (the main session: the simpler rule; it gives the recipe's
+       message of the day and some test kinds Share).
      - Nothing stored changed: the flags are the things layer's data, outside every table and contract fingerprint.

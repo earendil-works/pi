@@ -51,7 +51,7 @@ describe("the sheet's parts", () => {
 	/** The interfaces' headings, as the sheet names them. */
 	const heading = (name: KindName) => (name === MACHINE ? "Machine" : name === PROVIDER ? "Model provider" : name);
 
-	// Configuration kinds (no view of their own), and the sheet's offers with them.
+	// Configuration kinds (their page registration says so), and the sheet's offers with them.
 	const tools = offer(TOOLS, "tools", "Coding tools");
 	const rules = offer(RULES, "prompt", "Instructions");
 	const anthropic = offer(ids.kind("pi.providers.anthropic"), "providers", "Anthropic", PROVIDER);

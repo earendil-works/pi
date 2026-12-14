@@ -213,7 +213,7 @@ describe("the making table (step 2's rows)", () => {
 		assert.deepEqual(await attempt(kim.principal, p, Defaults.name), { offered: true, made: "made" });
 		assert.deepEqual(await attempt(kim.principal, p, Defaults.name), {
 			offered: false,
-			made: "forbidden makeOneHere",
+			made: "forbidden oneHere",
 		});
 		assert.deepEqual(await attempt(AGENTS(), s, Defaults.name), { offered: false, made: "forbidden makeNeedsAdmin" });
 		await role(s, { kind: "agent", session: sessionOf(s) }, "admin");
@@ -472,7 +472,7 @@ describe("the making table (step 4's rows)", () => {
 		// One here: no second (Override here isn't offered again).
 		assert.deepEqual(await attempt(kim.principal, p, Switches.name), {
 			offered: false,
-			made: "forbidden makeOneHere",
+			made: "forbidden oneHere",
 		});
 		await store.remove({ workspace: p, thing: own!, caller: kim.caller }, context);
 		assert.equal(await applying(q, Switches.name), pis, "Pi's applies again");

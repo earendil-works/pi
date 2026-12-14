@@ -50,6 +50,8 @@ export type CatalogKind = {
 /** The registered kinds as `makes` reads them, one per registries' generation (kinds by name). */
 export type MakeCatalog = {
 	readonly kinds: readonly CatalogKind[];
+	/** The `override` thing kinds' names: the only kinds the one-here rule asks about at a place. */
+	readonly overrides: readonly KindName[];
 	/** Workspace kind `kind`'s data; `undefined` while no plugin registers it. */
 	workspaceKind(kind: KindName): CatalogWorkspaceKind | undefined;
 	/** Kind `kind` (a thing kind or a workspace kind); `undefined` while no plugin registers it. */
@@ -90,6 +92,7 @@ export function catalogOf(
 	const byName = new Map(listed.map((kind) => [kind.name, kind]));
 	return {
 		kinds: listed,
+		overrides: listed.flatMap((kind) => (kind.kind === "thing" && kind.override ? [kind.name] : [])),
 		workspaceKind: (kind) => byWorkspaceKind.get(kind),
 		kind: (kind) => byName.get(kind),
 	};
@@ -141,7 +144,7 @@ export type MakeRefusal =
 				| "makeAgentsNoUse"
 				| "leafHoldsNoWorkspaces"
 				| "appliesOnlyBelow"
-				| "makeOneHere";
+				| "oneHere";
 	  }
 	| { readonly key: "makeNeedsRung"; readonly rung: Rung };
 
@@ -166,7 +169,7 @@ export function makeRefusalOf(
 	if (kind.kind === "workspace" && !holdsWorkspaces) return { key: "leafHoldsNoWorkspaces" };
 	if (kind.kind === "thing" && kind.appliesOnlyBelow && !holdsWorkspaces) return { key: "appliesOnlyBelow" };
 	if (!reaches(role, make.atLeast[audience])) return { key: "makeNeedsRung", rung: make.atLeast[audience] };
-	if (kind.kind === "thing" && kind.override && oneHere) return { key: "makeOneHere" };
+	if (kind.kind === "thing" && kind.override && oneHere) return { key: "oneHere" };
 	return undefined;
 }
 

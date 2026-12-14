@@ -165,3 +165,36 @@ describe("the instructions kind's harness part", () => {
 		});
 	});
 });
+
+// Astra's review: the fixture's depths were read place by place and a missing one taken as 0, so a move between the
+// reads gave an order no holding ever gives. Now one server answer for the session's agents decides them.
+describe("what the part is given (`kindServer`'s giving)", () => {
+	it("gives each thing its depth from the server's answer for the session's agents, after a move too", async () => {
+		const inner = await n.things.makeWorkspace(
+			{ kind: Place.name, workspace: s1, name: "Inner", input: {}, by: BY },
+			context,
+		);
+		const zebra = await n.thingIn(n.pi, "Zebra", { text: "Zebra" });
+		const alpha = await n.thingIn(inner, "Alpha", { text: "Alpha" });
+		const depths = (held: readonly HeldThing<typeof InstructionsKind>[]) => held.map(({ depth }) => depth);
+		await giving([alpha, zebra], async (_part, _ctx, held) => assert.deepEqual(depths(held), [0, 2]), inner);
+		await n.things.move({ from: n.pi, workspace: s1, thing: zebra }, context);
+		await giving(
+			[alpha, zebra],
+			async (part, _ctx, held) => {
+				assert.deepEqual(depths(held), [0, 1], "moved one place down");
+				assert.match(String(await render(sections(part)[0])), /Zebra[\s\S]*Alpha/, "the place above first");
+			},
+			inner,
+		);
+	});
+
+	it("refuses a thing the session's agents aren't given there", async () => {
+		const elsewhere = await n.things.makeWorkspace(
+			{ kind: Place.name, workspace: n.pi, name: "Elsewhere", input: {}, by: BY },
+			context,
+		);
+		const away = await n.thingIn(elsewhere, "Away", { text: "Not on the path." });
+		await refused(giving([away], async () => {}));
+	});
+});

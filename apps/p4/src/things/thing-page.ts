@@ -2,15 +2,14 @@
 // `workspacePage` workspaces of a workspace kind (target §8), `pluginTitle` how to head a plugin's kinds in the add
 // dialog, and `useThing`/`useWorkspace` hold one thing or workspace by id. What a Settings face shows around a kind's
 // own parts (Share, the Manage rows) is the kind's `face` (`ThingFace`, `WorkspaceFace`), an interface's owner's for
-// the kinds implementing it (`interfaceHeading`), else derived from the kind (`thingFaceOf`, `workspaceFaceOf`); a
-// kind its page registration says is configuration (`configuration: true`, `isConfiguration`) is shared through its
-// place, and a workspace kind's "+ New" may fold it. A
-// kind's views and its Settings parts get the thing as the person reads it (`ThingViewProps.held`, a `Held` snapshot
-// with the members the registration names in `read`): `thingPage` holds it and draws loading, unavailable and failed
-// itself, so a view renders only once its hold is ready; its hosts key it by its target (another thing is another mount:
-// `HostedShown`, `ThingPart`). Every call of a facet's setup goes into the facet's one contribution to
-// `pi.things.pages` (the collector, target §19); the first by plugin name wins a kind, a second is
-// reported. Tokens, data and hooks, in the base's page code (`/v1/web`).
+// the kinds implementing it (`interfaceHeading`), else derived from the kind (`thingFaceOf`, `workspaceFaceOf`); a kind
+// its page registration says is configuration (`configuration: true`, `isConfiguration`) is shared through its place,
+// and a workspace kind's "+ New" may fold it. A kind's views and its Settings parts get the thing as the person reads
+// it (`ThingViewProps.held`, a `Held` snapshot with the members the registration names in `read`): `thingPage` holds it
+// and draws loading, unavailable and failed itself, so a view renders only once its hold is ready; its hosts key it by
+// its target (another thing is another mount: `HostedShown`, `ThingPart`). Every call of a facet's setup goes into the
+// facet's one contribution to `pi.things.pages` (the collector, target §19); the first by plugin name wins a kind, a
+// second is reported. Tokens, data and hooks, in the base's page code (`/v1/web`).
 
 import type {
 	Contract,
@@ -160,12 +159,12 @@ export type ThingPageParts<
 	/** What its Settings face shows around its parts (see `ThingFace`); left out, its interface's, else derived. */
 	readonly face?: ThingFace;
 	/**
-	 * Whether it is configuration (`true`): it shapes how the places below work (coding tools, instructions, session
-	 * defaults, a login), against content people open and work in (a notebook; left out). Configuration is shared
+	 * `true` for configuration: it shapes how the places below work (coding tools, instructions, session defaults, a
+	 * login), against content people open and work in (a notebook; left out, as with no parts). Configuration is shared
 	 * through its place (no Share of its own by default, `thingFaceOf`) and a workspace kind's "+ New" may fold it
 	 * (`WorkspacePageParts`' `configuration`: a session's).
 	 */
-	readonly configuration?: boolean;
+	readonly configuration?: true;
 };
 
 /** A row of a Settings face's Manage a host may offer (`Settings`' `manage`), Opens with among them. */

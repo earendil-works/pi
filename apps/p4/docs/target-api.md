@@ -4570,9 +4570,11 @@ Imported from their plugin's contract (`@earendil-works/p4/v1/<plugin>`, section
 Instructions' `text` is given by their one Read tick (`for: "all"`), so people present read it in the kind's Settings
 part (its only page part: no views) and an agent holding Read gets it in its prompt. The prompt plugin's worker gives
 one section, key `workspace_instructions` (Durable reserves `instructions`): the line "Project specific instructions:",
-then each non-empty text as `<instructions id="<thing id>" name="<name, escaped>">…</instructions>`, nearest last; with
-no text left (none held too) the section is left out, as pi sends nothing without instructions. A thing that goes away keeps its last text there until the
-harness gives the part again without it. AGENTS.md files' switches are given by their Read tick too: people see them in
+then each non-empty text as `<instructions id="<thing id>" name="<name, escaped>">…</instructions>`, the farthest
+place's first, each place's by name (`compareNames`: the folded name, the id breaking ties), ordered at each request so
+a rename reorders at the next one; one hidden at a place on the way is never held there; with no text left (none held
+too) the section is left out, as pi sends nothing without instructions. A thing that goes away keeps its last text
+there until the harness gives the part again without it. AGENTS.md files' switches are given by their Read tick too: people see them in
 the kind's Settings part (a short note and the switches, each turn saved at once with Edit; no views), and the nearest
 one an agent holds gives a heading section (`project_context`) and one section per file, keyed by the file's full path
 (`tag: false`; a file read on another machine than the server's keyed `<machine name>:<path>`, the name the agents'
