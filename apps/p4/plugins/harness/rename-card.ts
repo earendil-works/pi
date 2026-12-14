@@ -1,8 +1,8 @@
 // The agents' `rename` tool's name and its card (target §18, "Tool cards"): "Renamed to “Release plan”"
-// ("Renaming" while it runs; "Renamed 2 times" in a turn's activity row), the name from the call's arguments, whole or
-// in a settled script's cut text. The transcript's normal card: not standalone. Browser-safe.
+// ("Renaming" while it runs; "Renamed 2 times" in a turn's activity row), the name from the call's whole arguments (a
+// settled script's cut text, no longer JSON, names none). The transcript's normal card: not standalone. Browser-safe.
 
-import { agentTool, type JsonObject, Workspace } from "@earendil-works/p4/v1";
+import { agentTool, Workspace } from "@earendil-works/p4/v1";
 import type { CardCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
 import { messages } from "./messages.ts";
 
@@ -22,17 +22,9 @@ function quoted(call: CardCall): string | undefined {
 	return name === undefined ? undefined : `“${name}”`;
 }
 
-/** The name a call's arguments give (a model's: a trust boundary), whole or in a settled script's cut text. */
+/** The name a call's whole arguments give (a model's: a trust boundary); a cut text gives none. */
 function nameOf(call: CardCall): string | undefined {
-	let args: JsonObject;
-	if (call.args.kind === "object") args = call.args.value;
-	else {
-		try {
-			args = JSON.parse(call.args.text) as JsonObject;
-		} catch {
-			// Cut short: no name to show.
-			return undefined;
-		}
-	}
-	return typeof args.name === "string" ? args.name : undefined;
+	if (call.args.kind === "cut") return undefined;
+	const { name } = call.args.value;
+	return typeof name === "string" ? name : undefined;
 }
