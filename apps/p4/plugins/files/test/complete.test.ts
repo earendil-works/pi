@@ -170,7 +170,7 @@ describe("a link among equals", () => {
 				found.entries.slice(0, 2),
 				[
 					{ name: "target", kind: "directory" },
-					{ name: "z", kind: "directory" },
+					{ name: "z", kind: "directory", placed: outside },
 				],
 				"the folders first among equals, the linked one too",
 			);

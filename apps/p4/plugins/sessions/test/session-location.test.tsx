@@ -47,6 +47,7 @@ import {
 import { FolderPicker, type FolderPickerProps } from "@earendil-works/p4/v1/web/files";
 import { waitFor } from "@testing-library/dom";
 import { type ComponentType, useState } from "react";
+import { servedFolders } from "../../../test/folder-stand-in.ts";
 import { LocationPicker, type LocationPickerProps } from "../contract.web.ts";
 import { LocationPickerView } from "../location-picker.tsx";
 import { LocationChoices } from "../location-sheet.tsx";
@@ -86,14 +87,16 @@ const usable = standInValue(true);
 /** What `Files`' admission reads: `usable`, live. */
 const Usable = plugin("test.machine-use").local("usable", { version: 1, params: {}, members: { now: bool() } });
 
-/** The machine the session works on, and its home. */
+/** The machine the session works on (its list row), its home and its folders (none listed). */
 const MACHINES = standInRows("machines", ordered(MachineRow, { key: ["machine"], order: ["sortName", "machine"] }), [
 	{ machine, name: "slayer", sortName: "slayer", usable: true, agentsWork: true, status: "ready" },
 ]);
 const MACHINE: StandIn = {
-	serve: (host) => {
+	serve: (host, calls) => {
 		MACHINES.serve(host);
 		host.serve(Usable, (_params, self) => ({ now: usable.watch(self) }));
+		// The real picker lists the folder shown (empty here) through its `FolderListing`.
+		servedFolders(async () => [], []).serve(host, calls);
 		host.serve(
 			Machines,
 			(_params, _principal, _admitted, self) => ({ machines: MACHINES.list(self, "machines").value }),
