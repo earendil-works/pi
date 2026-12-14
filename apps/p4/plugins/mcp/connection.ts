@@ -1,20 +1,18 @@
-// One MCP server's connection on Pi's server (`McpConnection { server }`): a local object every holder of the server
-// thing shares, so the server is connected while anyone holds it (Settings open, an agent's session working) and the
-// connection (a program on This device with it) ends with the last holder. It follows the server's stored transport
-// and sign-in: a new transport empties the tools and starts over, a new sign-in starts over. Its attempts (`Attempts`)
-// connect, then list the tools (none for a server without the tools capability) and list them again at each change the
-// server announces (on the 2026-07-28 revision, over a `subscriptions/listen` stream kept open; `mcp-session.ts`,
-// shared with the worker's servers of `mcp.json` files); calls go out only
-// once the first listing is in. An error the client reports, or a call failing outside JSON-RPC, checks that the
-// server still answers (`ping`): one that doesn't, or a server that ended the connection, starts over after a pause
-// (1 s, doubling to 60 s; from 1 s again after a connection that lasted a minute), the tools kept meanwhile. Chord's
-// own routine backoff doesn't serve: a server that is down would report `routine_failed` at every try, and Reconnect
-// or a new transport must skip the pause. With a sign-in source (`McpSignInSources`: the Pi's Radius sign-in for
-// Radius's server), requests carry its token, fresh at each one; signed out there, the server waits for that sign-in
-// to change. With a sign-in of its own, requests carry its access token, refreshed when it runs out (the rotated
-// tokens written back to Secrets, `credential.ts`); a 401 that no refresh satisfies waits for a sign-in (or
-// `reconnect`). An attempt that ends closes its client and waits for a connect still under way, so a program never
-// outlives its attempt. Status and tools live in memory: a restart lists them again.
+// One MCP server's connection on Pi's server (`McpConnection { server }`), shared by every holder of the server thing.
+// It is connected while anyone holds it (Settings open, an agent's session working); the connection (a program on This
+// device with it) ends with the last holder. Calls go out only once the first listing is in.
+//
+// A server that no longer answers `ping`, or ended the connection, starts over after a pause (1 s, doubling to 60 s;
+// from 1 s again after a connection that lasted a minute), its tools kept meanwhile. Chord's routine backoff doesn't
+// serve: a server that is down would report `routine_failed` at every try, and Reconnect or a new transport must skip
+// the pause.
+//
+// With a sign-in source, requests carry its token, fresh at each one; signed out there, the server waits for that
+// sign-in to change. A sign-in of its own refreshes its access token when it runs out (the rotated tokens written back
+// to Secrets); a 401 that no refresh satisfies waits for a sign-in (or `reconnect`).
+//
+// An attempt that ends closes its client and waits for a connect still under way, so a program never outlives its
+// attempt. Status and tools live in memory: a restart lists them again.
 import {
 	arr,
 	awaitWithContext,

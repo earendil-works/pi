@@ -1,12 +1,8 @@
-// The MCP server's sign-in flow (`CredentialFlows`, named as the kind: `MCP_FLOW`): OAuth at the authorization server
-// of the HTTP MCP server the attempt is for. Only the kind starts it (`startSignIn`, behind Edit), so the flow reads
-// the server's stored address and last challenge (its resource metadata and scope, `McpConnection`) without checking
-// the person. An address that isn't HTTPS signs in only on this machine (loopback): a token never travels in clear
-// text. The browser returns to Auth's callback on the page's admitted origin when that is HTTPS (`OAUTH_CALLBACK_PATH`,
-// delivered through Auth's `OAuthReturnReceiver`), else to a loopback listener. In either case the person can paste the
-// return address instead. It answers the credential (`McpCredential`): the address and pi-mcp's OAuth state there.
-// Auth's prompts and notices carry text, not messages. The authorization server's own words, which may echo what was
-// sent, stay out of failures.
+// The MCP server's sign-in flow (`CredentialFlows`, `MCP_FLOW`): OAuth at the HTTP MCP server's authorization server.
+// Only the kind starts it (`startSignIn`, behind Edit), so the flow reads the server's stored address and last
+// challenge without checking the person. An address that isn't HTTPS signs in only on this machine (loopback): a token
+// never travels in clear text. The browser returns to Auth's callback when the page's admitted origin is HTTPS, else to
+// a loopback listener. The authorization server's own words, which may echo what was sent, stay out of failures.
 
 import {
 	awaitWithContext,

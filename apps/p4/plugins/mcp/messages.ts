@@ -1,6 +1,4 @@
-// The mcp plugin's texts people see: the MCP server's title and ticks, its Make form and Settings part with its
-// sign-in, what its connection's status and problems say, and the refusals a person can cause. Imported by the contract and by every
-// facet that renders.
+// The mcp plugin's texts people see. Imported by the contract and by every facet that renders.
 
 import { mcpPlugin } from "./plugin.ts";
 

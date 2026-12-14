@@ -1,12 +1,7 @@
-// The tools of the `mcp.json` files' servers in code mode (`fileTools`), beside the MCP server things' in one naming
-// (`worker.ts`): a server is named by its name in its file, one namespace `mcp__<server>` for the servers of that name
-// part at every location the session's conversations work at, its tools those any of them lists (a tool listed at two
-// locations declared as the first, in the places' order, lists it). The server things name theirs first: a file server
-// whose part a thing has (or a thing's hashed part) gets a short hash of its name after it (`hashedPart`), stable
-// whatever else runs. A server whose tools are still coming (`FileServerRun.starting`, none of that name listing yet)
-// gives its namespace marked pending: a script may call its tools already, and the call waits for them. A call goes to
-// the server of that name part at the calling conversation's location now (`OpenHarness.location`), refused where none
-// runs there (another location's server never answers for it) and once that server no longer lists the tool.
+// The tools of the `mcp.json` files' servers in code mode (`fileTools`), named beside the MCP server things' tools.
+// The server things name theirs first: a file server whose part a thing has gets a short hash of its name after it,
+// stable whatever else runs. One namespace serves that name at every location; a call goes to the server at the calling
+// conversation's location now: another location's server never answers for it.
 
 import { forbidden } from "@earendil-works/p4/v1";
 import { conversationKey, type Location } from "@earendil-works/p4/v1/harness";

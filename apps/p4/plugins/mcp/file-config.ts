@@ -1,15 +1,13 @@
-// The `mcp.json` files a session's worker reads where the agents work, checked: the machine's own file (`~/.pi/p4/mcp.json`
-// on the session's machine) and the project's (`.pi/mcp.json` in the working folder). Both are untrusted (whoever can
-// write the machine's files wrote them, and the agents can edit them), so they may only start programs where the
-// agents already run commands: stdio servers only, run at the location with the machine's own environment. Refused,
-// each with its reason: HTTP servers (not loaded from a file yet: where their requests run and where their sign-in goes
-// is open; they are added in Settings as MCP servers), credentials
-// (`auth`, `oauth`, `headers`: a file does not choose where a credential goes), placement (`runOn`, `shared`), and
-// `${NAME}` anywhere but as an environment value naming its own variable (`"TOKEN": "${TOKEN}"`, left out: the program
-// inherits the machine's `TOKEN`), since Pi expands no variables. The project's file may also turn a server of the
-// machine's file on or off (an entry with `enabled` alone, as pi reads project files); it never redefines one. Two
-// servers whose names would give the same tool names (`a-b`, `a_b`) are refused after the first. Pure: the worker's
-// loads read the files, this checks their text.
+// Checks the `mcp.json` files a session's worker reads: the machine's (`~/.pi/p4/mcp.json`) and the project's.
+// Both are untrusted (whoever can write the machine's files wrote them, and the agents can edit them), so they may only
+// start programs where the agents already run commands: stdio servers only, run with the machine's own environment.
+// Refused: HTTP servers (where their requests run and their sign-in goes is open; they are added in Settings),
+// credentials (a file does not choose where a credential goes), placement, and `${NAME}` except as an environment value
+// naming its own variable (left out: the program inherits it), since Pi expands no variables.
+//
+// The project's file may turn a server of the machine's file on or off; it never redefines one. Two servers whose names
+// would give the same tool names (`a-b`, `a_b`) are refused after the first. Pure: the worker's loads read the files,
+// this checks their text.
 
 import { isMcpServerOverride, STATELESS_PROTOCOL_VERSION, validateMcpServerConfig } from "@earendil-works/p4/v1/worker";
 

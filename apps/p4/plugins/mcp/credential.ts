@@ -1,8 +1,6 @@
-// An MCP server's sign-in as Pi keeps it: how Pi names itself to the server's authorization server (`PI_CLIENT`), the
-// credential the flow answers (`McpCredential`: the address it signed in at, and pi-mcp's OAuth state there: the client
-// Pi registered and its tokens), as bytes in Secrets (`encodeCredential`), and the store a connection's auth provider
-// reads and refreshes it through (`SecretOAuthStore`): the state read once, a refresh's rotated tokens written back under
-// the same token. Server code of this plugin only.
+// An MCP server's sign-in as Pi keeps it: the OAuth credential, as bytes in Secrets, and the store that refreshes it.
+// The state is read once; a refresh's rotated tokens are written back under the same token. Server code of this plugin
+// only.
 
 import type { Context, Reference } from "@earendil-works/p4/v1";
 import type { McpClientMetadataDocuments, McpOAuthServerStore, McpOAuthState } from "@earendil-works/p4/v1/server";

@@ -1,9 +1,4 @@
-// How an MCP server's tools look in code mode on a session's worker, for the MCP server things (`worker.ts`) and the
-// servers of `mcp.json` files (`file-tools.ts`) alike: a server's name as the part of its tools' names (`namePart`,
-// with a short hash after it where another server has that part, `hashedPart`), its namespace (`namespaceOf`: its
-// name, its one-line summary and its instructions), a tool's declaration (`toolShape`: its description, its input
-// schema as its parameters, its output schema typing its structured output) and its answer (`answerOf`: the server's
-// `CallToolResult` as model content, and whole, but its `_meta`, for scripts).
+// How an MCP server's tools look in code mode on a session's worker, for server things and `mcp.json` servers alike.
 
 import { createHash } from "node:crypto";
 import type { JsonValue } from "@earendil-works/p4/v1";

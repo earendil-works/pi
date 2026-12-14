@@ -1,13 +1,6 @@
-// The MCP server's Settings face: the status line under its name (`McpServerStatus`: Connected with its tools' count,
-// Connecting…, Can't connect, Needs a sign-in), and its Settings part (`McpServerSettings`): what went wrong in plain
-// words with the details to expand or copy, "Tools 3 ›" opening the tools the server lists in a sheet, then for Edit
-// (unless the part is read-only) how it is reached (`TransportFields`: as edited, else the server's own, followed, so
-// another editor's save shows) with Save once changed, Sign in while the server asks for it (its sheet the row's own:
-// it goes with the server's HTTP address), Sign in again and Sign out while a sign-in is kept (Auth's sign-in form in a sheet,
-// started through the server, its finished attempt handed to `signIn`), and Reconnect; read only (shown from above),
-// how it is reached as values (`TransportRows`), nothing to press. A server signed in through a
-// sign-in source (Radius's) says so, and offers Reconnect alone: its address and sign-in are the source's.
-// A reader without Edit sees the status, the problem and the tools. One column, desktop and phone alike.
+// The MCP server's Settings face: its status line (`McpServerStatus`) and its Settings part (`McpServerSettings`).
+// The Sign in sheet is the row's own: it goes with the server's HTTP address. A server signed in through a sign-in
+// source (Radius's) offers Reconnect alone: its address and sign-in are the source's. One column, desktop and phone.
 
 import { Button, CodeSnippet, Collapsible, CopyButton, Stack, Text } from "@earendil-works/elanor-react";
 import type { Context, Problem } from "@earendil-works/p4/v1";

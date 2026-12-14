@@ -1,9 +1,6 @@
-// What a failed MCP connection says to a person: in plain words (an address that can't be reached, an HTTP status, an
-// answer that isn't MCP, an error the server answered, a program that wasn't found or ended, a server that ended the
-// connection, no answer in time), and the error's own words with the end of what the program wrote to its error output
-// as the details the person may expand or copy. An unknown failure says Pi couldn't connect, its words in the details.
-// Pi's server (`connection.ts`) and a session's worker (`file-server.ts`) both read failures here, each handing over
-// pi-mcp's error classes from its own API (`McpErrors`): this module imports only types of either.
+// What a failed MCP connection says to a person: plain words, with the error's own words as the details.
+// Pi's server and a session's worker both read failures here, each handing over pi-mcp's error classes from its own
+// API (`McpErrors`): this module imports only types of either.
 
 import type { MessageData, Problem } from "@earendil-works/p4/v1";
 import type {

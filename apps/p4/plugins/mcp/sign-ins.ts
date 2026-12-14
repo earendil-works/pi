@@ -1,12 +1,10 @@
 // The MCP servers' sign-ins on the server (`McpSignIns`): the store's one writer, so the Secrets each server's sign-in
-// is kept in follow what the store selects. A transport change (another address drops the sign-in), a kept sign-in
-// (its credential put into Secrets, then selected while the server is still at the address it signed in at; refused,
-// it goes again) and a dropped one each retire the replaced token, which then leaves Secrets and the store's list as
-// best it can (a failure is reported; the next write, or the next activation, tries again). Before it goes live, every
-// secret of a server the store no longer selects is removed: one a sign-in put but never selected (interrupted)
-// included. A server signed in through a sign-in source (`McpSignInSources`) is made only by the source's plugin, at
-// the source's address; its deletion is told to the source. Server code of this plugin only: the server kind
-// (`mcp-server.ts`) checks who may.
+// is kept in follow what the store selects. A kept sign-in's credential is put into Secrets, then selected only while
+// the server is still at the address it signed in at (refused, it goes again). A replaced token is retired, then leaves
+// Secrets and the store's list as best it can (a failure is reported; the next write, or the next activation, tries
+// again). Before it goes live, every secret of a server the store no longer selects is removed, an interrupted
+// sign-in's included. A server signed in through a sign-in source is made only by the source's plugin, at the source's
+// address. Server code of this plugin only: the server kind checks who may.
 
 import {
 	type Ctx,

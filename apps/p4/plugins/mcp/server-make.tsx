@@ -1,7 +1,4 @@
-// The MCP server's make form, as rows under the make step's frame (`MakeProps`): how the server is reached
-// (`TransportFields`); Make is held, with what is missing said, until the fields give a transport. The frame's name
-// follows the address's host, or the command's first argument naming the server (`npx -y @acme/files` → `files`),
-// until the person edits it. One column, desktop and phone alike.
+// The MCP server's make form, as rows under the make step's frame (`MakeProps`). One column, desktop and phone alike.
 
 import { type MakeProps, useMakeState, useMessages } from "@earendil-works/p4/v1/web";
 import { useMemo, useState } from "react";

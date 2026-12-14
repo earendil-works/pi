@@ -1,10 +1,7 @@
-// The mcp plugin's store (`pi.mcp.store`): each MCP server's own data, one keyed document per server (the key is its
-// id): how it is reached, the Secrets token of its sign-in (its OAuth client and tokens, `credential.ts`), and the
-// tokens replaced since that still wait to leave Secrets. Read by key, never listed: a document, not a table. It checks
-// no caller and touches no secret: `McpSignIns` (`sign-ins.ts`) is its one writer, and the connection
-// (`connection.ts`) follows what it holds. A new address drops the sign-in (it was the old address's); a selected token
-// whose address changed meanwhile is refused. Version 2 renamed the token and listed the retired ones, version 3 added
-// the source, version 4 stores a folder unbounded (a Windows one too); older documents migrate when read.
+// The mcp plugin's store (`pi.mcp.store`): each MCP server's own data, one document per server keyed by its id.
+// Read by key, never listed: a document, not a table. It checks no caller and touches no secret: `McpSignIns` is its
+// one writer. A new address drops the sign-in (it was the old address's); a selected token whose address changed
+// meanwhile is refused. Older documents migrate when read.
 
 import {
 	arr,

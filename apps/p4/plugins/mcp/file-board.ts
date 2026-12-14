@@ -1,13 +1,14 @@
-// The file servers' status on the server (`file-status.ts`): one board per session (`FileBoard`, in memory) keeps the
-// last report of the session's worker with that worker's incarnation, and shows it only while the worker that sent it
-// still holds its `McpFileReport`, as Chord's presence lists it (`host.references`, design §19): an idle stop releases
-// that hold, a killed worker's link drops, and either takes its entry out in the batch where it happens, so the status
-// turns `null` then (nothing stored, nothing timed). One host-wide object (`FileReporters`) groups that list by session
-// once per change, each session's reporting incarnations kept as the same array while unchanged; each board reads its
-// session's row, so a worker starting or stopping costs one walk of the list, not one per board. A new worker has a new incarnation: the last worker's report
-// never shows for it. `McpFileReport` says `missing` while the board shows nothing, so the worker reports again after
-// anything that lost its report (this plugin's reload on the server starts the board over). Pages read the board
-// through `McpFileStatus` and hold nothing on the worker.
+// The file servers' status on the server: one in-memory board per session (`FileBoard`) keeps its worker's last report.
+// It shows a report only while the worker that sent it still holds its `McpFileReport`, as Chord's presence lists it
+// (`host.references`): an idle stop or a killed worker's link takes the entry out in the batch where it happens, so
+// the status turns `null` (nothing stored, nothing timed). A new worker has a new incarnation: the last worker's report
+// never shows for it.
+//
+// One host-wide `FileReporters` groups that list by session once per change, so a worker starting or stopping costs
+// one walk of the list, not one per board.
+//
+// `McpFileReport` says `missing` while the board shows nothing, so the worker reports again after anything that lost
+// its report (this plugin's reload on the server starts the board over).
 
 import {
 	type Admission,
