@@ -524,8 +524,8 @@ describe("page stand-ins: the address and sheets", () => {
 		const before = page.log.moves.length;
 		page.render(<MountedSheet ended={ended} name="a" />);
 		await page.screen.findByText("a open");
-		assert.deepEqual(kinds(page, before), ["push"], "one push");
 		assert.deepEqual(ended, [], "the replay ended nothing");
+		assert.deepEqual(kinds(page, before), ["push"], "one push");
 		flushSync(() => page!.render(<p>gone</p>));
 		// Released within the turn, no timer: its opener told by the next task.
 		await Promise.resolve();
