@@ -85,22 +85,22 @@ enum RuntimeCopyError: Error, Equatable {
 /// folder that keeps the copies (made when missing, and kept out of Time Machine).
 ///
 /// It blocks: about 1 s for p4's payload on an M2, and longer while another process copies; never call it on
-/// the main actor. The key is hashed from the manifest in pieces: the manifest (4.3 MB for p4's payload) is read whole
-/// only to make a copy, as a block that malloc keeps once freed (measured).
+/// the main actor. Read whole, the manifest is a 4.3 MB block that malloc keeps dirty once freed (measured), so the key
+/// is hashed in pieces and the manifest is read whole only to make a copy.
 func copyRuntime(from payload: URL, into root: URL) throws -> RuntimeCopy {
 	let manifest = payload.appending(path: "MANIFEST", directoryHint: .notDirectory)
 	guard let key = try? sha256(of: manifest) else { throw RuntimeCopyError.noManifest(manifest) }
 	return try copyRuntime(key: key, from: payload, into: root)
 }
 
-/// `copyRuntime(from:into:)` with the key of the payload's manifest as read before the lock.
-func copyRuntime(key: String, from payload: URL, into root: URL) throws -> RuntimeCopy {
+/// `copyRuntime(from:into:)` with the sha256 of the payload's manifest as read before the lock: the copy's key.
+func copyRuntime(key: SHA256.Digest, from payload: URL, into root: URL) throws -> RuntimeCopy {
 	try makeRoot(root)
 	let lock = try RuntimeLock(root)
 	defer { lock.release() }
 	// Also when the copy is there: a crashed copy of another payload would otherwise stay as long as this one is used.
 	removeStaging(in: root)
-	let directory = root.appending(path: key, directoryHint: .isDirectory)
+	let directory = root.appending(path: key.hex, directoryHint: .isDirectory)
 	if !FileManager.default.fileExists(atPath: directory.path(percentEncoded: false)) {
 		let staging = stagingFolder(in: root)
 		do {
@@ -108,7 +108,7 @@ func copyRuntime(key: String, from payload: URL, into root: URL) throws -> Runti
 			// The key comes from the manifest read before the clone: an app replaced in between (an update) would put
 			// another build under it. The staged manifest is the one the check holds the copy to.
 			guard let manifest = try? Data(contentsOf: staging.appending(path: "MANIFEST")),
-				SHA256.hash(data: manifest).hex == key
+				SHA256.hash(data: manifest) == key
 			else { throw RuntimeCopyError.changed }
 			let entries = try manifestEntries(manifest)
 			let executables = try check(staging, against: entries)
@@ -123,7 +123,7 @@ func copyRuntime(key: String, from payload: URL, into root: URL) throws -> Runti
 			throw error
 		}
 	}
-	return RuntimeCopy(key: key, directory: directory, build: try runtimeBuild(in: directory))
+	return RuntimeCopy(key: key.hex, directory: directory, build: try runtimeBuild(in: directory))
 }
 
 /// `root`, made when missing and kept out of Time Machine: about 420 MiB a copy (with pi-env's daemons, 2026-12-08),
@@ -235,27 +235,29 @@ private func check(_ copy: URL, against entries: [String: ManifestEntry]) throws
 
 /// Checks every file of `entries` in `copy` against its sha256: for a copy made file by file (6 s for p4's payload).
 private func checkHashes(_ copy: URL, against entries: [String: ManifestEntry]) throws {
-	for (path, entry) in entries where try sha256(of: copy.appending(path: path)) != entry.sha256 {
-		throw RuntimeCopyError.differs(path)
+	for (path, entry) in entries {
+		guard try sha256(of: copy.appending(path: path)).hex == entry.sha256 else {
+			throw RuntimeCopyError.differs(path)
+		}
 	}
 }
 
-/// The sha256 of the file at `url`, in lowercase hex.
-///
-/// The file is read in pieces of 64 KiB, so none sits in memory whole: not Node (140 MiB), not the manifest.
-private func sha256(of url: URL) throws -> String {
+/// The size of the pieces a file is hashed in: no file sits in memory whole, not Node (140 MiB), not the manifest.
+let hashPieceSize = 64 << 10
+
+/// The sha256 of the file at `url`, read in pieces of `hashPieceSize`.
+private func sha256(of url: URL) throws -> SHA256.Digest {
 	let file = try FileHandle(forReadingFrom: url)
 	defer { try? file.close() }
 	var hasher = SHA256()
 	// Each piece in a pool of its own: without it, the pieces Foundation reads stay until the caller's pool drains
-	// (for the check of every hash, a peak footprint of 330 MiB for the payload, 4.5 MiB with it; measured with pieces
-	// of 1 MiB).
+	// (for the check of every hash, a peak footprint of 330 MiB for the payload without it; measured).
 	while try autoreleasepool(invoking: {
-		guard let piece = try file.read(upToCount: 1 << 16), !piece.isEmpty else { return false }
+		guard let piece = try file.read(upToCount: hashPieceSize), !piece.isEmpty else { return false }
 		hasher.update(data: piece)
 		return true
 	}) {}
-	return hasher.finalize().hex
+	return hasher.finalize()
 }
 
 extension SHA256.Digest {

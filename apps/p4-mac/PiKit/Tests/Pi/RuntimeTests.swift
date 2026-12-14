@@ -210,13 +210,13 @@ import Testing
 	}
 
 	@Test func `The key of a manifest read in several pieces is its sha256, the name copies already have`() throws {
-		// Over 64 KiB, the size of a piece, and no multiple of it: a last piece that is short.
+		// Over a piece and no multiple of it: a last piece that is short.
 		var files = Fixture.files
 		for index in 0..<1_000 { files["p4/node_modules/many/\(index).js"] = "\(index)" }
 		try fixture.write(files)
 		let size = try #require(
 			try fixture.payload.appending(path: "MANIFEST").resourceValues(forKeys: [.fileSizeKey]).fileSize)
-		try #require(size > 1 << 16 && size % (1 << 16) != 0)
+		try #require(size > hashPieceSize && size % hashPieceSize != 0)
 		#expect(try fixture.copy().key == (try fixture.key))
 	}
 
@@ -234,7 +234,7 @@ import Testing
 
 	@Test func aPayloadReplacedWhileItIsCopiedLeavesNothingUnderTheKeyItWasReadAs() throws {
 		// The manifest's key as the copy read it before waiting for the lock; the app replaced meanwhile (an update).
-		let key = try fixture.key
+		let key = SHA256.hash(data: try Data(contentsOf: fixture.payload.appending(path: "MANIFEST")))
 		var files = Fixture.files
 		files["build.json"] = #"{ "commit": "def456", "committedAt": "2026-12-02T15:04:05Z", "node": "v26.13.1" }"#
 		try fixture.write(files)
