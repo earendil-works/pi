@@ -4,8 +4,8 @@
 // start from the thing it overrides, `useOverriddenStart`), and the types they take (`ThingViewProps`, `MakeProps`,
 // `MakeState`). The page components' tokens (`Settings`, `AppCannotShow`, `AddThing`, `Invite`, `Share`,
 // `ManageDialog`, `FromLabel`, `SheetFrame`, `RowSheet`, `ConfirmSheet`, `PersonDetails`, `PersonName`, `MoveDialog`,
-// `ErrorLine`, `NotAvailable`, `PickerShell`, `ThingTitle`, `WorkspaceTitle`, `TitleRow`; the settings rows',
-// `row-tokens.ts`), what "+ New" recommends (`Recommended`, `recommended.ts`), the options of moving a workspace
+// `ErrorLine`, `NotAvailable`, `PickerShell`, `ThingTitle`, `WorkspaceTitle`, `SettingsPath`, `TitleRow`; the settings
+// rows', `row-tokens.ts`), what "+ New" recommends (`Recommended`, `recommended.ts`), the options of moving a workspace
 // (`move-options.ts`), the list hooks (`lists-page.ts`), a kind's parts embedded (`thing-part.ts`), the views' order
 // (`use-view-order.ts`), which app draws (`pickApp`, `app-order.ts`), links and moves to a target (`useLinks`,
 // `Destination`, `view-host.ts`, `destination.ts`) and whether a component renders inside a hosted view
@@ -19,6 +19,7 @@ import type {
 	KindName,
 	ManagedRow,
 	P4Principal,
+	PathRow,
 	PersonId,
 	ThingId,
 	ViewId,
@@ -435,19 +436,20 @@ export const ThingTitle = thingsWeb.component<{ readonly workspace: WorkspaceId;
  */
 export const WorkspaceTitle = thingsWeb.component<{ readonly workspace: WorkspaceId }>("workspace-title");
 
-/** A `TitleRow`'s gear: its label, whether Settings show, whether they are all there is (pressed, inert), its press. */
-export type TitleGear = {
-	readonly label: string;
-	readonly shown: boolean;
-	readonly only: boolean;
-	readonly onToggle: () => void;
-	readonly data?: Readonly<Record<`data-${string}`, string>>;
-};
+/**
+ * The title of the Settings face of `target`, for a host's header that titles it (the coding app's Settings screen,
+ * the chrome's title bar over a page no app draws): "Settings ›", the places of `path` above the target that the reader
+ * can visit, each a link to its own Settings (folded into a menu behind ⋯ when they would take more than half the
+ * title), then the target's kind icon and its name (`ThingTitle` or `WorkspaceTitle`, renamed in place), the page's
+ * current item. `path` runs from Pi down to the target's workspace, as the page's path does.
+ */
+export const SettingsPath = thingsWeb.component<{
+	readonly target: SettingsTarget;
+	readonly path: readonly PathRow[];
+}>("settings-path");
 
 /** What a `TitleRow` takes; `level` its heading's level (the page's own, 1; in an app, 2). */
 export type TitleRowProps = {
-	/** First in the row. */
-	readonly lead?: ReactNode;
 	/** Before the title (a kind's icon). */
 	readonly mark?: ReactNode;
 	readonly name: string;
@@ -455,19 +457,16 @@ export type TitleRowProps = {
 	readonly title?: ReactNode;
 	/** Beside the title on a desktop, giving way before it (the row stays one line); under it on a phone. */
 	readonly line?: ReactNode;
-	/** The screen's own buttons, before the gear. */
+	/** The screen's own buttons, at the row's end. */
 	readonly actions?: ReactNode;
-	readonly gear?: TitleGear;
 	readonly level: 1 | 2;
 	readonly data?: Readonly<Record<`data-${string}`, string>>;
 };
 
 /**
- * The one title row of a screen (target §18: a placed session frame's header, the chrome's row over a page no app
- * draws): `lead`, the title block (`mark`, the name, "· Settings" muted after it while its Settings show, `line` beside
- * it on a desktop, under it on a phone), `actions`, the gear. The title gives way first (truncated), every
- * button keeps its size. The gear opens and closes the shown thing's Settings, pressed while they show; one whose
- * screen is Settings alone is pressed and inert.
+ * The title row of a screen drawn in a pane's content, where no title bar names it (target §18: a placed session
+ * frame's header): the title block (`mark`, the name, `line` beside it on a desktop, under it on a phone), then
+ * `actions`. The title gives way first (truncated), every button keeps its size.
  */
 export const TitleRow = thingsWeb.component<TitleRowProps>("title-row");
 

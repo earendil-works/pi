@@ -10,6 +10,7 @@
 import { Settings, useHostedRoute } from "@earendil-works/p4/v1/web";
 import { PageCurrent, type PageShown, targetKey, usePageStep } from "@earendil-works/p4/v1/web/kit";
 import { useMemo } from "react";
+import { SettingsNavigation } from "./contract.web.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { HostedShown } from "./hosted-view.tsx";
 import { NotAvailable, NoView } from "./not-available.tsx";
@@ -75,10 +76,13 @@ function Shown({
 		case "view":
 			return <HostedShown target={target} shown={content.shown} piece={content.piece} onPiece={onPiece} />;
 		case "settings":
-			// The chrome's title row names the target above it: a thing's face draws no head of its own. Keyed by the
-			// target, as a view is: a replaced Settings face's state never shows for the next one.
-			if (target.kind === "thing") return <Settings key={targetKey(target)} target={target} titled="host" />;
-			return target.kind === "workspace" ? <Settings key={targetKey(target)} target={target} /> : null;
+			// The chrome's title bar names the target along its Settings path: the face draws no head and no way up of
+			// its own. Keyed by the target, as a view is: a replaced Settings face's state never shows for the next one.
+			return target.kind === "thing" || target.kind === "workspace" ? (
+				<SettingsNavigation.Provider value="path">
+					<Settings key={targetKey(target)} target={target} titled="host" />
+				</SettingsNavigation.Provider>
+			) : null;
 		case "none":
 			return <NoView />;
 	}

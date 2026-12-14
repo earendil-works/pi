@@ -194,7 +194,7 @@ The chrome adds its own items: π and the switcher first, the Plugins chip, the 
   none; its main area has no padding, so the app insets what it draws. The coding app puts the switcher, the menu and
   the sidebar's control at `"leading"` on a desktop; on a phone ☰ there, the switcher at its drawer's head and the menu
   at the end of each screen's items, and the person at its
-  rail's foot (`variant="compact"` in a collapsed sidebar).
+  rail's foot (`Account`'s `variant="compact"` in a collapsed sidebar).
 - `frame: "app"`: the app decides at run time with `useChrome(visible)` whether the chrome, bar included, shows (the
   game lab hides it from a child).
 
@@ -231,7 +231,8 @@ levels. With no previous view it shows the target's ordinary view or, for a targ
 thing's Settings has Rename in its Manage, which starts the path's name's edit in place (one rename, the title's), and
 Move… and Delete (`codingManage`); a place's leaves Move, Archive and Delete to its rail row's ⋯.
 
-The path comes from `AppProps.path`, not a hold per ancestor. A host showing it wraps `Settings` in
+The path is `SettingsPath { target, path }` (`/v1/web`, the one the chrome shows over a page no app draws), its
+`path` from `AppProps.path`, not a hold per ancestor. A host showing it wraps `Settings` in
 `SettingsNavigation.Provider` (`/v1/web/things`, value `"path"`) instead of also showing the face's parent link, and
 the path's name (`ThingTitle`) and the face in one `ThingTitleScope.Provider` (`/v1/web/things`, value
 `useThingTitleScope()`), where the face's Rename row finds the title it starts.
@@ -410,7 +411,7 @@ itself is keyed by the one it shows: [page.md "Memo and keys"](page.md#memo-and-
   (`AddThing`'s `added`: a late make opens nothing).
 - Settings screens: `things/workspace-settings.tsx` (a place's Settings face: Things by kind, only the
   effective `override`), `src/things/override-state.ts` (`overrideStateOf`, for an app's own screen),
-  `coding/settings-header.tsx` (the path), `coding/settings-route.tsx` (where Close returns from `~settings`;
+  `coding/settings-header.tsx` (the path, `SettingsPath`, and Close), `coding/settings-route.tsx` (where Close returns from `~settings`;
   `codingManage`, the Manage rows by target).
 - Once per Pi: `coding/starter.ts` (Pi's Opens with set while `null`, a record), `coding/test/starter.test.ts`.
 

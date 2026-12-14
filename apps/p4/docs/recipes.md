@@ -2882,6 +2882,9 @@ import { TitleBarItem, TitleBarTitle } from "@earendil-works/p4/v1/web/chrome";
   items you give at which width is yours (`useNarrowViewport()`): the coding app's switcher leads on a desktop and sits
   in its drawer on a phone (`plugins/coding/app-frame.tsx`).
 - Order your buttons inside one item; items of one slot show in mount order. One `TitleBarTitle` per screen.
+- `title` and `subtitle` take any content, not only words: a link to another place (`<a href={links.href(target)}>`,
+  `useLinks()`), a control. A Settings screen's title is `SettingsPath` (`/v1/web`): its places are links to their
+  Settings.
 - In a hosted view (a pane's view) both render nothing: only the page's top view fills the bar.
 - The chrome adds its own items (π and the switcher, the statuses, the account) unless your app places them itself
   (`frame: "own"`, [`apps.md`](apps.md) "The chrome around an app").

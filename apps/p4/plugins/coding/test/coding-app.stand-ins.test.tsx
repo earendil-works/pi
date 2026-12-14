@@ -212,10 +212,10 @@ describe("the coding app's main area on stand-ins", () => {
 		page = await codingStandIns({ address: session, viewport: DESKTOP }, context);
 		await page.user.click(await present('[data-coding-settings-gear][aria-label="Session settings"]'));
 		await waitFor(() =>
-			assert.equal(document.querySelector("[data-coding-settings-path] [aria-current]")?.textContent, "Deploy fix"),
+			assert.equal(document.querySelector("[data-things-settings-path] [aria-current]")?.textContent, "Deploy fix"),
 		);
 		assert.ok(document.querySelector("[data-things-settings-up]") === null, "no Up");
-		await page.user.click(await present(`[data-coding-ancestor="${P3}"]`));
+		await page.user.click(await present(`[data-things-ancestor="${P3}"]`));
 		await present(`[data-things-workspace-settings="${P3}"]`);
 		await page.user.click(await present("[data-coding-settings-close]"));
 		await waitFor(() => assert.equal(page!.history.url, session));
@@ -232,7 +232,7 @@ describe("the coding app's main area on stand-ins", () => {
 		await present(`[data-coding-rail="${P3}"]`);
 		await page.user.click(await present('[data-coding-pi-settings][aria-label="Global settings"]'));
 		await waitFor(() =>
-			assert.equal(document.querySelector("[data-coding-settings-path] [aria-current]")?.textContent, "Global"),
+			assert.equal(document.querySelector("[data-things-settings-path] [aria-current]")?.textContent, "Global"),
 		);
 		await page.user.click(await present("[data-coding-settings-close]"));
 		await waitFor(() => assert.equal(page!.history.url, session));

@@ -2,8 +2,9 @@
 // The page host is asked once (`usePageView`), so the frame knows the view's area before the view renders. The view
 // keeps one place in the tree whatever the frame shows around it, so it keeps its state. When an app's own view fails,
 // the chrome puts its own items back, the account among them, so the way Home stays with the app's controls gone.
-// A page no app draws gets its title row and view in one `ThingTitleScope`, so a thing's Settings face's Rename row
-// starts the title's edit. The page's holds (`pageHold`) render here, outside every view, for the page's life.
+// A page no app draws gets its title (`TargetTitle`, shown in the bar) and view in one `ThingTitleScope`, so a thing's
+// Settings face's Rename row starts the title's edit. The page's holds (`pageHold`) render here, outside every view,
+// for the page's life.
 
 import { EmptyState, Layout } from "@earendil-works/elanor-react";
 import {
@@ -130,7 +131,7 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 }
 
 /**
- * The scope where a thing's title in the title row (`TargetTitle`) and the Rename row of the Settings face below it,
+ * The scope where a thing's title in the title bar (`TargetTitle`) and the Rename row of the Settings face below it,
  * starting its edit, meet; a state of its own, so a title coming or going renders it alone.
  */
 function TitleScope({ children }: { readonly children: ReactNode }) {

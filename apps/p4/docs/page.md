@@ -515,9 +515,10 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   `EmptyState`, `Menu`), never hand-rolled.
 - The base's kit pieces (`/v1/web`, target §18) are the one look of their part; use them, never a copy: the settings
   rows (`RowList`, `ValueRow`, `PickRow`, `SwitchRow`, ...; a Settings part draws only these), a row's sheet
-  (`RowSheet`), the one confirm (`ConfirmSheet`), the title row of a screen (`TitleRow`, with its ⚙), a picker's frame
-  (`PickerShell`: a popover on a desktop, a sheet on a phone), the search above a list (`SearchField`), a refusal's
-  line under its control (`ErrorLine`, `[data-error-line]`) and the neutral "Not available" (`NotAvailable`).
+  (`RowSheet`), the one confirm (`ConfirmSheet`), a Settings screen's title (`SettingsPath`), the title row of a screen
+  drawn in a pane (`TitleRow`), a picker's frame (`PickerShell`: a popover on a desktop, a sheet on a phone), the search
+  above a list (`SearchField`), a refusal's line under its control (`ErrorLine`, `[data-error-line]`) and the neutral
+  "Not available" (`NotAvailable`).
 - A control of several parts (`ModelPicker`: the model and its thinking level) is a group, never put in a
   `Field.Root`: a field lends its one control its id and label, so both parts would be one "Model". `ModelPicker`
   draws its own `fieldset` named "Model" (`Group` in `plugins/providers/model-picker.tsx`). In a form it takes the
@@ -559,9 +560,10 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   and Windows apps it sits beside the window's controls; in a browser it is an ordinary top row. Never draw a bar of
   your own: name your screen with `TitleBarTitle { title, subtitle?, icon? }` and put its buttons in
   `TitleBarItem { slot, children }` (`/v1/web/chrome`). Both render where you declare them, so they keep your
-  context. The latest title mounted shows; order your buttons inside one item. Inside a hosted view both render
-  nothing. A page no app draws is named by the chrome already (`TargetTitle`, above the view): an app and the screens
-  it draws name themselves, a view opened alone doesn't. Everything else is content below the bar, clear of the
+  context. The title and its subtitle take any content (a link to another place, a control), not only words. The
+  latest title mounted shows; order your buttons inside one item. Inside a hosted view both render nothing. A page no
+  app draws is named in the bar by the chrome already (`TargetTitle`, its Settings by their path): an app and the
+  screens it draws name themselves, a view opened alone doesn't. Everything else is content below the bar, clear of the
   window's controls (recipes.md, "I want my screen's title and buttons in the window's title bar").
 - **The window's zones**, in an app's window (the host bridge's `--titlebar-area-*` and `--safe-area-inset-*`):
   backgrounds reach the window's edges; the title bar lies in the titlebar area; content stays in the safe area. A

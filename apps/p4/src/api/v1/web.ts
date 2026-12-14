@@ -153,6 +153,7 @@ export {
 	SearchField,
 	Settings,
 	type SettingsManage,
+	SettingsPath,
 	type SettingsTarget,
 	Share,
 	SheetFrame,

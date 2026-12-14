@@ -40,6 +40,7 @@ import {
 	RowSheet,
 	SearchField,
 	Settings,
+	SettingsPath,
 	Share,
 	SheetFrame,
 	SwitchRow,
@@ -68,6 +69,7 @@ import { PickerShell as PickerShellView } from "./picker-shell.tsx";
 import { PrivateChoice as PrivateChoiceView } from "./private-choice.tsx";
 import { ConfirmSheet as ConfirmSheetView, RowSheetView } from "./row-sheet.tsx";
 import * as rows from "./rows.tsx";
+import { SettingsPath as SettingsPathView } from "./settings-path.tsx";
 import { Settings as SettingsView } from "./settings-view.tsx";
 import { ShareRows } from "./share-rows.tsx";
 import { FramedSheet } from "./sheet-frame.tsx";
@@ -102,6 +104,7 @@ export default defineFacet((_host, self) => {
 		componentOf(PickerShell, PickerShellView),
 		componentOf(ThingTitle, ThingTitleView),
 		componentOf(WorkspaceTitle, WorkspaceTitleView),
+		componentOf(SettingsPath, SettingsPathView),
 		componentOf(TitleRow, TitleRowView),
 		componentOf(RowList, rows.RowList),
 		componentOf(RowHeading, rows.RowHeading),

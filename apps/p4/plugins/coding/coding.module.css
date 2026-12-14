@@ -193,91 +193,13 @@
 	}
 }
 
-/* The name gives way first, including the editable title at the end of the Settings path. */
+/* The name gives way first. */
 .titleName {
 	flex: 0 1 auto;
 	min-inline-size: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-}
-
-.trail,
-.parents,
-.fullPath,
-.crumb {
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-}
-
-/* Fill the available title slot regardless of which ancestors have folded. */
-.trail {
-	inline-size: 100vw;
-	min-inline-size: 0;
-}
-
-.parents {
-	position: relative;
-	flex: none;
-	overflow: hidden;
-}
-
-.fullPath {
-	inline-size: max-content;
-}
-
-.fullPath[data-folded] {
-	position: absolute;
-	visibility: hidden;
-}
-
-.crumb {
-	color: var(--semantic-color-text-secondary);
-	font-weight: normal;
-	text-decoration: none;
-}
-
-.crumb:hover,
-.crumb:focus-visible {
-	color: var(--semantic-color-text-primary);
-	text-decoration: underline;
-}
-
-.trail > svg,
-.parents > svg,
-.fullPath > svg,
-.crumb > svg {
-	flex: none;
-	inline-size: var(--semantic-dimension-size-icon);
-	block-size: var(--semantic-dimension-size-icon);
-	color: var(--semantic-color-icon-secondary);
-}
-
-@media (width < 48rem) {
-	/* The overflow button already separates Settings from the path. Keep its full touch target. */
-	.trail:has(.overflow) > svg {
-		display: none;
-	}
-
-	:where(.trail:has(.overflow)) > :first-child {
-		font: var(--semantic-typography-ui-label);
-	}
-
-	.trail:has(.overflow),
-	.parents {
-		gap: 0;
-	}
-
-	:where(.trail:has(.overflow)) .titleMark {
-		margin-inline-end: var(--semantic-dimension-space-gap-x-small);
-	}
-
-	.overflow,
-	.crumb {
-		min-inline-size: var(--semantic-dimension-size-x-large);
-		min-block-size: var(--semantic-dimension-size-x-large);
-	}
 }
 
 /* The status mark's slot: the rail's icon column, so the name never moves as the mark changes. */

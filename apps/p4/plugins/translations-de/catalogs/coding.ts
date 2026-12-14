@@ -39,7 +39,6 @@ export const catalog = {
 		settings: "Einstellungen",
 		globalSettings: "Globale Einstellungen",
 		settingsOf: (kind: string) => `Einstellungen: ${kind}`,
-		settingsPath: "Einstellungspfad",
 		new: "Neu",
 		showThings: "Dinge anzeigen",
 		hideThings: "Dinge ausblenden",

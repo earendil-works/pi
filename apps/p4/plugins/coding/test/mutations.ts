@@ -132,14 +132,6 @@ const MUTATIONS: readonly Mutation[] = [
 	// No rule for an open dropped at the first departure from its entry (ERNDL-1744): an open never waits for its
 	// target's path any more, it moves to the full or the arrival address at once.
 	{
-		rule: "the title bar keeps the switcher whole as the sidebar collapses",
-		file: `${C}/app-frame.tsx`,
-		find: "<AppSwitcher />\n\t\t\t\t\t\t<ChromeMenu />",
-		replace: '<AppSwitcher variant={collapsed ? "compact" : "default"} />\n\t\t\t\t\t\t<ChromeMenu />',
-		tests: [`${C}/test/app-frame.test.ts`],
-		fails: "the title bar's π, switcher and control stay as they were",
-	},
-	{
 		rule: "widening the viewport closes the drawer",
 		file: `${C}/app-frame.tsx`,
 		find: "if (!narrow && drawerOpen) sheet.close();",

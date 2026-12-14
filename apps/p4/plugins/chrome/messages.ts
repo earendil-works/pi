@@ -20,6 +20,7 @@ export const messages = chromePlugin.messages({
 		view: "View",
 		settings: "Settings",
 		settingsOf: (name: string) => `Settings of ${name}`,
+		closeSettings: "Close Settings",
 		thisTab: "This tab",
 		pluginsChanged: (count: number) => (count === 1 ? "1 plugin changed" : `${count} plugins changed`),
 		applyFailed: "Apply failed",

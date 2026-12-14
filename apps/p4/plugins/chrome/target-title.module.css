@@ -1,12 +1,17 @@
-/* The title row of a page no app draws (target-title.tsx): the one title row (`TitleRow`) with room under it before
- * the page; the kind's icon in the icon column. Elanor's tokens only. */
+/* The title of a page no app draws (target-title.tsx) in the title bar: its name gives way first, truncated; on a
+ * phone its buttons are touch targets (48 px, Elanor's x-large size), as the chrome's own. Elanor's tokens only. */
 
-.row {
-	padding-block-end: var(--semantic-dimension-space-padding-medium);
+.name {
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
-.icon {
-	display: flex;
-	flex: none;
-	color: var(--semantic-color-icon-secondary);
+@media (width < 48rem) {
+	.button {
+		inline-size: var(--semantic-dimension-size-x-large);
+		block-size: var(--semantic-dimension-size-x-large);
+	}
 }
