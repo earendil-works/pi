@@ -1,6 +1,7 @@
-// Where the app looks for a Pi (PiWindowModel.swift's `dataDirectory`): the Pis' data directories lie where the shared
-// fixture of every Pi tool's paths (`packages/env/docs/platform-paths.json`) puts them on macOS, also when it sets the
-// `XDG_*` variables, which macOS reads none of; the app shows the one named `default` under the home folder it sees.
+// Where the app looks for a Pi (Pi.swift's `pisFolder`, PiWindowModel.swift's `dataDirectory`): the Pis' data
+// directories lie where the shared fixture of every Pi tool's paths (`packages/env/docs/platform-paths.json`) puts them
+// on macOS, also when it sets the `XDG_*` variables, which macOS reads none of; the app shows the one named `default`
+// under the home folder it sees.
 // Nothing here reads or makes the Mac's own folders.
 
 import Foundation
@@ -48,7 +49,7 @@ private func folder(_ path: String) -> URL { URL(filePath: path, directoryHint: 
 @Suite @MainActor struct DataDirectoryTests {
 	@Test(arguments: try macOSCases())
 	func aPisDataDirectoryLiesWhereTheSharedFixtureSays(_ example: PathsCase) {
-		let pis = PiWindowModel.pisFolder(home: folder(example.home))
+		let pis = Pi.pisFolder(home: folder(example.home))
 		#expect(pis == folder(example.expect.pis))
 		#expect(pis.appending(path: example.pi, directoryHint: .isDirectory) == folder(example.expect.pi.data))
 	}
