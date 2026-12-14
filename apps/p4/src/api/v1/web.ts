@@ -427,17 +427,17 @@ export type WebPlugin<P extends string> = Plugin<P> & {
 	/** A side entry's token named `<plugin>.<short>`, its piece holding a `V` (target §18, `SessionParts`). */
 	sidePart<V>(short: string): SidePartToken<V>;
 	/**
-	 * A stored page slot named `<plugin>.<short>`: data kept for the page's life across plugin reloads, at its first
-	 * `initial` per part, and in browser storage per person and device too (`usePageSlot`, `slotOf`); its value JSON
-	 * (`StoredSlotValue`: `null` says absence, as a record can't hold `undefined`).
+	 * A page slot named `<plugin>.<short>` whose value is JSON (`StoredSlotValue`: `null` says absence, as a record
+	 * can't hold `undefined`): data kept for the page's life across plugin reloads, at its first `initial` per part,
+	 * and with `stored` in browser storage per person and device too (`usePageSlot`, `slotOf`).
 	 */
 	pageSlot<T extends StoredSlotValue>(
 		short: string,
-		options: { readonly initial: T; readonly stored: SlotStorage<T> },
+		options: { readonly initial: T; readonly stored?: SlotStorage<T> },
 	): PageSlot<T>;
 	/**
-	 * A page slot named `<plugin>.<short>`: data kept for the page's life across plugin reloads, at its first `initial`
-	 * per part (`usePageSlot`, `slotOf`).
+	 * A page slot named `<plugin>.<short>` of any data (`undefined` too): kept for the page's life across plugin
+	 * reloads, at its first `initial` per part, never stored (`usePageSlot`, `slotOf`).
 	 */
 	pageSlot<T extends SlotValue>(short: string, options: { readonly initial: T; readonly stored?: never }): PageSlot<T>;
 };

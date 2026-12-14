@@ -4253,9 +4253,9 @@ Pickers use actor projections, not raw rows:
     a host says above its field when no model can answer (no model offered there, or the choice no longer offered, and
     that messages get no answer until that changes), `undefined` while either loads or while the choice is offered or
     one can be chosen; the picker's toolbar look draws by the same rule. `<ModelPicker models value onChange?
-    returnFocus? variant? />` draws them (section 18): the model provider in use first, then those the person chose
-    last on the device, then the nearest first, and searches on the page by the same word rule, ranking what matches. Making the
-    session checks again (`requires`, section 9).
+    returnFocus? variant? />` draws them (section 18): the model provider in use first, then those the person chose last
+    on the device, then the nearest first, and searches on the page by the same word rule, ranking what matches. Making
+    the session checks again (`requires`, section 9).
 - **Machine picker:** `Machines { workspace }`: the machines the person may use there, as rows `MachineRow { machine,
   name, sortName, usable, agentsWork, status }` (`machine` the machine thing's, a `MachineId`; `sortName` the name folded,
   `foldName`; `status` the machine's as the keeper last saw it, `unavailable` offline after a failed connect: the folder
@@ -6400,9 +6400,9 @@ own app has none, nor has the app drawing the page). First, for Pi's owner (anyo
 plugin's `RadiusSetup` (`/v1/web/radius`), signing this Pi in to Radius one step at a time over the Radius thing in
 Pi (section 15, "The Pi's sign-in to Radius"), each step a card headed "Radius" with at most one line of words and its
 buttons: signed out, one line of what it brings (this Pi from anywhere, Radius models, the owner's machines, backups),
-the same OAuth `SignInForm` as Settings → Radius, and Not now, which puts the step off to one
-line on this device (the radius plugin's stored page slot `pi.radius.later`, per person) that opens it again; signed in with remote access off, who it is and Turn
-on remote access, an explicit choice (Not now the same way); signed in with remote access on,
+the same OAuth `SignInForm` as Settings → Radius, and Not now, which puts the step off to one line on this device (the
+radius plugin's stored page slot `pi.radius.later`, per person) that opens it again; signed in with remote access off,
+who it is and Turn on remote access, an explicit choice (Not now the same way); signed in with remote access on,
 one line with the Pi's page at Radius ("Open in Radius", or its status meanwhile); to sign in again, it says why and
 offers the sign-in form and Settings → Radius. Without the Radius plugin a
 static About Radius card shows under the tiles instead. Then, while no model provider reaches a new session in Pi
@@ -6463,15 +6463,15 @@ shows its active pane only (another tab mounts when chosen); a pane whose group 
 split closed, a split made around it) stays mounted, its view's state kept.
 
 A grid's layout is the person's, per device and host: a session's area per session (dropped when the session is met
-archived or gone). Each host keeps its grids in a stored page slot of its own (section 18, page slots), a part per
-grid, read back through `parsePaneTree` or a `parse` of the host's own over its shape (the coding app's `pi.coding.area`,
+archived or gone). Each host keeps its grids in a stored page slot of its own (section 18, page slots), a part per grid,
+read back through `parsePaneTree` or a `parse` of the host's own over its shape (the coding app's `pi.coding.area`,
 `area-grid.ts`'s `parseAreaGrid`): in page state for the page's life (a plugin reload keeps it) and one browser-storage
-record per grid, read in the render that first meets its part once the person is known, so a host never shows
-`initial` over a stored grid; met again on a part, the page's value, another browser tab's later write counting from
-the next page. A record whose target is denied when met is dropped (the part's `remove`); on a quota failure the
-person's records are evicted least recently used first until the write fits, and if it never fits they are written
-back and the grid stays in page state. Nothing else bounds the records: a host drops a record whose target it meets
-denied, and the eviction bounds the rest (a session never opened again).
+record per grid, read in the render that first meets its part once the person is known, so a host never shows `initial`
+over a stored grid; met again on a part, the page's value, another browser tab's later write counting from the next
+page. A record whose target is denied when met is dropped (the part's `remove`); on a quota failure the person's records
+are evicted least recently used first until the write fits, and if it never fits they are written back and the grid
+stays in page state. Nothing else bounds the records: a host drops a record whose target it meets denied, and the
+eviction bounds the rest (a session never opened again).
 
 ### Plugins
 

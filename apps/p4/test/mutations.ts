@@ -1359,10 +1359,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "page slots: an older declaration used after a newer one took the name is retired",
 		file: "src/api/v1/web/page-slot.ts",
-		find: "if (place < named.since) return retiredPart(slot.initial);",
+		find: "if (place < named.newest) return retiredPart(slot.initial);",
 		replace: "",
 		tests: ["test/page-slot.test.tsx"],
 		fails: "the older declaration writes nothing",
+	},
+	{
+		rule: "page slots: a newer declaration of the same version advances the name's newest",
+		file: "src/api/v1/web/page-slot.ts",
+		find: "if (place > named.newest) named.newest = place;",
+		replace: "",
+		tests: ["test/page-slot.test.tsx"],
+		fails: "a skipped version writes nothing",
 	},
 	{
 		rule: "page slots: a retired declaration stays retired after a rollback",

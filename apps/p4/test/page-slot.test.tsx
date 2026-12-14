@@ -373,6 +373,22 @@ describe("page slots across a plugin reload", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
+	it("retire a version skipped by a reload that kept the live one, though declared after the first", async () => {
+		page = await knownPage();
+		const storage = fullStorage(10);
+		const slots = new Slots(page.host, storage, () => 1);
+		const first = () => probe.pageSlot<string>("skipped", { initial: "", stored: { version: 1, schema: str() } });
+		slots.handle(first(), "p").set("initial");
+		// A version declared (a reload) whose code ran nothing yet, then a reload back to the first version.
+		const skipped = probe.pageSlot<number>("skipped", { initial: 0, stored: { version: 2, schema: int() } });
+		const current = slots.handle(first(), "p");
+		current.set("live");
+		assert.equal(slots.handle(skipped, "p").set(2), false, "a skipped version writes nothing");
+		assert.equal(current.set("newest"), true);
+		assert.equal(JSON.parse(storage.getItem(record(anna, skipped.name, "p"))!).value, "newest");
+		assert.deepEqual(page.errors, []);
+	});
+
 	it("let no old write reach storage after a reader of it moved the name to a new version", async () => {
 		page = await knownPage();
 		const storage = fullStorage(10);
@@ -519,7 +535,14 @@ describe("the stored value's type", () => {
 				stored: { version: 1, schema: str() },
 			});
 			slotOf(host, probe.pageSlot<string | null>("shape", { initial: null, stored: { version: 1, schema: str() } }));
-			return [nested, taken, declared, widened];
+			// Options typed apart from the call: storing ones are taken as they are, and don't widen.
+			const narrow: PageSlotOptions<string> = { initial: "", stored: { version: 1, schema: str() } };
+			probe.pageSlot<string>("shape", narrow);
+			// @ts-expect-error options storing a `string` are no options of a `string | undefined`
+			const wide: PageSlotOptions<string | undefined> = narrow;
+			const memory: PageSlotOptions<string | undefined> = { initial: undefined };
+			probe.pageSlot<string | undefined>("shape", memory);
+			return [nested, taken, declared, widened, wide];
 		};
 		assert.equal(typeof check, "function");
 	});

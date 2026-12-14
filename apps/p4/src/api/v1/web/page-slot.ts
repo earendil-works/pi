@@ -8,12 +8,13 @@
 //
 // A part's live value is bound to its slot's name and stored version (a slot without `stored`: no version), and
 // declarations are ordered as they were made (`definePageSlot`: a plugin reload's run of the plugin's code makes newer
-// ones). A declaration newer than the one that set the name's version, at the same version (or again without
-// `stored`), finds the values; one at another version retires them and every older declaration of the name: their
-// handles read their own `initial` and set and remove nothing, so a pending write of old code never publishes the old
-// shape again, and each part starts over from its record read with the new declaration (else `initial`). Retired is
-// for good, also after a rollback to the old version (a newer declaration again), and an older declaration never used
-// before can't take the name back. A slot without `stored` that changes its shape takes a new name.
+// ones). A declaration at the name's version (or again without `stored`) finds the values; a newer one at another
+// version retires them and every older declaration of the name: their handles read their own `initial` and set and
+// remove nothing, so a pending write of old code never publishes the old shape again, and each part starts over from
+// its record read with the new declaration (else `initial`). Retired is for good, also after a rollback to the old
+// version (a newer declaration again). A declaration of another version older than the newest met at the name's
+// version (one used late, one a reload skipped) is old code's: it can't take the name back. A slot without `stored`
+// that changes its shape takes a new name.
 //
 // A slot with `stored` (JSON values only, `StoredSlotValue`: `null` says absence, as a record can't hold `undefined`)
 // is also kept in browser storage per person and device: one record per part,
@@ -87,21 +88,27 @@ export type SlotStorage<T extends StoredSlotValue> =
 /** `SlotStorage<T>` where `T` as a whole is JSON, else nothing: a slot of `string | undefined` can't be stored. */
 type StorageOf<T extends SlotValue> = [T] extends [StoredSlotValue] ? SlotStorage<T> : never;
 
+/** The mark only `definePageSlot` gives a page slot: a type, no value at run time (see `PageSlot`). */
+declare const DECLARED: unique symbol;
+
 /**
  * A page slot (see the file's head): its name, its first value, and how it is stored, if it is. Invariant in `T`: a
  * stored slot of `string` is no slot of `string | undefined` (its handles write `T`, its records hold JSON only).
+ * Made by `definePageSlot` alone (the type's mark), so every slot has its place in the order declarations were made.
  */
 export type PageSlot<in out T extends SlotValue> = {
 	readonly name: string;
 	readonly initial: T;
 	readonly stored: StorageOf<T> | undefined;
+	readonly [DECLARED]: true;
 };
 
 /**
  * What `pageSlot` takes: the first value, and `stored` to keep it in browser storage too (only for a `T` that is a
- * `StoredSlotValue` as a whole).
+ * `StoredSlotValue` as a whole). Invariant in `T`, as `PageSlot` is: options storing a `string` are no options of a
+ * `string | undefined`.
  */
-export type PageSlotOptions<T extends SlotValue> = { readonly initial: T; readonly stored?: StorageOf<T> };
+export type PageSlotOptions<in out T extends SlotValue> = { readonly initial: T; readonly stored?: StorageOf<T> };
 
 /**
  * A slot's value at one part, outside React: read it, set it (a value or a change of it; answers whether browser
@@ -124,7 +131,8 @@ let declarations = 0;
 
 /** The slot named `name` (the web plugin maker's `pageSlot` names it `<plugin>.<short>`). */
 export function definePageSlot<T extends SlotValue>(name: string, options: PageSlotOptions<T>): PageSlot<T> {
-	const slot: PageSlot<T> = { name, initial: options.initial, stored: options.stored };
+	// The mark is the type's alone: `definePageSlot` is what gives it.
+	const slot = { name, initial: options.initial, stored: options.stored } as PageSlot<T>;
 	order.set(erased(slot), ++declarations);
 	return slot;
 }
@@ -191,12 +199,13 @@ const RECORD = "pi.page-slot";
 const NO_PARAMS = {} as const;
 
 /**
- * A slot name's live values: the stored version they were made for (none: not stored), the place of the declaration
- * that set it, the place below which every declaration is retired, and each part's value.
+ * A slot name's live values: the stored version they were made for (none: not stored), the place of the newest
+ * declaration of that version met (it only rises: a declaration of another version older than it is old code's), the
+ * place below which every declaration is retired (set only when the version changes), and each part's value.
  */
 type Named = {
 	readonly version: number | undefined;
-	readonly since: number;
+	newest: number;
 	readonly retiredBelow: number;
 	readonly parts: Map<string, Part<SlotValue>>;
 };
@@ -267,22 +276,24 @@ export class Slots {
 	 * first when `slot` is a newer declaration of another version; a retired part when `slot` itself is retired.
 	 */
 	#value(slot: PageSlot<SlotValue>, part: string): Part<SlotValue> {
-		// Every declaration comes from `definePageSlot`, the web plugin maker's `pageSlot`.
+		// Every declaration comes from `definePageSlot` (`PageSlot`'s mark), which gave it its place.
 		const place = order.get(slot)!;
 		const stored = storageOf(slot);
 		const version = stored?.version;
 		let named = this.#names.get(slot.name);
 		if (named !== undefined && named.version !== version) {
-			if (place < named.since) return retiredPart(slot.initial);
+			if (place < named.newest) return retiredPart(slot.initial);
 			for (const each of named.parts.values()) each.retired = true;
-			named = { version, since: place, retiredBelow: place, parts: new Map() };
+			named = { version, newest: place, retiredBelow: place, parts: new Map() };
 			this.#names.set(slot.name, named);
 		}
 		if (named === undefined) {
-			named = { version, since: place, retiredBelow: 0, parts: new Map() };
+			named = { version, newest: place, retiredBelow: 0, parts: new Map() };
 			this.#names.set(slot.name, named);
 		}
 		if (place < named.retiredBelow) return retiredPart(slot.initial);
+		// A newer declaration of the same version (a reload that kept it): older ones of another version are old code's.
+		if (place > named.newest) named.newest = place;
 		const known = named.parts.get(part);
 		if (known !== undefined) return known;
 		const made: Part<SlotValue> = { kept: keptValue(slot.initial), touched: "no", retired: false };

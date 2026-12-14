@@ -270,8 +270,9 @@ slotOf(host, Draft, notebook).set(""); // the same outside React: read, set, sub
   ordered as made (a reload runs the plugin's code again, making newer ones). A newer declaration of the same version
   keeps it (a draft survives an apply); one of another version starts each part over from its record read with the new
   declaration, else `initial`, and every older declaration's handles read their own `initial` and write nothing from
-  then on, also after a rollback to the old version; an older declaration used late takes nothing back. A slot without
-  `stored` keeps its value whatever the new code declares: change its shape under a new name.
+  then on, also after a rollback to the old version; a declaration of another version older than the newest one met
+  at the slot's version (used late, or a version a reload skipped) takes nothing back. A slot without `stored` keeps
+  its value whatever the new code declares: change its shape under a new name.
 - **Every piece of browser state is a page slot** (sizes, switches, things put off, recent choices, layouts; drafts:
   ERNDL-1792, planned), never `localStorage` of your own: a slot is per person, versioned, bounded and catches a full
   storage where it writes, never in your handler. Slots don't follow other tabs: a change in one tab shows in another
