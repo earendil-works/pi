@@ -9,7 +9,16 @@
 // base's page code (`/v1/web`).
 
 import type { OnPiece, RouteShape, ViewRoute } from "@earendil-works/p4/v1/web";
-import { createContext, createElement, type ReactNode, useContext, useEffect, useMemo, useRef } from "react";
+import {
+	createContext,
+	createElement,
+	type ReactNode,
+	useContext,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+} from "react";
 
 const CurrentContext = createContext(true);
 
@@ -30,9 +39,12 @@ export function useHostedRoute<R>(
 	onPiece: OnPiece,
 ): ViewRoute<R> {
 	const same = useSamePiece(piece);
-	// The latest host callback, so the route object stays while only the host re-rendered.
+	// The latest committed host callback, so the route object stays while only the host re-rendered; written at commit,
+	// so a render React abandons never hands its callback to the committed route.
 	const latest = useRef(onPiece);
-	latest.current = onPiece;
+	useLayoutEffect(() => {
+		latest.current = onPiece;
+	});
 	const parsed = useMemo(() => parsePiece(shape, same), [shape, same]);
 	const malformed = parsed.malformed;
 	const current = useContext(CurrentContext);

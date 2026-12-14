@@ -11,9 +11,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import { type CodeColors, CodeText, type ShownLines, useCodeColors } from "@earendil-works/p4/v1/web";
+import { type CodeColors, CodeLines, CodeText, type ShownLines, useCodeColors } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useState } from "react";
 import { type CodeTokenizer, CodeTokenizerContext, type Tokenize } from "../src/api/v1/web/code-colors.ts";
 
 /** The spans `root` colors in the code theme's `role` (`keyword`, `string`), by their text. */
@@ -534,3 +534,57 @@ describe("useCodeColors' tokenizing", () => {
 		}
 	});
 });
+
+describe("CodeLines' blocks on screen", () => {
+	// Page audit round 2 (base-web P5): an inline `onShown` setting a new range each time recreated the observer at
+	// every render, and the new observer told the same block again, without end.
+	it("tells an inline `onShown` the lines shown once: a new callback each render keeps its observer", async () => {
+		const page = await pageStandIns({}, context);
+		let observers = 0;
+		// An observer that tells its first block on screen as it starts watching, as a browser's does.
+		class Observing {
+			readonly #told: (entries: readonly { target: Element; isIntersecting: boolean }[]) => void;
+			#stopped = false;
+			constructor(told: (entries: readonly { target: Element; isIntersecting: boolean }[]) => void) {
+				observers += 1;
+				this.#told = told;
+			}
+			observe(target: Element) {
+				if (target.getAttribute("data-code-block") !== "0") return;
+				queueMicrotask(() => {
+					if (!this.#stopped) this.#told([{ target, isIntersecting: true }]);
+				});
+			}
+			disconnect() {
+				this.#stopped = true;
+			}
+		}
+		Object.defineProperty(window, "IntersectionObserver", { value: Observing, configurable: true, writable: true });
+		const told: ShownLines[] = [];
+		function Inline() {
+			const [, setShown] = useState<ShownLines>();
+			return (
+				<pre>
+					<CodeLines
+						lines={["a", "b"]}
+						colors={NO_COLORS}
+						onShown={(shown) => {
+							told.push(shown);
+							setShown(shown);
+						}}
+					/>
+				</pre>
+			);
+		}
+		try {
+			page.render(<Inline />);
+			await waitFor(() => assert.equal(told.length, 1));
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			assert.deepEqual([observers, told.length], [1, 1]);
+		} finally {
+			await page.close(context);
+		}
+	});
+});
+
+const NO_COLORS: CodeColors = { from: 0, lines: [] };

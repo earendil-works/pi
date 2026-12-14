@@ -8,10 +8,23 @@
 // selection. Written with `createElement`: `/v1/web` loads as plain modules (Node strips types but runs no JSX).
 
 import { HighlightedCode, type HighlightedLines } from "@earendil-works/elanor-react";
-import { createElement, Fragment, memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+	createElement,
+	Fragment,
+	memo,
+	type ReactNode,
+	useEffect,
+	useEffectEvent,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { BLOCK_LINES, type CodeColors, type ShownLines, useLineColors } from "./code-colors.ts";
 
-/** What `CodeLines` draws: `lines` with `colors`, `onShown` told the lines on screen as they change. */
+/**
+ * What `CodeLines` draws: `lines` with `colors`, `onShown` told the lines on screen as they change (the latest one
+ * given, so an inline callback is fine).
+ */
 export type CodeLinesProps = {
 	readonly lines: readonly string[];
 	readonly colors: CodeColors;
@@ -36,13 +49,19 @@ export const CodeLines = memo(function CodeLines({ lines, colors, onShown, line 
 	const root = useRef<HTMLSpanElement>(null);
 	const blocks = Math.ceil(lines.length / BLOCK_LINES);
 	const held = useSelectedBlocks(root);
+	// The latest `onShown` at each report: a caller's inline callback, new at every render, keeps the observer (and the
+	// lines it told last), so telling it renders nothing that tells it again.
+	const tell = useEffectEvent((shown: ShownLines) => onShown(shown));
 	// biome-ignore lint/correctness/useExhaustiveDependencies: another count of blocks is other blocks to watch.
 	useEffect(() => {
 		const element = root.current;
 		if (element === null) return;
 		const showing = new Set<number>();
 		let told: ShownLines | undefined;
+		let watching = true;
 		const observer = new IntersectionObserver((entries) => {
+			// A report a disconnected observer had queued is of blocks no longer watched this way.
+			if (!watching) return;
 			for (const entry of entries) {
 				const block = Number(entry.target.getAttribute("data-code-block"));
 				if (entry.isIntersecting) showing.add(block);
@@ -54,11 +73,14 @@ export const CodeLines = memo(function CodeLines({ lines, colors, onShown, line 
 			const to = (Math.max(...showing) + 1) * BLOCK_LINES;
 			if (told?.from === from && told.to === to) return;
 			told = { from, to };
-			onShown(told);
+			tell(told);
 		});
 		for (const block of element.children) observer.observe(block);
-		return () => observer.disconnect();
-	}, [blocks, onShown]);
+		return () => {
+			watching = false;
+			observer.disconnect();
+		};
+	}, [blocks]);
 	const parts: ReactNode[] = [];
 	for (let block = 0; block < blocks; block++) {
 		const from = block * BLOCK_LINES;

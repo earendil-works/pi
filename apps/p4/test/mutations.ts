@@ -1674,6 +1674,48 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/check-machine-paths.test.ts"],
 		fails: "one error, no retry",
 	},
+	{
+		rule: "CodeLines keeps its observer across a caller's new onShown (page audit)",
+		file: "src/api/v1/web/code-lines.ts",
+		find: "\t}, [blocks]);\n",
+		replace: "\t}, [blocks, onShown]);\n",
+		tests: ["test/code-colors.test.tsx"],
+	},
+	{
+		rule: "the page's address follows a Back told by popstate alone (page audit)",
+		file: "src/api/v1/web/route.ts",
+		find: '\twindow.addEventListener("popstate", changed);\n\treturn () => {\n\t\tnavigation.removeEventListener("currententrychange", changed);',
+		replace: '\treturn () => {\n\t\tnavigation.removeEventListener("currententrychange", changed);',
+		tests: ["test/popstate-back.test.tsx"],
+	},
+	{
+		rule: "a hosted route calls the host callback of a committed render only (page audit)",
+		file: "src/things/hosted-route.ts",
+		find: "\tuseLayoutEffect(() => {\n\t\tlatest.current = onPiece;\n\t});\n",
+		replace: "\tlatest.current = onPiece;\n",
+		tests: ["test/committed-callbacks.test.tsx"],
+	},
+	{
+		rule: "a dialog's sheet tells the onClose of a committed render only (page audit)",
+		file: "src/things/dialog.ts",
+		find: "\tuseLayoutEffect(() => {\n\t\tclosed.current = onClose;\n\t});\n",
+		replace: "\tclosed.current = onClose;\n",
+		tests: ["test/committed-callbacks.test.tsx"],
+	},
+	{
+		rule: "page stand-ins: a hold the test fails answers failed with its words",
+		file: "src/api/v1/testing/page/page-stand-ins.ts",
+		find: "\t\t\tif (words !== undefined) throw new HoldFailure(words);\n",
+		replace: "",
+		tests: ["test/page-stand-ins.test.tsx"],
+	},
+	{
+		rule: "page stand-ins: a hold the test fails is no error of the page",
+		file: "src/api/v1/testing/page/page-stand-ins.ts",
+		find: '\t\tif (args.some((arg) => typeof arg === "string" && arg.includes(HOLD_FAILURE))) return;\n',
+		replace: "",
+		tests: ["test/page-stand-ins.test.tsx"],
+	},
 ];
 
 await mutate(MUTATIONS);
