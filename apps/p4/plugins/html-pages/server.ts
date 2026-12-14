@@ -23,7 +23,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { Http, type HttpRequest, type HttpResponse, thingServer } from "@earendil-works/p4/v1/server";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
-import { HtmlPagesKind, type PageErrors, PageId, type PageVersionRow } from "./contract.ts";
+import { HtmlPagesKind, type PageErrors, PageId, type PageReport, type PageVersionRow } from "./contract.ts";
 import { framedPage, frameHeaders } from "./frame.ts";
 import { messages } from "./messages.ts";
 import { FRAME_PATH, framePath } from "./own.ts";
@@ -78,6 +78,21 @@ export default defineFacet((host) => {
 		deleted: async (thing, ctx) => {
 			await (await ctx.get(HtmlPagesStore, {})).clear({ page: thing }, ctx);
 		},
+		// Holders built against version 1 (a page or worker not reloaded yet) keep working: they read errors as texts
+		// with their times, and their reports, plain texts, count as uncaught errors. `frame` and Source are version 2's.
+		accepts: {
+			1: {
+				state: {
+					errors: ({ version, errors }) => ({ version, errors: errors.map(({ text, at }) => ({ text, at })) }),
+				},
+				methods: {
+					report: {
+						args: ({ version, errors }) => ({ version, errors: errors.map(uncaught) }),
+						result: () => null,
+					},
+				},
+			},
+		},
 	});
 	serveFrames(host);
 });
@@ -110,6 +125,11 @@ function errorsOf(
 		const kept = rows[0];
 		return kept !== undefined && kept.version === version ? kept : { version, errors: [] };
 	});
+}
+
+/** A version 1 report's text, as version 2 takes it: an uncaught error (version 1 told no kinds apart). */
+function uncaught(text: string): PageReport {
+	return { kind: "uncaught", text };
 }
 
 /** A person's name as their sign-in says it now, `""` for anyone else (an agent, the server). */

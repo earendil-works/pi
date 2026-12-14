@@ -176,7 +176,7 @@ const Count = counterPlugin.thingValue(CounterKind, "count", {
 /** Version 2: the text becomes a title and a body; Write is renamed Edit. */
 export const NoteKind = NoteKindV1.evolve(
 	(e) => e.state("text", obj({ title: str(), body: str() })).renameTick("write", "edit"),
-	{ ticks: { edit: { atLeast: participant } } },
+	{ atLeast: { edit: participant } },
 );
 
 thingServer(host, NoteKind, {
@@ -189,6 +189,9 @@ thingServer(host, NoteKind, {
 - The edits are Chord's member and tick edits (design §27); the things data that changes with them goes in `data`
   (`for` and `atLeast` of a tick, `make`, `input`, `summary`).
 - Nothing stored names a tick (roles are rows of rungs, target §11), so tick edits need no mapping.
+- Once a version has shipped (any deployed Pi ran it), every change to its members or ticks is the next version, also
+  while no thing of the kind exists anywhere: holders built against it (a page or worker not reloaded yet) still use
+  it, and a store records a table's or column's definition whether or not it has rows.
 - `accepts` maps, per older version, each member changed or removed since (state and results current to old,
   arguments old to current, a removed method's `{ call }`), or `"refuse"`s that version.
 - A plain member becoming given (or the reverse), or a params change, is a new history base: holders of the old one

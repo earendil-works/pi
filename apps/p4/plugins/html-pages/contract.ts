@@ -16,6 +16,7 @@ import {
 	type IdOf,
 	int,
 	method,
+	nul,
 	obj,
 	oneOf,
 	opt,
@@ -118,56 +119,57 @@ export const PageErrors = obj({ version: PageVersion, errors: arr(PageError) });
 /** What a page's newest version reported going wrong (see `PageErrors`). */
 export type PageErrors = Static<typeof PageErrors>;
 
+/** Version 1's error: its text and when it first came (`PageError` since version 2 also says its kind and reporter). */
+const PageErrorV1 = obj({ text: str({ max: PAGE_ERROR_MAX }), at: EpochMs });
+
 /**
- * A page: Read sees its newest version and its errors, frames any version (`frame`: a one-time address of the page
- * route, sandboxed) and reports what an open page hit; Source, agents' only, reads a version's HTML (`readVersion`);
- * Write includes Read and writes the next version. People get a page's HTML only as the sandboxed frame runs it:
- * HTML the Pi's page put into itself would run on the Pi's origin, with the person's sign-in, which is what the sandbox
- * keeps a page from.
+ * Version 1 of the page, as it shipped: Read read a version's HTML; no frame; errors were texts alone. Exported for the
+ * test of its holders (a page or worker not reloaded yet), which the server serves through `accepts`.
  */
-export const HtmlPagesKind = htmlPagesPlugin.thing("page", {
+export const HtmlPagesKindV1 = htmlPagesPlugin.thing("page", {
 	version: 1,
 	make: { atLeast: editor },
 	state: {
-		/** The newest version (its number, when it was written); live for every reader, watched or not. */
 		newest: PageVersionRow,
-		/** What the newest version reported going wrong in open pages; empty once a newer version is written. */
-		errors: PageErrors,
+		errors: obj({ version: PageVersion, errors: arr(PageErrorV1) }),
 	},
 	methods: {
-		/** Version `version` whole (the newest when left out); refused for a version the page doesn't have. */
 		readVersion: method(obj({ version: opt(PageVersion) }), PageRead),
-		/**
-		 * A one-time address of the page route showing version `version` (the newest when left out) in a sandboxed
-		 * frame, for the calling person's sign-in; refused for a version the page doesn't have and for a caller with no
-		 * sign-in (an agent).
-		 */
-		frame: method(obj({ version: opt(PageVersion) }), obj({ version: PageVersion, url: str() })),
-		/**
-		 * What an open page of version `version` hit (each text cut to `PAGE_ERROR_MAX`): kept while it is the newest,
-		 * each text once, the first `PAGE_ERRORS_MAX`, with who reported it; dropped for an older version.
-		 */
-		report: method(obj({ version: PageVersion, errors: PageReports })),
-		/** Writes the next version whole; answers its number. */
+		report: method(
+			obj({ version: PageVersion, errors: arr(str({ max: PAGE_ERROR_MAX }), { max: PAGE_ERRORS_MAX }) }),
+		),
 		writeVersion: method(obj({ html: PageHtml }), PageVersion),
-		/**
-		 * Writes the next version as the newest with `edits` applied in order, each `old` occurring exactly once in the
-		 * text it applies to; answers its number. Refused, writing nothing, when one doesn't apply.
-		 */
 		edit: method(obj({ edits: PageEdits }), PageVersion),
 	},
 	ticks: {
-		// Reporting comes with reading: whoever opens a page runs it, so whoever opens it says what it hit (bounded per
-		// version by `PAGE_ERRORS_MAX`).
-		read: { label: messages.message("tickRead"), gives: ["newest", "errors", "frame", "report"], atLeast: viewer },
-		// The HTML as text, for agents only (their read tool, a mention): a person's page has it only through the frame.
-		source: { label: messages.message("tickSource"), for: "agents", gives: ["readVersion"], atLeast: viewer },
-		// An editing tick gives the reading one (target §3): nobody writes a page they can't see.
+		read: {
+			label: messages.message("tickRead"),
+			gives: ["newest", "errors", "readVersion", "report"],
+			atLeast: viewer,
+		},
 		write: { label: messages.message("tickWrite"), gives: ["read", "writeVersion", "edit"], atLeast: participant },
 	},
-	/** The first version. */
 	input: obj({ html: PageHtml }),
 });
+
+/**
+ * A page (version 2): Read sees its newest version and its errors, frames any version (`frame`: a one-time address of
+ * the page route, sandboxed) and reports what an open page hit (each error with its kind; the server adds who reported
+ * it); Source, agents' only, reads a version's HTML (`readVersion`); Write includes Read and writes the next version.
+ * People get a page's HTML only as the sandboxed frame runs it: HTML the Pi's page put into itself would run on the Pi's
+ * origin, with the person's sign-in, which is what the sandbox keeps a page from. Version 2 added `frame` and Source
+ * (moving `readVersion` there from Read), errors' kind and reporter, and report's kinds.
+ */
+export const HtmlPagesKind = HtmlPagesKindV1.evolve(
+	(e) =>
+		e
+			.state("errors", PageErrors)
+			.method("report", obj({ version: PageVersion, errors: PageReports }), nul())
+			.addMethod("frame", obj({ version: opt(PageVersion) }), obj({ version: PageVersion, url: str() }))
+			.addTick("source", { label: messages.message("tickSource"), gives: ["readVersion"] })
+			.changeTick("read", { gives: ["newest", "errors", "frame", "report"] }),
+	{ for: { source: "agents" }, atLeast: { source: viewer } },
+);
 
 /** A page's id: a thing of `HtmlPagesKind`. */
 export type PageId = IdOf<typeof HtmlPagesKind>;

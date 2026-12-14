@@ -14,7 +14,7 @@ import { makeThing, ThingKinds, Things } from "@earendil-works/p4/v1/server";
 import { ids, type KindServer, kindServer, refused, within } from "@earendil-works/p4/v1/testing";
 import { kindHooks } from "../../../test/things/kind-hooks.ts";
 import { eventually } from "../../../test/until.ts";
-import { HtmlPagesKind, PAGE_BYTES_MAX, PAGE_ERRORS_MAX, type PageId } from "../contract.ts";
+import { HtmlPagesKind, HtmlPagesKindV1, PAGE_BYTES_MAX, PAGE_ERRORS_MAX, type PageId } from "../contract.ts";
 import pagesServer from "../server.ts";
 import { HtmlPagesStore } from "../store.ts";
 
@@ -245,6 +245,30 @@ describe("errors", () => {
 				ref.errors!.value.errors.map(({ text }) => text),
 				["new"],
 			);
+		});
+	});
+});
+
+describe("a holder of version 1", () => {
+	it("reads errors as texts with their times, and reports plain texts, kept as uncaught errors by the reporter", async () => {
+		const leo = await n.person("Leo");
+		const page = await pageIn();
+		await n.role(n.pi, page, { kind: "person", person: leo.person }, "viewer");
+		await n.host.root(
+			async (ctx) => {
+				const old = await ctx.get(HtmlPagesKindV1.contract, { workspace: n.pi, thing: page });
+				// A version 1 page's report: plain texts.
+				await old.report!({ version: 1, errors: ["x is not defined"] }, ctx);
+				const seen = await until(old.errors!, ({ errors }) => errors.length === 1, within("his report", ctx));
+				assert.deepEqual(Object.keys(seen.errors[0] ?? {}).sort(), ["at", "text"], "version 1's shape");
+				assert.equal(seen.errors[0]?.text, "x is not defined");
+			},
+			context,
+			{ principal: leo },
+		);
+		await n.holding(leo, n.pi, page, async (ref) => {
+			const [error] = ref.errors!.value.errors;
+			assert.deepEqual([error?.kind, error?.name, error?.writes], ["uncaught", "Leo", false]);
 		});
 	});
 });
