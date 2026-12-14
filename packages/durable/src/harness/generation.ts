@@ -824,14 +824,20 @@ async function streamResponse(
 	}
 }
 
-/** What the person can read, or a round the host can run: text with a non-blank body,
- * or at least one call that names a tool. A call whose name never arrived is not
- * runnable, so it does not make an answer. */
+/** What the person can read, or a round the host can run, counted the way the agent
+ * loop counts it: text with a non-blank body, or at least one tool call. A reply is text
+ * a person reads (getLastAssistantText() in coding-agent's agent-session, #12119: "Skip
+ * messages without text from a turn that ... [was] only calling tools"), and one tool
+ * call is already a round the loop runs (runLoop() in agent's agent-loop). A call whose
+ * name never arrived still counts: the loop answers it "Tool undefined not found" as an
+ * error result and the model corrects itself (prepareToolCall() in agent's agent-loop),
+ * which this harness does the same way (isUnoffered() in tool, "Tool X is not
+ * available"). So the empty answer is the message with NO text and NO call at all. */
 function readableAnswer(message: AssistantMessage, calls: readonly ToolCall[]): boolean {
 	for (const part of message.content) {
 		if (part.type === "text" && part.text.trim() !== "") return true;
 	}
-	return calls.length > 0 && calls.every((call) => typeof call.name === "string" && call.name !== "");
+	return calls.length > 0;
 }
 
 /** The sentence a spent repair leaves in the thread. It is the person's next move, not
@@ -911,6 +917,16 @@ async function classify(
 	}
 	await runtime.hooks.each("afterResponse", (hook) => hook(message, runtime, context));
 	const calls = message.content.filter((content): content is ToolCall => content.type === "toolCall");
+	// A call cut off before its function.name arrived. prepareToolCall() in agent's
+	// agent-loop runs it and answers "Tool undefined not found", so the model corrects
+	// itself in one round; this harness cannot, because its entries are strict JSON and an
+	// undefined name faults the whole turn ("Value contains a non-JSON undefined; expected
+	// strict JSON", measured). The name is repaired to the empty string here, which
+	// persists, and the round reports the call as the unavailability it is (isUnoffered()
+	// in tool, "Tool  is not available") — the same correction the loop hands the model.
+	for (const call of calls) {
+		if (typeof call.name !== "string") call.name = "";
+	}
 	// A stop is not an answer when it carries neither text nor a callable call: retry the
 	// same request instead of committing an empty answer (pc-tenant #1577).
 	const stopped = message.stopReason === "stop" || message.stopReason === "length" || message.stopReason === "toolUse";
