@@ -14,7 +14,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { ModelProviderV1, type ProviderId } from "@earendil-works/p4/v1/providers";
+import { ModelProviderV2, type ProviderId } from "@earendil-works/p4/v1/providers";
 import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
 import { DESKTOP, ids, PHONE, targetPath } from "@earendil-works/p4/v1/testing";
 import {
@@ -259,7 +259,7 @@ describe("the coding app's main area on stand-ins", () => {
 			context,
 		);
 		await present("[data-sessions-first-login]");
-		providers.set([ids.thing("test", ModelProviderV1)]);
+		providers.set([ids.thing("test", ModelProviderV2)]);
 		await waitFor(() => assert.ok(document.querySelector("[data-sessions-first-login]") === null, "gone"));
 		assert.deepEqual(page.errors, []);
 	});
