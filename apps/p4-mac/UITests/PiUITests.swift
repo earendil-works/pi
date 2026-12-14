@@ -9,9 +9,9 @@
 // there; File > New Window opens another window showing the Pi, a window of its own also with tabs preferred; with no
 // Pi the window shows the cover, says it waits for one and, a Debug build carrying no runtime, how to start one, and
 // its covered page is out of the accessibility tree; the Pi switcher switches the window to the home's other Pi, and
-// with ⌥ opens a new window on a Pi; a stopped named Pi's cover says so, with the command that starts it and Copy. Run
-// with `xcodebuild test -testPlan UITests` or ⌘U (README "Test": it takes the screen; the Mac must be unlocked and in
-// automation mode).
+// with ⌥ opens a new window on a Pi; a stopped named Pi's cover says so, with the command that starts it and Copy; with
+// windows kept at a quit (the user default a person sets), each window comes back on its Pi. Run with `xcodebuild test
+// -testPlan UITests` or ⌘U (README "Test": it takes the screen; the Mac must be unlocked and in automation mode).
 
 import XCTest
 
@@ -263,6 +263,47 @@ final class PiUITests: XCTestCase {
 		XCTAssertTrue(cover.staticTexts["p4 --pi idle"].exists, "the command that starts it")
 		// Not pressed: it would write the person's clipboard.
 		XCTAssertTrue(cover.buttons["Copy"].exists, "Copy")
+	}
+
+	func testEachWindowComesBackOnItsPiAfterAQuit() throws {
+		// ERNDL-1693, part A: the window's Pi is its scene value, which SwiftUI restores. With windows kept at a quit,
+		// as a person keeps them ("Close windows when quitting an application" off).
+		app.terminate()
+		let keepWindows = ["-NSQuitAlwaysKeepsWindows", "YES"]
+		launch(keepWindows)
+		pageShown()
+		let switcher = window.descendants(matching: .any)["Switch Pi"].firstMatch
+		XCTAssertTrue(switcher.waitForExistence(timeout: 10), "no switcher")
+		switcher.click()
+		let dev = app.menuItems["dev"].firstMatch
+		XCTAssertTrue(dev.waitForExistence(timeout: 30), "dev not listed")
+		dev.click()
+		XCTAssertTrue(app.windows["dev"].waitForExistence(timeout: 10), "the window switched to dev")
+		app.menuBars.menuBarItems["File"].click()
+		app.menuBars.menuItems["New Window"].click()
+		XCTAssertTrue(app.windows.element(boundBy: 1).waitForExistence(timeout: 10), "a second window")
+		// The new window is on the front window's Pi: switched to the default Pi.
+		let second = app.windows.element(boundBy: 0)
+		let secondSwitcher = second.descendants(matching: .any)["Switch Pi"].firstMatch
+		XCTAssertTrue(secondSwitcher.waitForExistence(timeout: 10))
+		secondSwitcher.click()
+		app.menuItems["default"].firstMatch.click()
+		XCTAssertTrue(app.windows["default"].waitForExistence(timeout: 10), "a window on the default Pi")
+		app.typeKey("q", modifierFlags: .command)
+		XCTAssertTrue(app.wait(for: .notRunning, timeout: 30), "the app quit")
+		launch(keepWindows)
+		for pi in ["dev", "default"] {
+			let restored = app.windows[pi]
+			XCTAssertTrue(restored.waitForExistence(timeout: 30), "the window on \(pi) came back")
+			XCTAssertEqual(
+				restored.descendants(matching: .any)["Switch Pi"].firstMatch.value as? String, pi, "its switcher")
+		}
+		XCTAssertEqual(app.windows.count, 2)
+		// None kept for the tests after: the windows closed before the quit.
+		app.menuBars.menuBarItems["File"].click()
+		app.menuBars.menuItems["Close All"].click()
+		app.typeKey("q", modifierFlags: .command)
+		XCTAssertTrue(app.wait(for: .notRunning, timeout: 30), "the app quit")
 	}
 
 	func testWithTabsPreferredANewWindowIsAWindowOfItsOwn() throws {
