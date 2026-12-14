@@ -350,8 +350,8 @@ stand_in_gh() {
 			shift
 		done
 		case "\$url" in
-			*/workflows/p4-mac.yml/runs\?*event=schedule*) file=runs-schedule ;;
-			*/workflows/p4-mac.yml/runs\?*event=workflow_dispatch*) file=runs-workflow_dispatch ;;
+			*/workflows/p4-mac-release.yml/runs\?*event=schedule*) file=runs-schedule ;;
+			*/workflows/p4-mac-release.yml/runs\?*event=workflow_dispatch*) file=runs-workflow_dispatch ;;
 			*/actions/runs/*/artifacts*) id="\${url#*/actions/runs/}"; file="artifacts-\${id%%/*}" ;;
 			*/actions/runs/*) file="run-\${url##*/}" ;;
 			*) echo "gh: unexpected \$url" >&2; exit 1 ;;

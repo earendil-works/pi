@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Downloads a contents report (scripts/contents.sh) of the newest signed nightly before this run (ERNDL-1089): the
-# artifact <name> of the newest run of p4-mac.yml on main that succeeded, was started by the schedule or a dispatch (the
-# signed path), started before this run (so never this run, and a re-run of an old run gets an older baseline, never a
+# artifact <name> of the newest run of p4-mac-release.yml on main that succeeded, was started by the schedule or a
+# dispatch, started before this run (so never this run, and a re-run of an old run gets an older baseline, never a
 # newer build), and whose artifact has not expired. Prints that run's id; prints nothing when there is none (the first
 # report, or none kept in 90 days). A report is compared with one of its own kind: the build job's (`Pi-contents-build`,
 # the unsigned app) with the build job's, verify's (`Pi-contents`, the signed app) with verify's; signing alone adds the
@@ -43,7 +43,7 @@ since="$(date -u -v-91d +%Y-%m-%dT%H:%M:%SZ)"
 # `<created_at> <id>` of each eligible run of the event $1. ISO times sort as text.
 runs_of() {
 	local query="branch=main&status=success&event=$1&created=$since..$before&per_page=100"
-	gh api --paginate "repos/$repository/actions/workflows/p4-mac.yml/runs?$query" \
+	gh api --paginate "repos/$repository/actions/workflows/p4-mac-release.yml/runs?$query" \
 		--jq ".workflow_runs[] | select(.event == \"$1\" and .head_branch == \"main\" and .conclusion == \"success\"
 			and .created_at < \"$before\") | \"\(.created_at) \(.id)\""
 }
