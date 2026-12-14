@@ -224,6 +224,17 @@ describe("a person's recent folders", () => {
 		assert.deepEqual(await recent(), ["/e", "/d", "/c", "/b", "/a"], "an older make arriving late evicts nothing");
 	});
 
+	// Page audit round 2 (sessions-subagents-1 M1): a use in the oldest's millisecond that the read order ranks above it
+	// (the later folder name first) was dropped.
+	it("keep a use in the oldest's millisecond that their order ranks above it, in the oldest's place", async () => {
+		const first = await insert(at("a"), ANN);
+		for (const name of ["b", "c", "d", "e"]) await insert(at(name), ANN);
+		await s.store.remember({ agentThing: first.agentThing, person: ANN, location: at("z") }, context);
+		assert.deepEqual(await recent(), ["/e", "/d", "/c", "/b", "/z"]);
+		await s.store.remember({ agentThing: first.agentThing, person: ANN, location: at("0") }, context);
+		assert.deepEqual(await recent(), ["/e", "/d", "/c", "/b", "/z"], "ranked below the oldest: not kept");
+	});
+
 	// Astra, round 2: the make's `made` read the session's location then, so a move meanwhile replaced the folder made in.
 	it("keep a make's own folder when the session moved before its `made` ran: the move a use of its mover's", async () => {
 		const mine = await insert(at("original"), ANN, true);

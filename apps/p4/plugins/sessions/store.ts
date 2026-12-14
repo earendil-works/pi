@@ -618,8 +618,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		/**
 		 * Records `person`'s use of `location` at `at` among their recent folders on its machine, the five newest by
 		 * `usedAt` kept: a use no newer than the folder's kept one changes nothing (a repeat, an older make arriving
-		 * late), and one older than all five kept, with the folder not among them, is not kept either (nothing newer is
-		 * evicted for it). The kept ones are read first (one page by `by_used`), then the writes.
+		 * late), and one ranked below all five kept (`recentOf`'s order: older, or as old with an earlier folder name),
+		 * with the folder not among them, is not kept either (nothing newer is evicted for it). The kept ones are read
+		 * first (one page by `by_used`), then the writes.
 		 */
 		async function used(tx: Tx, person: PersonId, { machine, folder }: Location, at: EpochMs): Promise<void> {
 			const kept = (await tx.page(recent, recentOf(person, machine), RECENT_FOLDERS)).items;
@@ -628,7 +629,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			// A full page was read: its last is the oldest.
 			const oldest = kept.length === RECENT_FOLDERS ? kept[RECENT_FOLDERS - 1] : undefined;
 			if (same === undefined && oldest !== undefined) {
-				if (at <= oldest.usedAt) return;
+				// Ranked as `recentOf` reads them: by time, then the later folder name first.
+				if (at < oldest.usedAt || (at === oldest.usedAt && folder <= oldest.folder)) return;
 				tx.delete(recent, { person, machine, folder: oldest.folder });
 			}
 			tx.put(recent, { person, machine, folder, usedAt: at });
