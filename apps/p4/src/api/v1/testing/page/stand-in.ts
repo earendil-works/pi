@@ -4,7 +4,7 @@
 // of its methods recorded as it is called; the rows of a list such an object shows (`standInRows`: a source the test
 // sets live, read by the object as a Chord list, so its rows keep their identity and page as the real list's do); a
 // value it shows (`standInValue`); and any other contract, served by the test itself (a `StandIn` of its own: `serve`
-// gets the server's host and the calls' log).
+// gets the server's host and the calls' log, or with `session` that session's stand-in worker host).
 
 import {
 	type AdmitSelf,

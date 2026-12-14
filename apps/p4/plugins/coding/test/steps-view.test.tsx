@@ -16,7 +16,7 @@ import { BACKGROUND_CONTEXT as context, type JsonObject, sessionOf } from "@eare
 import { DESKTOP, PHONE, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
-import { type ConversationStandIn, conversationStandIn, MAIN } from "../../../test/conversation-stand-in.ts";
+import { type ConversationStandIn, conversationStandIn } from "../../../test/conversation-stand-in.ts";
 import { pathTo } from "../../../test/page-tools.ts";
 import { CodingApp } from "../contract.ts";
 import { codingStandIns, DEPLOY_FIX, P3, PI, sessionModels } from "./coding-stand-ins.tsx";
@@ -247,7 +247,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 
 		it(`while the run goes on, its new steps come into the open view (${form})`, async () => {
 			await deployFix();
-			await conversations!.writes.run({ conversation: MAIN, running: true }, context);
+			await conversations!.writes.run({ conversation: ROOT_CONVERSATION, running: true }, context);
 			await write([{ tool: "bash", args: { command: "npm test" }, result: "2 passed" }]);
 			await page!.user.click(await present(`${LINE}[data-active]`));
 			await stepsShown(1);
@@ -259,7 +259,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 				steps.map((step) => step.tool),
 				["bash", "bash"],
 			);
-			await conversations!.writes.run({ conversation: MAIN, running: false }, context);
+			await conversations!.writes.run({ conversation: ROOT_CONVERSATION, running: false }, context);
 			assert.deepEqual(page!.errors, []);
 		});
 	});

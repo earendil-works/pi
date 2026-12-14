@@ -1,16 +1,17 @@
 // A page stand-in (`pageStandIns`, `/v1/testing/page`): a plugin's own page components and hooks, unchanged, on a page
 // in jsdom, with no server process and no browser. The page is a real Chord host, linked in memory to a stand-in server
 // host serving the things layer's objects from a model the test seeds and changes live (`model.ts`, `objects.ts`) and
-// the test's own stand-ins (`stand-in.ts`); every hook of `/v1/web` is the real one (the held store, the things layer's
-// holds and lists, the route, `navigate` and `redirect` through the page's history owner, the sheets), loaded with the
-// base's page facets, the real built-in page facets the test names (built as a Pi builds them), the test's own facets,
-// and stand-ins of other plugins' component tokens. The history is a recorded one (`RecordedWindow`): every move the
-// page makes is logged with its address, the person's Back and Forward are the test's. Its window is its own
-// (`window.ts`), with the viewport and colour scheme the test gives the media queries (`media.ts`). It records the
-// methods the page calls, the renders (`renders.ts`), the hosts' errors, React's and every `console.error` (p4's
-// `reportError` among them). Each resource adds its closer as it is acquired: the close (and a start that fails) runs
-// them all, the last first, so nothing of a page (a lingering hold's timer, a traversal, a media listener, a host)
-// outlives it.
+// the test's own stand-ins (`stand-in.ts`; one naming a session served on that session's stand-in worker host, which
+// the server reaches as its route reaches a worker); every hook of `/v1/web` is the real one (the held store, the
+// things layer's holds and lists, the route, `navigate` and `redirect` through the page's history owner, the sheets),
+// loaded with the base's page facets, the real built-in page facets the test names (built as a Pi builds them), the
+// test's own facets, and stand-ins of other plugins' component tokens. The history is a recorded one
+// (`RecordedWindow`): every move the page makes is logged with its address, the person's Back and Forward are the
+// test's. Its window is its own (`window.ts`), with the viewport and colour scheme the test gives the media queries
+// (`media.ts`). It records the methods the page calls, the renders (`renders.ts`), the hosts' errors, React's and every
+// `console.error` (p4's `reportError` among them). Each resource adds its closer as it is acquired: the close (and a
+// start that fails) runs them all, the last first, so nothing of a page (a lingering hold's timer, a traversal, a media
+// listener, a host) outlives it.
 
 import { inspect } from "node:util";
 import {
@@ -93,7 +94,8 @@ export type PageStandInsOptions = {
 	readonly defaultApp?: ViewId | null;
 	/**
 	 * The test's own stand-ins served beside the things layer's: a kind's objects (`standIn`), the rows of their lists
-	 * (`standInRows`), any other contract's object (a `StandIn` of the test's own: `{ serve: (host, calls) => … }`).
+	 * (`standInRows`), any other contract's object (a `StandIn` of the test's own: `{ serve: (host, calls) => … }`); one
+	 * with `session` on that session's stand-in worker host (a contract a session's worker serves).
 	 */
 	readonly serve?: readonly StandIn[];
 	/**
@@ -125,7 +127,7 @@ export type PageStandInsOptions = {
 	/** What `localStorage` holds when the page starts (a stored slot's record). */
 	readonly storage?: Readonly<Record<string, string>>;
 	/**
-	 * Sizes of the elements their selectors match (`{ selector, height, width }`: their `clientHeight` and `clientWidth`;
+	 * Sizes of the elements their selectors match (`{ selector, height?, width? }`: their `clientHeight` and `clientWidth`;
 	 * by default every element's are 0): a virtual list's scroller given a height draws its rows. Sizes only, no layout.
 	 */
 	readonly sizes?: readonly ElementSize[];
@@ -358,9 +360,12 @@ function pageWindow(
 }
 
 /**
- * The stand-in server (the things layer's objects and the test's own, `served`) and the page's host linked to it as the
- * person, with the base's page facets, the built-ins' real page facets, the test's facets and its component stand-ins,
- * their errors in `errors` and their closes in `closers`; throws naming the plugins that failed to load.
+ * The stand-in server (the things layer's objects and the test's own, `served`), the stand-in worker host of each session
+ * a stand-in names, and the page's host linked to the server as the person, with the base's page facets, the built-ins'
+ * real page facets, the test's facets and its component stand-ins, their errors in `errors` and their closes in
+ * `closers`; throws naming the plugins that failed to load. Acquired workers first, then the server, then the page, so
+ * the close (the last first) ends the page's holds, then the server and its route, and the workers last: no route
+ * resolves a closed worker again for a hold still there.
  */
 async function hosts(
 	options: PageStandInsOptions,
@@ -370,11 +375,12 @@ async function hosts(
 	context: Context,
 ): Promise<{ readonly server: Host<P4Principal>; readonly host: Host<P4Principal>; readonly frames: StandInFrames }> {
 	const onError = (error: HostError) => void errors.push(error);
+	const standIns = options.serve ?? [];
+	const workers = await sessionWorkers(standIns, calls, onError, closers, context);
 	const server = createHost<P4Principal>({ address: Server(), principal: SERVER, principalKey: callerKey, onError });
 	closers.push((ctx) => server.close(ctx));
 	const host = createHost<P4Principal>({ principalKey: callerKey, onError });
 	closers.push((ctx) => host.close(ctx));
-	const standIns = options.serve ?? [];
 	const served = defineFacet((serving) => {
 		serveStandIns(serving, model, person, calls, {
 			kinds: options.kinds ?? [],
@@ -382,41 +388,22 @@ async function hosts(
 		});
 		for (const standIn of standIns) if (standIn.session === undefined) standIn.serve(serving, calls);
 	});
-	// A worker host for each session a stand-in names (`StandIn.session`), serving those stand-ins, reached as the
-	// server's route reaches a session's worker (`server.ts`, `host.route(Session, …)`): the worker's host connected over
-	// a link to the server as its parent, trusted both ways, the server taking it as the session's worker. No route
-	// without one: a hold of a worker's contract then fails as not served, as before.
-	const workers = new Map<SessionId, Host<P4Principal>>();
-	for (const standIn of standIns) {
-		const { session } = standIn;
-		if (session === undefined || workers.has(session)) continue;
-		const worker = createHost<P4Principal>({
-			address: Session({ session }),
-			principal: workerPrincipal(session),
-			principalKey: callerKey,
-			onError,
-		});
-		closers.push((ctx) => worker.close(ctx));
-		const facet = defineFacet((serving) => {
-			for (const each of standIns) if (each.session === session) each.serve(serving, calls);
-		});
-		throwFailed(await worker.load([{ name: standInsPlugin.name, facet }], context));
-		workers.set(session, worker);
-	}
-	if (workers.size > 0)
-		server.route(
-			Session,
-			{
-				// Only the sessions a stand-in names have a worker.
-				authorize: (_principal, { params: { session } }) => workers.has(session),
-				resolve: async ({ params: { session } }, routing) => {
-					const [up, down] = memoryLinkPair();
-					workers.get(session)!.connect(up, { principal: SERVER, trusted: true }, routing);
-					return { link: down, principal: workerPrincipal(session), trusted: true };
-				},
+	// A session's worker reached as the server's route reaches it (`server.ts`, `host.route(Session, …)`): the worker's
+	// host connected over a link to the server as its parent, trusted both ways, the server taking it as the session's
+	// worker. A session no stand-in names has none: its hold is refused (`forbidden`), whether or not another is named.
+	server.route(
+		Session,
+		{
+			authorize: (_principal, { params: { session } }) => workers.has(session),
+			resolve: async ({ params: { session } }, routing) => {
+				const [up, down] = memoryLinkPair();
+				// `authorize` let only a named session through.
+				workers.get(session)!.connect(up, { principal: SERVER, trusted: true }, routing);
+				return { link: down, principal: workerPrincipal(session), trusted: true };
 			},
-			context,
-		);
+		},
+		context,
+	);
 	throwFailed(await server.load([{ name: standInsPlugin.name, facet: served }], context));
 	const [toServer, fromPage] = memoryLinkPair();
 	server.accept(fromPage, { principal: { kind: "person", person: person.person, name: person.name } }, context);
@@ -441,6 +428,36 @@ async function hosts(
 		),
 	);
 	return { server, host, frames };
+}
+
+/**
+ * A worker host for each session a stand-in names (`StandIn.session`) at that session's address, serving those
+ * stand-ins, its errors to `onError` and its close in `closers` as it is made (a start that fails closes those made).
+ */
+async function sessionWorkers(
+	standIns: readonly StandIn[],
+	calls: StandInCalls,
+	onError: (error: HostError) => void,
+	closers: Closer[],
+	context: Context,
+): Promise<ReadonlyMap<SessionId, Host<P4Principal>>> {
+	const workers = new Map<SessionId, Host<P4Principal>>();
+	for (const { session } of standIns) {
+		if (session === undefined || workers.has(session)) continue;
+		const worker = createHost<P4Principal>({
+			address: Session({ session }),
+			principal: workerPrincipal(session),
+			principalKey: callerKey,
+			onError,
+		});
+		closers.push((ctx) => worker.close(ctx));
+		const facet = defineFacet((serving) => {
+			for (const each of standIns) if (each.session === session) each.serve(serving, calls);
+		});
+		throwFailed(await worker.load([{ name: standInsPlugin.name, facet }], context));
+		workers.set(session, worker);
+	}
+	return workers;
 }
 
 /** The page's React root in `dom`'s body, its errors (uncaught, caught by a boundary, recovered) pushed to `errors`. */

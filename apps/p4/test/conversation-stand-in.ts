@@ -1,21 +1,26 @@
 // A session's conversations on page stand-ins (gap R of ERNDL-1768): `AgentConversation` served on the session's
-// stand-in worker host (`StandIn.session`), its view Durable's own, from a Durable harness in memory that the test writes
-// into as the browser tests' writer does (`test/plugins/transcript-answer/writes.ts`: an answer, a step, a call, an
-// input, a run, a script's `open`), so the transcript, the steps view and the composer draw real conversations. The
+// stand-in worker host (`StandIn.session`), its view Durable's own, followed as the sessions plugin's worker follows it
+// (`plugins/sessions/agent-conversation.ts`, `Followed`: Durable's `observeConversation`, attached at a conversation's
+// first hold, `null` for a key that is no conversation of the session) from a Durable harness in memory that the test
+// writes into as the browser tests' writer does (`test/plugins/transcript-answer/writes.ts`: an answer, a step, a call,
+// an input, a run, a script's `open`), so the transcript, the steps view and the composer draw real conversations. The
 // view is Durable's as it is, not the sessions plugin's (`image-references.ts`): image references are not mapped here,
 // and a case about images stays in the browser. The reader's ticks are the case's; every call (`entries`, `image`,
-// `submit`, `withdraw`, `abort`) is recorded and answered by the case's `answers`. Built-in plugins' tests only.
+// `submit`, `withdraw`, `abort`, and the composer's mentions' `check`, `Mentions`) is recorded and answered by the
+// case's `answers` (so pages before Durable's window are the case's). Built-in plugins' tests only.
 
-import { allow, type Context, constant, type JsonValue, type SessionId } from "@earendil-works/p4/v1";
-import { type ConversationKey, conversationId } from "@earendil-works/p4/v1/harness";
+import { allow, type Context, constant, type SessionId, type TickName } from "@earendil-works/p4/v1";
+import { conversationId } from "@earendil-works/p4/v1/harness";
+import { Mentions } from "@earendil-works/p4/v1/mentions";
 import { AgentConversation } from "@earendil-works/p4/v1/sessions";
-import { type StandIn, type StandInValue, standInValue } from "@earendil-works/p4/v1/testing/page";
+import type { StandIn } from "@earendil-works/p4/v1/testing/page";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { createRegistry, Harness, MemoryStorage } from "@earendil-works/pi-durable";
 import { type AnswerWrites, answerWrites } from "./plugins/transcript-answer/writes.ts";
 
-/** The main conversation's key: Durable's root conversation. */
-export const MAIN = "1" as ConversationKey;
+/** `Mentions`' tick for a reader with Send, and none for one without. */
+const SEND: "send"[] = ["send"];
+const NO_SEND: "send"[] = [];
 
 /** A session's conversations on page stand-ins (see the file's head). */
 export type ConversationStandIn = {
@@ -23,18 +28,21 @@ export type ConversationStandIn = {
 	readonly standIn: StandIn;
 	/** The writes into the session's conversations, as the browser tests' writer makes them. */
 	readonly writes: AnswerWrites;
-	/** Durable's harness the conversations live in. */
+	/**
+	 * Durable's harness the conversations live in, for a test of the stand-in itself (a commit held open, Durable's own
+	 * observation to compare with); a page's case writes through `writes`.
+	 */
 	readonly harness: Harness;
-	/** Stops every view followed and closes the harness: a case's teardown, after its page closed. */
+	/** Closes the harness (its observations end with it): a case's teardown, after its page closed. */
 	close(context: Context): Promise<void>;
 };
 
-/** The ticks a reader may have on a conversation: Read, Send, Stop. */
-export type ConversationTick = "read" | "send" | "stop";
+/** The ticks a reader may have on a conversation. */
+export type ConversationTick = TickName<typeof AgentConversation>;
 
 /**
- * Session `session`'s conversations in a Durable harness in memory (its root conversation made: the main one, `"1"`),
- * served to a reader with `ticks` (by default all three).
+ * Session `session`'s conversations in a Durable harness in memory (its root conversation made: the main one,
+ * `ROOT_CONVERSATION`), served to a reader with `ticks` (by default Read, Send and Stop).
  */
 export async function conversationStandIn(
 	session: SessionId,
@@ -47,44 +55,31 @@ export async function conversationStandIn(
 		context,
 	);
 	await harness.root(context);
-	// One followed view per conversation, however many holders read it: the main one's followed from the start, another's
-	// from its first hold (`null` until Durable's first value, as for a key that is no conversation of the session).
-	const views = new Map<ConversationKey, StandInValue<JsonValue>>();
-	const watches: { stop(): Promise<unknown> }[] = [];
-	const follow = async (key: ConversationKey, value: StandInValue<JsonValue>): Promise<void> => {
-		const conversation = await harness.conversation(conversationId(key), context);
-		if (conversation === undefined) return;
-		const watch = await conversation.watch(context);
-		watches.push(watch);
-		// Cast: Durable's view is JSON (`unknown` on the contract).
-		value.set(watch.value as unknown as JsonValue);
-		watch.start(async (call) => {
-			if (call.kind === "value") value.set(call.value as unknown as JsonValue);
-		});
-	};
-	const viewOf = (key: ConversationKey): StandInValue<JsonValue> => {
-		let value = views.get(key);
-		if (value === undefined) {
-			value = standInValue<JsonValue>(null);
-			views.set(key, value);
-			void follow(key, value);
-		}
-		return value;
-	};
-	const main = standInValue<JsonValue>(null);
-	views.set(MAIN, main);
-	await follow(MAIN, main);
 	const standIn: StandIn = {
 		session,
-		serve: (host, calls) =>
+		serve: (host, calls) => {
+			// The composer's check of its mentions on the session's worker, answered by the case.
+			host.serve(
+				Mentions,
+				(params) => ({
+					check: (args, ctx) => calls.answer({ contract: Mentions.name, params, method: "check", args }, ctx),
+				}),
+				{ admit: () => constant(allow({ granted: ticks.includes("send") ? SEND : NO_SEND })) },
+			);
 			host.serve(
 				AgentConversation,
 				(params, _principal, _admitted, self) => {
-					const view = viewOf(params.conversation);
+					const id = conversationId(params.conversation);
+					// One follow per conversation, however many hold it (Chord's one object per params), attached at its first
+					// hold as the worker's is.
+					const view = self.follow(async (observer, ctx) => {
+						if ((await harness.conversation(id, ctx)) === undefined) return { value: null, detach: () => {} };
+						return harness.observeConversation(id, observer, ctx);
+					});
 					const answer = (method: string) => (args: unknown, ctx: Context) =>
 						calls.answer({ contract: AgentConversation.name, params, method, args }, ctx);
 					return {
-						view: () => view.watch(self),
+						view: () => view,
 						entries: answer("entries"),
 						image: answer("image"),
 						submit: answer("submit"),
@@ -94,15 +89,8 @@ export async function conversationStandIn(
 					};
 				},
 				{ admit: () => constant(allow({ granted: [...ticks] })) },
-			),
-	};
-	return {
-		standIn,
-		writes: answerWrites(async () => harness),
-		harness,
-		close: async (ctx) => {
-			for (const watch of watches.splice(0)) await watch.stop();
-			await harness.close(ctx);
+			);
 		},
 	};
+	return { standIn, writes: answerWrites(async () => harness), harness, close: (ctx) => harness.close(ctx) };
 }

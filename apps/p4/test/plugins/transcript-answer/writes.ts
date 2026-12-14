@@ -35,7 +35,7 @@ const NO_USAGE = {
 };
 
 /** What the writes do: `TranscriptAnswer`'s methods. */
-export type AnswerWrites = Omit<Implementation<typeof TranscriptAnswer>, "name">;
+export type AnswerWrites = Implementation<typeof TranscriptAnswer>;
 
 /** The writes over the Durable harness `durable` answers (the session's open one, or a stand-in's). */
 export function answerWrites(durable: (context: Context) => Promise<Harness>): AnswerWrites {

@@ -15,25 +15,23 @@
 // pushing its entry, Back closing it; the viewport's form following `setViewport`; storage, colour scheme, default app
 // and preferences seeded, a preference set; a stand-in of another plugin's component token; a kind's stand-in admitted
 // with the thing's ticks and denied once they go; any other contract served by a `StandIn` of the test's own; the
-// language followed; a real built-in page facet (the layout's `PaneLayout`); renders of a `memo` with a comparison
-// under its key, also inside another `memo`; a React error in `errors`; the close: no reference lingers, the page, its
-// hosts, window and document collectable, the history ended first (no traversal lands while a facet closes, or after),
-// no media listener fires in the next page, every closer runs when one throws, and a start that fails closes what it
-// opened; the entry's names (`test/entry-points.test.ts` pins the other entries': this one installs a page's window in
-// the process that imports it). Run with `node --import @earendil-works/p4/v1/testing/page` (testing.md, "The page,
-// stand-ins").
+// language followed; a session's worker contract served on its stand-in worker host, a session no stand-in names
+// refused; a real built-in page facet (the layout's `PaneLayout`); renders of a `memo` with a comparison under its key,
+// also inside another `memo`; a React error in `errors`; the close: no reference lingers, the page, its hosts, window
+// and document collectable, the history ended first (no traversal lands while a facet closes, or after), no media
+// listener fires in the next page, every closer runs when one throws, and a start that fails closes what it opened; the
+// entry's names (`test/entry-points.test.ts` pins the other entries': this one installs a page's window in the process
+// that imports it). Run with `node --import @earendil-works/p4/v1/testing/page` (testing.md, "The page, stand-ins").
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import {
 	allow,
-	type Context as Ctx,
 	constant,
 	BACKGROUND_CONTEXT as context,
 	contribute,
 	DefaultApp,
 	defineFacet,
-	type JsonValue,
 	MyMarks,
 	ordered,
 	PI_WORKSPACE,
@@ -45,11 +43,12 @@ import {
 	type SelectionRow,
 	ThingKindsView,
 	Translations,
+	until,
 	type WorkspaceId,
+	withTicks,
 } from "@earendil-works/p4/v1";
-import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { AgentConversation } from "@earendil-works/p4/v1/sessions";
-import { DESKTOP, ids, PHONE, Place } from "@earendil-works/p4/v1/testing";
+import { DESKTOP, ids, PHONE, Place, ROOT_CONVERSATION } from "@earendil-works/p4/v1/testing";
 import * as testingPage from "@earendil-works/p4/v1/testing/page";
 import {
 	type PageStandIns,
@@ -57,10 +56,10 @@ import {
 	type StandInPlace,
 	standIn,
 	standInRows,
-	standInValue,
 } from "@earendil-works/p4/v1/testing/page";
 import {
 	AddThing,
+	type ConversationView,
 	componentOf,
 	navigate,
 	redirect,
@@ -86,6 +85,7 @@ import { waitFor } from "@testing-library/dom";
 import { memo } from "react";
 import { turn } from "../src/api/v1/testing/page/recorded-window.ts";
 import { heldStoreOf } from "../src/api/v1/web/held-store.ts";
+import { conversationStandIn } from "./conversation-stand-in.ts";
 import { BellKind, Flag, messages, PARTIAL, Places } from "./plugins/hooks-probe/contract.ts";
 import { collected } from "./until.ts";
 
@@ -1131,53 +1131,55 @@ describe("page stand-ins: any other contract", () => {
 
 	it("serves a session's worker contract with `StandIn.session`, on that session's host, live", async () => {
 		const session = ids.session("release-notes");
-		const conversation = "1" as ConversationKey;
-		const view = standInValue<JsonValue>(null);
-		page = await pageStandIns(
-			{
-				tree: TREE,
-				serve: [
-					{
-						session,
-						serve: (host, calls) =>
-							host.serve(
-								AgentConversation,
-								(params, _principal, _admitted, self) => {
-									const answer = (method: string) => (args: unknown, ctx: Ctx) =>
-										calls.answer({ contract: AgentConversation.name, params, method, args }, ctx);
-									return {
-										view: () => view.watch(self),
-										entries: answer("entries"),
-										image: answer("image"),
-										submit: answer("submit"),
-										withdraw: answer("withdraw"),
-										abort: (ctx: Ctx) =>
-											calls.answer(
-												{ contract: AgentConversation.name, params, method: "abort", args: undefined },
-												ctx,
-											),
-									};
-								},
-								{ admit: () => constant(allow({ granted: ["read", "send"] })) },
-							),
-					},
-				],
-			},
-			context,
-		);
-		function Feed() {
-			const feed = useHeld(AgentConversation, { session, conversation }, VIEW);
-			return feed.kind === "ready" ? (
-				<p>{`${JSON.stringify(feed.held.data.view)} ${feed.held.can.send === undefined ? "reads" : "sends"}`}</p>
-			) : (
-				<p>{feed.kind}</p>
-			);
+		const conversations = await conversationStandIn(session, context, ["read", "send"]);
+		try {
+			page = await pageStandIns({ tree: TREE, serve: [conversations.standIn] }, context);
+			function Feed() {
+				const feed = useHeld(AgentConversation, { session, conversation: ROOT_CONVERSATION }, VIEW);
+				// Durable's view (`unknown` on the contract).
+				const view = feed.kind === "ready" ? (feed.held.data.view as ConversationView | null) : undefined;
+				return feed.kind === "ready" ? (
+					<p>{`${view?.entries.length} ${feed.held.can.send === undefined ? "reads" : "sends"}`}</p>
+				) : (
+					<p>{feed.kind}</p>
+				);
+			}
+			page.render(<Feed />);
+			await page.screen.findByText("0 sends");
+			await conversations.writes.answer({ text: "done" }, context);
+			await page.screen.findByText("1 sends");
+			assert.deepEqual(page.errors, []);
+			await page.close(context);
+		} finally {
+			page = undefined;
+			await conversations.close(context);
 		}
-		page.render(<Feed />);
-		await page.screen.findByText("null sends");
-		view.set({ entries: 1 });
-		await page.screen.findByText('{"entries":1} sends');
-		assert.deepEqual(page.errors, []);
+	});
+
+	it("refuses a hold at a session no stand-in names, `forbidden`, whether or not another is named", async () => {
+		const named = ids.session("release-notes");
+		const unnamed = ids.session("other");
+		const conversations = await conversationStandIn(named, context);
+		try {
+			for (const serve of [[], [conversations.standIn]]) {
+				page = await pageStandIns({ tree: TREE, serve }, context);
+				await assert.rejects(
+					page.host.root(async (ctx) => {
+						const held = withTicks(
+							await ctx.get(AgentConversation, { session: unnamed, conversation: ROOT_CONVERSATION }),
+							"read",
+						)!;
+						await until(held.view, () => true, ctx);
+					}, context),
+					{ code: "forbidden" },
+					`refused with ${serve.length} named`,
+				);
+				await page.close(context);
+				page = undefined;
+			}
+		} finally {
+			await conversations.close(context);
+		}
 	});
 });
 
