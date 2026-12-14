@@ -19,7 +19,7 @@ import {
 	type StandInList,
 	standInRows,
 } from "@earendil-works/p4/v1/testing/page";
-import { PageView, usePageView } from "@earendil-works/p4/v1/web";
+import { PageView, useMe, usePageView } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { createRef, type RefObject, useState } from "react";
 import pickerPage from "../../../test/plugins/providers-picker/web.tsx";
@@ -366,5 +366,58 @@ describe("the model picker on the picker page", () => {
 		await waitFor(() => assert.equal(choice(), "a/haiku/medium", "Enter picked"));
 		assert.ok(document.querySelector(model) !== null, "Enter in the search left the form");
 		assert.deepEqual(p.errors, []);
+	});
+});
+
+describe("the providers chosen on this device", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	/** A page of the picker over Alpha, Beta and Gamma, its storage seeded with `storage`; its handle once ready. */
+	async function picker(storage: Readonly<Record<string, string>>): Promise<ModelPickerHandle> {
+		const providers = standInRows("listed", Listed, listedOf([alpha, beta, gamma]));
+		const models = new Map([alpha, beta, gamma].map((provider) => [provider, listOfTen(provider)]));
+		page = await pageStandIns(
+			{
+				serve: [served(providers, models, Promise.withResolvers<void>().promise)],
+				as: { person: ids.person("anna"), name: "Anna" },
+				storage,
+			},
+			context,
+		);
+		const handle = createRef<ModelPickerHandle>();
+		// Drawn once the page knows its person, so the list reads what was stored for her.
+		page.render(<Known handle={handle} />);
+		await waitFor(() => assert.ok(handle.current !== null));
+		return handle.current!;
+	}
+
+	/** The picker once the page knows its person. */
+	function Known({ handle }: { readonly handle: RefObject<ModelPickerHandle | null> }) {
+		return useMe() === undefined ? null : <Picker handle={handle} />;
+	}
+
+	/** The open list's groups, in order. */
+	const groups = () =>
+		[...document.querySelectorAll<HTMLElement>("[data-providers-group]")].map(
+			(group) => group.dataset.providersGroup,
+		);
+
+	it("come first the next time the list opens, after a page load too", async () => {
+		(await picker({})).open();
+		await waitFor(() => assert.equal(shownRows(), 30));
+		assert.deepEqual(groups(), [gamma, beta, alpha], "none chosen: nearest first");
+		await page!.user.click(document.querySelector<HTMLElement>(`[data-providers-model="${alpha}-m0"]`)!);
+		await waitFor(() =>
+			assert.ok(Object.keys(localStorage).some((key) => key.endsWith(":pi.providers.recent-providers:"))),
+		);
+		const kept: Record<string, string> = {};
+		for (const key of Object.keys(localStorage)) kept[key] = localStorage.getItem(key)!;
+		assert.deepEqual(page!.errors, []);
+		await page!.close(context);
+		(await picker(kept)).open();
+		await waitFor(() => assert.equal(shownRows(), 30));
+		assert.deepEqual(groups(), [alpha, gamma, beta], "the chosen one first");
+		assert.deepEqual(page!.errors, []);
 	});
 });

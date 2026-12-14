@@ -8,7 +8,7 @@
 // files dropped anywhere on them go to the composer), beside every view opened in that area (a side
 // entry of `SessionParts`, a thing), whose opener it provides to what it shows (`useSessionSide`). Header items and
 // side entries get the conversation, so they act on it (Files at its folder). Each conversation's area is stored on its
-// own per person, device and session (`useStoredGrid`, `areaGridKey`): going to a subagent and back shows each one's
+// own per person, device and session (the stored page slot `Areas`, `area-grid.ts`): going to a subagent and back shows each one's
 // layout again; a session met archived or gone for the reader drops the shown one's. A reader who may write (Send) gets
 // the composer, quotes an answer into it (`onQuote` to the composer's handle) and opens its model picker from a run
 // that ended for want of a model (`onPickModel`); one who may not gets none of them, whichever composer `Components`
@@ -27,14 +27,16 @@ import { AgentConversation } from "@earendil-works/p4/v1/sessions";
 import {
 	ErrorLine,
 	NotAvailable,
+	slotOf,
 	useHeld,
+	useHost,
 	useHostedRoute,
 	useLinks,
+	usePageSlot,
 	useRegistry,
 	useWorkspace,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
-import { type StoredGrid, useStoredGrid } from "@earendil-works/p4/v1/web/layout";
 import { useMainConversation } from "@earendil-works/p4/v1/web/sessions";
 import { SubagentsBar } from "@earendil-works/p4/v1/web/subagents";
 import {
@@ -50,7 +52,7 @@ import {
 } from "@earendil-works/p4/v1/web/transcript";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type CodingRoute, codingRoute } from "./app-route.ts";
-import { type AreaGrid, areaGridKey, FRESH_AREA, parseAreaGrid } from "./area-grid.ts";
+import { type AreaGrid, Areas, areaPart } from "./area-grid.ts";
 import { useAreaMoves } from "./area-moves.ts";
 import styles from "./coding.module.css";
 import type { SessionFrameProps } from "./contract.web.ts";
@@ -116,14 +118,15 @@ export function RoutedSessionFrame({
 	// The conversation the view is bound to: a subagent's the address names (`null`: the main one, named or not).
 	const named = conversationOf(route.value);
 	const bound = named === main ? null : named;
-	const area = useStoredGrid(areaGridKey(session, bound), { parse: parseAreaGrid, initial: FRESH_AREA });
+	const part = areaPart(session, bound);
+	const area = usePageSlot(Areas, part);
+	const { remove } = slotOf(useHost(), Areas, part);
 	const denied = held.kind === "unavailable";
-	const [, , drop] = area;
 	// Met archived or gone for the reader: its stored area goes (the record of a session never met again, and a
-	// subagent's area not shown then, are bounded by the grid store's eviction).
+	// subagent's area not shown then, are bounded by the slot store's eviction).
 	useEffect(() => {
-		if (denied) drop();
-	}, [denied, drop]);
+		if (denied) remove();
+	}, [denied, remove]);
 	if (denied) return <NotAvailable />;
 	if (held.kind === "failed") return <ErrorLine text={held.error} />;
 	// The session's agent thing refused or failed: no conversation to show, said so instead of loading for good.
@@ -173,7 +176,7 @@ function FrameBody({
 	readonly route: ViewRoute<CodingRoute>;
 	readonly bound: ConversationKey | null;
 	readonly main: ConversationKey | undefined;
-	readonly area: StoredGrid<AreaGrid>;
+	readonly area: readonly [AreaGrid, (grid: AreaGrid) => void];
 }) {
 	const moves = useAreaMoves(route, bound, parts.side, area);
 	const things = useSessionThings(session);

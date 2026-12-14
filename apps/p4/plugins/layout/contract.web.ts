@@ -2,16 +2,15 @@
 // the pane layout every view places (`PaneLayout`: its panes, and a tree of splits and tab groups the host keeps as
 // JSON), what a host does with that tree itself (plain data and pure functions: make one, open, activate, move, split
 // or close panes, keep only known ones, read one back from storage), how a component outside a layout starts a drag a
-// layout may accept (`startPaneDrag`), and each grid's arrangement, per person, device and host (`useStoredGrid`, a
-// page slot the base keeps). Dragging
-// and resizing are the component's; which panes close, and what the history does then, is the host's (`onClose`).
+// layout may accept (`startPaneDrag`). A host keeps its tree where it wants it to last (a stored page slot of its own,
+// read back with `parsePaneTree`). Dragging and resizing are the component's; which panes close, and what the history
+// does then, is the host's (`onClose`).
 
 import type { ComponentType, ReactNode } from "react";
 import type { PaneDrop } from "./pane-drag.ts";
 import { layoutPlugin } from "./plugin.ts";
 import type { PaneEdge, PaneGroupId, PaneId, PaneNode } from "./tree.ts";
 
-export { type StoredGrid, useStoredGrid } from "./grid-store.ts";
 // The plugin's message catalog, for translations (`translations-de`).
 export { messages } from "./messages.ts";
 export { type PaneDrop, startPaneDrag } from "./pane-drag.ts";

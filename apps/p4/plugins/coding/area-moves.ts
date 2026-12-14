@@ -21,14 +21,7 @@
 import type { ThingId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { type SidePartToken, useNarrowViewport, useScreenId, type ViewRoute } from "@earendil-works/p4/v1/web";
-import {
-	groupOf,
-	keepPanes,
-	type PaneFocus,
-	type PaneId,
-	type PaneNode,
-	type StoredGrid,
-} from "@earendil-works/p4/v1/web/layout";
+import { groupOf, keepPanes, type PaneFocus, type PaneId, type PaneNode } from "@earendil-works/p4/v1/web/layout";
 import type { SessionSide, SideOpenOptions, SidePlacement } from "@earendil-works/p4/v1/web/transcript";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { type CodingRoute, MAIN } from "./app-route.ts";
@@ -93,7 +86,7 @@ export function useAreaMoves(
 	route: ViewRoute<CodingRoute>,
 	conversation: ConversationKey | null,
 	entries: readonly SidePart[],
-	[stored, setStored]: StoredGrid<AreaGrid>,
+	[stored, setStored]: readonly [AreaGrid, (grid: AreaGrid) => void],
 ): AreaMoves {
 	const narrow = useNarrowViewport();
 	const asked = focusOfRoute(route);

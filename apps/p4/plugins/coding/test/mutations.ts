@@ -383,8 +383,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1314: a session met archived drops its stored area",
 		file: `${C}/session-frame.tsx`,
-		find: "if (denied) drop();",
-		replace: "if (false) drop();",
+		find: "if (denied) remove();",
+		replace: "if (false) remove();",
 		tests: AREA,
 		fails: "the stored area dropped",
 	},

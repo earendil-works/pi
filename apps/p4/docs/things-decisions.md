@@ -2820,6 +2820,8 @@ builds it.
      server (the plugin had no server facet or table); its grids in the browser (`useStoredGrid` records under its
      name) stay, evicted least recently used first when storage runs short; an install default naming its app is passed over (home draws
      the first listed app).
+     Note (ERNDL-1792): `useStoredGrid` is gone since; a host keeps its grids in a stored page slot of its own (page.md,
+     "State that outlives a component: page slots"), and the old `pi.layout.grids` records are ignored, lost once.
 
 ## Owners see and remove every person (ERNDL-1607, 2026-12-08)
 

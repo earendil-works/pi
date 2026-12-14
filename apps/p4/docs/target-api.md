@@ -186,7 +186,7 @@ The contracts' names now (each described in its section):
 | files | `DownloadLasts`, `FileContent`, `FileEntry`, `FileEntryKind`, `FileName`, `FilePath`, `Files`, `FILES_PAGE`, `FILES_TEXT_MAX`, `FILES_UPLOAD_MAX`, `FilesCompleted`, `FileShown`, `FilesFound`, `FolderEntry`, `FolderEntryOrder`, `FolderListing`, `FolderRead`, `FoundEntry`, `HomeRead`, `messages`, `ReadFailure`, `ShownEntry`, `UPLOADS_FOLDER` |  |  | `BrowseProps`, `FilePane`, `FilePicker`, `FilePlace`, `FilePreview`, `FilesPane`, `FileViewer`, `fileViewer`, `FileViewerProps`, `FileViewers`, `FolderBrowse`, `FolderPicker`, `PickerProps`, `ViewedFile`, `ViewerStatus` |
 | harness | `conversationId`, `ConversationKey`, `conversationKey`, `ExpandedInput`, `ExpandedMention`, `INPUT_ENTRY`, `InputAuthor`, `inputAuthor`, `inputDraft`, `inputMentions`, `Location`, `messages`, `ModelChoice`, `PlacedMention`, `saidParts`, `SentMention`, `THINKING_LEVELS`, `ThinkingLevel`, `ToolsAllowlist` |  | `againWhen`, `answered`, `CodeModeReply`, `CodeModeTool`, `Deadline`, `defineTool`, `DirectTool`, `ExactPart`, `getThing`, `getThingWith`, `GivenAnswer`, `HarnessEffects`, `HarnessLocation`, `HarnessPart`, `HarnessPlugins`, `HarnessSettings`, `HarnessTool`, `HeldThing`, `HeldThings`, `Holding`, `inEffectAt`, `InterfaceHarness`, `InterfaceHarnessParts`, `InterfaceHeld`, `interfaceSlot`, `KindPart`, `KindTool`, `KindTools`, `KindToolsDeclaration`, `KindToolsEntry`, `KnownSettings`, `makeAsAgents`, `MAKER_NOTE`, `makeWorkspaceAsAgents`, `noPlace`, `OpenHarness`, `RunSettings`, `SessionHarness`, `SessionObjects`, `SessionSettings`, `shownText`, `ThingHarness`, `thingHarness`, `ThingHarnessParts`, `thingTools`, `topLevel`, `WORKSPACE_FROM`, `workspaceTools` |  |
 | home | `HomeApp`, `messages` |  |  |  |
-| layout |  |  |  | `activatePane`, `closePanes`, `groupOf`, `groupsOf`, `keepPanes`, `messages`, `openPane`, `Pane`, `PaneDrop`, `PaneDropAt`, `PaneEdge`, `PaneFocus`, `PaneGroup`, `PaneGroupId`, `PaneId`, `PaneLayout`, `PaneLayoutProps`, `PaneNode`, `panesOf`, `PaneSplit`, `paneTree`, `parsePaneTree`, `splitPane`, `startPaneDrag`, `StoredGrid`, `useStoredGrid` |
+| layout |  |  |  | `activatePane`, `closePanes`, `groupOf`, `groupsOf`, `keepPanes`, `messages`, `openPane`, `Pane`, `PaneDrop`, `PaneDropAt`, `PaneEdge`, `PaneFocus`, `PaneGroup`, `PaneGroupId`, `PaneId`, `PaneLayout`, `PaneLayoutProps`, `PaneNode`, `panesOf`, `PaneSplit`, `paneTree`, `parsePaneTree`, `splitPane`, `startPaneDrag` |
 | login-import | `messages` |  |  | `ImportLogins` |
 | mcp | `McpServerId`, `McpServerInput`, `McpServerKind`, `McpStatus`, `McpTool`, `McpToolCall`, `McpTransport`, `McpUrl`, `messages` | `McpSignInSource`, `McpSignInSources` |  |  |
 | mentions | `defineMentionType`, `LABEL_MAX`, `MentionAvailability`, `MentionPart`, `mentionPart`, `Mentions`, `MENTIONS_MAX`, `MentionScope`, `MentionType`, `MentionTypeName`, `MentionWhere`, `messages`, `PartyMention`, `PartySubject`, `rankLabel`, `thingMentionType`, `ThingSubject`, `WorkspaceMention`, `WorkspaceSubject` |  | `Availability`, `Budget`, `ExpandAt`, `Expanded`, `Expansion`, `mentionExpander`, `MentionExpanderEntry`, `MentionExpanders`, `MentionTypeWorker`, `Said`, `SlashRewrite`, `SlashRewrites`, `thingMention`, `ThingMentionWorker`, `ToolsAt` | `byRank`, `carriesMentions`, `ChipProps`, `ChipTooltipProps`, `dragMentions`, `droppedMentions`, `Found`, `MentionChip`, `MentionGroup`, `MentionOutcome`, `mentionType`, `MentionTypeEntry`, `MentionTypePage`, `MentionTypes`, `OpenAt`, `PathRead`, `PathReaderProps`, `SourceItem`, `SourceProps`, `thingMention`, `ThingMentionPage`, `useMentionSearch` |
@@ -4598,7 +4598,7 @@ plugin's in its web contract, the same token in every copy of it), the implement
 | `CodeText { code, language }`, `codeLanguage(name)`; `useCodeColors(code, language, shown?)`, `CodeLines { lines, colors, onShown, line? }`; `useWarmCodeColors()` | code colored by its language (a Shiki id or alias, any case) with the page's Shiki in Elanor's code theme, the one Markdown's code blocks use (light and dark alike), inside the caller's `<pre>` or `<code>`: plain until Shiki and the grammar load, in a language Shiki doesn't color, without one, after a failed load (reported; the next use loads again) and outside the page's provider. Only the lines on screen are colored: the lines go in blocks of 64, each colored once it shows (the first until an observer tells), its text as it is (carriage returns kept); getting there tokenizes the lines above in about 10 ms of each page task, shared by all code on the page, with the grammar's state kept every block, so a megabyte of code never blocks the page (a whole one as spans would weigh about 480 MB of DOM). Code new to it whose grammar is loaded colors its first block before it paints (another window of the same code takes the shared time); a block scrolled away keeps none of the colors it showed; a block holding an end of the selection stays as drawn until the selection moves (a line past Shiki's length limit too); a grammar rebuilt by loading a language it embeds starts the coloring over, the colors shown staying until the new ones. `useWarmCodeColors()`, called by a view that shows code as it mounts (the transcript), loads Shiki and JavaScript's, TypeScript's and JSON's grammars at an idle moment once per page, so the code of a step opened later colors on its first paint. `codeLanguage` reads a file's language from its name (its extension as Shiki names it, a few whole names: `Dockerfile`, `Makefile`; a Windows path too; `undefined` for a name without an extension that names none). `useCodeColors` answers `CodeColors { from, lines }`, the colors of lines `shown` (`ShownLines { from, to }`; the first block while `undefined`) as far as they came, and `CodeLines` draws lines with colors a caller gathers (a diff's two sides), telling `onShown` the lines on screen; `line` draws a line in an element of its own (a diff's sign and fill) |
 | `useRegistry(Registry)` *(reference)*, `useScreenId()` *(reference)* | a registry's value; the screen's id (the history entry's key, section 14) |
 | `usePageView()`, `useViewOrder(target, { where, asked? })`, `useViewChoices(target, where)`, `usePathRows(target)`, `useRegistry(Apps)` | the page host and the view order (section 21): what the page shows for its address (`me`, `unknown`, `loading`, `denied` (also an address naming another path than its target's real one), `nothing` (home with no app), an `app` with its root, path rows, focus and piece, or a `target` with its path rows, its face and its `area`), the address replaced in place where it doesn't name what draws it; which view a target opens in when no app draws (`ViewPick`), `where` `"page"` or `"tab"` (a host resolving by the order); a target's views (`ViewChoice`: a view or Settings); a target's path rows (`PathRows`: loading, denied, or the rows from Pi with the target's own name), the one place the page reads them; the registered apps (`RegisteredApps`: by id, and the first by plugin name) |
-| `useStoredGrid(key, { parse, initial })`, `startPaneDrag(drop, title, event)`, `closePanes(tree, closed, focused)`, `PANE_OPENS` | the pane grid's helpers (section 21): a host's grid for the signed-in person on this device; a drag from outside any layout (a tree node) that a layout with `onExternalDrop` takes; closing panes, with where the focus goes; the mark of an open control inside a pane (above, `PaneLayout`) |
+| `startPaneDrag(drop, title, event)`, `closePanes(tree, closed, focused)`, `PANE_OPENS` | the pane grid's helpers (section 21): a drag from outside any layout (a tree node) that a layout with `onExternalDrop` takes; closing panes, with where the focus goes; the mark of an open control inside a pane (above, `PaneLayout`) |
 | `useHostedRoute(shape, piece, onPiece)`, `ViewHostProvider` (a `ViewHost`: `open(target, to?)`) | routes and view hosts (section 21): a component's typed route over a piece; a view host showing targets in its own parts (an app's panes) provides its own, which `useLinks().open` and `replace` ask (not Chord React's `useHost`/`HostProvider`, which `/v1/web` re-exports and which mean a Chord host) |
 | `useDrawingApp()` | the app drawing the page (`?app=`, or an Opens with on the path naming it, as the page host picked it; `undefined` where none draws): what `Recommended` entries naming an app are read against and an app's links name; inside the app its own id in the render it draws |
 | `useDrawnPage(page)` | what the page still draws for `page` (the answer is `page` itself exactly when `page` draws, so `drawn === page` tells a page only still drawn) (section 21, "While the next address loads"): the page drawn last while the next address loads, an app only while its plugin registers it; a page's frame follows it, for its bar and for what it gives `PageView`, which draws the page it's given |
@@ -5344,7 +5344,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   when the menu opens; the root offers only New, Settings, Rename and Copy link; an inert row nothing. At its foot
   (`frame: "own"`): the person (`Account`, the account menu or sheet), then the things switch, an icon toggle (layers,
   `LayersIcon`) pressed while the tree shows things, named and tipped by what a press does ("Show things" / "Hide
-  things"), per person on this device (one `useStoredGrid` record, `pi.coding.sidebar`; it becomes the person's
+  things"), per person on this device (the coding plugin's stored page slot `pi.coding.sidebar`; it becomes the person's
   `pi.coding.sidebar` preference with [ERNDL-1283](https://linear.app/earendil/issue/ERNDL-1283)), and, where Pi is
   present to the reader, ⚙ opening Pi's Settings face in the app (pressed while it shows). The rail never writes a read
   mark and never holds an agent thing or a transcript, so it never starts a worker. Rows are 32 px on a desktop and 40
@@ -5357,8 +5357,9 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   tooltip at its inline end (no things switch: no list to fill); the list hidden, not unmounted (the tree has no compact form; hidden, it keeps its holds,
   folds and scroll position), so the main area takes the width; it collapses and opens at once, never animated, no
   history step, and the focus stays on the control. When expanded its border resizes by drag or arrow keys; reopening
-  restores the width kept in the browser. Collapsed or not is kept per person on this device (one `useStoredGrid`
-  record, `pi.coding.sidebar-collapsed`, staying per device when the things switch becomes a preference). On a phone a
+  restores the width kept per person on this device (the stored page slot `pi.coding.rail-width`, set as a drag ends).
+  Collapsed or not is kept per person on this device (the stored page slot `pi.coding.sidebar-collapsed`, staying per
+  device when the things switch becomes a preference). On a phone a
   left drawer behind ☰ (Elanor's `Drawer`, the chrome's `AppSwitcher` at its head; ☰ leads the title bar) opened through
   `useSheet` or a swipe from the left edge, so Back closes it first and a pick inside it takes its entry.
 - **The rail's links: only tapping the place that opens with another app leaves the coding app.** A place row whose own
@@ -5484,12 +5485,12 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     agent's open, drags, splits and resizes move no history. On a phone, from the
     transcript to a view or back is a step, from one view to another a replace (an entry's `go` too), so Back from any
     view lands on Chat; × on the shown chip replaces with Chat.
-  - **Stored per person, device, session and conversation** (`useStoredGrid`, key `pi.coding.session:<session>`
-    for the main conversation's, the key every area had before subagents had their own, and
-    `pi.coding.session:<session>:<conversation>` for a subagent's): the tree, each view with its last piece, the pane
-    that last took a view, the unseen views; going to a subagent and back shows each one's layout again. A session met
-    archived or gone for the reader drops the shown area's record; a session never met again, and a subagent's area not
-    shown then, keep theirs until the grid store evicts them (least recently used first, on a full storage).
+  - **Stored per person, device, session and conversation** (the coding plugin's stored page slot `pi.coding.area`,
+    its part `<session>` for the main conversation's and `<session>:<conversation>` for a subagent's): the tree, each
+    view with its last piece, the pane that last took a view, the unseen views; going to a subagent and back shows each
+    one's layout again. A session met archived or gone for the reader drops the shown area's record (the part's
+    `remove`); a session never met again, and a subagent's area not shown then, keep theirs until the slot store evicts
+    them (least recently used first, on a full storage).
 - **The frame writes the read mark:** the transcript reports the newest answer it has shown through `onShown`, and the
   frame writes the reader's `ReadAt`, whichever transcript `Components` has, so a swapped transcript can't leave
   sessions unread for good:
@@ -6400,7 +6401,7 @@ plugin's `RadiusSetup` (`/v1/web/radius`), signing this Pi in to Radius one step
 Pi (section 15, "The Pi's sign-in to Radius"), each step a card headed "Radius" with at most one line of words and its
 buttons: signed out, one line of what it brings (this Pi from anywhere, Radius models, the owner's machines, backups),
 the same OAuth `SignInForm` as Settings → Radius, and Not now, which puts the step off to one
-line on this device (the browser's storage) that opens it again; signed in with remote access off, who it is and Turn
+line on this device (the radius plugin's stored page slot `pi.radius.later`, per person) that opens it again; signed in with remote access off, who it is and Turn
 on remote access, an explicit choice (Not now the same way); signed in with remote access on,
 one line with the Pi's page at Radius ("Open in Radius", or its status meanwhile); to sign in again, it says why and
 offers the sign-in form and Settings → Radius. Without the Radius plugin a
@@ -6462,15 +6463,15 @@ shows its active pane only (another tab mounts when chosen); a pane whose group 
 split closed, a split made around it) stays mounted, its view's state kept.
 
 A grid's layout is the person's, per device and host: a session's area per session (dropped when the session is met
-archived or gone). Each grid is a part of the layout plugin's stored page slot `pi.layout.grids` (section 18, page
-slots), its key the part: in page state for the page's life (a plugin reload keeps it) and one browser-storage record
-per grid (`pi.page-slot:<person>:pi.layout.grids:<key>`, the host's own JSON, read back through the host's `parse`:
-`useStoredGrid(key, { parse, initial })`, read in the render that first meets its key once the person is known, so a
-host never shows `initial` over a stored grid; met again on a key, the page's value, another browser tab's later write
-counting from the next page). A record whose target is denied when met is dropped (the part removed); on a quota
-failure the person's records are evicted least recently used first until the write fits, and if it never fits they are
-written back and the grid stays in page state. Nothing else bounds the records: a host drops a record whose target it
-meets denied, and the eviction bounds the rest (a session never opened again).
+archived or gone). Each host keeps its grids in a stored page slot of its own (section 18, page slots), a part per
+grid, read back through `parsePaneTree` or a `parse` of the host's own over its shape (the coding app's `pi.coding.area`,
+`area-grid.ts`'s `parseAreaGrid`): in page state for the page's life (a plugin reload keeps it) and one browser-storage
+record per grid, read in the render that first meets its part once the person is known, so a host never shows
+`initial` over a stored grid; met again on a part, the page's value, another browser tab's later write counting from
+the next page. A record whose target is denied when met is dropped (the part's `remove`); on a quota failure the
+person's records are evicted least recently used first until the write fits, and if it never fits they are written
+back and the grid stays in page state. Nothing else bounds the records: a host drops a record whose target it meets
+denied, and the eviction bounds the rest (a session never opened again).
 
 ### Plugins
 

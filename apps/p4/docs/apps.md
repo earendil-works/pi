@@ -135,8 +135,9 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
   return), so the main area takes the room; nothing animates, and nothing is a history step. In the expanded sidebar,
   New takes the rail's top row and follows the session rows: plus and status mark share a centre; the labels start
   together. When expanded, the border is a splitter: drag it or use the arrow keys to resize. Reopening restores that
-  width, kept per browser (`coding/rail-width.ts`); the compact rail has no splitter. The collapse choice is kept per
-  person on the device (`useStoredGrid`, its own record beside the things switch: a window's width is the device's). A
+  width, kept per person on the device (`coding/rail-width.ts`, a stored page slot set as a drag ends); the compact rail
+  has no splitter. The collapse choice is kept per person on the device (a stored page slot of its own beside the
+  things switch: a window's width is the device's). A
   phone has no collapse: the drawer is already out of the way.
 - **The rail's foot** (`coding/rail-foot.tsx`; on a phone the drawer's): the person, then the things switch, then ⚙.
   The things switch is an icon toggle (`LayersIcon`), pressed while the tree shows each level's things, its name and
@@ -144,10 +145,12 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
   stored switch (`coding/rail-switches.ts`) through the model (`showThings`, `setShowThings`, which the frame passes
   the foot). The collapsed sidebar's compact foot leaves it out: there is no list to fill.
 - **A session's area** (the coding app's): the transcript and the views opened there (the side entries of
-  `SessionParts`, things) in the layout plugin's pane grid, stored per session with `useStoredGrid`, the focused view
+  `SessionParts`, things) in the layout plugin's pane grid, stored per session in the coding plugin's page slot
+  `pi.coding.area` (`area-grid.ts`), the focused view
   and its piece in the app's piece (`~side/<part>/…`, `~thing/<thing>/…`); on a phone one view under a strip of chips,
-  Back from a view landing on Chat (target §20, "The session's area"). Another app keeps its own grids the same way:
-  `useStoredGrid(key)` per what it shows, dropping a key whose target it meets denied.
+  Back from a view landing on Chat (target §20, "The session's area"). Another app keeps its own grids the same way: a
+  stored page slot of its own, a part per what it shows (read back with `parsePaneTree`), removing a part whose target
+  it meets denied.
 
 ### Where a move goes
 
