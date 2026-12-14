@@ -35,6 +35,7 @@ import {
 	MyMarks,
 	ordered,
 	PI_WORKSPACE,
+	Pi,
 	plugin,
 	RolePlaceRow,
 	RolePlaces,
@@ -576,7 +577,7 @@ describe("page stand-ins: components, kinds, languages", () => {
 						bellView?.ticks.map((tick) => `${tick.name}:${tick.gives.join("+")}`).join(" "),
 						`override ${bellView?.override}`,
 						`served ${bellView?.served.map((each) => each.version).join(",")}`,
-						`${place?.name} leaf ${place?.leaf}`,
+						`${Object.keys(view.held.data.workspaceKinds).join(",")}: ${place?.name} leaf ${place?.leaf}`,
 					].join("; ")}
 				</p>
 			);
@@ -590,7 +591,7 @@ describe("page stand-ins: components, kinds, languages", () => {
 		await waitFor(() =>
 			assert.equal(
 				document.querySelector("[data-kinds]")?.textContent,
-				`${BellKind.name}; hear:rang+rings pull:ring; override false; served 1; ${Place.name} leaf false`,
+				`${BellKind.name}; hear:rang+rings pull:ring; override false; served 1; ${Pi.name},${Place.name}: ${Place.name} leaf false`,
 				"the kinds named, viewed as the server views them",
 			),
 		);
