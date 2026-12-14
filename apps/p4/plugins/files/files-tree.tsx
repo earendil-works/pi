@@ -13,7 +13,7 @@
 // folder again (`refresh`).
 
 import { FileTree, IconButton, Menu, Text } from "@earendil-works/elanor-react";
-import type { WorkspaceId } from "@earendil-works/p4/v1";
+import { appendedPath, pathBelow, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { mentionPart } from "@earendil-works/p4/v1/mentions";
 import {
@@ -200,10 +200,15 @@ function shownFolders(root: string, expanded: readonly string[]): readonly strin
 
 /** Whether folder `path` shows in the tree rooted at `root` with `expanded` open: below it, every folder between open. */
 function reached(root: string, path: string, expanded: readonly string[]): boolean {
-	const start = root === "/" ? 1 : root.length + 1;
-	if (path.length < start || !path.startsWith(root === "/" ? "/" : `${root}/`)) return false;
-	for (let slash = path.indexOf("/", start); slash !== -1; slash = path.indexOf("/", slash + 1))
-		if (!expanded.includes(path.slice(0, slash))) return false;
+	const below = pathBelow(root, path);
+	if (below === undefined || below.length === 0) return false;
+	// Each folder between is named as the machine joins it (by the root's rules), as its listed entry is; a full folder
+	// and one name always join.
+	let folder = root;
+	for (const name of below.slice(0, -1)) {
+		folder = appendedPath(folder, name)!;
+		if (!expanded.includes(folder)) return false;
+	}
 	return true;
 }
 

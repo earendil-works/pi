@@ -56,11 +56,10 @@ describe("a written path", () => {
 	it("names the file as the machine answered it, its spelling, whatever the case written", async () => {
 		// Astra B, round 1: the subject kept the written `c:\work\a.md` where the machine spells `C:\Work\A.md`.
 		const held = {
-			home: async () => "C:\\Users\\anna" as FolderPath,
 			info: async () => ({ name: "A.md", path: "C:\\Work\\A.md", kind: "file", size: 1, modified: 0 }) as FileEntry,
 		};
 		assert.deepEqual(
-			await filePathRead(held, MACHINE, "C:\\Work")("c:/work/a.md"),
+			await filePathRead(held, MACHINE, "C:\\Work", "C:\\Users\\anna")("c:/work/a.md"),
 			{ machine: MACHINE, path: "C:\\Work\\A.md" },
 			"the machine's spelling",
 		);
@@ -70,10 +69,9 @@ describe("a written path", () => {
 		// Astra A and B, round 2: a short link's 4,511-character target became an invalid subject.
 		const long = `C:\\${"projects\\".repeat(500)}file.txt`;
 		const held = {
-			home: async () => "C:\\" as FolderPath,
 			info: async () => ({ name: "file.txt", path: long, kind: "file", size: 1, modified: 0 }) as FileEntry,
 		};
-		assert.equal(await filePathRead(held, MACHINE, "C:\\")("C:/link"), undefined, "no invalid subject");
+		assert.equal(await filePathRead(held, MACHINE, "C:\\", "C:\\")("C:/link"), undefined, "no invalid subject");
 	});
 
 	it("names a file on a Windows machine by its rules: full, relative, `~/` or `~\\` in home", async () => {

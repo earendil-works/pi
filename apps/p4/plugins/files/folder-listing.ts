@@ -192,7 +192,10 @@ export function serveFolderListing(
 async function shown(reach: Reach, path: string, context: Context): Promise<ShownEntry> {
 	try {
 		const at = await reached(reach.things, reach.keep.value, reach.workspace, reach.machine, context);
-		return { kind: "found", entry: entryOf(must(await at.env.fileInfo(await realPathOn(at, path, context), context))) };
+		return {
+			kind: "found",
+			entry: entryOf(must(await at.env.fileInfo(await realPathOn(at, path, context), context))),
+		};
 	} catch (error) {
 		context.abortSignal?.throwIfAborted();
 		return failureOf(error);

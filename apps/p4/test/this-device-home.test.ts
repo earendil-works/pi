@@ -26,7 +26,7 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
-import { Files } from "@earendil-works/p4/v1/files";
+import { Files, FolderListing } from "@earendil-works/p4/v1/files";
 import type { LocationInput, ModelChoice } from "@earendil-works/p4/v1/harness";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
 import { AgentConversation, AgentKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
@@ -154,11 +154,23 @@ describe("Files at This device's home", () => {
 		await writeFile(join(t.home, "src", "app.ts"), "export {};\n");
 		await asOwner(async (ctx) => {
 			const files = await ctx.get(Files, { workspace: pi, machine: device });
-			assert.equal(await files.home({}, ctx), t.home);
+			assert.deepEqual(await until(files.home, (home) => home !== undefined, within("the home", ctx)), {
+				kind: "found",
+				home: t.home,
+			});
 			const src = join(t.home, "src");
-			const listed = await files.entries({ path: t.home }, ctx);
+			const listing = await ctx.get(FolderListing, {
+				workspace: pi,
+				machine: device,
+				path: t.home,
+				folders: false,
+				screen: "s1",
+			});
+			const listed = await until(listing.entries, (rows) => rows !== undefined, within("the listing", ctx));
+			const read = await until(listing.status, (status) => status?.kind === "read", within("the read", ctx));
+			assert.deepEqual(read, { kind: "read", count: 1 });
 			assert.deepEqual(
-				listed.entries.map(({ name, path, kind }) => [name, path, kind]),
+				listed.rows.map(({ name, path, kind }) => [name, path, kind]),
 				[["src", src, "directory"]],
 			);
 			const app = join(src, "app.ts");
