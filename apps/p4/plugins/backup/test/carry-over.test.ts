@@ -179,6 +179,34 @@ describe("a restore's carry-over", () => {
 		});
 	});
 
+	it("finishes once every record applied, in reverse stage order, each record leaving the file first", async () => {
+		await inFolder(async (ctx) => {
+			const log: Log = [];
+			const finishing = (name: string, stage: CarryOverStage): RestoreCarryOver => ({
+				...carryOver(name, stage, { n: name }, log),
+				finish: async (value) => {
+					log.push(`finish ${name} ${JSON.stringify(value)} left ${JSON.stringify(await left(dir))}`);
+				},
+			});
+			const keys = finishing("keys", "vault");
+			const signs = carryOver("signs", "sign-ins", 2, log);
+			const machines = finishing("machines", "machines");
+			await stageCarryOver(dir, await exportCarryOver(registry(keys, signs, machines), ctx));
+			await applyCarryOver(dir, registry(keys, machines), ctx);
+			assert.deepEqual(log, ['keys {"n":"keys"}'], "nothing finishes while a record waits");
+			assert.deepEqual(await left(dir), ["keys", "signs", "machines"], "the applied record stays, marked applied");
+			await applyCarryOver(dir, registry(keys, signs, machines), ctx);
+			assert.deepEqual(log, [
+				'keys {"n":"keys"}',
+				"signs 2",
+				'machines {"n":"machines"}',
+				'finish machines {"n":"machines"} left ["keys"]',
+				'finish keys {"n":"keys"} left undefined',
+			]);
+			assert.equal(await left(dir), undefined);
+		});
+	});
+
 	it("drops a damaged file, applying nothing", async () => {
 		await inFolder(async (ctx) => {
 			const log: Log = [];

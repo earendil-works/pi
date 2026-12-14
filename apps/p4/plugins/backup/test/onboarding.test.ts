@@ -7,7 +7,7 @@
 // - end to end on p4's real server: a Pi backs up a session to a folder; a fresh Pi restores it through its backup
 //   thing, and once restarted (the base's `takeStaged`) it is that Pi, the session there; what the fresh Pi set up
 //   before the restore is carried over and applied once (`carry-over.ts`), and the restored Pi, its own vault key on
-//   another machine, keeps secrets with the fresh Pi's.
+//   another machine and the owner going on without it, keeps secrets with the fresh Pi's.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -18,7 +18,7 @@ import { afterEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, type P4Principal, sessionOf, until, withTicks } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
-import { FileVaultKind } from "@earendil-works/p4/v1/secrets";
+import { FileVaultKind, VaultRecovery } from "@earendil-works/p4/v1/secrets";
 import {
 	FileSyncStateStore,
 	FileSystemSyncRemote,
@@ -326,6 +326,18 @@ describe("a new Pi restored and restarted", () => {
 			);
 			assert.equal(existsSync(stagedDir(fresh.dataDir)), false, "the staged data was taken");
 			const restored = fresh;
+			// The restored Pi's own vault key is on another machine: the carry-over waits for the owner's choice, here
+			// "I don't have it" (the fresh Pi's vault adopted), before anything after the vault applies.
+			const owner = await machineOwner(restored, context);
+			await restored.host.root(
+				async (ctx) => {
+					const recovery = await ctx.get(VaultRecovery, {});
+					await until(recovery.asking, (asking) => asking, within("the ask for the recovery key", ctx));
+					await recovery.withoutKey({}, ctx);
+				},
+				context,
+				{ principal: owner },
+			);
 			assert.equal(
 				await eventually(
 					() => restored.host.root(async (ctx) => (await ctx.get(CarryProbe, {})).applied({}, ctx), context),

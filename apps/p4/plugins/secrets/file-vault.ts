@@ -1,9 +1,10 @@
-// The native filesystem implementation of the built-in `pi.secrets.file` kind: key generation, storage,
-// validation and retrieval. Secret values and ciphertext never enter the file vault. The key file is protected by the
+// The native filesystem implementation of the built-in `pi.secrets.file` kind: key generation, storage, validation and
+// retrieval, the write of a key the owner pastes back (`writeFileVaultKey`) and the removal of one no vault uses
+// (`removeFileVaultKey`). Secret values and ciphertext never enter the file vault. The key file is protected by the
 // system's own file protection, by one set of rules per system: on POSIX an owner and modes it checks
 // (`POSIX_KEY_FILES`); on Windows the profile's access list, which Node can neither read nor set (`WINDOWS_KEY_FILES`).
 
-import { createHash, randomFillSync } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { constants, type Stats } from "node:fs";
 import { chmod, type FileHandle, lstat, mkdtemp, open, rename, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
@@ -44,13 +45,36 @@ export class FileVaults {
 
 /** Durably provisions a vault's key if absent and returns its fingerprint. */
 export async function provisionFileVaultKey(dataDir: string, vault: ThingId): Promise<string> {
+	const key = randomBytes(SECRET_KEY_BYTES);
+	try {
+		return await writeFileVaultKey(dataDir, vault, key);
+	} finally {
+		key.fill(0);
+	}
+}
+
+/**
+ * Durably writes `key` as vault `vault`'s key if it has none here (a key the owner pasted back after a restore), and
+ * returns the fingerprint of the key it has then: a key already there is never replaced.
+ */
+export async function writeFileVaultKey(dataDir: string, vault: ThingId, key: Uint8Array): Promise<string> {
 	try {
 		const path = fileVaultKeyPath(dataDir, vault);
-		await createKey(path);
+		await createKey(path, key);
 		const { fingerprint, value } = await readKey(path);
 		value.fill(0);
 		await keyFileRules().syncDirectory(dirname(dataDir));
 		return fingerprint;
+	} catch (error) {
+		throw sanitizeVaultError(error);
+	}
+}
+
+/** Durably removes vault `vault`'s key and its folder, when no vault here uses it any more; safe to repeat. */
+export async function removeFileVaultKey(dataDir: string, vault: ThingId): Promise<void> {
+	try {
+		await rm(dirname(fileVaultKeyPath(dataDir, vault)), { recursive: true, force: true });
+		await keyFileRules().syncDirectory(dirname(dataDir));
 	} catch (error) {
 		throw sanitizeVaultError(error);
 	}
@@ -242,13 +266,13 @@ function openRefusal(error: unknown): undefined {
 	}
 }
 
-async function createKey(path: string): Promise<void> {
+async function createKey(path: string, key: Uint8Array): Promise<void> {
 	const directory = dirname(path);
 	if ((await vaultPathInfo(directory)) !== undefined) return;
 	const staged = await mkdtemp(join(dirname(directory), ".secrets-key-"));
 	try {
 		await chmod(staged, 0o700);
-		await writeKeyFile(join(staged, KEY_FILE_NAME));
+		await writeKeyFile(join(staged, KEY_FILE_NAME), key);
 		await keyFileRules().syncDirectory(staged);
 		// A rename cannot replace a nonempty key directory (POSIX: EEXIST or ENOTEMPTY, Windows: EPERM). Do not
 		// replace any preexisting path; the caller validates the path that won a concurrent provisioning race.
@@ -261,12 +285,12 @@ async function createKey(path: string): Promise<void> {
 	}
 }
 
-async function writeKeyFile(path: string): Promise<void> {
+async function writeKeyFile(path: string, key: Uint8Array): Promise<void> {
 	const file = await open(path, "wx", 0o600);
 	const keyFile = Buffer.alloc(KEY_FILE_BYTES);
 	try {
 		KEY_FILE_HEADER.copy(keyFile);
-		randomFillSync(keyFile, KEY_FILE_HEADER.length, SECRET_KEY_BYTES);
+		keyFile.set(key, KEY_FILE_HEADER.length);
 		// A restrictive umask can make the file unreadable to its owner; do not publish that mode.
 		await file.chmod(0o600);
 		await file.writeFile(keyFile);

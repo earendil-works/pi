@@ -18,6 +18,7 @@ export const messages = backupPlugin.messages({
 		tickManage: "Manage",
 		enabled: "Back up this Pi",
 		where: "Where backups go",
+		saveRecoveryKey: "Save your recovery key somewhere safe; you'll need it to restore your logins.",
 		newPlace: "Another folder or machine is a new backup: every session is uploaded there whole.",
 		chooseTarget: "Choose",
 		otherTarget: (type: string) => `A target of type ${type}`,

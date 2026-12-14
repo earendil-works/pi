@@ -18,6 +18,8 @@ export const catalog = {
 		tickManage: "Verwalten",
 		enabled: "Dieses Pi sichern",
 		where: "Speicherort der Sicherungen",
+		saveRecoveryKey:
+			"Bewahre deinen Wiederherstellungsschlüssel sicher auf; du brauchst ihn, um deine Anmeldungen wiederherzustellen.",
 		newPlace:
 			"Ein anderer Ordner oder Rechner ist eine neue Sicherung: Jede Sitzung wird vollständig dorthin hochgeladen.",
 		chooseTarget: "Auswählen",

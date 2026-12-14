@@ -10,7 +10,8 @@
 // label). How the server's own store stands is the thing's status line (`BackupStatusLine`).
 // One column on a phone and a desktop alike. Nothing without Manage (the part's reads are Manage's: its registration's
 // `read`, so the page host draws a failed hold and leaves out a refused one). Read only (shown from above), the same
-// rows with nothing to change: the switch drawn disabled, where backups go as words, no Use Radius or Clear.
+// rows with nothing to change: the switch drawn disabled, where backups go as words, no Use Radius or Clear. While
+// backups are on, a note to keep the recovery key, with the secrets plugin's row showing it (`RecoveryKeyRow`).
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import type { FolderPath, WorkspaceId } from "@earendil-works/p4/v1";
@@ -26,6 +27,7 @@ import {
 	SwitchRow,
 	type ThingSettingsProps,
 	useAction,
+	useComponent,
 	useHeld,
 	useMessages,
 	useMessageText,
@@ -35,6 +37,7 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
+import { RecoveryKeyRow } from "@earendil-works/p4/v1/web/secrets";
 import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
 import { memo, useState } from "react";
 import styles from "./backup.module.css";
@@ -117,10 +120,32 @@ export function BackupSettings({
 			</RowList>
 			{readOnly ? null : <RowNote>{t("newPlace")}</RowNote>}
 			<ErrorLine text={action.error} />
+			{enabled && !readOnly ? <SaveRecoveryKey /> : null}
 			{target === null ? null : (
 				<Sessions backup={thing} counts={counts} target={target.target} workspace={workspace} />
 			)}
 		</div>
+	);
+}
+
+/**
+ * While backups are on: keep the recovery key (a backup never holds it, and a restore on another machine needs it for
+ * the logins), with the secrets plugin's row showing it.
+ */
+function SaveRecoveryKey() {
+	const { t } = useMessages(messages);
+	const Row = useComponent(RecoveryKeyRow);
+	return (
+		<>
+			<RowNote>
+				<span data-backup-save-recovery-key="">{t("saveRecoveryKey")}</span>
+			</RowNote>
+			{Row === undefined ? null : (
+				<RowList>
+					<Row />
+				</RowList>
+			)}
+		</>
 	);
 }
 

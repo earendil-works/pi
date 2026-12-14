@@ -1,5 +1,6 @@
-// The secrets plugin's server facet: server-only value operations, VaultV1's owner, the built-in file vault's key custody
-// and the vault's part of a restore's carry-over (`restore-carry-over.ts`).
+// The secrets plugin's server facet: server-only value operations, VaultV1's owner, the built-in file vault's key custody,
+// the vault's part of a restore's carry-over (`restore-carry-over.ts`) and the owner's recovery key
+// (`vault-recovery.ts`).
 
 import {
 	BACKGROUND_CONTEXT,
@@ -26,7 +27,7 @@ import { EncryptedValueStore, serveEncryptedValueStore } from "./encrypted-value
 import { fileVaultBackend } from "./file-vault.ts";
 import { SECRETS_OWNER } from "./own.server.ts";
 import { secretsPlugin } from "./plugin.ts";
-import { contributeCarryOver } from "./restore-carry-over.ts";
+import { serveVaultRestore } from "./restore-carry-over.ts";
 import {
 	decrypt,
 	encryptForVault,
@@ -46,6 +47,7 @@ import {
 	vaultBackendLookup,
 } from "./vault-backends.ts";
 import { creationLock, serveVaultMigration } from "./vault-migration.ts";
+import { serveVaultRecovery } from "./vault-recovery.ts";
 import { keyFor, type RegisteredVault } from "./vault-selection.ts";
 
 const PUT_ATTEMPTS = 4;
@@ -75,7 +77,8 @@ export default defineFacet((host) => {
 	serveEncryptedValueStore(host);
 	serveVaultMigration(host);
 	serveVaultBackends(host);
-	contributeCarryOver(host);
+	serveVaultRestore(host);
+	serveVaultRecovery(host);
 	contribute(host, secretsPlugin.id("file-backend"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		self.contribute(

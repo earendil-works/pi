@@ -1,26 +1,38 @@
-// The vault's part of a restore's carry-over (`restore-carry-over.ts`), on p4's real server: a Pi's server store is
-// backed up with a secret in it and restored into a new Pi's data directory, as the backup plugin's restore does:
+// The vault's part of a restore's carry-over (`restore-carry-over.ts`) and the owner's recovery key
+// (`vault-recovery.ts`), on p4's real server: a Pi's server store is backed up with a secret in it and restored into a
+// new Pi's data directory, as the backup plugin's restore does:
 // - the new Pi exports its vault selection, and a value it sealed before the restore opens on the restored Pi;
-// - the restored Pi's own key missing (restored onto another machine), applying adopts the carried vault: the restored
-//   values, unreadable here, are dropped (missing, so their things ask to sign in again), and new secrets are kept;
-//   applying again changes nothing;
+// - the restored Pi's own key missing (restored onto another machine), applying waits for the owner's choice:
+//   - "I don't have it": the carried vault is adopted, the restored values, unreadable here, dropped (missing, so their
+//     things ask to sign in again), new secrets kept; applying again changes nothing; finishing keeps its key;
+//   - the recovery key the old Pi's Settings showed, pasted: the restored vault is kept, the old secret opens, what the
+//     new Pi sealed still opens and new secrets are kept; finishing removes the new Pi's key, unused now;
+//   - a wrong recovery key is refused, nothing written, the carry-over still asking;
 // - the restored Pi's own key here (restored on the machine it ran on), applying keeps its vault and its values;
 // - a record that is no vault, or a vault whose key is not here, is refused, the selection unchanged.
-
 import assert from "node:assert/strict";
-import { copyFile, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { copyFile, mkdir, mkdtemp, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import { encodeSnapshot } from "@earendil-works/chord/sync";
-import { BACKGROUND_CONTEXT as context, type JsonValue, type ThingId, until } from "@earendil-works/p4/v1";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	type JsonValue,
+	type P4Principal,
+	type Reference,
+	type ThingId,
+	until,
+} from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { FileSystemSyncRemote, NodeExecutionEnv, OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { RestoreCarryOvers } from "@earendil-works/p4/v1/server/backup";
-import { refused, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
+import { owner, refused, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { restoreServerStore } from "../../../test/server-restore.ts";
 import { type Sealed, Secrets, withSecret } from "../contract.server.ts";
-import { FileVaultKind } from "../contract.ts";
+import { FileVaultKind, VaultRecovery } from "../contract.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
 import { fileVaultKeyPath } from "../file-vault.ts";
 import { secretsPlugin } from "../plugin.ts";
@@ -33,7 +45,14 @@ type Restored = {
 	/** The restored Pi, on the new Pi's data directory. */
 	readonly server: TestServer;
 	/** The old Pi's thing and its secret's token, restored with its store. */
-	readonly old: { readonly thing: ThingId; readonly token: string; readonly vault: ThingId; readonly dataDir: string };
+	readonly old: {
+		readonly thing: ThingId;
+		readonly token: string;
+		readonly vault: ThingId;
+		readonly dataDir: string;
+		/** The recovery key the old Pi's Settings showed its owner. */
+		readonly recoveryKey: string;
+	};
 	/** The new Pi's exported vault record and a value it sealed, both from before the restore. */
 	readonly carried: JsonValue;
 	readonly sealed: Sealed;
@@ -70,6 +89,7 @@ async function withRestore(
 			const one = await oldPi.host.get(OneThing, { kind: FileVaultKind.name }, context);
 			const vault = await until(one.thing, (value) => value !== "", within("the old Pi's vault", context));
 			const token = await (await oldPi.host.get(Secrets, {}, context)).put({ thing, value: OLD_VALUE }, context);
+			const recoveryKey = await asOwner(oldPi, (recovery, ctx) => recovery.recoveryKey({}, ctx));
 			const { store } = (await oldPi.host.registry(ServerRuntime, context)).value;
 			const snapshot = encodeSnapshot(store.export(context));
 			await remote.putBatch("server-device", 0, store.lastSeq, "device", snapshot, context, { archive: true });
@@ -93,7 +113,7 @@ async function withRestore(
 			await beforeStart(oldPi.dataDir, newPi.dataDir, vault);
 			const server = await newPi.restart(context);
 			fresh = server;
-			await test({ server, old: { thing, token, vault, dataDir: oldPi.dataDir }, carried, sealed });
+			await test({ server, old: { thing, token, vault, dataDir: oldPi.dataDir, recoveryKey }, carried, sealed });
 		} finally {
 			await fresh?.close(context);
 			await oldPi.close(context);
@@ -103,11 +123,42 @@ async function withRestore(
 	}
 }
 
-/** Applies `record` as the vault's carry-over on `server`. */
-async function apply(server: TestServer, record: JsonValue): Promise<void> {
+/** The vault's carry-over on `server`. */
+async function vaultCarryOver(server: TestServer) {
 	const carryOver = (await server.host.registry(RestoreCarryOvers, context)).value.get(VAULT)?.value;
 	assert.ok(carryOver !== undefined);
+	return carryOver;
+}
+
+/** Applies `record` as the vault's carry-over on `server`. */
+async function apply(server: TestServer, record: JsonValue): Promise<void> {
+	const carryOver = await vaultCarryOver(server);
 	await server.host.root((ctx) => carryOver.apply(record, ctx), context);
+}
+
+/** Finishes `record` as the vault's carry-over on `server`, as the backup does once every record applied. */
+async function finish(server: TestServer, record: JsonValue): Promise<void> {
+	const carryOver = await vaultCarryOver(server);
+	await server.host.root((ctx) => carryOver.finish?.(record, ctx) ?? Promise.resolve(), context);
+}
+
+/** Runs `fn` with `server`'s `VaultRecovery` as its owner. */
+async function asOwner<T>(
+	server: TestServer,
+	fn: (recovery: Reference<typeof VaultRecovery>, ctx: Ctx<P4Principal>) => Promise<T>,
+): Promise<T> {
+	const principal = await owner(server, context);
+	return server.host.root(async (ctx) => fn(await ctx.get(VaultRecovery, {}), ctx), context, { principal });
+}
+
+/** Starts applying `record` on `server` and answers the apply (`done`) once it asks the owner. */
+async function applyAsking(server: TestServer, record: JsonValue): Promise<{ readonly done: Promise<void> }> {
+	const applying = apply(server, record);
+	// Not awaited yet: the case awaits it once it chose; a rejection is still the case's.
+	applying.catch(() => {});
+	await asOwner(server, (recovery, ctx) => until(recovery.asking, (asking) => asking, within("the ask", ctx)));
+	// Wrapped: an async function's answer would wait for the apply itself.
+	return { done: applying };
 }
 
 /** `server`'s vault selection. */
@@ -125,7 +176,7 @@ async function roundTrip(server: TestServer, value: Uint8Array): Promise<number[
 	return withSecret(secrets, { thing, token }, (bytes) => [...bytes], context);
 }
 
-it("adopts the new Pi's vault when the restored key is not here, dropping what it can't read", async () => {
+it("adopts the new Pi's vault once the owner has no recovery key, dropping what it can't read", async () => {
 	await withRestore(async ({ server, old, carried, sealed }) => {
 		const secrets = await server.host.get(Secrets, {}, context);
 		const locked = { code: secretsPlugin.id("key-missing") };
@@ -133,7 +184,10 @@ it("adopts the new Pi's vault when the restored key is not here, dropping what i
 		const opened = await secrets.unseal({ sealed }, context);
 		assert.deepEqual([...opened], [1, 2, 3], "what the new Pi sealed opens with its key, no thing recording it");
 
-		await apply(server, carried);
+		const applying = await applyAsking(server, carried);
+		assert.equal((await selection(server)).primaryVault?.vault, old.vault, "nothing adopted while it asks");
+		await asOwner(server, (recovery, ctx) => recovery.withoutKey({}, ctx));
+		await applying.done;
 		assert.deepEqual((await selection(server)).primaryVault, carried, "the carried vault is the primary one");
 		assert.equal((await selection(server)).activeMigration, null);
 		await assert.rejects(secrets.get({ thing: old.thing, token: old.token }, context), {
@@ -143,7 +197,53 @@ it("adopts the new Pi's vault when the restored key is not here, dropping what i
 
 		await apply(server, carried);
 		assert.deepEqual((await selection(server)).primaryVault, carried, "applying again changes nothing");
+		await finish(server, carried);
+		assert.deepEqual(await roundTrip(server, Uint8Array.of(6)), [6], "finishing keeps the adopted vault's key");
+	});
+});
+
+it("keeps the restored vault with the recovery key the old Pi showed, and removes the new Pi's key once done", async () => {
+	await withRestore(async ({ server, old, carried, sealed }) => {
+		const newVault = (carried as { vault: ThingId }).vault;
+		const applying = await applyAsking(server, carried);
+		await asOwner(server, (recovery, ctx) => recovery.restoreKey({ key: old.recoveryKey }, ctx));
+		await applying.done;
+		assert.equal((await selection(server)).primaryVault?.vault, old.vault, "the restored vault is kept");
+		const secrets = await server.host.get(Secrets, {}, context);
+		const value = await withSecret(secrets, { thing: old.thing, token: old.token }, (b) => [...b], context);
+		assert.deepEqual(value, [...OLD_VALUE], "the old secret opens");
+		assert.deepEqual([...(await secrets.unseal({ sealed }, context))], [1, 2, 3], "carried records still open");
+		assert.deepEqual(await roundTrip(server, Uint8Array.of(4, 5)), [4, 5], "new secrets are kept, in the old vault");
+		assert.equal((await stat(fileVaultKeyPath(server.dataDir, old.vault))).mode & 0o777, 0o600, "written private");
+		assert.equal(
+			await asOwner(server, (recovery, ctx) => recovery.recoveryKey({}, ctx)),
+			old.recoveryKey,
+			"Settings shows the same recovery key",
+		);
+
+		await finish(server, carried);
+		assert.equal(existsSync(fileVaultKeyPath(server.dataDir, newVault)), false, "the new Pi's key is removed");
 		assert.deepEqual(await roundTrip(server, Uint8Array.of(6)), [6]);
+	});
+});
+
+it("refuses a wrong recovery key, writing nothing, and keeps asking", async () => {
+	await withRestore(async ({ server, old, carried }) => {
+		const applying = await applyAsking(server, carried);
+		const wrong = { code: secretsPlugin.id("recovery-key-wrong") };
+		const other = old.recoveryKey.startsWith("A") ? `B${old.recoveryKey.slice(1)}` : `A${old.recoveryKey.slice(1)}`;
+		await assert.rejects(
+			asOwner(server, (recovery, ctx) => recovery.restoreKey({ key: other }, ctx)),
+			wrong,
+		);
+		await assert.rejects(
+			asOwner(server, (recovery, ctx) => recovery.restoreKey({ key: "not a key" }, ctx)),
+			wrong,
+		);
+		assert.equal(existsSync(join(fileVaultKeyPath(server.dataDir, old.vault), "..")), false, "nothing written");
+		assert.equal(await asOwner(server, async (recovery) => recovery.asking.value), true, "still asking");
+		await asOwner(server, (recovery, ctx) => recovery.withoutKey({}, ctx));
+		await applying.done;
 	});
 });
 

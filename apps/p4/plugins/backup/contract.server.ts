@@ -32,6 +32,12 @@ export type RestoreCarryOver = {
 	readonly stage: CarryOverStage;
 	exported(ctx: Ctx<P4Principal>): Promise<JsonValue | null>;
 	apply(record: JsonValue, ctx: Ctx<P4Principal>): Promise<void>;
+	/**
+	 * Cleanup that must wait for every other record (the vault's: the new Pi's key, which opens every record, removed once
+	 * unused): runs once every carried record applied, with this one's record, in reverse stage order, after the record
+	 * left the file, so at most once (a throw or a crash leaves what it would clean up).
+	 */
+	finish?(record: JsonValue, ctx: Ctx<P4Principal>): Promise<void>;
 };
 
 /** The carry-overs by name: one entry per name; the first by plugin name wins, a duplicate is reported. */

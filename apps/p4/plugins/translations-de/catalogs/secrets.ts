@@ -12,5 +12,21 @@ export const catalog = {
 		keyMissing: "Der gespeicherte Wert kann nicht mehr entschlüsselt werden.",
 		accessDenied: "Du hast keinen Zugriff auf diesen gespeicherten Wert.",
 		vaultFailed: "Auf den gespeicherten Wert konnte nicht zugegriffen werden. Versuche es erneut.",
+		recoveryKeyWrong: "Das ist nicht der Wiederherstellungsschlüssel dieses Pi. Prüfe ihn und versuche es erneut.",
+		noRecoveryKey:
+			"Die Anmeldungen dieses Pi liegen in einem Tresor mit eigenem Schlüssel: Es gibt keinen Wiederherstellungsschlüssel anzuzeigen.",
+		notAsked: "Keine Wiederherstellung wartet auf einen Wiederherstellungsschlüssel.",
+		recoveryKey: "Wiederherstellungsschlüssel",
+		recoveryKeyShow: "Anzeigen",
+		recoveryKeyWhy:
+			"Deine Anmeldungen sind mit diesem Schlüssel verschlüsselt, der nie in einem Backup liegt. Bewahre ihn sicher auf: Wer diesen Pi auf einem anderen Rechner wiederherstellt, braucht ihn, um die Anmeldungen zurückzubekommen.",
+		recoveryKeyCopy: "Kopieren",
+		recoveryKeyCopied: "Kopiert",
+		restoreKeyTitle: "Hol deine Anmeldungen zurück",
+		restoreKeyWhy:
+			"Dieser Pi wurde aus einem Backup wiederhergestellt. Seine Anmeldungen sind mit seinem Wiederherstellungsschlüssel verschlüsselt, der nicht auf diesem Rechner liegt. Füge ihn ein, um sie zu behalten, oder mach ohne sie weiter und melde dich erneut an.",
+		restoreKeyField: "Wiederherstellungsschlüssel",
+		restoreKeyUse: "Anmeldungen wiederherstellen",
+		restoreKeyWithout: "Ich habe ihn nicht",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

@@ -1,5 +1,6 @@
 // The home app (target §21, "Home"): a global app, the install's default, drawing home as a launcher. First, for the
-// owner, the Radius plugin's `RadiusSetup` (signing this Pi in to Radius, step by step; without the Radius plugin, the
+// owner of a restored Pi whose vault key is missing, the secrets plugin's ask for its recovery key (`RestoreKey`);
+// then the Radius plugin's `RadiusSetup` (signing this Pi in to Radius, step by step; without the Radius plugin, the
 // static About Radius card under the tiles instead); then, while it applies, the first-login ask at Pi (the sessions
 // plugin's `FirstLogin`: "Models", the owner's login import, the login import plugin's `ImportLogins`,
 // its second card; a provider such as the linked Radius provider dismisses it) and the owner's restore of
@@ -19,6 +20,7 @@ import { RestoreBackup } from "@earendil-works/p4/v1/web/backup";
 import { AppTiles } from "@earendil-works/p4/v1/web/chrome";
 import { ImportLogins } from "@earendil-works/p4/v1/web/login-import";
 import { RadiusSetup } from "@earendil-works/p4/v1/web/radius";
+import { RestoreKey } from "@earendil-works/p4/v1/web/secrets";
 import { FirstLogin } from "@earendil-works/p4/v1/web/sessions";
 import { type ReactNode, useState } from "react";
 import { AboutRadius } from "./about-radius.tsx";
@@ -41,9 +43,11 @@ function Launcher({ entering }: { readonly entering: boolean }) {
 	const Import = useComponent(ImportLogins);
 	const Restore = useComponent(RestoreBackup);
 	const Radius = useComponent(RadiusSetup);
+	const AskKey = useComponent(RestoreKey);
 	return (
 		<Container className={styles.home} data-home-app="">
 			<Stack align="stretch" className={entering ? styles.entering : undefined} direction="column" gap="large">
+				{AskKey === undefined ? null : <AskKey />}
 				{Radius === undefined ? null : <Radius />}
 				<PiFirstLogin importCard={Import === undefined ? undefined : <Import />} />
 				{Restore === undefined ? null : <Restore />}
