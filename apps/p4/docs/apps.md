@@ -91,9 +91,11 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
 ## Rules
 
 - **The app decides what the focus shows:** its own screens for the kinds it knows, anything else the focus's own view
-  by the order (`useViewOrder(target, { where: "tab" })`), hosted with `HostedView` and `route.inner`. Where the order
-  ends at Settings (a kind with no view), the app renders `<Settings target />` in its main area (a test finds it
-  by `[data-things-settings="thing"]`). The base's full-page Settings face is never inside an app.
+  by the order: `<HostedView target={focus} piece={route.inner} onPiece={onPiece} />` with no `view` draws what the
+  order picks in a tab, the view, else the generic Settings face where the order ends there (a kind with no view; a test
+  finds it by `[data-things-settings="thing"]`), else "Not available". The base's full-page Settings face is never
+  inside an app. An app drawing its Settings face its own way (the coding app's, titled by its header and with its own
+  Manage rows) reads the order through the kit's `useViewOrder`.
 - **Persistent chrome stays mounted** (a rail, a drawer, header data): each component holds what it draws with the
   ordinary hooks, and the chrome is never unmounted while the app shows: a collapsed sidebar hides it, a phone's drawer
   keeps it while closed (`Drawer.Portal keepMounted`, hidden and inert), so its holds, folds and scroll position wait
@@ -359,18 +361,13 @@ reopening after the linger fetches again and waits.
 <Drawer.Root open={drawerOpen}><Drawer.Portal keepMounted>…{rail}…</Drawer.Portal></Drawer.Root>
 ```
 
-**A focus with no view left empty.** The behaviour to match: `coding/coding-app.tsx` (`HostedFocus`).
+**A focus forced into one view.**
 
 ```tsx
-// wrong: always hosts one view
+// wrong: always hosts one view, "Not available" for every focus that doesn't offer it
 return <HostedView target={focus} view="acme.team.board" piece={route.inner} onPiece={onPiece} />;
-// right: follow the order; Settings where it ends there (a person or a group has no Settings face)
-const pick = useViewOrder(focus, { where: "tab" });
-if (pick.kind === "settings" && (focus.kind === "workspace" || focus.kind === "thing"))
-  return <Settings target={focus} />;
-if (pick.kind === "loading") return null;
-if (pick.kind !== "view") return <Empty text={t("notAvailable")} />;   // denied, or nothing offered
-return <HostedView target={focus} view={pick.shown.entry.id} piece={route.inner} onPiece={onPiece} />;
+// right: no view named: the order's pick, Settings where it ends there
+return <HostedView target={focus} piece={route.inner} onPiece={onPiece} />;
 ```
 
 **A workspace gear that leaves the app.**

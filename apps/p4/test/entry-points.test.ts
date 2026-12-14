@@ -604,7 +604,6 @@ describe("the entry points", () => {
 				"useThing",
 				"useThingAs",
 				"useThings",
-				"useViewOrder",
 				"useWarmCodeColors",
 				"useWorkspace",
 				"useWorkspaceDrag",
@@ -657,6 +656,7 @@ describe("the entry points", () => {
 			"useRoute",
 			"useThingFaces",
 			"useViewChoices",
+			"useViewOrder",
 			"workspaceFaceOf",
 		]);
 	});

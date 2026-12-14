@@ -19,10 +19,9 @@ import {
 	useNames,
 	useNarrowViewport,
 	useRegistry,
-	useViewOrder,
-	type ViewPick,
 } from "@earendil-works/p4/v1/web";
 import { AppTiles } from "@earendil-works/p4/v1/web/chrome";
+import { useViewOrder, type ViewPick } from "@earendil-works/p4/v1/web/kit";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 

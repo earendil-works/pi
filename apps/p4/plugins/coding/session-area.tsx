@@ -22,8 +22,8 @@ import {
 	useLocate,
 	useMessages,
 	useMessageText,
-	useViewOrder,
 } from "@earendil-works/p4/v1/web";
+import { useViewOrder } from "@earendil-works/p4/v1/web/kit";
 import { type Pane, type PaneId, PaneLayout } from "@earendil-works/p4/v1/web/layout";
 import { memo, type ReactNode, useCallback, useEffect, useState } from "react";
 import { TRANSCRIPT, viewEntries } from "./area-grid.ts";

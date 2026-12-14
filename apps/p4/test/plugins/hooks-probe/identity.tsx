@@ -61,7 +61,6 @@ import {
 	useThing,
 	useThingAs,
 	useThings,
-	useViewOrder,
 	useWatch,
 	useWorkspace,
 	useWorkspaceDrag,
@@ -87,6 +86,7 @@ import {
 	useRoute,
 	useThingFaces,
 	useViewChoices,
+	useViewOrder,
 } from "@earendil-works/p4/v1/web/kit";
 import { usePreference } from "@earendil-works/p4/v1/web/preferences";
 import { useModelNotice, useSessionModels } from "@earendil-works/p4/v1/web/providers";

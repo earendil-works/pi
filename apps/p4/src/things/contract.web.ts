@@ -164,17 +164,21 @@ export {
 	workspaceView,
 } from "./views.ts";
 
-/** What `HostedView` takes: the target, the view (an id its host resolved), its piece, and where its changes go. */
+/**
+ * What `HostedView` takes: the target, the view (an id its host resolved; left out, the one the view order picks in a
+ * tab), its piece, and where its changes go.
+ */
 export type HostedViewProps = {
 	readonly target: Target;
-	readonly view: ViewId;
+	readonly view?: ViewId;
 	readonly piece: readonly string[];
 	readonly onPiece: OnPiece;
 };
 
 /**
  * Shows a registered view of `target` as a hosted part (target §18, §21): hands it its piece and receives each change.
- * A view not offered to this reader shows "Not available"; no app is applied inside it.
+ * Without `view`, the one the view order picks in a tab, else the target's generic Settings face where the order ends
+ * there; a view not offered to this reader shows "Not available"; no app is applied inside it.
  */
 export const HostedView = thingsWeb.component<HostedViewProps>("hosted-view");
 

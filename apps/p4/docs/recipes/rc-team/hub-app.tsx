@@ -17,7 +17,6 @@ import {
 	type Target,
 	useLinks,
 	useMessages,
-	useViewOrder,
 	useWorkspace,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
@@ -110,21 +109,11 @@ function Main({
 
 /** The focus's own view by the order (a team's board, a notebook's view), hosted; its Settings face if it has none. */
 function Focused({ target, route }: { readonly target: Target; readonly route: ViewRoute<HubMode> }) {
-	const { t } = useMessages(messages);
-	const pick = useViewOrder(target, { where: "tab" });
-	if (pick.kind === "loading") return null;
-	if (pick.kind === "view") {
-		return (
-			<HostedView
-				target={target}
-				view={pick.shown.entry.id}
-				piece={route.inner}
-				onPiece={(piece, how) => (how === "push" ? route.go("main", piece) : route.replace("main", piece))}
-			/>
-		);
-	}
-	if (pick.kind === "settings" && (target.kind === "workspace" || target.kind === "thing")) {
-		return <Settings target={target} />;
-	}
-	return <Text>{t("notAvailable")}</Text>;
+	return (
+		<HostedView
+			target={target}
+			piece={route.inner}
+			onPiece={(piece, how) => (how === "push" ? route.go("main", piece) : route.replace("main", piece))}
+		/>
+	);
 }

@@ -24,12 +24,11 @@ import {
 	NotAvailable,
 	Settings,
 	type Target,
-	useViewOrder,
 	useWorkspace,
-	type ViewPick,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
 import type { ChromeVariant } from "@earendil-works/p4/v1/web/chrome";
+import { useViewOrder, type ViewPick } from "@earendil-works/p4/v1/web/kit";
 import { SettingsNavigation, ThingTitleScope, useThingTitleScope } from "@earendil-works/p4/v1/web/things";
 import { type ReactNode, useCallback, useEffect, useMemo } from "react";
 import { AppFrame } from "./app-frame.tsx";

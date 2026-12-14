@@ -864,31 +864,22 @@ export function HubAppView({ root, path, focus, route }: AppProps<HubMode>) {
 ```
 ```tsx
 // rc-team/hub-app.tsx
-import { HostedView, Settings, type Target, useViewOrder, type ViewRoute } from "@earendil-works/p4/v1/web";
+import { HostedView, type Target, type ViewRoute } from "@earendil-works/p4/v1/web";
 
 /** The focus's own view by the order (a team's board, a notebook's view), hosted; its Settings face if it has none. */
 function Focused({ target, route }: { readonly target: Target; readonly route: ViewRoute<HubMode> }) {
-  const { t } = useMessages(messages);
-  const pick = useViewOrder(target, { where: "tab" });
-  if (pick.kind === "loading") return null;
-  if (pick.kind === "view") {
-    return (
-      <HostedView
-        target={target}
-        view={pick.shown.entry.id}
-        piece={route.inner}
-        onPiece={(piece, how) => (how === "push" ? route.go("main", piece) : route.replace("main", piece))}
-      />
-    );
-  }
-  if (pick.kind === "settings" && (target.kind === "workspace" || target.kind === "thing")) {
-    return <Settings target={target} />;
-  }
-  return <Text>{t("notAvailable")}</Text>;
+  return (
+    <HostedView
+      target={target}
+      piece={route.inner}
+      onPiece={(piece, how) => (how === "push" ? route.go("main", piece) : route.replace("main", piece))}
+    />
+  );
 }
 ```
 
-- The focus shows its view by the view order, hosted with the app's piece; no view: its Settings face.
+- The focus shows its view by the view order (`HostedView` with no `view`), hosted with the app's piece; no view: its
+  Settings face; not offered to the reader: "Not available".
 - `root === null` (no place opening with the hub app reaches the target: the switcher's pick, or home) comes before any
   hook needing the root: at home a line, for a target `AppCannotShow` ("Hub can't show <place>.", its own view, the
   other apps).

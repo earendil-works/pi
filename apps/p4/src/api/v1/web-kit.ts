@@ -35,7 +35,9 @@ export {
 	useHostedView,
 	usePageStep,
 	useViewChoices,
+	useViewOrder,
 	type ViewChoice,
+	type ViewPick,
 } from "../../things/contract.web.ts";
 export { useDialog } from "../../things/dialog.ts";
 export { InHostedView } from "../../things/hosted-view-scope.ts";

@@ -11,9 +11,9 @@ import {
 	type SettingsTarget,
 	type Target,
 	useLinks,
-	type ViewPick,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
+import type { ViewPick } from "@earendil-works/p4/v1/web/kit";
 import { createContext, useCallback, useLayoutEffect, useRef } from "react";
 import { type CodingRoute, codingRoute, MAIN } from "./app-route.ts";
 import { CodingApp } from "./contract.ts";

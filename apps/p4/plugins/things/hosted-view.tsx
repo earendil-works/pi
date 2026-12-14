@@ -1,7 +1,8 @@
 // `HostedView` (the token is `/v1/web`'s, `contract.web.ts`): a registered view of a target shown as a hosted part
-// (target §21): an app's pane, a session's pane. Its host resolved the view id (by the view
-// order where it resolves, `useViewOrder` with `where: "tab"`); here it is checked once more against what this reader
-// is offered, so a view not installed, not offered here or never nesting shows "Not available", naming nothing. A
+// (target §21): an app's pane, a session's pane. Without a view id it draws what the view order picks there
+// (`useViewOrder` with `where: "tab"`): the view, the generic Settings face (a workspace's or a thing's), or "Not
+// available"; with one (its host resolved it), the id is checked once more against what this reader is offered, so a
+// view not installed, not offered here or never nesting shows "Not available", naming nothing. A
 // hosted view never applies an app: apps draw the page's main area only. The view gets its route over the piece
 // (`useHostedRoute`). It renders inside the current `ViewHostProvider`, so a hosted part's `useLinks().open` reaches the
 // nearest host, and inside `InHostedView`, so what belongs to the page's top view alone (the top bar's slot) knows it
@@ -10,8 +11,8 @@
 
 import type { OnPiece, Target } from "@earendil-works/p4/v1/web";
 // Through `/v1/web`, not by path: the page's one context, which the top bar's slot reads.
-import { useHostedRoute, useViewOrder } from "@earendil-works/p4/v1/web";
-import { type HostedViewProps, InHostedView, type Shown, targetKey } from "@earendil-works/p4/v1/web/kit";
+import { Settings, useHostedRoute } from "@earendil-works/p4/v1/web";
+import { type HostedViewProps, InHostedView, type Shown, targetKey, useViewOrder } from "@earendil-works/p4/v1/web/kit";
 import { ErrorLine } from "./error-line.tsx";
 import { NotAvailable, NoView } from "./not-available.tsx";
 
@@ -26,16 +27,23 @@ export function HostedViewPart(props: HostedViewProps) {
 
 /** What `HostedViewPart` shows. */
 function Hosted({ target, view, piece, onPiece }: HostedViewProps) {
-	const asked = useViewOrder(target, { where: "tab", asked: view });
-	if (asked.kind === "view" && asked.shown.entry.id === view) {
-		return <HostedShown target={target} shown={asked.shown} piece={piece} onPiece={onPiece} />;
+	const picked = useViewOrder(target, { where: "tab", asked: view });
+	if (picked.kind === "view" && (view === undefined || picked.shown.entry.id === view)) {
+		return <HostedShown target={target} shown={picked.shown} piece={piece} onPiece={onPiece} />;
 	}
-	// No view of the asked id offered: nothing while loading, the failure's words, else the neutral states.
-	switch (asked.kind) {
+	// No view to show (none of the asked id offered): nothing while loading, the failure's words, the Settings face
+	// where the order ends there and no id was asked, else the neutral states.
+	switch (picked.kind) {
 		case "loading":
 			return null;
 		case "failed":
-			return <ErrorLine text={asked.error} />;
+			return <ErrorLine text={picked.error} />;
+		case "settings":
+			return view === undefined && (target.kind === "workspace" || target.kind === "thing") ? (
+				<Settings target={target} />
+			) : (
+				<NotAvailable />
+			);
 		case "none":
 			return <NoView />;
 		default:
