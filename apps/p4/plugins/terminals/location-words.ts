@@ -44,7 +44,7 @@ function useFolderWords(workspace: WorkspaceId, place: TerminalPlace | undefined
 }
 
 /** Folder `folder` in words below `home` (none known: from its root); `undefined` (a machine's home) is `~`. */
-export function folderWords(folder: FolderPath | undefined, home: FolderPath | undefined): PlaceWords {
+export function folderWords(folder: string | undefined, home: FolderPath | undefined): PlaceWords {
 	if (folder === undefined) return { text: HOME_WORDS, full: HOME_WORDS };
 	const full = (home === undefined ? undefined : fromHome(folder, home)) ?? folder;
 	return { text: lastSegments(folder, home), full };
