@@ -67,10 +67,11 @@ pi-env version and the build are in the names. Archives are gzip, not xz: `tar -
 mode serves, including Termux and minimal containers, where `tar -J` often does not. An archive has no top folder: the
 Node piece holds `bin/node`, `bin/esbuild` and `LICENSE`; a pi-env piece `pi-env-<system>/pi-env` (`pi-env.exe` on
 Windows, still `.tar.gz`: "both" unpacks every system's with `tar`); the p4 piece `bin/p4` and `node_modules/`, its
-links dangling until the installer makes the build's `node` and `pi-env` links. An archive's bytes depend only on what
-it holds (`scripts/tar-gz.ts`): entries in byte order of their paths, one fixed time, owner and group 0, modes 755 or
-644, gzip level 9 by the pinned Node's zlib, always on one platform (Linux x64, the `pieces` job's runner below): the
-zlib's deflate has code per CPU.
+links dangling until the installer makes the build's `node` and `pi-env` links. The archives are always made on one
+runner (Linux x64, `p4-build.yml`'s, below); on that runner an archive's bytes depend only on what it holds
+(`scripts/tar-gz.ts`): entries in byte order of their paths, one fixed time, owner and group 0, modes 755 or 644, gzip
+level 9 by the pinned Node's zlib. For the same tar, the gzip header's OS byte (offset 9) is `0x03` on Linux and `0x13`
+on macOS, the only byte measured to differ.
 
 ### Platforms
 
@@ -157,9 +158,10 @@ well below the 100 MB a request body may carry (a Node piece about 50 MB, the p4
 
 The Mac app's release workflow, `p4-mac-release.yml`, builds the pieces in the same run as the app, from the commit its
 `pick` job chose (newer than the channel's, `apps/p4-mac/scripts/channel.sh`'s rule), after `p4-release.yml`'s release
-test passed on it: the app and the command ship one build, on one Node and one pi-env. Its `pieces` job (Linux x64, no
-environment, no key) runs steps 1 and 2 when the run publishes the nightly, and hands the channel folder to
-`publish-roam` as one tar, checked by its sha256; `publish-roam` runs step 3.
+test passed on it: the app and the command ship one commit, on one Node and one pi-env. Its `p4-build` job calls
+`p4-build.yml`, whose job `p4` (Linux x64, no environment, no key) runs steps 1 and 2 on every release run that builds
+(`pick` found a newer commit and `p4-release` passed) and hands the channel folder on as one tar, `p4-build.tar`,
+checked by its sha256; for the nightly, `publish-roam` runs step 3.
 
 1. `npm run pieces:p4:local -- --out <dir>` (`scripts/install-pieces.ts`) writes the pieces and the manifest into a
    folder laid out as the channel (`manifest.json`, `files/<file>`):
