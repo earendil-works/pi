@@ -14,12 +14,12 @@ const BRIDGE_SCRIPT = `(() => {
 	const channel = ${JSON.stringify(BRIDGE_CHANNEL)};
 	const post = (message) => { try { parent.postMessage({ channel, ...message }, "*"); } catch {} };
 	const text = (values) => values.map((value) => { try { return typeof value === "string" ? value : value instanceof Error ? String(value.stack || value) : JSON.stringify(value); } catch { return String(value); } }).join(" ").slice(0, 2000);
-	const error = (values) => post({ kind: "error", text: text(values) });
+	const error = (source, values) => post({ kind: "error", source, text: text(values) });
 	const original = console.error;
-	console.error = (...values) => { error(values); original.apply(console, values); };
-	addEventListener("error", (event) => error([event.error || event.message, event.filename ? event.filename + ":" + event.lineno + ":" + event.colno : ""].filter(Boolean)));
-	addEventListener("unhandledrejection", (event) => error([event.reason || "Unhandled promise rejection"]));
-	addEventListener("securitypolicyviolation", (event) => error(["Blocked by the page's security policy:", event.violatedDirective, event.blockedURI || ""]));
+	console.error = (...values) => { error("console", values); original.apply(console, values); };
+	addEventListener("error", (event) => error("uncaught", [event.error || event.message, event.filename ? event.filename + ":" + event.lineno + ":" + event.colno : ""].filter(Boolean)));
+	addEventListener("unhandledrejection", (event) => error("uncaught", [event.reason || "Unhandled promise rejection"]));
+	addEventListener("securitypolicyviolation", (event) => error("blocked", ["Blocked by the page's security policy:", event.violatedDirective, event.blockedURI || ""]));
 	let reported = 0;
 	const measure = () => {
 		const root = document.documentElement;

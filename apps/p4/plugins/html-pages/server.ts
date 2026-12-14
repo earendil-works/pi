@@ -36,7 +36,7 @@ const FRAME_SOURCES: Readonly<Record<string, readonly string[]>> = { "frame-src"
 export default defineFacet((host) => {
 	serveStore(host);
 	thingServer(host, HtmlPagesKind, {
-		implement: ({ thing, workspace, self }) => {
+		implement: ({ thing, workspace, caller, granted, self }) => {
 			const store = self.get(HtmlPagesStore, {});
 			const newest = newestOf(self, store, thing);
 			return {
@@ -53,7 +53,19 @@ export default defineFacet((host) => {
 						url: await signedUrl(await ctx.get(SignIns, {}), ctx.principal, path, ctx),
 					};
 				},
-				report: ({ version, errors }, ctx) => store.report({ page: thing, version, errors }, ctx),
+				// Who reports goes with it: anyone who may read can send any text, so the agent reads who sent it.
+				report: ({ version, errors }, ctx) =>
+					store.report(
+						{
+							page: thing,
+							version,
+							errors,
+							by: caller,
+							name: nameOf(ctx.principal),
+							writes: granted.has("write"),
+						},
+						ctx,
+					),
 				writeVersion: ({ html }, ctx) => store.write({ page: thing, html }, ctx),
 				edit: ({ edits }, ctx) => store.edit({ page: thing, edits }, ctx),
 			};
@@ -98,6 +110,11 @@ function errorsOf(
 		const kept = rows[0];
 		return kept !== undefined && kept.version === version ? kept : { version, errors: [] };
 	});
+}
+
+/** A person's name as their sign-in says it now, `""` for anyone else (an agent, the server). */
+function nameOf(principal: P4Principal | undefined): string {
+	return principal?.kind === "person" ? principal.name : "";
 }
 
 /**

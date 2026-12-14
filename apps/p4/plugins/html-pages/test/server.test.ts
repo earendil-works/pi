@@ -1,10 +1,10 @@
 // The HTML pages plugin on the server (`kindServer`: its server facet beside the things plugin's): the kind (made from
 // Editor by people and agents, a make's first version written before the commit, its input checked; its versions and
-// errors dropped when it goes, also when its `deleted` runs again), who gets what (a Viewer of a page reads and
-// reports and writes nothing; a Participant writes), versions (each write the next number, older ones read whole, the
-// newest followed live), edits (in order, each old text exactly once, else nothing written), and errors (kept for the
-// newest version only, each text once, the first 20; a new version clears them; a report for an older version is
-// dropped), and size (2 MiB of UTF-8, counted in bytes).
+// errors dropped when it goes, also when its `deleted` runs again), who gets what (a Viewer of a page reads and reports
+// and writes nothing; a Participant writes), versions (each write the next number, older ones read whole, the newest
+// followed live), edits (in order, each old text exactly once, else nothing written), and errors (kept for the newest
+// version only, each text once, the first 20; a new version clears them; a report for an older version is dropped; each
+// with who reported it and whether they could write the page), and size (2 MiB of UTF-8, counted in bytes).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -38,6 +38,9 @@ async function htmlOf(page: PageId, version?: number): Promise<string> {
 	const store = await n.host.get(HtmlPagesStore, {}, context);
 	return (await store.read({ page, ...(version === undefined ? {} : { version }) }, context)).html;
 }
+
+/** Errors of kind `uncaught` with `texts`, as an open page's bridge reports them. */
+const uncaught = (...texts: string[]) => texts.map((text) => ({ kind: "uncaught" as const, text }));
 
 /** A small page. */
 const HTML = "<!doctype html><html><head><title>t</title></head><body><p>one</p></body></html>";
@@ -94,7 +97,7 @@ describe("the kind", () => {
 
 	it("drops a page's versions and errors when it goes, and only its; its `deleted` may run again", async () => {
 		const [page, other] = [await pageIn(), await pageIn("Other")];
-		await asEditor(page, (ref, ctx) => ref.report!({ version: 1, errors: ["boom"] }, ctx));
+		await asEditor(page, (ref, ctx) => ref.report!({ version: 1, errors: uncaught("boom") }, ctx));
 		await n.things.remove({ workspace: n.pi, thing: page }, context);
 		await eventually(
 			() => stored(page),
@@ -117,8 +120,14 @@ describe("who gets what in a page", () => {
 			assert.deepEqual([...ref.granted].sort(), READ);
 			assert.deepEqual([ref.writeVersion, ref.edit], [undefined, undefined]);
 			assert.equal(ref.readVersion, undefined, "no HTML for people: only the sandboxed frame runs it");
-			await ref.report!({ version: 1, errors: ["x is not defined"] }, ctx);
-			await until(ref.errors!, ({ errors }) => errors.length === 1, within("his report", ctx));
+			await ref.report!({ version: 1, errors: uncaught("x is not defined") }, ctx);
+			const [error] = (await until(ref.errors!, ({ errors }) => errors.length === 1, within("his report", ctx)))
+				.errors;
+			// Who sent it goes with it: Leo, who may only read the page.
+			assert.deepEqual(
+				[error?.kind, error?.by, error?.name, error?.writes],
+				["uncaught", { kind: "person", person: leo.person }, "Leo", false],
+			);
 		});
 	});
 
@@ -206,22 +215,31 @@ describe("errors", () => {
 	it("keeps the newest version's errors, each text once, the first 20; a new version clears them", async () => {
 		const page = await pageIn();
 		await asEditor(page, async (ref, ctx) => {
-			await ref.report!({ version: 1, errors: ["a", "b", "a"] }, ctx);
-			await ref.report!({ version: 1, errors: ["b", "c"] }, ctx);
+			await ref.report!({ version: 1, errors: uncaught("a", "b", "a") }, ctx);
+			await ref.report!({ version: 1, errors: uncaught("b", "c") }, ctx);
 			await until(ref.errors!, ({ errors }) => errors.length === 3, within("three errors", ctx));
 			assert.deepEqual(
 				ref.errors!.value.errors.map(({ text }) => text),
 				["a", "b", "c"],
 			);
+			// Ann may write the page: what she reports says so.
+			assert.deepEqual(
+				ref.errors!.value.errors.map(({ name, writes }) => [name, writes]),
+				[
+					["Ann", true],
+					["Ann", true],
+					["Ann", true],
+				],
+			);
 			const many = Array.from({ length: PAGE_ERRORS_MAX }, (_, i) => `e${i}`);
-			await ref.report!({ version: 1, errors: many }, ctx);
+			await ref.report!({ version: 1, errors: uncaught(...many) }, ctx);
 			await until(ref.errors!, ({ errors }) => errors.length === PAGE_ERRORS_MAX, within("the cap", ctx));
 			assert.deepEqual(ref.errors!.value.errors.at(-1)?.text, `e${PAGE_ERRORS_MAX - 4}`);
 			await ref.writeVersion!({ html: "<p>fixed</p>" }, ctx);
 			await until(ref.errors!, (e) => e.version === 2 && e.errors.length === 0, within("cleared", ctx));
 			// A frame still showing version 1 reports into nothing.
-			await ref.report!({ version: 1, errors: ["late"] }, ctx);
-			await ref.report!({ version: 2, errors: ["new"] }, ctx);
+			await ref.report!({ version: 1, errors: uncaught("late") }, ctx);
+			await ref.report!({ version: 2, errors: uncaught("new") }, ctx);
 			await until(ref.errors!, ({ errors }) => errors.length === 1, within("version 2's error", ctx));
 			assert.deepEqual(
 				ref.errors!.value.errors.map(({ text }) => text),

@@ -9,12 +9,15 @@
 
 import {
 	arr,
+	bool,
+	Caller,
 	EpochMs,
 	editor,
 	type IdOf,
 	int,
 	method,
 	obj,
+	oneOf,
 	opt,
 	participant,
 	type Static,
@@ -74,11 +77,37 @@ export const PAGE_ERROR_MAX = 2_000;
 /** How many errors a page keeps for its newest version: the first ones it reported, each text once. */
 export const PAGE_ERRORS_MAX = 20;
 
-/** What one report of an open page carries: up to `PAGE_ERRORS_MAX` texts, each cut to `PAGE_ERROR_MAX`. */
-export const PageErrorTexts = arr(str({ max: PAGE_ERROR_MAX }), { max: PAGE_ERRORS_MAX });
+/**
+ * What kind of error an open page hit: its console's `console.error` (`console`), an uncaught error or rejection
+ * (`uncaught`), or a resource its CSP blocked (`blocked`).
+ */
+export const PageErrorKind = oneOf("console", "uncaught", "blocked");
 
-/** An error the newest version reported in an open page: its text and when it first came. */
-export const PageError = obj({ text: str({ max: PAGE_ERROR_MAX }), at: EpochMs });
+/** What kind of error an open page hit (see `PageErrorKind`). */
+export type PageErrorKind = Static<typeof PageErrorKind>;
+
+/** One error as a report carries it: its kind and its text, cut to `PAGE_ERROR_MAX`. */
+export const PageReport = obj({ kind: PageErrorKind, text: str({ max: PAGE_ERROR_MAX }) });
+
+/** One error as a report carries it (see `PageReport`). */
+export type PageReport = Static<typeof PageReport>;
+
+/** What one report of an open page carries: up to `PAGE_ERRORS_MAX` errors. */
+export const PageReports = arr(PageReport, { max: PAGE_ERRORS_MAX });
+
+/**
+ * An error the newest version reported in an open page: its kind and text, when it first came, and who reported it
+ * first (`by`; a person's `name` as it was then, `""` for anyone else), and whether they could write the page then
+ * (`writes`): text anyone who may read a page can send, so the agent reads who sent it.
+ */
+export const PageError = obj({
+	kind: PageErrorKind,
+	text: str({ max: PAGE_ERROR_MAX }),
+	at: EpochMs,
+	by: Caller,
+	name: str(),
+	writes: bool(),
+});
 
 /** An error a page reported (see `PageError`). */
 export type PageError = Static<typeof PageError>;
@@ -116,9 +145,9 @@ export const HtmlPagesKind = htmlPagesPlugin.thing("page", {
 		frame: method(obj({ version: opt(PageVersion) }), obj({ version: PageVersion, url: str() })),
 		/**
 		 * What an open page of version `version` hit (each text cut to `PAGE_ERROR_MAX`): kept while it is the newest,
-		 * each text once, the first `PAGE_ERRORS_MAX`; dropped for an older version.
+		 * each text once, the first `PAGE_ERRORS_MAX`, with who reported it; dropped for an older version.
 		 */
-		report: method(obj({ version: PageVersion, errors: PageErrorTexts })),
+		report: method(obj({ version: PageVersion, errors: PageReports })),
 		/** Writes the next version whole; answers its number. */
 		writeVersion: method(obj({ html: PageHtml }), PageVersion),
 		/**

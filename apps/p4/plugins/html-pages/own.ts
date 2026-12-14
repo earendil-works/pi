@@ -1,8 +1,9 @@
-// The HTML pages plugin's own names, which its facets share: not its public API (its contract files), so no other plugin
-// imports them. The page route's address, and the bridge's messages between a framed page and the view showing it.
+// The HTML pages plugin's own names, which its facets share: not its public API (its contract files), so no other
+// plugin imports them. The page route's address, and the bridge's messages between a framed page and the view showing
+// it.
 
 import type { WorkspaceId } from "@earendil-works/p4/v1";
-import type { PageId } from "./contract.ts";
+import type { PageErrorKind, PageId } from "./contract.ts";
 import { htmlPagesPlugin } from "./plugin.ts";
 
 /** The page route's path: below it, the page's workspace, its id and the version's number. */
@@ -20,10 +21,15 @@ export function framePath(workspace: WorkspaceId, page: PageId, version: number)
 export const BRIDGE_CHANNEL = "pi.html-pages";
 
 /**
- * What a framed page posts (`frame.ts`'s script): an error it hit (its console's errors, an uncaught error or
- * rejection, a CSP violation), or its content's height (for a card sized to its page). Untrusted: the view checks
+ * What a framed page posts (`frame.ts`'s script): an error it hit (`source`: its console's errors, an uncaught error
+ * or rejection, a CSP violation), or its content's height (for a card sized to its page). Untrusted: the view checks
  * each field.
  */
 export type BridgeMessage =
-	| { readonly channel: typeof BRIDGE_CHANNEL; readonly kind: "error"; readonly text: string }
+	| {
+			readonly channel: typeof BRIDGE_CHANNEL;
+			readonly kind: "error";
+			readonly source: PageErrorKind;
+			readonly text: string;
+	  }
 	| { readonly channel: typeof BRIDGE_CHANNEL; readonly kind: "size"; readonly height: number };

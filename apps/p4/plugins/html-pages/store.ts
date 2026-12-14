@@ -1,11 +1,13 @@
-// The HTML pages store on the server (`HtmlPagesStore`): every page's versions, each written once and never changed, and what
-// its newest version reported going wrong, keyed by the page's thing id (the thing itself, its name and where it lives
-// are the things layer's), their named queries, and every write. A page's versions and errors live as long as its
-// thing: the kind's `deleted` clears them. Server code of this plugin only: it checks no caller (the things layer
+// The HTML pages store on the server (`HtmlPagesStore`): every page's versions, each written once and never changed,
+// and what its newest version reported going wrong, keyed by the page's thing id (the thing itself, its name and where
+// it lives are the things layer's), their named queries, and every write. A page's versions and errors live as long as
+// its thing: the kind's `deleted` clears them. Server code of this plugin only: it checks no caller (the things layer
 // admits them).
 
 import {
 	arr,
+	bool,
+	Caller,
 	EpochMs,
 	epochNow,
 	eq,
@@ -29,10 +31,11 @@ import {
 	PageEdits,
 	PageError,
 	PageErrors,
-	PageErrorTexts,
 	PageHtml,
 	PageId,
 	PageRead,
+	type PageReport,
+	PageReports,
 	PageVersion,
 	PageVersionRow,
 } from "./contract.ts";
@@ -55,7 +58,9 @@ export const HtmlPagesStore = htmlPagesPlugin.local("store", {
 		/** Version `version` of page `page` (its newest when left out). Refused for a version it doesn't have. */
 		read: method(obj({ page: PageId, version: opt(PageVersion) }), PageRead),
 		/** Keeps what version `version` of page `page` hit, while it is the newest (`HtmlPagesKind.report`). */
-		report: method(obj({ page: PageId, version: PageVersion, errors: PageErrorTexts })),
+		report: method(
+			obj({ page: PageId, version: PageVersion, errors: PageReports, by: Caller, name: str(), writes: bool() }),
+		),
 		/** Removes a page's versions and errors. Safe to repeat. */
 		clear: method(obj({ page: PageId })),
 	},
@@ -120,13 +125,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					if (row === undefined) throw noVersion(page, version);
 					return { version: row.version, writtenAt: row.writtenAt, html: row.html };
 				}, ctx),
-			report: ({ page, version, errors: texts }, ctx) =>
+			report: ({ page, version, errors: reports, by, name, writes }, ctx) =>
 				self.tx(async (tx) => {
 					// Only the newest version's errors are kept: a page open on an older one says nothing about the newest.
 					if ((await newestIn(tx, page))?.version !== version) return null;
 					const kept = await tx.get(errors, { page });
 					const known = kept?.version === version ? kept.errors : [];
-					const merged = mergedErrors(known, texts);
+					const merged = mergedErrors(known, reports, { by, name, writes });
 					if (merged === known) return null;
 					tx.put(errors, { page, version, errors: merged });
 					return null;
@@ -177,18 +182,23 @@ function edited(html: string, edits: readonly PageEdit[]): string {
 }
 
 /**
- * `known` with each text of `texts` not in it yet, at the time it came, up to `PAGE_ERRORS_MAX`; `known` itself when
- * nothing new came, so a page that keeps reporting the same error writes nothing.
+ * `known` with each report of `reports` whose text isn't in it yet, at the time it came and by `reporter`, up to
+ * `PAGE_ERRORS_MAX`; `known` itself when nothing new came, so a page that keeps reporting the same error writes
+ * nothing.
  */
-function mergedErrors(known: PageError[], texts: readonly string[]): PageError[] {
+function mergedErrors(
+	known: PageError[],
+	reports: readonly PageReport[],
+	reporter: Pick<PageError, "by" | "name" | "writes">,
+): PageError[] {
 	const seen = new Set(known.map(({ text }) => text));
 	const added: PageError[] = [];
 	const at = epochNow();
-	for (const text of texts) {
+	for (const { kind, text } of reports) {
 		if (known.length + added.length === PAGE_ERRORS_MAX) break;
 		if (seen.has(text)) continue;
 		seen.add(text);
-		added.push({ text, at });
+		added.push({ kind, text, at, ...reporter });
 	}
 	return added.length === 0 ? known : [...known, ...added];
 }
