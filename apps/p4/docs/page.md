@@ -177,7 +177,8 @@ const agent = useSessionAgent(session, ["main"]); // the composer: its conversat
 - A reference no component uses lingers 30 s, still following: Back within that time sends nothing. At most 32
   linger after each synchronous burst: one queued microtask releases the oldest still unused first, so a burst that
   gives references back and takes them again (StrictMode's replayed mount) finds them (`HELD_LINGER_MS`,
-  `HELD_LINGER_CAP` in `src/api/v1/web/held-store.ts`).
+  `HELD_LINGER_CAP` in `src/api/v1/web/held-store.ts`). A call out on a reference (`useAction`'s) counts as a user
+  until it settles (`HeldStore.keep`), so neither releases it.
 - A hold the host refuses (params its schema refuses, a contract it doesn't know) is reported once, never thrown: the
   hook answers `failed`, the list hooks `failed`.
 
@@ -215,10 +216,14 @@ linger 0.
   keeps every guess until the last of overlapping transitions ends. The real row arrives earlier, so a guessed add
   shows twice until the last call ends. For an add, show `action.pending` instead. Where the page makes the id and
   sends it with the call, a reducer that skips a guess already in the rows avoids the double.
-- **A call belongs to its resource:** `useAction(held)` keeps `pending` and `error` for the object `held` was made of
-  (none: the component's own). A component shown for another target starts clean, and a call of the target before
-  still answers its caller but never sets what shows now. A call that throws before its first `await` is a `failed`
-  result too.
+- **A call belongs to its object:** `useAction(of)` keeps `pending` and `error` for the object any snapshot of it
+  names: `held`, `held.can.<tick>`, `held.plain`, or a spread copy (none: the component's own). A child that only calls
+  methods takes the tick, never the whole `held` (`useAction(manage)`). A component shown for another target starts
+  clean, and back on the first one (A, B, A) nothing of the earlier visit shows; a call of an earlier visit still
+  answers its caller but never sets what shows now. A call that throws before its first `await` is a `failed` result
+  too.
+- **While a call is out, its object stays held:** leaving the screen, the linger and its cap never cancel it (a save
+  waiting for a reconnect lands after its view is gone). Once it settled, the object lingers as any.
 
 ```tsx
 const action = useAction(held);
@@ -226,9 +231,48 @@ const [shown, hide] = useOptimistic(held.data.list.rows, (rows, note: NoteId) =>
 const remove = (note: NoteId) =>
 	startTransition(async () => {
 		hide(note); // before the first await
-		await action.run((ctx) => write.remove({ note }, ctx)); // refused: the row shows again, action.error says why
+		// Each removal counts, another row's while one is out too: `overlap`, never busy. Refused: the row shows again,
+		// action.error says why.
+		await action.overlap((ctx) => write.remove({ note }, ctx));
 	});
 ```
+
+### `run`, `overlap`, and one action per control
+
+`run` takes one call at a time. A second call while one is out (a double press, two presses in one turn) answers
+`{ kind: "busy" }` at once and runs nothing. Disabling a control on `action.pending` is for looks only; correctness
+doesn't depend on it.
+
+- **`run`, for a deliberate single write:** Save, Delete, Archive, Make, Remove, Sign out, Test. Pressed twice, it
+  writes once.
+- **`overlap`, where each call counts or the latest wins:** a send while the one before is out (the composer), picks
+  (a model, an order, Opens with, a location: the latest pick wins, as the person expects over a slow link), a search
+  as the person types, and a mark that only rises. It is never refused; a `run` while one is out is busy.
+- **One action per independent control:** rows that each act on their own call `useAction` in the row (each note's
+  Edit and Delete, each person's switch, each failed folder's Retry), so one row's call never makes another busy. A
+  control that must always go (Cancel beside an answer that's out) has its own action too.
+
+```tsx
+// Wrong: one action for every row: Delete on B while A's removal is out answers busy, and B stays.
+function Notes({ held }) {
+	const action = useAction(held);
+	return rows.map((note) => <Row key={note.note} onRemove={() => action.run((ctx) => write.remove(note, ctx))} />);
+}
+// Right: each row runs its own calls (from the tick), and a double press on one row still removes once.
+function Row({ note, write }: { note: Note; write: Write }) {
+	const action = useAction(write);
+	return <IconButton onClick={() => action.run((ctx) => write.remove({ note: note.note }, ctx))} />;
+}
+```
+
+- **A search or preview where the latest input wins** runs through `overlap` and aborts the call out when the input
+  changes (`withAbortSignal` inside the call, the abort in the effect's cleanup): the new search never waits on the old
+  one, also where the old one ignores its abort, and the answer of an aborted one is dropped. Debounce stays in the
+  effect.
+- **An effect that calls** (an automatic answer, a write once something loads) keys on `action` and runs only while
+  `!action.pending`, setting its "done" guard only for a call that ran (not `busy`): it runs once the call out ended.
+- **A long-lived call** (a watch) never runs through an action that also serves the person's controls: it takes an
+  action of its own.
 
 ## State that outlives a component: page slots
 

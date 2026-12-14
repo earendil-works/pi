@@ -830,14 +830,32 @@ view renders only once its hold is ready.
 - **A kind with no look of its own** registers with `thingPage(self, Kind)`, no parts: the page knows its data and
   version chain, the generic Settings view shows it. A kind implementing an interface registers on the page so (or
   with parts), as on every host.
-- **Calls:** `useAction(held).run((ctx) => write.add({ text }, ctx))` from an event handler, never during render.
-  Every method takes `ctx`. `run` answers the call's `Result<T>`, `{ kind: "done", value }` or `{ kind: "failed", error
-  }` (the refusal's words), and never throws or rejects, a call that throws before its first `await` included; it
-  resolves once the answering host's commits reached the page. `action.error` is the last refusal's words,
-  `action.pending` holds while any call `run` started for this resource is out (two overlapping calls: until both
-  end). Both belong to `held`'s object (none: the component): a component shown for another target starts clean, and a
-  call of the target before still answers its caller but never sets what shows now. Optimistic UI: React's
-  `useOptimistic` set in `startTransition` before the first `await`, then `await action.run(call)` (page.md).
+- **Calls:** `useAction(held).run((ctx) => write.add({ text }, ctx))` from an event handler or an effect, never during
+  render. Every method takes `ctx`. `run` answers the call's `Result<T>`: `{ kind: "done", value }`, `{ kind: "failed",
+  error }` (the refusal's words, words of its own for an error with no text), or `{ kind: "busy" }`. It never throws or
+  rejects, a call that throws before its first `await` included, and it resolves once the answering host's commits
+  reached the page.
+  - **`run` takes one call at a time:** a second call while one is out answers `busy` at once and runs nothing (two
+    presses in one turn too), so a deliberate single write (Save, Delete, Archive, Make) pressed twice writes once. A
+    control disables itself on `action.pending` for looks only.
+  - **`overlap(call)`** runs a call that is meant to overlap, and is never refused. Use it where each call counts or the
+    latest wins: a send while the one before is out, picks (a model, an order, a location), a search as the person
+    types, a mark that only rises. It answers `done` or `failed`. A `run` while an `overlap` call is out is busy.
+  - **One action per independent control:** rows that each act on their own (each note's Delete, each person's switch)
+    each call `useAction` in the row, so one row's call never makes another's busy.
+  - `action.error` is the last refusal's words, cleared by the next call. `action.pending` holds while any call this
+    visit started is out (overlapping calls: until the last ends).
+  - **Whose:** `useAction` takes any snapshot of the object its calls act on: `held`, `held.can.<tick>` (a child that
+    only calls methods takes the tick, `useAction(manage)`), `held.plain`, or a spread copy of one (they name the same
+    object); `held.data` names none (a type error). With none, the calls are the component's own.
+  - **Visits:** the calls belong to the object shown now. A component shown for another target starts clean, and back
+    on the first one (A, B, A) nothing of the earlier visit shows. A call of an earlier visit (a saved callback, a late
+    continuation) still runs and answers its caller, but never sets what shows now.
+  - **A call out keeps its object:** while a call is out, the page keeps its object held, also after its view is gone
+    and past the linger and its cap (`useHeld`, section 18), so leaving a screen never cancels a save. Once the call
+    settled, the object lingers as any. A reload still ends it.
+  - Optimistic UI: React's `useOptimistic` set in `startTransition` before the first `await`, then `await
+    action.run(call)` (page.md).
 - **Names:** `useNames()` gives `{ kind(name), thing(kind, name), place(kind, name) }` (`place`: a workspace by its
   name, the root by its kind's title, "Global", never its stored name: names.md "The root on the page"); an agent author shows with
   `useAgentName(session)`, that session's name when the reader is present in that session, else "an agent" (the
@@ -4593,7 +4611,7 @@ plugin's in its web contract, the same token in every copy of it), the implement
 | `useWorkspace`, `useThing`, `useThings`, `useManagedThings`, `usePeople`, `usePicker`, `useAgentsPicker`, `useArchived`, `useLocate`, `useSelection`, `useThingAs`, `useMakeIn` | sections 8, 14 (the nearest and the one here: `useThings`' last row); `useThing`, `useWorkspace` and `useThingAs` take a `read` and answer a `Hold` (section 5), `useWorkspace(PI_WORKSPACE, read)` holds Pi and `useWorkspace(undefined, read)` holds nothing; a workspace reference's `info` is a `WorkspaceInfo`, tagged by `present` (section 8), its `activity` its row's facts (followed only while read), its `children` the level below (section 14) |
 | `useSessionModels`, `useModelNotice`, `useMachines` | sections 14, 18, 20 (no `useSessionRows` or `useSessionRowsOf`: a sidebar reads Selections, section 20) |
 | `usePerson(person, read)`, `useMe`, `usePreference` | sections 10, 11, 16 (`usePerson`: the person themself's and the owners' `Person`, held while live) |
-| `useWatch`, `useEvents`, `useAction(held?)` (section 5: `run` answers a `Result`), `useMessages`, `useErrorText` *(reference)*, `useMessageText` *(reference)*, `useNames`, `useAgentName` | reading, events, calls, texts and names |
+| `useWatch`, `useEvents`, `useAction(of?)` (section 5: `of` any snapshot of the object, `held` or `held.can.<tick>`; `run` answers a `Result`, one call at a time, `overlap` never busy), `useMessages`, `useErrorText` *(reference)*, `useMessageText` *(reference)*, `useNames`, `useAgentName` | reading, events, calls, texts and names |
 | `useNarrowViewport()` | whether the viewport is a phone's (below 48rem), following it: the one rule the page's phone and desktop forms take (above) |
 | `CodeText { code, language }`, `codeLanguage(name)`; `useCodeColors(code, language, shown?)`, `CodeLines { lines, colors, onShown, line? }`; `useWarmCodeColors()` | code colored by its language (a Shiki id or alias, any case) with the page's Shiki in Elanor's code theme, the one Markdown's code blocks use (light and dark alike), inside the caller's `<pre>` or `<code>`: plain until Shiki and the grammar load, in a language Shiki doesn't color, without one, after a failed load (reported; the next use loads again) and outside the page's provider. Only the lines on screen are colored: the lines go in blocks of 64, each colored once it shows (the first until an observer tells), its text as it is (carriage returns kept); getting there tokenizes the lines above in about 10 ms of each page task, shared by all code on the page, with the grammar's state kept every block, so a megabyte of code never blocks the page (a whole one as spans would weigh about 480 MB of DOM). Code new to it whose grammar is loaded colors its first block before it paints (another window of the same code takes the shared time); a block scrolled away keeps none of the colors it showed; a block holding an end of the selection stays as drawn until the selection moves (a line past Shiki's length limit too); a grammar rebuilt by loading a language it embeds starts the coloring over, the colors shown staying until the new ones. `useWarmCodeColors()`, called by a view that shows code as it mounts (the transcript), loads Shiki and JavaScript's, TypeScript's and JSON's grammars at an idle moment once per page, so the code of a step opened later colors on its first paint. `codeLanguage` reads a file's language from its name (its extension as Shiki names it, a few whole names: `Dockerfile`, `Makefile`; a Windows path too; `undefined` for a name without an extension that names none). `useCodeColors` answers `CodeColors { from, lines }`, the colors of lines `shown` (`ShownLines { from, to }`; the first block while `undefined`) as far as they came, and `CodeLines` draws lines with colors a caller gathers (a diff's two sides), telling `onShown` the lines on screen; `line` draws a line in an element of its own (a diff's sign and fill) |
 | `useRegistry(Registry)` *(reference)*, `useScreenId()` *(reference)* | a registry's value; the screen's id (the history entry's key, section 14) |

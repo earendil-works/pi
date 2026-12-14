@@ -158,7 +158,8 @@ function CounterScreen({ held }: ThingViewProps<typeof CounterKind, ["count"]>) 
 - `read: ["count"]` is what the view reads: its hold follows it from the first answer, and the view renders only once
   the hold is ready, with the count in `held.data`. `thingPage` draws loading, "Not available" and a failure itself.
 - `held.can.write` is what Write lets the reader do (`undefined` without it): a new object when the grant changes, so
-  the +1 goes the moment Write is taken away. `useAction(held)` runs the call and keeps its pending state and refusal.
+  the +1 goes the moment Write is taken away. `useAction(held)` runs the call and keeps its pending state and refusal;
+  `run` takes one call at a time (a double press answers `busy`), so the button disables on `pending` for looks only.
 - The view needs no layout of its own for a phone: Elanor's `Stack` fits both.
 
 ```ts
@@ -2024,6 +2025,8 @@ export function useMarkSeen(workspace: WorkspaceId, tally: TallyId): MarkSeen {
   refusal (`action.error`), which the hook hands back as `error` for the caller to show (`<ErrorLine text={error} />`):
   a hook that makes an action answers its error too, or nobody can draw it (test: `rc-tally/test/tally-page.test.tsx`,
   "the seen mark").
+- The write goes through `action.overlap`: a higher count while the lower one's write is out goes at once, never
+  `busy` (each mark counts; the server keeps the highest).
 - `MyMarks` has no state and no ticks: `useHeld(MyMarks, {}, [])` reads nothing, and its `set` is in `held.plain`.
 
 See: target [§14 "Row facts, summaries and marks"](target-api.md#row-facts-summaries-and-marks).
@@ -2681,9 +2684,10 @@ export function TallyScreen({ held, route }: ThingViewProps<typeof TallyKind, ty
 - Read what you show from `held.data`; what a tick lets the reader do from `held.can.<tick>` (`undefined` without it;
   a new object when the grant changes, so a `memo` child given it renders again); a member only some readers have
   (here the `counted` event, Read's) through `held.can.<tick>?.member` with `useWatch` or `useEvents`.
-- Call through `useAction(held)` from handlers, never in render: `run` answers the call's result (`done` or `failed`),
-  never throws, and its `pending` and `error` belong to this thing, so a late answer for another tally shows nothing
-  here.
+- Call through `useAction(held)` from handlers, never in render: `run` answers the call's result (`done`, `failed`, or
+  `busy` while a call is out), never throws, and its `pending` and `error` belong to this thing, so a late answer for
+  another tally shows nothing here. A child that only calls takes the tick (`useAction(held.can.write)`), not the
+  whole `held`.
 - A malformed piece (parse answers `undefined`) falls back to the view's start with a replace.
 - A control that opens something (a `route.go`, `useSessionSide()?.open`, a link's `open`, a first sheet) is a link or
   a button: in a session's area, where any kind's view can show, a press on it is then that open alone. A plain
