@@ -5,16 +5,10 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import {
-	ControlPlugins,
-	FailingOrder,
-	ListedPluginOrder,
-	type PluginsStatus,
-	ProblemOrder,
-} from "@earendil-works/p4/v1/control";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { ControlPlugins, type PluginsStatus } from "@earendil-works/p4/v1/control";
 import { DESKTOP } from "@earendil-works/p4/v1/testing";
-import { type PageStandIns, type StandIn, standInRows, standInValue } from "@earendil-works/p4/v1/testing/page";
+import { type PageStandIns, standInValue } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { at, codingStandIns, DEPLOY_FIX, P3, PI } from "./coding-stand-ins.tsx";
 
@@ -56,34 +50,13 @@ describe("the coding app's sidebar", () => {
 
 describe("the app's items in the title bar", () => {
 	it("shows the owner's Plugins chip leading the title bar while a plugin changed (desktop)", async () => {
-		const status = standInValue<PluginsStatus>({ kind: "none" });
-		const plugins = standInRows("plugins", ListedPluginOrder, []);
-		const problems = standInRows("problems", ProblemOrder, []);
-		const failing = standInRows("failing", FailingOrder, []);
 		// The owner's `pi.control.plugins`: its status the case's, its lists empty.
-		const control: StandIn = {
-			serve: (host) =>
-				host.serve(
-					ControlPlugins,
-					(_params, _principal, _admitted, self) => ({
-						status: status.watch(self),
-						plugins: plugins.list(self, "plugins").value,
-						problems: problems.list(self, "problems").value,
-						failing: failing.list(self, "failing").value,
-						marks: constant({ dirty: [], install: [], set: true, base: [] }),
-						lastApply: constant(null),
-						supervised: constant(false),
-						apply: async () => ({ seq: 1 }),
-						restart: async () => ({}),
-					}),
-					{ admit: () => constant(allow({})) },
-				),
-		};
+		const status = standInValue<PluginsStatus>({ kind: "none" });
 		page = await codingStandIns(
 			{
 				address: at([PI, P3, DEPLOY_FIX]),
 				viewport: DESKTOP,
-				serve: [plugins, problems, failing, control],
+				pluginsStatus: status,
 			},
 			context,
 		);
