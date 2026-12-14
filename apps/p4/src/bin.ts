@@ -734,10 +734,11 @@ type PiState =
 	| "supervisorUnproven";
 
 /**
- * A Pi as `list` lists it: one object of `list --json` (version 1) and the text's columns. A Pi p4 asked has its state
- * and its port, if it has one yet; a Pi p4 could not ask is `unknown`, with why (`error`). Its data directory is the
- * real path once `existingDataDir` accepted it, else (refused, its error naming the real path) the path as built from
- * the name.
+ * A Pi as `list` lists it. One value prints as text and as `list --json`, so the two never disagree. Tagged by
+ * `state` because a Pi p4 could not ask has nothing to report but why. `port` may be missing: a stopped Pi's port is
+ * its config's, and a start with `--port` keeps none, or the config is another shell's. `dataDir` is the real path once
+ * `existingDataDir` accepted it, the directory the Pi's server and channels use, so a program that keys a Pi by it gets
+ * one key whatever links lead there; a refused one has none, so it is the path as built, its error naming the real one.
  */
 type ListedPi =
 	| { readonly name: string; readonly state: PiState; readonly port?: number; readonly dataDir: string }
