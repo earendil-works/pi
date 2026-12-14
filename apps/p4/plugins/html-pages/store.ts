@@ -11,6 +11,7 @@ import {
 	EpochMs,
 	epochNow,
 	eq,
+	evolveTable,
 	type FacetHost,
 	int,
 	invalid,
@@ -26,6 +27,7 @@ import {
 } from "@earendil-works/p4/v1";
 import {
 	PAGE_BYTES_MAX,
+	PAGE_ERROR_MAX,
 	PAGE_ERRORS_MAX,
 	type PageEdit,
 	PageEdits,
@@ -73,12 +75,27 @@ const Versions = htmlPagesPlugin.table("versions", {
 	key: ["page", "version"],
 });
 
-/** One row per page whose newest version reported something; a new version removes it. */
-const Errors = htmlPagesPlugin.table("errors", {
+/** Version 1 of `Errors`: each error its text and when it first came (`{ text, at }`). */
+export const ErrorsV1 = htmlPagesPlugin.table("errors", {
 	version: 1,
-	columns: { page: PageId, version: int(), errors: json(arr(PageError), { version: 1 }) },
+	columns: {
+		page: PageId,
+		version: int(),
+		errors: json(arr(obj({ text: str({ max: PAGE_ERROR_MAX }), at: EpochMs })), { version: 1 }),
+	},
 	key: ["page"],
 });
+
+/**
+ * One row per page whose newest version reported something; a new version removes it. Version 2: each error says its
+ * kind and who reported it (`PageError`). Version 1's errors are dropped when read: they name no reporter, and any
+ * reader could send any text, so giving them one (the server's, trusted) would tell the agent untrusted text came
+ * from trusted code; they are only the newest version's diagnostics, which the page reports again, with its reporter,
+ * the next time it is open.
+ */
+const Errors = evolveTable(ErrorsV1, (t) =>
+	t.json("errors", json(arr(PageError), { version: 2, migrate: (): PageError[] => [] })),
+);
 
 /** Serves `HtmlPagesStore` on `host`. */
 export function serveStore(host: FacetHost<P4Principal>): void {
