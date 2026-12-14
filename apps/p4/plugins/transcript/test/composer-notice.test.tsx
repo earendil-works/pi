@@ -18,22 +18,18 @@ const WHERE = { workspace: pi };
 
 describe("the composer's notice and state", () => {
 	let page: PageStandIns;
-	const nativeAbort = globalThis.AbortController;
 
 	beforeEach(async () => {
 		page = await pageStandIns(
 			{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" }, as: { person: anna, name: "Anna" } },
 			context,
 		);
-		// Elanor's parts add listeners with an AbortSignal: jsdom takes only its own realm's.
-		globalThis.AbortController = window.AbortController;
 		// jsdom has no animations; the composer's scroller asks for them.
 		Element.prototype.getAnimations = () => [];
 	});
 
 	afterEach(async () => {
 		await page.close(context);
-		globalThis.AbortController = nativeAbort;
 	});
 
 	it("new objects of the same words render not the composer's root; new words show; × calls the newest onClose", async () => {

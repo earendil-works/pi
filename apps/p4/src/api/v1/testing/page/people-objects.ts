@@ -4,19 +4,23 @@
 // `AgentsPicker`), the owners' lists (`AllPeople`, `AllGroups`, `AllInviteLinks`), a person (`Person`) and a group
 // (`Group`). Rows as the lists show them (the seed's: no World rules); admitted as the things layer admits them: a list
 // of a place to a person present there (Share's links, the pickers: with Share; the archive and `RolePlaces`: present
-// or inert), the owners' lists to an owner, a person to themselves (with Rename) and to an owner, a group to anyone
-// while the seed has it (with the ticks it gives). Every method is recorded as it is called (`ArchivedList.more` loading
-// the next page) and the others answered by the test.
+// or inert), the owners' lists to an owner, a person of the Pi's people to themselves (with Rename) and to an owner, a
+// group to anyone while the seed has it (with the ticks it gives), each following the model live (a person or a group
+// gone, an owner unmade). `PI_WORKSPACE` stands for Pi where the things layer resolves it (the archive, `RolePlaces`),
+// not where its admission takes the place's id as given (Share's lists, the pickers). Every method is recorded as it is
+// called (`ArchivedList.more` loading the next page) and the others answered by the test.
 
 import {
-	type AdmitSelf,
 	AllPeople,
 	ArchivedList,
 	allow,
-	constant,
+	arr,
+	bool,
+	type Context,
 	type FacetHost,
 	Group,
 	GroupId,
+	obj,
 	oneOf,
 	type P4Principal,
 	Person,
@@ -26,6 +30,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { DENIED } from "../../../../things/admission.ts";
+import { GroupInfo } from "../../../../things/group.ts";
 import { PAGE } from "../../../../things/list-objects.ts";
 import {
 	AgentsPicker,
@@ -44,10 +49,10 @@ import {
 	ShareList,
 	ShareRowOrder,
 } from "../../../../things/lists.ts";
+import { PersonInfo } from "../../../../things/person.ts";
 import type { StandInCalls } from "./calls.ts";
 import type { StandInModel } from "./model.ts";
-import type { StandInPerson } from "./objects.ts";
-import { PlaceGrants } from "./objects.ts";
+import { admitAt, admitOwner } from "./objects.ts";
 import { GroupMemberOrder, PersonGroupOrder } from "./people-orders.ts";
 import { standInsPlugin } from "./plugin.ts";
 
@@ -107,25 +112,28 @@ const MemberRows = standInsPlugin.local("member-rows", {
 	members: { rows: GroupMemberOrder },
 });
 
-/** Serves the things layer's people lists from `model` on `host`, the person `person`, their methods through `calls`. */
-export function servePeople(
-	host: FacetHost<P4Principal>,
-	model: StandInModel,
-	person: StandInPerson,
-	calls: StandInCalls,
-): void {
+/** A person of the Pi's people: what `Person` admits them with and shows of them. */
+const PersonSeeds = standInsPlugin.local("person-seeds", {
+	version: 1,
+	params: { person: PersonId },
+	members: { access: oneOf("self", "owner", "none"), info: PersonInfo },
+});
+
+/** A group of the Pi: what `Group` admits it with and shows of it. */
+const GroupSeeds = standInsPlugin.local("group-seeds", {
+	version: 1,
+	params: { group: GroupId },
+	members: { grant: obj({ seeded: bool(), ticks: arr(str()) }), info: GroupInfo },
+});
+
+/** Serves the things layer's people lists from `model` on `host`, their methods through `calls`. */
+export function servePeople(host: FacetHost<P4Principal>, model: StandInModel, calls: StandInCalls): void {
 	serveSources(host, model);
-	/** Admits a person standing at the list's place as `admits` says, live, as the things layer's admissions follow it. */
-	const at =
-		(admits: (grant: { readonly standing: string; readonly ticks: readonly string[] }) => boolean) =>
-		({ workspace }: { readonly workspace: WorkspaceId }, _principal: P4Principal, self: AdmitSelf) =>
-			self.derive([self.get(PlaceGrants, { workspace: model.resolved(workspace) }).grant], ([grant]) =>
-				admits(grant) ? PRESENT : DENIED,
-			);
-	const present = at(({ standing }) => standing === "present");
-	const sharer = at(({ standing, ticks }) => standing === "present" && ticks.includes("share"));
-	const reached = at(({ standing }) => standing !== "none");
-	const owner = () => constant(person.owner ? PRESENT : DENIED);
+	// Share's list and the pickers look the place up by the id as given; the archive and `RolePlaces` by standing.
+	const present = admitAt(model, ({ standing }) => standing === "present", true);
+	const sharer = admitAt(model, ({ standing, ticks }) => standing === "present" && ticks.includes("share"), true);
+	const reached = admitAt(model, ({ standing }) => standing !== "none");
+	const owner = admitOwner;
 	host.serve(
 		ShareList,
 		({ workspace, thing }, _principal, _admitted, self) => ({
@@ -198,20 +206,18 @@ export function servePeople(
 	host.serve(
 		Person,
 		(params, _principal, _admitted, self) => ({
-			// The person themself (the page's) when the Pi's people don't name them.
-			info: constant(
-				model.person(params.person) ?? { person: person.person, name: person.name, owner: person.owner },
-			),
+			info: self.get(PersonSeeds, { person: params.person }).info,
 			groups: self.list("groups", self.get(PersonGroupRows, { person: params.person }).rows).value,
 			renamePerson: (args, ctx) =>
 				calls.answer({ contract: Person.name, params, method: "renamePerson", args }, ctx),
 		}),
 		{
-			admit: ({ person: someone }) =>
-				constant(
-					someone === person.person
+			// Only a person of the Pi's people: themself with Rename, an owner without.
+			admit: ({ person }, _principal, self) =>
+				self.derive([self.get(PersonSeeds, { person }).access], ([access]) =>
+					access === "self"
 						? allow({ granted: RENAME })
-						: person.owner && model.person(someone) !== undefined
+						: access === "owner"
 							? allow({ granted: NO_RENAME })
 							: DENIED,
 				),
@@ -219,11 +225,11 @@ export function servePeople(
 	);
 	host.serve(
 		Group,
-		(params, _principal, { info }, self) => {
-			const answer = (method: string) => (args: unknown, ctx: Parameters<typeof calls.answer>[1]) =>
+		(params, _principal, _admitted, self) => {
+			const answer = (method: string) => (args: unknown, ctx: Context) =>
 				calls.answer({ contract: Group.name, params, method, args }, ctx);
 			return {
-				info: constant(info),
+				info: self.get(GroupSeeds, { group: params.group }).info,
 				members: self.list("members", self.get(MemberRows, { group: params.group }).rows).value,
 				addMember: answer("addMember"),
 				removeMember: answer("removeMember"),
@@ -231,9 +237,12 @@ export function servePeople(
 			};
 		},
 		{
-			admit: ({ group }) => {
-				const seed = model.group(group);
-				return constant(seed === undefined ? DENIED : allow({ granted: [...(seed.ticks ?? [])], info: seed.info }));
+			admit: ({ group }, _principal, self) => {
+				const seed = self.get(GroupSeeds, { group });
+				return self.derive([seed.grant, seed.info], ([{ seeded, ticks }, info]) =>
+					// The seed's ticks are Group's (`StandInGroup.ticks`).
+					seeded ? allow({ granted: ticks as "change"[], info }) : DENIED,
+				);
 			},
 		},
 	);
@@ -243,7 +252,7 @@ export function servePeople(
 function serveSources(host: FacetHost<P4Principal>, model: StandInModel): void {
 	host.serve(ShareRows, ({ workspace, thing }, self) => ({
 		// A thing's parties when one is asked (`""`: none), else the place's.
-		rows: model.sharing(thing === "" ? workspace : thing).ordered(self),
+		rows: model.sharing(workspace, thing).ordered(self),
 	}));
 	host.serve(LinkRows, ({ workspace }, self) => ({ rows: model.invites(workspace).ordered(self) }));
 	host.serve(ArchivedRows, ({ workspace }, self) => ({ rows: model.archived(workspace).ordered(self) }));
@@ -260,10 +269,15 @@ function serveSources(host: FacetHost<P4Principal>, model: StandInModel): void {
 	}));
 	host.serve(PersonGroupRows, ({ person }, self) => ({ rows: model.personGroups(person).ordered(self) }));
 	host.serve(MemberRows, ({ group }, self) => ({ rows: model.groupMembers(group).ordered(self) }));
+	host.serve(PersonSeeds, ({ person }, self) => ({
+		access: model.personAccess(person).watch(self),
+		info: model.personInfo(person).watch(self),
+	}));
+	host.serve(GroupSeeds, ({ group }, self) => ({
+		grant: model.groupGrant(group).watch(self),
+		info: model.groupInfo(group).watch(self),
+	}));
 }
-
-/** A list's admission for whoever it admits. */
-const PRESENT = allow({});
 
 /** `Person`'s tick for the person themself, and none for an owner. */
 const RENAME: "rename"[] = ["rename"];

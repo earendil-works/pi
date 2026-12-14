@@ -22,22 +22,18 @@ const field = () => document.querySelector<HTMLElement>("[data-message]")!;
 
 describe("the composer's sends", () => {
 	let page: PageStandIns;
-	const nativeAbort = globalThis.AbortController;
 
 	beforeEach(async () => {
 		page = await pageStandIns(
 			{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" }, as: { person: anna, name: "Anna" } },
 			context,
 		);
-		// Elanor's parts add listeners with an AbortSignal: jsdom takes only its own realm's.
-		globalThis.AbortController = window.AbortController;
 		// jsdom has no animations; the composer's scroller asks for them.
 		Element.prototype.getAnimations = () => [];
 	});
 
 	afterEach(async () => {
 		await page.close(context);
-		globalThis.AbortController = nativeAbort;
 	});
 
 	/** Writes `text` into the field and presses Send. */

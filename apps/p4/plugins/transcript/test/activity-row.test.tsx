@@ -101,9 +101,6 @@ describe("a run's line", () => {
 			conversation: ids.conversation("1"),
 		} as unknown as TranscriptShared;
 		const page = await pageStandIns({}, context);
-		// Elanor's Ticker adds listeners with an AbortSignal: jsdom takes only its own realm's.
-		const nativeAbort = globalThis.AbortController;
-		globalThis.AbortController = window.AbortController;
 		try {
 			page.render(
 				<TranscriptContext value={shared}>
@@ -122,7 +119,6 @@ describe("a run's line", () => {
 			assert.deepEqual(page.errors, []);
 		} finally {
 			await page.close(context);
-			globalThis.AbortController = nativeAbort;
 		}
 	});
 
@@ -139,8 +135,6 @@ describe("a run's line", () => {
 			waiting: { show: () => () => {} },
 		} as unknown as TranscriptShared;
 		const page = await pageStandIns({}, context);
-		const nativeAbort = globalThis.AbortController;
-		globalThis.AbortController = window.AbortController;
 		const thirty = Array.from({ length: 30 }, (_, at) => callStep(at, true));
 		const view = (steps: readonly Step[]) => (
 			<TranscriptContext value={shared}>
@@ -160,7 +154,6 @@ describe("a run's line", () => {
 			assert.deepEqual(page.errors, []);
 		} finally {
 			await page.close(context);
-			globalThis.AbortController = nativeAbort;
 		}
 	});
 
@@ -172,8 +165,6 @@ describe("a run's line", () => {
 		const conversation = ids.conversation("1");
 		const shared = { model: { live }, session, conversation } as unknown as TranscriptShared;
 		const page = await pageStandIns({}, context);
-		const nativeAbort = globalThis.AbortController;
-		globalThis.AbortController = window.AbortController;
 		/** A steps view showing run `call0`, then `call1` once pressed; and which of the two show as marked. */
 		function Showing() {
 			const [run, setRun] = useState("call0");
@@ -207,7 +198,6 @@ describe("a run's line", () => {
 			assert.deepEqual(page.errors, []);
 		} finally {
 			await page.close(context);
-			globalThis.AbortController = nativeAbort;
 		}
 	});
 });

@@ -37,8 +37,6 @@ describe("a thought row", () => {
 		};
 		const shared = { shown } as unknown as TranscriptShared;
 		const page = await pageStandIns({}, context);
-		const nativeAbort = globalThis.AbortController;
-		globalThis.AbortController = window.AbortController;
 		try {
 			const draw = (open: boolean) => (
 				<TranscriptContext value={shared}>
@@ -57,7 +55,6 @@ describe("a thought row", () => {
 			assert.ok(watched[0]?.isConnected === true, "the one on the page");
 		} finally {
 			await page.close(context);
-			globalThis.AbortController = nativeAbort;
 		}
 	});
 });

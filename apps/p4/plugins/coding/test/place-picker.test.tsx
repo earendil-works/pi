@@ -3,8 +3,9 @@
 // places at and below the rail's root where the person may make a session (`RolePlaces`: Anna's own Admin at Pi), by
 // path and name, the chosen one current, the sessions none; its search narrows the list by words; a pick closes it,
 // names the place and moves no history (a phone's sheet: its open a step, the pick back over it); opened again it lists
-// all, the pick current; a phone's Back closes the sheet, the start screen staying on its entry. The search's focus by width and the frame's geometry in a browser:
-// `place-picker.test.ts` (ERNDL-1768, ERNDL-1738).
+// all, the pick current; a phone's Back closes the sheet, the start screen staying on its entry. In a browser: the
+// search's focus by width, the close by Escape on a desktop and by Back on a phone (`place-picker.test.ts`; ERNDL-1768,
+// ERNDL-1738).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";

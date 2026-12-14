@@ -1,7 +1,8 @@
 // The things layer's objects as a page stand-in's server serves them (`serveStandIns`), from its model (`model.ts`):
 // `Workspace` (its info, what the person may make there, the places right below, its row's facts), the things lists
 // (`ThingsList`, `ManagedThingsList`), a Selection's list (`SelectionList`, paged as the real one is), `Locate`,
-// `TargetNames`, `Me`, `MyMarks`, `DefaultApp`, `ThingKindsView` (the kinds the test names, `kinds.ts`), the person's
+// `TargetNames`, `Me` (who the page is signed in as: their row of the Pi's people while it has one, live), `MyMarks`,
+// `DefaultApp` (Set for an owner, live), `ThingKindsView` (the kinds the test names, `kinds.ts`), the person's
 // preferences (`MyPreferences`) and Chord's `LocaleChoice` (no pick). Each admits the person by the ticks the model
 // gives them there, live, as the things layer's admissions follow its answers, so a ticks change re-admits and the page
 // sees the grant change; a list is a Chord list over an ordered source of the model's rows, as the World's are. Every
@@ -15,6 +16,7 @@ import {
 	type AnyKind,
 	allow,
 	arr,
+	bool,
 	type Context,
 	constant,
 	type FacetHost,
@@ -23,7 +25,7 @@ import {
 	obj,
 	oneOf,
 	type P4Principal,
-	type PersonId,
+	PI_WORKSPACE,
 	str,
 	ThingId,
 	type TickName,
@@ -44,14 +46,14 @@ import {
 } from "../../../../things/lists.ts";
 import { Locate } from "../../../../things/locate.ts";
 import { MyMarks } from "../../../../things/marks.ts";
-import { Me } from "../../../../things/me.ts";
+import { Me, MeValue } from "../../../../things/me.ts";
 import { SELECTION_PAGE } from "../../../../things/selection-list.ts";
 import { SelectionRowOrder } from "../../../../things/selection-spec.ts";
 import { TargetNames, TargetThingOrder, TargetWorkspaceOrder } from "../../../../things/target-names.ts";
 import { Workspace } from "../../../../things/workspace.ts";
 import type { StandInCalls } from "./calls.ts";
 import { kindsViewOf } from "./kinds.ts";
-import type { StandInModel } from "./model.ts";
+import type { PlaceGrant, StandInModel, StandInPerson } from "./model.ts";
 import { standInsPlugin } from "./plugin.ts";
 
 /** How the person stands at a place (`StandInModel.grant`), what the admissions of the objects held there follow. */
@@ -108,8 +110,36 @@ const SelectionRows = standInsPlugin.local("selection-rows", {
 	members: { rows: SelectionRowOrder },
 });
 
-/** Who the page stand-in signs in as: a person, and whether they are an owner (`DefaultApp`'s `set`). */
-export type StandInPerson = { readonly person: PersonId; readonly name: string; readonly owner: boolean };
+/** Who the page is signed in as, and whether they are an owner (`StandInModel.me`, `owner`): what `Me` answers. */
+export const SignedInRows = standInsPlugin.local("signed-in", {
+	version: 1,
+	params: {},
+	members: { me: MeValue, owner: bool() },
+});
+
+/** A list's admission for a person it admits. */
+export const PRESENT = allow({});
+
+/**
+ * An admission of a person standing at the object's place (`workspace`) as `admits` says, live, as the things layer's
+ * admissions follow it. `PI_WORKSPACE` stands for Pi as the things layer's standing resolves it; with `literal`, the
+ * place is the id as given, as an admission looking it up among the places' grants by key takes it (`PI_WORKSPACE`
+ * names none: refused).
+ */
+export function admitAt(model: StandInModel, admits: (grant: PlaceGrant) => boolean, literal = false) {
+	return ({ workspace }: { readonly workspace: WorkspaceId }, _principal: P4Principal, self: AdmitSelf) =>
+		literal && workspace === PI_WORKSPACE
+			? constant(DENIED)
+			: self.derive([self.get(PlaceGrants, { workspace: model.resolved(workspace) }).grant], ([grant]) =>
+					// The grant's ticks are the Workspace's (`StandInModel.grant`).
+					admits(grant as PlaceGrant) ? PRESENT : DENIED,
+				);
+}
+
+/** An admission of an owner (`StandInModel.owner`), live: an owner made or unmade is admitted or denied at once. */
+export function admitOwner(_params: unknown, _principal: P4Principal, self: AdmitSelf) {
+	return self.derive([self.get(SignedInRows, {}).owner], ([owner]) => (owner ? PRESENT : DENIED));
+}
 
 /**
  * Serves the things layer's objects from `model` on `host`, the person `person`, their methods through `calls`, the
@@ -148,9 +178,8 @@ export function serveStandIns(
 		},
 		{ admit: () => constant(PRESENT) },
 	);
-	host.serve(Me, () => ({
-		me: constant({ kind: "person" as const, person: person.person, name: person.name, owner: person.owner }),
-	}));
+	host.serve(SignedInRows, (_params, self) => ({ me: model.me().watch(self), owner: model.owner().watch(self) }));
+	host.serve(Me, (_params, _principal, self) => ({ me: self.get(SignedInRows, {}).me }));
 	host.serve(
 		MyMarks,
 		() => ({
@@ -169,7 +198,10 @@ export function serveStandIns(
 			app: model.defaultApp().watch(self),
 			setApp: (args, ctx) => calls.answer({ contract: DefaultApp.name, params, method: "setApp", args }, ctx),
 		}),
-		{ admit: () => constant(allow({ granted: person.owner ? SET : NO_TICKS })) },
+		{
+			admit: (_params, _principal, self) =>
+				self.derive([self.get(SignedInRows, {}).owner], ([owner]) => allow({ granted: owner ? SET : NO_TICKS })),
+		},
 	);
 	const view = kindsViewOf(kinds.kinds, kinds.workspaceKinds);
 	host.serve(ThingKindsView, () => ({
@@ -195,9 +227,6 @@ export function serveStandIns(
 		choose: (args, ctx) => calls.answer({ contract: LocaleChoice.name, params: {}, method: "choose", args }, ctx),
 	}));
 }
-
-/** A list's admission for a person present at its place. */
-const PRESENT = allow({});
 
 /** `DefaultApp`'s tick for an owner, and none for anyone else. */
 const SET: "set"[] = ["set"];
@@ -267,10 +296,7 @@ function serveLists(host: FacetHost<P4Principal>, model: StandInModel, calls: St
 		rows: model.selection(selection, workspace).ordered(self),
 	}));
 	// Lists are for a person present there (the things layer's rule), live.
-	const present = ({ workspace }: { readonly workspace: WorkspaceId }, _principal: P4Principal, self: AdmitSelf) =>
-		self.derive([self.get(PlaceGrants, { workspace: model.resolved(workspace) }).grant], ([{ standing }]) =>
-			standing === "present" ? PRESENT : DENIED,
-		);
+	const present = admitAt(model, ({ standing }) => standing === "present");
 	host.serve(
 		ThingsList,
 		({ workspace, kind, from }, _principal, _admitted, self) => ({

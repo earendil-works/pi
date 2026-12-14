@@ -152,7 +152,8 @@ function acceptNodeSignals(window: JSDOM["window"], lifetime: AbortSignal): void
  * Pointer capture as a browser keeps its record, with no hit testing to redirect: an element's `setPointerCapture(id)`
  * makes it the one element capturing pointer `id` (taking it from another), `releasePointerCapture(id)` ends its
  * capture, `hasPointerCapture(id)` answers whether it holds it, and a `pointerup` or `pointercancel` of that pointer
- * releases it, as a browser does after either. Nothing is retargeted (events go where the test dispatches them: there is
+ * releases it once its dispatch is over, as a browser does after either: every listener it reaches, a window's among
+ * them, still sees the capture, and one stopping its propagation doesn't keep it. Nothing is retargeted (events go where the test dispatches them: there is
  * no layout to leave), no `gotpointercapture` or `lostpointercapture` is fired, and an id is taken as given (a browser
  * refuses one of no active pointer).
  */
@@ -168,9 +169,18 @@ function capturePointers(window: JSDOM["window"]): void {
 	proto.hasPointerCapture = function (this: Element, pointerId: number): boolean {
 		return captured.get(pointerId) === this;
 	};
-	// After the pointer's up or cancel has gone to its listeners: the capture ends (the window's bubbling listener, last).
-	for (const type of ["pointerup", "pointercancel"])
-		window.addEventListener(type, (event) => void captured.delete((event as PointerEvent).pointerId));
+	// After the pointer's up or cancel has gone to every listener it reaches, however its propagation went: the capture
+	// ends, in the window's own dispatch, so nothing of a removed element outlives the event.
+	const dispatch = window.EventTarget.prototype.dispatchEvent;
+	window.EventTarget.prototype.dispatchEvent = function (this: EventTarget, event: Event): boolean {
+		try {
+			return dispatch.call(this, event);
+		} finally {
+			// Only a pointer event has these types (user-event's and a test's alike are the window's `PointerEvent`).
+			if (event.type === "pointerup" || event.type === "pointercancel")
+				captured.delete((event as PointerEvent).pointerId);
+		}
+	};
 }
 
 /** An empty list of rects, as a range with no layout has (`Range.getClientRects`). */

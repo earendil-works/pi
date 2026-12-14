@@ -9,7 +9,8 @@
 // (their addresses in full, an id each, a replace making a new entry in the same slot, `currententrychange` telling
 // the entry left), as the chrome's entry positions read them. An element a test sized answers its `clientHeight` and
 // `clientWidth`; nothing else is laid out by it. Pointer capture is kept as a browser records it: one element a pointer,
-// another's capture taking it, released by a release or the pointer's up or cancel (after the up's listeners).
+// another's capture taking it, released by a release or the pointer's up or cancel once its dispatch is over (a later
+// window listener still sees it; an up whose propagation stopped ends it too, keeping nothing of its element).
 
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
@@ -121,6 +122,58 @@ describe("the page stand-ins' window as a page's code reads it", () => {
 			assert.equal(divider.hasPointerCapture(1), false, `released by its ${type}`);
 		}
 		assert.equal(duringUp, true, "captured while the up's listeners run");
+	});
+
+	// Astra, ERNDL-1738 review (compared with Chromium): the capture ended in a window listener of its own, so a page's
+	// later window listener saw it gone during the up, and an up whose propagation stopped kept it, and its element.
+	it("ends a capture once its up's dispatch is over: a later window listener sees it, a stopped up still ends it", async (t) => {
+		const page = await pageStandIns({}, context);
+		t.after(() => page.close(context));
+		for (const stop of [false, true]) {
+			const button = document.createElement("button");
+			button.textContent = `capture ${stop}`;
+			document.body.append(button);
+			let pointer = -1;
+			button.addEventListener("pointerdown", (event) => {
+				pointer = event.pointerId;
+				button.setPointerCapture(pointer);
+			});
+			button.addEventListener("pointerup", (event) => {
+				if (stop) event.stopPropagation();
+			});
+			let seen: boolean | undefined;
+			const later = (event: PointerEvent) => {
+				seen = button.hasPointerCapture(event.pointerId);
+			};
+			window.addEventListener("pointerup", later);
+			await page.user.click(button);
+			window.removeEventListener("pointerup", later);
+			// Chromium's answers: `[true, false]`, and with the up stopped `[undefined, false]`.
+			assert.deepEqual(
+				[seen, button.hasPointerCapture(pointer)],
+				[stop ? undefined : true, false],
+				stop ? "a stopped up ends the capture" : "a later window listener sees the capture during the up",
+			);
+		}
+		for (const type of ["pointerup", "pointercancel"]) {
+			const stopped = document.createElement("div");
+			document.body.append(stopped);
+			stopped.addEventListener(type, (event) => event.stopPropagation());
+			stopped.setPointerCapture(9);
+			stopped.dispatchEvent(new window.PointerEvent(type, { bubbles: true, pointerId: 9 }));
+			assert.equal(stopped.hasPointerCapture(9), false, `a stopped ${type} ends the capture`);
+		}
+		// An element whose capture a stopped up ended, then removed, is collected: the record keeps nothing of it.
+		const used = () => {
+			const element = document.createElement("div");
+			document.body.append(element);
+			element.addEventListener("pointerup", (event) => event.stopPropagation());
+			element.setPointerCapture(8);
+			element.dispatchEvent(new window.PointerEvent("pointerup", { bubbles: true, pointerId: 8 }));
+			element.remove();
+			return new WeakRef(element);
+		};
+		assert.equal(await collected([used()]), true, "the element collected");
 	});
 
 	it("takes the window's own listeners bare: addEventListener and dispatchEvent of the window", async (t) => {

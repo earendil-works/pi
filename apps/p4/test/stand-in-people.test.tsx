@@ -6,7 +6,11 @@
 // pickers (`usePicker`: people and groups, or groups for an invite; `useAgentsPicker` answered by the case); the owners'
 // lists (`useAllPeople`, `useAllGroups` with each group's place and count, `useAllInviteLinks` with each link's place),
 // denied to anyone else; a person (`usePerson`: info and groups, Rename for themself) and a group (`Group`: info,
-// members, the seed's ticks).
+// members, the seed's ticks). The Pi's people and groups change live (`setPiPeople`, `setGroups`) in every list showing
+// them; a person the Pi's people don't have is no `Person`, the signed-in one neither, and their own row is who `Me`
+// says they are (a seed naming them otherwise than `as` refused). Share's lists and the pickers take a place's id as
+// given (`PI_WORKSPACE` refused, as the things layer's admissions look it up), the archive and `RolePlaces` resolve it;
+// a thing's parties are seen from a place on its path only (ERNDL-1738 review, Opus and Astra).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -20,6 +24,7 @@ import {
 	type KindName,
 	type LinkRow,
 	type PersonId,
+	PI_WORKSPACE,
 	type PiPersonRow,
 	partyKey,
 	type ShareRow,
@@ -46,6 +51,7 @@ import {
 	useRolePlaces,
 } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
+import { useMe } from "../src/things/people-page.ts";
 
 const pi = ids.workspace("pi");
 const team = ids.workspace("team");
@@ -368,8 +374,108 @@ describe("page stand-ins: the people lists", () => {
 	});
 });
 
-/** What a person's reader reads: their info and groups. */
+describe("page stand-ins: the Pi's people and groups, live", () => {
+	it("is no Person without a row of the Pi's people, the signed-in person neither; their row is who Me says, live", async () => {
+		page = await pageStandIns({ as: { person: anna, name: "Anna" }, tree: TREE, people: [] }, context);
+		function Who() {
+			const me = useMe();
+			const held = usePerson(anna, INFO);
+			const everyone = useAllPeople();
+			const name = me?.kind === "person" ? `${me.name}${me.owner ? " (owner)" : ""}` : "none";
+			const person =
+				held.kind === "ready"
+					? `${held.held.data.info.name}${held.held.can.rename === undefined ? "" : " rename"}`
+					: held.kind;
+			return <p data-shown="">{`${name} | ${person} | ${shown(everyone, (row) => row.name)}`}</p>;
+		}
+		page.render(<Who />);
+		await shows("Anna | unavailable | denied");
+		page.behavior.setPiPeople([piPerson(anna, "Anna", true), piPerson(leo, "Leo")]);
+		await shows("Anna (owner) | Anna rename | Anna,Leo");
+		page.behavior.setPiPeople([piPerson(anna, "Ann"), piPerson(leo, "Leo")]);
+		await shows("Ann | Ann rename | denied");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("refuses a seed naming the signed-in person otherwise than `as` does", async () => {
+		await assert.rejects(
+			pageStandIns({ as: { person: anna, name: "Anna", owner: true }, people: [piPerson(anna, "Anna")] }, context),
+			/`as` signs in Anna \(an owner\), the Pi's `people` name them Anna \(no owner\)/,
+		);
+	});
+
+	it("follows the Pi's groups in every list showing them, and denies a group gone", async () => {
+		page = await opened(true);
+		function Groups() {
+			const all = useAllGroups();
+			const picker = usePicker(team, { purpose: "inviteGroup" });
+			const leos = usePerson(leo, GROUPS);
+			const group = useHeld(Group, { group: crew }, GROUP);
+			const ofLeo =
+				leos.kind === "ready" ? leos.held.data.groups.rows.map((row) => row.name).join(",") || "none" : leos.kind;
+			const crewShown =
+				group.kind === "ready"
+					? `${group.held.data.info.name}: ${group.held.data.members.rows.map((row) => row.name).join(",") || "none"}`
+					: group.kind;
+			return (
+				<p data-shown="">
+					{`${shown(all, (row) => `${row.name}:${row.members}`)} | ${shown(picker, (row) => row.name)} | ${ofLeo} | ${crewShown}`}
+				</p>
+			);
+		}
+		page.render(<Groups />);
+		await shows("Crew:1 | Crew | Crew | Crew: Leo");
+		const anneInCrew: GroupMember = { person: anna, name: "Anna", source: { kind: "manual" }, removable: true };
+		page.behavior.setGroups([
+			{ ...CREW, info: { ...CREW.info, name: "Children" }, members: [anneInCrew, LEO_IN_CREW] },
+		]);
+		await shows("Children:2 | Children | Children | Children: Anna,Leo");
+		page.behavior.setGroups([]);
+		await shows("none | none | none | unavailable");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("takes a place's id as given in Share's lists and the pickers, and resolves Pi's for the archive and RolePlaces", async () => {
+		page = await pageStandIns(
+			{ tree: TREE, answers: ({ method }) => (method === "agents" ? { rows: [], next: null } : undefined) },
+			context,
+		);
+		function AtPi() {
+			const at = PI_WORKSPACE;
+			const literal = [
+				usePeople(at),
+				useInviteLinks(at),
+				usePicker(at, { purpose: "people" }),
+				useAgentsPicker(at, { query: "" }),
+			].map((hold) => hold.kind);
+			const resolved = [useArchived(at), useRolePlaces(at, {})].map((hold) => hold.kind);
+			return <p data-shown="">{`${literal.join(",")} | ${resolved.join(",")}`}</p>;
+		}
+		page.render(<AtPi />);
+		await shows("denied,denied,denied,denied | ready,ready");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("shows a thing's parties from a place on its path only", async () => {
+		page = await opened();
+		const other = ids.workspace("other");
+		page.behavior.addChild(pi, { workspace: other, kind: PLACE, name: "Other" });
+		function Parties() {
+			const below = usePeople(docs, { thing: plan });
+			const beside = usePeople(other, { thing: plan });
+			return <p data-shown="">{`${shown(below, (row) => row.name)} | ${shown(beside, (row) => row.name)}`}</p>;
+		}
+		page.render(<Parties />);
+		// Plan lives in Team: seen from Docs below it, not from Other beside it.
+		await shows("Anna | none");
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+/** What a person's reader reads: their info and groups; their info alone; their groups alone. */
 const PERSON = ["info", "groups"] as const;
+const INFO = ["info"] as const;
+const GROUPS = ["groups"] as const;
 
 /** What a group's reader reads: its info and members. */
 const GROUP = ["info", "members"] as const;

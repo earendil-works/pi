@@ -1776,9 +1776,9 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "page stand-ins: the owners' lists are an owner's (ERNDL-1738)",
-		file: "src/api/v1/testing/page/people-objects.ts",
-		find: "constant(person.owner ? PRESENT : DENIED)",
-		replace: "constant(PRESENT)",
+		file: "src/api/v1/testing/page/objects.ts",
+		find: "([owner]) => (owner ? PRESENT : DENIED)",
+		replace: "() => PRESENT",
 		tests: [PEOPLE],
 		fails: 'shows("denied | denied | denied")',
 	},
@@ -1793,10 +1793,52 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "page stand-ins: a place's rung is the nearest own role row on its way (ERNDL-1738)",
 		file: "src/api/v1/testing/page/model.ts",
-		find: "\t\t\tif (place.role !== undefined) return place.role;\n\t\t\tplace = place.parent === null ? undefined : this.#places.get(place.parent);",
-		replace: "\t\t\tif (place.role !== undefined) return place.role;\n\t\t\tplace = undefined;",
+		find: "place !== undefined; place = this.#parentOf(place))\n\t\t\tif (place.role !== undefined) return place.role;",
+		replace: "place !== undefined; place = undefined)\n\t\t\tif (place.role !== undefined) return place.role;",
 		tests: [PEOPLE],
 		fails: "Docs:editor:Root/Team/Docs",
+	},
+	{
+		rule: "page stand-ins: a Person only for a row of the Pi's people, the signed-in person's too (ERNDL-1738 review)",
+		file: "src/api/v1/testing/page/model.ts",
+		find: '\t\t\tif (this.person(person) === undefined) return "none";\n',
+		replace: "",
+		tests: [PEOPLE],
+		fails: 'shows("Anna | unavailable | denied")',
+	},
+	{
+		rule: "page stand-ins: the signed-in person is their row of the Pi's people, live (ERNDL-1738 review)",
+		file: "src/api/v1/testing/page/model.ts",
+		find: 'return { kind: "person", ...(row ?? this.#as) };',
+		replace: 'return { kind: "person", ...this.#as };',
+		tests: [PEOPLE],
+		fails: 'shows("Anna (owner) | Anna rename | Anna,Leo")',
+	},
+	{
+		rule: "page stand-ins: Share's lists and the pickers take PI_WORKSPACE as no place (ERNDL-1738 review)",
+		file: "src/api/v1/testing/page/objects.ts",
+		find: "literal && workspace === PI_WORKSPACE",
+		replace: "false",
+		tests: [PEOPLE],
+		fails: 'shows("denied,denied,denied,denied | ready,ready")',
+	},
+	{
+		rule: "page stand-ins: a thing's parties are seen from a place on its path only (ERNDL-1738 review)",
+		file: "src/api/v1/testing/page/model.ts",
+		find: "\t\t\t\tif (found !== undefined) return found.people ?? [];\n\t\t\t}\n\t\t\treturn [];",
+		replace:
+			"\t\t\t\tif (found !== undefined) return found.people ?? [];\n\t\t\t}\n\t\t\treturn this.#thingAt(thing)?.thing.people ?? [];",
+		tests: [PEOPLE],
+		fails: 'shows("Anna | none")',
+	},
+	{
+		rule: "page stand-ins: a pointer's capture ends once its up's dispatch is over (ERNDL-1738 review)",
+		file: "src/api/v1/testing/page/window.ts",
+		find: "\t\t\treturn dispatch.call(this, event);",
+		replace:
+			'\t\t\tif (event.type === "pointerup") captured.delete((event as PointerEvent).pointerId);\n\t\t\treturn dispatch.call(this, event);',
+		tests: ["test/stand-in-window.test.tsx"],
+		fails: "a later window listener sees the capture during the up",
 	},
 ];
 

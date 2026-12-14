@@ -81,14 +81,21 @@ const probe = globalThis as unknown as {
 const BUMPS = 5;
 const ROUNDS = 10;
 
-/** A page stand-in on the tree with the bell and the Selection's rows, drawing the identity probe of `w`. */
+/** The page a case opened: its teardown closes it, also when the probe never settled. */
+let page: PageStandIns | undefined;
+
+/**
+ * A page stand-in on the tree with the bell and the Selection's rows (the agents' picker answered with no agents),
+ * drawing the identity probe of `w`, once the hooks `settled` names answer as it says.
+ */
 async function identityOn(
 	w: WorkspaceId,
 	settled: Readonly<Record<string, string>>,
 	more: Partial<PageStandInsOptions> = {},
-): Promise<PageStandIns> {
-	const page = await pageStandIns(
+): Promise<void> {
+	page = await pageStandIns(
 		{
+			answers: ({ method }) => (method === "agents" ? { rows: [], next: null } : undefined),
 			...more,
 			tree: TREE,
 			serve: [BELL],
@@ -104,7 +111,6 @@ async function identityOn(
 		const unsettled = Object.entries(settled).filter(([name, kind]) => kinds[name] !== kind);
 		assert.ok(unsettled.length === 0, `not settled: ${unsettled.map(([name]) => name).join(", ")}`);
 	});
-	return page;
 }
 
 /** Re-renders the probe `BUMPS` times with nothing changed; answers the counts of a round nothing else interrupted. */
@@ -124,18 +130,21 @@ async function quietRound(page: PageStandIns): Promise<IdentityCounts> {
 	}
 }
 
-/** Asserts a round went undisturbed and no hook's answer changed in it, naming each that did. */
+/** Asserts a round went undisturbed, no hook's answer changed in it (naming each that did), and the page erred nowhere. */
 function assertSame(counts: IdentityCounts): void {
 	assert.equal(counts.foreign, 0, `no round of ${ROUNDS} went undisturbed`);
 	assert.deepEqual(counts.changed, {}, `the hooks keep their identity: ${JSON.stringify(counts.changed)}`);
+	assert.deepEqual(page!.errors, []);
 }
 
 describe("the page hooks' identity on page stand-ins", () => {
-	let page: PageStandIns | undefined;
-	afterEach(() => page?.close(context));
+	afterEach(async () => {
+		await page?.close(context);
+		page = undefined;
+	});
 
 	it("keep their identity with the lists ready", async () => {
-		page = await identityOn(team, {
+		await identityOn(team, {
 			useWorkspace: "ready",
 			useThing: "ready",
 			useThings: "ready",
@@ -145,12 +154,12 @@ describe("the page hooks' identity on page stand-ins", () => {
 			usePathRows: "ready",
 			useMe: "person",
 		});
-		assertSame(await quietRound(page));
+		assertSame(await quietRound(page!));
 	});
 
 	it("keep their identity with the people lists and the pickers ready", async () => {
 		const anna = ids.person("anna");
-		page = await identityOn(
+		await identityOn(
 			team,
 			{
 				usePeople: "ready",
@@ -173,15 +182,14 @@ describe("the page hooks' identity on page stand-ins", () => {
 						members: [{ person: anna, name: "Anna", source: { kind: "manual" }, removable: true }],
 					},
 				],
-				answers: ({ method }) => (method === "agents" ? { rows: [], next: null } : undefined),
 			},
 		);
-		assertSame(await quietRound(page));
+		assertSame(await quietRound(page!));
 	});
 
 	it("keep their identity with their holds denied", async () => {
-		page = await identityOn(secret, { useWorkspace: "unavailable", useThings: "denied", useThing: "unavailable" });
-		assertSame(await quietRound(page));
+		await identityOn(secret, { useWorkspace: "unavailable", useThings: "denied", useThing: "unavailable" });
+		assertSame(await quietRound(page!));
 	});
 
 	it("a value memoized on a hook's answer and reflected into a parent's state doesn't loop", async () => {
