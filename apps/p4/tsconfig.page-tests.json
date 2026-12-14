@@ -1,0 +1,13 @@
+// The page stand-in tests (`*.test.tsx`) on their own: tsc drops an `x.test.tsx` from tsconfig.json's program when an
+// `x.test.ts` (its browser twin) sits beside it, both being one module name; here no `.ts` file is included, so every one
+// is checked. `npm run check` runs both programs.
+{
+	"extends": "./tsconfig.json",
+	"include": [
+		"src/api/v1/web/css.d.ts",
+		"src/**/*.test.tsx",
+		"plugins/**/*.test.tsx",
+		"test/**/*.test.tsx",
+		"docs/recipes/**/*.test.tsx"
+	]
+}

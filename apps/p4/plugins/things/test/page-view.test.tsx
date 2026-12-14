@@ -67,9 +67,9 @@ const gearWeb = defineFacet((_host, self) => {
 		route: {
 			parse: (piece) =>
 				piece.length === 0
-					? { value: "main", inner: [] }
+					? { value: "main" as const, inner: [] }
 					: piece[0] === "~settings"
-						? { value: "settings", inner: piece.slice(1) }
+						? { value: "settings" as const, inner: piece.slice(1) }
 						: undefined,
 			format: (value) => (value === "settings" ? ["~settings"] : []),
 		},

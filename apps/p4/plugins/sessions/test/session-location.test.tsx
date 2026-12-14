@@ -21,7 +21,7 @@ import {
 	plugin,
 	sessionOf,
 } from "@earendil-works/p4/v1";
-import { messages as environmentsMessages, MachineRow, Machines } from "@earendil-works/p4/v1/environments";
+import { messages as environmentsMessages, type MachineId, MachineRow, Machines } from "@earendil-works/p4/v1/environments";
 import { Files } from "@earendil-works/p4/v1/files";
 import { AgentKind, ConversationInfo, ConversationSetting, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
@@ -49,7 +49,7 @@ import { SessionLocationView } from "../session-location.tsx";
 const pi = ids.workspace("pi");
 const session = ids.workspace("session");
 const agent = ids.thing("agent", AgentKind);
-const machine = "slayer" as never;
+const machine = "slayer" as MachineId;
 const where = { machine, folder: "/home/a/pi" } as never;
 
 /** A's conversations and choices, by key. */
