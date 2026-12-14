@@ -102,9 +102,21 @@ function WorkspaceMove({
 			>
 				<div>
 					<RowHeading>{t("moveTo")}</RowHeading>
-					<Level at={level} check={mover.check} moving={workspace} onChoose={setTo} onLevel={setLevel} to={to} />
+					<Level
+						at={level}
+						check={mover.check}
+						frozen={action.pending}
+						moving={workspace}
+						onChoose={setTo}
+						onLevel={(next) => {
+							// Another level drops the choice: Move never goes to a destination no row shows.
+							setLevel(next);
+							setTo(undefined);
+						}}
+						to={to}
+					/>
 				</div>
-				{to === undefined ? null : <Read onChosen={choose} read={read} />}
+				{to === undefined ? null : <Read frozen={action.pending} onChosen={choose} read={read} />}
 				<Button
 					className={own.confirm}
 					data-things-move-confirm=""
@@ -151,7 +163,19 @@ function ThingMove({ from, thing, name, to: start, onMoved, onClose }: MoveDialo
 			>
 				<div>
 					<RowHeading>{t("moveTo")}</RowHeading>
-					<Level at={level} check={mover.check} onChoose={setTo} onLevel={setLevel} refused={refused} to={to} />
+					<Level
+						at={level}
+						check={mover.check}
+						frozen={action.pending}
+						onChoose={setTo}
+						onLevel={(next) => {
+							// Another level drops the choice: Move never goes to a destination no row shows.
+							setLevel(next);
+							setTo(undefined);
+						}}
+						refused={refused}
+						to={to}
+					/>
 				</div>
 				<Button
 					className={own.confirm}
@@ -162,7 +186,8 @@ function ThingMove({ from, thing, name, to: start, onMoved, onClose }: MoveDialo
 				>
 					{t("moveConfirm")}
 				</Button>
-				<ErrorLine text={action.error} />
+				{/* The chosen destination's hold broke: why, under the disabled Move. */}
+				<ErrorLine text={there.kind === "failed" ? there.error : action.error} />
 			</Stack>
 		</SheetFrame>
 	);
@@ -185,10 +210,13 @@ function Level({
 	moving,
 	to,
 	refused,
+	frozen,
 	onChoose,
 	onLevel,
 }: {
 	readonly at: WorkspaceId | undefined;
+	/** A move is out: no row takes a pick, so the destination it went to stays the one shown. */
+	readonly frozen: boolean;
 	/** Whether a destination may take what is moved (`useMove`'s). */
 	readonly check: Move["check"];
 	/** The workspace moved, if one is: a level never enters it. */
@@ -210,6 +238,9 @@ function Level({
 	const kinds = useKindsData(["workspaceKinds"])?.workspaceKinds;
 	// Sorted once per answer of the level.
 	const rows = useMemo(() => (children === undefined ? undefined : [...children.rows].sort(compareNames)), [children]);
+	// A level that can't be read says why, never a blank picker.
+	if (held.kind === "failed") return <ErrorLine text={held.error} />;
+	if (held.kind === "unavailable") return <ErrorLine text={held.why ?? t("inviteTargetGone")} />;
 	if (info === undefined || rows === undefined || kinds === undefined) return null;
 	const here = { workspace: info.workspace, kind: info.kind, move: ready?.can.move !== undefined };
 	return (
@@ -217,6 +248,7 @@ function Level({
 			{info.parent === null ? null : (
 				<ChoiceRow
 					data={{ "data-things-move-up": "" }}
+					disabled={frozen}
 					Icon={ArrowUpwardIcon}
 					name={t("moveUp")}
 					onChoose={() => onLevel(info.parent ?? undefined)}
@@ -225,7 +257,7 @@ function Level({
 			<ChoiceRow
 				current={to === info.workspace}
 				data={{ "data-things-move-here": info.workspace }}
-				disabled={!check(here)}
+				disabled={frozen || !check(here)}
 				end={to === info.workspace ? <CheckIcon /> : undefined}
 				Icon={icon(info.kind)}
 				name={t("moveHere", names.place(info.kind, info.name))}
@@ -236,6 +268,7 @@ function Level({
 					chosen={to === row.workspace}
 					key={row.workspace}
 					check={check}
+					frozen={frozen}
 					kinds={kinds}
 					moving={moving}
 					onChoose={onChoose}
@@ -264,10 +297,12 @@ function Destination({
 	onChoose,
 	onLevel,
 	refused,
+	frozen,
 }: {
 	readonly row: ChildRow;
 	readonly chosen: boolean;
 	readonly refused: boolean;
+	readonly frozen: boolean;
 	readonly check: Move["check"];
 	readonly moving: WorkspaceId | undefined;
 	readonly kinds: Readonly<Record<string, WorkspaceKindView>>;
@@ -289,7 +324,7 @@ function Destination({
 				container ? { "data-things-move-into": row.workspace } : { "data-things-move-destination": row.workspace }
 			}
 			depth={1}
-			disabled={!container && !candidate}
+			disabled={frozen || (!container && !candidate)}
 			end={chosen ? <CheckIcon /> : container ? <ChevronRightIcon /> : undefined}
 			Icon={icon(row.kind)}
 			name={row.name}
@@ -308,35 +343,40 @@ type MoveRead =
 	| { readonly kind: "failed"; readonly error: unknown }
 	| ({ readonly kind: "ready"; readonly chosen: ReadonlySet<MoveOffer> } & ReadMove);
 
-/** A read answer and what it answers: the destination and the mover it was read for. */
-type Answered = { readonly to: WorkspaceId; readonly mover: Move; readonly read: MoveRead };
+/** A read asked: for one destination and mover, one object per choice made (back on A after B is a new one). */
+type Request = { readonly to: WorkspaceId; readonly mover: Move };
+
+/** A read answer and the request it answers. */
+type Answered = { readonly request: Request; readonly read: MoveRead };
 
 const NONE: MoveRead = { kind: "none" };
 const LOADING: MoveRead = { kind: "loading" };
 
 /**
  * What moving to `to` would take, and what the options offer (read again when `to` changes), and the way to choose its
- * options. An answer shows only for the destination and mover it was read for: another destination is loading at once,
- * never the last one's report with Move enabled.
+ * options. An answer shows only for the choice it was read for: another destination, or the same one chosen again (A,
+ * B, A), is loading at once, never an earlier report with Move enabled and options it would reset. The pair is one
+ * array while the read and the choice stay.
  */
 function useMoveRead(
 	mover: Move,
 	to: WorkspaceId | undefined,
 ): readonly [MoveRead, (chosen: ReadonlySet<MoveOffer>) => void] {
 	const [answered, setAnswered] = useState<Answered | undefined>(undefined);
+	const request = useMemo((): Request | undefined => (to === undefined ? undefined : { to, mover }), [to, mover]);
 	useEffect(() => {
-		if (to === undefined || !mover.ready) return;
+		if (request === undefined || !request.mover.ready) return;
 		const abort = new AbortController();
 		const context = withAbortSignal(abort.signal, BACKGROUND_CONTEXT);
 		const answer = (read: MoveRead) => {
-			if (!abort.signal.aborted) setAnswered({ to, mover, read });
+			if (!abort.signal.aborted) setAnswered({ request, read });
 		};
-		mover.read(to, context).then(
+		request.mover.read(request.to, context).then(
 			(read) => answer({ kind: "ready", ...read, chosen: new Set(read.offers.filter((offer) => offer.byDefault)) }),
 			(error: unknown) => answer({ kind: "failed", error }),
 		);
 		return () => abort.abort();
-	}, [mover, to]);
+	}, [request]);
 	const choose = useCallback(
 		(chosen: ReadonlySet<MoveOffer>) =>
 			setAnswered((before) =>
@@ -344,16 +384,19 @@ function useMoveRead(
 			),
 		[],
 	);
-	const read = to === undefined ? NONE : answered?.to === to && answered.mover === mover ? answered.read : LOADING;
-	return [read, choose];
+	const read = request === undefined ? NONE : answered?.request === request ? answered.read : LOADING;
+	return useMemo(() => [read, choose] as const, [read, choose]);
 }
 
 /** A read report as lines, and its offers as checkboxes. */
 function Read({
 	read,
+	frozen,
 	onChosen,
 }: {
 	readonly read: MoveRead;
+	/** A move is out: its options stay as they were sent. */
+	readonly frozen: boolean;
 	readonly onChosen: (chosen: ReadonlySet<MoveOffer>) => void;
 }) {
 	const { t } = useMessages(page);
@@ -394,6 +437,7 @@ function Read({
 							key={`${i} ${offer.label.key}`}
 							label={text(offer.label)}
 							onChange={(on) => {
+								if (frozen) return;
 								const next = new Set(chosen);
 								if (on) next.add(offer);
 								else next.delete(offer);
