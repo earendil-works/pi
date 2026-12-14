@@ -1,9 +1,9 @@
-// `makes` (`makes.ts`, target §8; things-decisions 168, 229), the rule alone over a catalog of the test kinds: a kind is
-// offered when the caller's rung reaches its `make` for their party kind and its `for` covers them; never a kind without
-// `make` (only its plugin makes it), a workspace kind or a kind that only shapes workspaces made below (`appliesBelow`)
-// where workspaces aren't held (a leaf, an unregistered kind), an `override` kind with one living here, or, for agents,
-// a kind that gives agents no tick; `makes` a sorted list of kind names; `mayMake`; catalogs and offers compared field
-// by field.
+// `makes` (`makes.ts`, target §8; things-decisions 168, 229), the rule alone over a catalog of the test kinds: a kind
+// is offered when the caller's rung reaches its `make` for their party kind and its `for` covers them; never a kind
+// without `make` (only its plugin makes it), a workspace kind or a kind that only shapes workspaces made below
+// (`appliesOnlyBelow`) where workspaces aren't held (a leaf, an unregistered kind), an `override` kind with one living
+// here, or, for agents, a kind that gives agents no tick; `makes` a sorted list of kind names; `mayMake`; catalogs and
+// offers compared field by field.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -53,12 +53,12 @@ const Ssh = testNames.thing("ssh", {
 	ticks: {},
 });
 
-/** Session defaults' shape: an `override` kind whose things only shape workspaces made below (`appliesBelow`). */
+/** Session defaults' shape: an `override` kind whose things only shape workspaces made below (`appliesOnlyBelow`). */
 const Preset = testNames.thing("preset", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
 	override: true,
-	appliesBelow: true,
+	appliesOnlyBelow: true,
 	ticks: { use: { label: label("use"), atLeast: viewer } },
 });
 
@@ -173,10 +173,14 @@ describe("mayMake and comparisons", () => {
 		const fewer = new Map(KINDS);
 		fewer.delete(Note.name);
 		assert.equal(sameCatalog(CATALOG, catalogOf(fewer, workspaceKinds())), false);
-		// A kind changed only in `appliesBelow` (a reload of its plugin): another catalog.
+		// A kind changed only in `appliesOnlyBelow` (a reload of its plugin): another catalog.
 		const below = new Map(KINDS);
-		below.set(Defaults.name, item({ ...Defaults.info, appliesBelow: true }));
+		below.set(Defaults.name, item({ ...Defaults.info, appliesOnlyBelow: true }));
 		assert.equal(sameCatalog(CATALOG, catalogOf(below, workspaceKinds())), false);
+		// A kind changed only in `override` (one per place, then not): another catalog.
+		const additive = new Map(KINDS);
+		additive.set(Defaults.name, item({ ...Defaults.info, override: false }));
+		assert.equal(sameCatalog(CATALOG, catalogOf(additive, workspaceKinds())), false);
 		assert.equal(sameMakes([Board.name], [Board.name]), true);
 		assert.equal(sameMakes([Board.name], [Login.name]), false);
 		assert.equal(sameMakes([], [Board.name]), false);

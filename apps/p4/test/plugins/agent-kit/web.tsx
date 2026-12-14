@@ -16,6 +16,7 @@ export default defineFacet((_host, self) => {
 		title: messages.message("kit"),
 		icon: DescriptionIcon,
 		views: [],
+		configuration: true,
 		face: { share: true },
 	});
 });

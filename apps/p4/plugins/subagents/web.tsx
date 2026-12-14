@@ -20,6 +20,7 @@ export default defineFacet((_host, self) => {
 		title: messages.message("kindTitle"),
 		icon: SmartToyIcon,
 		views: [],
+		configuration: true,
 		hiddenLine: messages.message("hiddenLine"),
 	});
 	self.contribute(Components, [

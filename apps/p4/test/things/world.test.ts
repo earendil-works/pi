@@ -79,7 +79,7 @@ const make = (people: Role, agents: Role = people, of: "people" | "all" = "all")
 const MAKE_KINDS: MakeKinds = [
 	{ name: Board.name, make: make("editor"), agents: true },
 	{ name: Defaults.name, make: make("editor", "admin"), agents: true, override: true },
-	{ name: Guide.name, make: make("editor", "admin"), agents: true, onePerPlace: true },
+	{ name: Guide.name, make: make("editor", "admin"), agents: true },
 	{ name: Login.name, make: make("editor", "editor", "people"), agents: true },
 	{ name: Tools.name, agents: true },
 	{ name: Seeded.name, make: make("editor"), agents: true },

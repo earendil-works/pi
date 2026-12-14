@@ -502,20 +502,35 @@ describe("the page's reports of a refusal", () => {
 			contract: BoxV2.contract,
 			reads: new Map(),
 			views: [],
+			configuration: false,
 		};
 		reportOnce(page, Probe2, behind);
 		reportOnce(page, Probe2, behind);
 		reportOnce(page, Probe1, behind);
 		// A refusal naming nobody to update isn't told.
 		reportOnce(
-			{ kind: ids.kind("test.box"), info: BoxV2.info, contract: BoxV2.contract, reads: new Map(), views: [] },
+			{
+				kind: ids.kind("test.box"),
+				info: BoxV2.info,
+				contract: BoxV2.contract,
+				reads: new Map(),
+				views: [],
+				configuration: false,
+			},
 			Probe2,
 			new PluginError("pi.things.uninstalled", "gone", {}),
 		);
 		assert.equal(reported.mock.callCount(), 2);
 		// A new registration of the kind (a reload) is told again.
 		reportOnce(
-			{ kind: ids.kind("test.box"), info: BoxV2.info, contract: BoxV2.contract, reads: new Map(), views: [] },
+			{
+				kind: ids.kind("test.box"),
+				info: BoxV2.info,
+				contract: BoxV2.contract,
+				reads: new Map(),
+				views: [],
+				configuration: false,
+			},
 			Probe2,
 			behind,
 		);

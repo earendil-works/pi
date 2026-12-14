@@ -46,7 +46,7 @@ export default defineFacet((_host, self) => {
 			},
 		],
 	});
-	thingPage(self, TagKind, { title: label("tag"), icon: DescriptionIcon, views: [] });
+	thingPage(self, TagKind, { title: label("tag"), icon: DescriptionIcon, views: [], configuration: true });
 	interfaceViews(self, ShapeV1, [
 		{
 			id: chromeKindsPlugin.view("outline"),

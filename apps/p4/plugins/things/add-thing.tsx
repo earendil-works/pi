@@ -4,7 +4,7 @@
 // with one from above reading "Override here"; in Things an interface implemented by more than one offered kind is one
 // row named by its heading ("Model provider"), whose pick lists its kinds as a step of its own, its back control
 // returning to the list (`add-offers.ts`, `offers-hold.tsx`); where the place's workspace kind folds configuration
-// (`workspacePage`'s `configuration`: a session), the kinds with no view of their own (`isConfiguration`) not
+// (`workspacePage`'s `configuration`: a session), the configuration kinds (`isConfiguration`) not
 // recommended there go under one row after them, "Configuration" with its line and count, folded shut and opened in
 // place (the fold is the sheet's own state, kept across its steps, never stored or in the address), a search showing
 // the matching ones in Things, marked "Configuration"; one search field, bounded by the query's wire bound, filtering

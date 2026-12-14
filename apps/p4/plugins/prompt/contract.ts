@@ -1,6 +1,8 @@
 // The prompt plugin's kinds: what reaches the agent's prompt besides the harness's own. The instructions kind
-// (`pi.prompt.instructions`, target §18): a text written for the agents of a workspace. It adds up: every instructions
-// thing from Pi down to a session reaches that session's agent, nearest last, at most one per place (`onePerPlace`).
+// (`pi.prompt.instructions`, target §18): a text written for the agents of a workspace. It adds up, any number per
+// place: every instructions thing from Pi down to a session reaches that session's agent (each place's by name, the
+// nearest place last), but those hidden at a place on the way (Hide: a set of rules at a project, a session below
+// keeping only some).
 // Read (people and agents, Viewer) gives the text: people see it, the agents get it in their prompt; Edit changes it
 // (`set`). Edit and making one are a person's at Editor, the agents' only at Admin (it changes what agents do: a setup
 // agent writes them, a session's own agents, Editors of their session, don't). The AGENTS.md files kind
@@ -27,7 +29,6 @@ export const InstructionsText = str();
 export const InstructionsKind = promptPlugin.thing("instructions", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
-	onePerPlace: true,
 	state: { text: InstructionsText },
 	methods: {
 		/** Replaces the text. */

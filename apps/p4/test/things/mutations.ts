@@ -69,28 +69,60 @@ export {
 }
 
 /**
- * A kind whose things only shape workspaces made below (`appliesBelow`, session defaults): left out of `makes` where no
- * workspaces are held, refused at the commit, and no Override here on the page there.
+ * A kind whose things only shape workspaces made below (`appliesOnlyBelow`, session defaults): left out of `makes` where
+ * no workspaces are held, refused at the commit, with a new leaf and on a move into a leaf, and no Override here on the
+ * page there.
  */
-const APPLIES_BELOW: readonly Mutation[] = [
+const APPLIES_ONLY_BELOW: readonly Mutation[] = [
 	{
-		rule: "appliesBelow: makes leaves the kind out where no workspaces are held",
+		rule: "appliesOnlyBelow: makes leaves the kind out where no workspaces are held",
 		file: "src/things/makes.ts",
-		find: '\tif (kind.kind === "thing" && kind.appliesBelow && !holdsWorkspaces) return { key: "appliesOnlyBelow" };\n',
+		find: '\tif (kind.kind === "thing" && kind.appliesOnlyBelow && !holdsWorkspaces) return { key: "appliesOnlyBelow" };\n',
 		replace: "",
 		tests: ["test/things/makes.test.ts"],
 		fails: "people in test.session",
 	},
 	{
-		rule: "appliesBelow: the commit refuses one where no workspaces are held, for server code too",
+		rule: "appliesOnlyBelow: the commit refuses one where no workspaces are held, for server code too",
 		file: "src/things/tree.ts",
-		find: "\tif (info.appliesBelow) belowRefusal(workspaceKind, line, info);\n",
+		find: "\tbelowRefusal(info, workspaceKind(line.kind), workspace);\n",
 		replace: "",
 		tests: ["test/things/making-rules.test.ts"],
 		fails: "server code's make in a session is refused at the commit",
 	},
 	{
-		rule: "appliesBelow: the row sheet offers Override here only where makes offers the kind",
+		rule: "appliesOnlyBelow: a leaf is never made with one, fixed or a starter",
+		file: "src/things/make.ts",
+		find: "\t\tbelowRefusal(registered.value, holder, workspace);\n",
+		replace: "",
+		tests: ["test/things/making-rules.test.ts"],
+		fails: "a room made with a preset is refused",
+	},
+	{
+		rule: "appliesOnlyBelow: none is moved into a leaf",
+		file: "src/things/tree.ts",
+		find: "\tbelowRefusal(info, kinds.workspaceKind(line.kind), workspace);\n",
+		replace: "",
+		tests: ["test/things/making-rules.test.ts"],
+		fails: "a preset moved into a session is refused",
+	},
+	{
+		rule: "appliesOnlyBelow: only such a kind is refused where no workspaces are held",
+		file: "src/things/tree.ts",
+		find: "if (!info.appliesOnlyBelow || holder?.leaf === false) return;",
+		replace: "if (holder?.leaf === false) return;",
+		tests: ["test/things/making-rules.test.ts"],
+	},
+	{
+		rule: "a from-above row's note follows its kind: an override kind's hidden line also where Override here isn't offered",
+		file: "plugins/things/thing-row-sheet.tsx",
+		find: "const overrides = useKindsData(KINDS)?.kinds[row.kind]?.override === true;",
+		replace: "const overrides = shows.override;",
+		tests: ["plugins/things/test/thing-row-sheet.test.ts"],
+		fails: "new sessions here start from the built-in defaults",
+	},
+	{
+		rule: "appliesOnlyBelow: the row sheet offers Override here only where makes offers the kind",
 		file: "plugins/things/row-actions.ts",
 		find: "override: overridable(row, kinds) && makes !== undefined && mayMake(makes, { name: row.kind }),",
 		replace: "override: overridable(row, kinds),",
@@ -98,7 +130,7 @@ const APPLIES_BELOW: readonly Mutation[] = [
 		fails: "no Override here on the row sheet",
 	},
 	{
-		rule: "appliesBelow: a thing's Settings face offers Override here only where makes offers the kind",
+		rule: "appliesOnlyBelow: a thing's Settings face offers Override here only where makes offers the kind",
 		file: "plugins/things/thing-settings.tsx",
 		find: "&& !row.hidden && makes !== undefined && mayMake(makes, { name: row.kind });",
 		replace: "&& !row.hidden;",
@@ -166,9 +198,9 @@ const ROLES_1503: readonly Mutation[] = [
 		fails: "makeAgentsNoUse",
 	},
 	{
-		rule: "ERNDL-1503 a second thing of a kind one per place in one place is refused naming why",
+		rule: "ERNDL-1503 a second thing of an override kind in one place is refused naming why",
 		file: "src/things/makes.ts",
-		find: '\tif (kind.onePerPlace && oneHere) return { key: "makeOneHere" };\n',
+		find: '\tif (kind.kind === "thing" && kind.override && oneHere) return { key: "makeOneHere" };\n',
 		replace: "",
 		tests: ["test/things/making-rules.test.ts"],
 		fails: "makeOneHere",
@@ -1440,13 +1472,6 @@ const MAKING_4A: readonly Mutation[] = [
 		tests: ["test/things/override-state.test.ts"],
 	},
 	{
-		rule: "4a onePerPlaceStateOf: Add one here only with none here",
-		file: "src/things/one-per-place-state.ts",
-		find: "add: here === undefined && makes.includes(kind)",
-		replace: "add: makes.includes(kind)",
-		tests: ["test/things/one-per-place-state.test.ts"],
-	},
-	{
 		rule: "4a the run: a row naming another app ends it",
 		file: "src/things/app-order.ts",
 		find: "if (found !== undefined && named !== found.app) break;",
@@ -1660,13 +1685,14 @@ const MAKING_4A: readonly Mutation[] = [
 		fails: "a search shows the folded kinds matching in Things",
 	},
 	{
-		rule: "+ New in a session: a kind with a view of its own is no configuration",
+		rule: "configuration is the kind's registration's to say, never its views'",
 		file: "src/things/thing-page.ts",
-		find: "return (page?.views.length ?? 0) === 0;",
-		replace: "return true;",
+		find: "return page?.configuration ?? true;",
+		replace: "return (page?.views.length ?? 0) === 0;",
 		tests: ["test/things/kind-face.test.ts"],
-		fails: "Notes, with a view, is content",
+		fails: "a content kind without a view of its own is content",
 	},
+
 	{
 		rule: "ERNDL-1592 More: an interface with one offered kind is that kind's row",
 		file: "plugins/things/add-offers.ts",
@@ -1908,7 +1934,7 @@ const REVIEW_1503: readonly Mutation[] = [
 	{
 		rule: "things-decisions 235: an override thing's row sheet from above says in its kind's words what hiding it means",
 		file: "plugins/things/thing-row-sheet.tsx",
-		find: "\t\t\t: shows.override\n\t\t\t\t? hiddenLine\n",
+		find: "\t\t\t: overrides\n\t\t\t\t? hiddenLine\n",
 		replace: "\t\t\t: false\n\t\t\t\t? hiddenLine\n",
 		tests: ["plugins/things/test/thing-row-sheet.test.ts"],
 	},
@@ -1998,18 +2024,12 @@ const REVIEW_1503: readonly Mutation[] = [
 		tests: ["test/things/roles-world.test.ts"],
 	},
 	{
-		rule: "a kind one per place moves into no place that has one",
+		rule: "only an override kind is one per place: an additive kind's second make and a move into a place with one stand",
 		file: "src/things/tree.ts",
-		find: "if (!onePerPlace(info) ||",
-		replace: "if (!info.override ||",
+		find: "if (!info.override || c.places",
+		replace: "if (c.places",
 		tests: ["test/things/making-rules.test.ts"],
-	},
-	{
-		rule: "a kind declared one per place is one per place, as an override kind is",
-		file: "src/things/kind.ts",
-		find: "return kind.override || kind.onePerPlace;",
-		replace: "return kind.override;",
-		tests: ["test/things/making-rules.test.ts"],
+		fails: "a second guide made at one place",
 	},
 	{
 		rule: "a label's change patches every row showing it, by the row's key",
@@ -2886,9 +2906,9 @@ const AGENT_MAKE: readonly Mutation[] = [
 		tests: ["plugins/harness/test/agent-make.test.ts"],
 	},
 	{
-		rule: "ERNDL-1547: a make refusal of a kind one per place says to edit the one there",
+		rule: "ERNDL-1547: a make refusal of an override kind says to edit the one there",
 		file: "plugins/harness/agent-make.ts",
-		find: "kind?.override === true || kind?.onePerPlace === true",
+		find: "none === undefined && kind?.override === true",
 		replace: "false",
 		tests: ["plugins/harness/test/agent-make.test.ts"],
 	},
@@ -5565,7 +5585,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1346 s4: a kind registers on the page without its look",
 		file: "src/things/thing-page.ts",
-		find: "collect(self, ThingPages, [\n\t\t\t{ kind: Kind.name, info: Kind.info, contract: Kind.contract, reads: NO_READS, views: [] },\n\t\t]);",
+		find: "collect(self, ThingPages, [\n\t\t\t{\n\t\t\t\tkind: Kind.name,\n\t\t\t\tinfo: Kind.info,\n\t\t\t\tcontract: Kind.contract,\n\t\t\t\treads: NO_READS,\n\t\t\t\tviews: [],\n\t\t\t\tconfiguration: false,\n\t\t\t},\n\t\t]);",
 		replace: "",
 		tests: ["test/things/thing-page.test.ts"],
 	},
@@ -6331,7 +6351,7 @@ const MUTATIONS: readonly Mutation[] = [
 	...SERVER_SELECTIONS,
 	...NAMES_1539,
 	...ROLES_1503,
-	...APPLIES_BELOW,
+	...APPLIES_ONLY_BELOW,
 	...REVIEW_1503,
 	...MAKING_4A,
 	...SHARE,

@@ -244,7 +244,7 @@ coding app's place faces, `codingManage`: every place has its rail row's ⋯, a 
 thing's face keeps Move and Delete), so the face doesn't repeat them; an app with no other way to archive or delete (a game
 lab, a page no app draws) passes nothing and gets every row the kind's face allows (target §5 `face`, §8). Never a
 choice of what makes sense for a kind: that is the kind's `face`. An app that draws a settings screen of its own applies the face's rules below through
-the things layer's rule set, `overrideStateOf` and `onePerPlaceStateOf` (`/v1/web`; the add sheet's offers use it):
+the things layer's rule set, `overrideStateOf` (`/v1/web`; the add sheet's offers use it):
 1. **Read the effective value:** one whole management listing of the level (nearest last); per `override` kind
    (`ThingKindsView`), the last row the reader is let in on and not hidden there applies, labelled with `FromLabel`.
 2. **Write only at the level.** A thing from above shows its Settings part read-only (`ThingPart`'s `readOnly`).

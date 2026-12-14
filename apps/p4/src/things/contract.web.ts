@@ -84,7 +84,6 @@ export {
 export { type MoveDrop, type MoveDropArgs, useMoveDrop } from "./move-drop.ts";
 export { type MoveOffer, type MoveOfferArgs, type MoveOption, MoveOptions, moveOption } from "./move-options.ts";
 export { type Names, useAgentName, useKindIcon, useNames } from "./names.ts";
-export { type OnePerPlaceState, onePerPlaceStateOf } from "./one-per-place-state.ts";
 export { type OverriddenStart, type ReadOf, useOverriddenStart } from "./overridden-start.ts";
 export { type OverrideState, overrideStateOf } from "./override-state.ts";
 export { type PageHoldEntry, PageHolds, pageHold } from "./page-holds.ts";

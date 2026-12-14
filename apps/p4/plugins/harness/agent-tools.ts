@@ -15,7 +15,7 @@
 // fails the call with "try again", never an answer pairing old rows with a new path. The `where` section reads a
 // `Locate` of the session the extension's object holds for the worker's life, and the session's `Workspace` from the
 // open harness's objects (`SessionHarness`): a rename or a move of the session or its parent, or a change of what the
-// agents may make there (`makes`: a role, a plugin installed or removed, a one-per-place thing made) changes it, and so
+// agents may make there (`makes`: a role, a plugin installed or removed, an `override` thing made) changes it, and so
 // does a make tool offered or withdrawn; nothing else does (the prompt cache stays warm). Until the `Locate` is live (a
 // cold worker) it keeps the text the model read last.
 

@@ -299,7 +299,7 @@ function FromLine({
 	const kind = kinds?.[row.kind];
 	if (kind === undefined || row.from === null) return null;
 	const place = placeName(path, row.from, names);
-	// Override here only where `makes` offers the kind (none in a session for session defaults, `appliesBelow`).
+	// Override here only where `makes` offers the kind (none in a session for session defaults, `appliesOnlyBelow`).
 	const overrideLine = kind.override && !row.hidden && makes !== undefined && mayMake(makes, { name: row.kind });
 	const home = <EditWhereItLives from={row.from} thing={row.thing} />;
 	if (!overrideLine && hide === undefined)

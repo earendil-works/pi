@@ -42,6 +42,7 @@ import {
 	type SessionObjects,
 	ThingHarnessParts,
 } from "@earendil-works/p4/v1/worker/harness";
+import { NO_PARENT } from "../../../things/tables.ts";
 import type { PagePerson } from "./open-page.ts";
 import { Place } from "./places/contract.ts";
 import placesServer from "./places/server.ts";
@@ -118,7 +119,8 @@ export type KindServer<K extends ThingKind> = {
 	/**
 	 * Runs `fn` with session `session`'s agent holding `things` in `workspace`: the part the kind's harness part gives
 	 * for them and the session's objects (`workspace`'s `Workspace` held as the worker; no agent thing: reading it, or
-	 * waiting for a give, throws), and the held things.
+	 * waiting for a give, throws), and the held things, in the order given, each with its depth as the holding counts it
+	 * (how far above `workspace` it lives).
 	 */
 	giving<T>(
 		at: { readonly session: SessionId; readonly workspace: WorkspaceId },
@@ -224,6 +226,8 @@ export async function kindServerOn<K extends ThingKind>(
 			const entry = contributed.flatMap(({ value }) => value).find(({ kind }) => kind === Kind.name);
 			if (entry === undefined) throw new Error(`${Kind.name}: the worker facet contributes no harness part`);
 			const principal: P4Principal = { kind: "worker", session };
+			// How far above `workspace` each thing lives, as the holding gives its depths (a part may order by them).
+			const depths = await depthsOf(things, workspace, context);
 			return host.root(
 				async (ctx) => {
 					const held: HeldThing<K>[] = [];
@@ -236,7 +240,7 @@ export async function kindServerOn<K extends ThingKind>(
 							// `K` is one kind: `IdOfEither<K>` is its `IdOf`, which TypeScript can't resolve for a generic `K`.
 							thing: thing as IdOfEither<K>,
 							workspace,
-							depth: 0,
+							depth: depths.get(thing) ?? 0,
 							kind: Kind.name,
 							implements: Kind.info.interface?.name ?? NO_KIND,
 							ref,
@@ -358,4 +362,18 @@ export async function workerObjects(workspace: WorkspaceId, ctx: Ctx<P4Principal
 			throw new Error("kind-server: this tier has no harness to give a part (testHarness has one)");
 		},
 	};
+}
+
+/** How far above `workspace` each thing living on its path from Pi lives (0: in `workspace`), by thing id. */
+async function depthsOf(
+	things: TestThings,
+	workspace: WorkspaceId,
+	context: Context,
+): Promise<ReadonlyMap<string, number>> {
+	const depths = new Map<string, number>();
+	for (let at = workspace, depth = 0; at !== NO_PARENT; depth++) {
+		for (const { thing } of await things.placesIn(at, context)) depths.set(thing, depth);
+		at = (await things.workspace(at, context))?.parent ?? NO_PARENT;
+	}
+	return depths;
 }

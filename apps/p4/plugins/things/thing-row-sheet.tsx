@@ -34,6 +34,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
+import { useKindsData } from "./kinds-data.ts";
 import { page } from "./page-messages.ts";
 import { useSheetActions } from "./row-actions.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";
@@ -70,6 +71,9 @@ export function ThingRowSheet({
 	// What the sheet offers, by the rule a row asks before giving its ⋯.
 	const asked = useMemo(() => [row], [row]);
 	const shows = useSheetActions(workspace, asked, destination)(row);
+	// The note follows the kind, not the offer: one of an `override` kind hides its kind also where Override here isn't
+	// offered (session defaults in a session).
+	const overrides = useKindsData(KINDS)?.kinds[row.kind]?.override === true;
 	const action = useAction(ready);
 	const [open, setOpen] = useState<"move" | "delete" | "override" | undefined>(undefined);
 	const name = names.thing(row.kind, row.name);
@@ -86,7 +90,7 @@ export function ThingRowSheet({
 				: t("deleteNote")
 		: hide === undefined
 			? undefined
-			: shows.override
+			: overrides
 				? hiddenLine
 				: t("hideNote", from);
 	return (
@@ -236,3 +240,6 @@ export function useFixedLine(workspace: WorkspaceId): { readonly kind: KindName;
 
 /** A hold reading no member. */
 const NO_READ = [] as const;
+
+/** What the sheet reads of the kinds' data: whether a row's kind overrides. */
+const KINDS = ["kinds"] as const;

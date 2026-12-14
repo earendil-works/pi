@@ -35,13 +35,13 @@ import { SessionWorkspace } from "../contract.ts";
 import { onWorkspace as holding, type SessionsServer, sessionsServer, workspaceMethods } from "./sessions.ts";
 
 /**
- * A kind one per place, made by Editors: the only kind a session offers them in "a make that takes the maker's last
- * Make".
+ * An `override` kind (one per place), made by Editors: the only kind a session offers them in "a make that takes the
+ * maker's last Make".
  */
 const One = plugin("test").thing("one", {
 	version: 1,
 	make: { atLeast: editor },
-	onePerPlace: true,
+	override: true,
 	ticks: { read: { label: { namespace: "test", key: "read", params: [] }, atLeast: viewer } },
 });
 
@@ -232,7 +232,7 @@ describe("ERNDL-1503's own case: a group's Editor row on a project", () => {
 
 describe("a make that takes the maker's last Make", () => {
 	it("answers with its thing; the next call meets the workspace without Make", async () => {
-		// Only a kind one per place beside: a session offers its Editors that alone (never Session defaults).
+		// Only an `override` kind beside: a session offers its Editors that alone (never Session defaults).
 		const t = await sessionsServer(context, [ONE_FACET]);
 		try {
 			const session = await t.session("S");

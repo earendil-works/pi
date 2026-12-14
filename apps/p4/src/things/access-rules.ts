@@ -121,7 +121,7 @@ export type RoleMemo = {
 };
 
 /**
- * What an asker's `makes` in a workspace were computed from: its role there, the kinds one per place living there and the
+ * What an asker's `makes` in a workspace were computed from: its role there, the `override` kinds living there and the
  * catalog. While all three stand the `makes` are reused (a `Gives` view's).
  */
 export type MakesBasis = {
@@ -705,13 +705,14 @@ export class AccessRules implements Asks {
 
 	/**
 	 * What a caller of `audience` with role `role` may make in workspace `workspace` of workspace kind `here`: `memo`'s
-	 * while its basis (that role, the kinds one per place living there, that catalog) stands, else computed and kept there.
+	 * while its basis (that role, the `override` kinds living there, that catalog) stands, else computed and kept there.
 	 */
 	#makes(workspace: WorkspaceId, here: KindName, role: Role, audience: Audience, memo: MakesMemo | undefined): Makes {
 		const catalog = this.#s.catalog();
 		const oneHere = new Set<KindName>();
 		for (const { kind } of this.reads.places.index("here").get(workspace).values()) {
-			if (catalog.kind(kind)?.onePerPlace === true) oneHere.add(kind);
+			const listed = catalog.kind(kind);
+			if (listed?.kind === "thing" && listed.override) oneHere.add(kind);
 		}
 		const basis = memo?.makes;
 		if (

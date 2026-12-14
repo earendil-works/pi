@@ -1,10 +1,11 @@
 // The instructions kind's harness part, given the instructions things an agent holds (real references, held as the
 // session's worker on a server with the things plugin, `kindServer`): one prompt section, the preface and then each
-// thing's text tagged with its id and name (escaped), in held order (nearest last); no tools and no namespace; none
-// held, or none left with a text, the section is left out; a text set or a
-// thing renamed since the part was given changes what the same section renders; the agents taken out of a thing (a
-// None row on it), the section given keeps the thing's last text (a reference keeps its last state) and the part given
-// again without it leaves it out. Instructions are one per place, so several come from several places on the path.
+// thing's text tagged with its id and name (escaped), the farthest place's first and each place's by name (several at
+// one place: instructions are any number per place), a rename reordering them at the next render; no tools and no
+// namespace; none held, or none left with a text, the section is left out; a text set or a thing renamed since the part
+// was given changes what the same section renders; the agents taken out of a thing (a None row on it), the section
+// given keeps the thing's last text (a reference keeps its last state) and the part given again without it leaves it
+// out.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -70,8 +71,8 @@ describe("the instructions kind's harness part", () => {
 	});
 
 	it("puts all instructions in one prompt section, nearest last, skipping empty ones", async () => {
-		// One per place: Pi's, s1's and those of a workspace below s1, where s1's agents are Editors too (s1 stands in
-		// for a session: a workspace where its agents are Editors).
+		// Pi's, s1's and those of a workspace below s1, where s1's agents are Editors too (s1 stands in for a session: a
+		// workspace where its agents are Editors).
 		const inner = await n.things.makeWorkspace(
 			{ kind: Place.name, workspace: s1, name: "Inner", input: {}, by: BY },
 			context,
@@ -98,6 +99,24 @@ describe("the instructions kind's harness part", () => {
 			},
 			inner,
 		);
+	});
+
+	// Mario, 2026-12-14: a set of rules at one place all apply, each place's in name order, the nearest place last.
+	it("puts several at one place by name, after the places above; a rename reorders them", async () => {
+		const base = await n.thingIn(n.pi, "Zebra base", { text: "From Pi." });
+		const beta = await n.thingIn(s1, "beta rules", { text: "Second." });
+		const alpha = await n.thingIn(s1, "Alpha rules", { text: "First." });
+		// Given in no order the section keeps: it orders them itself.
+		await giving([beta, alpha, base], async (part, ctx, held) => {
+			const [section] = sections(part);
+			const order = async () =>
+				[...String(await render(section)).matchAll(/<instructions id="([^"]+)"/g)].map(([, id]) => id);
+			assert.deepEqual(await order(), [base, alpha, beta], "Pi's first, then s1's by name");
+			await n.things.rename({ thing: alpha, name: "gamma rules" }, context);
+			const renamed = held.find(({ thing }) => thing === alpha)!;
+			await until(renamed.ref.name, (name) => name === "gamma rules", within("the new name", ctx));
+			assert.deepEqual(await order(), [base, beta, alpha], "reordered by the new name");
+		});
 	});
 
 	it("leaves the section out when every text is empty", async () => {

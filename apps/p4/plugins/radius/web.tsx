@@ -20,6 +20,7 @@ export default defineFacet((_host, self) => {
 		title: messages.message("accountTitle"),
 		icon: CloudIcon,
 		views: [],
+		configuration: true,
 		settings: { component: RadiusAccountSettings },
 	});
 	// A machine: the computer every machine shows (This device, SSH hosts), not Radius's cloud.
@@ -27,6 +28,7 @@ export default defineFacet((_host, self) => {
 		title: messages.message("radiusMachine"),
 		icon: ComputerIcon,
 		views: [],
+		configuration: true,
 		settings: { component: RadiusMachineSettings, read: MACHINE_READ },
 		status: { component: RadiusMachineStatus, read: MACHINE_READ },
 	});

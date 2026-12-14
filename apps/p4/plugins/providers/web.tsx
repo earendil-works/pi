@@ -29,6 +29,7 @@ export default defineFacet((_host, self) => {
 			title: messages.message("providerText", name),
 			icon: KeyIcon,
 			views: [],
+			configuration: true,
 			make: { component: signInMake(flowOf(Kind), name) },
 			settings: { component: modelProviderSettings(flowOf(Kind)), read: SETTINGS_READ },
 			status: { component: ModelProviderStatus, read: SETTINGS_READ },

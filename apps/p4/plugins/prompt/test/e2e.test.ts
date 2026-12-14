@@ -15,7 +15,9 @@
 // fixture's, their references stand-ins with a live state, Read, a name and (instructions) a text the test sets; their
 // depths count from the session, as the holding's do (Coding 2, the project 1). Through a real session (`testHarness`,
 // the sessions plugin's holding): Pi's AGENTS.md files hidden in the session, no AGENTS.md section is sent
-// (none from above applies there, things-decisions 235); shown again, the global file is back.
+// (none from above applies there, things-decisions 235); shown again, the global file is back. Through two real sibling
+// sessions on one server: several instructions at Pi and one in session A reach A's request, Pi's by name then A's own;
+// one of Pi's hidden in A leaves A's next request and still reaches B's; shown again, it is back in A's.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -23,7 +25,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { collectedByKey, BACKGROUND_CONTEXT as context, defineFacet, ThingsList } from "@earendil-works/p4/v1";
+import {
+	collectedByKey,
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	type ThingId,
+	ThingsList,
+} from "@earendil-works/p4/v1";
 import { MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
 import {
 	builtInPlugin,
@@ -432,5 +440,59 @@ describe("AGENTS.md files hidden in a session", () => {
 		await switched(true);
 		await firstSection((text) => text.includes("Answer briefly."));
 		assert.deepEqual(h!.errors, []);
+	});
+});
+
+// Mario, 2026-12-14: a set of rules at a place; a session below hides those it doesn't want, its siblings keep them.
+describe("instructions many at a place, one hidden in a session", () => {
+	let t: TestServer | undefined;
+	let a: TestHarness | undefined;
+	let b: TestHarness | undefined;
+
+	before(async () => {
+		t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+		a = await testHarness(t, { plugins: [PROMPT, MENTIONS] }, context);
+		b = await testHarness(t, { plugins: [PROMPT, MENTIONS] }, context);
+	});
+
+	after(async () => {
+		await a?.close(context);
+		await b?.close(context);
+		await t?.close(context);
+	});
+
+	/** The instructions' ids in `h`'s next request, in order, once `done` takes them (each try its own request). */
+	const sent = (h: TestHarness, done: (ids: readonly string[]) => boolean) => {
+		let tries = 0;
+		return eventually(async () => {
+			h.respond([fauxAssistantMessage("ok")]);
+			assert.equal((await h.ask(`try ${++tries}`, context)).status, "done");
+			const section = h.sections().get("workspace_instructions") ?? "";
+			return [...section.matchAll(/<instructions id="([^"]+)"/g)].map(([, id]) => id!);
+		}, done);
+	};
+
+	it("reaches each session in name order, the session's own last; one hidden in A stays out of A's and in B's", async () => {
+		const store = await thingsStore(t!.host, context);
+		const pi = (await store.workspace(a!.workspace, context))!.parent;
+		const by = { kind: "plugin", plugin: ids.plugin("pi.prompt") } as const;
+		const make = (workspace: typeof pi, name: string, text: string) =>
+			store.make({ kind: InstructionsKind.name, workspace, name, input: { text }, by }, context);
+		const tests = await make(pi, "Tests", "Run the tests first.");
+		const commits = await make(pi, "Commits", "Small commits.");
+		const style = await make(pi, "Style", "Two spaces.");
+		const own = await make(a!.workspace, "A's own", "Only in A.");
+		const all = [commits, style, tests, own];
+		assert.deepEqual(await sent(a!, (ids) => ids.length === 4), all, "Pi's by name, A's own last");
+		assert.deepEqual(await sent(b!, (ids) => ids.length === 3), [commits, style, tests], "B: Pi's alone");
+
+		const shown = (thing: ThingId, on: boolean) =>
+			store.setSwitch({ workspace: a!.workspace, item: { kind: "thing", thing }, shown: on }, context);
+		await shown(style, false);
+		assert.deepEqual(await sent(a!, (ids) => !ids.includes(style)), [commits, tests, own], "hidden in A");
+		assert.deepEqual(await sent(b!, (ids) => ids.length === 3), [commits, style, tests], "still in B");
+		await shown(style, true);
+		assert.deepEqual(await sent(a!, (ids) => ids.includes(style)), all, "shown again in A");
+		assert.deepEqual([a!.errors, b!.errors], [[], []]);
 	});
 });

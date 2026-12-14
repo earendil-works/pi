@@ -17,6 +17,7 @@ export default defineFacet((_host, self) => {
 		title: messages.message("kindTitle"),
 		icon: CloudIcon,
 		views: [],
+		configuration: true,
 		settings: { component: BackupSettings, read: SETTINGS_READ },
 		status: { component: BackupStatusLine, read: STATUS_READ },
 	});

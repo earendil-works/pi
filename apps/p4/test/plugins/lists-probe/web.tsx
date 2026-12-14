@@ -63,6 +63,7 @@ export default defineFacet((_host, self) => {
 		title: { namespace: listsProbePlugin.name, key: "poster", params: [] },
 		icon: SettingsIcon,
 		views: [],
+		configuration: true,
 		make: { component: PosterMake },
 	});
 });

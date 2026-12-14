@@ -8,7 +8,7 @@
 // parent, under the rule for a thing from above: a project's Editor uses Pi's This device); a session's own agents
 // have every Editor tick in it but neither hide nor configure what comes down (Defaults: agents at Admin), which a
 // setup agent (Admin above, its own session made Private) does (ERNDL-1503), its Override here of Defaults in a place
-// that holds workspaces, never in a session (they shape only sessions made below their place, `appliesBelow`); the
+// that holds workspaces, never in a session (they shape only sessions made below their place, `appliesOnlyBelow`); the
 // defaults kind's ticks (Read, Edit including Read) and its one thing in Pi, fixed there; the make's name kept on A's
 // row as the session's stand-in when the form asks its first message to name it (ERNDL-1593).
 

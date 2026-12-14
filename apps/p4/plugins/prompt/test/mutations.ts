@@ -1,6 +1,6 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the prompt plugin's rules: the instructions kind's
 // declaration, its server (the store, the first text, the value gone with the thing), its harness part's prompt
-// section, and its Settings form; the AGENTS.md files kind's declaration, its server (Pi's one thing, the switches),
+// section (its order: the farthest place first, each place's by name), and its Settings form; the AGENTS.md files kind's declaration, its server (Pi's one thing, the switches),
 // its make form, and its harness part's section (which files, by which switch, in which order, read how); the prompt
 // context's files (read again on a change and a switch turned, their follow ended with its last holder, a joined read
 // outliving the caller that started it) and their list in a session's Settings.
@@ -118,10 +118,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the nearest instructions come last",
 		file: `${P}/worker.ts`,
-		find: "const texts = things.flatMap(",
-		replace: "const texts = things.toReversed().flatMap(",
+		find: "named.sort((a, b) => b.held.depth - a.held.depth || compareNames(a, b));",
+		replace: "named.sort((a, b) => a.held.depth - b.held.depth || compareNames(a, b));",
 		tests: E2E,
 		fails: 'did not match the regular expression /<instructions id="coding-rules"',
+	},
+	{
+		rule: "each place's instructions come by name",
+		file: `${P}/worker.ts`,
+		find: "named.sort((a, b) => b.held.depth - a.held.depth || compareNames(a, b));",
+		replace: "named.sort((a, b) => b.held.depth - a.held.depth);",
+		tests: WORKER,
+		fails: "Pi's first, then s1's by name",
 	},
 	// No rule for the editor keyed by its thing: every way to another thing's Settings face changes the history entry,
 	// which closes the editor's sheet first (web.test.ts' "keeps Anna's draft to its own thing" pins the outcome).

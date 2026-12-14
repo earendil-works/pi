@@ -983,7 +983,7 @@ See: target [§18](target-api.md#18-reusing-built-ins) ("A component's token is 
 
 An app shows one settings screen per level in its own piece of the address (Back returns, a link names it): for each
 `override` kind, the thing that applies, read-only from above, with Override here and Disable here, by the things
-layer's one rule set (`overrideStateOf`, `onePerPlaceStateOf`, `/v1/web`). Simplest is the built-in face: the hub app
+layer's one rule set (`overrideStateOf`, `/v1/web`). Simplest is the built-in face: the hub app
 shows `Settings` under `~settings`; an app that declares that piece (`appView`'s `settingsPiece`, as the coding app does)
 gets every Settings face opened while it draws in its own main area instead of the base's full page.
 

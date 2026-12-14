@@ -26,6 +26,7 @@ export default defineFacet((host, self) => {
 		title: messages.message("thisDevice"),
 		icon: ComputerIcon,
 		views: [],
+		configuration: true,
 		settings: { component: ThisDeviceSettings },
 	});
 	self.contribute(Translations, messages.translations);

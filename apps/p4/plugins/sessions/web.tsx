@@ -1,8 +1,8 @@
 // The sessions plugin's web facet (target §5, §8, §20): the agent thing's page entry (its title and icon), the session
-// defaults' (title, icon, their form as the make step and the Settings part: `defaults-form.tsx`), the session workspace
-// kind's title, icon (a new one starts on the coding app's start screen: no make form here), the line its agent
-// thing's Settings shows (`fixedLine`: why it can't be removed or moved) and its "+ New" folding configuration kinds
-// (`configuration`), its line in a move's dialog (a moved session works in its new place's folder:
+// defaults' (title, icon, their form as the make step and the Settings part: `defaults-form.tsx`), both configuration,
+// the session workspace kind's title, icon (a new one starts on the coding app's start screen: no make form here), the
+// line its agent thing's Settings shows (`fixedLine`: why it can't be removed or moved) and its "+ New" folding
+// configuration kinds (`configuration`), its line in a move's dialog (a moved session works in its new place's folder:
 // `follow-folder.ts`), the card of the agents' edit of their session, the plugin's heading in the add dialog, the
 // components of a session row's status mark, of the first-login ask, of the folder picker with the start screen's pill
 // over it and of where a session runs (their tokens, and `markOf`, are `contract.web.ts`'s, `/v1/web`), and its texts.
@@ -33,11 +33,17 @@ import { SessionMarkView } from "./session-mark.tsx";
 
 export default defineFacet((_host, self) => {
 	pluginTitle(self, { plugin: sessionsPlugin.name, title: messages.message("plugin"), icon: ChatBubbleIcon });
-	thingPage(self, AgentKind, { title: messages.message("agentTitle"), icon: SmartToyIcon, views: [] });
+	thingPage(self, AgentKind, {
+		title: messages.message("agentTitle"),
+		icon: SmartToyIcon,
+		views: [],
+		configuration: true,
+	});
 	thingPage(self, SessionDefaultsKind, {
 		title: messages.message("defaultsTitle"),
 		icon: SettingsIcon,
 		views: [],
+		configuration: true,
 		make: { component: DefaultsMake },
 		settings: { component: DefaultsSettings, read: DEFAULTS },
 		hiddenLine: messages.message("defaultsHidden"),

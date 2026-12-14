@@ -8,7 +8,7 @@
 // - Levels: a held level's sessions (newest activity first; past the first `RECENT`, folded behind "N older" by the
 //   view), then its places (by name); with things on, its things after them: living here, then from above, each in
 //   groups by kind as a place's Settings face groups them (`groupRows` over the page's `KindGrouping`: a kind, or the
-//   kinds implementing an interface under its heading; `override` kinds first, then `onePerPlace`, then by title; a
+//   kinds implementing an interface under its heading; `override` kinds first, then the rest, by title; a
 //   group's rows by name); the hidden ones, a Hide holder's only, apart and ungrouped, folded by the view.
 // - Links (`linkOf`): a row's link to its target by id from the app drawing the rail (`Links.href`: the page resolves
 //   it on arrival, so a link reads nothing): a place whose own Opens with names a registered app opens in that app,

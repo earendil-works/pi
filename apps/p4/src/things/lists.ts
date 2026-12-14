@@ -377,7 +377,7 @@ export const ManagedThingsList = thingsPlugin.remote("managed-things-list", {
  * Every live workspace at or below `under` (`PI_WORKSPACE`: Pi) where the caller is present (a rung other than none),
  * of `kinds` (`,`-joined names: no kind's name holds a `,`; `""`: every kind), and with `makes` (a kind's name; `""`:
  * none asked) only where the caller may make that kind (`mayMakeKind` over their role there, inherited or their own:
- * the make commit's rule but the one-per-place check, which the make itself answers), whole and live, by key (a
+ * the make commit's rule but the one-here check, which the make itself answers), whole and live, by key (a
  * reader orders them by their paths); for a caller present or inert at `under` (target §14). Found from the caller's
  * own role rows (the places they give a role at, the topmost of those below `under`), never by a walk from Pi or from
  * above `under`: what a session's agents and a person may reach, each with their role and path.

@@ -75,7 +75,7 @@ const make = (people: Role, agents: Role = people, of: "people" | "all" = "all")
 const MAKE_KINDS: MakeKinds = [
 	{ name: Board.name, make: make("editor"), agents: true },
 	{ name: Defaults.name, make: make("editor", "admin"), agents: true, override: true },
-	{ name: Guide.name, make: make("editor", "admin"), agents: true, onePerPlace: true },
+	{ name: Guide.name, make: make("editor", "admin"), agents: true },
 	{ name: Login.name, make: make("editor", "editor", "people"), agents: true },
 	{ name: Kit.name, agents: true, override: true },
 	{ name: Tools.name, agents: true },
@@ -86,7 +86,7 @@ const MAKE_KINDS: MakeKinds = [
 	{ name: TestSession.name, make: make("editor"), agents: true, workspace: { leaf: true } },
 ];
 
-/** The thing kinds the writes make (one of each sort: additive, override, one per place, agents only). */
+/** The thing kinds the writes make: additive (Board twice, Guide in instructions' shape), override, agents only. */
 const THING_KINDS = [Board.name, Board.name, Defaults.name, Guide.name, Kit.name];
 
 /** The workspace kinds the writes make. */

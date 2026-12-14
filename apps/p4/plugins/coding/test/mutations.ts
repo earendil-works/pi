@@ -9,7 +9,7 @@
 // one-view pane's one tab, the transcript alone under its one tab), a picked machine kept when its row goes, the
 // project's make form; and ERNDL-1503 step 4b's ("4b ..."): the rail's model (levels, things, switches, links under
 // Opens with, the menu table, + New and ⚙), the registries' composition, the settings sheet's model (levels, claims,
-// override sections, an unknown section), one-per-place state, the route's section id, the starter pass, the rail's
+// override sections, an unknown section), the route's section id, the starter pass, the rail's
 // root at home, the sheet's route moves, the rail's holds and its rows' cost; ERNDL-1438's: a folder picked fills
 // the project's field, This device left out of its input and listed once; and ERNDL-1659's: a view placed apart in a
 // pane of its own, a side entry only `open` opens with no toggle. Run by hand (through `heavy.sh test`; the
@@ -641,20 +641,6 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (taken === undefined) byKind.set(row.kind, { row, plugin });",
 		replace: "byKind.set(row.kind, { row, plugin });",
 		tests: [`${C}/test/registries.test.ts`],
-	},
-	{
-		rule: "4b a one-per-place kind's one here is removed only with Move and not fixed",
-		file: "src/things/one-per-place-state.ts",
-		find: "remove: here !== undefined && !here.fixed && may.move,",
-		replace: "remove: here !== undefined,",
-		tests: ["test/things/one-per-place-state.test.ts"],
-	},
-	{
-		rule: "4b a one-per-place kind's hidden ones from above apart",
-		file: "src/things/one-per-place-state.ts",
-		find: "above: above.filter((row) => !row.hidden),",
-		replace: "above,",
-		tests: ["test/things/one-per-place-state.test.ts"],
 	},
 	{
 		rule: "4b Pi opens with the coding app once its Opens with is null",

@@ -99,9 +99,12 @@ sits beside its component (`settings: { component, read? }`, `status: { componen
 
 `views` is the kind's one list of views, the first its default: the kind declares no view ids. A kind with no view of
 its own still gives `title` and `icon` (`views: []`, `plugins/tools/web.tsx`), so Settings and the add dialog name it;
-`thingPage(self, Kind)` registers it without them (`thingPage` in `src/things/thing-page.ts`). A Settings part's and a
-status line's `read` names members every reader of the part has (a part never shows "Not available" on a Settings face,
-it draws nothing there). Where the order ends at Settings: [apps.md](apps.md).
+`thingPage(self, Kind)` registers it without them (`thingPage` in `src/things/thing-page.ts`). A configuration kind says
+so: `configuration: true` (coding tools, instructions, a model provider: what shapes how the places below work, against
+content people open, a notebook; left out, content). It decides, never the views, that the kind gets no Share of its own
+(shared through its place) and that a session's "+ New" folds it (`isConfiguration`, target-api.md §5). A Settings
+part's and a status line's `read` names members every reader of the part has (a part never shows "Not available" on a
+Settings face, it draws nothing there). Where the order ends at Settings: [apps.md](apps.md).
 
 ## Holds: read, data, can
 

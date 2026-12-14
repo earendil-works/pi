@@ -2611,13 +2611,15 @@ builds it.
      - **A thing from above** (Mario, 2026-12-06, rule (c) with Armin's companions): a thing living at L opened through
        X below L has `roleAt(X) = none ? none : max(min(roleAt(X), Participant), roleAt(L))`, a row on the thing itself
        counting on the L side, and a None the thing's own rows decide for the party taking them out from every side, an
-       Admin row from above still passing it (Mario, 2026-12-07); rows below a thing's place let a party use and
-       change it, never configure it, and without presence at X nothing comes through X. With it: one thing of an
-       `override` kind can't be hidden by itself ("different here" is Override here, a make; superseded by 235: hiding
-       one hides its kind from above there), while a quiet place hides it with everything from above and showing a
-       chosen one brings it back, the nearest shown applying (Mario, 2026-12-06 late); instructions and skills add up (`override: false`), instructions at most one per place
-       (`onePerPlace`, item 229); an agent's lists mark which override applies (`inEffect`, `overrides`); an agent may
-       `request` at places above its session. One function of the things layer. "Fixed below" (a place fixing a thing for everything below it) is postponed.
+       Admin row from above still passing it (Mario, 2026-12-07); rows below a thing's place let a party use and change
+       it, never configure it, and without presence at X nothing comes through X. With it: one thing of an `override`
+       kind can't be hidden by itself ("different here" is Override here, a make; superseded by 235: hiding one hides
+       its kind from above there), while a quiet place hides it with everything from above and showing a chosen one
+       brings it back, the nearest shown applying (Mario, 2026-12-06 late); instructions and skills add up (`override:
+       false`), instructions at most one per place (`onePerPlace`, item 229; superseded by 268: any number per place);
+       an agent's lists mark which override applies (`inEffect`, `overrides`); an agent may `request` at places above
+       its session. One function of the things layer. "Fixed below" (a place fixing a thing for everything below it) is
+       postponed.
      - **Linking is dropped** (Mario, 2026-12-06): every thing lives in one place; it is here or from above, never both.
        Gone: link and unlink, `linkable`, the linkable list, per-link answers, presence through several links, "the last
        unlink deletes" (removing is deleting). Something for P1 and P2 but not P3 lives above them and is hidden in P3;
@@ -2667,9 +2669,10 @@ builds it.
        with linking dropped, every item about linking a thing into several places (unlinking and its last link, 104;
        `linkThing`'s checks, 178; Link as a workspace tick, 148: now Move) and 18's export of a thing linked in several
        workspaces; 225's default ticks for instructions and its people-only Edit (instructions now: Read for all at
-       Viewer, Edit and make at `{ people: editor, agents: admin }`, one per place: `onePerPlace`, item 229); 227's
-       makers, default ticks and people-only Edit for AGENTS.md files (now: Read for all at Viewer, Edit and Override
-       here at `{ people: editor, agents: admin }`, the plugin's one seeded in Pi, `override`).
+       Viewer, Edit and make at `{ people: editor, agents: admin }`, one per place: `onePerPlace`, item 229; any number
+       per place since 268); 227's makers, default ticks and people-only Edit for AGENTS.md files (now: Read for all at
+       Viewer, Edit and Override here at `{ people: editor, agents: admin }`, the plugin's one seeded in Pi,
+       `override`).
      - **Left standing, read with roles:** 146's "a member no tick gives is there for everyone let in" (let in: a rung
        that gives at least one tick on the thing); 162's workspace-managed group usable only in its subtree, its
        members changed by Share holders of the managing workspace; 173's internal ticks; 182's sources; 186's and
@@ -2689,12 +2692,12 @@ builds it.
        wherever the kind gives agents a tick.
      - **What may exist where** (Mario's names): `seed: { name, input }` (was `one`), `override: boolean` (was
        `stacking: "nearest"`, 75; one of it can't be hidden by itself (superseded by 235), a quiet place hides it with
-       the rest);
-       `onePerPlace: boolean` (Mario, 2026-12-07: a place holds at most one, every one on the path applying, Pi's first
-       and the nearest last, hideable and hidden by a quiet place as any additive kind; `override` implies it; a second
-       make or a move into a place with one is refused, "This place already has one: edit it"); `linkable` (was
-       `workspaces`) went with linking (Mario, 2026-12-06); `fixed` and `leaf` stay; `madeIn` goes (a kind
-       can't know every place it fits); no `needs` (a kind looks for what it needs and fails gracefully without it).
+       the rest); `onePerPlace: boolean` (Mario, 2026-12-07: a place holds at most one, every one on the path applying,
+       Pi's first and the nearest last, hideable and hidden by a quiet place as any additive kind; `override` implies
+       it; a second make or a move into a place with one is refused, "This place already has one: edit it"; superseded
+       by 268: dropped, instructions any number per place); `linkable` (was `workspaces`) went with linking (Mario,
+       2026-12-06); `fixed` and `leaf` stay; `madeIn` goes (a kind can't know every place it fits); no `needs` (a kind
+       looks for what it needs and fails gracefully without it).
      - **Recipes stay:** an app's workspace kind is a make form in the app's terms plus `making`. No Coding workspace
        kind (Mario, 2026-12-07, replacing "Coding stays" and the Coding of 195, 211 and 216): coding tools are seeded in
        Pi (`seed`, `override`), so bash is opt-out by place (a quiet place, or Override here with bash off); the coding
@@ -3482,3 +3485,22 @@ builds it.
        refuse it), each through its question saying what it grants or takes. Messages saying "the owner of this Pi" say
        "an owner".
      - **Wire versions:** `AllPeople` 3, `ThingsStore` 14, the local `PiPersonRows` 2. Nothing stored changed shape.
+
+## Kinds' placement: no one per place, `appliesOnlyBelow` (ERNDL-1800, 2026-12-14)
+
+268. DECIDED (Mario, 2026-12-14, on [ERNDL-1800 Kinds: drop onePerPlace (instructions many per place, hidden below as
+     needed); appliesBelow → appliesOnlyBelow; placement fields
+     documented](https://linear.app/earendil/issue/ERNDL-1800); target §3, §5, §8, §14, §18; supersedes 229's
+     `onePerPlace`): **a kind is additive or `override`; instructions are any number per place.**
+     - **Problem:** instructions were one per place (`onePerPlace`), so a set of rules at a project was one text, and a
+       session below couldn't keep only some of them.
+     - **Taken:** `onePerPlace` dropped (the kind field, its catalog flag, its Settings rule set
+       `onePerPlaceStateOf`). Every instructions thing from Pi down reaches a session's agents, each place's by name,
+       the nearest place last; one hidden at a place on the way (Disable here, the Hide every additive thing has) is
+       left out there and below, its siblings elsewhere keep it. The one-here rule stays for `override` kinds alone.
+     - **`appliesOnlyBelow`** (was `appliesBelow`; one name for the field and its refusal): a kind whose things only
+       shape workspaces made below them (session defaults) lives nowhere that holds no workspaces: not made there,
+       not made with a new leaf, not moved there.
+     - **Configuration is the page registration's word** (Mario, the same day): `thingPage`'s `configuration: true`
+       (left out: content), never read from the kind's views; Share's default and a session's "+ New" fold follow it.
+     - Nothing stored changed: the flags are the things layer's data, outside every table and contract fingerprint.

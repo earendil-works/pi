@@ -186,7 +186,6 @@ function kindView(name: KindName, plugin: string, extra: { implements?: KindName
 		plugin: ids.plugin(plugin),
 		implements: extra.implements ?? ids.kind(""),
 		override: extra.override ?? false,
-		onePerPlace: false,
 	} as unknown as KindView;
 }
 
@@ -283,7 +282,7 @@ describe("makes as offers", () => {
 		);
 	});
 
-	it("rows 27, 28: a one-per-place kind is a plain row where none lives here, none where one does (not in makes)", () => {
+	it("rows 27, 28: an additive kind (instructions) is a plain row while makes offers it, none where it doesn't", () => {
 		const [made] = offersFrom([RULES], READ, undefined, NONE, title);
 		assert.deepEqual([made?.kind, made?.overriding, made?.overrides], [RULES, false, undefined]);
 		assert.deepEqual(

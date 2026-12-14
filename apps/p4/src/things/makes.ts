@@ -2,7 +2,7 @@
 // and workspace kind whose `make` the caller's rung there reaches (`make.atLeast`, for people or for agents) and whose
 // `make.for` covers the caller; never a kind without `make` (only its plugin makes it: a seeded kind, Pi, Coding), a
 // workspace kind in a workspace that holds none (a leaf, or one whose kind no plugin registers), nor there a kind whose
-// things only shape workspaces made below (`appliesBelow`: session defaults in a session would shape nothing), an
+// things only shape workspaces made below (`appliesOnlyBelow`: session defaults in a session would shape nothing), an
 // `override` kind with one living here already ("Override here" offers one only where one comes from above), or, for a
 // session's agents, a kind that gives agents no tick (decision 168). The make catalog (the registered kinds as these
 // rules read them) is built once per registries' generation; `makes` is computed from it and the caller's rung, never
@@ -10,7 +10,7 @@
 
 import { arr, KindName, type Static, type TableItem } from "@earendil-works/p4/v1";
 import { covers } from "./declaration.ts";
-import { type KindInfo, type Make, onePerPlace } from "./kind.ts";
+import type { KindInfo, Make } from "./kind.ts";
 import type { Audience } from "./rung-table.ts";
 import { type Role, type Rung, reaches } from "./rungs.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
@@ -35,17 +35,15 @@ export type CatalogWorkspaceKind = {
 
 /**
  * One registered kind as the rules read it: who may make one (`undefined`: only its plugin), whether it gives agents a
- * tick, whether a nearer one overrides; a thing kind's `appliesBelow` (its things only shape workspaces made below); a
- * workspace kind's data.
+ * tick; a thing kind's `override` (a nearer one overrides, one per place) and `appliesOnlyBelow` (its things only shape
+ * workspaces made below); a workspace kind's data.
  */
 export type CatalogKind = {
 	readonly name: KindName;
 	readonly make: Make | undefined;
 	readonly agents: boolean;
-	/** Whether a place holds at most one of it (`onePerPlace`: one declared so, or an `override` kind). */
-	readonly onePerPlace: boolean;
 } & (
-	| { readonly kind: "thing"; readonly appliesBelow: boolean }
+	| { readonly kind: "thing"; readonly override: boolean; readonly appliesOnlyBelow: boolean }
 	| { readonly kind: "workspace"; readonly workspace: CatalogWorkspaceKind }
 );
 
@@ -72,8 +70,8 @@ export function catalogOf(
 			name: value.name,
 			make: value.make,
 			agents,
-			onePerPlace: onePerPlace(value),
-			appliesBelow: value.appliesBelow,
+			override: value.override,
+			appliesOnlyBelow: value.appliesOnlyBelow,
 		});
 	}
 	for (const { value } of workspaceKinds.values()) {
@@ -85,7 +83,6 @@ export function catalogOf(
 			name: value.name,
 			make: value.make,
 			agents: true,
-			onePerPlace: false,
 			workspace,
 		});
 	}
@@ -100,7 +97,7 @@ export function catalogOf(
 
 /**
  * What a caller of `audience` with role `role` in a workspace of workspace kind `here` may make there (see the file's
- * head); `livesHere` says whether a thing of a kind one per place lives there already.
+ * head); `livesHere` says whether a thing of an `override` kind lives there already.
  */
 export function makesOf(
 	catalog: MakeCatalog,
@@ -125,8 +122,8 @@ const NO_MAKES: Makes = [];
 
 /**
  * Whether a caller of `audience` with role `role` may make `kind` in a workspace that holds workspaces or not (its
- * `make`, its `for`, a tick for agents, a workspace kind and an `appliesBelow` kind only where workspaces are held):
- * what `makesOf` offers and a make's commit checks, but the one-here rule.
+ * `make`, its `for`, a tick for agents, a workspace kind and an `appliesOnlyBelow` kind only where workspaces are
+ * held): what `makesOf` offers and a make's commit checks, but the one-here rule.
  */
 export function mayMakeKind(kind: CatalogKind, role: Role, audience: Audience, holdsWorkspaces: boolean): boolean {
 	return makeRefusalOf(kind, role, audience, holdsWorkspaces, false) === undefined;
@@ -150,9 +147,9 @@ export type MakeRefusal =
 
 /**
  * Why a caller of `audience` with role `role` may not make `kind` (`undefined`: none, or a kind no plugin registers)
- * in a workspace that holds workspaces or not, `oneHere` whether one of it lives there (refused for a kind one per
- * place, `onePerPlace`): no `make` (only its plugin makes it) or no role there; people only; agents and a kind giving
- * agents no tick; a workspace kind in a leaf; an `appliesBelow` kind there; a rung below `make.atLeast`; one here
+ * in a workspace that holds workspaces or not, `oneHere` whether one of it lives there (refused for an `override`
+ * kind, one per place): no `make` (only its plugin makes it) or no role there; people only; agents and a kind giving
+ * agents no tick; a workspace kind in a leaf; an `appliesOnlyBelow` kind there; a rung below `make.atLeast`; one here
  * already. The order is the order of the rules' reasons: the first that holds names the refusal.
  */
 export function makeRefusalOf(
@@ -167,9 +164,9 @@ export function makeRefusalOf(
 	if (!covers(make.for, audience)) return { key: make.for === "people" ? "makePeopleOnly" : "mayNotMake" };
 	if (audience === "agents" && !kind.agents) return { key: "makeAgentsNoUse" };
 	if (kind.kind === "workspace" && !holdsWorkspaces) return { key: "leafHoldsNoWorkspaces" };
-	if (kind.kind === "thing" && kind.appliesBelow && !holdsWorkspaces) return { key: "appliesOnlyBelow" };
+	if (kind.kind === "thing" && kind.appliesOnlyBelow && !holdsWorkspaces) return { key: "appliesOnlyBelow" };
 	if (!reaches(role, make.atLeast[audience])) return { key: "makeNeedsRung", rung: make.atLeast[audience] };
-	if (kind.onePerPlace && oneHere) return { key: "makeOneHere" };
+	if (kind.kind === "thing" && kind.override && oneHere) return { key: "makeOneHere" };
 	return undefined;
 }
 
@@ -179,10 +176,9 @@ export function sameCatalog(a: MakeCatalog, b: MakeCatalog): boolean {
 	for (let i = 0; i < a.kinds.length; i++) {
 		const x = a.kinds[i]!;
 		const y = b.kinds[i]!;
-		if (x.name !== y.name || x.agents !== y.agents || x.onePerPlace !== y.onePerPlace || !sameMake(x.make, y.make))
-			return false;
+		if (x.name !== y.name || x.agents !== y.agents || !sameMake(x.make, y.make)) return false;
 		if (x.kind === "thing") {
-			if (y.kind !== "thing" || x.appliesBelow !== y.appliesBelow) return false;
+			if (y.kind !== "thing" || x.override !== y.override || x.appliesOnlyBelow !== y.appliesOnlyBelow) return false;
 			continue;
 		}
 		if (y.kind !== "workspace" || x.workspace.leaf !== y.workspace.leaf || x.workspace.agent !== y.workspace.agent)

@@ -1,13 +1,13 @@
 // The places a caller has a role in (`RolePlaces`, target §14), for one caller at or below one workspace, kept by the
 // World per commit (`world.ts`). The rows come from the caller's own grants, never from a walk from Pi or from above
-// `under`. The roots are `under` itself when the caller has a role there (an inherited one too). Otherwise they are
-// the topmost of the places the caller's role rows make them present at (`AccessRules.offering`'s places), kept below
+// `under`. The roots are `under` itself when the caller has a role there (an inherited one too). Otherwise they are the
+// topmost of the places the caller's role rows make them present at (`AccessRules.offering`'s places), kept below
 // `under` first: `offering`'s own roots prune over the whole tree, so a place between without a role (Private) would
 // lose a grant below it. Each root's subtree is read from the workspaces' cached lines; a line is a row when the
 // caller's `roleAt` there (memoized) is a rung, its kind is asked for and, with `makes`, the caller may make that kind
-// there with that role (`mayMakeKind`, the make rule but the one-per-place check: no read). A Private place or a None row below a root
-// drops that part; an explicit role beneath it brings its place back. Each row's path from Pi comes from the lines
-// above it, a root's prefix built once.
+// there with that role (`mayMakeKind`, the make rule but the one-here check: no read). A Private place or a None row
+// below a root drops that part; an explicit role beneath it brings its place back. Each row's path from Pi comes from
+// the lines above it, a root's prefix built once.
 //
 // A change rebuilds only what it reaches. A role row of the caller's parties, or a line changed in where it is, its
 // Private flag or its kind, computes the roots again and rebuilds the subtrees of the roots it touches (a new root

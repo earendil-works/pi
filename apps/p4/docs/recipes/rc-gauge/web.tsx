@@ -6,6 +6,6 @@ import { messages } from "./messages.ts";
 
 export default defineFacet((_host, self) => {
 	interfaceHeading(self, MeterV1, { title: messages.message("meter"), icon: BuildIcon });
-	thingPage(self, ManualMeter, { title: messages.message("manual"), icon: BuildIcon, views: [] });
+	thingPage(self, ManualMeter, { title: messages.message("manual"), icon: BuildIcon, views: [], configuration: true });
 	self.contribute(Translations, messages.translations);
 });

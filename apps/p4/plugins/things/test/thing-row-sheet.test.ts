@@ -3,7 +3,8 @@
 // words what Disable here means (AGENTS.md files: none read here and below; things-decisions 235); Disable here moves
 // it to Disabled here (1), its switch stored; Enable brings it back; its own Settings face has Override here and the
 // Hide switch. Override here only where `makes` offers the kind: Global's Session defaults in a session (they shape
-// only sessions made below their place) have none, on the row sheet nor on their Settings face; in Team, yes. Skipped
+// only sessions made below their place) have none, on the row sheet nor on their Settings face, the row sheet's note
+// still the kind's own line; in Team, yes. Skipped
 // without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`; its shots go to `SHOTS`.
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -80,6 +81,12 @@ describe("Override here only where the kind can be made", { skip: BROWSER_SKIP }
 				await w.page.browser.click(`[data-things-row-more="${defaults}"]`);
 				await w.shows(`[data-things-thing-sheet="${defaults}"] [data-things-row-hide]`);
 				assert.ok(await w.gone("[data-things-row-override]"), "no Override here on the row sheet");
+				// Its note in the kind's words all the same: the note follows the kind, not the offer (Astra's review).
+				await w.page.browser.wait(
+					`document.querySelector("[data-things-thing-sheet]")?.innerText.includes(${JSON.stringify(
+						"new sessions here start from the built-in defaults",
+					)})`,
+				);
 				await w.probe("settings-thing", { w: session, t: defaults });
 				await w.shows(`[data-things-hide="${defaults}"]`);
 				await w.shows("[data-things-thing-settings]:not([data-drawing])");
