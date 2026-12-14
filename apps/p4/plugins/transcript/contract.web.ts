@@ -569,9 +569,14 @@ export function sidePart<V>(entry: SideEntry<V> & { readonly route: RouteShape<V
 export function sidePart(entry: SideEntry<undefined> & { readonly route?: undefined }): SessionPart;
 export function sidePart<V>(entry: SideEntry<V> & { readonly route?: RouteShape<V> }): SessionPart {
 	const { component: Entry, route: shape } = entry;
-	// The entry's route is parsed here, with its own shape, so its one `V` never leaves this function.
+	// The entry's route is parsed here, with its own shape, so its one `V` never leaves this function; an entry has no
+	// shape only where `V` is `undefined` (the overloads).
 	const Hosted = ({ session, conversation, piece, onPiece }: SideHostProps) =>
-		createElement(Entry, { session, conversation, route: useHostedRoute(shape, piece, onPiece) });
+		createElement(Entry, {
+			session,
+			conversation,
+			route: useHostedRoute(shape, piece, onPiece) as ViewRoute<V>,
+		});
 	return {
 		slot: "side",
 		part: entry.token.part,

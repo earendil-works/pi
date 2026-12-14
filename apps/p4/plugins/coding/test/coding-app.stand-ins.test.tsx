@@ -58,7 +58,7 @@ afterEach(async () => {
 
 /** The page drawing the address, as the page root does. */
 function Page() {
-	return <PageView page={usePageView()} />;
+	return <PageView current page={usePageView()} />;
 }
 
 describe("the coding app's address", () => {

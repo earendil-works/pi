@@ -33,6 +33,15 @@ export function PageCurrent({ current, children }: { readonly current: boolean; 
 }
 
 /** The view's route over `piece` (see the file's head); `shape` `undefined`: a view with no segments of its own. */
+export function useHostedRoute(shape: undefined, piece: readonly string[], onPiece: OnPiece): ViewRoute<undefined>;
+/** The view's route over `piece` in `shape` (see the file's head). */
+export function useHostedRoute<R>(shape: RouteShape<R>, piece: readonly string[], onPiece: OnPiece): ViewRoute<R>;
+/** The view's route over `piece`, its shape a registration's (none: no segments of its own). */
+export function useHostedRoute<R>(
+	shape: RouteShape<R> | undefined,
+	piece: readonly string[],
+	onPiece: OnPiece,
+): ViewRoute<R | undefined>;
 export function useHostedRoute<R>(
 	shape: RouteShape<R> | undefined,
 	piece: readonly string[],

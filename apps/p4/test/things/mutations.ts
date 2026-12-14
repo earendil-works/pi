@@ -647,9 +647,8 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "a whole list answers one object per value it tells (ERNDL-1732, in a browser)",
 		file: "src/things/lists-page.ts",
-		find: "\treturn wholeOf((hold.held.data",
-		replace:
-			'\treturn ((list: { readonly rows: readonly unknown[] }) => ({ kind: "ready", rows: list.rows }))((hold.held.data',
+		find: "\treturn wholeOf(data.list) as WholeHold<R>;",
+		replace: '\treturn { kind: "ready", rows: data.list.rows } as WholeHold<R>;',
 		tests: [IDENTITY],
 		fails: "the hooks keep their identity while nothing changed",
 	},

@@ -102,8 +102,33 @@ export type Read<C extends Contract> = readonly StateName<C>[];
 /** A read set naming nothing: the base's holders that read no member. */
 export const NO_READ = [] as const;
 
-/** The values of the members `R` names. */
-export type ReadData<C extends Contract, R extends Read<C>> = { readonly [M in R[number]]: ValueOf<C, M> };
+/**
+ * The values of the members `R` names, promising only what is surely read: for a read set of literal names, each one;
+ * for a conditional read (a union of read sets), what each alternative reads (`R` distributed); for a widened one
+ * (`string[]`), or for a slot that may be one of several names, those members as optional (as Chord's `Known` rule
+ * reads a tick's `gives`).
+ */
+export type ReadData<C extends Contract, R extends Read<C>> = R extends unknown ? ReadDataOf<C, R> : never;
+
+/** One read set's data (see `ReadData`): its sure members required, the rest optional. */
+type ReadDataOf<C extends Contract, R extends Read<C>> = number extends R["length"]
+	? { readonly [M in R[number]]?: ValueOf<C, M> }
+	: { readonly [M in Sure<R>]: ValueOf<C, M> } & { readonly [M in Exclude<R[number], Sure<R>>]?: ValueOf<C, M> };
+
+/** The names a read set's slots hold for sure: each slot that is one name, not one of several. */
+type Sure<R extends readonly string[]> = { [K in keyof R]: IsUnion<R[K]> extends true ? never : R[K] }[number];
+
+/** Whether `T` is a union of two or more types (Chord's own check of the same name, which it doesn't export). */
+type IsUnion<T> = true extends Alternatives<T> ? true : false;
+
+/** For each alternative of `T`, whether `T` holds more than it: `true` for some alternative of every union. */
+type Alternatives<T, All = T> = [T] extends [never]
+	? false
+	: T extends unknown
+		? [All] extends [T]
+			? false
+			: true
+		: never;
 
 /** A ready hold's snapshot (see the file's head): one object per reference, read set, grant and read values. */
 export type Held<C extends Contract, R extends Read<C> = readonly []> = {

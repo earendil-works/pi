@@ -82,17 +82,17 @@ export type GroupViewProps<P = undefined> = {
 /**
  * One view as a plugin registers it, of props `V` and piece `P`: its id (`<plugin>.<short>`, dot-separated kebab-case
  * parts, at most 256 characters: `VIEW_ID_PATTERN`; unique among one target's views), its title in Opens with's list,
- * its component, the shape of its piece (none: no segments), where it sits (`main`, the default, or `page`, the whole
+ * its component, the shape of its piece (none: no segments, and then a component claiming a piece's value is refused:
+ * `route` is required where `P` holds no `undefined`), where it sits (`main`, the default, or `page`, the whole
  * page) and whether it may run inside another view (`nests: false`: never).
  */
 export type ViewOf<V, P> = {
 	readonly id: ViewId;
 	readonly title: MessageData;
 	readonly component: ComponentType<V>;
-	readonly route?: RouteShape<P>;
 	readonly area?: "main" | "page";
 	readonly nests?: boolean;
-};
+} & (undefined extends P ? { readonly route?: RouteShape<P> } : { readonly route: RouteShape<P> });
 
 /**
  * A workspace's view (see `ViewOf`), reading `R` of the workspace (`read`: its hold follows the followed ones from its

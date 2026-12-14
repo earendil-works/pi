@@ -20,7 +20,7 @@ const counter = ids.thing("c1", CounterKind);
 
 /** The page: what its address shows, drawn by the page host (as the chrome's frame draws it). */
 function Page() {
-	return <PageView page={usePageView()} />;
+	return <PageView current page={usePageView()} />;
 }
 
 let page: PageStandIns;

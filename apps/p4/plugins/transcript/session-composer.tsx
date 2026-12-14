@@ -21,7 +21,7 @@ import type { ConversationKey, ModelChoice } from "@earendil-works/p4/v1/harness
 import { Mentions, type MentionWhere } from "@earendil-works/p4/v1/mentions";
 import type { ProviderRows } from "@earendil-works/p4/v1/providers";
 import type { AgentConversation, AgentKind, SendPart, WhenBusy } from "@earendil-works/p4/v1/sessions";
-import { type Access, ErrorLine, type Held, useHeld, useMessages } from "@earendil-works/p4/v1/web";
+import { type Access, ErrorLine, type Held, type ReadData, useHeld, useMessages } from "@earendil-works/p4/v1/web";
 import {
 	ModelPicker,
 	type ModelPickerHandle,
@@ -102,7 +102,9 @@ function Wired(
 	// session's model, so other conversations' activity renders it not.
 	const subagent = main !== undefined && conversation !== main;
 	const lists = useSessionAgent<typeof SUBAGENT_READ | typeof NO_READ>(session, subagent ? SUBAGENT_READ : NO_READ);
-	const listed = subagent && lists.kind === "ready" ? lists.held.data : undefined;
+	// What the read set reads: A's lists for a subagent's composer, nothing for the main one's.
+	const listed: Partial<ReadData<typeof AgentKind.contract, typeof SUBAGENT_READ>> | undefined =
+		subagent && lists.kind === "ready" ? lists.held.data : undefined;
 	const conversations = listed?.conversations;
 	const archived = listed?.archivedConversations;
 	const restore = useRestore(agent?.can.archive, conversation, main, archived?.rows);

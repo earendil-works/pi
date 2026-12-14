@@ -379,35 +379,41 @@ function sameRows<K, R>(a: ReadonlyMap<K, R>, b: ReadonlyMap<K, R>): boolean {
 	return true;
 }
 
-/** A side of `TargetNames`: how its chunks' params are made, and what its holds read. */
-type Side = {
+/** What one side of `TargetNames` reads: its workspaces' names, or its things'. */
+type SideRead = readonly ["workspaces"] | readonly ["things"];
+
+/** A side of `TargetNames`: how its chunks' params are made, and what its holds read (`S`). */
+type Side<S extends SideRead> = {
 	readonly params: (text: string) => ParamsOf<typeof TargetNames>;
-	readonly read: readonly ["workspaces"] | readonly ["things"];
+	readonly read: S;
 };
 
-const WORKSPACES: Side = { params: (text) => ({ workspaces: text, things: "" }), read: ["workspaces"] };
-const THINGS: Side = { params: (text) => ({ workspaces: "", things: text }), read: ["things"] };
+const WORKSPACES: Side<readonly ["workspaces"]> = {
+	params: (text) => ({ workspaces: text, things: "" }),
+	read: ["workspaces"],
+};
+const THINGS: Side<readonly ["things"]> = { params: (text) => ({ workspaces: "", things: text }), read: ["things"] };
 
-/** A `TargetNames` chunk's hold, as `useTargetNames` reads it. */
-type NamesHold = Hold<typeof TargetNames, readonly ["workspaces"] | readonly ["things"]>;
+/** A `TargetNames` chunk's hold of side `S`, as `useTargetNames` reads it. */
+type NamesHold<S extends SideRead> = Hold<typeof TargetNames, S>;
 
-/** What a ready chunk's hold has (of the side it reads). */
-type NamesData = Extract<NamesHold, { readonly kind: "ready" }>["held"]["data"];
+/** What a ready chunk's hold of side `S` has. */
+type NamesData<S extends SideRead> = Extract<NamesHold<S>, { readonly kind: "ready" }>["held"]["data"];
 
 /** No ids asked. */
 const NO_IDS: readonly never[] = [];
 
 /** The holds of one side's chunks, current and retiring, by their text. */
-function useChunkHolds(chunks: Chunks, side: Side): ReadonlyMap<string, NamesHold> {
+function useChunkHolds<S extends SideRead>(chunks: Chunks, side: Side<S>): ReadonlyMap<string, NamesHold<S>> {
 	const { current, retiringTexts } = chunks;
 	const texts = useMemo(() => [...current, ...retiringTexts], [current, retiringTexts]);
 	const params = useMemo(() => texts.map(side.params), [texts, side]);
-	const holds: readonly NamesHold[] = useHeldEach(TargetNames, params, side.read);
+	const holds: readonly NamesHold<S>[] = useHeldEach(TargetNames, params, side.read);
 	return useMemo(() => new Map(texts.map((text, at) => [text, holds[at]!])), [texts, holds]);
 }
 
 /** Where a chunk's hold stands, as the chunks read it (none yet: loading). */
-function stateOf(hold: NamesHold | undefined): ChunkState {
+function stateOf<S extends SideRead>(hold: NamesHold<S> | undefined): ChunkState {
 	if (hold === undefined || hold.kind === "loading") return "loading";
 	return hold.kind === "ready" ? "ready" : "settled";
 }
@@ -422,10 +428,10 @@ const rowThing = (row: TargetThing): ThingId => row.thing;
  * One side's rows by id, and whether one of its chunks still loads: each id's row from its chunk's object once that
  * answered (none: not the caller's to see), else from a retiring object that held it and is ready (make-before-break).
  */
-function shown<K extends string, R>(
+function shown<K extends string, R, S extends SideRead>(
 	chunks: Chunks,
-	byText: ReadonlyMap<string, NamesHold>,
-	rowsOf: (data: NamesData) => readonly R[],
+	byText: ReadonlyMap<string, NamesHold<S>>,
+	rowsOf: (data: NamesData<S>) => readonly R[],
 	idOf: (row: R) => K,
 ): { readonly loading: boolean; readonly rows: ReadonlyMap<K, R> } {
 	const rows = new Map<K, R>();
@@ -478,7 +484,8 @@ function useWhole<R, C extends WholeContract = WholeContract>(Type: C, params: P
 	const hold = useHeld(Type, params, LIST as unknown as Read<C>);
 	if (hold.kind !== "ready") return hold;
 	// Each caller names `Type`'s own row as `R` (`lists.ts`); the union of the list objects can't carry which.
-	return wholeOf((hold.held.data as { readonly list: { readonly rows: readonly unknown[] } }).list) as WholeHold<R>;
+	const data = hold.held.data as unknown as { readonly list: { readonly rows: readonly unknown[] } };
+	return wholeOf(data.list) as WholeHold<R>;
 }
 
 /** A list object's read set, as code over any list object takes it. */

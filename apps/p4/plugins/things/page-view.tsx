@@ -20,10 +20,10 @@ import { HostedShown } from "./hosted-view.tsx";
 import { NotAvailable, NoView } from "./not-available.tsx";
 
 /**
- * The page it is given: what the page still draws, as its frame follows the rule; `current` (by default), whether it is
- * the page decided for the address now (see the file's head).
+ * The page it is given: what the page still draws, as its frame follows the rule; `current`, whether it is the page
+ * decided for the address now (see the file's head).
  */
-export function PageViewPart({ page, current = true }: { readonly page: PageShown; readonly current?: boolean }) {
+export function PageViewPart({ page, current }: { readonly page: PageShown; readonly current: boolean }) {
 	// Every hosted route below asks a correction it owes again once the page turns current (`PageCurrent`).
 	return (
 		<PageCurrent current={current}>

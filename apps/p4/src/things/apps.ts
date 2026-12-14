@@ -37,22 +37,31 @@ export type AppProps<R = undefined> = {
 
 /**
  * An app as a plugin registers it: its id (a view id's characters, the plugin's short name first), its title and icon
- * (the switcher's), its component, its piece's shape (none: no segments of its own), and whether the switcher, the app
+ * (the switcher's), its component, its piece's shape (none: no segments of its own, and a component given no piece's
+ * value: an app without `route` can't claim one), and whether the switcher, the app
  * tiles and Opens with offer it (`listed`, default true; `false`: an app reached another way, which still draws
  * wherever the address or an Opens with already set names it, and is never home's first app).
  */
-export type AppView<R = undefined> = {
+export type AppView<R = undefined> = (
+	| {
+			readonly component: ComponentType<AppProps<undefined>>;
+			readonly route?: undefined;
+			readonly settingsPiece?: never;
+	  }
+	| {
+			readonly component: ComponentType<AppProps<R>>;
+			readonly route: RouteShape<R>;
+			/**
+			 * The value of its piece that shows the focus's Settings face (a place's or a thing's) in the app. With it, a
+			 * Settings face a link or a move made in the app asks (`useLinks()`'s `{ kind: "settings" }`) shows there;
+			 * without it, the base's Settings face shows with no app (as `/settings` always does).
+			 */
+			readonly settingsPiece?: R;
+	  }
+) & {
 	readonly id: ViewId;
 	readonly title: MessageData;
 	readonly icon: ComponentType;
-	readonly component: ComponentType<AppProps<R>>;
-	readonly route?: RouteShape<R>;
-	/**
-	 * The value of its piece that shows the focus's Settings face (a place's or a thing's) in the app. With it, a
-	 * Settings face a link or a move made in the app asks (`useLinks()`'s `{ kind: "settings" }`) shows there; without
-	 * it, the base's Settings face shows with no app (as `/settings` always does).
-	 */
-	readonly settingsPiece?: R;
 	readonly listed?: boolean;
 	/**
 	 * How the page's frame (the title bar with the app switcher and the account) goes with the app: `"own"`, the app

@@ -22,7 +22,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useDrawingApp, useRoute } from "@earendil-works/p4/v1/web/kit";
 import { fireEvent, waitFor } from "@testing-library/dom";
-import { useEffect, useState } from "react";
+import { type ComponentProps, useEffect, useState } from "react";
 
 const pi = ids.workspace("pi");
 
@@ -167,6 +167,15 @@ function opened(address = START): Promise<PageStandIns> {
 		context,
 	);
 }
+
+describe("PageView's props", () => {
+	it("take whether the page is the decided one, never left out", () => {
+		const page: ComponentProps<typeof PageView>["page"] = { kind: "loading" };
+		// @ts-expect-error `current` is required: a frame says whether it draws the decided page
+		const props: ComponentProps<typeof PageView> = { page };
+		assert.equal(props.page.kind, "loading");
+	});
+});
 
 describe("a piece's correction", () => {
 	let page: PageStandIns | undefined;

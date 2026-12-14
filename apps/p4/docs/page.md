@@ -111,7 +111,9 @@ shows "Not available" on a Settings face, it draws nothing there). Where the ord
 A hold answers a `Hold`: `loading`, `unavailable` (denied, revoked, gone; `why`, the refusal's words where the host
 gave some), `failed` (`error`, its words), or `ready` with `held` (also while the link is down or the object
 rebinds: `held` is the last one, calls wait, and the answer stays the same object, so a reconnect renders no holder;
-the page's connection itself is `PageConnection`'s, for the rare screen that refetches on it).
+the page's connection itself is `PageConnection`'s, for the rare screen that refetches on it). `held.data` promises
+only what is surely read: a conditional read (`flag ? ["list"] : ["list", "order"]`) gives `order` only where its
+alternative read it, a widened read (`string[]`) gives its members as optional.
 
 ```tsx
 const hold = useThing(NotesKind, workspace, notebook, ["list"]); // notebook undefined: nothing held, loading

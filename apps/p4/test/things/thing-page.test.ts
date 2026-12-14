@@ -35,13 +35,16 @@ import {
 import { NotesKind, NotesView } from "@earendil-works/p4/v1/notes";
 import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
 import {
+	type AppProps,
 	Apps,
 	appView,
 	groupView,
 	interfaceHeading,
+	type PersonViewProps,
 	personView,
 	pluginTitle,
 	Recommended,
+	type RouteShape,
 	type ThingSettingsProps,
 	type ThingViewProps,
 	thingPage,
@@ -323,6 +326,28 @@ describe("a kind's views: the page's registration is the one list", () => {
 			if (workspace.kind === "ready") void workspace.held.data.children.rows;
 			// @ts-expect-error no such member
 			useWorkspace(ids.workspace("w"), ["kids"]);
+			// A read promises only what it surely reads (Astra): what each alternative of a conditional read reads, a
+			// widened read's members and a slot of several names as optional.
+			const at = [ids.workspace("w"), ids.thing("t", NotesKind)] as const;
+			const flag = Math.random() > 0.5;
+			const either = useThing(NotesKind, ...at, flag ? (["list"] as const) : (["list", "order"] as const));
+			if (either.kind === "ready") {
+				void either.held.data.list.rows;
+				// @ts-expect-error read by one alternative only
+				void either.held.data.order.length;
+			}
+			const widened: readonly ("list" | "order")[] = flag ? ["list"] : [];
+			const widely = useThing(NotesKind, ...at, widened);
+			if (widely.kind === "ready") {
+				void widely.held.data.list?.rows;
+				// @ts-expect-error a widened read's member may be absent
+				void widely.held.data.list.rows;
+			}
+			const slot = useThing(NotesKind, ...at, [flag ? "list" : "order"] as const);
+			if (slot.kind === "ready") {
+				// @ts-expect-error a slot of several names reads either
+				void slot.held.data.list.rows;
+			}
 			// A workspace view reads what its `read` names, never what its component would have (Astra, milestone 2).
 			const wide = { id: ids.view("test.wide"), title: title("wide") };
 			const Children = ({ held }: WorkspaceViewProps<readonly ["children"]>) => {
@@ -337,6 +362,25 @@ describe("a kind's views: the page's registration is the one list", () => {
 			workspaceView(self, { ...wide, component: Children, read: ["info"] });
 			// @ts-expect-error `read` required where the read set names members, also given outright
 			workspaceView<readonly ["children"]>(self, { ...wide, component: Children });
+			// An app or a view without a route can't claim a route value (Astra).
+			const TAB: RouteShape<string> = {
+				parse: (segments) =>
+					segments[0] === undefined ? undefined : { value: segments[0], inner: segments.slice(1) },
+				format: (value) => [value],
+			};
+			const Tabbed = (_: AppProps<string>) => null;
+			const Plain = (_: AppProps) => null;
+			const app = { id: ids.view("test.app"), title: title("app"), icon: View };
+			appView(self, { ...app, component: Tabbed, route: TAB, settingsPiece: "settings" });
+			appView(self, { ...app, component: Plain });
+			// @ts-expect-error a component taking a piece's value, and no route
+			appView(self, { ...app, component: Tabbed });
+			// @ts-expect-error a Settings piece needs a route
+			appView(self, { ...app, component: Plain, settingsPiece: "settings" });
+			const TabbedPerson = (_: PersonViewProps<string>) => null;
+			personView(self, { id: ids.view("test.person"), title: title("person"), component: TabbedPerson, route: TAB });
+			// @ts-expect-error a view component taking a piece's value, and no route
+			personView(self, { id: ids.view("test.person"), title: title("person"), component: TabbedPerson });
 			// @ts-expect-error a workspace kind's own view reading `children` registered without it
 			workspacePage(self, TestArea, { ...parts, views: [{ ...wide, component: Children }] });
 			// @ts-expect-error not what the component reads
