@@ -1,6 +1,6 @@
 //! Linux, macOS and Android.
 
-use super::{CommandTransport, OpenMode, ShellConfig, path_exists};
+use super::{CommandTransport, Input, Launch, OpenMode, ShellConfig, path_exists};
 use crate::errors::Failure;
 use serde_json::{Map, Value};
 use std::ffi::{CString, OsStr};
@@ -9,7 +9,8 @@ use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
-use std::process::{Child, Command, ExitStatus, Stdio};
+pub use std::process::Child;
+use std::process::{Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// libuv's name for an OS error.
@@ -327,9 +328,24 @@ pub fn configure(
     }
 }
 
-/// Start a command `configure` prepared, with its group (`Group`): `configure` already made it a process group of its
-/// own.
-pub fn start(command: &mut Command) -> io::Result<(Child, Group)> {
+/// Start `program` with piped stdout and stderr, as libuv starts commands (`configure`), with its group (`Group`): a
+/// session of its own. It inherits only its fd 0–2: the standard library opens every other descriptor close-on-exec.
+pub fn spawn(
+    program: &str,
+    args: &[String],
+    launch: &Launch,
+    stdin: Input,
+) -> io::Result<(Child, Group)> {
+    let mut command = Command::new(program);
+    command
+        .current_dir(launch.cwd)
+        .stdin(match stdin {
+            Input::Null => Stdio::null(),
+            Input::Pipe => Stdio::piped(),
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    configure(&mut command, args, launch.env, launch.inherit_env);
     let child = command.spawn()?;
     let group = group(&child);
     Ok((child, group))

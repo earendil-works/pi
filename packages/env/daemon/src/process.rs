@@ -4,15 +4,15 @@
 
 use crate::errors::Failure;
 use crate::exec::{
-    Control, Ending, Groups, Launch, Message, register, running, spawn, spawn_reader, start_waiter,
+    Control, Ending, Groups, Message, register, running, spawn_reader, start_waiter,
 };
 use crate::frame::{EVENT, Frame};
 use crate::output::{Gate, Output};
-use crate::sys;
+use crate::sys::{self, Child, Launch};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::path::Path;
-use std::process::{Child, ExitStatus, Stdio};
+use std::process::ExitStatus;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
@@ -102,7 +102,7 @@ pub fn run(
         env: &request.env,
         inherit_env: request.inherit_env,
     };
-    let (mut child, group) = spawn(&program, &request.argv[1..], &launch, Stdio::piped())
+    let (mut child, group) = sys::spawn(&program, &request.argv[1..], &launch, sys::Input::Pipe)
         .map_err(|error| Failure::new("spawn_error", error.to_string()))?;
     let pid = child.id();
     // What the program starts in its group dies when it exits (the waiter ends it): a wrapper such as `npx` that exits

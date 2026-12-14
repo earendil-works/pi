@@ -5,14 +5,14 @@ use crate::decode::StreamDecoder;
 use crate::errors::Failure;
 use crate::frame::{EVENT, Frame};
 use crate::output::{Gate, Output};
-use crate::sys;
+use crate::sys::{self, Child, Input, Launch};
 use crate::window::{Pending, Window};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::Path;
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::ExitStatus;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
@@ -58,10 +58,12 @@ impl Registered {
         groups.lock().unwrap().remove(&self.token)
     }
 
-    /// Forgets this registration and ends its group: before the command is reaped, so that no kill looking in `groups`
-    /// reaches a reused pid.
+    /// Ends the command's group and forgets this registration, before the command is reaped, so that no kill looking in
+    /// `groups` reaches a reused pid. Under the registry's lock: a `kill_all` meanwhile waits for it, so a daemon that
+    /// exits right after does not cut it short.
     pub fn end(&self, groups: &Groups) {
-        if let Some(group) = self.forget(groups) {
+        let mut groups = groups.lock().unwrap();
+        if let Some(group) = groups.remove(&self.token) {
             group.end();
         }
     }
@@ -231,30 +233,6 @@ impl Spill {
         self.path = Some(path);
         Ok(())
     }
-}
-
-/// Where and with which environment a program starts.
-pub struct Launch<'a> {
-    pub cwd: &'a str,
-    pub env: &'a Map<String, Value>,
-    pub inherit_env: bool,
-}
-
-/// Start `program` with piped stdout and stderr, as libuv starts commands, in a group of its own (`sys::start`).
-pub fn spawn(
-    program: &str,
-    args: &[String],
-    launch: &Launch,
-    stdin: Stdio,
-) -> std::io::Result<(Child, sys::Group)> {
-    let mut command = Command::new(program);
-    command
-        .current_dir(launch.cwd)
-        .stdin(stdin)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    sys::configure(&mut command, args, launch.env, launch.inherit_env);
-    sys::start(&mut command)
 }
 
 /// The registration of a `process` or `pty` program, whose group is ended once the program exits, before it is reaped.
@@ -433,14 +411,15 @@ pub fn run(
         inherit_env: request.inherit_env,
     };
     let stdin = if stdin_command.is_some() {
-        Stdio::piped()
+        Input::Pipe
     } else {
-        Stdio::null()
+        Input::Null
     };
-    let (mut child, group) = spawn(&program, &args, &launch, stdin)
+    let (mut child, group) = sys::spawn(&program, &args, &launch, stdin)
         .map_err(|error| Failure::new("spawn_error", error.to_string()))?;
     if let (Some(command), Some(mut stdin)) = (stdin_command, child.stdin.take()) {
-        let _ = stdin.write_all(command.as_bytes());
+        // Written whole before the command's output is read, as before; closing stdin ends the command's input.
+        sys::write_pipe(&mut stdin, command.as_bytes(), &AtomicBool::new(false));
     }
     let registered = register(groups, group);
     let deadline = request.timeout.map(|timeout| Instant::now() + timeout);
@@ -710,7 +689,7 @@ mod tests {
             ("sleep", ["30"].as_slice())
         };
         let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
-        spawn(program, &args, &launch, Stdio::null()).unwrap()
+        sys::spawn(program, &args, &launch, Input::Null).unwrap()
     }
 
     #[test]
@@ -741,6 +720,7 @@ mod tests {
     mod orphans {
         use super::*;
         use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+        use std::process::{Command, Stdio};
         use windows_sys::Win32::Foundation::{FALSE, WAIT_OBJECT_0, WAIT_TIMEOUT};
         use windows_sys::Win32::System::Threading::{
             OpenProcess, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, TerminateProcess,
@@ -882,11 +862,11 @@ mod tests {
                 env: &Map::new(),
                 inherit_env: true,
             };
-            let (mut child, group) = spawn(
+            let (mut child, group) = sys::spawn(
                 "cmd.exe",
                 &["/c".into(), command(&folder)],
                 &launch,
-                Stdio::null(),
+                Input::Null,
             )
             .unwrap();
             let grandchild = grandchild(&folder);
