@@ -140,8 +140,10 @@ async function machineName(
 	ctx: Ctx<P4Principal>,
 ): Promise<string | undefined> {
 	try {
-		const rows = (await ctx.get(Machines, { workspace })).machines.value;
-		return rows.find((row) => row.machine === machine)?.name;
+		// A list: followed for one look, then let go.
+		const watch = await (await ctx.get(Machines, { workspace })).machines.watch(ctx);
+		await watch.stop();
+		return watch.value.rows.find((row) => row.machine === machine)?.name;
 	} catch (error) {
 		if (isChordError(error, "forbidden")) return undefined;
 		throw error;

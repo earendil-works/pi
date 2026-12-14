@@ -84,7 +84,7 @@ function machineAt(
 			const machines = await ctx.get(Machines, { workspace });
 			return until(
 				machines.machines,
-				(rows) => done(rows.find((row) => row.machine === machine)),
+				({ rows }) => done(rows.find((row) => row.machine === machine)),
 				within(what, ctx),
 			);
 		},

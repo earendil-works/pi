@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, memberNames, ordered, sessionOf } from "@earendil-works/p4/v1";
-import { Machines } from "@earendil-works/p4/v1/environments";
+import { MachineRow, Machines } from "@earendil-works/p4/v1/environments";
 import { Files } from "@earendil-works/p4/v1/files";
 import { AgentKind, ConversationInfo, ConversationSetting, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
@@ -48,13 +48,15 @@ const main = ROWS[0]!.conversation;
 const fifth = ROWS[5]!.conversation;
 
 /** The machine the session works on, and its home. */
+const MACHINES = standInRows("machines", ordered(MachineRow, { key: ["machine"], order: ["sortName", "machine"] }), [
+	{ machine, name: "slayer", sortName: "slayer", usable: true, agentsWork: true, status: "ready" },
+]);
 const MACHINE: StandIn = {
 	serve: (host) => {
+		MACHINES.serve(host);
 		host.serve(
 			Machines,
-			() => ({
-				machines: constant([{ machine, name: "slayer", usable: true, agentsWork: true, status: "online" }]),
-			}),
+			(_params, _principal, _admitted, self) => ({ machines: MACHINES.list(self, "machines").value }),
 			{ admit: () => constant(allow({})) },
 		);
 		const refused = async () => {

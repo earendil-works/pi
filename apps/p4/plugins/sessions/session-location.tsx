@@ -122,7 +122,8 @@ const Movable = memo(function Movable({
 
 /** The line without Configure: the machine's name (This device's folder alone) and the folder, a press opening them. */
 function ReadOnly({ session, value }: { readonly session: SessionId; readonly value: Location }) {
-	const machines = useMachines(session);
+	const machinesHold = useMachines(session);
+	const machines = machinesHold.kind === "ready" ? machinesHold.rows : undefined;
 	const devices = useThings(session, { kind: ThisDevice });
 	const home = useHome(session, value.machine);
 	if (machines === undefined || devices.kind !== "ready") return null;

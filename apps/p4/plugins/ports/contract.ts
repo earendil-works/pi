@@ -16,6 +16,7 @@ import {
 	type IdOf,
 	int,
 	KindName,
+	listOf,
 	lit,
 	method,
 	nul,
@@ -160,12 +161,14 @@ export const PortsId = str<PortsId>();
 
 /**
  * Machine `machine`'s forwards, live, for a person at `workspace` with Read on port forwards `forwards` there who sees
- * the machine there. Its admission carries the machine's kind.
+ * the machine there: whether it can forward now (`status`) and its forwards, a whole list by port (a forward opened,
+ * made public or closed tells its row alone). Its admission carries the machine's kind.
  */
 export const ForwardsOn = portsPlugin.remote("forwards-on", {
-	version: 1,
+	// 2: `status` and `forwards` (a list), not one `machine` value.
+	version: 2,
 	params: { workspace: WorkspaceId, forwards: PortsId, machine: MachineId },
 	hostAddress: () => Server(),
 	admission: obj({ kind: KindName }),
-	state: { machine: MachineForwards },
+	state: { status: ForwardStatus, forwards: listOf(Forward) },
 });

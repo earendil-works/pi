@@ -182,7 +182,7 @@ The contracts' names now (each described in its section):
 | chrome |  |  |  | `Account`, `AppSwitcher`, `AppTiles`, `ChromeChoice`, `ChromeMenu`, `ChromeVariant`, `messages`, `PersonInitial`, `PluginsPage`, `Theme`, `TitleBarItem`, `TitleBarSlotName`, `TitleBarTitle`, `TopBarSlot`, `useChrome` |
 | coding | `CodingApp`, `messages`, `Project`, `ProjectInput`, `ProjectView` |  |  | `CodingRailActions`, `CodingRailRow`, `CodingRailRows`, `CodingRailSection`, `CodingRailSections`, `RailAction`, `RailModel`, `RailRow`, `RailRowView`, `RailView` |
 | control | `ControlPlugins`, `ControlPluginsV1`, `failingPlugins`, `messages`, `PluginState`, `pluginState` |  |  |  |
-| environments | `MachineId`, `MachineRow`, `Machines`, `MachineStatus`, `MachineV1`, `messages`, `ThisDevice` | `checkMachine`, `KeptTerminals`, `keptTerminals`, `MachineAnswer`, `machineAnswer`, `machineAvailable`, `MachineConnection`, `MachineConnections`, `MachineConnector`, `MachineDenial`, `machineDenial`, `machineGone`, `machineHome`, `MachineHost`, `MachineHosts`, `MachineKeep`, `MachinePlatform`, `machineStatus`, `machineTick`, `reachMachine`, `reconnectMachine` | `MachineEnvironment`, `MachineEnvs`, `MachineProcess`, `MachineProcesses`, `MachineProcessOptions`, `MachineProcessStarter` | `MachineSettingsExtras`, `MachineSettingsPart`, `MachineSettingsPartProps`, `MachineSettingsParts`, `useMachines` |
+| environments | `MachineId`, `MachineRow`, `Machines`, `MachineStatus`, `MachineV1`, `messages`, `ThisDevice` | `checkMachine`, `KeptTerminals`, `keptTerminals`, `MachineAnswer`, `machineAnswer`, `machineAvailable`, `MachineConnection`, `MachineConnections`, `MachineConnector`, `MachineDenial`, `machineDenial`, `machineGone`, `machineHome`, `MachineHost`, `MachineHosts`, `MachineKeep`, `MachinePlatform`, `machineStatus`, `machineTick`, `reachMachine`, `reconnectMachine` | `MachineEnvironment`, `MachineEnvs`, `MachineProcess`, `MachineProcesses`, `MachineProcessOptions`, `MachineProcessStarter` | `MachineSettingsExtras`, `MachineSettingsPart`, `MachineSettingsPartProps`, `MachineSettingsParts`, `MachinesHold`, `useMachines` |
 | files | `DownloadLasts`, `FileContent`, `FileEntry`, `FileEntryKind`, `FileName`, `FilePath`, `Files`, `FILES_PAGE`, `FILES_TEXT_MAX`, `FILES_UPLOAD_MAX`, `FilesCompleted`, `FileShown`, `FilesFound`, `FolderEntry`, `FolderEntryOrder`, `FolderListing`, `FolderRead`, `FoundEntry`, `HomeRead`, `messages`, `ReadFailure`, `ShownEntry`, `UPLOADS_FOLDER` |  |  | `BrowseProps`, `FilePane`, `FilePicker`, `FilePlace`, `FilePreview`, `FilesPane`, `FileViewer`, `fileViewer`, `FileViewerProps`, `FileViewers`, `FolderBrowse`, `FolderPicker`, `PickerProps`, `ViewedFile`, `ViewerStatus` |
 | harness | `conversationId`, `ConversationKey`, `conversationKey`, `ExpandedInput`, `ExpandedMention`, `INPUT_ENTRY`, `InputAuthor`, `inputAuthor`, `inputDraft`, `inputMentions`, `Location`, `messages`, `ModelChoice`, `PlacedMention`, `saidParts`, `SentMention`, `THINKING_LEVELS`, `ThinkingLevel`, `ToolsAllowlist` |  | `againWhen`, `answered`, `CodeModeReply`, `CodeModeTool`, `Deadline`, `defineTool`, `DirectTool`, `ExactPart`, `getThing`, `getThingWith`, `GivenAnswer`, `HarnessEffects`, `HarnessLocation`, `HarnessPart`, `HarnessPlugins`, `HarnessSettings`, `HarnessTool`, `HeldThing`, `HeldThings`, `Holding`, `inEffectAt`, `InterfaceHarness`, `InterfaceHarnessParts`, `InterfaceHeld`, `interfaceSlot`, `KindPart`, `KindTool`, `KindTools`, `KindToolsDeclaration`, `KindToolsEntry`, `KnownSettings`, `makeAsAgents`, `MAKER_NOTE`, `makeWorkspaceAsAgents`, `noPlace`, `OpenHarness`, `RunSettings`, `SessionHarness`, `SessionObjects`, `SessionSettings`, `shownText`, `ThingHarness`, `thingHarness`, `ThingHarnessParts`, `thingTools`, `topLevel`, `WORKSPACE_FROM`, `workspaceTools` |  |
 | home | `HomeApp`, `messages` |  |  |  |
@@ -4244,14 +4244,18 @@ Pickers use actor projections, not raw rows:
     device, then the nearest first, and searches on the page by the same word rule, ranking what matches. Making the
     session checks again (`requires`, section 9).
 - **Machine picker:** `Machines { workspace }`: the machines the person may use there, as rows `MachineRow { machine,
-  name, usable, agentsWork, status }` (`machine` the machine thing's, a `MachineId`; `status` the machine's as the
-  keeper last saw it, `unavailable` offline after a failed connect: the folder picker greys it;
-  `useMachines(workspace)`; version 2 added `status`); machines they may only edit show as not usable. Whole and live:
-  one derive over the caller's and the Agents party's `givesTo` answers there, keeping the things whose kind implements
-  the machine interface (an uninstalled kind implements nothing: its things drop out), no query of its own: one pass per
-  change of either answer map, which Chord diffs, so a change no row shows sends nothing. It admits a person or an agent
-  present in the workspace (an answer on its own row), else denied with `notHere`. The server answers the rows in id
-  order; `useMachines` sorts them by name (`compareNames`). **The machine rule** (`machineTick`, `machineAvailable`,
+  name, sortName, usable, agentsWork, status }` (`machine` the machine thing's, a `MachineId`; `sortName` the name folded,
+  `foldName`; `status` the machine's as the keeper last saw it, `unavailable` offline after a failed connect: the folder
+  picker greys it; version 2 added `status`, version 4 made `machines` a list); machines they may only edit show as not
+  usable. `machines` is a whole list, live, by folded name, then id, over a private ordered source per (workspace,
+  caller): one derive over the caller's and the Agents party's `givesTo` answers there, keeping the things whose kind
+  implements the machine interface (an uninstalled kind implements nothing: its things drop out), no query of its own,
+  and each machine's status from the keeper apart from it (a keeper change visits the machines alone); each change is
+  told as the splices of the rows that changed, so a change no row shows sends nothing and one machine's change tells
+  its row alone. Server code reading it once follows the list for the look (`watch`, then `stop`); the attach socket
+  follows it for its whole connection. It admits a person or an agent present in the workspace (an answer on its own
+  row), else denied with `notHere`. `useMachines(workspace)` answers the hold's states: `loading`, `unavailable`
+  (`why`), `failed` (`error`), or `ready` with the rows (`MachinesHold`). **The machine rule** (`machineTick`, `machineAvailable`,
   `machineDenial`, `checkMachine`; `/v1/server/environments`) is the same in the picker, Files (its listings and the folder and file
   pickers; streamed transfers included), Terminals, a new session's start location (R41) and a move: a person needs Use,
   an agent Work; server code always may. `checkMachine` refuses with the message the person or agent reads: not

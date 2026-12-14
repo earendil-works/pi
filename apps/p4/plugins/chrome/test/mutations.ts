@@ -69,8 +69,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "MySignIns lists every sign-in of the person by last use",
 		file: "plugins/sign-in/mine.ts",
-		find: "rows: rows.map((row) => shown(row, byName)),",
-		replace: "rows: rows.slice(1).map((row) => shown(row, byName)),",
+		find: "return { rows: naming.map(rows), moreAfter };",
+		replace: "return { rows: naming.map(rows.slice(1)), moreAfter };",
 		tests: ["plugins/sign-in/test/mine.test.ts"],
 	},
 	{

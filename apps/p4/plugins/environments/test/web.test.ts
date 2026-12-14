@@ -64,7 +64,14 @@ describe("the environments plugin's page side", { skip: BROWSER_SKIP }, () => {
 			await w.shows(`[data-machines^="["]`);
 			const rows = await w.page.browser.evaluate(`document.querySelector("[data-machines]").dataset.machines`);
 			assert.deepEqual(JSON.parse(String(rows)), [
-				{ machine: device, name: "This device", usable: true, agentsWork: true, status: "ready" },
+				{
+					machine: device,
+					name: "This device",
+					sortName: "this device",
+					usable: true,
+					agentsWork: true,
+					status: "ready",
+				},
 			]);
 			// By name (folded, the id breaking ties), whatever the ids' order: four boxes around This device.
 			for (const name of ["zulu box", "Alpha box", "Ärger box", "mango box"])
@@ -79,7 +86,7 @@ describe("the environments plugin's page side", { skip: BROWSER_SKIP }, () => {
 				["Alpha box", "Ärger box", "mango box", "This device", "zulu box"],
 			);
 			await w.probe("machines", { w: elsewhere });
-			await w.shows(`[data-machines="none"]`);
+			await w.shows(`[data-machines="unavailable"]`);
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
 			await w.close();

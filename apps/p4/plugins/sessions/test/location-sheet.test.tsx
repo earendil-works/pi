@@ -5,12 +5,26 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, type FolderPath, memberNames } from "@earendil-works/p4/v1";
-import { type MachineId, Machines, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
+import {
+	allow,
+	constant,
+	BACKGROUND_CONTEXT as context,
+	type FolderPath,
+	memberNames,
+	ordered,
+	type Static,
+} from "@earendil-works/p4/v1";
+import { type MachineId, MachineRow, Machines, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { Files } from "@earendil-works/p4/v1/files";
 import type { Location } from "@earendil-works/p4/v1/harness";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { type PageStandIns, pageStandIns, type StandIn, type StandInPlace } from "@earendil-works/p4/v1/testing/page";
+import {
+	type PageStandIns,
+	pageStandIns,
+	type StandIn,
+	type StandInPlace,
+	standInRows,
+} from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { LocationChoices } from "../location-sheet.tsx";
 import { RecentFolders } from "../own.ts";
@@ -19,16 +33,30 @@ const pi = ids.workspace("pi");
 const device = ids.thing("device", MachineV1) as MachineId;
 const box = ids.thing("box", MachineV1) as MachineId;
 
+/** The machines' order as `Machines` lists them. */
+const MachineOrder = ordered(MachineRow, { key: ["machine"], order: ["sortName", "machine"] });
+
 type Row = { readonly machine: MachineId; readonly name: string; readonly status: "available" | "unavailable" };
 
 /** The machines, each machine's home (`/home/<name>`, or refused) and the person's recent folders (or refused). */
 function served(rows: readonly Row[], options: { readonly homes?: false; readonly recent?: false } = {}): StandIn {
+	// The rows as `Machines` lists them: by folded name, then id.
+	const listed = rows
+		.map(
+			(row) =>
+				({ ...row, sortName: row.name.toLowerCase(), usable: true, agentsWork: true }) as never as Static<
+					typeof MachineRow
+				>,
+		)
+		.sort((a, b) => MachineOrder.compare(a, b));
+	const machines = standInRows("machines", MachineOrder, listed);
 	return {
 		serve: (host) => {
+			machines.serve(host);
 			host.serve(
 				Machines,
-				() => ({
-					machines: constant(rows.map((row) => ({ ...row, usable: true, agentsWork: true }) as never)),
+				(_params, _principal, _admitted, self) => ({
+					machines: machines.list(self, "machines").value,
 				}),
 				{ admit: () => constant(allow({})) },
 			);

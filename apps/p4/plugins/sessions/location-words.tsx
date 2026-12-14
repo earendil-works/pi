@@ -32,7 +32,8 @@ export function LocationWords({
 /** The machine and the folder (see `LocationWords`), read from the machines, This device and the machine's home. */
 function Words({ workspace, value, look }: Pick<LocationPickerProps, "workspace" | "value" | "look">) {
 	const { t } = useMessages(messages);
-	const machines = useMachines(workspace);
+	const machinesHold = useMachines(workspace);
+	const machines = machinesHold.kind === "ready" ? machinesHold.rows : undefined;
 	const home = useHome(workspace, value?.machine);
 	const devices = useThings(workspace, { kind: ThisDevice });
 	// A machine no row names any more (deleted, out of reach): said so, once the machines are known.

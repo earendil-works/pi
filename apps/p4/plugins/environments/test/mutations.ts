@@ -247,16 +247,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a row's usable is the machine rule's answer",
 		file: `${E}/machines.ts`,
-		find: "const usable = machineAvailable(caller, answer);",
-		replace: "const usable = true;",
+		find: "usable: answer.ticks.includes(tick),",
+		replace: "usable: true,",
 		tests: MACHINES,
-	},
-	{
-		rule: "useMachines answers the machines by name (in a browser)",
-		file: `${E}/contract.web.ts`,
-		find: "byName(machines)",
-		replace: "machines",
-		tests: [`${E}/test/web.test.ts`],
 	},
 	{
 		rule: "a row's agentsWork is the Agents party's answer there",
@@ -266,13 +259,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: MACHINES,
 	},
 	{
-		rule: "the picker's rows are in id order",
+		rule: "the picker's rows are by folded name, then id",
 		file: `${E}/machines.ts`,
-		find: ".sort((a, b) => (a.machine < b.machine ? -1 : a.machine > b.machine ? 1 : 0))",
-		replace: "",
+		find: "compare(a.sortName, b.sortName) || compare(a.machine, b.machine)",
+		replace: "compare(a.machine, b.machine)",
 		tests: MACHINES,
-		fails: "the machines by id",
+		fails: "alpha (two, by id), Éclair, This device, Zed",
 	},
+
 	{
 		rule: "the picker admits only a caller present in the workspace",
 		file: `${E}/machines.ts`,

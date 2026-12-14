@@ -40,7 +40,7 @@ import { messages } from "./messages.ts";
 import { RecentFolders } from "./own.ts";
 
 /** A machine's row as `useMachines` answers it. */
-type MachineRow = NonNullable<ReturnType<typeof useMachines>>[number];
+type MachineRow = Extract<ReturnType<typeof useMachines>, { kind: "ready" }>["rows"][number];
 
 /**
  * The choices (see the file's head): `onPick` gets the folder picked; `nullIsHome`, whether a `null` value is This
@@ -59,7 +59,8 @@ export function LocationChoices({
 }) {
 	const devices = useThings(workspace, { kind: ThisDevice });
 	const device = devices.kind === "ready" ? (devices.rows[0]?.thing as MachineId | undefined) : undefined;
-	const machines = useMachines(workspace);
+	const machinesHold = useMachines(workspace);
+	const machines = machinesHold.kind === "ready" ? machinesHold.rows : undefined;
 	const [chosen, setChosen] = useState<MachineId | undefined>(value?.machine);
 	// Browsing a machine from a folder (`null`: its home); `undefined` while choosing.
 	const [browsing, setBrowsing] = useState<{ readonly machine: MachineId; readonly start: FolderPath | null }>();

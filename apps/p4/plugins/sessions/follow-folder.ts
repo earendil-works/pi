@@ -72,7 +72,12 @@ export const followFolder: MoveOption = {
 			host,
 			Machines,
 			{ workspace: to },
-			(ref) => ref.machines.value.find(({ machine }) => machine === location.machine),
+			async (ref) => {
+				// A list: followed for one look, then let go.
+				const watch = await ref.machines.watch(context);
+				await watch.stop();
+				return watch.value.rows.find(({ machine }) => machine === location.machine);
+			},
 			context,
 		);
 		if (machine === undefined || !machine.usable || !machine.agentsWork) return undefined;
