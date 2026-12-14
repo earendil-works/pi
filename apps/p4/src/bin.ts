@@ -762,9 +762,9 @@ type ListedPi = {
  */
 async function list(json: boolean): Promise<void> {
 	const listed: ListedPi[] = [];
-	for (const pi of await pis()) {
-		const row = await listedOf(pi.name, pi.dirs);
-		if (row !== undefined) listed.push(row);
+	for (const { name, dirs } of await pis()) {
+		const pi = await listedOf(name, dirs);
+		if (pi !== undefined) listed.push(pi);
 	}
 	if (json) console.log(JSON.stringify({ v: 1, pis: listed }));
 	else printListed(listed);

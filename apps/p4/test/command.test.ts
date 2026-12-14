@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { access, chmod, cp, mkdir, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
-import { dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, it, type TestContext } from "node:test";
 import { promisify } from "node:util";
@@ -26,6 +26,7 @@ import { FileSystemSyncRemote, NodeExecutionEnv, OneThing, ServerRuntime, Things
 import { testServer, within } from "@earendil-works/p4/v1/testing";
 import { RESTART_EXIT, serverLog } from "../src/files.ts";
 import { COMMAND, SUPERVISOR } from "../src/install.ts";
+import { pipeOf } from "../src/local-pipe.ts";
 import { ASK_MS, askServer, exchange, serverSocket, supervisorSocket, takeSocket } from "../src/local-socket.ts";
 import { ThingsStore } from "../src/things/contract.server.ts";
 import { storeWithWriter } from "./store-with-writer.ts";
@@ -808,6 +809,38 @@ describe("the p4 command", { concurrency: true }, () => {
 		);
 	});
 
+	// Astra, ERNDL-1693's last review round (nit): a holder that could not prove it is this Pi's, of the supervisor's
+	// pipe or of the server's, is said by its code in the JSON, the hosts' match, and by its words in the text. Windows
+	// only: there another process may hold a channel's pipe name (local-pipe.ts); a POSIX socket is proven by its file.
+	it(
+		"says a holder that could not prove it is this Pi's by its code in the JSON, its words in the text",
+		{
+			skip: process.platform !== "win32",
+		},
+		async (t) => {
+			const { p4, dataDir, configDir } = await homeOf(t);
+			await mkdir(dataDir, { recursive: true, mode: 0o700 });
+			await mkdir(configDir, { recursive: true, mode: 0o700 });
+			await writeFile(join(configDir, "pi.json"), "{}");
+			const said = async () => {
+				const [list, json] = await Promise.all([p4("list"), p4("list", "--json")]);
+				const listed = JSON.parse(json.out) as { pis: { name: string; state: string }[] };
+				return { text: list.out, codes: listed.pis.map(({ name, state }) => ({ name, state })) };
+			};
+			await unprovenHolder(t, supervisorSocket(dataDir));
+			const supervisor = await said();
+			assert.match(
+				supervisor.text,
+				/^default\s+supervisor's pipe held by a process that could not prove it is this Pi's\s/m,
+			);
+			assert.deepEqual(supervisor.codes, [{ name: "default", state: "supervisorUnproven" }]);
+			await unprovenHolder(t, serverSocket(dataDir));
+			const server = await said();
+			assert.match(server.text, /^default\s+held by a process that could not prove it is this Pi's server\s/m);
+			assert.deepEqual(server.codes, [{ name: "default", state: "unproven" }]);
+		},
+	);
+
 	// Opus, review round 3 (S2): on Linux any local user can hold the abstract socket that guards a take; a start then
 	// waited for ever, silently, and every `p4` left a supervisor behind.
 	it("fails a start whose take guard stays held, naming the guard", async (t) => {
@@ -1050,3 +1083,22 @@ describe("the p4 command", { concurrency: true }, () => {
 		}
 	});
 });
+
+/**
+ * Another process's hold of the pipe of the channel `path` (Windows), until the case ends: it answers each nonce with a
+ * proof made of no key, beside a key file it did not write, so it never proves it is this Pi's.
+ */
+async function unprovenHolder(t: TestContext, path: string): Promise<void> {
+	const sockets = new Set<Socket>();
+	const server = createServer((socket) => {
+		sockets.add(socket);
+		socket.setEncoding("utf8");
+		socket.on("data", () => socket.write(`${"0".repeat(64)}\n`));
+	});
+	await new Promise<void>((resolve) => server.listen(pipeOf(path), resolve));
+	await writeFile(join(dirname(path), `${basename(path, ".sock")}.key`), "a".repeat(64));
+	t.after(() => {
+		for (const socket of sockets) socket.destroy();
+		return new Promise<void>((resolve) => server.close(() => resolve()));
+	});
+}
