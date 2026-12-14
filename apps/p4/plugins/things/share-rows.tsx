@@ -173,6 +173,7 @@ export const ShareRows = memo(function ShareRows({
 				<AddPeople
 					home={home}
 					onClose={() => setOpen(undefined)}
+					rows={sorted}
 					share={share}
 					thing={thing}
 					workspace={workspace}

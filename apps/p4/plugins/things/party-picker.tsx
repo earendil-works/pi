@@ -30,7 +30,8 @@ import { usePartyLabel, usePartyMark } from "./party-label.ts";
 /**
  * The persons and groups (`people`) or the sessions' agents (`agents`) offered in `workspace`, searched;
  * `parties: "persons"` keeps only the persons (a group's members: a group is never one); `onPick` gets the one chosen,
- * `picked` the one marked chosen; while `disabled` (a single choice's write on its way) no row takes a pick.
+ * `picked` the one marked chosen; while `disabled` (a single choice's write on its way) no row takes a pick;
+ * `onSearch` hears each change of the search (a pick kept by its caller is no longer what the rows show).
  */
 export function PartyPicker({
 	workspace,
@@ -40,6 +41,7 @@ export function PartyPicker({
 	picked,
 	disabled = false,
 	onPick,
+	onSearch,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly purpose: "people" | "agents";
@@ -48,8 +50,13 @@ export function PartyPicker({
 	readonly picked?: string;
 	readonly disabled?: boolean;
 	readonly onPick: (row: PickerRow) => void;
+	readonly onSearch?: () => void;
 }) {
 	const [query, setQuery] = useState("");
+	const search = (next: string) => {
+		setQuery(next);
+		onSearch?.();
+	};
 	const partyLabel = usePartyLabel();
 	const render = (row: PickerRow) => (
 		<PartyChoice
@@ -63,7 +70,7 @@ export function PartyPicker({
 	);
 	return (
 		<Stack data-things-picker={purpose} gap="xSmall">
-			<SearchField data={{ "data-things-picker-query": "" }} onChange={setQuery} placeholder={label} value={query} />
+			<SearchField data={{ "data-things-picker-query": "" }} onChange={search} placeholder={label} value={query} />
 			{purpose === "agents" ? (
 				<AgentRows query={query} render={render} workspace={workspace} />
 			) : (
