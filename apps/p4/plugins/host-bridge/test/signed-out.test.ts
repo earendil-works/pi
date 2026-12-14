@@ -52,7 +52,7 @@ describe("the signed-out page's bridge", () => {
 		assert.deepEqual(sent, [HELLO, signedOut(1), ready(1), signedOut(2), ready(5)]);
 	});
 
-	it("ignores a malformed hello quietly: a name empty or too long, a sparse list, too many names, another version", async () => {
+	it("ignores a malformed hello quietly: a name empty or too long, a sparse list, too many names, another version, numbered 0 or below", async () => {
 		const sparse = ["signIn"];
 		sparse.length = 3;
 		for (const malformed of [
@@ -65,6 +65,7 @@ describe("the signed-out page's bridge", () => {
 			),
 			hello(1, "signIn"),
 			{ ...hello(1, ["signIn"]), version: 2 },
+			hello(0, ["signIn"]),
 			{ ...hello(1, ["signIn"]), sequence: -1 },
 		])
 			await host(malformed);

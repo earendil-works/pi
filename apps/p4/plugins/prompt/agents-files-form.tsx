@@ -32,7 +32,7 @@ import {
 	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { memo, useMemo, useState } from "react";
-import { AgentsFilesList } from "./agents-files-list.ts";
+import { AgentsFilesList, applied } from "./agents-files-list.ts";
 import { AgentsFilesKind, type AgentsFilesSwitches } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { type ListAt, type PlaceLine, PlaceList } from "./place-location.tsx";
@@ -132,10 +132,11 @@ const Files = memo(function Files({
 	const hold = useHeld(AgentsFilesList, { workspace, machine, folder }, FILES);
 	if (hold.kind === "unavailable") return <Line line="denied" />;
 	if (hold.kind === "failed") return <Line line="failed" />;
-	const found = hold.kind === "ready" ? hold.held.data.files : undefined;
-	if (found === undefined || found.kind === "reading") return <Line line="reading" />;
-	if (found.kind === "failed") return <Line line="failed" />;
-	const paths = found.files.filter((file) => switches[file.source]).map((file) => file.path);
+	if (hold.kind === "loading") return <Line line="reading" />;
+	const { status, files } = hold.held.data;
+	if (status === "reading") return <Line line="reading" />;
+	if (status === "failed") return <Line line="failed" />;
+	const paths = applied(files.rows, switches);
 	if (paths.length === 0) return <Line line="none" />;
 	return (
 		<>
@@ -147,8 +148,8 @@ const Files = memo(function Files({
 	);
 });
 
-/** What `Files` reads of the list: the files found. */
-const FILES = ["files"] as const;
+/** What `Files` reads of the list: how the look stands, and the files found. */
+const FILES = ["status", "files"] as const;
 
 /** Each heading's text. */
 const HEADINGS = { session: "agentsFilesSession", new: "agentsFilesNew" } as const;
@@ -164,7 +165,7 @@ const LINES = {
 } as const;
 
 /** One line under the switches instead of the files. */
-function Line({ line }: { readonly line: PlaceLine | "failed" | "none" }) {
+function Line({ line }: { readonly line: PlaceLine }) {
 	const { t } = useMessages(messages);
 	return <RowNote data={{ "data-agents-files-state": line }}>{t(LINES[line])}</RowNote>;
 }

@@ -11,6 +11,7 @@ import { compareNames, type PathRow, type WorkspaceId } from "@earendil-works/p4
 import {
 	AppCannotShow,
 	type AppProps,
+	ErrorLine,
 	HostedView,
 	Settings,
 	type Target,
@@ -40,13 +41,18 @@ export function HubAppView({ root, path, focus, route }: AppProps<HubMode>) {
 
 /**
  * The teams right below the hub, by name: a present one is a link to it (by its id: the page finds its path on
- * arrival), an inert one (on the way to a team below) is named.
+ * arrival), an inert one (on the way to a team below) is named; a hub that failed to load says why.
  */
 function Teams({ root }: { readonly root: WorkspaceId }) {
 	const links = useLinks();
 	const hub = useWorkspace(root, CHILDREN);
 	const level = hub.kind === "ready" ? hub.held.data.children : undefined;
-	const teams = useMemo(() => (level?.rows ?? []).filter((row) => row.kind === Team.name).sort(compareNames), [level]);
+	const teams = useMemo(
+		() => (level === undefined ? [] : level.rows.filter((row) => row.kind === Team.name).sort(compareNames)),
+		[level],
+	);
+	if (hub.kind === "failed") return <ErrorLine text={hub.error} />;
+	if (hub.kind !== "ready") return null;
 	return (
 		<Stack gap="xSmall">
 			{teams.map((row) =>

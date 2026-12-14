@@ -143,7 +143,8 @@ export function DefaultsSettings({
 			<DefaultsRows
 				disabled={action.pending}
 				onChange={
-					edit === undefined ? undefined : (changed) => void action.run((ctx) => edit.setFields(changed, ctx))
+					// Live picks: one while the last is out goes too (`overlap`), the latest wins.
+					edit === undefined ? undefined : (changed) => void action.overlap((ctx) => edit.setFields(changed, ctx))
 				}
 				value={held.data.defaults}
 				workspace={workspace}
@@ -168,7 +169,8 @@ function DefaultsRows({
 	readonly onChange: ((changed: Partial<SessionDefaults>) => void) | undefined;
 	readonly disabled?: boolean;
 }) {
-	const models = useSessionModels(workspace, "new");
+	const held = useSessionModels(workspace, "new");
+	const models = held.kind === "ready" ? held.rows : undefined;
 	const { t } = useMessages(messages);
 	return (
 		<>
@@ -204,6 +206,9 @@ function DefaultsRows({
 					onChange={onChange === undefined ? undefined : (shared) => onChange({ shared })}
 				/>
 			</RowList>
+			{held.kind === "failed" || held.kind === "unavailable" ? (
+				<ErrorLine text={held.kind === "failed" ? held.error : held.why} />
+			) : null}
 		</>
 	);
 }

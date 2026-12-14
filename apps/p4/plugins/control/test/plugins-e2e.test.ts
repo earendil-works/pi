@@ -370,6 +370,14 @@ describe("pi.control.plugins end to end", () => {
 			const { t, userRoot } = await serverWith({ "fresh.worker.ts": WEB_OK });
 			const view = await ownersView(t);
 			const owner = await machineOwner(t, context);
+			// A worker ran once, so worker facets run: an edit of one is a change to apply. It is gone before the apply.
+			await letIn(t.host, ids.session("s0"), owner, context);
+			const first = await (await t.client(owner, context)).get(Probe, { session: ids.session("s0") }, context);
+			await failuresWhen(view, (hosts) => hosts.some(({ host }) => isSession(host, "s0")), "s0 running");
+			const crashing = first.crash(context).catch(() => {});
+			first.release();
+			await crashing;
+			await failuresWhen(view, (hosts) => !hosts.some(({ host }) => isSession(host, "s0")), "s0 gone");
 			await letIn(t.host, ids.session("s1"), owner, context);
 			const runner = (await t.host.registry(WorkerRunners, context)).value!;
 			const reload = runner.reload.bind(runner);

@@ -43,7 +43,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import { saveSignInCredential } from "@earendil-works/p4/v1/server/auth";
-import { Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
+import { Secrets, valueUnavailable, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { type CredentialRow, ModelProviderTypes } from "./contract.server.ts";
 import { type LoginSource, ModelId, ProviderId, ProviderTypeId, SignInMethod } from "./contract.ts";
 import {
@@ -145,7 +145,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					const noLogins: ProviderId[] = [];
 					for await (const { provider, token } of rows.rows(query(Rows), ctx)) {
 						if (token === "") noLogins.push(provider);
-						else await secrets.keepOnly({ thing: provider, token }, ctx);
+						else await secrets.keepOnly({ thing: provider, tokens: [token] }, ctx);
 					}
 					if (noLogins.length > 0) {
 						await self.tx(async (tx) => {
@@ -309,7 +309,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				try {
 					return await withSecret(secrets, { thing: provider, token }, decodeCredential, context);
 				} catch (error) {
-					if (unusable(error) || lost(error)) return undefined;
+					if (unusable(error) || valueUnavailable(error)) return undefined;
 					throw error;
 				}
 			};
@@ -404,31 +404,42 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						tx.put(device, { slot: PI_SLOT, device: made });
 						return made;
 					}, ctx),
-				logins: async (_args, ctx) => {
+				logins: async ({ among }, ctx) => {
 					const found: CarriedLogin[] = [];
-					for await (const { provider, providerType, token, variable } of rows.rows(query(Rows), ctx)) {
-						const credential = token === "" ? undefined : await readable(provider, token, ctx);
-						if (credential !== undefined) found.push({ provider, providerType, variable, credential });
+					for (const provider of among) {
+						const row = await read(provider, ctx);
+						if (row === undefined || row.token === "") continue;
+						const credential = await readable(provider, row.token, ctx);
+						if (credential === undefined) continue;
+						found.push({ provider, providerType: row.providerType, variable: row.variable, credential });
 					}
 					return found;
 				},
-				placeOf: async ({ providerType, variable, credential }, ctx) => {
+				placeOf: async ({ providerType, variable, credential, among, match }, ctx) => {
+					// `logins` of the old Pi answered it: a credential its vault held, so pi-ai's (the carry-over sealed it
+					// on the way, the schema only says JSON).
 					const carried = credential as Credential;
 					let place: LoginPlace = { kind: "none" };
+					let sameLogin: ProviderId | undefined;
 					// The whole table, in key order: a Pi's model providers are few, and none is indexed by provider type.
 					for await (const row of rows.rows(query(Rows), ctx)) {
-						if (row.providerType !== providerType) continue;
+						if (row.providerType !== providerType || !among.includes(row.provider)) continue;
 						const stored = row.token === "" ? undefined : await readable(row.provider, row.token, ctx);
 						if (stored !== undefined) {
-							if (sameCredential(stored, carried)) return { kind: "holds", provider: row.provider };
+							if (!sameCredential(stored, carried)) continue;
+							if (row.variable === variable) return { kind: "holds", provider: row.provider };
+							// The same login from another source: it takes the carried one's (not matching `variable`).
+							if (match !== "variable") sameLogin ??= row.provider;
 							continue;
 						}
-						// The first that can't be used, unless a later one follows the same variable.
-						if (place.kind === "none" || (row.variable === variable && variable !== "")) {
+						// The first that can't be used (matching `variable` or `own`, only one following the same
+						// variable), unless a later one follows the same variable.
+						const sameVariable = row.variable === variable && variable !== "";
+						if ((place.kind === "none" && match === "any") || sameVariable) {
 							place = { kind: "signInAgain", provider: row.provider };
 						}
 					}
-					return place;
+					return sameLogin === undefined ? place : { kind: "signInAgain", provider: sameLogin };
 				},
 			};
 		},
@@ -442,18 +453,22 @@ function variableOf(source: LoginSource | undefined): string {
 }
 
 /**
- * Whether two credentials are the same login: the same API key, or the same OAuth refresh token (an OAuth login's
- * access token changes at each refresh). Field by field, never serialized.
+ * Whether two credentials are the same login: the same API key with the same provider-scoped settings (`env`: an AWS
+ * profile, a Cloudflare account; Bedrock's profiles hold no key), or the same OAuth refresh token (an OAuth login's
+ * access token changes at each refresh). An OAuth credential without a refresh token (OpenRouter's: its access token
+ * is a lasting key) compares by its access token. Field by field, never serialized.
  */
 function sameCredential(a: Credential, b: Credential): boolean {
-	if (a.type === "api_key") return b.type === "api_key" && a.key === b.key;
-	return b.type === "oauth" && a.refresh === b.refresh;
+	if (a.type === "api_key") return b.type === "api_key" && a.key === b.key && sameEnv(a.env ?? {}, b.env ?? {});
+	if (b.type !== "oauth") return false;
+	if (a.refresh !== "" || b.refresh !== "") return a.refresh === b.refresh;
+	return a.access === b.access;
 }
 
-/** Whether `error` says the credential's secret is not bound here or its vault's key is not on this machine. */
-function lost(error: unknown): boolean {
+/** Whether two credentials' provider-scoped settings hold the same values under the same names. */
+function sameEnv(a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>): boolean {
+	const names = Object.keys(a);
 	return (
-		error instanceof PluginError &&
-		(error.code === "pi.secrets.access-denied" || error.code === "pi.secrets.key-missing")
+		names.length === Object.keys(b).length && names.every((name) => Object.hasOwn(b, name) && a[name] === b[name])
 	);
 }

@@ -33,6 +33,7 @@ import {
 	type MachineProcess,
 	type MachineProcessOptions,
 } from "@earendil-works/p4/v1/worker/environments";
+import { SshAccess } from "../access.ts";
 import { SshHost, type SshHostId, type SshHostInput } from "../contract.ts";
 import { SshDraft, type TestArgs, type TestRun } from "../own.ts";
 
@@ -77,7 +78,9 @@ export async function e2eWorld(): Promise<E2eWorld> {
 		return byKind.get(SshHost.name)!;
 	};
 	const drafting: E2eWorld["drafting"] = (fn) =>
-		t.host.root(async (ctx) => fn(await ctx.get(SshDraft, { workspace }), ctx), context, { principal: owner });
+		t.host.root(async (ctx) => fn(await ctx.get(SshDraft, { workspace, machine: "" }), ctx), context, {
+			principal: owner,
+		});
 	return {
 		t,
 		h,
@@ -87,13 +90,14 @@ export async function e2eWorld(): Promise<E2eWorld> {
 		test: (args) =>
 			drafting(async (draft, ctx) => {
 				const id = await draft.test(args, ctx);
-				const ended = await until(
+				await until(
 					draft.run,
 					(run) => run !== null && run.run === id && run.status !== "running",
 					within("the test's end", ctx),
 				);
-				// The run waited for is the one asked for.
-				return ended!;
+				// The run waited for is the one asked for, as the writer keeps it: every step.
+				const kept = await (await ctx.get(SshAccess, {})).runs.get(owner.person, ctx);
+				return kept!.run!.test;
 			}),
 		make: (name, input) =>
 			t.host.root(async (ctx) => {

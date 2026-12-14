@@ -1,19 +1,19 @@
 // The phone's sheets (`page-sheets.tsx`) in a browser: the account sheet (the person's own page, Sign out), a pick
 // taking the sheet's entry for the new page (no sheet entry left behind), Back closing it first; once its close
 // resolves (the history back on its base entry), nothing of it is shown or hit-testable, light and dark; the corner
-// button's apps sheet over a whole-page view, its app entries links to their destinations (a tap going there, a new-tab
-// click the browser's with the sheet left open); Pi held once by the frame, a sheet's open adding no hold; the View
-// sheet's "This tab" filled by the top view's slot (home's app's too). In an app (ERNDL-1209) the account sheet, a
+// button's apps sheet over a whole-page view, a new-tab click on an entry the browser's with the sheet left open (its
+// entries' links and Pi held once by the frame: `page-sheets.test.tsx`, ERNDL-1768); the View sheet's "This tab"
+// filled by the top view's slot (home's app's too). In an
+// app (ERNDL-1209) the account sheet, a
 // `SheetFrame` drawer, keeps out of the top inset and the titlebar area. Skipped without `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, PHONE } from "@earendil-works/p4/v1/testing";
-import { recordFrames, sentHolds } from "../../../test/page-tools.ts";
 import { setTitlebarArea, titlebarAreas } from "../../../test/titlebar-area.ts";
 import { eventually } from "../../../test/until.ts";
-import { at, chromePage, clickElsewhere, openPages, ownerPage, pathTo } from "./chrome-page.ts";
+import { at, chromePage, clickElsewhere, openPages, pathTo } from "./chrome-page.ts";
 
 describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 	it("the account sheet: a pick pops it before it goes; Back closes it first", async () => {
@@ -105,29 +105,6 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 		);
 	});
 
-	// Astra, round 1, should 7: the app entries' links held `#`, so a copied link was the current page.
-	it("the apps sheet's app entries are links to their destinations, a tap going there", async () => {
-		await chromePage(
-			"kim",
-			async (page, { pi, A, C }) => {
-				await page.open(pathTo([pi, A, C], "?view=p4-test-app.whole"));
-				await page.browser.click(`[data-corner-button="phone"]`);
-				const href = (selector: string) =>
-					`document.querySelector('[data-apps-sheet] ${selector}')?.getAttribute("href")`;
-				// Each entry links to C's arrival address in its app (replaced by the full one on arrival).
-				await page.browser.wait(
-					`${href(`[data-switcher-app="p4-test-home.launcher"]`)} === ${JSON.stringify(`/at/w/${C}?app=p4-test-home.launcher`)}`,
-				);
-				await page.browser.wait(
-					`${href(`[data-switcher-app="p4-test-app.nested"]`)} === ${JSON.stringify(`/at/w/${C}?app=p4-test-app.nested`)}`,
-				);
-				await page.browser.click(`[data-apps-sheet] [data-switcher-app="p4-test-home.launcher"]`);
-				await at(page, pathTo([pi, A, C], "?app=p4-test-home.launcher"));
-			},
-			{ viewport: PHONE, plugins: ["test/plugins/test-home"] },
-		);
-	});
-
 	// Astra, round 3: the same for the phone's links (a Ctrl+click from a keyboard-and-mouse tablet): the link opens in
 	// another tab and the sheet stays open.
 	it("the apps sheet leaves a new-tab click on an entry to the browser: another tab, the sheet still open", async () => {
@@ -158,22 +135,8 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 		);
 	});
 
-	it("holds Pi once, by the frame: the account sheet's open adds no hold", async () => {
-		await ownerPage([], { viewport: PHONE }, async (page) => {
-			await recordFrames(page);
-			await page.open("/");
-			// Pi held as `useWorkspace(PI_WORKSPACE)` does (`""`): by the frame, with no app to reach, before the sheet opens.
-			const piHolds = async () =>
-				(await sentHolds(page)).filter(
-					({ contract, params }) => contract === "pi.things.workspace" && JSON.parse(params).workspace === "",
-				).length;
-			await eventually(piHolds, (n) => n === 1);
-			await page.browser.click("[data-account-menu]");
-			await page.browser.wait(`document.querySelector("[data-account-sheet] [data-account-me]") !== null`);
-			assert.equal(await piHolds(), 1);
-		});
-	});
-
+	// The View sheet kept open while its view stays is a browser case: jsdom renders no change of the slot as the sheet
+	// mounts, so a sheet that closed itself then stays open there (ERNDL-1768).
 	it("the View sheet: This tab from the top view's slot", async () => {
 		await chromePage(
 			"anna",

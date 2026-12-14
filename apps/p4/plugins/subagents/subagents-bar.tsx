@@ -11,11 +11,10 @@ import { Chip, Popover } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { useMessages, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
-import { markOf, SessionMark } from "@earendil-works/p4/v1/web/sessions";
+import { SessionMark } from "@earendil-works/p4/v1/web/sessions";
 import { type OpenConversation, useOpenConversation } from "@earendil-works/p4/v1/web/transcript";
 import { memo, type RefObject, useCallback, useLayoutEffect, useRef, useState } from "react";
-import { AgentList, runMark } from "./agent-list.tsx";
+import { AgentList, runStatus } from "./agent-list.tsx";
 import { type Agents, type Subagent, useAgents } from "./agents.ts";
 import { messages } from "./messages.ts";
 import styles from "./subagents.module.css";
@@ -124,27 +123,20 @@ const SubagentChip = memo(function SubagentChip({
 	readonly shown: boolean;
 	readonly onOpen: OpenConversation | undefined;
 }) {
-	const mark = runMark(row.run);
+	const status = runStatus(row.run);
 	return (
 		<Chip.Root
 			className={styles.chip}
 			data-cut={shown ? undefined : ""}
 			data-subagents-chip={name}
 			data-subagents-chip-state={row.run.kind}
-			render={
-				<button
-					{...PANE_OPENS}
-					onClick={() => onOpen?.(row.conversation)}
-					tabIndex={shown ? 0 : -1}
-					type="button"
-				/>
-			}
+			render={<button onClick={() => onOpen?.(row.conversation)} tabIndex={shown ? 0 : -1} type="button" />}
 			variant="soft"
 		>
 			{/* An idle one has no mark: no empty slot before its name. */}
-			{markOf(mark) === "idle" ? null : (
+			{status === "idle" ? null : (
 				<Chip.Icon>
-					<SessionMark row={mark} />
+					<SessionMark reason={row.run.kind === "failed" ? row.run.reason : undefined} status={status} />
 				</Chip.Icon>
 			)}
 			<Chip.Label>{name}</Chip.Label>

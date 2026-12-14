@@ -1,0 +1,10 @@
+/*
+ * A message's or a result's pictures (images.tsx): never selected, also where they sit in selectable content (a call's
+ * card): a long press on a picture on iOS would start a selection instead of opening it, and the cells' words ("+3",
+ * "Couldn't load the picture.") are the grid's chrome.
+ */
+
+.grid {
+	-webkit-user-select: none;
+	user-select: none;
+}

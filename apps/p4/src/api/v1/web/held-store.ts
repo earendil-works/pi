@@ -3,7 +3,8 @@
 // `HELD_LINGER_MS`, still following what its takes named, so Back, Forward and a switch between tabs or screens within
 // that time reopen what was shown with no message; at most `HELD_LINGER_CAP` references linger after each synchronous
 // burst: one queued microtask releases the oldest still unused first. References in use never count toward the cap and
-// are never released. A hold the host refuses is a refusal shared by the readers that come while one reads it,
+// are never released. A call out on a reference (`useAction`'s, through `keep`) counts as a user until it settles, so
+// no linger or cap cancels it. A hold the host refuses is a refusal shared by the readers that come while one reads it,
 // attempted anew once none does. Browser only (base).
 
 import {
@@ -55,6 +56,8 @@ export class HeldStore {
 	readonly #options: HeldOptions;
 	readonly #entries = new Map<Contract, Map<string, Entry>>();
 	readonly #lingering = new Set<Entry>();
+	/** Each filed entry by its reference, for `keep` (one reference is one entry's); an entry filed no more leaves it. */
+	readonly #byRef = new WeakMap<object, Entry>();
 	/** Whether a turn's end is to keep the cap (see `HELD_LINGER_CAP`): one queued per burst. */
 	#capQueued = false;
 	/**
@@ -123,6 +126,7 @@ export class HeldStore {
 			const byKey = this.#entries.get(Type) ?? new Map<string, Entry>();
 			byKey.set(key, entry);
 			this.#entries.set(Type, byKey);
+			this.#byRef.set(ref, entry);
 			this.#follow(entry);
 		} else if (follow !== undefined) {
 			try {
@@ -133,18 +137,29 @@ export class HeldStore {
 				return refusedAlone(error);
 			}
 		}
+		// The entry was made for `Type`.
+		return { kind: "held", ref: entry.ref as Reference<C>, give: this.#used(entry) };
+	}
+
+	/**
+	 * Keeps `ref`'s entry while a call is out on it (`useAction`'s): one more user, so neither the linger nor the
+	 * cap releases it; the answer gives the user back, once (with none left, it lingers as any reference just left). A
+	 * reference filed here no more (released, ended) or never (another host's) keeps nothing.
+	 */
+	keep(ref: object): () => void {
+		const entry = this.#byRef.get(ref);
+		if (entry === undefined || entry.ref.state.value.kind === "ended") return NOTHING_TO_GIVE;
+		return this.#used(entry);
+	}
+
+	/** `entry` with one more user; the answer takes the user back, once. */
+	#used(entry: Entry): () => void {
 		this.#use(entry);
-		const used = entry;
 		let given = false;
-		return {
-			kind: "held",
-			// The entry was made for `Type`.
-			ref: used.ref as Reference<C>,
-			give: () => {
-				if (given) return;
-				given = true;
-				this.#unuse(used);
-			},
+		return () => {
+			if (given) return;
+			given = true;
+			this.#unuse(entry);
 		};
 	}
 
@@ -293,6 +308,7 @@ export class HeldStore {
 		entry.timer = undefined;
 		entry.lease = undefined;
 		this.#lingering.delete(entry);
+		this.#byRef.delete(entry.ref);
 		const byKey = this.#entries.get(entry.Type);
 		if (byKey?.get(entry.key) !== entry) return;
 		byKey.delete(entry.key);

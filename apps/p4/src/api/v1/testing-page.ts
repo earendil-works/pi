@@ -35,3 +35,4 @@ export {
 	standInRows,
 	standInValue,
 } from "./testing/page/stand-in.ts";
+export type { ElementSize } from "./testing/page/window.ts";

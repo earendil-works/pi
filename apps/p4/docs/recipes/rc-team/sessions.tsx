@@ -1,9 +1,16 @@
 // The sessions view on Pi: the sessions right in it, newest first, a page at a time, each a link to it with its
 // status mark, bold while unread for the reader.
 import { Button, ButtonLink, Stack } from "@earendil-works/elanor-react";
-import type { SelectionRow, WorkspaceId } from "@earendil-works/p4/v1";
-import { useAction, useLinks, useMessages, useSelection, type WorkspaceViewProps } from "@earendil-works/p4/v1/web";
-import { markOf, SessionMark } from "@earendil-works/p4/v1/web/sessions";
+import type { SelectionRow } from "@earendil-works/p4/v1";
+import {
+	ErrorLine,
+	useAction,
+	useLinks,
+	useMessages,
+	useSelection,
+	type WorkspaceViewProps,
+} from "@earendil-works/p4/v1/web";
+import { markOf, reasonOf, SessionMark } from "@earendil-works/p4/v1/web/sessions";
 import { memo } from "react";
 import { TeamSessions } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -19,27 +26,24 @@ export function Sessions({ workspace }: WorkspaceViewProps<undefined>) {
 	return (
 		<Stack gap="xSmall">
 			{rows.rows.map((row) => (
-				// The Selection's one kind is the session workspace kind: every row is keyed by a workspace's id.
-				<SessionRow
-					key={row.row}
-					row={row}
-					href={links.href({ kind: "workspace", workspace: row.row as WorkspaceId })}
-				/>
+				<SessionRow key={row.row} row={row} href={links.href({ kind: "workspace", workspace: row.row })} />
 			))}
 			{rows.moreAfter && (
 				<Button hierarchy="tertiary" pending={action.pending} onClick={() => action.run((ctx) => rows.more(ctx))}>
 					{t("more")}
 				</Button>
 			)}
+			<ErrorLine text={action.error} />
 		</Stack>
 	);
 }
 
 /** One session: a link to it, its mark and name, bold while unread. */
 const SessionRow = memo(function SessionRow({ row, href }: { readonly row: SelectionRow; readonly href: string }) {
+	const status = markOf(row);
 	return (
-		<ButtonLink hierarchy="tertiary" className={markOf(row) === "unread" ? styles.unread : undefined} href={href}>
-			<SessionMark row={row} /> {row.name}
+		<ButtonLink hierarchy="tertiary" className={status === "unread" ? styles.unread : undefined} href={href}>
+			<SessionMark reason={reasonOf(row)} status={status} /> {row.name}
 		</ButtonLink>
 	);
 });

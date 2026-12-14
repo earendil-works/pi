@@ -40,6 +40,7 @@
 
 .sign {
 	color: var(--semantic-color-text-secondary);
+	-webkit-user-select: none;
 	user-select: none;
 }
 
@@ -91,13 +92,17 @@
 	align-self: flex-start;
 }
 
-/* Under a block: why a command failed, in the negative colour; a quiet note (its output's file). */
+/* Under a block: why a command failed, in the negative colour; a quiet note (its output's file). Both selectable, as
+ * the code above them is (the page's default is none, reset.css): a failure's words and a file's path get copied. */
 .error,
 .note {
 	margin: 0;
 	font: var(--semantic-typography-ui-tertiary);
 	overflow-wrap: anywhere;
 	white-space: pre-wrap;
+	cursor: auto;
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 .error {

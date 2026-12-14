@@ -1,10 +1,10 @@
-// The watcher's marks and rollouts (slice 7c §5). The watcher marks what changed and never applies it: `dirty` for a
-// plugin whose file changed (a contract file: every plugin that copies it), `install` for a changed `package.json`,
-// `set` when a plugin directory or facet file is added or removed, `base` naming the app's own files that changed.
-// The app builds the dirty plugins and rolls the build out over its hosts in order; a rollout clears the marks of the
-// plugins it applied on every step. Here: a plugin added, one removed and one dropping its worker facet in one
-// rollout; a rollout stopping at a step that rejects; a failed plugin staying dirty while the others clear; an edit
-// during a build keeping its mark.
+// The plugins' marks and rollouts (slice 7c §5). The marks say what differs from what runs and never apply it: `dirty`
+// for a plugin whose file changed (a contract file: every plugin that copies it), `install` for a changed
+// `package.json`, `set` when a plugin directory or facet file is added or removed, `base` naming the app's own files
+// that changed; a revert leaves no mark. The app builds the dirty plugins and rolls the build out over its hosts in
+// order; what a rollout applied on every step is what runs. Here: a plugin added, one removed and one dropping its
+// worker facet in one rollout; a rollout stopping at a step that rejects; a failed plugin staying dirty while the
+// others clear; an edit during a build dirty after the build's rollout.
 // Run from packages/chord:
 //   node --conditions=source --experimental-strip-types test/examples/38-watch-and-rollout/main.ts
 import { cp, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -138,7 +138,7 @@ console.log("5. notes broken, tags edited:");
 print(await plugins.rollout(steps, await plugins.build(plugins.state.value.dirty, context), context));
 console.log("   marks:", marks());
 
-// 6. An edit after the build started keeps its mark: the rollout applies the build, but the newer edit is not in it.
+// 6. An edit after the build started is dirty after its rollout: what runs is the build, the newer edit is not in it.
 await edit("plugins/notes/label.ts", '"notes v4" +', '"notes v4"');
 await dirty("notes");
 const early = await plugins.build(plugins.state.value.dirty, context);

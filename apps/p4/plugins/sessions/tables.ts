@@ -6,7 +6,9 @@
 // session, so a move's report counts the choices naming a thing without reading every row (`references.ts`). Those
 // three name the agent thing `agentThing` and its times `<event>At`, and store a busy run's start as `startedAt`;
 // `Agents` version 2 adds the session's stand-in name (`standIn`), which its first message replaces, version 3 the
-// session's main conversation (`main`, `setMain`'s). And each person's
+// session's main conversation (`main`, `setMain`'s). The location columns' version 2 (`Agents` 4, `Settings` 3,
+// `Conversations` 3) stores a location without pattern or bounds (`StoredLocationOrNull`: a Windows folder too; the
+// wire's `Location` checks it), where version 1 stored a POSIX folder only (`LocationOrNullV1`). And each person's
 // recent folders, per machine (`Recent`, the picker's Recent), keyed by person, machine and folder. SQL only, nothing
 // cached.
 
@@ -14,7 +16,7 @@ import {
 	type ColumnsOf,
 	EpochMs,
 	evolveTable,
-	type FolderPath,
+	FolderColumn,
 	int,
 	json,
 	lit,
@@ -36,7 +38,7 @@ import type { EntryId } from "@earendil-works/pi-durable";
 import {
 	AgentThingId,
 	CompactionOrNull,
-	LocationOrNull,
+	type LocationOrNull,
 	ModelChoiceOrNull,
 	ReplySchema,
 	RunState,
@@ -57,6 +59,30 @@ export const NO_PROVIDER = "" as ProviderId;
 const CONVERSATION = str<ConversationKey>();
 
 /**
+ * A location or none as the location columns' version 1 stored it, frozen: the harness's `Location` then, a POSIX
+ * folder only. The session defaults' version 1 stored it too (`defaults.ts`).
+ */
+export const LocationOrNullV1 = union([
+	obj({
+		machine: str<MachineId>({ min: 1, max: 200 }),
+		folder: str({ min: 1, max: 4096, pattern: "^/" }),
+	}),
+	nul(),
+]);
+
+/**
+ * A location or none as the location columns store it from version 2: no pattern or bounds (a column takes none: the
+ * wire's `Location` checks them), so a folder in either system's spelling, and a later rule needs no migration.
+ */
+export const StoredLocationOrNull = union([obj({ machine: str<MachineId>(), folder: FolderColumn }), nul()]);
+
+/** The location columns' version 2 over `schema` (one holding `StoredLocationOrNull`); a version 1 cell is one already. */
+function locationColumn<T>(schema: Schema<T>) {
+	// A version 1 cell passed its stricter schema when it was written: a value of this one too.
+	return json(schema, { version: 2, migrate: (old) => old as T });
+}
+
+/**
  * Every agent thing, as version 1 stored it (the history's base; `Agents` is the current version): its session, when
  * it was made; desired: the model and location new top-level conversations get, and the things they name (`machine`,
  * `provider`: `NO_MACHINE`, `NO_PROVIDER` for none; indexes `by_machine`, `by_provider`); the fence: the incarnation of
@@ -72,7 +98,7 @@ export const AgentsV1 = sessionsPlugin.table("agents", {
 		session: SessionId,
 		createdAt: EpochMs,
 		model: json(ModelChoiceOrNull, { version: 1 }),
-		location: json(LocationOrNull, { version: 1 }),
+		location: json(LocationOrNullV1, { version: 1 }),
 		machine: NAMED_MACHINE,
 		provider: NAMED_PROVIDER,
 		incarnation: str(),
@@ -110,7 +136,10 @@ export const ROOT_MAIN = "1" as ConversationKey;
  * Every agent thing (see `AgentsV1`), version 3: with the session's main conversation (`main`: `ROOT_MAIN` at the
  * make, then what `setMain` writes; the rows version 2 stored keep the root, their only main).
  */
-export const Agents = evolveTable(AgentsV2, (t) => t.add("main", str<ConversationKey>({ default: ROOT_MAIN })));
+export const AgentsV3 = evolveTable(AgentsV2, (t) => t.add("main", str<ConversationKey>({ default: ROOT_MAIN })));
+
+/** Every agent thing (see `AgentsV1`), version 4: its location in either system's spelling (`locationColumn`). */
+export const Agents = evolveTable(AgentsV3, (t) => t.json("location", locationColumn(StoredLocationOrNull)));
 
 /** An agent thing's row as stored (see `Agents`). */
 export type AgentLine = RowOf<ColumnsOf<typeof Agents>>;
@@ -136,7 +165,7 @@ export const SettingsV1 = sessionsPlugin.table("settings", {
 		conversation: CONVERSATION,
 		session: SessionId,
 		model: json(choice(ModelChoiceOrNull), { version: 1 }),
-		location: json(choice(LocationOrNull), { version: 1 }),
+		location: json(choice(LocationOrNullV1), { version: 1 }),
 		compaction: json(choice(CompactionOrNull), { version: 1 }),
 		machine: NAMED_MACHINE,
 		provider: NAMED_PROVIDER,
@@ -155,13 +184,21 @@ export const SettingsV1 = sessionsPlugin.table("settings", {
  * schema (`reply`): the session's registry of
  * subagents, which the worker follows as it follows the other choices.
  */
-export const Settings = evolveTable(SettingsV1, (t) =>
+export const SettingsV2 = evolveTable(SettingsV1, (t) =>
 	t
 		.add("tools", opt(json(choice(union([ToolsAllowlist, nul()])), { version: 1 })))
 		.add("name", str({ default: "" }))
 		.add("forkedAt", opt(int<EntryId>()))
 		.add("reply", opt(json(ReplySchema, { version: 1 })))
 		.index("by_name", ["agentThing", "name", "conversation"]),
+);
+
+/**
+ * One row per conversation with a choice of its own (see `SettingsV1`), version 3: its location in either system's
+ * spelling (`locationColumn`).
+ */
+export const Settings = evolveTable(SettingsV2, (t) =>
+	t.json("location", locationColumn(choice(StoredLocationOrNull))),
 );
 
 /** A conversation's choices as stored (see `Settings`). */
@@ -178,7 +215,7 @@ export const ConversationsV1 = sessionsPlugin.table("conversations", {
 		conversation: CONVERSATION,
 		name: str(),
 		model: json(ModelChoiceOrNull, { version: 1 }),
-		location: json(LocationOrNull, { version: 1 }),
+		location: json(LocationOrNullV1, { version: 1 }),
 		run: json(RunState, { version: 1 }),
 		lastActivityAt: EpochMs,
 	},
@@ -193,11 +230,19 @@ export const ConversationsV1 = sessionsPlugin.table("conversations", {
  * with the newest first, so the agent thing's `conversations` and `archivedConversations` each read their own range
  * (`by_archived`) and the worker follows the archived ones (`OwnAgent.archived`).
  */
-export const Conversations = evolveTable(ConversationsV1, (t) =>
+export const ConversationsV2 = evolveTable(ConversationsV1, (t) =>
 	t
 		.add("archived", int({ default: 0 }))
 		.dropIndex("by_activity")
 		.index("by_archived", ["agentThing", "archived", "lastActivityAt", "conversation"]),
+);
+
+/**
+ * One row per conversation of the session (see `ConversationsV2`), version 3: its location in either system's
+ * spelling (`locationColumn`).
+ */
+export const Conversations = evolveTable(ConversationsV2, (t) =>
+	t.json("location", locationColumn(StoredLocationOrNull)),
 );
 
 /**
@@ -207,7 +252,7 @@ export const Conversations = evolveTable(ConversationsV1, (t) =>
  */
 export const Recent = sessionsPlugin.table("recent", {
 	version: 1,
-	columns: { person: PersonId, machine: str<MachineId>(), folder: str<FolderPath>(), usedAt: EpochMs },
+	columns: { person: PersonId, machine: str<MachineId>(), folder: FolderColumn, usedAt: EpochMs },
 	key: ["person", "machine", "folder"],
 	indexes: { by_used: ["person", "machine", "usedAt", "folder"] },
 });

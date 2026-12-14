@@ -298,11 +298,31 @@ describe("Secrets operations", () => {
 			const page = await thingSecrets.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 100, context);
 			return page.items.map(({ token }) => token);
 		};
-		await secrets.keepOnly({ thing, token: kept }, context);
+		await secrets.keepOnly({ thing, tokens: [kept] }, context);
 		assert.deepEqual(await held(), [kept]);
 		await readValue(secrets, thing, kept, FIRST);
 		await secrets.keepOnly({ thing }, context);
 		assert.deepEqual(await held(), []);
+	});
+
+	it("keepOnly keeps every one of `tokens`", async (t) => {
+		const { secrets, thingSecrets, thing } = await setup(t);
+		const [a, b, c, d] = [
+			await secrets.put({ thing, value: FIRST }, context),
+			await secrets.put({ thing, value: FIRST }, context),
+			await secrets.put({ thing, value: FIRST }, context),
+			await secrets.put({ thing, value: FIRST }, context),
+		];
+		await secrets.keepOnly({ thing, tokens: [a, b, c] }, context);
+		const page = await thingSecrets.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 100, context);
+		assert.deepEqual(new Set(page.items.map(({ token }) => token)), new Set([a, b, c]));
+		assert.ok(d !== undefined);
+		await secrets.keepOnly({ thing, tokens: [c] }, context);
+		const left = await thingSecrets.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 100, context);
+		assert.deepEqual(
+			left.items.map(({ token }) => token),
+			[c],
+		);
 	});
 
 	it("stores a secret during making and keeps it after the Thing commits", async (t) => {

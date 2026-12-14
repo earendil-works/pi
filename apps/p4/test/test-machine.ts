@@ -44,15 +44,41 @@ export const TestBox = testNames.thing("box", {
 	input: obj({}),
 });
 
-/** The box plugin's server facet: a box is ready, its label constant. */
+/**
+ * The box plugin's server facet: a box is ready, its label constant; reached, its host places every folder as asked
+ * (`boxHost`), so a location on a box can be written.
+ */
 export const BOXES: PluginFacet<P4Principal> = {
 	name: "test-boxes",
 	facet: defineFacet((host) => {
 		thingServer(host, TestBox, {
 			implement: () => ({ status: constant("ready" as const), label: () => constant("a box") }),
 		});
+		contribute(host, testNames.id("box-hosts"), (self) => {
+			self.contribute(
+				MachineHosts,
+				self.writable<MachineConnector>({
+					kind: TestBox.name,
+					connect: async (machine) => ({ host: boxHost(machine), close: () => {} }),
+				}),
+			);
+		});
 	}),
 };
+
+/**
+ * A box's host: a stand-in environment naming the box, which places a folder as it is asked (every full path is one of
+ * its folders, spelled as asked: `canonicalPath` and `fileInfo`, what `placedFolder` reads); no other member of
+ * `ExecutionEnv` is called.
+ */
+function boxHost(machine: MachineId): MachineHost {
+	const env = {
+		box: machine,
+		canonicalPath: async (path: string) => ({ ok: true, value: path }),
+		fileInfo: async () => ({ ok: true, value: { kind: "directory" } }),
+	};
+	return { env: env as unknown as ExecutionEnv, home: BOX_HOME, hidden: [], platform: "posix" };
+}
 
 /** What a box's environment is in these tests: a stand-in naming where it was asked for. */
 export type BoxEnv = { readonly box: string; readonly cwd: string };
@@ -143,13 +169,7 @@ export class BoxConnects {
 		const failing = this.failing;
 		await this.#gate?.promise;
 		if (failing) throw new Error("test: the box can't be reached");
-		// A stand-in: the keeper hands the host on, no member of `ExecutionEnv` is called.
-		const host: MachineHost = {
-			env: { box: machine } as unknown as ExecutionEnv,
-			home: BOX_HOME,
-			hidden: [],
-			platform: "posix",
-		};
+		const host = boxHost(machine);
 		const connection: BoxConnection = { machine, host, closes: 0 };
 		this.made.push(connection);
 		return {

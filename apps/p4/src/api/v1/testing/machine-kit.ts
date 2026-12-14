@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it, type TestContext } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, pathParts } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { MachineConnector, MachineHost } from "@earendil-works/p4/v1/server/environments";
 
@@ -21,7 +21,7 @@ export function machineConnectorCases(name: string, setup: (t: TestContext) => P
 	describe(`${name}: MachineConnector's contract`, () => {
 		it("connects to a host whose home is a full path to a folder on the machine", async (t) => {
 			const host = await connected(t, await setup(t));
-			assert.ok(isFullPath(host, host.home), host.home);
+			assert.ok(isFullPathOn(host, host.home), host.home);
 			const home = await host.env.fileInfo(host.home, context);
 			assert.ok(home.ok && home.value.kind === "directory", `home ${host.home}`);
 		});
@@ -53,7 +53,7 @@ export function machineConnectorCases(name: string, setup: (t: TestContext) => P
 
 		it("names its hidden paths as full paths", async (t) => {
 			const host = await connected(t, await setup(t));
-			for (const path of host.hidden) assert.ok(isFullPath(host, path), path);
+			for (const path of host.hidden) assert.ok(isFullPathOn(host, path), path);
 		});
 
 		it("ends only the connection it closes: the next connect answers a working host", async (t) => {
@@ -73,7 +73,7 @@ async function connected(t: TestContext, { connector, machine }: MachineUnderTes
 	return connection.host;
 }
 
-/** Whether `path` is a full path on `host`'s platform. */
-function isFullPath(host: MachineHost, path: string): boolean {
-	return host.platform === "windows" ? /^[A-Za-z]:[\\/]/.test(path) : path.startsWith("/");
+/** Whether `path` is a full path by the rules of `host`'s platform (`full-paths.ts`). */
+function isFullPathOn(host: MachineHost, path: string): boolean {
+	return pathParts(path)?.rules.system === host.platform;
 }

@@ -3,22 +3,23 @@
 // list (`read: ["list"]` on its registration), so its host draws it once the rows are in.
 // Authors show by name: a person's comes with the note, a session's agent is named under the hidden-names rule
 // (`useAgentName`, where an agent wrote it). A row renders again only when its note or the writer changes: the server
-// keeps an unchanged note's object, so a note added renders one row.
+// keeps an unchanged note's object, so a note added renders one row. Each control runs its own calls (`useAction` of
+// the Write tick: the add box, each row, More), its refusal under it.
 
 import { Button, Form, IconButton, Text, TextArea } from "@earendil-works/elanor-react";
 import type { EpochMs, SessionId } from "@earendil-works/p4/v1";
 import {
+	type Access,
 	DeleteIcon,
 	EditIcon,
 	ErrorLine,
-	type Result,
 	type ThingViewProps,
 	useAction,
 	useAgentName,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
-import { memo, useMemo, useRef, useState } from "react";
-import type { Author, Note, NoteId, NotesKind } from "./contract.ts";
+import { memo, useState } from "react";
+import type { Author, Note, NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./notes.module.css";
 
@@ -32,86 +33,65 @@ export function NotesScreen({ held }: ThingViewProps<typeof NotesKind, typeof NO
 	// `more` pages the list.
 	const write = held.can.write;
 	const more = held.can.read?.more;
-	const action = useAction(held);
-	const { run } = action;
+	// More's calls; the add box and each row run their own (one action per control: a note deleted while another's
+	// delete is out is a write of its own, never busy).
+	const paging = useAction(held);
 	const { t } = useMessages(messages);
-	// One function each while the writer and `run` stay: rows keep their props.
-	const onEdit = useMemo(
-		() => write && ((note: NoteId, text: string) => run((ctx) => write.edit({ note, text }, ctx))),
-		[write, run],
-	);
-	const onRemove = useMemo(() => write && ((note: NoteId) => run((ctx) => write.remove({ note }, ctx))), [write, run]);
-	const onAdd = useMemo(() => write && ((text: string) => run((ctx) => write.add({ text }, ctx))), [write, run]);
-	// One page asked at a time: a second More while one is out would ask for the page after it too.
-	const [paging, setPaging] = useState(false);
-	const loadMore = async () => {
-		if (more === undefined) return;
-		setPaging(true);
-		await run((ctx) => more(ctx));
-		setPaging(false);
-	};
 	return (
 		<section className={styles.part}>
-			{onAdd && <AddNote onAdd={onAdd} />}
+			{write && <AddNote write={write} />}
 			{list.rows.length === 0 ? (
 				<Text className={styles.faded}>{t("empty")}</Text>
 			) : (
 				<ul className={styles.rows}>
 					{list.rows.map((note) => (
-						<NoteRow key={note.note} note={note} onEdit={onEdit} onRemove={onRemove} />
+						<NoteRow key={note.note} note={note} write={write} />
 					))}
 				</ul>
 			)}
 			{more && list.moreAfter && (
-				<Button className={styles.more} density="compact" hierarchy="tertiary" disabled={paging} onClick={loadMore}>
+				// One page asked at a time: a second More while one is out would ask for the page after it too.
+				<Button
+					className={styles.more}
+					density="compact"
+					hierarchy="tertiary"
+					disabled={paging.pending}
+					onClick={() => paging.run((ctx) => more(ctx))}
+				>
 					{t("more")}
 				</Button>
 			)}
-			<ErrorLine text={action.error} />
+			<ErrorLine text={paging.error} />
 		</section>
 	);
 }
 
-/** One note: its text and author, with Edit and Delete for a writer. */
-const NoteRow = memo(function NoteRow({
-	note,
-	onEdit,
-	onRemove,
-}: {
-	readonly note: Note;
-	readonly onEdit: ((note: NoteId, text: string) => Promise<Result<null>>) | undefined;
-	readonly onRemove: ((note: NoteId) => Promise<Result<null>>) | undefined;
-}) {
+/** What a writer calls: the notebook's Write tick. */
+type Write = Access<typeof NotesKind.contract, "write">;
+
+/** One note: its text and author, with Edit and Delete for a writer, its refusals under it. */
+const NoteRow = memo(function NoteRow({ note, write }: { readonly note: Note; readonly write: Write | undefined }) {
 	const [editing, setEditing] = useState<string | undefined>(undefined);
-	const [saving, setSaving] = useState(false);
-	// Delete ignores presses while its call is out (a second would remove a note gone already); a ref, not state, so the
-	// removal renders no row.
-	const removing = useRef(false);
-	const remove = async () => {
-		if (onRemove === undefined || removing.current) return;
-		removing.current = true;
-		await onRemove(note.note);
-		removing.current = false;
-	};
+	// The row's calls: a second Delete or Save while one is out is busy (it would remove a note gone already).
+	const action = useAction(write);
 	const { t } = useMessages(messages);
-	if (editing !== undefined && onEdit !== undefined) {
+	if (editing !== undefined && write !== undefined) {
 		// The editor closes once the server took the text, and only if it still shows what was sent: a refusal keeps
-		// the text to correct (its words under the list).
+		// the text to correct (its words under it).
 		const save = async () => {
-			setSaving(true);
-			const result = await onEdit(note.note, editing);
-			setSaving(false);
+			const result = await action.run((ctx) => write.edit({ note: note.note, text: editing }, ctx));
 			if (result.kind === "done") setEditing((shown) => (shown === editing ? undefined : shown));
 		};
 		return (
 			<li className={`${styles.row} ${styles.editing}`}>
 				<TextArea aria-label={t("edit")} onValueChange={(value: string) => setEditing(value)} value={editing} />
-				<Button density="compact" disabled={saving} onClick={save}>
+				<Button density="compact" disabled={action.pending} onClick={save}>
 					{t("save")}
 				</Button>
 				<Button density="compact" hierarchy="tertiary" onClick={() => setEditing(undefined)}>
 					{t("cancel")}
 				</Button>
+				<ErrorLine text={action.error} />
 			</li>
 		);
 	}
@@ -120,24 +100,26 @@ const NoteRow = memo(function NoteRow({
 			<div className={styles.body}>
 				<Text className={styles.text}>{note.text}</Text>
 				<Written author={note.author} writtenAt={note.writtenAt} />
+				<ErrorLine text={action.error} />
 			</div>
-			{onEdit === undefined && onRemove === undefined ? null : (
+			{write === undefined ? null : (
 				<div className={styles.controls}>
-					{onEdit && (
-						<IconButton
-							aria-label={t("edit")}
-							density="default"
-							hierarchy="tertiary"
-							onClick={() => setEditing(note.text)}
-						>
-							<EditIcon />
-						</IconButton>
-					)}
-					{onRemove && (
-						<IconButton aria-label={t("remove")} density="default" hierarchy="tertiary" onClick={remove}>
-							<DeleteIcon />
-						</IconButton>
-					)}
+					<IconButton
+						aria-label={t("edit")}
+						density="default"
+						hierarchy="tertiary"
+						onClick={() => setEditing(note.text)}
+					>
+						<EditIcon />
+					</IconButton>
+					<IconButton
+						aria-label={t("remove")}
+						density="default"
+						hierarchy="tertiary"
+						onClick={() => action.run((ctx) => write.remove({ note: note.note }, ctx))}
+					>
+						<DeleteIcon />
+					</IconButton>
 				</div>
 			)}
 		</li>
@@ -165,16 +147,14 @@ function AgentWritten({ session, writtenAt }: { readonly session: SessionId; rea
  * The box a writer adds a note with: Add stays off while it holds only blanks or an add is out. The box empties once
  * the server took the note, and only if it still holds what was sent: a refusal keeps the text to correct.
  */
-function AddNote({ onAdd }: { readonly onAdd: (text: string) => Promise<Result<NoteId>> }) {
+function AddNote({ write }: { readonly write: Write }) {
 	const [text, setText] = useState("");
-	const [adding, setAdding] = useState(false);
+	const action = useAction(write);
 	const { t } = useMessages(messages);
 	const blank = text.trim() === "";
 	const add = async () => {
-		if (blank || adding) return;
-		setAdding(true);
-		const result = await onAdd(text);
-		setAdding(false);
+		if (blank) return;
+		const result = await action.run((ctx) => write.add({ text }, ctx));
 		if (result.kind === "done") setText((shown) => (shown === text ? "" : shown));
 	};
 	return (
@@ -185,9 +165,10 @@ function AddNote({ onAdd }: { readonly onAdd: (text: string) => Promise<Result<N
 				placeholder={t("newNote")}
 				value={text}
 			/>
-			<Button disabled={blank || adding} type="submit">
+			<Button disabled={blank || action.pending} type="submit">
 				{t("add")}
 			</Button>
+			<ErrorLine text={action.error} />
 		</Form>
 	);
 }

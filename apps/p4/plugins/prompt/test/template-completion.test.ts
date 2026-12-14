@@ -31,7 +31,7 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
 import { type TemplatesId, TemplatesKind } from "../contract.ts";
-import { matchingTemplates } from "../found-search.ts";
+import { matchingTemplates, offeredTemplates } from "../found-search.ts";
 import type { FoundTemplates, Template } from "../templates-list.ts";
 
 /** A template found in a project's `.pi/prompts` (`project`) or a home's (`user`). */
@@ -55,11 +55,13 @@ describe("which templates `/` lists", () => {
 
 	it("lists every template for a bare query, each hinted by its argument hint and description, inserting its name", () => {
 		assert.deepEqual(
-			matchingTemplates(templates, { user: true, project: true }, "").map(({ label, hint, insert }) => ({
-				label,
-				hint,
-				insert,
-			})),
+			matchingTemplates(offeredTemplates(templates.templates, { user: true, project: true }), "").map(
+				({ label, hint, insert }) => ({
+					label,
+					hint,
+					insert,
+				}),
+			),
 			[
 				{ label: "review", hint: "[focus] · Review the staged changes", insert: "/review " },
 				{ label: "summarize", hint: "Summarize the conversation", insert: "/summarize " },
@@ -68,7 +70,9 @@ describe("which templates `/` lists", () => {
 	});
 
 	it("leaves out the templates of a switch that is off", () => {
-		const labels = matchingTemplates(templates, { user: false, project: true }, "").map((item) => item.label);
+		const labels = matchingTemplates(offeredTemplates(templates.templates, { user: false, project: true }), "").map(
+			(item) => item.label,
+		);
 		assert.deepEqual(labels, ["review"]);
 	});
 
@@ -77,8 +81,24 @@ describe("which templates `/` lists", () => {
 			...template("review", "The user's review", undefined, "user"),
 			path: "/home/.pi/p4/prompts/review.md",
 		});
-		const hints = matchingTemplates(both, { user: true, project: false }, "").map(({ label, hint }) => [label, hint]);
+		const hints = matchingTemplates(offeredTemplates(both.templates, { user: true, project: false }), "").map(
+			({ label, hint }) => [label, hint],
+		);
 		assert.deepEqual(hints, [["review", "The user's review"]]);
+	});
+
+	it("offers no template whose name `/` can't type: `review all.md` would fill `review.md`", () => {
+		const labels = matchingTemplates(
+			offeredTemplates(
+				found(template("review all", "Two words"), template("", "No name"), template("review", "One")).templates,
+				{
+					user: true,
+					project: true,
+				},
+			),
+			"",
+		).map((item) => item.label);
+		assert.deepEqual(labels, ["review"]);
 	});
 
 	it("offers only the project's template of a name the user has too while both switches are on", () => {
@@ -86,7 +106,9 @@ describe("which templates `/` lists", () => {
 			...template("review", "The user's review", undefined, "user"),
 			path: "/home/.pi/p4/prompts/review.md",
 		});
-		const hints = matchingTemplates(both, { user: true, project: true }, "").map(({ label, hint }) => [label, hint]);
+		const hints = matchingTemplates(offeredTemplates(both.templates, { user: true, project: true }), "").map(
+			({ label, hint }) => [label, hint],
+		);
 		assert.deepEqual(hints, [["review", "The project's review"]]);
 	});
 });

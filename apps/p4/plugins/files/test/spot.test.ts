@@ -1,12 +1,15 @@
 // The Files pane's piece (`spot.ts`): a spot round-trips as `<machine>/<path…>` (the machine alone: its root), none is
-// the start, a piece with an empty, `.` or `..` name is malformed; a tool card's path is full as it is, else placed in
+// the start, a piece with an empty, `.` or `..` name or a name holding `/` (a pasted `tmp%2F.`) is malformed, so every
+// spot it takes formats again; a tool card's path is full as it is, else placed in
 // the session's folder with `.` and `..` resolved, as the coding tools write it (a leading `@` and Unicode spaces kept,
-// a file URL's path), and none without a folder or from `~`.
+// a file URL's path), and none without a folder or from `~`. A Windows path does the same by its own rules: its root a
+// segment of its own (`C:`), its names split by `\` or `/`, a file URL's drive without the slash before it.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { homePath } from "@earendil-works/p4/v1/web";
 import { filesRoute, fullPath } from "../spot.ts";
 
 const MACHINE = ids.thing("m1", MachineV1);
@@ -19,12 +22,32 @@ describe("the pane's piece", () => {
 		assert.deepEqual(filesRoute.parse([MACHINE]), { value: { machine: MACHINE, path: "/" }, inner: [] });
 	});
 
+	it("round-trips a Windows spot with its drive's or share's root as the first segment", () => {
+		const spot = { machine: MACHINE, path: "C:\\Users\\anna" };
+		assert.deepEqual(filesRoute.format(spot), [MACHINE, "C:", "Users", "anna"]);
+		assert.deepEqual(filesRoute.parse([MACHINE, "C:", "Users", "anna"]), { value: spot, inner: [] });
+		assert.deepEqual(filesRoute.parse([MACHINE, "C:"]), { value: { machine: MACHINE, path: "C:\\" }, inner: [] });
+		const share = { machine: MACHINE, path: "\\\\server\\share\\docs" };
+		assert.deepEqual(filesRoute.parse(filesRoute.format(share)), { value: share, inner: [] });
+		assert.equal(filesRoute.parse([MACHINE, "C:", "a\\b"]), undefined, "a separator in a name");
+	});
+
 	it("is the start without segments, and malformed with a name no path holds", () => {
 		assert.deepEqual(filesRoute.parse([]), { value: undefined, inner: [] });
 		assert.deepEqual(filesRoute.format(undefined), []);
 		assert.equal(filesRoute.parse([MACHINE, ".."]), undefined);
 		assert.equal(filesRoute.parse([MACHINE, ""]), undefined);
 		assert.equal(filesRoute.parse([""]), undefined);
+	});
+
+	// Astra, round 1 of the API sweep: a pasted `…/<machine>/tmp%2F.` decodes to the name `tmp/.`, and Open folder
+	// formatted the spot it gave (`/tmp/.`) into the segments `tmp` and `.`, which the address refuses.
+	it("is malformed with a name holding `/`, so a spot it takes always formats into an address", () => {
+		assert.equal(filesRoute.parse([MACHINE, "tmp/."]), undefined);
+		assert.equal(filesRoute.parse([MACHINE, "a/b"]), undefined);
+		const taken = filesRoute.parse([MACHINE, "tmp", "..."]);
+		assert.ok(taken?.value !== undefined);
+		assert.equal(homePath(filesRoute.format(taken.value)), `/-/${MACHINE}/tmp/...`);
 	});
 });
 
@@ -44,7 +67,14 @@ describe("a tool card's path", () => {
 			fullPath("Screenshot 2024-01-01 at 10.00.00\u202FAM.png", "/home/anna"),
 			"/home/anna/Screenshot 2024-01-01 at 10.00.00\u202FAM.png",
 		);
-		assert.equal(fullPath("file:///etc/my%20hosts", undefined), "/etc/my hosts", "a file URL's path");
+		assert.equal(fullPath("file:///etc/my%20hosts", undefined), "/etc/my hosts", "a file URL names its path");
+	});
+
+	it("reads a Windows path by its own rules: names split by `\\` or `/`, a file URL's drive", () => {
+		assert.equal(fullPath("C:/Users/anna/notes.md", undefined), "C:\\Users\\anna\\notes.md");
+		assert.equal(fullPath("src\\app.ts", "C:\\work\\webshop"), "C:\\work\\webshop\\src\\app.ts");
+		assert.equal(fullPath("../x/./y", "C:\\Users\\anna"), "C:\\Users\\x\\y");
+		assert.equal(fullPath("file:///C:/Users/my%20notes.md", undefined), "C:\\Users\\my notes.md");
 	});
 
 	it("is none without a folder, or from the home folder", () => {

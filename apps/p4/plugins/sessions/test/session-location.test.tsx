@@ -1,26 +1,57 @@
 // Where a session runs (`session-location.tsx`) on page stand-ins, counting renders: another conversation's activity
 // (a subagent starting, its last activity moving) changes A's `conversations`, which the line reads for its own
-// conversation's running location only; the line keeps its answer, so the picker it draws renders not.
+// conversation's running location only; the line keeps its answer, so the picker it draws renders not. It follows a move
+// made elsewhere live, and reads a folder outside the home as its full path; on a phone a pick in the picker's sheet
+// moves the session's default and its main conversation, the sheet one entry its pick goes back over; on a desktop a
+// reader without Configure opens it whole in a popover, Escape closing it with no move (the browser's
+// `session-location.test.ts`, ERNDL-1768: it keeps the desktop's pick on the real store and the phone's read-only sheet).
+// Its sheet's Browse… (`location-sheet.tsx`): a folder picked is placed first, and an answer still out after Back or a
+// newer pick picks nothing.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, memberNames, ordered, sessionOf } from "@earendil-works/p4/v1";
-import { Machines } from "@earendil-works/p4/v1/environments";
+import {
+	allow,
+	bool,
+	constant,
+	BACKGROUND_CONTEXT as context,
+	deny,
+	memberNames,
+	ordered,
+	plugin,
+	sessionOf,
+} from "@earendil-works/p4/v1";
+import { messages as environmentsMessages, MachineRow, Machines } from "@earendil-works/p4/v1/environments";
 import { Files } from "@earendil-works/p4/v1/files";
 import { AgentKind, ConversationInfo, ConversationSetting, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
 	pageStandIns,
 	type StandIn,
 	standIn,
 	standInRows,
+	standInValue,
 } from "@earendil-works/p4/v1/testing/page";
-import { componentOf, ErrorLine, PickerShell, type PickerShellProps } from "@earendil-works/p4/v1/web";
+import {
+	ChoiceList,
+	type ChoiceListProps,
+	ChoiceRow,
+	type ChoiceRowProps,
+	componentOf,
+	ErrorLine,
+	PickerShell,
+	type PickerShellProps,
+	useHeld,
+} from "@earendil-works/p4/v1/web";
+import { FolderPicker, type FolderPickerProps } from "@earendil-works/p4/v1/web/files";
 import { waitFor } from "@testing-library/dom";
-import { useState } from "react";
+import { type ComponentType, useState } from "react";
+import { servedFolders } from "../../../test/folder-stand-in.ts";
 import { LocationPicker, type LocationPickerProps } from "../contract.web.ts";
 import { LocationPickerView } from "../location-picker.tsx";
+import { LocationChoices } from "../location-sheet.tsx";
+import { RecentFolders } from "../own.ts";
 import { useSessionAgent } from "../session-agent.ts";
 import { SessionLocationView } from "../session-location.tsx";
 
@@ -47,37 +78,99 @@ const ROWS: readonly ConversationInfo[] = Array.from({ length: 11 }, (_, at) => 
 const main = ROWS[0]!.conversation;
 const fifth = ROWS[5]!.conversation;
 
-/** The machine the session works on, and its home. */
+/** Each `Files.folder` asked, answered when the case resolves it. */
+let placings: PromiseWithResolvers<string>[] = [];
+
+/** Whether the person may use the machine now: `Files`' admission follows it (Use withdrawn while open). */
+const usable = standInValue(true);
+
+/** What `Files`' admission reads: `usable`, live. */
+const Usable = plugin("test.machine-use").local("usable", { version: 1, params: {}, members: { now: bool() } });
+
+/** The machine the session works on (its list row), its home and its folders (none listed). */
+const MACHINES = standInRows("machines", ordered(MachineRow, { key: ["machine"], order: ["sortName", "machine"] }), [
+	{ machine, name: "slayer", sortName: "slayer", usable: true, agentsWork: true, status: "ready" },
+]);
 const MACHINE: StandIn = {
-	serve: (host) => {
+	serve: (host, calls) => {
+		MACHINES.serve(host);
+		host.serve(Usable, (_params, self) => ({ now: usable.watch(self) }));
+		// The real picker lists the folder shown (empty here) through its `FolderListing`.
+		servedFolders(async () => [], []).serve(host, calls);
 		host.serve(
 			Machines,
-			() => ({
-				machines: constant([{ machine, name: "slayer", usable: true, agentsWork: true, status: "online" }]),
-			}),
+			(_params, _principal, _admitted, self) => ({ machines: MACHINES.list(self, "machines").value }),
 			{ admit: () => constant(allow({})) },
 		);
 		const refused = async () => {
 			throw new Error("not asked here");
 		};
+		// The person's recent folders there: none.
+		host.serve(RecentFolders, () => ({ folders: constant([]) }), { admit: () => constant(allow({})) });
 		host.serve(
 			Files,
-			// Only `home` is read; the stand-in's methods refuse.
+			// The pickers read `home` and ask `info` and `folder` (answered when the case says); the others refuse.
 			() =>
 				({
 					...Object.fromEntries(memberNames(Files).methods.map((name) => [name, refused])),
 					home: constant({ kind: "found", home: "/home/a" }),
+					info: async ({ path }: { path: string }) => ({
+						name: "a",
+						kind: "directory",
+						path,
+						size: 1,
+						modified: 0,
+					}),
+					folder: () => {
+						const placing = Promise.withResolvers<string>();
+						placings.push(placing);
+						return placing.promise;
+					},
 				}) as never,
-			{ admit: () => constant(allow({})) },
+			{
+				admit: (_params, _principal, self) =>
+					self.derive([self.get(Usable, {}).now], ([now]) =>
+						now ? allow({}) : deny("test: no Use", environmentsMessages.message("noUse")),
+					),
+			},
 		);
 	},
 };
-
 /** The picker frame's stand-in: its trigger alone (the frame is the things plugin's). */
 function Shell({ trigger }: PickerShellProps) {
 	return trigger;
 }
 
+/** A choice row's stand-in: a button. */
+function Row({ data, name, onChoose }: ChoiceRowProps) {
+	return (
+		<button {...data} onClick={onChoose} type="button">
+			{name}
+		</button>
+	);
+}
+
+/** A choice list's stand-in: its rows. */
+function Rows({ children }: ChoiceListProps) {
+	return children;
+}
+
+/** What the picker's stand-in reads of `Files`: nothing, it only needs it held. */
+const NO_READ = [] as const;
+
+/** The folder picker's stand-in: once `Files` is held (as the real one shows a folder), two "Use" buttons. */
+function Picker({ workspace, machine, onPick }: FolderPickerProps) {
+	if (useHeld(Files, { workspace, machine }, NO_READ).kind !== "ready") return null;
+	return (
+		<>
+			{["/home/a/one", "/home/a/two"].map((folder) => (
+				<button data-use={folder} key={folder} onClick={() => onPick(folder)} type="button">
+					Use
+				</button>
+			))}
+		</>
+	);
+}
 /** What reads A's conversations on the page: the fifth subagent's last activity. */
 const CONVERSATIONS = ["conversations"] as const;
 
@@ -90,17 +183,49 @@ function Activity() {
 }
 
 const conversations = standInRows("conversations", Conversations, ROWS);
+
+/** Where A says the session works: a source a case moves, as a move made elsewhere does. */
+const location = standInValue<typeof where>(where);
 const settings = standInRows(
 	"settings",
 	Settings,
 	ROWS.slice(1).map((row) => ({ conversation: row.conversation, name: row.name })),
 );
 
+/**
+ * How a case's page differs: the things plugin's real page (its picker frame), the built-in plugins' page sides
+ * `builtIns` besides it (the Browse cases': the environments plugin's, the machine rule's words), the viewport, the
+ * reader's ticks on A, and whether a move is answered, moving the location as the server does (else refused).
+ */
+type Opening = {
+	readonly things?: boolean;
+	readonly builtIns?: readonly string[];
+	readonly viewport?: Viewport;
+	readonly ticks?: readonly string[];
+	readonly moves?: boolean;
+};
+
 /** The page, with `components` (the picker's, or a stand-in of it), A served from the rows above. */
-function opened(components: Parameters<typeof pageStandIns>[0]["components"]): Promise<PageStandIns> {
+function opened(
+	components: Parameters<typeof pageStandIns>[0]["components"],
+	{
+		things = false,
+		builtIns = [],
+		viewport = DESKTOP,
+		ticks = ["read", "archive", "configure"],
+		moves = false,
+	}: Opening = {},
+): Promise<PageStandIns> {
 	return pageStandIns(
 		{
-			components: [...(components ?? []), componentOf(ErrorLine, Refusal)],
+			components: [...(components ?? []), ...(things ? [] : [componentOf(ErrorLine, Refusal)])],
+			builtIns: [...(things ? ["things"] : []), ...builtIns],
+			viewport,
+			answers: (call) => {
+				if (!moves || call.method !== "moveLocation") return undefined;
+				location.set((call.args as { location: typeof where }).location);
+				return null;
+			},
 			tree: {
 				workspace: pi,
 				kind: ids.kind("pi.things.pi"),
@@ -110,9 +235,7 @@ function opened(components: Parameters<typeof pageStandIns>[0]["components"]): P
 						workspace: session,
 						kind: SessionWorkspace.name,
 						name: "Session",
-						things: [
-							{ thing: agent, kind: AgentKind.name, name: "Agents", ticks: ["read", "archive", "configure"] },
-						],
+						things: [{ thing: agent, kind: AgentKind.name, name: "Agents", ticks }],
 					},
 				],
 			},
@@ -125,7 +248,7 @@ function opened(components: Parameters<typeof pageStandIns>[0]["components"]): P
 					archivedConversations: conversations.list(self, "archivedConversations").value,
 					settings: settings.list(self, "settings").value,
 					model: constant(null),
-					location: constant(where),
+					location: location.watch(self),
 					main: constant(main),
 					setModel: (args, ctx) => answer("setModel", args, ctx),
 					moveLocation: (args, ctx) => answer("moveLocation", args, ctx),
@@ -146,8 +269,45 @@ describe("where a session runs", () => {
 
 	beforeEach(async () => {
 		conversations.set(ROWS);
-		page = await opened([componentOf(LocationPicker, LocationPickerView), componentOf(PickerShell, Shell)]);
+		location.set(where);
+		placings = [];
+		usable.set(true);
+		page = await browsing(Picker);
 	});
+
+	/** Waits until the picker's line reads `text`. */
+	const reads = (text: string) =>
+		waitFor(() => assert.equal(document.querySelector("[data-sessions-location]")?.textContent, text));
+
+	// The browser's `session-location.test.ts` moved it on the real store (ERNDL-1768).
+	it("follows a move made elsewhere, live", async () => {
+		page.render(<SessionLocationView session={sessionOf(session)} />);
+		await reads("slayer · ~/pi");
+		location.set({ machine, folder: "/home/a/elsewhere" } as never);
+		await reads("slayer · ~/elsewhere");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("reads a folder outside the home as its full path", async () => {
+		location.set({ machine, folder: "/srv/pi" } as never);
+		page.render(<SessionLocationView session={sessionOf(session)} />);
+		await reads("slayer · /srv/pi");
+		assert.deepEqual(page.errors, []);
+	});
+
+	/** The page with the location picker, its sheet's rows, and its folder picker drawn by `picker` (none: the files
+	 * plugin's own). */
+	const browsing = (picker?: ComponentType<FolderPickerProps>) =>
+		opened(
+			[
+				componentOf(LocationPicker, LocationPickerView),
+				componentOf(PickerShell, Shell),
+				componentOf(ChoiceRow, Row),
+				componentOf(ChoiceList, Rows),
+				...(picker === undefined ? [] : [componentOf(FolderPicker, picker)]),
+			],
+			{ builtIns: picker === undefined ? ["environments", "files"] : ["environments"] },
+		);
 
 	afterEach(() => page.close(context));
 
@@ -178,6 +338,59 @@ describe("where a session runs", () => {
 		assert.deepEqual(page.rendered("Movable"), [], "the picker's frame renders not");
 		assert.deepEqual(page.rendered("LocationPickerView"), [], "nor the picker");
 		assert.deepEqual(page.errors, []);
+	});
+
+	it("browsing, picks a folder as placed, and nothing once Back or a newer pick left it", async () => {
+		// Astra A, round 1: a placing still out after Back picked its folder.
+		const picks: unknown[] = [];
+		page.render(
+			<LocationChoices
+				nullIsHome={true}
+				onPick={(location) => picks.push(location)}
+				value={where}
+				workspace={session}
+			/>,
+		);
+		const browse = () =>
+			waitFor(() => (document.querySelector("[data-sessions-location-browse]") as HTMLElement).click());
+		const use = (folder: string) =>
+			waitFor(() => (document.querySelector(`[data-use="${folder}"]`) as HTMLElement).click());
+		await browse();
+		await use("/home/a/one");
+		await waitFor(() => assert.equal(placings.length, 1));
+		(document.querySelector("[data-sessions-location-back]") as HTMLElement).click();
+		placings[0]!.resolve("/home/a/One");
+		await browse();
+		await use("/home/a/one");
+		await use("/home/a/two");
+		await waitFor(() => assert.equal(placings.length, 3));
+		placings[2]!.resolve("/home/a/Two");
+		placings[1]!.resolve("/home/a/One");
+		await waitFor(() => assert.equal(picks.length, 1));
+		// The older placing has answered too: its pick never comes.
+		await placings[1]!.promise;
+		await Promise.resolve();
+		assert.deepEqual(picks, [{ machine, folder: "/home/a/Two" }], "only the newest pick, as placed");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("browsing, shows the machine's refusal once Use on it is withdrawn", async () => {
+		// Astra A, ERNDL-1769 round 3: the sheet hid the picker, and its refusal, while Files wasn't held.
+		await page.close(context);
+		page = await browsing();
+		page.render(<LocationChoices nullIsHome={true} onPick={() => {}} value={where} workspace={session} />);
+		await waitFor(() => (document.querySelector("[data-sessions-location-browse]") as HTMLElement).click());
+		await waitFor(() => assert.ok(document.querySelector("[data-files-use]") !== null, "the picker offers Use"));
+		usable.set(false);
+		await waitFor(() =>
+			assert.ok(
+				document
+					.querySelector("[data-sessions-location-browsing]")
+					?.textContent?.includes("You may not use this machine here."),
+				"Browse shows the refusal",
+			),
+		);
+		assert.ok(document.querySelector("[data-files-use]") === null, "and offers no folder");
 	});
 });
 
@@ -240,6 +453,88 @@ describe("where a session's subagent runs", () => {
 		page.render(<SessionLocationView conversation={fifth} session={sessionOf(session)} />);
 		await page.screen.findByText("/home/a/pi");
 		await waitFor(() => assert.ok(document.querySelector("[data-sessions-where-later]") !== null));
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+/** What the page asked A to move, in order: each call's arguments. */
+function movesAsked(page: PageStandIns): readonly unknown[] {
+	return page.log.calls.filter((call) => call.method === "moveLocation").map((call) => call.args);
+}
+
+describe("where a session runs, in the picker's frame", () => {
+	let page: PageStandIns | undefined;
+
+	beforeEach(() => {
+		conversations.set(ROWS);
+		location.set(where);
+		usable.set(true);
+	});
+
+	afterEach(() => page?.close(context));
+
+	// The browser's `session-location.test.ts` keeps this pick on a desktop, on the real store (ERNDL-1768).
+	it("moves the session and its main conversation at a pick in the phone's sheet, one entry gone back over", async () => {
+		page = await opened([componentOf(LocationPicker, LocationPickerView)], {
+			things: true,
+			viewport: PHONE,
+			moves: true,
+		});
+		page.render(<SessionLocationView session={sessionOf(session)} />);
+		const line = await waitFor(() => {
+			const found = document.querySelector<HTMLElement>("[data-sessions-location]");
+			assert.equal(found?.textContent, "slayer · ~/pi", "the line in the picker's words");
+			return found!;
+		});
+		const before = page.log.moves.length;
+		const at = page.history.url;
+		await page.user.click(line);
+		const home = await waitFor(() => {
+			const found = document.querySelector<HTMLElement>("[data-sessions-location-home]:not([disabled])");
+			assert.ok(found !== null, "the sheet's Home, the home known");
+			return found;
+		});
+		assert.deepEqual(page.log.moves.slice(before), [{ kind: "push", to: at }], "the sheet opened as one entry");
+		await page.user.click(home);
+		const moved = { machine, folder: "/home/a" };
+		await waitFor(() =>
+			assert.deepEqual(
+				movesAsked(page!),
+				[{ conversation: main, location: moved }],
+				"its main conversation, which moves the session's default with it (one move)",
+			),
+		);
+		await waitFor(() =>
+			assert.equal(document.querySelector("[data-sessions-location]")?.textContent, "slayer · ~", "the new place"),
+		);
+		assert.deepEqual(page.log.moves.slice(before + 1), [{ kind: "traverse", to: at }], "the pick went back over it");
+		await waitFor(() =>
+			assert.ok(document.querySelector("[data-sessions-location-popup]") === null, "the sheet closed"),
+		);
+		assert.deepEqual(page.errors, []);
+	});
+
+	// The browser's `session-location.test.ts` keeps the phone's read-only sheet and its Back (ERNDL-1768).
+	it("opens it whole, read only, in a popover without Configure, Escape closing it with no move (desktop)", async () => {
+		page = await opened([componentOf(LocationPicker, LocationPickerView)], { things: true, ticks: ["read"] });
+		page.render(<SessionLocationView session={sessionOf(session)} />);
+		const line = await waitFor(() => {
+			const found = document.querySelector<HTMLElement>("[data-sessions-where]");
+			assert.equal(found?.textContent, "slayer · ~/pi", "the read-only line");
+			return found!;
+		});
+		assert.ok(document.querySelector("[data-sessions-location]") === null, "no picker");
+		const before = page.log.moves.length;
+		await page.user.click(line);
+		const whole = "[data-sessions-where-popup]";
+		await waitFor(() =>
+			assert.equal(document.querySelector(`${whole} [data-sessions-where-folder]`)?.textContent, "/home/a/pi"),
+		);
+		assert.match(document.querySelector(whole)?.textContent ?? "", /Machineslayer.*Folder~\/pi/, "the rows");
+		await page.user.keyboard("{Escape}");
+		await waitFor(() => assert.ok(document.querySelector(whole) === null, "the popover closed"));
+		assert.deepEqual(page.log.moves.slice(before), [], "a popover moves no history");
+		assert.deepEqual(movesAsked(page), [], "nothing moved");
 		assert.deepEqual(page.errors, []);
 	});
 });

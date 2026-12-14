@@ -1,6 +1,6 @@
 /*
  * The instructions' Settings part: the editor's text area across the sheet, its quiet save state beside the label; a
- * reader's text keeps its line breaks. Elanor's tokens only.
+ * reader's text keeps its line breaks and is selectable (the page's default is none, reset.css). Elanor's tokens only.
  */
 
 .field {
@@ -10,6 +10,9 @@
 .text {
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
+	cursor: auto;
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 .saving {

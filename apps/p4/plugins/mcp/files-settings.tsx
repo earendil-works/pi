@@ -10,7 +10,8 @@
 // that couldn't be read, with why; a file that is there but whose switch is off, saying so (the project's with how to
 // turn it on); or one line saying none run there or why (no machine there, no MCP files thing held). It says instead
 // "Reading…" before the worker knew its locations, or that another MCP files thing applies there (a nearer one
-// overrides this one); Not available when the status can't be held. It reads `McpFileStatus` for that, on the server,
+// overrides this one); Not available when the status is refused, why when it fails. Each sheet is its row's own, so a
+// server that stops or an entry fixed while its sheet is open takes the sheet with it. It reads `McpFileStatus` for that, on the server,
 // as the session's worker reports it: the part never starts a worker nor keeps one up, and says the session isn't
 // running while no worker reports. Elsewhere (Global, a project) only the note and the switches. One column, desktop
 // and phone alike.
@@ -39,7 +40,6 @@ import {
 	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { memo, useMemo, useState } from "react";
 import type { McpStatus } from "./contract.ts";
 import { McpFileStatus, type PlaceStatus } from "./file-status.ts";
@@ -137,7 +137,8 @@ function useSessionHere(workspace: WorkspaceId, thing: McpFilesId): SessionId | 
  */
 function SessionServers({ session, thing }: { readonly session: SessionId; readonly thing: McpFilesId }) {
 	const hold = useHeld(McpFileStatus, { session }, STATUS);
-	if (hold.kind === "unavailable" || hold.kind === "failed") return <NotAvailable />;
+	if (hold.kind === "unavailable") return <NotAvailable />;
+	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
 	if (hold.kind === "loading") return <Line line="filesReading" />;
 	const { status } = hold.held.data;
 	if (status === null) return <Line line="filesStopped" />;
@@ -169,7 +170,6 @@ function Line({ line }: { readonly line: LineKey }) {
 /** One location's servers: its folder, each server's row, each entry left out; or why none run there. */
 function Place({ place }: { readonly place: PlaceStatus }) {
 	const { t } = useMessages(messages);
-	const sheet = useSheet();
 	const { state, servers } = place;
 	const files = state.kind === "read" ? state.files : [];
 	const problems = files.flatMap((file) => file.problems.map((problem) => ({ path: file.path, ...problem })));
@@ -194,22 +194,10 @@ function Place({ place }: { readonly place: PlaceStatus }) {
 			{servers.length === 0 && refused.length === 0 ? null : (
 				<RowList>
 					{servers.map((server) => (
-						<ServerRow
-							count={server.tools.length}
-							key={server.name}
-							name={server.name}
-							open={sheet.open}
-							status={server.status.kind}
-						/>
+						<FileServer key={server.name} server={server} />
 					))}
-					{refused.map(({ server, path }) => (
-						<ValueRow
-							control={<NotLoaded />}
-							data={{ ...PANE_OPENS, "data-mcp-file-refused": server }}
-							key={`${path}\n${server}`}
-							label={server}
-							onChoose={() => sheet.open(`${REFUSED}${server}`)}
-						/>
+					{refused.map(({ server, path, reason }) => (
+						<Refused key={`${path}\n${server}`} path={path} reason={reason} server={server} />
 					))}
 				</RowList>
 			)}
@@ -223,37 +211,78 @@ function Place({ place }: { readonly place: PlaceStatus }) {
 					{source === "project" ? t("projectFileOff", path) : t("fileOff", path)}
 				</RowNote>
 			))}
-			{refused.map(({ server, path, reason }) =>
-				sheet.isOpen(`${REFUSED}${server}`) ? (
-					<SheetFrame key={`${path}\n${server}`} onClose={sheet.close} title={server}>
-						<Stack align="stretch" gap="small">
-							<NotLoaded />
-							<Text className={styles.reason} data-mcp-file-reason="">
-								{reason}
-							</Text>
-							<Text className={styles.muted}>{path}</Text>
-						</Stack>
-					</SheetFrame>
-				) : null,
-			)}
-			{servers.map((server) => {
-				if (!sheet.isOpen(server.name)) return null;
-				const problem = statusProblem(server.status);
-				return (
-					<SheetFrame key={server.name} onClose={sheet.close} title={server.name}>
-						<Stack align="stretch" gap="small">
-							<StatusLine count={server.tools.length} status={server.status.kind} />
-							{problem === null ? null : (
-								<ProblemLines problem={problem} retrying={server.status.kind === "failed"} />
-							)}
-							<ToolList tools={server.tools} />
-						</Stack>
-					</SheetFrame>
-				);
-			})}
 		</Stack>
 	);
 }
+
+/**
+ * A server a file gives: its row and, while open, its sheet (its status, its problem, its tools). The sheet is this
+ * component's own: a server that stops (its entry removed or turned off) takes its sheet and its history entry with it.
+ */
+function FileServer({ server }: { readonly server: PlaceStatus["servers"][number] }) {
+	const sheet = useSheet();
+	const problem = statusProblem(server.status);
+	return (
+		<>
+			<ServerRow count={server.tools.length} name={server.name} open={sheet.open} status={server.status.kind} />
+			{sheet.isOpen(SERVER) ? (
+				<SheetFrame onClose={sheet.close} title={server.name}>
+					<Stack align="stretch" gap="small">
+						<StatusLine count={server.tools.length} status={server.status.kind} />
+						{problem === null ? null : (
+							<ProblemLines problem={problem} retrying={server.status.kind === "failed"} />
+						)}
+						<ToolList tools={server.tools} />
+					</Stack>
+				</SheetFrame>
+			) : null}
+		</>
+	);
+}
+
+/** A server's sheet, its component's own. */
+const SERVER = "server";
+
+/**
+ * An entry a file left out (`server` in the file at `path`): its row and, while open, its sheet saying why (`reason`).
+ * The sheet is this component's own: an entry fixed takes its sheet and its history entry with it, and two entries of
+ * one name in two files open one sheet each.
+ */
+function Refused({
+	server,
+	path,
+	reason,
+}: {
+	readonly server: string;
+	readonly path: string;
+	readonly reason: string;
+}) {
+	const sheet = useSheet();
+	return (
+		<>
+			<ValueRow
+				control={<NotLoaded />}
+				data={{ "data-mcp-file-refused": server }}
+				label={server}
+				onChoose={() => sheet.open(REFUSED)}
+			/>
+			{sheet.isOpen(REFUSED) ? (
+				<SheetFrame onClose={sheet.close} title={server}>
+					<Stack align="stretch" gap="small">
+						<NotLoaded />
+						<Text className={styles.reason} data-mcp-file-reason="">
+							{reason}
+						</Text>
+						<Text className={styles.muted}>{path}</Text>
+					</Stack>
+				</SheetFrame>
+			) : null}
+		</>
+	);
+}
+
+/** An entry left out's sheet, its component's own. */
+const REFUSED = "refused";
 
 /**
  * One server's row: its name and its status line, a press opening its sheet (`open`, the place's sheet's: one function
@@ -274,15 +303,12 @@ const ServerRow = memo(function ServerRow({
 	return (
 		<ValueRow
 			control={<StatusLine count={count} status={status} />}
-			data={{ ...PANE_OPENS, "data-mcp-file-server": name }}
+			data={{ "data-mcp-file-server": name }}
 			label={name}
-			onChoose={() => open(name)}
+			onChoose={() => open(SERVER)}
 		/>
 	);
 });
-
-/** The sheet ids of the entries left out start with it: a server's own id is its name. */
-const REFUSED = "refused:";
 
 /** An entry a file left out, in one line: its dot and "Not loaded". */
 function NotLoaded() {

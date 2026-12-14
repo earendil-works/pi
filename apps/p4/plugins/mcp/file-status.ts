@@ -73,8 +73,9 @@ export type FileStatus = Static<typeof FileStatus>;
  * the session reports (it isn't running).
  */
 export const McpFileStatus = mcpPlugin.remote("file-status", {
-	// 2: on the server, `null` while no worker reports (1 was served on the worker).
-	version: 2,
+	// 2: on the server, `null` while no worker reports (1 was served on the worker). 3: a folder or path in either
+	// system's spelling (`FolderPath`: a Windows one too).
+	version: 3,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -86,7 +87,8 @@ export const McpFileStatus = mcpPlugin.remote("file-status", {
  * report (none reported yet, or it was lost: a reload of this plugin on the server), so the worker reports again.
  */
 export const McpFileReport = mcpPlugin.remote("file-report", {
-	version: 1,
+	// 2: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
+	version: 2,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),

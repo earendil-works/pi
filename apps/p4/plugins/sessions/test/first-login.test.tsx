@@ -3,10 +3,10 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/p4/v1";
-import { SessionModels } from "@earendil-works/p4/v1/providers";
+import { allow, constant, BACKGROUND_CONTEXT as context, ordered, type WorkspaceId } from "@earendil-works/p4/v1";
+import { ListedProvider, SessionModels } from "@earendil-works/p4/v1/providers";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { type PageStandIns, pageStandIns, type StandIn } from "@earendil-works/p4/v1/testing/page";
+import { type PageStandIns, pageStandIns, type StandIn, standInRows } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
 import { FirstLogin } from "../first-login.tsx";
@@ -17,21 +17,24 @@ const b = ids.workspace("b");
 
 /** The models a new session's agents get: at A none (complete), at B none yet (incomplete), elsewhere a failure. */
 const MODELS: StandIn = {
-	serve: (host) =>
+	serve: (host) => {
+		const listed = standInRows("listed", ordered(ListedProvider, { key: ["provider"], order: ["at"] }), []);
+		listed.serve(host);
 		host.serve(
 			SessionModels,
-			({ workspace }) => {
+			({ workspace }, _principal, _admitted, self) => {
 				if (workspace !== a && workspace !== b) throw new Error("the model list is broken");
 				return {
 					complete: constant(workspace === a),
 					providers: constant([]),
-					names: constant({}),
+					listed: listed.list(self, "listed").value,
 					definition: async () => null,
 					list: async () => [],
 				};
 			},
 			{ admit: () => constant(allow({})) },
-		),
+		);
+	},
 };
 
 /** The ask at A, then (a press) at `next`. */

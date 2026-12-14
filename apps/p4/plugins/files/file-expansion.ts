@@ -12,8 +12,7 @@
 // the model; a text file's start, within the mention's budget of bytes and lines, saying where it stopped; of a binary
 // file only its size (the opened file's); a path the machine doesn't find fails with a fixed reason.
 
-import { posix } from "node:path";
-import { agentTool, type Context, type FacetSelf, type FolderPath } from "@earendil-works/p4/v1";
+import { agentTool, type Context, type FacetSelf, parentPath } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import type { ExecutionEnv } from "@earendil-works/p4/v1/worker";
 import {
@@ -77,7 +76,7 @@ async function readerOf(subject: FileSubject, at: ExpandAt, context: Context): P
 	const tools = await at.tools(context);
 	if (tools?.location.machine === subject.machine) return { kind: "tools", env: tools.env };
 	// A checked subject's path is a full path (`FileSubject`), and so is its folder.
-	const folder = posix.dirname(subject.path) as FolderPath;
+	const folder = parentPath(subject.path)!;
 	const env = await at.envAt({ machine: subject.machine, folder }, context);
 	if (env !== undefined) return { kind: "elsewhere", env };
 	return { kind: "unavailable", reason: tools === undefined ? NO_MACHINE : NO_WORK };

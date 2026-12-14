@@ -11,7 +11,10 @@ import { CaseWaits } from "./case-waits.ts";
 /** A wait a case began: what names it, and what ends it once the case timed out. */
 type Begun = { readonly what: () => string; readonly end: AbortController };
 
-/** The waits each running case began, in order (`within`'s and `eventually`'s alike, settled or not). */
+/**
+ * The waits each running case began, in order: `within`'s and `eventually`'s alike, settled or not; Testing Library's
+ * on page stand-ins only while pending (`testing/page/waits.ts`: one that answered or failed leaves).
+ */
 const begun = new CaseWaits<Begun>();
 
 // Under the test runner (`node --test` runs each file with NODE_TEST_CONTEXT set; a bench importing this file is not

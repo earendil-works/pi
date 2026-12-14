@@ -5,7 +5,7 @@
 // refused: Share says why) it can't be switched on; switching it off writes at once.
 
 import type { ShareRow, WorkspaceId } from "@earendil-works/p4/v1";
-import { ConfirmSheet, RowNote, useAction, useMessages, ValueRow } from "@earendil-works/p4/v1/web";
+import { ConfirmSheet, RowNote, useAction, useMessages, useWorkspace, ValueRow } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { page } from "./page-messages.ts";
@@ -13,7 +13,7 @@ import { usePartyLabel, usePartyMark } from "./party-label.ts";
 import { RowList, SwitchRow } from "./rows.tsx";
 import { leavingOnPrivate } from "./share-order.ts";
 import type { ShareTicks } from "./share-ticks.ts";
-import { useWorkspaceInfo } from "./workspace-info.ts";
+import { INFO } from "./workspace-info.ts";
 
 /** `workspace`'s Private switch, `rows` its share list (see the file's head). */
 export function PrivateSwitch({
@@ -27,11 +27,14 @@ export function PrivateSwitch({
 	readonly rows: readonly ShareRow[] | undefined;
 }) {
 	const { t } = useMessages(page);
-	const info = useWorkspaceInfo(workspace);
-	const action = useAction();
+	// The place's own hold, the one its Settings face holds: that face draws its loading, refusal and failure.
+	const held = useWorkspace(workspace, INFO);
+	const action = useAction(share);
 	const [asking, setAsking] = useState(false);
+	if (held.kind !== "ready") return null;
+	const { info } = held.held.data;
 	// Pi has nothing above it to keep out.
-	if (info?.present !== true || info.parent === null) return null;
+	if (!info.present || info.parent === null) return null;
 	return (
 		<>
 			<RowList>

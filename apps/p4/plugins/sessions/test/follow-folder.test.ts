@@ -2,8 +2,9 @@
 // test 12), in a browser on the move probe over the real stores: moving a session, the dialog offers the folder the
 // deepest session defaults on the destination's path name (on at first, its machine's name and the folder in the line),
 // and its step after the move moves the session's default and its main conversation there; a refused step shows its
-// error, the move standing; a session already working in that folder is offered nothing. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// error, the move standing; nothing is offered without Configure or the machine rule's leave there. Which locations
+// the offer compares (a session already working in that folder, its main conversation alone elsewhere) is page
+// stand-ins' (`follow-folder.test.tsx`, ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -18,6 +19,7 @@ import {
 import { type MachineId, Machines, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { callerKey, OneThing, SessionAccess } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, ids, type PageWorld, pageWorld, ROOT_CONVERSATION, within } from "@earendil-works/p4/v1/testing";
+import { homeFolder } from "../../../test/home-folder.ts";
 import { EditBox } from "../../../test/plugins/box-machine/contract.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
@@ -84,7 +86,7 @@ function machineAt(
 			const machines = await ctx.get(Machines, { workspace });
 			return until(
 				machines.machines,
-				(rows) => done(rows.find((row) => row.machine === machine)),
+				({ rows }) => done(rows.find((row) => row.machine === machine)),
 				within(what, ctx),
 			);
 		},
@@ -101,17 +103,19 @@ describe("the folder option", { skip: BROWSER_SKIP }, () => {
 			const a = await w.workspace("A", w.team);
 			const b = await w.workspace("B", w.team);
 			const c = await w.workspace("C", b);
-			await defaultsIn(w, b, machine, "/srv/b");
-			await defaultsIn(w, c, machine, "/srv/c");
+			// Real folders: the move places the folder it follows.
+			const [srvB, srvC] = [await homeFolder(w.page.server, "srv/b"), await homeFolder(w.page.server, "srv/c")];
+			await defaultsIn(w, b, machine, srvB);
+			await defaultsIn(w, c, machine, srvC);
 			const session = sessionOf(await w.workspace("S", a, SessionWorkspace.name));
 			await w.probe("dialog", { w: a, ws: session, kind: SessionWorkspace.name, to: c });
 			await w.shows(`[data-things-move-option="followFolder"][data-checked]`);
 			await w.page.browser.wait(
-				`document.querySelector("[data-things-move-report]").textContent.includes("This device:/srv/c") === true`,
+				`document.querySelector("[data-things-move-report]").textContent.includes(${JSON.stringify(`This device:${srvC}`)}) === true`,
 			);
 			await w.page.browser.click("[data-things-move-confirm]");
 			await w.page.browser.wait(`document.querySelector("[data-closed]").textContent === "closed"`);
-			const at = { machine, folder: ids.folder("/srv/c") };
+			const at = { machine, folder: ids.folder(srvC) };
 			const moved = await eventually(
 				() => locations(w, session),
 				(found) => found.main !== undefined,
@@ -197,56 +201,6 @@ describe("the folder option", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await offered(b), true, "offered with Configure, the machine usable there");
 			assert.equal(await offered(noUse), false, "no folder offered on a machine the mover may not use there");
 			assert.equal(await offered(noWork), false, "no folder offered where the agents may not work on the machine");
-		} finally {
-			await w.close();
-		}
-	});
-
-	it("offers nothing to a session already working in that folder", async () => {
-		const w = await pageWorld({ as: "owner", plugins: PLUGINS });
-		try {
-			const machine = await device(w);
-			const a = await w.workspace("A", w.team);
-			const b = await w.workspace("B", w.team);
-			await defaultsIn(w, b, machine, "/srv/b");
-			const session = sessionOf(await w.workspace("S", a, SessionWorkspace.name));
-			const { agentThing } = await locations(w, session);
-			const store = await w.page.server.host.get(AgentStore, {}, context);
-			await store.moveLocation({ agentThing, location: { machine, folder: ids.folder("/srv/b") } }, context);
-			await w.probe("dialog", { w: a, ws: session, kind: SessionWorkspace.name, to: b });
-			// The report and the offers are read together: once it shows, every offer would.
-			await w.shows("[data-things-move-report]");
-			assert.ok(await w.gone(`[data-things-move-option="followFolder"]`));
-		} finally {
-			await w.close();
-		}
-	});
-});
-
-// Astra, ERNDL-1343 round 1: the main conversation moved on its own was missed.
-describe("the folder option, the main conversation", { skip: BROWSER_SKIP }, () => {
-	it("offers the destination when only the main conversation works elsewhere", async () => {
-		const w = await pageWorld({ as: "owner", plugins: PLUGINS });
-		try {
-			const machine = await device(w);
-			const a = await w.workspace("A", w.team);
-			const b = await w.workspace("B", w.team);
-			await defaultsIn(w, b, machine, "/srv/b");
-			const session = sessionOf(await w.workspace("S", a, SessionWorkspace.name));
-			const { agentThing } = await locations(w, session);
-			const store = await w.page.server.host.get(AgentStore, {}, context);
-			await store.moveLocation({ agentThing, location: { machine, folder: ids.folder("/srv/b") } }, context);
-			await store.moveLocation(
-				{ agentThing, conversation: ROOT_CONVERSATION, location: { machine, folder: ids.folder("/old") } },
-				context,
-			);
-			await w.probe("dialog", { w: a, ws: session, kind: SessionWorkspace.name, to: b });
-			// The report and the offers are read together: once it shows, every offer would.
-			await w.shows("[data-things-move-report]");
-			assert.ok(
-				!(await w.gone(`[data-things-move-option="followFolder"]`)),
-				"the folder is offered when the main conversation works elsewhere",
-			);
 		} finally {
 			await w.close();
 		}

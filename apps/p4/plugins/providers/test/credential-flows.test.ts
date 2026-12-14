@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, defineFacet, type Provider, until } from "@earendil-works/p4/v1";
-import type { FlowName } from "@earendil-works/p4/v1/auth";
+import type { Failure, FlowName } from "@earendil-works/p4/v1/auth";
 import { loadProvider } from "@earendil-works/p4/v1/server";
 import { type CredentialFlow, CredentialFlows } from "@earendil-works/p4/v1/server/auth";
 import { within } from "@earendil-works/p4/v1/testing";
@@ -130,15 +130,15 @@ describe("a model provider kind's flow", () => {
 });
 
 describe("a model provider kind's failed login", () => {
-	/** How the sign-in of a flow loading `load` ends (its questions answered blank): the message's key and params. */
-	async function ending(load: () => Promise<Provider>): Promise<readonly [string, readonly unknown[]]> {
+	/** How the sign-in of a flow loading `load` ends (its questions answered blank). */
+	async function ending(load: () => Promise<Provider>): Promise<Failure | undefined> {
 		const flow = piAiFlow(own.flow("test.failing"), labelsOf({ oauth: "Sign in with Test" }), load);
 		s = await providersServer(
 			[],
 			[{ name: "test-failing", facet: defineFacet((_host, self) => self.contribute(CredentialFlows, [flow])) }],
 		);
 		const ann = await s.person("Ann");
-		let shown: readonly [string, readonly unknown[]] = ["", []];
+		let shown: Failure | undefined;
 		await s.signInAs(ann, async (sign, ctx) => {
 			const attempt = await sign.start({ flow: own.flow("test.failing"), method: "oauth" }, ctx);
 			const answered = new Set<string>();
@@ -152,7 +152,7 @@ describe("a model provider kind's failed login", () => {
 					within("a new question or the end", context),
 				);
 				if (now?.status === "ended") {
-					shown = [now.message.key, now.message.params];
+					shown = now.failure;
 					return;
 				}
 				if (now?.status === "working" && now.prompt !== null) {
@@ -163,6 +163,13 @@ describe("a model provider kind's failed login", () => {
 		});
 		return shown;
 	}
+
+	/** Signing in to the provider failing, with the status it held (`detail`) where there was one. */
+	const failedTo = (detail?: string): Failure => ({
+		said: { kind: "known", key: "failedTo" },
+		...(detail === undefined ? {} : { detail }),
+		retry: "choose",
+	});
 
 	/** A provider whose OAuth login throws `thrown`. */
 	const throwing = (thrown: unknown): Provider => ({
@@ -185,19 +192,20 @@ describe("a model provider kind's failed login", () => {
 
 	it("ends with pi-ai's failure as far as Auth's table passes it", async () => {
 		const said = 'OpenAI Codex token exchange failed (400): {"access_token":"tok-SECRET"}';
-		assert.deepEqual(await ending(async () => throwing(new Error(said))), [
-			"failedPiAi",
-			["OpenAI Codex token exchange failed (400)"],
-		]);
+		assert.deepEqual(await ending(async () => throwing(new Error(said))), {
+			said: { kind: "known", key: "notCompleted" },
+			detail: "OpenAI Codex token exchange failed (400)",
+			retry: "choose",
+		});
 	});
 
 	it("ends a failure no rule takes in general words, keeping only its status (Astra)", async () => {
 		const said = 'Upstream failed: status=418; body={"access_token":"tok-SECRET"}';
-		assert.deepEqual(await ending(async () => throwing(new Error(said))), ["failedPiAi", ["HTTP 418"]]);
+		assert.deepEqual(await ending(async () => throwing(new Error(said))), failedTo("HTTP 418"));
 	});
 
 	it("ends a value thrown that is no Error in general words", async () => {
-		assert.deepEqual(await ending(async () => throwing("a thrown text")), ["failedPiAi", [""]]);
+		assert.deepEqual(await ending(async () => throwing("a thrown text")), failedTo());
 	});
 
 	it("ends Copilot's real login on an empty answer from GitHub in general words (Astra: Unexpected end of JSON input)", async () => {
@@ -210,7 +218,7 @@ describe("a model provider kind's failed login", () => {
 			return url.hostname.endsWith("github.com") ? new Response("", { status: 200 }) : real(input, init);
 		};
 		try {
-			assert.deepEqual(await ending(async () => copilot), ["failedPiAi", [""]]);
+			assert.deepEqual(await ending(async () => copilot), failedTo());
 		} finally {
 			globalThis.fetch = real;
 		}

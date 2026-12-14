@@ -28,7 +28,7 @@ import {
 	within,
 } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
-import { matchingSkills } from "../found-search.ts";
+import { matchingSkills, offeredSkills } from "../found-search.ts";
 import type { FoundSkills, Skill } from "../skills-list.ts";
 
 /** A skill found in a project's `.pi/skills` (`project`) or a home's (`user`). */
@@ -48,7 +48,7 @@ const ALL_ON = { user: true, project: true };
 
 /** The labels `matchingSkills` lists for `query`, in order. */
 const labels = (skills: FoundSkills, query: string, switches = ALL_ON) =>
-	matchingSkills(skills, switches, query).map((item) => item.label);
+	matchingSkills(offeredSkills(skills.skills, switches), query).map((item) => item.label);
 
 describe("which skills `@` lists", () => {
 	const skills = found(
@@ -79,8 +79,24 @@ describe("which skills `@` lists", () => {
 			...skill("review", "The user's review.", "user"),
 			path: "/home/.pi/p4/skills/review/SKILL.md",
 		});
-		const hints = matchingSkills(both, { user: true, project: false }, "").map(({ label, hint }) => [label, hint]);
+		const hints = matchingSkills(offeredSkills(both.skills, { user: true, project: false }), "").map(
+			({ label, hint }) => [label, hint],
+		);
 		assert.deepEqual(hints, [["review", "The user's review."]]);
+	});
+
+	it("offers no skill whose name a mention can't take: one offered would be refused at the send", () => {
+		assert.deepEqual(labels(found(skill("x".repeat(201), "Too long a name."), skill("ok", "Fine.")), ""), ["ok"]);
+	});
+
+	it("keeps a better match first however far down the list it was found", () => {
+		const many = found(
+			skill("abbbc", "One."),
+			...Array.from({ length: 2000 }, (_, i) => skill(`zz${i}`, "Other.")),
+			skill("abbc", "Two."),
+		);
+		const ranked = labels(many, "ac");
+		assert.ok(ranked.indexOf("abbc") < ranked.indexOf("abbbc"), `the closer match first: ${ranked.join(", ")}`);
 	});
 });
 

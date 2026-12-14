@@ -19,14 +19,17 @@ const STORAGE = JSON.stringify(SIGN_IN_STORAGE);
 
 /**
  * The owner link's page at `path`: its script (the response's nonce) posts the fragment's token there, keeps the
- * sign-in token the answer brings and opens the place the answer names.
+ * sign-in token the answer brings and opens the place the answer names; a refusal says the link is used up, a request
+ * that got no answer to read says to try again.
  */
 export function linkPage(path: string, nonce: string): string {
 	return page(nonce, "", [
 		...prelude(path),
 		`const done = (answer) => { if (answer?.token) localStorage.setItem(${STORAGE}, answer.token);`,
 		"  if (answer?.open) { location.replace(answer.open); return; }",
-		`  status.textContent = ${JSON.stringify(messages("linkUsed"))}; still(answer); };`,
+		// No answer: the request failed (the network, the server), so the link may still be good.
+		"  status.textContent = answer === undefined",
+		`    ? ${JSON.stringify(messages("linkFailed"))} : ${JSON.stringify(messages("linkUsed"))}; still(answer); };`,
 		"post({ token }).then(done);",
 	]);
 }

@@ -93,6 +93,11 @@ export const messages = terminalsPlugin.messages({
 		/** The server's refusals. */
 		restarting: "Terminals are restarting. Try again in a moment.",
 		noKeptTerminals: "This machine can't keep terminals: it needs a newer pi-env daemon.",
+		noWindowsTerminals: "Terminals aren't available on Windows yet.",
+		/** A folder to open at that its machine can't place. */
+		folderMissing: (path: string) => `There is no folder ${path} on this machine.`,
+		notAFolder: (path: string) => `${path} is a file, not a folder.`,
+		folderUnreadable: (path: string, why: string) => `The folder ${path} can't be read: ${why}`,
 		noTerminal: "This terminal no longer exists.",
 		noSignIn: "Terminals open only in a signed-in browser.",
 		notPresent: "You aren't in this session.",

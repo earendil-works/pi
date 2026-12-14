@@ -27,6 +27,7 @@ import { SkillsKind, type SkillsSwitches } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { offered } from "./offered.ts";
 import { type ListAt, type PlaceLine, PlaceList } from "./place-location.tsx";
+import { isMentionable } from "./skill-mention.ts";
 import { SkillsList } from "./skills-list.ts";
 import { type SwitchesLook, SwitchesMake, SwitchRows, useSwitches } from "./switches-form.tsx";
 
@@ -86,12 +87,16 @@ const Skills = memo(function Skills({
 	const hold = useHeld(SkillsList, { workspace, machine, folder }, FOUND);
 	if (hold.kind === "unavailable") return <Line line="denied" />;
 	if (hold.kind === "failed") return <Line line="failed" />;
-	const found = hold.kind === "ready" ? hold.held.data.skills : undefined;
-	if (found === undefined || found.kind === "reading") return <Line line="reading" />;
-	if (found.kind === "failed") return <Line line="failed" />;
-	const { offered: skills, taken } = offered(found.skills, switches);
+	if (hold.kind === "loading") return <Line line="reading" />;
+	const { status, skills: listed, skipped: left } = hold.held.data;
+	if (status === "reading") return <Line line="reading" />;
+	if (status === "failed") return <Line line="failed" />;
+	const { offered: kept, taken } = offered(listed.rows, switches);
+	// A name a mention can't take is no skill a person can name: left out, saying why.
+	const skills = kept.filter(({ name }) => isMentionable(name));
 	const skipped = [
-		...found.skipped
+		...kept.filter(({ name }) => !isMentionable(name)).map(({ path }) => ({ path, why: t("skillNameUnusable") })),
+		...left.rows
 			.filter((file) => switches[file.source])
 			.map((file) => ({ path: file.path, why: t("noDescription") })),
 		...taken.map((file) => ({ path: file.path, why: t("nameTaken", file.by) })),
@@ -104,8 +109,14 @@ const Skills = memo(function Skills({
 				<>
 					<RowNote data={{ "data-skills-heading": "" }}>{t(HEADINGS[heading])}</RowNote>
 					<RowList>
-						{skills.map(({ name, description, path }) => (
-							<SkillRow description={description} key={path} name={name} path={path} />
+						{skills.map(({ name, description, path, disableModelInvocation }) => (
+							<SkillRow
+								description={description}
+								key={path}
+								mentionOnly={disableModelInvocation}
+								name={name}
+								path={path}
+							/>
 						))}
 					</RowList>
 				</>
@@ -124,17 +135,31 @@ const Skills = memo(function Skills({
 	);
 });
 
-/** A skill's row, one line each: its name, its description, its file. */
+/**
+ * A skill's row, one line each: its name, its description, its file, and for one the agent gets only when mentioned
+ * (`mentionOnly`: left out of its list of skills) that it does.
+ */
 const SkillRow = memo(function SkillRow({
 	name,
 	description,
 	path,
+	mentionOnly,
 }: {
 	readonly name: string;
 	readonly description: string;
 	readonly path: string;
+	readonly mentionOnly: boolean;
 }) {
-	return <TextRow data={{ "data-skills-skill": name }} empty="" text={`${name}\n${description}\n${path}`} whole />;
+	const { t } = useMessages(messages);
+	const lines = mentionOnly ? [name, description, t("skillMentionOnly"), path] : [name, description, path];
+	return (
+		<TextRow
+			data={{ "data-skills-skill": name, "data-skills-mention-only": mentionOnly ? "" : undefined }}
+			empty=""
+			text={lines.join("\n")}
+			whole
+		/>
+	);
 });
 
 /** A skill file left out: its path, and why. */
@@ -142,8 +167,8 @@ const SkippedRow = memo(function SkippedRow({ path, why }: { readonly path: stri
 	return <TextRow data={{ "data-skills-skipped": path }} empty="" text={`${path}\n${why}`} whole />;
 });
 
-/** What `Skills` reads of the list: what was found. */
-const FOUND = ["skills"] as const;
+/** What `Skills` reads of the list: how the look stands, the skills and the files skipped. */
+const FOUND = ["status", "skills", "skipped"] as const;
 
 /** Each heading's text. */
 const HEADINGS = { session: "skillsSession", new: "skillsNew" } as const;
@@ -159,7 +184,7 @@ const LINES = {
 } as const;
 
 /** One line under the switches instead of the skills. */
-function Line({ line }: { readonly line: PlaceLine | "failed" | "none" }) {
+function Line({ line }: { readonly line: PlaceLine }) {
 	const { t } = useMessages(messages);
 	return <RowNote data={{ "data-skills-state": line }}>{t(LINES[line])}</RowNote>;
 }

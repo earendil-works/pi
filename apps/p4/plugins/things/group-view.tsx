@@ -45,7 +45,6 @@ import {
 	useNames,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { Invite } from "./invite-dialog.tsx";
@@ -201,7 +200,7 @@ function Members({
 			<RowList data={{ "data-things-members": "" }}>
 				{joined.map((each) => (
 					<PersonRow
-						data={{ ...PANE_OPENS, "data-things-member": each.row.person }}
+						data={{ "data-things-member": each.row.person }}
 						key={each.row.person}
 						name={each.row.name}
 						onChoose={() => setOpen(each.row.person)}
@@ -211,7 +210,7 @@ function Members({
 				))}
 				{change === undefined ? null : (
 					<ActionRow
-						data={{ ...PANE_OPENS, "data-things-add-member": "" }}
+						data={{ "data-things-add-member": "" }}
 						Icon={AddIcon}
 						label={t("addMember")}
 						onChoose={() => setAdding(true)}
@@ -344,7 +343,7 @@ function UsedIn({ group, workspace }: { readonly group: GroupId; readonly worksp
 	const names = useNames();
 	const place = info === undefined ? "" : names.place(info.kind, info.name);
 	const share = ready?.can.share;
-	const action = useAction();
+	const action = useAction(share);
 	// Nothing guessed before the answer; nothing for a reader not present there.
 	if (located.kind === "loading" || (located.kind === "ready" && located.path.at(-1)?.present === false)) return null;
 	const row = located.kind === "ready" && located.placement === "people" ? located.row : undefined;
@@ -364,7 +363,7 @@ function UsedIn({ group, workspace }: { readonly group: GroupId; readonly worksp
 						share === undefined
 							? undefined
 							: (value) =>
-									action.run((ctx) =>
+									action.overlap((ctx) =>
 										share.setRole(
 											{
 												party: { kind: "group", group },
@@ -448,7 +447,7 @@ function GroupInvites({ at, group }: { readonly at: WorkspaceId; readonly group:
 		<>
 			<RowList>
 				<ActionRow
-					data={{ ...PANE_OPENS, "data-things-group-invite": at }}
+					data={{ "data-things-group-invite": at }}
 					disabled={located.kind === "loading"}
 					Icon={LinkIcon}
 					label={t("inviteLinkOpen")}
@@ -495,7 +494,7 @@ function DeleteGroup({
 			<RowList>
 				<ActionRow
 					danger
-					data={{ ...PANE_OPENS, "data-things-group-delete": "" }}
+					data={{ "data-things-group-delete": "" }}
 					Icon={DeleteIcon}
 					label={t("deleteOpen")}
 					onChoose={() => setAsking(true)}

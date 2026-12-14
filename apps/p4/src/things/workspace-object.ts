@@ -1,18 +1,18 @@
 // The `Workspace` object (target §8): what a page or an agent holds of a workspace, one per workspace and caller,
 // admitted by the caller's answer on the workspace (their role there: target §11): anyone present (a role there) is let
 // in with the internal `present` and the `Workspace` ticks their rung has, and sees its info, what they may make there
-// and the workspaces right below (`children`, a whole list followed only while watched); one on a path to where they
-// are present, not present here, is let in inert (no tick: `info` without facts, `children` toward their presence,
-// nothing else; target §8, "Inert ancestors"), anyone else denied (no existence oracle); each tick they hold grants its
-// members (Move: `removeThing`, `moveThing`, `archiveWorkspace`, `removeWorkspace`, `moveWorkspace`, `moveReport`;
-// Rename: `setName`, `setOpensWith`, `renameThing`, `setView`; Hide: `hideThing`, `setShowsThings`; Share: `setRole`,
-// `unsetRole`, `setPrivate`, `invite`, `revokeInvite`, `makeGroup`, `removeGroup`), and the internal tick `make`
-// (`makeThing`, `makeWorkspace`) is granted while `makes` offers anything (decision 173). Every change is one write of
-// the things store; a role a person or an agent sets is by hand (source `manual`, no one's to take back) and records
-// who set it (`by`), the server's the things layer's; a make keeps who did it (the person, the agent or the plugin) as
-// history. What the design checks at the commit (a make's kind, a move's two ends, an archive's Move, Share for a role)
-// is checked in the write's own operation. An archived workspace is held by nobody: its line is no workspace of the
-// World's until restored (target §8).
+// and the workspaces right below (`children`, a whole list followed only while watched), and its row's facts
+// (`activity`, followed only while watched); one on a path to where they are present, not present here, is let in inert
+// (no tick: `info`, `children` toward their presence, nothing else; target §8, "Inert ancestors"), anyone else denied
+// (no existence oracle); each tick they hold grants its members (Move: `removeThing`, `moveThing`, `archiveWorkspace`,
+// `removeWorkspace`, `moveWorkspace`, `moveReport`; Rename: `setName`, `setOpensWith`, `renameThing`, `setView`; Hide:
+// `hideThing`, `setShowsThings`; Share: `setRole`, `unsetRole`, `setPrivate`, `invite`, `revokeInvite`, `makeGroup`,
+// `removeGroup`), and the internal tick `make` (`makeThing`, `makeWorkspace`) is granted while `makes` offers anything
+// (decision 173). Every change is one write of the things store; a role a person or an agent sets is by hand (source
+// `manual`, no one's to take back) and records who set it (`by`), the server's the things layer's; a make keeps who did
+// it (the person, the agent or the plugin) as history. What the design checks at the commit (a make's kind, a move's
+// two ends, an archive's Move, Share for a role) is checked in the write's own operation. An archived workspace is held
+// by nobody: its line is no workspace of the World's until restored (target §8).
 
 import {
 	type Admission,
@@ -29,6 +29,7 @@ import {
 	union,
 	type Watchable,
 	WorkspaceId,
+	whileFollowed,
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { DENIED } from "./admission.ts";
@@ -42,18 +43,24 @@ import type { Makes } from "./makes.ts";
 import type { InviteId } from "./people.ts";
 import { thingsPlugin } from "./plugin.ts";
 import { NO_VIEW } from "./tables.ts";
-import { Workspace, type WorkspaceInfo } from "./workspace.ts";
+import { Workspace, WorkspaceActivity, type WorkspaceInfo } from "./workspace.ts";
 import type { Ref } from "./world-view.ts";
 import type { ViewHold } from "./world-views.ts";
 
 /** What a holder of `Workspace` is admitted with: the workspace ticks granted (none: inert), the workspace's id. */
 type WorkspaceAdmitted = { readonly granted: TickName<typeof Workspace>[]; readonly workspace: WorkspaceId };
 
-/** A workspace's line as `Workspace.info` follows it, from the World's line cache (`line-infos.ts`). */
+/**
+ * A workspace's line as `Workspace` follows it, from the World's line cache (`line-infos.ts`): what `info` shows of it,
+ * and its row's facts (`activity`). One object per workspace, shared by its holders; both parts attach to the World
+ * with the object (a `self.follow` source attaches at activation), but `activity` reaches a `Workspace` object only
+ * while its own `activity` is followed.
+ */
 const WorkspaceLineInfo = thingsPlugin.local("workspace-line", {
-	version: 1,
+	// 2: the row's facts leave `line` for `activity`.
+	version: 2,
 	params: { workspace: WorkspaceId },
-	members: { line: union([LineInfo, nul()]) },
+	members: { line: union([LineInfo, nul()]), activity: whileFollowed(union([WorkspaceActivity, nul()])) },
 });
 
 /**
@@ -73,7 +80,7 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 		Workspace,
 		({ workspace: named }, principal, { granted, workspace }, self) => {
 			const key = callerKey(principal);
-			const line = self.get(WorkspaceLineInfo, { workspace }).line;
+			const lines = self.get(WorkspaceLineInfo, { workspace });
 			const children = self.list("children", self.get(ChildRows, { workspace, callerKey: key }).rows).value;
 			const store = self.get(ThingsStore, {});
 			// The admission's own source (`""` for Pi: one source per hold), its answer keyed by the resolved id.
@@ -87,11 +94,13 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 			return {
 				// Inert (no `present` granted: Chord exposes no `makes` and no method), the line's id, name, kind and parent.
 				info: granted.has("present")
-					? self.derive([line], ([info]) => presentInfo(workspace, info))
-					: self.derive([line], ([info]) => inertInfo(workspace, info)),
+					? self.derive([lines.line], ([info]) => presentInfo(workspace, info))
+					: self.derive([lines.line], ([info]) => inertInfo(workspace, info)),
 				children,
 				// Given by `present`: built only for a present holder.
 				makes: () => self.derive([own], ([answer]) => answer?.makes ?? NOTHING),
+				// Given by `present`, and followed: it runs, and crosses the link, only while a holder reads it.
+				activity: () => self.derive([lines.activity], ([facts]) => facts ?? NO_ACTIVITY),
 				makeThing: async ({ kind, name, input }, ctx) => ({
 					thing: await store.make({ kind, workspace, name, input, by: actor, caller }, ctx),
 				}),
@@ -203,15 +212,12 @@ function admitWorkspace(
 	});
 }
 
-/** A line's `touchedAt` when there is no line to show. */
-const NEVER_TOUCHED = NO_TIME;
-
 /** No line to show (a workspace gone meanwhile: its holders are denied in the same commit). */
 const NO_LINE = { name: "", kind: NO_KIND, parent: null, opensWith: null } as const;
 
 /**
  * A workspace's info as a present holder sees it: its line (its parent's id, its Opens with, whether it is Private, its
- * default for things from above, its facts).
+ * default for things from above).
  */
 function presentInfo(workspace: WorkspaceId, line: LineInfo | null): WorkspaceInfo {
 	return {
@@ -223,11 +229,11 @@ function presentInfo(workspace: WorkspaceId, line: LineInfo | null): WorkspaceIn
 		opensWith: line?.opensWith ?? null,
 		private: line?.private ?? false,
 		showsThings: line?.showsThings ?? true,
-		touchedAt: line?.touchedAt ?? NEVER_TOUCHED,
-		attention: line?.attention ?? "none",
-		summary: line?.summary ?? null,
 	};
 }
+
+/** No row facts to show (a workspace gone meanwhile: its holders are denied in the same commit). */
+const NO_ACTIVITY: WorkspaceActivity = { touchedAt: NO_TIME, attention: "none", summary: null };
 
 /** A workspace's info as an inert holder sees it: its id, name, kind, parent's id and what it opens with. */
 function inertInfo(workspace: WorkspaceId, line: LineInfo | null): WorkspaceInfo {
@@ -256,6 +262,9 @@ function serveSources(host: FacetHost<P4Principal>): void {
 			line: self.follow<LineInfo | null>((observer, ctx) =>
 				attachToWorld(handles, (handle) => handle.line(workspace, observer, ctx), ctx),
 			) as Watchable<LineInfo | null>,
+			activity: self.follow<WorkspaceActivity | null>((observer, ctx) =>
+				attachToWorld(handles, (handle) => handle.activity(workspace, observer, ctx), ctx),
+			) as Watchable<WorkspaceActivity | null>,
 		};
 	});
 	host.serve(ChildRows, ({ workspace, callerKey: caller }, self) => {

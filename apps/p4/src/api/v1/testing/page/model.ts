@@ -43,7 +43,7 @@ import {
 	type TargetWorkspace,
 	TargetWorkspaceOrder,
 } from "../../../../things/target-names.ts";
-import { isInternalTick, Workspace, type WorkspaceInfo } from "../../../../things/workspace.ts";
+import { isInternalTick, Workspace, type WorkspaceActivity, type WorkspaceInfo } from "../../../../things/workspace.ts";
 import { StandInRows, StandInValue } from "./sources.ts";
 
 /**
@@ -247,9 +247,15 @@ export class StandInModel {
 				opensWith,
 				private: place.private,
 				showsThings: place.showsThings,
-				...place.facts,
 			};
 		});
+	}
+
+	/** Workspace `workspace`'s row facts as a person present there sees them, live (see `WorkspaceActivity`). */
+	activity(workspace: WorkspaceId): StandInValue<WorkspaceActivity> {
+		const id = this.resolved(workspace);
+		// A place removed while held (its holders are denied in the same change): no facts to show.
+		return this.#value(`activity:${id}`, (): WorkspaceActivity => this.#places.get(id)?.facts ?? NO_FACTS);
 	}
 
 	/** What the person may make at `workspace`, live. */

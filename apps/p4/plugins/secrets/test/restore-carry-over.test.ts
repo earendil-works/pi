@@ -15,7 +15,8 @@
 //   again changes nothing;
 // - a backup taken during a migration, the switched-to vault's key written: the source's values are dropped and the
 //   migration ended, as its key is not here; with the source's key here too, both are kept;
-// - a record that is no vault, or a vault whose key is not here, is refused, the selection unchanged.
+// - a record that is no vault fails the carry-over's schema (the backup plugin drops it); a vault whose key is not
+//   here is refused, the selection unchanged.
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -23,8 +24,7 @@ import { existsSync } from "node:fs";
 import { readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type JsonValue, type ThingId } from "@earendil-works/p4/v1";
-import { refused } from "@earendil-works/p4/v1/testing";
+import { checkValue, BACKGROUND_CONTEXT as context, type JsonValue, type ThingId } from "@earendil-works/p4/v1";
 import { Secrets } from "../contract.server.ts";
 import { fileVaultKeyPath } from "../file-vault.ts";
 import { secretsPlugin } from "../plugin.ts";
@@ -39,6 +39,7 @@ import {
 	roundTrip,
 	selection,
 	stageKey,
+	vaultCarryOver,
 	withRestore,
 } from "./restored-pi.ts";
 
@@ -210,10 +211,11 @@ it("keeps a migration source's values when its key is here too", async () => {
 	);
 });
 
-it("refuses a record that is no vault, or a vault whose key is not here, the selection unchanged", async () => {
+it("refuses a record that is no vault (its schema), or a vault whose key is not here, the selection unchanged", async () => {
 	await withRestore(async ({ server, carried }) => {
 		const before = await selection(server);
-		await refused(apply(server, { vault: 1 }), "invalid");
+		const { schema } = await vaultCarryOver(server);
+		assert.notEqual(checkValue(schema, { vault: 1 }), undefined, "the backup plugin drops it: no apply sees it");
 		const elsewhere = { ...(carried as { vault: string; fingerprint: string }), fingerprint: "a".repeat(64) };
 		await assert.rejects(apply(server, elsewhere), { code: secretsPlugin.id("key-missing") });
 		assert.deepEqual(await selection(server), before);

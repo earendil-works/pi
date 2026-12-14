@@ -1,29 +1,28 @@
-// The mutation check (testing.md rule 12; `test/mutate.ts`) for the Radius plugin's rules. The sign-in: signing the
-// Pi in and turning models on or off are an owner's; a deletion of a kept thing refused leaves the switch on, one that
+// The mutation check (testing.md rule 12; `test/mutate.ts`) for the Radius plugin's rules. The sign-in: signing the Pi
+// in and turning models on or off are an owner's; a deletion of a kept thing refused leaves the switch on, one that
 // didn't finish is tried again, and version 1's provider over the sign-in (made, or its make interrupted) goes for
 // Radius's models; a start keeps only the selected credential's secret, pi-ai's Radius provider is made once per
 // object, and Radius's models read nothing while signed out. Only OAuth signs the Pi in. A refresh for another
-// principal or organization asks for a sign-in again, an old access's tokens are refused, and a new choice or the object's
-// end stops the commands' sign-in. The machines: nobody makes one by hand, the
-// sync makes a machine Radius lists, deletes one removed there, follows a rename unless renamed in Pi, changes nothing
-// with the sync off, leaves another organization's machines, remembers a hand delete until an owner adds it back (only
-// a machine Radius lists), syncs at once after an enrollment, a removal and the switch turned on, keeps what it knows
-// across a reload; the switch and adding back are an owner's; Radius's answers are wire input, a refused upgrade says
-// why from its own status, no Radius body reaches a problem or the relay's answer and the log holds no bearer, a
-// worker's target is the session's agent's only, the relay refuses an unknown or revoked ticket, Work is checked at
-// each open and its loss, a delete and a sign-out close open channels, and each channel's outcome is the machine's last
-// problem. Remote access: it is off until an owner turns it on, an owner's, closed when turned off, its server id
-// new only for another account; only the owner's channels (by principal id and organization, whatever kind) are
-// opened; once replaced the link connects without `replace=1`; a response body goes within the relay's credit, a
-// request body's parts are credited once p4 took them, a head the relay would refuse fails only its channel; only the
-// expected shell frames the page; the sign-in route trusts its marks only on a request the relay admitted. This
-// device's forwards: a private one looks unknown to visitors and every one to anyone but the owner, p4's own port is
-// never reached, another page's WebSocket gets no owner's access, visitors hold at most so many channels and theirs
-// end once the forward is private, a redirect to the program's address points at the forward, and the device forwards
-// only while remote access is on. A Radius machine's forwards: only this Pi's tag makes a forward its, opening a port
-// forwarded already changes that forward, an agent without the feature can't forward. The
-// channel, revocation and end-to-end cases need a pi-env daemon (`P4_PI_ENV_DAEMONS` in a copy, which has
-// no cargo build).
+// principal or organization asks for a sign-in again, an old access's tokens are refused, and a new choice or the
+// object's end stops the commands' sign-in. The machines: nobody makes one by hand, the sync makes a machine Radius
+// lists, deletes one removed there, follows a rename unless renamed in Pi, changes nothing with the sync off, leaves
+// another organization's machines, remembers a hand delete until an owner adds it back (only a machine Radius lists),
+// syncs at once after an enrollment, a removal and the switch turned on, keeps what it knows across a reload; the
+// switch, adding back and enrolling are an owner's; Radius's answers are wire input, a refused upgrade says why from
+// its own status, no Radius body reaches a problem or the relay's answer and the log holds no bearer, a worker's target
+// is the session's agent's only, the relay refuses an unknown or revoked ticket, Work is checked at each open and its
+// loss, a delete and a sign-out close open channels, and each channel's outcome is the machine's last problem. Remote
+// access: it is off until an owner turns it on, an owner's, closed when turned off, its server id new only for another
+// account; only the owner's channels (by principal id and organization, whatever kind) are opened; once replaced the
+// link connects without `replace=1`; a response body goes within the relay's credit, a request body's parts are
+// credited once p4 took them, a head the relay would refuse fails only its channel; only the expected shell frames the
+// page; the sign-in route trusts its marks only on a request the relay admitted. This device's forwards: a private one
+// looks unknown to visitors and every one to anyone but the owner, p4's own port is never reached, another page's
+// WebSocket gets no owner's access, visitors hold at most so many channels and theirs end once the forward is private,
+// a redirect to the program's address points at the forward, and the device forwards only while remote access is on. A
+// Radius machine's forwards: only this Pi's tag makes a forward its, opening a port forwarded already changes that
+// forward, an agent without the feature can't forward. The channel, revocation and end-to-end cases need a pi-env
+// daemon (`P4_PI_ENV_DAEMONS` in a copy, which has no cargo build).
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/radius/test/mutations.ts
 
@@ -104,7 +103,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a start keeps only the selected credential's secret",
 		file: `${R}/credential.ts`,
-		find: "if (row !== undefined) await secrets.keepOnly({ thing: row.thing, token: row.token }, ctx);",
+		find: "if (row !== undefined) await secrets.keepOnly({ thing: row.thing, tokens: [row.token] }, ctx);",
 		replace: "",
 		tests: [`${R}/test/credential.test.ts`],
 		fails: "only the selected one stays",
@@ -247,7 +246,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "an enrollment syncs at once",
-		file: `${R}/machines.ts`,
+		file: `${R}/account.ts`,
 		find: "const enrollment = await api.enroll(args, ctx);\n\t\t\t\t\tawait sync.wake({}, ctx);",
 		replace: "const enrollment = await api.enroll(args, ctx);",
 		tests: SYNC,
@@ -284,6 +283,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "return sync.add(args, ctx);",
 		tests: SYNC,
 		fails: "adding back is an owner's",
+	},
+	{
+		rule: "enrolling a machine at Radius is an owner's",
+		file: `${R}/account.ts`,
+		find: "await owner(MACHINES_OWNER_ONLY, ctx);\n\t\t\t\t\tconst enrollment",
+		replace: "const enrollment",
+		tests: SYNC,
+		fails: "enrolling a machine at Radius is an owner's",
 	},
 	{
 		rule: "Radius's answers are wire input",
@@ -579,6 +586,22 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const MachineRow = memo(function MachineRow({",
 		replace: "const MachineRow = (function MachineRow({",
 		tests: [`${R}/test/account-machines.test.tsx`],
+	},
+	{
+		rule: "ERNDL-1793: each opening asks for its own code, an earlier ask still out or not (overlap)",
+		file: `${R}/account-machines.tsx`,
+		find: "const answer = await enrolling.overlap((ctx) => manage.enroll({}, ctx));",
+		replace: "const answer = await enrolling.run((ctx) => manage.enroll({}, ctx));",
+		tests: [`${R}/test/account-machines.test.tsx`],
+		fails: "install code-2",
+	},
+	{
+		rule: "ERNDL-1793: a closed opening's late refusal never shows on a newer one",
+		file: `${R}/account-machines.tsx`,
+		find: "if (mine === asking.current) setAsked(answer);",
+		replace: "setAsked(answer);",
+		tests: [`${R}/test/account-machines.test.tsx`],
+		fails: "no earlier opening's refusal",
 	},
 ];
 

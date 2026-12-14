@@ -9,7 +9,7 @@
 // its file's language (a read's output too), an edit's changes (Durable's diff once done, else the replacements asked
 // for, read as Durable reads them) in its file's, a failure's error. The cards are joined in `coding-cards.tsx`.
 
-import type { MessageData } from "@earendil-works/p4/v1";
+import { lastName, type MessageData } from "@earendil-works/p4/v1";
 import { codeLanguage } from "@earendil-works/p4/v1/web";
 import type { CallStatus, CardCall, Label, StepCode, ToolCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
 import type { DiffForm } from "./diff-lines.tsx";
@@ -81,7 +81,7 @@ export function commandErrors(call: ToolCall): string | undefined {
 export const readWords: CodingWords = {
 	describe: (call) => ({ label: fileLabel(readPath(call), "read", "cardRead") }),
 	running: (call) => fileLabel(readPath(call), "read", "cardReading"),
-	description: (call) => fileFailure(call, readPath(call)) ?? linesOf(call) ?? readPath(call),
+	description: (call) => fileFailure(call, readPath(call)) ?? readRangeOf(call) ?? readPath(call),
 	summary: (count) => ({ message: messages.message("readFiles", count), count }),
 	// Its path is its description, what it read its output.
 	input: () => null,
@@ -203,12 +203,12 @@ function fileLabel(
 	kind: Label["kind"],
 	verb: "cardRead" | "cardReading" | "cardWrote" | "cardWriting" | "cardEdited" | "cardEditing",
 ): Label {
-	const name = path?.split("/").findLast((part) => part !== "");
+	const name = path === undefined ? undefined : lastName(path) || undefined;
 	return { kind, verb: messages.message(verb), ...(name === undefined ? {} : { object: name }) };
 }
 
 /** The lines a read asked for (`offset` 1-based, `limit` lines); none when it read the whole file. */
-function linesOf(call: ToolCall): MessageData | undefined {
+function readRangeOf(call: ToolCall): MessageData | undefined {
 	const offset = numberArg(call, "offset");
 	const limit = numberArg(call, "limit");
 	if (limit === undefined) return offset === undefined ? undefined : messages.message("readFrom", offset);

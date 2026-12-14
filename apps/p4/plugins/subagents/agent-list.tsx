@@ -22,14 +22,11 @@ import {
 	usePopup,
 } from "@earendil-works/p4/v1/web";
 import { useSessionModels } from "@earendil-works/p4/v1/web/providers";
-import { type RowStatus, SessionMark, TimeAgo, useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
+import { SessionMark, type SessionStatus, TimeAgo, useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
 import { memo, useMemo, useState } from "react";
 import type { Agents, ConversationRow } from "./agents.ts";
 import { messages } from "./messages.ts";
 import styles from "./subagents.module.css";
-
-/** A working conversation's mark, as a session's (no read marks: the list never says unread). */
-const WORKING: RowStatus = { attention: "working", summary: null, marks: {} };
 
 /**
  * How many subagents the list shows before it offers a name filter: about the rows that fit without scrolling in the
@@ -49,7 +46,9 @@ export function AgentList({
 	readonly onOpen: (conversation: ConversationKey) => void;
 }) {
 	const { t } = useMessages(messages);
-	const models = useSessionModels(session, "own");
+	// The model names: none while the models load, are refused or fail (a row then shows the model's id).
+	const offered = useSessionModels(session, "own");
+	const models = offered.kind === "ready" ? offered.rows : undefined;
 	const action = useAction(agents.agent);
 	const { run } = action;
 	// Archive's snapshot: one object while the grant stays.
@@ -151,7 +150,7 @@ const AgentRow = memo(function AgentRow({
 	return (
 		<li className={styles.row} data-subagents-row={main === true ? "main" : name}>
 			<button className={styles.open} onClick={() => onOpen(row.conversation)} type="button">
-				<SessionMark row={runMark(row.run)} />
+				<SessionMark reason={row.run.kind === "failed" ? row.run.reason : undefined} status={runStatus(row.run)} />
 				<span className={styles.name}>
 					<span className={styles.cut}>{name}</span>
 					{forked === true ? (
@@ -296,7 +295,7 @@ const ArchivedRow = memo(function ArchivedRow({
 	return (
 		<li className={styles.row} data-subagents-row={name}>
 			<button className={styles.open} onClick={() => onOpen(row.conversation)} type="button">
-				<SessionMark row={IDLE} />
+				<SessionMark status="idle" />
 				<span className={styles.name}>
 					<span className={styles.cut}>{name}</span>
 				</span>
@@ -319,14 +318,9 @@ const ArchivedRow = memo(function ArchivedRow({
 	);
 });
 
-/** An idle conversation's mark: an empty slot, so names line up. */
-const IDLE: RowStatus = { attention: "none", summary: null, marks: {} };
-
-/** A conversation's run as a status mark: working, failed with its reason, else nothing. */
-export function runMark(run: ConversationRow["run"]): RowStatus {
-	if (run.kind === "busy") return WORKING;
-	if (run.kind === "failed") return { attention: "failed", summary: { reason: run.reason }, marks: {} };
-	return IDLE;
+/** A conversation's run as a status mark: working, failed, else idle (a list of runs never says unread). */
+export function runStatus(run: ConversationRow["run"]): SessionStatus {
+	return run.kind === "busy" ? "working" : run.kind === "failed" ? "failed" : "idle";
 }
 
 /**

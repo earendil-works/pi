@@ -6,11 +6,13 @@
 // the machine isn't given to), kept by the switches of the kind's thing in effect at the place (none in effect:
 // nothing).
 
-import { type Contract, type IdOf, idOf, type WorkspaceId } from "@earendil-works/p4/v1";
+import { type IdOf, idOf, type JsonValue, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { MentionScope, MentionWhere } from "@earendil-works/p4/v1/mentions";
-import { type Hold, useThing } from "@earendil-works/p4/v1/web";
-import { type ComponentType, type ReactNode, useEffect } from "react";
+import { useErrorText, useThing } from "@earendil-works/p4/v1/web";
+import type { Found } from "@earendil-works/p4/v1/web/mentions";
+import { type ComponentType, type ReactNode, useEffect, useMemo } from "react";
 import type { SkillsKind, TemplatesKind } from "./contract.ts";
+import type { LookStatus } from "./look-status.ts";
 import type { Switches } from "./offered.ts";
 import {
 	type PlaceLocation,
@@ -19,17 +21,17 @@ import {
 	useInEffect,
 	useNewSessionHere,
 } from "./place-location.tsx";
-import { useSwitches } from "./switches-form.tsx";
 
 /** A location known: a machine and a folder on it. */
 export type At = Extract<PlaceLocation, { readonly kind: "at" }>;
 
-/** Where a source reports its items `I` for a query, and whether more may still come. */
-export type Report<I> = (found: {
-	readonly query: string;
-	readonly items: readonly I[];
-	readonly done: boolean;
-}) => void;
+/**
+ * Where a source reports its items `I` for a query, whether more may still come, and why the search failed (`Found`'s
+ * report, with the source's own items).
+ */
+export type Report<I> = (
+	found: Pick<Found<JsonValue>, "query" | "done" | "error"> & { readonly items: readonly I[] },
+) => void;
 
 /** What a source of the composer's completions is rendered with: the query, where the composer is, its place. */
 export type PlaceSourceProps<I> = {
@@ -68,48 +70,70 @@ function Located<I>(
 	props: PlaceSourceProps<I> & { readonly Listed: ComponentType<ListedProps<I>>; readonly location: PlaceLocation },
 ) {
 	const { location, query, report, Listed } = props;
+	const error = location.kind === "failed" ? location.error : undefined;
 	useEffect(() => {
-		// Not known yet: still looking (`done: false`); nowhere to look: nothing found.
-		if (location.kind !== "at") report({ query, items: [], done: location.kind !== "reading" });
-	}, [location.kind, query, report]);
+		// Not known yet: still looking (`done: false`); not known for a failure: why; nowhere to look: nothing found.
+		if (location.kind !== "at") report({ query, items: [], done: location.kind !== "reading", error });
+	}, [location.kind, error, query, report]);
 	if (location.kind !== "at") return null;
 	return <Listed {...props} at={location} />;
 }
 
-/** What a server list at a location says: not read yet, failed, or found (`F`). */
-type ListState<F> = { readonly kind: "reading" } | { readonly kind: "failed" } | F;
+/**
+ * What a source's list at a location offers: still coming, nothing (no Use on the machine: the list refused; or no
+ * thing of the kind applies there), not known for a failure (its words), or the entries offered.
+ */
+export type Listed<E> =
+	| { readonly kind: "waiting" }
+	| { readonly kind: "nothing" }
+	| { readonly kind: "failed"; readonly error: string }
+	| { readonly kind: "ready"; readonly entries: readonly E[] };
 
 /**
- * Whether the list at a location is not the reader's to read (no Use on the machine: refused, denied, withdrawn) or
- * can't be held: nothing is found there.
+ * What the list `hold` (its `status` and `rows` once ready) offers by `switches` (`offer` picks the entries, once per
+ * list and switches): see `Listed`; a look that failed (the machine not reached) says `failed`'s words.
  */
-export function refused(hold: { readonly kind: Hold<Contract>["kind"] }): boolean {
-	return hold.kind === "unavailable" || hold.kind === "failed";
+export function useListed<R>(
+	hold: { readonly kind: "loading" | "unavailable" | "ready" } | { readonly kind: "failed"; readonly error: string },
+	status: LookStatus | undefined,
+	rows: readonly R[] | undefined,
+	switches: SwitchesInEffect,
+	offer: (rows: readonly R[], switches: Switches) => readonly R[],
+	failed: string,
+): Listed<R> {
+	return useMemo((): Listed<R> => {
+		if (hold.kind === "unavailable" || switches.kind === "none") return NOTHING;
+		if (hold.kind === "failed") return { kind: "failed", error: hold.error };
+		if (switches.kind === "failed") return switches;
+		if (status === "failed") return { kind: "failed", error: failed };
+		if (rows === undefined || status !== "found" || switches.kind === "loading") return WAITING;
+		return { kind: "ready", entries: offer(rows, switches.switches) };
+	}, [hold, status, rows, switches, offer, failed]);
 }
 
-/**
- * Reports, for the source's query, what `match` takes from the list `found` (kept by `switches`): nothing once it is
- * `refused` or failed, or no thing is in effect; still looking until both are in.
- */
-export function useReportListed<I, F extends { readonly kind: "found" }>(
+const NOTHING = { kind: "nothing" } as const;
+
+const WAITING = { kind: "waiting" } as const;
+
+/** Reports, for the source's query, what `match` takes from the entries `listed` offers (see `Listed`). */
+export function useReportListed<I, E>(
 	props: PlaceSourceProps<I>,
-	refused: boolean,
-	found: ListState<F> | undefined,
-	switches: Switches | null | undefined,
-	match: (found: F, switches: Switches, query: string) => readonly I[],
+	listed: Listed<E>,
+	match: (entries: readonly E[], query: string) => readonly I[],
 ): void {
 	const { query, report } = props;
 	useEffect(() => {
-		if (refused || switches === null || found?.kind === "failed") report({ query, items: [], done: true });
-		else if (found === undefined || !isFound(found) || switches === undefined)
-			report({ query, items: [], done: false });
-		else report({ query, items: match(found, switches, query), done: true });
-	}, [refused, found, switches, query, report, match]);
-}
-
-/** Whether a list has been found. */
-function isFound<F extends { readonly kind: "found" }>(state: ListState<F>): state is F {
-	return state.kind === "found";
+		switch (listed.kind) {
+			case "waiting":
+				return report({ query, items: [], done: false });
+			case "nothing":
+				return report({ query, items: [], done: true });
+			case "failed":
+				return report({ query, items: [], done: true, error: listed.error });
+			case "ready":
+				return report({ query, items: match(listed.entries, query), done: true });
+		}
+	}, [listed, query, report, match]);
 }
 
 /** What `AgentLocation` takes: where the composer is, the place it looks in, and what it renders with the location. */
@@ -145,20 +169,45 @@ function NewSessionScope({ scope, children }: AgentLocationProps) {
 }
 
 /**
- * The switches of the thing of `kind` in effect at `workspace` as the reader sees it: `undefined` while not known,
- * `null` with none in effect (nothing of the kind applies there).
+ * The switches of the thing of `kind` in effect at a place as the reader sees it: not known yet, none (no thing of the
+ * kind in effect there, or none of its switches given to the reader: nothing of the kind applies), not known for a
+ * failure (its words), or the switches.
  */
+export type SwitchesInEffect =
+	| { readonly kind: "loading" }
+	| { readonly kind: "none" }
+	| { readonly kind: "failed"; readonly error: string }
+	| { readonly kind: "ready"; readonly switches: Switches };
+
+/** The switches of the thing of `kind` in effect at `workspace` as the reader sees it (see `SwitchesInEffect`). */
 export function useSwitchesInEffect(
 	workspace: WorkspaceId,
 	kind: typeof SkillsKind | typeof TemplatesKind,
-): Switches | null | undefined {
-	const row = useInEffect(workspace, kind);
-	const thing = row === undefined || row === null ? undefined : idOf(kind, row);
+): SwitchesInEffect {
+	const errorText = useErrorText();
+	const inEffect = useInEffect(workspace, kind);
+	const row = inEffect.kind === "ready" ? inEffect.row : null;
+	const thing = row === null ? undefined : idOf(kind, row);
 	// Both kinds' contracts are one shape (Read gives `user` and `project`): held as the skills' for the types.
-	const hold = useThing(kind as typeof SkillsKind, workspace, thing as IdOf<typeof SkillsKind> | undefined, NO_READ);
-	const switches = useSwitches(hold.kind === "ready" ? hold.held.can.read : undefined);
-	return row === null ? null : switches;
+	const hold = useThing(kind as typeof SkillsKind, workspace, thing as IdOf<typeof SkillsKind> | undefined, SWITCHES);
+	const held = hold.kind === "ready" ? hold.held.data : undefined;
+	const failure = hold.kind === "failed" ? hold.error : undefined;
+	const holding = hold.kind;
+	const user = held?.user;
+	const project = held?.project;
+	return useMemo((): SwitchesInEffect => {
+		if (inEffect.kind === "loading") return LOADING;
+		if (inEffect.kind === "failed") return { kind: "failed", error: errorText(inEffect.error) };
+		if (inEffect.row === null || holding === "unavailable") return NONE;
+		if (failure !== undefined) return { kind: "failed", error: failure };
+		if (user === undefined || project === undefined) return LOADING;
+		return { kind: "ready", switches: { user, project } };
+	}, [inEffect, holding, failure, user, project, errorText]);
 }
 
-/** The thing's hold reads no member: its switches are watched through Read. */
-const NO_READ = [] as const;
+/** What the thing in effect is read for: its switches (Read's). */
+const SWITCHES = ["user", "project"] as const;
+
+const LOADING = { kind: "loading" } as const;
+
+const NONE = { kind: "none" } as const;

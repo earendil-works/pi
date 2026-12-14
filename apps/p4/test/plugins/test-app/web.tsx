@@ -35,6 +35,7 @@ import {
 	Settings,
 	type Target,
 	useLinks,
+	usePageSlot,
 	useSheet,
 	type WorkspaceViewProps,
 	workspacePage,
@@ -51,6 +52,7 @@ import {
 } from "@earendil-works/p4/v1/web/chrome";
 import {
 	activatePane,
+	applyPaneEdit,
 	closePanes,
 	groupOf,
 	type PaneId,
@@ -59,7 +61,6 @@ import {
 	paneTree,
 	parsePaneTree,
 	startPaneDrag,
-	useStoredGrid,
 } from "@earendil-works/p4/v1/web/layout";
 import { type ReactNode, useRef } from "react";
 import {
@@ -73,6 +74,7 @@ import {
 	TestOwnApp,
 } from "./contract.ts";
 import { testAppPlugin } from "./plugin.ts";
+import { testAppWeb } from "./web-plugin.ts";
 
 /** The test app's titles, a catalog of its own, so a page that renders them (Settings' Opens with) reports nothing. */
 const messages = testAppPlugin.messages({
@@ -467,19 +469,22 @@ const ITEMS = ["p1", "p2"] as PaneId[];
 /** A tab's pane: the tabs host keys its tabs by the address's workspace text, its pane ids made here. */
 const tabPane = (key: string) => key as PaneId;
 
+/** The items' arrangement, per person on this device, a part per workspace. */
+const ItemsGrid = testAppWeb.pageSlot("items", {
+	initial: paneTree(ITEMS),
+	stored: { version: 1, parse: parsePaneTree },
+});
+
 /** A nested pane layout of two panes, the focused one in the route. */
 function Items({ workspace, route }: WorkspaceViewProps<string | undefined>) {
-	const [tree, setTree] = useStoredGrid<PaneNode>(`${testAppPlugin.id("items")}:${workspace}`, {
-		parse: parsePaneTree,
-		initial: paneTree(ITEMS),
-	});
+	const [tree, setTree] = usePageSlot(ItemsGrid, workspace);
 	// p1 with an icon, p2 without: a tab draws both.
 	const panes = ITEMS.map((pane) => ({
 		pane,
 		title: pane,
 		icon: pane === "p1" ? FolderIcon : undefined,
 		closable: true,
-		render: () => <p data-item={pane} />,
+		content: <p data-item={pane} />,
 	}));
 	// The address's piece names one of the items: a pane's id, read back as one.
 	const focused = route.value as PaneId | undefined;
@@ -495,7 +500,7 @@ function Items({ workspace, route }: WorkspaceViewProps<string | undefined>) {
 			<PaneLayout
 				panes={panes}
 				tree={tree}
-				onChange={setTree}
+				onChange={(edit) => setTree((now) => applyPaneEdit(now, edit))}
 				focused={focused}
 				// A tab is a step, a press inside a pane moves the focus in place.
 				onFocus={(pane, { by }) => (by === "tab" ? route.go(pane) : route.replace(pane))}
@@ -540,12 +545,15 @@ function parseTabs(value: unknown): TabsGrid | undefined {
 		: { tree: parsed, tabs: tabs as TabsGrid["tabs"] };
 }
 
+/** The tabs host's grid, per person on this device, a part per workspace. */
+const TabsGrids = testAppWeb.pageSlot<TabsGrid>("tabs", {
+	initial: { tree: paneTree([]), tabs: {} },
+	stored: { version: 1, parse: parseTabs },
+});
+
 /** A host of tabs by target: the focused tab's piece from the address, the others' from the stored grid. */
 function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
-	const [grid, setGrid] = useStoredGrid<TabsGrid>(`${testAppPlugin.id("tabs")}:${workspace}`, {
-		parse: parseTabs,
-		initial: { tree: paneTree([]), tabs: {} },
-	});
+	const [grid, setGrid] = usePageSlot(TabsGrids, workspace);
 	// The grid as the last write left it, ahead of the render that reads it: a press in a nested pane writes its tab's
 	// piece, then focuses the tab, in one event.
 	const kept = useRef(grid);
@@ -580,7 +588,7 @@ function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
 			pane: tabPane(key),
 			title: key,
 			closable: true,
-			render: () => (
+			content: (
 				<HostedView
 					target={{ kind: "workspace", workspace: key as WorkspaceId }}
 					view={tab.view as ViewId}
@@ -620,7 +628,14 @@ function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
 			<PaneLayout
 				panes={panes}
 				tree={grid.tree}
-				onChange={(tree) => setGrid({ ...grid, tree })}
+				// Edits and closes apply to the grid as the last write left it (`kept`): this host writes it from its tabs'
+				// pieces too.
+				onChange={(edit) => {
+					const tree = applyPaneEdit(kept.current.tree, edit);
+					if (tree === kept.current.tree) return;
+					kept.current = { ...kept.current, tree };
+					setGrid(kept.current);
+				}}
 				onExternalDrop={(_at, drop) => route.go({ workspace: drop.key, view: testAppPlugin.view("items") }, [])}
 				focused={focusedKey === undefined ? undefined : tabPane(focusedKey)}
 				onFocus={(key, { by }) => {
@@ -631,11 +646,13 @@ function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
 					else route.replace({ workspace: key, view: tab.view }, tab.piece);
 				}}
 				onClose={(closed) => {
-					const next = closePanes(grid.tree, closed, focusedKey === undefined ? undefined : tabPane(focusedKey));
+					const now = kept.current;
+					const next = closePanes(now.tree, closed, focusedKey === undefined ? undefined : tabPane(focusedKey));
 					const tabs = Object.fromEntries(
-						Object.entries(grid.tabs).filter(([key]) => !closed.includes(tabPane(key))),
+						Object.entries(now.tabs).filter(([key]) => !closed.includes(tabPane(key))),
 					);
-					setGrid({ tree: next.tree, tabs });
+					kept.current = { tree: next.tree, tabs };
+					setGrid(kept.current);
 					const tab = next.focus === undefined ? undefined : tabs[next.focus];
 					if (next.focus !== focusedKey)
 						route.replace(

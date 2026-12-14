@@ -18,7 +18,7 @@
 //   not), anything else is ignored quietly, as is a kind the spec does not name (the earlier form's `show` and
 //   `controls`); a kind the spec names is read by its shape, also `route`, which the app does not speak (then dropped),
 //   and one that does not fit is reported. Objects are closed. Numbers are read as JavaScript has them: doubles, a
-//   sequence an integer from 0 to 2^53 - 1, a length from 0 to 100,000; a text's length in code points.
+//   sequence an integer from 1 to 2^53 - 1, a length from 0 to 100,000; a text's length in code points.
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -303,9 +303,9 @@ public abstract record PageReading
 			? number
 			: null;
 
-	/// <summary>A number the app gave (a sequence, an ask): an integer from 0 to <see cref="MaxSequence"/>.</summary>
+	/// <summary>A number the app gave (a sequence, an ask): an integer from 1 to <see cref="MaxSequence"/>.</summary>
 	static long? Sequence(JsonElement value) =>
-		Number(value) is { } number && number is >= 0 and <= MaxSequence && Math.Floor(number) == number
+		Number(value) is { } number && number is >= 1 and <= MaxSequence && Math.Floor(number) == number
 			? (long)number
 			: null;
 

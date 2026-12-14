@@ -56,10 +56,10 @@ export default defineFacet((host, self) => {
 		// Ready once the places' files are read: the first request has a section for each of its files.
 		ready: (context) => loads.ready(context),
 	}));
-	thingHarness(self, InstructionsKind, (things) => ({ prompt: instructionsSection(things) }));
+	thingHarness(self, InstructionsKind, (things) => ({ prompt: [instructionsSection(things)] }));
 	thingHarness(self, SkillsKind, (things, objects) => ({
 		// An `override` kind: the nearest held applies; none held, no section renders.
-		prompt: skillsSection(things.at(-1), skills),
+		prompt: [skillsSection(things.at(-1), skills)],
 		effect: async (_h, context) => skills.hold(objects, context),
 		// Ready once the places' lists had their first look: the first request lists its skills.
 		ready: (context) => skills.ready(context),

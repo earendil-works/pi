@@ -3,9 +3,9 @@
 // (`.env`, `src/.config`) asks for them, and then they keep their rank.
 
 /**
- * Whether `path` (`/`-separated: relative, or a name alone) is a dotted name or lies in a dot folder; for a query or a
- * start typed: whether it asks for dotted ones.
+ * Whether `path` (relative, split by `/`, or by `\` on Windows; or a name alone) is a dotted name or lies in a dot
+ * folder; for a query or a start typed: whether it asks for dotted ones.
  */
 export function dotted(path: string): boolean {
-	return path.startsWith(".") || path.includes("/.");
+	return path.startsWith(".") || path.includes("/.") || path.includes("\\.");
 }

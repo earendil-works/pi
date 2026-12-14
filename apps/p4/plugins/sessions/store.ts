@@ -112,10 +112,11 @@ export type ChoiceRow = Static<typeof ChoiceRow>;
 
 /** The agent thing's store: its rows as named queries (each a key or index search), and every write. */
 export const AgentStore = sessionsPlugin.local("store", {
-	// 3: `insert` takes the resolved location and its maker; `moveLocation` its mover; `recent`. 4: the row's `standIn`,
-	// `insert`'s, and `named`. 5: the row's `main`; `setTools`, `archive`; the archived conversations; the choices'
-	// `tools`, `name`, `forkedAt` and `reply`; `setMain`, `addAgent`.
-	version: 5,
+	// 3: `insert` takes the resolved location and its maker; `moveLocation` its mover; `recent`. 4: the row's
+	// `standIn`, `insert`'s, and `named`. 5: the row's `main`; `setTools`, `archive`; the archived conversations; the
+	// choices' `tools`, `name`, `forkedAt` and `reply`; `setMain`, `addAgent`. 6: a folder or path in either system's
+	// spelling (`FolderPath`: a Windows one too); a move of the main conversation moves the default too.
+	version: 6,
 	params: {},
 	members: {
 		/**
@@ -166,8 +167,9 @@ export const AgentStore = sessionsPlugin.local("store", {
 		/** Sets the session's default model (no `conversation`) or a conversation's own. */
 		setModel: method(obj({ agentThing: AgentThingId, conversation: opt(ConversationKey), model: ModelChoiceOrNull })),
 		/**
-		 * Sets the session's default location (no `conversation`) or moves a conversation (`null`: its move dropped); a
-		 * person's move (`person`) is their recent folder there.
+		 * Sets the session's default location (no `conversation`) or moves a conversation (`null`: its move dropped); the
+		 * main conversation's move (the row's `main`) sets the default too, in one transaction; a person's move
+		 * (`person`) is their recent folder there.
 		 */
 		moveLocation: method(
 			obj({
@@ -355,10 +357,12 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					agentThing,
 					async (tx, row) => {
 						if (person !== undefined && location !== null) await used(tx, person, location, epochNow());
-						if (conversation === undefined)
+						// The main conversation's move is the session's too (its default, which new ones start from), by the
+						// row's `main` in this transaction, as `archive` reads it.
+						if (conversation === undefined || conversation === row.main)
 							tx.update(agents, { agentThing }, { location, machine: machineOf(location) });
 						// A dropped move: the conversation follows its owner again.
-						else
+						if (conversation !== undefined)
 							await choose(tx, row, conversation, {
 								location: location === null ? UNSET : { kind: "set", value: location },
 							});

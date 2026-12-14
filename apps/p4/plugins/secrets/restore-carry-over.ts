@@ -4,7 +4,7 @@
 // beside the data directory before the restore was marked, with the decision staged beside the restored stores
 // (`Secrets.stageRecoveryKey`, `STAGED_KEY_FILE`). The old key is decided then, once: after the restart nothing
 // waits. The new Pi's key lives outside its data directory and survives the restore, so the new Pi's selection is
-// carried. Given the key, the restored vault is kept with its secrets (what the later carry-overs store goes into
+// carried (its record checked against `CarriedVault` by the backup). Given the key, the restored vault is kept with its secrets (what the later carry-overs store goes into
 // it); a backup taken during a migration keeps its source vault's values only if that key is here too, else drops
 // them. Given it but its key gone, the record fails and stays for the next pass, the old values kept. Not given it
 // (a decision is this restore's only when it names the attempt the vault's record carries: each restore exports a
@@ -33,7 +33,7 @@ import {
 	union,
 } from "@earendil-works/p4/v1";
 import { ServerRuntime, uuidv7 } from "@earendil-works/p4/v1/server";
-import { RestoreCarryOvers } from "@earendil-works/p4/v1/server/backup";
+import { RestoreCarryOvers, restoreCarryOver } from "@earendil-works/p4/v1/server/backup";
 import { FileVaultKind } from "./contract.ts";
 import { EncryptedValueStore } from "./encrypted-value-store.ts";
 import { fileVaultOf } from "./file-vault.ts";
@@ -80,7 +80,7 @@ export function serveVaultCarryOver(host: FacetHost<P4Principal>): void {
 			);
 		};
 		self.contribute(RestoreCarryOvers, [
-			{
+			restoreCarryOver(CarriedVault, {
 				name: secretsPlugin.id("vault"),
 				stage: "vault",
 				exported: async (ctx) => {
@@ -89,8 +89,7 @@ export function serveVaultCarryOver(host: FacetHost<P4Principal>): void {
 					attempt = uuidv7();
 					return { vault: primaryVault.vault, fingerprint: primaryVault.fingerprint, attempt };
 				},
-				apply: async (record, ctx) => {
-					const carried = carriedVault(record);
+				apply: async (carried, ctx) => {
 					const { primaryVault, activeMigration } = await values.vaultSelection({}, ctx);
 					if (primaryVault !== null) {
 						const backend = await backends.forKey(primaryVault.vault, ctx);
@@ -120,11 +119,18 @@ export function serveVaultCarryOver(host: FacetHost<P4Principal>): void {
 					}
 					// Its key must be here: a selection naming a missing key would refuse every secret just the same.
 					await withVaultKey(backends.forKey(carried.vault, ctx), carried, ctx, () => {});
-					await values.adopt({ vault: carried.vault, fingerprint: carried.fingerprint }, ctx);
+					// A migration source whose key is here stays beside the adopted vault, for `finish` to move.
+					const source =
+						activeMigration !== null &&
+						"source" in activeMigration &&
+						(await readable(backends, activeMigration.source, ctx))
+							? activeMigration.source
+							: null;
+					await values.adopt({ primary: { vault: carried.vault, fingerprint: carried.fingerprint }, source }, ctx);
 				},
 				finish: {
 					// The vault's id, no secret: what the cleanup needs once the new Pi's key may be gone.
-					checkpoint: async (record) => ({ vault: carriedVault(record).vault }),
+					checkpoint: async (carried) => ({ vault: carried.vault }),
 					run: async (checkpoint, ctx) => {
 						// A checkpoint this carry-over made, read back from a file (a trust boundary).
 						if (checkValue(Checkpoint, checkpoint) !== undefined) {
@@ -139,7 +145,7 @@ export function serveVaultCarryOver(host: FacetHost<P4Principal>): void {
 						await fileVaultOf(await backends.forKey(vault, ctx)).removeKey(vault, ctx);
 					},
 				},
-			},
+			}),
 		]);
 		return { attempt: async () => attempt };
 	});
@@ -147,14 +153,6 @@ export function serveVaultCarryOver(host: FacetHost<P4Principal>): void {
 
 /** The vault's checkpoint: the carried vault's id. */
 const Checkpoint = obj({ vault: ThingId });
-
-/** The carried vault in `record`, a record this plugin exported read back from a file (a trust boundary). */
-function carriedVault(record: unknown): CarriedVault {
-	if (checkValue(CarriedVault, record) !== undefined) {
-		throw invalid("args", "secrets: the carried vault is not one this plugin exported");
-	}
-	return record as CarriedVault;
-}
 
 /** Whether vault `vault`'s key is here; a failure other than its absence passes on. */
 async function readable(backends: VaultBackendLookup, vault: RegisteredVault, context: Context): Promise<boolean> {

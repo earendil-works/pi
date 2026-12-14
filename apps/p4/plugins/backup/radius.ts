@@ -42,8 +42,8 @@ export function serveRadiusTarget(host: FacetHost<P4Principal>): void {
 
 /**
  * A Radius target's settings: the organization whose account holds the backups. A page names none (it knows the
- * organization's name, not its id): a choice stores the one this Pi is signed in to (`complete`), and opening one
- * without it takes that one too.
+ * organization's name, not its id): a choice stores the one this Pi is signed in to (what its open answers), and
+ * opening one without it takes that one too (and answers it, to be stored).
  */
 const RadiusSettings = obj({ organization: opt(str({ min: 1, max: 200 })) });
 
@@ -58,12 +58,6 @@ export function radiusTarget(
 		settings: RadiusSettings,
 		// `openChoice` checked them against `RadiusSettings` before this open.
 		open: (settings, context) => openRadius(settings as Static<typeof RadiusSettings>, access, device, context),
-		complete: async (settings) => {
-			const { organization } = settings as Static<typeof RadiusSettings>;
-			const now = access();
-			// Signed out: kept as it is, and refused by the open that follows.
-			return organization !== undefined || now === undefined ? settings : { organization: now.organization };
-		},
 		// One person's account in one organization is one place.
 		samePlace: (a, b) =>
 			(a as Static<typeof RadiusSettings>).organization === (b as Static<typeof RadiusSettings>).organization,
@@ -91,5 +85,6 @@ async function openRadius(
 		return { gateway: now.gateway, serverId, token: await now.token(ctx) };
 	});
 	const deleteSession = (session: SessionId, ctx: Context) => remote.deleteSession(session, ctx);
-	return { kind: "open", target: { remote, device: serverId, deleteSession, close: async () => {} } };
+	const target = { remote, device: serverId, deleteSession, close: async () => {} };
+	return { kind: "open", target, settings: { organization } };
 }

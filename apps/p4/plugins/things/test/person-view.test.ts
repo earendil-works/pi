@@ -4,7 +4,8 @@
 // person themself and the owners see their details (`PersonDetails`), an owner on another's page Make owner
 // (`OwnerAct`), the header marked Owner live once made; a guest (a Viewer by invite) sees a member through a group as
 // anyone present does; on their own page the person gets "You", Rename (the header follows by key) and the way to
-// `/me`; the page holds `Person` only for the person themself or an owner. At both widths, light and dark. Skipped
+// `/me`; the page holds `Person` only for the person themself or an owner; where a person comes from is named by the
+// located path (no names hold), their groups' managers in one names hold. At both widths, light and dark. Skipped
 // without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -286,6 +287,52 @@ describe("a person here through a group", { skip: BROWSER_SKIP }, () => {
 			await w.role({ kind: "person", person: pat }, "editor", { workspace: w.team });
 			await w.shows(`[data-things-person="${pat}"]`);
 			assert.ok(await w.gone("[data-things-person-through]"));
+			assert.deepEqual(w.page.browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+});
+
+describe("naming where a person comes from and who manages their groups", { skip: BROWSER_SKIP }, () => {
+	it("names the place a person comes from by the located path: no names asked for", async () => {
+		// Astra, ERNDL-1791 round 1 (kept as a test).
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "guest" });
+		try {
+			const leo = await w.person("Leo", w.pi);
+			await w.recordFrames();
+			await w.probe("person", { p: leo });
+			await w.page.browser.wait(
+				`document.querySelector("[data-things-person] [data-things-from]")?.textContent === "from Global"`,
+			);
+			const names = (await sentHolds(w.page)).filter((frame) => frame.contract === "pi.things.target-names");
+			assert.equal(names.length, 0);
+			assert.deepEqual(w.page.browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("names the managers of a person's groups in one names hold over them all", async () => {
+		// Astra, ERNDL-1791 round 1 (kept as a test).
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner" });
+		try {
+			const leo = await w.person("Leo");
+			const places = ["First", "Other", "Last"];
+			for (const name of places) {
+				const workspace = await w.workspace(name, w.team);
+				await w.store(async (store, ctx) => {
+					const group = await store.makeWorkspaceGroup({ workspace, name: `Group ${name}` }, ctx);
+					await store.addToGroup({ group, person: leo, source: { kind: "manual" } }, ctx);
+				});
+			}
+			await w.recordFrames();
+			await w.probe("person", { p: leo });
+			await w.page.browser.wait(
+				`${JSON.stringify(places)}.every((name) => document.querySelector("[data-things-person-groups]")?.textContent.includes("Managed by " + name))`,
+			);
+			const names = (await sentHolds(w.page)).filter((frame) => frame.contract === "pi.things.target-names");
+			assert.equal(names.length, 1);
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
 			await w.close();

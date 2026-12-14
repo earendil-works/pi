@@ -26,35 +26,30 @@ import {
 	Skeleton,
 	Text,
 } from "@earendil-works/elanor-react";
-import type { WorkspaceId } from "@earendil-works/p4/v1";
+import { map, num, type WorkspaceId } from "@earendil-works/p4/v1";
 import { type ModelChoice, THINKING_LEVELS } from "@earendil-works/p4/v1/harness";
 import {
 	AddThing,
 	CheckIcon,
 	ChevronRightIcon,
+	slotOf,
+	useHost,
 	useMessages,
 	usePopup,
 	ValueRow,
 	WarningIcon,
 } from "@earendil-works/p4/v1/web";
 import { memo, type ReactNode, type Ref, useCallback, useImperativeHandle, useMemo, useState } from "react";
-import type { ProviderRows } from "./contract.ts";
+import type { ProviderId, ProviderRows } from "./contract.ts";
 import { ModelProviderV1 } from "./contract.ts";
 import type { ModelPickerHandle, ModelPickerProps, ModelPickerVariant } from "./contract.web.ts";
 import { messages } from "./messages.ts";
-import {
-	groupedModels,
-	type ListedModel,
-	listedProviders,
-	type ModelGroup,
-	rankedModels,
-	recentProviders,
-	usedProvider,
-} from "./model-list.ts";
+import { groupedModels, type ListedModel, listedProviders, type ModelGroup, rankedModels } from "./model-list.ts";
 import { modelOffer, type OfferedModel, offeredModel } from "./model-offer.ts";
 import styles from "./model-picker.module.css";
 import { useReturnFocus } from "./return-focus.ts";
 import { searchWords } from "./search.ts";
+import { providersWeb } from "./web-plugin.ts";
 
 /** A thinking level (the harness's). */
 type ThinkingLevel = ModelChoice["thinking"];
@@ -390,7 +385,6 @@ function PickModel({
 		const same = value !== null && value.provider === next.provider && value.model === next.info.model;
 		if (!same)
 			onChange({ provider: next.provider, model: next.info.model, thinking: value?.thinking ?? DEFAULT_LEVEL });
-		usedProvider(next.provider);
 		if (!same) focus.picked(t("pickedModel", next.info.name, next.providerLabel));
 	});
 	// Opened from elsewhere, as its trigger's press opens it.
@@ -477,11 +471,18 @@ type Shown = {
 	readonly searching: boolean;
 };
 
+/** When a model of each provider was last chosen (ms) by the person on this device, by provider id. */
+const RecentProviders = providersWeb.pageSlot("recent-providers", {
+	initial: {},
+	stored: { version: 1, schema: map(num()) },
+});
+
 /**
  * The model list's state: `root`, its root's props, which hand a pick to `picked` (Base UI's, also of the model
- * selected already); `shown`, what the list shows; `opened`, called as the list opens: it starts with an empty search,
- * the providers ordered by the device's latest picks. The rows' words are folded once per change of `models`, an
- * unchanged model keeping its listed object (so its memoized row doesn't render); a keystroke folds only the query.
+ * selected already) and record when its provider was chosen (`RecentProviders`); `shown`, what the list shows;
+ * `opened`, called as the list opens: it starts with an empty search, the providers ordered by the person's latest
+ * picks on this device. The rows' words are folded once per change of `models`, an unchanged model keeping its listed
+ * object (so its memoized row doesn't render); a keystroke folds only the query.
  */
 function useModelList(
 	models: readonly ProviderRows[],
@@ -489,8 +490,10 @@ function useModelList(
 	picked: (model: ListedModel) => void,
 ) {
 	const [query, setQuery] = useState("");
-	// Read from the device's storage when a list opens, not on every render.
-	const [recent, setRecent] = useState(recentProviders);
+	const chosen = slotOf(useHost(), RecentProviders);
+	// Read when a list opens, not at each pick: the groups keep their order while the list is open. A list opened before
+	// the page knows its person (`Me`) shows the order without the recent picks once (page.md, page slots).
+	const [recent, setRecent] = useState(() => recentOf(chosen.read()));
 	// Listed anew with each change of the rows, a model unchanged keeping its object: only its changed rows render.
 	const [listing, setListing] = useState(() => ({ models, listed: listedProviders(models) }));
 	// React renders again at once with the new listing, before anything of this render shows.
@@ -520,15 +523,23 @@ function useModelList(
 		onInputValueChange: setQuery,
 		value: selected,
 		onValueChange: (next: ListedModel | null) => {
-			if (next !== null) picked(next);
+			if (next === null) return;
+			picked(next);
+			chosen.set((before) => ({ ...before, [next.provider]: Date.now() }));
 		},
 	};
 	// One function for the list's life: the picker's handle is built over it.
 	const opened = useCallback(() => {
 		setQuery("");
-		setRecent(recentProviders());
-	}, []);
+		setRecent(recentOf(chosen.read()));
+	}, [chosen]);
 	return { root, shown: { groups, found, searching } satisfies Shown, opened };
+}
+
+/** `RecentProviders`' value as `groupedModels` reads it. */
+function recentOf(chosen: Readonly<Record<string, number>>): ReadonlyMap<ProviderId, number> {
+	// The keys were written as provider ids by a pick; one that no longer names a provider matches none.
+	return new Map(Object.entries(chosen) as [ProviderId, number][]);
 }
 
 /** Two listed models are the same choice: one provider's one model. */

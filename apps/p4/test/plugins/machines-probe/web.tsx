@@ -14,5 +14,5 @@ export default defineFacet((_host, self) => {
 function MachinesProbe() {
 	// The workspace comes in through the page's address: its id is made here.
 	const machines = useMachines((new URLSearchParams(location.search).get("w") ?? "") as WorkspaceId);
-	return <pre data-machines={machines === undefined ? "none" : JSON.stringify(machines)} />;
+	return <pre data-machines={machines.kind === "ready" ? JSON.stringify(machines.rows) : machines.kind} />;
 }

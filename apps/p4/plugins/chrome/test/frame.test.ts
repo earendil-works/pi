@@ -1,8 +1,8 @@
 // The frame (`frame.tsx`) in a browser: the page host asked once, the bar around the main area, the view keeping its
 // place, inset as the bar is (a whole-page view and an app placing the chrome's items to the window's edges), at both
-// widths; `/me` and an unknown path the chrome's own; home without an app says there is nothing yet, its address as it
-// is; the things plugin's page hold of the install's default app is held from the page's start, whatever the address
-// (the page's holds across navigations: `workspace-switcher.test.ts`, `hold-boundary.test.ts`). The page's view host is
+// widths (`/me` and an unknown path the chrome's own, home without an app saying there is nothing yet, the default app
+// held once from the page's start: `frame.test.tsx`, ERNDL-1768; the page's holds across navigations:
+// `workspace-switcher.test.tsx`, `hold-boundary.test.ts`). The page's view host is
 // bound to the chrome's own pages too: an open from `/me` pushes the target's arrival address, Back returns to `/me`
 // while its read is out (the late answer moves nothing), and a refusal shows Not available at the arrival address; one
 // owner binds it, so another reader of the page, mounted or gone, changes nothing. A thing's Settings face below the
@@ -15,8 +15,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import {
 	gatedFrames,
 	gateFrames,
@@ -24,68 +23,14 @@ import {
 	recordFrames,
 	releaseFrames,
 	sentFrames,
-	sentHolds,
 } from "../../../test/page-tools.ts";
 import { TagKind } from "../../../test/plugins/chrome-kinds/contract.ts";
 import { TestKioskApp } from "../../../test/plugins/test-app/contract.ts";
-import { WITHOUT_APPS } from "../../../test/support.ts";
 import { setTitlebarArea, titlebarAreas, token } from "../../../test/titlebar-area.ts";
 import { eventually } from "../../../test/until.ts";
 import { at, chromePage, PAINTED, pathTo, personOf } from "./chrome-page.ts";
 
 describe("the frame", { skip: BROWSER_SKIP }, () => {
-	it("shows the bar around the page's view", async () => {
-		await chromePage("anna", async (page, { pi, A, C }) => {
-			await page.open(`/w/${pi}/${A}/${C}?app=p4-test-app.app`);
-			await page.browser.wait(`document.querySelector("[data-top-bar]") !== null`);
-			await page.browser.wait(`document.querySelector("[data-app] [data-items]") !== null`);
-			assert.equal(await page.browser.evaluate(`document.querySelector("[data-frame]").dataset.frame`), "app");
-		});
-	});
-
-	it("draws /me and an unknown path itself", async () => {
-		await chromePage("anna", async (page) => {
-			await page.open("/me");
-			await page.browser.wait(`document.querySelector("[data-me]") !== null`);
-			await page.open("/me/elsewhere");
-			await page.browser.wait(`document.querySelector("[data-note='notFound']") !== null`);
-			await at(page, "/me/elsewhere");
-		});
-	});
-
-	it("holds the install's default app from the page's start, whatever the address", async () => {
-		await chromePage("anna", async (page, { pi, A }) => {
-			await recordFrames(page);
-			await page.open(`/w/${pi}/${A}?view=p4-test-app.wide`);
-			await page.browser.wait(`document.querySelector("[data-wide]") !== null`);
-			const holds = (await sentHolds(page)).filter(({ contract }) => contract === "pi.things.default-app");
-			assert.equal(holds.length, 1);
-		});
-	});
-
-	it("says there is nothing yet at home when no app is registered", async () => {
-		const page = await openPage(
-			{
-				plugins: [],
-				// No app registered: the built-in apps left out.
-				leaveOut: WITHOUT_APPS,
-				as: { kind: "person", person: ids.person("anna"), name: "anna" },
-				viewport: DESKTOP,
-			},
-			context,
-		);
-		try {
-			await page.open("/");
-			await page.browser.wait(`document.querySelector("[data-note='nothingToShow']") !== null`);
-			assert.equal(await page.browser.evaluate(`document.querySelector("[data-frame]").dataset.frame`), "nothing");
-			// No app to pin: the address stays as it is.
-			assert.equal(await page.browser.evaluate("location.pathname + location.search"), "/");
-			assert.deepEqual(page.browser.errors, []);
-		} finally {
-			await page.close(context);
-		}
-	});
-
 	for (const [width, viewport] of [
 		["desktop", DESKTOP],
 		["phone", PHONE],

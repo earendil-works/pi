@@ -75,7 +75,7 @@ async function skillAt(
 	const skill =
 		switches === undefined || found === undefined
 			? undefined
-			: offered(found.skills, switches).offered.find(({ name }) => name === subject.name);
+			: offered(found, switches).offered.find(({ name }) => name === subject.name);
 	return skill === undefined ? { kind: "unavailable", reason: NOT_FOUND } : { kind: "skill", skill, tools };
 }
 

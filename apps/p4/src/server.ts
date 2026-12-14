@@ -75,6 +75,7 @@ import {
 	type WorkerRunnerWrap,
 	WorkerRunnerWraps,
 } from "@earendil-works/p4/v1/server";
+import { mintedFolder } from "./api/v1/shared/ids.ts";
 import {
 	callerKey,
 	HEAD_SIGNED_OUT,
@@ -458,8 +459,10 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 async function homeFolder(path: string): Promise<FolderPath> {
 	const real = await realpath(path);
 	if (!(await stat(real)).isDirectory()) throw new Error(`p4: the home ${path} is no folder`);
-	// `realpath` answers a full path.
-	return real as FolderPath;
+	// This device's own realpath: the machine's spelling, minted as every placed folder is.
+	const home = mintedFolder(real);
+	if (!home.ok) throw new Error(`p4: the home ${path} can't be a folder of a location: ${home.why}`);
+	return home.value;
 }
 
 /** The error of a listen on `address` that failed with `cause`: `EADDRINUSE` names the port. */

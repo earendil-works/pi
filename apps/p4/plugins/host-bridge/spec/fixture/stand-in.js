@@ -2406,6 +2406,181 @@
 		return { x, y, width: Math.ceil(right) - x, height: Math.ceil(bottom) - y };
 	}
 
+	// plugins/host-bridge/spec/wire.ts
+	var VERSION = 1;
+	var CHANNEL = "pi-host";
+	var HOST_EVENT = "pi-host";
+	var HANDLER = "piHost";
+	var CAPABILITIES_MAX = 16;
+	var CAPABILITY_NAME_MAX = 64;
+	function inThisVersion(value) {
+		return typeof value === "object" && value !== null && "version" in value && value.version === VERSION;
+	}
+	function codePointsEnd(text, max) {
+		if (text.length <= max) return text.length;
+		let end = 0;
+		for (let count = 0; count < max && end < text.length; count++) {
+			const unit = text.charCodeAt(end);
+			const low = end + 1 < text.length ? text.charCodeAt(end + 1) : 0;
+			end += unit >= 55296 && unit <= 56319 && low >= 56320 && low <= 57343 ? 2 : 1;
+		}
+		return end;
+	}
+
+	// plugins/host-bridge/spec/schemas.ts
+	var Length = num2({ min: 0, max: 1e5 });
+	var Rect = obj2({ x: Length, y: Length, width: Length, height: Length });
+	var Point = obj2({ x: Length, y: Length });
+	var Values = obj2({
+		insets: obj2({ top: Length, right: Length, bottom: Length, left: Length }),
+		titlebarArea: Rect,
+		titlebarAreaInsetRight: opt(Length),
+		regions: arr2(obj2({ id: str2({ min: 1, max: 64 }), x: Length, y: Length, width: Length, height: Length }), {
+			max: 16,
+		}),
+		linkBase: opt(str2({ min: 1, max: 2048 })),
+	});
+	var Sequence = int2({ min: 1, max: Number.MAX_SAFE_INTEGER });
+	var KEY_MAX = 2048;
+	var TITLE_MAX = 256;
+	var Key = str2({ min: 1, max: KEY_MAX });
+	function isRouteKey(key) {
+		if (codePointsEnd(key, KEY_MAX) < key.length || !key.startsWith("/") || key.startsWith("//")) return false;
+		if (/[\\#\u0000-\u001f\u007f]/u.test(key)) return false;
+		const [path = ""] = key.split("?", 1);
+		return path.split("/").every((segment) => {
+			try {
+				const decoded = decodeURIComponent(segment);
+				return decoded !== "." && decoded !== ".." && !decoded.includes("\\");
+			} catch {
+				return false;
+			}
+		});
+	}
+	var Appearance = union2([lit2("system"), lit2("light"), lit2("dark")]);
+	var RouteEntry = union2([lit2("push"), lit2("replace")]);
+	var DRAG_FILES_MAX = 100;
+	var FileId = str2({ min: 1, max: 64 });
+	var FileName = str2({ min: 1, max: 255, pattern: "^(?!\\.\\.?$)[^/\\u0000]+$" });
+	var URL_MAX = 8192;
+	var HostMessage = union2([
+		obj2({
+			kind: lit2("hello"),
+			version: lit2(VERSION),
+			sequence: Sequence,
+			values: Values,
+			capabilities: arr2(str2({ min: 1, max: CAPABILITY_NAME_MAX }), { max: CAPABILITIES_MAX }),
+		}),
+		obj2({ kind: lit2("values"), version: lit2(VERSION), sequence: Sequence, values: Values }),
+		obj2({ kind: lit2("pointer"), version: lit2(VERSION), ask: Sequence, at: union2([Point, nul2()]) }),
+		obj2({ kind: lit2("navigate"), version: lit2(VERSION), key: Key, entry: RouteEntry }),
+		obj2({ kind: lit2("download"), version: lit2(VERSION), ask: Sequence, file: FileId }),
+		obj2({ kind: lit2("over"), version: lit2(VERSION), at: union2([Point, nul2()]) }),
+		obj2({ kind: lit2("drop"), version: lit2(VERSION), at: Point }),
+	]);
+	var PageMessage = union2([
+		obj2({ kind: lit2("hello"), version: lit2(VERSION), appearance: Appearance }),
+		obj2({ kind: lit2("ready"), version: lit2(VERSION), sequence: Sequence }),
+		obj2({ kind: lit2("appearance"), version: lit2(VERSION), preference: Appearance }),
+		obj2({ kind: lit2("bye"), version: lit2(VERSION) }),
+		obj2({
+			kind: lit2("pointer"),
+			version: lit2(VERSION),
+			sequence: Sequence,
+			ask: Sequence,
+			control: union2([Rect, nul2()]),
+		}),
+		obj2({
+			kind: lit2("route"),
+			version: lit2(VERSION),
+			key: Key,
+			title: str2({ max: TITLE_MAX }),
+			entry: RouteEntry,
+		}),
+		obj2({ kind: lit2("signedOut"), version: lit2(VERSION), sequence: Sequence }),
+		obj2({
+			kind: lit2("drag"),
+			version: lit2(VERSION),
+			files: arr2(obj2({ file: FileId, name: FileName }), { min: 1, max: DRAG_FILES_MAX }),
+		}),
+		obj2({
+			kind: lit2("download"),
+			version: lit2(VERSION),
+			ask: Sequence,
+			url: union2([str2({ min: 1, max: URL_MAX }), nul2()]),
+		}),
+	]);
+	var HOST_KINDS = /* @__PURE__ */ new Set(["hello", "values", "pointer", "navigate", "download", "over", "drop"]);
+	function readHostMessage(value) {
+		const reading = read(value, HOST_KINDS, HostMessage);
+		if (reading.kind !== "take") return reading;
+		const message = reading.message;
+		if (message.kind !== "hello" && message.kind !== "values") return reading;
+		const repeated = repeatedRegion(message.values);
+		return repeated === void 0 ? reading : { kind: "report", why: `/values/regions: the id ${repeated} repeats` };
+	}
+	function repeatedRegion(values) {
+		const ids = /* @__PURE__ */ new Set();
+		for (const { id } of values.regions) {
+			if (ids.has(id)) return id;
+			ids.add(id);
+		}
+		return void 0;
+	}
+	var IGNORE = { kind: "ignore" };
+	function read(value, kinds, schema) {
+		if (!inThisVersion(value)) return IGNORE;
+		const kind = value.kind;
+		if (typeof kind !== "string" || !kinds.has(kind)) return IGNORE;
+		const why = checkValue(schema, value);
+		return why === void 0 ? { kind: "take", message: value } : { kind: "report", why };
+	}
+
+	// plugins/host-bridge/file-drag.ts
+	var FileDrag = class {
+		#send;
+		/** The latest drag's files by id; none before a drag and after `stop`. */
+		#files = /* @__PURE__ */ new Map();
+		/** The drags offered so far: each drag's ids start with its number, so an ask about an earlier one finds none. */
+		#drags = 0;
+		/** The stops so far: an address made after a stop answers an ask of a visit that ended, and goes nowhere. */
+		#stops = 0;
+		constructor(send) {
+			this.#send = send;
+		}
+		/**
+		 * Offers the files of the drag starting now: the first `DRAG_FILES_MAX` whose names a host can write (none: the drag
+		 * carries no file, and the host none of an earlier drag's); whether it offered any.
+		 */
+		offer(files) {
+			this.#drags += 1;
+			const named = files.filter(({ name }) => checkValue(FileName, name) === void 0);
+			const offered = named.slice(0, DRAG_FILES_MAX).map((file, at) => [`${this.#drags}.${at + 1}`, file]);
+			this.#files = new Map(offered);
+			if (offered.length === 0) return false;
+			this.#send({ kind: "drag", files: offered.map(([file, { name }]) => ({ file, name })) });
+			return true;
+		}
+		/** Answers the host's ask numbered `ask` for file `file`'s address: `null` for a file of no drag, or a failure. */
+		ask(ask, file) {
+			const offered = this.#files.get(file);
+			if (offered === void 0) {
+				this.#send({ kind: "download", ask, url: null });
+				return;
+			}
+			const stops = this.#stops;
+			const answer = (url) => {
+				if (this.#stops === stops) this.#send({ kind: "download", ask, url });
+			};
+			offered.url().then(answer, () => answer(null));
+		}
+		/** Forgets the latest drag's files: asks about them answer `null` from now on. */
+		stop() {
+			this.#files = /* @__PURE__ */ new Map();
+			this.#stops += 1;
+		}
+	};
+
 	// plugins/host-bridge/frames.ts
 	function whenShown(done) {
 		if (!PerformanceObserver.supportedEntryTypes.includes("paint")) return whenRendered(done);
@@ -2460,27 +2635,6 @@
 			cancelAnimationFrame(frame);
 			clearTimeout(timer);
 		};
-	}
-
-	// plugins/host-bridge/spec/wire.ts
-	var VERSION = 1;
-	var CHANNEL = "pi-host";
-	var HOST_EVENT = "pi-host";
-	var HANDLER = "piHost";
-	var CAPABILITIES_MAX = 16;
-	var CAPABILITY_NAME_MAX = 64;
-	function inThisVersion(value) {
-		return typeof value === "object" && value !== null && "version" in value && value.version === VERSION;
-	}
-	function codePointsEnd(text, max) {
-		if (text.length <= max) return text.length;
-		let end = 0;
-		for (let count = 0; count < max && end < text.length; count++) {
-			const unit = text.charCodeAt(end);
-			const low = end + 1 < text.length ? text.charCodeAt(end + 1) : 0;
-			end += unit >= 55296 && unit <= 56319 && low >= 56320 && low <= 57343 ? 2 : 1;
-		}
-		return end;
 	}
 
 	// plugins/host-bridge/handshake.ts
@@ -2595,103 +2749,66 @@
 		}
 	};
 
+	// plugins/host-bridge/own-drag.ts
+	var OwnDrag = class {
+		/** The drag's data by type, from its start; none while no drag is carried. */
+		#data;
+		/** The element the drag is over; none while it is off the page. */
+		#under;
+		/** The drag carried from now on: its source's data by type. */
+		start(data) {
+			this.#data = data;
+			this.#under = void 0;
+		}
+		/** The drag is over the page at `at`, or left it (`null`). */
+		over(at) {
+			const data = this.#data;
+			if (data === void 0) return;
+			const under = at === null ? void 0 : (document.elementFromPoint(at.x, at.y) ?? void 0);
+			if (under !== this.#under) {
+				if (this.#under !== void 0) fire("dragleave", this.#under, data, at, under);
+				if (under !== void 0) fire("dragenter", under, data, at, this.#under);
+				this.#under = under;
+			}
+			if (under !== void 0 && at !== null) fire("dragover", under, data, at, void 0);
+		}
+		/** The drag was dropped on the page at `at`: the drop where it is, and the drag is over. */
+		drop(at) {
+			const data = this.#data;
+			if (data === void 0) return;
+			this.over(at);
+			if (this.#under !== void 0) fire("drop", this.#under, data, at, void 0);
+			this.stop();
+		}
+		/** Forgets the drag. */
+		stop() {
+			this.#data = void 0;
+			this.#under = void 0;
+		}
+	};
+	function fire(type, target, data, at, related) {
+		const transfer = new DataTransfer();
+		for (const [kind, value] of data) transfer.setData(kind, value);
+		transfer.effectAllowed = "copy";
+		const point = at === null ? {} : { clientX: at.x, clientY: at.y };
+		target.dispatchEvent(
+			new DragEvent(type, {
+				dataTransfer: transfer,
+				bubbles: true,
+				cancelable: true,
+				composed: true,
+				relatedTarget: related ?? null,
+				...point,
+			}),
+		);
+	}
+
 	// plugins/host-bridge/spec/fixture/shim-v1-web.ts
 	function navigate(path) {
 		history.pushState(null, "", path);
 	}
 	function redirect(path) {
 		history.replaceState(null, "", path);
-	}
-
-	// plugins/host-bridge/spec/schemas.ts
-	var Length = num2({ min: 0, max: 1e5 });
-	var Rect = obj2({ x: Length, y: Length, width: Length, height: Length });
-	var Point = obj2({ x: Length, y: Length });
-	var Values = obj2({
-		insets: obj2({ top: Length, right: Length, bottom: Length, left: Length }),
-		titlebarArea: Rect,
-		titlebarAreaInsetRight: opt(Length),
-		regions: arr2(obj2({ id: str2({ min: 1, max: 64 }), x: Length, y: Length, width: Length, height: Length }), {
-			max: 16,
-		}),
-		linkBase: opt(str2({ min: 1, max: 2048 })),
-	});
-	var Sequence = int2({ min: 0, max: Number.MAX_SAFE_INTEGER });
-	var KEY_MAX = 2048;
-	var TITLE_MAX = 256;
-	var Key = str2({ min: 1, max: KEY_MAX });
-	function isRouteKey(key) {
-		if (codePointsEnd(key, KEY_MAX) < key.length || !key.startsWith("/") || key.startsWith("//")) return false;
-		if (/[\\#\u0000-\u001f\u007f]/u.test(key)) return false;
-		const [path = ""] = key.split("?", 1);
-		return path.split("/").every((segment) => {
-			try {
-				const decoded = decodeURIComponent(segment);
-				return decoded !== "." && decoded !== ".." && !decoded.includes("\\");
-			} catch {
-				return false;
-			}
-		});
-	}
-	var Appearance = union2([lit2("system"), lit2("light"), lit2("dark")]);
-	var RouteEntry = union2([lit2("push"), lit2("replace")]);
-	var HostMessage = union2([
-		obj2({
-			kind: lit2("hello"),
-			version: lit2(VERSION),
-			sequence: Sequence,
-			values: Values,
-			capabilities: arr2(str2({ min: 1, max: CAPABILITY_NAME_MAX }), { max: CAPABILITIES_MAX }),
-		}),
-		obj2({ kind: lit2("values"), version: lit2(VERSION), sequence: Sequence, values: Values }),
-		obj2({ kind: lit2("pointer"), version: lit2(VERSION), ask: Sequence, at: union2([Point, nul2()]) }),
-		obj2({ kind: lit2("navigate"), version: lit2(VERSION), key: Key, entry: RouteEntry }),
-	]);
-	var PageMessage = union2([
-		obj2({ kind: lit2("hello"), version: lit2(VERSION), appearance: Appearance }),
-		obj2({ kind: lit2("ready"), version: lit2(VERSION), sequence: Sequence }),
-		obj2({ kind: lit2("appearance"), version: lit2(VERSION), preference: Appearance }),
-		obj2({ kind: lit2("bye"), version: lit2(VERSION) }),
-		obj2({
-			kind: lit2("pointer"),
-			version: lit2(VERSION),
-			sequence: Sequence,
-			ask: Sequence,
-			control: union2([Rect, nul2()]),
-		}),
-		obj2({
-			kind: lit2("route"),
-			version: lit2(VERSION),
-			key: Key,
-			title: str2({ max: TITLE_MAX }),
-			entry: RouteEntry,
-		}),
-		obj2({ kind: lit2("signedOut"), version: lit2(VERSION), sequence: Sequence }),
-	]);
-	var HOST_KINDS = /* @__PURE__ */ new Set(["hello", "values", "pointer", "navigate"]);
-	function readHostMessage(value) {
-		const reading = read(value, HOST_KINDS, HostMessage);
-		if (reading.kind !== "take") return reading;
-		const message = reading.message;
-		if (message.kind !== "hello" && message.kind !== "values") return reading;
-		const repeated = repeatedRegion(message.values);
-		return repeated === void 0 ? reading : { kind: "report", why: `/values/regions: the id ${repeated} repeats` };
-	}
-	function repeatedRegion(values) {
-		const ids = /* @__PURE__ */ new Set();
-		for (const { id } of values.regions) {
-			if (ids.has(id)) return id;
-			ids.add(id);
-		}
-		return void 0;
-	}
-	var IGNORE = { kind: "ignore" };
-	function read(value, kinds, schema) {
-		if (!inThisVersion(value)) return IGNORE;
-		const kind = value.kind;
-		if (typeof kind !== "string" || !kinds.has(kind)) return IGNORE;
-		const why = checkValue(schema, value);
-		return why === void 0 ? { kind: "take", message: value } : { kind: "report", why };
 	}
 
 	// plugins/host-bridge/route.ts
@@ -2799,6 +2916,10 @@
 		#controls;
 		/** The page's route as the host sees it, while the host speaks `route`. */
 		#route;
+		/** The files the page's drags carry to the host, while it speaks `fileDrag`. */
+		#fileDrag;
+		/** The page's own drag the host carries, played over the page where the host says. */
+		#ownDrag = new OwnDrag();
 		constructor(transport2, linkBase, appearance) {
 			this.#linkBase = linkBase;
 			this.#controls = new TitlebarControls((ask, control) =>
@@ -2810,6 +2931,7 @@
 					control,
 				}),
 			);
+			this.#fileDrag = new FileDrag((message) => this.#handshake.send({ ...message, version: VERSION }));
 			this.#handshake = new Handshake(
 				transport2,
 				readHost,
@@ -2826,6 +2948,22 @@
 		setAppearance(preference) {
 			this.#handshake.setAppearance(preference);
 		}
+		/**
+		 * Whether the host takes files a drag carries out of the page (capability `fileDrag`), in this visit: a drag source
+		 * gathers them only then.
+		 */
+		get takesFiles() {
+			return this.#speaks("fileDrag");
+		}
+		/**
+		 * Offers the host the files of the drag starting now (in `dragstart`), while it speaks `fileDrag`, with the drag's
+		 * data by type: played over the page if the host carries the drag.
+		 */
+		offerFiles(files, data) {
+			if (!this.#speaks("fileDrag")) return;
+			if (this.#fileDrag.offer(files)) this.#ownDrag.start(data);
+			else this.#ownDrag.stop();
+		}
 		/** Stops following the host and the page, and tells the host. */
 		stop() {
 			this.#handshake.stop();
@@ -2834,6 +2972,10 @@
 		#hello(message) {
 			this.#capabilities = new Set(message.capabilities);
 			if (!this.#speaks("pointer")) this.#controls.stop();
+			if (!this.#speaks("fileDrag")) {
+				this.#fileDrag.stop();
+				this.#ownDrag.stop();
+			}
 			if (!this.#speaks("route")) {
 				this.#route?.stop();
 				this.#route = void 0;
@@ -2853,14 +2995,28 @@
 				case "navigate":
 					if (this.#route === void 0 || this.#route.go(message.key, message.entry)) return;
 					reportError("host-bridge: the host named no route of the page's", message.key, BACKGROUND_CONTEXT);
+					return;
+				case "download":
+					if (this.#speaks("fileDrag")) this.#fileDrag.ask(message.ask, message.file);
+					return;
+				case "over":
+					this.#ownDrag.over(message.at);
+					return;
+				case "drop":
+					this.#ownDrag.drop(message.at);
 			}
 		}
-		/** The visit ended: the host forgets its route and the pointer's answers; the values and the link base stay. */
+		/**
+		 * The visit ended: the host forgets its route, the pointer's answers and the drags' files; the values and the link
+		 * base stay.
+		 */
 		#ended() {
 			this.#capabilities = /* @__PURE__ */ new Set();
 			this.#route?.stop();
 			this.#route = void 0;
 			this.#controls.stop();
+			this.#fileDrag.stop();
+			this.#ownDrag.stop();
 		}
 		#speaks(capability) {
 			return this.#capabilities.has(capability);

@@ -34,17 +34,11 @@ export default defineFacet((_host, self) => {
 	thingMention(self, TallyKind, { title: messages.message("kindTitle"), icon: BuildIcon });
 	// A button in the row below the field: it writes a request into the message, where the caret is.
 	composerPart(self, { slot: "footer", part: tallyPlugin.id("count-it"), button: CountIt });
+	// Its object names no tally: the arguments hold only its id, which no reader should read ("Counted 01K…"). Its
+	// summary says what happened; a result is for something made for the reader (a file, an artifact): none here.
 	toolCard(self, ADD_TOOL, {
-		describe: (call) => ({
-			label: {
-				kind: "edit",
-				verb: messages.message("cardCounted"),
-				object: call.args.kind === "object" ? String(call.args.value.tally) : undefined,
-			},
-		}),
+		describe: () => ({ label: { kind: "edit", verb: messages.message("cardCounted"), object: undefined } }),
 		summary: (count) => ({ message: messages.message("cardCountedTimes", count), count }), // "Counted 3 times"
-		hasResult: (call) => (call.status === "done" ? "after" : false),
-		result: ({ call }) => <p>{call.output}</p>,
 	});
 	entryRenderer(self, TallyNote, ({ entry }) => <p>{`${entry.data.from}: ${entry.data.text}`}</p>);
 	self.contribute(Translations, messages.translations);

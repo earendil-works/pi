@@ -186,6 +186,7 @@ export const messages = transcriptPlugin.messages({
 				.map((name) => `${name} is larger than ${limit}`)
 				.join(", and ")}.`,
 		dropFiles: "Drop files to attach",
+		dropMentions: "Drop to mention",
 		modelRefused: (name: string, reason: string) => `${name} wasn't chosen: ${reason}`,
 		levelRefused: (level: string, reason: string) => `Thinking level ${level} wasn't set: ${reason}`,
 		/**

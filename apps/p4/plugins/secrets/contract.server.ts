@@ -1,15 +1,18 @@
 // The server-only API for storing and replacing secret bytes for things by opaque token (`Secrets`), sealing bytes kept
-// outside it (`seal`, `unseal`: a restore's carry-over across the restart), and what a vault
-// kind's plugin implements: the key custody of a kind implementing `VaultV1` (`VaultBackend`, contributed to
-// `VaultBackends`; its stable errors through `secretError`; `vaultBackendCases` in `/v1/testing` checks one).
+// outside it (`seal`, `unseal`: a restore's carry-over across the restart), which refusals say a value is not to be
+// had here (`valueUnavailable`, `valueDamaged`), and what a vault kind's plugin implements: the key custody of a kind
+// implementing `VaultV1` (`VaultBackend`, contributed to `VaultBackends`; its stable errors through `secretError`;
+// `vaultBackendCases` in `/v1/testing` checks one).
 
 import {
+	arr,
 	bytes,
 	type Context,
 	method,
 	nul,
 	obj,
 	opt,
+	PluginError,
 	type Reference,
 	type Static,
 	str,
@@ -49,8 +52,8 @@ export type Sealed = Static<typeof Sealed>;
  * cannot hold this contract.
  */
 export const Secrets = secretsPlugin.local("secrets", {
-	// 2: `keepOnly`; `retire` is the plugin's own (its cleanup of a deleted thing). 3: `seal`, `unseal`. 4:
-	// `stageRecoveryKey`, `unstageRecoveryKey`.
+	// 2: `keepOnly`; `retire` is the plugin's own. 3: `seal`, `unseal`, and `keepOnly` keeps several (`tokens`).
+	// 4: `stageRecoveryKey`, `unstageRecoveryKey`.
 	version: 4,
 	params: {},
 	members: {
@@ -63,11 +66,11 @@ export const Secrets = secretsPlugin.local("secrets", {
 		/** Removes the value and its binding without a key lookup; safe to repeat. */
 		remove: method(obj({ thing: ThingId, token: SecretToken })),
 		/**
-		 * Removes every secret of `thing` but `token` (none given: every one), without a key lookup, once the writes
+		 * Removes every secret of `thing` but `tokens` (none given: every one), without a key lookup, once the writes
 		 * already queued on the things store have landed (a put whose caller went meanwhile); safe to repeat. What a
-		 * plugin keeping one current secret per thing runs as it starts, for the ones it replaced or never kept.
+		 * plugin keeping its current secrets per thing runs as it starts, for the ones it replaced or never kept.
 		 */
-		keepOnly: method(obj({ thing: ThingId, token: opt(SecretToken) })),
+		keepOnly: method(obj({ thing: ThingId, tokens: opt(arr(SecretToken)) })),
 		/**
 		 * Seals `value` with the primary vault's key, for bytes kept outside Secrets (a file a restart reads again). The
 		 * caller keeps the sealed value where no backup reaches it.
@@ -112,4 +115,22 @@ export async function withSecret<T>(
 	} finally {
 		value.fill(0);
 	}
+}
+
+/**
+ * Whether `error` says the value is not to be had on this Pi (missing, damaged, not bound to the thing, or sealed with a
+ * key this machine lacks), as opposed to a vault failing now (`vault-failed`, worth a retry), which passes as `false`.
+ */
+export function valueUnavailable(error: unknown): boolean {
+	return error instanceof PluginError && UNAVAILABLE.has(error.code);
+}
+
+/** The refusals `valueUnavailable` answers `true` for. */
+const UNAVAILABLE = new Set<string>(
+	(["item-missing", "item-unreadable", "key-missing", "access-denied"] as const).map((code) => secretsPlugin.id(code)),
+);
+
+/** Whether `error` says the value is damaged (`item-unreadable`: its ciphertext or tag fails): it will never open. */
+export function valueDamaged(error: unknown): boolean {
+	return error instanceof PluginError && error.code === secretsPlugin.id("item-unreadable");
 }

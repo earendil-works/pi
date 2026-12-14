@@ -37,7 +37,7 @@ import {
 	viewer,
 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
-import { ConversationKey, Location, ModelChoice, ToolsAllowlist } from "@earendil-works/p4/v1/harness";
+import { ConversationKey, Location, LocationInput, ModelChoice, ToolsAllowlist } from "@earendil-works/p4/v1/harness";
 import { MentionPart } from "@earendil-works/p4/v1/mentions";
 import type { EntryId } from "@earendil-works/pi-durable";
 import { messages } from "./messages.ts";
@@ -57,6 +57,12 @@ export const LocationOrNull = union([Location, nul()]);
 
 /** A location, or none (see `LocationOrNull`). */
 export type LocationOrNull = Static<typeof LocationOrNull>;
+
+/** A location as a request names it (`LocationInput`: the server places it at the write), or none. */
+export const LocationInputOrNull = union([LocationInput, nul()]);
+
+/** A location as a request names it, or none (see `LocationInputOrNull`). */
+export type LocationInputOrNull = Static<typeof LocationInputOrNull>;
 
 /**
  * Durable's compaction policy, each field optional (a conversation's own replaces the run settings' field): the token
@@ -189,8 +195,12 @@ export const AgentKindV1 = sessionsPlugin.thing("agent", {
 		 * Chooses a conversation's model, or the session's default for new top-level conversations (no `conversation`).
 		 */
 		setModel: method(obj({ conversation: opt(ConversationKey), model: ModelChoiceOrNull })),
-		/** Moves a conversation (`null`: it follows its owner again), or the session's default (no `conversation`). */
-		moveLocation: method(obj({ conversation: opt(ConversationKey), location: LocationOrNull })),
+		/**
+		 * Moves a conversation (`null`: it follows its owner again), or the session's default (no `conversation`), to the
+		 * folder the machine places the one asked at; a move of the main conversation moves the session's default too, in
+		 * the same write, from the one placing. Answers the location written.
+		 */
+		moveLocation: method(obj({ conversation: opt(ConversationKey), location: LocationInputOrNull }), LocationOrNull),
 		/** Chooses a conversation's compaction (`null`: cleared, back to the run settings). */
 		setCompaction: method(obj({ conversation: ConversationKey, compaction: CompactionOrNull })),
 	},
@@ -234,7 +244,7 @@ export const AgentKindV3 = AgentKindV2.evolve((e) => e, {
  * choices: its name (unique in the session), the main conversation's entry a fork reads up to, its model, location and
  * tools (each left out: inherited), and a one-shot subagent's reply schema.
  */
-export const AddAgent = obj({
+const ADD_AGENT = {
 	conversation: ConversationKey,
 	name: str({ min: 1, max: 200 }),
 	forkedAt: opt(int<EntryId>({ min: 1 })),
@@ -242,10 +252,19 @@ export const AddAgent = obj({
 	location: opt(LocationOrNull),
 	tools: opt(union([ToolsAllowlist, nul()])),
 	reply: opt(ReplySchema),
-});
+};
+
+/** A subagent to register as stored (see `ADD_AGENT`): its location placed. */
+export const AddAgent = obj(ADD_AGENT);
 
 /** A subagent to register (see `AddAgent`). */
 export type AddAgent = Static<typeof AddAgent>;
+
+/** A subagent to register as the agents ask for it (`AddAgent`, its location as typed: the server places it). */
+export const AddAgentInput = obj({ ...ADD_AGENT, location: opt(LocationInputOrNull) });
+
+/** A subagent to register as the agents ask for it (see `AddAgentInput`). */
+export type AddAgentInput = Static<typeof AddAgentInput>;
 
 /**
  * Version 4 (target §9, "Who is main", "Subagents"): `main`, the session's main conversation (Durable's root for a new
@@ -261,7 +280,7 @@ export const AgentKind = AgentKindV3.evolve(
 		e
 			.addState("main", union([ConversationKey, nul()]))
 			.addMethod("setMain", obj({ conversation: ConversationKey }), nul())
-			.addMethod("addAgent", AddAgent, nul())
+			.addMethod("addAgent", AddAgentInput, nul())
 			.addState("archivedConversations", listOf(ConversationInfo))
 			.addMethod("setTools", obj({ conversation: ConversationKey, tools: union([ToolsAllowlist, nul()]) }), nul())
 			.addMethod("archiveAgent", obj({ conversation: ConversationKey, archived: bool() }), nul())
@@ -327,7 +346,7 @@ export const SessionWorkspace = sessionsPlugin.workspace("session", {
 	input: obj({
 		shared: opt(bool()),
 		model: opt(ModelChoiceOrNull),
-		location: opt(LocationOrNull),
+		location: opt(LocationInputOrNull),
 		opensWith: opt(ViewOrNull),
 		nameFromFirstMessage: opt(bool()),
 	}),
@@ -354,10 +373,13 @@ export type SessionDefaults = Static<typeof SessionDefaults>;
  */
 export const FIRST_DEFAULTS: SessionDefaults = { model: null, location: null, shared: true, opensWith: null };
 
-/** A change of session defaults (`setFields`): each field given replaces its own, each left out is kept. */
+/**
+ * A change of session defaults (`setFields`): each field given replaces its own, each left out is kept; a location as
+ * typed, which the server places.
+ */
 export const DefaultsFields = {
 	model: opt(ModelChoiceOrNull),
-	location: opt(LocationOrNull),
+	location: opt(LocationInputOrNull),
 	shared: opt(bool()),
 	opensWith: opt(ViewOrNull),
 };
@@ -390,6 +412,8 @@ export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
 			atLeast: { people: editor, agents: admin },
 		},
 	},
+	// Placed by whoever builds them (a project's making places its folder in its parent; the page's form takes the
+	// picker's folders): a fixed thing made with its workspace can't reach a machine from it before its commit.
 	input: obj({ defaults: SessionDefaults }),
 	seed: { name: "Session defaults", input: { defaults: FIRST_DEFAULTS } },
 });

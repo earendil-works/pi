@@ -7,11 +7,20 @@
 // 60 s, or any request within an hour or a day for a media element's ranged reads). A link
 // is recorded under its sign-in by the base before any hook; this plugin's hook only checks that the
 // sign-in still exists, and a revoke deletes the row, then closes the sign-in's links (`ServerRuntime.closeLinks`).
-// Tokens are random, kept only as SHA-256 hashes, compared in constant time. The owner's sign-ins are carried over a
-// restore (`restore-carry-over.ts`), written for the restored Pi's owner.
+// Tokens are random, kept only as SHA-256 hashes, compared in constant time.
+//
+// The owner's sign-ins are carried over a restore (`RestoreCarryOvers`, stage `browser`, the first, so the owner's
+// browser is signed in again as soon as the restored Pi is live). A restore replaces the server store, and with it this
+// table: the token the owner's browser keeps names a sign-in only the new Pi had. The new Pi's owner's rows are carried
+// as they are (the secret only as its hash) and written again for the restored Pi's owner: the browser's token then
+// signs in as the restored owner. Until they are, a request whose sign-in is unknown waits for them
+// (`carried-wait.ts`).
 
 import {
 	and,
+	arr,
+	BACKGROUND_CONTEXT,
+	byEq,
 	type Context,
 	EpochMs,
 	epochNow,
@@ -21,16 +30,19 @@ import {
 	inArray,
 	json,
 	lt,
+	obj,
 	oneOf,
 	P4Principal,
 	PersonId,
 	query,
 	reportError,
 	SignInId,
+	type Static,
 	sleep,
 	str,
 	TOKEN_PROTOCOL,
 	until,
+	uuidv7,
 } from "@earendil-works/p4/v1";
 import {
 	Authenticators,
@@ -39,17 +51,23 @@ import {
 	LinkOpened,
 	matchesHash,
 	newToken,
+	People,
 	PersonsRemoved,
 	ServerRuntime,
 } from "@earendil-works/p4/v1/server";
-import { RestoreCarryOvers } from "@earendil-works/p4/v1/server/backup";
+import { carryOverPending, RestoreCarryOvers, restoreCarryOver } from "@earendil-works/p4/v1/server/backup";
+import { carriedWait } from "./carried-wait.ts";
 import { SignIns, type UrlTokenLasts } from "./contract.server.ts";
 import { signInOf } from "./contract.ts";
+import { OWNER } from "./owner.ts";
+import { peopleRows } from "./people-rows.ts";
 import { signInPlugin } from "./plugin.ts";
-import { type CarriedSignIn, signInsCarryOver } from "./restore-carry-over.ts";
 
 /** How long a sign-in lives unused: 400 days. */
 const SIGN_IN_IDLE_MS = 400 * 24 * 60 * 60_000;
+
+/** The owner's sign-ins' carry-over's name (`RestoreCarryOvers`). */
+const CARRY_OVER_NAME = signInPlugin.id("owner-sign-ins");
 
 /** How often a sign-in's `lastUsedAt` is written at most: once a minute. */
 const TOUCH_MS = 60_000;
@@ -94,6 +112,58 @@ export const SignInsTable = signInPlugin.table("sign-ins", {
 	},
 });
 
+/**
+ * The restores' imports of the owner's sign-ins done here, each by its record's id (`RestoreCarryOvers`): one row per
+ * restore, kept (a few ids), so a pass run again never writes a carried sign-in again.
+ */
+export const CarriedImportsTable = signInPlugin.table("carried-imports", {
+	version: 1,
+	columns: { record: str() },
+	key: ["record"],
+});
+
+/**
+ * Person `person`'s sign-ins (index `by_person_last_used`, walked backwards): the latest used first, then by id
+ * (descending, so one walk serves both). `lastUsedAt` is written at most once a minute.
+ */
+function ofPerson(person: PersonId) {
+	return query(SignInsTable)
+		.where((r) => eq(r.person, person))
+		.orderBy((r) => r.lastUsedAt, "desc")
+		.orderBy((r) => r.signIn, "desc");
+}
+
+/** One carried sign-in: its row less the person it signs in and its principal, which the restored Pi's owner makes. */
+const CarriedSignIn = obj({
+	signIn: SignInId,
+	hash: str({ min: 1 }),
+	provider: str(),
+	subject: str(),
+	label: str(),
+	kind: oneOf("browser", "device"),
+	createdAt: EpochMs,
+	lastUsedAt: EpochMs,
+});
+
+/** One carried sign-in. */
+type CarriedSignIn = Static<typeof CarriedSignIn>;
+
+/**
+ * The carry-over's record: its id, made at its export (a UUIDv7: one per export), which marks its import here, and the
+ * new Pi's owner's sign-ins.
+ */
+const CarriedSignIns = obj({ id: str({ min: 1 }), signIns: arr(CarriedSignIn) });
+
+/**
+ * Carried sign-in `row` as the restored Pi's owner `owner`'s: their person and principal; the owner link's identity is
+ * the owner's person, so the restored owner's here; another provider's subject (Radius's principal) stays.
+ */
+function restored(row: CarriedSignIn, owner: { readonly person: PersonId; readonly name: string }) {
+	const { person, name } = owner;
+	const principal: P4Principal = { kind: "person", person, name, signIn: row.signIn };
+	return { ...row, subject: row.provider === OWNER ? person : row.subject, person, principal };
+}
+
 /** A URL token not yet expired (a single-use one not yet used): its sign-in, path and end. */
 type UrlToken = { readonly signIn: SignInId; readonly path: string; readonly expiresAt: EpochMs };
 
@@ -104,7 +174,14 @@ type UrlTokens = Readonly<Record<UrlTokenLasts, Map<string, UrlToken>>>;
 export function serveSignIns(host: FacetHost<P4Principal>): void {
 	host.serve(SignIns, (_params, self) => {
 		const table = self.table(SignInsTable);
+		const imports = self.table(CarriedImportsTable);
 		const runtime = self.registry(ServerRuntime);
+		// Every sign-in's person and last use in memory (a Pi's sign-ins are its people's devices: tens to hundreds), so
+		// the count by person recounts only the persons a commit touched (index `by_person_last_used` mirrors `of`).
+		const counted = self.cache(table, {
+			columns: ["signIn", "person", "lastUsedAt"],
+			indexes: { of: byEq("person") },
+		});
 		// The URL tokens not yet expired, by their hash, one map per lifetime: each map in the order issued is in the order
 		// they expire, which `sweep` relies on.
 		const urlTokens: UrlTokens = { once: new Map(), hour: new Map(), day: new Map() };
@@ -161,23 +238,31 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				closeLinks(ended);
 			}
 		};
+		// The wait for the restore's carried sign-ins (`carried-wait.ts`): a miss read before their import is read again.
+		const carried = carriedWait(
+			() => carryOverPending(runtime.value.dataDir, CARRY_OVER_NAME),
+			(error) => reportError("sign-in: looking for the carried sign-ins", error, live ?? BACKGROUND_CONTEXT),
+		);
 		/**
 		 * The principal `token` signs in, or `undefined`. Its sign-in's row is read by key, and what the read makes due
 		 * written in the same transaction: its last use (at most once a minute), or its end when it was unused too long
 		 * (its links closed after the commit). Of concurrent requests of one sign-in, one writes; the others read its
-		 * write.
+		 * write. A sign-in unknown while a restore's carried sign-ins may still be on their way is read again once they are
+		 * (`carried`): never refused while they may.
 		 */
 		const authenticate = async (token: string, context: Context): Promise<P4Principal | undefined> => {
 			const signIn = idOf(token);
 			// A trust boundary: `signIn` is the client's; the keyed read finds only a sign-in of that id.
 			if (signIn === undefined) return undefined;
-			const found = await self.tx(async (tx) => {
-				const now = epochNow();
-				const use = useOf(token, signIn, await tx.get(table, { signIn }), now);
-				if (use.kind === "idle") tx.delete(table, { signIn });
-				if (use.kind === "signed-in" && use.touch) tx.update(table, { signIn }, { lastUsedAt: now });
-				return use;
-			}, context);
+			const read = () =>
+				self.tx(async (tx) => {
+					const now = epochNow();
+					const use = useOf(token, signIn, await tx.get(table, { signIn }), now);
+					if (use.kind === "idle") tx.delete(table, { signIn });
+					if (use.kind === "signed-in" && use.touch) tx.update(table, { signIn }, { lastUsedAt: now });
+					return use;
+				}, context);
+			const found = await carried.wait(read, (use) => use.kind === "none", context);
 			if (found.kind === "idle") closeLinks([signIn]);
 			return found.kind === "signed-in" ? found.principal : undefined;
 		};
@@ -233,30 +318,37 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 		});
 		// The persons removed from the Pi: their sign-ins end (the things store's job calls it after the commit).
 		self.contribute(PersonsRemoved, async (persons, ctx) => void (await revokeOf(persons, ctx)));
-		// The table's part of the owner's carry-over: here, where the table is.
+		// The owner's sign-ins' part of a restore's carry-over (see the file head), here, where the table is.
 		self.contribute(RestoreCarryOvers, [
-			signInsCarryOver({
-				ofPerson: async (person, ctx) => {
+			restoreCarryOver(CarriedSignIns, {
+				name: CARRY_OVER_NAME,
+				stage: "browser",
+				exported: async (ctx) => {
+					const owner = await (await ctx.get(People, {})).owner({}, ctx);
 					const rows: CarriedSignIn[] = [];
-					// Index `by_person_last_used`: one person's (their devices: few), read whole.
-					const theirs = query(SignInsTable)
-						.where((r) => eq(r.person, person))
-						.orderBy((r) => r.lastUsedAt, "desc")
-						.orderBy((r) => r.signIn, "desc");
-					for await (const row of table.rows(theirs, ctx)) {
+					for await (const row of table.rows(ofPerson(owner.person), ctx)) {
 						const { signIn, hash, provider, subject, label, kind, createdAt, lastUsedAt } = row;
 						rows.push({ signIn, hash, provider, subject, label, kind, createdAt, lastUsedAt });
 					}
-					return rows;
+					return rows.length === 0 ? null : { id: uuidv7(), signIns: rows };
 				},
-				write: (rows, ctx) =>
-					self.tx(async (tx) => {
-						for (const row of rows) {
+				apply: async (record, ctx) => {
+					const owner = await (await ctx.get(People, {})).owner({}, ctx);
+					// This import's mark: the record's id. Written with its rows, in their transaction: a pass run again
+					// (the file's checkpoint failed after the commit) finds it and writes nothing, so a carried sign-in
+					// revoked on the restored Pi in between stays revoked.
+					await self.tx(async (tx) => {
+						if ((await tx.get(imports, { record: record.id })) !== undefined) return;
+						tx.put(imports, { record: record.id });
+						for (const row of record.signIns) {
 							const held = await tx.get(table, { signIn: row.signIn });
-							// An id another person's sign-in holds is theirs: never taken over.
-							if (held === undefined || held.person === row.person) tx.put(table, row);
+							// An id another person's sign-in holds is theirs: never taken over. The same row written
+							// again is the same row: an apply run again after a crash changes nothing.
+							if (held === undefined || held.person === owner.person) tx.put(table, restored(row, owner));
 						}
-					}, ctx),
+					}, ctx);
+					carried.done();
+				},
 			}),
 		]);
 		return {
@@ -266,12 +358,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				{ map: ({ hash: _hash, person: _person, ...shown }) => shown },
 				{
 					// Index `by_person_last_used`, walked backwards: one person's, the latest used first, then by id
-					// (descending, so one walk serves both). `lastUsedAt` is written at most once a minute.
-					ofPersonByLastUse: ({ person }: { person: PersonId }) =>
-						query(SignInsTable)
-							.where((r) => eq(r.person, person))
-							.orderBy((r) => r.lastUsedAt, "desc")
-							.orderBy((r) => r.signIn, "desc"),
+					ofPersonByLastUse: ({ person }: { person: PersonId }) => ofPerson(person),
 					// Index `by_identity`: one identity's.
 					ofIdentity: ({ provider, subject }: { provider: string; subject: string }) =>
 						query(SignInsTable)
@@ -281,6 +368,8 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 					all: (_args: Record<never, never>) => query(SignInsTable),
 				},
 			),
+			// Attached only while a list reads it.
+			people: self.ordered(peopleRows(counted)),
 			issue: async ({ person, name, provider, subject, label, kind }, ctx) => {
 				// A sign-in's id is made here.
 				const signIn = newToken(12) as SignInId;

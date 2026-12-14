@@ -46,7 +46,8 @@ export const catalog = {
 		copy: "Kopieren",
 		copyCommand: "Befehl kopieren",
 		ownerOnly: "Nur ein Eigentümer dieses Pi kann es bei Radius anmelden.",
-		ownerOnlyMachines: "Nur ein Eigentümer dieses Pi kann ändern, welche Radius-Rechner in Pi erscheinen.",
+		ownerOnlyMachines:
+			"Nur ein Eigentümer dieses Pi kann Rechner bei Radius hinzufügen oder ändern, welche davon in Pi erscheinen.",
 		notSignedIn:
 			"Dieses Pi ist nicht bei Radius angemeldet. Ein Eigentümer meldet es unter Einstellungen → Radius an.",
 		accountFailed:

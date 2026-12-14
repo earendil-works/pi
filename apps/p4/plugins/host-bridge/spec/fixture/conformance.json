@@ -289,6 +289,40 @@
 			"expect": "report"
 		},
 		{
+			"name": "hello numbered 0",
+			"message": {
+				"kind": "hello",
+				"version": 1,
+				"sequence": 0,
+				"values": {
+					"insets": { "top": 52, "right": 0, "bottom": 0, "left": 0 },
+					"titlebarArea": { "x": 80, "y": 0, "width": 920, "height": 52 },
+					"regions": [{ "id": "window-controls", "x": 19, "y": 19, "width": 52, "height": 14 }]
+				},
+				"capabilities": []
+			},
+			"expect": "report"
+		},
+		{
+			"name": "values numbered 0",
+			"message": {
+				"kind": "values",
+				"version": 1,
+				"sequence": 0,
+				"values": {
+					"insets": { "top": 52, "right": 0, "bottom": 0, "left": 0 },
+					"titlebarArea": { "x": 80, "y": 0, "width": 920, "height": 52 },
+					"regions": [{ "id": "window-controls", "x": 19, "y": 19, "width": 52, "height": 14 }]
+				}
+			},
+			"expect": "report"
+		},
+		{
+			"name": "pointer asked 0",
+			"message": { "kind": "pointer", "version": 1, "ask": 0, "at": null },
+			"expect": "report"
+		},
+		{
 			"name": "values numbered 1.5",
 			"message": {
 				"kind": "values",
@@ -310,6 +344,30 @@
 		{
 			"name": "pointer without a number",
 			"message": { "kind": "pointer", "version": 1, "at": null },
+			"expect": "report"
+		},
+		{
+			"name": "download",
+			"message": { "kind": "download", "version": 1, "ask": 1, "file": "1.1" },
+			"expect": "take"
+		},
+		{
+			"name": "download without a file",
+			"message": { "kind": "download", "version": 1, "ask": 1 },
+			"expect": "report"
+		},
+		{
+			"name": "over the page",
+			"message": { "kind": "over", "version": 1, "at": { "x": 120, "y": 300.5 } },
+			"expect": "take"
+		},
+		{ "name": "over: it left", "message": { "kind": "over", "version": 1, "at": null }, "expect": "take" },
+		{ "name": "over without a point", "message": { "kind": "over", "version": 1 }, "expect": "report" },
+		{ "name": "drop", "message": { "kind": "drop", "version": 1, "at": { "x": 120, "y": 300 } }, "expect": "take" },
+		{ "name": "drop nowhere", "message": { "kind": "drop", "version": 1, "at": null }, "expect": "report" },
+		{
+			"name": "download of an empty file id",
+			"message": { "kind": "download", "version": 1, "ask": 1, "file": "" },
 			"expect": "report"
 		}
 	],
@@ -372,8 +430,8 @@
 		},
 		{ "name": "signed out without a number", "message": { "kind": "signedOut", "version": 1 }, "expect": "report" },
 		{
-			"name": "signed out numbered -1",
-			"message": { "kind": "signedOut", "version": 1, "sequence": -1 },
+			"name": "signed out numbered 0",
+			"message": { "kind": "signedOut", "version": 1, "sequence": 0 },
 			"expect": "report"
 		},
 		{
@@ -405,7 +463,7 @@
 			"message": { "kind": "hello", "version": 1, "appearance": "blue" },
 			"expect": "report"
 		},
-		{ "name": "ready numbered -1", "message": { "kind": "ready", "version": 1, "sequence": -1 }, "expect": "report" },
+		{ "name": "ready numbered 0", "message": { "kind": "ready", "version": 1, "sequence": 0 }, "expect": "report" },
 		{
 			"name": "ready numbered 2^53",
 			"message": { "kind": "ready", "version": 1, "sequence": 9007199254740992 },
@@ -475,6 +533,217 @@
 				"ask": 4,
 				"control": { "x": 0, "y": 0, "width": -1, "height": 1 }
 			},
+			"expect": "report"
+		},
+		{
+			"name": "drag of two files",
+			"message": {
+				"kind": "drag",
+				"version": 1,
+				"files": [
+					{ "file": "1.1", "name": "notes.md" },
+					{ "file": "1.2", "name": "\u4f1a\u8b70\u3000\u30e1\u30e2.md" }
+				]
+			},
+			"expect": "take"
+		},
+		{
+			"name": "drag of a name of 255 supplementary characters",
+			"message": {
+				"kind": "drag",
+				"version": 1,
+				"files": [
+					{
+						"file": "1.1",
+						"name": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00"
+					}
+				]
+			},
+			"expect": "take"
+		},
+		{ "name": "drag of no file", "message": { "kind": "drag", "version": 1, "files": [] }, "expect": "report" },
+		{
+			"name": "drag of 101 files",
+			"message": {
+				"kind": "drag",
+				"version": 1,
+				"files": [
+					{ "file": "1.1", "name": "f0" },
+					{ "file": "1.2", "name": "f1" },
+					{ "file": "1.3", "name": "f2" },
+					{ "file": "1.4", "name": "f3" },
+					{ "file": "1.5", "name": "f4" },
+					{ "file": "1.6", "name": "f5" },
+					{ "file": "1.7", "name": "f6" },
+					{ "file": "1.8", "name": "f7" },
+					{ "file": "1.9", "name": "f8" },
+					{ "file": "1.10", "name": "f9" },
+					{ "file": "1.11", "name": "f10" },
+					{ "file": "1.12", "name": "f11" },
+					{ "file": "1.13", "name": "f12" },
+					{ "file": "1.14", "name": "f13" },
+					{ "file": "1.15", "name": "f14" },
+					{ "file": "1.16", "name": "f15" },
+					{ "file": "1.17", "name": "f16" },
+					{ "file": "1.18", "name": "f17" },
+					{ "file": "1.19", "name": "f18" },
+					{ "file": "1.20", "name": "f19" },
+					{ "file": "1.21", "name": "f20" },
+					{ "file": "1.22", "name": "f21" },
+					{ "file": "1.23", "name": "f22" },
+					{ "file": "1.24", "name": "f23" },
+					{ "file": "1.25", "name": "f24" },
+					{ "file": "1.26", "name": "f25" },
+					{ "file": "1.27", "name": "f26" },
+					{ "file": "1.28", "name": "f27" },
+					{ "file": "1.29", "name": "f28" },
+					{ "file": "1.30", "name": "f29" },
+					{ "file": "1.31", "name": "f30" },
+					{ "file": "1.32", "name": "f31" },
+					{ "file": "1.33", "name": "f32" },
+					{ "file": "1.34", "name": "f33" },
+					{ "file": "1.35", "name": "f34" },
+					{ "file": "1.36", "name": "f35" },
+					{ "file": "1.37", "name": "f36" },
+					{ "file": "1.38", "name": "f37" },
+					{ "file": "1.39", "name": "f38" },
+					{ "file": "1.40", "name": "f39" },
+					{ "file": "1.41", "name": "f40" },
+					{ "file": "1.42", "name": "f41" },
+					{ "file": "1.43", "name": "f42" },
+					{ "file": "1.44", "name": "f43" },
+					{ "file": "1.45", "name": "f44" },
+					{ "file": "1.46", "name": "f45" },
+					{ "file": "1.47", "name": "f46" },
+					{ "file": "1.48", "name": "f47" },
+					{ "file": "1.49", "name": "f48" },
+					{ "file": "1.50", "name": "f49" },
+					{ "file": "1.51", "name": "f50" },
+					{ "file": "1.52", "name": "f51" },
+					{ "file": "1.53", "name": "f52" },
+					{ "file": "1.54", "name": "f53" },
+					{ "file": "1.55", "name": "f54" },
+					{ "file": "1.56", "name": "f55" },
+					{ "file": "1.57", "name": "f56" },
+					{ "file": "1.58", "name": "f57" },
+					{ "file": "1.59", "name": "f58" },
+					{ "file": "1.60", "name": "f59" },
+					{ "file": "1.61", "name": "f60" },
+					{ "file": "1.62", "name": "f61" },
+					{ "file": "1.63", "name": "f62" },
+					{ "file": "1.64", "name": "f63" },
+					{ "file": "1.65", "name": "f64" },
+					{ "file": "1.66", "name": "f65" },
+					{ "file": "1.67", "name": "f66" },
+					{ "file": "1.68", "name": "f67" },
+					{ "file": "1.69", "name": "f68" },
+					{ "file": "1.70", "name": "f69" },
+					{ "file": "1.71", "name": "f70" },
+					{ "file": "1.72", "name": "f71" },
+					{ "file": "1.73", "name": "f72" },
+					{ "file": "1.74", "name": "f73" },
+					{ "file": "1.75", "name": "f74" },
+					{ "file": "1.76", "name": "f75" },
+					{ "file": "1.77", "name": "f76" },
+					{ "file": "1.78", "name": "f77" },
+					{ "file": "1.79", "name": "f78" },
+					{ "file": "1.80", "name": "f79" },
+					{ "file": "1.81", "name": "f80" },
+					{ "file": "1.82", "name": "f81" },
+					{ "file": "1.83", "name": "f82" },
+					{ "file": "1.84", "name": "f83" },
+					{ "file": "1.85", "name": "f84" },
+					{ "file": "1.86", "name": "f85" },
+					{ "file": "1.87", "name": "f86" },
+					{ "file": "1.88", "name": "f87" },
+					{ "file": "1.89", "name": "f88" },
+					{ "file": "1.90", "name": "f89" },
+					{ "file": "1.91", "name": "f90" },
+					{ "file": "1.92", "name": "f91" },
+					{ "file": "1.93", "name": "f92" },
+					{ "file": "1.94", "name": "f93" },
+					{ "file": "1.95", "name": "f94" },
+					{ "file": "1.96", "name": "f95" },
+					{ "file": "1.97", "name": "f96" },
+					{ "file": "1.98", "name": "f97" },
+					{ "file": "1.99", "name": "f98" },
+					{ "file": "1.100", "name": "f99" },
+					{ "file": "1.101", "name": "f100" }
+				]
+			},
+			"expect": "report"
+		},
+		{
+			"name": "drag of a name with a slash",
+			"message": { "kind": "drag", "version": 1, "files": [{ "file": "1.1", "name": "../evil" }] },
+			"expect": "report"
+		},
+		{
+			"name": "drag of the name ..",
+			"message": { "kind": "drag", "version": 1, "files": [{ "file": "1.1", "name": ".." }] },
+			"expect": "report"
+		},
+		{
+			"name": "drag of the name .",
+			"message": { "kind": "drag", "version": 1, "files": [{ "file": "1.1", "name": "." }] },
+			"expect": "report"
+		},
+		{
+			"name": "drag of a name with a NUL",
+			"message": { "kind": "drag", "version": 1, "files": [{ "file": "1.1", "name": "a\u0000b" }] },
+			"expect": "report"
+		},
+		{
+			"name": "drag of a name of 256 characters",
+			"message": {
+				"kind": "drag",
+				"version": 1,
+				"files": [
+					{
+						"file": "1.1",
+						"name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+					}
+				]
+			},
+			"expect": "report"
+		},
+		{
+			"name": "drag of a file id of 65 characters",
+			"message": {
+				"kind": "drag",
+				"version": 1,
+				"files": [{ "file": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "name": "a" }]
+			},
+			"expect": "report"
+		},
+		{
+			"name": "drag of a file with a field more",
+			"message": { "kind": "drag", "version": 1, "files": [{ "file": "1.1", "name": "a", "size": 3 }] },
+			"expect": "report"
+		},
+		{
+			"name": "download, an address",
+			"message": {
+				"kind": "download",
+				"version": 1,
+				"ask": 2,
+				"url": "http://127.0.0.1:4000/x/pi.files/download/w/m/a?s=1"
+			},
+			"expect": "take"
+		},
+		{
+			"name": "download, none",
+			"message": { "kind": "download", "version": 1, "ask": 2, "url": null },
+			"expect": "take"
+		},
+		{
+			"name": "download of an empty address",
+			"message": { "kind": "download", "version": 1, "ask": 2, "url": "" },
+			"expect": "report"
+		},
+		{
+			"name": "download without a number",
+			"message": { "kind": "download", "version": 1, "url": null },
 			"expect": "report"
 		}
 	],

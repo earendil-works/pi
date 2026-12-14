@@ -9,7 +9,8 @@
 // inherited rows: `workspace-settings.test.ts`. A thing's row sheet goes with its row (moved or deleted elsewhere)
 // instead of showing it as it was (page audit, things.md React 4). Pi's Start app: a pick answered after its sheet was
 // closed and opened again closes nothing of the new opening (page audit, things.md React 3). A place's Archive takes
-// one press while its call is out, and so does a row's Hide here (page audit round 2, things-b P4).
+// one press while its call is out, and so does a row's Hide here (page audit round 2, things-b P4); Archive's call out
+// keeps the parent, whose Move it calls, held.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -19,6 +20,7 @@ import {
 	defineFacet,
 	type ManagedRow,
 	Translations,
+	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
@@ -31,6 +33,7 @@ import {
 import { appView, HereRows, RowList, Settings, useAction, useHeld, useManagedThings } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
+import { heldProbe } from "../../../test/held-probe.ts";
 import { BellKind, messages } from "../../../test/plugins/hooks-probe/contract.ts";
 import { HereRowsView } from "../workspace-settings.tsx";
 
@@ -405,6 +408,26 @@ describe("a place's Archive, a row's Hide here", () => {
 			assert.ok(document.querySelector("[data-things-archive]")?.hasAttribute("disabled") === false),
 		);
 		assert.equal(page.log.calls.filter(({ method }) => method === "archiveWorkspace").length, 1);
+		assert.deepEqual(page.errors, []);
+	});
+
+	// Astra, ERNDL-1793 round 2: Archive ran the parent's method under the child's action, so leaving Settings with it out
+	// let the page evict the parent.
+	it("keeps the parent, whose Move it calls, held while Archive is out: past leaving and a drain", async () => {
+		page.render(<Settings target={{ kind: "workspace", workspace: team }} />);
+		await press(page, "[data-things-archive]");
+		await waitFor(() => assert.ok(page.log.calls.some(({ method }) => method === "archiveWorkspace")));
+		const held = heldProbe(page.host);
+		page.render(<p>away</p>);
+		// Settings' holds were given back: Team lingers.
+		await waitFor(() => assert.ok(held.lingering > 0));
+		held.drain();
+		const after = {
+			parent: held.state(Workspace, { workspace: pi }),
+			team: held.state(Workspace, { workspace: team }),
+		};
+		answer();
+		assert.deepEqual(after, { parent: "live", team: undefined }, "the parent kept, the child let go");
 		assert.deepEqual(page.errors, []);
 	});
 

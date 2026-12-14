@@ -44,9 +44,9 @@ import { paging, type Tree } from "../../../test/test-app-page.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
-/** The storage name of `person`'s grid `key` (the layout's page slot's record, the base's naming). */
+/** The storage name of `person`'s grid `key` (`<slot>:<part>`, the test app's page slot and part; the base's naming). */
 function gridRecord(person: PersonId, key: string): string {
-	return `pi.page-slot:${person}:pi.layout.grids:${key}`;
+	return `pi.page-slot:${person}:${key}`;
 }
 /** A page as Anna, present in an app workspace A with two children C and D, the tabs host open on A with C's tab. */
 async function nested(

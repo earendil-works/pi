@@ -47,7 +47,9 @@
 //   (measured): taken as `scriptFailed`, a covered page's script and its fresh `hello` gave the fallback `notReady`
 //   before the crash could reload the page (CI, 2026-12-09).
 // - The page's bridge: `hello`, a `hello` in another version, `bye`, `ready` and `signedOut` (a page with no sign-in,
-//   to the capability `signIn`) are the table's events of those names.
+//   to the capability `signIn`) are the table's events of those names. A shown page's `drag` and its answers to the
+//   app's asks for a file's address (`fileDrag`) go to the window's drag of files (FileDrag.swift), which a `hello` or
+//   `bye` starts over.
 // - `slow`: 8 s after the window entered `loading`, while it stays there.
 // - SwiftUI starting the window's task again (`run`) is `runStarted`: the run before is given up, with its effects,
 //   and the window picks up where it is (`run()`).
@@ -86,6 +88,8 @@ final class PiWindowModel {
 	@ObservationIgnored private let storeID: UUID
 	@ObservationIgnored private let channel: CommandChannel
 	@ObservationIgnored private let bridge: HostBridge
+	/// The files a drag carries out of the page (the bridge's `fileDrag`).
+	@ObservationIgnored private let fileDrag: FileDrag
 	/// The pointer in the titlebar area as the page hears of it: one for the page's life, so its numbers never start
 	/// again (the window's drag uses it while the window is attached).
 	@ObservationIgnored private let pointer: PagePointer
@@ -144,6 +148,9 @@ final class PiWindowModel {
 		configuration.websiteDataStore = store
 		bridge = HostBridge(configuration: &configuration)
 		pointer = PagePointer { [outbox = bridge.outbox] at, ask in outbox.sendPointer(at: at, ask: ask) }
+		fileDrag = FileDrag(
+			outbox: bridge.outbox, origin: { [outbox = bridge.outbox] in outbox.origin },
+			isPage: { [store] in $0.configuration.websiteDataStore === store })
 		navigation = PageNavigation(open: open)
 		page = WebPage(configuration: configuration, navigationDecider: navigation, dialogPresenter: dialogs)
 		// In every configuration while the app is a developer's (`com.earendil.pi.dev`); the packaged app ties it to
@@ -195,6 +202,7 @@ final class PiWindowModel {
 		drag = TitlebarDrag(window: window, pointer: pointer)
 		// The page's web view by its data store, the Pi's own.
 		keyboard = PageKeyboard(window: window) { [store] in $0.configuration.websiteDataStore === store }
+		fileDrag.window = window
 		// Its first measurement comes as a change (`measured`).
 		tracker.attach(window)
 		followCover()
@@ -204,6 +212,8 @@ final class PiWindowModel {
 	}
 
 	private func detach() {
+		fileDrag.window = nil
+		fileDrag.reset()
 		forwarder?.stop()
 		drag?.stop()
 		keyboard?.stop()
@@ -690,16 +700,22 @@ final class PiWindowModel {
 	private func received(_ message: PageMessage) {
 		switch message {
 		case .hello(let preference):
+			// A document's bridge starts: what the one before offered or was asked goes with it.
+			fileDrag.reset()
 			follow(preference)
 			apply(.hello)
 		case .foreignHello: apply(.foreignHello)
 		case .appearance(let preference): follow(preference)
-		case .bye: apply(.bye)
+		case .bye:
+			fileDrag.reset()
+			apply(.bye)
 		case .ready(let sequence): apply(.ready(sequence: sequence))
 		case .pointer(let sequence, let ask, let control):
 			if state.takesAnswers(sequence) { drag?.take(PointerAnswer(ask: ask, control: control)) }
 		case .signedOut(let sequence): apply(.signedOut(sequence: sequence))
 		case .route: break
+		case .drag(let files): if state.isShown { fileDrag.offered(files) }
+		case .download(let ask, let url): fileDrag.answered(ask: ask, url: url)
 		}
 	}
 

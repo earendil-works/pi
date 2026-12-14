@@ -51,16 +51,16 @@ function messageOf(error: unknown): { readonly key: string } | undefined {
 
 /**
  * The transcript plugin's `markRead` (`transcript/mark-read.ts`), with this file's `messageOf`: it takes the held
- * snapshot and calls its `plain.set`.
+ * snapshot's `plain` and calls its `set`.
  */
 async function markRead(
-	marks: { readonly plain: Reference<typeof MyMarks> },
+	marks: Reference<typeof MyMarks>,
 	session: SessionId,
 	answeredAt: EpochMs,
 	ctx: Ctx<P4Principal>,
 ): Promise<void> {
 	try {
-		await marks.plain.set({ workspace: session, row: session, mark: ReadAt.name, value: answeredAt }, ctx);
+		await marks.set({ workspace: session, row: session, mark: ReadAt.name, value: answeredAt }, ctx);
 	} catch (failure: unknown) {
 		if (!(isChordError(failure, "invalid") && messageOf(failure)?.key === "markBelow")) throw failure;
 	}
@@ -73,7 +73,7 @@ async function markRead(
 function surroundings(marks: Reference<typeof MyMarks>, ctx: Ctx<P4Principal>) {
 	const state = { error: undefined as unknown, writes: [] as Promise<unknown>[] };
 	const action = {
-		run(fn: (ctx: Ctx<P4Principal>) => Promise<unknown>) {
+		overlap(fn: (ctx: Ctx<P4Principal>) => Promise<unknown>) {
 			state.writes.push(
 				fn(ctx).catch((error: unknown) => {
 					state.error = error;
@@ -125,7 +125,7 @@ const SAMPLES: readonly { readonly name: string; readonly code: () => string; re
 		name: "the recipe's mark that only rises",
 		code: () => {
 			// The recipe's `useMarkSeen` runs this call in its effect, indented two levels inside it.
-			const body = cut("recipes.md", "action.run(async (ctx) =>", "    });", "export const SeenAt")
+			const body = cut("recipes.md", "action.overlap(async (ctx) =>", "    });", "export const SeenAt")
 				.split("\n")
 				.map((line) => line.slice(4))
 				.join("\n");

@@ -3,23 +3,26 @@
 // opened (a side entry of `SessionParts`, a thing by its id), each view's last piece, the group that last took a view
 // other than the transcript (`lastThing`) and the views new to the person (`unseen`). A session's area is bound to one
 // of its conversations (the main one, or a subagent's: target §9 "Subagents"), whose transcript it shows; each has its
-// own, stored per person, device, session and conversation (`useStoredGrid`, `areaGridKey`) and read back by
-// `parseAreaGrid`, a trust boundary. A side entry placed `below` (the terminals) opens the first time in a group split
-// under the transcript's, the transcript keeping `TRANSCRIPT_ABOVE_SHARE` of the height; one placed `apart` (an open
-// file) in a group split under the group that last took a view, halving it; every other view beside the transcript.
-// Where the person moves a view afterwards is kept. Plain data and pure functions: where a view opens (`openView`, the
-// placement rule), what a drag changes (`arranged`), what a close leaves (`closeViews`), what the address's focused
-// view makes of the grid (`withFocused`).
+// own, stored per person, device, session and conversation (the stored page slot `Areas`, a part per `areaPart`) and
+// read back by `parseAreaGrid`, a trust boundary. A side entry placed `below` (the terminals) opens the first time in a
+// group split under the transcript's, the transcript keeping `TRANSCRIPT_ABOVE_SHARE` of the height; one placed `apart`
+// (an open file) in a group split under the group that last took a view, halving it; every other view beside the
+// transcript. Where the person moves a view afterwards is kept. Plain data and pure functions: where a view opens
+// (`openView`, the placement rule), what the layout's edit changes (`arranged`, applied to the whole stored tree,
+// views whose entry the registry lacks included), what a close leaves (`closeViews`), what the address's focused view
+// makes of the grid (`withFocused`).
 
 import type { SessionId, ThingId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import {
 	activatePane,
+	applyPaneEdit,
 	closePanes,
 	groupOf,
 	groupsOf,
 	keepPanes,
 	openPane,
+	type PaneEdit,
 	type PaneGroupId,
 	type PaneId,
 	type PaneNode,
@@ -29,7 +32,7 @@ import {
 	splitPane,
 } from "@earendil-works/p4/v1/web/layout";
 import type { SidePlacement } from "@earendil-works/p4/v1/web/transcript";
-import { codingPlugin } from "./plugin.ts";
+import { codingWeb } from "./web-plugin.ts";
 
 /** A view of the area other than the transcript, with its last piece. */
 export type AreaView =
@@ -47,6 +50,9 @@ export type AreaGrid = {
 	readonly unseen: readonly PaneId[];
 };
 
+/** A session's area as its frame holds it: the stored value and its change (`usePageSlot(Areas, …)`). */
+export type StoredArea = readonly [area: AreaGrid, set: (area: AreaGrid) => void];
+
 /** The transcript's pane id. */
 export const TRANSCRIPT = "transcript" as PaneId;
 
@@ -61,17 +67,21 @@ export const FRESH_AREA: AreaGrid = {
 /** The transcript's share of the area when the first view splits off to its right. */
 export const TRANSCRIPT_SHARE = 0.6;
 
-/** The coding plugin's name for its session areas' records (`areaGridKey`). */
-const AREA = codingPlugin.id("session");
+/**
+ * The person's session areas on this device, a part per session and conversation (`areaPart`), read back by
+ * `parseAreaGrid`: what a session shows before anything opened in it is `FRESH_AREA`.
+ */
+export const Areas = codingWeb.pageSlot("area", {
+	initial: FRESH_AREA,
+	stored: { version: 1, parse: parseAreaGrid },
+});
 
 /**
- * The key the area of session `session`'s conversation `conversation` (`null`: the main one) is stored under
- * (`useStoredGrid`'s keys are every host's): the coding plugin's name for it, then `:` (no name holds one) and the
- * session's id, then a subagent's `:<conversation>` (a session's id and a conversation's key hold no `:`). The main
- * one's is the key every session's area had before subagents had areas of their own, so a stored area reads as main's.
+ * The part of `Areas` for session `session`'s conversation `conversation` (`null`: the main one): the session's id,
+ * then a subagent's `:<conversation>` (a session's id and a conversation's key hold no `:`).
  */
-export function areaGridKey(session: SessionId, conversation: ConversationKey | null): string {
-	return conversation === null ? `${AREA}:${session}` : `${AREA}:${session}:${conversation}`;
+export function areaPart(session: SessionId, conversation: ConversationKey | null): string {
+	return conversation === null ? session : `${session}:${conversation}`;
 }
 
 /** The pane id of a view: `side:<part>`, or `thing:<thing>`. */
@@ -176,16 +186,18 @@ function withTab(tree: PaneNode, group: PaneGroupId, pane: PaneId, active: boole
 }
 
 /**
- * `grid` with the person's arrangement `tree` (a drag, a split, a resize, a tab shown): a view other than the transcript
- * that moved into another group makes that group the one that last took a view; the transcript moving changes nothing
- * of that.
+ * `grid` with the person's arrangement `edit` (a tab shown, a drag, a split, a resize) applied by id to its whole
+ * tree (a view hidden from the layout, its entry's plugin away, keeps its place): a view other than the transcript
+ * moved into another group makes that group the one that last took a view; the transcript moving changes nothing of
+ * that. `grid` itself when the edit changes nothing (it no longer fits the tree).
  */
-export function arranged(grid: AreaGrid, tree: PaneNode): AreaGrid {
-	const before = new Map(groupsOf(grid.tree).flatMap((group) => group.tabs.map((pane) => [pane, group.paneGroup])));
-	const moved = groupsOf(tree).find((group) =>
-		group.tabs.some((pane) => pane !== TRANSCRIPT && before.get(pane) !== group.paneGroup),
-	);
-	return { ...grid, tree, lastThing: moved?.paneGroup ?? grid.lastThing };
+export function arranged(grid: AreaGrid, edit: PaneEdit): AreaGrid {
+	const tree = applyPaneEdit(grid.tree, edit);
+	if (tree === grid.tree) return grid;
+	if ((edit.kind !== "move" && edit.kind !== "split") || edit.pane === TRANSCRIPT) return { ...grid, tree };
+	const into = groupOf(tree, edit.pane)?.paneGroup;
+	const moved = into !== undefined && into !== groupOf(grid.tree, edit.pane)?.paneGroup;
+	return { ...grid, tree, lastThing: moved ? into : grid.lastThing };
 }
 
 /**
@@ -266,7 +278,6 @@ export function samePiece(a: readonly string[], b: readonly string[]): boolean {
  */
 export function parseAreaGrid(value: unknown): AreaGrid | undefined {
 	if (typeof value !== "object" || value === null) return undefined;
-	// A `conversation` an area stored before each conversation had its own is left out: it reads as the main one's.
 	const { tree, views, lastThing, unseen } = value as Record<string, unknown>;
 	const parsed = parsePaneTree(tree);
 	if (parsed === undefined || typeof views !== "object" || views === null) return undefined;

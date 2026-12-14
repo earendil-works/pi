@@ -44,7 +44,7 @@ export const messages = radiusPlugin.messages({
 		copy: "Copy",
 		copyCommand: "Copy the command",
 		ownerOnly: "Only an owner of this Pi can sign it in to Radius.",
-		ownerOnlyMachines: "Only an owner of this Pi can change which Radius machines show in Pi.",
+		ownerOnlyMachines: "Only an owner of this Pi can add machines at Radius or change which of them show in Pi.",
 		notSignedIn: "This Pi isn't signed in to Radius. An owner signs it in at Settings → Radius.",
 		accountFailed: "Your Radius account didn't let this Pi in. Sign in to Radius again at Settings → Radius.",
 		unreachable: "Radius can't be reached from this machine. Check the network.",

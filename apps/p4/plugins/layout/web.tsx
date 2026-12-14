@@ -1,6 +1,6 @@
-// The layout plugin's web facet: the pane layout views place (`PaneLayout`) and its texts (each grid's arrangement is a
-// page slot, `grid-store.ts`, which the base keeps). A change of this plugin reloads the layout in place; the tree it
-// shows is its host's, its arrangement kept across the reload.
+// The layout plugin's web facet: the pane layout views place (`PaneLayout`) and its texts. A change of this plugin
+// reloads the layout in place; the tree it shows is its host's (kept in the host's own page slot), so its arrangement
+// stays across the reload.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { Components, componentOf, DockToRightIcon, pluginTitle } from "@earendil-works/p4/v1/web";

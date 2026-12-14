@@ -3,7 +3,8 @@
 // wait for it, then what the search answered; a query changed, the trigger closed or the source gone cancels the
 // running search's context, and its answer is never reported. A failed search says why in the list (`error`: a
 // refusal's message, the machine's), also one that throws before it answers a promise (it runs through the source's
-// `useAction`); only a failure that is no refusal is reported as a bug.
+// `useAction`, as `overlap`: a new query's search never waits on the old one, even one that ignores its cancel); only a
+// failure that is no refusal is reported as a bug.
 
 import { type Context, isChordError, type JsonValue, reportError, withAbortSignal } from "@earendil-works/p4/v1";
 import { useAction } from "@earendil-works/p4/v1/web";
@@ -30,14 +31,14 @@ export function useMentionSearch<R extends JsonValue>(
 	options: MentionSearchOptions = NO_OPTIONS,
 ): void {
 	const { query, report } = props;
-	const { run } = useAction();
+	const { overlap } = useAction();
 	useEffect(() => {
 		const step = options.step?.(query) === true;
 		const shown = step ? { step } : {};
 		report({ query, items: [], done: false, ...shown });
 		const abort = new AbortController();
 		const timer = setTimeout(async () => {
-			const result = await run(async (context) => {
+			const result = await overlap(async (context) => {
 				try {
 					return await search(query, withAbortSignal(abort.signal, context));
 				} catch (error) {
@@ -58,5 +59,5 @@ export function useMentionSearch<R extends JsonValue>(
 			clearTimeout(timer);
 			abort.abort();
 		};
-	}, [query, report, search, options, run]);
+	}, [query, report, search, options, overlap]);
 }

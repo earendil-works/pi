@@ -33,8 +33,15 @@ import {
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
-import type { Location } from "@earendil-works/p4/v1/harness";
-import { callerKey, type RemoteTerminal, SessionAccess, Things } from "@earendil-works/p4/v1/server";
+import type { LocationInput } from "@earendil-works/p4/v1/harness";
+import {
+	callerKey,
+	type FileError,
+	placedFolder,
+	type RemoteTerminal,
+	SessionAccess,
+	Things,
+} from "@earendil-works/p4/v1/server";
 import {
 	type KeptTerminals,
 	MachineConnections,
@@ -55,7 +62,8 @@ import { type CallResult, noTerminal, type StoredTerminal, TerminalsStore } from
 /** A terminal to open: where, its name (`""`: none), who opens it, its first size and the opener's light or dark. */
 export type Opening = {
 	readonly session: SessionId;
-	readonly location: Location;
+	/** Where it opens, as asked: placed on its machine before its row is written (the machine's spelling is stored). */
+	readonly location: LocationInput;
 	readonly name: string;
 	readonly opener: Caller;
 	readonly cols: number;
@@ -268,8 +276,12 @@ export class TerminalHost {
 	 */
 	async open(opening: Opening): Promise<RunningTerminal> {
 		const ctx = this.#own();
-		const { session, location, name, opener, cols, rows, scheme } = opening;
-		const terminals = await this.#keptTerminals(session, location, ctx);
+		const { session, name, opener, cols, rows, scheme } = opening;
+		const at = await this.#terminalHost(session, opening.location.machine, ctx);
+		const { terminals } = at;
+		const placed = await placedFolder(at.env, opening.location.folder, ctx);
+		if (!placed.ok) throw unplaced(opening.location.folder, placed.error);
+		const location = { machine: opening.location.machine, folder: placed.value };
 		const ghostty = await this.#vtModule();
 		// A terminal's id is made here.
 		const terminal = uuidv7() as TerminalId;
@@ -475,7 +487,7 @@ export class TerminalHost {
 				// The keeper may have replaced this connection since the last attachment.
 			}
 		}
-		const terminals = await this.#keptTerminals(row.session, row.location, ctx);
+		const { terminals } = await this.#terminalHost(row.session, row.location.machine, ctx);
 		try {
 			await terminals.close(this.#scopeOf(), kept);
 		} catch (error) {
@@ -495,7 +507,7 @@ export class TerminalHost {
 		let remote: RemoteTerminal;
 		const early = new Early(running);
 		try {
-			const terminals = await this.#keptTerminals(session, location, ctx);
+			const { terminals } = await this.#terminalHost(session, location.machine, ctx);
 			const kept = running.row.kept === "" ? await this.#adopt(running, terminals, ctx) : running.row.kept;
 			if (running.closed) return;
 			if (kept === undefined) {
@@ -637,11 +649,19 @@ export class TerminalHost {
 		await this.#store.clear({ session }, ctx);
 	}
 
-	/** The kept terminals of `location`'s machine as the server reaches it from `session`; refused when it can't. */
-	async #keptTerminals(session: SessionId, location: Location, ctx: Ctx): Promise<KeptTerminals> {
-		const at = await this.#reach(session, location.machine, ctx);
-		if (at.terminals === undefined) throw noKeptTerminals(location.machine);
-		return at.terminals;
+	/**
+	 * Machine `machine` as the server reaches it from `session`, with its kept terminals; refused when it can't, and on
+	 * Windows, where pi-env's daemon has no terminal (its PTY is Unix only) and would answer only `not_supported`.
+	 */
+	async #terminalHost(
+		session: SessionId,
+		machine: MachineId,
+		ctx: Ctx,
+	): Promise<MachineHost & { readonly terminals: KeptTerminals }> {
+		const at = await this.#reach(session, machine, ctx);
+		if (at.platform === "windows") throw noWindowsTerminals(machine);
+		if (at.terminals === undefined) throw noKeptTerminals(machine);
+		return { ...at, terminals: at.terminals };
 	}
 
 	/** Machine `machine` as the server reaches it from `session` now; refused when it isn't there or can't be reached. */
@@ -762,6 +782,24 @@ function interrupted() {
 export function noKeptTerminals(machine: MachineId) {
 	return invalid("args", `terminals: machine ${machine} can't keep terminals (no pi-env daemon)`, {
 		message: messages.message("noKeptTerminals"),
+	});
+}
+
+/** The refusal of folder `path`, which its machine couldn't place (`error`: what it answered), in words. */
+function unplaced(path: string, error: FileError) {
+	const message =
+		error.code === "not_found"
+			? messages.message("folderMissing", path)
+			: error.code === "not_directory"
+				? messages.message("notAFolder", path)
+				: messages.message("folderUnreadable", path, error.message);
+	return invalid("args", `terminals: the folder ${path} can't be placed: ${error.message}`, { message });
+}
+
+/** The refusal of a Windows machine: pi-env's daemon keeps no terminals there yet. */
+function noWindowsTerminals(machine: MachineId) {
+	return invalid("args", `terminals: machine ${machine} runs Windows, where terminals aren't available yet`, {
+		message: messages.message("noWindowsTerminals"),
 	});
 }
 

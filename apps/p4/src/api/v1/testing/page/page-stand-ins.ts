@@ -32,6 +32,8 @@ import {
 	type PluginFacet,
 	type Preference,
 	Server,
+	Session,
+	type SessionId,
 	type ThingOrWorkspaceId,
 	type ViewId,
 	type WorkspaceId,
@@ -43,7 +45,7 @@ import { type UserEvent, userEvent } from "@testing-library/user-event";
 import type { JSDOM } from "jsdom";
 import { createElement, Fragment, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { callerKey, SERVER } from "../../../../app.ts";
+import { callerKey, SERVER, workerPrincipal } from "../../../../app.ts";
 import { thingsPageFacet } from "../../../../things/page-registries.ts";
 import { Pi } from "../../../../things/workspace.ts";
 import { type PageEngines, pageEngines } from "../../../../web/engines.ts";
@@ -75,7 +77,7 @@ import { standInsPlugin } from "./plugin.ts";
 import { type Move, RecordedWindow } from "./recorded-window.ts";
 import { listen, type Renders } from "./renders.ts";
 import type { StandIn } from "./stand-in.ts";
-import { openWindow } from "./window.ts";
+import { type ElementSize, openWindow } from "./window.ts";
 
 /** What a page stand-in starts with (each left out as its doc says). */
 export type PageStandInsOptions = {
@@ -95,10 +97,14 @@ export type PageStandInsOptions = {
 	 */
 	readonly serve?: readonly StandIn[];
 	/**
-	 * The thing kinds and workspace kinds `ThingKindsView` names, each viewed as the server registers it (`kinds.ts`;
-	 * by default none: an add sheet offers no kind, though `makes` names it).
+	 * The thing kinds `ThingKindsView` names, each viewed as the server registers it (`kinds.ts`; by default none: an
+	 * add sheet offers only the kinds both `makes` and this name).
 	 */
 	readonly kinds?: readonly AnyKind[];
+	/**
+	 * The workspace kinds `ThingKindsView` names besides Pi (always named, as every server registers it), each viewed
+	 * as the server registers it.
+	 */
 	readonly workspaceKinds?: readonly WorkspaceKind[];
 	/** How the page's calls are answered (see `StandInAnswers`; by default none is: every call is refused). */
 	readonly answers?: StandInAnswers;
@@ -116,8 +122,13 @@ export type PageStandInsOptions = {
 	readonly colorScheme?: "light" | "dark";
 	/** The device's language (by default English). */
 	readonly language?: string;
-	/** What `localStorage` holds when the page starts (a stored grid's record). */
+	/** What `localStorage` holds when the page starts (a stored slot's record). */
 	readonly storage?: Readonly<Record<string, string>>;
+	/**
+	 * Sizes of the elements their selectors match (`{ selector, height, width }`: their `clientHeight` and `clientWidth`;
+	 * by default every element's are 0): a virtual list's scroller given a height draws its rows. Sizes only, no layout.
+	 */
+	readonly sizes?: readonly ElementSize[];
 	/**
 	 * Why this test lets the page warn (`reportWarning`): with it, warnings are kept in `warnings` only; without it each
 	 * one is an error too, and `close` throws naming them, one written as the page closes included (a member read and
@@ -220,7 +231,7 @@ export async function pageStandIns(options: PageStandInsOptions, context: Contex
 		closers.push(recording(errors, warnings, options.allowWarnings, renders));
 		MEDIA.set({ viewport: options.viewport ?? DESKTOP, colorScheme: options.colorScheme ?? "light" });
 		closers.push(() => MEDIA.end());
-		const { dom, recorded } = pageWindow(options.address ?? "/", closers);
+		const { dom, recorded } = pageWindow(options.address ?? "/", options.sizes ?? [], closers);
 		for (const [key, value] of Object.entries(options.storage ?? {})) dom.window.localStorage.setItem(key, value);
 		const model = new StandInModel(
 			options.tree ?? { workspace: ids.workspace("pi"), kind: Pi.name, name: "Root" },
@@ -310,16 +321,20 @@ function personOf(options: PageStandInsOptions): StandInPerson {
  * address) and started as the page's entry starts it; their closes added to `closers` (the window's last, after its
  * history let go of every traversal under way).
  */
-function pageWindow(address: string, closers: Closer[]): { readonly dom: JSDOM; readonly recorded: RecordedWindow } {
+function pageWindow(
+	address: string,
+	sizes: readonly ElementSize[],
+	closers: Closer[],
+): { readonly dom: JSDOM; readonly recorded: RecordedWindow } {
 	const opened: { dom?: JSDOM } = {};
 	const recorded = new RecordedWindow([{ url: address }], 0, null, (url) =>
 		opened.dom?.reconfigure({ url: new URL(url, opened.dom.window.location.origin).href }),
 	);
-	const dom = openWindow(address, {
-		history: recorded.history,
-		navigation: recorded.navigation,
-		matchMedia: MEDIA.matchMedia,
-	});
+	const dom = openWindow(
+		address,
+		{ history: recorded.history, navigation: recorded.navigation, matchMedia: MEDIA.matchMedia },
+		sizes,
+	);
 	opened.dom = dom;
 	closers.push(() => dom.window.close());
 	closers.push(() => recorded.end());
@@ -346,13 +361,49 @@ async function hosts(
 	closers.push((ctx) => server.close(ctx));
 	const host = createHost<P4Principal>({ principalKey: callerKey, onError });
 	closers.push((ctx) => host.close(ctx));
+	const standIns = options.serve ?? [];
 	const served = defineFacet((serving) => {
 		serveStandIns(serving, model, person, calls, {
 			kinds: options.kinds ?? [],
 			workspaceKinds: options.workspaceKinds ?? [],
 		});
-		for (const standIn of options.serve ?? []) standIn.serve(serving, calls);
+		for (const standIn of standIns) if (standIn.session === undefined) standIn.serve(serving, calls);
 	});
+	// A worker host for each session a stand-in names (`StandIn.session`), serving those stand-ins, reached as the
+	// server's route reaches a session's worker (`server.ts`, `host.route(Session, …)`): the worker's host connected over
+	// a link to the server as its parent, trusted both ways, the server taking it as the session's worker. No route
+	// without one: a hold of a worker's contract then fails as not served, as before.
+	const workers = new Map<SessionId, Host<P4Principal>>();
+	for (const standIn of standIns) {
+		const { session } = standIn;
+		if (session === undefined || workers.has(session)) continue;
+		const worker = createHost<P4Principal>({
+			address: Session({ session }),
+			principal: workerPrincipal(session),
+			principalKey: callerKey,
+			onError,
+		});
+		closers.push((ctx) => worker.close(ctx));
+		const facet = defineFacet((serving) => {
+			for (const each of standIns) if (each.session === session) each.serve(serving, calls);
+		});
+		throwFailed(await worker.load([{ name: standInsPlugin.name, facet }], context));
+		workers.set(session, worker);
+	}
+	if (workers.size > 0)
+		server.route(
+			Session,
+			{
+				// Only the sessions a stand-in names have a worker.
+				authorize: (_principal, { params: { session } }) => workers.has(session),
+				resolve: async ({ params: { session } }, routing) => {
+					const [up, down] = memoryLinkPair();
+					workers.get(session)!.connect(up, { principal: SERVER, trusted: true }, routing);
+					return { link: down, principal: workerPrincipal(session), trusted: true };
+				},
+			},
+			context,
+		);
 	throwFailed(await server.load([{ name: standInsPlugin.name, facet: served }], context));
 	const [toServer, fromPage] = memoryLinkPair();
 	server.accept(fromPage, { principal: { kind: "person", person: person.person, name: person.name } }, context);

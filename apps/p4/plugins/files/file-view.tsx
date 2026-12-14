@@ -50,7 +50,7 @@ export function FileView({
 	const status = reported?.shown === shown ? reported.status : LOADING;
 	const onStatus = useCallback((next: ViewerStatus) => setReported({ shown, status: next }), [shown]);
 	const formatSize = useSizeText();
-	const action = useAction();
+	const action = useAction(files);
 	// Whether the card still shows: a Download answered after it went saves nothing.
 	const shownNow = useRef(true);
 	useEffect(() => {

@@ -4,20 +4,20 @@
 
 import { type Context, type EpochMs, isChordError, type MyMarks, type SessionId } from "@earendil-works/p4/v1";
 import { ReadAt } from "@earendil-works/p4/v1/sessions";
-import { type Held, messageOf } from "@earendil-works/p4/v1/web";
+import { messageOf, type PlainAccess } from "@earendil-works/p4/v1/web";
 
 /**
- * Sets the reader's read mark on `session` to `answeredAt` through `marks` (the reader's `MyMarks`, held; its `set` is
- * given by no tick); a refusal for being lower is done.
+ * Sets the reader's read mark on `session` to `answeredAt` through `marks` (the `set` of the reader's held `MyMarks`,
+ * `held.plain`: given by no tick); a refusal for being lower is done.
  */
 export async function markRead(
-	marks: Held<typeof MyMarks>,
+	marks: Pick<PlainAccess<typeof MyMarks>, "set">,
 	session: SessionId,
 	answeredAt: EpochMs,
 	context: Context,
 ): Promise<void> {
 	try {
-		await marks.plain.set({ workspace: session, row: session, mark: ReadAt.name, value: answeredAt }, context);
+		await marks.set({ workspace: session, row: session, mark: ReadAt.name, value: answeredAt }, context);
 	} catch (failure: unknown) {
 		if (!(isChordError(failure, "invalid") && messageOf(failure)?.key === "markBelow")) throw failure;
 	}

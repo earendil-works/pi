@@ -82,7 +82,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "only the reader's own input stops following the end",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "if (s.user && s.glide === undefined &&",
+		find: "if ((s.user || putBack) && s.glide === undefined &&",
 		replace: "if (s.glide === undefined &&",
 		tests: PAGE,
 	},
@@ -151,8 +151,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "following, each layout pins the end",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "\t\tif (s.following && s.glide === undefined) pin();\n\t\telse if (byHand",
-		replace: "\t\tif (false) pin();\n\t\telse if (byHand",
+		find: "\t\t} else if (s.following && s.glide === undefined) pin();\n\t\telse if (byHand",
+		replace: "\t\t} else if (false) pin();\n\t\telse if (byHand",
 		tests: PAGE,
 		fails: "frames short of the end",
 	},
@@ -533,7 +533,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1496: a sent chip that opens what it names shows its whole label",
 		file: `${T}/mention-chip.module.css`,
-		find: ".open > * {\n\tmax-inline-size: 100%;\n}",
+		find: ".open > *,\n.drag > * {\n\tmax-inline-size: 100%;\n}",
 		replace: "",
 		tests: [`${T}/test/mention-chip.test.ts`],
 		fails: "cut:",
@@ -731,6 +731,30 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: '{ kind: "call" as const, name: "codemode" }',
 		tests: [`${T}/test/results-row.test.tsx`],
 		fails: "Made 2 charts",
+	},
+	{
+		rule: "ERNDL-1793: a send while the one before is out goes at once (overlap, never busy)",
+		file: `${T}/composer.tsx`,
+		find: "const { overlap } = useAction();",
+		replace: "const { run: overlap } = useAction();",
+		tests: [`${T}/test/composer-sends.test.tsx`],
+		fails: "the second went with the first still out",
+	},
+	{
+		rule: "ERNDL-1793: a pick while the one before is out goes at once (overlap, never busy)",
+		file: `${T}/model-choice.ts`,
+		find: "const { overlap } = useAction();",
+		replace: "const { run: overlap } = useAction();",
+		tests: [`${T}/test/model-choice.stand-ins.test.tsx`],
+		fails: "the second pick went with the first still out",
+	},
+	{
+		rule: "a drive root's file URL is a path",
+		file: "plugins/transcript/answer-mentions.ts",
+		find: "if (isFullPath(bare)) return url || /[\\\\/]./.test(bare) ? bare : undefined;",
+		replace: "if (isFullPath(bare)) return /[\\\\/]./.test(bare) ? bare : undefined;",
+		tests: ["plugins/transcript/test/answer-mentions.test.ts"],
+		fails: "file:///C:/",
 	},
 ];
 

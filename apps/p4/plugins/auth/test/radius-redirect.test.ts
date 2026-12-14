@@ -51,19 +51,11 @@ describe("Radius's browser sign-in through Pi's redirect catcher", () => {
 	it("returns the browser to Pi's callback on the page's origin and finishes with Radius's tokens", async () => {
 		const origin = `http://127.0.0.1:${pi.port}`;
 		const annsPage = await pi.client(ann, context);
+		// pi-ai's Radius flow asks how to sign in: the start answers it, the browser.
 		const attempt = await (await annsPage.get(CredentialSignIn, {}, context)).start(
-			{ flow: RADIUS, method: "oauth" },
+			{ flow: RADIUS, method: "oauth", way: { kind: "option", option: "browser" } },
 			context,
 		);
-
-		// pi-ai's Radius flow asks how to sign in: the browser.
-		const asked = await attemptOf((a) => a?.status === "working" && a.prompt?.type === "select");
-		const question = asked?.status === "working" ? asked.prompt : null;
-		assert.ok(question?.type === "select" && question.options.some(({ option }) => option === "browser"));
-		await pi.host.root(async (ctx) => {
-			const signIns = await ctx.get(CredentialSignIns, { person: ann.person });
-			await signIns.answer({ prompt: question.prompt, value: "browser" }, ctx);
-		}, context);
 
 		// The provider's address names Pi's own callback on the page's origin.
 		const shown = await attemptOf((a) => a?.notices.some(({ type }) => type === "auth_url") === true);

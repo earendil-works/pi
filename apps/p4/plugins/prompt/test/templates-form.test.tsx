@@ -17,7 +17,8 @@ import { waitFor } from "@testing-library/dom";
 import { TemplatesKind } from "../contract.ts";
 import { HOME_FOLDER } from "../listed-location.ts";
 import { TemplatesSettings } from "../templates-form.tsx";
-import { type TemplatesFound, TemplatesList } from "../templates-list.ts";
+import { type FoundTemplates, TemplateOrder, TemplatesList } from "../templates-list.ts";
+import { listsByFolder } from "./list-stand-ins.ts";
 import { MACHINE, PI, PROJECT, placeStandIns, readOnlyAt, SESSION, thingAtPi, WORK } from "./place-stand-ins.tsx";
 
 const templates = ids.thing("templates", TemplatesKind);
@@ -31,13 +32,13 @@ const COMMIT = "/home/anna/.pi/p4/prompts/commit.md";
 const TAKEN = "/home/anna/.pi/p4/prompts/review.md";
 
 /** The user's templates, found at every location. */
-const USERS: Extract<TemplatesFound, { kind: "found" }>["templates"] = [
+const USERS: FoundTemplates["templates"] = [
 	{ name: "commit", description: "Writes commits.", path: COMMIT, source: "user" },
 	{ name: "review", description: "The user's review.", path: TAKEN, source: "user" },
 ];
 
 /** What the server finds at each location: the working folder's template before the user's; at the home, the user's. */
-function foundAt(folder: string): TemplatesFound {
+function foundAt(folder: string): FoundTemplates {
 	if (folder === HOME_FOLDER) return { kind: "found", templates: USERS };
 	if (folder !== WORK) throw new Error(`templates-form: no templates asked at "${folder}"`);
 	return {
@@ -76,6 +77,12 @@ describe("the prompt templates a place's Settings list, at each place, on stand-
 	/** The world with Pi's templates (Anna may edit them), the part drawn at `place`. */
 	const open = async (place: WorkspaceId, viewport: Viewport = DESKTOP) => {
 		switches = { user: standInValue(true), project: standInValue(true) };
+		const lists = listsByFolder(
+			"templates",
+			TemplateOrder,
+			[HOME_FOLDER, WORK],
+			(folder) => foundAt(folder).templates,
+		);
 		page = await placeStandIns(
 			{
 				thing: thingAtPi(templates, TemplatesKind.name, ["read", "edit"]),
@@ -90,11 +97,17 @@ describe("the prompt templates a place's Settings list, at each place, on stand-
 							return answer("set", args, ctx);
 						},
 					})),
+					...lists.served,
 					{
 						serve: (host) =>
-							host.serve(TemplatesList, ({ folder }) => ({ templates: constant(foundAt(folder)) }), {
-								admit: () => constant(allow({ kind: ThisDevice.name })),
-							}),
+							host.serve(
+								TemplatesList,
+								({ folder }, _principal, _admitted, self) => ({
+									status: constant("found" as const),
+									templates: lists.at(folder).list(self, "templates").value,
+								}),
+								{ admit: () => constant(allow({ kind: ThisDevice.name })) },
+							),
 					},
 				],
 			},

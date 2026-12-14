@@ -18,7 +18,13 @@
 // failed says why. Pi's "This Pi → Plugins" row is a link to it.
 
 import { Button, Heading, InlineCode, Stack, Text } from "@earendil-works/elanor-react";
-import type { ApplyRecord, PluginMarks, PluginPath, RunningHost } from "@earendil-works/p4/v1";
+import {
+	type ApplyRecord,
+	appendedPath,
+	type PluginMarks,
+	type PluginPath,
+	type RunningHost,
+} from "@earendil-works/p4/v1";
 import type { ControlPlugins, FailingPlugin, ListedPlugin, PluginState } from "@earendil-works/p4/v1/control";
 import {
 	ConfirmSheet,
@@ -228,7 +234,9 @@ function Plugins({
 					<RowHeading>{t("problems")}</RowHeading>
 					{problems.rows.map((problem) => (
 						<RowNote data={{ "data-chrome-plugins-problem": problem.path }} key={problem.path}>
-							<InlineCode>{problem.path}</InlineCode>: {problem.error}
+							<span className={styles.problem}>
+								<InlineCode>{problem.path}</InlineCode>: {problem.error}
+							</span>
 						</RowNote>
 					))}
 				</>
@@ -276,6 +284,7 @@ function applies(state: PluginState): boolean {
 
 /** A folder's name in words, for a plugin without a title: "host-bridge" is "Host bridge". */
 function inWords(path: string): string {
+	// machine-paths: a plugin's folder name in its root (`acme-suite/stats`), never a machine's path.
 	const words = path.split("/").at(-1)?.replaceAll("-", " ") ?? path;
 	return words.charAt(0).toUpperCase() + words.slice(1);
 }
@@ -343,7 +352,7 @@ function PluginSheet({ listed, failing }: { readonly listed: Listed; readonly fa
 			</RowList>
 			<RowHeading>{t("pluginFolder")}</RowHeading>
 			<Text className={styles.root}>
-				<InlineCode>{`${row.root}/${row.plugin}`}</InlineCode>
+				<InlineCode>{appendedPath(row.root, row.plugin)}</InlineCode>
 			</Text>
 			{failed.map(({ host, hostKey, lines }) => (
 				<Stack gap="xSmall" key={hostKey}>

@@ -1581,9 +1581,9 @@ builds it.
      - **One status rule for every sidebar:** `markOf(row)` (failed, then working, then unread, else idle; unread
        came before working until 2026-12-09, when a session told to sleep showed unread mid-run: a run under way now
        shows working, and the summary's `answeredAt` is the newest final answer, no step of a run) and
-       `<SessionMark row />`, page functions of the sessions plugin's web contract over any row's facts, summary and
-       marks (a Selection's row, or a level's child's presence); every row carries every mark its viewer has stored, so
-       drawing unread needs no filter. A session sets no "needs you" (no producer: approvals are a plugin's harness
+       `reasonOf(row)` (a failed row's reason), page functions of the sessions plugin's web contract over any row's facts,
+       summary and marks (a Selection's row, or a level's child's presence), drawn by `<SessionMark status reason? />`;
+       every row carries every mark its viewer has stored, so drawing unread needs no filter. A session sets no "needs you" (no producer: approvals are a plugin's harness
        part).
 195. DECIDED (Mario, 2026-12-02: "drop seeds", then "drop" for what only seeds used; the main session for Coding's fixed
      coding tools and subagents and for leaving the first-login ask and a project's start folder open; built with
@@ -1901,9 +1901,9 @@ builds it.
      - **A level is a hold:** `Workspace` gains `children` (the workspaces right below the caller is present in or on
        their way through, `ChildRow`s, whole and live, followed only while watched: watching it is expanding the node,
        and which nodes are open is page state), and `info` becomes tagged by `present`, a present one with its row's
-       facts. `useChildren`, `useRoots`, `ChildrenList` and `RootsList` go: the caller's topmost places are Pi's
-       children, `useWorkspace()` holding Pi (`""` on the wire, whatever Pi's id: Chord's params take no optional
-       field). Rejected: a tree object with a toggle, a per-node hook.
+       facts (amended by 269: the facts are `activity`, apart from `info`). `useChildren`, `useRoots`, `ChildrenList`
+       and `RootsList` go: the caller's topmost places are Pi's children, `useWorkspace()` holding Pi (`""` on the wire,
+       whatever Pi's id: Chord's params take no optional field). Rejected: a tree object with a toggle, a per-node hook.
      - **Small lists come whole:** a workspace's things, its management listing, its linkable things, its people, the
        people and groups picker and a level are each one Chord list read whole over the World's ordered source, one
        object per question and caller, no screen id, no window; the page sorts and filters them (`compareNames`,
@@ -2820,6 +2820,8 @@ builds it.
      server (the plugin had no server facet or table); its grids in the browser (`useStoredGrid` records under its
      name) stay, evicted least recently used first when storage runs short; an install default naming its app is passed over (home draws
      the first listed app).
+     Note (ERNDL-1792): `useStoredGrid` is gone since; a host keeps its grids in a stored page slot of its own (page.md,
+     "State that outlives a component: page slots"), and the old `pi.layout.grids` records are ignored, lost once.
 
 ## Owners see and remove every person (ERNDL-1607, 2026-12-08)
 
@@ -3510,3 +3512,25 @@ builds it.
        says nothing, `thingPage(self, Kind)` too, is content (the main session: the simpler rule; it gives the recipe's
        message of the day and some test kinds Share).
      - Nothing stored changed: the flags are the things layer's data, outside every table and contract fingerprint.
+
+## A workspace's row facts apart from its info (ERNDL-1791, 2026-12-14)
+
+269. DECIDED (Mario, 2026-12-13, "go on the proposed api changes", the page audit's item F, on [ERNDL-1791 Workspace
+     contract: activity facts leave info](https://linear.app/earendil/issue/ERNDL-1791); target §8, §14, §18, §20;
+     amends 206's present `info`): **a workspace's row facts are `Workspace.activity`, apart from `info`.**
+     - **Problem:** `info` carried `touchedAt`, `attention` and `summary` beside what names the place. A session's every
+       turn changes them, so every reader of `info` for a name or a kind (about 30: the page host's and the apps' view
+       pick, the session frame and its header items, the rail, the pickers, Home, the Settings parts, an agent's own
+       `here`) got a new `info` and rendered again, while only the session header's mark draws the facts.
+     - **Options:** a memo on the scalars each reader uses, at each reader (every new reader must remember it); the
+       facts as their own member.
+     - **Taken:** the split. `Workspace` 4: `info` keeps the name, kind, parent, Opens with and the two defaults;
+       `activity` (`{ touchedAt, attention, summary }`) is `whileFollowed` and given by `present` (an inert holder has
+       none, as its `info` had no facts). The World follows a held line in two parts, each told only a change of what it
+       shows (a summary compared by value: a changed record decodes its JSON afresh), and a summary in use that changed
+       is told to the held workspaces' `activity` wherever it is judged (either registry's handler, or a write ahead of
+       them).
+     - **Cost:** one World attachment for a held workspace's facts, shared by all its holders: Chord attaches a
+       `self.follow` source with its object, whatever marks its member. A caller's `Workspace` object follows it only
+       while its own `activity` is followed, and nothing crosses a link unless a holder reads it.
+     - Nothing stored changed: the same rows and columns; the contract and the local `workspace-line` (2) bump.

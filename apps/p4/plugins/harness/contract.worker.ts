@@ -26,7 +26,15 @@ import type {
 	ToolExecutionApi,
 } from "@earendil-works/pi-durable";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
-import type { ConversationKey, ExpandedInput, InputAuthor, Location, ModelChoice, ToolsAllowlist } from "./contract.ts";
+import type {
+	ConversationKey,
+	ExpandedInput,
+	InputAuthor,
+	Location,
+	LocationInput,
+	ModelChoice,
+	ToolsAllowlist,
+} from "./contract.ts";
 import type { HeldThing, SessionObjects } from "./harness-part.ts";
 import { harnessPlugin } from "./plugin.ts";
 
@@ -234,7 +242,7 @@ export type OpenHarness = {
 	 */
 	readonly locations: Watchable<Readonly<Record<ConversationKey, Location>>>;
 	/** The execution environment at `location`, as the agents' tools get it there (`undefined`: none there). */
-	env(location: Location, context: Context): Promise<ExecutionEnv | undefined>;
+	env(location: LocationInput, context: Context): Promise<ExecutionEnv | undefined>;
 	/**
 	 * Waits until what the agent holds is applied, its parts are ready and their effects ran, and the settings are
 	 * applied: at most the harness's ready bound (past it, or on a failure, it goes on, reported), at once once the

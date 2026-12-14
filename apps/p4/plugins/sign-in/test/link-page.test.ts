@@ -119,6 +119,16 @@ describe("a refused owner link's page", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(server.errors, []);
 		});
 
+		it(`says to try again, not "used up", when the request fails (${form})`, async () => {
+			await browser.size(viewport);
+			// The network fails every request the page makes from its next document on.
+			await browser.call("Page.addScriptToEvaluateOnNewDocument", {
+				source: "window.fetch = () => Promise.reject(new TypeError('Failed to fetch'));",
+			});
+			await browser.open(await ownerLink());
+			await browser.wait(refusedOnly("Something went wrong. Reload the page to try again."));
+		});
+
 		it(`shows the name as text, never as markup (${form})`, async () => {
 			await browser.size(viewport);
 			await signInWith(await ownerLink());

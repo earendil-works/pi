@@ -1,8 +1,8 @@
-// pi-ai's login texts in the person's words (`pi-ai-texts.ts`), site by site (`pi-ai-sites.ts`): each text pi-ai makes
-// becomes its message (a note that only repeats the step above left out), a failure said for what its flow asked to
-// paste (a code alone only in Anthropic's copy-code sign-in); a failure's text leaves the server only as far as its
-// entry matches it (no server's body: a token endpoint's never reaches a page); Try again repeats the person's way
-// only after a failure that way may survive; texts no table lists are another flow's, shown as said. Pinned to pi-ai's
+// pi-ai's login texts in the person's words, as the server says them (`pi-ai-texts.ts`), site by site (`pi-ai-sites.ts`):
+// each text pi-ai makes becomes its message key (a note that only repeats the step above left out), a failure said for
+// what its flow asked to paste (a code alone only in Anthropic's copy-code sign-in); a failure's text leaves the server
+// only as far as its entry matches it (no server's body: a token endpoint's never reaches a page); Try again repeats the
+// person's way only after a failure that way may survive; texts no table lists are another flow's, sent as said. Pinned to pi-ai's
 // source both ways: every site's whole expression is found in its file and its text fits that expression's literal,
 // every table entry is made by a site, and every failure pi-ai's OAuth flows throw is a site or named as one no
 // sign-in reaches, so a changed or new text fails here instead of reaching the page raw. Copilot's device flow runs
@@ -14,6 +14,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { AuthEvent, AuthPrompt } from "@earendil-works/p4/v1";
 import { loadProvider } from "@earendil-works/p4/v1/server";
+import type { Said } from "../contract.ts";
 import {
 	FAILURES,
 	failureOf,
@@ -23,14 +24,13 @@ import {
 	optionOf,
 	type Pasted,
 	pastedOf,
+	piAiFailure,
 	placeholderOf,
 	publicText,
 	QUESTIONS,
 	questionOf,
 } from "../pi-ai-texts.ts";
 import { DYNAMIC, FLOW_FILES, OUTSIDE_TEXTS, SITES, type Site, UNREACHED } from "./pi-ai-sites.ts";
-
-const PROVIDER = "Anthropic";
 
 /** What a server answered, in the sites' texts: it must never leave the server. */
 const SECRET = "tok-SECRET";
@@ -43,19 +43,29 @@ const SOURCES: ReadonlyMap<string, string> = new Map(
 	].map((file) => [file, readFileSync(SOURCE + file, "utf8")]),
 );
 
-/** The key the form says for `text` of `kind` (a failure after the flow asked to paste `pasted`); `hidden` for none. */
+/** `said`'s key, `undefined` for the flow's own words. */
+function saidKey(said: Said | undefined): string | undefined {
+	return said?.kind === "known" ? said.key : undefined;
+}
+
+/** The key the server says failure `text` in after the flow asked to paste `pasted`; `undefined` for none. */
+function failureKey(text: string, pasted: Pasted): string | undefined {
+	return saidKey(failureOf(text, pasted)?.said);
+}
+
+/** The key the server says `text` of `kind` in (a failure after the flow asked to paste `pasted`); `hidden` for none. */
 function keyOf(kind: Site["kind"], text: string, pasted: Pasted): string | undefined {
 	switch (kind) {
 		case "question":
-			return questionOf(text, PROVIDER)?.key;
+			return saidKey(questionOf(text));
 		case "option":
-			return optionOf(text)?.key;
+			return saidKey(optionOf(text));
 		case "note": {
-			const note = noteOf(text, PROVIDER);
-			return note === "hidden" ? "hidden" : note?.key;
+			const note = noteOf(text);
+			return note === "hidden" ? "hidden" : saidKey(note);
 		}
 		case "failure":
-			return failureOf(text, PROVIDER, pasted)?.message.key;
+			return failureKey(text, pasted);
 	}
 }
 
@@ -72,21 +82,15 @@ describe("pi-ai's texts, site by site", () => {
 		});
 	}
 
-	it("name the provider the form signs in to", () => {
-		assert.deepEqual(questionOf("Paste the code Anthropic shows after you sign in:", "Claude")?.params, ["Claude"]);
-		assert.deepEqual(failureOf("Missing authorization code", "Claude", "code")?.message.params, ["Claude"]);
-	});
-
 	it("leave a text no table lists as the flow said it (the MCP server's own)", () => {
-		assert.equal(questionOf("Paste the address your browser ended on.", PROVIDER), undefined);
-		assert.equal(optionOf("Bearer token"), undefined);
-		assert.equal(noteOf("Finishing the sign-in…", PROVIDER), undefined);
+		assert.deepEqual(questionOf("Paste the address your browser ended on."), {
+			kind: "theirs",
+			text: "Paste the address your browser ended on.",
+		});
+		assert.deepEqual(optionOf("Bearer token"), { kind: "theirs", text: "Bearer token" });
+		assert.deepEqual(noteOf("Finishing the sign-in…"), { kind: "theirs", text: "Finishing the sign-in…" });
 		assert.equal(
-			failureOf(
-				"Pi couldn't complete the server's sign-in. A pasted address must be the whole address.",
-				PROVIDER,
-				"address",
-			),
+			failureOf("Pi couldn't complete the server's sign-in. A pasted address must be the whole address.", "address"),
 			undefined,
 		);
 	});
@@ -128,17 +132,14 @@ describe("what a flow asked to paste", () => {
 	it("says ChatGPT's old or code-less return address in address words, never to paste a code (Astra)", () => {
 		const chatGpt = pastedOf(notes("auth/oauth/openai-chatgpt.ts").map((site) => site.said));
 		assert.equal(chatGpt, "address");
-		assert.equal(failureOf("OAuth state mismatch", "OpenAI", chatGpt)?.message.key, "olderAddress");
-		assert.equal(failureOf("Missing authorization code", "OpenAI", chatGpt)?.message.key, "noCodeInAddress");
-		assert.equal(
-			failureOf("Paste the full callback URL from the browser", "OpenAI", chatGpt)?.message.key,
-			"wholeAddress",
-		);
+		assert.equal(failureKey("OAuth state mismatch", chatGpt), "olderAddress");
+		assert.equal(failureKey("Missing authorization code", chatGpt), "noCodeInAddress");
+		assert.equal(failureKey("Paste the full callback URL from the browser", chatGpt), "wholeAddress");
 	});
 
 	it("says Anthropic's copy-code failures in code words", () => {
-		assert.equal(failureOf("OAuth state mismatch", PROVIDER, "code")?.message.key, "olderCode");
-		assert.equal(failureOf("Missing authorization code", PROVIDER, "code")?.message.key, "noCode");
+		assert.equal(failureKey("OAuth state mismatch", "code"), "olderCode");
+		assert.equal(failureKey("Missing authorization code", "code"), "noCode");
 	});
 });
 
@@ -147,8 +148,8 @@ describe("a failure's text leaving the server", () => {
 		it(`passes on ${site.file}'s "${site.said}" without a server's answer, still said as ${site.key}`, () => {
 			const sent = publicText(site.said);
 			assert.ok(!sent.includes(SECRET), sent);
-			const failure = failureOf(sent, PROVIDER, site.pasted ?? "address");
-			assert.equal(failure?.message.key, site.key);
+			const failure = failureOf(sent, site.pasted ?? "address");
+			assert.equal(saidKey(failure?.said), site.key);
 			assert.ok(!(failure?.detail ?? "").includes(SECRET));
 		});
 	}
@@ -156,22 +157,19 @@ describe("a failure's text leaving the server", () => {
 	it("keeps a token endpoint's serialized response on the server (Astra: Codex's missing fields)", () => {
 		const said = "OpenAI Codex token exchange response missing fields: {}";
 		assert.equal(publicText(said), "OpenAI Codex token exchange response missing fields");
-		assert.equal(
-			failureOf(said, "OpenAI Codex", "address")?.detail,
-			"OpenAI Codex token exchange response missing fields",
-		);
+		assert.equal(failureOf(said, "address")?.detail, "OpenAI Codex token exchange response missing fields");
 	});
 
 	it("keeps Kimi's sign-in poll's serialized answer on the server (Astra: the poll, not the exchange)", () => {
 		const said = "Kimi Code token poll response missing fields: {}";
 		assert.equal(publicText(said), "Kimi Code token poll response missing fields");
-		assert.equal(failureOf(publicText(said), "Kimi For Coding", "address")?.message.key, "notUnderstood");
+		assert.equal(failureKey(publicText(said), "address"), "notUnderstood");
 	});
 
 	it("keeps GitHub's status whatever its reason phrase, never what follows (Astra: a teapot)", () => {
 		const said = "418 I'm a teapot: {}";
 		assert.equal(publicText(said), "418");
-		assert.equal(failureOf(publicText(said), "GitHub Copilot", "address")?.message.key, "notCompleted");
+		assert.equal(failureKey(publicText(said), "address"), "notCompleted");
 	});
 });
 
@@ -190,9 +188,16 @@ describe("a pi-ai failure no rule takes, as it leaves the server", () => {
 	});
 
 	it("says a status alone as signing in to the provider failing, the status its detail", () => {
-		assert.deepEqual(failureOf("HTTP 418", PROVIDER, "address"), {
-			message: { namespace: "pi.auth", key: "failedTo", params: [PROVIDER] },
-			detail: "HTTP 418",
+		assert.deepEqual(piAiFailure(`Something failed (HTTP 503): ${SECRET}`, "address"), {
+			said: { kind: "known", key: "failedTo" },
+			detail: "HTTP 503",
+			retry: "choose",
+		});
+	});
+
+	it("says one without a status as signing in to the provider failing, nothing of its text kept", () => {
+		assert.deepEqual(piAiFailure("Unexpected end of JSON input", "address"), {
+			said: { kind: "known", key: "failedTo" },
 			retry: "choose",
 		});
 	});
@@ -206,7 +211,7 @@ describe("what Try again does", () => {
 			"Device flow timed out",
 			"Login cancelled",
 		]) {
-			assert.equal(failureOf(said, PROVIDER, "code")?.retry, "same", said);
+			assert.equal(failureOf(said, "code")?.retry, "same", said);
 		}
 	});
 
@@ -217,7 +222,7 @@ describe("what Try again does", () => {
 			"OpenAI Codex device code request failed with status 500",
 			"fetch failed",
 		]) {
-			assert.equal(failureOf(said, PROVIDER, "address")?.retry, "choose", said);
+			assert.equal(failureOf(said, "address")?.retry, "choose", said);
 		}
 	});
 });
@@ -258,20 +263,20 @@ const deviceThen = (token: () => Response) => (path: string) =>
 describe("Copilot's device flow, driven", () => {
 	it("says a denied device code as declined (Astra)", async () => {
 		const said = await copilotFailure(deviceThen(() => Response.json({ error: "access_denied" })));
-		assert.equal(failureOf(publicText(said), "GitHub Copilot", "address")?.message.key, "declined");
+		assert.equal(failureKey(publicText(said), "address"), "declined");
 	});
 
 	it("says an expired device code as run out (Astra)", async () => {
 		const said = await copilotFailure(deviceThen(() => Response.json({ error: "expired_token" })));
-		assert.equal(failureOf(publicText(said), "GitHub Copilot", "address")?.message.key, "codeRanOut");
+		assert.equal(failureKey(publicText(said), "address"), "codeRanOut");
 	});
 
 	it("keeps GitHub's status, never its body, and the body never decides the failure (Astra: a 503)", async () => {
 		const said = await copilotFailure(
 			() => new Response(`upstream sign-in timed out ${SECRET}`, { status: 503, statusText: "Service Unavailable" }),
 		);
-		const failure = failureOf(publicText(said), "GitHub Copilot", "address");
-		assert.equal(failure?.message.key, "notCompleted");
+		const failure = failureOf(publicText(said), "address");
+		assert.equal(saidKey(failure?.said), "notCompleted");
 		assert.equal(failure?.detail, "503");
 	});
 });

@@ -2,7 +2,9 @@
  * The steps view's layout (the timeline's look is its stand-in's, a step's code `step-code.module.css`'s): the run's
  * steps with room around them in the pane, a thought's text as written, quiet notes (a call's description opened,
  * no output) wrapped anywhere, how a call failed in the negative colour.
- * Elanor's tokens only.
+ * Elanor's tokens only. A thought's text, a call's description and Durable's notes under a step are content,
+ * selectable (the page's default is none, reset.css), and so is what the view says instead of steps (a failure's words
+ * among it); a step's code is selectable as code is everywhere.
  */
 
 .steps {
@@ -35,6 +37,14 @@
 	font: var(--semantic-typography-ui-secondary);
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
+}
+
+/* The view's words and a step's text, selectable. */
+.muted,
+.thought {
+	cursor: auto;
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 /* How a call failed, at the end of its title's line. */

@@ -139,8 +139,9 @@ export async function withRestore(
 			await beforeStart?.(old, newPi.dataDir);
 			const server = await newPi.restart(context);
 			fresh = server;
-			assert.ok(carried !== null);
-			await test({ server, old, carried, sealed });
+			assert.ok(carried !== null && carried !== undefined);
+			// The vault's own record: JSON of its schema, as the backup carries it.
+			await test({ server, old, carried: carried as JsonValue, sealed });
 		} finally {
 			await fresh?.close(context);
 			await oldPi.close(context);

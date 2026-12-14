@@ -12,6 +12,8 @@
 // last commit wins); a level alone with no model yet is refused, nothing written.
 
 import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -262,24 +264,44 @@ describe("moving the session with edit", () => {
 	it("moves the session from the next run: its default and the main conversation, no recent folder", async () => {
 		const before = (await stored()).location;
 		assert.ok(before !== null, "the session works somewhere at first");
+		const folder = join(t.home, "srv", "moved");
+		await mkdir(folder, { recursive: true });
+		// As an agent may type it: the server places it (`.` and the trailing separator gone, the machine's spelling).
+		const typed = JSON.stringify(`${join(t.home, "srv")}/./moved/`);
 		const moved = (await script(
-			`return await tools.pi__sessions__session__edit({ location: { folder: "/srv/moved" } });`,
+			`return await tools.pi__sessions__session__edit({ location: { folder: ${typed} } });`,
 		)) as { location: unknown; note: string };
-		assert.equal(moved.note, "You'll work in /srv/moved on This device from your next run (after this answer).");
-		const location = { machine: before.machine, folder: "/srv/moved" };
+		assert.equal(
+			moved.note,
+			`You'll work in ${folder} on This device from your next run (after this answer).`,
+			"the move answers the placed folder",
+		);
+		const location = { machine: before.machine, folder };
 		assert.deepEqual(moved.location, location);
 		assert.deepEqual(await stored(), { location, main: location }, "the default and the main conversation");
 		const folders = (
 			await agentStore.recent.ofMachine.page({ person: by.person, machine: before.machine }, 10, context)
 		).items;
-		assert.ok(!folders.includes(ids.folder("/srv/moved")), "an agent's move is no person's recent folder");
+		assert.ok(!folders.includes(ids.folder(folder)), "an agent's move is no person's recent folder");
 	});
 
-	it("takes a machine by name and refuses one no machine here has", async () => {
+	it("takes a machine by name and refuses one no machine here has, and a folder missing there", async () => {
+		const folder = join(t.home, "srv", "named");
+		await mkdir(folder, { recursive: true });
 		const named = (await script(
-			`return await tools.pi__sessions__session__edit({ location: { folder: "/srv/named", machine: "This device" } });`,
+			`return await tools.pi__sessions__session__edit({ location: { folder: ${JSON.stringify(folder)}, machine: "This device" } });`,
 		)) as { location: { folder: string } };
-		assert.equal(named.location.folder, "/srv/named");
+		assert.equal(named.location.folder, folder);
+		const missing = JSON.stringify(join(t.home, "srv", "missing"));
+		assert.match(
+			(
+				(await script(`return await tools.pi__sessions__session__edit({ location: { folder: ${missing} } });`)) as {
+					error: string;
+				}
+			).error,
+			/can't be placed: .*no such file or directory/,
+			"a folder missing on the machine refused",
+		);
 		assert.deepEqual(
 			await script(
 				`return await tools.pi__sessions__session__edit({ location: { folder: "/srv/x", machine: "nowhere" } });`,

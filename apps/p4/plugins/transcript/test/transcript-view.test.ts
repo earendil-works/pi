@@ -418,6 +418,58 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				assert.match(answer.time, /^\d{2}:\d{2}$/);
 			});
 
+			// Selection is off by default (reset.css) and content opts in (docs/page.md, "The look"). Blink reports a
+			// value inherited from an ancestor as the element's computed `user-select` (the spec's `auto` resolves the same
+			// way), so a part without a rule of its own shows its region's. Blink reads `-webkit-user-select` as an alias
+			// of `user-select`: the prefix Safari needs is not seen here.
+			it("selects what was said and answered, code and the draft; never the page, a message's or an answer's chrome", async () => {
+				await w.show(deploy);
+				await w.shows('[data-transcript-answer="final"] [data-transcript-markdown] [data-code-snippet] button');
+				await w.shows("[data-transcript-user] time");
+				await w.shows("[data-composer] [data-message]");
+				const selects = await read<Record<string, string | null>>(
+					w,
+					`(() => {
+						const answer = [...document.querySelectorAll('[data-transcript-answer="final"]')].at(-1);
+						const user = document.querySelector("[data-transcript-user]");
+						const of = (element) => (element === null ? null : getComputedStyle(element).userSelect);
+						// Code outside any region, and code as a button's label: the reset's own rules.
+						const code = document.body.appendChild(document.createElement("code"));
+						const button = document.body.appendChild(document.createElement("button"));
+						const label = button.appendChild(document.createElement("code"));
+						const drawn = {
+							page: of(document.body),
+							answer: of(answer.querySelector("[data-transcript-markdown] p")),
+							answerCode: of(answer.querySelector("[data-transcript-markdown] [data-code-snippet] code")),
+							answerCodeCopy: of(answer.querySelector("[data-transcript-markdown] [data-code-snippet] button")),
+							answerTime: of(answer.querySelector("time")),
+							answerCopy: of(answer.querySelector('[aria-label="Copy answer"]')),
+							said: of(user.querySelector("p")),
+							saidTime: of(user.querySelector("time")),
+							draft: of(document.querySelector("[data-composer] [data-message]")),
+							code: of(code),
+							buttonCode: of(label),
+						};
+						code.remove();
+						button.remove();
+						return drawn;
+					})()`,
+				);
+				assert.deepEqual(selects, {
+					page: "none",
+					answer: "text",
+					answerCode: "text",
+					answerCodeCopy: "none",
+					answerTime: "none",
+					answerCopy: "none",
+					said: "text",
+					saidTime: "none",
+					draft: "text",
+					code: "text",
+					buttonCode: "none",
+				});
+			});
+
 			// Astra, the 4d05188c9 look: Copy on an answer took the focus from the draft; Ramiz's keeps the caret there.
 			it("Copy on an answer leaves the focus in the draft", async () => {
 				const copying = await w.session("Copying");

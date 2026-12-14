@@ -4,7 +4,11 @@
 // nothing of it: once the page closed (another started), its window and document are collected while the signal still
 // lives, whether its listener was removed, ran once or stayed (Astra's repro, ERNDL-1768 review of the base testing
 // part), and the signal keeps no listener of the window's. The bridge's known limit (a listener of Node's signal added
-// before the bridge runs first) is window.ts's to state, not pinned here.
+// before the bridge runs first) is window.ts's to state, not pinned here. The window's own listening methods are the
+// process's, called bare as a page's code calls them; the Navigation API's entries are named as a browser names them
+// (their addresses in full, an id each, a replace making a new entry in the same slot, `currententrychange` telling
+// the entry left), as the chrome's entry positions read them. An element a test sized answers its `clientHeight` and
+// `clientWidth`; nothing else is laid out by it.
 
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
@@ -62,4 +66,84 @@ describe("Node's signals on the page stand-ins' DOM", () => {
 			assert.equal(getEventListeners(signal, "abort").length, 0, "no listener of the closed window's left on it");
 		});
 	}
+});
+
+describe("the page stand-ins' window as a page's code reads it", () => {
+	it("gives the elements a test sized their size, and every other element none: sizes, no layout", async (t) => {
+		const page = await pageStandIns(
+			{
+				sizes: [
+					{ selector: "[data-scroller]", height: 800, width: 600 },
+					{ selector: "[data-wide]", width: 300 },
+				],
+			},
+			context,
+		);
+		t.after(() => page.close(context));
+		const scroller = document.createElement("div");
+		scroller.dataset.scroller = "";
+		const row = document.createElement("div");
+		scroller.append(row);
+		const wide = document.createElement("div");
+		wide.dataset.wide = "";
+		document.body.append(scroller, wide);
+		assert.deepEqual([scroller.clientHeight, scroller.clientWidth], [800, 600], "the scroller's size");
+		assert.deepEqual([wide.clientHeight, wide.clientWidth], [0, 300], "a side left out is 0");
+		assert.deepEqual([row.clientHeight, row.getBoundingClientRect().height], [0, 0], "nothing laid out by it");
+		assert.equal(scroller.scrollHeight, 0, "its scroll as jsdom has it");
+	});
+
+	it("takes the window's own listeners bare: addEventListener and dispatchEvent of the window", async (t) => {
+		const page = await pageStandIns({}, context);
+		t.after(() => page.close(context));
+		let calls = 0;
+		const left = () => calls++;
+		addEventListener("pagehide", left);
+		dispatchEvent(new Event("pagehide"));
+		window.dispatchEvent(new Event("pagehide"));
+		removeEventListener("pagehide", left);
+		dispatchEvent(new Event("pagehide"));
+		assert.equal(calls, 2, "the window's listener, heard bare and through window, taken back bare");
+		// An element's own scroll, as the chrome sets its main area back to the top: nothing laid out, nothing moves.
+		document.body.scrollTo({ top: 0 });
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("names the Navigation API's entries as a browser does: in full, an id each, the entry left told", async (t) => {
+		const page = await pageStandIns({ address: "/start" }, context);
+		t.after(() => page.close(context));
+		type Named = { readonly key: string; readonly id: string; readonly index: number; readonly url: string };
+		const changes: { readonly type: unknown; readonly from: Named }[] = [];
+		const navigation = (window as unknown as { navigation: EventTarget & { currentEntry: Named } }).navigation;
+		navigation.addEventListener("currententrychange", (event) => {
+			const { navigationType, from } = event as unknown as { navigationType: unknown; from: Named };
+			changes.push({ type: navigationType, from: { ...from } });
+		});
+		const first = { ...navigation.currentEntry };
+		assert.equal(first.url, "http://pi.test/start", "the address in full");
+		history.pushState(null, "", "/next");
+		const pushed = { ...navigation.currentEntry };
+		assert.equal(pushed.url, "http://pi.test/next");
+		assert.notEqual(pushed.key, first.key, "a push: a slot of its own");
+		assert.notEqual(pushed.id, first.id, "a push: an entry of its own");
+		history.pushState(null, "", "/third");
+		const third = { ...navigation.currentEntry };
+		assert.ok(third.id !== first.id && third.id !== pushed.id, "each push's id unlike every earlier entry's");
+		history.replaceState(null, "", "/third?again");
+		const replaced = { ...navigation.currentEntry };
+		assert.equal(replaced.key, third.key, "a replace keeps the slot's key");
+		assert.ok(
+			replaced.id !== third.id && replaced.id !== pushed.id && replaced.id !== first.id,
+			"a replace: an entry of its own, its id unlike every earlier one's",
+		);
+		assert.deepEqual(
+			changes.map(({ type, from }) => ({ type, url: from.url, id: from.id, index: from.index })),
+			[
+				{ type: "push", url: first.url, id: first.id, index: 0 },
+				{ type: "push", url: pushed.url, id: pushed.id, index: 1 },
+				// The entry a replace leaves is out of the list, as a browser's: its index -1.
+				{ type: "replace", url: third.url, id: third.id, index: -1 },
+			],
+		);
+	});
 });

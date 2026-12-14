@@ -7,16 +7,21 @@
 // shows in the browser's viewer under the CSP, and says it can't where the browser has none; an HTML file shows as its
 // page, its styles drawn and its script not run, its source a tab; the crumbs go up a step; the pieces are
 // `<machine>/<path…>`, so a reload lands on the file and Back returns (a file opened from the tree is that open's step
-// alone, also while another file is shown and when a link's lookup answers late); a press in the tree that opens
-// nothing (a folder folded) focuses the Files pane in place; a write tool card's result after the turn's answer, under
-// the results' heading ("Wrote 2 files"): its file's chip (the answer's, `PathChip`) opens the file beside the
-// conversation (on a phone as a view of its own), Back returning, and a picture it wrote shows in place (a text file
-// doesn't); on a phone the file is a view of its own. Uploads: a file picked or dropped on the tree's free space lands
-// in its folder, a name already there (a dangling link too) asked first; Cancel during the name's check or the
-// upload's address lands nothing. On page stand-ins (`pane-stand-ins.test.tsx`, ERNDL-1768): a spot naming a file shows
-// its folder, a folder in the File pane opens in the Files pane, a refused path says so, and without a location the
-// pane starts at This device's home or says no machine is there; the tree's More too. A drop on a folder's row and
-// Retry are `files-tree.test.ts`'s; "Upload here…" on a phone `files-rows.test.ts`'s. Screenshots go to `SHOTS`.
+// alone, also while another file is shown and when a link's lookup answers late); a press on a tree row that opens
+// nothing (a folder folded) is that row's act alone, neither the focus nor the history moving; a write tool card's
+// result after the turn's answer, under the results' heading ("Wrote 2 files"): its file's chip (the answer's,
+// `PathChip`) opens the file beside the conversation (on a phone as a view of its own), Back returning, and a picture
+// it wrote shows in place (a text file doesn't); on a phone the file is a view of its own. Uploads: a file picked or
+// dropped on the tree's free space lands in its folder, a name already there (a dangling link too) asked first; Cancel
+// during the name's check or the upload's address lands nothing. A file's row and a folder's dragged onto the
+// composer's field go in as their chips, the drop zone saying "Drop to mention", and so does a written file's chip, its
+// path the text for other targets; in an app that takes files (the host bridge's `fileDrag`), a dragged file's row
+// offers the file and answers its single-use address, a folder's none, and the drag the app carries over the page and
+// drops on the field goes in as its chip. On page stand-ins (`pane-stand-ins.test.tsx`, ERNDL-1768): a spot naming a
+// file shows its folder, a folder in the File pane opens in the Files pane, a refused path says so, and without a
+// location the pane starts at This device's home or says no machine is there; the tree's More too. A drop on a folder's
+// row and Retry are `files-tree.test.ts`'s; "Upload here…" on a phone `files-rows.test.ts`'s. Screenshots go to
+// `SHOTS`.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -129,6 +134,24 @@ async function results(w: FilesWorld): Promise<string[]> {
 /** The second written file's chip, `MEMO` (the heading comes first). */
 const SECOND_CHIP = `[data-transcript-results] > :nth-child(3) [data-mention-open="pi.files.file"]`;
 
+/**
+ * An app's stand-in that takes files a drag carries (the host bridge's `fileDrag`): its channel records the page's
+ * messages in `__sent` and answers each `hello` with one naming the capability.
+ */
+const APP_TAKING_FILES = `(() => {
+	if (window !== top) return;
+	window.__sent = [];
+	let sequence = 0;
+	const values = { insets: { top: 0, right: 0, bottom: 0, left: 0 }, titlebarArea: { x: 0, y: 0, width: 0, height: 0 }, regions: [] };
+	const record = (message) => {
+		window.__sent.push(JSON.parse(JSON.stringify(message)));
+		if (message.kind !== "hello" || message.version !== 1) return;
+		const detail = { kind: "hello", version: 1, sequence: ++sequence, values, capabilities: ["fileDrag"] };
+		setTimeout(() => dispatchEvent(new CustomEvent("pi-host", { detail })), 0);
+	};
+	window.webkit = { messageHandlers: { piHost: { postMessage: record } } };
+})()`;
+
 /** DevTools' frame tree, as far as `framedPage` reads it. */
 type FrameTree = {
 	readonly frame: { readonly url: string };
@@ -213,7 +236,7 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("focuses the Files pane in place by a press in its tree that opens nothing, while a file is shown", async () => {
+	it("folds a folder by a press in its tree while a file is shown, moving neither the focus nor the history", async () => {
 		const w = await filesWorld(DESKTOP);
 		try {
 			const { page } = w;
@@ -228,11 +251,11 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			await at(page, address(w.path, piece(w, join(w.dir, "src", "app.ts"), FILE)));
 			await text(w, "export const app = 1;");
 			const seen = (await historyMoves(page)).length;
-			// Folding the folder opens nothing: the press focuses the Files pane in place, whose address is the entry
-			// below's, so the page goes back to it.
+			// A tree row is a control: folding the folder is that press's act alone, the file staying focused.
 			await page.browser.click(`[data-files-entry="src"]`);
-			await at(page, address(w.path, ["~side", PANE]));
-			await moved(page, seen, ["replaceState", "traverseTo"], "a press that opens nothing focuses in place");
+			await page.browser.wait(`document.querySelector('[data-files-entry="app.ts"]') === null`);
+			await moved(page, seen, [], "a press on a row that opens nothing moves no history");
+			await at(page, address(w.path, piece(w, join(w.dir, "src", "app.ts"), FILE)));
 			await text(w, "export const app = 1;");
 			noErrors(w);
 		} finally {
@@ -423,6 +446,141 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			await text(w, "memo line");
 			await page.browser.back();
 			await at(page, address(w.path));
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("drags a file's row and a folder's onto the composer's field as their chips, the drop zone saying so", async () => {
+		const w = await filesWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await page.open(address(w.path, ["~side", PANE]));
+			await lists(w, "a.txt");
+			const field = "[data-coding-session] [data-message]";
+			const scrim = "[data-coding-session] [data-attach-drop-scrim]";
+			// One drag's data from each row's dragstart, carried over the field and dropped there, as a pointer's drag.
+			await page.browser.wait(`document.querySelector(${JSON.stringify(field)}) !== null`);
+			await page.browser.evaluate(`(() => {
+				window.dragged = (name, phase) => {
+					const data = window.dragData ?? new DataTransfer();
+					window.dragData = data;
+					const on = document.querySelector(
+						phase === "dragstart" ? \`[data-files-entry="\${name}"]\` : ${JSON.stringify(field)},
+					);
+					on.dispatchEvent(new DragEvent(phase, { dataTransfer: data, bubbles: true, cancelable: true }));
+					if (phase === "drop") window.dragData = undefined;
+				};
+			})()`);
+			for (const name of ["a.txt", "src"]) {
+				await page.browser.evaluate(`window.dragged(${JSON.stringify(name)}, "dragstart")`);
+				await page.browser.evaluate(`window.dragged(${JSON.stringify(name)}, "dragover")`);
+				if (name === "a.txt") {
+					await page.browser.wait(`document.querySelector(${JSON.stringify(scrim)})?.hasAttribute("data-shown")`);
+					assert.equal(await page.browser.text(scrim), "Drop to mention");
+					await page.browser.screenshot(join(SHOTS, "files-drag-mention.png"));
+				}
+				await page.browser.evaluate(`window.dragged(${JSON.stringify(name)}, "drop")`);
+			}
+			const chips = `${field} [data-mention-type="pi.files.file"]`;
+			await page.browser.wait(`document.querySelectorAll(${JSON.stringify(chips)}).length === 2`);
+			assert.deepEqual(
+				await page.browser.evaluate<string[]>(
+					`[...document.querySelectorAll(${JSON.stringify(chips)})].map((chip) => chip.textContent)`,
+				),
+				["@a.txt", "@src/"],
+			);
+			assert.equal(
+				await page.browser.evaluate<boolean>(
+					`document.querySelector(${JSON.stringify(field)}).textContent.includes(${JSON.stringify(w.dir)})`,
+				),
+				false,
+				"no path inserted as text",
+			);
+			await page.browser.wait(`!document.querySelector(${JSON.stringify(scrim)}).hasAttribute("data-shown")`);
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("drags a written file's chip from the results onto the composer's field as its chip, its path the text", async () => {
+		const w = await filesWorld(DESKTOP);
+		try {
+			const { page } = w;
+			await written(w);
+			await page.open(address(w.path));
+			await results(w);
+			const field = "[data-coding-session] [data-message]";
+			await page.browser.wait(`document.querySelector(${JSON.stringify(field)}) !== null`);
+			const text = await page.browser.evaluate<string>(`(() => {
+				const data = new DataTransfer();
+				const chip = document.querySelector(${JSON.stringify(SECOND_CHIP)});
+				chip.dispatchEvent(new DragEvent("dragstart", { dataTransfer: data, bubbles: true, cancelable: true }));
+				const on = document.querySelector(${JSON.stringify(field)});
+				for (const phase of ["dragover", "drop"])
+					on.dispatchEvent(new DragEvent(phase, { dataTransfer: data, bubbles: true, cancelable: true }));
+				return data.getData("text/plain");
+			})()`);
+			assert.equal(text, join(w.dir, MEMO), "the full path for other targets");
+			const chip = `${field} [data-mention-type="pi.files.file"]`;
+			await page.browser.wait(`document.querySelector(${JSON.stringify(chip)}) !== null`);
+			assert.equal(await page.browser.text(chip), `@${MEMO}`);
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("in an app that takes files, offers a dragged file's row, answers its address once, and plays the drag the app carries over the page; a folder's offers none", async () => {
+		const w = await filesWorld(DESKTOP);
+		try {
+			const { page } = w;
+			// The app's stand-in: its channel records what the page sends and answers its hello naming `fileDrag`.
+			await page.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: APP_TAKING_FILES });
+			await page.open(address(w.path, ["~side", PANE]));
+			await lists(w, "a.txt");
+			await page.browser.wait(`window.__sent.some((message) => message.kind === "ready")`);
+			const start = (name: string) =>
+				page.browser.evaluate(`document.querySelector('[data-files-entry="${name}"]').dispatchEvent(
+					new DragEvent("dragstart", { dataTransfer: new DataTransfer(), bubbles: true, cancelable: true }))`);
+			await start("src");
+			await start("a.txt");
+			const drags = await page.browser.evaluate<unknown[]>(
+				`window.__sent.filter((message) => message.kind === "drag")`,
+			);
+			assert.deepEqual(drags, [{ kind: "drag", version: 1, files: [{ file: "2.1", name: "a.txt" }] }]);
+			await page.browser.evaluate(
+				`dispatchEvent(new CustomEvent("pi-host", { detail: { kind: "download", version: 1, ask: 1, file: "2.1" } }))`,
+			);
+			await page.browser.wait(`window.__sent.some((message) => message.kind === "download")`);
+			const [answer] = await page.browser.evaluate<{ readonly ask: number; readonly url: string }[]>(
+				`window.__sent.filter((message) => message.kind === "download")`,
+			);
+			assert.equal(answer?.ask, 1);
+			const url = answer?.url ?? "";
+			assert.equal(new URL(url).origin, page.origin, "on the page's origin");
+			assert.equal(await (await fetch(url)).text(), "first line", "the file's bytes, signed in by the address");
+			assert.notEqual((await fetch(url)).status, 200, "once");
+			// The app carries the drag over the page and drops it on the composer's field: the page plays it there.
+			const field = "[data-coding-session] [data-message]";
+			await page.browser.wait(`document.querySelector(${JSON.stringify(field)}) !== null`);
+			const host = (detail: string) =>
+				page.browser.evaluate(`(() => {
+					const box = document.querySelector(${JSON.stringify(field)}).getBoundingClientRect();
+					const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+					dispatchEvent(new CustomEvent("pi-host", { detail: ${detail} }));
+				})()`);
+			await host(`{ kind: "over", version: 1, at }`);
+			const scrim = "[data-coding-session] [data-attach-drop-scrim]";
+			await page.browser.wait(
+				`document.querySelector(${JSON.stringify(scrim)}).dataset.attachDropScrim === "mentions"`,
+			);
+			await host(`{ kind: "drop", version: 1, at }`);
+			const chip = `${field} [data-mention-type="pi.files.file"]`;
+			await page.browser.wait(`document.querySelector(${JSON.stringify(chip)}) !== null`);
+			assert.equal(await page.browser.text(chip), "@a.txt");
 			noErrors(w);
 		} finally {
 			await w.close();

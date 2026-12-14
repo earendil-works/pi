@@ -4,22 +4,34 @@
 // words, `@<label>`, and opens nothing. In a sent message a chip with somewhere to go opens it, named by the said
 // words, what it is and the warning: a target is a link to it (`useLinks().href`: copied, opened in a new tab, read
 // nothing until followed), an entry of the session view's side pane (where the session shows with one) a button. A
-// mention the agent couldn't read (or, composing, can't) shows the warning look and says so. The chips of one list (a
-// transcript, a composer) share one registry read and one tooltip (`ChipsProvider`): a long transcript mounts no
-// tooltip per chip. A chip's text, as copied and read aloud, is the said text's `@<label>`.
+// mention the agent couldn't read (or, composing, can't) shows the warning look and says so. A sent chip drags as its
+// mention (`dragMentions`: dropped on a conversation's view, its chip goes into the composer), carrying its type's
+// `dragText` for other targets, else the address it opens, else `@<label>`; the composer's chips are Elanor's to drag.
+// The chips of one list (a transcript, a composer) share one registry read and one tooltip (`ChipsProvider`): a long
+// transcript mounts no tooltip per chip. A chip's text, as copied and read aloud, is the said text's `@<label>`.
 
 import { Chip, Tooltip, type TooltipHandle } from "@earendil-works/elanor-react";
 import { checkValue, type JsonValue, type TableItem } from "@earendil-works/p4/v1";
-import type { MentionTypeName, MentionWhere } from "@earendil-works/p4/v1/mentions";
+import { type MentionTypeName, type MentionWhere, mentionPart } from "@earendil-works/p4/v1/mentions";
 import { useLinks, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import {
 	type ChipProps,
+	dragMentions,
 	type MentionOutcome,
 	type MentionTypeEntry,
 	MentionTypes,
 } from "@earendil-works/p4/v1/web/mentions";
-import { cloneElement, createContext, memo, type ReactElement, type ReactNode, use, useMemo, useState } from "react";
+import {
+	cloneElement,
+	createContext,
+	type DragEvent,
+	memo,
+	type ReactElement,
+	type ReactNode,
+	use,
+	useMemo,
+	useState,
+} from "react";
 import { useSessionSide } from "./contract.web.ts";
 import styles from "./mention-chip.module.css";
 import { messages } from "./messages.ts";
@@ -99,9 +111,23 @@ function Known(
 	const Own = entry.page.chip;
 	const chip: ChipProps<JsonValue> = { subject, label, where, place, outcome, WithTooltip };
 	const drawn = Own === undefined ? <GenericChip {...chip} entry={entry} /> : <Own {...chip} />;
-	const at = place === "transcript" ? entry.page.open?.(subject, label, where) : undefined;
+	// The composer's chips are Elanor's to drag and open nothing.
+	if (place === "composer") return drawn;
+	const at = entry.page.open?.(subject, label, where);
+	const drag = (event: DragEvent) => {
+		const address = at?.kind === "target" ? new URL(links.href(at.target, at.to), location.href).href : undefined;
+		const words = entry.page.dragText?.(subject, label) ?? address ?? `@${label}`;
+		const mentions = [mentionPart(entry.type, subject, label)];
+		dragMentions(event.dataTransfer, { from: where.workspace, mentions }, words);
+	};
 	// A side entry opens only where the session shows with a side pane.
-	if (at === undefined || (at.kind === "side" && side === undefined)) return drawn;
+	if (at === undefined || (at.kind === "side" && side === undefined))
+		return (
+			// biome-ignore lint/a11y/noStaticElementInteractions: a drag source for the pointer; `@` is the keyboard's way to mention.
+			<span className={styles.drag} data-mention-drag="" draggable onDragStart={drag}>
+				{drawn}
+			</span>
+		);
 	const what = text(entry.page.describe?.(subject) ?? entry.page.title);
 	const warning = notRead(outcome, place);
 	const name =
@@ -113,17 +139,19 @@ function Known(
 				className={styles.open}
 				data-mention-open={entry.type.name}
 				href={links.href(at.target, at.to)}
+				onDragStart={drag}
 			>
 				{drawn}
 			</a>
 		);
 	return (
 		<button
-			{...PANE_OPENS}
 			aria-label={name}
 			className={styles.open}
 			data-mention-open={entry.type.name}
+			draggable
 			onClick={() => side !== undefined && at.show(side)}
+			onDragStart={drag}
 			type="button"
 		>
 			{drawn}

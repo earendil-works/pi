@@ -8,12 +8,11 @@
 
 import { CopyButton, Link, Stack, Text } from "@earendil-works/elanor-react";
 import { idOf, type WorkspaceId } from "@earendil-works/p4/v1";
-import type { MachineId } from "@earendil-works/p4/v1/environments";
-import { useHeld, useMessages, useThings } from "@earendil-works/p4/v1/web";
+import { ErrorLine, useHeldEach, useMessages, useThings } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import type { CardCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
-import { useCallback, useEffect, useState } from "react";
-import { type Forward, ForwardsOn, type PortsId, PortsKind } from "./contract.ts";
+import { Fragment, useMemo } from "react";
+import { type Forward, ForwardsOn, PortsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./tool-cards.module.css";
 import { CLOSE_TOOL, LIST_TOOL, OPEN_TOOL } from "./tool-names.ts";
@@ -75,78 +74,55 @@ function portOf(call: CardCall): string | undefined {
 /**
  * The forwards a call shows, looked up as the reader (see the file's head): `port`'s the session's agents opened, or
  * every forward of the session's machines. Open's (`port` given) shows as closed once every machine answered without
- * it.
+ * it; a machine whose forwards can't be read says why.
  */
 function Forwards({ call, port }: { readonly call: CardCall; readonly port: number | undefined }) {
 	const machines = useMachines(call.session);
 	const listed = useThings(call.session, { kind: PortsKind });
 	const row = listed.kind === "ready" ? listed.rows.find((each) => idOf(PortsKind, each) !== undefined) : undefined;
 	const forwards = row === undefined ? undefined : idOf(PortsKind, row);
-	// How many lines each machine shows, once its forwards answered.
-	const [counts, setCounts] = useState<ReadonlyMap<MachineId, number>>(() => new Map());
-	const counted = useCallback(
-		(machine: MachineId, count: number) =>
-			setCounts((before) => (before.get(machine) === count ? before : new Map(before).set(machine, count))),
-		[],
+	const rows = machines.kind === "ready" ? machines.rows : undefined;
+	const params = useMemo(
+		() =>
+			rows === undefined || forwards === undefined
+				? NO_PARAMS
+				: rows.map((machine) => ({ workspace: call.session, forwards, machine: machine.machine })),
+		[rows, forwards, call.session],
 	);
-	if (machines === undefined || forwards === undefined) return null;
-	const closed =
-		port !== undefined && machines.every((machine) => counts.get(machine.machine) === 0) ? port : undefined;
+	const holds = useHeldEach(ForwardsOn, params, FORWARDS);
+	if (machines.kind === "failed") return <ErrorLine text={machines.error} />;
+	if (machines.kind !== "ready" || forwards === undefined) return null;
+	const shown = holds.map((hold) =>
+		hold.kind === "ready" ? shownOf(hold.held.data.forwards.rows, port, call.session) : undefined,
+	);
+	const failed = holds.find((hold) => hold.kind === "failed");
+	const closed = port !== undefined && shown.every((lines) => lines?.length === 0) ? port : undefined;
 	return (
 		<Stack align="stretch" className={styles.forwards} data-ports-card={port ?? "list"} gap="xxSmall">
-			{machines.map((machine) => (
-				<MachineForwards
-					counted={counted}
-					forwards={forwards}
-					key={machine.machine}
-					machine={machine.machine}
-					port={port}
-					session={call.session}
-				/>
+			{shown.map((lines, at) => (
+				<Fragment key={params[at]!.machine}>
+					{lines?.map((forward) => (
+						<ForwardLine key={forward.forward} row={forward} />
+					))}
+				</Fragment>
 			))}
+			{failed?.kind === "failed" ? <ErrorLine text={failed.error} /> : null}
 			{closed === undefined ? null : <ClosedLine name={nameArgument(call)} port={closed} />}
 		</Stack>
 	);
 }
 
-/** One machine's forwards a card shows (see `Forwards`), telling `counted` how many once they answered. */
-function MachineForwards({
-	session,
-	forwards,
-	machine,
-	port,
-	counted,
-}: {
-	readonly session: WorkspaceId;
-	readonly forwards: PortsId;
-	readonly machine: MachineId;
-	readonly port: number | undefined;
-	readonly counted: (machine: MachineId, count: number) => void;
-}) {
-	const forwardsOn = useHeld(ForwardsOn, { workspace: session, forwards, machine }, MACHINE);
-	const state = forwardsOn.kind === "ready" ? forwardsOn.held.data.machine : undefined;
-	const shown =
-		state === undefined || port === undefined
-			? state?.forwards
-			: state.forwards.filter(
-					(row) => row.port === port && row.opened?.kind === "agent" && row.opened.session === session,
-				);
-	const count = shown?.length;
-	useEffect(() => {
-		if (count !== undefined) counted(machine, count);
-	}, [counted, machine, count]);
-	if (shown === undefined) return null;
-	return (
-		<>
-			{shown.map((row) => (
-				<ForwardLine key={row.forward} row={row} />
-			))}
-		</>
-	);
-}
+/** No machines' forwards to hold. */
+const NO_PARAMS: readonly never[] = [];
 
 /** What a card reads of a machine's forwards. */
-const MACHINE = ["machine"] as const;
+const FORWARDS = ["forwards"] as const;
+
+/** Of a machine's forwards `rows`, those a card shows: `port`'s the agents of `session` opened, or all of them. */
+function shownOf(rows: readonly Forward[], port: number | undefined, session: WorkspaceId): readonly Forward[] {
+	if (port === undefined) return rows;
+	return rows.filter((row) => row.port === port && row.opened?.kind === "agent" && row.opened.session === session);
+}
 
 /** Open's forward once it is gone: its name and port from the call's arguments, and "Closed". */
 function ClosedLine({ name, port }: { readonly name: string; readonly port: number }) {

@@ -322,7 +322,7 @@
 		return inThisVersion(value) && "kind" in value && value.kind === kind;
 	}
 	function isSequence(value) {
-		return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+		return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
 	}
 
 	// plugins/host-bridge/spec/fixture/stand-in-signed-out.ts

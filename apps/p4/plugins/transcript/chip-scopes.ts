@@ -7,7 +7,7 @@
 
 import { Composer } from "@earendil-works/elanor-react";
 import { checkValue, type JsonValue, type TableItem } from "@earendil-works/p4/v1";
-import type { Location } from "@earendil-works/p4/v1/harness";
+import type { Location, LocationInput } from "@earendil-works/p4/v1/harness";
 import type { MentionScope, MentionWhere } from "@earendil-works/p4/v1/mentions";
 import { useRegistry } from "@earendil-works/p4/v1/web";
 import { type MentionTypeEntry, MentionTypes } from "@earendil-works/p4/v1/web/mentions";
@@ -81,7 +81,7 @@ export function sameScope(a: MentionScope, b: MentionScope): boolean {
 }
 
 /** Whether two places' locations are the same: both left out, both `null`, or one machine and folder. */
-function sameLocation(a: Location | null | undefined, b: Location | null | undefined): boolean {
+function sameLocation(a: LocationInput | null | undefined, b: LocationInput | null | undefined): boolean {
 	if (a === undefined || a === null || b === undefined || b === null) return a === b;
 	return a.machine === b.machine && a.folder === b.folder;
 }

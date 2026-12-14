@@ -59,7 +59,7 @@ export const SessionArea = memo(function SessionArea({
 	const { grid, focused, act } = moves;
 	const names = useNames();
 	const panes: Pane[] = [
-		{ pane: TRANSCRIPT, title: t("chat"), icon: ChatBubbleIcon, closable: false, render: () => transcript },
+		{ pane: TRANSCRIPT, title: t("chat"), icon: ChatBubbleIcon, closable: false, content: transcript },
 		...viewEntries(grid).flatMap(([pane, view]): Pane[] => {
 			const entry = view.kind === "part" ? entries.find((each) => each.part === view.part) : undefined;
 			if (view.kind === "part" && entry === undefined) return [];
@@ -70,7 +70,7 @@ export const SessionArea = memo(function SessionArea({
 					icon: entry?.icon,
 					closable: true,
 					unseen: grid.unseen.includes(pane),
-					render: () => (
+					content: (
 						<ViewContent
 							act={act}
 							conversation={conversation}

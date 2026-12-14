@@ -157,10 +157,13 @@ async function completed(
 		if (namesNothing(error)) return [];
 		throw error;
 	}
-	const items: SourceItem<FileSubject>[] = found.entries.map(({ name, kind }, index) => {
-		const path = filePath(step.folder, name);
+	// The folder as the machine spells it (`complete` placed it), never as typed: the chips' paths and keys are its.
+	const items: SourceItem<FileSubject>[] = found.entries.map(({ name, kind, placed }, index) => {
+		const listed = filePath(found.folder, name);
+		// A link's subject is what it leads to, as placed: one file, one key, through a link or not.
+		const path = placed ?? listed;
 		const folder = kind === "directory";
-		const said = stepLabel(path, step.typed, start, homeFolder);
+		const said = stepLabel(listed, step.typed, start, homeFolder);
 		const label = folder ? folderLabel(said) : said;
 		return {
 			key: fileKey({ machine, path }),
@@ -175,13 +178,14 @@ async function completed(
 		};
 	});
 	// First in a folder just entered (nothing typed after its `/`), so Enter mentions it; else last, below the entries
-	// the typed start names.
-	const label = folderLabel(stepLabel(step.folder, step.typed, start, homeFolder));
+	// the typed start names. Typed as the query is, when it names the folder itself: a share's root typed without its
+	// last separator (`\\server\share`) becomes a chip at Space or Send, not only once its `\` is typed.
+	const label = folderLabel(stepLabel(found.folder, step.typed, start, homeFolder));
 	items.push({
-		key: fileKey({ machine, path: step.folder }),
-		subject: { machine, path: step.folder },
+		key: fileKey({ machine, path: found.folder }),
+		subject: { machine, path: found.folder },
 		label,
-		...typedAs(step.typed, label),
+		...typedAs(step.prefix === "" ? query : step.typed, label),
 		hint: mentionFolder,
 		icon: FolderIcon,
 		score: step.prefix === "" ? found.entries.length + 1 : 0,

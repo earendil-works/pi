@@ -5,14 +5,14 @@
 // when none can (`useModelNotice`). `useSessionModels(workspace, agents)` holds the provider list of some agents
 // in a workspace (a session's own, or a new session's there) and each listed provider's `ModelProviderModels` through
 // the page's held objects (one hold per provider for the page, shared across sessions and components), and answers the
-// rows in the list's order, each named as the list names it (`SessionModels.names`: its thing's name), `undefined`
-// while loading or denied.
+// rows in the list's order, each named as the list names it (`SessionModels.listed`: its thing's name), as a hold's
+// states (loading, not given, failed, ready), so a reader says a refusal or a failure instead of waiting for good.
 
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import { plugin, type ReadData, useHeld, useHeldEach, useMessages } from "@earendil-works/p4/v1/web";
 import { type Ref as ReactRef, useMemo, useState } from "react";
-import { type ModelInfo, type ProviderId, type ProviderRows, SessionModels } from "./contract.ts";
+import { type ListedProvider, type ModelInfo, type ProviderRows, SessionModels } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { modelOffer } from "./model-offer.ts";
 import { ModelProviderModels } from "./own.ts";
@@ -99,27 +99,42 @@ export function useModelNotice(
 }
 
 /**
- * The models some agents in `workspace` may use, as the picker takes them: `own`, the session `workspace`'s own agents;
- * `new`, a new session's agents there. `undefined` while loading, denied or no longer let in (nothing of an earlier
- * answer stays); a provider joining later is left out until its models are in (`useRows`).
+ * The models some agents in `workspace` may use, as a hold's states: loading; not given (`unavailable`, its words: the
+ * host's, else ours); failed (its words); ready with the rows, as the picker takes them. `own`, the session
+ * `workspace`'s own agents; `new`, a new session's agents there. A provider joining later is left out until its models
+ * are in (`useRows`).
  */
-export function useSessionModels(
-	workspace: WorkspaceId | undefined,
-	agents: "own" | "new",
-): readonly ProviderRows[] | undefined {
+export type SessionModelsHold =
+	| { readonly kind: "loading" }
+	| { readonly kind: "unavailable"; readonly why: string }
+	| { readonly kind: "failed"; readonly error: string }
+	| { readonly kind: "ready"; readonly rows: readonly ProviderRows[] };
+
+/** The models some agents in `workspace` may use (see `SessionModelsHold`). */
+export function useSessionModels(workspace: WorkspaceId | undefined, agents: "own" | "new"): SessionModelsHold {
+	const { t } = useMessages(messages);
 	const params = useMemo(() => (workspace === undefined ? undefined : { workspace, agents }), [workspace, agents]);
 	const hold = useHeld(SessionModels, params, LIST);
-	return useRows(hold.kind === "ready" ? hold.held.data : undefined, params);
+	const rows = useRows(hold.kind === "ready" ? hold.held.data : undefined, params);
+	const why = hold.kind === "unavailable" ? (hold.why ?? t("modelsUnavailable")) : undefined;
+	const error = hold.kind === "failed" ? hold.error : undefined;
+	return useMemo((): SessionModelsHold => {
+		if (why !== undefined) return { kind: "unavailable", why };
+		if (error !== undefined) return { kind: "failed", error };
+		return rows === undefined ? LOADING : { kind: "ready", rows };
+	}, [why, error, rows]);
 }
 
-/** What `useSessionModels` reads of the list: its providers, their names and whether it is complete. */
-const LIST = ["providers", "names", "complete"] as const;
+const LOADING = { kind: "loading" } as const;
+
+/** What `useSessionModels` reads of the list: the providers with their names, and whether it is complete. */
+const LIST = ["listed", "complete"] as const;
 
 /** What each provider's hold reads: its name and its models (the first answer carries them). */
 const MODELS = ["providerName", "models"] as const;
 
 /** No providers. */
-const NONE: readonly ProviderId[] = [];
+const NONE: readonly ListedProvider[] = [];
 
 /**
  * The rows of the providers `list` (of the session models `of`) names: `undefined` until it is complete and every
@@ -131,9 +146,8 @@ function useRows(
 	list: ReadData<typeof SessionModels, typeof LIST> | undefined,
 	of: object | undefined,
 ): readonly ProviderRows[] | undefined {
-	const providers = list?.providers ?? NONE;
-	const names = list?.names;
-	const params = useMemo(() => providers.map((provider) => ({ provider })), [providers]);
+	const listed = list?.listed.rows ?? NONE;
+	const params = useMemo(() => listed.map(({ provider }) => ({ provider })), [listed]);
 	const holds = useHeldEach(ModelProviderModels, params, MODELS);
 	const complete = list?.complete === true;
 	const settled = holds.every((hold) => hold.kind !== "loading");
@@ -142,15 +156,14 @@ function useRows(
 	if (complete && settled && answered !== of) setAnswered(of);
 	const shown = (complete && settled) || answered === of;
 	return useMemo(() => {
-		if (!shown || names === undefined) return undefined;
+		if (!shown) return undefined;
 		const rows: ProviderRows[] = [];
-		for (const [at, provider] of providers.entries()) {
+		for (const [at, { provider, name }] of listed.entries()) {
 			const hold = holds[at];
 			if (hold?.kind !== "ready") continue;
 			const { providerName, models } = hold.held.data;
-			// Named as the server names its row: the thing's name, else its provider's.
-			rows.push({ provider, name: names[provider] ?? providerName, providerName, models: models.rows });
+			rows.push({ provider, name, providerName, models: models.rows });
 		}
 		return rows;
-	}, [shown, names, providers, holds]);
+	}, [shown, listed, holds]);
 }

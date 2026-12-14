@@ -1,0 +1,126 @@
+// The chrome's page tests' world on page stand-ins (the browser's `chrome-page.ts`): the test app's tree (`A`, opening
+// with the test app, its children `C` and `O`, `N` below `A`, opening with the nested app, with a child `M`; a place
+// `Secret` beside them) seen by Anna (in `A` only), Kim (in `C` only) or Lea (in `O` only), on a page whose root is the
+// chrome's (`PageRoot`), the test app's page facet and the test plugins a case names beside it, at an address.
+
+import type { Context, P4Principal, PluginFacet } from "@earendil-works/p4/v1";
+import { ids, Place, type Viewport } from "@earendil-works/p4/v1/testing";
+import {
+	type PageStandIns,
+	pageStandIns,
+	type StandIn,
+	type StandInPlace,
+	type StandInThing,
+} from "@earendil-works/p4/v1/testing/page";
+import { PageRoot, useRegistry } from "@earendil-works/p4/v1/web";
+import chromeKinds from "../../../test/plugins/chrome-kinds/web.tsx";
+import framingHost from "../../../test/plugins/framing-host/web.tsx";
+import testApp from "../../../test/plugins/test-app/web.tsx";
+import testHome from "../../../test/plugins/test-home/web.tsx";
+import testTiles from "../../../test/plugins/test-tiles/web.tsx";
+
+/** The tree's places. */
+export const PI = ids.workspace("pi");
+export const A = ids.workspace("app");
+export const C = ids.workspace("child");
+export const O = ids.workspace("other");
+export const N = ids.workspace("nested");
+export const M = ids.workspace("inner");
+export const SECRET = ids.workspace("secret");
+
+/** Who the page signs in as: each a person in one place of the tree only. */
+export type Who = "anna" | "kim" | "lea";
+
+/** An editor's Workspace ticks at a place: every one of a place's own. */
+const EDITOR: StandInPlace["ticks"] = ["move", "rename", "hide", "share"];
+
+/** The place each person is in. */
+const IN: Readonly<Record<Who, typeof A>> = { anna: A, kim: C, lea: O };
+
+/** The test plugins a case may load beside the test app, by their folders' names. */
+const PLUGINS = {
+	"test-tiles": testTiles,
+	"test-home": testHome,
+	"framing-host": framingHost,
+	"chrome-kinds": chromeKinds,
+} as const;
+
+/**
+ * The tree as `who` stands in it: present in their place and below it, passing through above it, none elsewhere; the
+ * things `inA` in `A`.
+ */
+function tree(who: Who, inA: readonly StandInThing[]): StandInPlace {
+	const place = (
+		workspace: typeof A,
+		kind: string,
+		name: string,
+		children: readonly StandInPlace[] = [],
+		app?: string,
+	): StandInPlace => ({
+		workspace,
+		kind: ids.kind(kind),
+		name,
+		...(app === undefined ? {} : { opensWith: { kind: "app", app: ids.view(app) } }),
+		// An editor of their place, there and below.
+		...(workspace === IN[who] ? { ticks: EDITOR } : {}),
+		children,
+	});
+	const app = (children: readonly StandInPlace[]): StandInPlace => ({
+		...place(A, "p4-test-app.app", "App", children, "p4-test-app.app"),
+		things: inA,
+	});
+	return {
+		workspace: PI,
+		kind: ids.kind("pi.things.pi"),
+		name: "Root",
+		ticks: "inert",
+		children: [
+			app([
+				place(C, "p4-test-app.child", "Child"),
+				place(O, "p4-test-app.other", "Other"),
+				place(N, "p4-test-app.nested", "Nested", [place(M, "p4-test-app.child", "Inner")], "p4-test-app.nested"),
+			]),
+			{ workspace: SECRET, kind: Place.name, name: "Secret", ticks: "none" },
+		],
+	};
+}
+
+/** The page's root, as the page draws it: the chrome's frame. */
+export function Root() {
+	const Frame = useRegistry(PageRoot);
+	return Frame === undefined ? null : <Frame />;
+}
+
+/** The chrome's page for `who` at `address`, the test app and `plugins` beside it, at `viewport`, drawn. */
+export async function chromeStandIns(
+	options: {
+		readonly who?: Who;
+		readonly address: string;
+		readonly plugins?: readonly (keyof typeof PLUGINS)[];
+		readonly viewport?: Viewport;
+		/** The things in `A`, and the stand-ins serving their kinds' objects. */
+		readonly inA?: readonly StandInThing[];
+		readonly serve?: readonly StandIn[];
+	},
+	context: Context,
+): Promise<PageStandIns> {
+	const who = options.who ?? "anna";
+	const facets: PluginFacet<P4Principal>[] = [
+		{ name: "test-app", facet: testApp },
+		...(options.plugins ?? []).map((name) => ({ name, facet: PLUGINS[name] })),
+	];
+	const page = await pageStandIns(
+		{
+			as: { person: ids.person(who), name: who[0]!.toUpperCase() + who.slice(1) },
+			tree: tree(who, options.inA ?? []),
+			serve: options.serve ?? [],
+			builtIns: ["chrome", "things", "layout", "preferences"],
+			facets,
+			address: options.address,
+			...(options.viewport === undefined ? {} : { viewport: options.viewport }),
+		},
+		context,
+	);
+	page.render(<Root />);
+	return page;
+}

@@ -1,0 +1,235 @@
+// The coding app's page tests' world on page stand-ins (the browser's `test/coding-world.ts`): Pi (opening with the
+// coding app) > p3, a project, with the session Deploy fix, and the session Loose ends right in Pi, seen by Anna, the
+// owner; the page's root the chrome's (`PageRoot`), with the chrome's, the coding plugin's, the things', the layout's
+// and the preferences' real page facets, at an address.
+
+import {
+	allow,
+	type Context,
+	constant,
+	type KindName,
+	type OpensWith,
+	ordered,
+	type P4Principal,
+	type PluginFacet,
+	type SessionId,
+} from "@earendil-works/p4/v1";
+import { ListedProvider, type ProviderId, SessionModels } from "@earendil-works/p4/v1/providers";
+import { AgentKind, ConversationInfo, ConversationSetting, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { ids, type Viewport } from "@earendil-works/p4/v1/testing";
+import {
+	type PageStandIns,
+	pageStandIns,
+	type StandIn,
+	type StandInAnswers,
+	type StandInPlace,
+	type StandInThing,
+	type StandInValue,
+	standIn,
+	standInRows,
+	standInValue,
+} from "@earendil-works/p4/v1/testing/page";
+import { type ComponentEntry, componentOf, PageRoot, useRegistry } from "@earendil-works/p4/v1/web";
+import { SubagentsBar } from "@earendil-works/p4/v1/web/subagents";
+import { SessionComposer, Transcript } from "@earendil-works/p4/v1/web/transcript";
+import type { ConversationStandIn } from "../../../test/conversation-stand-in.ts";
+import { pathTo } from "../../../test/page-tools.ts";
+import { CodingApp, Project } from "../contract.ts";
+
+export const PI = ids.workspace("pi");
+export const P3 = ids.workspace("p3");
+export const DEPLOY_FIX = ids.session("deploy-fix");
+export const LOOSE = ids.session("loose");
+
+/** An editor's Workspace ticks at a place. */
+const EDITOR: StandInPlace["ticks"] = ["move", "rename", "hide", "share"];
+
+/** A session, its agent thing in it (`agentOf`), the reader with every tick on it. */
+export function sessionPlace(workspace: SessionId, name: string, things: readonly StandInThing[] = []): StandInPlace {
+	return {
+		workspace,
+		kind: SessionWorkspace.name,
+		name,
+		things: [{ thing: agentOf(workspace), kind: AgentKind.name, name: "Agents", ticks: AGENT_TICKS }, ...things],
+	};
+}
+
+/** Every tick of the agent thing. */
+const AGENT_TICKS = ["read", "send", "stop", "configure", "archive"];
+
+/** Session `session`'s agent thing. */
+export function agentOf(session: SessionId) {
+	return ids.thing(`agent-${session}`, AgentKind);
+}
+
+/** Every session's main conversation. */
+export const MAIN = ids.conversation("1");
+
+/** A's conversations and choices: none but the main one, idle. */
+const CONVERSATIONS = standInRows("conversations", ordered(ConversationInfo, { key: ["conversation"] }), [
+	{
+		conversation: MAIN,
+		name: "main",
+		model: null,
+		location: null,
+		run: { kind: "idle" },
+		lastActivityAt: ids.epochMs(1),
+	},
+]);
+const SETTINGS = standInRows("settings", ordered(ConversationSetting, { key: ["conversation"] }), []);
+
+/** Every session's agent thing: the main conversation, no model or location; its methods answered by the case. */
+const AGENTS: readonly StandIn[] = [
+	CONVERSATIONS,
+	SETTINGS,
+	standIn(AgentKind, ({ self, answer }) => ({
+		conversations: CONVERSATIONS.list(self, "conversations").value,
+		archivedConversations: CONVERSATIONS.list(self, "archivedConversations").value,
+		settings: SETTINGS.list(self, "settings").value,
+		model: constant(null),
+		location: constant(null),
+		main: constant(MAIN),
+		setModel: (args, ctx) => answer("setModel", args, ctx),
+		moveLocation: (args, ctx) => answer("moveLocation", args, ctx),
+		setCompaction: (args, ctx) => answer("setCompaction", args, ctx),
+		setMain: (args, ctx) => answer("setMain", args, ctx),
+		addAgent: (args, ctx) => answer("addAgent", args, ctx),
+		setTools: (args, ctx) => answer("setTools", args, ctx),
+		archiveAgent: (args, ctx) => answer("archiveAgent", args, ctx),
+	})),
+];
+
+/**
+ * The transcript and the composer (the transcript plugin's, loaded for its registry of session parts) and the subagents'
+ * bar, stood in: marked places.
+ */
+const COMPONENTS: readonly ComponentEntry[] = [
+	componentOf(Transcript, () => <div data-fake-transcript="" />, { replaces: true }),
+	componentOf(SessionComposer, () => <div data-fake-composer="" />, { replaces: true }),
+	componentOf(SubagentsBar, () => null),
+];
+
+/** The tree: Pi > p3 > Deploy fix, and Loose ends in Pi; `inP3` and `inPi` the places and things a case adds. */
+function tree(more: Extras): StandInPlace {
+	return {
+		workspace: PI,
+		kind: ids.kind("pi.things.pi"),
+		name: "Root",
+		...(more.piOpensWith === null ? {} : { opensWith: more.piOpensWith ?? { kind: "app", app: CodingApp } }),
+		ticks: EDITOR,
+		makes: [SessionWorkspace.name, Project.name],
+		things: more.thingsInPi ?? [],
+		children: [
+			{
+				workspace: P3,
+				kind: Project.name,
+				name: "p3",
+				makes: [SessionWorkspace.name, ...(more.p3Makes ?? [])],
+				...(more.p3OpensWith === undefined ? {} : { opensWith: more.p3OpensWith }),
+				things: more.thingsInP3 ?? [],
+				children: [sessionPlace(DEPLOY_FIX, "Deploy fix", more.thingsInDeployFix), ...(more.inP3 ?? [])],
+			},
+			sessionPlace(LOOSE, "Loose ends", more.thingsInLoose),
+			...(more.inPi ?? []),
+		],
+	};
+}
+
+/** What a case adds to the world. */
+export type Extras = {
+	readonly inPi?: readonly StandInPlace[];
+	readonly inP3?: readonly StandInPlace[];
+	readonly thingsInPi?: readonly StandInThing[];
+	readonly thingsInP3?: readonly StandInThing[];
+	readonly thingsInLoose?: readonly StandInThing[];
+	readonly thingsInDeployFix?: readonly StandInThing[];
+	/** What p3 opens with (by default nothing of its own: the coding app, from Pi). */
+	readonly p3OpensWith?: OpensWith;
+	/** The kinds p3 makes besides sessions. */
+	readonly p3Makes?: readonly KindName[];
+	/** What Pi opens with (by default the coding app; `null`: nothing). */
+	readonly piOpensWith?: OpensWith | null;
+};
+
+/** The address of `path` (Pi down to its workspace) in the coding app. */
+export function at(path: readonly (typeof PI | SessionId)[]): string {
+	return pathTo(path, `?app=${CodingApp}`);
+}
+
+/** The page's root, as the page draws it: the chrome's frame. */
+export function Root() {
+	const Frame = useRegistry(PageRoot);
+	return Frame === undefined ? null : <Frame />;
+}
+
+/** The coding app's page at `address`, at `viewport`, drawn. */
+export async function codingStandIns(
+	options: Extras & {
+		readonly address: string;
+		readonly viewport?: Viewport;
+		readonly facets?: readonly PluginFacet<P4Principal>[];
+		readonly serve?: readonly StandIn[];
+		readonly allowWarnings?: string;
+		readonly kinds?: Parameters<typeof pageStandIns>[0]["kinds"];
+		readonly answers?: StandInAnswers;
+		/** What `localStorage` holds when the page starts (a page loaded again: the last one's). */
+		readonly storage?: Readonly<Record<string, string>>;
+		/**
+		 * The sessions' conversations (`test/conversation-stand-in.ts`): given, the transcript and the composer are the
+		 * transcript plugin's own, drawing them.
+		 */
+		readonly conversations?: readonly ConversationStandIn[];
+		/** More built-in plugins' real page facets (a thing kind's views: `["notes"]`). */
+		readonly builtIns?: readonly string[];
+	},
+	context: Context,
+): Promise<PageStandIns> {
+	const page = await pageStandIns(
+		{
+			as: { person: ids.person("anna"), name: "Anna", owner: true },
+			tree: tree(options),
+			serve: [...AGENTS, ...(options.conversations ?? []).map(({ standIn }) => standIn), ...(options.serve ?? [])],
+			components: options.conversations === undefined ? COMPONENTS : [],
+			// The transcript's list, sized: it draws its rows (jsdom lays nothing out).
+			sizes: [{ selector: "[data-transcript-scroller]", height: 800, width: 600 }],
+			builtIns: ["chrome", "coding", "things", "layout", "preferences", "transcript", ...(options.builtIns ?? [])],
+			facets: options.facets ?? [],
+			address: options.address,
+			// Sessions and projects as the server views them (their make sheets offer them).
+			workspaceKinds: [SessionWorkspace, Project],
+			...(options.kinds === undefined ? {} : { kinds: options.kinds }),
+			...(options.answers === undefined ? {} : { answers: options.answers }),
+			...(options.storage === undefined ? {} : { storage: options.storage }),
+			...(options.viewport === undefined ? {} : { viewport: options.viewport }),
+			...(options.allowWarnings === undefined ? {} : { allowWarnings: options.allowWarnings }),
+		},
+		context,
+	);
+	page.render(<Root />);
+	return page;
+}
+
+/**
+ * The models a new session (or a session's agents) gets anywhere: the providers `providers` holds (by default none: the
+ * first-login ask, the composer's "no model"), none listed; its calls recorded and answered by the case.
+ */
+export function sessionModels(providers: StandInValue<ProviderId[]> = standInValue<ProviderId[]>([])): StandIn {
+	const listed = standInRows("listed", ordered(ListedProvider, { key: ["provider"] }), []);
+	return {
+		serve: (host, calls) => {
+			listed.serve(host);
+			host.serve(
+				SessionModels,
+				(params, _principal, _admitted, self) => ({
+					complete: constant(true),
+					providers: providers.watch(self),
+					listed: listed.list(self, "listed").value,
+					definition: (args, ctx) =>
+						calls.answer({ contract: SessionModels.name, params, method: "definition", args }, ctx),
+					list: (args, ctx) => calls.answer({ contract: SessionModels.name, params, method: "list", args }, ctx),
+				}),
+				{ admit: () => constant(allow({})) },
+			);
+		},
+	};
+}

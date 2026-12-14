@@ -4,20 +4,21 @@
 // group's tab in use kept, and staying where the person moves it; one placed apart in a group split under the last
 // group's right, that group's tab in use kept, beside the transcript the first time; a view open already stays; without
 // the focus a new tab is active only in a group not focused, and unseen), what a drag changes (a view moved into
-// another group makes it the last; the transcript moving doesn't), what a close leaves (the transcript whole once the
-// last view goes, the focus to the neighbour), the address's focused view (opened, active, seen; the same area when
-// nothing changes), each conversation's area under its own key (the main one's the key areas had before), and the
-// stored area read back (a trust boundary; an area stored with a conversation reads as main's).
+// another group makes it the last; the transcript moving doesn't; an edit applied by id to the whole area, a view the
+// layout hides kept, and the area itself for an edit that no longer fits), what a close leaves (the transcript whole
+// once the last view goes, the focus to the neighbour), the address's focused view (opened, active, seen; the same
+// area when nothing changes), each conversation's area under its own key (the main one's the key areas had before),
+// and the stored area read back (a trust boundary; an area stored with a conversation reads as main's).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { groupOf, groupsOf, type PaneGroupId, type PaneId, splitPane } from "@earendil-works/p4/v1/web/layout";
+import { groupOf, groupsOf, type PaneGroupId, type PaneId, panesOf } from "@earendil-works/p4/v1/web/layout";
 import {
 	type AreaFocus,
 	type AreaGrid,
 	type AreaView,
-	areaGridKey,
+	areaPart,
 	arranged,
 	closeViews,
 	FRESH_AREA,
@@ -81,7 +82,12 @@ describe("the placement rule", () => {
 	it("puts a view where the last one landed after a drag", () => {
 		const two = openView(openView(FRESH_AREA, thing("plan"), FOCUSED), thing("notes"), FOCUSED);
 		const notes = paneOfView(thing("notes"));
-		const dragged = arranged(two, splitPane(two.tree, notes, groupOfView(two, thing("notes"))!, "bottom"));
+		const dragged = arranged(two, {
+			kind: "split",
+			pane: notes,
+			paneGroup: groupOfView(two, thing("notes"))!,
+			edge: "bottom",
+		});
 		assert.equal(groupsOf(dragged.tree).length, 3);
 		assert.equal(dragged.lastThing, groupOfView(dragged, thing("notes")), "the drop's group took the last view");
 		const three = openView(dragged, thing("ideas"), FOCUSED);
@@ -96,7 +102,7 @@ describe("the placement rule", () => {
 		const one = openView(FRESH_AREA, thing("plan"), FOCUSED);
 		const side = groupOfView(one, thing("plan"))!;
 		// The transcript dragged into the side group: no view of a thing moved.
-		const moved = arranged(one, splitPane(one.tree, TRANSCRIPT, side, "left"));
+		const moved = arranged(one, { kind: "split", pane: TRANSCRIPT, paneGroup: side, edge: "left" });
 		assert.equal(moved.lastThing, one.lastThing);
 		const gone = { ...one, lastThing: "g9" as PaneGroupId };
 		const next = openView(gone, thing("notes"), FOCUSED);
@@ -163,9 +169,51 @@ describe("a side entry placed below the transcript", () => {
 	it("stays where the person moved it", () => {
 		const grid = openView(openView(FRESH_AREA, thing("plan"), FOCUSED), part("terms"), BELOW);
 		const terms = paneOfView(part("terms"));
-		const moved = arranged(grid, splitPane(grid.tree, terms, groupOfView(grid, thing("plan"))!, "right"));
+		const moved = arranged(grid, {
+			kind: "split",
+			pane: terms,
+			paneGroup: groupOfView(grid, thing("plan"))!,
+			edge: "right",
+		});
 		const again = withFocused(moved, view(part("terms")), "below");
 		assert.equal(groupOf(again.tree, terms)?.paneGroup, groupOf(moved.tree, terms)?.paneGroup);
+	});
+});
+
+// The contexts report's C3: the area handed the layout a tree without the views of entries the registry lacked, and
+// stored the tree the layout handed back, so a tab shown while a plugin was away lost that plugin's view for good.
+describe("an edit while a view is hidden", () => {
+	it("keeps the hidden view's place: a tab shown, a move, a resize of the views shown", () => {
+		const grid = openView(openView(FRESH_AREA, thing("plan"), FOCUSED), part("terms"), FOCUSED);
+		const plan = paneOfView(thing("plan"));
+		const terms = paneOfView(part("terms"));
+		const side = groupOfView(grid, thing("plan"))!;
+		const transcript = groupOf(grid.tree, TRANSCRIPT)!.paneGroup;
+		// The terms entry's plugin is away: the layout shows the transcript and Plan only, and hands edits of them.
+		const shown = arranged(grid, { kind: "activate", pane: plan });
+		const moved = arranged(shown, { kind: "move", pane: TRANSCRIPT, paneGroup: side, before: plan });
+		const resized = arranged(grid, { kind: "resize", direction: "row", first: transcript, second: side, share: 0.3 });
+		for (const each of [shown, moved, resized]) assert.ok(panesOf(each.tree).includes(terms), "terms kept");
+		assert.equal(groupOf(shown.tree, terms)?.paneGroup, side, "in its group");
+		assert.equal(groupOf(shown.tree, plan)?.active, plan);
+		assert.deepEqual(groupOf(moved.tree, plan)?.tabs, [TRANSCRIPT, plan, terms]);
+	});
+
+	// Astra, ERNDL-1790 round 1: a view alone in its group split off to another group's edge left its old group, and the
+	// new one took the old id, so the last group stayed the one that held it before and the next view went elsewhere.
+	it("makes the group a lone view split into the last group, so the next view joins it", () => {
+		const files = part("pi.files.pane");
+		const terms = part("pi.terminals.pane");
+		const second = openView(openView(FRESH_AREA, files, FOCUSED), terms, BELOW);
+		const into = groupOfView(second, files)!;
+		const dragged = arranged(second, { kind: "split", pane: paneOfView(terms), paneGroup: into, edge: "right" });
+		const next = openView(dragged, part("notes"), FOCUSED);
+		assert.equal(groupOfView(next, part("notes")), groupOfView(next, terms), "the next view joins the split-off one");
+	});
+
+	it("answers the area itself for an edit that no longer fits", () => {
+		const grid = openView(FRESH_AREA, thing("plan"), FOCUSED);
+		assert.equal(arranged(grid, { kind: "activate", pane: paneOfView(thing("gone")) }), grid);
 	});
 });
 
@@ -231,10 +279,10 @@ describe("the address's focused view", () => {
 		assert.equal(withFocused(FRESH_AREA, MAIN), FRESH_AREA, "the transcript");
 	});
 
-	it("keeps each conversation's area under its own key, the main one's as before (ERNDL-1631)", () => {
+	it("keeps each conversation's area in its own part (ERNDL-1631)", () => {
 		const session = ids.session("s1");
-		assert.equal(areaGridKey(session, null), `pi.coding.session:${session}`, "the key areas had before");
-		assert.equal(areaGridKey(session, ids.conversation("7")), `pi.coding.session:${session}:7`);
+		assert.equal(areaPart(session, null), session, "the main one's: the session's");
+		assert.equal(areaPart(session, ids.conversation("7")), `${session}:7`);
 	});
 });
 

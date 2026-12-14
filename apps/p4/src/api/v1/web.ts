@@ -13,7 +13,14 @@ import { type ConnectionState, defineRegistry, type TableItem } from "@earendil-
 import { useRegistry } from "@earendil-works/chord/react";
 import { type ComponentType, createElement, type FunctionComponent, type ReactNode, useEffect } from "react";
 import { BACKGROUND_CONTEXT, type Plugin, reportError, plugin as sharedPlugin } from "./index.ts";
-import { definePageSlot, type PageSlot, type PageSlotOptions, type SlotValue } from "./web/page-slot.ts";
+import {
+	definePageSlot,
+	type PageSlot,
+	type PageSlotOptions,
+	type SlotStorage,
+	type SlotValue,
+	type StoredSlotValue,
+} from "./web/page-slot.ts";
 
 // Chord's React bindings a page uses beside p4's holds: the host, member watches and events, registries, messages.
 // Chord's `useHold`, `useLive`, `useRefState` and `usePageState` are not the page's: a page holds through `useHeld`
@@ -342,7 +349,7 @@ export { type Move, type MoveDestination, type MoveRead, useMove } from "../../t
 export { useOpensWith } from "../../things/use-opens-with.ts";
 export { useOpenThing } from "../../things/use-view-order.ts";
 export { useDrawingApp } from "../../things/view-host.ts";
-export type { Access, Held, PlainAccess, Read, ReadData, StateName, ValueOf } from "./web/access.ts";
+export type { Access, Held, Owned, PlainAccess, Read, ReadData, StateName, ValueOf } from "./web/access.ts";
 export { type Action, type Result, useAction } from "./web/action.ts";
 export { type CodeColors, type ShownLines, useCodeColors, useWarmCodeColors } from "./web/code-colors.ts";
 export { codeLanguage } from "./web/code-language.ts";
@@ -356,6 +363,7 @@ export {
 	type SlotHandle,
 	type SlotStorage,
 	type SlotValue,
+	type StoredSlotValue,
 	slotOf,
 	usePageSlot,
 } from "./web/page-slot.ts";
@@ -419,10 +427,19 @@ export type WebPlugin<P extends string> = Plugin<P> & {
 	/** A side entry's token named `<plugin>.<short>`, its piece holding a `V` (target §18, `SessionParts`). */
 	sidePart<V>(short: string): SidePartToken<V>;
 	/**
-	 * A page slot named `<plugin>.<short>`: data kept for the page's life across plugin reloads, at its first `initial`
-	 * per part; with `stored`, in browser storage per person and device too (`usePageSlot`, `slotOf`).
+	 * A page slot named `<plugin>.<short>` whose value is JSON (`StoredSlotValue`: `null` says absence, as a record
+	 * can't hold `undefined`): data kept for the page's life across plugin reloads, at its first `initial` per part,
+	 * and with `stored` in browser storage per person and device too (`usePageSlot`, `slotOf`).
 	 */
-	pageSlot<T extends SlotValue>(short: string, options: PageSlotOptions<T>): PageSlot<T>;
+	pageSlot<T extends StoredSlotValue>(
+		short: string,
+		options: { readonly initial: T; readonly stored?: SlotStorage<T> },
+	): PageSlot<T>;
+	/**
+	 * A page slot named `<plugin>.<short>` of any data (`undefined` too): kept for the page's life across plugin
+	 * reloads, at its first `initial` per part, never stored (`usePageSlot`, `slotOf`).
+	 */
+	pageSlot<T extends SlotValue>(short: string, options: { readonly initial: T; readonly stored?: never }): PageSlot<T>;
 };
 
 /**

@@ -52,13 +52,13 @@ import {
 } from "@earendil-works/p4/v1/worker/harness";
 import {
 	DefaultsFields,
+	LocationInputOrNull,
 	LocationOrNull,
 	ModelChoiceOrNull,
 	type SessionDefaults,
 	SessionWorkspace,
 	ViewOrNull,
 } from "./contract.ts";
-import { moveWork } from "./move-work.ts";
 import { PlaceInput, placeOf } from "./place.ts";
 
 /** What the session's tools read of the worker's settings: the main conversation the agent thing names. */
@@ -97,7 +97,7 @@ function makeSession(here: SessionObjects["here"]) {
 			workspace: WorkspaceId,
 			name: str({ min: 1, max: 200 }),
 			model: opt(ModelChoiceOrNull),
-			location: opt(LocationOrNull),
+			location: opt(LocationInputOrNull),
 			shared: opt(bool()),
 		}),
 		structuredOutputSchema: obj({ session: SessionId }),
@@ -285,7 +285,10 @@ async function applyEdit(
 		if (session) await configure.setModel({ model }, ctx);
 		await configure.setModel({ conversation, model }, ctx);
 	}
-	if (configure !== undefined && to !== undefined) await moveWork(configure, conversation, to.location, ctx);
+	const moved =
+		configure !== undefined && to !== undefined
+			? await configure.moveLocation({ conversation, location: to.location }, ctx)
+			: undefined;
 	if (rename !== undefined && name !== undefined) await rename.setName({ name }, ctx);
 	if (rename !== undefined && opensWith !== undefined)
 		await rename.setOpensWith({ opensWith: opensWith === null ? null : { kind: "view", view: opensWith } }, ctx);
@@ -293,13 +296,13 @@ async function applyEdit(
 	return {
 		name: name ?? before.name,
 		model: model === undefined ? before.model : model,
-		location: to === undefined ? before.location : to.location,
+		location: moved === undefined ? before.location : moved,
 		shared: shared ?? before.shared,
 		opensWith: opensWith === undefined ? before.opensWith : opensWith,
 		note:
-			to === undefined || to.location === null
+			to === undefined || moved === undefined || moved === null
 				? "Settings written; a model or location applies from your next run (after this answer)."
-				: `You'll work in ${to.location.folder} on ${to.name} from your next run (after this answer).`,
+				: `You'll work in ${moved.folder} on ${to.name} from your next run (after this answer).`,
 	};
 }
 

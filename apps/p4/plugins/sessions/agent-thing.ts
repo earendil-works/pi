@@ -2,8 +2,9 @@
 // (the archived subagents apart), its main conversation, its desired model and location and each conversation's own
 // choices (a subagent's tools allowlist, which only agents set, and whether it is archived), read from the agent
 // thing's store for whoever is let in on it, people and agents alike; reading it never starts the worker. Configure
-// gives the choices' writes, which check a model the session's providers offer and a move the machine rule allows
-// (`choice-checks.ts`); a person's move is their recent folder there. Its `making` writes A's row at the start location
+// gives the choices' writes, which check a model the session's providers offer and a move the machine rule allows,
+// placed on its machine (`choice-checks.ts`: the folder as the machine spells it is what is stored); a person's move is
+// their recent folder there. Its `making` writes A's row at the start location
 // the session's making resolved before the one commit of the session and A; its `made`, after that commit, records the
 // make in its maker's recent folders (a person's make only) from the make's own values (its input's location, A's
 // `createdAt`); its `deleted` (A went with its session, or the session's make was refused after A's `making`) stops the
@@ -18,9 +19,10 @@ import {
 	sessionOf,
 } from "@earendil-works/p4/v1";
 import { ServerRuntime, thingServer } from "@earendil-works/p4/v1/server";
-import { checkModel, checkMove } from "./choice-checks.ts";
+import { checkModel, placedMove } from "./choice-checks.ts";
 import { AgentKind } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { withPlacedLocation } from "./placed-fields.ts";
 import { AgentStore } from "./store.ts";
 
 /** Serves the agent kind on `host`. */
@@ -46,9 +48,11 @@ export function serveAgentThing(host: FacetHost<P4Principal>): void {
 					if (args.model !== null) await checkModel(runtime.value.host, session, args.model, ctx);
 					return store.setModel({ agentThing, ...args }, ctx);
 				},
-				moveLocation: async (args, ctx) => {
-					if (args.location !== null) await checkMove(session, args.location, caller, ctx);
-					return store.moveLocation({ agentThing, ...args, ...personOf(caller) }, ctx);
+				// Placed once: every write of the move stores the same spelling.
+				moveLocation: async ({ location, ...at }, ctx) => {
+					const placed = location === null ? null : await placedMove(session, location, caller, ctx);
+					await store.moveLocation({ agentThing, ...at, location: placed, ...personOf(caller) }, ctx);
+					return placed;
 				},
 				setCompaction: (args, ctx) => store.setCompaction({ agentThing, ...args }, ctx),
 				// A subagent's tools are the main agent's to choose: a person (or server code) is refused.
@@ -69,9 +73,8 @@ export function serveAgentThing(host: FacetHost<P4Principal>): void {
 						});
 					if (agent.model !== undefined && agent.model !== null)
 						await checkModel(runtime.value.host, session, agent.model, ctx);
-					if (agent.location !== undefined && agent.location !== null)
-						await checkMove(session, agent.location, caller, ctx);
-					return store.addAgent({ agentThing, agent }, ctx);
+					const placed = await withPlacedLocation(agent, (location) => placedMove(session, location, caller, ctx));
+					return store.addAgent({ agentThing, agent: placed }, ctx);
 				},
 			};
 		},

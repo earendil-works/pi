@@ -2,16 +2,17 @@
 // - the Radius thing's hold failing says why on the card, instead of drawing no card;
 // - while remote access is being turned on, Not now waits: put off meanwhile, the step's refusal would show nowhere;
 // - once Auth's attempt is done and the Radius thing takes it over, the card says it signs in, with neither Sign in nor
-//   Not now to press.
+//   Not now to press;
+// - a member present in Pi, no owner, gets no card and holds nothing for it.
 // The card in a browser on the real server: `setup-card.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { constant, BACKGROUND_CONTEXT as context, PI_WORKSPACE, Workspace } from "@earendil-works/p4/v1";
 import type { AttemptId } from "@earendil-works/p4/v1/auth";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, standIn } from "@earendil-works/p4/v1/testing/page";
-import { componentOf } from "@earendil-works/p4/v1/web";
+import { componentOf, useMe, useWorkspace } from "@earendil-works/p4/v1/web";
 import { SignInForm, type SignInFormProps } from "@earendil-works/p4/v1/web/auth";
 import { waitFor } from "@testing-library/dom";
 import { type AccountState, RadiusAccount } from "../contract.ts";
@@ -26,6 +27,8 @@ type Served = {
 	readonly signIn?: () => Promise<null>;
 	readonly setRemote?: () => Promise<null>;
 	readonly broken?: boolean;
+	/** Kim, a member present in Pi and no owner, reads Home (by default Anna, Pi's owner). */
+	readonly member?: boolean;
 };
 
 /** Auth's form, stood in: Sign in hands a done attempt over at once (`onDone`), and draws its `secondary`. */
@@ -43,13 +46,33 @@ function FakeSignInForm({ onDone, secondary }: SignInFormProps) {
 let page: PageStandIns | undefined;
 afterEach(() => page?.close(context));
 
-/** Home's card for Anna, Pi's owner, over the stand-in Radius thing. */
+/**
+ * Who reads the page, once Me answers and then one more answer came: Pi held by its id, its hold sent after a card's
+ * would be, so a card held for the reader would have held Pi (as "the Pi", `PI_WORKSPACE`) by then.
+ */
+function Reader() {
+	const me = useMe();
+	return me?.kind === "person" ? <Settled name={me.name} /> : null;
+}
+
+/** `name`, once Pi's info, held by its id, answered. */
+function Settled({ name }: { readonly name: string }) {
+	const held = useWorkspace(pi, INFO);
+	return <p data-reader="">{held.kind === "ready" && held.held.data.info.present ? name : ""}</p>;
+}
+
+const INFO = ["info"] as const;
+
+/** Home's card for Anna, Pi's owner (or Kim, a member: `member`), over the stand-in Radius thing. */
 async function card(served: Served): Promise<PageStandIns> {
 	const on = await pageStandIns(
 		{
 			// `ErrorLine`, the things plugin's.
 			builtIns: ["things"],
-			as: { person: ids.person("anna"), name: "Anna", owner: true },
+			as:
+				served.member === true
+					? { person: ids.person("kim"), name: "Kim" }
+					: { person: ids.person("anna"), name: "Anna", owner: true },
 			tree: {
 				workspace: pi,
 				kind: ids.kind("pi.things.pi"),
@@ -73,6 +96,7 @@ async function card(served: Served): Promise<PageStandIns> {
 						signOut: (args, ctx) => answer("signOut", args, ctx),
 						setSync: (args, ctx) => answer("setSync", args, ctx),
 						addMachine: (args, ctx) => answer("addMachine", args, ctx),
+						enroll: (args, ctx) => answer("enroll", args, ctx),
 						setModels: (args, ctx) => answer("setModels", args, ctx),
 						setTools: (args, ctx) => answer("setTools", args, ctx),
 						setRemote: async () => (served.setRemote ?? (async () => null))(),
@@ -83,7 +107,12 @@ async function card(served: Served): Promise<PageStandIns> {
 		context,
 	);
 	page = on;
-	on.render(<RadiusSetupCard />);
+	on.render(
+		<>
+			<RadiusSetupCard />
+			<Reader />
+		</>,
+	);
 	return on;
 }
 
@@ -132,5 +161,24 @@ describe("Home's Radius card", () => {
 		signing.reject(new Error("The Radius account changed."));
 		await present('[data-radius-setup="sign-in"] [data-providers-start]');
 		assert.match(document.querySelector('[data-radius-setup="sign-in"]')?.textContent ?? "", /account changed/);
+	});
+
+	it("shows a member present in Pi no card", async () => {
+		const on = await card({ member: true });
+		await waitFor(() =>
+			assert.equal(document.querySelector("[data-reader]")?.textContent, "Kim", "Me and then Pi's info answered"),
+		);
+		assert.ok(document.querySelector("[data-radius-setup]") === null, "no card");
+		assert.deepEqual(
+			on.frames
+				.holds()
+				.filter(
+					({ contract, params }) =>
+						contract === Workspace.name && params === JSON.stringify({ workspace: PI_WORKSPACE }),
+				),
+			[],
+			"the Pi not held for a card",
+		);
+		assert.deepEqual(on.errors, []);
 	});
 });

@@ -14,7 +14,8 @@
 // where the person may not use the machine, finds nothing. A folder's chip adds its folder as a place (`scope`: a
 // folder's label ends in a slash), so "@~/notes/ @todo" finds `todo.md` there. Its chip is the generic one; a click on
 // a sent one opens the File pane beside the conversation at the file, a folder's the Files pane at the folder
-// (`OpenAt`'s `side`, where the session shows with a side pane).
+// (`OpenAt`'s `side`, where the session shows with a side pane); one dragged out carries its full path as text, and
+// for a host that takes files a file's own bytes (`file-drag.ts`).
 // The paths a conversation's answers write are read where it works (`PathReader`, once per conversation: its start,
 // its machine's `Files`): a path is a file mention once the machine says it names a file or a folder (`filePathRead`);
 // until then, and outside a session, it shows as written.
@@ -32,6 +33,7 @@ import {
 } from "@earendil-works/p4/v1/web/mentions";
 import { useEffect, useMemo } from "react";
 import { useFailureText } from "./failure-text.ts";
+import { fileDragFile } from "./file-drag.ts";
 import { FileMention, type FileSubject } from "./file-mention.ts";
 import { fileOpenAt, folderScope, isPathQuery } from "./file-open.ts";
 import { filePathRead } from "./file-path.ts";
@@ -48,6 +50,8 @@ export function fileMentionPage(self: FacetSelf): void {
 		source: FileSource,
 		open: fileOpenAt,
 		describe: () => messages.message("fileMention"),
+		dragText: ({ path }) => path,
+		dragFile: fileDragFile,
 		scope: folderScope,
 		pathReader: FilePathReader,
 	});

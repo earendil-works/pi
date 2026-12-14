@@ -8,17 +8,29 @@
 import { type Admission, deny, type FacetHost, KindName, type P4Principal } from "@earendil-works/p4/v1";
 import { MachineConnections } from "@earendil-works/p4/v1/server/environments";
 import { ListedFolder, ListedMachine } from "./listed-location.ts";
-import { admitPartiesByMachineRule, followLocation, LINGER_MS, type Look, READING, watchOn } from "./location-lists.ts";
+import {
+	admitPartiesByMachineRule,
+	followLocation,
+	LINGER_MS,
+	type Look,
+	type Looked,
+	orderedRows,
+	READING,
+	statusOf,
+	watchOn,
+} from "./location-lists.ts";
+import { LookStatus } from "./look-status.ts";
 import type { Where } from "./machine-paths.ts";
 import { promptPlugin } from "./plugin.ts";
-import { foundSkills, skillsWatchTargets } from "./skills-found.ts";
-import { type FoundSkills, type Skill, SkillsFound, SkillsList, type Skipped } from "./skills-list.ts";
+import { coversSkills, type FoundSkillsAt, foundSkills, skillsWatchTargets } from "./skills-found.ts";
+import { SkillOrder, SkillsList, SkippedOrder } from "./skills-list.ts";
 
 /** The skills at one location, found once for every holder (see the file's head). Server only. */
 export const SkillsAt = promptPlugin.local("skills-at", {
-	version: 1,
+	// 3: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
+	version: 3,
 	params: { machine: ListedMachine, kind: KindName, folder: ListedFolder },
-	members: { skills: SkillsFound },
+	members: { status: LookStatus, skills: SkillOrder, skipped: SkippedOrder },
 });
 
 /** Serves `SkillsList` and `SkillsAt` on `host`. */
@@ -26,11 +38,14 @@ export function serveSkillsList(host: FacetHost<P4Principal>): void {
 	host.serve(
 		SkillsAt,
 		({ machine, kind, folder }, self) => {
-			const shown = self.writable<SkillsFound>(READING);
+			const shown = self.writable<Looked<FoundSkillsAt>>(READING);
 			const keep = self.registry(MachineConnections);
 			self.onLive((ctx) => followLocation({ machine, kind, folder, keep, shown }, SKILLS_LOOK, ctx));
-			// A writable is a native value: the member is its JSON derive.
-			return { skills: self.derive([shown], ([found]) => found) };
+			return {
+				status: self.derive([shown], ([looked]) => statusOf(looked)),
+				skills: self.ordered(orderedRows(shown, SkillOrder, (found) => found.skills)),
+				skipped: self.ordered(orderedRows(shown, SkippedOrder, (found) => found.skipped)),
+			};
 		},
 		{ linger: LINGER_MS },
 	);
@@ -38,7 +53,12 @@ export function serveSkillsList(host: FacetHost<P4Principal>): void {
 		SkillsList,
 		({ machine, folder }, _principal, { kind }, self) => {
 			const at = self.get(SkillsAt, { machine, kind, folder });
-			return { skills: at.skills };
+			// Read whole: Settings shows every skill and a worker needs every name.
+			return {
+				status: at.status,
+				skills: self.list("skills", at.skills).value,
+				skipped: self.list("skipped", at.skipped).value,
+			};
 		},
 		{
 			admit: (params, principal, self) => admitPartiesByMachineRule(params, principal, self, NOT_A_PARTY),
@@ -47,34 +67,14 @@ export function serveSkillsList(host: FacetHost<P4Principal>): void {
 }
 
 /** How the skills at a location are looked at: on its machine alone. */
-const SKILLS_LOOK: Look<FoundSkills> = {
-	watch: async (host, folder, poke, context) => {
+const SKILLS_LOOK: Look<FoundSkillsAt> = {
+	watch: async (host, folder, found, poke, context) => {
 		const where: Where = { env: host.env, home: host.home, folder };
-		return watchOn(host.env, await skillsWatchTargets(where, context), poke, context);
+		return watchOn(host.env, await skillsWatchTargets(where, found, context), poke, context);
 	},
 	look: (host, folder, context) => foundSkills({ env: host.env, home: host.home, folder }, context),
-	same: (a, b) =>
-		a.skills.length === b.skills.length &&
-		a.skipped.length === b.skipped.length &&
-		a.skills.every((skill, i) => sameSkill(skill, b.skills[i]!)) &&
-		a.skipped.every((skipped, i) => sameSkipped(skipped, b.skipped[i]!)),
+	sameWatch: coversSkills,
 };
-
-/** Whether two skills are the same, field by field. */
-function sameSkill(a: Skill, b: Skill): boolean {
-	return (
-		a.name === b.name &&
-		a.description === b.description &&
-		a.path === b.path &&
-		a.source === b.source &&
-		a.disableModelInvocation === b.disableModelInvocation
-	);
-}
-
-/** Whether two skipped files are the same, field by field. */
-function sameSkipped(a: Skipped, b: Skipped): boolean {
-	return a.path === b.path && a.source === b.source;
-}
 
 /** The denial of the server itself: the list is for people and agents, by the machine rule. */
 const NOT_A_PARTY: Admission<never> = deny("prompt: the skills list is for people and agents");

@@ -21,7 +21,6 @@ import {
 	useMessageText,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import {
 	memo,
 	type ReactElement,
@@ -159,13 +158,7 @@ export function ActivityRow(props: {
 					press === undefined
 						? undefined
 						: (line, { value }) => (
-								<button
-									{...line}
-									{...PANE_OPENS}
-									type="button"
-									aria-expanded={open}
-									onClick={() => press(value)}
-								/>
+								<button {...line} type="button" aria-expanded={open} onClick={() => press(value)} />
 							)
 				}
 			>

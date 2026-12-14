@@ -4,14 +4,14 @@
 // no caller and touches no secret: `McpSignIns` (`sign-ins.ts`) is its one writer, and the connection
 // (`connection.ts`) follows what it holds. A new address drops the sign-in (it was the old address's); a selected token
 // whose address changed meanwhile is refused. Version 2 renamed the token and listed the retired ones, version 3 added
-// the source; older documents migrate when read.
+// the source, version 4 stores a folder unbounded (a Windows one too); older documents migrate when read.
 
 import {
 	arr,
 	bool,
 	type Ctx,
 	type FacetHost,
-	FolderPath,
+	FolderColumn,
 	keyed,
 	lit,
 	method,
@@ -29,7 +29,7 @@ import { mcpPlugin } from "./plugin.ts";
 /** A transport as stored: the contract's, unbounded (the arguments' schemas bound it). */
 const StoredTransport = union([
 	obj({ kind: lit("http"), url: str() }),
-	obj({ kind: lit("stdio"), command: str(), args: arr(str()), folder: opt(FolderPath) }),
+	obj({ kind: lit("stdio"), command: str(), args: arr(str()), folder: opt(FolderColumn) }),
 	nul(),
 ]);
 
@@ -46,18 +46,20 @@ export type StoredServer = Static<typeof Stored>;
  * Version 1's stored server: its transport, and (stored by a build that never shipped, at the same version) its token
  * as `secret` with the retired ones.
  */
-export const StoredV1 = obj({ transport: StoredTransport, secret: opt(str()), retired: opt(arr(str())) });
+const StoredV1 = obj({ transport: StoredTransport, secret: opt(str()), retired: opt(arr(str())) });
 
 /** Version 2's stored server: no source. */
-export const StoredV2 = obj({ transport: StoredTransport, token: str(), retired: arr(str()) });
+const StoredV2 = obj({ transport: StoredTransport, token: str(), retired: arr(str()) });
 
-/** A server stored by version `from` (1 or 2) as version 3 stores it. */
+/** A server stored by version `from` (1 to 3) as version 4 stores it. */
 function migrateServer(old: object, from: number): StoredServer {
 	if (from === 1) {
 		// Version 1's documents are that version's (the store checked them when they were written).
 		const v1 = old as Static<typeof StoredV1>;
 		return { transport: v1.transport, source: "", token: v1.secret ?? "", retired: v1.retired ?? [] };
 	}
+	// Version 3's documents are version 4's shape, their folder checked by a stricter schema when they were written.
+	if (from === 3) return old as StoredServer;
 	// The only other older version is 2, checked when it was written.
 	return { ...(old as Static<typeof StoredV2>), source: "" };
 }
@@ -65,7 +67,7 @@ function migrateServer(old: object, from: number): StoredServer {
 /** Every MCP server's data, by its id; absent until made (`at` answers no transport). */
 const Servers = mcpPlugin.document("servers", {
 	schema: Stored,
-	version: 3,
+	version: 4,
 	keyed: true,
 	persist: true,
 	initial: (): StoredServer => ({ transport: null, source: "", token: "", retired: [] }),
@@ -77,7 +79,8 @@ const Servers = mcpPlugin.document("servers", {
 /** The MCP servers' data and its writes. */
 export const McpStore = mcpPlugin.local("store", {
 	// 2: tokens and ids; 3: a server's `source`, set by `make`; 4: `setToken` answers whether it selected the token.
-	version: 4,
+	// 5: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
+	version: 5,
 	params: {},
 	members: {
 		/** MCP server `key`'s data: `get` answers `undefined` until it is made, `at` no transport. */

@@ -24,7 +24,7 @@ export function useMarkRead(session: SessionId): (answeredAt: EpochMs) => void {
 				waiting.current = answeredAt;
 				return;
 			}
-			markRead(marks, session, answeredAt, BACKGROUND_CONTEXT).catch((failure: unknown) =>
+			markRead(marks.plain, session, answeredAt, BACKGROUND_CONTEXT).catch((failure: unknown) =>
 				reportError("coding: marking a session read failed", failure, BACKGROUND_CONTEXT),
 			);
 		},

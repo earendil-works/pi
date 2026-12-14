@@ -13,7 +13,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { DESKTOP, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import { insertText, type PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
-import type { TemplatesFound } from "../templates-list.ts";
+import type { FoundTemplates } from "../templates-list.ts";
 import { byLocation, type PromptWorld, promptComposer, WORK } from "./composer-stand-ins.tsx";
 
 /** The user's template, in This device's home. */
@@ -25,7 +25,7 @@ const REVISE = {
 } as const;
 
 /** The world's templates: at `WORK` the project's `review` and the user's; at the home the user's. */
-const TEMPLATES = byLocation<TemplatesFound>(
+const TEMPLATES = byLocation<FoundTemplates>(
 	{
 		kind: "found",
 		templates: [

@@ -5,9 +5,13 @@
 // screen, reattached from the start; a program that ended while the server was away keeps its exit code, one whose
 // kept terminal is gone ends with none; an ended program keeps its screen (its last title) until its row goes; a close
 // whose kill the machine refuses is refused, the program and its row kept; an archived session's terminals are killed
-// and their rows deleted.
+// and their rows deleted; a Windows machine is refused a terminal in words, before its daemon is asked (its PTY is
+// Unix only); a terminal opened at a typed folder works and is stored at the folder as the machine spells it, a missing
+// one or a file refused in words.
 
 import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
@@ -70,6 +74,21 @@ async function typed(terminal: TerminalId, line: string, shown: string): Promise
 }
 
 describe("opening", () => {
+	it("refuses a terminal on a Windows machine in words, its daemon never asked", async (t) => {
+		const keep = (await w.server.host.registry(MachineConnections, context)).value;
+		const machine = await keep.reach(w.device, ThisDevice.name, context);
+		assert.ok(machine?.terminals);
+		// This device as a Windows machine's host, for this case: the keeper hands the same host to the terminals plugin.
+		const host: { platform: string } = machine;
+		host.platform = "windows";
+		t.after(() => {
+			host.platform = "posix";
+		});
+		const opened = t.mock.method(machine.terminals, "open");
+		await refused(open(), "invalid", "noWindowsTerminals");
+		assert.equal(opened.mock.callCount(), 0);
+	});
+
 	it("closes a kept program that arrives after its row was closed", async (t) => {
 		const keep = (await w.server.host.registry(MachineConnections, context)).value;
 		const machine = await keep.reach(w.device, ThisDevice.name, context);
@@ -105,6 +124,22 @@ describe("opening", () => {
 		assert.equal((await open()) === terminal, false);
 		const numbers = (await rowsWhen((rows) => rows.length === 2, "two rows")).map(({ number }) => number);
 		assert.deepEqual(numbers, [1, 2]);
+	});
+
+	it("opens at the folder as the machine spells it: a typed spelling is placed before its row is written", async () => {
+		await mkdir(join(w.dir, "src"));
+		const at = { machine: w.device, folder: `${w.dir}/./src/` };
+		await as(w, w.owner, (terminals, ctx) => terminals.open({ at, size: { cols: 80, rows: 24 } }, ctx));
+		const [row] = await rowsWhen((rows) => rows.length === 1, "the row");
+		assert.deepEqual(row?.location, { machine: w.device, folder: join(w.dir, "src") });
+		// Placed through the machine the host reached for its terminals, refused in the terminals' own words.
+		const openAt = (folder: string) =>
+			as(w, w.owner, (terminals, ctx) =>
+				terminals.open({ at: { machine: w.device, folder }, size: { cols: 80, rows: 24 } }, ctx),
+			);
+		await refused(openAt(join(w.dir, "missing")), "invalid", "folderMissing");
+		await writeFile(join(w.dir, "a.txt"), "");
+		await refused(openAt(join(w.dir, "a.txt")), "invalid", "notAFolder");
 	});
 });
 

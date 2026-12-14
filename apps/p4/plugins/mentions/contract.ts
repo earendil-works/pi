@@ -1,9 +1,10 @@
 // The mentions plugin's contract (`@earendil-works/p4/v1/mentions`, target §6, §18): a mention type, declared once as
 // data by its owner (`defineMentionType`: its name and the schema of what a mention of it names, its `subject`); where
 // a mention is looked for and shown (`MentionWhere`, and the places a source looks in, `MentionScope`); a mention as
-// the composer holds it (`MentionChip`) and as a send carries it (`MentionPart`); the session worker's `Mentions`
-// object, whose `check` says which mentions the agent may read; and the plugin's own types, people and agents
-// (`PartyMention`) and workspaces (`WorkspaceMention`). Data only; every facet imports it.
+// the composer holds it (`MentionChip`) and as a send and a drag carry it (`MentionPart`, made typed by `mentionPart`);
+// the session worker's `Mentions` object, whose `check` says which mentions the agent may read; the type of a thing
+// kind's mentions (`thingMentionType`, `ThingSubject`); and the plugin's own types, people and agents (`PartyMention`)
+// and workspaces (`WorkspaceMention`). Data only; every facet imports it.
 
 import {
 	arr,
@@ -19,11 +20,13 @@ import {
 	SessionId,
 	type Static,
 	str,
+	ThingId,
+	type ThingKind,
 	union,
 	unknown,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ConversationKey, type Location } from "@earendil-works/p4/v1/harness";
+import { ConversationKey, type LocationInput } from "@earendil-works/p4/v1/harness";
 import { mentionsPlugin } from "./plugin.ts";
 
 // The plugin's message catalog, for translations (`translations-de`).
@@ -72,7 +75,7 @@ export function defineMentionType<R extends JsonValue>(name: string, subject: Sc
  */
 export type MentionScope = {
 	readonly workspace: WorkspaceId;
-	readonly location?: Location | null | undefined;
+	readonly location?: LocationInput | null | undefined;
 };
 
 /** Where a source looks and where a chip shows: the workspace, and inside a session its id and conversation. */
@@ -101,6 +104,11 @@ export const MentionPart = obj({
 
 /** A mention as a send carries it (see `MentionPart`). */
 export type MentionPart = Static<typeof MentionPart>;
+
+/** A mention of `type` naming `subject`, labelled `label`, as a send and a drag carry it: its subject typed by its type. */
+export function mentionPart<R extends JsonValue>(type: MentionType<R>, subject: R, label: string): MentionPart {
+	return { kind: "mention", type: type.name, subject, label };
+}
 
 /** How many mentions one message carries at most (a send's, a `check`'s): a message's, with room. */
 export const MENTIONS_MAX = 100;
@@ -148,6 +156,20 @@ export type PartySubject = Static<typeof PartySubject>;
 
 /** People and agents: the plugin's own mention type (target §18), which the composer's `@` lists first. */
 export const PartyMention = defineMentionType(mentionsPlugin.id("party"), PartySubject);
+
+/** What a thing kind's mention names: the workspace it was mentioned from (where a click opens it) and the thing. */
+export const ThingSubject = obj({ workspace: WorkspaceId, thing: ThingId });
+
+/** What a thing kind's mention names (see `ThingSubject`). */
+export type ThingSubject = Static<typeof ThingSubject>;
+
+/**
+ * The mention type of things of `Kind`, named as the kind: what `thingMention` makes mentionable on the page and the
+ * worker, and what a part naming one of its things builds a mention with (`mentionPart`, a row dragged).
+ */
+export function thingMentionType(Kind: Pick<ThingKind, "name">): MentionType<ThingSubject> {
+	return defineMentionType(Kind.name, ThingSubject);
+}
 
 /** What a workspace mention names: a workspace (a place, never a session), by id. */
 export const WorkspaceSubject = obj({ workspace: WorkspaceId });

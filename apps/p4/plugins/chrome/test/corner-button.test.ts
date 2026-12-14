@@ -1,75 +1,16 @@
-// The corner button (`corner-button.tsx`) in a browser: a view that takes the whole page, a workspace's or a thing's,
-// gets no bar, only the corner button (Elanor's secondary icon button, the surface behind it): on a wide viewport a
-// menu with Home, the switcher's apps and the account's entries; on a phone the apps sheet with the same;
-// the viewport widening with the sheet open takes the sheet and its history entry with it; no view's own layers cover
-// it. A failed Sign out shows under it, in the menu on a wide viewport (it stays open) and in the sheet on a phone, the
+// The corner button (`corner-button.tsx`) in a browser: over a whole-page view, the viewport widening with the apps
+// sheet open takes the sheet and its history entry with it; no view's own layers cover it (its menu and sheet, a
+// workspace's and a thing's whole-page view, the secondary button: `corner-button.test.tsx`, ERNDL-1768). A failed Sign out shows under it, in the menu on a wide viewport (it stays open) and in the sheet on a phone, the
 // page staying signed in; a second click signs out. In an app (ERNDL-1209) it keeps to the titlebar area's top and end,
 // at both widths. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import { setTitlebarArea, titlebarAreas, token } from "../../../test/titlebar-area.ts";
-import { at, chromePage, ERROR_TEXT, failSignOut, restoreSignOut, SIGN_OUT_FAILED } from "./chrome-page.ts";
+import { chromePage, ERROR_TEXT, failSignOut, restoreSignOut, SIGN_OUT_FAILED } from "./chrome-page.ts";
 
 describe("the corner button", { skip: BROWSER_SKIP }, () => {
-	it("stands alone over a whole-page view: Home, the apps and the account in its menu", async () => {
-		await chromePage("anna", async (page, { pi, A }) => {
-			await page.open(`/w/${pi}/${A}?view=p4-test-app.whole`);
-			await page.browser.wait(`document.querySelector("[data-whole]") !== null`);
-			assert.equal(await page.browser.evaluate(`document.querySelector("[data-top-bar]") === null`), true);
-			// Mario on his phone, ERNDL-1271: with no background it got lost over a view's content.
-			assert.equal(
-				await page.browser.evaluate(`document.querySelector("[data-corner-button]").dataset.hierarchy`),
-				"secondary",
-			);
-			await page.browser.click("[data-corner-button]");
-			await page.browser.wait(
-				`document.querySelector('[data-corner-popup] [data-switcher-app="p4-test-app.global"]') !== null`,
-			);
-			await page.browser.wait(`document.querySelector("[data-corner-popup] [data-account-sign-out]") !== null`);
-			await page.browser.click(`[data-corner-popup] [data-switcher-home]`);
-			await page.browser.wait(`location.pathname === "/"`);
-			await page.browser.wait(`document.querySelector("[data-top-bar]") !== null`);
-		});
-	});
-
-	// keeper-p3, piece B's docs pass: test 5's thing view.
-	it("stands alone over a thing's whole-page view too, its menu Home and the apps", async () => {
-		await chromePage(
-			"anna",
-			async (page, { pi, A }, writes) => {
-				const card = await writes.thing("Card", { kind: ids.kind("p4-test-chrome-kinds.card") });
-				await page.open(`/w/${pi}/${A}/t/${card}?view=p4-test-chrome-kinds.poster`);
-				await page.browser.wait(`document.querySelector('[data-frame][data-area="page"]') !== null`);
-				assert.equal(await page.browser.evaluate(`document.querySelector("[data-top-bar]") === null`), true);
-				await page.browser.click("[data-corner-button]");
-				await page.browser.wait(
-					`document.querySelector('[data-corner-popup] [data-switcher-app="p4-test-app.global"]') !== null`,
-				);
-				await page.browser.click(`[data-corner-popup] [data-switcher-app="p4-test-app.global"]`);
-				await at(page, `/w/${pi}/${A}/t/${card}?app=p4-test-app.global`);
-				await page.browser.wait(`document.querySelector("[data-top-bar]") !== null`);
-			},
-			{ plugins: ["test/plugins/chrome-kinds"] },
-		);
-	});
-
-	it("opens the apps sheet on a phone, with the account's entries", async () => {
-		await chromePage(
-			"anna",
-			async (page, { pi, A }) => {
-				await page.open(`/w/${pi}/${A}?view=p4-test-app.whole`);
-				await page.browser.click("[data-corner-button]");
-				await page.browser.wait(`document.querySelector("[data-apps-sheet] [data-account-me]") !== null`);
-				await page.browser.back();
-				await page.browser.wait(`document.querySelector("[data-apps-sheet]") === null`);
-				await at(page, `/w/${pi}/${A}?view=p4-test-app.whole`);
-			},
-			{ viewport: PHONE },
-		);
-	});
-
 	for (const viewport of [DESKTOP, PHONE]) {
 		const size = viewport.phone ? "phone" : "desktop";
 		it(`keeps to an app's titlebar area, its top and end (${size}; ERNDL-1209)`, async () => {

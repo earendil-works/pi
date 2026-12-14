@@ -3,7 +3,7 @@
 // test reads it (`CarryProbe.applied`).
 
 import { contribute, defineFacet, method, nul, obj, str, union } from "@earendil-works/p4/v1";
-import { RestoreCarryOvers } from "@earendil-works/p4/v1/server/backup";
+import { RestoreCarryOvers, restoreCarryOver } from "@earendil-works/p4/v1/server/backup";
 import { CarryProbe } from "./contract.ts";
 import { backupProbePlugin } from "./plugin.ts";
 
@@ -42,14 +42,14 @@ export default defineFacet((host) => {
 	contribute(host, backupProbePlugin.id("carry-over"), (self) => {
 		const store = self.get(TextStore, {});
 		self.contribute(RestoreCarryOvers, [
-			{
+			restoreCarryOver(str(), {
 				name: backupProbePlugin.id("text"),
 				stage: "sign-ins",
 				exported: (ctx) => store.read({ slot: "set" }, ctx),
-				apply: async (record, ctx) => {
-					await store.put({ slot: "applied", text: String(record) }, ctx);
+				apply: async (text, ctx) => {
+					await store.put({ slot: "applied", text }, ctx);
 				},
-			},
+			}),
 		]);
 	});
 });

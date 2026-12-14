@@ -3,7 +3,9 @@
 // changing draws that session's line alone (the list keeps an unchanged row's object), its problem in the reader's
 // words with its details apart. Each loaded session named by one
 // names hold per page (`useTargetNames`), none holding a `Workspace`: one the reader may not hold keeps the generic
-// label, a rename draws its line alone, More to 100 and 150 names every row in the list's order. While backups are on,
+// label, a rename draws its line alone, More to 100 and 150 names every row in the list's order. A folder picked while
+// the last pick's call is out goes too. Read only (seen from a place below Pi), the owner sees the rows with nothing to
+// change, and no sessions' states while no place is chosen (`web.test.ts` moved it, ERNDL-1768). While backups are on,
 // the note to keep the recovery key and the secrets plugin's row show for Pi's owner only, not while off or read only.
 // The part in a browser on the real server: `web.test.ts`.
 
@@ -15,11 +17,13 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	type EpochMs,
+	type FolderPath,
 	ordered,
 	TargetNames,
 	Translations,
 	Workspace,
 } from "@earendil-works/p4/v1";
+import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
@@ -30,7 +34,7 @@ import {
 } from "@earendil-works/p4/v1/testing/page";
 import { componentOf, useThing } from "@earendil-works/p4/v1/web";
 import { RecoveryKeyRow } from "@earendil-works/p4/v1/web/secrets";
-import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
+import { LocationPicker, type LocationPickerProps } from "@earendil-works/p4/v1/web/sessions";
 import { waitFor } from "@testing-library/dom";
 import { BackupSettings, SETTINGS_READ } from "../backup-settings.tsx";
 import { BackupKind, type BackupTargetId, type Counts } from "../contract.ts";
@@ -48,11 +52,11 @@ const TEXTS = defineFacet((_host, self) => {
 /** A part's route: none. */
 const NO_ROUTE = { value: undefined, inner: [], go: () => {}, replace: () => {} };
 
-/** The part, held as its host holds it, read only unless `readOnly` says otherwise. */
-function Part({ readOnly = true }: { readonly readOnly?: boolean }) {
+/** The part, held as its host holds it (read-only unless `editing`). */
+function Part({ editing = false }: { readonly editing?: boolean }) {
 	const hold = useThing(BackupKind, pi, backup, SETTINGS_READ);
 	return hold.kind === "ready" ? (
-		<BackupSettings held={hold.held} readOnly={readOnly} route={NO_ROUTE} thing={backup} workspace={pi} />
+		<BackupSettings held={hold.held} readOnly={!editing} route={NO_ROUTE} thing={backup} workspace={pi} />
 	) : null;
 }
 
@@ -251,7 +255,7 @@ async function settingsFor(owner: boolean, enabled: boolean, readOnly: boolean):
 		},
 		context,
 	);
-	page.render(<Part readOnly={readOnly} />);
+	page.render(<Part editing={!readOnly} />);
 	// Drawn once its counts are in, Me read by then (the things list that drew the part reads it first).
 	await waitFor(() => assert.equal(document.querySelector('[data-backup-count="synced"]')?.textContent, "0"));
 	return page;
@@ -289,5 +293,136 @@ describe("the note to keep the recovery key", () => {
 			await page.close(context);
 			page = undefined;
 		}
+	});
+});
+
+/** The folder picker's stand-in (the sessions plugin's): its words alone without `onChange`, else its button. */
+function Picker({ onChange }: LocationPickerProps) {
+	return onChange === undefined ? (
+		<span data-sessions-location-words="">Choose</span>
+	) : (
+		<button data-sessions-location="" type="button">
+			Choose
+		</button>
+	);
+}
+
+describe("the backup thing's Settings part read only", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	it("shows the owner its rows with nothing to change", async () => {
+		page = await pageStandIns(
+			{
+				builtIns: ["things"],
+				facets: [{ name: "backup-test-texts", facet: TEXTS }],
+				components: [componentOf(LocationPicker, Picker)],
+				tree: {
+					workspace: pi,
+					kind: ids.kind("pi.things.pi"),
+					name: "Pi",
+					things: [{ thing: backup, kind: BackupKind.name, name: "Backup", ticks: ["manage"] }],
+				},
+				serve: [
+					standIn(BackupKind, ({ answer }) => ({
+						enabled: () => constant(false),
+						target: () => constant(null),
+						server: () => constant(null),
+						counts: () => constant({ synced: 0, retrying: 0, paused: 0, stopped: 0 }),
+						setEnabled: (args, ctx) => answer("setEnabled", args, ctx),
+						setTarget: (args, ctx) => answer("setTarget", args, ctx),
+						isNew: (args, ctx) => answer("isNew", args, ctx),
+						backupsIn: (args, ctx) => answer("backupsIn", args, ctx),
+						restore: (args, ctx) => answer("restore", args, ctx),
+						restoring: () => constant({ kind: "idle" }),
+						cancelRestore: (args, ctx) => answer("cancelRestore", args, ctx),
+					})),
+				],
+			},
+			context,
+		);
+		page.render(<Part />);
+		await waitFor(() =>
+			assert.ok(
+				document.querySelector("[data-backup-settings] [data-sessions-location-words]") !== null,
+				"the rows",
+			),
+		);
+		assert.ok(document.querySelector("[data-backup-enabled]")?.hasAttribute("data-disabled"), "the switch read only");
+		// No place chosen: no sessions' states to show (a state is a place's).
+		for (const absent of [
+			"[data-backup-target] [data-sessions-location]",
+			"[data-backup-radius]",
+			"[data-backup-clear]",
+			"[data-backup-state]",
+		])
+			assert.ok(document.querySelector(absent) === null, `no ${absent}`);
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+/** A folder picker that picks `~/a`, then `~/b`, on its two buttons. */
+function TwoFolders({ onChange }: LocationPickerProps) {
+	const machine = "this-device" as MachineId;
+	return (
+		<>
+			<button type="button" onClick={() => onChange?.({ machine, folder: "~/a" as FolderPath })}>
+				a
+			</button>
+			<button type="button" onClick={() => onChange?.({ machine, folder: "~/b" as FolderPath })}>
+				b
+			</button>
+		</>
+	);
+}
+
+// ERNDL-1793: a pick while the one before is out goes too (`overlap`): the latest wins, as before.
+describe("where backups go", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	it("takes a second folder picked while the first one's call is out: both go, the latest last", async () => {
+		const picked: string[] = [];
+		const answers: (() => void)[] = [];
+		page = await pageStandIns(
+			{
+				builtIns: ["things"],
+				components: [componentOf(LocationPicker, TwoFolders)],
+				tree: {
+					workspace: pi,
+					kind: ids.kind("pi.things.pi"),
+					name: "Pi",
+					things: [{ thing: backup, kind: BackupKind.name, name: "Backup", ticks: ["manage"] }],
+				},
+				serve: [
+					standIn(BackupKind, ({ answer }) => ({
+						enabled: () => constant(true),
+						target: () => constant(null),
+						server: () => constant(null),
+						counts: () => constant({ synced: 0, retrying: 0, paused: 0, stopped: 0 }),
+						setEnabled: (args, ctx) => answer("setEnabled", args, ctx),
+						setTarget: (args) =>
+							new Promise<null>((resolve) => {
+								picked.push(JSON.stringify(args?.settings));
+								answers.push(() => resolve(null));
+							}),
+						isNew: (args, ctx) => answer("isNew", args, ctx),
+						backupsIn: (args, ctx) => answer("backupsIn", args, ctx),
+						restore: (args, ctx) => answer("restore", args, ctx),
+						restoring: () => constant({ kind: "idle" }),
+						cancelRestore: (args, ctx) => answer("cancelRestore", args, ctx),
+					})),
+				],
+			},
+			context,
+		);
+		page.render(<Part editing />);
+		await page.user.click(await page.screen.findByRole("button", { name: "a" }));
+		await waitFor(() => assert.equal(picked.length, 1));
+		await page.user.click(page.screen.getByRole("button", { name: "b" }));
+		await waitFor(() => assert.equal(picked.length, 2, "the second pick went with the first still out"));
+		assert.ok(picked[0]!.includes("~/a") && picked[1]!.includes("~/b"), "in order");
+		for (const answer of answers) answer();
+		assert.deepEqual(page.errors, []);
 	});
 });

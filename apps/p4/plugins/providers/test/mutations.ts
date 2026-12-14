@@ -150,7 +150,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "activation removes unselected credentials (the secrets plugin's keepOnly)",
 		file: "plugins/secrets/server.ts",
-		find: "if (token !== kept) await removeValue(things, values, { token, thing }, context);",
+		find: "if (!kept.has(token)) await removeValue(things, values, { token, thing }, context);",
 		replace: "void kept;",
 		tests: [`${P}/test/model-provider-store.test.ts`],
 		fails: "activation retained an unused credential",
@@ -360,8 +360,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a session's model rows are named as its list names them",
 		file: `${P}/contract.web.ts`,
-		find: "name: names[provider] ?? providerName,",
-		replace: "name: providerName,",
+		find: "rows.push({ provider, name, providerName, models: models.rows });",
+		replace: "rows.push({ provider, name: providerName, providerName, models: models.rows });",
 		tests: [`${P}/test/contract.web.test.tsx`],
 	},
 	{

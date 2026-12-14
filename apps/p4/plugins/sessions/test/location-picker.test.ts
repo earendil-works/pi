@@ -1,5 +1,5 @@
 // The folder picker (`location-picker.tsx`, `location-sheet.tsx`) in a browser on the real server, at the phone's and
-// the desktop's widths, light and dark: the start screen's pill reads This device's home ("This device · ~"); a press
+// the desktop's widths (a sheet and a popover; one scheme: the looks assert the same): the start screen's pill reads This device's home ("This device · ~"); a press
 // opens the choices (a sheet on a phone, its one history entry; a popover on a desktop, none): This device with its
 // check, Home with the home's full path, the person's recent folders there and Browse…; Browse… is the files plugin's
 // folder picker inline, listing the home's folders a level at a time (crumbs from `~`, a filter over the names), "Use
@@ -92,9 +92,7 @@ async function madeAt(page: OpenedPage, folder: string): Promise<void> {
 describe("the folder picker", { skip: BROWSER_SKIP }, () => {
 	for (const [viewport, scheme] of [
 		[PHONE, "light"],
-		[PHONE, "dark"],
 		[DESKTOP, "light"],
-		[DESKTOP, "dark"],
 	] as const) {
 		const look = `${viewport.phone ? "phone" : "desktop"}, ${scheme}`;
 		it(`picks a folder: Home, a recent folder, Browse… and Use (${look})`, async () => {

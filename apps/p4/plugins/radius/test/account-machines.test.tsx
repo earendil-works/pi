@@ -1,15 +1,15 @@
 // The Radius thing's machines (`account-machines.tsx`, `enrollment-sheet.tsx`) on page stand-ins:
 // - with 20 machines listed, one going offline renders that machine's row alone (the list keeps every other row);
 // - an enrollment code works once, so each opening of "Add a machine" asks Radius for a fresh code; reopened while an
-//   earlier ask is out, the sheet shows only the last ask's code, whichever answers first;
-// - the owner's machines at Radius refused: "Add a machine" says why instead of staying greyed;
+//   earlier ask is out, the sheet shows only the last ask's code, whichever answers first, and no earlier ask's refusal;
+// - a code Radius refuses: the sheet says why, and New code asks again;
 // - the switch and adding a machine are separate acts: a switch under way leaves Add to press, and each refusal shows
 //   under its own control.
 // The machines in a browser on the real server: `web.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, ordered } from "@earendil-works/p4/v1";
+import { constant, BACKGROUND_CONTEXT as context, ordered } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
@@ -22,8 +22,7 @@ import {
 import { useThing } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { RadiusAccountSettings } from "../account-settings.tsx";
-import { type Listing, RadiusAccount, RadiusMachineRow } from "../contract.ts";
-import { type Enrollment, RadiusMachines } from "../own.ts";
+import { type Enrollment, type Listing, RadiusAccount, RadiusMachineRow } from "../contract.ts";
 
 const pi = ids.workspace("pi");
 const account = ids.thing("radius", RadiusAccount);
@@ -65,8 +64,6 @@ type Served = {
 	readonly enroll?: (n: number) => Promise<void>;
 	readonly setSync?: () => Promise<null>;
 	readonly addMachine?: () => Promise<null>;
-	/** The owner's machines at Radius refused: their object fails. */
-	readonly radiusDown?: boolean;
 };
 
 let page: PageStandIns | undefined;
@@ -108,30 +105,15 @@ async function opened(served: Served, readOnly = false): Promise<PageStandIns> {
 					signOut: (args, ctx) => answer("signOut", args, ctx),
 					setSync: async () => (served.setSync ?? (async () => null))(),
 					addMachine: async () => (served.addMachine ?? (async () => null))(),
+					enroll: async () => {
+						const n = ++minted;
+						await (served.enroll ?? (async () => {}))(n);
+						return enrollmentOf(n);
+					},
 					setModels: (args, ctx) => answer("setModels", args, ctx),
 					setTools: (args, ctx) => answer("setTools", args, ctx),
 					setRemote: (args, ctx) => answer("setRemote", args, ctx),
 				})),
-				{
-					serve: (host) =>
-						host.serve(
-							RadiusMachines,
-							(_params, _principal, _admitted, self) => {
-								if (served.radiusDown === true) throw new Error("test: Radius is down");
-								return {
-									listing: constant({ kind: "listed" }),
-									machines: machines.list(self, "radius-machines").value,
-									enroll: async () => {
-										const n = ++minted;
-										await (served.enroll ?? (async () => {}))(n);
-										return enrollmentOf(n);
-									},
-									remove: async () => null,
-								};
-							},
-							{ admit: () => constant(allow({})) },
-						),
-				},
 			],
 		},
 		context,
@@ -207,24 +189,36 @@ describe("Add a machine", () => {
 		assert.deepEqual(on.errors, []);
 	});
 
-	it("says why when the owner's machines at Radius are refused", async () => {
-		const on = await opened({ radiusDown: true });
+	// Astra, ERNDL-1793 round 1: a closed opening's late refusal showed under the newer opening's code.
+	it("shows no earlier opening's refusal over the last opening's code", async () => {
+		const answers = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+		const on = await opened({ enroll: (n) => answers[n - 1]!.promise });
+		await openSheet(on);
+		await closeSheet(on);
+		await openSheet(on);
+		answers[1]!.resolve();
+		await waitFor(() => assert.ok(sh().includes("install code-2"), sh()));
+		answers[0]!.reject(new Error("first opening failed"));
+		// The first ask's answer came (New code is pressable again once no ask is out).
 		await waitFor(() =>
-			assert.ok(
-				errorLines().some((line) => line !== ""),
-				"a refusal shows",
-			),
+			assert.equal(document.querySelector<HTMLButtonElement>("[data-radius-new-code]")?.disabled, false),
 		);
-		assert.equal(
-			document.querySelector<HTMLButtonElement>("[data-radius-enroll]")?.disabled,
-			true,
-			"nothing to ask while refused",
-		);
-		// The one error: the object's failure, as the host reports it.
-		assert.ok(
-			on.errors.length > 0 && on.errors.every((error) => JSON.stringify(error).includes("Radius is down")),
-			JSON.stringify(on.errors),
-		);
+		assert.ok(sh().includes("install code-2"), sh());
+		assert.ok(!document.body.textContent?.includes("first opening failed"), "no earlier opening's refusal");
+	});
+
+	it("says why when Radius refuses a code, and New code asks again", async () => {
+		const on = await opened({
+			enroll: async (n) => {
+				if (n === 1) throw new Error("Radius refused the enrollment.");
+			},
+		});
+		await openSheet(on);
+		await waitFor(() => assert.ok(errorLines().includes("Radius refused the enrollment."), String(errorLines())));
+		assert.equal(sh(), "", "no code shown");
+		await on.user.click(document.querySelector<HTMLElement>("[data-radius-new-code]")!);
+		await waitFor(() => assert.ok(sh().includes("install code-2"), sh()));
+		assert.ok(!errorLines().includes("Radius refused the enrollment."), "the refusal went with the new ask");
 	});
 });
 

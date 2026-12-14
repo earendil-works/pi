@@ -4,10 +4,21 @@
 // agents run commands there with Work, neither giving a member. A new link starts with Use for everyone there and Work
 // for the agents; a share's guests get nothing (things-decisions 126). This device has no data and no tick of its own:
 // the things layer makes its one thing in Pi. `Machines { workspace }` is the machine picker's projection: the machines
-// a caller is let in on there, whole, each with whether the machine rule lets them use it and whether the agents may
-// work there. Data only (`@earendil-works/p4/v1/environments`): every facet imports it.
+// a caller is let in on there, a whole list by name, each with whether the machine rule lets them use it and whether
+// the agents may work there. Data only (`@earendil-works/p4/v1/environments`): every facet imports it.
 
-import { arr, bool, type IdOf, obj, oneOf, participant, Server, str, viewer, WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	bool,
+	type IdOf,
+	listOf,
+	obj,
+	oneOf,
+	participant,
+	Server,
+	str,
+	viewer,
+	WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 import { environmentsPlugin } from "./plugin.ts";
 
@@ -55,29 +66,32 @@ export const ThisDevice = environmentsPlugin.thing("this-device", {
 });
 
 /**
- * A machine as the picker shows it: its id (`machine`) and name, whether the machine rule lets the caller use it there
- * (`usable`), whether the agents may work there (`agentsWork`: a new session's own agents' answer there, their rung
- * giving Work), and its status as the keeper last saw it (`unavailable`: offline, after a failed connect).
+ * A machine as the picker shows it: its id (`machine`) and name, the name folded (`sortName`, `foldName`: the list's
+ * order), whether the machine rule lets the caller use it there (`usable`), whether the agents may work there
+ * (`agentsWork`: a new session's own agents' answer there, their rung giving Work), and its status as the keeper last
+ * saw it (`unavailable`: offline, after a failed connect).
  */
 export const MachineRow = obj({
 	machine: MachineId,
 	name: str(),
+	sortName: str(),
 	usable: bool(),
 	agentsWork: bool(),
 	status: MachineStatus,
 });
 
 /**
- * The machines a caller is let in on in `workspace`, of every kind implementing
- * `pi.environments.machine`, whole and live, in id order (`useMachines` sorts them by name). For a
- * person or an agent present in `workspace`.
+ * The machines a caller is let in on in `workspace`, of every kind implementing `pi.environments.machine`: a whole
+ * list, live, by folded name, then id (a machine's status or name changing tells its row alone). For a person or an
+ * agent present in `workspace`.
  */
 export const Machines = environmentsPlugin.remote("machines", {
-	// 2: a row's `status`. 3: a row's `machine` checked as `MachineId` (1 to 200 characters).
-	version: 3,
+	// 2: a row's `status`. 3: a row's `machine` checked as `MachineId` (1 to 200 characters). 4: `machines` a list by
+	// name, a row's `sortName`.
+	version: 4,
 	params: { workspace: WorkspaceId },
 	hostAddress: () => Server(),
 	// A present caller's admission carries no data.
 	admission: obj({}),
-	state: { machines: arr(MachineRow) },
+	state: { machines: listOf(MachineRow) },
 });

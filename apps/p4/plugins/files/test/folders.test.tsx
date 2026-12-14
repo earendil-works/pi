@@ -1,18 +1,22 @@
 // The Files pane's tree on page stand-ins (`files-tree.tsx` over `folders.ts`), over folders the test serves
 // (`FolderListing`, the machine's reads as plain functions): a listing whose read failed is shown failed, never empty,
-// and stays failed until its Retry, which reads the folder again and shows its rows; and a byte of an upload under way
-// renders its card alone, never the tree's other rows.
+// and stays failed until its Retry, which reads the folder again and shows its rows; a byte of an upload under way
+// renders its card alone, never the tree's other rows; and a file's or a folder's row drags as its mention.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { mentionPart } from "@earendil-works/p4/v1/mentions";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import { waitFor } from "@testing-library/dom";
+import { droppedMentions } from "@earendil-works/p4/v1/web/mentions";
+import { fireEvent, waitFor } from "@testing-library/dom";
 import { useEffect, useState } from "react";
+import { dragData } from "../../../test/drag-data.ts";
 import { entry, servedFolders } from "../../../test/folder-stand-in.ts";
 import type { FileEntry } from "../contract.ts";
+import { FileMention } from "../file-mention.ts";
 import { FilesTree } from "../files-tree.tsx";
 import type { Upload, UploadState, Uploads } from "../uploads.ts";
 
@@ -131,6 +135,28 @@ describe("the Files pane's tree", () => {
 		await waitFor(() => assert.match(document.querySelector("[data-files-upload-row]")?.textContent ?? "", /1 B/));
 		assert.deepEqual(page.rendered("Row"), [], "no row of the tree");
 		assert.equal(page.rendered("UploadCard").length, 1, "the upload's card");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("drags a file's row and a folder's as their mentions, the full path as the drag's text", async () => {
+		await open(async (path) => [entry(path, "src", "directory"), entry(path, "a.txt", "file")]);
+		page.render(<Tree expanded={[]} root="/r" uploads={uploadsOf([], new Map())} />);
+		await page.screen.findByText("a.txt");
+		for (const [name, label, path] of [
+			["a.txt", "a.txt", "/r/a.txt"],
+			["src", "src/", "/r/src"],
+		] as const) {
+			const row = document.querySelector(`[data-files-entry="${name}"]`);
+			assert.equal(row?.getAttribute("draggable"), "true", `${name}'s row drags`);
+			const data = dragData();
+			fireEvent.dragStart(row as Element, { dataTransfer: data });
+			assert.deepEqual(droppedMentions(data as DataTransfer), {
+				from: pi,
+				mentions: [mentionPart(FileMention, { machine, path }, label)],
+			});
+			assert.equal(data.getData("text/plain"), path);
+			assert.equal(data.effectAllowed, "copy");
+		}
 		assert.deepEqual(page.errors, []);
 	});
 });

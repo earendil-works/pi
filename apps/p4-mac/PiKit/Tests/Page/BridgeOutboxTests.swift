@@ -177,6 +177,36 @@ import Testing
 		try await until("the latest runs") { page.runs == ["pointer 1", "pointer 3"] }
 	}
 
+	@Test func `only a drag's latest point goes out once the one before was run, and its drop after it`() async throws {
+		let page = StandInPage()
+		page.holds = true
+		defer { page.release() }
+		let outbox = connected(to: page)
+		outbox.sendOver(at: CGPoint(x: 10, y: 20))
+		outbox.sendOver(at: CGPoint(x: 11, y: 20))
+		outbox.sendOver(at: CGPoint(x: 12, y: 20))
+		try await until("the first point runs") { page.runs == ["over 10,20"] }
+		// The drop is the drag's last word: a point still waiting never comes after it.
+		outbox.sendDrop(at: CGPoint(x: 12, y: 20))
+		page.holds = false
+		page.finishRun()
+		try await until("the drop runs") { page.runs == ["over 10,20", "drop 12,20"] }
+		outbox.sendOver(at: nil)
+		try await until("the drag left") { page.runs.last == "over nil" }
+	}
+
+	@Test func `an ask for a file's address goes out while the app speaks, and is not sent while it is silent`()
+		async throws
+	{
+		let page = StandInPage()
+		let outbox = connected(to: page)
+		#expect(outbox.sendDownload(ask: 1, file: "1.1"))
+		try await until("the ask runs") { page.runs == ["download 1"] }
+		outbox.isSpeaking = false
+		#expect(!outbox.sendDownload(ask: 2, file: "1.1"))
+		#expect(!BridgeOutbox().sendDownload(ask: 3, file: "1.1"), "no page")
+	}
+
 	@Test func `a pointer given while the app is silent goes nowhere, also once it speaks again`() async throws {
 		// Kept, it would go out behind the one on its way once the app speaks again.
 		let page = StandInPage()
@@ -444,13 +474,17 @@ private final class StandInPage: BridgeOutbox.Page {
 	/// A script's failure, as WebKit throws one.
 	private struct Failure: Error {}
 
-	/// The messages whose scripts started, by kind and number: `hello 1`, `values 2`, `pointer 3`.
+	/// The messages whose scripts started, by kind and number: `hello 1`, `values 2`, `pointer 3`, `download 4`, and
+	/// a drag's points: `over 10,20`, `over nil`, `drop 10,20`.
 	var runs: [String] {
 		messages.map { message in
 			switch message {
 			case .hello(let sequence, _): "hello \(sequence)"
 			case .values(let sequence, _): "values \(sequence)"
 			case .pointer(let ask, _): "pointer \(ask)"
+			case .download(let ask, _): "download \(ask)"
+			case .over(let at): "over \(at.map { "\(Int($0.x)),\(Int($0.y))" } ?? "nil")"
+			case .drop(let at): "drop \(Int(at.x)),\(Int(at.y))"
 			}
 		}
 	}

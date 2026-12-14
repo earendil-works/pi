@@ -449,10 +449,10 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: PARTS,
 	},
 	{
-		rule: "§3: a section and a list of that section are the same prompt",
+		rule: "§3: the same sections in a new list are the same prompt",
 		file: `${H}/agent-parts.ts`,
-		find: "if (count !== sectionCount(b)) return false;",
-		replace: "if (count !== sectionCount(b) || Array.isArray(a) !== Array.isArray(b)) return false;",
+		find: "sameList(a.result.prompt, b.result.prompt)",
+		replace: "a.result.prompt === b.result.prompt",
 		tests: PARTS,
 	},
 	{

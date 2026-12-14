@@ -72,7 +72,7 @@ export default defineFacet((host) => {
 		const values = self.get(EncryptedValueStore, {});
 		self.contribute(ThingCleanups, {
 			owner: SECRETS_OWNER,
-			retire: (thing, ctx) => removeAllBut(things, values, thing, undefined, ctx),
+			retire: (thing, ctx) => removeAllBut(things, values, thing, new Set(), ctx),
 		});
 	});
 	serveEncryptedValueStore(host);
@@ -179,10 +179,10 @@ export default defineFacet((host) => {
 					if (binding !== undefined) await removeValue(things, values, binding, context);
 					return null;
 				},
-				keepOnly: async ({ thing, token }, context) => {
+				keepOnly: async ({ thing, tokens }, context) => {
 					// Puts queued on the things store's line (a caller gone meanwhile) land first, so none outlives this.
 					await things.pending({ owner: SECRETS_OWNER }, context);
-					await removeAllBut(things, values, thing, token, context);
+					await removeAllBut(things, values, thing, new Set(tokens), context);
 					return null;
 				},
 				seal: async ({ value }, context) => {
@@ -380,14 +380,14 @@ async function bindingFor(
 }
 
 /**
- * Removes every value of `thing` but `kept`'s (none: every one), without using the key custodian: a deleted thing's
+ * Removes every value of `thing` but `kept`'s (empty: every one), without using the key custodian: a deleted thing's
  * retirement, and `keepOnly`.
  */
 async function removeAllBut(
 	things: SecretRecordStore,
 	values: ValueStore,
 	thing: ThingId,
-	kept: string | undefined,
+	kept: ReadonlySet<string>,
 	context: Context,
 ): Promise<void> {
 	let after: string | undefined;
@@ -399,7 +399,7 @@ async function removeAllBut(
 			after === undefined ? {} : { after },
 		);
 		for (const { token } of page.items)
-			if (token !== kept) await removeValue(things, values, { token, thing }, context);
+			if (!kept.has(token)) await removeValue(things, values, { token, thing }, context);
 		after = page.next;
 	} while (after !== undefined);
 }

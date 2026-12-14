@@ -96,7 +96,7 @@ import { ShareRows } from "./share-rows.tsx";
 import { ThingRowSheet } from "./thing-row-sheet.tsx";
 import styles from "./thing-settings.module.css";
 import { PlaceName } from "./thing-title.tsx";
-import { INFO, useWorkspaceInfo } from "./workspace-info.ts";
+import { INFO } from "./workspace-info.ts";
 
 /** Workspace `workspace`'s Settings face, its Manage rows those `manage` names (see the file's head). */
 export function WorkspaceSettings({
@@ -142,8 +142,7 @@ function Face({
 	const links = useLinks();
 	const [adding, setAdding] = useState(false);
 	// The lists below are memo parts given values made once per change of what they are made of (the rows, the kinds,
-	// the face), never of the place's facts (`info` changes with a running session's activity): a facts change renders
-	// the head alone.
+	// the face), never of the place's `info`: a rename renders the head alone.
 	const rows = managed.kind === "ready" ? managed.rows : undefined;
 	const kind = info?.kind;
 	const face = useMemo(
@@ -159,11 +158,14 @@ function Face({
 	const hidden = useMemo(() => rows?.filter((row) => row.from !== null && row.hidden) ?? [], [rows]);
 	if (info?.present !== true || face === undefined) return null;
 	const pi = info.parent === null;
+	// The parent, named from the face's path (Pi down to here), not a hold of its own.
+	const parent = path.kind === "ready" ? path.rows.at(-2) : undefined;
+	const parentName = parent === undefined ? undefined : names.place(parent.kind, parent.name);
 	const owner = me?.kind === "person" && me.owner;
 	return (
 		<div className={styles.face} data-things-workspace-settings={workspace}>
-			{navigation === "parent" ? <SettingsUp to={info.parent} /> : null}
-			{titled === "host" ? null : <Head workspace={workspace} />}
+			{navigation === "parent" ? <SettingsUp to={parent} /> : null}
+			{titled === "host" ? null : <Head parent={parentName} workspace={workspace} />}
 			{shown === undefined ? null : (
 				<>
 					<RowHeading>{t("things")}</RowHeading>
@@ -185,7 +187,7 @@ function Face({
 							/>
 						)}
 					</RowList>
-					{offered.includes("inheritThings") ? <InheritThings workspace={workspace} /> : null}
+					{offered.includes("inheritThings") ? <InheritThings parent={parentName} workspace={workspace} /> : null}
 					{hidden.length === 0 ? null : <HiddenHere rows={hidden} workspace={workspace} />}
 				</>
 			)}
@@ -246,14 +248,12 @@ const NO_ACTIONS = { move: false, hide: false };
 /** No row listed but not in effect. */
 const NONE_IDLE: ReadonlySet<ThingId> = new Set();
 
-/** The head: the workspace kind's icon, its name renamed in place, what it is and where. */
-function Head({ workspace }: { readonly workspace: WorkspaceId }) {
+/** The head: the workspace kind's icon, its name renamed in place, what it is and where (`parent`: its name, once known). */
+function Head({ workspace, parent }: { readonly workspace: WorkspaceId; readonly parent: string | undefined }) {
 	const { t } = useMessages(page);
 	const text = useMessageText();
 	const held = useWorkspace(workspace, INFO);
 	const info = held.kind === "ready" ? held.held.data.info : undefined;
-	const parentInfo = useWorkspaceInfo(info?.parent);
-	const names = useNames();
 	const Icon = useKindIcon()(info?.kind ?? ("" as KindName));
 	const pages = useRegistry(WorkspacePages);
 	const title = info === undefined ? undefined : pages?.get(info.kind)?.value.title;
@@ -267,9 +267,7 @@ function Head({ workspace }: { readonly workspace: WorkspaceId }) {
 			<div className={styles.headText}>
 				<PlaceName workspace={workspace} />
 				<Text className={styles.line}>
-					{info.parent === null || parentInfo === undefined
-						? kind
-						: t("kindIn", kind, names.place(parentInfo.kind, parentInfo.name))}
+					{info.parent === null || parent === undefined ? kind : t("kindIn", kind, parent)}
 				</Text>
 			</div>
 		</div>
@@ -685,7 +683,7 @@ function StartAppSheet({
 	const { t } = useMessages(page);
 	const text = useMessageText();
 	const { sheet, open } = useDialog(onClose);
-	const action = useAction();
+	const action = useAction(setter);
 	if (!open) return null;
 	const pick = async (app: ViewId) => {
 		const result = await action.run((ctx) => setter.setApp({ app }, ctx));
@@ -716,14 +714,19 @@ function StartAppSheet({
 }
 
 /**
- * Inherit things (Hide, below Pi): whether the things of the places above reach here; nothing without Hide or at Pi.
+ * Inherit things (Hide, below Pi): whether the things of the places above reach here (`parent`: the place above's name,
+ * once known); nothing without Hide or at Pi.
  */
-function InheritThings({ workspace }: { readonly workspace: WorkspaceId }) {
+function InheritThings({
+	workspace,
+	parent,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly parent: string | undefined;
+}) {
 	const { t } = useMessages(page);
-	const names = useNames();
 	const held = useWorkspace(workspace, INFO);
 	const info = held.kind === "ready" ? held.held.data.info : undefined;
-	const parentInfo = useWorkspaceInfo(info?.parent);
 	const hide = held.kind === "ready" ? held.held.can.hide : undefined;
 	const action = useAction(held.kind === "ready" ? held.held : undefined);
 	if (hide === undefined || info?.present !== true || info.parent === null) return null;
@@ -733,11 +736,7 @@ function InheritThings({ workspace }: { readonly workspace: WorkspaceId }) {
 				<SwitchRow
 					checked={info.showsThings}
 					data={{ "data-things-shows-things": "" }}
-					description={
-						info.showsThings || parentInfo === undefined
-							? undefined
-							: t("showsThingsLine", names.place(parentInfo.kind, parentInfo.name))
-					}
+					description={info.showsThings || parent === undefined ? undefined : t("showsThingsLine", parent)}
 					disabled={action.pending}
 					label={t("showsThings")}
 					onChange={(shown) => action.run((ctx) => hide.setShowsThings({ shown }, ctx))}
@@ -767,6 +766,8 @@ function Manage({
 	const rename = ready?.can.rename;
 	const move = parentHeld.kind === "ready" ? parentHeld.held.can.move : undefined;
 	const action = useAction(ready);
+	// Archive is the parent's call (its Move tick): its own action on that object, so a call out keeps the parent held.
+	const archiving = useAction(move);
 	const links = useLinks();
 	const [open, setOpen] = useState<"move" | "delete" | undefined>(undefined);
 	const target = { kind: "workspace", workspace } as const;
@@ -790,7 +791,7 @@ function Manage({
 								onChoose={
 									rename === undefined
 										? undefined
-										: (next) => action.run((ctx) => rename.setOpensWith({ opensWith: next }, ctx))
+										: (next) => action.overlap((ctx) => rename.setOpensWith({ opensWith: next }, ctx))
 								}
 								opensWith={opensWith}
 								target={target}
@@ -808,10 +809,12 @@ function Manage({
 							<ActionRow
 								danger
 								data={{ "data-things-archive": "archive" }}
-								disabled={action.pending}
+								disabled={archiving.pending}
 								Icon={ArchiveIcon}
 								label={t("archive")}
-								onChoose={() => action.run((ctx) => move.archiveWorkspace({ workspace, archived: true }, ctx))}
+								onChoose={() =>
+									archiving.run((ctx) => move.archiveWorkspace({ workspace, archived: true }, ctx))
+								}
 							/>
 						) : null}
 						{deletes ? (
@@ -832,6 +835,7 @@ function Manage({
 				</RowNote>
 			) : null}
 			<ErrorLine text={action.error} />
+			<ErrorLine text={archiving.error} />
 			{open === "move" && info.parent !== null ? (
 				<MoveDialog
 					kind={info.kind}

@@ -1,7 +1,7 @@
 // The environments plugin's own names for its server facet, which its server code shares: not its public API (its
 // contract files), so no other plugin imports them.
 
-import { FolderPath, method, nul, obj, union, WorkspaceId } from "@earendil-works/p4/v1";
+import { FolderPath, method, nul, obj, TypedPath, union, WorkspaceId } from "@earendil-works/p4/v1";
 import { MachineId } from "./contract.ts";
 import { environmentsPlugin } from "./plugin.ts";
 
@@ -10,8 +10,9 @@ import { environmentsPlugin } from "./plugin.ts";
  * `reconnectMachine` call.
  */
 export const MachineKeeper = environmentsPlugin.local("keeper", {
-	// 2: `home`. 3: `machine` checked as `MachineId` (1 to 200 characters).
-	version: 3,
+	// 2: `home`. 3: `machine` checked as `MachineId` (1 to 200 characters). 4: `home` a placed folder in either
+	// system's spelling (`FolderPath`: a Windows folder too); `place`.
+	version: 4,
 	params: {},
 	members: {
 		/**
@@ -19,6 +20,12 @@ export const MachineKeeper = environmentsPlugin.local("keeper", {
 		 * isn't there, is no machine, or its kind has no connector; a failed connect rejects.
 		 */
 		home: method(obj({ workspace: WorkspaceId, machine: MachineId }), union([FolderPath, nul()])),
+		/**
+		 * Typed path `path` placed on machine `machine` as the server reaches it in `workspace` (`placedFolder`: the
+		 * machine's spelling of the folder); refused when the machine isn't there or can't be reached, when the folder is
+		 * missing, or when it is no folder.
+		 */
+		place: method(obj({ workspace: WorkspaceId, machine: MachineId, path: TypedPath }), FolderPath),
 		/** Closes machine `machine`'s kept connection and forgets its status (the machine was deleted). */
 		forget: method(obj({ machine: MachineId })),
 		/** Closes machine `machine`'s kept connection: the next reach connects anew. */

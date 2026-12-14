@@ -34,8 +34,9 @@ import { McpStore } from "./store.ts";
 
 /** The MCP servers' sign-ins and transports, as written (see the file's head). */
 export const McpSignIns = mcpPlugin.local("sign-ins", {
-	// 2: `makeWithSource`, `deleted`; 3: `keep` takes the caller's attempt instead of the OAuth state.
-	version: 3,
+	// 2: `makeWithSource`, `deleted`; 3: `keep` takes the caller's attempt instead of the OAuth state. 4: a folder or
+	// path in either system's spelling (`FolderPath`: a Windows one too).
+	version: 4,
 	params: {},
 	members: {
 		/** Writes MCP server `server`'s transport (another address drops its sign-in). */
@@ -72,7 +73,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				for (const server of await store.ids({}, ctx)) {
 					// The store's token, `""` while the server keeps no sign-in: then none is kept.
 					const token = (await store.servers.get(server, ctx))?.token ?? "";
-					await secrets.keepOnly({ thing: server, ...(token === "" ? {} : { token }) }, ctx);
+					await secrets.keepOnly({ thing: server, tokens: token === "" ? [] : [token] }, ctx);
 				}
 			},
 			() => {},

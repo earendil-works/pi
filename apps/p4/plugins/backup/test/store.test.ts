@@ -5,7 +5,9 @@
 // session forgotten leaves its count; where backups go is kept with an id (the same place saved again keeps it; another
 // place or another type is a new target, every session due again there, none counted or listed there until it reports
 // for it, a late report of the target before dropped) and cleared, and a choice that does not open is refused with why,
-// the last good one kept; a store version 1 wrote opens with its states nobody's target and its counts none.
+// the last good one kept; of two picks the latest committed is stored, an earlier one checked after it refused at its
+// commit, one cancelled before its commit counting for nothing, the count going on from the saved pick after a live
+// reload; a store version 1 wrote opens with its states nobody's target and its counts none.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -30,8 +32,10 @@ import {
 	Server,
 	type SessionId,
 	sqliteBackend,
+	str,
 	unknown,
 	until,
+	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import { callerKey, openNodeSqliteDatabase, ServerRuntime, type SessionSyncStore } from "@earendil-works/p4/v1/server";
 import { ids, refused, thingsStore, within } from "@earendil-works/p4/v1/testing";
@@ -46,10 +50,12 @@ import {
 	asOwner,
 	type BackupWorld,
 	backupOf,
+	catchLoads,
 	folderChoice,
 	listed,
 	newSession,
 	oneOf,
+	reloadBackup,
 	setTarget,
 	targetOf,
 	withBackup,
@@ -298,6 +304,7 @@ const NONE: Counts = { synced: 0, retrying: 0, paused: 0, stopped: 0 };
 /** What the second target type opens: a target nothing here writes to (none of its remote's members is called). */
 const opened = {
 	kind: "open",
+	settings: {},
 	// The device's id: the backup's own brand, made here for the test.
 	target: {
 		remote: {} as SessionSyncStore,
@@ -317,12 +324,36 @@ const otherTargetType = {
 				label: { namespace: "other-target", key: "label", params: [] },
 				settings: obj({}),
 				open: async () => opened,
-				complete: async (settings) => settings,
 				samePlace: () => true,
 			}),
 		),
 	),
 };
+
+/** A target type whose place `slow` opens only once the test lets it: a pick of it checked after a later one. */
+function slowTargetType(slow: Promise<void>, started: () => void) {
+	return {
+		name: "pi.slow-target",
+		facet: defineFacet((host) =>
+			contribute(host, "slow-target", (self) =>
+				self.contribute(BackupTargets, {
+					type: "slow",
+					label: { namespace: "slow-target", key: "label", params: [] },
+					settings: obj({ path: str() }),
+					open: async (settings) => {
+						if ((settings as { path: string }).path === "slow") {
+							started();
+							await slow;
+						}
+						// Opened with the settings asked: they are what a choice stores.
+						return { ...opened, settings };
+					},
+					samePlace: (a, b) => (a as { path: string }).path === (b as { path: string }).path,
+				}),
+			),
+		),
+	};
+}
 
 describe("where backups go", () => {
 	it("starts unset; a folder on this device is kept with an id, and null clears it", async () => {
@@ -410,6 +441,116 @@ describe("where backups go", () => {
 				NONE,
 				"nothing kept for no target",
 			);
+		});
+	});
+
+	// Astra, ERNDL-1793 round 1: a pick whose target opened slower was stored after the later pick (D1126: the store
+	// orders them).
+	it("keeps the latest pick: an earlier one checked after it was saved is refused at its commit", async () => {
+		const slow = Promise.withResolvers<void>();
+		const started = Promise.withResolvers<void>();
+		const type = slowTargetType(slow.promise, started.resolve);
+		await withBackup(
+			async (world) => {
+				// What the earlier pick answered: its refusal, else nothing.
+				const outcome = await asOwner(world, async (backup, ctx) => {
+					const earlier = backup.setTarget({ type: "slow", settings: { path: "slow" } }, ctx).then(
+						() => undefined,
+						(error: unknown) => error,
+					);
+					await started.promise;
+					try {
+						await backup.setTarget({ type: "slow", settings: { path: "later" } }, ctx);
+					} finally {
+						slow.resolve();
+					}
+					return earlier;
+				});
+				assert.deepEqual((await targetOf(world))?.settings, { path: "later" }, "the latest pick is stored");
+				await refused(
+					outcome === undefined ? Promise.resolve() : Promise.reject(outcome),
+					"invalid",
+					"targetSuperseded",
+				);
+			},
+			[type],
+		);
+	});
+
+	// Astra, ERNDL-1793 round 2: a later pick whose transaction was cancelled before its commit still counted as saved.
+	it("counts only a pick that committed: a later one cancelled before its commit supersedes nothing", async () => {
+		const slow = Promise.withResolvers<void>();
+		const started = Promise.withResolvers<void>();
+		const cancel = new AbortController();
+		const type = {
+			name: "pi.cancel-target",
+			facet: defineFacet((host) =>
+				contribute(host, "cancel-target", (self) =>
+					self.contribute(BackupTargets, {
+						type: "cancel",
+						label: { namespace: "cancel-target", key: "label", params: [] },
+						settings: obj({ path: str() }),
+						open: async (settings) => {
+							if ((settings as { path: string }).path === "a") {
+								started.resolve();
+								await slow.promise;
+							}
+							// Opened with the settings asked: they are what a choice stores.
+							return { ...opened, settings };
+						},
+						// The later pick's transaction compares places: it is cancelled right there, before its commit.
+						samePlace: (a, b) => {
+							if ((b as { path: string }).path === "b") cancel.abort();
+							return (a as { path: string }).path === (b as { path: string }).path;
+						},
+					}),
+				),
+			),
+		};
+		await withBackup(
+			async (world) => {
+				await asOwner(world, async (backup, ctx) => {
+					await backup.setTarget({ type: "cancel", settings: { path: "initial" } }, ctx);
+					const first = backup.setTarget({ type: "cancel", settings: { path: "a" } }, ctx).then(
+						() => "saved",
+						(error: unknown) => error,
+					);
+					await started.promise;
+					try {
+						await assert.rejects(
+							backup.setTarget({ type: "cancel", settings: { path: "b" } }, withAbortSignal(cancel.signal, ctx)),
+						);
+						assert.deepEqual(
+							backup.target.value?.settings,
+							{ path: "initial" },
+							"the cancelled pick saved nothing",
+						);
+					} finally {
+						slow.resolve();
+					}
+					assert.equal(await first, "saved", "the earlier pick, the latest committed, is saved");
+				});
+				assert.deepEqual((await targetOf(world))?.settings, { path: "a" });
+			},
+			[type],
+		);
+	});
+
+	// Opus and Astra, ERNDL-1793 round 3: the pick count started at 0 again after a live reload while the saved number
+	// stayed, so the next picks were refused as older.
+	it("counts on from the saved pick after a live reload: the next pick saves", async (t) => {
+		const caught = catchLoads(t);
+		await withBackup(async (world) => {
+			const folder = folderChoice(world);
+			await setTarget(world, folder);
+			await setTarget(world, null);
+			await reloadBackup(world, caught);
+			const after = await setTarget(world, folder).then(
+				() => "saved",
+				(error: unknown) => error,
+			);
+			assert.equal(after, "saved", "the pick after the reload is saved");
+			assert.equal((await targetOf(world))?.type, "folder");
 		});
 	});
 

@@ -3,7 +3,9 @@
 // reads it once while shown and again after an upload landed in it), folders expanding in place (an expand holds that
 // folder's listing; a collapse lets go of it and of every folder below it), More a row of its own widening a folder's
 // list. The open file is the tree's current row. A file or a link a tap opens (`onOpen`: the pane opens it where it
-// leads); a folder a tap expands. Each folder row has a menu with "Upload here…", and takes files dropped from the
+// leads); a folder a tap expands. Each entry's row drags as a mention of it (`FileMention`, labelled by its name, a
+// folder's ending in a slash; its full path as the drag's text): dropped on a conversation's view it goes into the
+// composer as its chip (`AttachDrop`). Each folder row has a menu with "Upload here…", and takes files dropped from the
 // device (it highlights while they are over it); files dropped on the tree's free space go to its root. An upload's
 // card stands first under its folder (the root's first in the tree) until it landed. The tree's rows are made of the
 // listings and the uploads under way (grouped by folder once per change), never of how an upload stands: a byte sent
@@ -11,8 +13,9 @@
 // folder again (`refresh`).
 
 import { FileTree, IconButton, Menu, Text } from "@earendil-works/elanor-react";
-import type { WorkspaceId } from "@earendil-works/p4/v1";
+import { appendedPath, pathBelow, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
+import { mentionPart } from "@earendil-works/p4/v1/mentions";
 import {
 	FolderIcon,
 	LinkIcon,
@@ -22,9 +25,10 @@ import {
 	useMessages,
 	usePopup,
 } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
+import { dragMentions } from "@earendil-works/p4/v1/web/mentions";
 import { createContext, type DragEvent, use, useCallback, useMemo, useState } from "react";
 import type { FileEntry } from "./contract.ts";
+import { FileMention } from "./file-mention.ts";
 import styles from "./files.module.css";
 import { type ListingCalls, type Shown, useListings } from "./folders.ts";
 import { messages } from "./messages.ts";
@@ -100,10 +104,6 @@ export function FilesTree({
 		(): UploadActions => ({ onCancel: cancel, onReplace: replace, onRetry: again }),
 		[cancel, replace, again],
 	);
-	// A Retry's call is the tree's: its refusal shows above the tree.
-	const action = useAction();
-	const { run } = action;
-	const retry = useCallback((calls: ListingCalls) => void run((ctx) => calls.refresh({}, ctx)), [run]);
 	const expand = useCallback(
 		(next: string[]) => onExpanded(next.filter((path) => reached(root, path, next))),
 		[root, onExpanded],
@@ -128,6 +128,14 @@ export function FilesTree({
 		},
 		[],
 	);
+	const drag = useCallback(
+		(entry: FileEntry) => (event: DragEvent) => {
+			const label = entry.kind === "directory" ? `${entry.name}/` : entry.name;
+			const mention = mentionPart(FileMention, { machine, path: entry.path }, label);
+			dragMentions(event.dataTransfer, { from: workspace, mentions: [mention] }, entry.path);
+		},
+		[workspace, machine],
+	);
 	// One function while nothing a row draws with changes: the tree renders only the rows whose node changed.
 	const row = useCallback(
 		({ node }: { readonly node: TreeNode }) => (
@@ -135,14 +143,14 @@ export function FilesTree({
 				actions={actions}
 				node={node}
 				onDragOver={dragging}
+				onDragStart={drag}
 				onDrop={dropped}
 				onOpen={onOpen}
-				onRetry={retry}
 				onUpload={onUpload}
 				over={over}
 			/>
 		),
-		[actions, dragging, dropped, onOpen, retry, onUpload, over],
+		[actions, dragging, drag, dropped, onOpen, onUpload, over],
 	);
 	const rootView = shown[0]?.view;
 	return (
@@ -162,11 +170,6 @@ export function FilesTree({
 			{rootView?.kind === "listed" && rootView.rows.length === 0 ? (
 				<Text className={styles.faded}>{t("empty")}</Text>
 			) : null}
-			{action.error === undefined ? null : (
-				<Text className={styles.error} role="alert">
-					{action.error}
-				</Text>
-			)}
 			<UploadStates value={uploads.states}>
 				<FileTree.Root
 					aria-label={root}
@@ -197,10 +200,15 @@ function shownFolders(root: string, expanded: readonly string[]): readonly strin
 
 /** Whether folder `path` shows in the tree rooted at `root` with `expanded` open: below it, every folder between open. */
 function reached(root: string, path: string, expanded: readonly string[]): boolean {
-	const start = root === "/" ? 1 : root.length + 1;
-	if (path.length < start || !path.startsWith(root === "/" ? "/" : `${root}/`)) return false;
-	for (let slash = path.indexOf("/", start); slash !== -1; slash = path.indexOf("/", slash + 1))
-		if (!expanded.includes(path.slice(0, slash))) return false;
+	const below = pathBelow(root, path);
+	if (below === undefined || below.length === 0) return false;
+	// Each folder between is named as the machine joins it (by the root's rules), as its listed entry is; a full folder
+	// and one name always join.
+	let folder = root;
+	for (const name of below.slice(0, -1)) {
+		folder = appendedPath(folder, name)!;
+		if (!expanded.includes(folder)) return false;
+	}
 	return true;
 }
 
@@ -266,8 +274,8 @@ function Row({
 	over,
 	actions,
 	onOpen,
-	onRetry,
 	onUpload,
+	onDragStart,
 	onDragOver,
 	onDrop,
 }: {
@@ -275,18 +283,23 @@ function Row({
 	readonly over: string | null;
 	readonly actions: UploadActions;
 	readonly onOpen: (entry: FileEntry) => void;
-	readonly onRetry: (calls: ListingCalls) => void;
 	readonly onUpload: (folder: string) => void;
+	/** Puts the entry's mention on a drag starting from its row. */
+	readonly onDragStart: (entry: FileEntry) => (event: DragEvent) => void;
 	readonly onDragOver: (folder: string) => (event: DragEvent) => void;
 	readonly onDrop: (folder: string) => (event: DragEvent) => void;
 }) {
-	const { t } = useMessages(messages);
 	switch (node.kind) {
 		case "entry": {
 			const { entry } = node;
 			if (entry.kind !== "directory")
 				return (
-					<FileTree.Item {...PANE_OPENS} data-files-entry={entry.name} onClick={() => onOpen(entry)}>
+					<FileTree.Item
+						data-files-entry={entry.name}
+						draggable
+						onClick={() => onOpen(entry)}
+						onDragStart={onDragStart(entry)}
+					>
 						<FileTree.ItemIcon>{entry.kind === "symlink" ? <LinkIcon /> : undefined}</FileTree.ItemIcon>
 						<FileTree.ItemLabel>{entry.name}</FileTree.ItemLabel>
 					</FileTree.Item>
@@ -296,7 +309,9 @@ function Row({
 					className={styles.folderRow}
 					data-files-drop-over={over === entry.path ? "" : undefined}
 					data-files-entry={entry.name}
+					draggable
 					onDragOver={onDragOver(entry.path)}
+					onDragStart={onDragStart(entry)}
 					onDrop={onDrop(entry.path)}
 				>
 					<FileTree.ItemIcon />
@@ -316,19 +331,8 @@ function Row({
 					<FileTree.ItemLabel className={styles.faded}>{node.name}</FileTree.ItemLabel>
 				</FileTree.Item>
 			);
-		case "failed": {
-			const { calls } = node;
-			return (
-				<FileTree.Item data-files-failed="" onClick={calls === undefined ? undefined : () => onRetry(calls)}>
-					<FileTree.ItemIcon>
-						<FolderIcon />
-					</FileTree.ItemIcon>
-					<FileTree.ItemLabel className={styles.error} role="alert">
-						{calls === undefined ? node.text : t("failedRetry", node.text)}
-					</FileTree.ItemLabel>
-				</FileTree.Item>
-			);
-		}
+		case "failed":
+			return <FailedRow calls={node.calls} text={node.text} />;
 		case "upload":
 			return (
 				<FileTree.Item className={styles.uploadRow}>
@@ -341,18 +345,39 @@ function Row({
 	}
 }
 
+/**
+ * A folder whose listing failed: its words, and Retry where the listing can be asked again (its own calls: two folders
+ * retried one after the other each ask; a Retry's refusal shows in its row).
+ */
+function FailedRow({ calls, text }: { readonly calls: ListingCalls | undefined; readonly text: string }) {
+	const { t } = useMessages(messages);
+	const action = useAction(calls);
+	return (
+		<FileTree.Item
+			data-files-failed=""
+			onClick={calls === undefined ? undefined : () => void action.run((ctx) => calls.refresh({}, ctx))}
+		>
+			<FileTree.ItemIcon>
+				<FolderIcon />
+			</FileTree.ItemIcon>
+			<FileTree.ItemLabel className={styles.error} role="alert">
+				{action.error ?? (calls === undefined ? text : t("failedRetry", text))}
+			</FileTree.ItemLabel>
+		</FileTree.Item>
+	);
+}
+
 /** A folder's More: widens its list by a page (pending while the call is out). */
 function MoreRow({ folder, calls }: { readonly folder: string; readonly calls: ListingCalls }) {
 	const { t } = useMessages(messages);
-	const action = useAction();
+	const action = useAction(calls);
 	const { pending } = action;
 	return (
 		<FileTree.Item
 			aria-disabled={pending || undefined}
 			data-files-more={folder}
-			onClick={() => {
-				if (!pending) void action.run((ctx) => calls.more({}, ctx));
-			}}
+			// One page at a time: a press while one is out is busy (it would ask for the page after it too).
+			onClick={() => void action.run((ctx) => calls.more({}, ctx))}
 		>
 			<FileTree.ItemIcon>
 				<MoreHorizIcon />

@@ -110,7 +110,8 @@ const Pane = memo(function Pane({
 }) {
 	const { t } = useMessages(messages);
 	const where = useSessionWhere(session);
-	const machines = useMachines(session);
+	const machinesHold = useMachines(session);
+	const machines = machinesHold.kind === "ready" ? machinesHold.rows : undefined;
 	const narrow = useNarrowViewport();
 	const body = useRef<HTMLDivElement>(null);
 	const named = route.value === undefined ? undefined : rows.find((row) => row.terminal === route.value);

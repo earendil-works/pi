@@ -33,7 +33,7 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { Bare, Box, type TestCarrier } from "../../../test/plugins/ports-carrier/contract.ts";
 import { BY } from "../../../test/things/kind-server.ts";
-import { ForwardsOn, type MachineForwards, type PortsId, PortsKind } from "../contract.ts";
+import { type Forward, ForwardsOn, type MachineForwards, type PortsId, PortsKind } from "../contract.ts";
 
 const TEST_CARRIER = fileURLToPath(new URL("../../../test/plugins/ports-carrier", import.meta.url));
 
@@ -108,7 +108,9 @@ function forwardsUntil(
 	return t.host.root(
 		async (ctx) => {
 			const ref = await ctx.get(ForwardsOn, { workspace, forwards: ports, machine });
-			return until(ref.machine, done, within("the machine's forwards", ctx));
+			const now = (rows: readonly Forward[]): MachineForwards => ({ status: ref.status.value, forwards: [...rows] });
+			const listed = await until(ref.forwards, ({ rows }) => done(now(rows)), within("the machine's forwards", ctx));
+			return now(listed.rows);
 		},
 		context,
 		{ principal: as },
@@ -152,7 +154,7 @@ describe("a machine's forwards", () => {
 		await t.host.root(
 			async (ctx) => {
 				const ref = await ctx.get(ForwardsOn, { workspace: things.pi, forwards: ports, machine: box });
-				await until(ref.machine, (now) => now.forwards.length === 1, within("the viewer's forwards", ctx));
+				await until(ref.forwards, (now) => now.rows.length === 1, within("the viewer's forwards", ctx));
 				// None on port forwards alone: the machine is still theirs to see.
 				const party = { kind: "person", person: viewer.person } as const;
 				await things.setRole({ workspace: things.pi, thing: ports, party, role: "none", source: BY, by: BY }, ctx);

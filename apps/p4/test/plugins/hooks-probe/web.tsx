@@ -255,11 +255,15 @@ function HeldBell({
 	return hold.kind === "ready" ? render(hold.held) : <p data-thing={hold.kind} />;
 }
 
-/** `useAction` ringing the bell, or asking it to refuse: whether a call runs, and the last failure's text. */
+/**
+ * `useAction` ringing the bell, or asking it to refuse, through `run` (one call at a time) or `overlap` (never busy):
+ * whether a call runs, and the last failure's text.
+ */
 function ActionProbe({ bell }: { readonly bell: Held<typeof BellKind.contract> }) {
-	const action = useAction(bell);
+	const action = useAction(bell.can.pull);
 	const ring = bell.can.pull;
 	const run = (refuse: boolean) => action.run((ctx: Context) => ring!.ring({ refuse }, ctx));
+	const overlap = (refuse: boolean) => action.overlap((ctx: Context) => ring!.ring({ refuse }, ctx));
 	return (
 		<section data-action data-pending={String(action.pending)} data-error={action.error ?? ""}>
 			<button type="button" data-ring onClick={() => run(false)}>
@@ -267,6 +271,12 @@ function ActionProbe({ bell }: { readonly bell: Held<typeof BellKind.contract> }
 			</button>
 			<button type="button" data-refuse onClick={() => run(true)}>
 				refuse
+			</button>
+			<button type="button" data-overlap-ring onClick={() => overlap(false)}>
+				ring, overlapping
+			</button>
+			<button type="button" data-overlap-refuse onClick={() => overlap(true)}>
+				refuse, overlapping
 			</button>
 		</section>
 	);

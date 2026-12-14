@@ -1,7 +1,7 @@
 // The team plugin on the page: the team workspace kind's look and board, the hub app (which hubs open with) with its
 // piece, a badge view of persons, an overview on every workspace and a sessions view on Pi, the teams'
-// home app, a chip in coding sessions' headers and its parts of the coding app's rail and settings (`coding.tsx`), the
-// message of the day registered with no look of its own; its texts.
+// home app, a chip in coding sessions' headers and its parts of the coding app's rail (`coding.tsx`), the message of the
+// day with its Settings part (`motd-settings.tsx`); its texts.
 import { defineFacet, Pi, Translations } from "@earendil-works/p4/v1";
 import {
 	appView,
@@ -31,6 +31,7 @@ import {
 import { HubAppView } from "./hub-app.tsx";
 import { hubRoute } from "./hub-route.ts";
 import { messages } from "./messages.ts";
+import { MOTD_READ, MotdSettings } from "./motd-settings.tsx";
 import { opensOnBoard } from "./move-board.ts";
 import { Overview, TeamsHome } from "./overview.tsx";
 import { teamPlugin } from "./plugin.ts";
@@ -67,6 +68,11 @@ export default defineFacet((_host, self) => {
 	self.contribute(CodingRailRows, [TEAM_ROWS]);
 	self.contribute(CodingRailActions, [OPEN_BOARD]);
 	moveOption(self, opensOnBoard);
-	thingPage(self, MotdKind); // known to the page; the generic Settings shows it
+	thingPage(self, MotdKind, {
+		title: messages.message("motd"),
+		icon: GroupIcon,
+		views: [], // no view of its own: its face's Settings part shows the text
+		settings: { component: MotdSettings, read: MOTD_READ },
+	});
 	self.contribute(Translations, messages.translations);
 });

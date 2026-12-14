@@ -1,16 +1,24 @@
 // The terminals store (`store.ts`) on SQLite alone. Pins: a new terminal takes the lowest number its session has free
 // and opens after its newest; an end is recorded once; the agents' read cursor never moves back; a keyed call is new,
 // then begun, then done with its result, and forgotten when dropped; clearing a session removes its terminals and
-// calls. Plans (testing.md rule 6): each named query and each write's read searches its index or the key, never sorts.
+// calls; a store written before Windows folders (the location column's version 1) reads its POSIX folder as written and
+// stores a Windows one. Plans (testing.md rule 6): each named query and each write's read searches its index or the
+// key, never sorts.
 
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { NodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
+	type Facet,
 	type Host,
+	method,
+	obj,
 	openStore,
 	type P4Principal,
 	type Reference,
@@ -18,11 +26,12 @@ import {
 	sqliteBackend,
 } from "@earendil-works/p4/v1";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
-import { callerKey } from "@earendil-works/p4/v1/server";
+import { callerKey, openNodeSqliteDatabase } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { assertPlans, pages, type Recorded, recorded } from "../../../test/things/plans.ts";
 import type { TerminalId } from "../contract.ts";
-import { serveStore, TerminalsStore } from "../store.ts";
+import { terminalsPlugin } from "../plugin.ts";
+import { serveStore, TerminalsStore, TerminalsV1 } from "../store.ts";
 
 const T = "pi.terminals.store:pi.terminals.terminals";
 
@@ -147,3 +156,78 @@ describe("the plans", () => {
 		}
 	});
 });
+
+describe("a store written before Windows folders (the location column at version 1, POSIX only)", () => {
+	/** The old writer, at the store's own object name, so the table is the same one. */
+	const OldStore = terminalsPlugin.local("store", {
+		version: 1,
+		params: {},
+		members: { put: method(obj({})) },
+	});
+	const old = defineFacet((facet) => {
+		facet.serve(OldStore, (_params, self) => {
+			const rows = self.table(TerminalsV1);
+			return {
+				put: (_args, ctx) =>
+					self.tx(async (tx) => {
+						tx.put(rows, {
+							session: S1,
+							terminal: terminal("old"),
+							number: 1,
+							name: "",
+							location: AT,
+							opener: ANN,
+							openedAt: ids.epochMs(1),
+							run: { kind: "running" },
+							kept: "",
+							readAt: 0,
+						});
+						return null;
+					}, ctx),
+			};
+		});
+	});
+
+	it("opens with today's code: the old folder reads as written, a Windows one is stored beside it", async (t) => {
+		const dir = await mkdtemp(join(tmpdir(), "p4-terminals-paths-"));
+		t.after(() => rm(dir, { recursive: true, force: true }));
+		const path = join(dir, "store.sqlite");
+		await on(path, old, async (at) => (await at.get(OldStore, {}, context)).put({}, context));
+		await on(
+			path,
+			defineFacet((facet) => serveStore(facet)),
+			async (at) => {
+				const opened = await at.get(TerminalsStore, {}, context);
+				const windows = { machine: AT.machine, folder: ids.folder("C:\\Users\\ann") };
+				await opened.insert(
+					{ session: S1, terminal: terminal("new"), name: "", location: windows, opener: ANN },
+					context,
+				);
+				const { items } = await opened.terminals.ofSession.page({ session: S1 }, 10, context);
+				assert.deepEqual(
+					items.map(({ location }) => location),
+					[AT, windows],
+				);
+			},
+		);
+	});
+});
+
+/** A host on the store file at `path` with `facet` loaded, for `work`; closed after it. */
+async function on(path: string, facet: Facet<P4Principal>, work: (at: Host<P4Principal>) => Promise<unknown>) {
+	const opened = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
+	const at = createHost<P4Principal>({
+		address: Server(),
+		principal: { kind: "server" },
+		principalKey: callerKey,
+		store: opened,
+		onError: (error) => assert.fail(error.kind),
+	});
+	try {
+		await at.load([{ name: "terminals", facet }], context);
+		await work(at);
+	} finally {
+		await at.close(context);
+		await opened.close(context);
+	}
+}

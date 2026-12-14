@@ -16,7 +16,8 @@
 // picked with Attach (the first of the controls) goes in as an upload chip at the caret and uploads at once
 // (`uploads.ts`); a send holding uploads under way leaves the field at once and goes once they landed, one holding a
 // failed upload sends nothing. A mention still typed as text at the open `@` sends as its chip where the list names it
-// (`TriggerNamed`, `suggestions.tsx`). Given `check`, it marks the mentions the agent can't read (`mention-marks.ts`).
+// (`TriggerNamed`, `suggestions.tsx`). Mentions dropped on the view go in as chips at the caret
+// (`ComposerHandle.insert`). Given `check`, it marks the mentions the agent can't read (`mention-marks.ts`).
 // The completions look where the composer is and in the places its chips add (`chip-scopes.ts`).
 
 import {
@@ -91,8 +92,9 @@ export function MessageComposer(props: ComposerProps) {
  */
 function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	const { t } = useMessages(messages);
-	// The calls the composer makes (a send, a stop): their refusals in the reader's words go to the draft.
-	const { run } = useAction();
+	// The calls the composer makes (a send, a stop): each one counts, a send while the one before is out included (they
+	// overlap, never busy); their refusals in the reader's words go to the draft.
+	const { overlap } = useAction();
 	const touch = useTouch();
 	const store = useDraftStore(props.person, props.draft);
 	const uploads = useDraftUploads(props.person, props.draft, store);
@@ -100,16 +102,16 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	useEffect(() => uploads.follow(), [uploads]);
 	const actions = useRef<ComposerActions<MessageChip>>(null);
 	// The latest props for the handlers below, so the handlers keep their identity and the memoized parts do not render.
-	const latest = useRef({ props, run });
+	const latest = useRef({ props, overlap });
 	useLayoutEffect(() => {
-		latest.current = { props, run };
+		latest.current = { props, overlap };
 	});
 	const stoppable = props.stop !== undefined;
 	const stop = useCallback(() => {
-		const { props, run } = latest.current;
+		const { props, overlap } = latest.current;
 		const { stop } = props;
 		if (stop === undefined) return;
-		void run(stop).then((result) => {
+		void overlap(stop).then((result) => {
 			if (result.kind === "failed") store.failed(result.error);
 		});
 	}, [store]);
@@ -140,8 +142,8 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			const sendNumber = store.sent();
 			uploads.dismissLeftOut();
 			const send = (sent: Message, sentParts: readonly SendPart[]) => {
-				const { props, run } = latest.current;
-				void run((ctx) => props.send(sentParts, whenBusy, ctx)).then((result) => {
+				const { props, overlap } = latest.current;
+				void overlap((ctx) => props.send(sentParts, whenBusy, ctx)).then((result) => {
 					if (result.kind === "failed") store.refused(sent, result.error, sendNumber);
 				});
 			};
@@ -196,8 +198,12 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 				// Not `focusText`: focus on a touch screen too, as the person asked to reply (spec, "Focus and keyboard").
 				composer.focus({ at: "caret" });
 			},
+			insert: (value) => {
+				const content = typeof value === "string" ? value : [...value];
+				if (actions.current?.insert(content, { space: true })) focusText();
+			},
 		}),
-		[attachable],
+		[attachable, focusText],
 	);
 	// A queued message taken back to edit: the focus to the field, on a touch screen too, as the person asked to edit.
 	useEffect(() => store.onTakenBack(() => actions.current?.focus({ at: "end" })), [store]);

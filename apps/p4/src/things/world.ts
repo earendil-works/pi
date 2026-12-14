@@ -97,6 +97,7 @@ import {
 	thingsView,
 	workspacesView,
 } from "./target-names-view.ts";
+import type { WorkspaceActivity } from "./workspace.ts";
 import { type AskedSource, type RowKey, RowsSource, type Shows, sorted, ValueSource } from "./world-rows.ts";
 import type { Ref, ViewerState } from "./world-view.ts";
 import { type ViewHold, Views } from "./world-views.ts";
@@ -522,6 +523,14 @@ export class World {
 	}
 
 	/**
+	 * The summaries in use of `kinds` changed (judged at a registry change or before a write that publishes the first
+	 * summary of a new form): the followers of their workspaces' row facts told them anew, migrated.
+	 */
+	summariesChanged(kinds: readonly KindName[]): void {
+		this.#infos.resummarized(kinds);
+	}
+
+	/**
 	 * The registered workspace kinds changed (and with them the summaries of `summaries`, the kinds whose summary in use
 	 * changed): the make catalog is built again; only when what `makes` and a view's selection read of it
 	 * differs (field by field) does it replace the one in use, every view asked and every Selection's view resolved
@@ -529,7 +538,6 @@ export class World {
 	 */
 	catalogChanged(summaries: readonly KindName[]): void {
 		const next = this.#makeCatalog();
-		this.#infos.resummarized(summaries);
 		if (this.#catalog !== undefined && sameCatalog(this.#catalog, next)) {
 			this.views.redeclaredFor(summaries);
 			return;
@@ -595,7 +603,20 @@ export class World {
 		observer: FollowObserver<unknown>,
 	): Promise<FollowAttachment<LineInfo | null> | undefined> {
 		if (!this.open) return undefined;
-		return this.#infos.attach(this.#resolved(workspace), observer);
+		return this.#infos.attachInfo(this.#resolved(workspace), observer);
+	}
+
+	/**
+	 * Attaches `observer` to workspace `workspace`'s (`""`: Pi) row facts as `Workspace.activity` shows them
+	 * (`line-infos.ts`): answers them now (`null`: no such live workspace), and tells each change in the commit that made
+	 * it; `undefined` once closed.
+	 */
+	async attachActivity(
+		workspace: WorkspaceId,
+		observer: FollowObserver<unknown>,
+	): Promise<FollowAttachment<WorkspaceActivity | null> | undefined> {
+		if (!this.open) return undefined;
+		return this.#infos.attachActivity(this.#resolved(workspace), observer);
 	}
 
 	/**

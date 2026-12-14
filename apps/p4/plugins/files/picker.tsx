@@ -20,7 +20,15 @@
 // popover or sheet holds it.
 
 import { Button, Input, Stack, Text } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, matchesWords, type WorkspaceId, withAbortSignal, withCancel } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT,
+	fromHome,
+	isFullPath,
+	matchesWords,
+	type WorkspaceId,
+	withAbortSignal,
+	withCancel,
+} from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import {
 	CheckIcon,
@@ -36,12 +44,11 @@ import {
 	useMessages,
 	useSheet,
 } from "@earendil-works/p4/v1/web";
-import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Unavailable } from "./answer.tsx";
 import type { FileEntry, FolderEntry } from "./contract.ts";
 import type { BrowseProps, PickerProps } from "./contract.web.ts";
-import { Crumbs, shortened } from "./crumbs.tsx";
+import { Crumbs } from "./crumbs.tsx";
 import { useFailureText } from "./failure-text.ts";
 import { type Shown, useListings } from "./folders.ts";
 import { type FilesAccess, HOME, NO_READ, useMachineFiles } from "./machine-files.ts";
@@ -64,13 +71,7 @@ export function FolderBrowseButton({ workspace, machine, start, onPick }: Browse
 	const sheet = useSheet();
 	return (
 		<>
-			<Button
-				{...PANE_OPENS}
-				data-files-browse=""
-				hierarchy="secondary"
-				onClick={() => sheet.open(PICKER)}
-				type="button"
-			>
+			<Button data-files-browse="" hierarchy="secondary" onClick={() => sheet.open(PICKER)} type="button">
 				{t("browse")}
 			</Button>
 			{sheet.isOpen(PICKER) ? (
@@ -125,7 +126,7 @@ function PickerBody({
 	const home = homeRead?.kind === "found" ? homeRead.home : undefined;
 	const failureText = useFailureText();
 	// The caller's text: the start when it is a full path (the server checks it again).
-	const fromStart = start?.startsWith("/") === true ? start : undefined;
+	const fromStart = start !== undefined && isFullPath(start) ? start : undefined;
 	const [place, setPlace] = useState<Place>(
 		fromStart === undefined ? { kind: "home" } : { kind: "start", path: fromStart },
 	);
@@ -133,7 +134,8 @@ function PickerBody({
 	const [tries, setTries] = useState(0);
 	const go = useCallback((folder: string) => setPlace({ kind: "at", folder }), []);
 	const retry = useCallback(() => setTries((count) => count + 1), []);
-	const homeAction = useAction();
+	// The home's Retry, on the machine's `Files` (its object while held).
+	const homeAction = useAction(hold.kind === "ready" ? hold.held.plain : undefined);
 	const body =
 		hold.kind === "unavailable" ? (
 			// Use withheld or withdrawn while open: the machine rule's words.
@@ -357,9 +359,9 @@ function Listing({
 }) {
 	const { t } = useMessages(messages);
 	const [filter, setFilter] = useState("");
-	// The listing's calls (More, Retry): pending while out, a refusal shown.
-	const action = useAction();
 	const { path, view } = shown;
+	// The listing's calls (More, Retry), on its object: pending while out, a refusal shown.
+	const action = useAction(view.kind === "loading" ? undefined : view.calls);
 	const words = filter.trim();
 	switch (view.kind) {
 		case "loading":
@@ -399,7 +401,7 @@ function Listing({
 							Icon={CheckIcon}
 							// The folder listed: resolved (the start and home through `info` and `home`, every other a
 							// resolved folder's entry or one above it).
-							name={t("useFolder", shortened(path, home))}
+							name={t("useFolder", (home === undefined ? undefined : fromHome(path, home)) ?? path)}
 							onChoose={() => onUse(path)}
 						/>
 					) : null}

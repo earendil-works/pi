@@ -9,7 +9,6 @@
 // another thing, one line says a nearer one applies.
 
 import {
-	type FolderPath,
 	type KindName,
 	type SessionId,
 	sessionOf,
@@ -20,54 +19,94 @@ import {
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { overrideStateOf, useLocate, useThings } from "@earendil-works/p4/v1/web";
+import { overrideStateOf, useErrorText, useLocate, useThings } from "@earendil-works/p4/v1/web";
 import { useConversationLocation, useNearestDefaults } from "@earendil-works/p4/v1/web/sessions";
-import type { ComponentType, ReactNode } from "react";
+import { type ComponentType, type ReactNode, useMemo } from "react";
 import type { AgentsFilesKind, SkillsKind, TemplatesKind } from "./contract.ts";
 import { HOME_FOLDER } from "./listed-location.ts";
 
 /**
  * Where an agent works: not known yet, nowhere (a session working on no machine), not the reader's to look at (no This
- * device for them there), or a machine and a folder (`HOME_FOLDER`: its home).
+ * device for them there, a session's agent refused), not known for a failure (its words), or a machine and a folder
+ * (`HOME_FOLDER`: its home).
  */
 export type PlaceLocation =
 	| { readonly kind: "reading" }
 	| { readonly kind: "nowhere" }
 	| { readonly kind: "denied" }
-	| { readonly kind: "at"; readonly machine: MachineId; readonly folder: FolderPath | typeof HOME_FOLDER };
+	| { readonly kind: "failed"; readonly error: string }
+	| { readonly kind: "at"; readonly machine: MachineId; readonly folder: string };
 
 const READING: PlaceLocation = { kind: "reading" };
+
+const NOWHERE: PlaceLocation = { kind: "nowhere" };
 
 const DENIED: PlaceLocation = { kind: "denied" };
 
 /** Where `session`'s `conversation` (its main one when `undefined`) works now: its run's place, else its chosen one. */
 export function useConversationHere(session: SessionId, conversation: ConversationKey | undefined): PlaceLocation {
 	const location = useConversationLocation(session, conversation);
-	if (location.kind === "loading") return READING;
-	// A's hold refused or failed: nothing of it the reader may look at (`PlaceLocation` has no failure to show).
-	if (location.kind !== "ready") return DENIED;
-	const at = location.running === undefined ? location.chosen : location.running;
-	return at === null ? { kind: "nowhere" } : { kind: "at", machine: at.machine, folder: at.folder };
+	const at = location.kind === "ready" ? (location.running === undefined ? location.chosen : location.running) : null;
+	const placed = usePlaced(at?.machine, at?.folder);
+	switch (location.kind) {
+		case "loading":
+			return READING;
+		case "unavailable":
+			return DENIED;
+		case "failed":
+			return location;
+		case "ready":
+			return placed ?? NOWHERE;
+	}
 }
 
-/** Where a new session at `workspace` starts: the nearest Session defaults' location, else This device's home. */
+/**
+ * Where a new session at `workspace` starts: the nearest Session defaults' location, else This device's home; not
+ * known while the defaults failed (never This device's home for a place whose defaults name another).
+ */
 export function useNewSessionHere(workspace: WorkspaceId): PlaceLocation {
 	const nearest = useNearestDefaults(workspace);
 	// Held beside the defaults, not after them: one wave either way.
 	const home = useHomeHere(workspace);
-	if (nearest.kind === "loading") return READING;
-	// Defaults that failed say no location: This device's home, as when there are none.
-	const at = (nearest.kind === "ready" ? nearest.defaults?.location : undefined) ?? null;
-	return at === null ? home : { kind: "at", machine: at.machine, folder: at.folder };
+	const at = nearest.kind === "ready" ? nearest.defaults?.location : undefined;
+	const placed = usePlaced(at?.machine, at?.folder);
+	switch (nearest.kind) {
+		case "loading":
+			return READING;
+		case "failed":
+			return nearest;
+		case "ready":
+			return placed ?? home;
+	}
 }
 
 /** This device at its home, as the reader sees This device at `workspace`. */
 export function useHomeHere(workspace: WorkspaceId): PlaceLocation {
+	const errorText = useErrorText();
 	const devices = useThings(workspace, { kind: ThisDevice });
-	if (devices.kind === "loading") return READING;
-	// This device's thing is a machine.
-	const device = devices.kind === "ready" ? (devices.rows[0]?.thing as MachineId | undefined) : undefined;
-	return device === undefined ? { kind: "denied" } : { kind: "at", machine: device, folder: HOME_FOLDER };
+	return useMemo((): PlaceLocation => {
+		switch (devices.kind) {
+			case "loading":
+				return READING;
+			case "denied":
+				return DENIED;
+			case "failed":
+				return { kind: "failed", error: errorText(devices.error) };
+			case "ready": {
+				// This device's thing is a machine.
+				const device = devices.rows[0]?.thing as MachineId | undefined;
+				return device === undefined ? DENIED : { kind: "at", machine: device, folder: HOME_FOLDER };
+			}
+		}
+	}, [devices, errorText]);
+}
+
+/** `machine`'s `folder` as a location, one object while both stay; `undefined` without a machine. */
+function usePlaced(machine: MachineId | undefined, folder: string | undefined): PlaceLocation | undefined {
+	return useMemo(
+		() => (machine === undefined || folder === undefined ? undefined : { kind: "at", machine, folder }),
+		[machine, folder],
+	);
 }
 
 /** A kind whose Settings part lists what a location gives. */
@@ -77,12 +116,15 @@ type ListedKind = typeof AgentsFilesKind | typeof SkillsKind | typeof TemplatesK
 export type ListAt = {
 	readonly workspace: WorkspaceId;
 	readonly machine: MachineId;
-	readonly folder: FolderPath | typeof HOME_FOLDER;
+	readonly folder: string;
 	readonly heading: "session" | "new";
 };
 
-/** A line instead of the list: not known yet, nowhere, not the reader's, or a nearer thing applies. */
-export type PlaceLine = "reading" | "nowhere" | "denied" | "other";
+/**
+ * A line instead of the list: not known yet, nowhere, not the reader's, not known for a failure, a nearer thing
+ * applies, or this thing applies nowhere here (it is not the one in effect, and none is).
+ */
+export type PlaceLine = "reading" | "nowhere" | "denied" | "failed" | "other" | "none";
 
 /** What `PlaceList` takes: the part's place, thing and kind, and how its kind draws a line and its list. */
 type PlaceListProps = {
@@ -112,24 +154,48 @@ function useSessionHere(workspace: WorkspaceId, thing: ThingId): SessionId | und
 
 /** In a session: what its main conversation's agent gets, where it works now. */
 function SessionList({ session, ...props }: PlaceListProps & { readonly session: SessionId }) {
-	return <InEffect {...props} heading="session" location={useConversationHere(session, undefined)} />;
+	return <InEffectList {...props} heading="session" location={useConversationHere(session, undefined)} />;
 }
 
 /** At a project or Global: what new sessions there get, where they start. */
 function NewSessionsList(props: PlaceListProps) {
-	return <InEffect {...props} heading="new" location={useNewSessionHere(props.workspace)} />;
+	return <InEffectList {...props} heading="new" location={useNewSessionHere(props.workspace)} />;
 }
 
 /**
  * The thing of `kind` in effect at `workspace` as the reader sees it (the place's things of the kind, the last let in on
- * and not disabled there): `undefined` while not known, `null` for none.
+ * and not disabled there): not known yet, not known for a failure (the place's list failed), or the row (`null`: none in
+ * effect, or the place's list refused).
  */
-export function useInEffect(workspace: WorkspaceId, kind: ListedKind): ThingListRow | null | undefined {
+export type InEffect =
+	| { readonly kind: "loading" }
+	| { readonly kind: "failed"; readonly error: unknown }
+	| { readonly kind: "ready"; readonly row: ThingListRow | null };
+
+/** The thing of `kind` in effect at `workspace` as the reader sees it (see `InEffect`). */
+export function useInEffect(workspace: WorkspaceId, kind: ListedKind): InEffect {
 	const listed = useThings(workspace, { kind });
-	if (listed.kind === "loading") return undefined;
-	if (listed.kind !== "ready") return null;
-	return overrideStateOf(listed.rows, kind.name, NO_KINDS, NO_ACTIONS).inEffect ?? null;
+	return useMemo((): InEffect => {
+		switch (listed.kind) {
+			case "loading":
+				return LOADING;
+			// The place's list refused: nothing of the kind is in effect as the reader sees it.
+			case "denied":
+				return NONE_IN_EFFECT;
+			case "failed":
+				return listed;
+			case "ready":
+				return {
+					kind: "ready",
+					row: overrideStateOf(listed.rows, kind.name, NO_KINDS, NO_ACTIONS).inEffect ?? null,
+				};
+		}
+	}, [listed, kind]);
 }
+
+const LOADING = { kind: "loading" } as const;
+
+const NONE_IN_EFFECT = { kind: "ready", row: null } as const;
 
 /** No kinds to make and no actions: only what is in effect is asked of `overrideStateOf`. */
 const NO_KINDS: readonly KindName[] = [];
@@ -139,7 +205,7 @@ const NO_ACTIONS = { move: false, hide: false };
  * The list at `location` under `heading`, when the thing shown is the one in effect at the place as the reader sees it;
  * else one line.
  */
-function InEffect({
+function InEffectList({
 	workspace,
 	thing,
 	kind,
@@ -150,8 +216,11 @@ function InEffect({
 }: PlaceListProps & { readonly heading: ListAt["heading"]; readonly location: PlaceLocation }) {
 	const inEffect = useInEffect(workspace, kind);
 	if (location.kind !== "at") return <Line line={location.kind} />;
-	if (inEffect === undefined) return <Line line="reading" />;
+	if (inEffect.kind === "loading") return <Line line="reading" />;
+	if (inEffect.kind === "failed") return <Line line="failed" />;
 	// A nearer thing of the kind applies here: what it gives is not this thing's to show (nor held for nothing).
-	if (inEffect !== null && inEffect.thing !== thing) return <Line line="other" />;
+	if (inEffect.row !== null && inEffect.row.thing !== thing) return <Line line="other" />;
+	// None applies (this thing is disabled here, or not let in on): its list isn't what any agent here gets.
+	if (inEffect.row === null) return <Line line="none" />;
 	return list({ workspace, machine: location.machine, folder: location.folder, heading });
 }
