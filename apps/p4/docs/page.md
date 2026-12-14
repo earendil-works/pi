@@ -248,28 +248,40 @@ slotOf(host, Draft, notebook).set(""); // the same outside React: read, set, sub
   or its own `parse` (another `version`, or a value refused, starts at `initial`), written through at each set; on a
   full storage the person's least recently used records go first; what never fits stays in page state. `remove`
   takes a part back to `initial` and removes its record (a target met denied).
-- A stored part's record is read once the page knows its person (`Me`, live from the page's start): a part read
-  before that answers `initial`, and its readers are told when the record comes in. A value you copy out once (a
-  snapshot taken as a list opens, the model picker's recent providers) is `initial` if taken that early; read it again
-  at the next use rather than keeping the first copy.
-- A stored slot holds JSON (`StoredSlotValue`): `null` says absence, since a record can't hold `undefined`
+- A stored part's record is read once the page knows its person (`Me`, which the chrome holds from its start and which
+  answers after the page's first paint): a part nothing set yet answers `initial` until then, and its readers are told
+  when the record comes in. Something drawn in the page's first paint (the text size, the theme) can't wait for it:
+  that stays outside slots (below). A value you copy out once (a snapshot taken as a list opens, the model picker's
+  recent providers) is `initial` if taken that early; read it again at the next use rather than keeping the first copy.
+  A `set` before then reads back at once and wins over the stored record; it answers `true`, meaning queued, not saved,
+  with no later answer (`false` at once where storage is known absent): a caller that must know waits for `Me`.
+- A stored slot holds JSON (`StoredSlotValue`, and the compiler refuses `stored` for a slot whose whole type isn't
+  one): `null` says absence, since a record can't hold `undefined`
   (`pageSlot<number | null>("width", { initial: null, stored: { version: 1, schema: nullable(num()) } })`).
-- `stored: { …, evict: "last" }` is for the person's own words (the composer's draft): a full storage gives up such a
-  record only once none of the person's other records is left. Layouts, widths and switches are cheap to lose; leave it
-  out for them.
+- `stored: { …, evict: "last" }` is for the person's own words (the composer's draft, ERNDL-1792, planned): a full
+  storage gives up such a record only once none of the person's other records is left. Layouts, widths and switches
+  are cheap to lose; leave it out for them.
 - A handle's `set` answers whether storage kept the value: `false` when the value lives in page state alone (storage
-  refused or full). Say so where losing it matters (the composer's "This draft can't be saved on this device").
-- **Across a plugin reload:** a part's live value is bound to the slot's stored `version`. The same version keeps it
-  (a draft survives an apply); another version starts each part over from its record read with the new declaration,
-  else `initial`, and the old code's handles write nothing any more. A slot without `stored` keeps its value whatever
-  the new code declares: change its shape under a new name.
-- **Every piece of browser state is a page slot** (sizes, switches, things put off, recent choices, layouts, drafts),
-  never `localStorage` of your own: a slot is per person, versioned, bounded and catches a full storage where it writes,
-  never in your handler. Slots don't follow other tabs: a change in one tab shows in another from its next page load.
-  Three things stay outside, by what they are: the theme a page draws before its connection and `Me` answer (chrome's
-  `remembered-theme.ts`: read before any person is known, so it is the origin's), the main area's scroll positions per
-  history entry (chrome's `entry-positions.ts`: the tab's `sessionStorage`, per tab), and the sign-in tokens (the base's
-  and the sign-in plugin's).
+  refused, full or absent). Say so where losing it matters (the composer's "This draft can't be saved on this device",
+  ERNDL-1792, planned: `transcript/draft.ts` still keeps its own record until then). `usePageSlot`'s setter is
+  `useState`'s and answers nothing.
+- A set is stored before the slot's readers are told, so a write a reader makes then is the one that stays.
+- **Across a plugin reload:** a part's live value is bound to the slot's stored `version`, and declarations are
+  ordered as made (a reload runs the plugin's code again, making newer ones). A newer declaration of the same version
+  keeps it (a draft survives an apply); one of another version starts each part over from its record read with the new
+  declaration, else `initial`, and every older declaration's handles read their own `initial` and write nothing from
+  then on, also after a rollback to the old version; an older declaration used late takes nothing back. A slot without
+  `stored` keeps its value whatever the new code declares: change its shape under a new name.
+- **Every piece of browser state is a page slot** (sizes, switches, things put off, recent choices, layouts; drafts:
+  ERNDL-1792, planned), never `localStorage` of your own: a slot is per person, versioned, bounded and catches a full
+  storage where it writes, never in your handler. Slots don't follow other tabs: a change in one tab shows in another
+  from its next page load. Four things stay outside, by what they are:
+  - the theme a page draws before its connection and `Me` answer (chrome's `remembered-theme.ts`) and the text size
+    (chrome's `text-size.tsx`, its own key per browser, followed across tabs): both drawn in the page's first paint,
+    before any person is known, so they are the origin's;
+  - the main area's scroll positions per history entry (chrome's `entry-positions.ts`: the tab's `sessionStorage`, per
+    tab);
+  - the sign-in tokens (the base's and the sign-in plugin's).
 
 ## Lists on the page
 

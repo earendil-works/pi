@@ -439,7 +439,7 @@ export type WebPlugin<P extends string> = Plugin<P> & {
 	 * A page slot named `<plugin>.<short>`: data kept for the page's life across plugin reloads, at its first `initial`
 	 * per part (`usePageSlot`, `slotOf`).
 	 */
-	pageSlot<T extends SlotValue>(short: string, options: { readonly initial: T }): PageSlot<T>;
+	pageSlot<T extends SlotValue>(short: string, options: { readonly initial: T; readonly stored?: never }): PageSlot<T>;
 };
 
 /**

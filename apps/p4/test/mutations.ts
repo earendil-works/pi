@@ -1357,12 +1357,47 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the old declaration's set is retired",
 	},
 	{
-		rule: "page slots: an old declaration met again can't take its name back",
+		rule: "page slots: an older declaration used after a newer one took the name is retired",
 		file: "src/api/v1/web/page-slot.ts",
-		find: 'if (this.#met.has(declared)) return { kept: keptValue(slot.initial), touched: "no", retired: true };',
+		find: "if (place < named.since) return retiredPart(slot.initial);",
 		replace: "",
 		tests: ["test/page-slot.test.tsx"],
-		fails: "old code meeting a new part writes nothing",
+		fails: "the older declaration writes nothing",
+	},
+	{
+		rule: "page slots: a retired declaration stays retired after a rollback",
+		file: "src/api/v1/web/page-slot.ts",
+		find: "if (place < named.retiredBelow) return retiredPart(slot.initial);",
+		replace: "",
+		tests: ["test/page-slot.test.tsx"],
+		fails: "a part it never met",
+	},
+	{
+		rule: "page slots: a set is stored before its readers are told",
+		file: "src/api/v1/web/page-slot.ts",
+		find: "const saved = stored === undefined || this.#write(slot.name, part, stored, value);\n\t\t\t\tstate.set(value);",
+		replace:
+			"state.set(value);\n\t\t\t\tconst saved = stored === undefined || this.#write(slot.name, part, stored, value);",
+		tests: ["test/page-slot.test.tsx"],
+		fails: "the reader's remove stayed",
+	},
+	{
+		rule: "page slots: an early set without storage answers not kept",
+		file: "src/api/v1/web/page-slot.ts",
+		find: "if (this.#storage === undefined || person === null) return false;\n\t\tif (person === undefined) return true;",
+		replace:
+			"if (person === undefined) return true;\n\t\tif (this.#storage === undefined || person === null) return false;",
+		tests: ["test/page-slot.test.tsx"],
+		fails: "storage known absent",
+	},
+	{
+		rule: "page slots: usePageSlot's setter answers nothing",
+		file: "src/api/v1/web/page-slot.ts",
+		find: "\t\t\thandle.set(next);\n",
+		replace: "\t\t\treturn handle.set(next);\n",
+		tests: ["test/page-slot.test.tsx"],
+		// React's own words, reported by the page as the effect's cleanup runs (before the case's last assertion).
+		fails: "destroy is not a function",
 	},
 	{
 		rule: "page slots: set answers whether storage kept the value",
