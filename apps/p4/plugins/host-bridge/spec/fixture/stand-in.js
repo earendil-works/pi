@@ -2616,7 +2616,7 @@
 		}),
 		linkBase: opt(str2({ min: 1, max: 2048 })),
 	});
-	var Sequence = int2({ min: 0, max: Number.MAX_SAFE_INTEGER });
+	var Sequence = int2({ min: 1, max: Number.MAX_SAFE_INTEGER });
 	var KEY_MAX = 2048;
 	var TITLE_MAX = 256;
 	var Key = str2({ min: 1, max: KEY_MAX });

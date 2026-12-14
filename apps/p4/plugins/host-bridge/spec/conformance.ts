@@ -177,6 +177,17 @@ export const HOST_MESSAGES: readonly MessageCase[] = [
 		expect: "report",
 	},
 	{
+		name: "hello numbered 0",
+		message: { kind: "hello", version: 1, sequence: 0, values: VALUES, capabilities: [] },
+		expect: "report",
+	},
+	{
+		name: "values numbered 0",
+		message: { kind: "values", version: 1, sequence: 0, values: VALUES },
+		expect: "report",
+	},
+	{ name: "pointer asked 0", message: { kind: "pointer", version: 1, ask: 0, at: null }, expect: "report" },
+	{
 		name: "values numbered 1.5",
 		message: { kind: "values", version: 1, sequence: 1.5, values: VALUES },
 		expect: "report",
@@ -226,7 +237,7 @@ export const PAGE_MESSAGES: readonly MessageCase[] = [
 	},
 	{ name: "signed out in another version", message: { kind: "signedOut", version: 2, sequence: 3 }, expect: "ignore" },
 	{ name: "signed out without a number", message: { kind: "signedOut", version: 1 }, expect: "report" },
-	{ name: "signed out numbered -1", message: { kind: "signedOut", version: 1, sequence: -1 }, expect: "report" },
+	{ name: "signed out numbered 0", message: { kind: "signedOut", version: 1, sequence: 0 }, expect: "report" },
 	{ name: "signed out numbered 2^53", message: { kind: "signedOut", version: 1, sequence: PAST }, expect: "report" },
 	{ name: "hello in another version", message: { kind: "hello", version: 2 }, expect: "foreign" },
 	{
@@ -248,7 +259,7 @@ export const PAGE_MESSAGES: readonly MessageCase[] = [
 		message: { kind: "hello", version: 1, appearance: "blue" },
 		expect: "report",
 	},
-	{ name: "ready numbered -1", message: { kind: "ready", version: 1, sequence: -1 }, expect: "report" },
+	{ name: "ready numbered 0", message: { kind: "ready", version: 1, sequence: 0 }, expect: "report" },
 	{ name: "ready numbered 2^53", message: { kind: "ready", version: 1, sequence: PAST }, expect: "report" },
 	{ name: "ready without a number", message: { kind: "ready", version: 1 }, expect: "report" },
 	{ name: "bye with a field more", message: { kind: "bye", version: 1, reason: "x" }, expect: "report" },

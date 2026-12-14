@@ -289,6 +289,40 @@
 			"expect": "report"
 		},
 		{
+			"name": "hello numbered 0",
+			"message": {
+				"kind": "hello",
+				"version": 1,
+				"sequence": 0,
+				"values": {
+					"insets": { "top": 52, "right": 0, "bottom": 0, "left": 0 },
+					"titlebarArea": { "x": 80, "y": 0, "width": 920, "height": 52 },
+					"regions": [{ "id": "window-controls", "x": 19, "y": 19, "width": 52, "height": 14 }]
+				},
+				"capabilities": []
+			},
+			"expect": "report"
+		},
+		{
+			"name": "values numbered 0",
+			"message": {
+				"kind": "values",
+				"version": 1,
+				"sequence": 0,
+				"values": {
+					"insets": { "top": 52, "right": 0, "bottom": 0, "left": 0 },
+					"titlebarArea": { "x": 80, "y": 0, "width": 920, "height": 52 },
+					"regions": [{ "id": "window-controls", "x": 19, "y": 19, "width": 52, "height": 14 }]
+				}
+			},
+			"expect": "report"
+		},
+		{
+			"name": "pointer asked 0",
+			"message": { "kind": "pointer", "version": 1, "ask": 0, "at": null },
+			"expect": "report"
+		},
+		{
 			"name": "values numbered 1.5",
 			"message": {
 				"kind": "values",
@@ -372,8 +406,8 @@
 		},
 		{ "name": "signed out without a number", "message": { "kind": "signedOut", "version": 1 }, "expect": "report" },
 		{
-			"name": "signed out numbered -1",
-			"message": { "kind": "signedOut", "version": 1, "sequence": -1 },
+			"name": "signed out numbered 0",
+			"message": { "kind": "signedOut", "version": 1, "sequence": 0 },
 			"expect": "report"
 		},
 		{
@@ -405,7 +439,7 @@
 			"message": { "kind": "hello", "version": 1, "appearance": "blue" },
 			"expect": "report"
 		},
-		{ "name": "ready numbered -1", "message": { "kind": "ready", "version": 1, "sequence": -1 }, "expect": "report" },
+		{ "name": "ready numbered 0", "message": { "kind": "ready", "version": 1, "sequence": 0 }, "expect": "report" },
 		{
 			"name": "ready numbered 2^53",
 			"message": { "kind": "ready", "version": 1, "sequence": 9007199254740992 },
