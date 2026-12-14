@@ -5,12 +5,14 @@
 // (`useHeldEach`) naming the same params twice takes the reference once and gives it back at the unmount, so it lingers
 // and drains; one that changes gives back only the keys that leave, so the kept ones keep their reference past the
 // linger's cap; StrictMode's replayed mount takes each reference once (the store keeps its cap at the turn's end); an
-// unmount gives every take back at once (a drain right after it finds them), in the order readers left; a refusal is
-// attempted anew by a reader after an empty commit. Each case ends with the
+// unmount gives every take back at once (a drain right after it finds them), in the order readers left; a reader moved
+// under another host never shows the first host's reference; a refusal is attempted anew by a reader after an empty
+// commit. Each case ends with the
 // page's errors empty: an answer made anew per snapshot would loop React ("Maximum update depth exceeded").
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { HostProvider } from "@earendil-works/chord/react";
 import {
 	constant,
 	BACKGROUND_CONTEXT as context,
@@ -29,7 +31,6 @@ import { Note, type NoteId, NotesKind } from "@earendil-works/p4/v1/notes";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, standIn, standInRows } from "@earendil-works/p4/v1/testing/page";
 import { type Hold, useHeld, useHeldEach, useThing } from "@earendil-works/p4/v1/web";
-import { HostProvider } from "@earendil-works/p4/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import { memo, StrictMode, useEffect, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
@@ -483,6 +484,59 @@ describe("a list of holds that changes", () => {
 			assert.deepEqual(page.errors, []);
 		} finally {
 			await other.close(context);
+		}
+	});
+});
+
+describe("a reader moved under another host", () => {
+	const place = ids.workspace("p0");
+	/** A page whose one place is named `name`. */
+	const named = (name: string) =>
+		pageStandIns(
+			{
+				tree: {
+					workspace: pi,
+					kind: ids.kind("pi.things.pi"),
+					name: "Root",
+					children: [{ workspace: place, kind: ids.kind("pi.coding.project"), name }],
+				},
+			},
+			context,
+		);
+
+	// Once a browser case on the base probe (`?probe=hosts`); a stand-in now, the page's `HostProvider` being Chord's.
+	it("never shows the first host's reference: each render reads its own host's", async () => {
+		const a = await named("A");
+		const b = await named("B");
+		try {
+			const reads: (readonly [string, string])[] = [];
+			/** The place's name under the nearest host, each render's (host, name) kept. */
+			function Reader({ host }: { readonly host: string }) {
+				const hold = useHeld(Workspace, { workspace: place }, INFO);
+				const name = hold.kind === "ready" ? hold.held.data.info.name : hold.kind;
+				reads.push([host, name]);
+				return <p>{name}</p>;
+			}
+			a.render(
+				<HostProvider host={a.host}>
+					<Reader host="A" />
+				</HostProvider>,
+			);
+			await a.screen.findByText("A");
+			a.render(
+				<HostProvider host={b.host}>
+					<Reader host="B" />
+				</HostProvider>,
+			);
+			await a.screen.findByText("B");
+			assert.deepEqual(
+				reads.filter(([host, name]) => host === "B" && name === "A"),
+				[],
+			);
+			assert.deepEqual(a.errors, []);
+		} finally {
+			await b.close(context);
+			await a.close(context);
 		}
 	});
 });

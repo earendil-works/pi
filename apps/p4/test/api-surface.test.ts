@@ -5,15 +5,15 @@
 // base's code imports no plugin and no plugin file is in its static graph (the files only `/v1/testing` and
 // `/v1/testing/page` reach excepted: tests never reload); `package.json` maps the four contract patterns and no
 // plugin's folder takes a facet's name; contract files are `.ts`, a facet's holding only that facet's part. The API's
-// files beside its six entry files sit in folders by the host that loads them (`shared/`, `server/`, `worker/`, `web/`,
-// `testing/`): a host's folder is reached from no other host's start nor `/v1`, and it and `shared/` import no other
-// host's folder or entry point. An import counts by a relative path and by the base's own package name (resolved
-// through its exports), types included. A plugin's test imports its own plugin's files, `/v1*` (`/v1/testing`
-// included) and the shared helpers under `test/`; a test under `test/` (the base's, and those helpers) imports no
-// plugin's file. A test plugin (`test/plugins/<name>/`, bundled as a plugin is) reaches nothing the base's entry points
-// reach by path, through a shared helper neither: it would bundle a second instance of a module every plugin shares
-// through `/v1*`. A page component (a `.tsx` file, a `contract.web.ts`) neither imports nor calls `withTicks`: its rights
-// are its hold's `held.can`.
+// files beside its seven entry files sit in folders by the host that loads them (`shared/`, `server/`, `worker/`,
+// `web/`, `testing/`): a host's folder is reached from no other host's start nor `/v1`, and it and `shared/` import no
+// other host's folder or entry point. An import counts by a relative path and by the base's own package name (resolved
+// through its exports), types included. A plugin's test imports its own plugin's files, `/v1*` (`/v1/testing` included)
+// and the shared helpers under `test/`; a test under `test/` (the base's, and those helpers) imports no plugin's file.
+// A test plugin (`test/plugins/<name>/`, bundled as a plugin is) reaches nothing the base's entry points reach by path,
+// through a shared helper neither: it would bundle a second instance of a module every plugin shares through `/v1*`. A
+// page component (a `.tsx` file, a `contract.web.ts`) neither imports nor calls `withTicks`: its rights are its hold's
+// `held.can`.
 
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -26,7 +26,7 @@ import { parseAst } from "rolldown/parseAst";
 const APP = fileURLToPath(new URL("..", import.meta.url));
 
 /** The base's entry points for plugins (`/v1/testing` may reach into plugins: tests never reload). */
-const ENTRIES = ["index", "server", "worker", "web"].map((name) => `src/api/v1/${name}.ts`);
+const ENTRIES = ["index", "server", "worker", "web", "web-kit"].map((name) => `src/api/v1/${name}.ts`);
 
 /** Where the base's code starts: its entry points, each process's entry, the page's entry. */
 const PRODUCTION = [
@@ -209,8 +209,8 @@ function reachableByPath(roots: readonly string[]): Set<string> {
 }
 
 /**
- * The base's files only `/v1/testing` and `/v1/testing/page` reach (their helpers, which run built-in plugins' code in a
- * test's process): what `testing.ts` and `testing-page.ts` import, and the test plugins they name by their folders
+ * The base's files only `/v1/testing` and `/v1/testing/page` reach (their helpers, which run built-in plugins' code in
+ * a test's process): what `testing.ts` and `testing-page.ts` import, and the test plugins they name by their folders
  * (`TEST_MODEL_PROVIDER`, `TEST_PLACES`).
  */
 const TESTING_ONLY = new Set(
@@ -403,7 +403,7 @@ describe("p4's public API", () => {
 		assert.deepEqual(copies, [], "a test plugin's import of the base's shared code: take it from /v1*");
 	});
 
-	it("package.json maps the four contract patterns, and no plugin's folder takes a facet's name", () => {
+	it("package.json maps the four contract patterns, and no plugin's folder takes a facet's name or the kit's", () => {
 		const exports = JSON.parse(readFileSync(join(APP, "package.json"), "utf8")).exports as Record<
 			string,
 			{ readonly source: string }
@@ -418,8 +418,8 @@ describe("p4's public API", () => {
 			],
 		);
 		// `/v1/web` is the base's entry: a plugin named `web` would be shadowed by it, and so for each facet and
-		// testing.
-		for (const name of ["server", "worker", "web", "testing"]) {
+		// testing; `/v1/web/kit`, the page kit, takes `kit` under `/v1/web/`.
+		for (const name of ["server", "worker", "web", "testing", "kit"]) {
 			assert.equal(existsSync(join(APP, "plugins", name)), false, `plugins/${name}`);
 		}
 	});

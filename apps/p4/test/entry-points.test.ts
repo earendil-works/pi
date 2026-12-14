@@ -1,9 +1,11 @@
 // What each of p4's entry points exports at run time, pinned (docs/target-api.md §2): the base's own names, beside the
 // packages they re-export: `/v1` Chord's plugin surface less its definers of names (`plugin()` makes every name) and
 // pi-schema's root whole, `/v1/server` Chord's HTTP surface and Durable's and pi-ai's roots whole, `/v1/worker`
-// Durable's and pi-ai's roots whole, `/v1/web` Chord's React bindings; `/v1/web/kit` re-exports nothing. A built-in plugin's names are its contract
-// subpaths', never an entry point's (`api-surface.test.ts`). A change that adds a name to an entry point adds it here
-// in the same change, so every promise the API makes is a deliberate one. Types leave no trace at run time.
+// Durable's and pi-ai's roots whole, `/v1/web` Chord's React bindings; `/v1/web/kit` re-exports nothing. A built-in
+// plugin's names are its contract subpaths', never an entry point's (`api-surface.test.ts`). A change that adds a name
+// to an entry point adds it here in the same change, so every promise the API makes is a deliberate one. Types leave no
+// trace at run time: a type an entry point exports is checked only by its importers (the type check of p4, its
+// recipes, Herd and gamelab).
 // `api.test.ts` pins the module graphs (`/v1` holds no Node module, a worker never reaches `/v1/server`);
 // `bases.test.ts` that the bases read the base's files only.
 
@@ -426,7 +428,73 @@ describe("the entry points", () => {
 		const names = own(web, react);
 		// The icons: components named `<Name>Icon` (a hook such as `useKindIcon` is not one).
 		const isIcon = (name: string) => name.endsWith("Icon") && !name.startsWith("use");
-		assert.equal(names.filter(isIcon).length, 65);
+		assert.deepEqual(names.filter(isIcon), [
+			"AddIcon",
+			"AppsIcon",
+			"ArchiveIcon",
+			"ArrowBackIcon",
+			"ArrowDownwardIcon",
+			"ArrowUpwardIcon",
+			"AutoAwesomeIcon",
+			"BuildIcon",
+			"ChatBubbleIcon",
+			"CheckIcon",
+			"ChevronLeftIcon",
+			"ChevronRightIcon",
+			"CloseIcon",
+			"CloseSmallIcon",
+			"CloudIcon",
+			"CodeIcon",
+			"CompressIcon",
+			"ComputerIcon",
+			"DataObjectIcon",
+			"DeleteIcon",
+			"DescriptionIcon",
+			"DockToRightIcon",
+			"DownloadIcon",
+			"DraftIcon",
+			"EditIcon",
+			"EditSquareIcon",
+			"ErrorIcon",
+			"ExpandLessIcon",
+			"ExpandMoreIcon",
+			"FolderIcon",
+			"FolderOpenIcon",
+			"ForumIcon",
+			"GroupIcon",
+			"HistoryIcon",
+			"HomeIcon",
+			"HowToVoteIcon",
+			"InfoIcon",
+			"KeyIcon",
+			"KeyboardArrowDownIcon",
+			"LanIcon",
+			"LayersIcon",
+			"LinkIcon",
+			"LockIcon",
+			"LogoutIcon",
+			"MenuIcon",
+			"MoreHorizIcon",
+			"MoveUpIcon",
+			"PersonAddIcon",
+			"PersonIcon",
+			"PersonRemoveIcon",
+			"RefreshIcon",
+			"ReplyIcon",
+			"RestartAltIcon",
+			"SearchIcon",
+			"SettingsIcon",
+			"ShapesIcon",
+			"SmartToyIcon",
+			"StepsIcon",
+			"StopCircleIcon",
+			"TerminalIcon",
+			"UnarchiveIcon",
+			"UploadFileIcon",
+			"VisibilityIcon",
+			"VisibilityOffIcon",
+			"WarningIcon",
+		]);
 		assert.deepEqual(
 			names.filter((name) => !isIcon(name)),
 			[
@@ -556,7 +624,6 @@ describe("the entry points", () => {
 		assert.deepEqual(Object.keys(kit).sort(), [
 			"EVERY_MANAGE",
 			"FromLabel",
-			"HostProvider",
 			"InHostedView",
 			"InterfaceHeadings",
 			"KindMake",

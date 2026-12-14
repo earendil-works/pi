@@ -21,6 +21,7 @@ import {
 	memoryLinkPair,
 	translationsFacet,
 } from "@earendil-works/chord";
+import { HostProvider } from "@earendil-works/chord/react";
 import { MarkdownEnginesProvider } from "@earendil-works/elanor-markdown/react";
 import {
 	type AnyKind,
@@ -45,7 +46,7 @@ import {
 	type WorkspaceKind,
 } from "@earendil-works/p4/v1";
 import { Components, useRegistry } from "@earendil-works/p4/v1/web";
-import { type ComponentEntry, HostProvider, PageHolds } from "@earendil-works/p4/v1/web/kit";
+import { type ComponentEntry, PageHolds } from "@earendil-works/p4/v1/web/kit";
 import { type BoundFunctions, getQueriesForElement, type queries } from "@testing-library/dom";
 import { type UserEvent, userEvent } from "@testing-library/user-event";
 import type { JSDOM } from "jsdom";

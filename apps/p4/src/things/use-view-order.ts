@@ -112,10 +112,10 @@ function pickOf(facts: Facts, where: Where): ViewPick {
 }
 
 /**
- * The view choices of `target` in `where` (Opens with's list): the views it offers, each once (a workspace: its kind's own, the all-workspace
- * views offered on its kind, those offered on every kind; a thing: its kind's, its interface's; a person or group:
- * theirs), then Settings for a workspace or a thing (a bare row's only choice, for one who manages it there: Move,
- * Hide or Share); `undefined` while loading, unavailable or failed. One list per facts and place.
+ * The view choices of `target` in `where` (Opens with's list): the views it offers, each once (a workspace: its kind's
+ * own, the all-workspace views offered on its kind, those offered on every kind; a thing: its kind's, its interface's;
+ * a person or group: theirs), then Settings for a workspace or a thing (a bare row's only choice, for one who manages
+ * it there: Move, Hide or Share); `undefined` while loading, unavailable or failed. One list per facts and place.
  */
 export function useViewChoices(target: Target | undefined, where: Where): readonly ViewChoice[] | undefined {
 	const facts = useFacts(target, undefined);
@@ -178,8 +178,8 @@ const SETTINGS = { kind: "settings" } as const;
 function useFacts(owner: Target | undefined, asked: string | undefined): Facts {
 	const located = useLocate(owner === undefined || owner.kind === "workspace" ? undefined : locateOf(owner));
 	const bare = owner?.kind === "thing" && locatedThing(located)?.letIn === false;
-	// A workspace owner's own workspace, read for its info; a bare row's, whose workspace ticks there decide its Settings
-	// face, read for nothing.
+	// A workspace owner's own workspace, read for its info; a bare row's, whose workspace ticks there decide its
+	// Settings face, read for nothing.
 	const ownHold = useWorkspace(owner?.kind === "workspace" ? owner.workspace : undefined, INFO);
 	const bareHold = useWorkspace(bare ? owner.workspace : undefined, TICKS_ONLY);
 	const held = (owner?.kind === "workspace" ? ownHold : bareHold).kind;

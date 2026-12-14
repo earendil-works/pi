@@ -41,7 +41,7 @@ const USE_EVENTS = {
 };
 
 /** The head of `/v1/web`'s re-export of Chord's React bindings, `useEvents` among them. */
-const CHORD_REACT_EXPORTS = "export {\n\tuseEvents,\n\tuseHost,\n";
+const CHORD_REACT_EXPORTS = "export { useEvents, useHost,";
 
 /**
  * `useEvents` as `/v1/web` would answer it were Chord's hook broken in one part (`broken`; the others as Chord's):
@@ -71,9 +71,7 @@ export function useEvents(member: any, listener: any): void {
 		${cleanup}
 	}, [${deps}]);
 }
-export {
-	useHost,
-`;
+export { useHost,`;
 }
 
 /**

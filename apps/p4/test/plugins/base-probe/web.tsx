@@ -4,8 +4,7 @@
 // while it is open; two replaces or pushes in a row; the owners unmounted; a sheet's close and a navigation in one task,
 // to the address shown and to another; a menu's open state; a late open from the continuation of the owners' unmount,
 // right after its commit, its outcome in `data-late`), `host` (`useLinks().open` and `replace` under a provider),
-// `held` (two components holding one `Counter` through `useHeld`, unmounted and mounted again), `hosts` (one reader
-// moved from one Chord host to another: each render's host and value kept in `window.heldReads`), `refused` (two
+// `held` (two components holding one `Counter` through `useHeld`, unmounted and mounted again), `refused` (two
 // readers of one hold the host refuses, its params outside the schema; hidden and one shown again), `viewport` (a
 // reader of `useNarrowViewport`, rendering again on a click, and unmounted), `links` (links the base's listener follows
 // or leaves to the browser: to an address of the page's own, under the link base, prevented by a handler, with a
@@ -15,17 +14,7 @@
 // plain elements where Elanor's would add nothing to what is tested.
 
 import { Menu } from "@earendil-works/elanor-react";
-import {
-	BACKGROUND_CONTEXT,
-	constant,
-	createHost,
-	defineFacet,
-	type Host,
-	type P4Principal,
-	Server,
-	str,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import { defineFacet, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	Components,
 	componentOf,
@@ -42,8 +31,8 @@ import {
 	type ViewHost,
 	ViewHostProvider,
 } from "@earendil-works/p4/v1/web";
-import { HostProvider, PageRoot, useRoute } from "@earendil-works/p4/v1/web/kit";
-import { startTransition, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { PageRoot, useRoute } from "@earendil-works/p4/v1/web/kit";
+import { startTransition, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Counter } from "./contract.ts";
 
@@ -72,7 +61,6 @@ function BaseProbe() {
 			{probe === "host" && <HostProbe />}
 			{probe === "held" && <HeldProbe />}
 			{probe === "unused" && <UnusedProbe />}
-			{probe === "hosts" && <HostsProbe />}
 			{probe === "refused" && <RefusedProbe />}
 			{probe === "viewport" && <ViewportProbe />}
 			{probe === "links" && <LinksProbe />}
@@ -334,55 +322,8 @@ function HeldCounter({ name }: { readonly name: string }) {
 	return <p data-held={name}>{made === undefined ? "" : String(made)}</p>;
 }
 
-/** A local object per host, its value the host's name. */
-const Who = baseProbeWeb.local("who", { version: 1, params: {}, members: { who: str() } });
-
-/** Two Chord hosts of the page's own, each serving `Who` as its name; one reader under the first, then the second. */
-function HostsProbe() {
-	const [hosts, setHosts] = useState<readonly Host<P4Principal>[] | undefined>(undefined);
-	const [at, setAt] = useState(0);
-	useEffect(() => {
-		const made = ["A", "B"].map((name) => {
-			const host = createHost<P4Principal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
-			void host.load(
-				[{ name: "who", facet: defineFacet((served) => served.serve(Who, () => ({ who: constant(name) }))) }],
-				BACKGROUND_CONTEXT,
-			);
-			return host;
-		});
-		setHosts(made);
-		return () => {
-			for (const host of made) void host.close(BACKGROUND_CONTEXT);
-		};
-	}, []);
-	if (hosts === undefined) return null;
-	return (
-		<>
-			<button type="button" data-switch-host onClick={() => setAt(1)}>
-				B
-			</button>
-			<HostProvider host={hosts[at]!}>
-				<WhoReader host={at === 0 ? "A" : "B"} />
-			</HostProvider>
-		</>
-	);
-}
-
 /** What a counter's reader reads. */
 const MADE = ["made"] as const;
-
-/** `Who` through `useHeld` under the nearest host, each render's (host, value) kept. */
-function WhoReader({ host }: { readonly host: string }) {
-	const hold = useHeld(Who, {}, WHO);
-	const who = hold.kind === "ready" ? hold.held.data.who : "";
-	const kept = globalThis as { heldReads?: [string, string][] };
-	kept.heldReads ??= [];
-	kept.heldReads.push([host, who]);
-	return <span data-who={who} />;
-}
-
-/** What `Who`'s reader reads. */
-const WHO = ["who"] as const;
 
 /** Two readers of one refused hold, then none, then one. */
 function RefusedProbe() {

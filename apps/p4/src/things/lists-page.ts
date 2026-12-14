@@ -1,15 +1,14 @@
 // The things layer's lists on the page (target §14, §18): one hook per list object of `lists.ts`, `useSelection` for a
 // registered Selection (one generic hook, `SelectionList`), `useLocate`, and `useTargetNames` (workspaces and things by
-// id, a chunk of ids per object). A workspace's children are its hold's
-// (`useWorkspace(id).ref.children`). Each holds its object through `useHeld` (the page's one reference per params) and
-// answers in the hold's words: loading, unavailable (not present there; for the pickers, no Share there), failed (the
-// hold itself refused, its words), or ready with its rows: a whole list (`WholeHold`: things, the management listing, people, the people and groups
-// picker) with every row, one object for every component and screen asking it; a
-// paged one (`PagedHold`: the agents picker's read-now pages; a Selection and the archive list, one object per screen,
-// `useScreenId` or the `screen` a page-wide caller names) with the rows loaded so far, whether more follow and `more`
-// (a window told with no row while more follow asks its next page itself). The page sorts and filters whole lists
-// itself (`compareNames`, `matchesWords`). Filters take tokens and the hook sends their names. Hooks only, in the
-// base's page code (`/v1/web`).
+// id, a chunk of ids per object). A workspace's children are its hold's (`useWorkspace(id).ref.children`). Each holds
+// its object through `useHeld` (the page's one reference per params) and answers in the hold's words: loading,
+// unavailable (not present there; for the pickers, no Share there), failed (the hold itself refused, its words), or
+// ready with its rows: a whole list (`WholeHold`: things, the management listing, people, the people and groups picker)
+// with every row, one object for every component and screen asking it; a paged one (`PagedHold`: the agents picker's
+// read-now pages; a Selection and the archive list, one object per screen, `useScreenId` or the `screen` a page-wide
+// caller names) with the rows loaded so far, whether more follow and `more` (a window told with no row while more
+// follow asks its next page itself). The page sorts and filters whole lists itself (`compareNames`, `matchesWords`).
+// Filters take tokens and the hook sends their names. Hooks only, in the base's page code (`/v1/web`).
 
 import {
 	BACKGROUND_CONTEXT,
@@ -235,8 +234,9 @@ export function useSelection<K extends SelectionRowKey>(
 
 /**
  * Where one target sits, by id (`Locate`): `thing`, `person` or `group` (at most one) as seen from `workspace`, or the
- * workspace itself; under `under` when it is given. In a hold's words: loading, unavailable (one answer, naming nothing,
- * for every case no list would show), failed (the hold refused, its words), or where it sits. No target: nothing held, loading (for a component that locates only some of what it shows).
+ * workspace itself; under `under` when it is given. In a hold's words: loading, unavailable (one answer, naming
+ * nothing, for every case no list would show), failed (the hold refused, its words), or where it sits. No target:
+ * nothing held, loading (for a component that locates only some of what it shows).
  */
 export function useLocate(
 	target:
@@ -295,8 +295,8 @@ export function useTargetNames(asked: {
 	const workspaceIds = asked.workspaces ?? NO_IDS;
 	const thingIds = asked.things ?? NO_IDS;
 	// The chunks this page committed are state; each render derives the chunks of the ids asked now from them (a pure
-	// step, `nextChunks`), and a commit stores what it showed. A render React abandons stores nothing, so no hold is ever
-	// taken for its ids. Another host starts from none: its params are never another host's.
+	// step, `nextChunks`), and a commit stores what it showed. A render React abandons stores nothing, so no hold is
+	// ever taken for its ids. Another host starts from none: its params are never another host's.
 	const [committed, commit] = useState<Sides | undefined>(undefined);
 	const sides = sidesFor(host, workspaceIds, thingIds, committed);
 	useEffect(() => {

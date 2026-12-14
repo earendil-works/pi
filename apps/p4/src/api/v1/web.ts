@@ -26,13 +26,7 @@ import {
 // Chord's React bindings a page uses beside p4's holds: the host, member watches and events, registries, messages.
 // Chord's `useHold`, `useLive`, `useRefState` and `usePageState` are not the page's: a page holds through `useHeld`
 // (a `Hold`), and keeps state across a plugin reload in a page slot (`pageSlot`).
-export {
-	useEvents,
-	useHost,
-	useMessages,
-	useRegistry,
-	useWatch,
-} from "@earendil-works/chord/react";
+export { useEvents, useHost, useMessages, useRegistry, useWatch } from "@earendil-works/chord/react";
 // The icons p4 offers web facets, by name: Elanor's whole set would weigh 695 KB gzipped in every page, so a plugin
 // imports icons from here (one outside the set fails its type check) and a new one is an API addition.
 export {
@@ -105,18 +99,10 @@ export {
 // The shapes of a conversation as Durable and pi-ai give them, for views of a transcript (types only: nothing loads).
 // pi-ai's `ToolCall` is left out: target-api.md §18 gives that name to a tool card's call.
 export type { AssistantMessage } from "@earendil-works/pi-ai";
-export type {
-	ConversationView,
-	EntryRecord,
-	LiveState,
-} from "@earendil-works/pi-durable";
+export type { ConversationView, EntryRecord, LiveState } from "@earendil-works/pi-durable";
 // Durable's client-side transcript (run time: a page facet can't import Durable): what a page holds of a conversation,
 // every view merged into it and earlier pages and gaps loaded through it (the transcript plugin's rows read its items).
-export {
-	ConversationTranscript,
-	type EntryLoader,
-	type TranscriptItem,
-} from "@earendil-works/pi-durable";
+export { ConversationTranscript, type EntryLoader, type TranscriptItem } from "@earendil-works/pi-durable";
 // React DOM's portal, for a component that renders into an element elsewhere on the page (the top bar's slot): the
 // page's one React DOM, which a web facet also imports as the host package `react-dom`.
 export { createPortal } from "react-dom";
@@ -233,7 +219,6 @@ export {
 	workspacePage,
 	workspaceView,
 } from "../../things/contract.web.ts";
-
 export {
 	type GroupedRows,
 	groupRows,
@@ -241,57 +226,20 @@ export {
 	kindGrouping,
 	useKindGrouping,
 } from "../../things/kind-groups.ts";
-export {
-	type TargetNamesAnswer,
-	useTargetNames,
-} from "../../things/lists-page.ts";
+export { type TargetNamesAnswer, useTargetNames } from "../../things/lists-page.ts";
 export { locatedThing } from "../../things/locate.ts";
-
 export { overrideStateOf } from "../../things/override-state.ts";
 export { usePerson } from "../../things/people-page.ts";
-
 export { CheckRow } from "../../things/row-tokens.ts";
 export type { InterfaceHeading } from "../../things/thing-page.ts";
-
-export type {
-	Access,
-	Held,
-	Owned,
-	PlainAccess,
-	Read,
-	ReadData,
-	ValueOf,
-} from "./web/access.ts";
-export {
-	type Action,
-	type Result,
-	useAction,
-} from "./web/action.ts";
-export {
-	type CodeColors,
-	type ShownLines,
-	useCodeColors,
-	useWarmCodeColors,
-} from "./web/code-colors.ts";
+export type { Access, Held, Owned, PlainAccess, Read, ReadData, ValueOf } from "./web/access.ts";
+export { type Action, type Result, useAction } from "./web/action.ts";
+export { type CodeColors, type ShownLines, useCodeColors, useWarmCodeColors } from "./web/code-colors.ts";
 export { codeLanguage } from "./web/code-language.ts";
-export {
-	CodeLines,
-	CodeText,
-} from "./web/code-lines.ts";
-export {
-	Components,
-	componentOf,
-	useComponent,
-} from "./web/component-tokens.ts";
-export {
-	type Hold,
-	useHeld,
-	useHeldEach,
-} from "./web/held.ts";
-export {
-	LinkBase,
-	useLinkHref,
-} from "./web/links.ts";
+export { CodeLines, CodeText } from "./web/code-lines.ts";
+export { Components, componentOf, useComponent } from "./web/component-tokens.ts";
+export { type Hold, useHeld, useHeldEach } from "./web/held.ts";
+export { LinkBase, useLinkHref } from "./web/links.ts";
 export { namedContext } from "./web/named.ts";
 export {
 	type PageSlot,
@@ -303,10 +251,7 @@ export {
 } from "./web/page-slot.ts";
 // The Pi mark, the pixel π: the chrome's way Home and the coding app's start.
 export { PiMark } from "./web/pi-mark.ts";
-export {
-	type Popup,
-	usePopup,
-} from "./web/popup.ts";
+export { type Popup, usePopup } from "./web/popup.ts";
 export {
 	type AppChoice,
 	homePath,
@@ -318,10 +263,7 @@ export {
 	useScreenId,
 	type ViewRoute,
 } from "./web/route.ts";
-export {
-	type Sheet,
-	useSheet,
-} from "./web/sheet.ts";
+export { type Sheet, useSheet } from "./web/sheet.ts";
 export { useNarrowViewport } from "./web/viewport.ts";
 
 /** The page's connection to its server, as the base follows it: connecting, connected, or waiting to retry. */

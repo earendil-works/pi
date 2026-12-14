@@ -1,13 +1,13 @@
 // The list hooks (`lists-page.ts`) and the screen id (`useScreenId`), in a browser on the lists probe
 // (`test/plugins/lists-probe/`), over the real things store and its World: a whole list's shape (unavailable while not
-// admitted, ready with every row at once, a live change, unavailable after a revoke), one object for every screen asking it;
-// each list's hold names its list (the rows come with its first answer, no follow of its own); a workspace's hold with
-// its `info` and `children`; a paged list's (`more` with `moreAfter`); the params each hook sends (`of` a kind's name,
-// `from`, `purpose`, the agents' `query`); `useLocate` unavailable and ready, live; `useSelection` holding its `since` as a
-// param, its rows in the first answer; a page-wide paged list (`screen`) kept across navigations with no new hold; the
-// screen id the same on Back to an entry and apart across entries, the first entry's its own, kept by a replace and a
-// reload, so two cold pages of one person page their lists apart. Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// admitted, ready with every row at once, a live change, unavailable after a revoke), one object for every screen
+// asking it; each list's hold names its list (the rows come with its first answer, no follow of its own); a workspace's
+// hold with its `info` and `children`; a paged list's (`more` with `moreAfter`); the params each hook sends (`of` a
+// kind's name, `from`, `purpose`, the agents' `query`); `useLocate` unavailable and ready, live; `useSelection` holding
+// its `since` as a param, its rows in the first answer; a page-wide paged list (`screen`) kept across navigations with
+// no new hold; the screen id the same on Back to an entry and apart across entries, the first entry's its own, kept by
+// a replace and a reload, so two cold pages of one person page their lists apart. Skipped without `P4_BROWSER_TESTS=1`
+// and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

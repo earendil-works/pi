@@ -1,16 +1,13 @@
 // p4's page kit (`@earendil-works/p4/v1/web/kit`): what only the base's component implementations and the page host
 // use, apart from the author's index (`/v1/web`). The things and chrome plugins implement the base's tokens and the
-// page host with it (the registries of kinds' pages, faces and headings; the page host's parts; the view order; the
-// pickers' and the owners' lists; the things plugin's own dialogs and moves), coding's Settings face reads the view
-// order through it, and a third party replacing a token imports what that token's implementation needs. A plugin
-// drawing its own pages never needs it. One instance per page, beside `/v1/web` (a host package of the web kind).
-// Browser only.
+// page host with it (the registries of kinds' pages, faces and headings and the face rule a replaced Settings face
+// decides by, `thingFaceOf`; the page host's parts; the view choices; the pickers' and the owners' lists; the things
+// plugin's own dialogs and moves; the tokens' props types), and a third party replacing a token imports what that
+// token's implementation needs. A plugin drawing its own pages never needs it. One instance per page, beside `/v1/web`
+// (a host package of the web kind). Browser only.
 
 import { defineRegistry } from "@earendil-works/chord";
 import type { ComponentType } from "react";
-
-// Chord's host provider: what the page host renders the page under (a test probe renders a part under another host).
-export { HostProvider } from "@earendil-works/chord/react";
 
 export {
 	type Added,
