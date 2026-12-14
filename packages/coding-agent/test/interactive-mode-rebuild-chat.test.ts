@@ -42,7 +42,7 @@ interface RebuildHarness {
 	settingsManager: SettingsManager;
 	chatContainer: Container;
 	pendingTools: Map<string, ToolExecutionComponent>;
-	unpersistedCompletedTools: Map<string, ToolExecutionComponent>;
+	getUnpersistedCompletedTools: () => Map<string, ToolExecutionComponent> | undefined;
 	handleEvent: (event: AgentSessionEvent) => Promise<void>;
 	rebuildChatFromMessages: () => void;
 	renderChat: () => string;
@@ -54,7 +54,6 @@ function createHarness(): RebuildHarness {
 	const settingsManager = SettingsManager.inMemory();
 	const chatContainer = new Container();
 	const pendingTools = new Map<string, ToolExecutionComponent>();
-	const unpersistedCompletedTools = new Map<string, ToolExecutionComponent>();
 	const ui = {
 		terminal: { rows: 24, setProgress: vi.fn() },
 		requestRender: vi.fn(),
@@ -79,7 +78,6 @@ function createHarness(): RebuildHarness {
 		pendingMessagesContainer: new Container(),
 		isInitialized: true,
 		pendingTools,
-		unpersistedCompletedTools,
 		entriesRenderedByBoundaryCompaction: new Set<string>(),
 		streamingComponent: undefined,
 		streamingMessage: undefined,
@@ -115,7 +113,8 @@ function createHarness(): RebuildHarness {
 		settingsManager,
 		chatContainer,
 		pendingTools,
-		unpersistedCompletedTools,
+		getUnpersistedCompletedTools: () =>
+			Reflect.get(mode, "unpersistedCompletedTools") as Map<string, ToolExecutionComponent> | undefined,
 		handleEvent: (event) => handleEventMethod.call(mode, event),
 		rebuildChatFromMessages: () => rebuildMethod.call(mode),
 		renderChat: () => stripAnsi(chatContainer.render(120).join("\n")),
@@ -315,7 +314,7 @@ describe("InteractiveMode.rebuildChatFromMessages during active turns", () => {
 			timestamp: 2,
 		};
 		await h.handleEvent({ type: "message_end", message: fastResultMessage });
-		expect(h.unpersistedCompletedTools.has("tc-fast")).toBe(false);
+		expect(h.getUnpersistedCompletedTools()?.has("tc-fast")).toBe(false);
 	});
 
 	test("keeps an idle !bash component mounted in chatContainer without moving a deferred one", () => {

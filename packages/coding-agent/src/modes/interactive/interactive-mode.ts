@@ -643,7 +643,7 @@ export class InteractiveMode {
 	// Parallel tool calls emit tool_execution_end as each finishes, before the batch's toolResult
 	// messages are persisted to SessionManager. Keep those components until their toolResult lands
 	// so a mid-batch transcript rebuild does not replace a finished tool with an unstarted row.
-	private unpersistedCompletedTools = new Map<string, ToolExecutionComponent>();
+	private unpersistedCompletedTools: Map<string, ToolExecutionComponent> | undefined = undefined;
 
 	// Tool output expansion state
 	private toolOutputExpanded = false;
@@ -2464,7 +2464,7 @@ export class InteractiveMode {
 		this.streamingComponent = undefined;
 		this.streamingMessage = undefined;
 		this.pendingTools.clear();
-		this.unpersistedCompletedTools.clear();
+		this.unpersistedCompletedTools?.clear();
 		this.renderInitialMessages();
 	}
 
@@ -3678,7 +3678,7 @@ export class InteractiveMode {
 		switch (event.type) {
 			case "agent_start":
 				this.pendingTools.clear();
-				this.unpersistedCompletedTools.clear();
+				this.unpersistedCompletedTools?.clear();
 				// Restore main escape handler if retry handler is still active
 				// (retry success event fires later, but we need main handler now)
 				if (this.retryEscapeHandler) {
@@ -3826,7 +3826,7 @@ export class InteractiveMode {
 			case "message_end":
 				if (event.message.role === "user") break;
 				if (event.message.role === "toolResult") {
-					this.unpersistedCompletedTools.delete(event.message.toolCallId);
+					this.unpersistedCompletedTools?.delete(event.message.toolCallId);
 				}
 				if (this.streamingComponent && event.message.role === "assistant") {
 					this.streamingMessage = event.message;
@@ -3914,6 +3914,7 @@ export class InteractiveMode {
 				if (component) {
 					component.updateResult({ ...event.result, isError: event.isError, durationMs: event.durationMs });
 					this.pendingTools.delete(event.toolCallId);
+					this.unpersistedCompletedTools ??= new Map();
 					this.unpersistedCompletedTools.set(event.toolCallId, component);
 					this.ui.requestRender();
 				}
@@ -3931,7 +3932,7 @@ export class InteractiveMode {
 					this.streamingMessage = undefined;
 				}
 				this.pendingTools.clear();
-				this.unpersistedCompletedTools.clear();
+				this.unpersistedCompletedTools?.clear();
 
 				this.ui.requestRender();
 				break;
@@ -4618,7 +4619,10 @@ export class InteractiveMode {
 	private rebuildChatFromMessages(): void {
 		const liveStreamingMessage = this.streamingComponent ? this.streamingMessage : undefined;
 		const livePendingTools = new Map(this.pendingTools);
-		const liveCompletedTools = new Map(this.unpersistedCompletedTools);
+		const liveCompletedTools =
+			this.unpersistedCompletedTools && this.unpersistedCompletedTools.size > 0
+				? new Map(this.unpersistedCompletedTools)
+				: undefined;
 		const liveBashComponent =
 			this.bashComponent && this.chatContainer.children.includes(this.bashComponent)
 				? this.bashComponent
