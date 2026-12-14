@@ -3,8 +3,9 @@
 // changing draws that session's line alone (the list keeps an unchanged row's object), its problem in the reader's
 // words with its details apart. Each loaded session named by one
 // names hold per page (`useTargetNames`), none holding a `Workspace`: one the reader may not hold keeps the generic
-// label, a rename draws its line alone, More to 100 and 150 names every row in the list's order. The part in a browser
-// on the real server: `web.test.ts`.
+// label, a rename draws its line alone, More to 100 and 150 names every row in the list's order. Read only (seen from a
+// place below Pi), the owner sees the rows with nothing to change, and no sessions' states while no place is chosen
+// (`web.test.ts` moved it, ERNDL-1768). The part in a browser on the real server: `web.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -27,7 +28,8 @@ import {
 	standInRows,
 	standInValue,
 } from "@earendil-works/p4/v1/testing/page";
-import { useThing } from "@earendil-works/p4/v1/web";
+import { componentOf, useThing } from "@earendil-works/p4/v1/web";
+import { LocationPicker, type LocationPickerProps } from "@earendil-works/p4/v1/web/sessions";
 import { waitFor } from "@testing-library/dom";
 import { BackupSettings, SETTINGS_READ } from "../backup-settings.tsx";
 import { BackupKind, type BackupTargetId, type Counts } from "../contract.ts";
@@ -207,6 +209,71 @@ describe("the backup's sessions sheet on the page", () => {
 		page.behavior.rename(ids.workspace("s120"), "Renamed");
 		await waitFor(() => assert.equal(nameOf(120), "Renamed"));
 		assert.deepEqual(page.rendered("SessionLine"), [ids.session("s120")], "only the renamed session's line");
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+/** The folder picker's stand-in (the sessions plugin's): its words alone without `onChange`, else its button. */
+function Picker({ onChange }: LocationPickerProps) {
+	return onChange === undefined ? (
+		<span data-sessions-location-words="">Choose</span>
+	) : (
+		<button data-sessions-location="" type="button">
+			Choose
+		</button>
+	);
+}
+
+describe("the backup thing's Settings part read only", () => {
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	it("shows the owner its rows with nothing to change", async () => {
+		page = await pageStandIns(
+			{
+				builtIns: ["things"],
+				facets: [{ name: "backup-test-texts", facet: TEXTS }],
+				components: [componentOf(LocationPicker, Picker)],
+				tree: {
+					workspace: pi,
+					kind: ids.kind("pi.things.pi"),
+					name: "Pi",
+					things: [{ thing: backup, kind: BackupKind.name, name: "Backup", ticks: ["manage"] }],
+				},
+				serve: [
+					standIn(BackupKind, ({ answer }) => ({
+						enabled: () => constant(false),
+						target: () => constant(null),
+						server: () => constant(null),
+						counts: () => constant({ synced: 0, retrying: 0, paused: 0, stopped: 0 }),
+						setEnabled: (args, ctx) => answer("setEnabled", args, ctx),
+						setTarget: (args, ctx) => answer("setTarget", args, ctx),
+						isNew: (args, ctx) => answer("isNew", args, ctx),
+						backupsIn: (args, ctx) => answer("backupsIn", args, ctx),
+						restore: (args, ctx) => answer("restore", args, ctx),
+						restoring: () => constant({ kind: "idle" }),
+						cancelRestore: (args, ctx) => answer("cancelRestore", args, ctx),
+					})),
+				],
+			},
+			context,
+		);
+		page.render(<Part />);
+		await waitFor(() =>
+			assert.ok(
+				document.querySelector("[data-backup-settings] [data-sessions-location-words]") !== null,
+				"the rows",
+			),
+		);
+		assert.ok(document.querySelector("[data-backup-enabled]")?.hasAttribute("data-disabled"), "the switch read only");
+		// No place chosen: no sessions' states to show (a state is a place's).
+		for (const absent of [
+			"[data-backup-target] [data-sessions-location]",
+			"[data-backup-radius]",
+			"[data-backup-clear]",
+			"[data-backup-state]",
+		])
+			assert.ok(document.querySelector(absent) === null, `no ${absent}`);
 		assert.deepEqual(page.errors, []);
 	});
 });
