@@ -1,6 +1,6 @@
 // The Pi Roam intro (`RoamIntro`): what a new Pi's first start opens with, before the first-use flow. It plays the
 // drawing of `intro-blocks.ts` on a canvas the width of the page's column (pi.dev's block logo built from the corners,
-// then the Pi logo's lockup with "Roam" for its lettering), holds the last frame a moment, then fades out, drifting up
+// then the Pi logo's lockup with "ROAM" for its lettering), holds the last frame a moment, then fades out, drifting up
 // and shrinking a little, while the first-use screen fades in below (`home.module.css`'s entrance); a click or a key
 // starts the fade at once, and with reduced motion the last frame shows alone and only fades. Its colors are the
 // page's: its text, and the brand's logo tokens (the Pi symbol's, the wordmark's), read from the canvas's style, so it

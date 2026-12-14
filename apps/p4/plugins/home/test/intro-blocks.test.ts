@@ -1,7 +1,7 @@
 // The Pi Roam intro's drawing (`intro-blocks.ts`): its steps last about three seconds; each piece starts off the logo,
 // in a corner, clockwise from the bottom left, and lands where pi.dev's logo has it; the bottom row flashes and clears
 // into the word "Pi", which takes the Pi symbol's colors and moves left a column at a time until the lockup is
-// centered on the board, "Roam" appearing a letter at a time; the last step is the frame reduced motion shows at once.
+// centered on the board, "ROAM" appearing a letter at a time; the last step is the frame reduced motion shows at once.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -46,7 +46,7 @@ describe("the intro's steps", () => {
 		assert.ok([...firstWord.frame.cells.values()].every((color) => color === "ink"));
 	});
 
-	it("give the word the Pi symbol's colors, move it left a column at a time, then add Roam a letter at a time", () => {
+	it("give the word the Pi symbol's colors, move it left a column at a time, then add ROAM a letter at a time", () => {
 		const steps = introSteps();
 		const start = steps.findIndex((step) => step.frame.cells.size === 10);
 		const colors = new Set(steps.slice(start).flatMap((step) => [...step.frame.cells.values()]));
@@ -75,8 +75,8 @@ describe("the lockup", () => {
 		const { shift, x } = lockup();
 		assert.ok(Number.isInteger(shift) && shift < 0);
 		const left = Math.min(...points(finalFrame().cells).map(([, column]) => column));
-		// The lettering's width in cells: 1971.8 lockup units, 140 to a cell.
-		const right = x + 1971.8 / 140;
+		// The lettering's width in cells: 2393.2 lockup units, 140 to a cell.
+		const right = x + 2393.2 / 140;
 		assert.ok(Math.abs(left - (BOARD_W - right)) <= 1, `margins ${left} and ${BOARD_W - right}`);
 		assert.ok(x > left + 4, "the lettering right of the symbol");
 	});
