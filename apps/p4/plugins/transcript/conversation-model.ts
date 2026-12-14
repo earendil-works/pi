@@ -72,8 +72,12 @@ export class ConversationModel {
 	#view: ConversationView | undefined;
 	#earlier: Earlier = "start";
 	#state: ModelState = "waiting";
-	/** The gaps whose last load failed: each waits for `retryGap`, a press (a drawn gap would load again at once). */
-	readonly #failedGaps = new WeakSet<Gap>();
+	/**
+	 * The gaps whose last load failed: each waits for `retryGap`, a press (a drawn gap would load again at once). Matched
+	 * by their bounds (`sameGap`), not by item: a merge may hand out the same gap as a new item (across a hole in the
+	 * entries' ids). Only gaps the items hold are kept: one that shrank or went is dropped (`#take`).
+	 */
+	#failedGaps: readonly Gap[] = [];
 	readonly #listeners = new Set<() => void>();
 	/** How many parts follow the view now: the first starts the watch, the last one gone stops it. */
 	#followers = 0;
@@ -107,7 +111,7 @@ export class ConversationModel {
 
 	/** Whether `gap`'s last load failed. */
 	gapFailed(gap: Gap): boolean {
-		return this.#failedGaps.has(gap);
+		return this.#failedGaps.some((failed) => sameGap(failed, gap));
 	}
 
 	/**
@@ -164,10 +168,10 @@ export class ConversationModel {
 
 	/** Loads the next page of `gap` through `run` (none after a failure until `retryGap`). */
 	fillGap(gap: Gap, run: Run): void {
-		if (this.#failedGaps.has(gap)) return;
+		if (this.gapFailed(gap)) return;
 		void run((ctx) => this.#transcript.fillGap(gap, ctx)).then((filled) => {
 			if (filled.kind === "done") return this.#take(this.#current(filled.value.items), this.#earlier);
-			this.#failedGaps.add(gap);
+			this.#failedGaps = [...this.#failedGaps, gap];
 			this.#notify();
 			reportError("transcript: a gap's entries", filled.error);
 		});
@@ -175,8 +179,8 @@ export class ConversationModel {
 
 	/** Loads `gap` again through `run` after its load failed (the reader's Retry). */
 	retryGap(gap: Gap, run: Run): void {
-		if (!this.#failedGaps.has(gap)) return;
-		this.#failedGaps.delete(gap);
+		if (!this.gapFailed(gap)) return;
+		this.#failedGaps = this.#failedGaps.filter((failed) => !sameGap(failed, gap));
 		this.#notify();
 		this.fillGap(gap, run);
 	}
@@ -288,15 +292,29 @@ export class ConversationModel {
 	#take(items: readonly TranscriptItem[], earlier: Earlier): boolean {
 		const next = earlierOf(items, earlier);
 		if (items === this.#items && next === this.#earlier) return false;
+		if (items !== this.#items) this.#keepFailedGapsIn(items);
 		this.#items = items;
 		this.#earlier = next;
 		this.#notify();
 		return true;
 	}
 
+	/** Drops the failures of gaps `items` no longer hold (filled, shrunk or gone): the failures stay as few as the gaps. */
+	#keepFailedGapsIn(items: readonly TranscriptItem[]): void {
+		if (this.#failedGaps.length === 0) return;
+		this.#failedGaps = this.#failedGaps.filter((failed) =>
+			items.some((item) => item.kind === "gap" && sameGap(item, failed)),
+		);
+	}
+
 	#notify(): void {
 		for (const listener of this.#listeners) listener();
 	}
+}
+
+/** Whether `a` and `b` are the same gap: the same bounds, whatever item hands them out. */
+function sameGap(a: Gap, b: Gap): boolean {
+	return a.after === b.after && a.upTo === b.upTo;
 }
 
 /** Where loading earlier entries stands for `items`: the start reached when nothing is earlier, else `held`. */

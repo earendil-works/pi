@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { invalid } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
-import { actionRun } from "../../../test/action-run.ts";
+import { actionOverlap } from "../../../test/action-overlap.ts";
 import type { FileEntry } from "../contract.ts";
 import { filePathRead } from "../file-path.ts";
 import { messages } from "../messages.ts";
@@ -20,7 +20,7 @@ const MACHINE = "machine-1" as MachineId;
 const HOME = "/home/anna";
 
 /** The reader's latest run: a refusal's words are its message. */
-const RUN = () => actionRun;
+const RUN = () => actionOverlap;
 
 /**
  * A stand-in `Files` whose machine has the files `existing`; `failing` fails the first ask with that error (a lost

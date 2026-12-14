@@ -5,7 +5,7 @@ import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/p4/v1";
 import type { Result } from "@earendil-works/p4/v1/web";
 
 /** Runs `call` as `useAction`'s `overlap` does, its refusal's words the error's message; never throws or rejects. */
-export async function actionRun<T>(
+export async function actionOverlap<T>(
 	call: (context: Context) => T | Promise<T>,
 ): Promise<Exclude<Result<T>, { readonly kind: "busy" }>> {
 	try {

@@ -84,7 +84,8 @@ function WorkspaceMove({
 	);
 	const [read, choose] = useMoveRead(mover, to);
 	const [moved, setMoved] = useState(false);
-	const action = useAction();
+	// The move goes through the parent's `Workspace`: held while the move is out.
+	const action = useAction(mover.owner);
 	const narrow = useNarrowViewport();
 	if (!open) return null;
 	const move = (destination: WorkspaceId) =>
@@ -366,8 +367,9 @@ function useMoveRead(
 ): readonly [MoveRead, (chosen: ReadonlySet<MoveOffer>) => void] {
 	const [answered, setAnswered] = useState<Answered | undefined>(undefined);
 	const request = useMemo((): Request | undefined => (to === undefined ? undefined : { to, mover }), [to, mover]);
-	// The read of the latest destination: one asked while another is out goes at once, the one before aborted.
-	const action = useAction();
+	// The read of the latest destination: one asked while another is out goes at once, the one before aborted; of the
+	// parent's `Workspace` the read goes through (none for a thing's move).
+	const action = useAction(mover.owner);
 	const ask = useEffectEvent(action.overlap);
 	useEffect(() => {
 		if (request === undefined || !request.mover.ready) return;

@@ -781,6 +781,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/conversation-model.test.ts`],
 		fails: "the value merged meanwhile stays",
 	},
+	{
+		rule: "ERNDL-1789: a failed gap is known by its bounds, also when a merge hands it out as a new item",
+		file: `${T}/conversation-model.ts`,
+		find: "return this.#failedGaps.some((failed) => sameGap(failed, gap));",
+		replace: "return this.#failedGaps.some((failed) => failed === gap);",
+		tests: [`${T}/test/conversation-model.test.ts`],
+		fails: "the gap's failure is kept by its bounds",
+	},
 ];
 
 await mutate(MUTATIONS);

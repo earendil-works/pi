@@ -3,13 +3,15 @@
 // move itself, through the `Workspace` the server checks it in. A page asks; it never recomputes the rule.
 
 import type { Context, KindName, P4Principal, WorkspaceId } from "@earendil-works/p4/v1";
-import { useHeld, useHost, useRegistry } from "@earendil-works/p4/v1/web";
+import { type Owned, useHeld, useHost, useRegistry } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
+import { NO_READ } from "../api/v1/web/access.ts";
 import type { Moving } from "./contract.web.ts";
 import { ThingKindsView } from "./kinds-view.ts";
 import { type MoveOffer, MoveOptions } from "./move-options.ts";
 import { mayGo, moveFrom, moveThingTo, readMove, takesNothing } from "./move-read.ts";
 import type { MoveReport } from "./moves.ts";
+import { Workspace } from "./workspace.ts";
 
 /** A destination as a picker's row names it: its id, its kind, whether the reader has Move there. */
 export type MoveDestination = { readonly workspace: WorkspaceId; readonly kind: KindName; readonly move: boolean };
@@ -26,8 +28,17 @@ export type MoveRead = {
 
 /** A move of one workspace or thing, as `useMove` offers it. */
 export type Move = {
-	/** Whether the page's workspace kinds and the move options are read: `check` and `read` answer only then. */
+	/**
+	 * Whether the page's workspace kinds and the move options are read (and a workspace's parent's hold answered):
+	 * `check` and `read` answer only then.
+	 */
 	readonly ready: boolean;
+	/**
+	 * The held object a workspace's move and read go through, its parent's `Workspace`, for the caller's action to name
+	 * (`useAction(move.owner)`, so the parent stays held while a call is out); none for a thing's move, which goes
+	 * through the destination's, known only at the call.
+	 */
+	readonly owner: Owned | undefined;
 	/**
 	 * Whether `destination` may take what is moved: a workspace of a registered kind into a workspace kind holding
 	 * workspaces, with Move there, not where it is now and never into itself; a thing anywhere with Move there but where
@@ -57,20 +68,29 @@ const THING_READ: MoveRead = {
 };
 
 /**
- * A move of `moved` from the page: the same object while `moved`, the page's workspace kinds and the move options stay
- * the same (a caller keeps `moved` one object per move, `useMemo`).
+ * A move of `moved` from the page: the same object while `moved`, the page's workspace kinds, the move options and a
+ * workspace's parent's hold stay the same (a caller keeps `moved` one object per move, `useMemo`).
  */
 export function useMove(moved: Moving): Move {
 	const host = useHost<P4Principal>();
 	const hold = useHeld(ThingKindsView, {}, WORKSPACE_KINDS);
 	const kinds = hold.kind === "ready" ? hold.held.data.workspaceKinds : undefined;
 	const options = useRegistry(MoveOptions);
+	const parentHold = useHeld(
+		Workspace,
+		moved.moving === "workspace" ? { workspace: moved.parent } : undefined,
+		NO_READ,
+	);
+	const owner = parentHold.kind === "ready" ? parentHold.held : undefined;
+	// A parent that can't be held doesn't keep the move waiting: its read and move then fail with their own words.
+	const parentSettled = parentHold.kind !== "loading";
 	return useMemo((): Move => {
-		const ready = kinds !== undefined && options !== undefined;
+		const loaded = kinds !== undefined && options !== undefined;
 		if (moved.moving === "thing") {
 			const { thing, from } = moved;
 			return {
-				ready,
+				ready: loaded,
+				owner: undefined,
 				check: (destination) => destination.move && destination.workspace !== from,
 				read: async () => THING_READ,
 				move: (to, context) => moveThingTo(host, { thing, from, to }, context),
@@ -78,7 +98,8 @@ export function useMove(moved: Moving): Move {
 		}
 		const { parent, workspace, kind } = moved;
 		return {
-			ready,
+			ready: loaded && parentSettled,
+			owner,
 			check: (destination) =>
 				kinds !== undefined && destination.workspace !== workspace && mayGo(kinds, moved, destination),
 			read: async (to, context) => {
@@ -88,7 +109,7 @@ export function useMove(moved: Moving): Move {
 			},
 			move: (to, context) => moveFrom(host, { parent, workspace, to }, context),
 		};
-	}, [host, kinds, options, moved]);
+	}, [host, kinds, options, moved, owner, parentSettled]);
 }
 
 /** What a move reads of the kinds' data. */

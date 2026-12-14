@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { EntriesQuery } from "@earendil-works/p4/v1/sessions";
-import { actionRun } from "../../../test/action-run.ts";
+import { actionOverlap } from "../../../test/action-overlap.ts";
 import { collected } from "../../../test/until.ts";
 import { ConversationModel, ConversationModels, type FeedRef } from "../conversation-model.ts";
 
@@ -82,8 +82,8 @@ describe("the conversation's model", () => {
 		const unsubscribe = model.subscribe(() => heard.push(model.earlier()));
 		await new Promise((resolve) => setImmediate(resolve));
 		assert.equal(state.watches, 0, "a subscriber alone follows nothing");
-		const stop = model.follow(actionRun);
-		const again = model.follow(actionRun);
+		const stop = model.follow(actionOverlap);
+		const again = model.follow(actionOverlap);
 		await new Promise((resolve) => setImmediate(resolve));
 		assert.equal(state.watches, 1, "one watch for two followers");
 		again();
@@ -94,13 +94,13 @@ describe("the conversation's model", () => {
 		push({ ...view(111, 160), docs: { "pi.live": { generation: { attempt: 1, message: { content: [] } } } } });
 		assert.equal(model.items(), items, "a token adds no entry: the same items");
 		assert.ok(model.live.get("answer") !== undefined, "the live slice took it");
-		model.loadEarlier(actionRun);
-		model.loadEarlier(actionRun);
+		model.loadEarlier(actionOverlap);
+		model.loadEarlier(actionOverlap);
 		assert.equal(model.earlier(), "loading");
 		await new Promise((resolve) => setImmediate(resolve));
 		assert.equal(state.queries.length, 1, "one load at a time");
 		assert.deepEqual(state.queries[0], { maxEntry: 110, order: "descending", limit: 100 });
-		model.loadEarlier(actionRun);
+		model.loadEarlier(actionOverlap);
 		await new Promise((resolve) => setImmediate(resolve));
 		assert.equal(model.earlier(), "start");
 		assert.equal(model.items().length, 160);
@@ -117,7 +117,7 @@ describe("the conversation's model", () => {
 		const model = new ConversationModel(ref, now);
 		let heard = 0;
 		const unsubscribe = model.subscribe(() => heard++);
-		const stop = model.follow(actionRun);
+		const stop = model.follow(actionOverlap);
 		await new Promise((resolve) => setImmediate(resolve));
 		assert.equal(model.ledger(), ledger);
 		heard = 0;
@@ -152,13 +152,13 @@ describe("the conversation's model, when a page and a value race", () => {
 			// An earlier page before 11, or the gap between 20 and 201 (the feed answers a gap's page from its end).
 			state.value = view(11, 20);
 			const model = new ConversationModel(ref, now);
-			const stop = model.follow(actionRun);
+			const stop = model.follow(actionOverlap);
 			await settle();
 			if (load === "gap") push(view(201, 210));
 			const newest = load === "earlier" ? 21 : 211;
 			// The page's load settles; the watch tells of an append before the run's continuation takes the page.
-			const run: typeof actionRun = (call) =>
-				actionRun((ctx) => {
+			const run: typeof actionOverlap = (call) =>
+				actionOverlap((ctx) => {
 					const loading = Promise.resolve(call(ctx));
 					void loading.then(() => queueMicrotask(() => push(view(newest, newest))));
 					return loading;
@@ -180,14 +180,14 @@ describe("the conversation's model, when a page and a value race", () => {
 			const { ref, state, push } = feed(300);
 			state.value = view(11, 20);
 			const model = new ConversationModel(ref, now);
-			const stop = model.follow(actionRun);
+			const stop = model.follow(actionOverlap);
 			await settle();
 			if (load === "gap") push(view(201, 210));
 			const newest = load === "earlier" ? 21 : 211;
 			// The value comes first, while the page's load is still out.
-			const run: typeof actionRun = (call) => {
+			const run: typeof actionOverlap = (call) => {
 				push(view(newest, newest));
-				return actionRun(call);
+				return actionOverlap(call);
 			};
 			if (load === "earlier") model.loadEarlier(run);
 			else {
@@ -205,6 +205,63 @@ describe("the conversation's model, when a page and a value race", () => {
 });
 
 describe("the conversation's model, when a load fails", () => {
+	// Astra, milestone 5: across a hole in the entries' ids (104 belongs to another conversation), a merge hands out the
+	// same gap as a new item; its failure was kept by item, so the drawn gap asked again without Retry.
+	for (const next of ["an earlier page", "a value"] as const) {
+		it(`a failed gap still waits for Retry after ${next} hands it out anew`, async () => {
+			let push: ((value: unknown) => void) | undefined;
+			let asks = 0;
+			const sparse = (before: number, start: number) => ({
+				conversation: { id: 1 },
+				entries: Array.from({ length: 50 }, (_, i) => entry(start + i)),
+				before,
+				docs: {},
+			});
+			const ref: FeedRef = {
+				view: {
+					watch: async () => ({
+						value: sparse(1, 2),
+						start: (listener) => {
+							push = (value) => void listener({ kind: "value", value });
+						},
+						stop: async () => undefined,
+					}),
+				},
+				entries: async (query) => {
+					if (query.order === "ascending") {
+						asks++;
+						throw new Error("gap down");
+					}
+					return { items: [entry(1)], more: false };
+				},
+				image: async () => new Uint8Array(),
+			};
+			const model = new ConversationModel(ref, now);
+			const stop = model.follow(actionOverlap);
+			await settle();
+			push?.(sparse(103, 105));
+			const gap = () => model.items().find((item) => item.kind === "gap");
+			const first = gap();
+			assert.ok(first?.kind === "gap");
+			model.fillGap(first, actionOverlap);
+			await settle();
+			assert.equal(model.gapFailed(first), true);
+			if (next === "an earlier page") model.loadEarlier(actionOverlap);
+			else push?.({ ...sparse(103, 105), docs: { "pi.live": {} } });
+			await settle();
+			const again = gap();
+			assert.ok(again?.kind === "gap");
+			assert.equal(model.gapFailed(again), true, "the gap's failure is kept by its bounds");
+			model.fillGap(again, actionOverlap);
+			await settle();
+			assert.equal(asks, 1, "no ask without Retry");
+			model.retryGap(again, actionOverlap);
+			await settle();
+			assert.equal(asks, 2, "Retry asks again");
+			stop();
+		});
+	}
+
 	it("a failed watch is `failed`, not `waiting` (the transcript's skeleton for good); Retry follows again", async () => {
 		const { ref, state } = feed(2);
 		let refuse = true;
@@ -219,12 +276,12 @@ describe("the conversation's model, when a load fails", () => {
 		const model = new ConversationModel(failing, now);
 		const heard: string[] = [];
 		const unsubscribe = model.subscribe(() => heard.push(model.state()));
-		const stop = model.follow(actionRun);
+		const stop = model.follow(actionOverlap);
 		await settle();
 		assert.equal(model.state(), "failed");
 		assert.deepEqual(heard, ["failed"]);
 		refuse = false;
-		model.retry(actionRun);
+		model.retry(actionOverlap);
 		await settle();
 		assert.equal(model.state(), "ready");
 		assert.deepEqual(heard, ["failed", "waiting", "ready"]);
@@ -246,16 +303,16 @@ describe("the conversation's model, when a load fails", () => {
 		state.value = view(111, 160);
 		const model = new ConversationModel(counting, now);
 		const unsubscribe = model.subscribe(() => {});
-		const stop = model.follow(actionRun);
+		const stop = model.follow(actionOverlap);
 		await settle();
 		for (let frame = 0; frame < 5; frame++) {
-			model.loadEarlier(actionRun);
+			model.loadEarlier(actionOverlap);
 			await settle();
 		}
 		assert.equal(asks, 1, "one ask for five frames");
 		assert.equal(model.earlier(), "failed");
 		refuse = false;
-		model.retryEarlier(actionRun);
+		model.retryEarlier(actionOverlap);
 		assert.equal(model.earlier(), "loading");
 		await settle();
 		assert.equal(asks, 2);
@@ -278,21 +335,21 @@ describe("the conversation's model, when a load fails", () => {
 		state.value = view(1, 10);
 		const model = new ConversationModel(failing, now);
 		const unsubscribe = model.subscribe(() => {});
-		const stop = model.follow(actionRun);
+		const stop = model.follow(actionOverlap);
 		await settle();
 		// A window past the newest entry held: the entries between are a gap.
 		push(view(201, 210));
 		const gap = model.items().find((item) => item.kind === "gap");
 		assert.ok(gap?.kind === "gap");
-		model.fillGap(gap, actionRun);
+		model.fillGap(gap, actionOverlap);
 		await settle();
 		assert.equal(model.gapFailed(gap), true);
-		model.fillGap(gap, actionRun);
-		model.fillGap(gap, actionRun);
+		model.fillGap(gap, actionOverlap);
+		model.fillGap(gap, actionOverlap);
 		await settle();
 		assert.equal(asks, 1, "a drawn gap asks no more after its failure");
 		refuse = false;
-		model.retryGap(gap, actionRun);
+		model.retryGap(gap, actionOverlap);
 		assert.equal(model.gapFailed(gap), false);
 		await settle();
 		assert.equal(asks, 2);
@@ -313,15 +370,15 @@ describe("the conversation's model, when a load fails", () => {
 		};
 		state.value = view(111, 160);
 		const model = new ConversationModel(failing, now);
-		const stop = model.follow(actionRun);
+		const stop = model.follow(actionOverlap);
 		await settle();
-		model.loadEarlier(actionRun);
+		model.loadEarlier(actionOverlap);
 		await settle();
 		assert.equal(model.earlier(), "failed");
 		push({ ...view(111, 160), docs: { "pi.live": { run: { taskId: 1, inputs: [], turns: 1 } } } });
 		push(view(111, 161));
 		assert.equal(model.earlier(), "failed", "a token and a new entry keep the failure");
-		model.loadEarlier(actionRun);
+		model.loadEarlier(actionOverlap);
 		await settle();
 		assert.equal(asks, 1);
 		stop();
@@ -333,7 +390,7 @@ describe("the conversation's model, when a load fails", () => {
 		const model = new ConversationModel(ref, now);
 		const heard: string[] = [];
 		const unsubscribe = model.subscribe(() => heard.push(model.state()));
-		const stop = model.follow(actionRun);
+		const stop = model.follow(actionOverlap);
 		await settle();
 		assert.equal(model.state(), "ready");
 		fail(new Error("failed derive"));
@@ -349,10 +406,10 @@ describe("the conversation's model, when a load fails", () => {
 		const { ref, state, fail } = feed(2);
 		state.value = view(1, 2);
 		const model = new ConversationModel(ref, now);
-		const stop = model.follow(actionRun);
+		const stop = model.follow(actionOverlap);
 		await settle();
 		fail(new Error("failed derive"));
-		model.retry(actionRun);
+		model.retry(actionOverlap);
 		await settle();
 		assert.equal(state.watches, 2);
 		assert.equal(state.stops, 1, "the first watch stopped");
@@ -381,13 +438,13 @@ describe("the conversation's model, when a load fails", () => {
 			},
 			now,
 		);
-		const stop = model.follow(actionRun);
+		const stop = model.follow(actionOverlap);
 		await settle();
 		assert.equal(model.state(), "failed");
 		stop();
-		const close = model.follow(actionRun);
+		const close = model.follow(actionOverlap);
 		assert.equal(model.state(), "waiting", "a fresh follow waits");
-		model.retry(actionRun);
+		model.retry(actionOverlap);
 		gate.resolve();
 		await settle();
 		close();
@@ -408,7 +465,7 @@ describe("the conversation's model and its live slices", () => {
 		const unsubscribe = model.live.subscribe("busy", () => {});
 		await settle();
 		assert.equal(state.watches, 0);
-		const stop = model.follow(actionRun);
+		const stop = model.follow(actionOverlap);
 		await settle();
 		assert.equal(state.watches, 1);
 		assert.equal(model.live.get("busy"), true);
@@ -427,7 +484,7 @@ describe("the conversation's model and its live slices", () => {
 		const unsubscribe = model.subscribe(() =>
 			seen.push(model.state() === "ready" ? model.live.get("slot:s") : undefined),
 		);
-		const stop = model.follow(actionRun);
+		const stop = model.follow(actionOverlap);
 		await settle();
 		assert.deepEqual(seen, [slot]);
 		stop();

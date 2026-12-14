@@ -15,7 +15,7 @@ import {
 	type MentionTypeName,
 	PartyMention,
 } from "@earendil-works/p4/v1/mentions";
-import { actionRun } from "../../../test/action-run.ts";
+import { actionOverlap } from "../../../test/action-overlap.ts";
 import type { Message } from "../chips.tsx";
 import { CHECK_PAUSE_MS, mentionMarks } from "../mention-marks.ts";
 
@@ -48,7 +48,7 @@ const check = (mentions: readonly { readonly subject: unknown }[]) =>
 	});
 
 /** The composer's latest run. */
-const runOf = () => actionRun;
+const runOf = () => actionOverlap;
 
 /** Lets the answered asks' `then` run. */
 const settled = () => new Promise<void>((resolve) => setImmediate(resolve));

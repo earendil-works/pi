@@ -11,14 +11,14 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { WebSocket as NodeWebSocket, WebSocketServer } from "ws";
-import { actionRun } from "../../../test/action-run.ts";
+import { actionOverlap } from "../../../test/action-overlap.ts";
 import { AttachSocket } from "../attach-socket.ts";
 import { liveHost } from "../host.ts";
 
 const pi = ids.workspace("pi");
 
 /** The view's latest run. */
-const runOf = () => actionRun;
+const runOf = () => actionOverlap;
 
 /** Nothing to do with what a socket delivers here: none opens. */
 const IGNORED = () => {};
