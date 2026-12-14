@@ -627,7 +627,7 @@ render(await transcript.fillGap(gap, context)); // the next page of a gap item
 const resumed = await root.watch(context, transcript.resume);
 ```
 
-Entries never change once committed, so a merge only adds; one that adds nothing returns the same `items` array. See `test/examples/31-transcript.ts`.
+Entries never change once committed, so a merge only adds; one that adds nothing returns the same `items` array, and an item that stays (an entry, the `earlier` marker, a gap whose bounds stay) keeps its object, so a UI may key a gap's state by its item. An empty window at or before `newest`, such as an older value, changes nothing. See `test/examples/31-transcript.ts`.
 
 Watches are Chord's `WatchHandle` (exported by `@earendil-works/chord/watch`; Durable re-exports it). The listener gets one `WatchCall` per call, tagged by `kind`, and the newest commit's context: `{ kind: "value", value, ops, retired }`. Chord's watches also have `{ kind: "failed", error }` calls for failures a source recovers from; Durable's failures are final, so a Durable watch never sends one and ends instead. A watch ends once, and `closed` (or `stop()`) gives a `WatchEnd` tagged by `kind`: `stopped`, `aborted` (its acquisition context was aborted), `ended` (the Harness closed, or a task document's task ended), `listener_error`, or `failed` (the Harness failed). An ended watch keeps its last value and no longer references the Harness.
 
