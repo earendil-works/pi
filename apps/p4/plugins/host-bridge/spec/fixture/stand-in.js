@@ -2752,9 +2752,12 @@
 		}
 		#tell(entry) {
 			const key = current();
+			if (!isRouteKey(key)) {
+				this.#last = void 0;
+				return;
+			}
 			const at = this.#navigation?.currentEntry?.key;
-			const told = this.#last?.key === key && this.#last.entry === at;
-			if ((told && entry === "replace") || !isRouteKey(key)) return;
+			if (this.#last?.key === key && this.#last.entry === at && entry === "replace") return;
 			this.#last = { key, entry: at };
 			const title = document.title;
 			this.#report(key, title.slice(0, codePointsEnd(title, TITLE_MAX)), entry);
