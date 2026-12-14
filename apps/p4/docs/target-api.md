@@ -4029,7 +4029,7 @@ code asks only the few questions it has (a caller's things of a kind or interfac
 | the sessions' agents the caller may give a role here, searched | | `useAgentsPicker(workspace, { query })` | |
 | where one target sits, by id (a deep link) | | `useLocate(target)` (a `Target`) | |
 | where one thing lives, for a caller let in on it there | `ThingPlace { thing }` | | `getThing`'s second step (section 6) |
-| the workspaces where the caller has a role, each with its role and path | `RolePlaces { under, kinds, makes }` | | `pi__things__workspace__workspaces` (section 6) |
+| the workspaces where the caller has a role, each with its role and path | `RolePlaces { under, kind, containers, makes }` | `useRolePlaces(under, { containers?, makes? })` | `pi__things__workspace__workspaces` (section 6) |
 | the workspaces and things of ids a page keeps in its own rows, named (a backup's sessions, a sidebar's places) | | `useTargetNames({ workspaces?, things?, at? })` (`TargetNames`, a chunk of up to 50 ids each, stable membership) | |
 | the nearest of a kind at or above, the one here | `ThingsList`'s last row not hidden (below) | `useThings(workspace, { kind })`'s last row not hidden (below) | the held list, nearest last |
 | one thing's reference | `self.get(Kind.contract, { workspace, thing })` (a workspace: `self.get(Workspace, { workspace })`) | `useThing(Kind, workspace, thing, read)` (a `Hold`, section 5), `useWorkspace(workspace, read)` (the same) | `HeldThing.ref`; a tool: `getThing(Kind, thing, ctx)`, with a tick `getThingWith(Kind, thing, tick, ctx)` (section 6) |
@@ -4048,9 +4048,11 @@ other page hooks above are `/v1/web`'s.
   every other case (gone, archived, no role, a None row on it, no tick of its kind), so no existence oracle; a move to a
   place where the caller isn't let in denies them without the new id ever being sent. The frame that denies carries
   `workspace: ""` (no place, never passed on).
-- **`RolePlaces { under, kinds, makes }`** answers every live workspace at or below `under` (`PI_WORKSPACE`: Pi) where
-  the caller has a rung, of `kinds` (`""`: any), and with `makes` (a kind's name; `""`: none) only those where they may
-  make that kind (its make rule over their role there, inherited or their own; the one-here check is the make's
+- **`RolePlaces { under, kind, containers, makes }`** answers every live workspace at or below `under` (`PI_WORKSPACE`:
+  Pi) where the caller has a rung, of workspace kind `kind` (`""`: any; the worker's `workspaces({ kind })`), with
+  `containers` only those of a registered kind holding workspaces (decided from the server's catalog, live: a kind
+  uninstalled takes its places out, its return brings them back; a mention's places, Start's Where), and with `makes`
+  (a kind's name; `""`: none) only those where they may make that kind (its make rule over their role there, inherited or their own; the one-here check is the make's
   own), each `{ workspace, kind, name, role, path }` (`path` from Pi, named), for a caller present or inert at `under`.
   Whole and live, ordered by key like every whole list (a reader sorts by path). Found from the caller's own role rows,
   never by a walk from Pi: the root is `under` when the caller has a role there, else the topmost of their places

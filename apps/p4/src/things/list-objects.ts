@@ -17,6 +17,7 @@ import {
 	AllPeople,
 	type ArchivedRow,
 	allow,
+	bool,
 	CallerKey,
 	type Context,
 	constant,
@@ -161,10 +162,10 @@ const PiPersonRows = thingsPlugin.local("pi-person-rows", {
 	members: { rows: PiPersonRowOrder },
 });
 
-/** The workspaces at or below one where one caller has a role, of some kinds (`RolePlaces`). */
+/** The workspaces at or below one where one caller has a role, of a kind or holding workspaces (`RolePlaces`). */
 const RolePlaceRows = thingsPlugin.local("role-place-rows", {
-	version: 2,
-	params: { under: WorkspaceId, callerKey: CallerKey, kinds: str(), makes: str() },
+	version: 3,
+	params: { under: WorkspaceId, callerKey: CallerKey, kind: str(), containers: bool(), makes: str() },
 	members: { rows: RolePlaceRowOrder },
 });
 
@@ -379,15 +380,17 @@ function serveArchived(host: FacetHost<P4Principal>): void {
  * (a person or a session's agents).
  */
 function serveRolePlaces(host: FacetHost<P4Principal>): void {
-	host.serve(RolePlaceRows, ({ under, callerKey: caller, kinds, makes }, self) => {
+	host.serve(RolePlaceRows, ({ under, callerKey: caller, kind, containers, makes }, self) => {
 		const handles = self.registry(AccessHandles);
 		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
 		self.retryOn(handles);
-		// The admission lets in persons and agents only; the `,`-joined kind names the caller sent.
+		// The admission lets in persons and agents only.
 		const source = {
 			under,
 			asker: callerOfKey(caller) as PathAsker,
-			kinds: kinds === "" ? [] : (kinds.split(",") as KindName[]),
+			// The kind's name the caller sent: compared with each place's kind.
+			kind: kind === "" ? undefined : (kind as KindName),
+			containers,
 			// The kind's name the caller sent: checked against the catalog where the rows are built.
 			makes: makes === "" ? undefined : (makes as KindName),
 		};
@@ -405,9 +408,11 @@ function serveRolePlaces(host: FacetHost<P4Principal>): void {
 	});
 	host.serve(
 		RolePlaces,
-		({ under, kinds, makes }, principal, _admitted, self) => ({
-			list: self.list("rows", self.get(RolePlaceRows, { under, callerKey: callerKey(principal), kinds, makes }).rows)
-				.value,
+		({ under, kind, containers, makes }, principal, _admitted, self) => ({
+			list: self.list(
+				"rows",
+				self.get(RolePlaceRows, { under, callerKey: callerKey(principal), kind, containers, makes }).rows,
+			).value,
 		}),
 		{
 			admit: ({ under }, principal, self) =>

@@ -32,7 +32,7 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, Place } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
 	pageStandIns,
@@ -249,17 +249,27 @@ describe("page stand-ins: the people lists", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("lists the places the person has a role in under a place, with their rung and path, by kind and what they make", async () => {
-		page = await opened();
+	it("lists the places the person has a role in under a place, with their rung and path, the containers and what they make", async () => {
+		// Place holds workspaces; Docs' project kind is no registered workspace kind here: no container.
+		page = await pageStandIns(
+			{
+				as: { person: anna, name: "Anna" },
+				tree: TREE,
+				people: [piPerson(anna, "Anna"), piPerson(leo, "Leo")],
+				groups: [CREW],
+				workspaceKinds: [Place],
+			},
+			context,
+		);
 		function Places({
-			kinds,
+			containers,
 			makes,
 		}: {
-			readonly kinds?: readonly { readonly name: KindName }[];
+			readonly containers?: true;
 			readonly makes?: { readonly name: KindName };
 		}) {
 			const hold = useRolePlaces(pi, {
-				...(kinds === undefined ? {} : { kinds }),
+				...(containers === undefined ? {} : { containers }),
 				...(makes === undefined ? {} : { makes }),
 			});
 			return (
@@ -271,8 +281,8 @@ describe("page stand-ins: the people lists", () => {
 		page.render(<Places />);
 		// Secret left out: Anna is none there.
 		await shows("Docs:editor:Root/Team/Docs,Root:editor:Root,Team:editor:Root/Team");
-		page.render(<Places kinds={[{ name: PROJECT }]} />);
-		await shows("Docs:editor:Root/Team/Docs");
+		page.render(<Places containers />);
+		await shows("Root:editor:Root,Team:editor:Root/Team");
 		page.render(<Places makes={{ name: PLACE }} />);
 		await shows("Docs:editor:Root/Team/Docs");
 		assert.deepEqual(page.errors, []);

@@ -176,25 +176,21 @@ export function useInviteLinks(workspace: WorkspaceId): WholeHold<LinkRow> {
 }
 
 /**
- * The live workspaces at or below `under` where the caller has a role (`RolePlaces`), of `kinds` (none: any), and with
- * `makes` only where they may make that kind (its make rule over their role there, inherited or their own), whole, by
- * key (a page sorts them by path): the start screen's Where, the places a session can be made in.
+ * The live workspaces at or below `under` where the caller has a role (`RolePlaces`), with `containers` only those of a
+ * kind holding workspaces (the server's catalog decides), and with `makes` only where they may make that kind (its make
+ * rule over their role there, inherited or their own), whole, by key (a page sorts them by path): the start screen's
+ * Where, the places a session can be made in, the places a mention names.
  */
 export function useRolePlaces(
 	under: WorkspaceId,
-	filter: { readonly kinds?: readonly Pick<WorkspaceKind, "name">[]; readonly makes?: { readonly name: KindName } },
+	filter: { readonly containers?: true; readonly makes?: { readonly name: KindName } },
 ): WholeHold<RolePlaceRow> {
-	// One text for the set, joined by `,` (no kind's name holds one), made again only when the set changes (a source's
-	// identity, never a comparison).
-	const kinds = useMemo(
-		() =>
-			(filter.kinds ?? [])
-				.map(({ name }) => name)
-				.sort()
-				.join(","),
-		[filter.kinds],
-	);
-	return useWhole<RolePlaceRow, typeof RolePlaces>(RolePlaces, { under, kinds, makes: filter.makes?.name ?? "" });
+	return useWhole<RolePlaceRow, typeof RolePlaces>(RolePlaces, {
+		under,
+		kind: "",
+		containers: filter.containers === true,
+		makes: filter.makes?.name ?? "",
+	});
 }
 
 /**

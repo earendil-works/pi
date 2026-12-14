@@ -69,6 +69,7 @@ import { begin, currentCase } from "../waits.ts";
 import { WARNING_LINE } from "../warning-line.ts";
 import { type StandInAnswers, type StandInCall, StandInCalls } from "./calls.ts";
 import { recordedLink, type StandInFrames } from "./frames.ts";
+import { containerKinds } from "./kinds.ts";
 import { StandInMedia } from "./media.ts";
 import {
 	type StandInFacts,
@@ -421,7 +422,7 @@ async function hosts(
 			kinds: options.kinds ?? [],
 			workspaceKinds: options.workspaceKinds ?? [],
 		});
-		servePeople(serving, model, calls);
+		servePeople(serving, model, calls, containerKinds(options.workspaceKinds ?? []));
 		for (const standIn of standIns) if (standIn.session === undefined) standIn.serve(serving, calls);
 	});
 	// A session's worker reached as the server's route reaches it (`server.ts`, `host.route(Session, …)`): the worker's

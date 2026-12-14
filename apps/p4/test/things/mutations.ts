@@ -3375,16 +3375,16 @@ const AGENT_TOOLS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: workspaces filters by the workspace kind its kind names",
 		file: "plugins/harness/agent-tools.ts",
-		find: 'const kinds = kind === undefined ? "" : await workspaceKindNamed(kind, ctx);',
-		replace: 'const kinds = "";',
+		find: 'const named = kind === undefined ? "" : await workspaceKindNamed(kind, ctx);',
+		replace: 'const named = "";',
 		tests: ["plugins/harness/test/agent-tools.test.ts"],
 	},
 	{
 		rule: "ERNDL-1547: workspaces reads the kinds view only for a kind to check",
 		file: "plugins/harness/agent-tools.ts",
-		find: 'const kinds = kind === undefined ? "" : await workspaceKindNamed(kind, ctx);',
+		find: 'const named = kind === undefined ? "" : await workspaceKindNamed(kind, ctx);',
 		replace:
-			'await ctx.get(ThingKindsView, {});\n\tconst kinds = kind === undefined ? "" : await workspaceKindNamed(kind, ctx);',
+			'await ctx.get(ThingKindsView, {});\n\tconst named = kind === undefined ? "" : await workspaceKindNamed(kind, ctx);',
 		tests: ["plugins/harness/test/agent-tools.test.ts"],
 	},
 	{
@@ -3999,6 +3999,22 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: ["test/things/target-names-view.test.ts"],
 		fails: "the session moved away from N",
+	},
+	{
+		rule: "RolePlaces with `containers` keeps only places of a kind holding workspaces (page audit)",
+		file: "src/things/role-places.ts",
+		find: "\t\treturn !source.containers || this.#r.rules.catalog().workspaceKind(kind)?.leaf === false;\n",
+		replace: "\t\treturn true;\n",
+		tests: ["test/things/role-places.test.ts"],
+		fails: "the leaf left out",
+	},
+	{
+		rule: "RolePlaces with `containers` follows a change of the kinds' catalog (page audit)",
+		file: "src/things/role-places.ts",
+		find: "\t\tif (this.source.makes === undefined && !this.source.containers) return;\n",
+		replace: "\t\tif (this.source.makes === undefined) return;\n",
+		tests: ["test/things/role-places.test.ts"],
+		fails: "a room is no container once its kind is gone",
 	},
 	{
 		rule: "a removal's sweep that cleared archived places tells the moves' pulses at its end (page audit)",

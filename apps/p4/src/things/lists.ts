@@ -432,16 +432,17 @@ export const ManagedThingsList = thingsPlugin.remote("managed-things-list", {
 
 /**
  * Every live workspace at or below `under` (`PI_WORKSPACE`: Pi) where the caller is present (a rung other than none),
- * of `kinds` (`,`-joined names: no kind's name holds a `,`; `""`: every kind), and with `makes` (a kind's name; `""`:
- * none asked) only where the caller may make that kind (`mayMakeKind` over their role there, inherited or their own:
+ * of workspace kind `kind` (`""`: every kind), with `containers` only those of a registered kind holding workspaces
+ * (the server's catalog decides, live as kinds come and go), and with `makes` (a kind's name; `""`: none asked) only where the caller may make that kind (`mayMakeKind` over their role there, inherited or their own:
  * the make commit's rule but the one-here check, which the make itself answers), whole and live, by key (a
  * reader orders them by their paths); for a caller present or inert at `under` (target §14). Found from the caller's
  * own role rows (the places they give a role at, the topmost of those below `under`), never by a walk from Pi or from
  * above `under`: what a session's agents and a person may reach, each with their role and path.
  */
 export const RolePlaces = thingsPlugin.remote("role-places", {
-	version: 2,
-	params: { under: WorkspaceId, kinds: str(), makes: str() },
+	// 3: `kind` and `containers` for the page-made `kinds` set.
+	version: 3,
+	params: { under: WorkspaceId, kind: str(), containers: bool(), makes: str() },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(RolePlaceRow) },

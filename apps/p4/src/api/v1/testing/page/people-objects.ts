@@ -20,6 +20,7 @@ import {
 	type FacetHost,
 	Group,
 	GroupId,
+	type KindName,
 	obj,
 	oneOf,
 	type P4Principal,
@@ -79,8 +80,8 @@ const ArchivedRows = standInsPlugin.local("archived-rows", {
 
 /** The places the person has a role in, the source of `RolePlaces.list`. */
 const RolePlaceRows = standInsPlugin.local("role-place-rows", {
-	version: 1,
-	params: { under: WorkspaceId, kinds: str(), makes: str() },
+	version: 2,
+	params: { under: WorkspaceId, kind: str(), containers: bool(), makes: str() },
 	members: { rows: RolePlaceRowOrder },
 });
 
@@ -127,8 +128,13 @@ const GroupSeeds = standInsPlugin.local("group-seeds", {
 });
 
 /** Serves the things layer's people lists from `model` on `host`, their methods through `calls`. */
-export function servePeople(host: FacetHost<P4Principal>, model: StandInModel, calls: StandInCalls): void {
-	serveSources(host, model);
+export function servePeople(
+	host: FacetHost<P4Principal>,
+	model: StandInModel,
+	calls: StandInCalls,
+	containers: ReadonlySet<KindName>,
+): void {
+	serveSources(host, model, containers);
 	// Share's list and the pickers look the place up by the id as given; the archive and `RolePlaces` by standing.
 	const present = admitAtId(({ standing }) => standing === "present");
 	const sharer = admitAtId(({ standing, ticks }) => standing === "present" && ticks.includes("share"));
@@ -163,8 +169,8 @@ export function servePeople(host: FacetHost<P4Principal>, model: StandInModel, c
 	);
 	host.serve(
 		RolePlaces,
-		({ under, kinds, makes }, _principal, _admitted, self) => ({
-			list: self.list("list", self.get(RolePlaceRows, { under, kinds, makes }).rows).value,
+		({ under, kind, containers, makes }, _principal, _admitted, self) => ({
+			list: self.list("list", self.get(RolePlaceRows, { under, kind, containers, makes }).rows).value,
 		}),
 		{ admit: ({ under }, principal, self) => reached({ workspace: under }, principal, self) },
 	);
@@ -253,15 +259,15 @@ export function servePeople(host: FacetHost<P4Principal>, model: StandInModel, c
 }
 
 /** The lists' sources: each one of the model's answers, ordered. */
-function serveSources(host: FacetHost<P4Principal>, model: StandInModel): void {
+function serveSources(host: FacetHost<P4Principal>, model: StandInModel, containers: ReadonlySet<KindName>): void {
 	host.serve(ShareRows, ({ workspace, thing }, self) => ({
 		// A thing's parties when one is asked (`""`: none), else the place's.
 		rows: model.sharing(workspace, thing).ordered(self),
 	}));
 	host.serve(LinkRows, ({ workspace }, self) => ({ rows: model.invites(workspace).ordered(self) }));
 	host.serve(ArchivedRows, ({ workspace }, self) => ({ rows: model.archived(workspace).ordered(self) }));
-	host.serve(RolePlaceRows, ({ under, kinds, makes }, self) => ({
-		rows: model.rolePlaces(under, kinds, makes).ordered(self),
+	host.serve(RolePlaceRows, ({ under, kind, containers: holding, makes }, self) => ({
+		rows: model.rolePlaces(under, kind, holding ? containers : undefined, makes).ordered(self),
 	}));
 	host.serve(PickerRows, ({ purpose }, self) => ({
 		rows: model.picker(purpose).ordered(self),

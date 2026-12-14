@@ -397,8 +397,8 @@ async function placesBelow(
 	ctx: Ctx<P4Principal>,
 ): Promise<PlaceRow[]> {
 	const root = under ?? PI_WORKSPACE;
-	const kinds = kind === undefined ? "" : await workspaceKindNamed(kind, ctx);
-	const list = await unlessNotGiven(ctx.get(RolePlaces, { under: root, kinds, makes: "" }));
+	const named = kind === undefined ? "" : await workspaceKindNamed(kind, ctx);
+	const list = await unlessNotGiven(ctx.get(RolePlaces, { under: root, kind: named, containers: false, makes: "" }));
 	if (list === undefined) throw noPlace(root);
 	const rows = await readOnce(list.list, ctx);
 	return byPath(kind === undefined ? withInert(rows, root) : placed(rows));

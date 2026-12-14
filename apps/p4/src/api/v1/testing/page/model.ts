@@ -533,13 +533,17 @@ export class StandInModel {
 
 	/**
 	 * The places at or below `under` where the person is present and has a rung (the nearest own role row on their way,
-	 * `role`), of `kinds` (`,`-joined; `""`: every kind), and where `makes` names a kind, only those making it, each with
-	 * its path from Pi, live, by key.
+	 * `role`), of `kind` (`""`: every kind), with `containers` (the stand-ins' workspace kinds holding workspaces) only of
+	 * one of those, and where `makes` names a kind, only those making it, each with its path from Pi, live, by key.
 	 */
-	rolePlaces(under: WorkspaceId, kinds: string, makes: string): StandInRows<typeof RolePlaceRowOrder.schema> {
+	rolePlaces(
+		under: WorkspaceId,
+		kind: string,
+		containers: ReadonlySet<KindName> | undefined,
+		makes: string,
+	): StandInRows<typeof RolePlaceRowOrder.schema> {
 		const id = this.resolved(under);
-		const asked = kinds === "" ? undefined : kinds.split(",");
-		return this.#rowsOf(`role-places:${id}:${kinds}:${makes}`, RolePlaceRowOrder, () => {
+		return this.#rowsOf(`role-places:${id}:${kind}:${containers !== undefined}:${makes}`, RolePlaceRowOrder, () => {
 			const rows: RolePlaceRow[] = [];
 			const visit = (workspace: WorkspaceId, below: boolean) => {
 				const place = this.#places.get(workspace)!;
@@ -548,7 +552,8 @@ export class StandInModel {
 				if (
 					role !== undefined &&
 					typeof this.standing(workspace) !== "string" &&
-					(asked === undefined || asked.includes(place.kind)) &&
+					(kind === "" || place.kind === kind) &&
+					(containers === undefined || containers.has(place.kind)) &&
 					(makes === "" || place.makes.some((kind) => kind === makes))
 				) {
 					const path = this.#path(workspace)!.map(({ workspace: step, name }) => ({ workspace: step, name }));

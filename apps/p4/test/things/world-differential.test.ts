@@ -753,7 +753,10 @@ async function holdsOf(sequence: Sequence): Promise<Hold[]> {
 		for (const under of made.workspaces.slice(0, 2)) {
 			const told = latest(undefined);
 			const asker = caller as Caller & { kind: "person" | "agent" };
-			const attached = (await engine.attachRolePlaces({ under, asker, kinds: [] }, told.observer))!;
+			const attached = (await engine.attachRolePlaces(
+				{ under, asker, kind: undefined, containers: false },
+				told.observer,
+			))!;
 			const first = attached.value;
 			const shownNow = () =>
 				((told.value() ?? first) as readonly RolePlaceRow[])
