@@ -7,10 +7,10 @@
 // and buttons; on a phone ☰ first, the switcher at the drawer's head and the statuses at the end of the bar; none of
 // the chrome's own items over the app, a phone's buttons touch targets; in an app's window that row lies in the
 // titlebar area, beside the window's controls, and the phone's drawer starts its content below them.
-// The desktop's sidebar collapses to a rail and opens again by one control that keeps the focus, without moving or a
-// history step; the choice is kept per person on the device; the title bar stays as it was, the collapsed rail keeps
+// The desktop's sidebar collapses to a rail and opens again by one control that keeps the focus, without moving; the choice is kept per person on the device; the title bar stays as it was, the collapsed rail keeps
 // the account and Pi's ⚙ reachable and named in tooltips (the things switch left out), the list hidden with its scroll position and folds kept, the
-// start screen's composer in place; the phone keeps its drawer.
+// start screen's composer in place; the phone keeps its drawer. No history step as it collapses and opens, and the
+// owner's Plugins chip at the rail's head, are page stand-ins' (`app-frame.test.tsx`, ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -19,7 +19,7 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, type Browser, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
-import { historyMoves, pathTo, recordHistory } from "../../../test/page-tools.ts";
+import { pathTo } from "../../../test/page-tools.ts";
 import { setTitlebarArea, titlebarAreas } from "../../../test/titlebar-area.ts";
 import { frames } from "../../../test/transcript-page.ts";
 
@@ -84,9 +84,6 @@ async function backTab(browser: Browser): Promise<void> {
 			modifiers: 8,
 		});
 }
-
-/** A user plugin's web facet that builds. */
-const WEB_OK = 'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n';
 
 describe("the app's frame", { skip: BROWSER_SKIP }, () => {
 	it("opens the drawer at the left edge (phone)", async () => {
@@ -501,26 +498,6 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 			await w.close();
 		}
 	});
-
-	it("moves no history as it collapses and opens: neither is a step (desktop)", async () => {
-		const w = await codingWorld(DESKTOP);
-		try {
-			const { browser } = w.page;
-			await recordHistory(w.page);
-			await openSession(w);
-			const before = [await browser.evaluate<string>("location.href"), (await historyMoves(w.page)).length];
-			await collapse(browser);
-			await browser.click(COLLAPSE);
-			await browser.wait(shown(RAIL));
-			assert.deepEqual(
-				[await browser.evaluate<string>("location.href"), (await historyMoves(w.page)).length],
-				before,
-			);
-			assert.deepEqual(browser.errors, []);
-		} finally {
-			await w.close();
-		}
-	});
 });
 
 describe("the app's items in the title bar", { skip: BROWSER_SKIP }, () => {
@@ -599,26 +576,6 @@ describe("the app's items in the title bar", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 	}
-
-	it("shows the owner's Plugins chip leading the title bar while a plugin changed (desktop)", async () => {
-		const w = await codingWorld(DESKTOP);
-		try {
-			const { browser, server } = w.page;
-			await mkdir(server.userRoot, { recursive: true });
-			await writeFile(join(server.userRoot, "probe.web.tsx"), WEB_OK);
-			await server.apply(context);
-			await w.page.open(pathTo([w.pi, w.p3, w.deployFix]));
-			await browser.wait(shown(`${BAR} [data-coding-rail-head] [data-switcher]`));
-			assert.equal(await browser.evaluate(none("[data-plugins-chip]")), true);
-			await writeFile(join(server.userRoot, "probe.web.tsx"), `${WEB_OK}// edited\n`);
-			await browser.wait(shown(`${BAR} [data-coding-rail-head] [data-plugins-chip]`));
-			assert.equal(await browser.evaluate(none(`${HEADER} [data-plugins-chip]`)), true);
-			assert.deepEqual(browser.errors, []);
-			assert.deepEqual(server.errors, []);
-		} finally {
-			await w.close();
-		}
-	});
 
 	for (const colorScheme of ["light", "dark"] as const) {
 		it(`leads the bar with ☰ on a phone, the switcher at the drawer's head, the statuses at the bar's end (phone, ${colorScheme})`, async () => {

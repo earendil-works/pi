@@ -14,22 +14,19 @@
 // onto a deep link's entry below keeps the document; the agent's open (no focus; its card pressed from the keyboard, as
 // the agent's own open comes with no press) moves no history and keeps the address, its tab active in a pane not
 // focused, inactive with its dot in the focused one until shown; closing the last view gives the transcript the whole
-// area; a reload keeps the layout and the focused view; a session met archived drops its stored area; a part the
-// registry doesn't have and `~thing` where no session is focused fall back in place; an entry whose plugin went keeps
-// its place across a resize of the views shown, which take its room whole; a tab dragged away and released back on
-// itself moves no history. Shots at 1300 px. Placed by another app (`SessionFrame`, `test/plugins/coding-frame-probe`),
-// at both widths, two frames side by side each open, move and close their own views, the address and the history
-// untouched, each header in its frame, not in the window's title bar. Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// area; a reload keeps the layout and the focused view; a part the registry doesn't have and `~thing` where no session
+// is focused fall back in place; an entry whose plugin went keeps its place across a resize of the views shown, which
+// take its room whole; a tab dragged away and released back on itself moves no history. Shots at 1300 px. A session
+// met archived dropping its stored area, and two frames placed side by side by another app, are page stand-ins'
+// (`session-area.test.tsx`, ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type SessionId, sessionOf } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { InstructionsKind } from "@earendil-works/p4/v1/prompt";
-import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, SHOTS } from "@earendil-works/p4/v1/testing";
 import {
 	address,
 	areaWorld,
@@ -42,20 +39,16 @@ import {
 	moved,
 	NOTES,
 	noErrors,
-	OTHER,
-	SIDE,
 	settledArea,
 	sidePane,
 	thingPane,
 	visible,
 	writeCall,
 } from "../../../test/coding-area.ts";
-import { codingWorld } from "../../../test/coding-world.ts";
 import { HOLD_TRAVERSALS, TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
-import { at, historyMoves, recordHistory } from "../../../test/page-tools.ts";
+import { at, historyMoves } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
-import { eventually } from "../../../test/until.ts";
-import { Areas, areaPart, TRANSCRIPT } from "../area-grid.ts";
+import { TRANSCRIPT } from "../area-grid.ts";
 
 /** The shares of the area's splits, in document order, as the grid writes them. */
 const SHARES = `[...document.querySelectorAll("[data-coding-area] [data-share]")].map((cell) => cell.dataset.share)`;
@@ -66,11 +59,6 @@ const SHARES_TEXT = `${SHARES}.join(" ")`;
 /** An expression: whether the pane `pane` is the active one of its group (its view drawn). */
 function drawn(pane: string): string {
 	return `document.querySelector("[data-coding-area] [data-pane='${pane}'] [data-coding-view]") !== null`;
-}
-
-/** An expression: whether session `session`'s stored area is in this browser's storage. */
-function storedArea(session: SessionId): string {
-	return `Object.keys(localStorage).some((key) => key.endsWith(${JSON.stringify(`:${Areas.name}:${areaPart(session, null)}`)}))`;
 }
 
 describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
@@ -483,33 +471,6 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("drops a session's stored area when it is met archived", async () => {
-		const { w, deployFix } = await areaWorld(DESKTOP, ["~side", NOTES]);
-		try {
-			const { page } = w;
-			await page.browser.wait(`document.querySelector("[data-side-entry='notes']") !== null`);
-			await page.browser.wait(storedArea(w.deployFix));
-			await w.store((store, ctx) =>
-				store.setArchived({ parent: w.p3, workspace: w.deployFix, archived: true }, ctx),
-			);
-			// The page goes up to the project; the frame met the session archived on its way and dropped its area.
-			await at(page, address([w.pi, w.p3]));
-			await eventually(
-				() => page.browser.evaluate<boolean>(storedArea(w.deployFix)),
-				(stored) => !stored,
-			);
-			// Restored, the session starts afresh: the transcript alone.
-			await w.store((store, ctx) =>
-				store.setArchived({ parent: w.p3, workspace: w.deployFix, archived: false }, ctx),
-			);
-			await page.open(address(deployFix));
-			await page.browser.wait(`document.querySelector("[data-coding-area] [data-composer]") !== null`);
-			assert.equal(await groups(page), 1);
-		} finally {
-			await w.close();
-		}
-	});
-
 	it("falls back in place from a part the registry doesn't have, and from `~thing` where no session is focused", async () => {
 		const { w, deployFix } = await areaWorld(DESKTOP, ["~side", "example.pane"]);
 		try {
@@ -654,80 +615,3 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 });
-
-/** An app placing a session frame for each session right in the address's place. */
-const FRAME_PROBE = "test/plugins/coding-frame-probe";
-
-/** An expression: the focused view of session `session`'s placed frame (its area's `data-coding-area`). */
-function placedFocus(session: SessionId): string {
-	return `document.querySelector("[data-coding-session='${session}'] [data-coding-area]")?.dataset.codingArea`;
-}
-
-for (const [name, viewport] of [
-	["phone", PHONE],
-	["desktop", DESKTOP],
-] as const) {
-	describe(`a session's frame placed by another app (${name})`, { skip: BROWSER_SKIP }, () => {
-		it("moves its own views only, two side by side, never the address or the history", async () => {
-			const w = await codingWorld(viewport, "light", "owner", [SIDE, FRAME_PROBE]);
-			try {
-				const { page } = w;
-				const { browser } = page;
-				const second = sessionOf(
-					await w.store((store, ctx) =>
-						store.makeWorkspace(
-							{ kind: SessionWorkspace.name, workspace: w.p3, name: "Second", input: {}, by: BY },
-							ctx,
-						),
-					),
-				);
-				await recordHistory(page);
-				const shown = address([w.pi, w.p3], [], "?app=p4-coding-frame-probe.app");
-				await page.open(shown);
-				const inFrame = (session: SessionId, selector: string) => `[data-coding-session='${session}'] ${selector}`;
-				for (const session of [w.deployFix, second])
-					await browser.wait(
-						`document.querySelector(${JSON.stringify(inFrame(session, `[data-coding-side-toggle='${NOTES}']`))}) !== null`,
-					);
-				await browser.wait(
-					`document.querySelector(${JSON.stringify(inFrame(w.deployFix, "[data-composer]"))}) !== null`,
-				);
-				// Each frame's header is its own: none of it goes to the window's title bar.
-				assert.equal(
-					await browser.evaluate(
-						`document.querySelector("[data-title-bar] :is([data-coding-session-header], [data-title-bar-title])")`,
-					),
-					null,
-					"the frames' headers in the frames",
-				);
-				const since = (await historyMoves(page)).length;
-				await browser.click(inFrame(w.deployFix, `[data-coding-side-toggle='${NOTES}']`));
-				await browser.wait(
-					`document.querySelector(${JSON.stringify(inFrame(w.deployFix, "[data-side-entry='notes'][data-side-page='start']"))}) !== null`,
-				);
-				assert.equal(await browser.evaluate(placedFocus(w.deployFix)), sidePane(NOTES), "its entry focused");
-				assert.equal(await browser.evaluate(placedFocus(second)), TRANSCRIPT, "the other frame unmoved");
-				await browser.settled(inFrame(w.deployFix, "[data-coding-area]"));
-				await browser.click(inFrame(w.deployFix, "[data-side-go]"));
-				await browser.wait(
-					`document.querySelector(${JSON.stringify(inFrame(w.deployFix, "[data-side-page='start-next']"))}) !== null`,
-				);
-				await browser.click(inFrame(second, `[data-coding-side-toggle='${OTHER}']`));
-				await browser.wait(
-					`document.querySelector(${JSON.stringify(inFrame(second, "[data-side-entry='other']"))}) !== null`,
-				);
-				assert.equal(await browser.evaluate(placedFocus(second)), sidePane(OTHER));
-				assert.equal(await browser.evaluate(placedFocus(w.deployFix)), sidePane(NOTES), "the first frame kept");
-				await browser.click(inFrame(w.deployFix, `[data-coding-side-toggle='${NOTES}']`));
-				await browser.wait(`${placedFocus(w.deployFix)} === ${JSON.stringify(TRANSCRIPT)}`);
-				await gone(page, inFrame(w.deployFix, "[data-side-entry]"));
-				assert.equal(await browser.evaluate(placedFocus(second)), sidePane(OTHER), "the second frame kept");
-				assert.equal(await browser.evaluate("location.pathname + location.search"), shown, "the address untouched");
-				await moved(page, since, [], "no history moved");
-				noErrors(w);
-			} finally {
-				await w.close();
-			}
-		});
-	});
-}
