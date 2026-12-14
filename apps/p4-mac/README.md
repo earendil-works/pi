@@ -247,7 +247,9 @@ Three workflows (ERNDL-1089) run these scripts in jobs of their own, each job on
   `release` waits for both: it signs the app (`sign-app.sh`), notarizes and staples it (`notarize.sh`), and packs it
   into a DMG that is signed (`dmg.sh`), notarized and stapled in turn. `verify` waits for `release`: it checks both as
   Gatekeeper sees them (`verify-release.sh`) and runs the smoke test with the expected team. `publish` waits for
-  `verify` and puts the DMG on its channel ("Publishing an update").
+  `verify` and puts the DMG on its channel ("Publishing an update"). For `nightly` it also builds the commit's pieces of
+  Pi Roam's command-line install on Linux (`pieces`, without any key, after `p4-release`) and publishes them to dl's
+  `pi-roam` (`publish-roam`; `apps/p4/docs/install.md`, "The build"): neither publish waits for the other.
 
 Pull requests, pushes and the nightly schedule are paused; `p4-mac-ci.yml` and `p4-mac-release.yml` run only when
 dispatched.
@@ -287,7 +289,8 @@ from `gh run watch`.
 installed nightlies.
 
 Only `release` and `publish` hold keys, both in the environment `p2-mac-release`: `release` the certificate and the
-notary key, `publish` the channel's Sparkle key and GitHub's OIDC tokens for dl. They run only Apple's and Sparkle's
+notary key, `publish` the channel's Sparkle key and GitHub's OIDC tokens for dl. `publish-roam` runs in that environment
+too, as dl requires the token's `environment` claim, but names none of its secrets, so it gets none. They run only Apple's and Sparkle's
 tools and the checkout's scripts, nothing of the app, and refuse a commit whose `scripts/` differ from the workflow's
 own revision. The team and the kind of certificate are the workflow's (`RELEASE_TEAM`, `RELEASE_IDENTITY`), so changing
 the environment alone cannot change what is signed. dl.earendil.com takes the channels of `pi-mac-dev` only from a run
@@ -297,7 +300,8 @@ top-level workflow, so a publish reached from any other workflow is refused.
 The app moves between the jobs as `scripts/app-zip.sh`'s zip, checked by its sha256 and its names (all inside
 `Pi.app/`) before it is unpacked into a fresh folder; the signing keychain is `scripts/keychain.sh`'s. A build leaves
 `Pi-unsigned.zip` (7 days) and `Pi-contents-build` (90 days); a signed run also `Pi.zip` (the stapled app) and `Pi.dmg`
-(30 days), `Pi-contents` (90 days), and p4-release's `pi-env-*` daemons (the repository's default retention).
+(30 days), `Pi-contents` (90 days), and p4-release's `pi-env-*` daemons (the repository's default retention); a nightly
+also `pi-roam-pieces.tar` (30 days), the pieces `publish-roam` checks by their sha256 before it unpacks them.
 
 ### The contents report
 
@@ -391,7 +395,8 @@ A delta is small only if a build changes no file it need not change: Sparkle com
 extended attribute holding a code signature makes no delta at all (only Mach-O files and bundles are signed, by
 `sign-app.sh`). `scripts/test/appcast.sh` runs `appcast.sh` against a stand-in of dl on the loopback
 (`scripts/test/stand-in-dl.py`) with the Sparkle tools of PiKit's resolved package; `scripts/test/publish.sh` runs
-`publish.sh` against it.
+`publish.sh` against it, and `scripts/test/publish-pieces.sh` runs `publish-pieces.sh`, which publishes Pi Roam's pieces
+(`publish-roam`), against it too.
 
 ## Known limits
 

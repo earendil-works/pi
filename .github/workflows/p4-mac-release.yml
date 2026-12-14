@@ -1,6 +1,8 @@
 # Builds the macOS app of p4 (apps/p4-mac) with what it carries, Node and the picked commit's p4 (ERNDL-1375), signs it
 # with Developer ID, notarizes it, checks it as Gatekeeper does (ERNDL-1089) and publishes it to its update channel on
-# dl.earendil.com, which installed apps update from through Sparkle (ERNDL-1384).
+# dl.earendil.com, which installed apps update from through Sparkle (ERNDL-1384). For the nightly it also builds the
+# same commit's pieces of the command-line install, Pi Roam (apps/p4/docs/install.md, ERNDL-1827), and publishes them
+# to dl's `pi-roam` (owner: in this run, not a workflow of their own; the names change when p4 is renamed).
 #
 # The nightly schedule (paused for now: see `on:`) and a dispatch on main: the app is built (p4-mac-build.yml) with its
 # channel's feed and key, then signed, notarized and stapled; the DMG made from the stapled app is signed, notarized and
@@ -27,11 +29,19 @@
 #               channel's next appcast and the deltas from its builds and checks them, publish.sh uploads them to
 #               dl.earendil.com. It runs only Sparkle's tools (sparkle-tools.sh, pinned), Apple's and this checkout's
 #               scripts on files it checked first: nothing of the app.
+#   pieces      the nightly only, after p4-release: `pieces:p4:local`'s Node, pi-env and p4 pieces and their manifest,
+#               tried as installed (`pieces:p4:trial`: p4 through its launcher, then p4's release test against the
+#               build), uploaded as one tar. No key, no environment.
+#   publish-roam  the environment's OIDC claim for dl, none of its secrets: channel.sh asks pi-roam's nightly under
+#               its lock, publish-pieces.sh uploads the pieces, then the manifest. It runs only this workflow
+#               revision's scripts, curl and jq, on the tar pieces made, checked by its sha256.
+# The app and the pieces share pick and p4-release, nothing else: neither publish waits for the other, and a failed
+# signing does not hold back the pieces, nor the reverse.
 # The app travels from build to release as scripts/app-zip.sh's zip (file modes kept, GitHub's own zips drop them),
 # uploaded and downloaded as it is (`archive: false`, `skip-decompress`); release checks its sha256 against build's,
 # then every entry, before it unpacks it. Pi.zip (the stapled app) and Pi.dmg go to verify the same way. The artifacts
 # named `pi-env-*` in a run are p4-release's daemons, which its release job downloads by that pattern: no job here
-# uploads one.
+# uploads one. The pieces travel from pieces to publish-roam as one tar, `pi-roam-pieces.tar`, the same way.
 #
 # What this does not stop: whoever controls the build job (this commit's code, its npm dependencies, the runner image)
 # controls what the app does, and release signs and notarizes that. It checks the app's shape (sign-app.sh: no links,
@@ -44,8 +54,9 @@
 # MACOS_CERTIFICATE_PASSWORD, APPLE_NOTARY_KEY (base64 of an App Store Connect API key, .p8), APPLE_NOTARY_KEY_ID,
 # APPLE_NOTARY_ISSUER, and SPARKLE_PRIVATE_KEY, the channels' Sparkle key (base64, as Sparkle's generate_keys -x exports
 # it), which the nightly reuses from p2-mac for now (owner, 2026-12-09). dl.earendil.com takes the channels of
-# pi-mac-dev, nightly and test, only from this workflow on main in that environment (earendil-pkg's src/dl/config.ts):
-# GitHub's token names the run's top-level workflow, so a publish reached from any other workflow is refused.
+# pi-mac-dev, nightly and test, and pi-roam's nightly, only from this workflow on main in that environment
+# (earendil-pkg's src/dl/config.ts): GitHub's token names the run's top-level workflow, so a publish reached from any
+# other workflow is refused.
 # The team (RELEASE_TEAM) and the kind of certificate (RELEASE_IDENTITY) are this file's, so changing an environment
 # alone cannot change what is signed or what verify accepts.
 
@@ -92,6 +103,9 @@ env:
   # The app's update channels on dl.earendil.com (ERNDL-1608): each channel is a folder of it, its feed
   # <channel>/appcast.xml, its files <channel>/files/, and the channel itself answers its current build as JSON.
   DL_APP: https://dl.earendil.com/pi-mac-dev
+  # The command-line install's app on dl.earendil.com: one channel, nightly, its feed nightly/manifest.json, its files
+  # nightly/files/ (apps/p4/docs/install.md).
+  DL_ROAM: https://dl.earendil.com/pi-roam
   # The public half of the channels' Sparkle key, which the app trusts (ERNDL-1383). The nightly reuses p2-mac's key
   # pair for now (owner, 2026-12-09); new keys rotate in with one build that carries the new public key while still
   # signed with the old one. The jobs that need it set it, with pick's `feed`, as PI_SPARKLE_PUBLIC_KEY and
@@ -530,3 +544,183 @@ jobs:
           FEED: ${{ needs.pick.outputs.feed }}
           SHA: ${{ needs.pick.outputs.sha }}
         run: ./scripts/publish.sh "$RUNNER_TEMP/appcast" "$FEED" "$SHA"
+
+  # The command-line install's pieces of the picked commit (apps/p4/docs/install.md, "The build"): the Node pieces, the
+  # pi-env pieces and the p4 piece with their manifest (apps/p4/scripts/install-pieces.ts), then tried as installed on
+  # this runner (install-trial.ts). Only for the nightly, pi-roam's one channel, and only after p4-release passed; it
+  # waits for nothing of the app, and nothing of the app waits for it. It runs the picked commit's code, as build does,
+  # without any key or environment: publish-roam takes its tar by its sha256 and checks every piece against the
+  # manifest.
+  pieces:
+    needs: [pick, p4-release]
+    if: needs.pick.outputs.build == 'true' && needs.pick.outputs.channel == 'nightly'
+    # Always this runner, Linux x64: an archive's bytes depend on the zlib that writes it, the pinned Node's, whose
+    # deflate has code per CPU, and a piece's name must never come back with other bytes (dl refuses those, 409). It
+    # is one of the Node pieces' platforms too, which pieces:p4:local builds p4 on.
+    runs-on: ubuntu-latest
+    # Two release builds' worth of installs, about 400 MB of downloads and the release test: well below this.
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: .
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.pick.outputs.sha }}
+          persist-credentials: false
+
+      # The pieces' Node also runs the scripts: the archives are written by its zlib.
+      - name: Read the pinned Node version
+        id: node
+        run: |
+          source apps/p4-mac/scripts/node.env
+          echo "version=${NODE_VERSION#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+
+      # pi-ai's generated model data is gitignored; the build of pi-ai (`build:offline`) and the release test need it.
+      - name: Install the checkout
+        run: |
+          npm ci --ignore-scripts
+          npm run hydrate:model-data
+
+      # release:p4:local refuses to build without every daemon in packages/env/bin; the p4 piece leaves them out, and the
+      # pi-env pieces are the pinned release's. The same release here, as p4-mac-build.yml gets it.
+      - name: Get pi-env's daemons
+        run: |
+          version="$(sed -n 's/^version //p' apps/p4-mac/scripts/pi-env-daemons.txt)"
+          mkdir "$RUNNER_TEMP/pi-env"
+          npm pack "@earendil-works/pi-env@$version" --pack-destination "$RUNNER_TEMP/pi-env"
+          tar -xzf "$RUNNER_TEMP/pi-env/earendil-works-pi-env-$version.tgz" -C "$RUNNER_TEMP/pi-env"
+          mkdir -p packages/env/bin
+          cp -R "$RUNNER_TEMP/pi-env/package/bin/." packages/env/bin
+          chmod -R 755 packages/env/bin
+
+      # dl takes a manifest only with the publish's commit as its `sha`: a checkout the install changed would say
+      # `-dirty`.
+      - name: Build the pieces
+        env:
+          SHA: ${{ needs.pick.outputs.sha }}
+        run: |
+          npm run pieces:p4:local -- --out "$RUNNER_TEMP/pieces"
+          built="$(jq -r .sha "$RUNNER_TEMP/pieces/manifest.json")"
+          [ "$built" = "$SHA" ] || { echo "::error::The manifest names $built, not $SHA"; exit 1; }
+
+      # This runner's pieces installed as the installer lays them out, p4 run through its launcher (start, apply, a
+      # session's worker, stop; none of its processes has P4_PI_ENV_DAEMONS or ESBUILD_BINARY_PATH), then p4's release
+      # test against the build, on its Node. On Linux every case runs but the nested install's (the build has no
+      # package.json to install again).
+      - name: Try the pieces as installed
+        run: npm run pieces:p4:trial -- --pieces "$RUNNER_TEMP/pieces" --out "$RUNNER_TEMP/trial"
+
+      - name: Pack the pieces
+        id: pack
+        run: |
+          mkdir "$RUNNER_TEMP/out"
+          tar -cf "$RUNNER_TEMP/out/pi-roam-pieces.tar" -C "$RUNNER_TEMP/pieces" manifest.json files
+          sha256="$(sha256sum "$RUNNER_TEMP/out/pi-roam-pieces.tar" | cut -c1-64)"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Pi Roam's pieces"
+            echo
+            echo "| Piece | Bytes |"
+            echo "| --- | --- |"
+            jq -r '[.pieces.p4] + [.pieces.node[]] + [.pieces.piEnv[]] | .[] | "| \(.file) | \(.size) |"' \
+              "$RUNNER_TEMP/pieces/manifest.json"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the pieces
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/out/pi-roam-pieces.tar
+          archive: false
+          retention-days: 30
+          if-no-files-found: error
+
+  # Publishes the pieces to pi-roam's nightly on dl.earendil.com (apps/p4/docs/install.md; earendil-pkg's README, "Pi
+  # Roam manifests"), where dl takes pi-roam only from this workflow on main in the environment p2-mac-release (the
+  # token's `workflow_ref` and `environment` claims). It names none of the environment's secrets, so it gets none: the
+  # signing and Sparkle keys stay with release and publish; it holds only GitHub's OIDC token for dl. It runs this
+  # workflow revision's scripts (channel.sh, publish-pieces.sh) with curl and jq, on the tar pieces made, checked by its
+  # sha256. One publish of pi-roam's nightly at a time, never cut off: dl's guarantees assume it. It does not wait for
+  # the app's publish, nor the app's for it.
+  publish-roam:
+    needs: [pick, pieces]
+    runs-on: ubuntu-latest
+    environment: p2-mac-release
+    concurrency:
+      group: dl-pi-roam-nightly
+      cancel-in-progress: false
+    # Uploads of about 230 MB, each tried up to 3 times.
+    timeout-minutes: 30
+    permissions:
+      contents: read # the scripts, and the comparison with the channel's commit
+      id-token: write # dl's upload token, per request
+    steps:
+      # This workflow revision's scripts (channel.sh, publish-pieces.sh), not the picked commit's: nothing of the
+      # picked commit runs here.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          sparse-checkout: apps/p4-mac/scripts
+          persist-credentials: false
+
+      # pick asked pi-mac-dev's channel, not pi-roam's, and before this job held pi-roam's lock: another run may have
+      # published since (this one then publishes nothing), or this is a re-run of this run after it published, which
+      # fails, for a person to look at the channel.
+      - name: Check the channel
+        id: channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.pick.outputs.sha }}
+        run: |
+          state="$(./scripts/channel.sh "$DL_ROAM/nightly" "$SHA")"
+          case "$state" in
+            newer\ *) echo "publish=true" >> "$GITHUB_OUTPUT" ;;
+            published\ *) echo "::error::$state: check the channel by hand" && exit 1 ;;
+            *) echo "::notice::Not published: $state" && echo "publish=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: Download the pieces
+        if: steps.channel.outputs.publish == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pi-roam-pieces.tar
+          path: ${{ runner.temp }}/in
+          skip-decompress: true
+
+      # Its sha256 first, then its entries: the manifest and the pieces in files/, regular files only, so nothing
+      # unpacks elsewhere. publish-pieces.sh checks each piece against the manifest before it uploads anything.
+      - name: Check and unpack the pieces
+        if: steps.channel.outputs.publish == 'true'
+        env:
+          PIECES_SHA256: ${{ needs.pieces.outputs.sha256 }}
+        run: |
+          tarball="$RUNNER_TEMP/in/pi-roam-pieces.tar"
+          echo "$PIECES_SHA256  $tarball" | sha256sum -c -
+          listing="$(tar -tvf "$tarball")"
+          names="$(tar -tf "$tarball")"
+          if grep -qv '^[-d]' <<<"$listing"; then
+            echo "::error::The pieces' tar holds something else than files and folders" && exit 1
+          fi
+          if grep -qvxE 'manifest\.json|files/|files/[A-Za-z0-9._-]+\.tar\.gz' <<<"$names"; then
+            echo "::error::The pieces' tar holds something else than the manifest and files/*.tar.gz" && exit 1
+          fi
+          mkdir "$RUNNER_TEMP/pieces"
+          tar -xf "$tarball" -C "$RUNNER_TEMP/pieces"
+
+      - name: Publish
+        if: steps.channel.outputs.publish == 'true'
+        env:
+          SHA: ${{ needs.pick.outputs.sha }}
+        run: ./scripts/publish-pieces.sh "$RUNNER_TEMP/pieces" "$DL_ROAM/nightly/manifest.json" "$SHA"
