@@ -216,6 +216,26 @@
     "New Window for Pi": {
       "comment": "File menu: a submenu of the Pis; a pick opens a new window on that Pi",
       "extractionState": "manual"
+    },
+    "Starting %@…": {
+      "comment": "The window's cover while it waits for a Pi that is starting; %@ is the Pi's name, as dev",
+      "extractionState": "manual"
+    },
+    "%@ isn't running.": {
+      "comment": "The window's cover while it waits for a Pi that is stopped; %@ is the Pi's name, as dev. The command that starts it and Copy follow",
+      "extractionState": "manual"
+    },
+    "Copy": {
+      "comment": "A button on the window's cover beside the command that starts a stopped Pi: copies the command",
+      "extractionState": "manual"
+    },
+    "%@ isn't answering.": {
+      "comment": "The window's cover while it waits for a Pi whose socket is held but does not answer; %@ is the Pi's name, as dev",
+      "extractionState": "manual"
+    },
+    "%@ isn't on this Mac any more.": {
+      "comment": "The window's cover while it waits for a Pi this Mac no longer lists (removed while the window showed it); %@ is the Pi's name, as dev",
+      "extractionState": "manual"
     }
   },
   "version": "1.0"

@@ -6,8 +6,8 @@
 // the window; the keys before and after do. The cover (WindowCover.swift) is drawn in the page's light or dark
 // preference. Each page is given its Pi through a directory of its own, listing the stand-in Pi, not through anything
 // the process shares (Astra, review round 20: two tests setting a user default at once overwrote each other's); in
-// `OnScreen`, as the real windows take the keyboard and the accessibility client's attention. A page whose Pi does not
-// answer asks the directory of Pis anew once as it begins to wait, not at each second's wait after.
+// `OnScreen`, as the real windows take the keyboard and the accessibility client's attention. A page passes the
+// directory's refreshPis on to its model, which asks it when the page's Pi does not answer.
 
 import AppKit
 import Foundation
@@ -188,8 +188,8 @@ extension OnScreen {
 			}
 		}
 
-		@Test func aPageWhosePiDoesNotAnswerAsksTheDirectoryOnceNotAtEachSecondsWait() async throws {
-			// The window's table asks the Pi again every second; the directory is asked at the wait's start only.
+		@Test func aPageAsksTheDirectoryThroughItsModelWhenItsPiDoesNotAnswer() async throws {
+			// That it asks once per wait is PiWindowModelTests'.
 			let folder = try temporaryDirectory()
 			defer { try? FileManager.default.removeItem(at: folder) }
 			let source = StandInSource(
@@ -215,9 +215,6 @@ extension OnScreen {
 				window.close()
 			}
 			try await until("the directory asked") { source.ended == 2 }
-			// Three of the window's waits later.
-			try await Task.sleep(for: .seconds(3.5))
-			#expect(source.started == 2, "asked once for the wait")
 		}
 	}
 }

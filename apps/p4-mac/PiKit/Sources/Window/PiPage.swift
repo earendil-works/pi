@@ -58,7 +58,9 @@ struct PiPage: View {
 				Cover(
 					state: state, moving: appMove?.phase.isMoving == true, local: model?.localPi?.state,
 					signIn: { model?.signIn() },
-					showAnyway: { model?.showAnyway() }, start: { model?.localPi?.startAsked() })
+					showAnyway: { model?.showAnyway() }, start: { model?.localPi?.startAsked() },
+					askAgain: { model?.askAgain() },
+					named: model?.localPi == nil ? directory.flatMap { NamedPiLine(pi, in: $0) } : nil)
 			}
 		}
 		.ignoresSafeArea()

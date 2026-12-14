@@ -159,8 +159,8 @@ final class PiWindowModel {
 	/// The wait it ends counts no more: each wait is numbered, and only the latest one's second counts (else the second
 	/// of this one would end the next wait too, and two would ask in turn from then on: Astra, review round 1).
 	private func localPiChanged(_ local: LocalPiState) {
-		guard case .started = local, case .waitingForPi = state, pending != nil else { return }
-		apply(.waited)
+		guard case .started = local else { return }
+		askAgain()
 	}
 
 	/// How many waits for the Pi began: only the latest one's second counts.
@@ -275,6 +275,15 @@ final class PiWindowModel {
 	/// sign-in, then the page's route.
 	func signIn() {
 		apply(.signInStarted(route: route))
+	}
+
+	/// The cover's Reload of a Pi that does not answer, while the window waits for it: the Pi is asked at once.
+	///
+	/// Not once the wait's second is over: the wait it ends counts no more (as `localPiChanged`'s); with no run going
+	/// on there is no wait.
+	func askAgain() {
+		guard case .waitingForPi = state, pending != nil else { return }
+		apply(.waited)
 	}
 
 	/// The person's Show anyway: the page there, without the bridge until its next `hello` or a commit.

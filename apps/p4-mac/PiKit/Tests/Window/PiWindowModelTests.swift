@@ -1411,6 +1411,21 @@ extension OnScreen {
 			}
 		}
 
+		@Test func theCoversReloadWhileTheWindowWaitsAsksThePiAtOnce() async throws {
+			// Astra, ERNDL-1693 v2 review round 1: a named Pi not answering had no Reload; the table takes no sign-in
+			// while it waits.
+			let pi = try TestPi()
+			defer { pi.close() }
+			pi.answerStarting(true)
+			try await running(pi) { model, _ in
+				try await until("waiting for the Pi") { model.state == .waitingForPi }
+				let asked = pi.channel.requests.count
+				model.askAgain()
+				#expect(model.state == .connecting, "asking at once, not at the end of the wait's second")
+				try await until("asked") { pi.channel.requests.count > asked }
+			}
+		}
+
 		@Test func aRouteRecordedAsASignInStartsIsTheOneShownNotTheOneThePageLeftBefore() async throws {
 			// Astra, ERNDL-1693 v2 recheck: /a, then /b, then Sign in while the Pi is away gave /a back to the window.
 			let pi = try TestPi()
