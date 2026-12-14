@@ -642,6 +642,24 @@ describe("page stand-ins: seeds and setters", () => {
 	let page: PageStandIns | undefined;
 	afterEach(() => page?.close(context));
 
+	// D1127: tests made a hold fail by patching the page's host; the stand-ins' own knob replaces that.
+	it("fails the page's holds of a contract with the test's words, the report no error, until cleared", async () => {
+		page = await pageStandIns({}, context);
+		const read = ["kinds"] as const;
+		function Kinds() {
+			const hold = useHeld(ThingKindsView, {}, read);
+			if (hold.kind === "ready") return <p>{`ready: ${Object.keys(hold.held.data.kinds).length >= 0}`}</p>;
+			return <p>{hold.kind === "failed" ? `failed: ${hold.error}` : hold.kind}</p>;
+		}
+		page.behavior.failHolds(ThingKindsView, "The kinds are down.");
+		page.render(<Kinds key="first" />);
+		await page.screen.findByText("failed: The kinds are down.");
+		page.behavior.failHolds(ThingKindsView, null);
+		page.render(<Kinds key="again" />);
+		await page.screen.findByText("ready: true");
+		assert.equal(page.errors.length, 0, "the failure asked for is no error of the page");
+	});
+
 	it("seeds the storage, the colour scheme, the default app and a preference; setters change them live", async () => {
 		page = await pageStandIns(
 			{
