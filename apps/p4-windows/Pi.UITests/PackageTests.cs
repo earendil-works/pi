@@ -7,7 +7,7 @@
 // not in the package's private folder: the manifest's win32App (packagedClassicApp redirects the folders the app
 // creates under AppData to the package's LocalCache, which an uninstall deletes; ERNDL-1219, "What MSIX imposes"; the
 // mutation fails the test, measured). Started through its app execution alias, it gets its command line, so
-// `-PiDataDirectory` chooses its Pi (PiChoice in Pi.Core). Only packages of the bundle's family (its name and signer)
+// `--dir` chooses its Pi (PiChoice in Pi.Core). Only packages of the bundle's family (its name and signer)
 // are touched: any installed before goes first, the bundle's once the tests end; a release-signed Earendil.PiDev
 // stays. The app's data stays, as after any uninstall; the person's data folder, moved aside for the test, is put
 // back, also by the next run after a killed one.
@@ -157,7 +157,7 @@ public sealed class PackageTests
 		var none = Path.Combine(Path.GetTempPath(), $"p4-windows-no-pi-{Guid.NewGuid():N}");
 		var start = new ProcessStartInfo(Path.Combine(Local, "Microsoft", "WindowsApps", Alias))
 		{
-			ArgumentList = { "-PiDataDirectory", none },
+			ArgumentList = { "--dir", none },
 		};
 		using var app = PiApp.AttachPackaged(Process.Start(start)!);
 		PiApp.Until(

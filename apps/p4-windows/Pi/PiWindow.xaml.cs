@@ -43,7 +43,7 @@ public sealed partial class PiWindow : Window
 	/// The channel to the Pi and what it prepares in each web view (<see cref="ChannelOf"/>). The only place that names
 	/// them: the web view gets them.
 	/// </summary>
-	readonly (IPiChannel Channel, Action<CoreWebView2> Prepare) pi = ChannelOf();
+	readonly (IPiChannel Channel, Action<CoreWebView2> Prepare) pi;
 	readonly TitlebarLayout layout;
 	/// <summary>
 	/// WebView2's environment (its browser process), started with the window so it starts while XAML loads.
@@ -71,9 +71,12 @@ public sealed partial class PiWindow : Window
 	/// <summary>The failed Restart to Update said last, so each is said once.</summary>
 	UpdateFailure? restartFailureSaid;
 
-	/// <summary>A window, centred on its screen, that starts showing the Pi once it is laid out.</summary>
-	public PiWindow()
+	/// <summary>
+	/// A window, centred on its screen, that starts showing the Pi <paramref name="choice"/> names once it is laid out.
+	/// </summary>
+	public PiWindow(PiChoice choice)
 	{
+		pi = ChannelOf(choice);
 		InitializeComponent();
 		// No XAML element is the title bar (no SetTitleBar): the caption is what the page answers the window may drag
 		// from, marked as regions (MarkCaption), so the rest of the bar stays the page's.
@@ -103,7 +106,7 @@ public sealed partial class PiWindow : Window
 		settings.TextScaleFactorChanged += OnTextScaleChanged;
 		UpdateBar.SizeChanged += OnSizeChanged;
 		Closed += OnClosed;
-		updater = Updater.Start(DispatcherQueue, ShowUpdate);
+		updater = Updater.Start(DispatcherQueue, ShowUpdate, choice);
 	}
 
 	/// <summary>Laid out: the window follows its XAML root and starts showing the Pi, once.</summary>
@@ -177,18 +180,18 @@ public sealed partial class PiWindow : Window
 	}
 
 	/// <summary>
-	/// The channel to the Pi: the Pi in the data directory the command line chooses (<c>-PiDataDirectory</c>, PiChoice
-	/// in Pi.Core), else the default Pi on this PC once p4 made its data directory (<c>p4</c> started it once:
+	/// The channel to the Pi: the Pi <paramref name="choice"/> names (<c>--pi</c> or <c>--dir</c>, PiChoice in
+	/// Pi.Core), else the default Pi on this PC once p4 made its data directory (<c>p4</c> started it once:
 	/// <c>%LOCALAPPDATA%\Pi\Pis\default</c>, p4's <c>piDirsOn</c>), over its command channel (LocalPiChannel in
 	/// Pi.Core), which needs nothing in the web view; else the stand-in, which serves its page there. A chosen Pi is
 	/// never the stand-in: the window waits for one that isn't running. The channel to a remote Pi comes beside them
 	/// (ERNDL-1227).
 	/// </summary>
-	static (IPiChannel Channel, Action<CoreWebView2> Prepare) ChannelOf()
+	static (IPiChannel Channel, Action<CoreWebView2> Prepare) ChannelOf(PiChoice choice)
 	{
-		string? chosen = PiChoice.DataDirectory(Environment.GetCommandLineArgs());
-		string data = chosen ?? Path.Combine(
-			Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Pi", "Pis", "default");
+		string pis = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Pi", "Pis");
+		string? chosen = choice.DataDirectory(pis);
+		string data = chosen ?? Path.Combine(pis, "default");
 		if (chosen is not null || Directory.Exists(data))
 		{
 			// By its real path, as p4 names its pipe and as the profile's key needs it.
