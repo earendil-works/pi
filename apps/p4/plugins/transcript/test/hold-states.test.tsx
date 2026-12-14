@@ -6,7 +6,15 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, deny, sessionOf } from "@earendil-works/p4/v1";
+import {
+	type Admit,
+	allow,
+	constant,
+	BACKGROUND_CONTEXT as context,
+	deny,
+	type P4Principal,
+	sessionOf,
+} from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { AgentConversation, AgentKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
@@ -97,8 +105,8 @@ describe("a conversation's hold that failed", () => {
 	});
 });
 
-/** The session's feed on its host, as `admitBySessionAccess` serves it: `admitted` its admission, `view` null. */
-function feed(admitted: ReturnType<typeof allow> | ReturnType<typeof deny>): StandIn {
+/** The session's feed on its host, admitted by `admit` (as `admitBySessionAccess` grants ticks), `view` null. */
+function feed(admit: Admit<typeof AgentConversation, P4Principal>): StandIn {
 	return {
 		session: sessionOf(session),
 		serve: (host, calls) =>
@@ -117,7 +125,7 @@ function feed(admitted: ReturnType<typeof allow> | ReturnType<typeof deny>): Sta
 					abort: (ctx) =>
 						calls.answer({ contract: AgentConversation.name, params, method: "abort", args: null }, ctx),
 				}),
-				{ admit: () => constant(admitted) as never },
+				{ admit },
 			),
 	};
 }
@@ -130,7 +138,7 @@ describe("a conversation's hold refused with words", () => {
 	const words = messages.message("composerUnavailable");
 
 	beforeEach(async () => {
-		page = await sessionPage([feed(deny("no access to this conversation", words))]);
+		page = await sessionPage([feed(() => constant(deny("no access to this conversation", words)))]);
 	});
 
 	afterEach(() => page.close(context));
@@ -157,7 +165,7 @@ describe("the session's composer over a feed it may send to", () => {
 
 	/** The composer of the conversation, the agent thing let in with `agentTicks`. */
 	async function composer(agentTicks: readonly string[], failing?: string) {
-		page = await sessionPage([feed(allow({ granted: ["read", "send"] }))], agentTicks);
+		page = await sessionPage([feed(() => constant(allow({ granted: ["read", "send"] })))], agentTicks);
 		if (failing !== undefined) page.behavior.failHolds(AgentKind.contract, failing);
 		page.render(
 			<SessionComposerView

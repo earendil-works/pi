@@ -154,10 +154,11 @@ export type StandInBehavior = {
 	setRows(selection: { readonly name: string }, workspace: WorkspaceId, rows: readonly ThingOrWorkspaceId[]): void;
 	setPreference(preference: Preference, value: JsonValue): void;
 	/**
-	 * Makes the page's holds of `Type` (by its contract's name: each plugin bundles its own copy) taken from now on fail
-	 * with `words` (`null`: taken as usual again): each such hold answers `failed`, `error` the words, as a hold the
-	 * host refused does; the held store's report of it is the test's own, never one of `errors`. A reference held
-	 * already stays as it is (a reader mounted anew takes it again).
+	 * Makes the page's new acquisitions of `Type` (by its contract's name: each plugin bundles its own copy) fail with
+	 * `words` (`null`: acquired as usual again): such a hold answers `failed`, `error` the words, as a hold the host
+	 * refused does; the held store's report of it is the test's own, never one of `errors`. Only a new acquisition
+	 * fails: a reference held already, or lingering (a reader mounted again within the linger takes it back), stays as
+	 * it is; and a refusal its readers share lasts until its last reader leaves.
 	 */
 	failHolds(Type: { readonly name: string }, words: string | null): void;
 	/** The viewport (its media queries tell the page when they cross), and the colour scheme. */
@@ -337,19 +338,17 @@ function pageWindow(
 	closers: Closer[],
 ): { readonly dom: JSDOM; readonly recorded: RecordedWindow } {
 	const opened: { dom?: JSDOM } = {};
-	const recorded = new RecordedWindow([{ url: address }], 0, null, (url, traversed) => {
-		const dom = opened.dom;
-		if (dom === undefined) return;
-		dom.reconfigure({ url: new URL(url, dom.window.location.origin).href });
-		// A traversal's `popstate` on the page's window, after its entry change, as a browser fires it.
-		if (traversed) queueMicrotask(() => dom.window.dispatchEvent(new dom.window.PopStateEvent("popstate")));
-	});
+	const recorded = new RecordedWindow([{ url: address }], 0, null, (url) =>
+		opened.dom?.reconfigure({ url: new URL(url, opened.dom.window.location.origin).href }),
+	);
 	const dom = openWindow(
 		address,
 		{ history: recorded.history, navigation: recorded.navigation, matchMedia: MEDIA.matchMedia },
 		sizes,
 	);
 	opened.dom = dom;
+	// A traversal's `popstate` on the page's window, right after its entry change, as a browser fires it.
+	recorded.addEventListener("popstate", () => dom.window.dispatchEvent(new dom.window.PopStateEvent("popstate")));
 	closers.push(() => dom.window.close());
 	closers.push(() => recorded.end());
 	// The page's start, as its entry makes it: the sheets' coordinator, the entry keyed (`useScreenId`). The window is

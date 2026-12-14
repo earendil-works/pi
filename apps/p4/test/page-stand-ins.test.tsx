@@ -648,7 +648,8 @@ describe("page stand-ins: seeds and setters", () => {
 		const read = ["kinds"] as const;
 		function Kinds() {
 			const hold = useHeld(ThingKindsView, {}, read);
-			if (hold.kind === "ready") return <p>{`ready: ${Object.keys(hold.held.data.kinds).length >= 0}`}</p>;
+			// Its kinds read where it is drawn, so the read is used.
+			if (hold.kind === "ready") return <p data-kinds={Object.keys(hold.held.data.kinds).length}>ready</p>;
 			return <p>{hold.kind === "failed" ? `failed: ${hold.error}` : hold.kind}</p>;
 		}
 		page.behavior.failHolds(ThingKindsView, "The kinds are down.");
@@ -656,7 +657,7 @@ describe("page stand-ins: seeds and setters", () => {
 		await page.screen.findByText("failed: The kinds are down.");
 		page.behavior.failHolds(ThingKindsView, null);
 		page.render(<Kinds key="again" />);
-		await page.screen.findByText("ready: true");
+		await page.screen.findByText("ready");
 		assert.equal(page.errors.length, 0, "the failure asked for is no error of the page");
 	});
 
