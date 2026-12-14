@@ -32,9 +32,14 @@ const SEARCH = [`${F}/test/search.test.ts`];
 const EXPANSION = [`${F}/test/file-expansion.test.ts`];
 const MENTION = [`${F}/test/file-mention.test.ts`];
 const MENTION_PAGE = [`${F}/test/file-mention-web.test.ts`];
+// The file mention's burst of typing on page stand-ins (ERNDL-1768: `file-mention-web.test.tsx`).
+const MENTION_STAND_INS = [`${F}/test/file-mention-web.test.tsx`];
 const OPEN = [`${F}/test/file-open.test.ts`];
 const COMPLETE = [`${F}/test/complete.test.ts`];
 const PATHS = [`${F}/test/path-completion.test.ts`];
+// The path completion's rules on page stand-ins (ERNDL-1768: `path-completion.test.tsx`; the list's keys, a real
+// press and a step's entries per width stay in `path-completion.test.ts`).
+const PATHS_STAND_INS = [`${F}/test/path-completion.test.tsx`];
 const SOURCE = [`${F}/test/file-source.test.ts`];
 const VIEWERS = [`${F}/test/viewer-pick.test.ts`];
 
@@ -529,7 +534,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/mentions/mention-search.ts",
 		find: "}, PAUSE_MS);",
 		replace: "}, 0);",
-		tests: MENTION_PAGE,
+		tests: MENTION_STAND_INS,
 		fails: "one search for the settled query",
 	},
 	{
@@ -577,7 +582,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${F}/file-source.ts`,
 		find: 'score: step.prefix === "" ? found.entries.length + 1 : 0,',
 		replace: "score: 0,",
-		tests: PATHS,
+		tests: PATHS_STAND_INS,
 		fails: "the folder listed, first",
 	},
 	{
@@ -585,7 +590,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/transcript/suggestions.tsx",
 		find: 'if (item.kind === "mention" && item.continueWith !== undefined && goesOn(event)) {',
 		replace: "if (false) {",
-		tests: PATHS,
+		tests: PATHS_STAND_INS,
 		fails: "@../other/",
 	},
 	{

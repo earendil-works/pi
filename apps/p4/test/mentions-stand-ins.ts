@@ -25,6 +25,7 @@ import {
 	type PageStandInsOptions,
 	pageStandIns,
 	type StandIn,
+	type StandInThing,
 	standInRows,
 } from "@earendil-works/p4/v1/testing/page";
 import { Place } from "../src/api/v1/testing/places/contract.ts";
@@ -138,11 +139,26 @@ export const FAILING_PEOPLE: StandIn = {
 		),
 };
 
-/** The page of a case: Anna in the session's composer place, at `viewport`, with `options` added. */
+/**
+ * What a plugin's composer cases add to the world: built-ins whose page facets load beside the composer's (a mention
+ * type's plugin), things at Pi (This device) and in the session (its agent thing), and the stand-ins they serve;
+ * `probes: false` leaves out the mention probes (their groups answer every query).
+ */
+export type MentionsWorldAdds = {
+	readonly builtIns?: readonly string[];
+	readonly facets?: NonNullable<PageStandInsOptions["facets"]>;
+	readonly piThings?: readonly StandInThing[];
+	readonly sessionThings?: readonly StandInThing[];
+	readonly serve?: readonly StandIn[];
+	readonly probes?: false;
+};
+
+/** The page of a case: Anna in the session's composer place, at `viewport`, with `options` and `adds` added. */
 export function mentionsStandIns(
 	viewport: Viewport,
 	context: Context,
 	options: Pick<PageStandInsOptions, "storage" | "answers"> = {},
+	adds: MentionsWorldAdds = {},
 ): Promise<PageStandIns> {
 	return pageStandIns(
 		{
@@ -151,23 +167,36 @@ export function mentionsStandIns(
 				workspace: PI,
 				kind: Pi.name,
 				name: "Root",
+				things: adds.piThings ?? [],
 				children: [
 					{
 						workspace: TEAM,
 						kind: Place.name,
 						name: "Team",
 						things: [{ thing: CARD, kind: CardKind.name, name: "Card", ticks: ["read"] }],
-						children: [{ workspace: SESSION_PLACE, kind: SessionWorkspace.name, name: "Deploy fix" }],
+						children: [
+							{
+								workspace: SESSION_PLACE,
+								kind: SessionWorkspace.name,
+								name: "Deploy fix",
+								things: adds.sessionThings ?? [],
+							},
+						],
 					},
 				],
 			},
-			builtIns: ["things", "preferences", "transcript", "mentions", "providers"],
+			builtIns: ["things", "preferences", "transcript", "mentions", "providers", ...(adds.builtIns ?? [])],
 			facets: [
-				{ name: "mention-kind", facet: mentionKind },
-				{ name: "mention-probe", facet: mentionProbe },
-				{ name: "mention-probe-2", facet: mentionProbe2 },
+				...(adds.probes === false
+					? []
+					: [
+							{ name: "mention-kind", facet: mentionKind },
+							{ name: "mention-probe", facet: mentionProbe },
+							{ name: "mention-probe-2", facet: mentionProbe2 },
+						]),
+				...(adds.facets ?? []),
 			],
-			serve: served(),
+			serve: [...served(), ...(adds.serve ?? [])],
 			viewport,
 			...options,
 		},
