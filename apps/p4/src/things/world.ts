@@ -97,6 +97,7 @@ import {
 	thingsView,
 	workspacesView,
 } from "./target-names-view.ts";
+import type { WorkspaceActivity } from "./workspace.ts";
 import { type AskedSource, type RowKey, RowsSource, type Shows, sorted, ValueSource } from "./world-rows.ts";
 import type { Ref, ViewerState } from "./world-view.ts";
 import { type ViewHold, Views } from "./world-views.ts";
@@ -595,7 +596,20 @@ export class World {
 		observer: FollowObserver<unknown>,
 	): Promise<FollowAttachment<LineInfo | null> | undefined> {
 		if (!this.open) return undefined;
-		return this.#infos.attach(this.#resolved(workspace), observer);
+		return this.#infos.attachInfo(this.#resolved(workspace), observer);
+	}
+
+	/**
+	 * Attaches `observer` to workspace `workspace`'s (`""`: Pi) row facts as `Workspace.activity` shows them
+	 * (`line-infos.ts`): answers them now (`null`: no such live workspace), and tells each change in the commit that made
+	 * it; `undefined` once closed.
+	 */
+	async attachActivity(
+		workspace: WorkspaceId,
+		observer: FollowObserver<unknown>,
+	): Promise<FollowAttachment<WorkspaceActivity | null> | undefined> {
+		if (!this.open) return undefined;
+		return this.#infos.attachActivity(this.#resolved(workspace), observer);
 	}
 
 	/**

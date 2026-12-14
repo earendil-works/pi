@@ -109,7 +109,7 @@ choices naming a lost thing, and flags archived lines below with one index seek 
 | Computed lists | `world-rows.ts`, `list-rows.ts`, `picker.ts`, `invite-links.ts`, `located.ts` | Whole lists (things, managed, the share list, invite links, picker) and keyed values (`Locate`). Asked again whole when access may have changed, patched by key when only a shown field or label changed |
 | Open views | `world-views.ts`, `world-view.ts`, `selection-spec.ts`, `expiries.ts` | Selections (a person's or the server's), `Workspace.children`, descendants: one sorted array of cached records per spec and frame, shared, settled per commit; rows held through a time window re-checked as it ends (one timer queue, the World's clock) |
 | Presence paths | `presence-paths.ts`, `list-watches.ts` | Each reader's workspaces on a path to presence: inert ancestors and children read it |
-| Lines | `line-infos.ts` | `Workspace.info` per held workspace |
+| Lines | `line-infos.ts` | `Workspace.info` and `Workspace.activity` per held workspace: two followers over one cached line, each told only a change of its part (a turn's facts reach no `info` follower) |
 | Archive lists | `archived-lists.ts`, `list-watches.ts` | Read from the store, only while open: the archived lines by path, each seek starting past the subtree of the last row a restore brings back; one statement for the reader's role rows at the rows and the rows naming their agents, a page at a time (a restore can make a session Private) |
 | Locate | `located.ts`, `locate.ts` | Path rows plus the target's row, O(depth); one identical `denied` for every case no list shows |
 | Names by id | `target-names.ts`, `target-names-view.ts` | `TargetNames`: a chunk of workspace or thing ids named for one caller, by the rules `Workspace`'s admission (`ownRole`, the paths to presence) and `ThingPlace` (`placedOf`) read, O(depth) a row (lines by key, nothing a workspace holds); the page's chunks `target-chunks.ts`; asked whole by a role row or the groups of its asker, patched by key by a line at, above or below an id, a thing's rename or move |
@@ -124,8 +124,8 @@ change that can't reach a watcher touches nothing.
 reference is held in exist (Pi's alias `PI_WORKSPACE` always), then is denied; anyone else gets their answer from
 `Gives`, else `notGiven`, or `catchingUp` while the answer was read at another contract version (right after a reload
 of the kind's plugin). `thing-server.ts` serves a kind's object with it and its `accepts`.
-`Workspace` admits present, inert (on a path to presence: `info` without facts, `children` toward it, nothing else) or
-denied.
+`Workspace` admits present, inert (on a path to presence: the inert `info`, `children` toward it, nothing else: no
+`makes`, no `activity`) or denied.
 
 **The page's data side** (browser, through `/v1/web`; rendering is [page.md](page.md)'s):
 

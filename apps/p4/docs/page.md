@@ -562,6 +562,15 @@ const hold = useWorkspace(level, ["info", "children"]); // wrong: shows only the
 const hold = useWorkspace(level, ["info"]); // right: what it shows
 ```
 
+A workspace's `info` is what names it (name, kind, parent, Opens with, its defaults); its row's facts (when last
+touched, what it asks of its viewers, its summary) are `activity`, which a session's every turn changes. Only what
+draws them reads `activity`, in a component of its own (the session header's mark):
+
+```tsx
+const hold = useWorkspace(session, ["info", "activity"]); // wrong, in a header: renders at every turn for its name
+const hold = useWorkspace(session, ["activity"]); // right, in the mark alone; the header reads ["info"]
+```
+
 **Writing before the hold is there**: [sessions.md](sessions.md) "Footguns" (the read mark).
 
 **Moving the history yourself, or after the sheet closed.**

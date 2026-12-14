@@ -158,12 +158,11 @@ describe("who is let in", () => {
 		const ada = await person("Ada", team, "viewer");
 		const leo = await person("Leo", pi);
 		await holding(ada.principal, team, async (ref) => {
-			// `present` and the member it gives, `makes`: a Viewer has no workspace tick and may make nothing here.
-			assert.deepEqual([...ref.granted].sort(), ["makes", "present"]);
+			// `present` and the members it gives, `makes` and `activity`: a Viewer has no workspace tick and may make
+			// nothing here.
+			assert.deepEqual([...ref.granted].sort(), ["activity", "makes", "present"]);
 			// Ada is present in Team only: Pi, above her (inert for her), named by its id.
-			const { touchedAt, ...info } = shown(ref.info.value);
-			assert.ok(touchedAt > 0);
-			assert.deepEqual(info, {
+			assert.deepEqual(shown(ref.info.value), {
 				present: true,
 				workspace: team,
 				name: "Team",
@@ -172,8 +171,6 @@ describe("who is let in", () => {
 				opensWith: null,
 				private: false,
 				showsThings: true,
-				attention: "none",
-				summary: null,
 			});
 			assert.equal(ref.moveThing, undefined);
 		});
@@ -1081,12 +1078,18 @@ describe("a workspace's children", () => {
 		);
 	});
 
-	it("tells the holder its own info: present with its row's facts, its parent an id, Pi's null", async () => {
+	it("tells the holder its own info, its parent an id, Pi's null; its row's facts only to `activity`, live", async () => {
 		const team = await level(pi, "Team");
 		const ann = await member("Ann", pi);
 		await expanded(ann.principal, team, async (held, ctx) => {
 			const info = held.info();
 			assert.equal(info.present && info.parent, pi);
+			// Followed while watched, as a page reading it follows it.
+			const activity = held.ref.activity!;
+			(await activity.watch(ctx)).start(async () => {});
+			const first = await until(activity, (now) => now !== undefined, within("the first facts", ctx));
+			assert.ok(first.touchedAt > 0);
+			assert.deepEqual([first.attention, first.summary], ["none", null]);
 			await store.setFacts(
 				{
 					row: team,
@@ -1096,9 +1099,10 @@ describe("a workspace's children", () => {
 				},
 				context,
 			);
-			await until(held.ref.info, (now) => now.present && now.touchedAt === 77, within("the facts", ctx));
-			const now = held.info();
-			assert.equal(now.present ? now.attention : undefined, "needs-you");
+			await until(activity, (now) => now.touchedAt === 77, within("the facts", ctx));
+			assert.equal(activity.value.attention, "needs-you");
+			// `info` shows none of it: the same object as before the facts changed.
+			assert.ok(held.info() === info);
 		});
 		await expanded(ann.principal, pi, async (held) => assert.equal(held.info().parent, null));
 	});
@@ -1180,6 +1184,7 @@ describe("inert ancestors", () => {
 			// Quiet is on no path of hers: not listed.
 			assert.deepEqual(stands(held.children()), ["Coding:inert", "Family:inert"]);
 			assert.equal(held.ref.makes, undefined);
+			assert.equal(held.ref.activity, undefined);
 			assert.equal(withTicks(held.ref, "make"), undefined);
 			assert.equal(held.ref.makeWorkspace, undefined);
 		});

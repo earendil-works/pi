@@ -1,6 +1,7 @@
-// The lines `Workspace.info` follows (`line-infos.ts`): a held line's change told in its commit, a change of nothing
-// `info` shows told nothing, a kind's summary in use changed tells only the holders of that kind's workspaces, and a
-// holder let go of is told nothing more and kept by nothing.
+// The lines `Workspace` follows (`line-infos.ts`), in their two parts: a held line's change told in its commit to the
+// followers of the part it changed (`info`: name, kind, parent, Opens with, the defaults; `activity`: the row's facts),
+// a change of nothing a part shows told to none of its followers, a kind's summary in use changed tells only the
+// activity followers of that kind's workspaces, and a follower let go of is told nothing more and kept by nothing.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -25,7 +26,7 @@ function observer() {
 }
 
 describe("a followed line", () => {
-	it("is told a change of what `info` shows in its commit, and nothing for anything else", async (t) => {
+	it("tells `info`'s followers a change of what it shows in its commit, and nothing for anything else", async (t) => {
 		const { world, put, write, tables } = await probe(t);
 		await write((tx) => {
 			put.line(tx, ids.workspace("pi"));
@@ -34,39 +35,74 @@ describe("a followed line", () => {
 		const seen = observer();
 		const held = (await world.attachLine(ids.workspace("a"), seen))!;
 		assert.equal((held.value as { name: string }).name, "a");
+		await write((tx) => tx.update(tables.workspaces, { workspace: ids.workspace("a") }, { name: "A" }));
+		assert.deepEqual([seen.seen.told, (seen.seen.value as { name: string }).name], [1, "A"]);
+		// Its row's facts, its maker and when it was made: nothing `info` shows.
 		await write((tx) =>
-			tx.update(tables.workspaces, { workspace: ids.workspace("a") }, { touchedAt: ids.epochMs(42), name: "A" }),
+			tx.update(
+				tables.workspaces,
+				{ workspace: ids.workspace("a") },
+				{ touchedAt: ids.epochMs(42), attention: "working", madeAt: ids.epochMs(7) },
+			),
 		);
-		assert.deepEqual([seen.seen.told, (seen.seen.value as { touchedAt: EpochMs }).touchedAt], [1, 42]);
-		// Its maker and when it was made: nothing `info` shows.
-		await write((tx) => tx.update(tables.workspaces, { workspace: ids.workspace("a") }, { madeAt: ids.epochMs(7) }));
 		assert.equal(seen.seen.told, 1);
 		held.detach();
 		await write((tx) => tx.update(tables.workspaces, { workspace: ids.workspace("a") }, { name: "After" }));
 		assert.equal(seen.seen.told, 1);
 	});
 
-	it("tells the holders of a kind's workspaces when its summary in use changed, and no one else", async (t) => {
-		const { put, write, caches, summaries } = await probe(t);
-		await write((tx) => put.line(tx, ids.workspace("a")));
-		const infos = new LineInfos(caches, summaries, context);
+	it("tells `activity`'s followers a change of the row's facts in its commit, and nothing for a rename", async (t) => {
+		const { world, put, write, tables } = await probe(t);
+		await write((tx) => {
+			put.line(tx, ids.workspace("pi"));
+			put.line(tx, ids.workspace("a"), ids.workspace("pi"));
+		});
 		const seen = observer();
-		infos.attach(ids.workspace("a"), seen);
-		infos.resummarized([ids.kind("test.other")]);
-		assert.equal(seen.seen.told, 0);
-		infos.resummarized([ids.kind("test.area")]);
+		const held = (await world.attachActivity(ids.workspace("a"), seen))!;
+		assert.deepEqual(held.value, { touchedAt: 0, attention: "none", summary: null });
+		await write((tx) =>
+			tx.update(
+				tables.workspaces,
+				{ workspace: ids.workspace("a") },
+				{ touchedAt: ids.epochMs(42), attention: "working" },
+			),
+		);
+		const told = seen.seen.value as { touchedAt: EpochMs; attention: string };
+		assert.deepEqual([seen.seen.told, told.touchedAt, told.attention], [1, 42, "working"]);
+		await write((tx) =>
+			tx.update(tables.workspaces, { workspace: ids.workspace("a") }, { name: "A", madeAt: ids.epochMs(7) }),
+		);
+		assert.equal(seen.seen.told, 1);
+		held.detach();
+		await write((tx) => tx.update(tables.workspaces, { workspace: ids.workspace("a") }, { attention: "none" }));
 		assert.equal(seen.seen.told, 1);
 	});
 
-	it("keeps no holder it was let go of", async (t) => {
+	it("tells the activity followers of a kind's workspaces when its summary in use changed, and no one else", async (t) => {
 		const { put, write, caches, summaries } = await probe(t);
 		await write((tx) => put.line(tx, ids.workspace("a")));
 		const infos = new LineInfos(caches, summaries, context);
-		const ref = (() => {
-			const seen = observer();
-			infos.attach(ids.workspace("a"), seen).detach();
-			return new WeakRef(seen);
+		const info = observer();
+		const activity = observer();
+		infos.attachInfo(ids.workspace("a"), info);
+		infos.attachActivity(ids.workspace("a"), activity);
+		infos.resummarized([ids.kind("test.other")]);
+		assert.deepEqual([info.seen.told, activity.seen.told], [0, 0]);
+		infos.resummarized([ids.kind("test.area")]);
+		assert.deepEqual([info.seen.told, activity.seen.told], [0, 1]);
+	});
+
+	it("keeps no follower it was let go of, of either part", async (t) => {
+		const { put, write, caches, summaries } = await probe(t);
+		await write((tx) => put.line(tx, ids.workspace("a")));
+		const infos = new LineInfos(caches, summaries, context);
+		const refs = (() => {
+			const info = observer();
+			const activity = observer();
+			infos.attachInfo(ids.workspace("a"), info).detach();
+			infos.attachActivity(ids.workspace("a"), activity).detach();
+			return [new WeakRef(info), new WeakRef(activity)];
 		})();
-		assert.ok(await collected([ref]));
+		assert.ok(await collected(refs));
 	});
 });

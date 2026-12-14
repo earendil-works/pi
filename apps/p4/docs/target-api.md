@@ -2066,7 +2066,7 @@ removes and renames in every session below P.
 
 | Tick | Rung | Gives (on `Workspace`) |
 |---|---|---|
-| **Present** (`present`) | Viewer | `info`, `makes`, `children`, through the internal tick `present`, granted to everyone present (things-decisions 173) |
+| **Present** (`present`) | Viewer | `info`, `makes`, `children`, `activity`, through the internal tick `present`, granted to everyone present (things-decisions 173) |
 | **Request** (`request`) | Participant | `requestThing` (section 13; the tick comes with its methods: [ERNDL-1280 Inbox: requests](https://linear.app/earendil/issue/ERNDL-1280), planned) |
 | **Make** (`make`) | each kind's `make` | `makeThing`, `makeWorkspace`, through the contract's internal tick `make`, granted while `makes` offers anything (things-decisions 173): each kind's `make` decides who may make it (Editor for most built-ins; a forum thread's Participant) |
 | **Move** (`move`) | Editor | `removeThing({ thing })` (a thing living here: removing deletes it), `moveThing` (below), and for a workspace right below `removeWorkspace({ workspace })` (removes it with its subtree), `archiveWorkspace({ workspace, archived })` (archives it with its subtree, or restores one: below), and `moveWorkspace({ workspace, to })` with `moveReport({ workspace, to })` (moves it with its subtree, Move here and at `to`: "Moving a workspace", below). Linking is dropped: every thing lives in one place |
@@ -2074,18 +2074,20 @@ removes and renames in every session below P.
 | **Hide** (`hide`) | `{ people: editor, agents: admin }` (a session's own agents don't hide what comes down to it) | `hideThing({ thing, shown })` for things from above (one that doesn't come down here from the workspace above, living here, gone or of another place, is refused with one message, `fromAboveOnly`): hiding (`shown: false`) a thing of an `override` kind hides every one of its kind from above there and below, but one shown there by its own switch (none falls back to one further up; things-decisions 235), showing one brings it back (in a quiet place, or one hidden with its kind: among the override things shown there the nearest applies); `setShowsThings` (the default for things from above: shown, or all hidden, override kinds' too, until switched; Settings' "Inherit things" switch); hidden rows in lists |
 | **Share** (`share`) | Admin | `setRole`, `unsetRole`, `setPrivate`, `invite`, `invitePreview` (what a link would give, per thing), `revokeInvite`, `makeGroup`, `removeGroup` (section 10); the picker (`usePicker`, section 14) |
 
-- **`info`, `children` and `makes`** are for everyone present. `info` (`WorkspaceInfo`) is tagged by `present`:
-  present, `{ present: true, workspace, name, kind, parent, opensWith, private, showsThings, touchedAt, attention,
-  summary }` (`kind`: its workspace kind; `parent` the parent's id, `null` for Pi, named through its own hold;
-  `opensWith` the view or app it opens with, `null`: none; `private` whether rows from above stop here; `showsThings`
-  whether things from above show here by default; and its row's facts, section 14), live from the same hold (a
-  rename, a session's attention); inert, `{ present: false, workspace, name, kind, parent }` ("Inert ancestors",
-  below). `children` is the workspaces right below the caller is present in or on their way through, whole and live
-  (`ChildRow`, section 14), followed only while followed: a hold reading it (`useWorkspace(node,
-  ["children"])`, section 5) or a watch is expanding the node, so which nodes are open is page state, and a level
-  nobody follows costs nothing. `useWorkspace(PI_WORKSPACE, read)` holds Pi (`Workspace { workspace: "" }`, whatever
-  Pi's id): a page's topmost places are Pi's children. `useWorkspace(undefined, read)` holds nothing (a place that may
-  not exist, as a row's place above), never Pi.
+- **`info`, `children`, `makes` and `activity`** are for everyone present. `info` (`WorkspaceInfo`) is tagged by
+  `present`: present, `{ present: true, workspace, name, kind, parent, opensWith, private, showsThings }` (`kind`: its
+  workspace kind; `parent` the parent's id, `null` for Pi, named through its own hold; `opensWith` the view or app it
+  opens with, `null`: none; `private` whether rows from above stop here; `showsThings` whether things from above show
+  here by default), live from the same hold (a rename, a move); inert, `{ present: false, workspace, name, kind, parent,
+  opensWith }` ("Inert ancestors", below). `activity` (`WorkspaceActivity`, `{ touchedAt, attention, summary }`) is its
+  row's facts (section 14), live, apart from `info` and followed only while followed (`whileFollowed`): a session's turn
+  changes them, so a reader of its name never renders for them, and only what draws them reads them (the session
+  header's status mark: `useWorkspace(session, ["activity"])`); an inert holder has none. `children` is the workspaces
+  right below the caller is present in or on their way through, whole and live (`ChildRow`, section 14), followed only
+  while followed: a hold reading it (`useWorkspace(node, ["children"])`, section 5) or a watch is expanding the node, so
+  which nodes are open is page state, and a level nobody follows costs nothing. `useWorkspace(PI_WORKSPACE, read)` holds
+  Pi (`Workspace { workspace: "" }`, whatever Pi's id): a page's topmost places are Pi's children.
+  `useWorkspace(undefined, read)` holds nothing (a place that may not exist, as a row's place above), never Pi.
 - **Renaming is the workspace's own:** Rename at W renames W (`ws.setName`: a method can't share its tick's name,
   things-decisions 173), so an Editor of a session renames it; Move on the parent removes, archives and moves it.
 - **Removing is deleting**: `removeThing({ thing })` on the `Workspace` where the thing lives
@@ -2124,12 +2126,13 @@ target, the whole path from Pi (decision 175), and `Locate`'s path rows and an a
 
 ### Inert ancestors
 
-Problem: Kim, a guest of Deploy fix (Pi › Team › webshop › Deploy fix), needs crumbs and a tree that lead there, but
-she is present in none of the workspaces above it. Rule: a workspace on a path from Pi to somewhere the reader is
-present, where they aren't present themselves, is held **inert**: the `Workspace` admission grants it no tick, so the
-reference has `info` without facts (`{ present: false, workspace, name, kind, parent }`) and `children` limited to the
-workspaces that lead toward the reader's presence (each a `ChildRow` with `presence: { kind: "inert" }`, or her present
-Deploy fix with its facts), and nothing else: no `makes`, no method, no thing lists (`useThings(team)` is denied).
+Problem: Kim, a guest of Deploy fix (Pi › Team › webshop › Deploy fix), needs crumbs and a tree that lead there, but she
+is present in none of the workspaces above it. Rule: a workspace on a path from Pi to somewhere the reader is present,
+where they aren't present themselves, is held **inert**: the `Workspace` admission grants it no tick, so the reference
+has the inert `info` (`{ present: false, workspace, name, kind, parent, opensWith }`), no `activity`, and `children`
+limited to the workspaces that lead toward the reader's presence (each a `ChildRow` with `presence: { kind: "inert" }`,
+or her present Deploy fix with its facts), and nothing else: no `makes`, no method, no thing lists (`useThings(team)` is
+denied).
 
 ```ts
 // Kim, a guest of Deploy fix (Pi › Team › webshop › Deploy fix)
@@ -4085,9 +4088,10 @@ serveMarks(host, [Pinned]);
 const marks = useHeld(MyMarks, {}, []); // ready: marks.held.plain.set({ workspace, row, mark: Pinned.name, value: true }, ctx)
 ```
 
-- **`touchedAt` and `attention` are generic:** every thing and workspace row has them. `touchedAt` is when it was
-  last active (milliseconds; a session's last turn), `attention` what it asks of its viewers: `"none"`, `"working"`,
-  `"needs-you"` or `"failed"`. Anyone who sees the row sees them.
+- **`touchedAt` and `attention` are generic:** every thing and workspace row has them. `touchedAt` is when it was last
+  active (milliseconds; a session's last turn), `attention` what it asks of its viewers: `"none"`, `"working"`,
+  `"needs-you"` or `"failed"`. Anyone who sees the row sees them. A workspace's own facts, with its summary, are also
+  its `Workspace.activity` for a present holder (section 8), apart from its `info`.
 - **A summary is the kind's own:** a small typed value per row (a session's last answer, its title), declared with the
   kind (`summary: defineSummary(...)` on `<plugin>Plugin.thing` or `.workspace`), checked as strict JSON of its schema
   when written, held in memory for every row of its kind (the kind keeps it small; no bound is enforced). Anyone who
@@ -4564,7 +4568,7 @@ plugin's in its web contract, the same token in every copy of it), the implement
 
 | Hook | What |
 |---|---|
-| `useWorkspace`, `useThing`, `useThings`, `useManagedThings`, `usePeople`, `usePicker`, `useAgentsPicker`, `useArchived`, `useLocate`, `useSelection`, `useThingAs`, `useMakeIn`, `useFromText` | sections 8, 14 (the nearest and the one here: `useThings`' last row); `useThing`, `useWorkspace` and `useThingAs` take a `read` and answer a `Hold` (section 5), `useWorkspace(PI_WORKSPACE, read)` holds Pi and `useWorkspace(undefined, read)` holds nothing; a workspace reference's `info` is a `WorkspaceInfo`, tagged by `present` (section 8), its `children` the level below (section 14) |
+| `useWorkspace`, `useThing`, `useThings`, `useManagedThings`, `usePeople`, `usePicker`, `useAgentsPicker`, `useArchived`, `useLocate`, `useSelection`, `useThingAs`, `useMakeIn`, `useFromText` | sections 8, 14 (the nearest and the one here: `useThings`' last row); `useThing`, `useWorkspace` and `useThingAs` take a `read` and answer a `Hold` (section 5), `useWorkspace(PI_WORKSPACE, read)` holds Pi and `useWorkspace(undefined, read)` holds nothing; a workspace reference's `info` is a `WorkspaceInfo`, tagged by `present` (section 8), its `activity` its row's facts (followed only while read), its `children` the level below (section 14) |
 | `useSessionModels`, `useModelNotice`, `useMachines` | sections 14, 18, 20 (no `useSessionRows` or `useSessionRowsOf`: a sidebar reads Selections, section 20) |
 | `usePerson(person, read)`, `useMe`, `usePreference` | sections 10, 11, 16 (`usePerson`: the person themself's and the owners' `Person`, held while live) |
 | `useWatch`, `useEvents`, `useAction(held?)` (section 5: `run` answers a `Result`), `useMessages`, `useErrorText` *(reference)*, `useMessageText` *(reference)*, `useNames`, `useAgentName` | reading, events, calls, texts and names |
@@ -5339,9 +5343,9 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   empty (its list complete), a notice: for a reader whose `makes` there offers a kind implementing `ModelProviderV1`,
   with Sign in, which opens `AddThing` over those kinds; for anyone else one line, no Sign in ("No model provider yet:
   an owner of this Pi signs in to one."). It goes once a provider reaches the reader.
-- **The session frame:** its header in the window's title bar (`TitleBarTitle`: the session's status mark and name
-  from its `info`, beside the name where it runs, `SessionLocation`, section 18, under it on a phone; `TitleBarItem` at
-  `"trailing"`: **who else is here**, **Things · N** (on a phone the last chip of the area's strip), the header items
+- **The session frame:** its header in the window's title bar (`TitleBarTitle`: the session's status mark from its
+  `activity`, read by the mark alone, and its name from its `info`, beside the name where it runs, `SessionLocation`,
+  section 18, under it on a phone; `TitleBarItem` at `"trailing"`: **who else is here**, **Things · N** (on a phone the last chip of the area's strip), the header items
   of `SessionParts`, a toggle per side entry a toggle opens, the gear, on a phone the chrome's `ChromeMenu`; a frame
   another app places, `SessionFrame`, draws the same row at its own top), then the session's area: the transcript and
   the composer (its footer has `ModelPicker`, section 18)

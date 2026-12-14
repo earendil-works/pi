@@ -93,8 +93,8 @@ function Placed({ session }: SessionFrameProps) {
 const SETTINGS_FACE = { kind: "settings" } as const;
 
 /**
- * The frame holds the session's workspace for its states alone (denied, failed, ready): its header holds `info`, so a
- * fact changing (a message, a run starting or ending) renders the header's title and mark, not the frame.
+ * The frame holds the session's workspace for its states alone (denied, failed, ready): its header holds `info` and
+ * its mark `activity`, so a fact changing (a message, a run starting or ending) renders the mark alone.
  */
 const NO_READ = [] as const;
 
