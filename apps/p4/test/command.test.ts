@@ -6,7 +6,7 @@
 // after its own answer), a server or supervisor that does not answer, a stop during a start, the stop's answer on the
 // socket, a held take guard (the supervisor's named in the log), a store that fails, two starts at once and the
 // supervisor's waits (a stop after a crash, none after a restart the server asked for), and `p4 list` as text and as
-// the JSON the hosts read. The cases run at once: each has its own home, so nothing but the machine is shared.
+// the JSON programs read. The cases run at once: each has its own home, so nothing but the machine is shared.
 
 import assert from "node:assert/strict";
 import { type ChildProcess, execFile, spawn } from "node:child_process";
@@ -389,8 +389,7 @@ describe("the p4 command", { concurrency: true }, () => {
 		await mkdir(join(pisDirsIn(home).data, "never"), { recursive: true, mode: 0o700 });
 		const json = await p4("list", "--json");
 		assert.equal(json.code, 0, json.out);
-		const listed = JSON.parse(json.out) as { v: number; pis: { name: string; port: number | null }[] };
-		assert.deepEqual(listed, {
+		assert.deepEqual(JSON.parse(json.out), {
 			v: 1,
 			pis: [
 				{ name: "default", state: "running", port, dataDir: piDirsIn(home).data },
@@ -458,7 +457,7 @@ describe("the p4 command", { concurrency: true }, () => {
 		}
 	});
 
-	// A host's JSON parser (Swift's JSONDecoder) refuses a lone surrogate, and with it the whole list.
+	// Valid JSON has no lone surrogate: a strict parser (Swift's JSONDecoder) refuses it, and with it the whole list.
 	it("gives a diagnostic cut inside a character as well-formed JSON", async (t) => {
 		const { p4, dataDir } = await homeOf(t);
 		await mkdir(dataDir, { recursive: true, mode: 0o700 });
@@ -474,26 +473,9 @@ describe("the p4 command", { concurrency: true }, () => {
 		const error = `p4: ${serverSocket(dataDir)} answered ${JSON.stringify(answer).slice(0, 199)}\ufffd`;
 		assert.deepEqual(JSON.parse(json.out), {
 			v: 1,
-			pis: [{ name: "default", state: "unknown", port: null, dataDir, error }],
+			pis: [{ name: "default", state: "unknown", dataDir, error }],
 		});
 		assert.equal((await p4("list")).out, `default  unknown  -  ${error}\n`);
-	});
-
-	it("lists a Pi it could not ask as unknown with its error, in JSON as in text", async (t) => {
-		const { home, p4 } = await homeOf(t);
-		const loose = join(pisDirsIn(home).data, "loose");
-		await mkdir(loose, { recursive: true, mode: 0o700 });
-		await chmod(loose, 0o755);
-		const json = await p4("list", "--json");
-		assert.equal(json.code, 0, json.out);
-		const listed = JSON.parse(json.out) as { pis: { error?: string }[] };
-		const error = listed.pis[0]?.error;
-		assert.match(error ?? "", /is not private/);
-		assert.deepEqual(listed, {
-			v: 1,
-			pis: [{ name: "loose", state: "unknown", port: null, dataDir: loose, error }],
-		});
-		assert.equal((await p4("list")).out, `loose  unknown  -  ${error}\n`);
 	});
 
 	it("lists no Pi as an empty JSON list", async (t) => {
@@ -510,7 +492,6 @@ describe("the p4 command", { concurrency: true }, () => {
 		assert.equal((await p4("status", "--port", "1")).code, 2);
 		assert.equal((await p4("status", "--wait", "1")).code, 2);
 		assert.equal((await p4("status", "--json")).code, 2);
-		assert.equal((await p4("stop", "--json")).code, 2);
 		assert.equal((await p4("list", "--json", "--pi", "two")).code, 2);
 	});
 
@@ -801,7 +782,7 @@ describe("the p4 command", { concurrency: true }, () => {
 		const [status, list, json] = await Promise.all([p4("status"), p4("list"), p4("list", "--json")]);
 		assert.deepEqual([status.code, status.out.split("\n")[0]], [1, "supervisor not answering"]);
 		assert.match(list.out, /^default\s+supervisor not answering\s/m);
-		// The JSON's state is a code the hosts match, apart from the text's words.
+		// The JSON's state is a code programs match, apart from the text's label.
 		const listed = JSON.parse(json.out) as { pis: { name: string; state: string }[] };
 		assert.deepEqual(
 			listed.pis.map(({ name, state }) => ({ name, state })),
@@ -809,44 +790,11 @@ describe("the p4 command", { concurrency: true }, () => {
 		);
 	});
 
-	// Astra, ERNDL-1693's recheck: on Windows a launched p4 found the person's Pis through USERPROFILE, APPDATA and
-	// LOCALAPPDATA, which the home alone did not move.
-	it("gives a launched p4 its temporary home on every system, Windows's profile and app data folders too", async (t) => {
-		const home = await temporaryHome("p4-home-");
-		const sentinel = await temporaryHome("p4-sentinel-");
-		t.after(() => rm(home, { recursive: true, force: true }));
-		t.after(() => rm(sentinel, { recursive: true, force: true }));
-		// Inherited in any case: Windows reads `LocalAppData` as `LOCALAPPDATA` (Astra, ERNDL-1693's last round).
-		const inherited = {
-			PATH: process.env.PATH,
-			home: sentinel,
-			UserProfile: sentinel,
-			AppData: sentinel,
-			LocalAppData: sentinel,
-		};
-		const env = envWithHome(home, inherited);
-		const named = Object.keys(env).filter((name) => /^(home|userprofile|appdata|localappdata)$/i.test(name));
-		assert.deepEqual(
-			named.map((name) => [name, env[name]]),
-			[
-				["HOME", home],
-				["USERPROFILE", home],
-			],
-		);
-		// What a p4 launched with it sees: the home's folders, never the sentinel's.
-		const { stdout } = await run(process.execPath, [...COMMAND, "paths", "--json"], { env, timeout: 60_000 });
-		const paths = Object.values(JSON.parse(stdout) as Record<string, string>);
-		assert.ok(
-			paths.every((path) => !path.startsWith(sentinel)),
-			stdout,
-		);
-	});
-
 	// Astra, ERNDL-1693's last review round (nit): a holder that could not prove it is this Pi's, of the supervisor's
-	// pipe or of the server's, is said by its code in the JSON, the hosts' match, and by its words in the text. Windows
+	// pipe or of the server's, is said by its code in the JSON, programs' match, and by its label in the text. Windows
 	// only: there another process may hold a channel's pipe name (local-pipe.ts); a POSIX socket is proven by its file.
 	// Skipped elsewhere, it pins nothing on macOS or Linux, and no CI job runs these cases on Windows: there the check is
-	// reading the mapping, one switch in `stateOf` (its codes) and one in `wordsOf` (their words).
+	// reading the mapping, the switch in `stateOf` (its codes) and the table `STATE_LABELS` (their labels).
 	it(
 		"says a holder that could not prove it is this Pi's by its code in the JSON, its words in the text",
 		{

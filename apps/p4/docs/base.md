@@ -87,11 +87,11 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   (`PiState`, `stateOf`) are `running`, `starting`, `stopped`, `notAnswering`, `supervisorNotAnswering`, `unproven` and
   `supervisorUnproven` (a process holding the server's or the supervisor's channel could not prove it is this Pi's),
   and `unknown` for a Pi p4 could not ask (its data directory not private, an answer it does not understand: the error
-  where the directory goes). The text says each in words (`wordsOf`: "not answering", …), free to change.
-  `--json` prints the same Pis in the same order as one object for the hosts (the Mac app's list of Pis), version 1,
-  its states the codes, stable: `{ "v": 1, "pis": [{ "name", "state", "port", "dataDir" }] }`, `port` a number or `null`
-  (the text's `-`), an `unknown` Pi with its `"error"` too (made well formed: an answer quoted in it is cut at a
-  length); no Pi, `"pis": []`. `dataDir` is the data directory's real path once `existingDataDir` accepted it (also
+  where the directory goes). The text says each by its label (`STATE_LABELS`: "not answering", …), free to change.
+  `--json` prints the same Pis in the same order as one object for programs, version 1, its states the codes, stable:
+  `{ "v": 1, "pis": [{ "name", "state", "port"?, "dataDir" }] }`, `port` left out while a Pi has none (the text's
+  `-`); an `unknown` Pi is `{ "name", "state": "unknown", "dataDir", "error" }`, its error made well formed (an answer
+  quoted in it is cut at a length, which can split a character: valid JSON has no lone surrogate); no Pi, `"pis": []`. `dataDir` is the data directory's real path once `existingDataDir` accepted it (also
   for a Pi that fails after, its `pi.json` malformed), else the path as built from the name: a directory it resolved
   and then refused (not private), its error naming the real path. No Pis' data folder is no Pi; one p4 cannot read
   fails the command (exit 1), as text and as JSON: an empty list would say every Pi is gone.

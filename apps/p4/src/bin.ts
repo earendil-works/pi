@@ -116,6 +116,18 @@ const MACHINES_MS = 30_000;
 /** No holder of a socket (also for a data directory that does not exist). */
 const NONE = { kind: "none" } as const;
 
+/** What the text says for each state of a listed Pi (`ListedPi`), free to change; the JSON gives the codes. */
+const STATE_LABELS = {
+	running: "running",
+	starting: "starting",
+	stopped: "stopped",
+	notAnswering: "not answering",
+	supervisorNotAnswering: "supervisor not answering",
+	unproven: "held by a process that could not prove it is this Pi's server",
+	supervisorUnproven: "supervisor's pipe held by a process that could not prove it is this Pi's",
+	unknown: "unknown",
+} as const satisfies Readonly<Record<ListedPi["state"], string>>;
+
 /**
  * The variable a background start hands its supervisor the Pi's opened directories in (JSON, `PiDirs`): each start of
  * its server, also after a crash, opens the directories this command resolved, whatever a link or a variable says by
@@ -443,7 +455,7 @@ async function status(path: string): Promise<void> {
 	const server = await serverOn(dataDir);
 	if (server.kind !== "running") {
 		const state = await stateOf(dataDir, server);
-		console.log(`${state === "stopped" ? "not running" : wordsOf(state)}\n  data directory  ${dataDir}`);
+		console.log(`${state === "stopped" ? "not running" : STATE_LABELS[state]}\n  data directory  ${dataDir}`);
 		process.exitCode = 1;
 		return;
 	}
@@ -709,8 +721,8 @@ async function untilRestarted(dataDir: string, before: number): Promise<Running>
 }
 
 /**
- * A Pi's server as `status` and `list` find it (`stateOf`): a code, stable in `list --json` (the hosts match it), and
- * its words (`wordsOf`) for people, free to change.
+ * A Pi's server as `status` and `list` find it (`stateOf`): a code, stable in `list --json` (programs match it), and
+ * its label (`STATE_LABELS`) for people, free to change.
  */
 type PiState =
 	| "running"
@@ -722,43 +734,18 @@ type PiState =
 	| "supervisorUnproven";
 
 /**
- * What the text says for a state, or for a Pi p4 could not ask. A function, not a table: the command runs at the top of
- * this module, before a constant declared down here would be set.
+ * A Pi as `list` lists it: one object of `list --json` (version 1) and the text's columns. A Pi p4 asked has its state
+ * and its port, if it has one yet; a Pi p4 could not ask is `unknown`, with why (`error`). Its data directory is the
+ * real path once `existingDataDir` accepted it, else (refused, its error naming the real path) the path as built from
+ * the name.
  */
-function wordsOf(state: PiState | "unknown"): string {
-	switch (state) {
-		case "running":
-		case "starting":
-		case "stopped":
-		case "unknown":
-			return state;
-		case "notAnswering":
-			return "not answering";
-		case "supervisorNotAnswering":
-			return "supervisor not answering";
-		case "unproven":
-			return "held by a process that could not prove it is this Pi's server";
-		case "supervisorUnproven":
-			return "supervisor's pipe held by a process that could not prove it is this Pi's";
-	}
-}
-
-/**
- * A Pi as `list` lists it: one object of `list --json` (version 1) and the text's columns. A Pi p4 could not ask is
- * `unknown`, with why (`error`). Its data directory is the real path once `existingDataDir` accepted it, else (refused,
- * its error naming the real path) the path as built from the name.
- */
-type ListedPi = {
-	readonly name: string;
-	readonly state: PiState | "unknown";
-	readonly port: number | null;
-	readonly dataDir: string;
-	readonly error?: string;
-};
+type ListedPi =
+	| { readonly name: string; readonly state: PiState; readonly port?: number; readonly dataDir: string }
+	| { readonly name: string; readonly state: "unknown"; readonly dataDir: string; readonly error: string };
 
 /**
  * Lists the Pis of this machine (`pis`) that started once, each with its state, port and data directory: as aligned
- * text, or as one JSON object (`json`) for the hosts that read it.
+ * text, or as one JSON object (`json`) for programs.
  */
 async function list(json: boolean): Promise<void> {
 	const listed: ListedPi[] = [];
@@ -794,24 +781,28 @@ async function asked(name: string, configDir: string, dataDir: string): Promise<
 	const config = await readConfig(configDir);
 	if (config === undefined && state === "stopped") return undefined;
 	const port = server.kind === "running" ? server.port : config?.port;
-	return { name, state, port: port ?? null, dataDir };
+	return { name, state, port, dataDir };
 }
 
 /**
  * The Pi `name` that p4 could not ask, failing with `error`. The error is made well formed: a socket's answer quoted in
- * it is cut at a length (`local-socket.ts`), which can split a character, and a host's JSON parser refuses a lone
- * surrogate. The other strings come whole: a name `isPiName` checked, a state of ours, a path decoded from the file
- * system.
+ * it is cut at a length (`local-socket.ts`), which can split a character, and JSON with a lone surrogate is not valid
+ * I-JSON (RFC 7493; RFC 8259 leaves its reading unpredictable). The other strings come whole: a name `isPiName`
+ * checked, a state of ours, a path decoded from the file system.
  */
 function notAsked(name: string, dataDir: string, error: unknown): ListedPi {
 	const why = error instanceof Error ? error.message : String(error);
-	return { name, state: "unknown", port: null, dataDir, error: why.toWellFormed() };
+	return { name, state: "unknown", dataDir, error: why.toWellFormed() };
 }
 
 /** Prints the Pis as aligned columns (an error where the data directory goes), or that there is none. */
 function printListed(listed: readonly ListedPi[]): void {
 	if (listed.length === 0) console.log(`no Pi yet: \`p4\` starts the default one (${DEFAULT_PI})`);
-	const rows = listed.map((pi) => [pi.name, wordsOf(pi.state), String(pi.port ?? "-"), pi.error ?? pi.dataDir]);
+	const rows = listed.map((pi) =>
+		pi.state === "unknown"
+			? [pi.name, STATE_LABELS[pi.state], "-", pi.error]
+			: [pi.name, STATE_LABELS[pi.state], String(pi.port ?? "-"), pi.dataDir],
+	);
 	const width = (column: number): number => Math.max(...rows.map((row) => row[column]!.length));
 	for (const [name, state, port, dir] of rows) {
 		console.log(`${name!.padEnd(width(0))}  ${state!.padEnd(width(1))}  ${port!.padEnd(width(2))}  ${dir}`);
