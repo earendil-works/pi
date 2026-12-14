@@ -50,7 +50,10 @@ names (`P4.start(pis:)`: the default Pi and `dev`), and the app is launched with
 and lists that home's Pis. p4 ends with the tests' runner, also when the run is interrupted or killed; the runner is
 unsandboxed for that (`Config/UITestRunner.entitlements`). The test plan (`TestPlans/UITests.xctestplan`) gives each
 test 5 minutes. One UI-test run at a time: a second one at once fails (the screen, automation mode) and leaves nothing
-behind.
+behind. Not in the UI tests: windows coming back on their Pis after a quit (SwiftUI's state restoration). The tests
+launch the app with `-ApplePersistenceIgnoreState YES`, which restores nothing, so they never write the saved state of
+the dev app's bundle id, which a person's own dev build shares; the window's value is `PiWindowValueTests`', the
+restoration itself checked by hand.
 
 A run ended mid-test can leave testmanagerd (XCTest's per-user daemon) not answering: the next run fails with "Timed
 out … while initiating control session with daemon" or "The test runner hung before establishing connection". Once no
