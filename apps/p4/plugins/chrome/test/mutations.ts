@@ -1,7 +1,9 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the chrome's rules and the parts it brings with it (the
 // sign-in plugin's `MySignIns` and sign-out route, the page's holds, `signOut`, `testServer`'s `leaveOut`, the hosted
-// view's mark). Run by
-// hand (through `heavy.sh test`, the browser cases with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm test`:
+// view's mark). A View sheet staying while the page's view stays has no rule: the phone bar's close runs only when the
+// view shown, the slot or `useSheet`'s stable close change, so no case can tell its view check from none (ERNDL-1768).
+// Run by hand (through `heavy.sh test`, the browser cases with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
+// test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/chrome/test/mutations.ts [--rule=<rule>...]
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -576,13 +578,6 @@ const MUTATIONS: readonly Mutation[] = [
 	// No rule for "the view a View sheet was asked for on is kept while it opens": equivalent (a view change changes the
 	// address, whose navigation ends an opening; with nothing left to offer the effect runs again and closes it once
 	// open).
-	{
-		rule: "ERNDL-1254 phone: a View sheet stays while the page's view stays",
-		file: `${C}/phone-bar.tsx`,
-		find: "askedOn.current.shown !== props.shown",
-		replace: "true",
-		tests: ["plugins/chrome/test/page-sheets.test.ts", "plugins/chrome/test/phone-bar.test.ts"],
-	},
 	{
 		rule: "ERNDL-1254 phone: the request ends with its sheet",
 		file: `${C}/phone-bar.tsx`,
