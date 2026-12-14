@@ -1,10 +1,6 @@
-// What an app renders in its main area for a place it can't show (target §21, "An app that can't show a place";
-// `AppCannotShow`, `/v1/web`): "<App> can't show <place>.", then Open with its default (the target's own view by the
-// order, the address naming it with `?view=`, or its Settings face where the order ends there; a replace, so the screen
-// that couldn't show it is no Back step) and the other apps as tiles (`AppTiles`: the path kept with that app, a push).
-// "Its default" is the target's own view, never the address without `?app=`: there the path's Opens with may name the
-// same app again. The place's name is its path rows' (`useLocate`: the `Locate` the page holds already), under the
-// rule that names a reader's own path. Elanor's `EmptyState`; 48 px targets below 48rem of the viewport.
+// What an app renders in its main area for a place it can't show (`AppCannotShow`, target §21).
+// Open with its default replaces, so the screen that couldn't show the place is no Back step. That default is the
+// target's own view, never the address without `?app=`: there the path's Opens with may name the same app again.
 
 import { Button, EmptyState, Text } from "@earendil-works/elanor-react";
 import type { ViewId } from "@earendil-works/p4/v1";

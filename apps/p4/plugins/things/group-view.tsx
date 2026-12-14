@@ -1,21 +1,7 @@
-// The group page (target §10, §21; groups mock 5): the things plugin's view of groups, `pi.things.group`, on a group's
-// address (`/w/<path>/g/<group>`) and in a host's tab, on the Settings frame's rows. The head: the group's icon, its
-// name (renamed in place by its manager, `renameGroup`: the one rule of every rename, `TitleInPlace`), who manages it
-// ("Group · managed by Family"); read from the group's hold (`Group`, held with `useHeld` reading its members, so
-// its first answer carries them), so the view itself needs no role row of the group's (its address neither: `Locate`
-// places a group by its row on the path, and at its home, the managing workspace or Pi, as itself for its manager, its
-// members and the owners). Members: one row per person (their rows joined by id), how they came in under the name; a
-// row opens its sheet (Open their page where `Locate` places them from here, Remove from <group> for the manager where
-// a row of theirs `removeMember` takes); + Add member for its manager (the people picker's persons at the place its
-// manager acts from, one pick at a time). For its manager with Share at that place (the managing workspace; for a group
-// the owners manage, the place it is seen from): Invite link, waiting until the group's role there is known, then the
-// invite sheet with this group and that role chosen to begin with (Participant without one), and the open links of that
-// place joining the group, each opening its sheet with Revoke. Used in: its role at the workspace it is seen from ("No
-// role" at its home without one: a normal state), a pick for a Share holder there, read only otherwise; left out for a
-// reader not present there (a member at its home), who can't see that place's people. Last, under Manage, for its
-// manager: Delete… asking first once its members are known (`removeGroup`: its roles and open links go, its members
-// stay persons), then the Settings of the place it was seen from. A reader the group's admission refuses (present where
-// it is put in, neither a member nor its manager nor an owner) reads that they can't see its members.
+// The group page (target §10, §21): the things plugin's view of groups, `pi.things.group`.
+// It reads the group's hold (`Group`) with its members, so its first answer carries them and the view needs no role
+// row of the group's. Used in is left out for a reader not present where the group is seen from (a member at its
+// home): they can't see that place's people.
 
 import type { Context, GroupId, PathRow, PersonId, Rung, WorkspaceId } from "@earendil-works/p4/v1";
 import { Group, type GroupMember, type ManagedBy, RUNGS } from "@earendil-works/p4/v1";

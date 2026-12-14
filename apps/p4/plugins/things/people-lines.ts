@@ -1,7 +1,5 @@
-// The people lists of the person and group pages (target §10): their secondary lines' words, read once per list (who
-// manages a group, how someone came into one: every source of theirs; the managing workspace's name is the list's to
-// give, a workspace off the reader's paths unnamed and said so in fixed words, also while its name loads), and the
-// join of such a list's rows by id (one entry per group or person).
+// The people lists of the person and group pages (target §10): their rows' secondary lines, read once per list.
+// A managing workspace off the reader's paths is left unnamed and fixed words say so, also while its name loads.
 
 import type { PluginName } from "@earendil-works/p4/v1";
 import { compareNames, type ManagedBy, type Named, type Source } from "@earendil-works/p4/v1";

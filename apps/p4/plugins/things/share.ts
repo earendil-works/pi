@@ -1,6 +1,4 @@
-// Share's writes and words shared by its rows (`share-rows.tsx`, the one Share) and its party sheets: a role choice
-// written (`write`), a row's role in words (`roleText`), every plugin role's label (`labelsOf`), and what a party's
-// name opens (`targetOf`).
+// Share's writes and words, shared by its rows (`share-rows.tsx`) and its party sheets.
 
 import type { Context, Party, RoleValue, Rung, ShareRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { useMessageText } from "@earendil-works/p4/v1/web";

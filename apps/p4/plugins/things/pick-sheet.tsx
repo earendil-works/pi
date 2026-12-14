@@ -1,7 +1,6 @@
-// A choice in a sheet of its own (the invite sheet's To and Also into a group, a party's role): one row per choice on
-// ChoiceRow's grid, the chosen one checked, a pick applying at once (its owner closes the sheet); past a handful of
-// choices a search over their labels first (the server's word rule, `matchesWords`). Its owner opens it with
-// `useSheet` and renders it while that sheet is open, so Back closes it.
+// A choice in a sheet of its own (the invite sheet's To and Also into a group, a party's role).
+// Its search matches by the server's word rule (`matchesWords`). Its owner opens it with `useSheet` and renders it
+// while that sheet is open, so Back closes it.
 
 import { Stack, Text } from "@earendil-works/elanor-react";
 import { matchesWords } from "@earendil-works/p4/v1";

@@ -1,11 +1,7 @@
 // `TitleRow`, behind `/v1/web`'s token: the one title row of a screen (a placed session frame's header, the chrome's
-// row over a page no app draws): `lead` first, then the title block, what the screen shows named (`mark`
-// before it, the name or `title` in its place: a name renamed in place, and "· Settings" muted after it while its
-// Settings show), with an optional `line` beside it on a desktop (giving way before the title, so the row stays one
-// line, as tall as its buttons) and under it on a phone; then `actions` (a screen's own buttons) and the gear.
-// The title block gives way first (truncated), every button keeps its size. The gear opens and closes the shown thing's
-// Settings, shown pressed while they show; one whose screen is Settings alone is pressed and inert. The title is no
-// control.
+// row over a page no app draws).
+// The row stays one line, as tall as its buttons: on a desktop the `line` gives way before the title; the title block
+// gives way first (truncated), every button keeps its size.
 
 import { Heading, IconButton } from "@earendil-works/elanor-react";
 import { SettingsIcon, useMessages } from "@earendil-works/p4/v1/web";

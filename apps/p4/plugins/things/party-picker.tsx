@@ -1,9 +1,7 @@
-// The picker as the components show it (Share's Add people, a group's Add member): the one search field (`SearchField`,
-// bounded by the query's wire bound, so a paste never makes a call the host refuses), then the rows on the rows' grid
-// (`ChoiceRow`: the party's mark and name, ✓ on the one picked), a failed list's reason. Persons and groups come whole
-// and are filtered on the page as typed (the server's word rule, `matchesWords`), sorted by name: no request per
-// keystroke. The sessions' agents are read a page at a time (`useAgentsPicker`), the query debounced, More while pages
-// follow.
+// The picker as the components show it (Share's Add people, a group's Add member).
+// The search field is bounded by the query's wire bound, so a paste never makes a call the host refuses. Persons and
+// groups come whole and are filtered on the page as typed (the server's word rule): no request per keystroke. The
+// sessions' agents are read a page at a time, the query debounced.
 
 import { Stack } from "@earendil-works/elanor-react";
 import type { Context, PickerRow, WorkspaceId } from "@earendil-works/p4/v1";

@@ -1,9 +1,5 @@
-// The things plugin's web facet: the page's components behind `/v1/web`'s tokens (target §18, §21: Settings, an app's
-// "can't show" screen, Share, the add dialog, the manage dialog, the from label, the invite dialog, the move dialog and
-// its notice, the sheet frame, the row and confirm sheets, a person's details, the settings rows, the failure line,
-// "Not available", the picker shell, the titles and the title row, and the views' hosts `PageView` and `HostedView`),
-// the views of persons and groups (`pi.things.person`, `pi.things.group`: the person and group pages, target §10). The
-// registries these and every kind's page parts meet in are the base's (`src/things/page-registries.ts`).
+// The things plugin's web facet: the page's components behind `/v1/web`'s tokens (target §18, §21) and the views of
+// persons and groups (target §10).
 
 import {
 	defineFacet,

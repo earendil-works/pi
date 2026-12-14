@@ -1,8 +1,5 @@
-// `FromLabel` (target §18): where something comes from: "set here" (`from` null), else "from Coding", the workspace
-// above it comes from, on the reader's own path (they are present or inert there, so its name is theirs to see:
-// `useTargetNames`, by `Workspace`'s admission; the root's word for the root); "inherited" while that name loads. A
-// screen that has located the path already names the place from it, in the same words (`useFromWords`) and look
-// (`FromLine`), asking for nothing more.
+// `FromLabel` (target §18): where something comes from ("set here", "from Coding", "inherited" while that loads).
+// The workspace above is on the reader's own path: they are present or inert there, so its name is theirs to see.
 
 import { Text } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/p4/v1";

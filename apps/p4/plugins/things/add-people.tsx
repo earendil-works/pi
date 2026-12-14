@@ -1,13 +1,8 @@
-// Share's Add people (target §14, §18), in a sheet on the make step's frame and the settings rows: Who (People and
-// groups, or Agents: the picker's `people` or the sessions' agents, `useAgentsPicker`), the one to add picked from the
-// searched rows (✓ on it; a new search drops the pick, so Add never gives a role to someone the rows no longer show),
-// Their role (a pick of the rungs, Viewer first, the least), then one Add in the foot (held with "Pick someone
-// first." until one is picked): one `setRole` here or on the thing, keeping the plugin roles of a party Share lists
-// already (`rows`: the rung changes, nothing else). A session's agents given a role
-// outside their session make that session Private in the same commit (target §11, "A setup agent"): the sheet says so
-// before Add, as Private's switch names who stops coming in, unless the session is Private already; while that is
-// unknown it says so and Add waits. A refusal (a party no longer offered, a group outside its subtree) is shown in
-// words and the sheet stays.
+// Share's Add people (target §14, §18): a sheet picking one party and their role, added with one `setRole`.
+// A new search drops the pick, so Add never gives a role to someone the rows no longer show. A party Share lists
+// already keeps its plugin roles: only the rung changes. A session's agents given a role outside their session make
+// that session Private in the same commit (target §11, "A setup agent"), so the sheet says so before Add; while that is
+// unknown, Add waits.
 
 import { Button, Text } from "@earendil-works/elanor-react";
 import type { PickerRow, Rung, ShareRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";

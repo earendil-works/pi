@@ -1,7 +1,4 @@
-// `ErrorLine`, behind `/v1/web`'s token: the one failure line of the page, under the control whose act failed: its
-// `text` (a refused call's words as `useAction` gives them, or a hold's or a list's failure, already in the reader's
-// language); its words whole, wrapping where its place is narrow, in the negative colour, announced as an alert, marked
-// for the tests (`data-error-line`); nothing without words.
+// `ErrorLine`, behind `/v1/web`'s token: the page's one failure line, under the control whose act failed.
 
 import styles from "./error-line.module.css";
 

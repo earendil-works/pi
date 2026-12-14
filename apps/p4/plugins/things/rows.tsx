@@ -1,6 +1,5 @@
-// The rows a settings list is made of: what the tokens of `row-tokens.ts` (`/v1/web`) draw, on one grid (the icon
-// column, the label at the start, the end); the file's head there says what each row is. The things plugin's own
-// views draw these directly, and `FoldRow`, which has no token: a row folding the rows below it open in place.
+// The rows a settings list is made of, on one grid: what the tokens of `row-tokens.ts` (`/v1/web`) draw.
+// The things plugin's own views draw these directly, and `FoldRow`, which has no token.
 
 import { Checkbox, IconButton, Input, Menu, Switch } from "@earendil-works/elanor-react";
 import { QUERY_MAX } from "@earendil-works/p4/v1";

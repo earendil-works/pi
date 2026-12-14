@@ -1,14 +1,6 @@
-// What "+ New" offers (target §18): the kinds `makes` offers the reader here, Recommended here first (`Recommended`, in
-// its order), then More: Places (workspace kinds) and Things apart, each by title, leaving out what Recommended shows
-// (each kind once). In Things an interface implemented by more than one offered kind is one row, named by its heading
-// ("Model provider"), its kinds picked in a second step; every other kind is its own row, naming its plugin. An
-// `override` kind reads "Override here" where one from above applies here, and carries that one for its make form's
-// prefill. Where the place's workspace kind folds configuration (`workspacePage`'s `configuration`), the folded kinds
-// the sheet names leave Things for Configuration, a part of their own after it (an interface's row there where every
-// kind of it is folded); Recommended wins over the fold, and a search ignores it: a folded kind matching shows in
-// Things, marked (`isFolded`). Filtered on the page by the search field's words (each starting a word of the folded
-// title), Recommended and More alike: with words, a kind matching by its own title is its own row, an interface's row
-// shows where its heading matches. Pure: the sheet hands it titles already in the reader's language.
+// What "+ New" offers (target §18): the kinds `makes` offers the reader here, Recommended here first, then More.
+// Each kind shows once. Recommended wins over the Configuration fold, and a search ignores the fold. Pure: the sheet
+// hands it titles already in the reader's language.
 
 import type { KindName, PluginName, ThingId } from "@earendil-works/p4/v1";
 import {

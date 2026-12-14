@@ -1,30 +1,10 @@
-// A thing's Settings face (target §18 `Settings`, a thing's branch): one list of rows (`rows.tsx`), desktop and phone
-// alike, every control applying on change (no Save anywhere). What it shows around the kind's part is the kind's face
-// (`useThingFaces`: Share, and the Manage rows that make sense for the kind) and what its host offers (`manage`).
-// - The way up: "‹ <place> Settings", the place it is seen from (`SettingsUp`).
-// - The head: its kind's icon, its name as the title (tapped, a text field in place where the workspace gives Rename:
-//   Enter or leaving it saves, Escape cancels), "<kind> · in <place>" or "<kind> · from <place>", and the kind's status
-//   line where it gives one (`thingPage`'s `Status`).
-// - From above: the lines over the part: "From Pi · read only here" with Override here for a shown one of an `override`
-//   kind the reader's `makes` offers here, and its Hide switch for a Hide holder, any kind ("From Pi · Hide here"; a
-//   hidden one turns it back); then "Edit where it lives ›", opening its Settings face at its place (in the same app),
-//   where the reader may see it there.
-// - A fixed thing living here: the one 🔒 line saying why it can't be removed or moved, right under the head.
-// - The kind's Settings part (`ThingPart`), read only for a thing from above.
-// - Share (`ShareRows`), where the kind's face shows it: its parties, then Add people and Invite link for a Share
-//   holder, then its open invite links.
-// - Manage, for a thing living here and not fixed, each row where the reader's ticks give it: Rename (Rename's tick,
-//   let in, while a renamable title of the thing shows in the scope around the face: it starts that title's edit in
-//   place, the face's head or the host's `ThingTitle`; `title-scope.ts`), then where the host offers it and the kind's
-//   face allows it (Move, Delete): Opens with (a kind with two views or more), Move…, Delete in the danger colour; no
-//   heading when none shows.
-// A thing the reader isn't let in on (its row on a place's face opens this face too) shows the head, the 🔒 line of a
-// fixed one, and Share and Manage where they apply: nothing of its kind, never a "no access" mark.
-// Titled by its host (`titled: "host"`: the coding app's header names it with `ThingTitle`, the same title renamed in
-// place, in a `ThingTitleScope` around both), the face has no head: the kind's status line alone comes first, after
-// the way up. With its own head the face is the scope its head and its Rename row meet in.
-// The face shows at once, whole: hidden while its parts load (the kind's part and status line, each drawn by its own
-// plugin once its hold answers, and Share's list), at most `DRAW_WAIT_MS`, so it never arrives in stages.
+// A thing's Settings face (target §18 `Settings`, a thing's branch): one list of rows, each control applying on change.
+// A thing the reader isn't let in on shows the head, the 🔒 line of a fixed one, and Share and Manage where they apply:
+// nothing of its kind, never a "no access" mark. Titled by its host, the face has no head; with its own head the face
+// is the scope its head and its Rename row meet in (`title-scope.ts`).
+//
+// The face shows at once, whole: hidden while its parts load (each drawn by its own plugin once its hold answers), at
+// most `DRAW_WAIT_MS`, so it never arrives in stages.
 
 import { Button, ButtonLink, Switch, Text } from "@earendil-works/elanor-react";
 import {

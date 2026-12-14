@@ -1,16 +1,11 @@
-// `PageView` (the token is `/v1/web`'s, `contract.web.ts`): the page host's rendering of the page its frame gives it,
-// what the page still draws (`useDrawnPage(usePageView())`, target §21). An app gets its `AppProps` (how the address
-// names it, its root, the path rows, the focus, its route over the piece); a target its view with its piece, or the
-// Settings face; a denied target, and an address naming another path than its real one, the neutral "Not available".
-// Each piece's changes become the page's history, always at the same path with the app (`?app=`) or the view pinned: a
-// push is a new entry (`navigate`); a replace corrects the current entry (`redirect`) only while the page is the one
-// decided for the address (`current`): one only still drawn while the next address loads never rewrites the next
-// address's entry, whatever level of its piece asks (a hosted view's correction comes up through its host's `replace`);
-// its own address corrects itself when it is drawn for it again: every hosted route below asks again once the page
-// turns current (`PageCurrent`), with no remount (the base's `usePageStep` maps each change to the address).
-// It draws the page as given: the frame keeps the page shown last while the next address loads (`useDrawnPage`), so an
-// app stays the same component (its frame and its state kept: a move inside an app doesn't blank or rebuild it), and
-// renders again only when its props change (the frame renders at every change of its own: its bar, a sheet).
+// `PageView` (the token is `/v1/web`'s): the page host's rendering of the page its frame gives it (target §21).
+// A replace corrects the current entry only while the page is the one decided for the address (`current`): a page
+// still drawn while the next address loads never rewrites that address's entry. Its own address corrects itself once
+// it turns current: every hosted route below asks again (`PageCurrent`), with no remount.
+//
+// The frame keeps the page shown last while the next address loads (`useDrawnPage`), so an app stays the same
+// component: a move inside it doesn't blank or rebuild it. It renders again only when its props change, not at each
+// change of the frame's own (its bar, a sheet).
 
 import { Settings, useHostedRoute } from "@earendil-works/p4/v1/web";
 import { PageCurrent, type PageShown, targetKey, usePageStep } from "@earendil-works/p4/v1/web/kit";
