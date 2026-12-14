@@ -13,7 +13,7 @@
 // origin), the return finishes it and "Doesn't work?" also takes the address the browser ended on; where it can't (a
 // phone or another computer sent to its own `localhost`), pasting that address is a numbered step of its own from the
 // start. Whatever is pasted for an address (the address, its query, `code#state`, a bare code) goes to the flow as that
-// address. The steps (`attempt-steps.tsx`) show what the flow sends, pi-ai's texts in the person's words (`said.ts`);
+// address. The steps (`attempt-steps.tsx`) show what the flow sends, its texts as the server said them (`Said`);
 // Cancel ends a running attempt. It resumes the person's running attempt of this flow and thing by a method it offers
 // (after a reload or on another device; one by another method its press replaces), and hands the finished attempt's id
 // on. Leaving the form while the attempt runs cancels it. The credential is never in the page.
@@ -36,7 +36,7 @@ import {
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AttemptSteps } from "./attempt-steps.tsx";
 import { pastedReturn, reachesReturn } from "./browser-return.ts";
-import { type AttemptId, CredentialSignIn, type Prompt, type PromptId, type SignInWay } from "./contract.ts";
+import { type AttemptId, CredentialSignIn, type PromptId, type SignInWay } from "./contract.ts";
 import type { SignInFormProps } from "./contract.web.ts";
 import { DoesntWork } from "./doesnt-work.tsx";
 import { messages } from "./messages.ts";
@@ -140,7 +140,7 @@ export function SignInFormView({
 	const asked = shown?.status === "working" ? shown.prompt : null;
 	// The person's answer: a paste for an address goes as one.
 	const answer = (prompt: PromptId, value: string) => {
-		const returnTo = asked?.prompt === prompt ? returnAddressOf(asked) : undefined;
+		const returnTo = asked?.prompt === prompt && asked.type === "manual_code" ? asked.returnTo : undefined;
 		const sent = returnTo === undefined ? value : pastedReturn(value, returnTo);
 		return action.run((ctx) => sign!.answer({ prompt, value: sent }, ctx));
 	};
@@ -176,7 +176,7 @@ export function SignInFormView({
 	const offDefault = ours !== undefined && ours.option !== ours.default;
 	const pasted = asked?.type === "manual_code" ? asked : undefined;
 	// The address the browser goes back to, where this browser can't reach it: pasting it is the step itself too.
-	const address = waiting ? returnAddressOf(pasted) : undefined;
+	const address = waiting ? pasted?.returnTo : undefined;
 	const stranded = address !== undefined && !reachesReturn(address, location.origin) ? address : undefined;
 	const paste = pasted !== undefined && !offDefault && stranded === undefined ? pasted : undefined;
 	const inPlace = paste !== undefined ? null : asked;
@@ -261,14 +261,4 @@ export function SignInFormView({
 			<ErrorLine text={action.error} />
 		</div>
 	);
-}
-
-/**
- * The address the browser goes back to that pasted-code question `prompt` asks for: its placeholder where that is an
- * address (pi-ai's and the MCP server's flows put the redirect address their return waits on there); none for any other
- * question, or one asking a code alone (`code#state`).
- */
-function returnAddressOf(prompt: Prompt | null | undefined): string | undefined {
-	if (prompt?.type !== "manual_code" || prompt.placeholder === undefined) return undefined;
-	return URL.canParse(prompt.placeholder) ? prompt.placeholder : undefined;
 }

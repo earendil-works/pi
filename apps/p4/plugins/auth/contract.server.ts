@@ -135,7 +135,7 @@ export const Adopted = obj({
 export const CredentialSignIns = authPlugin.local("credential-sign-ins", {
 	// 2: a sign-in for a thing (`start`'s `thing`, an attempt's); 3: a held sign-in's `source`.
 	// 4: an optional admitted browser origin on the server-only start. 5: a choice's `default` (its attempt's prompt).
-	// 6: `start`'s `way`, an attempt's `chose`.
+	// 6: `start`'s `way`, an attempt's `chose`, its texts said here (`Said`), an ended one's `failure`.
 	version: 6,
 	params: { person: PersonId },
 	members: {

@@ -4,7 +4,8 @@
 // address is step 2 from the start, in words saying which page to copy it from, with Sign in, and no "Signing in…"
 // claimed; the whole address, its query, `code#state` or a bare code goes to the flow as that address. On a loopback
 // page the return finishes it: one step, "Waiting for you to sign in…", the paste under "Doesn't work?". A flow
-// waiting on the page's own origin (Pi's callback) is the same. The flow's choice of way and the real flow behind it:
+// waiting on the page's own origin (Pi's callback) is the same. The attempt's texts as the server said them: Auth's
+// messages with the provider's name, a flow's own words as they are. The flow's choice of way and the real flow behind it:
 // `sign-in-form.test.ts`, `plugins/providers/test/sign-in-form.test.ts`.
 
 import assert from "node:assert/strict";
@@ -38,16 +39,11 @@ function waitingOn(back: string): Attempt {
 		prompt: {
 			prompt: PASTE,
 			type: "manual_code",
-			message: "Complete login in your browser, or paste the authorization code / redirect URL here:",
-			placeholder: back,
+			said: { kind: "known", key: "pasteAddress" },
+			returnTo: back,
 		},
 		notices: [
-			{
-				type: "auth_url",
-				url: `https://claude.ai/oauth/authorize?redirect_uri=${encodeURIComponent(back)}`,
-				instructions:
-					"Complete login in your browser. If the browser is on another machine, paste the final redirect URL here.",
-			},
+			{ type: "auth_url", url: `https://claude.ai/oauth/authorize?redirect_uri=${encodeURIComponent(back)}` },
 		],
 	};
 }
@@ -61,12 +57,12 @@ let page: PageStandIns | undefined;
 afterEach(() => page?.close(context));
 
 /**
- * The form on a page at `address`, pressed: its attempt waits on `back`; the flow takes an answer as `answered` says
- * (by default it takes every one).
+ * The form on a page at `address`, pressed: its attempt is `started` (by default waiting on the return address); the
+ * flow takes an answer as `answered` says (by default it takes every one).
  */
 async function pressed(
 	address: string,
-	back = RETURN,
+	started = waitingOn(RETURN),
 	answered: () => Promise<null> = async () => null,
 ): Promise<PageStandIns> {
 	const attempt = standInValue<Attempt | null>(null);
@@ -84,7 +80,7 @@ async function pressed(
 								attempt: attempt.watch(self),
 								start: async (args) => {
 									calls.record({ contract: CredentialSignIn.name, params: {}, method: "start", args });
-									attempt.set(waitingOn(back));
+									attempt.set(started);
 									return ATTEMPT;
 								},
 								answer: async (args) => {
@@ -167,7 +163,7 @@ describe("a sign-in whose return this browser reaches", () => {
 		],
 	] as const) {
 		it(`waits for the return in one step, the paste under "Doesn't work?" (${what})`, async () => {
-			const on = await pressed(address, back);
+			const on = await pressed(address, waitingOn(back));
 			assert.ok(document.querySelector(`[data-providers-question]`) === null, "no second step");
 			await on.screen.findByText("Waiting for you to sign in…");
 			await on.user.click(await on.screen.findByRole("button", { name: "Doesn't work?" }));
@@ -182,7 +178,7 @@ describe("a sign-in whose return this browser reaches", () => {
 describe(`"Doesn't work?"'s paste`, () => {
 	it("stays open with the paste and says why while the flow refuses it, and closes once it is taken", async () => {
 		let refuse = true;
-		const on = await pressed("http://localhost:8788/", RETURN, async () => {
+		const on = await pressed("http://localhost:8788/", waitingOn(RETURN), async () => {
 			if (refuse) throw new Error("That address is from another sign-in.");
 			return null;
 		});
@@ -226,7 +222,7 @@ describe("the form's own calls and hold", () => {
 	// refusal of the second ("no longer asked") showed under a sign-in going fine.
 	it("takes no second answer while one is out", async () => {
 		const out = Promise.withResolvers<null>();
-		const on = await pressed("https://pi.example.test/", RETURN, () => out.promise);
+		const on = await pressed("https://pi.example.test/", waitingOn(RETURN), () => out.promise);
 		await paste(on, `${RETURN}?code=c&state=s`);
 		await waitFor(() => assert.equal(answers(on).length, 1));
 		await on.user.click(document.querySelector<HTMLButtonElement>("[data-providers-submit]")!);
@@ -320,5 +316,38 @@ describe("the form's own calls and hold", () => {
 		opened.render(<SignInFormView flow={FLOW} name="Anthropic" onDone={() => {}} />);
 		await waitFor(() => assert.ok(document.querySelector("[data-error-line]") !== null, "the failure's line"));
 		assert.ok(opened.screen.queryByText("Signing in…") === null, "no claim to sign in");
+	});
+});
+
+// Page audit round 2 (auth-small-1 M3): the page classified pi-ai's English itself; the server says each text now.
+describe("a sign-in's texts as the server said them", () => {
+	it("says Auth's messages with the provider's name, a flow's own words as they are, pi-ai's kept text under a failure", async () => {
+		const on = await pressed("https://pi.example.test/", {
+			status: "ended",
+			attempt: ATTEMPT,
+			flow: FLOW,
+			method: "oauth",
+			thing: null,
+			chose: null,
+			failure: {
+				said: { kind: "known", key: "notCompleted" },
+				detail: "OpenAI Codex token exchange failed (400)",
+				retry: "choose",
+			},
+			notices: [
+				{ type: "auth_url", url: "https://claude.ai/oauth/authorize" },
+				{ type: "info", said: { kind: "theirs", text: "Your workspace's own note." } },
+			],
+		});
+		assert.equal(
+			document.querySelector("[data-providers-attempt] [data-error-line]")?.textContent,
+			"Signing in to Anthropic didn't finish. Try signing in again.",
+		);
+		assert.equal(
+			document.querySelector("[data-providers-detail]")?.textContent,
+			"OpenAI Codex token exchange failed (400)",
+		);
+		assert.ok(on.screen.queryByText("Your workspace's own note.") !== null, "the flow's own note");
+		assert.deepEqual(on.errors, []);
 	});
 });

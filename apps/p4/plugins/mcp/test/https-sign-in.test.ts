@@ -398,7 +398,10 @@ describe("managed MCP HTTPS sign-in", () => {
 						(each) => each?.attempt === pending.attempt && each.status === "ended",
 						within("the attempt interrupted by the MCP reload", ctx),
 					);
-					assert.equal(interrupted?.status === "ended" && interrupted.message.key, "stopped");
+					assert.deepEqual(interrupted?.status === "ended" && interrupted.failure.said, {
+						kind: "known",
+						key: "stopped",
+					});
 					assert.equal((await callback(w, pending.back)).status, 400);
 					assert.equal(w.fake.exchanges(), 0);
 

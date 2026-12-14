@@ -1,42 +1,42 @@
-// pi-ai's login texts in the person's words: the model providers' OAuth flows ask, tell and fail in pi-ai's English
-// (the coding agent's terminal reads the same texts, so pi-ai keeps them), and the sign-in form shows each as one of
-// Auth's messages, the provider named by the form; a note that only repeats the step above it is left out. A text no
-// table lists is another flow's own, written for the person (the MCP server's, `failures: "own"`), and shows as the flow
-// said it. A pi-ai failure's text may carry what a provider's server answered (a token endpoint's body among it): for a
-// flow whose failures are pi-ai's, the server passes on only what `publicText` keeps of it before the attempt reaches a
-// page, the part its entry matches or, for a failure no entry has (a request's, a parser's), at most its HTTP status.
+// pi-ai's login texts in the person's words, on the server: the model providers' OAuth flows ask, tell and fail in
+// pi-ai's English (the coding agent's terminal reads the same texts, so pi-ai keeps them), and Auth's server says each
+// as one of Auth's messages (`Said`, `known`) as it tells the attempt, which the page renders with the provider's name;
+// a note that only repeats the step above it is not told. A text no table lists is another flow's own, written for the
+// person (the MCP server's, `failures: "own"`), and goes as the flow said it (`theirs`). A pi-ai failure's text may carry
+// what a provider's server answered (a token endpoint's body among it): for a flow whose failures are pi-ai's, only what
+// `publicText` keeps of it reaches a page, the part its entry matches or, for a failure no entry has (a request's, a
+// parser's), at most its HTTP status.
 // The entries are pi-ai's texts whole, or patterns anchored on pi-ai's own words (one exception: Copilot's failures
 // start with GitHub's status line, `503 Service Unavailable`, of which only the status is kept), whose match never runs
 // past a status or an OAuth error code into what a server sent after them; `test/pi-ai-sites.ts` pins each to the
 // expression in pi-ai's source that makes it, and every failure pi-ai's OAuth flows can make to an entry or a reason no
 // attempt to sign in meets it.
 
-import type { MessageData } from "@earendil-works/p4/v1";
-import { messages } from "./messages.ts";
+import type { Failure, Said, SaidKey } from "./contract.ts";
 
 /** A text of pi-ai's, whole, or a pattern of the texts it makes. */
-type Said = string | RegExp;
+type Text = string | RegExp;
 
 /**
  * A question's rule: pi-ai's texts and the message they become; `placeholder: "theirs"` keeps the flow's placeholder (an
  * example the person reads), else its technical one (`code#state`, a loopback address) is left out.
  */
 export type QuestionRule = {
-	readonly said: readonly Said[];
-	readonly as: (provider: string) => MessageData;
+	readonly said: readonly Text[];
+	readonly as: SaidKey;
 	readonly placeholder?: "theirs";
 };
 
 /** A choice's rule: pi-ai's texts and the message they become. */
-export type OptionRule = { readonly said: readonly Said[]; readonly as: () => MessageData };
+export type OptionRule = { readonly said: readonly Text[]; readonly as: SaidKey };
 
 /**
  * A note's rule: pi-ai's texts and the message they become, or `hidden` for a note that only repeats the step above it;
  * `asks: "code"` for the note of a flow that asks for a code alone, not an address.
  */
 export type NoteRule = {
-	readonly said: readonly Said[];
-	readonly as: ((provider: string) => MessageData) | "hidden";
+	readonly said: readonly Text[];
+	readonly as: SaidKey | "hidden";
 	readonly asks?: "code";
 };
 
@@ -47,24 +47,19 @@ export type NoteRule = {
 export type Pasted = "code" | "address";
 
 /**
- * A failure's rule: pi-ai's texts and the message they become for the provider and what was pasted; whether the page
- * shows pi-ai's text below the message (`shown`, for whoever looks into it); and what Try again does: `same` answers
- * the flow's choice as the person did (the failure was a wrong paste or the moment's), `choose` asks again (the way
- * itself failed, or another way may work: they pick). What of pi-ai's text may leave the server is what its entry
+ * A failure's rule: pi-ai's texts and the message they become (another after a code alone was asked for); whether the
+ * page shows pi-ai's text below the message (`shown`, for whoever looks into it); and what Try again does: `same`
+ * answers the flow's choice as the person did (the failure was a wrong paste or the moment's), `choose` asks again (the
+ * way itself failed, or another way may work: they pick). What of pi-ai's text may leave the server is what its entry
  * matches: a whole text, or a pattern's match, which covers pi-ai's words and a status or an OAuth error code, never
  * what a server sent after them; each pattern matches its own match again, so the part the page gets maps the same.
  */
 export type FailureRule = {
-	readonly said: readonly Said[];
-	readonly as: (provider: string, pasted: Pasted) => MessageData;
+	readonly said: readonly Text[];
+	readonly as: SaidKey;
+	/** The message after the flow asked for a code alone, where it differs. */
+	readonly asCode?: SaidKey;
 	readonly detail: "shown" | "hidden";
-	readonly retry: "same" | "choose";
-};
-
-/** A known failure as the person reads it: the message, pi-ai's text below it when shown, and what Try again does. */
-export type Failure = {
-	readonly message: MessageData;
-	readonly detail: string | undefined;
 	readonly retry: "same" | "choose";
 };
 
@@ -72,16 +67,16 @@ export type Failure = {
 export const QUESTIONS: readonly QuestionRule[] = [
 	{
 		said: ["Select Anthropic login method:", "Select OpenAI Codex login method:", "Sign in to Radius:"],
-		as: () => messages.message("chooseMethod"),
+		as: "chooseMethod",
 	},
 	{
 		said: ["GitHub Enterprise URL/domain (blank for github.com)"],
-		as: () => messages.message("enterpriseAddress"),
+		as: "enterpriseAddress",
 		placeholder: "theirs",
 	},
 	{
 		said: ["Paste the code Anthropic shows after you sign in:"],
-		as: (provider) => messages.message("pasteProviderCode", provider),
+		as: "pasteProviderCode",
 	},
 	{
 		said: [
@@ -90,7 +85,7 @@ export const QUESTIONS: readonly QuestionRule[] = [
 			"Complete sign-in in your browser, or paste the authorization code / redirect URL here:",
 			"Continue in your browser. If the browser is on another machine, paste the final address from its address bar here:",
 		],
-		as: () => messages.message("pasteAddress"),
+		as: "pasteAddress",
 	},
 ];
 
@@ -98,12 +93,12 @@ export const QUESTIONS: readonly QuestionRule[] = [
 export const OPTIONS: readonly OptionRule[] = [
 	{
 		said: ["Browser login (default)", "Sign in with browser (recommended)"],
-		as: () => messages.message("withBrowser"),
+		as: "withBrowser",
 	},
-	{ said: ["Copy code login (headless)"], as: () => messages.message("pasteCode") },
+	{ said: ["Copy code login (headless)"], as: "pasteCode" },
 	{
 		said: ["Device code login (headless)", "Sign in with device code (when signing in from another device)"],
-		as: () => messages.message("codeElsewhere"),
+		as: "codeElsewhere",
 	},
 ];
 
@@ -127,19 +122,19 @@ export const NOTES: readonly NoteRule[] = [
 	},
 	{
 		said: ["Exchanging authorization code for tokens...", "Exchanging authorization code for an API key..."],
-		as: () => messages.message("finishing"),
+		as: "finishing",
 	},
 	{
 		said: [
 			/^Listening for OAuth callback on http:\/\/\S+$/,
 			/^Listening for OpenRouter OAuth callback on http:\/\/\S+$/,
 		],
-		as: () => messages.message("waitingForYou"),
+		as: "waitingForYou",
 	},
-	{ said: ["Enabling models..."], as: () => messages.message("enablingModels") },
+	{ said: ["Enabling models..."], as: "enablingModels" },
 	{
 		said: ["Enabling Meta Model API access..."],
-		as: (provider) => messages.message("enablingAccess", provider),
+		as: "enablingAccess",
 	},
 ];
 
@@ -151,13 +146,15 @@ export const NOTES: readonly NoteRule[] = [
 export const FAILURES: readonly FailureRule[] = [
 	{
 		said: ["OAuth state mismatch", "State mismatch"],
-		as: (_provider, pasted) => (pasted === "code" ? messages.message("olderCode") : messages.message("olderAddress")),
+		as: "olderAddress",
+		asCode: "olderCode",
 		detail: "hidden",
 		retry: "same",
 	},
 	{
 		said: ["Missing authorization code"],
-		as: (provider, pasted) => messages.message(pasted === "code" ? "noCode" : "noCodeInAddress", provider),
+		as: "noCodeInAddress",
+		asCode: "noCode",
 		detail: "hidden",
 		retry: "same",
 	},
@@ -167,25 +164,25 @@ export const FAILURES: readonly FailureRule[] = [
 			"Missing OAuth state",
 			"Expected the full address from the browser's address bar",
 		],
-		as: () => messages.message("wholeAddress"),
+		as: "wholeAddress",
 		detail: "hidden",
 		retry: "same",
 	},
 	{
 		said: [/^The pasted callback URL must start with http:\/\/\S+$/],
-		as: () => messages.message("otherAddress"),
+		as: "otherAddress",
 		detail: "hidden",
 		retry: "same",
 	},
 	{
 		said: [/^Port \d+ is in use, probably by an unfinished login in another pi session or by the Codex CLI\./],
-		as: (provider) => messages.message("portTaken", provider),
+		as: "portTaken",
 		detail: "hidden",
 		retry: "same",
 	},
 	{
 		said: ["Invalid GitHub Enterprise URL/domain"],
-		as: () => messages.message("notEnterprise"),
+		as: "notEnterprise",
 		detail: "hidden",
 		retry: "same",
 	},
@@ -193,7 +190,7 @@ export const FAILURES: readonly FailureRule[] = [
 		said: [
 			"Device flow timed out after one or more slow_down responses. This is often caused by clock drift in WSL or VM environments. Please sync or restart the VM clock and try again.",
 		],
-		as: (provider) => messages.message("clockDrift", provider),
+		as: "clockDrift",
 		detail: "hidden",
 		retry: "same",
 	},
@@ -206,7 +203,7 @@ export const FAILURES: readonly FailureRule[] = [
 			"Meta device authorization expired. Please restart login.",
 			/^Device flow failed: expired_token(?=: |$)/,
 		],
-		as: () => messages.message("codeRanOut"),
+		as: "codeRanOut",
 		detail: "hidden",
 		retry: "same",
 	},
@@ -218,16 +215,16 @@ export const FAILURES: readonly FailureRule[] = [
 			"Meta login was denied.",
 			/^Device flow failed: access_denied(?=: |$)/,
 		],
-		as: (provider) => messages.message("declined", provider),
+		as: "declined",
 		detail: "hidden",
 		retry: "same",
 	},
-	{ said: ["Login cancelled"], as: () => messages.message("cancelled"), detail: "hidden", retry: "same" },
+	{ said: ["Login cancelled"], as: "cancelled", detail: "hidden", retry: "same" },
 	// OpenRouter's is the one built-in flow whose callback server runs a timer. A browser that can't come back (a phone
 	// reaching for this Pi's loopback address) may do with another way: the person picks.
 	{
 		said: ["OpenRouter sign-in timed out", "OpenRouter OAuth token exchange timed out"],
-		as: (provider) => messages.message("slowAnswer", provider),
+		as: "slowAnswer",
 		detail: "hidden",
 		retry: "choose",
 	},
@@ -235,20 +232,20 @@ export const FAILURES: readonly FailureRule[] = [
 		said: [
 			"OpenAI Codex device code login is not enabled for this server. Use browser login or verify the server URL.",
 		],
-		as: (provider) => messages.message("noCodeSignIn", provider),
+		as: "noCodeSignIn",
 		detail: "hidden",
 		retry: "choose",
 	},
 	{
 		said: [/^Meta did not issue an API key\.( Complete setup at https?:\/\/\S+)?$/],
-		as: (provider) => messages.message("noApiKey", provider),
+		as: "noApiKey",
 		detail: "shown",
 		retry: "choose",
 	},
 	// Its text goes on to tell the coding agent's command to run.
 	{
 		said: [/^Meta session expired \(status \d+\)\./],
-		as: (provider) => messages.message("notAccepted", provider),
+		as: "notAccepted",
 		detail: "hidden",
 		retry: "choose",
 	},
@@ -275,7 +272,7 @@ export const FAILURES: readonly FailureRule[] = [
 			// is kept), then the body.
 			/^\d{3}(?=(?: [A-Za-z' -]*)?: |$)/,
 		],
-		as: (provider) => messages.message("notCompleted", provider),
+		as: "notCompleted",
 		detail: "shown",
 		retry: "choose",
 	},
@@ -285,7 +282,7 @@ export const FAILURES: readonly FailureRule[] = [
 			/^ChatGPT authorization failed: [a-z_]+/,
 			/^(Anthropic|OpenAI|OpenRouter|Radius) authorization failed(?=: |$)/,
 		],
-		as: (provider) => messages.message("refused", provider),
+		as: "refused",
 		detail: "shown",
 		retry: "choose",
 	},
@@ -322,29 +319,34 @@ export const FAILURES: readonly FailureRule[] = [
 			"OpenRouter OAuth returned invalid JSON",
 			'OpenRouter OAuth response carries no "key"',
 		],
-		as: (provider) => messages.message("notUnderstood", provider),
+		as: "notUnderstood",
 		detail: "shown",
 		retry: "choose",
 	},
 	// Node's own text for a request that reached no server (pi-ai's fetch).
 	{
 		said: ["fetch failed"],
-		as: (provider) => messages.message("unreachable", provider),
+		as: "unreachable",
 		detail: "shown",
 		retry: "choose",
 	},
 	// `publicText`'s for a pi-ai failure no rule takes, with the status it held.
 	{
 		said: [/^HTTP [1-5]\d\d$/],
-		as: (provider) => messages.message("failedTo", provider),
+		as: "failedTo",
 		detail: "shown",
 		retry: "choose",
 	},
 ];
 
-/** Question `said` in the person's words, asked for `provider`; `undefined`: show it as the flow said it. */
-export function questionOf(said: string, provider: string): MessageData | undefined {
-	return ruleOf(QUESTIONS, said)?.as(provider);
+/** Auth's message `key` as a sign-in's text. */
+export function known(key: SaidKey): Said {
+	return { kind: "known", key };
+}
+
+/** Question `said` in the person's words; as the flow said it where no rule has it. */
+export function questionOf(said: string): Said {
+	return saidOf(ruleOf(QUESTIONS, said)?.as, said);
 }
 
 /** The placeholder question `said` shows: the flow's own (`theirs`) unless its rule leaves a technical one out. */
@@ -353,19 +355,18 @@ export function placeholderOf(said: string, theirs: string | undefined): string 
 	return rule === undefined || rule.placeholder === "theirs" ? theirs : undefined;
 }
 
-/** Choice `said` in the person's words; `undefined`: show it as the flow said it. */
-export function optionOf(said: string): MessageData | undefined {
-	return ruleOf(OPTIONS, said)?.as();
+/** Choice `said` in the person's words; as the flow said it where no rule has it. */
+export function optionOf(said: string): Said {
+	return saidOf(ruleOf(OPTIONS, said)?.as, said);
 }
 
 /**
- * Note `said` in the person's words, told for `provider`: its message, `hidden` for one that only repeats the step
- * above it, `undefined` to show it as the flow said it.
+ * Note `said` in the person's words, `hidden` for one that only repeats the step above it; as the flow said it where no
+ * rule has it.
  */
-export function noteOf(said: string, provider: string): MessageData | "hidden" | undefined {
-	const rule = ruleOf(NOTES, said);
-	if (rule === undefined) return undefined;
-	return rule.as === "hidden" ? "hidden" : rule.as(provider);
+export function noteOf(said: string): Said | "hidden" {
+	const as = ruleOf(NOTES, said)?.as;
+	return as === "hidden" ? "hidden" : saidOf(as, said);
 }
 
 /** What a flow that told `notes` (its addresses' instructions) asked the person to paste. */
@@ -374,15 +375,24 @@ export function pastedOf(notes: readonly string[]): Pasted {
 }
 
 /**
- * Failure `said` in the person's words, for `provider`, after the person was asked to paste what `pasted` says (pi-ai's
- * text below it as its entry matches it, where its rule shows it); `undefined` for a text no table lists (another
- * flow's own words).
+ * pi-ai's failure `said` as the person reads it, after the person was asked to paste what `pasted` says: in their words,
+ * pi-ai's text below it as `publicText` passes it where its rule shows it; one no rule takes as signing in to the
+ * provider failing, with at most the status it held.
  */
-export function failureOf(said: string, provider: string, pasted: Pasted): Failure | undefined {
+export function piAiFailure(said: string, pasted: Pasted): Failure {
+	return failureOf(publicText(said), pasted) ?? { said: known("failedTo"), retry: "choose" };
+}
+
+/**
+ * Failure `said` (as `publicText` passes it) in the person's words, after the person was asked to paste what `pasted`
+ * says (pi-ai's text below it as its entry matches it, where its rule shows it); `undefined` for a text no table lists.
+ */
+export function failureOf(said: string, pasted: Pasted): Failure | undefined {
 	const found = failureEntryOf(said);
 	if (found === undefined) return undefined;
 	const { rule, kept } = found;
-	return { message: rule.as(provider, pasted), detail: rule.detail === "shown" ? kept : undefined, retry: rule.retry };
+	const key = pasted === "code" ? (rule.asCode ?? rule.as) : rule.as;
+	return { said: known(key), ...(rule.detail === "shown" ? { detail: kept } : {}), retry: rule.retry };
 }
 
 /**
@@ -412,8 +422,13 @@ function failureEntryOf(said: string): { readonly rule: FailureRule; readonly ke
 	return undefined;
 }
 
+/** Auth's message `key` where a rule gave one, else `said` as the flow said it. */
+function saidOf(key: SaidKey | undefined, said: string): Said {
+	return key === undefined ? { kind: "theirs", text: said } : known(key);
+}
+
 /** The first of `rules` that has `said`, as a whole text or a pattern. */
-function ruleOf<R extends { readonly said: readonly Said[] }>(rules: readonly R[], said: string): R | undefined {
+function ruleOf<R extends { readonly said: readonly Text[] }>(rules: readonly R[], said: string): R | undefined {
 	return rules.find((rule) =>
 		rule.said.some((known) => (typeof known === "string" ? known === said : known.test(said))),
 	);

@@ -1,33 +1,39 @@
 // A sign-in attempt's steps as the sign-in form draws them (`sign-in-form.tsx`), numbered as they come: the provider's
 // address (a row opening it in a new tab, never navigating the page), a device code (its row with Copy, then the
 // address), the question the form asks in place (text, a secret masked with Show, a choice as rows, a pasted code off
-// the default way), information with its links, and its end: why, in the person's words (pi-ai's failure as
-// `pi-ai-texts.ts` says it, its text below where kept; another flow's in its own words), with Try again, which repeats
-// the way this page answered where the failure lets it (an old or wrong paste, time running out), Sign in another way
-// beside it; else Try again asks the way again. pi-ai's questions, choices and notes in the person's words (`said.ts`),
-// a note that only repeats the step above left out. Where the browser can't come back to the flow's address
+// the default way), information with its links, and its end: why, as the server said it (pi-ai's failure in the
+// person's words, its text below where kept; another flow's in its own words), with Try again, which repeats the
+// attempt's way where the failure lets it (an old or wrong paste, time running out), Sign in another way beside it; else
+// Try again asks the way again. Every text of the flow comes said by the server (`Said`): one of Auth's messages,
+// rendered with the provider's name, or the flow's own words. Where the browser can't come back to the flow's address
 // (`unreachable`), the pasted address is the step after the provider's, in words saying which page to copy it from, its
 // button Sign in. One status line under them while no question is asked here: the flow's last progress, else "Waiting
 // for you to sign in…" once there is a page to sign in at, else "Signing in…". No instructions: the default view holds
 // the steps only.
 
 import { Button, CopyButton, Input, Text } from "@earendil-works/elanor-react";
+import type { MessagesOf, Translator } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	ErrorLine,
 	RowList,
 	RowNote,
 	useMessages,
-	useMessageText,
 	useNarrowViewport,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useMemo, useState } from "react";
-import type { Attempt, Notice, Prompt, PromptId } from "./contract.ts";
+import type { Attempt, Failure, Notice, Prompt, PromptId, Said } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { type Failure, failureOf, pastedOf, placeholderOf } from "./pi-ai-texts.ts";
-import { useSaid } from "./said.ts";
 import styles from "./sign-in-form.module.css";
+
+/** Auth's texts in the page's language (`useMessages(messages).t`). */
+type AuthTexts = Translator<(typeof messages)["namespace"], MessagesOf<typeof messages>>;
+
+/** `said` as the person reads it, in `t`'s language: Auth's message naming `providerName`, or the flow's own words. */
+export function saidText(said: Said, t: AuthTexts, providerName: string): string {
+	return said.kind === "known" ? t(said.key, providerName) : said.text;
+}
 
 /** Step `n`'s number, where a row's icon stands. */
 function StepNumber({ n }: { readonly n: number }) {
@@ -41,10 +47,9 @@ function stepsOf(notice: Notice): number {
 
 /**
  * The attempt's steps as rows, numbered as they came: its notices, the question asked in place (`asking`; a pasted
- * address the browser can't load, `unreachable` its host, asked as such), its end. A note the open question repeats
- * shows once, as the question. An ended attempt offers Try again the same way where its failure allows it and the
- * attempt's choice of way was answered here (`repeatable`), with Sign in another way beside it; else Try again asks the
- * way again.
+ * address the browser can't load, `unreachable` its host, asked as such), its end. An ended attempt offers Try again
+ * the same way where its failure allows it and the attempt's choice of way was answered (`repeatable`), with Sign in
+ * another way beside it; else Try again asks the way again.
  */
 export function AttemptSteps({
 	attempt,
@@ -67,10 +72,9 @@ export function AttemptSteps({
 	readonly onRetry: (again: Failure["retry"]) => void;
 }) {
 	const { t } = useMessages(messages);
-	const { note } = useSaid(providerName);
-	const ending = attempt.status === "ended" ? endingOf(attempt, providerName) : undefined;
+	const ending = attempt.status === "ended" ? attempt.failure : undefined;
 	const progress = attempt.notices.findLast((notice) => notice.type === "progress");
-	const said = progress?.type === "progress" ? note(progress.message) : undefined;
+	const said = progress?.type === "progress" ? saidText(progress.said, t, providerName) : undefined;
 	const opened = attempt.notices.some((notice) => notice.type === "auth_url");
 	const status = said ?? (opened ? t("waitingForYou") : t("working"));
 	// Each notice's first number, in the order they came.
@@ -90,7 +94,6 @@ export function AttemptSteps({
 						key={at}
 						notice={notice}
 						providerName={providerName}
-						repeated={(note) => asking !== null && repeats(note, asking.message)}
 					/>
 				))}
 				{asking === null ? null : (
@@ -106,7 +109,7 @@ export function AttemptSteps({
 				)}
 				{ending === undefined ? null : (
 					<>
-						<EndingRows ending={ending} />
+						<EndingRows ending={ending} providerName={providerName} />
 						{ending.retry === "same" && repeatable ? (
 							<>
 								<ActionRow
@@ -136,35 +139,12 @@ export function AttemptSteps({
 	);
 }
 
-/**
- * Why `attempt` ended, as the person reads it: pi-ai's failure (`failedPiAi`) in their words, said for what the flow
- * asked to paste, or as signing in to the provider failing where the server passed none of it or no rule takes it; any
- * other ending (a flow's own words among them, `failedWith`) as it is, Try again asking again.
- */
-function endingOf(attempt: Extract<Attempt, { status: "ended" }>, providerName: string): Failure {
-	const { message, notices } = attempt;
-	const why = message.params[0];
-	if (message.namespace !== messages.namespace || message.key !== "failedPiAi" || typeof why !== "string") {
-		return { message, detail: undefined, retry: "choose" };
-	}
-	const notes = notices.flatMap((notice) =>
-		notice.type === "auth_url" && notice.instructions !== undefined ? [notice.instructions] : [],
-	);
-	return (
-		failureOf(why, providerName, pastedOf(notes)) ?? {
-			message: messages.message("failedTo", providerName),
-			detail: undefined,
-			retry: "choose",
-		}
-	);
-}
-
-/** Why the attempt ended, in the failure line, and the flow's own words under it as a muted detail when kept. */
-function EndingRows({ ending }: { readonly ending: Failure }) {
-	const text = useMessageText();
+/** Why the attempt ended, in the failure line, and pi-ai's words under it as a muted detail when kept. */
+function EndingRows({ ending, providerName }: { readonly ending: Failure; readonly providerName: string }) {
+	const { t } = useMessages(messages);
 	return (
 		<li className={styles.note}>
-			<ErrorLine text={text(ending.message)} />
+			<ErrorLine text={saidText(ending.said, t, providerName)} />
 			{ending.detail === undefined ? null : (
 				<p className={styles.detail} data-providers-detail="">
 					{ending.detail}
@@ -172,16 +152,6 @@ function EndingRows({ ending }: { readonly ending: Failure }) {
 			)}
 		</li>
 	);
-}
-
-/** Whether `question` repeats `note`: the same opening words up to the first stop (".", ",", ":", ";"), any case. */
-function repeats(note: string, question: string): boolean {
-	const opening = (said: string) =>
-		said
-			.toLowerCase()
-			.split(/[.,:;!?]/)[0]
-			?.trim() ?? "";
-	return opening(note) !== "" && opening(note) === opening(question);
 }
 
 /** A muted note between the steps. */
@@ -195,29 +165,23 @@ function NoteRow({ children }: { readonly children: ReactNode }) {
 
 /**
  * One thing the flow told, as rows from number `first`: the provider's address (a row opening it in a new tab), a
- * device code (its row with Copy, then the address's), information with its links; progress is the status line. A
- * note `repeated` by the open question is left out.
+ * device code (its row with Copy, then the address's), information with its links; progress is the status line.
  */
 function NoticeRows({
 	notice,
 	providerName,
 	first,
-	repeated,
 }: {
 	readonly notice: Notice;
 	readonly providerName: string;
 	readonly first: number;
-	readonly repeated: (note: string) => boolean;
 }) {
 	const { t } = useMessages(messages);
-	const { note } = useSaid(providerName);
 	switch (notice.type) {
-		case "info": {
-			// A note the open question repeats, or one that only repeats the step above it, is left out.
-			const said = repeated(notice.message) ? undefined : note(notice.message);
-			return said === undefined ? null : (
+		case "info":
+			return (
 				<NoteRow>
-					{said}
+					{saidText(notice.said, t, providerName)}
 					{notice.links?.map(({ url, label }) => (
 						<a className={styles.link} href={url} key={url} rel="noopener" target="_blank">
 							{label ?? url}
@@ -225,7 +189,6 @@ function NoticeRows({
 					))}
 				</NoteRow>
 			);
-		}
 		case "auth_url":
 			return (
 				<StepLink
@@ -329,9 +292,8 @@ function PromptRows({
 	readonly onAnswer: (prompt: PromptId, value: string) => void;
 }) {
 	const { t } = useMessages(messages);
-	const said = useSaid(providerName);
 	const stranded = prompt.type === "manual_code" && unreachable !== undefined;
-	const question = stranded ? t("pasteReturn", unreachable) : said.question(prompt.message);
+	const question = stranded ? t("pasteReturn", unreachable) : saidText(prompt.said, t, providerName);
 	if (prompt.type === "select")
 		return (
 			<>
@@ -340,7 +302,7 @@ function PromptRows({
 					<ValueRow
 						data={{ "data-providers-option": option }}
 						key={option}
-						label={said.option(label)}
+						label={saidText(label, t, providerName)}
 						onChoose={pending ? undefined : () => onAnswer(prompt.prompt, option)}
 						value={description}
 					/>
@@ -356,7 +318,7 @@ function PromptRows({
 				message={question}
 				onAnswer={onAnswer}
 				pending={pending}
-				placeholder={placeholderOf(prompt.message, prompt.placeholder)}
+				placeholder={prompt.placeholder}
 				prompt={prompt}
 				submit={stranded ? t("signIn") : undefined}
 			/>
