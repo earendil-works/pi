@@ -4,12 +4,12 @@
 // other than the transcript (`lastThing`) and the views new to the person (`unseen`). A session's area is bound to one
 // of its conversations (the main one, or a subagent's: target §9 "Subagents"), whose transcript it shows; each has its
 // own, stored per person, device, session and conversation (the stored page slot `Areas`, a part per `areaPart`) and
-// read back by `parseAreaGrid`, a trust boundary. A side entry placed `below` (the terminals) opens the first time in a group split
-// under the transcript's, the transcript keeping `TRANSCRIPT_ABOVE_SHARE` of the height; one placed `apart` (an open
-// file) in a group split under the group that last took a view, halving it; every other view beside the transcript.
-// Where the person moves a view afterwards is kept. Plain data and pure functions: where a view opens (`openView`, the
-// placement rule), what a drag changes (`arranged`), what a close leaves (`closeViews`), what the address's focused
-// view makes of the grid (`withFocused`).
+// read back by `parseAreaGrid`, a trust boundary. A side entry placed `below` (the terminals) opens the first time in a
+// group split under the transcript's, the transcript keeping `TRANSCRIPT_ABOVE_SHARE` of the height; one placed `apart`
+// (an open file) in a group split under the group that last took a view, halving it; every other view beside the
+// transcript. Where the person moves a view afterwards is kept. Plain data and pure functions: where a view opens
+// (`openView`, the placement rule), what a drag changes (`arranged`), what a close leaves (`closeViews`), what the
+// address's focused view makes of the grid (`withFocused`).
 
 import type { SessionId, ThingId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
@@ -46,6 +46,9 @@ export type AreaGrid = {
 	readonly lastThing: PaneGroupId | null;
 	readonly unseen: readonly PaneId[];
 };
+
+/** A session's area as its frame holds it: the stored value and its change (`usePageSlot(Areas, …)`). */
+export type StoredArea = readonly [area: AreaGrid, set: (area: AreaGrid) => void];
 
 /** The transcript's pane id. */
 export const TRANSCRIPT = "transcript" as PaneId;

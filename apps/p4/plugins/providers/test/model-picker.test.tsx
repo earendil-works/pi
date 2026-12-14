@@ -5,7 +5,9 @@
 // app drawn at its address): each state's words (read-only as text, no models, a choice not offered, its empty list),
 // the groups nearest first, a ranked search and its no match, Enter taking the first, a level keeping the model, a
 // model keeping the level, a reselect changing nothing, no history moved; the controls' own ids and the search's name;
-// in a make form Escape dismissing only the list and Enter picking (the browser's `model-picker.test.ts`, ERNDL-1768).
+// in a make form Escape dismissing only the list and Enter picking (the browser's `model-picker.test.ts`, ERNDL-1768). The
+// providers the person chose come first the next time the list opens, on this device (a stored page slot): after a
+// remount from page state and after a page load.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -19,10 +21,11 @@ import {
 	type StandInList,
 	standInRows,
 } from "@earendil-works/p4/v1/testing/page";
-import { PageView, useMe, usePageView } from "@earendil-works/p4/v1/web";
+import { PageView, usePageView } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { createRef, type RefObject, useState } from "react";
 import pickerPage from "../../../test/plugins/providers-picker/web.tsx";
+import { anna, Known, remount, storageNow } from "../../../test/slot-pages.tsx";
 import { ListedProvider, type ModelId, ModelInfo, type ProviderId, SessionModels } from "../contract.ts";
 import { type ModelPickerHandle, useSessionModels } from "../contract.web.ts";
 import { ModelPickerView } from "../model-picker.tsx";
@@ -373,28 +376,45 @@ describe("the providers chosen on this device", () => {
 	let page: PageStandIns | undefined;
 	afterEach(() => page?.close(context));
 
-	/** A page of the picker over Alpha, Beta and Gamma, its storage seeded with `storage`; its handle once ready. */
-	async function picker(storage: Readonly<Record<string, string>>): Promise<ModelPickerHandle> {
+	/** Anna's record of the providers chosen, as the base names it. */
+	const RECORD = `pi.page-slot:${anna}:pi.providers.recent-providers:`;
+
+	/** A page of the picker over Alpha, Beta and Gamma, its storage seeded with `storage`. */
+	async function opened(storage: Readonly<Record<string, string>>): Promise<PageStandIns> {
 		const providers = standInRows("listed", Listed, listedOf([alpha, beta, gamma]));
 		const models = new Map([alpha, beta, gamma].map((provider) => [provider, listOfTen(provider)]));
-		page = await pageStandIns(
+		return pageStandIns(
 			{
 				serve: [served(providers, models, Promise.withResolvers<void>().promise)],
-				as: { person: ids.person("anna"), name: "Anna" },
+				as: { person: anna, name: "Anna" },
 				storage,
 			},
 			context,
 		);
-		const handle = createRef<ModelPickerHandle>();
-		// Drawn once the page knows its person, so the list reads what was stored for her.
-		page.render(<Known handle={handle} />);
-		await waitFor(() => assert.ok(handle.current !== null));
-		return handle.current!;
 	}
 
-	/** The picker once the page knows its person. */
-	function Known({ handle }: { readonly handle: RefObject<ModelPickerHandle | null> }) {
-		return useMe() === undefined ? null : <Picker handle={handle} />;
+	/** The picker with no model chosen, drawn once the page knows its person (so its list reads her record). */
+	function Mounted({
+		handle,
+		mount,
+	}: {
+		readonly handle: RefObject<ModelPickerHandle | null>;
+		readonly mount: number;
+	}) {
+		return (
+			<Known>
+				<div data-mount={mount}>
+					<Picker handle={handle} />
+				</div>
+			</Known>
+		);
+	}
+
+	/** Opens the picker's list once it can, and waits for its rows. */
+	async function openList(handle: RefObject<ModelPickerHandle | null>): Promise<void> {
+		await waitFor(() => assert.ok(handle.current !== null));
+		handle.current!.open();
+		await waitFor(() => assert.equal(shownRows(), 30));
 	}
 
 	/** The open list's groups, in order. */
@@ -403,21 +423,29 @@ describe("the providers chosen on this device", () => {
 			(group) => group.dataset.providersGroup,
 		);
 
-	it("come first the next time the list opens, after a page load too", async () => {
-		(await picker({})).open();
-		await waitFor(() => assert.equal(shownRows(), 30));
+	it("come first the next time the list opens: after a remount from page state, and a page load", async () => {
+		// The raw key the order was kept under before, naming Beta: ignored.
+		page = await opened({ "pi.providers.recent-providers": JSON.stringify({ [beta]: 5 }) });
+		const first = createRef<ModelPickerHandle>();
+		page.render(<Mounted handle={first} mount={1} />);
+		await openList(first);
 		assert.deepEqual(groups(), [gamma, beta, alpha], "none chosen: nearest first");
-		await page!.user.click(document.querySelector<HTMLElement>(`[data-providers-model="${alpha}-m0"]`)!);
-		await waitFor(() =>
-			assert.ok(Object.keys(localStorage).some((key) => key.endsWith(":pi.providers.recent-providers:"))),
-		);
-		const kept: Record<string, string> = {};
-		for (const key of Object.keys(localStorage)) kept[key] = localStorage.getItem(key)!;
-		assert.deepEqual(page!.errors, []);
-		await page!.close(context);
-		(await picker(kept)).open();
-		await waitFor(() => assert.equal(shownRows(), 30));
-		assert.deepEqual(groups(), [alpha, gamma, beta], "the chosen one first");
-		assert.deepEqual(page!.errors, []);
+		await page.user.click(document.querySelector<HTMLElement>(`[data-providers-model="${alpha}-m0"]`)!);
+		await waitFor(() => assert.ok(localStorage.getItem(RECORD) !== null));
+		const kept = storageNow();
+		// The record gone: what the remount's list shows comes from page state; no model is chosen in it.
+		localStorage.removeItem(RECORD);
+		const second = createRef<ModelPickerHandle>();
+		await remount(page, <Mounted handle={second} mount={2} />, "[data-mount='2']");
+		await openList(second);
+		assert.deepEqual(groups(), [alpha, gamma, beta], "a remount: the chosen one first");
+		assert.deepEqual(page.errors, []);
+		await page.close(context);
+		page = await opened(kept);
+		const third = createRef<ModelPickerHandle>();
+		page.render(<Mounted handle={third} mount={3} />);
+		await openList(third);
+		assert.deepEqual(groups(), [alpha, gamma, beta], "a page load: the chosen one first");
+		assert.deepEqual(page.errors, []);
 	});
 });

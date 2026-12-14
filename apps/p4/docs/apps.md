@@ -136,8 +136,8 @@ never replaced. It draws every listed app as tiles (`AppTiles`, `/v1/web/chrome`
   New takes the rail's top row and follows the session rows: plus and status mark share a centre; the labels start
   together. When expanded, the border is a splitter: drag it or use the arrow keys to resize. Reopening restores that
   width, kept per person on the device (`coding/rail-width.ts`, a stored page slot set as a drag ends; a width dragged
-  to 0 is kept as 0, the stylesheet's minimum showing); the compact rail has no splitter. The collapse choice is kept per person on the device (a stored page slot of its own beside the
-  things switch: a window's width is the device's). A
+  to 0 is kept as 0, the stylesheet's minimum showing); the compact rail has no splitter. The collapse choice is kept
+  per person on the device (a stored page slot of its own beside the things switch: a window's width is the device's). A
   phone has no collapse: the drawer is already out of the way.
 - **The rail's foot** (`coding/rail-foot.tsx`; on a phone the drawer's): the person, then the things switch, then ⚙.
   The things switch is an icon toggle (`LayersIcon`), pressed while the tree shows each level's things, its name and

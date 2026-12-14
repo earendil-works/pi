@@ -120,7 +120,7 @@ export type PageStandInsOptions = {
 	readonly colorScheme?: "light" | "dark";
 	/** The device's language (by default English). */
 	readonly language?: string;
-	/** What `localStorage` holds when the page starts (a stored grid's record). */
+	/** What `localStorage` holds when the page starts (a stored slot's record). */
 	readonly storage?: Readonly<Record<string, string>>;
 	/**
 	 * Why this test lets the page warn (`reportWarning`): with it, warnings are kept in `warnings` only; without it each

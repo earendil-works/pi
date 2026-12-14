@@ -33,6 +33,7 @@ import {
 	closeViews,
 	openView,
 	paneOfView,
+	type StoredArea,
 	samePiece,
 	seen,
 	TRANSCRIPT,
@@ -86,7 +87,7 @@ export function useAreaMoves(
 	route: ViewRoute<CodingRoute>,
 	conversation: ConversationKey | null,
 	entries: readonly SidePart[],
-	[stored, setStored]: readonly [AreaGrid, (grid: AreaGrid) => void],
+	[stored, setStored]: StoredArea,
 ): AreaMoves {
 	const narrow = useNarrowViewport();
 	const asked = focusOfRoute(route);

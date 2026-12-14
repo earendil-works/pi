@@ -1,25 +1,31 @@
 // The page's text size: Cmd + and Cmd − (Ctrl off a Mac) make the page's text and everything sized in rem bigger or
 // smaller, as a browser's zoom does, and Cmd 0 brings it back. It scales the root font size, not the page's zoom, so CSS
-// pixels stay the viewport's (the Mac app's safe areas are measured in them). Kept per person on this device, a stored
-// page slot: a phone and a desktop want different sizes. Another tab's change shows here from this tab's next page
-// load (slots don't follow other tabs).
+// pixels stay the viewport's (the Mac app's safe areas are measured in them). Kept per device, in `localStorage`: a
+// phone and a desktop want different sizes.
 
-import { usePageSlot } from "@earendil-works/p4/v1/web";
 import { useLayoutEffect } from "react";
-import { chromeWeb } from "./web-plugin.ts";
 
 /** The sizes a step goes through, as browsers have them. */
 const STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+const STORAGE = "p4.chrome.text-size";
 
-/** The person's size on this device: one of the steps. */
-const TextSize = chromeWeb.pageSlot("text-size", {
-	initial: 1,
-	stored: {
-		version: 1,
-		// A record read back (a trust boundary): one of the steps, else none.
-		parse: (value) => (typeof value === "number" && STEPS.includes(value) ? value : undefined),
-	},
-});
+function stored(): number {
+	try {
+		const value = Number(localStorage.getItem(STORAGE));
+		return STEPS.includes(value) ? value : 1;
+	} catch {
+		return 1;
+	}
+}
+
+function keep(scale: number) {
+	try {
+		if (scale === 1) localStorage.removeItem(STORAGE);
+		else localStorage.setItem(STORAGE, String(scale));
+	} catch {
+		// No storage: the size lasts for this page only.
+	}
+}
 
 function apply(scale: number) {
 	const root = document.documentElement;
@@ -57,22 +63,34 @@ function direction(event: KeyboardEvent): -1 | 0 | 1 | null {
 	}
 }
 
-/** Applies the person's text size on this device and follows the shortcuts, for the page's life. */
+/** Applies the device's text size and follows the shortcuts, for the page's life. */
 export function TextSizeHold() {
-	const [scale, setScale] = usePageSlot(TextSize);
-	// The size stays at the unmount: an apply of the chrome mounts the next hold, which sets it again, and the frame
-	// takes the main area's position after this cleanup, so a size undone here would rewrap the content first and lose
-	// the person's place (`test/entry-scroll-apply.test.ts`). A chrome gone for good leaves it until the page reloads.
-	useLayoutEffect(() => apply(scale), [scale]);
 	useLayoutEffect(() => {
+		let scale = stored();
+		apply(scale);
 		const onKey = (event: KeyboardEvent) => {
 			const by = direction(event);
 			if (by === null) return;
 			event.preventDefault();
-			setScale((before) => stepped(before, by));
+			scale = stepped(scale, by);
+			apply(scale);
+			keep(scale);
+		};
+		// Another tab of the same origin changed it.
+		const onStorage = (event: StorageEvent) => {
+			if (event.key !== STORAGE && event.key !== null) return;
+			scale = stored();
+			apply(scale);
 		};
 		window.addEventListener("keydown", onKey, { capture: true });
-		return () => window.removeEventListener("keydown", onKey, { capture: true });
-	}, [setScale]);
+		window.addEventListener("storage", onStorage);
+		// The size stays at the unmount: an apply of the chrome mounts the next hold, which sets it again, and the frame
+		// takes the main area's position after this cleanup, so a size undone here would rewrap the content first and lose
+		// the person's place (`test/entry-scroll-apply.test.ts`). A chrome gone for good leaves it until the page reloads.
+		return () => {
+			window.removeEventListener("keydown", onKey, { capture: true });
+			window.removeEventListener("storage", onStorage);
+		};
+	}, []);
 	return null;
 }

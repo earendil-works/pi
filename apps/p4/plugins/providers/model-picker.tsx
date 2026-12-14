@@ -479,10 +479,10 @@ const RecentProviders = providersWeb.pageSlot("recent-providers", {
 
 /**
  * The model list's state: `root`, its root's props, which hand a pick to `picked` (Base UI's, also of the model
- * selected already) and record when its provider was chosen (`RecentProviders`); `shown`, what the list shows; `opened`,
- * called as the list opens: it starts with an empty search, the providers ordered by the person's latest picks on this
- * device. The rows' words are folded once per change of `models`, an
- * unchanged model keeping its listed object (so its memoized row doesn't render); a keystroke folds only the query.
+ * selected already) and record when its provider was chosen (`RecentProviders`); `shown`, what the list shows;
+ * `opened`, called as the list opens: it starts with an empty search, the providers ordered by the person's latest
+ * picks on this device. The rows' words are folded once per change of `models`, an unchanged model keeping its listed
+ * object (so its memoized row doesn't render); a keystroke folds only the query.
  */
 function useModelList(
 	models: readonly ProviderRows[],
