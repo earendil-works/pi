@@ -122,7 +122,7 @@ describe("the page tools' cards", () => {
 		);
 		// Q4's card, held in the same wave as Q3's, says the holds have answered.
 		await waitFor(() => assert.ok(document.querySelector(`[data-html-pages-card="${other}"] iframe`) !== null));
-		assert.equal(document.querySelector(`[data-html-pages-card="${page}"]`), null);
+		assert.ok(document.querySelector(`[data-html-pages-card="${page}"]`) === null, "no card for a reader not let in");
 		assert.equal(document.querySelectorAll("[data-html-pages-card]").length, 1, "the running call draws nothing");
 	});
 
