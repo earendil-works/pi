@@ -71,8 +71,8 @@ Each side sends `ping` every 5 seconds. The daemon kills every process group it 
 without receiving any bytes, when stdin ends, or on `SIGTERM`, `SIGINT` or `SIGHUP`. A dropped connection or a
 stopped daemon therefore stops remote commands, except kept terminals, whose attachments only detach. On Windows, a terminated daemon cannot clean up, but the job
 objects of running `exec` commands and `process` programs end with it, with everything these started; a packaged
-app's children (other than the Store PowerShell's) leave every job and keep running, as does a command that runs
-without a job. The client fails requests of a lost
+app's children (other than those of the Store's PowerShell and of WinGet) leave every job and keep running, as does a
+command that runs without a job. The client fails requests of a lost
 connection with `{ code: "unknown", lost: true }` and starts a new daemon on the next request; handles belong to the
 daemon that opened them, so requests on them fail instead of reaching the new one.
 
@@ -257,8 +257,8 @@ environment rules), and on Windows also in a job object of its own. When the pro
 session (on Windows, its job object, and its descendants outside it while their parent runs) is killed: a wrapper
 such as `npx` that exits does not leave the server it started running. On Unix, a process that moved to a session of
 its own (`setsid`) has left it and keeps running. On Windows, the program starts suspended and runs once it is in its
-job object, so its children cannot leave the job, except those of a packaged app other than the Store's PowerShell,
-which leave every job.
+job object, so its children cannot leave the job, except those of a packaged app other than the Store's PowerShell and
+WinGet, which leave every job.
 Where no job can be set up, the program runs anyway, as an `exec` command does, and only its descendants found from it
 are killed, not those whose parent already exited. Once the program runs, an event `{ kind: "started", pid }` comes
 first; then `{ kind: "output", stream }` events carry raw bytes of `stdout` or `stderr` as payload (not decoded, not

@@ -736,7 +736,7 @@ impl AsHandle for Child {
 /// which on stable Rust cannot pass process attributes:
 /// - Only its three standard handles reach it (`PROC_THREAD_ATTRIBUTE_HANDLE_LIST`), not what else the daemon holds
 ///   inheritable, such as its own connection to the client, which a background process would keep open.
-/// - The Store's PowerShell keeps its children in the job (`is_store_powershell`).
+/// - A packaged app that starts other programs keeps them in the job (`keeps_children_in_package`).
 ///
 /// Once `CommandExt::spawn_with_attributes` is stable (feature `windows_process_extensions_raw_attribute`,
 /// <https://github.com/rust-lang/rust/issues/114854>), the standard library's `Command` may replace this, `Child` and
@@ -765,7 +765,7 @@ pub fn spawn(
     let policy = PROCESS_CREATION_DESKTOP_APP_BREAKAWAY_DISABLE_PROCESS_TREE;
     let mut attributes = AttributeList::new(2)?;
     attributes.set(PROC_THREAD_ATTRIBUTE_HANDLE_LIST, &handles)?;
-    if is_store_powershell(program) {
+    if keeps_children_in_package(program) {
         attributes.set(PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY, &policy)?;
     }
     // SAFETY: zeroed structs are valid; the fields set are what the call reads.
@@ -831,16 +831,29 @@ pub fn spawn(
     Ok((child, group))
 }
 
-/// The Store's PowerShell (`pwsh.exe` or `pwsh-preview.exe` under a `WindowsApps` directory, its App Execution Alias
-/// included): a packaged app, whose children Windows starts outside its package and so outside every job, unless it is
-/// started with `DISABLE_PROCESS_TREE`. Only for it: the children of other packaged apps would then run in their
-/// package, which may redirect their writes to `%APPDATA%` and the registry; PowerShell's manifest disables that
-/// (`FileSystemWriteVirtualization`, `RegistryWriteVirtualization`).
-fn is_store_powershell(program: &str) -> bool {
+/// The packaged apps `keeps_children_in_package` starts so that their children stay in the job, by the file name of
+/// their App Execution Alias. Windows starts a packaged app's children outside its package, and so outside every job,
+/// unless the app is started with `DISABLE_PROCESS_TREE`; its children then run in its package. An app belongs here
+/// when it is a command-line program that starts others and its manifest disables both `FileSystemWriteVirtualization`
+/// and `RegistryWriteVirtualization`, so that its children's writes to `%APPDATA%` and the registry are not redirected
+/// into the package. Not here, for that reason: the Store's Python (file system virtualization on; its alias names are
+/// also those of App Installer's stub that offers to install it) and Windows Terminal.
+const CHILDREN_KEPT_IN_PACKAGE: [&str; 3] = [
+    // PowerShell and PowerShell Preview (Microsoft.PowerShell, Microsoft.PowerShellPreview).
+    "pwsh.exe",
+    "pwsh-preview.exe",
+    // WinGet, which runs installers (App Installer, Microsoft.DesktopAppInstaller).
+    "winget.exe",
+];
+
+/// Whether `program` is the App Execution Alias (under a `WindowsApps` directory) of an app in
+/// `CHILDREN_KEPT_IN_PACKAGE`.
+fn keeps_children_in_package(program: &str) -> bool {
     let normalized = program.replace('/', "\\").to_lowercase();
     let mut segments: Vec<&str> = normalized.split('\\').collect();
     let name = segments.pop();
-    matches!(name, Some("pwsh.exe" | "pwsh-preview.exe")) && segments.contains(&"windowsapps")
+    name.is_some_and(|name| CHILDREN_KEPT_IN_PACKAGE.contains(&name))
+        && segments.contains(&"windowsapps")
 }
 
 /// The command line libuv builds: the program in quotes (it cannot contain any), then each argument as `quote_argument`
@@ -1089,8 +1102,7 @@ fn own_job(program: &OwnedHandle) -> io::Result<OwnedHandle> {
 impl Group {
     /// Kill the program if it still runs, its descendants, and what is left in its job. The walk from the program
     /// reaches descendants outside the job, which a packaged (MSIX) program's children are (they leave every job, unless
-    /// it is the Store's PowerShell, `is_store_powershell`), while their parent runs; only a job holds those whose parent
-    /// exited.
+    /// `keeps_children_in_package`), while their parent runs; only a job holds those whose parent exited.
     pub fn end(&self) {
         // The program first, so that it starts no other child while the walk kills its children (a script's next
         // step); its held handle keeps its pid and creation time for the walk.
@@ -1381,6 +1393,27 @@ mod tests {
         assert_eq!(flags & JOB_OBJECT_LIMIT_BREAKAWAY_OK, 0);
         // With it, every child would leave the job.
         assert_eq!(flags & JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK, 0);
+    }
+
+    #[test]
+    fn keeps_the_children_of_listed_packaged_apps_in_their_package() {
+        for program in [
+            "C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe",
+            "C:/Users/me/AppData/Local/Microsoft/WindowsApps/PWSH.EXE",
+            "C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\\Microsoft.PowerShellPreview_8wekyb3d8bbwe\\pwsh-preview.exe",
+            "C:\\Program Files\\WindowsApps\\Microsoft.PowerShell_7.7.0.0_x64__8wekyb3d8bbwe\\pwsh.exe",
+            "C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\\winget.exe",
+        ] {
+            assert!(keeps_children_in_package(program), "{program}");
+        }
+        for program in [
+            "C:\\Program Files\\PowerShell\\7\\pwsh.exe",
+            "C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\\python.exe",
+            "C:\\Users\\me\\AppData\\Local\\Microsoft\\WindowsApps\\wt.exe",
+            "C:\\tools\\winget.exe",
+        ] {
+            assert!(!keeps_children_in_package(program), "{program}");
+        }
     }
 
     // #12704: the Cygwin runtime of Windows bash cuts quoted arguments after about 8 KB.
