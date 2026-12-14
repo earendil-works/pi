@@ -18,7 +18,7 @@
 // failed or stopped before its mark drops what it staged and ends the gate (`Things.endRestore`) on every path,
 // whatever the removal did; one that failed while or after its mark was written takes the mark off first (durably,
 // `unmarkStaged`), and if that fails is stuck: the Pi stays held, as its next start may take the staged Pi, and why is
-// kept with the things layer's gate (`Things.restoreStuck`), so this plugin's code shows it whenever it runs, one a
+// kept with the things layer's gate (`Things.markRestoreStuck`), so this plugin's code shows it whenever it runs, one a
 // reload ran since included. A refused begin is only its own refusal and touches nothing. How it stands is
 // `restoring` (pulling with how far it is, staged, failed with why, stuck); a reload ends the object, which then hears
 // nothing more of a restore it started, but for its being stuck.
@@ -106,17 +106,11 @@ export function serveOnboarding(host: FacetHost<P4Principal>): void {
 		// Set by the restore that starts; cleared when it fails or is cancelled: what a success staged is taken at the
 		// restart.
 		let running: Running | undefined;
-		// Once the object ended (a reload) its state takes no more news: a restore it started tells nobody.
+		// Once the object's life ends (a reload) its state takes no more news: a restore it started tells nobody.
 		let closed = false;
 		const tell = (now: RestoreProgress) => {
 			if (!closed) progress.set(now);
 		};
-		self.open(
-			async () => null,
-			() => {
-				closed = true;
-			},
-		);
 		// A reload of the plugin stops its restore still pulling, at the reload's start (the object's live context ends
 		// before its calls drain), so the restore's caller hears why (`restoreReloaded`). The new code knows nothing of
 		// it: it starts idle and may restore again once the stopped one let go of the Pi. One committing or staged goes
@@ -125,6 +119,7 @@ export function serveOnboarding(host: FacetHost<P4Principal>): void {
 			try {
 				await untilAborted(ctx);
 			} finally {
+				closed = true;
 				stop(running, "reload");
 			}
 		});
@@ -253,12 +248,12 @@ async function restoreOn(
 		} catch (unmarking) {
 			reportError("backup: a failed restore's staged Pi could not be unmarked", unmarking, BACKGROUND_CONTEXT);
 			const problem = { message: messages.message("restoreStuck"), details: describe(error) };
-			// Kept with the gate: whichever code of this plugin runs now (one a reload ran since) shows it.
+			// Kept with the gate, its one keeper: whichever code of this plugin runs now (one a reload ran since) shows it
+			// (`restoring`).
 			try {
-				await things.restoreStuck({ restore: gate, problem }, BACKGROUND_CONTEXT);
+				await things.markRestoreStuck({ restore: gate, problem }, BACKGROUND_CONTEXT);
 			} finally {
 				parts.ended();
-				parts.tell({ kind: "stuck", problem });
 			}
 			throw invalid("args", `backup: the staged Pi could not be unmarked: ${describe(error)}`, problem);
 		}

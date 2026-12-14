@@ -682,7 +682,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				if (live !== undefined) void seeding.afterRestore(live);
 				return null;
 			},
-			restoreStuck: async ({ restore, problem }) => {
+			markRestoreStuck: async ({ restore, problem }) => {
 				if (!restores.value.underWay(restore)) throw invalid("args", `things: restore ${restore} is not under way`);
 				stuck.set(problem);
 				return null;

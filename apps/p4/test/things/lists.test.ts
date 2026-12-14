@@ -179,8 +179,10 @@ describe("the rows", () => {
 // `removeMember` takes the caller, its manager checked at the write's turn. `Locate` 3 answers a group at its home as
 // itself (`group`). The store's version 12: a person's group row's `home` (`Person` 2); no stored member changed.
 // Version 14: `setOwner`, an owner giving or taking the owner flag (`AllPeople` 3); no stored member changed. Version
+// Version 14: `setOwner`, an owner giving or taking the owner flag (`AllPeople` 3); no stored member changed. Version
 // 15 adds `fixed` to `make`, writing the existing column from the first commit. Version 16: `beginRestore`,
-// `endRestore`, `restoreStuck` and `stuckRestore`, a restore holding the things layer still; no stored member changed.
+// `endRestore`, `markRestoreStuck` and `stuckRestore`, a restore holding the things layer still; no stored member
+// changed.
 describe("the lists' contracts", () => {
 	it("change their declaration only with their version", () => {
 		const pinned = [ThingsList, ManagedThingsList, ShareList, Locate, Workspace, ThingsStore, ArchivedList].map(

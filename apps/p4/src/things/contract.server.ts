@@ -316,7 +316,7 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// (the sign-in plugin's `PeopleSignIns.endSignIns`). 9: `checkRecordThing` (named for what it checks). 10:
 	// `renameGroup` and `removeGroup`. 11: `removeMember` takes the caller, checked at the write's turn. 12: a person's
 	// group row's `home`. 13: `make`'s `key`. 14: `setOwner`. 15: `make`'s `fixed`. 16: `beginRestore`, `endRestore`,
-	// `restoreStuck` and `stuckRestore`.
+	// `markRestoreStuck` and `stuckRestore`.
 	version: 16,
 	params: {},
 	members: {
@@ -425,8 +425,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 		beginRestore: method(obj({ kind: KindName }), obj({ restore: RestoreId })),
 		/** Ends restore `restore` (see `Things.endRestore`). */
 		endRestore: method(obj({ restore: RestoreId })),
-		/** Marks restore `restore` stuck with why (see `Things.restoreStuck`). */
-		restoreStuck: method(obj({ restore: RestoreId, problem: Problem })),
+		/** Marks restore `restore` stuck with why (see `Things.markRestoreStuck`). */
+		markRestoreStuck: method(obj({ restore: RestoreId, problem: Problem })),
 		/** Why the restore under way is stuck; `null` while none is (see `Things.stuckRestore`). */
 		stuckRestore: union([Problem, nul()]),
 		/**
@@ -697,7 +697,7 @@ export const ThingRecords = thingsPlugin.local("thing-records", {
  */
 export const Things = thingsPlugin.local("things", {
 	// 2: `remove`, `rename`, `nameOf`, `owner`. 3: `makeWorkspace` takes no starter things. 4: `kindOf`. 5: `make`'s
-	// `key`. 6: `make`'s `fixed`. 7: `beginRestore`, `endRestore`, `restoreStuck` and `stuckRestore`.
+	// `key`. 6: `make`'s `fixed`. 7: `beginRestore`, `endRestore`, `markRestoreStuck` and `stuckRestore`.
 	version: 7,
 	params: {},
 	members: {
@@ -766,8 +766,8 @@ export const Things = thingsPlugin.local("things", {
 		 * plugin runs now (one reloaded since included): `stuckRestore`. Refused for a restore not under way. Server
 		 * code only.
 		 */
-		restoreStuck: method(obj({ restore: RestoreId, problem: Problem })),
-		/** Why the restore under way is stuck (`restoreStuck`); `null` while none is under way or it isn't stuck. */
+		markRestoreStuck: method(obj({ restore: RestoreId, problem: Problem })),
+		/** Why the restore under way is stuck (`markRestoreStuck`); `null` while none is under way or it isn't stuck. */
 		stuckRestore: union([Problem, nul()]),
 		/**
 		 * Makes `app` the install's default app (target §21, "Home") only while none is set, in one write: a plugin's

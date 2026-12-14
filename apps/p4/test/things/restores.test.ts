@@ -65,9 +65,6 @@ const area = (name: string) =>
 /** A board in Pi, made by a plugin. */
 const board = (name = "b") => store.make({ kind: Board.name, name, workspace: pi, input: {}, by: BY }, context);
 
-/** Whether `error` is the refusal of a write while a restore is under way. */
-const restoring = isRestoreRefusal;
-
 /** Runs `fn` with the board `thing` in Pi held by Pi's owner. */
 async function holdingBoard<T>(
 	thing: ThingId,
@@ -102,7 +99,7 @@ describe("a restore under way", () => {
 					context,
 				),
 		]) {
-			await assert.rejects(write(), restoring, "a write refused while a restore runs");
+			await assert.rejects(write(), isRestoreRefusal, "a write refused while a restore runs");
 		}
 		assert.equal(await things.nameOf({ thing: kept }, context), "kept", "reads go on");
 		await things.endRestore({ restore }, context);
@@ -119,7 +116,7 @@ describe("a restore under way", () => {
 		const other = await things.beginRestore({ kind: Chained.name }, context);
 		await assert.rejects(
 			holdingBoard(thing, (held, ctx) => held.doRead!(ctx)),
-			restoring,
+			isRestoreRefusal,
 			"another kind's method refused while a restore runs",
 		);
 		await things.endRestore({ restore: other.restore }, context);
@@ -134,7 +131,7 @@ describe("a restore under way", () => {
 		await things.endRestore({ restore: first.restore }, context);
 		const second = await things.beginRestore({ kind: Board.name }, context);
 		await things.endRestore({ restore: first.restore }, context);
-		await assert.rejects(area("still refused"), restoring);
+		await assert.rejects(area("still refused"), isRestoreRefusal);
 		await things.endRestore({ restore: second.restore }, context);
 	});
 
@@ -156,7 +153,7 @@ describe("a restore under way", () => {
 		const made = area("first");
 		await entered.promise;
 		const begin = store.beginRestore({ kind: Chained.name }, context);
-		const later = store.createPerson({ name: "second", madeBy: BY }, context).then(() => false, restoring);
+		const later = store.createPerson({ name: "second", madeBy: BY }, context).then(() => false, isRestoreRefusal);
 		const seenWhileHeld = await store.hasWorkspaceOfKind({ kind: TestArea.name }, context);
 		resume.resolve();
 		const { restore } = await begin;
@@ -216,15 +213,15 @@ describe("a restore under way", () => {
 		HOOKS.length = 0;
 		MADE.making.length = 0;
 		const { restore } = await things.beginRestore({ kind: Chained.name }, context);
-		await assert.rejects(board("during"), restoring);
+		await assert.rejects(board("during"), isRestoreRefusal);
 		await assert.rejects(
 			store.makeWorkspace({ kind: TestSession.name, workspace: pi, name: "during", input: {}, by: BY }, context),
-			restoring,
+			isRestoreRefusal,
 		);
 		assert.deepEqual(MADE.making, [], "no workspace's making ran");
 		await assert.rejects(
 			things.make({ kind: Board.name, name: "keyed", workspace: pi, input: {}, by: BY, key: "k" }, context),
-			restoring,
+			isRestoreRefusal,
 		);
 		assert.deepEqual(
 			HOOKS.filter((hook) => hook.startsWith("making")),
@@ -249,7 +246,7 @@ describe("a restore under way", () => {
 					records.commit(pending!, context),
 					records.cancelPending(cancel!, context),
 					records.remove(kept!, context),
-				].map((call) => call.then(() => false, restoring)),
+				].map((call) => call.then(() => false, isRestoreRefusal)),
 			);
 			assert.deepEqual(outcomes, [true, true, true, true], "every record write refused");
 			assert.equal(await records.isBound(kept!, context), true, "still readable");
@@ -293,7 +290,7 @@ describe("a restore under way", () => {
 		await until(old.state, (state) => state.kind === "live", within("the old holder bound again", context));
 		const { restore } = await things.beginRestore({ kind: Chained.name }, context);
 		try {
-			await assert.rejects(old.doLook!(context), restoring, "the replacement refused");
+			await assert.rejects(old.doLook!(context), isRestoreRefusal, "the replacement refused");
 			assert.equal(ran, 0);
 		} finally {
 			old.release();
@@ -319,21 +316,27 @@ describe("a restore under way", () => {
 		try {
 			await assert.rejects(
 				store.setMark({ person: owner.person, workspace: pi, row: pi, mark: flag.name, value: true }, context),
-				restoring,
+				isRestoreRefusal,
 			);
-			await assert.rejects(store.move({ thing, from: pi, workspace: dest }, context), restoring);
-			await assert.rejects(store.moveWorkspace({ parent: pi, workspace: session, to: dest }, context), restoring);
-			await assert.rejects(store.setArchived({ parent: pi, workspace: dest, archived: true }, context), restoring);
+			await assert.rejects(store.move({ thing, from: pi, workspace: dest }, context), isRestoreRefusal);
+			await assert.rejects(
+				store.moveWorkspace({ parent: pi, workspace: session, to: dest }, context),
+				isRestoreRefusal,
+			);
+			await assert.rejects(
+				store.setArchived({ parent: pi, workspace: dest, archived: true }, context),
+				isRestoreRefusal,
+			);
 			await assert.rejects(
 				things.setFacts({ row: dest, kind: TestArea.name, touchedAt: ids.epochMs(42) }, context),
-				restoring,
+				isRestoreRefusal,
 			);
 			assert.equal((await things.factsOf({ rows: [dest] }, context)).length, 1, "facts stay readable");
 			await w.host.root(
 				async (ctx) => {
 					const held = await ctx.get(Workspace, { workspace: session });
 					assert.ok(held.info.value.present, "state stays readable");
-					await assert.rejects(held.setName!({ name: "renamed" }, ctx), restoring);
+					await assert.rejects(held.setName!({ name: "renamed" }, ctx), isRestoreRefusal);
 				},
 				context,
 				{ principal: { kind: "worker", session: sessionOf(session) } },
@@ -361,7 +364,7 @@ describe("a restore under way", () => {
 			() => asked.mock.calls.find((call) => call.arguments[0] === Seeded.name),
 			(call) => call !== undefined,
 		);
-		await assert.rejects(refused!.result!, restoring);
+		await assert.rejects(refused!.result!, isRestoreRefusal);
 		// Read on disk, not through `OneThing` (a holder of it asks for the seeded thing itself).
 		const seeded = () => w.rows("things").some((row) => row.kind === Seeded.name);
 		assert.equal(seeded(), false, "no seeded thing while the restore runs");
@@ -489,10 +492,10 @@ describe("a restore under way", () => {
 		const problem = { message: { namespace: "test", key: "stuck", params: [] }, details: "the mark stays" };
 		assert.equal(things.stuckRestore.value, null);
 		const { restore } = await things.beginRestore({ kind: Chained.name }, context);
-		await things.restoreStuck({ restore, problem }, context);
+		await things.markRestoreStuck({ restore, problem }, context);
 		assert.deepEqual(things.stuckRestore.value, problem, "kept with the gate");
 		const other = "not-this-one" as typeof restore;
-		await assert.rejects(things.restoreStuck({ restore: other, problem }, context), (error) =>
+		await assert.rejects(things.markRestoreStuck({ restore: other, problem }, context), (error) =>
 			isChordError(error, "invalid"),
 		);
 		await things.endRestore({ restore }, context);
@@ -502,7 +505,7 @@ describe("a restore under way", () => {
 	it("refuses an owner's flag while it runs, and takes it once it ends", async () => {
 		const person = await store.createPerson({ name: "Other", madeBy: BY }, context);
 		const { restore } = await things.beginRestore({ kind: Chained.name }, context);
-		await assert.rejects(store.setOwner({ person, owner: true }, context), restoring);
+		await assert.rejects(store.setOwner({ person, owner: true }, context), isRestoreRefusal);
 		assert.equal((await store.persons.one.page({ person }, 1, context)).items[0]?.owner, false);
 		await things.endRestore({ restore }, context);
 		await store.setOwner({ person, owner: true }, context);
@@ -532,7 +535,7 @@ describe("a restore under way", () => {
 		const later = store.createPerson({ name: "second", madeBy: BY }, context).then(
 			() => true,
 			(error: unknown) => {
-				assert.ok(restoring(error), String(error));
+				assert.ok(isRestoreRefusal(error), String(error));
 				return false;
 			},
 		);
@@ -543,7 +546,7 @@ describe("a restore under way", () => {
 
 	it("is forgotten by a crash: the same data opens taking writes", async () => {
 		await things.beginRestore({ kind: Chained.name }, context);
-		await assert.rejects(area("before"), restoring);
+		await assert.rejects(area("before"), isRestoreRefusal);
 		await w.crash(context);
 		const other = await world(context, [], { at: w.path });
 		try {

@@ -306,9 +306,6 @@ const restoringOf = (world: BackupWorld) =>
 		}
 	});
 
-/** Whether `error` is the things layer's refusal while a restore is under way. */
-const restoreInProgress = isRestoreRefusal;
-
 describe("a restore under way", () => {
 	it("takes no change in Pi: a session made meanwhile is refused; cancelled, it drops what it staged and changes are taken again", async () => {
 		await withBackup(
@@ -326,10 +323,10 @@ describe("a restore under way", () => {
 				const store = await thingsStore(world.t.host, context);
 				await assert.rejects(
 					store.createPerson({ name: "Leo", madeBy: BY }, context),
-					restoreInProgress,
+					isRestoreRefusal,
 					"no change taken meanwhile",
 				);
-				await assert.rejects(newSession(world, "during"), restoreInProgress);
+				await assert.rejects(newSession(world, "during"), isRestoreRefusal);
 				await asOwner(world, (backup, ctx) => backup.cancelRestore({}, ctx));
 				await refused(restoring, "invalid", "restoreCancelled");
 				assert.deepEqual(await restoringOf(world), {
@@ -524,11 +521,15 @@ describe("a restore under way", () => {
 				held.resume.reject(new Error("mark sync failed"));
 				await refused(restoring, "invalid", "restoreStuck");
 				assert.ok(existsSync(held.mark), "the mark is still there");
-				await assert.rejects(newSession(world, "after"), restoreInProgress, "the Pi stays held");
-				assert.deepEqual(await restoringOf(world), {
-					kind: "stuck",
-					problem: { message: messages.message("restoreStuck"), details: "mark sync failed" },
-				});
+				await assert.rejects(newSession(world, "after"), isRestoreRefusal, "the Pi stays held");
+				assert.deepEqual(
+					await restoringOf(world),
+					{
+						kind: "stuck",
+						problem: { message: messages.message("restoreStuck"), details: "mark sync failed" },
+					},
+					"the card shows the restore stuck",
+				);
 			} finally {
 				await chmod(dir, 0o700);
 			}
@@ -696,7 +697,7 @@ describe("a restore under way", () => {
 			}
 			await reloadBackup(world, caught);
 			assert.ok(existsSync(held.mark));
-			await assert.rejects(newSession(world, "after"), restoreInProgress);
+			await assert.rejects(newSession(world, "after"), isRestoreRefusal);
 			assert.equal((await restoringOf(world)).kind, "stuck", "the new code still says why the Pi is held");
 		});
 	});
@@ -725,7 +726,7 @@ describe("a restore under way", () => {
 					(now) => now.kind === "stuck",
 				);
 				assert.ok(existsSync(held.mark));
-				await assert.rejects(newSession(world, "after"), restoreInProgress);
+				await assert.rejects(newSession(world, "after"), isRestoreRefusal);
 			} finally {
 				await chmod(dir, 0o700);
 			}
@@ -752,7 +753,7 @@ describe("a restore under way", () => {
 			held.resume.reject(new Error("mark sync failed"));
 			await refused(restoring, "invalid", "restoreStuck");
 			assert.equal(existsSync(held.mark), false);
-			await assert.rejects(newSession(world, "after"), restoreInProgress);
+			await assert.rejects(newSession(world, "after"), isRestoreRefusal);
 			assert.equal((await restoringOf(world)).kind, "stuck");
 		});
 	});
@@ -776,6 +777,41 @@ describe("a restore under way", () => {
 			} finally {
 				await chmod(stagedDir(world.dataDir), 0o700);
 			}
+		});
+	});
+
+	it("tells the command why when the backup plugin is reloaded mid-pull", async (t) => {
+		// Astra's probe (Q6 r4): `p4 restore` heard "pi.backup.onboarding: released" instead of the reload's words.
+		const caught = catchLoads(t);
+		const ended = t.mock.method(RestoreGate.prototype, "end");
+		await withBackup(async (world) => {
+			await supervise(world.t.host);
+			await backedUp(world, "a");
+			const entered = Promise.withResolvers<void>();
+			t.mock.method(
+				FileSystemSyncRemote.prototype,
+				"sessions",
+				async (_cursor: string | undefined, ctx: Context) => {
+					entered.resolve();
+					return new Promise<never>((_resolve, reject) => {
+						const signal = ctx.abortSignal!;
+						signal.throwIfAborted();
+						signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+					});
+				},
+			);
+			const command = (await world.t.host.registry(ServerCommands, context)).value.get("backup-restore")!;
+			const restoring = command.run(context, { from: { kind: "folder", path: world.folder }, device: "a" });
+			await entered.promise;
+			await reloadBackup(world, caught);
+			const answer = await restoring;
+			await eventually(
+				() => ended.mock.calls.some((call) => call.result),
+				(released) => released,
+			);
+			assert.equal((await restoringOf(world)).kind, "idle");
+			await newSession(world, "after");
+			assert.deepEqual(answer, { kind: "refused", text: messages.render(messages.message("restoreReloaded")) });
 		});
 	});
 

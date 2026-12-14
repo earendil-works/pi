@@ -142,12 +142,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "backup: the staged Pi could not be unmarked: mark sync failed",
 	},
 	{
-		rule: "Q6: a stuck restore stays shown across a reload",
+		rule: "Q6: a stuck restore is shown, kept with the gate (its one keeper), across a reload too",
 		file: `${B}/onboarding.ts`,
-		find: "\t\t\t\tawait things.restoreStuck({ restore: gate, problem }, BACKGROUND_CONTEXT);\n",
+		find: "\t\t\t\tawait things.markRestoreStuck({ restore: gate, problem }, BACKGROUND_CONTEXT);\n",
 		replace: "",
 		tests: [`${B}/test/onboarding.test.ts`],
-		fails: "the new code still says why the Pi is held",
+		fails: "the card shows the restore stuck",
 	},
 	{
 		rule: "Q6: a reload's stop is told to the restore's caller",

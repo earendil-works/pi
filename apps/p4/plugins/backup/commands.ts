@@ -83,15 +83,18 @@ export function serveCommands(host: FacetHost<P4Principal>): void {
 		});
 	});
 	contribute(host, backupPlugin.id("restore-command"), (self) => {
-		const onboarding = self.get(Onboarding, {});
+		const runtime = self.registry(ServerRuntime);
 		const device = self.get(OneThing, { kind: ThisDevice.name });
 		self.contribute(ServerCommands, {
 			name: "backup-restore",
 			run: (context: Context, args) =>
 				answered(async () => {
 					const { from, device: whose } = checked(RestoreArgs, args);
-					await onboarding.restore(
-						{ target: targetOf(from, device.thing.value as MachineId), device: whose },
+					const target = targetOf(from, device.thing.value as MachineId);
+					// `Onboarding` through a root of the call's own, not this contribution's reference: a reload of the
+					// plugin ends that reference before a restore it stops can answer why (`restoreReloaded`).
+					await runtime.value.host.root(
+						async (ctx) => (await ctx.get(Onboarding, {})).restore({ target, device: whose }, ctx),
 						context,
 					);
 					return { kind: "restoring" };

@@ -5191,7 +5191,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   new; a reloaded backup plugin starts idle and may restore again. The one exception: a restore that failed once its
   mark may have been written takes the mark off first (durably), and if the mark can't be removed it is stuck: the Pi
   stays held, and its next start may become the restored Pi, which the card and the command say (never "nothing
-  changed"). Why it is stuck is kept with the gate (`Things.restoreStuck`, `stuckRestore`, in memory), so the backup
+  changed"). Why it is stuck is kept with the gate (`Things.markRestoreStuck`, `stuckRestore`, in memory), so the backup
   plugin's code shows it whenever it runs, one reloaded since included, also when the restore got stuck after its
   caller and its code had gone. A staged restore is never ended: the restart replaces the Pi, so the store it checked is
   the one replaced. Changes made elsewhere during the restore, in a plugin's own data outside the things layer (a
