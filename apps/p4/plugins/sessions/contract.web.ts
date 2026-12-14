@@ -1,6 +1,7 @@
 // The sessions plugin's page contract (`@earendil-works/p4/v1/web/sessions`, target §20, "Sessions in lists"): the
 // tokens of a session row's status mark (`SessionMark`; its component is the web facet's, `session-mark.tsx`, so a live
-// apply changes it on every open page), drawing `markOf`'s answer (`status.ts`), of the first-login ask (`FirstLogin`,
+// apply changes it on every open page), drawing a status and a failure's reason (a row's `markOf` and `reasonOf`,
+// `status.ts`), of the first-login ask (`FirstLogin`,
 // `first-login.tsx`), of the folder picker (`LocationPicker`, `location-picker.tsx`; the start screen's pill,
 // `StartLocationPicker`, over it) and of where a session runs (`SessionLocation`, `session-location.tsx`). A list draws
 // the mark's token per row: each reads the components' registry the page has, in its first render.
@@ -9,7 +10,7 @@ import type { MessageData, SessionId, WorkspaceId } from "@earendil-works/p4/v1"
 import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
 import { plugin } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
-import type { RowStatus } from "./status.ts";
+import type { SessionStatus } from "./status.ts";
 
 /** Where a session's conversation works, on the page (`conversation-location.ts`). */
 export { useConversationLocation } from "./conversation-location.ts";
@@ -23,19 +24,22 @@ export {
 	useMainConversation,
 	useSessionAgent,
 } from "./session-agent.ts";
-export { markOf, type RowStatus, type SessionStatus } from "./status.ts";
+export { markOf, type RowStatus, reasonOf, type SessionStatus } from "./status.ts";
 /** How long ago something happened, as session lists show it (`time-ago.ts`). */
 export { TimeAgo } from "./time-ago.ts";
 
 /** The plugin's names on the page: its component tokens. */
 const sessionsWeb = plugin("pi.sessions");
 
-/** What `SessionMark` takes: the row (see `RowStatus`). */
-export type SessionMarkProps = { readonly row: RowStatus };
+/**
+ * What `SessionMark` takes: the status it draws (a row's `markOf`, or any status a list knows: a subagent's run) and,
+ * for a failed one, its reason (a row's `reasonOf`).
+ */
+export type SessionMarkProps = { readonly status: SessionStatus; readonly reason?: string | undefined };
 
 /**
- * A session row's status mark (`session-mark.tsx`): `markOf`'s answer drawn, a failed one with the summary's reason as
- * its name and tooltip, its accessible name the status; an empty slot for an idle one.
+ * A status mark (`session-mark.tsx`): `status` drawn, a failed one with `reason` as its name and tooltip, its
+ * accessible name the status; an empty slot for an idle one.
  */
 export const SessionMark = sessionsWeb.component<SessionMarkProps>("session-mark");
 

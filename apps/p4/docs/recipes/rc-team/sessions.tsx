@@ -10,7 +10,7 @@ import {
 	useSelection,
 	type WorkspaceViewProps,
 } from "@earendil-works/p4/v1/web";
-import { markOf, SessionMark } from "@earendil-works/p4/v1/web/sessions";
+import { markOf, reasonOf, SessionMark } from "@earendil-works/p4/v1/web/sessions";
 import { memo } from "react";
 import { TeamSessions } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -40,9 +40,10 @@ export function Sessions({ workspace }: WorkspaceViewProps<undefined>) {
 
 /** One session: a link to it, its mark and name, bold while unread. */
 const SessionRow = memo(function SessionRow({ row, href }: { readonly row: SelectionRow; readonly href: string }) {
+	const status = markOf(row);
 	return (
-		<ButtonLink hierarchy="tertiary" className={markOf(row) === "unread" ? styles.unread : undefined} href={href}>
-			<SessionMark row={row} /> {row.name}
+		<ButtonLink hierarchy="tertiary" className={status === "unread" ? styles.unread : undefined} href={href}>
+			<SessionMark reason={reasonOf(row)} status={status} /> {row.name}
 		</ButtonLink>
 	);
 });

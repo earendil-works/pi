@@ -15,7 +15,7 @@ import { IconButton, Tooltip } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { ChatBubbleIcon, useMessages, useMessageText, useWorkspace } from "@earendil-works/p4/v1/web";
-import { markOf, type RowStatus, SessionLocation, SessionMark } from "@earendil-works/p4/v1/web/sessions";
+import { markOf, type RowStatus, reasonOf, SessionLocation, SessionMark } from "@earendil-works/p4/v1/web/sessions";
 import { SubagentTitle } from "@earendil-works/p4/v1/web/subagents";
 import { type ReactNode, useMemo } from "react";
 import styles from "./coding.module.css";
@@ -132,7 +132,7 @@ function HeaderMark({ session }: { readonly session: SessionId }) {
 	const shown = markOf(mark);
 	return (
 		<span className={styles.titleMark} data-coding-title-mark={shown}>
-			{shown === "idle" ? <ChatBubbleIcon /> : <SessionMark row={mark} />}
+			{shown === "idle" ? <ChatBubbleIcon /> : <SessionMark reason={reasonOf(mark)} status={shown} />}
 		</span>
 	);
 }

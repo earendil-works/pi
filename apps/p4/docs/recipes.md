@@ -2063,7 +2063,7 @@ import {
   useSelection,
   type WorkspaceViewProps,
 } from "@earendil-works/p4/v1/web";
-import { markOf, SessionMark } from "@earendil-works/p4/v1/web/sessions";
+import { markOf, reasonOf, SessionMark } from "@earendil-works/p4/v1/web/sessions";
 import { memo } from "react";
 import { TeamSessions } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -2092,16 +2092,18 @@ export function Sessions({ workspace }: WorkspaceViewProps<undefined>) {
 
 /** One session: a link to it, its mark and name, bold while unread. */
 const SessionRow = memo(function SessionRow({ row, href }: { readonly row: SelectionRow; readonly href: string }) {
+  const status = markOf(row);
   return (
-    <ButtonLink hierarchy="tertiary" className={markOf(row) === "unread" ? styles.unread : undefined} href={href}>
-      <SessionMark row={row} /> {row.name}
+    <ButtonLink hierarchy="tertiary" className={status === "unread" ? styles.unread : undefined} href={href}>
+      <SessionMark reason={reasonOf(row)} status={status} /> {row.name}
     </ButtonLink>
   );
 });
 ```
 
-- A level's children carry them too: `<SessionMark row={child.presence} />` for each present child. A token reads the
-  `Components` registry on its first render already, so each row draws it as it is.
+- A level's children carry them too: `<SessionMark reason={reasonOf(child.presence)} status={markOf(child.presence)} />`
+  for each present child. A token reads the `Components` registry on its first render already, so each row draws it
+  as it is.
 - A session known by its id is a link (`useLinks().href({ kind: "workspace", workspace })`): no read per row; the
   page finds its path on arrival.
 - A row never marked is never unread: no mark is written when a session is made.

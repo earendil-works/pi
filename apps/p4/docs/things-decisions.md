@@ -1581,9 +1581,9 @@ builds it.
      - **One status rule for every sidebar:** `markOf(row)` (failed, then working, then unread, else idle; unread
        came before working until 2026-12-09, when a session told to sleep showed unread mid-run: a run under way now
        shows working, and the summary's `answeredAt` is the newest final answer, no step of a run) and
-       `<SessionMark row />`, page functions of the sessions plugin's web contract over any row's facts, summary and
-       marks (a Selection's row, or a level's child's presence); every row carries every mark its viewer has stored, so
-       drawing unread needs no filter. A session sets no "needs you" (no producer: approvals are a plugin's harness
+       `reasonOf(row)` (a failed row's reason), page functions of the sessions plugin's web contract over any row's facts,
+       summary and marks (a Selection's row, or a level's child's presence), drawn by `<SessionMark status reason? />`;
+       every row carries every mark its viewer has stored, so drawing unread needs no filter. A session sets no "needs you" (no producer: approvals are a plugin's harness
        part).
 195. DECIDED (Mario, 2026-12-02: "drop seeds", then "drop" for what only seeds used; the main session for Coding's fixed
      coding tools and subagents and for leaving the first-login ask and a project's start folder open; built with

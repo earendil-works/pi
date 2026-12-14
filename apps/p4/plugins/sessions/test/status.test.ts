@@ -1,15 +1,15 @@
 // A session row's status (`status.ts`, `markOf`; target §20): failed, then working, then unread, else idle, over every
 // combination of attention and read state (a run under way is working, whatever it answered before), for a Selection's
 // row and a level's child (its presence); a row without the read mark stored is never unread, nor one whose summary has
-// no answer yet. `SessionMark` drawing them: `session-mark.test.tsx` (page stand-ins), its look in a browser
-// `session-mark.test.ts`.
+// no answer yet; a failed row's reason (`reasonOf`) is its summary's text. `SessionMark` drawing them:
+// `session-mark.test.tsx` (page stand-ins), its look in a browser `session-mark.test.ts`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ChildPresence, SelectionRow } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { ReadAt } from "../contract.ts";
-import { markOf, type SessionStatus } from "../status.ts";
+import { markOf, reasonOf, type SessionStatus } from "../status.ts";
 
 const ATTENTIONS = ["none", "working", "needs-you", "failed"] as const;
 
@@ -74,5 +74,11 @@ describe("a session row's status", () => {
 			markOf({ ...selectionRow("none", 1200), marks: { "coding.pinned": true, "other.read-at": 1 } }),
 			"idle",
 		);
+	});
+
+	it("reads a failed row's reason from its summary: a text only", () => {
+		assert.equal(reasonOf({ attention: "failed", summary: { reason: "no_model" }, marks: {} }), "no_model");
+		assert.equal(reasonOf({ attention: "failed", summary: { reason: 3 }, marks: {} }), undefined);
+		assert.equal(reasonOf({ attention: "failed", summary: null, marks: {} }), undefined);
 	});
 });
