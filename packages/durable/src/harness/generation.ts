@@ -824,6 +824,56 @@ async function streamResponse(
 	}
 }
 
+/** What the person can read, or a round the host can run: text with a non-blank body,
+ * or at least one call that names a tool. A call whose name never arrived is not
+ * runnable, so it does not make an answer. */
+function readableAnswer(message: AssistantMessage, calls: readonly ToolCall[]): boolean {
+	for (const part of message.content) {
+		if (part.type === "text" && part.text.trim() !== "") return true;
+	}
+	return calls.length > 0 && calls.every((call) => typeof call.name === "string" && call.name !== "");
+}
+
+/** The sentence a spent repair leaves in the thread. It is the person's next move, not
+ * a stack trace: the turn is over and they can ask again. */
+const INCOMPLETE_ANSWER = "The agent stopped without answering. Ask it what happened.";
+
+/**
+ * A terminal message with nothing to read and nothing to run (pc-tenant #1577, measured
+ * on the tutto slice 2026-12-14): the provider ended the completion — a tool call cut
+ * before its name arrived, or a model that stopped inside its own reasoning — and
+ * committing it as the answer ends the turn on an empty item, in silence.
+ *
+ * The same request is retried under the retry policy, and the empty message is NOT
+ * committed, so the context the model sees is the one it just failed to answer. A retry
+ * that is spent ends the run with INCOMPLETE_ANSWER, which the client shows.
+ */
+async function incompleteAnswer(runtime: Runtime, request: Request, context: Context): Promise<void> {
+	const conversationId = runtime.conversationId;
+	const { attempt } = request;
+	const policy = runtime.settings.retry;
+	const retry = policy.enabled && attempt <= policy.maxRetries;
+	if (retry) {
+		const from = runtime.now();
+		const until = from + retryDelayMs(policy, attempt);
+		await runtime.commit(async (tx): Promise<Next> => {
+			(await tx.doc(LiveDoc, conversationId)).generation = { attempt, retry: { from, at: until, error: INCOMPLETE_ANSWER } };
+			const checkpoint = { phase: "retry", attempt, until } as const;
+			return { status: "sleeping", checkpoint, until };
+		}, context);
+		return;
+	}
+	await runtime.commit(async (tx): Promise<Next> => {
+		const failure = await prepareFailure(tx, runtime);
+		const live = await tx.doc(LiveDoc, conversationId);
+		await endFailedRun(tx, runtime, live, failure, { status: "unanswered", reason: "empty_answer", detail: INCOMPLETE_ANSWER });
+		return {
+			status: "terminal",
+			outcome: { status: "failed", error: { message: INCOMPLETE_ANSWER, detail: { reason: "empty_answer" } } },
+		};
+	}, context);
+}
+
 /** Classify a terminal provider message in one commit that also clears the partial. */
 async function classify(
 	runtime: Runtime,
@@ -861,10 +911,16 @@ async function classify(
 	}
 	await runtime.hooks.each("afterResponse", (hook) => hook(message, runtime, context));
 	const calls = message.content.filter((content): content is ToolCall => content.type === "toolCall");
+	// A stop is not an answer when it carries neither text nor a callable call: retry the
+	// same request instead of committing an empty answer (pc-tenant #1577).
+	const stopped = message.stopReason === "stop" || message.stopReason === "length" || message.stopReason === "toolUse";
+	if (stopped && !readableAnswer(message, calls)) {
+		return incompleteAnswer(runtime, request, context);
+	}
 	if (message.stopReason === "toolUse" && calls.length > 0) {
 		return startToolRound(runtime, request, message, calls, context);
 	}
-	if (message.stopReason === "stop" || message.stopReason === "length" || message.stopReason === "toolUse") {
+	if (stopped) {
 		return answer(runtime, message, context);
 	}
 	// The retry and compaction policies govern the next attempt, so they are read now rather than pinned at preparation.
