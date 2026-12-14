@@ -3,8 +3,8 @@
 // Retry: the list draws the gap again at every frame it stays in range).
 
 import { Button, Text } from "@earendil-works/elanor-react";
-import { useMessages } from "@earendil-works/p4/v1/web";
-import { useEffect, useSyncExternalStore } from "react";
+import { useAction, useMessages } from "@earendil-works/p4/v1/web";
+import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 import { messages } from "../messages.ts";
 import type { Gap } from "../rows.ts";
 import { useTranscript } from "../transcript-context.ts";
@@ -14,13 +14,14 @@ import styles from "./rows.module.css";
 export function EdgeRow() {
 	const { t } = useMessages(messages);
 	const { model } = useTranscript();
+	const { run } = useAction();
 	const earlier = useSyncExternalStore(model.subscribe, () => model.earlier());
 	switch (earlier) {
 		case "failed":
 			return (
 				<Failed
 					text={t("earlierFailed")}
-					onRetry={model.retryEarlier}
+					onRetry={() => model.retryEarlier(run)}
 					data={{ "data-transcript-edge": "failed" }}
 				/>
 			);
@@ -46,11 +47,18 @@ function Edge({ text, value }: { readonly text: string; readonly value: string }
 export function GapRow({ gap }: { readonly gap: Gap }) {
 	const { t } = useMessages(messages);
 	const { model } = useTranscript();
+	const action = useAction();
 	const failed = useSyncExternalStore(model.subscribe, () => model.gapFailed(gap));
-	useEffect(() => model.fillGap(gap), [model, gap]);
+	// The run of the language now: a language change loads nothing again.
+	const run = useEffectEvent(action.run);
+	useEffect(() => model.fillGap(gap, run), [model, gap]);
 	if (failed)
 		return (
-			<Failed text={t("gapFailed")} onRetry={() => model.retryGap(gap)} data={{ "data-transcript-gap": "failed" }} />
+			<Failed
+				text={t("gapFailed")}
+				onRetry={() => model.retryGap(gap, action.run)}
+				data={{ "data-transcript-gap": "failed" }}
+			/>
 		);
 	return (
 		<Text className={styles.edge} data-transcript-gap="">

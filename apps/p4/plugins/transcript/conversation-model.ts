@@ -5,11 +5,15 @@
 // ledger (Durable's `pi.usage`, changed only by the commits that record a response), and the live slices
 // (`LiveStore`). Components subscribe to the items (a commit, a page) and the ledger, or to one live slice; nothing
 // they hear of re-renders the others. One model per held feed, kept by the facet's `ConversationModels` while the feed
-// lives; it follows the view while something subscribes.
+// lives; it follows the view while a part holding the feed follows it (`follow`: every part that shows the
+// conversation, through `useConversationHold`, so a part listening to its items or a live slice alone is covered).
+// Every call it makes (the watch, a page, a gap) goes through the run of the component that asked for it
+// (`useAction`): the model has no context of its own.
 
-import { BACKGROUND_CONTEXT, type Context, reportError, withAbortSignal } from "@earendil-works/p4/v1";
+import { type Context, reportError, withAbortSignal } from "@earendil-works/p4/v1";
 import type { EntriesPage, EntriesQuery, ImageRef } from "@earendil-works/p4/v1/sessions";
 import {
+	type Action,
 	ConversationTranscript,
 	type ConversationView,
 	type EntryLoader,
@@ -38,7 +42,7 @@ type FeedWatch = {
 
 /**
  * What the model has: nothing yet, a conversation that isn't there, the view's watch failed or its latest value did
- * (until a value comes again, or it is followed again: Retry, the next first subscriber), or the conversation.
+ * (until a value comes again, or it is followed again: Retry, the next first follower), or the conversation.
  */
 export type ModelState = "waiting" | "missing" | "failed" | "ready";
 
@@ -47,6 +51,9 @@ export type ModelState = "waiting" | "missing" | "failed" | "ready";
  * press: the list asks for earlier entries at every scroll frame), or the conversation's start reached.
  */
 export type Earlier = "more" | "loading" | "failed" | "start";
+
+/** A component's run (`useAction`'s), through which the model makes a call. */
+export type Run = Action["run"];
 
 /** One page of earlier entries or of a gap: as many as `entries` answers at most. */
 const PAGE = 100;
@@ -63,13 +70,13 @@ export class ConversationModel {
 	/** The gaps whose last load failed: each waits for `retryGap`, a press (a drawn gap would load again at once). */
 	readonly #failedGaps = new WeakSet<Gap>();
 	readonly #listeners = new Set<() => void>();
-	/** The model's listeners and the live store's together: the view is followed while there is one. */
+	/** How many parts follow the view now: the first starts the watch, the last one gone stops it. */
 	#followers = 0;
 	#watch: { readonly abort: AbortController; handle: FeedWatch | undefined } | undefined;
 
 	constructor(feed: FeedRef, schedule: Schedule) {
 		this.feed = feed;
-		this.live = new LiveStore(schedule, { first: () => this.#hold(), last: () => this.#release() });
+		this.live = new LiveStore(schedule);
 		this.#transcript = new ConversationTranscript(loaderOf(feed), { pageSize: PAGE });
 	}
 
@@ -99,82 +106,87 @@ export class ConversationModel {
 	}
 
 	/**
-	 * Calls `listener` when the items, the ledger, `state` or `earlier` change; the first subscriber (this or a live
-	 * slice's) starts following the view. One function for the model's life (`useSyncExternalStore` subscribes again
-	 * whenever its `subscribe` changes: a new one per render would let go of the view and follow it again after every
-	 * render).
+	 * Calls `listener` when the items, the ledger, `state` or `earlier` change. One function for the model's life
+	 * (`useSyncExternalStore` subscribes again whenever its `subscribe` changes).
 	 */
 	readonly subscribe = (listener: () => void): (() => void) => {
-		// One entry per subscription, so the same function subscribed twice is two followers until both end.
+		// One entry per subscription, so the same function subscribed twice hears twice until both end.
 		const entry = () => listener();
 		this.#listeners.add(entry);
-		this.#hold();
 		return () => {
-			if (this.#listeners.delete(entry)) this.#release();
+			this.#listeners.delete(entry);
 		};
 	};
 
-	/** Loads the page before the oldest entry held (one load at a time; none after a failure until `retryEarlier`). */
-	loadEarlier(): void {
+	/**
+	 * Follows the view until the returned function is called (once counts): the first follower starts the watch
+	 * through `run`, the last one gone stops it and settles the live slices.
+	 */
+	follow(run: Run): () => void {
+		this.#followers++;
+		if (this.#followers === 1) this.#follow(run);
+		let followed = true;
+		return () => {
+			if (!followed) return;
+			followed = false;
+			this.#followers--;
+			if (this.#followers === 0) this.#unfollow();
+		};
+	}
+
+	/**
+	 * Loads the page before the oldest entry held through `run` (one load at a time; none after a failure until
+	 * `retryEarlier`).
+	 */
+	loadEarlier(run: Run): void {
 		if (this.#earlier !== "more") return;
 		this.#earlier = "loading";
 		this.#notify();
-		this.#transcript.loadEarlier(BACKGROUND_CONTEXT).then(
-			(view) => this.#take(view.items, "more"),
-			(error: unknown) => {
-				this.#earlier = "failed";
-				this.#notify();
-				reportError("transcript: earlier entries", error, BACKGROUND_CONTEXT);
-			},
-		);
+		void run((ctx) => this.#transcript.loadEarlier(ctx)).then((loaded) => {
+			if (loaded.kind === "done") return this.#take(loaded.value.items, "more");
+			this.#earlier = "failed";
+			this.#notify();
+			reportError("transcript: earlier entries", loaded.error);
+		});
 	}
 
-	/** Loads the earlier page again after its load failed (the reader's Retry). */
-	readonly retryEarlier = (): void => {
+	/** Loads the earlier page again through `run` after its load failed (the reader's Retry). */
+	retryEarlier(run: Run): void {
 		if (this.#earlier !== "failed") return;
 		this.#earlier = "more";
-		this.loadEarlier();
-	};
-
-	/** Loads the next page of `gap` (none after a failure until `retryGap`). */
-	fillGap(gap: Gap): void {
-		if (this.#failedGaps.has(gap)) return;
-		this.#transcript.fillGap(gap, BACKGROUND_CONTEXT).then(
-			(view) => this.#take(view.items, this.#earlier),
-			(error: unknown) => {
-				this.#failedGaps.add(gap);
-				this.#notify();
-				reportError("transcript: a gap's entries", error, BACKGROUND_CONTEXT);
-			},
-		);
+		this.loadEarlier(run);
 	}
 
-	/** Loads `gap` again after its load failed (the reader's Retry). */
-	retryGap(gap: Gap): void {
+	/** Loads the next page of `gap` through `run` (none after a failure until `retryGap`). */
+	fillGap(gap: Gap, run: Run): void {
+		if (this.#failedGaps.has(gap)) return;
+		void run((ctx) => this.#transcript.fillGap(gap, ctx)).then((filled) => {
+			if (filled.kind === "done") return this.#take(filled.value.items, this.#earlier);
+			this.#failedGaps.add(gap);
+			this.#notify();
+			reportError("transcript: a gap's entries", filled.error);
+		});
+	}
+
+	/** Loads `gap` again through `run` after its load failed (the reader's Retry). */
+	retryGap(gap: Gap, run: Run): void {
 		if (!this.#failedGaps.has(gap)) return;
 		this.#failedGaps.delete(gap);
 		this.#notify();
-		this.fillGap(gap);
+		this.fillGap(gap, run);
 	}
 
-	/** Follows the view again after its watch or its latest value failed (the reader's Retry). */
-	readonly retry = (): void => {
+	/** Follows the view again through `run` after its watch or its latest value failed (the reader's Retry). */
+	retry(run: Run): void {
 		if (this.#state !== "failed" || this.#followers === 0) return;
-		this.#follow();
-	};
-
-	#hold(): void {
-		this.#followers++;
-		if (this.#followers === 1) this.#follow();
+		this.#follow(run);
 	}
 
-	#release(): void {
-		this.#followers--;
-		if (this.#followers === 0) this.#unfollow();
-	}
-
-	/** Starts a watch of the view, retiring the one before (a failed one Retry replaces): one watch at a time. */
-	#follow(): void {
+	/**
+	 * Starts a watch of the view through `run`, retiring the one before (a failed one Retry replaces): one watch at a
+	 * time.
+	 */
+	#follow(run: Run): void {
 		this.#stopWatch();
 		if (this.#state === "failed") {
 			this.#state = "waiting";
@@ -183,33 +195,32 @@ export class ConversationModel {
 		const abort = new AbortController();
 		const watch: { abort: AbortController; handle: FeedWatch | undefined } = { abort, handle: undefined };
 		this.#watch = watch;
-		this.feed.view.watch(withAbortSignal(abort.signal, BACKGROUND_CONTEXT)).then(
-			(handle) => {
-				if (abort.signal.aborted) {
-					void handle.stop();
-					return;
-				}
-				watch.handle = handle;
-				this.#merge(handle.value);
-				// A failed value shows as failed (the rows held are no longer current); the watch keeps listening, and
-				// its next value is current again.
-				handle.start(async (call) => {
-					if (abort.signal.aborted) return;
-					if (call.kind === "value") this.#merge(call.value);
-					else this.#fail(call.error);
-				});
-			},
-			(error: unknown) => {
+		void run((ctx) => this.feed.view.watch(withAbortSignal(abort.signal, ctx))).then((watched) => {
+			if (watched.kind === "failed") {
+				if (!abort.signal.aborted) this.#fail(watched.error);
+				return;
+			}
+			const handle = watched.value;
+			if (abort.signal.aborted) {
+				void handle.stop();
+				return;
+			}
+			watch.handle = handle;
+			this.#merge(handle.value);
+			// A failed value shows as failed (the rows held are no longer current); the watch keeps listening, and its
+			// next value is current again.
+			handle.start(async (call) => {
 				if (abort.signal.aborted) return;
-				this.#fail(error);
-			},
-		);
+				if (call.kind === "value") this.#merge(call.value);
+				else this.#fail(call.error);
+			});
+		});
 	}
 
 	#fail(error: unknown): void {
 		this.#state = "failed";
 		this.#notify();
-		reportError("transcript: the conversation's view", error, BACKGROUND_CONTEXT);
+		reportError("transcript: the conversation's view", error);
 	}
 
 	#stopWatch(): void {

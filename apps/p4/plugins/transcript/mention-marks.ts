@@ -8,11 +8,13 @@
 // the next draft asks again; the focus from outside and a new `check` ask about every chip again and replace them (a
 // grant may have changed meanwhile). An answer to an older ask is dropped, and so is an ask under way once the set of
 // chips changes; a failed ask keeps the marks and the answers as they were (a recheck cut short is owed: the next ask
-// asks about every chip). No `check`: nothing is asked, nothing marked.
+// asks about every chip). No `check`: nothing is asked, nothing marked. Each ask goes through the composer's latest
+// `useAction` run.
 
 import { Composer } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, withCancel } from "@earendil-works/p4/v1";
+import { withAbortSignal } from "@earendil-works/p4/v1";
 import { MENTIONS_MAX, type MentionAvailability } from "@earendil-works/p4/v1/mentions";
+import type { Action } from "@earendil-works/p4/v1/web";
 import type { Message, MessageChip } from "./chips.tsx";
 import type { ComposerProps } from "./contract.web.ts";
 
@@ -42,8 +44,8 @@ export const CHECK_PAUSE_MS = 300;
 
 const NONE: Marks = { unavailable: new Set() };
 
-/** The marks of a composer whose current `check` is `checkOf()`. */
-export function mentionMarks(checkOf: () => Check | undefined): MentionMarks {
+/** The marks of a composer whose current `check` is `checkOf()`, asked through its current run, `runOf()`. */
+export function mentionMarks(checkOf: () => Check | undefined, runOf: () => Action["run"]): MentionMarks {
 	let marked: Marks = NONE;
 	/** The draft's mention chips, each with its subject's key (`subjectKey`), made once as the chip comes. */
 	let chips: readonly Keyed[] = [];
@@ -82,26 +84,20 @@ export function mentionMarks(checkOf: () => Check | undefined): MentionMarks {
 		const questions = new Map<string, MentionChip>();
 		for (const { chip, key } of asked) if (all || !known.has(key)) questions.set(key, chip);
 		if (questions.size === 0) return show(asked);
-		const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
-		asking = { cancel };
-		check(
-			[...questions.values()].map(({ type, subject }) => ({ type, subject })),
-			context,
-		).then(
-			(answers) => {
-				if (context.abortSignal?.aborted === true) return;
-				const next = new Map(all ? [] : known);
-				for (const [index, key] of [...questions.keys()].entries()) next.set(key, answers[index]!);
-				known = next;
-				// A chip that left the draft while it was asked about keeps no answer.
-				keep();
-				if (all) everyChip = false;
-				show(asked);
-			},
-			() => {
-				// A failed ask (the worker away, the hold reloading) keeps the marks: the send decides again.
-			},
-		);
+		const ended = new AbortController();
+		asking = { cancel: () => ended.abort() };
+		const subjects = [...questions.values()].map(({ type, subject }) => ({ type, subject }));
+		void runOf()((ctx) => check(subjects, withAbortSignal(ended.signal, ctx))).then((answers) => {
+			// A failed ask (the worker away, the hold reloading) keeps the marks: the send decides again.
+			if (ended.signal.aborted || answers.kind === "failed") return;
+			const next = new Map(all ? [] : known);
+			for (const [index, key] of [...questions.keys()].entries()) next.set(key, answers.value[index]!);
+			known = next;
+			// A chip that left the draft while it was asked about keeps no answer.
+			keep();
+			if (all) everyChip = false;
+			show(asked);
+		});
 	};
 	return {
 		read: () => marked,

@@ -22,6 +22,7 @@ import {
 	type AssistantMessage,
 	type EntryRecord,
 	ErrorLine,
+	useAction,
 	useMessages,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
@@ -159,9 +160,10 @@ function Run(props: { readonly session: SessionId; readonly spot: StepsSpot; rea
 	useShowRun(session, spot.conversation, spot.run);
 	const state = useSyncExternalStore(model.subscribe, () => model.state());
 	const { t } = useMessages(messages);
+	const { run } = useAction();
 	if (state === "waiting") return <Said text={t("loading")} />;
 	if (state === "missing") return <Said text={t("missing")} />;
-	if (state === "failed") return <Failed error={t("conversationFailed")} onRetry={model.retry} />;
+	if (state === "failed") return <Failed error={t("conversationFailed")} onRetry={() => model.retry(run)} />;
 	return (
 		<TranscriptContext value={shared}>
 			<PictureViewer handle={pictures} urls={pictureUrls} />
@@ -248,6 +250,7 @@ const NO_STEPS: readonly Step[] = [];
 function FurtherBack({ earlier }: { readonly earlier: Exclude<Earlier, "start"> }) {
 	const { t } = useMessages(messages);
 	const { model } = useTranscript();
+	const { run } = useAction();
 	return (
 		<div className={styles.empty} data-transcript-steps="" data-transcript-further={earlier}>
 			<Text className={styles.muted} role={earlier === "failed" ? "alert" : undefined}>
@@ -260,7 +263,7 @@ function FurtherBack({ earlier }: { readonly earlier: Exclude<Earlier, "start"> 
 					data-transcript-load-earlier=""
 					density="compact"
 					hierarchy="secondary"
-					onClick={earlier === "failed" ? model.retryEarlier : () => model.loadEarlier()}
+					onClick={() => (earlier === "failed" ? model.retryEarlier(run) : model.loadEarlier(run))}
 				>
 					{earlier === "failed" ? t("retry") : t("loadEarlier")}
 				</Button>

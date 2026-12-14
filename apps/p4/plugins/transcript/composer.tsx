@@ -259,7 +259,14 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		() => (suggesting ? <MessageSuggestions named={named} scopes={scopes} where={where} /> : null),
 		[where, scopes, suggesting],
 	);
-	const marks = useMemo(() => mentionMarks(() => latest.current.props.check), []);
+	const marks = useMemo(
+		() =>
+			mentionMarks(
+				() => latest.current.props.check,
+				() => latest.current.run,
+			),
+		[],
+	);
 	useEffect(() => marks.close, [marks]);
 	// A check that arrives or changes (the hold went live, a reload) asks again, a restored draft's chips included; one
 	// that goes (Send withdrawn) clears the marks and drops an ask under way.

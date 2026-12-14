@@ -9,11 +9,13 @@
 // archived subagent's "Sending restores this subagent" for a reader with Archive on the agent thing, whose send
 // restores it first (`archiveAgent`) and then submits; a reader without Archive gets no composer there. No composer
 // shows while the agent thing loads, nor for a subagent while A's lists (its reports and its archived subagents,
-// read while a subagent's composer shows) do; a refused or failed agent thing or list says so where the composer goes. A pick and a send go out at once, unordered against each other: the session's settings reach the worker
+// read while a subagent's composer shows) do; a refused or failed agent thing or list says so where the composer
+// goes. A pick and a send go out at once, unordered against each other: the session's settings reach the worker
 // eventually, so a send right after a pick may still go to the previous model. Nothing for a reader without Send (no
-// disabled composer). It holds the same feed as the transcript (`useConversationHold`); its live slice `busy` keeps
-// the conversation's model following while it shows. It gives the field `check` over the conversation's `Mentions` on the same worker,
-// held only while the feed is held with Send (so asking never starts a worker the feed hadn't).
+// disabled composer). It holds the same feed as the transcript (`useConversationHold`, which keeps the conversation's
+// model following while it shows: its live slice `busy` included). It gives the field `check` over the
+// conversation's `Mentions` on the same worker, held only while the feed is held with Send (so asking never starts a
+// worker the feed hadn't).
 
 import { Composer as ElanorComposer } from "@earendil-works/elanor-react";
 import { type Context, type SessionId, uuidv7 } from "@earendil-works/p4/v1";

@@ -45,9 +45,6 @@ export type LiveSlices = {
  */
 export type SliceKey = keyof LiveSlices | `slot:${string}` | `nested:${string}`;
 
-/** Told when the store's first listener comes and its last goes (the model follows the view while it has one). */
-export type Listened = { first(): void; last(): void };
-
 /** Runs `flush` at the next frame; the returned function cancels it. */
 export type Schedule = (flush: () => void) => () => void;
 
@@ -83,13 +80,10 @@ export class LiveStore {
 	#inbox: unknown;
 	readonly #dirty = new Set<SliceKey>();
 	readonly #listeners = new Map<SliceKey, Set<() => void>>();
-	#count = 0;
-	readonly #listened: Listened | undefined;
 	#cancel: (() => void) | undefined;
 
-	constructor(schedule: Schedule, listened?: Listened) {
+	constructor(schedule: Schedule) {
 		this.#schedule = schedule;
-		this.#listened = listened;
 	}
 
 	/** Takes a view's documents: marks the slices that changed, to be shown at the next frame. */
@@ -139,16 +133,12 @@ export class LiveStore {
 			listeners = new Set();
 			this.#listeners.set(key, listeners);
 		}
-		// One entry per subscription, so the same function subscribed twice counts twice until both end.
+		// One entry per subscription, so the same function subscribed twice hears until both end.
 		const entry = () => listener();
 		listeners.add(entry);
-		this.#count++;
-		if (this.#count === 1) this.#listened?.first();
 		return () => {
 			if (!listeners.delete(entry)) return;
 			if (listeners.size === 0) this.#listeners.delete(key);
-			this.#count--;
-			if (this.#count === 0) this.#listened?.last();
 		};
 	}
 
