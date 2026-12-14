@@ -343,7 +343,7 @@ slotOf(host, Draft, notebook).set(""); // the same outside React: read, set, sub
 
 The rules (whole or paged, no caps, `more`): [plugins.md](plugins.md) §7. On the page:
 
-- Whole lists (`useThings`, `usePeople`, `useManagedThings`, `usePicker`) are sorted and filtered
+- Whole lists (`useThings`, `usePeople`, `useManagedThings`; the kit's `usePicker`) are sorted and filtered
   on the page (`compareNames`, `matchesWords`).
 - Paged lists (`useArchived`, `useSelection`, a kind's `listOf`) answer `{ rows, moreAfter }`; More calls `more`.
 - The paged World hooks (`useArchived`, `useSelection`) keep one list per screen: `screen` defaults to the history
@@ -677,7 +677,7 @@ const links = useLinks(); // one object while the drawing app, the link base and
 - **A view never writes the address.** Its host hands it its piece (after `-`) as `route: ViewRoute<R>`, parsed by
   the `RouteShape<R>` it registers; `go` pushes, `replace` replaces. Its `format` writes no segment `""`, `.` or `..`
   (no address carries one back: the address's formatters throw for it). A view hosting others passes `route.inner` on. A
-  `PageView` replacement maps its page's piece changes with `usePageStep(page, current)`.
+  `PageView` replacement maps its page's piece changes with `usePageStep(page, current)` (`/v1/web/kit`).
 
 ## Browser tests
 
@@ -800,7 +800,7 @@ code: "Identity").
 | `usePopup` on a menu | `plugins/chrome/account-menu.tsx` (`AccountPopup`), `plugins/things/rows.tsx` (`PickMenuRow`) |
 | A link: each entry a plain `href` | `plugins/chrome/app-switcher.tsx`, `plugins/chrome/app-tiles.tsx` |
 | A view's piece: `useHostedRoute`; a host mapping pieces to history | `src/things/hosted-route.ts` (`useHostedRoute`), `plugins/things/page-view.tsx` (`Shown`, `step`) |
-| `plugin(...).component`, `componentOf`, `useComponent` | `src/api/v1/web.ts` (`plugin`, `defineComponent`), `plugins/chrome/contract.web.ts` |
+| `plugin(...).component`, `componentOf`, `useComponent` | `src/api/v1/web.ts` (`plugin`), `src/api/v1/web/component-tokens.ts` (`defineComponent`), `plugins/chrome/contract.web.ts` |
 | Ticks decide what is offered | `plugins/things/workspace-settings.tsx` (`Manage`: `held.can.<tick>` per row) |
 | An action's failure in the plugin's words | `plugins/chrome/sign-out.ts`, `plugins/chrome/account-menu.tsx` (`AccountItems`) |
 | The viewport's form; a persisted layout on a stored page slot (`parse` for a recursive shape, `remove` for a denied target) | `plugins/layout/pane-layout.tsx` (`PaneLayout`), `plugins/layout/tree.ts`, `plugins/coding/area-grid.ts` (`Areas`, `parseAreaGrid`), `plugins/coding/session-frame.tsx` |

@@ -86,8 +86,10 @@ acme-tools/                          apps/p4/plugins/      (the root is one repo
 - **Imports:** the base's entry points: `@earendil-works/p4/v1`; `/v1/server`, `/v1/worker`, `/v1/web` in their
   facets; `/v1/testing` in `test/`. `/v1/web` is the author's index: what a plugin's pages use. `/v1/web/kit` beside it
   holds what only the base's component implementations and the page host use (the things and chrome plugins, a
-  replacement of a base token); a plugin drawing its own pages never needs it. A built-in plugin's contract files: `@earendil-works/p4/v1/<plugin>` (its
-  `contract.ts`) and `/v1/<facet>/<plugin>` (`contract.server.ts`, `.worker.ts`, `.web.ts`: only that facet's part):
+  replacement of a base token); a plugin drawing its own pages never needs it. A token's props are its own:
+  `ComponentProps<typeof SheetFrame>` (React's), never a props type of the index. A built-in plugin's contract files:
+  `@earendil-works/p4/v1/<plugin>` (its `contract.ts`) and `/v1/<facet>/<plugin>` (`contract.server.ts`, `.worker.ts`,
+  `.web.ts`: only that facet's part):
   the shared names from the one, the facet's from the other (`import { MachineV1 } from
   "@earendil-works/p4/v1/environments"`, `import { checkMachine } from "@earendil-works/p4/v1/server/environments"`). Your own files; other files of your root by relative path (copies); your
   npm dependencies (bundled). A web facet also gets the host packages (React, React DOM with `react-dom/client`,
