@@ -1923,9 +1923,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "page stand-ins: a thing's parties are seen from a place on its path only (ERNDL-1738 review)",
 		file: "src/api/v1/testing/page/model.ts",
-		find: "\t\t\t\tif (found !== undefined) return found.people ?? [];\n\t\t\t}\n\t\t\treturn [];",
+		find: "\t\t\tif (found !== undefined) return found.people ?? [];\n\t\t}\n\t\treturn [];",
 		replace:
-			"\t\t\t\tif (found !== undefined) return found.people ?? [];\n\t\t\t}\n\t\t\treturn this.#thingAt(thing)?.thing.people ?? [];",
+			"\t\t\tif (found !== undefined) return found.people ?? [];\n\t\t}\n\t\treturn this.#thingAt(thing)?.thing.people ?? [];",
 		tests: [PEOPLE],
 		fails: 'shows("Anna | none")',
 	},

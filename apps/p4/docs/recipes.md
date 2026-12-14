@@ -1592,15 +1592,15 @@ See: target [§8](target-api.md#8-workspaces-and-their-workspace-kinds).
 ### I want people to move a workspace
 
 A workspace moves with everything below it in one commit: `moveWorkspace({ workspace, to })` on its parent's
-`Workspace`, with Move there and at `to`; `moveReport` (same arguments, nothing written) says first what stops coming
-down. Ids, places, role rows and transcripts stay. On the page, `MoveDialog` picks a destination, shows the report and
+`Workspace`, with Move there and at `to`; `MovePreview { parent, workspace, to }` (held, live, nothing written) says
+first what stops coming down. Ids, places, role rows and transcripts stay. On the page, `MoveDialog` picks a destination, shows the report and
 moves; a row's Move to opens it, on a desktop and a phone alike.
 
 ```ts
 // rc-ops/test/ops.test.ts
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { Workspace, withTicks } from "@earendil-works/p4/v1";
+import { MovePreview, Workspace, withTicks } from "@earendil-works/p4/v1";
 import { Project } from "@earendil-works/p4/v1/coding";
 import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 
@@ -1612,10 +1612,11 @@ import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
       return (await makeWorkspace(things, Project, { workspace: pi, name: "Away", input: { folder }, by }, ctx)).workspace;
     });
     const parent = await as(owner, async (ctx) => {
-      const move = withTicks(await ctx.get(Workspace, { workspace: home }), "move")!; // Move on the parent, and at `to`
-      const report = await move.moveReport({ workspace: work, to: away }, ctx); // nothing written
+      // The report, live while held (Move on the parent); nothing written.
+      const preview = await ctx.get(MovePreview, { parent: home, workspace: work, to: away });
       // What comes down from Home now and won't below Away: the notebook and the model provider.
-      assert.deepEqual(report.things.map(({ name }) => name).sort(), ["Faux", "Groceries"]);
+      assert.deepEqual(preview.report.value.things.map(({ name }) => name).sort(), ["Faux", "Groceries"]);
+      const move = withTicks(await ctx.get(Workspace, { workspace: home }), "move")!; // Move on the parent, and at `to`
       await move.moveWorkspace({ workspace: work, to: away }, ctx); // one commit, with everything below it
       const info = (await ctx.get(Workspace, { workspace: work })).info.value;
       return info.present ? info.parent : undefined;

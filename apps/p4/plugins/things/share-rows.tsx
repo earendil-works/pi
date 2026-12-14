@@ -94,6 +94,7 @@ export const ShareRows = memo(function ShareRows({
 	const rows = people.kind === "ready" ? people.rows : undefined;
 	const roles = usePluginRoles(
 		share !== undefined || rows?.some((row) => row.extras.length > 0) === true ? { workspace, kind } : undefined,
+		share,
 	);
 	// The plugin roles' labels, made once per change of the roles: every party's row takes the same array.
 	const labels = useMemo(() => labelsOf(roles), [roles]);

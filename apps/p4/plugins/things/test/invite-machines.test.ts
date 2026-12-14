@@ -1,6 +1,6 @@
 // The invite sheet of a session (`invite-dialog.tsx`, target §10, §18; roles brief §7) in a browser, on the real store,
 // at both widths: it says the machines the session's own agents work on, apart from what the newcomer may use, those
-// they have a tick on only, kept from the first answer as the link changes. A file of its own beside
+// they have a tick on only, held once whatever the link (`InviteAgents`). A file of its own beside
 // `invite-sheet.test.ts`, within the mutation check's limit per file. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -44,7 +44,7 @@ for (const [form, viewport] of [
 						`document.querySelector("[data-things-invite-agent-machines]")?.textContent`,
 					),
 					"This session's agent works on: Box, This device",
-					"the agents' machines are kept from the first answer",
+					"the agents' machines stay as the link changes",
 				);
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {

@@ -99,6 +99,7 @@ describe("the lists' orders", () => {
 			workspace: ids.workspace(id),
 			kind: TestArea.name,
 			name,
+			leaf: false,
 			presence: { kind: "inert" },
 		});
 		assert.deepEqual(
@@ -138,6 +139,7 @@ describe("the rows", () => {
 			workspace: ids.workspace("w"),
 			kind: TestArea.name,
 			name: "W",
+			leaf: false,
 			presence: { kind: "present", touchedAt: ids.epochMs(1), attention: "none", summary: null, marks: {} },
 		};
 		assert.equal(checkValue(ChildRow, present), undefined);
@@ -146,6 +148,7 @@ describe("the rows", () => {
 				workspace: ids.workspace("w"),
 				kind: TestArea.name,
 				name: "W",
+				leaf: false,
 				presence: { kind: "inert" },
 			}),
 			undefined,
@@ -154,6 +157,7 @@ describe("the rows", () => {
 			workspace: ids.workspace("w"),
 			kind: TestArea.name,
 			name: "W",
+			leaf: false,
 			presence: { kind: "inert", touchedAt: ids.epochMs(1) },
 		};
 		assert.notEqual(checkValue(ChildRow, leaked), undefined);
@@ -181,6 +185,9 @@ describe("the rows", () => {
 // `endRestore`, `markRestoreStuck` and `stuckRestore`, a restore holding the things layer still; no stored member
 // changed. `Workspace` 4: a row's facts leave `info` for `activity`, given by `present`; no stored member changed.
 // `ShareList` 2 and `Locate` 4: a share row without `inherited` and `whenPrivate` (`PartyInherited`, `PrivatePreview`).
+// `Workspace` 5: the plugin roles offered (`roles`, given by `share`), which `setRole` checks; `moveReport` and
+// `invitePreview` leave for `MovePreview`, `InvitePreview` and `InviteAgents` (the store's `invitePreview` with them:
+// version 17); a child row's `leaf`; no stored member changed.
 describe("the lists' contracts", () => {
 	it("change their declaration only with their version", () => {
 		const pinned = [ThingsList, ManagedThingsList, ShareList, Locate, Workspace, ThingsStore, ArchivedList].map(
@@ -191,8 +198,8 @@ describe("the lists' contracts", () => {
 			["pi.things.managed-things-list", 2, "1d1cbd22f9c92cfd"],
 			["pi.things.share-list", 2, "9888cb7e1f5e56ad"],
 			["pi.things.locate", 4, "458c66dd6cbbdcb4"],
-			["pi.things.workspace", 4, "c199c529415d5784"],
-			["pi.things.store", 16, "02be75f15c6705d4"],
+			["pi.things.workspace", 5, "ddefd3eb7bc7908c"],
+			["pi.things.store", 17, "b0efe41ef835a983"],
 			["pi.things.archived-list", 2, "24f9a72bd0638b38"],
 		]);
 	});

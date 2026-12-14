@@ -116,10 +116,18 @@ export const ChildPresence = union([
 export type ChildPresence = Static<typeof ChildPresence>;
 
 /**
- * A workspace right below, as `Workspace.children` shows it: its id, workspace kind, name and how the caller stands
- * there (`presence`). Whether it is archived is the archive list's: a workspace anyone holds is live.
+ * A workspace right below, as `Workspace.children` shows it: its id, workspace kind, name, whether it holds no
+ * workspaces (`leaf`: a leaf kind's, or one no plugin registers now; a move takes nothing into it), decided from the
+ * server's catalog and live as a kind is installed or uninstalled, and how the caller stands there (`presence`). Whether
+ * it is archived is the archive list's: a workspace anyone holds is live.
  */
-export const ChildRow = obj({ workspace: WorkspaceId, kind: KindName, name: str(), presence: ChildPresence });
+export const ChildRow = obj({
+	workspace: WorkspaceId,
+	kind: KindName,
+	name: str(),
+	leaf: bool(),
+	presence: ChildPresence,
+});
 
 /** A workspace right below (see `ChildRow`). */
 export type ChildRow = Static<typeof ChildRow>;

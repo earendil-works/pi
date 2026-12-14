@@ -74,6 +74,7 @@ import {
 	ThingRowOrder,
 } from "../../../../things/lists.ts";
 import type { PersonInfo } from "../../../../things/person.ts";
+import { NO_ROLES, type OfferedRoles } from "../../../../things/plugin-roles.ts";
 import { SelectionRowOrder } from "../../../../things/selection-spec.ts";
 import {
 	idsOfText,
@@ -137,6 +138,8 @@ export type StandInPlace = {
 	readonly facts?: StandInFacts;
 	readonly marks?: RowMarks;
 	readonly makes?: Makes;
+	/** The plugin roles offered there (`Workspace.roles`, given with Share; by default none). */
+	readonly roles?: OfferedRoles;
 	readonly role?: Rung;
 	readonly people?: readonly StandInShareRow[];
 	readonly invites?: readonly StandInLink[];
@@ -244,6 +247,7 @@ type Place = {
 	showsThings: boolean;
 	facts: Required<StandInFacts>;
 	makes: Makes;
+	roles: OfferedRoles;
 	readonly role: Rung | undefined;
 	people: readonly StandInShareRow[];
 	invites: readonly StandInLink[];
@@ -397,8 +401,17 @@ export class StandInModel {
 		return this.#value(`makes:${id}`, (): Makes => this.#places.get(id)?.makes ?? NOTHING_TO_MAKE);
 	}
 
-	/** The places right below `workspace` the person is present or inert in, live, by id (`ChildRowOrder`). */
-	children(workspace: WorkspaceId): StandInRows<typeof ChildRowOrder.schema> {
+	/** The plugin roles offered at `workspace`, as seeded, live. */
+	roles(workspace: WorkspaceId): StandInValue<OfferedRoles> {
+		const id = this.resolved(workspace);
+		return this.#value(`roles:${id}`, (): OfferedRoles => this.#places.get(id)?.roles ?? NO_ROLES);
+	}
+
+	/**
+	 * The places right below `workspace` the person is present or inert in, live, by id (`ChildRowOrder`), each a leaf
+	 * unless its kind is among `containers` (the stand-ins' workspace kinds holding workspaces).
+	 */
+	children(workspace: WorkspaceId, containers: ReadonlySet<KindName>): StandInRows<typeof ChildRowOrder.schema> {
 		const id = this.resolved(workspace);
 		return this.#rowsOf(`children:${id}`, ChildRowOrder, () =>
 			(this.#places.get(id)?.children ?? []).flatMap((child): ChildRow[] => {
@@ -406,12 +419,14 @@ export class StandInModel {
 				const standing = this.standing(child);
 				if (standing === "none") return [];
 				const { name, kind } = place;
-				if (standing === "inert") return [{ workspace: child, kind, name, presence: { kind: "inert" } }];
+				const leaf = !containers.has(kind);
+				if (standing === "inert") return [{ workspace: child, kind, name, leaf, presence: { kind: "inert" } }];
 				return [
 					{
 						workspace: child,
 						kind,
 						name,
+						leaf,
 						presence: { kind: "present", ...place.facts, marks: this.#marksOf(child) },
 					},
 				];
@@ -880,6 +895,7 @@ export class StandInModel {
 			showsThings: seed.showsThings ?? true,
 			facts: { ...NO_FACTS, ...seed.facts },
 			makes: seed.makes ?? [],
+			roles: seed.roles ?? NO_ROLES,
 			role: seed.role,
 			people: seed.people ?? [],
 			invites: seed.invites ?? [],

@@ -1042,6 +1042,40 @@ describe("a workspace's children", () => {
 		});
 	});
 
+	// Page audit round 2 (base-things M5): the move dialog read the page's catalog to tell a leaf; the row says it now.
+	it("says which children hold no workspaces, by the server's catalog, live as a workspace kind goes and comes back", async () => {
+		await w.close(context);
+		w = await world(context, [{ name: EXTRA_PLUGIN, facet: extraFacetOf(true) }]);
+		store = await w.host.get(ThingsStore, {}, context);
+		pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+		const team = await level(pi, "Team");
+		const ann = await member("Ann", team);
+		await level(team, "Area");
+		await level(team, "Leaf", TestLeaf.name);
+		await level(team, "Extra", Extra.name);
+		const leaves = (held: ExpandedHold) =>
+			held
+				.children()
+				.map(({ name, leaf }) => `${name}:${leaf}`)
+				.sort()
+				.join();
+		await expanded(ann.principal, team, async (held, ctx) => {
+			assert.equal(leaves(held), "Area:false,Extra:false,Leaf:true", "the leaf kind's child holds none");
+			await w.reload(EXTRA_PLUGIN, context, extraFacetOf(false));
+			await until(
+				held.ref.children,
+				() => leaves(held) === "Area:false,Extra:true,Leaf:true",
+				within("Extra's kind gone: it holds none", ctx),
+			);
+			await w.reload(EXTRA_PLUGIN, context, extraFacetOf(true));
+			await until(
+				held.ref.children,
+				() => leaves(held) === "Area:false,Extra:false,Leaf:true",
+				within("Extra's kind back", ctx),
+			);
+		});
+	});
+
 	it("follows a child's facts and marks no list but a watched one: unwatched, nothing is attached", async () => {
 		const team = await level(pi, "Team");
 		const ann = await member("Ann", team);

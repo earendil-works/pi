@@ -14,6 +14,12 @@ const WORKSPACE_OBJECT = "test/things/workspace-object.test.ts";
 /** A restore under way: the things layer takes no change (`restores.ts`, page audit Q6). */
 const RESTORES = "test/things/restores.test.ts";
 
+/** The move dialog's read for one destination: its live report and the options' offers (`useMoveRead`, page audit). */
+const MOVE_READ = "test/use-move-read.test.tsx";
+
+/** The plugin roles a place offers and `setRole`'s check of `extras` (`Workspace.roles`, page audit). */
+const WORKSPACE_ROLES = "test/things/workspace-roles.test.ts";
+
 /** The page hooks' identity: each the same answer while nothing changed, the next one when something did. */
 const IDENTITY = "test/hook-identity.test.ts";
 
@@ -1130,7 +1136,7 @@ const RESHAPED: Mutation[] = [
 	{
 		rule: "target §8: a child the viewer doesn't see is inert, with no facts",
 		file: "src/things/world-view.ts",
-		find: "if (!this.#w.seesLine(this.state, line)) return { workspace, kind, name, presence: INERT };",
+		find: "if (!this.#w.seesLine(this.state, line)) return { workspace, kind, name, leaf, presence: INERT };",
 		replace: "",
 		tests: [WORKSPACE_OBJECT],
 	},
@@ -2221,7 +2227,7 @@ const SHARE: readonly Mutation[] = [
 		find: "([here, ...above]) => (here === undefined ? [] : [{ at: here.at, private: true }, ...above]),",
 		replace: "(walk) => walk,",
 		tests: ["test/things/list-objects.test.ts"],
-		fails: "Kim stays through Crew's row here",
+		fails: "Leo's row from Pi stops",
 	},
 	{
 		rule: "ERNDL-1503 step 3: Use inherited only over a row of the party's own",
@@ -2378,8 +2384,8 @@ const SHARE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1503 step 3: no preview while the target is undecided",
 		file: "plugins/things/invite-dialog.tsx",
-		find: "(share === undefined || undecided ? undefined : { share, role, thing, group })",
-		replace: "(share === undefined ? undefined : { share, role, thing, group })",
+		find: "share === undefined || target === undefined ? undefined : { workspace, thing, role, group: group ?? NO_GROUP },",
+		replace: "share === undefined ? undefined : { workspace, thing, role, group: group ?? NO_GROUP },",
 		tests: ["plugins/things/test/share-invite-target.test.ts"],
 		fails: "previews asked: One's alone",
 	},
@@ -2392,12 +2398,12 @@ const SHARE: readonly Mutation[] = [
 		fails: "Editor · from Global",
 	},
 	{
-		rule: "ERNDL-1503 step 3: the invite sheet keeps the agents' machines from the first answer",
+		rule: "ERNDL-1503 step 3: the invite sheet holds the agents' machines for a session (page audit: InviteAgents)",
 		file: "plugins/things/invite-dialog.tsx",
-		find: "agents.current ??= preview.value.agents;",
-		replace: "agents.current = preview.value.agents;",
+		find: "share === undefined ? undefined : { workspace, agentsOn: MachineV1.name },",
+		replace: "undefined,",
 		tests: ["plugins/things/test/invite-machines.test.ts"],
-		fails: "the agents' machines are kept from the first answer",
+		fails: "This session's agent works on: Box, This device",
 	},
 	{
 		rule: "ERNDL-1503 step 3: the agents' machines are those they have a tick on",
@@ -4144,6 +4150,102 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: ["test/things/list-objects.test.ts"],
 		fails: "no rows for a link its write would refuse",
+	},
+	{
+		rule: "a place's plugin roles are its things' kinds', here and from above (page audit)",
+		file: "src/things/access-rules.ts",
+		find: "\t\tfor (const { kind } of this.accessOf(workspace).things.values()) here.add(kind);\n",
+		replace: "",
+		tests: [WORKSPACE_ROLES],
+		fails: "a thread from above",
+	},
+	{
+		rule: "a thing's plugin roles are its own kind's (page audit)",
+		file: "src/things/access-rules.ts",
+		find: "\t\tif (thing !== undefined) {\n\t\t\tconst row = this.reads.things.get({ thing });",
+		replace: "\t\tif (thing === null) {\n\t\t\tconst row = this.reads.things.get({ thing });",
+		tests: [WORKSPACE_ROLES],
+		fails: "a role another kind offers, on a board's row",
+	},
+	{
+		rule: "setRole checks its extras (page audit)",
+		file: "src/things/store.ts",
+		find: "\t\t\t\t\t\t\textrasRefusal(asks, { workspace, thing }, party, extras);\n",
+		replace: "",
+		tests: [WORKSPACE_ROLES],
+		fails: "a name no kind here offers",
+	},
+	{
+		rule: "setRole's extras are offered here (page audit)",
+		file: "src/things/role-rows.ts",
+		find: "if (!names.has(extra) || seen.has(extra))",
+		replace: "if (seen.has(extra))",
+		tests: [WORKSPACE_ROLES],
+		fails: "a name no kind here offers",
+	},
+	{
+		rule: "setRole's extras name each role once (page audit)",
+		file: "src/things/role-rows.ts",
+		find: "if (!names.has(extra) || seen.has(extra))",
+		replace: "if (!names.has(extra))",
+		tests: [WORKSPACE_ROLES],
+		fails: "a role named twice",
+	},
+	{
+		rule: "setRole's extras are offered to the party's audience (page audit)",
+		file: "src/things/role-rows.ts",
+		find: '[party.kind === "agent" ? "agents" : "people"]',
+		replace: '["agents"]',
+		tests: [WORKSPACE_ROLES],
+		fails: "an agents' role on a person's row",
+	},
+	{
+		rule: "setRole's extras keep the roles the party's row holds (page audit)",
+		file: "src/things/role-rows.ts",
+		find: "\tconst held = asks.reads.roles.get({ at: thing ?? workspace, partyKey: partyKey(party) })?.extras ?? [];\n",
+		replace: "\tconst held: string[] = [];\n",
+		tests: [WORKSPACE_ROLES],
+		fails: "isn't offered here or is named twice",
+	},
+	{
+		rule: "a child row says whether it holds no workspaces (page audit)",
+		file: "src/things/world-view.ts",
+		find: "const leaf = !this.#w.holdsWorkspaces(kind);",
+		replace: "const leaf = false;",
+		tests: [WORKSPACE_OBJECT],
+		fails: "the leaf kind's child holds none",
+	},
+	{
+		rule: "a child of a kind no plugin registers holds no workspaces (page audit)",
+		file: "src/things/world.ts",
+		find: "holdsWorkspaces: (kind) => this.#catalogNow().workspaceKind(kind)?.leaf === false,",
+		replace: "holdsWorkspaces: (kind) => this.#catalogNow().workspaceKind(kind)?.leaf !== true,",
+		tests: [WORKSPACE_OBJECT],
+		fails: "Extra's kind gone: it holds none",
+	},
+	{
+		rule: "a move's read shows offers only for the choice they were read for (page audit)",
+		file: "src/things/use-move.ts",
+		find: "if (offered === undefined || offered.request !== request) return LOADING;",
+		replace: "if (offered === undefined) return LOADING;",
+		tests: [MOVE_READ],
+		fails: "no earlier reading's offers once A is chosen again",
+	},
+	{
+		rule: "a move's read drops an aborted read's offers (page audit)",
+		file: "src/things/use-move.ts",
+		find: "if (!abort.signal.aborted) setOffered({ request, answer });",
+		replace: "setOffered({ request, answer });",
+		tests: [MOVE_READ],
+		fails: "the aborted read of B shows nothing",
+	},
+	{
+		rule: "Share's More roles offers the server's roles for a place (page audit)",
+		file: "plugins/things/share-ticks.ts",
+		find: "const offered = useWatch(at !== undefined && at.kind === undefined ? share?.roles : undefined);",
+		replace: "const offered = useWatch(undefined);",
+		tests: ["plugins/things/test/share-names.test.ts"],
+		fails: "no kit lives here or above: no Operator",
 	},
 	{
 		rule: "the World's views: a viewer's last view closed takes it out of its parties' files",

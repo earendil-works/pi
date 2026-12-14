@@ -317,8 +317,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// (the sign-in plugin's `PeopleSignIns.endSignIns`). 9: `checkRecordThing` (named for what it checks). 10:
 	// `renameGroup` and `removeGroup`. 11: `removeMember` takes the caller, checked at the write's turn. 12: a person's
 	// group row's `home`. 13: `make`'s `key`. 14: `setOwner`. 15: `make`'s `fixed`. 16: `beginRestore`, `endRestore`,
-	// `markRestoreStuck` and `stuckRestore`.
-	version: 16,
+	// `markRestoreStuck` and `stuckRestore`. 17: no `invitePreview` (the World's `InvitePreview` list answers it).
+	version: 17,
 	params: {},
 	members: {
 		things: queries(ThingRow, {
@@ -551,26 +551,6 @@ export const ThingsStore = thingsPlugin.local("store", {
 		 * `workspace` and the group's manager check, asked at the write's turn; refused for none.
 		 */
 		removeGroup: method(obj({ workspace: WorkspaceId, group: GroupId, caller: opt(Caller) })),
-		/**
-		 * What a newcomer coming in by an invite like this would get on each thing at `workspace` the caller is let in on
-		 * (Share's invite preview; see `Workspace.invitePreview`): the link's rung at `workspace` or on `target`, with the
-		 * rows of `group`; and, apart, the things implementing `agentsOn` the place's own agents (a session's) work on now. Checked as `createInvite`
-		 * is (Share there, Admin on the thing, the group's manager); nothing written.
-		 */
-		invitePreview: method(
-			obj({
-				workspace: WorkspaceId,
-				target: opt(ThingId),
-				role: Rung,
-				group: opt(GroupId),
-				agentsOn: opt(KindName),
-				caller: opt(Caller),
-			}),
-			obj({
-				things: arr(obj({ thing: ThingId, ticks: arr(str()) })),
-				agents: arr(ThingId),
-			}),
-		),
 		/**
 		 * Writes an invite link to `workspace`, or to `target`'s thing there (target §10; see `Workspace.invite`): giving
 		 * `role`, for `uses` (1 when left out), valid `expires` ms (7 days when left out), joining `group`, made by `by` (a

@@ -51,7 +51,7 @@ import { SelectionRowOrder } from "../../../../things/selection-spec.ts";
 import { TargetNames, TargetThingOrder, TargetWorkspaceOrder } from "../../../../things/target-names.ts";
 import { Workspace } from "../../../../things/workspace.ts";
 import type { StandInCalls } from "./calls.ts";
-import { kindsViewOf } from "./kinds.ts";
+import { containerKinds, kindsViewOf } from "./kinds.ts";
 import type { PlaceGrant, StandInModel, StandInPerson } from "./model.ts";
 import { standInsPlugin } from "./plugin.ts";
 
@@ -174,7 +174,7 @@ export function serveStandIns(
 ): void {
 	host.serve(PlaceGrants, ({ workspace }, self) => ({ grant: model.grant(workspace).watch(self) }));
 	host.serve(ThingGrants, ({ workspace, thing }, self) => ({ grant: model.thingGrant(workspace, thing).watch(self) }));
-	serveWorkspace(host, model, calls);
+	serveWorkspace(host, model, calls, containerKinds(kinds.workspaceKinds));
 	serveLists(host, model, calls);
 	host.serve(
 		Locate,
@@ -253,8 +253,13 @@ const SET: "set"[] = ["set"];
 const NO_TICKS: "set"[] = [];
 
 /** Serves `Workspace` and its children's rows. */
-function serveWorkspace(host: FacetHost<P4Principal>, model: StandInModel, calls: StandInCalls): void {
-	host.serve(ChildRows, ({ workspace }, self) => ({ rows: model.children(workspace).ordered(self) }));
+function serveWorkspace(
+	host: FacetHost<P4Principal>,
+	model: StandInModel,
+	calls: StandInCalls,
+	containers: ReadonlySet<KindName>,
+): void {
+	host.serve(ChildRows, ({ workspace }, self) => ({ rows: model.children(workspace, containers).ordered(self) }));
 	host.serve(
 		Workspace,
 		(params, _principal, { workspace }, self) => {
@@ -265,6 +270,7 @@ function serveWorkspace(host: FacetHost<P4Principal>, model: StandInModel, calls
 				children: self.list("children", self.get(ChildRows, { workspace }).rows).value,
 				makes: () => model.makes(workspace).watch(self),
 				activity: () => model.activity(workspace).watch(self),
+				roles: () => model.roles(workspace).watch(self),
 				makeThing: answer("makeThing"),
 				makeWorkspace: answer("makeWorkspace"),
 				removeThing: answer("removeThing"),
@@ -272,7 +278,6 @@ function serveWorkspace(host: FacetHost<P4Principal>, model: StandInModel, calls
 				archiveWorkspace: answer("archiveWorkspace"),
 				removeWorkspace: answer("removeWorkspace"),
 				moveWorkspace: answer("moveWorkspace"),
-				moveReport: answer("moveReport"),
 				setName: answer("setName"),
 				setOpensWith: answer("setOpensWith"),
 				renameThing: answer("renameThing"),
@@ -283,7 +288,6 @@ function serveWorkspace(host: FacetHost<P4Principal>, model: StandInModel, calls
 				unsetRole: answer("unsetRole"),
 				setPrivate: answer("setPrivate"),
 				invite: answer("invite"),
-				invitePreview: answer("invitePreview"),
 				revokeInvite: answer("revokeInvite"),
 				makeGroup: answer("makeGroup"),
 				removeGroup: answer("removeGroup"),

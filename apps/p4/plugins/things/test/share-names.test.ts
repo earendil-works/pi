@@ -1,7 +1,7 @@
 // Share's names and parties (ERNDL-1503 step 3, review rounds 1 and 2: Astra 7, should 3 and item 27), in a browser
 // at both widths: a party no page of here admits has no Open in its sheet (a guest of one thing) and a link's
 // newcomer to one thing is a row that opens nothing, while a person the reader may see through a group opens from
-// both; a party's sheet offers an agents' plugin role on an agents' row only. Adding people and invite targets:
+// both; a party's sheet offers an agents' plugin role on an agents' row only, and only one a kind here offers. Adding people and invite targets:
 // `share-adding.test.ts`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -80,6 +80,34 @@ for (const [form, viewport] of [
 				await openParty(w, kim);
 				await w.shows(`${sheetOf(kim)} [data-things-party-role="${kim}"]`);
 				assert.ok(await w.gone(operator), "no agents' role on a person's row");
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		// Page audit round 2 (things-b M1): the page read the roles of every kind it listed; the server's `Workspace.roles`
+		// now offers those of the kinds here, the ones `setRole` accepts, live.
+		it("offers no plugin role of a kind with no thing here, and offers it once one comes", async () => {
+			const w = await pageWorld({
+				as: "admin",
+				viewport,
+				plugins: ["test/plugins/things-probe", "test/plugins/agent-kit"],
+			});
+			try {
+				const elsewhere = await w.workspace("Elsewhere", w.pi);
+				await w.thing("Kit", { kind: ids.kind("p4-test-agent-kit.kit"), workspace: elsewhere });
+				const chat = await w.workspace("Chat", w.pi, ids.kind("pi.sessions.session"));
+				const agents = partyKey({ kind: "agent", session: ids.session(chat) });
+				await w.role({ kind: "agent", session: ids.session(chat) }, "participant");
+				await w.probe("share");
+				await holder(w);
+				const operator = `${sheetOf(agents)} [data-things-party-extra="p4-test-agent-kit.operator"]`;
+				await openParty(w, agents);
+				await w.shows(`${sheetOf(agents)} [data-things-party-role="${agents}"]`);
+				assert.ok(await w.gone(operator), "no kit lives here or above: no Operator");
+				await w.thing("Kit here", { kind: ids.kind("p4-test-agent-kit.kit") });
+				await w.shows(operator);
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();

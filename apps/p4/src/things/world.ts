@@ -492,6 +492,7 @@ export class World {
 				clock,
 				// Only a registered leaf kind is a leaf: a workspace of a kind no plugin registers shows what is in it.
 				isLeaf: (kind) => this.#catalogNow().workspaceKind(kind)?.leaf === true,
+				holdsWorkspaces: (kind) => this.#catalogNow().workspaceKind(kind)?.leaf === false,
 				kindsOf: (rows) => this.#kindsOf(rows),
 				selects: (rows, kind) => selectsKind(rows, kind, this.#kinds(), this.#catalogNow()),
 				marks,
@@ -1348,6 +1349,7 @@ export class World {
 		if (!this.open) return undefined;
 		if (source.kind === "place") return this.#attachPlaced(source, observer);
 		if (source.kind === "inherited") return this.#attachInherited(source, observer);
+		if (source.kind === "roles") return this.#attachRoles(source, observer);
 		const reads = this.listReads();
 		const { workspace, asker } = source;
 		const spec = {
@@ -1358,6 +1360,23 @@ export class World {
 		const value = this.#fileList(new ValueSource({ workspace, asker, ...spec }, observer));
 		const answer = value.start();
 		this.#show(value);
+		return { value: answer, detach: () => this.#detachList(value) };
+	}
+
+	/**
+	 * Attaches the plugin roles offered at `source`'s workspace (`Workspace.roles`, `AccessRules.rolesAt`), filed there:
+	 * asked again by anything available there changing (a watched workspace) and by a kinds change (every list).
+	 */
+	#attachRoles(
+		source: KeyedSource & { readonly kind: "roles" },
+		observer: FollowObserver<unknown>,
+	): FollowAttachment<unknown> {
+		const { rules } = this.listReads();
+		const compute = () => ({ value: rules.rolesAt(source.workspace, undefined), named: [] });
+		const value = this.#fileList(
+			new ValueSource({ workspace: source.workspace, asker: source.asker, compute, ...UNKEYED }, observer),
+		);
+		const answer = value.start();
 		return { value: answer, detach: () => this.#detachList(value) };
 	}
 

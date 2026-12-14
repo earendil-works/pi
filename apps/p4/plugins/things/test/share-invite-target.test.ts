@@ -1,5 +1,5 @@
 // A thing's Invite in Share (`invite-dialog.tsx`; ERNDL-1503 step 3), in a browser at both widths: a thing shared
-// without being let in on is its own Invite's target, by name; its preview is asked for that thing alone, none while
+// without being let in on is its own Invite's target, by name; its preview is held for that thing alone, none while
 // the targets load; a chosen target that leaves the list is never the whole place in its stead. A file of its own
 // beside `share-adding.test.ts`, so each stays within the mutation check's limit per file. Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -64,9 +64,9 @@ for (const [form, viewport] of [
 				await w.page.browser.wait(
 					`document.querySelector("[data-things-invite-target]")?.lastElementChild.textContent === "One" && document.querySelectorAll("[data-things-invite-preview-line]").length === 1`,
 				);
-				// The calls the page sent naming the sheet's first rung: the previews (frame type 3, a call).
+				// The frames the page sent naming the preview's contract: its holds, one per link held.
 				const previews = await w.page.browser.evaluate<string[]>(
-					`window.sentFrames.filter((b) => (b[0] & 31) === 3).map((b) => new TextDecoder().decode(new Uint8Array(b))).filter((s) => s.includes("participant"))`,
+					`window.sentFrames.map((b) => new TextDecoder().decode(new Uint8Array(b))).filter((s) => s.includes("pi.things.invite-preview"))`,
 				);
 				assert.deepEqual(
 					previews.map((call) => (call.includes(one) ? "One" : "this place")),

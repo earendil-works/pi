@@ -84,7 +84,7 @@ export {
 	workspaceFaceOf,
 } from "../../things/thing-page.ts";
 export { KindMake } from "../../things/thing-part.ts";
-export { type Move, type MoveRead, useMove } from "../../things/use-move.ts";
+export { type Move, type MoveRead, useMove, useMoveRead } from "../../things/use-move.ts";
 export { useOpensWith } from "../../things/use-opens-with.ts";
 export { useOpenThing } from "../../things/use-view-order.ts";
 export { useDrawingApp } from "../../things/view-host.ts";

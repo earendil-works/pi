@@ -15,6 +15,7 @@ import {
 	callerKeyOf,
 	compareNames,
 	BACKGROUND_CONTEXT as context,
+	type GroupId,
 	type LinkRow,
 	Locate,
 	type LocateAnswer,
@@ -27,6 +28,7 @@ import {
 	type PersonId,
 	type Reference,
 	type Role,
+	type Rung,
 	type Source,
 	sessionOf,
 	type ThingId,
@@ -37,8 +39,9 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ids, within } from "@earendil-works/p4/v1/testing";
+import { SERVER } from "../../src/things/callers.ts";
 import { GroupAccess, ThingsStore, WorkspaceKinds } from "../../src/things/contract.server.ts";
-import { partyKey, sourceKey } from "../../src/things/contract.ts";
+import { NO_GROUP, partyKey, sourceKey } from "../../src/things/contract.ts";
 import { hereOf, shareList, shareRow } from "../../src/things/list-rows.ts";
 import {
 	InviteAgents,
@@ -1819,12 +1822,10 @@ describe("Share's answers from the World", () => {
 			target?: ThingId;
 		}) =>
 			Object.fromEntries(
-				(await store.invitePreview({ workspace: team, ...args, caller: ann.caller }, context)).things.map(
-					({ thing, ticks }) => [
-						thing === plan ? "Plan" : thing === above ? "From Pi" : thing,
-						[...ticks].sort().join(","),
-					],
-				),
+				(await previewed(ann.principal, { workspace: team, ...args })).map(({ thing, ticks }) => [
+					thing === plan ? "Plan" : thing === above ? "From Pi" : thing,
+					[...ticks].sort().join(","),
+				]),
 			);
 		const viewer = await preview({ role: "viewer" });
 		const withCrew = await preview({ role: "viewer", group: crew });
@@ -1834,12 +1835,6 @@ describe("Share's answers from the World", () => {
 		// A link to Pi's thing from Team: the newcomer has only that row, read where the thing lives.
 		await role(pi, ann.party, "admin", above);
 		assert.deepEqual(Object.keys(await preview({ role: "editor", target: above })), ["From Pi"]);
-		// Checked as the invite is: an Editor may not preview.
-		const bob = await person("Bob", team, "editor");
-		await assert.rejects(
-			store.invitePreview({ workspace: team, role: "viewer", caller: bob.caller }, context),
-			/no Share/,
-		);
 	});
 });
 
@@ -1852,29 +1847,37 @@ describe("Share's answers from the World, round 2", () => {
 		const two = await board(team, "Two");
 		const crew = await store.makeWorkspaceGroup({ workspace: team, name: "Crew" }, context);
 		await role(team, { kind: "group", group: crew }, "editor");
-		const spec = { workspace: team, target: one, role: "viewer", group: crew, caller: ann.caller } as const;
-		const predicted = await store.invitePreview(spec, context);
-		const made = await store.createInvite({ ...spec, by: ann.party }, context);
+		const spec = { workspace: team, target: one, role: "viewer", group: crew } as const;
+		const predicted = await previewed(ann.principal, spec);
+		const made = await store.createInvite({ ...spec, caller: ann.caller, by: ann.party }, context);
 		const joined = await store.redeemInvite({ link: made.link, name: "Kim" }, context);
 		if (joined.kind !== "made") throw new Error(joined.kind);
 		const kim = callerKeyOf({ kind: "person", person: joined.person });
 		const actual = await store.answerOf({ workspace: team, thing: two, callerKey: kim }, context);
 		assert.ok(actual?.ticks.includes("write"));
 		assert.ok(
-			predicted.things.some((row) => row.thing === two && row.ticks.includes("write")),
+			predicted.some((row) => row.thing === two && row.ticks.includes("write")),
 			"the preview names what the group gives on the other things",
 		);
 	});
 
-	it("reads a link to one thing without a group by key: no other thing's answer, no agents' walk outside a session", async (t) => {
+	it("reads a link to one thing without a group by key: no other thing's answer", async (t) => {
 		const boards: ThingId[] = [];
 		for (let i = 0; i < 24; i++) boards.push(await board(pi, `Board ${i}`));
 		const answers = t.mock.method(engine.rules, "thingAnswer");
-		const value = await store.invitePreview(
-			{ workspace: pi, target: boards[0], role: "viewer", agentsOn: ids.kind("pi.environments.machine") },
-			context,
-		);
-		assert.equal(value.things.length, 1);
+		const source = {
+			list: "invitePreview",
+			workspace: pi,
+			asker: SERVER,
+			thing: boards[0]!,
+			role: "viewer",
+		} as const;
+		const held = (await engine.attachList({ ...source, group: NO_GROUP }, {
+			advance: () => {},
+			end: () => {},
+		} as never))!;
+		assert.equal((held.value as readonly PreviewedThing[]).length, 1);
+		held.detach();
 		const others = answers.mock.calls.filter(({ arguments: args }) => args[1] !== boards[0]);
 		assert.equal(others.length, 0, "no answer read for another thing");
 	});
@@ -1909,6 +1912,27 @@ describe("Share's answers from the World, round 2", () => {
 		assert.deepEqual(inherited, { role: "editor", from: team }, "Kim's own inherited: Crew's Editor at Team");
 	});
 });
+
+/**
+ * The things a link from `workspace` to `target` (none: the place), giving `role` and joining `group`, would give, as
+ * `InvitePreview` held by `principal` answers them now.
+ */
+async function previewed(
+	principal: P4Principal,
+	{
+		workspace,
+		target,
+		role,
+		group,
+	}: { readonly workspace: WorkspaceId; readonly target?: ThingId; readonly role: Rung; readonly group?: GroupId },
+): Promise<readonly PreviewedThing[]> {
+	let found: readonly PreviewedThing[] = [];
+	const params = { workspace, thing: target ?? "", role, group: group ?? NO_GROUP };
+	await holdingRows<PreviewedThing>(principal, InvitePreview, params, "things", async (rows) => {
+		found = rows();
+	});
+	return found;
+}
 
 /**
  * Runs `fn` as `principal` holding list object `List` with `params`, its list member `member` followed; its rows now.

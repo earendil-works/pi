@@ -169,6 +169,10 @@ export class Views implements WorldReads {
 		return this.#w.isLeaf(kind);
 	}
 
+	holdsWorkspaces(kind: KindName): boolean {
+		return this.#w.holdsWorkspaces(kind);
+	}
+
 	now(): EpochMs {
 		return this.#w.clock.now();
 	}
