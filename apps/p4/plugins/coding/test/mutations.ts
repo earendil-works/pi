@@ -117,7 +117,7 @@ const MUTATIONS: readonly Mutation[] = [
 		rule: "a start sent before the place's Defaults have loaded waits for them, never refused",
 		file: `${C}/start-composer.tsx`,
 		find: 'if (makes === undefined || nearest.kind === "loading" || models === undefined) return WAITING;',
-		replace: 'if (makes === undefined || models === undefined) return WAITING;',
+		replace: "if (makes === undefined || models === undefined) return WAITING;",
 		tests: [`${C}/test/start-composer.test.ts`],
 		fails: "a message sent before the place's Defaults have loaded waits for them",
 	},
@@ -483,15 +483,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b a dialog keeps its row's levels held while it is open",
 		file: `${C}/rail-menu.tsx`,
-		find: "const held = open || dialog !== undefined;",
-		replace: "const held = open;",
+		find: "const held = open || context.open || more.open || dialog !== undefined;",
+		replace: "const held = open || context.open || more.open;",
 		tests: [`${C}/test/rail-view.test.ts`],
 	},
 
 	{
 		rule: "4b a folded level's children are not followed: an open level its row holds watches them",
 		file: `${C}/rail-data.tsx`,
-		find: "const hold = useWorkspace(workspace, INFO);\n\t\tconst held = hold.kind === \"ready\" ? hold.held : undefined;\n\t\t// Watched",
+		find: 'const hold = useWorkspace(workspace, INFO);\n\t\tconst held = hold.kind === "ready" ? hold.held : undefined;\n\t\t// Watched',
 		replace:
 			'const hold = useWorkspace(workspace, ["info", "children"]);\n\t\tconst held = hold.kind === "ready" ? hold.held : undefined;\n\t\t// Watched',
 		tests: [`${C}/test/rail-data.test.ts`],
