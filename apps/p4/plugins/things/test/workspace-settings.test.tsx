@@ -3,8 +3,10 @@
 // fold row with their count and ▾ that opens in place (▴, no count) to its things a step in, by name, with no sheet and
 // no history step, and folds again on the next press; an open fold stays open as its things change live; with
 // `tap: "open"` each thing's row, inside a fold too, has its ⋯. Settings' rule (the default): a thing's row opens its
-// Settings face in one push, its ⋯ its sheet with no Settings row; a row the reader isn't let in on has no ⋯ and opens
-// its sheet. The browser look, both widths and the inherited rows: `workspace-settings.test.ts`.
+// Settings face in one push, let in or not, its ⋯ its sheet with no Settings row; a row the reader isn't let in on has
+// a ⋯ only where its sheet holds an action for them (Delete here, Hide here from above), none over an empty sheet (a
+// fixed thing here), and loses it live with the ticks that gave the action. The browser look, both widths and the
+// inherited rows: `workspace-settings.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -21,6 +23,8 @@ const gong = ids.thing("gong", BellKind);
 const bell = ids.thing("bell", BellKind);
 const chime = ids.thing("chime", BellKind);
 const lamp = ids.thing("lamp");
+const badge = ids.thing("badge");
+const beacon = ids.thing("beacon");
 const LAMP = ids.kind("p4-test.lamp");
 
 /** Pi > Team, holding two bells and a lamp. */
@@ -42,9 +46,36 @@ const TREE: StandInPlace = {
 	],
 };
 
-/** The things living at `workspace`, as Things · N lists them. */
-function Here({ workspace, tap }: { readonly workspace: WorkspaceId; readonly tap?: "open" }) {
-	const managed = useManagedThings(workspace, { from: "here" });
+/** Pi > Team: Team holding a lamp and a fixed badge, Pi a beacon, none of them let in on. */
+const UNREAD: StandInPlace = {
+	workspace: pi,
+	kind: ids.kind("pi.things.pi"),
+	name: "Root",
+	things: [{ thing: beacon, kind: ids.kind("p4-test.beacon"), name: "Beacon", ticks: [] }],
+	children: [
+		{
+			workspace: team,
+			kind: ids.kind("p4-test.place"),
+			name: "Team",
+			things: [
+				{ thing: lamp, kind: LAMP, name: "Lamp", ticks: [] },
+				{ thing: badge, kind: ids.kind("p4-test.badge"), name: "Badge", ticks: [], fixed: true },
+			],
+		},
+	],
+};
+
+/** The things at `workspace` (living there, as Things · N lists them; with `from: "all"` those from above too). */
+function Here({
+	workspace,
+	tap,
+	from = "here",
+}: {
+	readonly workspace: WorkspaceId;
+	readonly tap?: "open";
+	readonly from?: "here" | "all";
+}) {
+	const managed = useManagedThings(workspace, from === "here" ? { from } : {});
 	const rows: readonly ManagedRow[] = managed.kind === "ready" ? managed.rows : [];
 	return (
 		<RowList>
@@ -126,18 +157,37 @@ describe("a place's things fold by kind in place", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("opens the sheet of a row the reader isn't let in on, which has no ⋯", async () => {
+	it("opens the Settings face of a row the reader isn't let in on too, in one push", async () => {
 		page = await pageStandIns({ tree: TREE, builtIns: ["things"] }, context);
 		page.render(<Here workspace={team} />);
 		await waitFor(() => assert.ok(document.querySelector(`[data-things-row="${lamp}"]`) !== null));
-		assert.ok(document.querySelector(`[data-things-row-more="${lamp}"]`) === null, "no ⋯");
 		const moves = page.log.moves.length;
 		await page.user.click(document.querySelector<HTMLElement>(`[data-things-row="${lamp}"]`)!);
-		await waitFor(() => assert.ok(document.querySelector(`[data-things-thing-sheet="${lamp}"]`) !== null));
-		assert.ok(
-			page.log.moves.slice(moves).every((move) => !move.to.includes("/settings")),
-			"no Settings face opened",
-		);
+		await waitFor(() => assert.equal(page!.log.moves.length, moves + 1));
+		const [move] = page.log.moves.slice(moves);
+		assert.equal(move?.kind, "push", "one push");
+		assert.ok(move?.to.includes(`/t/${lamp}/settings`), `to the lamp's Settings face: ${move?.to}`);
+		assert.ok(document.querySelector("[data-things-thing-sheet]") === null, "no sheet");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("gives a row not let in on a ⋯ only where its sheet holds an action, live with the ticks", async () => {
+		page = await pageStandIns({ tree: UNREAD, builtIns: ["things"] }, context);
+		page.render(<Here from="all" workspace={team} />);
+		await waitFor(() => assert.ok(document.querySelector(`[data-things-row-more="${beacon}"]`) !== null));
+		/** The things whose rows have a ⋯. */
+		const mores = () =>
+			[...document.querySelectorAll("[data-things-row-more]")]
+				.map((more) => more.getAttribute("data-things-row-more"))
+				.sort();
+		assert.ok(document.querySelector(`[data-things-row="${badge}"]`) !== null, "the fixed badge's row");
+		assert.deepEqual(mores(), [beacon, lamp].sort(), "Delete here, Hide from above; no ⋯ over an empty sheet");
+		await page.user.click(document.querySelector<HTMLElement>(`[data-things-row-more="${lamp}"]`)!);
+		await waitFor(() => assert.ok(document.querySelector(`[data-things-row-delete="${lamp}"]`) !== null));
+		await page.user.click(document.querySelector<HTMLElement>("[data-sheet-close]")!);
+		await waitFor(() => assert.ok(document.querySelector("[data-things-thing-sheet]") === null));
+		page.behavior.setTicks(team, ["rename"]);
+		await waitFor(() => assert.deepEqual(mores(), [], "no Move, no Hide: no action, no ⋯"));
 		assert.deepEqual(page.errors, []);
 	});
 

@@ -286,10 +286,10 @@ export const AppCannotShow = thingsWeb.component<{ readonly target: Target; read
  * The things living at `workspace` as its Settings face's Here lists them (`rows`, the place's management rows living
  * there, as the caller chose them): by kind, a kind with one thing its row, one with more a row "<Kind> N" folding
  * their rows open in place below it (its own state, not stored). A thing's row opens its Settings face (`tap:
- * "settings"`, the default: Settings' rule), or with `tap: "open"` (a list for opening things: the coding app's Things ·
- * N) the thing, either through the view host (`useLinks().open`, so a host providing its own opens it where it shows
- * things), and its ⋯ its one sheet; a row the reader isn't let in on opens its sheet on Settings. Rows only: placed in
- * a `RowList`.
+ * "settings"`, the default: Settings' rule, let in or not), or with `tap: "open"` (a list for opening things: the coding
+ * app's Things · N) the thing, either through the view host (`useLinks().open`, so a host providing its own opens it
+ * where it shows things), and its ⋯ its one sheet (on Settings, a row not let in on has one only where its sheet holds
+ * an action for the reader). Rows only: placed in a `RowList`.
  */
 export const HereRows = thingsWeb.component<{
 	readonly workspace: WorkspaceId;

@@ -8,9 +8,11 @@
 //   one row with their count, folding their rows open in place below it (no sheet, no search; which groups are open
 //   is the face's own state, never stored or in the address). Only the nearest override shows. A muted origin follows
 //   each inherited thing's name, never a group heading. A thing's row opens its Settings face through the view host
-//   (one history step), its ⋯ its sheet (`ThingRowSheet`); a row the reader isn't let in on opens its sheet. The face
-//   reads the management listing whole and groups and filters it on the page. + New here ends the list, followed by
-//   Inherit things (with Hide, below Pi, where offered) and Disabled here, with Enable for a Hide holder.
+//   (one history step), also one the reader isn't let in on; its ⋯ its sheet (`ThingRowSheet`), shown on a row the
+//   reader is let in on and on any other whose sheet holds an action for them (`row-actions.ts`: Delete, Override
+//   here, Hide here). The face reads the management listing whole and groups and filters it on the page. + New here
+//   ends the list, followed by Inherit things (with Hide, below Pi, where offered) and Disabled here, with Enable for
+//   a Hide holder.
 // - This Pi (at Pi, for its owners): Start app (`DefaultApp`), then the rows plugins contribute (`PiSettings`: the
 //   chrome's Plugins).
 // - Share as rows (`ShareRows`: the parties, Add people, Invite link, the open links, Private), where the face shows it.
@@ -81,6 +83,7 @@ import { ErrorLine } from "./error-line.tsx";
 import { OpensWithRow, useOpensWithChoices } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
 import { AllGroupsRow, AllLinksRow, AllPeopleRow } from "./pi-overviews.tsx";
+import { useSheetActions } from "./row-actions.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";
 import { FoldRow } from "./rows.tsx";
 import { SETTINGS, SettingsUp } from "./settings-up.tsx";
@@ -275,9 +278,10 @@ export function HereRowsView({
  * (the add sheet's rule: Anthropic and OpenAI Codex are one "Model provider" group, This device and an SSH host one
  * "Machines"): Settings orders by the name shown, HereRows keeps the kind order. One thing gets its own row, several
  * one row with their count that folds their rows open in place below it. Which groups are open is this list's own
- * state: not stored, not in the address, gone with the face. A thing's tap opens its Settings face (`tap: "settings"`)
- * or the thing itself (`tap: "open"`), through the view host, its ⋯ its sheet; a row the reader isn't let in on has no
- * Settings face to open, so on Settings its tap opens the sheet and it has no ⋯. Nothing while the kinds' data loads.
+ * state: not stored, not in the address, gone with the face. A thing's tap opens its Settings face (`tap: "settings"`,
+ * let in or not) or the thing itself (`tap: "open"`), through the view host, its ⋯ its sheet: with `tap: "open"` and on
+ * a row the reader is let in on always, on any other only where its sheet holds an action for the reader (no ⋯ over an
+ * empty sheet). Nothing while the kinds' data loads.
  */
 const KindGroups = memo(function KindGroups({
 	workspace,
@@ -303,14 +307,15 @@ const KindGroups = memo(function KindGroups({
 	const [chosen, setChosen] = useState<ManagedRow | undefined>(undefined);
 	// The groups folded open, by key.
 	const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(NONE_UNFOLDED);
-	const open = (row: ManagedRow) => {
-		if (tap === "open") openThing(workspace, row.thing, row);
-		else if (row.letIn) links.open({ kind: "thing", workspace, thing: row.thing }, SETTINGS);
-		else setChosen(row);
-	};
-	// A thing's sheet is its ⋯'s, but where its tap opens it already.
+	// The rows not let in on get a ⋯ only where their sheet holds an action: theirs are the only actions asked.
+	const unread = useMemo(() => (tap === "open" ? NO_ROWS : rows.filter((row) => !row.letIn)), [rows, tap]);
+	const actionsOf = useSheetActions(workspace, unread, tap === "open" ? "view" : "settings");
+	const open = (row: ManagedRow) =>
+		tap === "open"
+			? openThing(workspace, row.thing, row)
+			: links.open({ kind: "thing", workspace, thing: row.thing }, SETTINGS);
 	const more = (row: ManagedRow, name: string): More | undefined =>
-		tap === "open" || row.letIn
+		tap === "open" || row.letIn || Object.values(actionsOf(row)).includes(true)
 			? { label: t("rowActions", name), onChoose: () => setChosen(row), data: { "data-things-row-more": row.thing } }
 			: undefined;
 	const toggle = (key: string) =>
@@ -366,6 +371,9 @@ const KindGroups = memo(function KindGroups({
 		</>
 	);
 });
+
+/** No rows. */
+const NO_ROWS: readonly ManagedRow[] = [];
 
 /** No group folded open. */
 const NONE_UNFOLDED: ReadonlySet<string> = new Set();

@@ -17,7 +17,8 @@
 //   let in, while a renamable title of the thing shows: it starts that title's edit in place, the face's head or the
 //   host's `ThingTitle`), then where the host offers it and the kind's face allows it (Move, Delete): Opens with (a
 //   kind with two views or more), Move…, Delete in the danger colour; no heading when none shows.
-// A row the reader isn't let in on (they manage it here: Move, Hide or Share) shows the head, Share and Manage only.
+// A thing the reader isn't let in on (its row on a place's face opens this face too) shows the head, the 🔒 line of a
+// fixed one, and Share and Manage where they apply: nothing of its kind, never a "no access" mark.
 // Titled by its host (`titled: "host"`: the coding app's header names it with `ThingTitle`, the same title renamed in
 // place), the face has no head: the kind's status line alone comes first, after the way up.
 // The face shows at once, whole: hidden while its parts load (the kind's part and status line, each drawn by its own

@@ -6,8 +6,9 @@
 // first-login ask gone live once a model reaches Pi, and a project made with the rail's + New (its folder picked in the
 // folder picker) opened in the app. A place's Settings face in the app: no Move, Archive or Delete (its rail row has
 // them), a thing's row opening the thing's Settings face in one step, its ⋯ the row sheet without a Settings row; the
-// thing's face with Rename (the header's title edited in place), Move and Delete. The app fills the page's main area
-// below the bar, in a browser and in an app's titlebar area (ERNDL-1186).
+// thing's face with Rename (the header's title edited in place), Move and Delete; a thing nobody is let in on (Global's
+// Subagents) opening its face from its row too, with no ⋯. The app fills the page's main area below the bar, in a
+// browser and in an app's titlebar area (ERNDL-1186).
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -330,6 +331,46 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 					(await store.placeOf(notebook, ctx)) === undefined ? 0 : 1,
 				);
 				assert.equal(left, 0, "deleted");
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
+
+	for (const viewport of [DESKTOP, PHONE]) {
+		const form = viewport.phone ? "phone" : "desktop";
+		it(`Global's Subagents row (nobody let in) opens its Settings face in one step, with its 🔒 line; no ⋯ (${form})`, async () => {
+			const w = await codingWorld(viewport);
+			try {
+				const { browser } = w.page;
+				const tools = await w.store(
+					async (store, ctx) =>
+						(await store.placesIn(w.pi, ctx)).find(({ kind }) => kind === "pi.subagents.tools")!.thing,
+				);
+				await w.page.open(pathTo([w.pi], "/-/~settings?app=pi.coding.app"));
+				await browser.wait(`document.querySelector('[data-things-row="${tools}"]') !== null`);
+				assert.equal(
+					await browser.evaluate<boolean>(`document.querySelector('[data-things-row-more="${tools}"]') === null`),
+					true,
+					"no ⋯ over an empty sheet",
+				);
+				const before = (await browser.history()).index;
+				await browser.click(`[data-things-row="${tools}"]`);
+				await browser.wait(
+					`location.pathname + location.search === ${JSON.stringify(pathTo([w.pi], `/t/${tools}/-/~settings?app=pi.coding.app`))}`,
+				);
+				await browser.wait(
+					`document.querySelector("[data-coding-hosted-settings] [data-things-thing-settings='here']:not([data-drawing]) [data-things-fixed-line]") !== null`,
+				);
+				assert.equal((await browser.history()).index, before + 1, "one step");
+				assert.equal(
+					await browser.evaluate<string>(
+						`document.querySelector("[data-coding-settings-path] [aria-current]").textContent`,
+					),
+					"Subagents",
+				);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {
