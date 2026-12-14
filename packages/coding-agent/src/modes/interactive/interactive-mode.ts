@@ -640,6 +640,10 @@ export class InteractiveMode {
 
 	// Tool execution tracking: toolCallId -> component
 	private pendingTools = new Map<string, ToolExecutionComponent>();
+	// Parallel tool calls emit tool_execution_end as each finishes, before the batch's toolResult
+	// messages are persisted to SessionManager. Keep those components until their toolResult lands
+	// so a mid-batch transcript rebuild does not replace a finished tool with an unstarted row.
+	private unpersistedCompletedTools = new Map<string, ToolExecutionComponent>();
 
 	// Tool output expansion state
 	private toolOutputExpanded = false;
@@ -2460,6 +2464,7 @@ export class InteractiveMode {
 		this.streamingComponent = undefined;
 		this.streamingMessage = undefined;
 		this.pendingTools.clear();
+		this.unpersistedCompletedTools.clear();
 		this.renderInitialMessages();
 	}
 
@@ -3673,6 +3678,7 @@ export class InteractiveMode {
 		switch (event.type) {
 			case "agent_start":
 				this.pendingTools.clear();
+				this.unpersistedCompletedTools.clear();
 				// Restore main escape handler if retry handler is still active
 				// (retry success event fires later, but we need main handler now)
 				if (this.retryEscapeHandler) {
@@ -3819,6 +3825,9 @@ export class InteractiveMode {
 
 			case "message_end":
 				if (event.message.role === "user") break;
+				if (event.message.role === "toolResult") {
+					this.unpersistedCompletedTools.delete(event.message.toolCallId);
+				}
 				if (this.streamingComponent && event.message.role === "assistant") {
 					this.streamingMessage = event.message;
 					let errorMessage: string | undefined;
@@ -3905,6 +3914,7 @@ export class InteractiveMode {
 				if (component) {
 					component.updateResult({ ...event.result, isError: event.isError, durationMs: event.durationMs });
 					this.pendingTools.delete(event.toolCallId);
+					this.unpersistedCompletedTools.set(event.toolCallId, component);
 					this.ui.requestRender();
 				}
 				break;
@@ -3921,6 +3931,7 @@ export class InteractiveMode {
 					this.streamingMessage = undefined;
 				}
 				this.pendingTools.clear();
+				this.unpersistedCompletedTools.clear();
 
 				this.ui.requestRender();
 				break;
@@ -4289,10 +4300,28 @@ export class InteractiveMode {
 	private renderSessionItems(
 		items: readonly RenderSessionItem[],
 		messageMeta?: Map<AgentMessage, { id: string; timestamp: string }>,
-		options: { updateFooter?: boolean; populateHistory?: boolean } = {},
+		options: {
+			updateFooter?: boolean;
+			populateHistory?: boolean;
+			reusePendingTools?: Map<string, ToolExecutionComponent>;
+			reuseCompletedTools?: Map<string, ToolExecutionComponent>;
+		} = {},
 	): void {
 		this.pendingTools.clear();
 		const renderedPendingTools = new Map<string, ToolExecutionComponent>();
+		const persistedToolResultIds =
+			options.reuseCompletedTools && options.reuseCompletedTools.size > 0
+				? new Set(
+						items.flatMap((item) =>
+							!isCustomSessionEntry(item) &&
+							!isUsageSessionEntry(item) &&
+							!isCompactionCostNotice(item) &&
+							item.role === "toolResult"
+								? [item.toolCallId]
+								: [],
+						),
+					)
+				: undefined;
 		// Cache misses are not persisted, unlike successful cache-warming usage.
 		// Re-derive them and inject them after the assistant messages that paid for them.
 		const cacheMisses = this.settingsManager.getNotices().cacheMisses
@@ -4329,23 +4358,40 @@ export class InteractiveMode {
 				// Render tool call components
 				for (const content of message.content) {
 					if (content.type === "toolCall") {
-						const component = new ToolExecutionComponent(
-							content.name,
-							content.id,
-							content.arguments,
-							{
-								showImages: this.settingsManager.getShowImages(),
-								imageWidthCells: this.settingsManager.getImageWidthCells(),
-								outputPad: this.outputPad,
-							},
-							this.getRegisteredToolDefinition(content.name),
-							this.ui,
-							this.sessionManager.getCwd(),
-						);
+						const isEndedWithError = message.stopReason === "aborted" || message.stopReason === "error";
+						const reusedPending = !isEndedWithError ? options.reusePendingTools?.get(content.id) : undefined;
+						const reusedCompleted =
+							!isEndedWithError && !reusedPending && !persistedToolResultIds?.has(content.id)
+								? options.reuseCompletedTools?.get(content.id)
+								: undefined;
+						if (reusedPending) {
+							options.reusePendingTools?.delete(content.id);
+						} else if (reusedCompleted) {
+							options.reuseCompletedTools?.delete(content.id);
+						}
+						const component =
+							reusedPending ??
+							reusedCompleted ??
+							new ToolExecutionComponent(
+								content.name,
+								content.id,
+								content.arguments,
+								{
+									showImages: this.settingsManager.getShowImages(),
+									imageWidthCells: this.settingsManager.getImageWidthCells(),
+									outputPad: this.outputPad,
+								},
+								this.getRegisteredToolDefinition(content.name),
+								this.ui,
+								this.sessionManager.getCwd(),
+							);
 						component.setExpanded(this.toolOutputExpanded);
+						if (reusedPending || reusedCompleted) {
+							component.setOutputPad(this.outputPad);
+						}
 						this.chatContainer.addChild(component);
 
-						if (message.stopReason === "aborted" || message.stopReason === "error") {
+						if (isEndedWithError) {
 							let errorMessage: string;
 							if (message.stopReason === "aborted") {
 								const retryAttempt = this.session.retryAttempt;
@@ -4357,7 +4403,7 @@ export class InteractiveMode {
 								errorMessage = message.errorMessage || "Error";
 							}
 							component.updateResult({ content: [{ type: "text", text: errorMessage }], isError: true });
-						} else {
+						} else if (!reusedCompleted) {
 							renderedPendingTools.set(content.id, component);
 						}
 					}
@@ -4398,7 +4444,12 @@ export class InteractiveMode {
 	 */
 	private renderSessionEntries(
 		entries: SessionEntry[],
-		options: { updateFooter?: boolean; populateHistory?: boolean } = {},
+		options: {
+			updateFooter?: boolean;
+			populateHistory?: boolean;
+			reusePendingTools?: Map<string, ToolExecutionComponent>;
+			reuseCompletedTools?: Map<string, ToolExecutionComponent>;
+		} = {},
 	): void {
 		// Selection coordinates point into the transcript being replaced (#9311).
 		if (this.renderer instanceof TuiAltScreen) this.renderer.resetTextSelection();
@@ -4565,8 +4616,47 @@ export class InteractiveMode {
 	}
 
 	private rebuildChatFromMessages(): void {
+		const liveStreamingMessage = this.streamingComponent ? this.streamingMessage : undefined;
+		const livePendingTools = new Map(this.pendingTools);
+		const liveCompletedTools = new Map(this.unpersistedCompletedTools);
+		const liveBashComponent =
+			this.bashComponent && this.chatContainer.children.includes(this.bashComponent)
+				? this.bashComponent
+				: undefined;
+
+		this.streamingComponent = undefined;
 		this.chatContainer.clear();
-		this.renderSessionEntries(this.sessionManager.buildContextEntries());
+		this.renderSessionEntries(this.sessionManager.buildContextEntries(), {
+			reusePendingTools: livePendingTools,
+			reuseCompletedTools: liveCompletedTools,
+		});
+
+		// Re-attach unpersisted in-flight components (streaming reply, its streamed tool calls, and idle !bash).
+		if (liveStreamingMessage) {
+			this.streamingComponent = new AssistantMessageComponent(
+				undefined,
+				this.hideThinkingBlock,
+				this.getMarkdownThemeWithSettings(),
+				this.hiddenThinkingLabel,
+				this.outputPad,
+				this.getMarkdownTransformers(),
+			);
+			this.streamingMessage = liveStreamingMessage;
+			this.chatContainer.addChild(this.streamingComponent);
+			this.streamingComponent.updateContent(this.streamingMessage, true);
+		}
+		for (const [toolCallId, component] of livePendingTools) {
+			component.setExpanded(this.toolOutputExpanded);
+			component.setOutputPad(this.outputPad);
+			this.chatContainer.addChild(component);
+			this.pendingTools.set(toolCallId, component);
+		}
+		if (liveBashComponent) {
+			liveBashComponent.setExpanded(this.toolOutputExpanded);
+			liveBashComponent.setOutputPad(this.outputPad);
+			this.chatContainer.addChild(liveBashComponent);
+		}
+		this.ui.requestRender();
 	}
 
 	// =========================================================================
