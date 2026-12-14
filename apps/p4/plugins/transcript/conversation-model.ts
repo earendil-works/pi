@@ -68,13 +68,12 @@ export class ConversationModel {
 	#earlier: Earlier = "start";
 	#state: ModelState = "waiting";
 	/**
-	 * The gaps loading or whose last load failed, by their bounds (`gapKey`), not by item: a merge may hand out the same
-	 * gap as a new item (across a hole in the entries' ids), and its row asks again for each. One load per gap at a time;
-	 * a failed gap waits for `retryGap`, a press (a drawn gap would load again at once). Only gaps the items hold are
-	 * kept: one that shrank or went is dropped at the next change of the items (`#keepGapsIn`), so there are never more
-	 * than the gaps shown.
+	 * The gaps loading or whose last load failed, by item: Durable keeps a gap's item while its bounds stay, and one that
+	 * shrank is a new gap. One load per gap at a time, whatever asks (a row drawn again asks again); a failed gap waits
+	 * for `retryGap`, a press (a drawn gap would load again at once). Weak: a gap filled, shrunk or gone takes its record
+	 * along.
 	 */
-	readonly #gaps = new Map<string, GapLoad>();
+	readonly #gaps = new WeakMap<Gap, "loading" | "failed">();
 	readonly #listeners = new Set<() => void>();
 	/** How many parts follow the view now: the first starts the watch, the last one gone stops it. */
 	#followers = 0;
@@ -108,7 +107,7 @@ export class ConversationModel {
 
 	/** Whether `gap`'s last load failed. */
 	gapFailed(gap: Gap): boolean {
-		return this.#gaps.get(gapKey(gap))?.kind === "failed";
+		return this.#gaps.get(gap) === "failed";
 	}
 
 	/**
@@ -164,26 +163,26 @@ export class ConversationModel {
 	}
 
 	/**
-	 * Loads the next page of `gap` through `run`: none while a load of it is out (whatever item asks), none after a
-	 * failure until `retryGap`.
+	 * Loads the next page of `gap` through `run`: none while a load of it is out (whoever asks), none after a failure
+	 * until `retryGap`, none for a gap the items no longer show (a row's effect may run after a value or a page replaced
+	 * it: Durable would load the gap it became, past that one's Retry).
 	 */
 	fillGap(gap: Gap, run: Run): void {
-		const key = gapKey(gap);
-		if (this.#gaps.has(key)) return;
-		const load: GapLoad = { kind: "loading" };
-		this.#gaps.set(key, load);
+		// One pass over the items per gap asked for: a gap loading or failed is found in the map first.
+		if (this.#gaps.has(gap) || !this.#items.includes(gap)) return;
+		this.#gaps.set(gap, "loading");
 		void run((ctx) => this.#transcript.fillGap(gap, ctx)).then((filled) => {
-			// Whether this is still the gap's load: one gone from the items meanwhile (filled by a value, shrunk) took
-			// its load along.
-			const current = this.#gaps.get(key) === load;
 			if (filled.kind === "done") {
-				if (current) this.#gaps.delete(key);
+				this.#gaps.delete(gap);
 				this.#take(this.#current(filled.value.items), this.#earlier);
 				return;
 			}
 			// A gap no longer shown records no failure: no row waits for its Retry.
-			if (!current) return;
-			this.#gaps.set(key, { kind: "failed" });
+			if (!this.#items.includes(gap)) {
+				this.#gaps.delete(gap);
+				return;
+			}
+			this.#gaps.set(gap, "failed");
 			this.#notify();
 			reportError("transcript: a gap's entries", filled.error);
 		});
@@ -192,7 +191,7 @@ export class ConversationModel {
 	/** Loads `gap` again through `run` after its load failed (the reader's Retry). */
 	retryGap(gap: Gap, run: Run): void {
 		if (!this.gapFailed(gap)) return;
-		this.#gaps.delete(gapKey(gap));
+		this.#gaps.delete(gap);
 		this.#notify();
 		this.fillGap(gap, run);
 	}
@@ -283,7 +282,6 @@ export class ConversationModel {
 		// idle slices before them (arrivals would take a call already done as a new one).
 		this.live.settle();
 		this.#state = "ready";
-		this.#keepGapsIn(merged.items);
 		this.#items = merged.items;
 		this.#earlier = earlierOf(merged.items, earlier);
 		this.#notify();
@@ -305,35 +303,15 @@ export class ConversationModel {
 	#take(items: readonly TranscriptItem[], earlier: Earlier): boolean {
 		const next = earlierOf(items, earlier);
 		if (items === this.#items && next === this.#earlier) return false;
-		if (items !== this.#items) this.#keepGapsIn(items);
 		this.#items = items;
 		this.#earlier = next;
 		this.#notify();
 		return true;
 	}
 
-	/**
-	 * Drops the loads and failures of gaps `items` no longer hold (filled, shrunk or gone), in one pass over the items:
-	 * they stay as few as the gaps.
-	 */
-	#keepGapsIn(items: readonly TranscriptItem[]): void {
-		if (this.#gaps.size === 0) return;
-		const held = new Set<string>();
-		for (const item of items) if (item.kind === "gap") held.add(gapKey(item));
-		for (const key of this.#gaps.keys()) if (!held.has(key)) this.#gaps.delete(key);
-	}
-
 	#notify(): void {
 		for (const listener of this.#listeners) listener();
 	}
-}
-
-/** A gap's load: out, or failed (until Retry). One object per load, so a late answer knows it is still the current one. */
-type GapLoad = { readonly kind: "loading" } | { readonly kind: "failed" };
-
-/** A gap's key: its bounds, the same whatever item hands them out. */
-function gapKey(gap: Gap): string {
-	return `${gap.after}/${gap.upTo}`;
 }
 
 /** Where loading earlier entries stands for `items`: the start reached when nothing is earlier, else `held`. */
