@@ -1,12 +1,12 @@
 // Owns the rebuildable SQLite index and purges it as part of permanent session removal.
 
 import { join } from "node:path";
-import { allow, constant, defineFacet, deny } from "@earendil-works/p4/v1";
+import { allow, constant, defineFacet, deny, type P4Principal } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import { SessionRemoved } from "@earendil-works/p4/v1/server/sessions";
 import { SearchDatabase } from "./database.ts";
 import { SearchIndex } from "./own.server.ts";
-import { SearchFeed } from "./own.ts";
+import { SearchFeed, SearchHistory } from "./own.ts";
 import { serveSessionSearch } from "./session-search.ts";
 
 export default defineFacet((host, self) => {
@@ -24,14 +24,15 @@ export default defineFacet((host, self) => {
 				trim: (args, ctx) => index.trim({ ...args, session }, ctx),
 			};
 		},
-		{
-			admit: (_params, principal) =>
-				constant(
-					principal.kind === "worker"
-						? allow({ session: principal.session })
-						: deny("search: a session's worker only"),
-				),
+		{ admit: workerOnly },
+	);
+	host.serve(
+		SearchHistory,
+		(_params, _principal, { session }, self) => {
+			const index = self.get(SearchIndex, {});
+			return { search: (query, ctx) => index.history({ ...query, session }, ctx) };
 		},
+		{ admit: workerOnly },
 	);
 
 	// startServer loads host-lifetime locals before publishing its listening address. A later activation or retry
@@ -60,9 +61,16 @@ export default defineFacet((host, self) => {
 				matches: async (query) => database.value.matches(query),
 				matchingSessions: async ({ query }) => database.value.matchingSessions(query),
 				visibleMatches: async (query) => database.value.visibleMatches(query),
+				history: async (query) => database.value.history(query),
 			};
 		},
 		// Feed calls already have spans; don't add a second method span for each indexed batch.
 		{ untraced: true },
 	);
 });
+
+function workerOnly(_params: object, principal: P4Principal) {
+	return constant(
+		principal.kind === "worker" ? allow({ session: principal.session }) : deny("search: a session's worker only"),
+	);
+}

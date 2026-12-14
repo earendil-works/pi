@@ -6,8 +6,9 @@ import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { invalid, type SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import type { Batch, Candidate, MatchQuery, Trim, VisibleMatchQuery } from "./own.server.ts";
-import type { Bookmark } from "./own.ts";
+import { historyMatch } from "./history-query.ts";
+import type { Batch, Candidate, HistoryQuery, MatchQuery, Trim, VisibleMatchQuery } from "./own.server.ts";
+import type { Bookmark, HistoryMatches } from "./own.ts";
 
 type OpenPhase = "startup" | "running";
 
@@ -117,6 +118,21 @@ export class SearchDatabase {
 			.all(match, JSON.stringify(sessions), limit);
 		// As in matches(), all columns come from the strict schema plus SQLite's snippet.
 		return rows as unknown as Candidate[];
+	}
+
+	/** Ranks only hits of the calling conversation below its exclusive bound, then applies the limit. */
+	history({ session, conversation, query, before, limit }: HistoryQuery): HistoryMatches {
+		const indexedThrough = this.bookmark(session, conversation)?.through ?? 0;
+		const match = historyMatch(query);
+		if (match === undefined) return { hits: [], more: false, indexedThrough };
+		const rows = this.#database
+			.prepare(`SELECT m.entry, m.role, ${MATCH_SNIPPET} ${MATCH_FILTER}
+				AND m.session = ? AND m.conversation = ? AND m.entry < ?
+				ORDER BY rank, m.entry DESC LIMIT ?`)
+			.all(match, session, conversation, before ?? Number.MAX_SAFE_INTEGER, limit + 1);
+		// These columns come from the strict messages table and the bounded SQLite snippet, as in matches().
+		const hits = rows.slice(0, limit) as unknown as HistoryMatches["hits"];
+		return { hits, more: rows.length > limit, indexedThrough };
 	}
 
 	/** Purges the session and fences every conversation, including ones whose first batch hasn't arrived. */

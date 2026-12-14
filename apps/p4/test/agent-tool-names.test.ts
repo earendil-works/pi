@@ -41,6 +41,7 @@ const BUILT_IN = [
 	"plugins/prompt",
 	"plugins/terminals",
 	"plugins/ports",
+	"plugins/search",
 ].map(folder);
 
 /**
@@ -63,6 +64,8 @@ const INVENTORY = [
 	"acme__tally__tally__add",
 	"acme__tally__tally__make",
 	"acme__tally__tally__read",
+	"history__read",
+	"history__search",
 	"p4_test_harness_probe__counter__add",
 	"p4_test_harness_probe__counter__list",
 	"pi__coding__project__make",

@@ -216,6 +216,37 @@ describe("search index", () => {
 		);
 	});
 
+	it("applies history session, conversation and entry bounds before ranking and the limit", () => {
+		const strong = "needle ".repeat(20);
+		const fill = (session: Batch["session"], conversation: Batch["conversation"], messages: Batch["messages"]) => {
+			const start = db.bookmark(session, conversation);
+			assert.ok(start);
+			const through = messages.at(-1)?.entry;
+			assert.ok(through);
+			db.index({ session, conversation, generation: start.generation, after: 0, through, messages });
+		};
+		fill(OTHER, MAIN, [{ ...MESSAGE, entry: ids.entry(5), text: strong }]);
+		fill(SESSION, BRANCH, [{ ...MESSAGE, entry: ids.entry(6), text: strong }]);
+		fill(SESSION, MAIN, [
+			{ ...MESSAGE, entry: ids.entry(3), text: "needle here" },
+			{ ...MESSAGE, entry: ids.entry(4), text: "needle two" },
+			{ ...MESSAGE, entry: ids.entry(50), text: strong },
+		]);
+		const args = { session: SESSION, conversation: MAIN, query: "needl*", before: ids.entry(50) };
+		const first = db.history({ ...args, limit: 1 });
+		assert.deepEqual(
+			first.hits.map(({ entry, role, snippet }) => [entry, role, snippet]),
+			[[4, "user", "needle two"]],
+		);
+		assert.equal(first.more, true);
+		assert.equal(first.indexedThrough, 50);
+		assert.deepEqual(
+			db.history({ ...args, limit: 20 }).hits.map(({ entry }) => entry),
+			[4, 3],
+		);
+		assert.deepEqual(db.history({ ...args, query: "...", limit: 20 }), { hits: [], more: false, indexedThrough: 50 });
+	});
+
 	it("leaves an incompatible index unchanged when opened after startup", () => {
 		db.close();
 		{

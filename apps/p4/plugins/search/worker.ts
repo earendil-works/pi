@@ -27,15 +27,18 @@ import {
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
 import {
+	HarnessPlugins,
 	type KnownSettings,
 	type OpenHarness,
 	SessionHarness,
 	SessionSettings,
 } from "@earendil-works/p4/v1/worker/harness";
+import { historyTools } from "./history-tools.ts";
 import { BATCH_SIZE, type Bookmark, type FeedBatch, SearchFeed } from "./own.ts";
 import { searchPlugin } from "./plugin.ts";
 
-export default defineFacet((host) => {
+export default defineFacet((host, self) => {
+	self.contribute(HarnessPlugins, [historyTools()]);
 	contribute(host, searchPlugin.id("indexer"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const harness = self.registry(SessionHarness);

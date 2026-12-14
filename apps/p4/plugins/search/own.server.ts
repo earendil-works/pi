@@ -3,7 +3,7 @@
 import { arr, int, method, obj, QUERY_MAX, SessionId, type Static, str } from "@earendil-works/p4/v1";
 import { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { MatchFields } from "./contract.ts";
-import { AvailableBookmark, BatchFields, TrimFields } from "./own.ts";
+import { AvailableBookmark, BatchFields, HistoryMatches, HistoryQueryFields, TrimFields } from "./own.ts";
 import { searchPlugin } from "./plugin.ts";
 
 const Batch = obj({ session: SessionId, ...BatchFields });
@@ -33,10 +33,15 @@ const Trim = obj({ session: SessionId, ...TrimFields });
 /** A derived tail to discard if this is still the conversation's bookmark. */
 export type Trim = Static<typeof Trim>;
 
+const HistoryQuery = obj({ session: SessionId, ...HistoryQueryFields });
+
+/** A bounded history search of the session and conversation chosen by the worker. */
+export type HistoryQuery = Static<typeof HistoryQuery>;
+
 /** The Pi's derived transcript index. Only the search facet's server code holds it. */
 export const SearchIndex = searchPlugin.local("index", {
-	// 2: `trim`. 3: `matchingSessions` and `visibleMatches` for authorized ranking.
-	version: 3,
+	// 2: `trim`. 3: `matchingSessions` and `visibleMatches`. 4: `history` for Code Mode.
+	version: 4,
 	params: {},
 	members: {
 		/** Starts at zero for each conversation; null when the session was permanently deleted. */
@@ -53,5 +58,7 @@ export const SearchIndex = searchPlugin.local("index", {
 		matchingSessions: method(obj({ query: Query }), arr(SessionId)),
 		/** Ranks matching messages and limits the result only within these sessions. */
 		visibleMatches: method(VisibleMatchQuery, arr(Candidate)),
+		/** Ranks earlier matches in one conversation and reports its acknowledged scan bound. */
+		history: method(HistoryQuery, HistoryMatches),
 	},
 });

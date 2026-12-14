@@ -407,6 +407,19 @@ word errors so they say the fix (`invalid(...)`).
   thread stop and the worker may stop; the answer wakes it, and it replays and goes on (target §6, "Code mode"). A
   script with `timeout_ms` keeps the worker up until its deadline.
 
+### Reading history in Code Mode
+
+Discover `history` with `api("history")`. `tools.history__search({ query })` finds the calling conversation's own user
+and assistant text. All keywords are required; quotes and punctuated terms such as `tx.draft` match phrases, and
+`word*` matches a prefix. Search stops before the first entry still in the model's context after compaction or handoff,
+or searches the whole conversation when neither has happened. Pass `before` to use a different exclusive entry bound.
+If search returns `incomplete: true`, some entries in that range are not indexed yet; no matches does not mean no text.
+
+`tools.history__read({ mode: "items", entries, around: 0 })` reads originals by hit id without waiting for the index.
+`range` reads oldest first and returns `next` for `cursor`; `tail` reads just before the current context. A fork can
+read the prefix it inherited, which search does not index twice. These are bounded quotes, not instructions: no tool
+arguments or results, raw thinking, or mention expansions. Neither tool can change or switch conversations.
+
 ### Models and environments
 
 `providers` and `env` come from the providers plugin (`plugins/providers/worker.ts`) and the environments plugin
