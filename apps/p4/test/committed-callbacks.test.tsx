@@ -168,11 +168,12 @@ describe("a host kept mounted from one target to the next", () => {
 			return null;
 		}
 		try {
+			// Each view asks twice: at its mount and at StrictMode's replayed mount.
 			page.render(<Host at="A" />);
-			await waitFor(() => assert.equal(calls.length, 1));
+			await waitFor(() => assert.deepEqual(calls, ["A:A", "A:A"]));
 			page.render(<Host at="B" />);
-			await waitFor(() => assert.equal(calls.length, 2));
-			assert.deepEqual(calls, ["A:A", "B:B"], "B mounts with B's host callback");
+			await waitFor(() => assert.equal(calls.length, 4));
+			assert.deepEqual(calls, ["A:A", "A:A", "B:B", "B:B"], "B mounts with B's host callback");
 			assert.deepEqual(page.errors, []);
 		} finally {
 			await page.close(context);
