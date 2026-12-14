@@ -5,6 +5,7 @@
 // palette over the page's (`terminal-palette.ts`, pi's TUI rule), the page's colours told to the server. The page's terminal never answers the program: the server's own terminal does.
 
 import type { ConnectionState, Context } from "@earendil-works/p4/v1";
+import type { Action } from "@earendil-works/p4/v1/web";
 import { AttachSocket } from "./attach-socket.ts";
 import type { Colors, Ghostty, KeyInput, VtTerminal } from "./ghostty.ts";
 import { ghosttyOf } from "./ghostty-module.ts";
@@ -22,6 +23,8 @@ import type { StickyModifiers } from "./typed-change.ts";
 export type TerminalSessionOptions = {
 	/** A fresh single-use address of the terminal's attach socket (`Terminals.attach`). */
 	readonly attach: (context: Context) => Promise<{ readonly url: string }>;
+	/** The view's latest `useAction` run, through which each attach is asked. */
+	readonly runOf: () => Action["run"];
 	/** The screen with the field: it takes the pointer. */
 	readonly area: HTMLElement;
 	/** Where the rows are drawn, in the terminal's font. */
@@ -84,7 +87,7 @@ export class TerminalSession {
 				if (!this.#restoring) this.#draw();
 			},
 		});
-		this.#socket = new AttachSocket(options.attach, {
+		this.#socket = new AttachSocket(options.attach, options.runOf, {
 			onBytes: (bytes) => this.#bytes(bytes),
 			onMessage: (message) => this.#message(message),
 			// What the last socket delivered is stale: the new one starts with a snapshot, and its counts with 0.

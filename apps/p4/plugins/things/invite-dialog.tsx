@@ -12,7 +12,6 @@
 
 import { Button, CopyButton, Input, Stack, Text } from "@earendil-works/elanor-react";
 import {
-	BACKGROUND_CONTEXT,
 	compareNames,
 	type GroupId,
 	type InviteUses,
@@ -33,7 +32,6 @@ import {
 	RowNote,
 	SheetFrame,
 	useAction,
-	useErrorText,
 	useKindIcon,
 	useManagedThings,
 	useMessages,
@@ -45,7 +43,7 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useDialog, usePicker, useThingFaces } from "@earendil-works/p4/v1/web/kit";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import styles from "./invite.module.css";
 import { previewLines } from "./invite-preview.ts";
@@ -462,7 +460,6 @@ function Preview({
 }) {
 	const { t } = useMessages(page);
 	const text = useMessageText();
-	const errorText = useErrorText();
 	const names = useNames();
 	const kinds = useKindsData(["kinds"])?.kinds;
 	const listed = useThings(workspace);
@@ -479,7 +476,7 @@ function Preview({
 		<>
 			<RowHeading>{t("previewTitle")}</RowHeading>
 			<div className={styles.summary} data-things-invite-preview="">
-				{previewed.kind === "failed" ? <ErrorLine text={errorText(previewed.error)} /> : null}
+				{previewed.kind === "failed" ? <ErrorLine text={previewed.error} /> : null}
 				{listed.kind === "failed" ? <ErrorLine text={listed.error} /> : null}
 				{lines !== undefined && lines.length === 0 ? <p>{t("previewNothing")}</p> : null}
 				{lines === undefined
@@ -504,7 +501,7 @@ function Preview({
 /** The World's preview of a link (see `Preview`), asked again as its settings change. */
 type Previewed =
 	| { readonly kind: "loading" }
-	| { readonly kind: "failed"; readonly error: unknown }
+	| { readonly kind: "failed"; readonly error: string }
 	| {
 			readonly kind: "ready";
 			readonly things: readonly { readonly thing: ThingId; readonly ticks: readonly string[] }[];
@@ -512,8 +509,8 @@ type Previewed =
 	  };
 
 /**
- * Asks `share.invitePreview` for the link as it stands, again when it changes; its answer only for the asking it
- * answers. The agents' machines are the same whatever the link: asked until an answer brings them, then kept.
+ * Asks `share.invitePreview` for the link as it stands through the component's `useAction`, again when it changes (not
+ * when only the language does); its answer only for the asking it answers. The agents' machines are the same whatever the link: asked until an answer brings them, then kept.
  */
 function usePreviewed(
 	share: ShareTicks | undefined,
@@ -523,6 +520,8 @@ function usePreviewed(
 ): Previewed {
 	const [answered, setAnswered] = useState<Answered | undefined>(undefined);
 	const agents = useRef<readonly ThingId[] | undefined>(undefined);
+	const action = useAction();
+	const ask = useEffectEvent(action.run);
 	// The target by value (a thing's is a new object each render): undecided, this place, or the thing.
 	const undecided = target === undefined;
 	const thing = target?.kind === "thing" ? target.thing : undefined;
@@ -534,7 +533,6 @@ function usePreviewed(
 	useEffect(() => {
 		if (request === undefined) return;
 		const abort = new AbortController();
-		const context = withAbortSignal(abort.signal, BACKGROUND_CONTEXT);
 		const answer = (previewed: Previewed) => {
 			if (!abort.signal.aborted) setAnswered({ request, previewed });
 		};
@@ -545,13 +543,11 @@ function usePreviewed(
 			// A session's agents' machines, shown apart.
 			...(agents.current === undefined ? { agentsOn: MachineV1.name } : {}),
 		};
-		request.share.invitePreview(args, context).then(
-			(preview) => {
-				agents.current ??= preview.agents;
-				answer({ kind: "ready", things: preview.things, agents: agents.current });
-			},
-			(error: unknown) => answer({ kind: "failed", error }),
-		);
+		void ask((ctx) => request.share.invitePreview(args, withAbortSignal(abort.signal, ctx))).then((preview) => {
+			if (preview.kind === "failed") return answer({ kind: "failed", error: preview.error });
+			agents.current ??= preview.value.agents;
+			answer({ kind: "ready", things: preview.value.things, agents: agents.current });
+		});
 		return () => abort.abort();
 	}, [request]);
 	// An answer shows only for the asking it answers: another link, or one asked again, is loading at once.

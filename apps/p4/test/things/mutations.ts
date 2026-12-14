@@ -2402,8 +2402,8 @@ const SHARE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1503 step 3: the invite sheet keeps the agents' machines from the first answer",
 		file: "plugins/things/invite-dialog.tsx",
-		find: "agents.current ??= preview.agents;",
-		replace: "agents.current = preview.agents;",
+		find: "agents.current ??= preview.value.agents;",
+		replace: "agents.current = preview.value.agents;",
 		tests: ["plugins/things/test/invite-machines.test.ts"],
 		fails: "the agents' machines are kept from the first answer",
 	},

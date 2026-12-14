@@ -13,7 +13,6 @@
 
 import { Button, Stack } from "@earendil-works/elanor-react";
 import {
-	BACKGROUND_CONTEXT,
 	type ChildRow,
 	compareNames,
 	thingsMessages as messages,
@@ -33,7 +32,6 @@ import {
 	RowNote,
 	SheetFrame,
 	useAction,
-	useErrorText,
 	useKindIcon,
 	useMessages,
 	useMessageText,
@@ -49,7 +47,7 @@ import {
 	useDialog,
 	useMove,
 } from "@earendil-works/p4/v1/web/kit";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { useKindsData } from "./kinds-data.ts";
 import own from "./move-dialog.module.css";
@@ -344,7 +342,7 @@ const Destination = memo(function Destination({
 type MoveRead =
 	| { readonly kind: "none" }
 	| { readonly kind: "loading" }
-	| { readonly kind: "failed"; readonly error: unknown }
+	| { readonly kind: "failed"; readonly error: string }
 	| ({ readonly kind: "ready"; readonly chosen: ReadonlySet<MoveOffer> } & ReadMove);
 
 /** A read asked: for one destination and mover, one object per choice made (back on A after B is a new one). */
@@ -357,8 +355,8 @@ const NONE: MoveRead = { kind: "none" };
 const LOADING: MoveRead = { kind: "loading" };
 
 /**
- * What moving to `to` would take, and what the options offer (read again when `to` changes), and the way to choose its
- * options. An answer shows only for the choice it was read for: another destination, or the same one chosen again (A,
+ * What moving to `to` would take, and what the options offer (read through the component's `useAction` again when `to`
+ * changes, not when only the language does), and the way to choose its options. An answer shows only for the choice it was read for: another destination, or the same one chosen again (A,
  * B, A), is loading at once, never an earlier report with Move enabled and options it would reset. The pair is one
  * array while the read and the choice stay.
  */
@@ -368,17 +366,23 @@ function useMoveRead(
 ): readonly [MoveRead, (chosen: ReadonlySet<MoveOffer>) => void] {
 	const [answered, setAnswered] = useState<Answered | undefined>(undefined);
 	const request = useMemo((): Request | undefined => (to === undefined ? undefined : { to, mover }), [to, mover]);
+	const action = useAction();
+	const ask = useEffectEvent(action.run);
 	useEffect(() => {
 		if (request === undefined || !request.mover.ready) return;
 		const abort = new AbortController();
-		const context = withAbortSignal(abort.signal, BACKGROUND_CONTEXT);
-		const answer = (read: MoveRead) => {
-			if (!abort.signal.aborted) setAnswered({ request, read });
-		};
-		request.mover.read(request.to, context).then(
-			(read) => answer({ kind: "ready", ...read, chosen: new Set(read.offers.filter((offer) => offer.byDefault)) }),
-			(error: unknown) => answer({ kind: "failed", error }),
-		);
+		void ask((ctx) => request.mover.read(request.to, withAbortSignal(abort.signal, ctx))).then((read) => {
+			if (abort.signal.aborted) return;
+			const shown: MoveRead =
+				read.kind === "failed"
+					? read
+					: {
+							kind: "ready",
+							...read.value,
+							chosen: new Set(read.value.offers.filter((offer) => offer.byDefault)),
+						};
+			setAnswered({ request, read: shown });
+		});
 		return () => abort.abort();
 	}, [request]);
 	const choose = useCallback(
@@ -405,8 +409,7 @@ function Read({
 }) {
 	const { t } = useMessages(page);
 	const text = useMessageText();
-	const errorText = useErrorText();
-	if (read.kind === "failed") return <ErrorLine text={errorText(read.error)} />;
+	if (read.kind === "failed") return <ErrorLine text={read.error} />;
 	if (read.kind !== "ready") return null;
 	const { report, offers, chosen } = read;
 	const names = new Map(report.things.map(({ thing, name }) => [thing, name]));

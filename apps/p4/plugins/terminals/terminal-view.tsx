@@ -6,8 +6,8 @@
 
 import { Text } from "@earendil-works/elanor-react";
 import type { ConnectionState } from "@earendil-works/p4/v1";
-import { ErrorLine, type PlainAccess, useErrorText, useMessages } from "@earendil-works/p4/v1/web";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { ErrorLine, type PlainAccess, useAction, useErrorText, useMessages } from "@earendil-works/p4/v1/web";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { TerminalId } from "./contract.ts";
 import { KeyRow, NONE, useTouchScreen } from "./key-row.tsx";
 import { messages } from "./messages.ts";
@@ -45,9 +45,16 @@ export const TerminalView = memo(function TerminalView({ terminals, terminal, ru
 	// The session reads the key row's modifiers when a key comes, and takes them: written with each change of them (the
 	// key row's and the session's own), never in render.
 	const held = useRef(modifiers);
+	// The run of the language now, for an attach the connection loop asks later.
+	const action = useAction();
+	const latestRun = useRef(action.run);
+	useLayoutEffect(() => {
+		latestRun.current = action.run;
+	});
 	useEffect(() => {
 		const started = new TerminalSession({
 			attach: (ctx) => terminals.attach({ terminal }, ctx),
+			runOf: () => latestRun.current,
 			area: area.current!,
 			content: content.current!,
 			field: field.current!,
