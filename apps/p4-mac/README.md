@@ -229,22 +229,51 @@ and a screenshot attached.
 
 ## CI
 
-`.github/workflows/p4-mac.yml` (ERNDL-1089) runs these scripts in jobs of their own. Its automatic runs (pull requests,
-pushes, the nightly) are paused until the Mac app's CI is fully working and robust; a dispatch still runs it. Pull
-requests and pushes to main that touch the app, p4 or the packages get PiKit's tests and the release scripts' tests, the
-unsigned build (`payload.sh` with the pinned pi-env release's daemons, `build-app.sh`) and that app signed ad hoc,
-smoke-tested and packed (`dmg.sh`), without any key. Every night, and when started by hand on main, the newest commit on
-main whose CI passed (or the one the dispatch's `sha` names, if its CI passed) is built the same way, with its update
-channel's feed and key (`PI_FEED_URL`, `PI_SPARKLE_PUBLIC_KEY`; `nightly`, or the dispatch's `channel`), then its
-release job, the only one with keys (the certificate and the notary key), signs it (`sign-app.sh`), notarizes and
-staples it (`notarize.sh`), and packs it into a DMG that is signed (`dmg.sh`), notarized and stapled in turn. It runs
-nothing of the app. A last job without keys checks both as Gatekeeper sees them (`verify-release.sh`) and runs the smoke
-test with the expected team. The app moves between the jobs as `scripts/app-zip.sh`'s zip, checked by its sha256 and its
-names (all inside `Pi.app/`) before it is unpacked into a fresh folder; the signing keychain is `scripts/keychain.sh`'s.
-The signed run's `Pi.dmg` and `Pi.zip` (the stapled app) are the run's artifacts. The publish job then puts the DMG on
-its channel (below, "Publishing an update"). Only a commit newer than the channel's is signed: a night with nothing
-newer builds nothing, a dispatch of a commit not newer fails at once, so no notarization is spent on a build that is not
-published.
+Three workflows (ERNDL-1089) run these scripts in jobs of their own, each on a fresh runner (macOS 27, `xcode-27`):
+
+- `.github/workflows/p4-mac-ci.yml` checks its run's own commit, without any key, environment or secret: `test` (the
+  scripts' lint, PiKit's tests, the app and its tests built for testing, `check-ts.sh`, the release scripts' tests),
+  `build`, and `smoke`: that app signed ad hoc, smoke-tested without a team and packed (`dmg.sh`).
+- `.github/workflows/p4-mac-build.yml` is the build both others call (`workflow_call`) on a commit's SHA: `payload.sh`
+  with the pinned pi-env release's daemons, `build-app.sh`, the contents report, then the unsigned app as
+  `scripts/app-zip.sh`'s zip. With a channel's feed and key (`PI_FEED_URL`, `PI_SPARKLE_PUBLIC_KEY`) the app has an
+  updater, without them none. No key.
+- `.github/workflows/p4-mac-release.yml` signs and publishes, on main only: `pick` (below), `build` with the channel's
+  feed and key (the nightly's `nightly`, a dispatch's `channel`: `nightly` or `test`), and `p4-release`
+  (`p4-release.yml`, p4's release test on the same commit); `release`, which needs both, signs the app (`sign-app.sh`),
+  notarizes and staples it (`notarize.sh`), and packs it into a DMG that is signed (`dmg.sh`), notarized and stapled
+  in turn; `verify` checks both as Gatekeeper sees them (`verify-release.sh`) and runs the smoke test with the expected
+  team; `publish` puts the DMG on its channel ("Publishing an update").
+
+Every automatic trigger is paused until the Mac app's CI is fully working and robust (owner, 2026-12-10):
+`p4-mac-ci.yml`'s pull requests and pushes to main that touch the app, p4 or the packages, and `p4-mac-release.yml`'s
+nightly. Both run only when dispatched.
+
+`pick` takes the newest commit that main holds (its tip or behind it) whose `ci.yml` run for a push to main and whose
+`p4-mac-ci.yml` run for a push or a dispatch, from any branch, both succeeded (a pull request's run does not count): a
+signed build has passed the Mac app's tests, which the release does not run (owner, 2026-12-12). A dispatch's `sha`
+names the commit instead and fails unless it meets the same. Only a commit newer than the channel's, in git's history
+and by its version (`scripts/channel.sh`), is signed: a night with nothing newer builds nothing, a dispatch of a commit
+not newer fails at once, so no notarization is spent on a build that is not published. With the triggers paused, a
+signed build is two dispatches:
+
+```sh
+gh workflow run p4-mac-ci.yml --ref main                         # main's tip (or a branch whose head is the commit)
+gh workflow run p4-mac-release.yml --ref main -f channel=test    # once it passed; -f sha=<commit> names one
+```
+
+Only `release` and `publish` hold keys, both in the environment `p2-mac-release`: `release` the certificate and the
+notary key, `publish` the channel's Sparkle key and GitHub's OIDC tokens for dl. They run only Apple's and Sparkle's
+tools and the checkout's scripts, nothing of the app, and refuse a commit whose `scripts/` differ from the workflow's
+own revision. The team and the kind of certificate are the workflow's (`RELEASE_TEAM`, `RELEASE_IDENTITY`), so changing
+the environment alone cannot change what is signed. dl.earendil.com takes the channels of `pi-mac-dev` only from a run
+of `p4-mac-release.yml` on main in that environment (earendil-pkg's `src/dl/config.ts`): GitHub's token names the run's
+top-level workflow, so a publish reached from any other workflow is refused.
+
+The app moves between the jobs as `scripts/app-zip.sh`'s zip, checked by its sha256 and its names (all inside
+`Pi.app/`) before it is unpacked into a fresh folder; the signing keychain is `scripts/keychain.sh`'s. A build leaves
+`Pi-unsigned.zip` (7 days) and `Pi-contents-build`; a signed run also `Pi.zip` (the stapled app) and `Pi.dmg` (30 days),
+`Pi-contents`, and p4-release's `pi-env-*` daemons.
 
 ### The contents report
 
