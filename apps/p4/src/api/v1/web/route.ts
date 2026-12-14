@@ -279,13 +279,17 @@ export function navigate(path: string): void {
 }
 
 /**
- * Goes to `path` in place of where the page is: going back skips the path it left. For an address resolved or
- * corrected in place (the app or view the page resolved written in, a malformed piece replaced by the start), so no
- * Back step lands on it again. The entry keeps its key and the rest of its state (an open sheet's marker): it is the
+ * Goes to `path` in place of where the page is: going back skips the path it left; at `path` already, it writes
+ * nothing. For an address resolved or corrected in place (the app or view the page resolved written in, a malformed
+ * piece replaced by the start), so no Back step lands on it again. The entry keeps its key and the rest of its state (an open sheet's marker): it is the
  * same screen (`useScreenId`), its lists kept, and a sheet open on it stays its sheet.
  */
 export function redirect(path: string): void {
-	historyOf(window).replace(path, keyed);
+	// Where the entry already is, with its key, nothing is written: an effect that corrects the address may run again
+	// before the page renders the corrected one (StrictMode's replayed mount, a dependency changed meanwhile).
+	historyOf(window).replace(path, (state) =>
+		path === currentAddress() && keyOf(state) !== "" ? undefined : keyed(state),
+	);
 }
 
 /**

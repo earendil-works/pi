@@ -11,7 +11,8 @@
 // thing's marks given with it; `Locate`'s path rows and a thing's placement; a mark set through `MyMarks` and a
 // preference set from the page, stored and shown; every call recorded once as it is made (a kind's method answered by
 // its stand-in or refused, a Selection's `more` with its params), one the test doesn't answer refused; `navigate` and
-// `redirect` logged as a push and a replace, the person's Back and Forward, the history's entries; a sheet's open
+// `redirect` logged as a push and a replace, a redirect to where the page is writing nothing (an effect's replayed
+// correction one replace), the person's Back and Forward, the history's entries; a sheet's open
 // pushing its entry, Back closing it; the viewport's form following `setViewport`; storage, colour scheme, default app
 // and preferences seeded, a preference set; a stand-in of another plugin's component token; a kind's stand-in admitted
 // with the thing's ticks and denied once they go; any other contract served by a `StandIn` of the test's own; the
@@ -465,6 +466,21 @@ describe("page stand-ins: the address and sheets", () => {
 		assert.equal(location.pathname + location.search, `/w/${pi}/${webshop}?app=pi.coding.app`);
 		page.back();
 		assert.equal(location.pathname, `/w/${pi}`);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("writes nothing for a redirect to where the page is: an effect correcting the address, replayed, logs one replace", async () => {
+		page = await pageStandIns({ tree: TREE, address: `/w/${pi}` }, context);
+		const before = page.log.moves.length;
+		function Corrects() {
+			useEffect(() => redirect(`/w/${pi}/${webshop}`), []);
+			return <p>corrects</p>;
+		}
+		page.render(<Corrects />);
+		await page.screen.findByText("corrects");
+		await waitFor(() => assert.equal(location.pathname, `/w/${pi}/${webshop}`));
+		redirect(`/w/${pi}/${webshop}`);
+		assert.deepEqual(page.log.moves.slice(before), [{ kind: "replace", to: `/w/${pi}/${webshop}` }], "one replace");
 		assert.deepEqual(page.errors, []);
 	});
 
