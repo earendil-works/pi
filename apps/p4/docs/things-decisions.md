@@ -1901,9 +1901,9 @@ builds it.
      - **A level is a hold:** `Workspace` gains `children` (the workspaces right below the caller is present in or on
        their way through, `ChildRow`s, whole and live, followed only while watched: watching it is expanding the node,
        and which nodes are open is page state), and `info` becomes tagged by `present`, a present one with its row's
-       facts (amended by 269: the facts are `activity`, apart from `info`). `useChildren`, `useRoots`, `ChildrenList` and `RootsList` go: the caller's topmost places are Pi's
-       children, `useWorkspace()` holding Pi (`""` on the wire, whatever Pi's id: Chord's params take no optional
-       field). Rejected: a tree object with a toggle, a per-node hook.
+       facts (amended by 269: the facts are `activity`, apart from `info`). `useChildren`, `useRoots`, `ChildrenList`
+       and `RootsList` go: the caller's topmost places are Pi's children, `useWorkspace()` holding Pi (`""` on the wire,
+       whatever Pi's id: Chord's params take no optional field). Rejected: a tree object with a toggle, a per-node hook.
      - **Small lists come whole:** a workspace's things, its management listing, its linkable things, its people, the
        people and groups picker and a level are each one Chord list read whole over the World's ordered source, one
        object per question and caller, no screen id, no window; the page sorts and filters them (`compareNames`,

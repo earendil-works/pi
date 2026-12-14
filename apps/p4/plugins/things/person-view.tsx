@@ -2,11 +2,11 @@
 // (`/w/<path>/p/<person>`) and in a host's tab, on the Settings frame's rows. The head: the person's icon, their name
 // (`PersonName` for themself and the owners: renamed in place by themself; else the name of their row here) and one
 // line from their row as Share shows it from the workspace (`Locate`'s `people` row, the hold the page host reads too):
-// "You" on their own page, "Owner" for an owner (everyone who sees the row sees it), the group they are here through
-// (a member of a group present here, for a reader who may see its members), where they come from (a place of the
-// located path, named from it). Then, for themself
-// and the owners, their groups (`PersonDetails`; both held once, `PersonHeld`); on their own page a row to their
-// sign-ins (`/me`). A person `Locate` denies never reaches this view: its host shows "Not available".
+// "You" on their own page, "Owner" for an owner (everyone who sees the row sees it), the group they are here through (a
+// member of a group present here, for a reader who may see its members), where they come from (a place of the located
+// path, named from it). Then, for themself and the owners, their groups (`PersonDetails`; both held once,
+// `PersonHeld`); on their own page a row to their sign-ins (`/me`). A person `Locate` denies never reaches this view:
+// its host shows "Not available".
 
 import { Heading } from "@earendil-works/elanor-react";
 import type { GroupId, WorkspaceId } from "@earendil-works/p4/v1";
