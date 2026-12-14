@@ -967,7 +967,8 @@ const PEOPLE_PAGES: readonly Mutation[] = [
 		rule: "ERNDL-1273: Add member only for the group's manager (in a browser)",
 		file: "plugins/things/group-view.tsx",
 		find: '{change === undefined ? null : (\n\t\t\t\t\t<ActionRow\n\t\t\t\t\t\tdata={{ ...PANE_OPENS, "data-things-add-member": "" }}',
-		replace: '{false ? null : (\n\t\t\t\t\t<ActionRow\n\t\t\t\t\t\tdata={{ ...PANE_OPENS, "data-things-add-member": "" }}',
+		replace:
+			'{false ? null : (\n\t\t\t\t\t<ActionRow\n\t\t\t\t\t\tdata={{ ...PANE_OPENS, "data-things-add-member": "" }}',
 		tests: ["plugins/things/test/group-members.test.ts"],
 		fails: "Add member only for the group's manager",
 	},
