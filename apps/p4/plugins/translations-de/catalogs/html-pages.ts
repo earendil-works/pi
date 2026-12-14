@@ -12,6 +12,7 @@ export const catalog = {
 		view: "Seite",
 		tickRead: "Lesen",
 		tickWrite: "Schreiben",
+		tickSource: "Quelltext lesen",
 		loading: "Wird geladen…",
 		frameTitle: "Die Seite",
 		version: (version: number) => `Version ${version}`,

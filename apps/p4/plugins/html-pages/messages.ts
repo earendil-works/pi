@@ -11,6 +11,7 @@ export const messages = htmlPagesPlugin.messages({
 		view: "Page",
 		tickRead: "Read",
 		tickWrite: "Write",
+		tickSource: "Read the source",
 		loading: "Loading…",
 		frameTitle: "The page",
 		version: (version: number) => `Version ${version}`,
