@@ -34,7 +34,7 @@ describe("the coding app", { skip: BROWSER_SKIP }, () => {
 			await w.page.open(w.at([w.pi, w.p3]));
 			// The project's start: a new session there starts in the project's folder.
 			await browser.wait(
-				`document.querySelector("[data-coding-project] [data-sessions-location]")?.textContent === "This device · /home/anna/p3"`,
+				`document.querySelector("[data-coding-project] [data-sessions-location]")?.textContent === "This device · ~/p3"`,
 			);
 			await browser.screenshot(join(SHOTS, "coding-project-phone.png"));
 			await w.page.open(w.at([w.pi]));

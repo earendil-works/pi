@@ -1,25 +1,24 @@
 // The test carrier's server facet (test code): both machine kinds always ready, each reached through a stand-in host
-// that places a folder as it is asked (a session's location on one is placed at its make), and the box's forwards kept
-// in memory by an object of its own for the plugin's life: one per port (opening it again changes what it names,
-// keeping how it was opened), ids `f1`, `f2`, ..., addresses `https://fwd--box--<id>.example` (and `pub--` while
-// public), and every follower told each change, whole; an open's answer held back after its forward is stored while a
-// test asks.
+// that places a folder as it is asked (`../stand-in-host.ts`) (a session's location on one is placed at its make), and
+// the box's forwards kept in memory by an object of its own for the plugin's life: one per port (opening it again
+// changes what it names, keeping how it was opened), ids `f1`, `f2`, ..., addresses `https://fwd--box--<id>.example`
+// (and `pub--` while public), and every follower told each change, whole; an open's answer held back after its forward
+// is stored while a test asks.
 
 import {
 	BACKGROUND_CONTEXT,
 	constant,
 	contribute,
 	defineFacet,
-	type FolderPath,
 	type FollowObserver,
 	invalid,
 } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { Forward, ForwardId, ForwardStatus, MachineForwards } from "@earendil-works/p4/v1/ports";
-import type { ExecutionEnv } from "@earendil-works/p4/v1/server";
 import { thingServer } from "@earendil-works/p4/v1/server";
 import { MachineHosts } from "@earendil-works/p4/v1/server/environments";
 import { ForwardCarriers } from "@earendil-works/p4/v1/server/ports";
+import { STAND_IN_CONNECTION } from "../stand-in-host.ts";
 import { Bare, Box, type TestCarrier } from "./contract.ts";
 import { testPortsPlugin } from "./plugin.ts";
 
@@ -31,27 +30,9 @@ export default defineFacet((host) => {
 	});
 	for (const Kind of [Box, Bare])
 		contribute(host, testPortsPlugin.id(`${Kind.name.slice(Kind.name.lastIndexOf(".") + 1)}-host`), (self) => {
-			self.contribute(MachineHosts, self.writable({ kind: Kind.name, connect: async () => STAND_IN }));
+			self.contribute(MachineHosts, self.writable({ kind: Kind.name, connect: async () => STAND_IN_CONNECTION }));
 		});
 });
-
-/**
- * Both kinds' connection: a stand-in environment that places a folder as it is asked (every full path is one of its
- * folders: `canonicalPath` and `fileInfo`, what `placedFolder` reads); no other member of `ExecutionEnv` is called.
- */
-const STAND_IN = {
-	host: {
-		env: {
-			canonicalPath: async (path: string) => ({ ok: true, value: path }),
-			fileInfo: async () => ({ ok: true, value: { kind: "directory" } }),
-		} as unknown as ExecutionEnv,
-		// Test code: the stand-in's own folder, as it places every one.
-		home: "/home/box" as FolderPath,
-		hidden: [],
-		platform: "posix" as const,
-	},
-	close: () => {},
-};
 
 /** One box's forwards, whether it forwards, and its followers. */
 type Kept = { value: MachineForwards; readonly observers: Set<FollowObserver<unknown>> };

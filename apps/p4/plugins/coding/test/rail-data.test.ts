@@ -13,6 +13,7 @@ import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, Place } from "@earendil-works/p4/v1/testing";
 import { codingWorld } from "../../../test/coding-world.ts";
+import { homeFolder } from "../../../test/home-folder.ts";
 import {
 	gatedFrames,
 	gateFrames,
@@ -161,9 +162,10 @@ describe("the rail's data, held by the app's frame", { skip: BROWSER_SKIP }, () 
 		const w = await codingWorld(PHONE);
 		try {
 			const { browser } = w.page;
+			const alphaFolder = await homeFolder(w.page.server, "a");
 			const alpha = await w.store((store, ctx) =>
 				store.makeWorkspace(
-					{ kind: Project.name, workspace: w.pi, name: "alpha", input: { folder: "/a" }, by: BY },
+					{ kind: Project.name, workspace: w.pi, name: "alpha", input: { folder: alphaFolder }, by: BY },
 					ctx,
 				),
 			);
@@ -239,9 +241,10 @@ describe("a report's cost in the rail", { skip: BROWSER_SKIP }, () => {
 			const w = await codingWorld(DESKTOP);
 			try {
 				const { browser } = w.page;
+				const alphaFolder = await homeFolder(w.page.server, "a");
 				const [alpha, other] = await w.store(async (store, ctx) => {
 					const project = await store.makeWorkspace(
-						{ kind: Project.name, workspace: w.pi, name: "Alpha", input: { folder: "/a" }, by: BY },
+						{ kind: Project.name, workspace: w.pi, name: "Alpha", input: { folder: alphaFolder }, by: BY },
 						ctx,
 					);
 					const make = (name: string) =>

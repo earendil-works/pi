@@ -20,6 +20,7 @@ import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, Place, SHOTS } from "@earendil-works/p4/v1/testing";
 import { codingWorld } from "../../../test/coding-world.ts";
+import { homeFolder } from "../../../test/home-folder.ts";
 import { pathTo, recordFrames, sentHolds } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { Project } from "../contract.ts";
@@ -38,12 +39,13 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
+			const alphaFolder = await homeFolder(w.page.server, "a");
 			await w.page.open(w.at([w.pi]));
 			await browser.wait(`document.querySelector("[data-coding-sidebar] [data-coding-row='${w.loose}']") !== null`);
 			// A project made meanwhile shows live, by name before p3.
 			const alpha = await w.store((store, ctx) =>
 				store.makeWorkspace(
-					{ kind: Project.name, workspace: w.pi, name: "alpha", input: { folder: "/a" }, by: BY },
+					{ kind: Project.name, workspace: w.pi, name: "alpha", input: { folder: alphaFolder }, by: BY },
 					ctx,
 				),
 			);
