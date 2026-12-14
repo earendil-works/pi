@@ -45,7 +45,6 @@ body {
 }
 
 :where(pre, code, samp):not(:where(a, button) *) {
-	cursor: auto;
 	-webkit-user-select: text;
 	user-select: text;
 }

@@ -39,7 +39,6 @@
 
 .muted,
 .thought {
-	cursor: auto;
 	-webkit-user-select: text;
 	user-select: text;
 }

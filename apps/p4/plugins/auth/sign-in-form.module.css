@@ -21,7 +21,6 @@
 	list-style: none;
 	overflow-wrap: anywhere;
 	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
-	cursor: auto;
 	-webkit-user-select: text;
 	user-select: text;
 }
@@ -75,7 +74,6 @@
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 	overflow-wrap: anywhere;
-	cursor: auto;
 	-webkit-user-select: text;
 	user-select: text;
 }

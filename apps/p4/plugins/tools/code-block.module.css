@@ -99,7 +99,6 @@
 	font: var(--semantic-typography-ui-tertiary);
 	overflow-wrap: anywhere;
 	white-space: pre-wrap;
-	cursor: auto;
 	-webkit-user-select: text;
 	user-select: text;
 }

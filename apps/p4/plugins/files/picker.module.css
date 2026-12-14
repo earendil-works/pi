@@ -12,7 +12,6 @@
 .note {
 	padding: var(--semantic-dimension-space-padding-small);
 	color: var(--semantic-color-text-secondary);
-	cursor: auto;
 	-webkit-user-select: text;
 	user-select: text;
 }

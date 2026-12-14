@@ -199,7 +199,6 @@ a.row:hover {
 }
 
 .row:not(button, a) :is(.value, .text) {
-	cursor: auto;
 	-webkit-user-select: text;
 	user-select: text;
 }

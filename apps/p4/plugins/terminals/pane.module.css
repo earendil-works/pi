@@ -298,7 +298,6 @@
 
 .error {
 	color: var(--semantic-color-text-negative);
-	cursor: auto;
 	-webkit-user-select: text;
 	user-select: text;
 }

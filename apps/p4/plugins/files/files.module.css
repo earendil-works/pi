@@ -118,7 +118,6 @@
 
 .note,
 .error:not([role="treeitem"] *) {
-	cursor: auto;
 	-webkit-user-select: text;
 	user-select: text;
 }
