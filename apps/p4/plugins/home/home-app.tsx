@@ -103,8 +103,11 @@ function useFirstUse(workspace: WorkspaceId | undefined): boolean | undefined {
 	const list = useHeld(SessionModels, workspace === undefined ? undefined : { workspace, agents: "new" }, MODELS);
 	const models = list.kind === "ready" ? list.held.data : undefined;
 	if (models === undefined) return undefined;
+	// Read on every path, as the hold reads it (a member read and never used is warned of); it decides while no provider
+	// is listed.
+	const complete = models.complete;
 	if (models.providers.length > 0) return false;
-	return models.complete ? true : undefined;
+	return complete ? true : undefined;
 }
 
 /** What the intro reads of the models a new session's agents are offered: whether the list is whole, its providers. */
