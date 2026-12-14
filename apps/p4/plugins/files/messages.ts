@@ -87,6 +87,8 @@ export const messages = filesPlugin.messages({
 		filter: "Filter",
 		retry: "Retry",
 		noFolders: "No folders here.",
+		/** The switch at a listing's foot: hidden entries (dotfiles but a project's own) shown in every listing. */
+		showHidden: "Show hidden files",
 		/** What a file mention is, to a screen reader and in its chip's tooltip. */
 		fileMention: "file",
 		/** The first item of a path completion's step: the folder being listed, mentioned itself. */

@@ -1,8 +1,9 @@
 // The folder and file pickers (`FolderPicker`, `FilePicker`): one machine browsed through `Files`.
 // The caller's folder is resolved through `info` (a link, a trailing `/`, `..`), so every folder shown is resolved. The
 // folder picker lists only folders; a link sorts with the files, so a folder reached only through a link is picked by
-// browsing to where the link leads. Moving between folders is the picker's own state, never a history step: a
-// navigation from inside a sheet would take its entry.
+// browsing to where the link leads. Hidden entries (dotfiles but a project's own) are left out until the switch at the
+// folder's foot shows them, the Files pane's choice too (`hidden-files.tsx`). Moving between folders is the picker's
+// own state, never a history step: a navigation from inside a sheet would take its entry.
 //
 // Every answer belongs to the machine, the place and the open picker it was asked for: one that comes after any of
 // them changed is dropped (each place is shown by its own part, so its crumbs never show over the place before's rows),
@@ -30,6 +31,7 @@ import type { PickerProps } from "./contract.web.ts";
 import { Crumbs } from "./crumbs.tsx";
 import { useFailureText } from "./failure-text.ts";
 import { type Shown, useListings } from "./folders.ts";
+import { HiddenFilesBar } from "./hidden-files.tsx";
 import { type FilesAccess, HOME, NO_READ, useMachineFiles } from "./machine-files.ts";
 import { messages } from "./messages.ts";
 import styles from "./picker.module.css";
@@ -284,6 +286,7 @@ function FolderView({
 			<Crumbs folder={folder} home={home} onGo={onGo} />
 			{lookupFailed === undefined ? null : <Failed onRetry={undefined} text={lookupFailed} />}
 			{shown === undefined ? null : <Listing home={home} onOpen={open} onUse={onPick} pick={pick} shown={shown} />}
+			<HiddenFilesBar />
 		</PickerStack>
 	);
 }

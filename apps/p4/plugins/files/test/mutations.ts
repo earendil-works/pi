@@ -312,10 +312,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1438: a folders-only listing lists no file",
 		file: `${F}/folder-listing.ts`,
-		find: 'if (this.#folders && entry.kind !== "directory") continue;',
+		find: 'if (this.#shown.folders && entry.kind !== "directory") continue;',
 		replace: "",
 		tests: SERVER,
 		fails: "only the folders",
+	},
+	{
+		rule: "a listing leaves hidden entries out unless asked",
+		file: `${F}/folder-listing.ts`,
+		find: "if (!this.#shown.hidden && hiddenName(entry.name)) continue;",
+		replace: "",
+		tests: SERVER,
+		fails: "hidden entries left out",
 	},
 	{
 		rule: "ERNDL-1438: the file picker picks a file by a tap",

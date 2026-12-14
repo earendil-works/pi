@@ -15,6 +15,8 @@
 //   highlights) or onto the tree's free space (its root), and every folder's menu "Upload here…"; on a phone "Upload
 //   here…" first in the folder. Each upload a card under its folder until it landed; the server reads a folder again
 //   when an upload landed in it (its `FolderListing`), and the spot shown when it names the file (`FileShown`).
+// - Hidden entries (dotfiles but a project's own, `hidden-names.ts`) are left out until the switch at the pane's foot
+//   shows them (`hidden-files.tsx`: one choice for every listing on the page, the pickers' too).
 // The tree's open folders, its root and its current row stay while the pane moves between its spots; each folder shown
 // is listed by the server while it shows (`folders.ts`), and the machine's home is `Files`' followed `home`.
 
@@ -33,6 +35,7 @@ import { useFailureText } from "./failure-text.ts";
 import styles from "./files.module.css";
 import { FilesRows } from "./files-rows.tsx";
 import { FilesTree, FolderMenu } from "./files-tree.tsx";
+import { HiddenFilesBar } from "./hidden-files.tsx";
 import { type FilesAccess, HOME, useMachineFiles } from "./machine-files.ts";
 import { messages } from "./messages.ts";
 import type { FilesSpot } from "./spot.ts";
@@ -334,6 +337,7 @@ function PhoneSpot({ workspace, machine, entry, home, uploads, go, onOpen, onUpl
 				uploads={uploads}
 				workspace={workspace}
 			/>
+			<HiddenFilesBar />
 		</section>
 	);
 }
@@ -386,6 +390,7 @@ function DesktopSpot({
 				uploads={uploads}
 				workspace={workspace}
 			/>
+			<HiddenFilesBar />
 		</section>
 	);
 }

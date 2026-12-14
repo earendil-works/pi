@@ -269,16 +269,24 @@ export const FILES_UPLOAD_MAX = 2 * 1024 * 1024 * 1024;
 
 /**
  * Folder `path`'s entries of one machine as a person reaches it from `workspace` (one object per screen: `screen`),
- * folders first, then by name (`FolderEntryOrder`); with `folders`, only its folders (a folder picker's). Admitted as
+ * folders first, then by name (`FolderEntryOrder`); with `folders`, only its folders (a folder picker's); without
+ * `hidden`, none whose name a listing hides (`hiddenName`: dotfiles but a project's own, a desktop's junk). Admitted as
  * `Files` is. The folder is read whole once while the list is followed and kept for every screen of it, read again
  * after an upload landed in it or at `refresh` (a Retry, a refresh asked): a change made otherwise shows at the next
  * read. `entries` shows `FILES_PAGE` at first, `more` adds as many (no read); `status` says how the read stands, a
  * failure with its words (so a holder never takes a failed read for an empty folder), and `refresh` reads again.
  */
 export const FolderListing = filesPlugin.remote("folder", {
-	// 2: a path in either system's spelling (`FilePath`: a Windows one too).
-	version: 2,
-	params: { workspace: WorkspaceId, machine: MachineId, path: FilePath, folders: bool(), screen: str({ max: 200 }) },
+	// 2: a path in either system's spelling (`FilePath`: a Windows one too); 3: `hidden`.
+	version: 3,
+	params: {
+		workspace: WorkspaceId,
+		machine: MachineId,
+		path: FilePath,
+		folders: bool(),
+		hidden: bool(),
+		screen: str({ max: 200 }),
+	},
 	hostAddress: () => Server(),
 	// An admitted person's admission carries no data.
 	admission: obj({}),
