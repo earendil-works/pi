@@ -1,19 +1,7 @@
-// The transcript's rows (pure): the committed part from the entries the page holds, recomputed only when they change (a
-// commit appended, a page loaded), never per token; and the live tail (the run's line before its first step, the
-// streaming answer, queued inputs, a compaction running, a failed run) from the live slices, recomputed per frame but a
-// new array only when its rows come or go. A run of the agent's work between two texts (its thinking and tool calls) is
-// one `activity` row (p3's activity wheel, Elanor's Ticker): every answer's thinking goes to its run, its text is an
-// `answer` row of its own; its steps show in the steps view (`steps-view.tsx`), never as rows. A call of a `standalone`
-// tool is a row of its own outside the activity; a script's calls of one follow the script as rows of their own
-// (`nested`: settled, from its result's list; while it runs, the live tail's `live-nested`, keyed alike so the list
-// keeps their place). What a turn's calls made for the reader (their cards' `hasResult`) is a `results` row: after the
-// turn's answer for those placed `after` and a settled script's calls that made something (at the script's place, in
-// its calls' order), right after its call for one placed `inline` (the run's line split around it; Max's Transcript
-// spec, "Result"). Each call carries the author of the input that began its turn, when the loaded
-// entries show it. How much of a turn shows is the reader's detail level (`Detail`): at 1 a turn's notes (texts calls
-// follow) are steps of its one run too, and its results all show after its answer; at 3 and 4 its thinking is a
-// `thought` row of its own (open at 4), and at 4 each call a `step` row of its own, no run's line. Every row comes from
-// the row cache: an unchanged row is the same object.
+// The transcript's rows (pure), from the entries the page holds and the live slices.
+// The committed part is recomputed only when the entries change (a commit, a page), never per token; the live tail per
+// frame, but a new array only when its rows come or go. A script's nested calls are keyed alike settled and live, so
+// the list keeps their place. Every row comes from the row cache: an unchanged row is the same object.
 
 import { repairOpenEnd } from "@earendil-works/elanor-markdown/core";
 import { type EpochMs, epochOf, type JsonObject } from "@earendil-works/p4/v1";

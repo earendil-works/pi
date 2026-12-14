@@ -1,21 +1,12 @@
-// The composer wired to a conversation (`SessionComposer`, target §18): the field (`Composer`, whichever implementation
-// the page has) sending through the feed's `submit` with a request id per send, steering or queued as the field says,
-// and stopping through `abort` while the agent works for a holder with Stop; in its footer, `ModelPicker` over the
-// session's agent thing (the conversation's choice, set with `setModel` by a holder of Configure, plain text for anyone
-// else; a pick shows at once, a refused one comes back with a notice above the field; a pick or a close puts the focus
-// back in the text, not on a touch screen), and at its end the conversation's figures (`ConversationFigures`: context,
-// cache hit rate, cost), the context's size against the chosen model's window as the providers list it. No model to
-// answer (none offered here, or the choice no longer offered) is said above the field, a state notice; so is an
-// archived subagent's "Sending restores this subagent" for a reader with Archive on the agent thing, whose send
-// restores it first (`archiveAgent`) and then submits; a reader without Archive gets no composer there. No composer
-// shows while the agent thing loads, nor for a subagent while A's lists (its reports and its archived subagents,
-// read while a subagent's composer shows) do; a refused or failed agent thing or list says so where the composer
-// goes. A pick and a send go out at once, unordered against each other: the session's settings reach the worker
-// eventually, so a send right after a pick may still go to the previous model. Nothing for a reader without Send (no
-// disabled composer). It holds the same feed as the transcript (`useConversationHold`, which keeps the conversation's
-// model following while it shows: its live slice `busy` included). It gives the field `check` over the
-// conversation's `Mentions` on the same worker, held only while the feed is held with Send (so asking never starts a
-// worker the feed hadn't).
+// The composer wired to a conversation (`SessionComposer`, target §18), with its model picker and figures.
+// Nothing for a reader without Send (no disabled composer). On an archived subagent, a send by a reader with Archive
+// restores it first; a reader without Archive gets no composer there.
+//
+// A pick and a send go out at once, unordered against each other: the session's settings reach the worker eventually,
+// so a send right after a pick may still go to the previous model.
+//
+// It holds the same feed as the transcript. The field's `check` over the conversation's `Mentions` is held only while
+// the feed is held with Send, so asking never starts a worker the feed hadn't.
 
 import { Composer as ElanorComposer } from "@earendil-works/elanor-react";
 import { type Context, type SessionId, uuidv7 } from "@earendil-works/p4/v1";

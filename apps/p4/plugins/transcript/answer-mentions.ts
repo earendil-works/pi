@@ -1,10 +1,7 @@
-// What an answer mentions (target §18, "Mentions on the page"): an answer is the agent's text, with no mentions stored
-// beside it, so the transcript reads the forms agents write by themselves (and the mentions prompt section asks for)
-// and draws each as the chip of the mention it names, never guessing. A label after `@` (`@deploy.md`, `@Anna Lee`)
-// names a mention the conversation's inputs carry, or a person of the session, by that exact label; a path (in a code
-// span, as a link's target, a `file://` address, or a full or `~/` path in the text) goes to the mention type that
-// reads paths, which decides what it names (`PathReader`, `path-mentions.ts`). Everything else stays as written. Pure
-// functions; `known-mentions.ts` keeps a conversation's labels, `answer-chips.tsx` draws.
+// What an answer mentions (target §18, "Mentions on the page").
+// An answer is the agent's text with no mentions stored beside it, so the transcript reads the forms agents write by
+// themselves (and the mentions prompt section asks for), never guessing: a label after `@` only by that exact label,
+// a path only as the mention type that reads paths decides.
 
 import { fileUrlPath, isFullPath, type PersonId } from "@earendil-works/p4/v1";
 import { inputMentions } from "@earendil-works/p4/v1/harness";

@@ -1,26 +1,22 @@
-// The transcript's virtual list: only the rows overlapping the viewport and 1.5 viewports each way are in the DOM,
-// between two spacers; the rest are heights in the `Layout`, measured once drawn (kept per conversation) or estimated.
+// The transcript's virtual list: only the rows within 1.5 viewports of the viewport are in the DOM, between spacers.
 // A row is measured in the commit that draws it, before the rows are placed again: drawn above the viewport, its
-// height's difference from its estimate moves the scroll position (the browser's anchor), and a place read against the
-// estimate would draw another range without it, whose change moves the position back, and so on within the commit. One
-// `ResizeObserver` measures the drawn rows' changes after that, and follows the end or keeps the anchor in its
-// callback, before the frame paints. Scroll positions count from the top, so content arriving below the reader needs no
-// correction. At the end the list follows the end as rows grow; scrolling away stops following (the `away` state), and
-// the to-end button over the list's lower edge glides it back (`glide.ts`), staying for a press's time after it arrived
-// (Max's Transcript spec, "Going back to the end"). While the turn goes on (`holding`: the agent works, or a text on
-// screen is still written in), the end holds its measured room below the rows (a row replaced by a shorter one, a
-// shorter thought after a longer one, leaves room the next content fills, so nothing below moves; an estimate never
-// holds room; rows removed with none arriving, queued messages taken back, give their room back); once the turn is
-// over the room closes as a disclosure does, the rows at the end coming down with it (Max's Ticker spec). Content changing above the reader keeps the first
-// visible row in place: the browser's `overflow-anchor` where it has it (the spacers are never anchors), else by hand
-// (Safari): held as a transform of the rows while a finger is down or a fling runs, written to `scrollTop` at rest. A
-// range change that would drop exactly the rows the last one added keeps them (no oscillation at an edge). A hidden
-// list (a phone pane not shown) measures nothing. The chrome puts the scroller back where the reader left it at Back,
-// Forward and a reload (page.md, "Back keeps your own scrollers too"): a restore away from the end is the reader's
-// place, so the list stops following the end instead of pinning it back (`puttingBack`). A row the chrome puts it back by
-// that the list hasn't loaded (`data-scroll-wanted`: after a reload, or once the conversation's hold let go) is loaded,
-// earlier pages one after another, and the list says where it lies (`data-scroll-wanted-at`), so the chrome scrolls
-// there and then places the row drawn (`seek`).
+// height's difference from its estimate moves the scroll position, and a place read against the estimate would draw
+// another range, whose change moves the position back, and so on within the commit. One `ResizeObserver` measures later
+// changes and follows the end or keeps the anchor in its callback, before the frame paints. Scroll positions count from
+// the top, so content arriving below the reader needs no correction.
+//
+// While the turn goes on, the end holds its measured room below the rows, so a row replaced by a shorter one moves
+// nothing below; an estimate never holds room, and rows removed with none arriving give their room back. Once the turn
+// is over the room closes as a disclosure does (Max's Ticker spec).
+//
+// Content changing above the reader keeps the first visible row in place: the browser's `overflow-anchor` (the spacers
+// are never anchors), else by hand (Safari): a transform of the rows while a finger is down or a fling runs, written to
+// `scrollTop` at rest. A range change that would drop exactly the rows the last one added keeps them (no oscillation at
+// an edge). A hidden list measures nothing.
+//
+// A restore at Back, Forward or a reload (page.md, "Back keeps your own scrollers too") away from the end is the
+// reader's place, so the list stops following the end instead of pinning it back. A restored row not loaded yet is
+// loaded, earlier pages one after another, and the list says where it lies, so the chrome scrolls there.
 
 import { IconButton } from "@earendil-works/elanor-react";
 import { ArrowDownwardIcon } from "@earendil-works/p4/v1/web";

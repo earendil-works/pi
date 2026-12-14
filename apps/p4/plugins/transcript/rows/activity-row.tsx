@@ -1,15 +1,8 @@
-// A run of the agent's work between two texts as one line (p3's activity wheel, on Elanor's Ticker): while the agent
-// works, each step rolls in as it happens, the newest facing the reader in the present tense ("Running npm test") and
-// breathing, a failed one negative, the newest thought below the line (`Ticker.Detail`); once the run is over the line
-// rolls to its summary in the past tense ("Read 3 files, ran 2 commands · 6 steps") and turns quiet. The run's time and
-// a chevron end the line; pressed, it shows the run in the steps view (`steps-view.tsx`). The words are the tool
-// cards' (`ToolCards`): the transcript knows no tool by name. It rolls only for what this element saw happen (`live`):
-// a conversation opened again mounts its lines at their newest item. It re-renders when a step comes or a call's status
-// changes, never for a call's output or a streamed token: a streaming thought and a streaming call's words are
-// components of their own over the streaming answer. A thought that arrives while the reader watches is written in
-// letter by letter (`WrittenIn`, the Text reveal spec); one there before shows at once. A line waiting for its run's
-// first step shows itself to `WaitingLines`, for an answer that takes its place (`in-place.ts`). While the run goes on,
-// a braille comet (pi's terminal loader, smoothed) starts the line in the place of its steps' icons: a stand-in until
+// A run of the agent's work between two texts as one line (p3's activity wheel, on Elanor's Ticker).
+// The words are the tool cards' (`ToolCards`): the transcript knows no tool by name. It rolls only for what this
+// element saw happen (`live`): a conversation opened again mounts its lines at their newest item. It re-renders when a
+// step comes or a call's status changes, never for a call's output or a streamed token: a streaming thought and a
+// streaming call's words are components of their own. The braille comet starting a running line is a stand-in until
 // the design's own sign of a working agent.
 
 import { Ticker } from "@earendil-works/elanor-react";

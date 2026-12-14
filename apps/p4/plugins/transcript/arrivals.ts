@@ -1,12 +1,9 @@
-// Which tool calls ended while a transcript watched (target §18, `ToolCard.arrived`): a call of a tool the cards ask
-// about, in a top-level call the transcript saw running (its live slot not done yet), that ends without error is told
-// to its tool's card once. A top-level call ends with its result entry (its error flag). A script's calls take
-// milliseconds, so the transcript may never see one run (the live slices keep only a frame's newest state, and Durable
-// commits progress at its own pace): each is told when it first shows ended (its slot's summary), or, when it never
-// showed, by its line in its script's result (`details.calls`, its arguments a cut text), with its last details seen,
-// if any. What had ended when the transcript came is never told: a top-level call already over, and the calls of a
-// script running then that had ended by then (a reload during a script reopens nothing). What it keeps is bounded by the calls running now: a top-level call is dropped once its result came or its
-// slot went.
+// Which tool calls ended while a transcript watched (target §18, `ToolCard.arrived`): each ending without error
+// is told to its card once.
+// A script's calls take milliseconds, so the transcript may never see one run (the live slices keep only a frame's
+// newest state, and Durable commits progress at its own pace): each is told when it first shows ended, or, when it
+// never showed, by its line in its script's result. What had ended when the transcript came is never told (a reload
+// during a script reopens nothing). What it keeps is bounded by the calls running now.
 
 import type { JsonObject, JsonValue, SessionId } from "@earendil-works/p4/v1";
 import type { EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";

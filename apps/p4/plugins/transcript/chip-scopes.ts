@@ -1,9 +1,6 @@
-// Where the composer's sources look (target §18, "Scopes"): the composer's own place first (its workspace, working at
-// `location` when its host chose one: the start screen's pill), then each place a mention chip adds through its
-// type's `scope` (a workspace, a folder), in the draft's order, each once (by workspace and location). The completions
-// render each source once per place, so `@webshop` written before an `@` makes webshop's models, files and things show
-// too, in a running session as before one exists. Read from the draft at each change, but answered as the same array
-// while the places stay the same: typing words renders nothing more.
+// Where the composer's sources look (target §18, "Scopes"): its own place, then each place a mention chip adds.
+// Read from the draft at each change, but answered as the same array while the places stay the same: typing words
+// renders nothing more.
 
 import { Composer } from "@earendil-works/elanor-react";
 import { checkValue, type TableItem } from "@earendil-works/p4/v1";

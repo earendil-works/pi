@@ -1,7 +1,4 @@
-// A call's opened step on the steps view's timeline (target §18, "Tool cards"), for a call of the run and a script's
-// call alike: its input, then its card's detail in place of its output, else its images and its output or error; its
-// status line and note (`stepLines`' table); what stays at the end of its line (how it failed or ended, how long it
-// took); and a card's description in words.
+// A call's opened step on the steps view's timeline (target §18, "Tool cards"), for the run's and a script's calls.
 
 import { Text } from "@earendil-works/elanor-react";
 import type { MessageData } from "@earendil-works/p4/v1";

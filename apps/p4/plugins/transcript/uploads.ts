@@ -1,18 +1,12 @@
-// A draft's files from this browser (Max's Composer spec, "Files"): each one attached (pasted, dropped, picked) goes
-// in as an upload chip at once and uploads at once through the composer's `Attach` (an `attach` part's), its progress
-// shown on its chip; once landed the chip becomes its file's mention, in place, so a send carries it as any mention.
-// A file over `ATTACH_MAX` is left out, said in one warning for all of them until closed or the next send. A failed
-// upload turns its chip negative and is said above the field (Retry tries every failed one again); removing its chip
-// (Backspace, an undo, a cut) cancels an upload under way. A send while files upload leaves the field at once and goes
-// once they landed (`sending`): until then it lives only in the page, as any send not yet answered; a failure puts it
-// back, its failed chip with it. A send holding a failed upload sends nothing. How each upload goes and the notices
-// are data in a page slot per person and draft beside the draft's own (`Uploads`), so an upload goes on while its
-// composer is away (another conversation shown, a pane closed) and lands into the draft; the uploads under way (the
-// file, its abort, the send waiting on it) are the running code's own, per slot part. After a reload of the plugin an
-// upload under way still lands into the draft and its chip shows how it went, but the new code can't cancel or retry
-// it: it never had its file (accepted: a reload is a developer's act). A send holding such a chip sends nothing, as one
-// holding a failed upload: the draft stays and a notice says to send once it landed or to remove it (never its name
-// sent as the file). A page load ends every upload, and the draft read back has no upload chips.
+// A draft's files from this browser (Max's Composer spec, "Files"): upload chips that become their files' mentions.
+// A send while files upload leaves the field at once and goes once they landed: until then it lives only in the page,
+// as any send not yet answered; a failure puts it back. A send holding a failed upload sends nothing.
+//
+// How each upload goes is data in a page slot per person and draft (`Uploads`), so an upload goes on while its
+// composer is away and lands into the draft; the file, its abort and the send waiting on it are the running code's
+// own. After a reload of the plugin an upload under way still lands, but the new code can't cancel or retry it: it
+// never had its file (accepted: a reload is a developer's act). A send holding such a chip sends nothing (never its
+// name sent as the file). A page load ends every upload.
 
 import type { PersonId } from "@earendil-works/p4/v1";
 import { type SlotHandle, slotOf, useHost } from "@earendil-works/p4/v1/web";

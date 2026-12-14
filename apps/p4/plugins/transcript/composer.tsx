@@ -1,24 +1,8 @@
-// The composer (`Composer` of contract.web.ts) on Elanor's Composer (Max's Composer spec), ported from p3's transcript
-// plugin: words and chips (mentions of every mention type, long pastes, quoted answers) in one field; the placing view
-// quotes into it through its handle (`ComposerHandle`). Enter sends and Shift+Enter adds a line; on a touch screen
-// Enter adds a line and only the send button sends. Send and Enter steer an agent that is working, Alt+Enter queues the
-// message until its run ended; in a session Send's menu offers both (`send-menu.tsx`). While the agent works and the
-// field is empty, Stop replaces Send, and Escape stops (only then: something written, even a space, keeps the run
-// going). The draft is per person and draft key (draft.ts); a reload of the plugin or the page keeps it. A send empties
-// the field at once, so one can go on writing; a refused one comes back, chips and all, before what was written since,
-// with the reason above the field; a queued message taken back to edit
-// (the transcript's Edit) comes back the same way, with no reason, and the focus goes to the field. Above the field,
-// Elanor's notices: a state the placing view gives (`state`: no model to answer, a warning without a ×), an event it
-// gives (`notice`: a refused pick, with a ×), the draft not saved, the draft's last failure, and its files'
-// (`upload-notices.tsx`). The composer's parts (`ComposerParts`): the completions at their triggers
-// (`suggestions.tsx`), buttons beside Send and in the row below (`composer-buttons.tsx`), and how files attach
-// (`attachers.tsx`): given an `Attach`, a file pasted, dropped on the field or the view (`ComposerHandle.attach`) or
-// picked with Attach (the first of the controls) goes in as an upload chip at the caret and uploads at once
-// (`uploads.ts`); a send holding uploads under way leaves the field at once and goes once they landed, one holding a
-// failed upload sends nothing. A mention still typed as text at the open `@` sends as its chip where the list names it
-// (`TriggerNamed`, `suggestions.tsx`). Mentions dropped on the view go in as chips at the caret
-// (`ComposerHandle.insert`). Given `check`, it marks the mentions the agent can't read (`mention-marks.ts`).
-// The completions look where the composer is and in the places its chips add (`chip-scopes.ts`).
+// The composer (`Composer` of contract.web.ts) on Elanor's Composer (Max's Composer spec): words and chips in a field.
+// While the agent works, Escape stops only with the field empty: something written, even a space, keeps the run going.
+// A send empties the field at once, so one can go on writing; a refused one comes back, chips and all, before what was
+// written since. A send holding uploads under way leaves the field at once and goes once they landed; one holding a
+// failed upload sends nothing. The draft is per person and draft key; a reload of the plugin or the page keeps it.
 
 import {
 	Composer,

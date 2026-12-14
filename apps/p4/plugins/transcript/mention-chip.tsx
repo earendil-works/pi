@@ -1,14 +1,7 @@
-// A mention's chip, wherever one shows (target §18): the composer's prompt and a sent message's words. Its type's own
-// `Chip`, else the generic one (the type's icon and the label, the type's title in the tooltip). A mention whose type
-// this page doesn't have, or whose subject its type's schema refuses (a type changed since it was sent), shows as its
-// words, `@<label>`, and opens nothing. In a sent message a chip with somewhere to go opens it, named by the said
-// words, what it is and the warning: a target is a link to it (`useLinks().href`: copied, opened in a new tab, read
-// nothing until followed), an entry of the session view's side pane (where the session shows with one) a button. A
-// mention the agent couldn't read (or, composing, can't) shows the warning look and says so. A sent chip drags as its
-// mention (`dragMentions`: dropped on a conversation's view, its chip goes into the composer), carrying its type's
-// `dragText` for other targets, else the address it opens, else `@<label>`; the composer's chips are Elanor's to drag.
-// The chips of one list (a transcript, a composer) share one registry read and one tooltip (`ChipsProvider`): a long
-// transcript mounts no tooltip per chip. A chip's text, as copied and read aloud, is the said text's `@<label>`.
+// A mention's chip, wherever one shows (target §18): the composer's prompt and a sent message's words.
+// A mention whose type this page doesn't have, or whose subject its type's schema refuses (a type changed since it was
+// sent), shows as its words, `@<label>`, and opens nothing. The chips of one list share one registry read and one
+// tooltip (`ChipsProvider`): a long transcript mounts no tooltip per chip.
 
 import { Chip, Tooltip, type TooltipHandle } from "@earendil-works/elanor-react";
 import { checkValue, type JsonValue, type TableItem } from "@earendil-works/p4/v1";

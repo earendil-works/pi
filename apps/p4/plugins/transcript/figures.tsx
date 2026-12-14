@@ -1,17 +1,8 @@
-// The figures below the composer, at the footer's end: how full the context is (Elanor's `Meter` and "used/size",
-// "9.3K/128K"), the newest request's cache hit rate ("CH 99%") and what the conversation cost, in whole dollars ("$0",
-// "<$1", "$12"). Always there: before the first answer empty ("0/128K", "CH –", "$0"), a skeleton where a value loads
-// (the conversation's first view, or while it isn't current: a failed view, which the transcript says; the context's
-// size while the model's window loads); the context's size "–" while what it rests on isn't loaded (the reader's
-// earlier messages: Durable's measure is in an answer further back); a narrow composer (a phone's)
-// keeps all three and leaves the window's size out ("9.3K": the meter shows how full it is, the name and the popover
-// say the size), so the model picker beside them keeps some room. Each is a quiet control that
-// opens Elanor's `Popover` with the figure in detail: a title and a headline figure, a bar of its parts and a row per
-// part, each part's colour (a data-viz colour) the same in the bar and its row's dot, a row about the whole without a
-// dot. Context: the part used, the room left of the window. Cache: the newest request's prompt by where it came from,
-// the conversation's own rate. Cost: the conversation's by kind, the last answer's. All of it from committed state
-// (`conversation-figures.ts`): the figures render once per commit, never per streamed token, and the spend is summed
-// once per ledger.
+// The figures below the composer: how full the context is, the newest request's cache hit rate, the conversation cost.
+// All from committed state: they render once per commit, never per streamed token, and the spend is summed once per
+// ledger. The context's size is "–" while the reader's earlier messages aren't loaded: Durable's measure is in an
+// answer further back. A narrow composer (a phone's) leaves the window's size out, so the model picker beside them
+// keeps room.
 
 import { Meter, Popover, Skeleton } from "@earendil-works/elanor-react";
 import { useMessages, usePopup } from "@earendil-works/p4/v1/web";

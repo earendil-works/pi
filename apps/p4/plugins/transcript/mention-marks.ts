@@ -1,15 +1,10 @@
-// The composer's marks on mentions the agent can't read (target §6, "Access"): 300 ms after the set of mention chips
-// changes, at once when the composer gets the focus from outside, and when the placing view's `check` arrives or
-// changes (`Mentions.check` on the session's worker: a restored draft is checked once the hold is live), the composer
-// asks `check` about its first `MENTIONS_MAX` mention chips (a send refuses more; `check` takes no more) and marks those
-// answered `unavailable`. The answers are kept by subject while the subject is in the draft: a changed set
-// of chips asks only about the subjects it has no answer for (a check opens each thing on the worker: a draft's fifth
-// chip costs one, not five), and a subject that leaves the draft (its chip deleted, the draft sent) loses its answer, so
-// the next draft asks again; the focus from outside and a new `check` ask about every chip again and replace them (a
-// grant may have changed meanwhile). An answer to an older ask is dropped, and so is an ask under way once the set of
-// chips changes; a failed ask keeps the marks and the answers as they were (a recheck cut short is owed: the next ask
-// asks about every chip). No `check`: nothing is asked, nothing marked. Each ask goes through the composer's latest
-// `useAction` `overlap` (an ask while one is out goes at once, the one before dropped).
+// The composer's marks on mentions the agent can't read (target §6, "Access"), asked of the view's `check`.
+// Only the first `MENTIONS_MAX` chips are asked about: a send refuses more and `check` takes no more. Answers are kept
+// by subject while it is in the draft, so a changed set of chips asks only about new subjects (a check opens each thing
+// on the worker: a draft's fifth chip costs one, not five). The focus from outside and a new `check` ask about every
+// chip again: a grant may have changed meanwhile. An answer to an older ask is dropped, and so is an ask under way once
+// the set of chips changes (each ask goes through the composer's latest `useAction` `overlap`). A failed ask keeps the
+// marks as they were, and the next ask asks about every chip (a recheck cut short is owed).
 
 import { Composer } from "@earendil-works/elanor-react";
 import { withAbortSignal } from "@earendil-works/p4/v1";

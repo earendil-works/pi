@@ -1,13 +1,5 @@
-// A tool call as its card sees it (target §18, "Tool cards"): the call's fields from Durable's live slot while it runs
-// (`pending`, `running`, `sleeping` and `waiting` as `parked`, `done`) with its running output and `details()`, then
-// from its result entry (its text without the diagnostics Durable appends to it, `details`, images, diagnostics, the
-// time it ran; code
-// mode's nested calls from its `details.calls`, their arguments parsed whole where code mode kept them whole); what it
-// gave back as shown (`shownOutput`: a failure without output by its error's words); how it ended from the result's
-// last diagnostic (`interrupted`: a restart cut it, counted as an error; `aborted` and `abandoned`: cancelled). And a
-// call's words (`callLabel`: the card's `running` words while it runs, else its `describe` words), which a card row
-// and a run's line show alike; and a run's summary: each tool's card's summary for its calls, in the order the tools
-// were first called, the generic words for a tool without a card.
+// A tool call as its card sees it (target §18, "Tool cards"): from Durable's live slot while it runs, then its result.
+// How it ended comes from the result's last diagnostic: `interrupted` (a restart cut it) counts as an error.
 
 import type { JsonObject, JsonValue, MessageData, SessionId, TableItem } from "@earendil-works/p4/v1";
 import type { ImageReference } from "@earendil-works/p4/v1/sessions";

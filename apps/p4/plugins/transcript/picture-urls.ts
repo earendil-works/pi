@@ -1,12 +1,9 @@
-// The bytes of a transcript's pictures (a message's, a call result's) as blob URLs, by image reference, one store per
-// transcript and per steps view: each picture asked of the feed once while something holds it, with its size (the
-// reference's, else read from the decoded picture: the viewer lays a picture out before it loads). A grid holds its
-// pictures while it is drawn, also those it counts on its last cell (the viewer steps through them); the viewer holds
-// the gallery it shows while it is open, so a grid the list unmounts meanwhile takes no picture from it. A picture no
-// one holds is let go after the holds of the current task (a grid drawn again releases and holds in one commit): its
-// load cancelled, its URL released. A picture whose load failed stays failed until `retry` (the reader's Retry on its
-// cell) asks for it again. `close` lets every picture go: the transcript leaves. A picture's bytes are asked through the
-// `overlap` of the component that holds it first, or retries it (`useAction`: the pictures load together).
+// A transcript's pictures as blob URLs by image reference, one store per transcript and per steps view.
+// Each picture is asked of the feed once while something holds it, with its size: the viewer lays a picture out before
+// it loads. The viewer holds the gallery it shows while open, so a grid the list unmounts meanwhile takes no picture
+// from it. A picture no one holds is let go (its load cancelled, its URL released) after the holds of the current task:
+// a grid drawn again releases and holds in one commit. Bytes are asked through the `overlap` of the first holder, so
+// the pictures load together.
 
 import { reportError, withAbortSignal } from "@earendil-works/p4/v1";
 import type { ImageReference } from "@earendil-works/p4/v1/sessions";

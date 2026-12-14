@@ -1,7 +1,6 @@
-// Marking a session read from what a view shows (target §20): the reader's `ReadAt` set to the newest answer shown
-// (`markRead`), and the hook a view showing a session writes it with (`useMarkRead`, `/v1/web/transcript`: the
-// session's own view and the coding app's frame), its `onShown` the transcript's. The mark only rises: a lower value
-// (another device read further) is refused with the message key `markBelow`, which is done, not a failure.
+// Marking a session read from what a view shows (target §20): the reader's `ReadAt` set to the newest answer shown.
+// The mark only rises: a lower value (another device read further) is refused with `markBelow`, which is done, not a
+// failure.
 
 import { type Context, type EpochMs, isChordError, MyMarks, type SessionId } from "@earendil-works/p4/v1";
 import { ReadAt } from "@earendil-works/p4/v1/sessions";

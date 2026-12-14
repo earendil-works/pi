@@ -1,6 +1,4 @@
-// The live tail's rows besides the streaming answer: a queued input (a pending message, its note below; the reader's
-// own with Edit and Cancel) and a run that ended without an answer (a notice with its reason, and Pick a model where it
-// ended for want of one), and an answer that failed.
+// The live tail's rows besides the streaming answer: a queued input, a run ended without an answer, a failed answer.
 
 import { Notice } from "@earendil-works/elanor-react";
 import type { PersonId } from "@earendil-works/p4/v1";

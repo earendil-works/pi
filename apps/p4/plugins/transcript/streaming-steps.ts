@@ -1,6 +1,5 @@
-// The streaming answer's steps, before it is committed: its thinking (one thought, streaming while its last part is
-// thinking) and its calls whose arguments still stream, as a run's line and the steps view show them alongside the
-// run's committed steps. The same array until a step comes or a thought ends, so a streamed token renders nothing.
+// The streaming answer's steps before it is committed, shown alongside the run's committed steps.
+// The same array until a step comes or a thought ends, so a streamed token renders nothing.
 
 import { useCallback, useRef, useSyncExternalStore } from "react";
 import type { LiveSlices, LiveStore } from "./live-store.ts";

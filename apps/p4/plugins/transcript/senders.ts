@@ -1,8 +1,7 @@
-// Who sent a message, as a transcript's reader sees it (target §6 "Who sent an input", §18; Ramiz's 0aadb2233 and
-// c6fedb0e8 in p3, `person-message.tsx`): from the input entry's author, never from its text. The transcript gives its
-// rows one `Senders` (the reader and the people's names now): the names come from the session's people list, held
-// once per page through `useHeld` and looked up by id, so a renamed person shows their new name; a person not in the
-// list (gone, or a list the reader may not see) keeps the name the entry stored. Every reader sees the names.
+// Who sent a message, as a transcript's reader sees it (target §6, §18): from the input entry's author, never its text.
+// The names come from the session's people list, held once per page and looked up by id, so a renamed person shows
+// their new name; a person not in the list (gone, or a list the reader may not see) keeps the name the entry stored.
+// Every reader sees the names.
 
 import type { PersonId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { InputAuthor } from "@earendil-works/p4/v1/harness";

@@ -1,8 +1,5 @@
-// The composer's notices about a draft's files (Max's Composer spec, "Files"): uploads that failed, a negative notice
-// with Retry (every failed one again) and a ×, "crash.log didn't upload: connection lost."; files left out (over
-// `ATTACH_MAX`), one warning for all of them with a ×, "2 files weren't attached: big.zip is larger than 25 MB, and …".
-// After a send that couldn't go, uploads still under way that the code before a reload of the plugin started, a
-// warning with a ×: send once they landed, or remove them. Each × closes its notice; the failed chips stay negative.
+// The composer's notices about a draft's files (Max's Composer spec, "Files"): failed uploads and files left out.
+// Each × closes its notice; the failed chips stay negative.
 
 import { Notice } from "@earendil-works/elanor-react";
 import { useMessages } from "@earendil-works/p4/v1/web";

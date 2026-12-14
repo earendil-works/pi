@@ -1,10 +1,7 @@
-// The chips in the composer's text: a mention (of any mention type: a person, an agent, a thing), sent as a mention
-// part whose words are `@<label>`; a pasted text of more than ten lines, sent as that text; a long answer quoted
-// whole, sent as its Markdown quote in place; and a file from this browser while it uploads (`uploads.ts`), never sent
-// nor stored: once landed it becomes its file's mention. Backspace turns a mention back into its text (the suggestions
-// open on it, and a space typed after the text makes it the chip again) and selects any other chip first (a paste, a
-// quote, an upload), as each is costly to lose. The callbacks are module-level: the prompt renders every chip again when one changes
-// identity. Ported from p3's transcript plugin (its composer on Elanor's Composer).
+// The chips in the composer's text: mentions, long pastes, quoted answers and files while they upload.
+// An upload's chip is never sent nor stored: once landed it becomes its file's mention.
+// Backspace selects a paste, a quote or an upload first, as each is costly to lose. The callbacks are module-level:
+// the prompt renders every chip again when one changes identity.
 
 import { Chip, Composer, type ComposerValue } from "@earendil-works/elanor-react";
 import { arr, type JsonValue, lit, obj, type Static, str, union } from "@earendil-works/p4/v1";

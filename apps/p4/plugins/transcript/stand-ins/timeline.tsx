@@ -1,8 +1,5 @@
-// STAND-IN for Elanor's Timeline (the steps view of Max's Ticker spec; replaced by Elanor's component once it has one):
-// steps in order, each with its icon on the left on a line joining the icons; a step is its title on the icon's line
-// (with what stays at its end, never cut) and a quieter description below it, each one line cut short with an ellipsis;
-// pressed, the step opens (several may be open) to labelled sections lined up with its title. The button is the step's
-// words, not its icon. On Base UI's accordion, as p3's `src/ui/timeline` builds it.
+// STAND-IN for Elanor's Timeline (the steps view of Max's Ticker spec), replaced by Elanor's component once it has one.
+// The button is the step's words, not its icon.
 
 import { Accordion } from "@base-ui/react/accordion";
 import { ExpandMoreIcon } from "@earendil-works/p4/v1/web";

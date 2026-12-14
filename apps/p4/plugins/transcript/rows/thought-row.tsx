@@ -1,5 +1,5 @@
-// An answer's thinking as a row of its own (detail 3 and 4): a line like a run's, "Thought", which opens and closes the
-// whole of it below; closed at 3, open at 4. An answer of only thinking reports itself shown, as an answer row does.
+// An answer's thinking as a row of its own (detail 3 and 4): a line like a run's, "Thought", closed at 3, open at 4.
+// An answer of only thinking reports itself shown, as an answer row does.
 
 import { Collapsible, Text, Ticker } from "@earendil-works/elanor-react";
 import type { EpochMs } from "@earendil-works/p4/v1";

@@ -1,8 +1,7 @@
-// The composer's buttons from `ComposerParts` (target §18): every entry of a slot, in plugin order, beside Send
-// (`controls`) or in the row below the field (`footer`). On a phone at most two show; the rest go into a More menu
-// (its rows 48 px). A button inserts at the caret and gives the focus back through the props it gets. A press on a
-// button keeps the focus in the field, so the caret stays where it was (`keepFocus` around each entry: the field's own
-// controls have Elanor's): the More menu takes no focus either, and a pick in it closes it.
+// The composer's buttons from `ComposerParts` (target §18), beside Send or in the row below the field.
+// On a phone at most two show; the rest go into a More menu. A press on a button keeps the focus in the field, so the
+// caret stays where it was (`keepFocus` around each entry; the field's own controls have Elanor's): the More menu
+// takes no focus either.
 
 import { Composer, IconButton, Popover } from "@earendil-works/elanor-react";
 import type { TableItem } from "@earendil-works/p4/v1";

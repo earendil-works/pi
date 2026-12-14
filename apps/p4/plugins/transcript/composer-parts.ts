@@ -1,8 +1,7 @@
-// `ComposerParts`' value, as the transcript's web facet composes it (target §18, "The composer's parts"): every
-// plugin's parts by part name, the first by plugin name keeping a name; and a suggestions entry whose trigger character
-// an earlier entry took with a trigger that matches other text is reported here, once per compose (not by each page's
-// render), and left out. Two triggers match the same text when they do with Elanor's defaults filled in (`word-start`,
-// no spaces: `{ character: "@" }` is `{ character: "@", position: "word-start", spaces: false }`).
+// `ComposerParts`' value, as the transcript's web facet composes it (target §18, "The composer's parts").
+// A suggestions entry whose trigger character an earlier entry took with a trigger matching other text is reported
+// here, once per compose (not by each page's render), and left out. Triggers are compared with Elanor's defaults
+// filled in (`word-start`, no spaces).
 
 import type { ComposerSuggestionTrigger } from "@earendil-works/elanor-react";
 import type { RegistryConflict, RegistryTable, TableItem } from "@earendil-works/p4/v1";

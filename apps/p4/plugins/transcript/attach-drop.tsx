@@ -1,14 +1,8 @@
-// `AttachDrop` (contract.web.ts): a conversation's view as a drop zone for files and mentions, Max's Composer spec
-// "Files dragged over the view". While files (not text, not a tab) are dragged over it and its composer can attach
-// (its handle's `attach`), a scrim covers it with a dashed outline in the information colour, an upload icon and "Drop
-// files to attach", fading in and out; a drop hands the files to the composer, at its caret. A drop of files on the
-// composer's field is Elanor's own (it takes it first and marks it taken). Mentions dragged from a part of this page's
-// origin (`dragMentions`: a file's row in the Files pane, of any mention type) show "Drop to mention" the same way and
-// go in as chips at the composer's caret (`ComposerHandle.insert`), also when dropped on the field: the zone takes
-// their drop while it is captured, before Elanor's field would insert the drag's text there. Mentions it can't read at
-// the drop (dragged from another origin: another Pi's) are left to what is under the pointer: the field inserts the
-// drag's text. The scrim takes no pointer: the drag's events reach what is under it, and leaving the view is a leave
-// whose next element is outside it.
+// `AttachDrop`: a conversation's view as a drop zone for files and mentions (Max's Composer spec).
+// A drop of files on the composer's field is Elanor's own (it takes it first). Mentions from this page's origin are
+// taken while the drop is captured, before Elanor's field would insert the drag's text; mentions it can't read (from
+// another origin) are left to the field. The scrim takes no pointer: the drag's events reach what is under it, and
+// leaving the view is a leave whose next element is outside it.
 
 import type { JsonValue } from "@earendil-works/p4/v1";
 import type { MentionPart } from "@earendil-works/p4/v1/mentions";

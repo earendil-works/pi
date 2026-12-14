@@ -1,19 +1,8 @@
-// The transcript plugin's contract for web facets (`@earendil-works/p4/v1/web/transcript`, target §18, §19): the page
-// components' tokens (`Transcript`, the rows only; `SessionComposer`, the composer wired to send and stop; `Composer`,
-// the field; `AttachDrop`, a conversation's view as a drop zone for files; `PathChip`, a path drawn as an answer draws
-// it), so an app swaps each alone; the transcript's extension points: entry renderers (`entryRenderer`, another
-// plugin's entry kind drawn by its own component, its data typed by Durable's `defineEntry`, never checked), tool cards
-// (`toolCard`, a tool's card: its words on a run's line, its step in the steps view, its result for the reader, with
-// the call's types the card reads; `standalone` for calls shown as rows of their own, `arrived` for calls that end
-// while a transcript watches) and the composer's parts (`composerPart`: buttons beside Send and in the row below,
-// completions at a typed trigger: mentions, or plain text; and how files attach), one entry per entry kind, tool name
-// and part: the first by plugin name wins, a second is reported; and what any plugin adds to a session view
-// (`SessionParts`: header items and side entries, each side entry with its own piece of the address, made by `sidePart`
-// over its token; the transcript's own, the steps view `StepsPane`), with the session area's opener a session frame
-// provides to what it shows (`useSessionSide`, a tool card's "open beside", the agent's open). Tokens, types and
-// registrations only (and the few lines by which `sidePart` hosts an entry over its piece): each importing plugin
-// bundles a copy (its contexts shared through `namedContext`); the components behind the tokens are the transcript
-// plugin's web facet's (`web.tsx`).
+// The transcript plugin's contract for web facets (`@earendil-works/p4/v1/web/transcript`, target §18, §19).
+// Each page component has its own token, so an app swaps each alone. An entry renderer's data is typed by Durable's
+// `defineEntry`, never checked. One entry per entry kind, tool name and part: the first by plugin name wins, a second
+// is reported. Tokens, types and registrations only (and the few lines by which `sidePart` hosts an entry): each
+// importing plugin bundles a copy, its contexts shared through `namedContext`.
 
 import type { ComposerSuggestionTrigger } from "@earendil-works/elanor-react";
 import type {

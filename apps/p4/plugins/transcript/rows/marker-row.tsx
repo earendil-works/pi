@@ -1,7 +1,6 @@
-// Where something happened to the conversation, not in it (Elanor's Marker): between rules where the model's context
-// changed (compacted, handed off, begun anew), at the start where a run's course changed (stopped). A compaction is
-// one marker from "Compacting context…", breathing while it runs (the live tail's row), to "Context compacted" (its
-// committed entry's row, keyed alike: `afterKey`), so its end is announced.
+// Where something happened to the conversation, not in it (Elanor's Marker).
+// A compaction is one marker from "Compacting context…" (the live tail's row) to "Context compacted" (its committed
+// entry's row, keyed alike), so its end is announced.
 
 import { Marker } from "@earendil-works/elanor-react";
 import { CompressIcon, MoveUpIcon, RestartAltIcon, StopCircleIcon, useMessages } from "@earendil-works/p4/v1/web";

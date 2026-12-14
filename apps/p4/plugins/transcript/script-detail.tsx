@@ -1,11 +1,5 @@
-// Code mode's card's detail (target §18, "Tool cards"), below the script (its input) in its step of the steps view: the
-// script's calls under how many it made and how many failed, each a step of its own on one line (its tool's card's icon
-// and words, a failure's or a stop's word and its time pinned at its end) that opens to what a call of the run shows
-// (its card's description, here in the opened part so the line stays one line; its input, its error or output; a card's
-// `CallInput` and `CallDetail` in their place, else its `Detail` while the call's arguments are whole: a command's
-// terminal, an edit's changes), the generic words for a tool without a card; then the script's output
-// (without code mode's header) and its images. A call's output lives only while it runs: an opened call over without
-// one says it isn't kept.
+// Code mode's card's detail in the steps view (target §18, "Tool cards"): the script's calls, then its output.
+// A call's output lives only while it runs: an opened call over without one says it isn't kept.
 
 import { Text } from "@earendil-works/elanor-react";
 import { useMessages, useRegistry } from "@earendil-works/p4/v1/web";

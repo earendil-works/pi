@@ -1,7 +1,4 @@
-// Send with its menu (Max's Composer spec, "Sending while the agent works"): a right click on Send, or a long press on
-// a touch screen, opens a small menu just above it, its end on Send's end: Steer and Queue, each with its keys (none on
-// a touch screen, which has none to show). Picking one sends the message that way. Send itself and Enter steer,
-// Alt+Enter queues (the composer reads the key); with nothing written there is nothing to send, and no menu.
+// Send with its menu of Steer and Queue (Max's Composer spec, "Sending while the agent works").
 
 import { Composer, ContextMenu, KeyboardKey, KeyboardShortcut } from "@earendil-works/elanor-react";
 import type { WhenBusy } from "@earendil-works/p4/v1/sessions";

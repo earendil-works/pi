@@ -1,11 +1,6 @@
-// A message's or a result's images, by reference (the feed sends no bytes): held in the transcript's store while the
-// grid is drawn (`PictureUrls`: every picture's bytes, also those counted on the last cell, which the viewer steps
-// through) and shown from blob URLs, each laid out at its size from the start. They sit in Elanor's `ImageGrid` (Max's
-// ImageGrid spec): cropped, at most four cells, the rest counted on the fourth; a lone picture at its own shape (its size
-// from its header, an EXIF turn applied), several as squares the grid sizes; each named "Image N of M", loaded lazily.
-// Once every picture of the grid has loaded or failed, each loaded one is a button that opens the transcript's viewer on
-// it (`PictureViewer`, Max's ImageViewer spec) with the grid's whole gallery, which the viewer holds while it is open.
-// A picture whose bytes failed says so on its cell, with Retry.
+// A message's or a result's images in Elanor's `ImageGrid` (Max's spec), by reference: the feed sends no bytes.
+// The transcript's store holds every picture's bytes while the grid is drawn, also those counted on the last cell,
+// which the viewer steps through. Each is laid out at its size from the start.
 
 import { Button, ImageGrid, ImageViewer, type ImageViewerItem } from "@earendil-works/elanor-react";
 import type { ImageReference } from "@earendil-works/p4/v1/sessions";

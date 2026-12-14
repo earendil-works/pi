@@ -1,14 +1,7 @@
-// The `Transcript` component (target §18): a session's conversation as rows, newest at the bottom, in the virtual list.
-// It holds the conversation's feed (`useConversationHold`: the composer shares the same reference), takes the page's model
-// of it (the transcript Durable gives, the live slices), and builds the committed rows only when the items change (a
-// commit, a page, the reader's detail level), the live tail only when its rows come or go; while the agent works, the
-// last committed row, a run's line, goes on as the run's (`goingIndex`, `goingRow`). It reports the newest answer shown
-// (`onShown`) and writes no read mark; it tells the cards with `arrived` of their calls that end while it is shown
-// (`arrivals.ts`). Its answers read their mentions against the conversation's inputs' and the session's people
-// (`KnownMentionsContext`), and their paths through the path reader it renders once (`ConversationPathReader`,
-// `PathMentionsContext`). Without Read it says so; while the feed loads, a skeleton; a failed hold or watch says so (a
-// watch with Retry). Mounted, it warms the page's code colors (`useWarmCodeColors`), so the code of a step opened
-// later colors on its first paint.
+// The `Transcript` component (target §18): a session's conversation as rows in the virtual list, newest at the bottom.
+// Committed rows are built only when the items change (a commit, a page, the detail level), the live tail only when its
+// rows come or go. It writes no read mark. Mounted, it warms the page's code colors, so a step opened later colors on
+// its first paint.
 
 import {
 	Button,

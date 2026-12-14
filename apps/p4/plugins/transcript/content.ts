@@ -1,7 +1,4 @@
-// A message's content as rows draw it: its text (a string, or its text parts joined), its images (references), an
-// input's author, its mentions and what its sender said (without the sender block and the mentions' expansions), an
-// answer's text and thinking (a thought as plain lines below its run's line), an entry's time, and what the list's
-// estimate reads of a row (its text's length, its images' sizes).
+// A message's content as rows draw it, and what the list's estimate reads of a row.
 
 import {
 	type InputAuthor,

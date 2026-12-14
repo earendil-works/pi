@@ -1,9 +1,7 @@
-// A conversation's feed held by a part that shows it (the transcript, the steps view, the composer: each holds the same
-// page reference through `useHeld`), answered in the hold's four states with the page's model of the feed once the
-// reader may read it: one switch at each part, so loading, a refusal (in the host's words where it gave some) and a
-// failure each say their own words. One answer per change of the hold (a memo or a `memo` child may take it). While
-// a part holds the feed ready, the model follows its view through the part's `useAction` of the feed (its `overlap` of
-// the language when it began: a language change follows nothing again).
+// A conversation's feed held by a part that shows it, answered in the hold's four states with the page's model of it.
+// Each part holds the same page reference through `useHeld`. One answer per change of the hold (a memo or a `memo`
+// child may take it). While a part holds the feed ready, the model follows its view through the part's `useAction`
+// of the feed (its `overlap` of the language when it began: a language change follows nothing again).
 
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";

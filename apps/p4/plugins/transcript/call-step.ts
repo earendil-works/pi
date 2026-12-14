@@ -1,7 +1,4 @@
-// What a call's step on the steps view's timeline shows (target §18, "Tool cards"), for a call of the run and a
-// script's call alike: its input (its card's, else its arguments as JSON; arguments kept only cut as their text), its
-// output (what it gave back, in its card's language: a failure without output by its error's words), and how it
-// stands on the timeline. Its opened parts are `call-parts.tsx`'s.
+// What a call's step on the steps view's timeline shows (target §18, "Tool cards"): its input, output and standing.
 
 import { callFailed, shownOutput } from "./cards.ts";
 import type { CallStatus, StepCode, ToolCall, ToolCard } from "./contract.web.ts";

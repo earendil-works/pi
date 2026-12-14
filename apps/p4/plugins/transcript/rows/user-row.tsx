@@ -1,13 +1,7 @@
-// A message to the agent (Max's Message spec; Ramiz's 0aadb2233 and c6fedb0e8 in p3, `person-message.tsx`): Elanor's
-// `Message`, the reader's own at the end side named "You" with room for the status before its time, anyone else's at
-// the start side under its sender line (the `SenderLine` token: a person's name, a robot and an agent's name); its
-// pictures above its text (which folds under Show more when long, keeping its line breaks), its quotes as
-// `Message.Quote` references to what it answers, its mentions as their types' chips, cut from its words at the
-// places the input stored (never found by reading the text: words that read `@Anna` without a mention stay words).
-// Who sent it is the input entry's author (`senders.ts`), never its text. Another agent's message of this session (a
-// subagent's report or message, a sibling's) is agent output: its words drawn as Markdown, as an answer's, cut at
-// about four lines under Show more (rows.module.css, `.agentText`); the main agent's messages to a subagent show whole
-// in its transcript, as its instructions.
+// A message to the agent (Max's Message spec), on Elanor's `Message`.
+// Its mentions are cut from its words at the places the input stored, never found by reading the text: words that read
+// `@Anna` without a mention stay words. Who sent it is the input entry's author, never its text. Another agent's
+// message of this session is agent output, drawn as Markdown as an answer's.
 
 import { IconButton, Menu, Message } from "@earendil-works/elanor-react";
 import { type EpochMs, epochOf } from "@earendil-works/p4/v1";

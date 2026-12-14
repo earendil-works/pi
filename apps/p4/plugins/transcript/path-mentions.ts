@@ -1,10 +1,9 @@
-// The paths a shown conversation's answers write, read as mentions (target §18, "An answer's mentions"): the first
-// mention type with a `PathReader` reads them, rendered once per shown conversation (`path-reader.tsx`), so what it
-// holds to read (where the conversation works, its machine's files) is held once, never per path. Its `read` is asked
-// once per path while it stays the reader; the answers are kept by path in `PathMentions`, which each path's chip
-// follows for its own path alone (`useSyncExternalStore`), so an answer arriving draws one chip, never a whole answer.
-// A new `read` (the conversation moved to another folder or machine) asks every followed path again; a failed ask
-// keeps nothing, so the path's next follower asks again.
+// The paths a shown conversation's answers write, read as mentions (target §18, "An answer's mentions").
+// The reader is rendered once per shown conversation, so what it holds to read is held once, never per path. Answers
+// are kept by path and each chip follows its own path alone, so an answer arriving draws one chip, never a whole
+// answer.
+// A new `read` (the conversation moved) asks every followed path again; a failed ask keeps nothing, so the next
+// follower asks again.
 
 import type { JsonValue } from "@earendil-works/p4/v1";
 import type { MentionTypeName } from "@earendil-works/p4/v1/mentions";

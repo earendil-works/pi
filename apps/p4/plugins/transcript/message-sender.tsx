@@ -1,7 +1,4 @@
-// The sender line (`SenderLine` of contract.web.ts): who sent a message that is not the reader's, above its text, as
-// every transcript shows it (Max's Message spec, "Who it is from"; Ramiz's p3 c6fedb0e8, `message-sender.tsx`). A
-// subagent's opens its view on a press where the host opens conversations (`useOpenConversation`: the session's own
-// view, the coding app's frame), an archived one's too.
+// The sender line (`SenderLine`): who sent a message that is not the reader's, above its text (Max's Message spec).
 
 import { Message } from "@earendil-works/elanor-react";
 import { SmartToyIcon, useMessages } from "@earendil-works/p4/v1/web";

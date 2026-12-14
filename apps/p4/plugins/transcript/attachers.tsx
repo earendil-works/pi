@@ -1,6 +1,5 @@
-// The composer's `attach` parts (`ComposerParts`, target §18): each part's component rendered while the composer
-// shows, reporting how files attach where it writes; the composer attaches with the first part, in plugin order, that
-// reports one, and with none it takes no files (a paste of a file stays the browser's, Attach is not shown).
+// The composer's `attach` parts (`ComposerParts`, target §18): each part's component rendered while the composer shows.
+// The composer attaches with the first part, in plugin order, that reports how; with none it takes no files.
 
 import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
 import { useRegistry } from "@earendil-works/p4/v1/web";

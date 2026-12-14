@@ -1,6 +1,5 @@
-// The list's top edge (one height in every state: earlier messages to load, loading, a load that failed with Retry,
-// the conversation's start) and a gap between held entries, which loads its entries once drawn (a failed load waits for
-// Retry: the list draws the gap again at every frame it stays in range).
+// The list's top edge (one height in every state) and a gap between held entries, which loads its entries once drawn.
+// A gap's failed load waits for Retry: the list draws the gap again at every frame it stays in range.
 
 import { Button, Text } from "@earendil-works/elanor-react";
 import { useAction, useMessages } from "@earendil-works/p4/v1/web";

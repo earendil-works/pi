@@ -1,14 +1,9 @@
-// What the page holds of one conversation, shared by every part that shows it (the transcript and the composer hold
-// the same feed through `useHeld`, each with its snapshot of Read): Durable's `ConversationTranscript`, into which
-// every view value is merged (entries never change once committed, so it only grows, and a merge that adds nothing
-// keeps the previous items), its earlier pages and gaps loaded through the feed's `entries`, the conversation's spend
-// ledger (Durable's `pi.usage`, changed only by the commits that record a response), and the live slices
-// (`LiveStore`). Components subscribe to the items (a commit, a page) and the ledger, or to one live slice; nothing
-// they hear of re-renders the others. One model per held feed, kept by the facet's `ConversationModels` while the feed
-// lives; it follows the view while a part holding the feed follows it (`follow`: every part that shows the
-// conversation, through `useConversationHold`, so a part listening to its items or a live slice alone is covered).
-// Every call it makes (the watch, a page, a gap) goes through the `overlap` of the component that asked for it
-// (`useAction`; they may be out together, none waits): the model has no context of its own.
+// What the page holds of one conversation, shared by every part that shows it.
+// Entries never change once committed, so the transcript only grows, and a merge that adds nothing keeps the previous
+// items. Components subscribe to the items, the ledger or one live slice; nothing they hear of re-renders the others.
+// One model per held feed, kept while the feed lives. Every call it makes (the watch, a page, a gap) goes through the
+// `overlap` of the component that asked for it (`useAction`; they may be out together, none waits): the model has no
+// context of its own.
 
 import { type Context, reportError, withAbortSignal } from "@earendil-works/p4/v1";
 import type { EntriesPage, EntriesQuery, ImageRef } from "@earendil-works/p4/v1/sessions";

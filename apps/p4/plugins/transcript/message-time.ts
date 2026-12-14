@@ -1,5 +1,4 @@
-// When a message was sent, as every row with a time shows it (Max's Message spec, "When it was sent"; Ramiz's 0aadb2233
-// in p3, `message-time.ts`). The words and formats are the catalog's (`messages.ts`).
+// When a message was sent, as every row with a time shows it (Max's Message spec, "When it was sent").
 
 import { useMessages } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";

@@ -1,6 +1,5 @@
-// Another plugin's entry kind: drawn by its renderer (`entryRenderer`, the first by plugin name), else its model
-// message as a message by someone the transcript doesn't know ("Someone"), else nothing. Its data is typed by its entry
-// kind and never checked here.
+// Another plugin's entry kind: drawn by its renderer, else its model message as one by "Someone", else nothing.
+// Its data is typed by its entry kind and never checked here.
 
 import { type EntryRecord, useRegistry } from "@earendil-works/p4/v1/web";
 import { contentOf, imagesOf, textOf } from "../content.ts";

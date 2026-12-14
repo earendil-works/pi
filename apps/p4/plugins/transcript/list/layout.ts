@@ -1,6 +1,6 @@
-// The list's layout (pure, no DOM): each row's height, measured or estimated, and its offset from the top, in a
-// `Float64Array`; which rows overlap a band of pixels by binary search. Built again when the rows change (a commit, a
-// page: one pass), kept when only heights change (a measurement updates the offsets after the row, in place).
+// The list's layout (pure, no DOM): each row's height and offset from the top, in a `Float64Array`.
+// Built again when the rows change (one pass), kept when only heights change (the offsets after the row update in
+// place); the rows overlapping a band of pixels are found by binary search.
 
 /** Where each row sits: its key, height and offset; the total height. */
 export class Layout {

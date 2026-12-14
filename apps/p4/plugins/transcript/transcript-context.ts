@@ -1,12 +1,6 @@
 // What a transcript's rows share, given once per transcript (a stable value, so no row re-renders when the transcript
-// does): the conversation's model (its live slices and its feed), where it is, the tracker of answers on screen, the
-// texts' reveals, the waiting lines an answer takes the place of, the host's quote (when it quotes into a composer),
-// its model pick (when it opens its composer's model picker), the feed's `withdraw` (with Send: the reader's own queued
-// messages are taken back through it), the handle of its picture viewer and its pictures' bytes; and the hook a row
-// reads one live slice with (it re-renders at the frames that change that slice alone; its `subscribe` is one function
-// while the store and the key stay, `useSliceSubscribe`), or one part of one (`useLiveSelection`: it re-renders only
-// when the part it selects changes), and a call's status (`useCallStatus`: a settled call's is its result's, following
-// nothing live).
+// does). A row reads one live slice, or one part of one, and re-renders only when that changes; a settled call's status
+// is its result's, following nothing live.
 
 import type { ImageViewerHandle, ImageViewerItem } from "@earendil-works/elanor-react";
 import type { Context, SessionId } from "@earendil-works/p4/v1";

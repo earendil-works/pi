@@ -1,6 +1,4 @@
-// The transcript plugin's texts people see (decision 65): the session's own view, the list's edges and button, the
-// rows' words (markers, notices, the activity's summary and the generic card), the composer's texts and its figures
-// (context, cache hit rate, cost: `figures.tsx`), and when a message was written, in the reader's language.
+// The transcript plugin's texts people see, in the reader's language.
 
 import { formatNumber, formatTime } from "@earendil-works/p4/v1";
 import { transcriptPlugin } from "./plugin.ts";

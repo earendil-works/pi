@@ -1,9 +1,8 @@
-// What a conversation is doing right now, kept apart from its committed rows (the performance rule: a token never
-// rebuilds rows): Durable's `pi.live` (the streaming answer, the tool slots with running output, the run, compactions,
-// a failed run) and `pi.inbox` (queued inputs), cut into slices a component subscribes to by key. A new view value
-// marks only the slices whose object changed (the page's replica shares unchanged subtrees, so one identity comparison
-// per slice), and listeners hear of them once per frame, however fast the values come: a token re-renders the streaming
-// answer alone, a slot's output its card alone.
+// What a conversation is doing right now (Durable's `pi.live` and `pi.inbox`), in slices a component subscribes to.
+// Kept apart from the committed rows: a token never rebuilds rows. A new view value marks only the slices whose object
+// changed (the page's replica shares unchanged subtrees: one identity comparison per slice), and listeners hear of them
+// once per frame, however fast the values come: a token re-renders the streaming answer alone, a slot's output its card
+// alone.
 
 import type { LiveState } from "@earendil-works/p4/v1/web";
 

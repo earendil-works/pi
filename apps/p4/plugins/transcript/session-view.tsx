@@ -1,16 +1,7 @@
-// The session's own view (`pi.transcript.session`, target §21): the main conversation's transcript above its composer,
-// no header. It opens where no app draws the session (`?view=pi.transcript.session`, a hosted view, a session outside
-// Coding); inside the coding app the app draws its own frame from the same parts and the plugins'
-// `SessionParts`, which this view doesn't show (no header items, no area: `useSessionSide()` is `undefined` here).
-// A reader who may write (Send) gets the composer and quotes an answer into it; one who may not gets neither, whichever
-// composer `Components` has (as the coding app's frame). What shows a session marks it read, never the transcript: the
-// view writes the reader's `ReadAt` with the newest answer the main conversation's transcript reports shown
-// (`onShown`), as target §20's frame does. Its piece names a subagent's conversation shown in place of the main one
-// (`~c/<conversation>`, target §9 "Subagents"): the subagents' bar (`SubagentsBar`) sits above the main conversation's
-// composer; above a subagent's transcript, the view's one header line: its breadcrumb (`SubagentTitle`) and where it
-// works (`SessionLocation` for its conversation); the view's conversation opener (`OpenConversationProvider`) pushes a
-// subagent's piece and goes back to the main conversation. The whole view is a drop zone for files, which go to its
-// composer (`AttachDrop`).
+// The session's own view (`pi.transcript.session`, target §21): the main conversation's transcript and composer.
+// It opens where no app draws the session; the coding app draws its own frame from the same parts, with the plugins'
+// `SessionParts`, which this view doesn't show. What shows a session marks it read, never the transcript: the view
+// writes the reader's `ReadAt` with the newest answer its transcript reports shown, as target §20's frame does.
 
 import { Notice } from "@earendil-works/elanor-react";
 import { checkValue, sessionOf } from "@earendil-works/p4/v1";

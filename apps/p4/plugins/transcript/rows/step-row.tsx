@@ -1,6 +1,4 @@
-// A call as a row of its own (detail 4): its step's line, as the steps view shows it, on a Ticker of one item: its
-// icon and words (in the present tense and breathing while it runs), a failure's word after a middle dot. Inside a
-// session area it is a button that shows the call in the steps view, opened; elsewhere it only shows.
+// A call as a row of its own (detail 4): its step's line as the steps view shows it, on a Ticker of one item.
 
 import { Ticker } from "@earendil-works/elanor-react";
 import { ChevronRightIcon, useRegistry } from "@earendil-works/p4/v1/web";
