@@ -175,14 +175,14 @@ function render(page: PageStandIns, node: ReactNode): void {
 	);
 }
 
-/** Marks its unmount. */
+/** Marks its unmount; mounted again (StrictMode's replayed mount, every page stand-in's), it is mounted. */
 function Sentinel() {
-	useEffect(
-		() => () => {
+	useEffect(() => {
+		sentinel.unmounted = false;
+		return () => {
 			sentinel.unmounted = true;
-		},
-		[],
-	);
+		};
+	}, []);
 	return null;
 }
 
