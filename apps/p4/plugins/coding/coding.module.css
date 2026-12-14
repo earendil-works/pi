@@ -110,7 +110,8 @@
 	overflow: auto;
 }
 
-/* The rail's foot (rail-foot.tsx): the person at the start, Pi's ⚙ at the end, over a thin line. */
+/* The rail's foot (rail-foot.tsx): the person at the start, the things switch and Pi's ⚙ at the end, over a thin
+ * line. */
 .railFoot {
 	display: flex;
 	flex: none;
@@ -168,7 +169,7 @@
 	overflow: auto;
 }
 
-/* Global settings and a session's active side toggles. */
+/* Global settings, the rail's things switch and a session's active side toggles. */
 .gear[aria-pressed="true"] {
 	background: var(--semantic-color-background-fill-selected);
 	color: var(--semantic-color-icon-on-selected-fill);

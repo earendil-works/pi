@@ -76,6 +76,7 @@ export {
 	KeyboardArrowUpIcon,
 	KeyIcon,
 	LanIcon,
+	LayersIcon,
 	LightModeIcon,
 	LinkIcon,
 	LockIcon,

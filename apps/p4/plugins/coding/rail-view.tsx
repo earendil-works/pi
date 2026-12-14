@@ -1,20 +1,12 @@
-// The coding app's default `RailView` (target §20, "The rail"): its top row, "+ New" at the rail's root (the add sheet
-// there at Recommended, a session first, then More: everything it offers, places too; what it made opens in the app)
-// and ⋯, a menu with the things switch ("Show things" / "Hide things"); then the sections the model gives, in order, a
-// plugin's own under its title (the coding plugin's Places has none). The same on a desktop's sidebar and in a phone's
-// drawer; on a phone every control is a row's height, 40 px. A plugin wanting another rail replaces this view
-// (`componentOf(RailView, MyRail, { replaces: true })`).
+// The coding app's default `RailView` (target §20, "The rail"): its top row, "+ New" at the rail's root where the reader
+// may make anything there (the add sheet there at Recommended, a session first, then More: everything it offers, places
+// too; what it made opens in the app); then the sections the model gives, in order, a plugin's own under its title (the
+// coding plugin's Places has none). The things switch is the rail's foot's (`rail-foot.tsx`). The same on a desktop's
+// sidebar and in a phone's drawer; on a phone "+ New" is a row's height, 40 px. A plugin wanting another rail replaces
+// this view (`componentOf(RailView, MyRail, { replaces: true })`).
 
-import { Heading, IconButton, Menu } from "@earendil-works/elanor-react";
-import {
-	AddIcon,
-	AddThing,
-	MoreHorizIcon,
-	useMessages,
-	useMessageText,
-	useNarrowViewport,
-	usePopup,
-} from "@earendil-works/p4/v1/web";
+import { Heading } from "@earendil-works/elanor-react";
+import { AddIcon, AddThing, useMessages, useMessageText, useNarrowViewport } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { messages } from "./messages.ts";
 import styles from "./rail.module.css";
@@ -26,8 +18,6 @@ export function RailViewImpl({ model }: { readonly model: RailModel }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const narrow = useNarrowViewport();
-	const popup = usePopup();
-	const touch = narrow ? styles.touch : undefined;
 	// Whether the add sheet is open at the root.
 	const [adding, setAdding] = useState(false);
 	const newSession = useNewSession();
@@ -35,8 +25,8 @@ export function RailViewImpl({ model }: { readonly model: RailModel }) {
 	const root = model.source.useFacts(model.root);
 	return (
 		<nav aria-label={t("rail")} className={styles.rail} data-coding-rail={model.root}>
-			<div className={styles.top}>
-				{model.offersAny(root) ? (
+			{model.offersAny(root) ? (
+				<div className={styles.top}>
 					<button
 						className={styles.plainRow}
 						data-coding-new=""
@@ -47,37 +37,8 @@ export function RailViewImpl({ model }: { readonly model: RailModel }) {
 						<AddIcon />
 						<span className={styles.name}>{t("new")}</span>
 					</button>
-				) : (
-					<span className={styles.newSession} />
-				)}
-				<Menu.Root {...popup}>
-					<Menu.Trigger
-						render={
-							<IconButton
-								aria-label={t("railMenu")}
-								className={touch}
-								data-coding-rail-menu=""
-								density="compact"
-								hierarchy="tertiary"
-							/>
-						}
-					>
-						<MoreHorizIcon />
-					</Menu.Trigger>
-					<Menu.Portal>
-						<Menu.Positioner align="end" sideOffset={4}>
-							<Menu.Popup data-coding-rail-menu-items="">
-								<Menu.Item
-									data-coding-things-switch={model.showThings ? "on" : "off"}
-									onClick={() => model.setShowThings(!model.showThings)}
-								>
-									{model.showThings ? t("hideThings") : t("showThings")}
-								</Menu.Item>
-							</Menu.Popup>
-						</Menu.Positioner>
-					</Menu.Portal>
-				</Menu.Root>
-			</div>
+				</div>
+			) : null}
 			{model.sections.map(({ id, title, section: Section }) => (
 				<section className={styles.section} data-coding-section={id} key={id}>
 					{title === undefined ? null : (

@@ -9,7 +9,7 @@
 // titlebar area, beside the window's controls, and the phone's drawer starts its content below them.
 // The desktop's sidebar collapses to a rail and opens again by one control that keeps the focus, without moving or a
 // history step; the choice is kept per person on the device; the title bar stays as it was, the collapsed rail keeps
-// the account and Pi's ⚙ reachable and named in tooltips, the list hidden with its scroll position and folds kept, the
+// the account and Pi's ⚙ reachable and named in tooltips (the things switch left out), the list hidden with its scroll position and folds kept, the
 // start screen's composer in place; the phone keeps its drawer.
 
 import assert from "node:assert/strict";
@@ -239,7 +239,7 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("keeps the title bar as it was, the account and Pi's ⚙ in the collapsed rail, each named in a tooltip (desktop)", async () => {
+	it("keeps the title bar as it was, the account and Pi's ⚙ in the collapsed rail, each named in a tooltip, no things switch (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
@@ -264,6 +264,11 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 					`["[data-account-menu]", "[data-coding-pi-settings]"].map((s) => document.querySelector(${JSON.stringify(SIDEBAR)} + " " + s)?.getAttribute("aria-label") ?? null)`,
 				),
 				[person, gear],
+			);
+			assert.equal(
+				await browser.evaluate(none(`${SIDEBAR} [data-coding-things-switch]`)),
+				true,
+				"no things switch in the collapsed rail: no list to fill",
 			);
 			// By the keyboard, from the account to the gear and back, each showing its name in a tooltip.
 			await browser.evaluate(`document.querySelector("${SIDEBAR} [data-account-menu]").focus()`);
@@ -481,7 +486,7 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("the app's items in the title bar", { skip: BROWSER_SKIP }, () => {
-	it("aligns New with a session's mark, label and trailing ink (desktop)", async () => {
+	it("aligns New with a session's mark and label (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
@@ -490,23 +495,23 @@ describe("the app's items in the title bar", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(shown(`${row} svg`));
 			// These filled SVGs have different amounts of empty space in their viewBoxes. Measure their paths in page
 			// coordinates, not the matching buttons (or SVG boxes), which would pass even with the glyphs misaligned.
-			type Columns = readonly [marker: number, label: number, end: number];
+			type Columns = readonly [marker: number, label: number];
 			const [session, ...rows] = await browser.evaluate<[Columns, Columns]>(`(() => {
 				const q = (s) => document.querySelector(s);
 				const ink = (control, fraction) => {
 					const svg = control.querySelector('svg'), b = svg.getBBox();
 					return new DOMPoint(b.x + b.width * fraction, b.y).matrixTransform(svg.getScreenCTM()).x;
 				};
-				const columns = (lead, label, end) => {
+				const columns = (lead, label) => {
 					const text = document.createRange(); text.selectNodeContents(label);
-					return [ink(lead, 0.5), text.getBoundingClientRect().left, ink(end, 1)];
+					return [ink(lead, 0.5), text.getBoundingClientRect().left];
 				};
 				const row = q(${JSON.stringify(row)});
-				return [columns(row, row.querySelector('[data-coding-row-name]'), row.parentElement.querySelector('[data-coding-more]')),
-					columns(q('[data-coding-new]'), q('[data-coding-new] span'), q('[data-coding-rail-menu]'))];
+				return [columns(row, row.querySelector('[data-coding-row-name]')),
+					columns(q('[data-coding-new]'), q('[data-coding-new] span'))];
 			})()`);
 			for (const columns of rows) {
-				for (const i of [0, 1, 2] as const) {
+				for (const i of [0, 1] as const) {
 					assert.ok(Math.abs(columns[i] - session[i]) < 0.5, `column ${i}: ${columns[i]} vs ${session[i]}`);
 				}
 			}

@@ -1,8 +1,8 @@
 // The rail's views (`rail-view.tsx`, `rail-row-view.tsx`, `rail-menu.tsx`, `rail-dialogs.tsx`): every rail fixture
 // drawn at both widths (rows, folds, things here then "from above" (grouped by kind, a group of two behind its own
-// fold) and "hidden" behind their folds, greyed with no lock or "from", the things switch in the rail's ⋯ and its
-// call, a rail without the coding plugin's sections); one header row (+ New and the rail's ⋯), no headings, each
-// session once, sessions then places then things; + New opens the add sheet at once (Recommended first), Back closes
+// fold) and "hidden" behind their folds, greyed with no lock or "from", a rail without the coding plugin's sections);
+// one header row (+ New alone, no rail menu), no headings, each session once, sessions then places then things (on by
+// the rail foot's things switch); + New opens the add sheet at once (Recommended first), Back closes
 // it; levels' places by name and sessions by newest activity, a level
 // made appearing live; a click steps to the row's full path with the app kept (its arrival address pushed, then
 // replaced) and Back steps back; a place's Settings from its ⋯ in one step; a project's + with Session opening the start screen there, Back returning; on a phone ☰ opens
@@ -220,7 +220,7 @@ const none = (selector: string) => `document.querySelector(${JSON.stringify(sele
 describe("the rail's one header row", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		const form = viewport.phone ? "phone" : "desktop";
-		it(`draws + New and the rail's ⋯ (its things switch); no headings, each session once (${form})`, async () => {
+		it(`draws + New alone on top, no headings, each session once; the foot's switch shows things (${form})`, async () => {
 			const w = await codingWorld(viewport);
 			try {
 				const { browser } = w.page;
@@ -237,13 +237,18 @@ describe("the rail's one header row", { skip: BROWSER_SKIP }, () => {
 					? "[data-coding-drawer] [data-coding-rail]"
 					: "[data-coding-sidebar] [data-coding-rail]";
 				await browser.wait(shows(`${rail} [data-coding-row='${w.p3}']`));
-				// One row: + New and the rail's ⋯; nothing else above the rows.
+				// One row: + New alone (no rail menu); nothing else above the rows.
 				const header = await browser.evaluate<string[]>(
 					`[...document.querySelector(${JSON.stringify(rail)}).children].map((e) => e.tagName + (e.dataset.codingSection ?? ""))`,
 				);
 				assert.deepEqual(header, ["DIV", "SECTIONpi.coding.places"]);
 				await browser.wait(shows(`${rail} > div [data-coding-new]`));
-				await browser.wait(shows(`${rail} > div [data-coding-rail-menu]`));
+				assert.equal(
+					await browser.evaluate(
+						`document.querySelector(${JSON.stringify(rail)}).firstElementChild.children.length`,
+					),
+					1,
+				);
 				assert.equal(await browser.evaluate(none(`${rail} h3`)), true);
 				// The session once (no Active repeating it), before the place.
 				assert.equal(
@@ -253,9 +258,12 @@ describe("the rail's one header row", { skip: BROWSER_SKIP }, () => {
 					1,
 				);
 				assert.deepEqual(await browser.evaluate(itemsAt(w.pi)), [w.loose, w.p3]);
-				// Things on (the ⋯'s switch): Pi's own things after its sessions and places.
-				await browser.click(`${rail} [data-coding-rail-menu]`);
-				await browser.click("[data-coding-things-switch='off']");
+				// Things on (the rail foot's switch, in the drawer on a phone): Pi's own things after its sessions and places.
+				const foot = viewport.phone
+					? "[data-coding-drawer] [data-coding-rail-foot]"
+					: "[data-coding-sidebar] [data-coding-rail-foot]";
+				await browser.click(`${foot} [data-coding-things-switch='off']`);
+				await browser.wait(shows(`${foot} [data-coding-things-switch='on'][aria-pressed='true']`));
 				await browser.wait(shows(`${rail} [data-coding-level='${w.pi}'] [data-coding-thing]`));
 				const items = await browser.evaluate<string[]>(itemsAt(w.pi));
 				assert.deepEqual(items.slice(0, 2), [w.loose, w.p3]);
@@ -315,7 +323,6 @@ describe("the rail over its fixtures", { skip: BROWSER_SKIP }, () => {
 				);
 				await browser.wait(shows("[data-coding-fold='ws-pi'][aria-expanded='true']"));
 				await browser.wait(shows("[data-coding-row='ws-fix-deploy']"));
-				await browser.wait(shows("[data-coding-rail-menu]"));
 				// Things: after the level's sessions and places, here, then those from above behind one fold (greyed, no
 				// lock and no "from"), grouped there (the two providers behind their group's fold), the hidden ones behind
 				// another.
@@ -355,16 +362,8 @@ describe("the rail over its fixtures", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(shows("[data-coding-folded='hidden'][data-coding-item='th-hidden']"));
 				// The coding plugin's entries left out: nothing below the top.
 				await page.open("/?view=rail&fixture=noSections");
-				await browser.wait(shows("[data-fixture-page='rail:noSections'] [data-coding-rail-menu]"));
+				await browser.wait(shows("[data-fixture-page='rail:noSections'] [data-coding-new]"));
 				assert.equal(await browser.evaluate(none("[data-coding-section]")), true);
-				// The things switch (in the rail's ⋯): off while things don't show, its press the switch's call.
-				await page.open("/?view=rail&fixture=tree");
-				await browser.wait(shows("[data-coding-rail-menu]"));
-				await browser.click("[data-coding-rail-menu]");
-				await browser.click("[data-coding-things-switch='off']");
-				assert.deepEqual(await browser.evaluate("window.calls"), [
-					{ act: "setSwitches", arg: { showThings: true } },
-				]);
 				assert.deepEqual(browser.errors, []);
 			} finally {
 				await page.close(context);

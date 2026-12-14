@@ -1,5 +1,5 @@
 /* The coding rail's default views (rail-view.tsx, rail-row-view.tsx, rail-sections.tsx, rail-menu.tsx,
- * rail-dialogs.tsx, name-and-confirm.tsx): the top row ("+ New session", ⋯), the sections, a row's one line (icon and
+ * rail-dialogs.tsx, name-and-confirm.tsx): the top row ("+ New"), the sections, a row's one line (icon and
  * name and the app it opens in, the fold after it, the line at the end, "+", ⋯), highlighted whole while selected, the
  * menus and dialogs. Elanor's tokens only. */
 
@@ -14,11 +14,9 @@
 	gap: 0;
 }
 
+/* "+ New" fills the top row, its hover as wide as a row's line. */
 .top {
 	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-	padding-inline-end: var(--rail-row-end, 0px);
 }
 
 .section {
@@ -75,10 +73,6 @@
 /* A group of things' name (rail-sections.tsx): drawn as a place's link, it folds instead of opening (no href). */
 .groupName {
 	cursor: pointer;
-}
-
-.newSession {
-	flex: 1;
 }
 
 /* A rail row that is no place or thing ("+ New", Archive): the side navigation link's box (its padding, gap and icon

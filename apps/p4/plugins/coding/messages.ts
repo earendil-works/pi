@@ -41,7 +41,7 @@ export const messages = codingPlugin.messages({
 		settingsPath: "Settings path",
 		// The rail's top row.
 		new: "New",
-		railMenu: "More for the rail",
+		// The rail foot's things switch: what a press does.
 		showThings: "Show things",
 		hideThings: "Hide things",
 		older: (count: number) => `${count} older`,

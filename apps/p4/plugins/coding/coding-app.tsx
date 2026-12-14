@@ -94,11 +94,19 @@ function Frame({
 	const openStart = useCallback((place: WorkspaceId) => route.go({ kind: "start", place }), [route]);
 	const model = useRailModel(railRoot, choice, path, focus);
 	const rail = useMemo(() => <RailView model={model} />, [model]);
+	// The rail's things switch, toggled in the foot.
+	const { showThings, setShowThings } = model;
 	const foot = useCallback(
 		(variant: ChromeVariant, closeDrawer?: () => void) => (
-			<RailFoot closeGlobal={closeGlobal} closeDrawer={closeDrawer} variant={variant} />
+			<RailFoot
+				closeGlobal={closeGlobal}
+				closeDrawer={closeDrawer}
+				setShowThings={setShowThings}
+				showThings={showThings}
+				variant={variant}
+			/>
 		),
-		[closeGlobal],
+		[closeGlobal, showThings, setShowThings],
 	);
 	return (
 		<RailRootProvider value={railRoot}>

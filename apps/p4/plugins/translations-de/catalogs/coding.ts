@@ -40,7 +40,6 @@ export const catalog = {
 		settingsOf: (kind: string) => `Einstellungen: ${kind}`,
 		settingsPath: "Einstellungspfad",
 		new: "Neu",
-		railMenu: "Mehr zur Seitenleiste",
 		showThings: "Dinge anzeigen",
 		hideThings: "Dinge ausblenden",
 		older: (count: number) => `${count} ältere`,

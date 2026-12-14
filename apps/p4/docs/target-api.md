@@ -5171,15 +5171,13 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   The built-ins contribute like any plugin: the coding plugin Active, Places and the session rows' look (their status
   mark as the icon, their last activity as the line). A place's settings are no registry: they are its Settings face
   ("A place's Settings", below).
-- **The rail** shows, at its top, "+ New" at the root (the add sheet there at Recommended, section 18 `AddThing` with
-  `opens`: in the coding app Pi recommends Session and Project, a project Session and Notes, a session Notes (its
-  configuration kinds folded), section 19; a session's pick opens the start screen at the place) and ⋯, a menu with the
-  things switch ("Show things" / "Hide things", per person on this device: one `useStoredGrid` record,
-  `pi.coding.sidebar`; it becomes the person's `pi.coding.sidebar` preference with
-  [ERNDL-1283](https://linear.app/earendil/issue/ERNDL-1283)); then the sections `CodingRailSections` gives, in order, a
-  plugin's own under its title (nothing drawn that isn't in the registry). The coding plugin's Places (no title) is the
-  tree from the root: per level its sessions newest first (past the first few, "N older" opens the rest in place), then
-  its places by name (an icon, its name as a link, a fold, "+" where its `makes` offers anything), each with its level
+- **The rail** shows, at its top, "+ New" at the root where its `makes` offers the reader anything (the whole top row;
+  the add sheet there at Recommended, section 18 `AddThing` with `opens`: in the coding app Pi recommends Session and
+  Project, a project Session and Notes, a session Notes (its configuration kinds folded), section 19; a session's pick
+  opens the start screen at the place); then the sections `CodingRailSections` gives, in order, a plugin's own under its
+  title (nothing drawn that isn't in the registry). The coding plugin's Places (no title) is the tree from the root:
+  per level its sessions newest first (past the first few, "N older" opens the rest in place), then its places by name
+  (an icon, its name as a link, a fold, "+" where its `makes` offers anything), each with its level
   below while expanded; with things on, then its things (living here, in groups by kind as a place's Settings face
   groups them, `groupRows` over the page's `useKindGrouping()`, given to the headless model as `RailInputs.grouping`:
   the `override` kinds first, then `onePerPlace`, then by title, the kinds of an interface with a heading as one group
@@ -5203,16 +5201,19 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   `CodingRailRows` actions and every `CodingRailActions` item that applies (by order); Delete… last in the danger colour
   (`ConfirmSheet`). Each by the roles rules (the row's own Rename and Share, the parent's Move, the level's Hide), read
   when the menu opens; the root offers only New, Settings, Rename and Copy link; an inert row nothing. At its foot
-  (`frame: "own"`): the person (`Account`, the account menu or sheet) and, where Pi is present to the reader, ⚙ opening
-  Pi's Settings face in the app (pressed while it shows). The rail never writes a read mark and never holds an agent
-  thing or a transcript, so it never starts a worker. Rows are 32 px on a desktop and 40 px on a phone, one under the
-  other. On a desktop (from 48rem of the viewport) it is a resizable sidebar from the main area's top, below the
+  (`frame: "own"`): the person (`Account`, the account menu or sheet), then the things switch, an icon toggle (layers,
+  `LayersIcon`) pressed while the tree shows things, named and tipped by what a press does ("Show things" / "Hide
+  things"), per person on this device (one `useStoredGrid` record, `pi.coding.sidebar`; it becomes the person's
+  `pi.coding.sidebar` preference with [ERNDL-1283](https://linear.app/earendil/issue/ERNDL-1283)), and, where Pi is
+  present to the reader, ⚙ opening Pi's Settings face in the app (pressed while it shows). The rail never writes a read
+  mark and never holds an agent thing or a transcript, so it never starts a worker. Rows are 32 px on a desktop and 40
+  px on a phone, one under the other. On a desktop (from 48rem of the viewport) it is a resizable sidebar from the main area's top, below the
   window's title bar (18rem by default, Elanor's `Sidebar`); leading the title bar (its `TitleBarItem` at `"leading"`;
   `frame: "own"`: the chrome adds none of its own items) the chrome's `AppSwitcher`, then its `ChromeMenu` and the
   sidebar's collapse control (`Sidebar.Trigger`, "Collapse sidebar" while expanded, "Expand sidebar" while collapsed),
   the same in both states. Collapsed ([ERNDL-1656](https://linear.app/earendil/issue/ERNDL-1656)), it is a narrow rail
   keeping the open sidebar's inset: the person's initial (`Account` compact) and ⚙, one above the other, each named in a
-  tooltip at its inline end; the list hidden, not unmounted (the tree has no compact form; hidden, it keeps its holds,
+  tooltip at its inline end (no things switch: no list to fill); the list hidden, not unmounted (the tree has no compact form; hidden, it keeps its holds,
   folds and scroll position), so the main area takes the width; it collapses and opens at once, never animated, no
   history step, and the focus stays on the control. When expanded its border resizes by drag or arrow keys; reopening
   restores the width kept in the browser. Collapsed or not is kept per person on this device (one `useStoredGrid`
