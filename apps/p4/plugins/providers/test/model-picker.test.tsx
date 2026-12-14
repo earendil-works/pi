@@ -436,7 +436,7 @@ describe("the providers chosen on this device", () => {
 		// The record gone: what the remount's list shows comes from page state; no model is chosen in it.
 		localStorage.removeItem(RECORD);
 		const second = createRef<ModelPickerHandle>();
-		await remount(page, <Mounted handle={second} mount={2} />, "[data-mount='2']");
+		await remount(page, <Mounted handle={second} mount={2} />);
 		await openList(second);
 		assert.deepEqual(groups(), [alpha, gamma, beta], "a remount: the chosen one first");
 		assert.deepEqual(page.errors, []);

@@ -43,15 +43,20 @@ export function Known({ children }: { readonly children: ReactNode }) {
 }
 
 /**
- * Renders nothing, waits until nothing matches `marker`, renders `node` and waits until `marker` matches again: a
- * remount, as a plugin reload remounts a plugin's components (the stand-ins render concurrently, so both waits count).
+ * A remount, as a plugin reload remounts a plugin's components: the mount drawn now (its `data-mount` marker present)
+ * goes, the page waits until no marker is left, then renders `node` (drawing a marker of its own) and waits for it. The
+ * stand-ins render concurrently, so both waits count: without the first, React updates the old mount in place.
  */
-export async function remount(page: PageStandIns, node: ReactNode, marker: string): Promise<void> {
+export async function remount(page: PageStandIns, node: ReactNode): Promise<void> {
+	assert.ok(document.querySelector(MOUNT) !== null, "a mount to remount");
 	page.render(null);
-	await waitFor(() => assert.ok(document.querySelector(marker) === null));
+	await waitFor(() => assert.ok(document.querySelector(MOUNT) === null));
 	page.render(node);
-	await waitFor(() => assert.ok(document.querySelector(marker) !== null));
+	await waitFor(() => assert.ok(document.querySelector(MOUNT) !== null));
 }
+
+/** The marker every mount `remount` remounts draws. */
+const MOUNT = "[data-mount]";
 
 /**
  * Makes the page's storage full (every write a quota failure) while `fn` runs, counting the writes tried by key

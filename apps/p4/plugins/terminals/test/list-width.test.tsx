@@ -82,7 +82,7 @@ describe("the Terminals list's width", () => {
 		const kept = storageNow();
 		// The record gone: what the remount shows comes from page state.
 		localStorage.removeItem(RECORD);
-		await remount(page, <List mount={2} />, "[data-mount='2']");
+		await remount(page, <List mount={2} />);
 		assert.equal(shown(), "16", "a remount finds it");
 		assert.deepEqual(page.errors, []);
 		await page.close(context);

@@ -53,7 +53,7 @@ describe("the steps put off", () => {
 		const kept = storageNow();
 		// The record gone: what the remount shows comes from page state.
 		localStorage.removeItem(RECORD);
-		await remount(page, <Steps mount={2} />, "[data-mount='2']");
+		await remount(page, <Steps mount={2} />);
 		assert.equal(shown(), "true false", "a remount finds it");
 		assert.deepEqual(page.errors, []);
 		await page.close(context);
