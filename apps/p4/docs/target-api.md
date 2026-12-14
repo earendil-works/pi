@@ -839,15 +839,20 @@ view renders only once its hold is ready.
     presses in one turn too), so a deliberate single write (Save, Delete, Archive, Make) pressed twice writes once. A
     control disables itself on `action.pending` for looks only.
   - **`overlap(call)`** runs a call that is meant to overlap, and is never refused. Use it where each call counts or the
-    latest wins: a send while the one before is out, picks (a model, an order, a location), a search as the person
-    types, a mark that only rises. It answers `done` or `failed`. A `run` while an `overlap` call is out is busy.
-  - **One action per independent control:** rows that each act on their own (each note's Delete, each person's switch)
+    latest wins: a send while the one before is out, picks (a model, an order, a location), a search or a save as the
+    person types, a mark that only rises, an optimistic removal whose row hides at the press. It answers `done` or
+    `failed`. A `run` while an `overlap` call is out is busy. It allows calls to overlap and doesn't order them: where
+    only the latest may count, a guard by request on the page, an abort of the one before, or an order on the server
+    says so (page.md).
+  - **One action per independent control:** rows that stay on screen while their call is out (each note's Delete)
     each call `useAction` in the row, so one row's call never makes another's busy.
   - `action.error` is the last refusal's words, cleared by the next call. `action.pending` holds while any call this
     visit started is out (overlapping calls: until the last ends).
   - **Whose:** `useAction` takes any snapshot of the object its calls act on: `held`, `held.can.<tick>` (a child that
     only calls methods takes the tick, `useAction(manage)`), `held.plain`, or a spread copy of one (they name the same
-    object); `held.data` names none (a type error). With none, the calls are the component's own.
+    object); `held.data` names none (a type error). Pass the snapshot whose method the call runs. With none, the calls
+    are the component's own and keep nothing, also not an object a call closes over: `useAction()` is for calls on no
+    held object (a callback handed down, a list's `more`, signing out).
   - **Visits:** the calls belong to the object shown now. A component shown for another target starts clean, and back
     on the first one (A, B, A) nothing of the earlier visit shows. A call of an earlier visit (a saved callback, a late
     continuation) still runs and answers its caller, but never sets what shows now.

@@ -223,7 +223,9 @@ linger 0.
   answers its caller but never sets what shows now. A call that throws before its first `await` is a `failed` result
   too.
 - **While a call is out, its object stays held:** leaving the screen, the linger and its cap never cancel it (a save
-  waiting for a reconnect lands after its view is gone). Once it settled, the object lingers as any.
+  waiting for a reconnect lands after its view is gone). Once it settled, the object lingers as any. Only for
+  `useAction(of)`: pass the snapshot whose method the call runs. `useAction()` keeps nothing, also not an object its
+  call closes over; it is for calls on no held object (a callback a parent hands down, a list's `more`, signing out).
 
 ```tsx
 const action = useAction(held);
@@ -231,8 +233,9 @@ const [shown, hide] = useOptimistic(held.data.list.rows, (rows, note: NoteId) =>
 const remove = (note: NoteId) =>
 	startTransition(async () => {
 		hide(note); // before the first await
-		// Each removal counts, another row's while one is out too: `overlap`, never busy. Refused: the row shows again,
-		// action.error says why.
+		// The row hides at the press, so its removal is the list's: a row's own action would go with it, and a refused
+		// removal's words with it, when the row comes back as a new mount. `overlap`: another row's removal while one is
+		// out goes too, and the hidden row can't be pressed twice. Refused: the row shows again, action.error says why.
 		await action.overlap((ctx) => write.remove({ note }, ctx));
 	});
 ```
@@ -247,16 +250,23 @@ doesn't depend on it.
   writes once.
 - **`overlap`, where each call counts or the latest wins:** a send while the one before is out (the composer), picks
   (a model, an order, Opens with, a location: the latest pick wins, as the person expects over a slow link), a search
-  as the person types, and a mark that only rises. It is never refused; a `run` while one is out is busy.
-- **One action per independent control:** rows that each act on their own call `useAction` in the row (each note's
-  Edit and Delete, each person's switch, each failed folder's Retry), so one row's call never makes another busy. A
-  control that must always go (Cancel beside an answer that's out) has its own action too.
+  as the person types, a save as the person types, a mark that only rises, and an optimistic removal whose row hides
+  at the press (above). It is never refused; a `run` while one is out is busy.
+- **One action per independent control:** rows that stay on screen while their call is out call `useAction` in the
+  row (each note's Edit and Delete, each failed folder's Retry), so one row's call never makes another busy. A control
+  that must always go (Cancel beside an answer that's out) has its own action too.
+- **`overlap` allows calls to overlap; it doesn't order them.** Where only the latest may count, say so: a guard by
+  request on the page (each call takes a number; an answer of one that isn't the latest is dropped, its refusal too),
+  an abort of the one before (a search), or an order on the server where the write itself checks something slow before
+  it commits (backup's target: a pick checked after a newer one was saved is refused at its commit).
 
 ```tsx
 // Wrong: one action for every row: Delete on B while A's removal is out answers busy, and B stays.
 function Notes({ held }) {
 	const action = useAction(held);
-	return rows.map((note) => <Row key={note.note} onRemove={() => action.run((ctx) => write.remove(note, ctx))} />);
+	return rows.map((note) => (
+		<Row key={note.note} onRemove={() => action.run((ctx) => write.remove({ note: note.note }, ctx))} />
+	));
 }
 // Right: each row runs its own calls (from the tick), and a double press on one row still removes once.
 function Row({ note, write }: { note: Note; write: Write }) {
