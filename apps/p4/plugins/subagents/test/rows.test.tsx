@@ -64,8 +64,10 @@ const NO_OPEN = () => {};
 
 /** The list as the bar opens it. */
 function Listed() {
-	const agents = useAgents(sessionOf(session));
-	return agents === undefined ? null : <AgentList agents={agents} onOpen={NO_OPEN} session={sessionOf(session)} />;
+	const hold = useAgents(sessionOf(session));
+	return hold.kind !== "ready" ? null : (
+		<AgentList agents={hold.agents} onOpen={NO_OPEN} session={sessionOf(session)} />
+	);
 }
 
 describe("the subagents' rows and pills", () => {

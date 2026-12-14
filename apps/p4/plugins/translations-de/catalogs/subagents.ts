@@ -31,6 +31,7 @@ export const catalog = {
 		more: (name: string) => `Mehr zu ${name}`,
 		archive: "Archivieren",
 		restore: "Wiederherstellen",
+		unavailable: "Nicht verfügbar",
 		back: "Zurück zum Hauptgespräch",
 		spawned: "Subagent gestartet",
 		spawning: "Starte Subagent",

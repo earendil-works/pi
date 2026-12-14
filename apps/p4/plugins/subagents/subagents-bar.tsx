@@ -22,21 +22,50 @@ import styles from "./subagents.module.css";
 
 /** The bar and its list for `session` (see the file's head). */
 export function SubagentsBarView({ session }: { readonly session: SessionId }) {
-	const agents = useAgents(session);
-	if (agents === undefined || agents.subagents.length === 0) return null;
-	return <Bar agents={agents} session={session} />;
+	const hold = useAgents(session);
+	// Nothing while A loads, is refused or failed (a quiet line: the session's header says why), or has no subagents.
+	if (hold.kind !== "ready" || hold.agents.subagents.length === 0) return null;
+	return <Bar agents={hold.agents} session={session} />;
 }
 
 /** The bar of a session with subagents not archived. */
 function Bar({ session, agents }: { readonly session: SessionId; readonly agents: Agents }) {
-	const { t } = useMessages(messages);
 	const narrow = useNarrowViewport();
 	const open = useOpenConversation();
-	const popup = usePopup();
 	// One array while no subagent changed (`useAgents` keeps it): the pills are measured again only then.
 	const ordered = agents.subagents;
 	const pills = useRef<HTMLDivElement>(null);
 	const fit = useFitting(pills, ordered, narrow);
+	const hidden = ordered.length - fit;
+	return (
+		<div className={styles.bar} data-subagents-bar="">
+			<div className={styles.chips} data-subagents-chips="" ref={pills}>
+				{ordered.map(({ name, row }, at) => (
+					<SubagentChip key={row.conversation} name={name} onOpen={open} row={row} shown={at < fit} />
+				))}
+				{hidden > 0 ? <More agents={agents} hidden={hidden} open={open} session={session} /> : null}
+			</div>
+		</div>
+	);
+}
+
+/**
+ * "+N" and the list it opens: its own popup, so whether the list is open lives only while "+N" shows (gone with it,
+ * never opening by itself when "+N" comes back).
+ */
+function More({
+	session,
+	agents,
+	hidden,
+	open,
+}: {
+	readonly session: SessionId;
+	readonly agents: Agents;
+	readonly hidden: number;
+	readonly open: OpenConversation | undefined;
+}) {
+	const { t } = useMessages(messages);
+	const popup = usePopup();
 	// Each opening starts the list afresh: its filter, its fold.
 	const [opening, setOpening] = useState(0);
 	// A row's press closes the list and opens it: one function while the popup and the host's opener stay.
@@ -48,45 +77,35 @@ function Bar({ session, agents }: { readonly session: SessionId; readonly agents
 		},
 		[onOpenChange, open],
 	);
-	const hidden = ordered.length - fit;
 	return (
-		<div className={styles.bar} data-subagents-bar="">
-			<div className={styles.chips} data-subagents-chips="" ref={pills}>
-				{ordered.map(({ name, row }, at) => (
-					<SubagentChip key={row.conversation} name={name} onOpen={open} row={row} shown={at < fit} />
-				))}
-				{hidden > 0 ? (
-					<Popover.Root
-						onOpenChange={(next) => {
-							if (next) setOpening((value) => value + 1);
-							popup.onOpenChange(next);
-						}}
-						open={popup.open}
-					>
-						<Popover.Trigger
-							render={
-								<button
-									aria-label={t("moreSubagents", hidden)}
-									className={styles.more}
-									data-subagents-hidden={hidden}
-									type="button"
-								/>
-							}
-						>
-							{`+${hidden}`}
-						</Popover.Trigger>
-						<Popover.Portal>
-							{/* Above the bar, never flipped over the composer: its height is the room above (the list scrolls). */}
-							<Popover.Positioner align="start" collisionAvoidance={{ side: "none" }} side="top" sideOffset={4}>
-								<Popover.Popup aria-label={t("listTitle")} className={styles.popup} data-subagents-list="">
-									<AgentList agents={agents} key={opening} onOpen={openFromList} session={session} />
-								</Popover.Popup>
-							</Popover.Positioner>
-						</Popover.Portal>
-					</Popover.Root>
-				) : null}
-			</div>
-		</div>
+		<Popover.Root
+			onOpenChange={(next) => {
+				if (next) setOpening((value) => value + 1);
+				onOpenChange(next);
+			}}
+			open={popup.open}
+		>
+			<Popover.Trigger
+				render={
+					<button
+						aria-label={t("moreSubagents", hidden)}
+						className={styles.more}
+						data-subagents-hidden={hidden}
+						type="button"
+					/>
+				}
+			>
+				{`+${hidden}`}
+			</Popover.Trigger>
+			<Popover.Portal>
+				{/* Above the bar, never flipped over the composer: its height is the room above (the list scrolls). */}
+				<Popover.Positioner align="start" collisionAvoidance={{ side: "none" }} side="top" sideOffset={4}>
+					<Popover.Popup aria-label={t("listTitle")} className={styles.popup} data-subagents-list="">
+						<AgentList agents={agents} key={opening} onOpen={openFromList} session={session} />
+					</Popover.Popup>
+				</Popover.Positioner>
+			</Popover.Portal>
+		</Popover.Root>
 	);
 }
 
