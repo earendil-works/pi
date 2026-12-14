@@ -7,12 +7,14 @@ import {
 	bytes,
 	type Context,
 	method,
+	nul,
 	obj,
 	opt,
 	type Reference,
 	type Static,
 	str,
 	ThingId,
+	union,
 } from "@earendil-works/p4/v1";
 import { secretsPlugin } from "./plugin.ts";
 
@@ -47,8 +49,9 @@ export type Sealed = Static<typeof Sealed>;
  * cannot hold this contract.
  */
 export const Secrets = secretsPlugin.local("secrets", {
-	// 2: `keepOnly`; `retire` is the plugin's own (its cleanup of a deleted thing). 3: `seal`, `unseal`.
-	version: 3,
+	// 2: `keepOnly`; `retire` is the plugin's own (its cleanup of a deleted thing). 3: `seal`, `unseal`. 4:
+	// `stageRecoveryKey`, `unstageRecoveryKey`.
+	version: 4,
 	params: {},
 	members: {
 		/** Stores `value` for `thing` using Pi's primary key vault and returns its opaque token. */
@@ -75,6 +78,19 @@ export const Secrets = secretsPlugin.local("secrets", {
 		 * restored Pi opening what the new Pi sealed before the restore replaced its store).
 		 */
 		unseal: method(obj({ sealed: Sealed }), SecretBytes),
+		/**
+		 * Checks the owner's recovery key `key` against the Pi a restore staged in the staging folder `staged` (one of its
+		 * server store's values must open with it) and writes it as that vault's key beside the data directory, before
+		 * the restore is marked: the restored Pi starts with its old key. Refused with `recovery-key-wrong` when it opens
+		 * none, nothing written; nothing when the staged Pi keeps no secret. Answers the vault whose key file it wrote
+		 * (`null`: none written, also when that key was here already).
+		 */
+		stageRecoveryKey: method(obj({ staged: str({ min: 1 }), key: str({ max: 200 }) }), union([ThingId, nul()])),
+		/**
+		 * Removes the key file `stageRecoveryKey` wrote for vault `vault`, for a restore that failed or was cancelled
+		 * before its mark: none is left behind. Nothing for a vault this Pi uses or records; safe to repeat.
+		 */
+		unstageRecoveryKey: method(obj({ vault: ThingId })),
 	},
 });
 

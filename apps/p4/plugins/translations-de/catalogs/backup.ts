@@ -67,6 +67,10 @@ export const catalog = {
 							: `zuletzt gesichert ${formatTime(at, WHEN)}`
 			} · ${sessions === 1 ? "1 Sitzung" : `${sessions} Sitzungen`}`,
 		restoreUnnamed: "Ein Pi",
+		restoreKey:
+			"Wiederherstellungsschlüssel des alten Pi (optional: ohne ihn werden seine Anmeldungen nicht behalten)",
+		restoreKeyWrong:
+			"Dieser Schlüssel öffnet die Anmeldungen dieser Sicherung nicht. Nichts wurde geändert: Dieses Pi ist noch neu.",
 		restoreBack: "Zurück",
 		restoreDone: "Dein Pi wird wiederhergestellt… Diese Seite lädt neu, sobald es bereit ist.",
 		radiusSignedOut: "Dieses Pi ist derzeit nicht bei Radius angemeldet.",

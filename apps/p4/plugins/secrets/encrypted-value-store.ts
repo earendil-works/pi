@@ -2,6 +2,7 @@
 
 import {
 	bool,
+	eq,
 	type FacetHost,
 	lit,
 	method,
@@ -54,8 +55,8 @@ const InsertResult = union([
 
 /** Local encrypted-value storage. Neither plaintext nor encryption keys are accepted by this contract. */
 export const EncryptedValueStore = secretsPlugin.local("encrypted-value-store", {
-	// 2: `adopt`.
-	version: 2,
+	// 2: `adopt`. 3: `dropSource`.
+	version: 3,
 	params: {},
 	members: {
 		rows: queries(EncryptedValue, { all: obj({}) }),
@@ -68,6 +69,12 @@ export const EncryptedValueStore = secretsPlugin.local("encrypted-value-store", 
 		 * read here; their things ask to sign in again, as for a missing value.
 		 */
 		adopt: method(RegisteredVault),
+		/**
+		 * Ends the migration from source `source` and drops its values: a restored Pi whose backup was taken during a
+		 * migration, the source's key not on this machine (a restore's carry-over); nothing when `source` is not the
+		 * migration's source.
+		 */
+		dropSource: method(RegisteredVault),
 		insert: method(obj({ row: EncryptedValue }), InsertResult),
 		read: method(obj(ASSOCIATION), union([EncryptedValue, nul()])),
 		replace: method(obj({ row: EncryptedValue }), bool()),
@@ -124,6 +131,16 @@ export function serveEncryptedValueStore(host: FacetHost<P4Principal>): void {
 						state.primaryVault = key;
 						state.activeMigration = null;
 						tx.deleteWhere(values, (row) => ne(row.vault, key.vault));
+						return null;
+					}, context),
+				dropSource: (source, context) =>
+					self.tx(async (tx) => {
+						const { activeMigration } = checkedVaultSelection(selection.value);
+						if (activeMigration === null || !("source" in activeMigration)) return null;
+						if (activeMigration.source.vault !== source.vault) return null;
+						const state = await tx.draft(selection);
+						state.activeMigration = null;
+						tx.deleteWhere(values, (row) => eq(row.vault, source.vault));
 						return null;
 					}, context),
 				insert: ({ row }, context) =>

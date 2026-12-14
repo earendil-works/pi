@@ -21,20 +21,14 @@ const TEXTS = defineFacet((_host, self) => {
 /** The key the server answers. */
 const KEY = "7K2M-Q9XD-0000-AAAA";
 
-/** `VaultRecovery` asking nothing, each call recorded and answered as the test's `answers` say. */
+/** `VaultRecovery`, each call recorded and answered as the test's `answers` say. */
 const RECOVERY: StandIn = {
 	serve: (host, calls) =>
 		host.serve(
 			VaultRecovery,
 			() => ({
-				asking: constant(false),
-				partly: constant(false),
 				recoveryKey: (args, ctx) =>
 					calls.answer({ contract: VaultRecovery.name, params: {}, method: "recoveryKey", args }, ctx),
-				restoreKey: (args, ctx) =>
-					calls.answer({ contract: VaultRecovery.name, params: {}, method: "restoreKey", args }, ctx),
-				withoutKey: (args, ctx) =>
-					calls.answer({ contract: VaultRecovery.name, params: {}, method: "withoutKey", args }, ctx),
 			}),
 			{ admit: () => constant(allow({})) },
 		),

@@ -3,7 +3,9 @@
 // refuses otherwise, and the card says why); then whose backup, the Pis found there newest first, each by the machine
 // it ran on, when it last backed up (today and yesterday by the time of day) and how many sessions a restore of it
 // takes (`backupsIn`): what a person tells two Pis of one machine apart by, where a device id would be a random string;
-// then Restore (`restore`): the server stages that Pi and restarts into it. Meanwhile the card shows how far the restore
+// then, with the old Pi's recovery key typed when the owner has it (optional; checked before anything is marked: a key
+// that opens none of the backup's logins refuses the restore, and without one the logins are not kept), Restore
+// (`restore`): the server stages that Pi and restarts into it. Meanwhile the card shows how far the restore
 // is (`restoring`: how many of the sessions are in), that changes made elsewhere meanwhile are not kept, and Cancel
 // (`cancelRestore`). The restore runs on the server whether or not the page stays: its Cancel, a reload of the backup
 // plugin, or the process ending stop it before it is staged. A failed or stopped restore says why above the steps,
@@ -17,7 +19,7 @@
 // environments plugin's `MachineV1`): a folder on a machine skipped in the first start's Machines step needs that
 // machine first, and the card says so, pointing at Add a machine while This device is the only one.
 
-import { Button, Card, Heading, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, Card, Heading, Input, Stack, Text } from "@earendil-works/elanor-react";
 import { idOf, PI_WORKSPACE, type Problem, type WorkspaceId } from "@earendil-works/p4/v1";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import type { Location } from "@earendil-works/p4/v1/harness";
@@ -135,6 +137,8 @@ function Steps({
 	const { run } = action;
 	const [isNew, setIsNew] = useState<boolean>();
 	const [step, setStep] = useState<Step>({ kind: "where" });
+	// The old Pi's recovery key, typed before Restore; empty: none.
+	const [key, setKey] = useState("");
 	// Asked once per grant: whether the Pi is new does not change while the card shows (a session made elsewhere is
 	// caught by `restore`, which asks again).
 	useEffect(() => {
@@ -155,7 +159,9 @@ function Steps({
 	const fromFolder = (location: Location) =>
 		look({ type: "folder", settings: { machine: location.machine, path: location.folder } });
 	const restore = (target: TargetChoice, device: string) =>
-		restoring.run((ctx) => manage.restore({ target, device }, ctx));
+		restoring.run((ctx) =>
+			manage.restore({ target, device, ...(key.trim() === "" ? {} : { key: key.trim() }) }, ctx),
+		);
 	return (
 		<Card data-backup-restore="">
 			<Stack gap="medium">
@@ -192,6 +198,15 @@ function Steps({
 				) : (
 					<>
 						<Text>{t("restoreWhose")}</Text>
+						<Input
+							aria-label={t("restoreKey")}
+							autoComplete="off"
+							data-backup-restore-key=""
+							onChange={(event) => setKey(event.currentTarget.value)}
+							placeholder={t("restoreKey")}
+							spellCheck={false}
+							value={key}
+						/>
 						<Stack align="start" gap="small">
 							{step.backups.map(({ device, name, backedUpAt, sessions }) => (
 								<Button

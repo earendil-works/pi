@@ -1,10 +1,9 @@
-// The owner's recovery key (`vault-recovery.ts`) on the secrets plugin's test server (a restore's ask for it is in
-// `restore-carry-over.test.ts`):
+// The owner's recovery key (`vault-recovery.ts`) on the secrets plugin's test server (its check at a restore is in
+// `staged-recovery-key.test.ts`):
 // - only the owner holds it: another person, a session's agent and an outsider are refused it, so none reaches
-//   `recoveryKey`, `restoreKey` or `withoutKey`;
+//   `recoveryKey`;
 // - the built-in file vault's key is shown as the recovery key; a vault that keeps its own key has none
-//   (`no-recovery-key`, not a failure to retry);
-// - a choice while no restore asks is refused (`not-asked`).
+//   (`no-recovery-key`, not a failure to retry).
 
 import assert from "node:assert/strict";
 import { dirname } from "node:path";
@@ -92,23 +91,6 @@ describe("the owner's recovery key", () => {
 			as(server, owner, (recovery, ctx) => recovery.recoveryKey({}, ctx)),
 			{
 				code: secretsPlugin.id("no-recovery-key"),
-			},
-		);
-	});
-
-	it("refuses a choice while no restore asks", async () => {
-		server = await secretsServer();
-		const owner = await ownerOf(server);
-		await assert.rejects(
-			as(server, owner, (recovery, ctx) => recovery.restoreKey({ key: "0".repeat(52) }, ctx)),
-			{
-				code: secretsPlugin.id("not-asked"),
-			},
-		);
-		await assert.rejects(
-			as(server, owner, (recovery, ctx) => recovery.withoutKey({}, ctx)),
-			{
-				code: secretsPlugin.id("not-asked"),
 			},
 		);
 	});
