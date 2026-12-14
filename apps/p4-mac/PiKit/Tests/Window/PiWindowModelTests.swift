@@ -472,8 +472,8 @@ extension OnScreen {
 		}
 
 		@Test func aWindowSwitchedAwayWhileItsPostIsUnderWayStillGivesTheOthersItsSignIn() async throws {
-			// A post sent finishes, with the window that posted it, which goes after (Opus and Astra, ERNDL-1693's last
-			// review round: without its model the page's script ended, the post failed, another link was spent).
+			// A post sent finishes, with the window that posted it, which goes after (decision D4b). The window is held
+			// to the post's end deliberately: the post needs only its page, and this passes either way.
 			let pi = try TestPi()
 			defer { pi.close() }
 			pi.holdRedeems(true)

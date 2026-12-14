@@ -473,11 +473,10 @@ final class PiWindowModel {
 			guard let link = try? await connection.signInLink(for: origin) else { return .failed }
 			// From here the window, its page with it, is held to its post's end, deliberately (decision D4b: a sign-in
 			// already sent finishes, with its window). The post alone needs only the page: it finishes without the
-			// window held too (aWindowSwitchedAwayWhileItsPostIsUnderWay… passes either way). `withExtendedLifetime`
-			// has no asynchronous form here, so the hold ends after the await.
+			// window held too (aWindowSwitchedAwayWhileItsPostIsUnderWay… passes either way).
 			guard let self, let page = pageToPost(signIn, run) else { return .failed }
 			let redemption = await PiKit.redeem(link, on: origin, in: page)
-			withExtendedLifetime(self) {}
+			extendLifetime(self)
 			return redemption
 		}
 		// A run started again waits for this window's own post (`run()`).
