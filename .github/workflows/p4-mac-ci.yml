@@ -30,8 +30,8 @@ permissions: {}
 
 concurrency:
   group: p4-mac-ci-${{ github.event_name }}-${{ github.ref }}
-  # A pull request checks its newest commit only. A push run is never cancelled: its success is what lets
-  # p4-mac-release.yml sign that commit.
+  # A pull request checks its newest commit only. A running push run is never cut off (its success makes a commit
+  # signable); a waiting one gives way to a newer push, whose run pick prefers: GitHub keeps one waiting run per group.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:

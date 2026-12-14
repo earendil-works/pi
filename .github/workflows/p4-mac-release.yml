@@ -72,8 +72,9 @@ permissions: {}
 
 concurrency:
   # One run on main at a time, whatever started it, so a nightly and a dispatch never notarize the same commit twice; a
-  # dispatch from another branch (which pick refuses) never takes main's pending place. A signed run is never cut off
-  # halfway.
+  # dispatch from another branch (which pick refuses) never takes main's waiting place. A signed run is never cut off
+  # halfway; a waiting one gives way to a newer one on the same ref, nightly or dispatch, which is harmless: nothing of
+  # it has started (GitHub keeps one waiting run per group).
   group: p4-mac-release-${{ github.ref }}
   cancel-in-progress: false
 
@@ -105,19 +106,19 @@ defaults:
 jobs:
   # The commit this run builds, by its SHA, which every checkout takes: a branch name would build whatever the branch
   # holds by then. It is the newest commit whose ci.yml run for a push to main and whose p4-mac-ci.yml run both
-  # succeeded, or the dispatch's input if both succeeded for it, and it must be main's tip or behind it now (a past push
-  # run does not say main still holds it). A Mac CI run of a push or a dispatch counts from any branch, as its
-  # `head_sha` fixes the tree and the workflow file it ran; a pull request's does not, as it tests the merge commit but
-  # reports the pull request's head. Then the channel; it signs only a commit newer than the channel's, by git's
-  # history and by its version (scripts/channel.sh): a scheduled run with nothing newer stops here, and a dispatch of a
-  # commit not newer fails, so no notarization is spent on a build that is not published (ERNDL-1089, decision 2;
-  # owner, 2026-12-10).
+  # succeeded and that main holds now (its tip or behind it: a past push run does not say main still holds it, as after
+  # a reset), or the dispatch's input if both succeeded for it and main holds it. A Mac CI run of a push or a dispatch
+  # counts from any branch, as its `head_sha` fixes the tree and the workflow file it ran; a pull request's does not,
+  # as it tests the merge commit but reports the pull request's head. Then the channel; it signs only a commit newer
+  # than the channel's, by git's history and by its version (scripts/channel.sh): a scheduled run with nothing newer
+  # stops here, and a dispatch of a commit not newer fails, so no notarization is spent on a build that is not
+  # published (ERNDL-1089, decision 2; owner, 2026-12-10).
   pick:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       actions: read # ci.yml's and p4-mac-ci.yml's runs
-      contents: read # the scripts, and the comparison with the channel's commit
+      contents: read # the scripts, the check that main holds the commit, and the comparison with the channel's commit
     defaults:
       run:
         working-directory: .
@@ -155,16 +156,23 @@ jobs:
           passed="$(gh api "$workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=100$filter" \
             --jq '.workflow_runs[].head_sha')"
           tested="$(gh api "$workflows/p4-mac-ci.yml/runs?status=success&per_page=100$filter" \
-            --jq '.workflow_runs[] | select(.event != "pull_request") | .head_sha')"
-          # The newest of ci.yml's commits that p4-mac-ci.yml passed too.
-          sha="$(grep -m 1 -Fxf <(echo "$tested") <<<"$passed" || true)"
-          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] ||
-            { echo "::error::No commit ${INPUT_SHA:-on main} whose CI and Mac CI succeeded"; exit 1; }
+            --jq '.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch") | .head_sha')"
+          # ci.yml's commits that p4-mac-ci.yml passed too, newest first.
+          candidates="$(grep -Fxf <(echo "$tested") <<<"$passed" || true)"
           # main as the branch: in compare, a tag named `main` would win over a bare `main`.
           main="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
-          on_main="$(gh api "repos/$GITHUB_REPOSITORY/compare/$main...$sha" --jq .status)"
-          [[ "$on_main" =~ ^(identical|behind)$ ]] ||
-            { echo "::error::$sha is no longer on main ($on_main against $main)"; exit 1; }
+          # The newest that main still holds (after a reset of main, an older one); a named commit must be held.
+          sha=""
+          while read -r candidate; do
+            [ -n "$candidate" ] || continue
+            on_main="$(gh api "repos/$GITHUB_REPOSITORY/compare/$main...$candidate" --jq .status)"
+            if [[ "$on_main" =~ ^(identical|behind)$ ]]; then
+              sha="$candidate"
+              break
+            fi
+            [ -z "$INPUT_SHA" ] || { echo "::error::$candidate is no longer on main ($on_main against $main)"; exit 1; }
+          done <<<"$candidates"
+          [ -n "$sha" ] || { echo "::error::No commit ${INPUT_SHA:-on main} whose CI and Mac CI succeeded"; exit 1; }
           channel="${INPUT_CHANNEL:-nightly}"
           [[ "$channel" =~ ^(nightly|test)$ ]] || { echo "::error::No channel $channel"; exit 1; }
           state="$(apps/p4-mac/scripts/channel.sh "$DL_APP/$channel" "$sha")"
