@@ -69,7 +69,8 @@ export function PaneChips(props: PaneLayoutProps & { readonly root: RefObject<HT
 				))}
 			</div>
 			{shown?.header === undefined ? null : (
-				<div className={styles.header} data-pane-header={shown.pane}>
+				// Keyed by its pane, as the body: another pane's header is another mount.
+				<div className={styles.header} data-pane-header={shown.pane} key={shown.pane}>
 					{shown.header}
 				</div>
 			)}

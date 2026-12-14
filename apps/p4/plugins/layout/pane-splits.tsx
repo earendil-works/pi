@@ -55,6 +55,7 @@ import {
 	type PaneSplit,
 	resizeSplit,
 	splitPane,
+	splitRange,
 } from "./tree.ts";
 
 /** What every node of the layout reads: the layout's props (the latest too), its panes by id, and the drag. */
@@ -250,6 +251,8 @@ function Divider(props: {
 	const { split, path, index, shared } = props;
 	const { t } = useMessages(messages);
 	const row = split.direction === "row";
+	// The range this boundary moves in, announced as the share before it (a pair under twice the minimum moves less).
+	const range = splitRange(split.sizes[index]!, split.sizes[index + 1]!);
 	const start = (event: ReactPointerEvent<HTMLDivElement>) => {
 		if (event.button !== 0) return;
 		event.preventDefault();
@@ -277,8 +280,9 @@ function Divider(props: {
 		<div
 			aria-label={t("resize")}
 			aria-orientation={row ? "vertical" : "horizontal"}
-			aria-valuemax={90}
-			aria-valuemin={10}
+			aria-disabled={range.fixed ? true : undefined}
+			aria-valuemax={Math.round(range.max * 100)}
+			aria-valuemin={Math.round(range.min * 100)}
 			aria-valuenow={Math.round(split.sizes[index]! * 100)}
 			className={styles.divider}
 			data-direction={split.direction}
@@ -384,7 +388,8 @@ function GroupView(props: { readonly group: PaneGroup; readonly shared: Shared }
 				panes={shared.panes}
 			/>
 			{active?.header === undefined ? null : (
-				<div className={styles.header} data-pane-header={active.pane} ref={header}>
+				// Keyed by its pane: another pane's header is another mount, so no header's state reaches the next pane.
+				<div className={styles.header} data-pane-header={active.pane} key={active.pane} ref={header}>
 					{active.header}
 				</div>
 			)}
