@@ -28,10 +28,10 @@ import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, Place, SHOTS } from "@earendil-works/p4/v1/testing";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
 import { codingWorld } from "../../../test/coding-world.ts";
-import { gatedFrames, gateFrames, pathTo, recordFrames, releaseFrames } from "../../../test/page-tools.ts";
+import { gatedFrames, gateFrames, pathTo, recordFrames, releaseFrames, sentHolds } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { Project } from "../contract.ts";
-import { PROVIDER_INTERFACE, RAIL, railFixtures } from "../fixtures/rail.ts";
+import { fixtureHref, PROVIDER_INTERFACE, RAIL, railFixtures } from "../fixtures/rail.ts";
 import { CodingApp } from "../plugin.ts";
 import { fixturePage } from "./fixture-world.ts";
 
@@ -379,13 +379,23 @@ describe("the rail over its fixtures", { skip: BROWSER_SKIP }, () => {
 				const more = `[data-coding-item='${RAIL.project}'] [data-coding-more]`;
 				await browser.wait(shows(more));
 				await browser.click(more);
+				// Settings is a link to the place's Settings face (copied, opened elsewhere as any link).
 				const settings = "[data-coding-action='pi.coding.settings']";
 				await browser.wait(shows(settings));
-				await browser.click(settings);
-				await browser.wait("window.calls.some((call) => call.act === 'open')");
+				assert.equal(
+					await browser.evaluate<string | null>(
+						`document.querySelector(${JSON.stringify(settings)}).getAttribute("href")`,
+					),
+					fixtureHref({ kind: "workspace", workspace: RAIL.project }, { kind: "settings" }),
+				);
+				const copy = "[data-coding-action='pi.coding.copy-link']";
+				await browser.click(copy);
+				await browser.wait("window.calls.some((call) => call.act === 'copyLink')");
 				const calls = await browser.evaluate<{ act: string; arg: unknown }[]>("window.calls");
-				// The menu read the levels of the model it was given (the fixture's source), the move through its call.
-				assert.deepEqual(calls, [{ act: "open", arg: { kind: "workspace", workspace: RAIL.project } }]);
+				// The menu read the levels of the model it was given (the fixture's source), the call through its act.
+				assert.deepEqual(calls, [
+					{ act: "copyLink", arg: fixtureHref({ kind: "workspace", workspace: RAIL.project }) },
+				]);
 				assert.deepEqual(browser.errors, []);
 			} finally {
 				await page.close(context);
@@ -465,6 +475,38 @@ describe("the rail's Archive", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 	}
+});
+
+// Page audit round 2 (coding D13): the archive's list was the history entry's, so each navigation in the app opened a
+// new list, drew loading and dropped what More had loaded.
+describe("the rail's Archive across navigation", { skip: BROWSER_SKIP }, () => {
+	it("keeps its list when the person moves to another session: no new list, the rows stay (desktop)", async () => {
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			await w.store((store, ctx) =>
+				store.setArchived({ parent: w.p3, workspace: w.deployFix, archived: true }, ctx),
+			);
+			await recordFrames(w.page);
+			await w.page.open(w.at([w.pi]));
+			await browser.wait(shows("[data-coding-archive-fold]"));
+			await browser.click("[data-coding-archive-fold]");
+			const row = `[data-coding-archived-row='${w.deployFix}']`;
+			await browser.wait(shows(row));
+			const lists = async () =>
+				(await sentHolds(w.page)).filter((hold) => hold.contract.endsWith("archived-list")).length;
+			const before = await lists();
+			assert.equal(before, 1);
+			await browser.click(`[data-coding-row='${w.loose}']`);
+			await browser.wait(`location.pathname.includes(${JSON.stringify(w.loose)})`);
+			await browser.wait(shows(`[data-coding-session='${w.loose}']`));
+			assert.ok(await browser.evaluate<boolean>(`document.querySelector(${JSON.stringify(row)}) !== null`));
+			assert.equal(await lists(), before, "the archive's list is the app's: no new one for the navigation");
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
 });
 
 describe("the rail's row menu", { skip: BROWSER_SKIP }, () => {

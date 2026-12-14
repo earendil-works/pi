@@ -491,8 +491,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b a folded level's children are not followed: an open level its row holds watches them",
 		file: `${C}/rail-data.tsx`,
-		find: "const hold = useWorkspace(workspace, INFO_MAKES);",
-		replace: 'const hold = useWorkspace(workspace, ["info", "makes", "children"]);',
+		find: "const hold = useWorkspace(workspace, INFO);\n\t\tconst held = hold.kind === \"ready\" ? hold.held : undefined;\n\t\t// Watched",
+		replace:
+			'const hold = useWorkspace(workspace, ["info", "children"]);\n\t\tconst held = hold.kind === "ready" ? hold.held : undefined;\n\t\t// Watched',
 		tests: [`${C}/test/rail-data.test.ts`],
 	},
 
@@ -531,7 +532,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b a thing the reader only manages opens its Settings face",
 		file: `${C}/rail-model.ts`,
-		find: 'linkOf: (row) => inputs.links.href(targetOf(row), row.kind === "thing" && !row.letIn ? SETTINGS : undefined),',
+		find: 'linkOf: (row) => inputs.links.href(targetOf(row), row.kind === "thing" && !row.letIn ? SETTINGS_FACE : undefined),',
 		replace: "linkOf: (row) => inputs.links.href(targetOf(row)),",
 		tests: MODEL,
 	},
@@ -561,8 +562,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b a session's menu waits for its own Workspace",
 		file: `${C}/rail-model.ts`,
-		find: "if (own === undefined || (!isRoot && parent === undefined)) return LOADING;",
-		replace: "if (own === undefined) return NO_ITEMS;",
+		find: 'if (own.kind === "loading" || (withParent && parent.kind === "loading")) return LOADING_MENU;',
+		replace: 'if (own.kind === "loading") return NO_ITEMS;',
 		tests: MODEL,
 	},
 
@@ -615,9 +616,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "4b no ⚙ on a session",
 		file: `${C}/rail-model.ts`,
-		find: 'row.kind === "workspace" && row.presence.kind === "present" && row.workspaceKind !== SessionWorkspace.name\n\t\t\t\t? inputs.links.href(targetOf(row), SETTINGS)',
+		find: 'row.kind === "workspace" && row.presence.kind === "present" && row.workspaceKind !== SessionWorkspace.name\n\t\t\t\t? inputs.links.href(targetOf(row), SETTINGS_FACE)',
 		replace:
-			'row.kind === "workspace" && row.presence.kind === "present"\n\t\t\t\t? inputs.links.href(targetOf(row), SETTINGS)',
+			'row.kind === "workspace" && row.presence.kind === "present"\n\t\t\t\t? inputs.links.href(targetOf(row), SETTINGS_FACE)',
 		tests: MODEL,
 	},
 

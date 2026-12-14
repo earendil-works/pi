@@ -76,7 +76,7 @@ function Placed({ session }: SessionFrameProps) {
 	// The settings button opens the session's Settings face where moves go (the placing app's Settings piece, else the base's face):
 	// it never shows in the frame, so there is nothing to close.
 	const settings = useCallback(
-		() => links.open({ kind: "workspace", workspace: session }, SETTINGS),
+		() => links.open({ kind: "workspace", workspace: session }, SETTINGS_FACE),
 		[links, session],
 	);
 	return (
@@ -90,7 +90,7 @@ function Placed({ session }: SessionFrameProps) {
 	);
 }
 
-const SETTINGS = { kind: "settings" } as const;
+const SETTINGS_FACE = { kind: "settings" } as const;
 
 /**
  * The frame holds the session's workspace for its states alone (denied, failed, ready): its header holds `info`, so a

@@ -60,7 +60,7 @@ export function RailFoot({
 					mark={{ "data-coding-pi-settings": closeGlobal === undefined ? "off" : "on" }}
 					onToggle={() => {
 						if (closeGlobal === undefined)
-							return links.open({ kind: "workspace", workspace: info.workspace }, SETTINGS);
+							return links.open({ kind: "workspace", workspace: info.workspace }, SETTINGS_FACE);
 						// Opening takes the drawer's history entry. Close replaces the page under it instead.
 						closeDrawer?.();
 						closeGlobal();
@@ -77,7 +77,7 @@ export function RailFoot({
 /** What the foot reads of Pi. */
 const INFO = ["info"] as const;
 
-const SETTINGS = { kind: "settings" } as const;
+const SETTINGS_FACE = { kind: "settings" } as const;
 
 /**
  * One of the foot's icon toggles, pressed while `pressed`, named and tipped by `label` (the tip beside the compact
