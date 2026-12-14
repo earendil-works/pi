@@ -25,6 +25,8 @@ import {
 	type KindName,
 	type P4Principal,
 	PluginError,
+	type Reference,
+	type RefState,
 	type Self,
 	sessionOf,
 	sortedSplices,
@@ -237,7 +239,30 @@ class ProviderHolding {
 		this.#follow(held, ref.models, (models) => {
 			held.models = models.rows;
 		});
+		this.#followState(held, ref.state);
 		return held;
+	}
+
+	/**
+	 * Marks `held` failed whenever its reference's state is (its object can't be made: its thing's object fails, its
+	 * module won't load; Chord tries it again on its own), so the list is published without it rather than waiting for
+	 * it for good; its members' next value takes it back. Its members alone can't tell: a member with no first value is
+	 * waited for through failures (Chord's watch rule).
+	 */
+	#followState(held: Held, state: Reference<typeof ModelProviderModels>["state"]): void {
+		const seen = (now: RefState) => {
+			if (this.#ended || now.kind !== "failed") return;
+			held.failed = true;
+			this.#publish();
+		};
+		void state.watch(this.#context).then((watch) => {
+			// A watch made as the holding ended is stopped already.
+			if (this.#ended) return;
+			seen(watch.value);
+			watch.start(async (call) => {
+				if (call.kind === "value") seen(call.value);
+			});
+		});
 	}
 
 	/**
