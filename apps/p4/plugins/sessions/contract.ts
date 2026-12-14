@@ -159,8 +159,9 @@ export type StartLocation = Static<typeof StartLocation>;
  * A session's agent thing (target §9): one per session, a fixed thing made in the session's own make commit, owning
  * the session's data. Its state is given by no tick (anyone let in on it reads the agents, the model, the location,
  * the settings); Read sees the transcripts on the worker, Send writes to the agents (every message: a turn, a steering
- * message, a queued follow-up), Stop stops a run, both including Read; Configure chooses models, locations and
- * compaction, without Read (the agents hold it by default, which must not open every session's transcripts to them).
+ * message, a queued follow-up), Stop stops a run, and Configure chooses models, locations and compaction, each
+ * including Read (an editing tick gives the reading one, target §3: nobody configures agents whose transcripts they
+ * can't see).
  */
 export const AgentKindV1 = sessionsPlugin.thing("agent", {
 	version: 1,
