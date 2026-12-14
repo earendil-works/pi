@@ -43,6 +43,7 @@ import {
 	useMessageText,
 	useNames,
 	usePeople,
+	useTargetNames,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
@@ -97,6 +98,18 @@ export const ShareRows = memo(function ShareRows({
 		() => (rows === undefined ? undefined : [...rows].sort(here === undefined ? shareOrder : hereFirst(here))),
 		[rows, here],
 	);
+	// Where the rows' roles come from, named once for every distinct place (one names hold), not a hold per row.
+	const froms = useMemo(
+		() => [...new Set(rows?.flatMap((row) => (row.from === null ? [] : [row.from])) ?? [])],
+		[rows],
+	);
+	const fromNames = useTargetNames({ workspaces: froms });
+	const placeNames = useNames();
+	const fromText = (from: WorkspaceId | null) => {
+		if (from === null) return undefined;
+		const named = fromNames.workspaces.get(from);
+		return named === undefined ? t("fromAbove") : t("fromNamed", placeNames.place(named.kind, named.name));
+	};
 	const me = useMe();
 	const reader = here !== undefined && me?.kind === "person" ? me.person : undefined;
 	const label = usePartyLabel();
@@ -156,6 +169,7 @@ export const ShareRows = memo(function ShareRows({
 					<RowList data={{ "data-things-share": thing ?? workspace }}>
 						{found?.map((row) => (
 							<PartyRow
+								from={fromText(row.from)}
 								here={here !== undefined && isHere(row, here)}
 								key={row.partyKey}
 								onOpen={setParty}
@@ -211,12 +225,15 @@ const FILTER_FROM = 8;
 const PartyRow = memo(function PartyRow({
 	row,
 	roles,
+	from,
 	here,
 	reader,
 	onOpen,
 }: {
 	readonly row: ShareRow;
 	readonly roles: ReturnType<typeof labelsOf>;
+	/** Where its role comes from, in words (`undefined`: set here). */
+	readonly from: string | undefined;
 	readonly here: boolean;
 	/** The reader, where Share names their row "(you)". */
 	readonly reader: PersonId | undefined;
@@ -236,7 +253,7 @@ const PartyRow = memo(function PartyRow({
 			Icon={useHereMark(usePartyMark(row.party, name), here ? t("hereNow") : undefined)}
 			label={own ? t("partyYou", name) : name}
 			onChoose={() => onOpen(row.partyKey)}
-			value={<RoleLine roles={roles} row={row} />}
+			value={<RoleLine from={from} roles={roles} row={row} />}
 		/>
 	);
 });
@@ -261,13 +278,20 @@ function useHereMark(Mark: ComponentType, here: string | undefined): ComponentTy
 	);
 }
 
-/** A party's role in words, with where it is set when that is above: "Owner · from Pi", "Editor". */
-function RoleLine({ row, roles }: { readonly row: ShareRow; readonly roles: ReturnType<typeof labelsOf> }) {
+/** A party's role in words, with where it is set when that is above (`from`): "Owner · from Pi", "Editor". */
+function RoleLine({
+	row,
+	roles,
+	from,
+}: {
+	readonly row: ShareRow;
+	readonly roles: ReturnType<typeof labelsOf>;
+	readonly from: string | undefined;
+}) {
 	const { t } = useMessages(page);
 	const text = useMessageText();
-	const from = useFromText(row.from);
 	const role = row.owner ? t("owner") : roleText(row, roles, t(RUNG_WORD[row.role]), text);
-	return <>{row.from === null ? role : `${role} · ${from}`}</>;
+	return <>{from === undefined ? role : `${role} · ${from}`}</>;
 }
 
 /**
