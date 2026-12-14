@@ -3,10 +3,11 @@
 // names (`p4 --dir <path>`; the macOS app reads a user default of the same name, which its launch argument sets too).
 // The path's environment variables are expanded (`%LOCALAPPDATA%\Pi\Pis\dev`), as the macOS app expands a `~`.
 //
-// TODO: a packaged app (MSIX) gets no command line when started from Start or the taskbar: give the package an app
-// execution alias (`uap5:AppExecutionAlias` in Package/AppxManifest.xml, e.g. `pi.exe`), so `pi.exe -PiDataDirectory
-// <path>` starts it with one, and decide whether a choice outlives one launch (the macOS app's
-// `defaults write … PiDataDirectory`: a stored setting, ApplicationData's local settings here).
+// A packaged app (MSIX) gets no command line when started from Start or the taskbar; its app execution alias
+// (`pi-app`, Package/AppxManifest.xml) starts it with one: `pi-app -PiDataDirectory <path>`.
+//
+// TODO: decide whether a choice outlives one launch (the macOS app's `defaults write … PiDataDirectory`: a stored
+// setting).
 namespace Pi.Core;
 
 /// <summary>The Pi the app shows: the default Pi, or the Pi in a chosen data directory.</summary>
