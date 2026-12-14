@@ -6,6 +6,7 @@ import { BACKGROUND_CONTEXT as context, type PersonId, SIGN_IN_STORAGE } from "@
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { BROWSER_SKIP, Browser, DESKTOP, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
 import { Theme } from "../preferences.ts";
+import { REMEMBERED_THEME } from "../remembered-theme.ts";
 import { chromePage } from "./chrome-page.ts";
 
 const trigger = `[data-preference-choice="${Theme.name}"]`;
@@ -75,6 +76,27 @@ describe("personal theme", { skip: BROWSER_SKIP }, () => {
 			);
 		});
 	}
+
+	it("remembers the theme for the next start, and the person's preference replaces a stale one", async () => {
+		await chromePage(
+			"anna",
+			async (page) => {
+				const { browser } = page;
+				const kept = `localStorage.getItem(${JSON.stringify(REMEMBERED_THEME)})`;
+				await page.open("/me");
+				await pick(page, "dark");
+				await browser.wait(`${kept} === "dark"`);
+				await pick(page, "system");
+				await browser.wait(`${kept} === "system" && ${html}.dataset.colorScheme === undefined`);
+				// Another sign-in's choice on this browser: drawn at the start, replaced once the preference answers.
+				await browser.evaluate(`localStorage.setItem(${JSON.stringify(REMEMBERED_THEME)}, "dark")`);
+				await browser.reload();
+				await browser.wait('document.querySelector("[data-this-browser]") !== null');
+				await browser.wait(`${kept} === "system" && ${html}.dataset.colorScheme === undefined`);
+			},
+			{ colorScheme: "light" },
+		);
+	});
 
 	it("updates another open sign-in of the same person, not another person", async () => {
 		await chromePage("anna", async (page, { person }) => {

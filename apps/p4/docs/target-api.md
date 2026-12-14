@@ -4339,8 +4339,10 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
 
 The preferences plugin owns the shared infrastructure; Chrome's theme and language use it.
 The host bridge reads the same theme preference in hosted pages, sending the raw System/Light/Dark choice in its
-`hello` and reporting changes with `appearance`. If the choice is not available within one second, it greets with
-System and follows the saved choice when it arrives. Signed-out pages greet with System.
+`hello` and reporting changes with `appearance`. It greets at once with the theme this browser saw last (the
+chrome's `rememberedTheme`, System when none), which the chrome also draws until the preference answers, so the host
+uncovers the page before its connection is up; it follows the saved choice when it arrives. Signed-out pages greet
+with System.
 Start in, Home app, the coding sidebar and remembered workspace views remain planned.
 
 Preferences are per person and key, not things. A plugin declares one in shared code and registers it on the server:

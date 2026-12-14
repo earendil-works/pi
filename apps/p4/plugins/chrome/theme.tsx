@@ -1,15 +1,28 @@
 // The personal theme editor and its page-wide appearance follower.
 
 import { Dropdown, Stack } from "@earendil-works/elanor-react";
-import { ErrorLine, useAction, useMessages, usePopup } from "@earendil-works/p4/v1/web";
+import { MyPreferences, readPreferenceValue } from "@earendil-works/p4/v1/preferences";
+import { ErrorLine, useAction, useHeld, useMessages, usePopup } from "@earendil-works/p4/v1/web";
 import { usePreference } from "@earendil-works/p4/v1/web/preferences";
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useState } from "react";
 import { messages } from "./messages.ts";
 import { Theme } from "./preferences.ts";
+import { rememberedTheme, rememberTheme, type ThemeValue } from "./remembered-theme.ts";
 
-/** Applies the person's theme; System lets CSS follow the device. */
+/**
+ * Applies the person's theme; System lets CSS follow the device. Until the preference answers (the page starts before
+ * its connection does) and while it is away, the theme known last: this browser's remembered one at first.
+ */
 export function AppearanceHold() {
-	const [theme] = usePreference(Theme);
+	const hold = useHeld(MyPreferences, { key: Theme.name }, CURRENT);
+	const current = hold.kind === "ready" ? hold.held.data.current : undefined;
+	const [known, setKnown] = useState<ThemeValue>(rememberedTheme);
+	const live = current === undefined ? undefined : readPreferenceValue(Theme, current);
+	if (live !== undefined && live !== known) setKnown(live);
+	const theme = live ?? known;
+	useLayoutEffect(() => {
+		if (live !== undefined) rememberTheme(live);
+	}, [live]);
 	useLayoutEffect(() => {
 		const root = document.documentElement;
 		if (theme === "system") delete root.dataset.colorScheme;
@@ -20,6 +33,9 @@ export function AppearanceHold() {
 	}, [theme]);
 	return null;
 }
+
+/** What the theme's hold reads: its current value. */
+const CURRENT = ["current"] as const;
 
 const THEMES = ["system", "light", "dark"] as const;
 
