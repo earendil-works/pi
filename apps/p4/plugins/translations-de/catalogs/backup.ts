@@ -84,8 +84,8 @@ export const catalog = {
 		invalidTarget: "Das Sicherungsziel ist nicht nutzbar, bis du es änderst.",
 		catchUpFailed:
 			"Diese Sitzung konnte 7 Tage lang nicht gesichert werden. Wenn du sie öffnest, wird es erneut versucht.",
-		restoreCancelled: "Die Wiederherstellung wurde abgebrochen. Dieses Pi ist das neue, das es war.",
-		restoreFailed: "Die Wiederherstellung ist fehlgeschlagen. Dieses Pi ist das neue, das es war.",
+		restoreCancelled: "Die Wiederherstellung wurde abgebrochen. Nichts hat sich geändert: Dieses Pi ist noch neu.",
+		restoreFailed: "Die Wiederherstellung ist fehlgeschlagen. Nichts hat sich geändert: Dieses Pi ist noch neu.",
 		restoreStaged: "Die Wiederherstellung ist fertig: Pi startet damit neu.",
 		restorePulling: (done: number, total: number) =>
 			total === 0

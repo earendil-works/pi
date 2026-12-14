@@ -26,6 +26,7 @@ import {
 	type ServerRuntime as Runtime,
 	ServerRuntime,
 	ThingRecords,
+	Things,
 	thingServer,
 	workspaceServer,
 } from "@earendil-works/p4/v1/server";
@@ -267,6 +268,23 @@ describe("Secrets operations", () => {
 		);
 		assert.equal(probe.calls.length, 0);
 		assert.equal(encryptedValueCount(running), 0);
+	});
+
+	it("replaces a value while a restore holds the things layer still, as a Radius token refresh during a restore does", async (t) => {
+		// Q6 r1: a restore from Radius refreshes its token, which replaces the secret's value; the things layer takes no
+		// record write meanwhile, and this needs none (the binding is read, the value is the plugin's own).
+		const { running, secrets, thing } = await setup(t);
+		const token = await secrets.put({ thing, value: FIRST }, context);
+		const things = await running.host.get(Things, {}, context);
+		const { restore } = await things.beginRestore({ kind: Board.name }, context);
+		try {
+			await secrets.replace({ thing, token, value: SECOND }, context);
+			await readValue(secrets, thing, token, SECOND);
+			await assert.rejects(secrets.put({ thing, value: FIRST }, context), "a new secret is a record write: refused");
+		} finally {
+			await things.endRestore({ restore }, context);
+			things.release();
+		}
 	});
 
 	it("keepOnly removes every secret of a thing but the kept one, past a page of them; none kept, every one", async (t) => {

@@ -77,7 +77,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1160: a restore is refused on a Pi that is not new",
 		file: `${B}/onboarding.ts`,
-		find: "if (await used(things, ctx)) {",
+		find: "if (await used(things, context)) {",
 		replace: "if (false) {",
 		tests: [`${B}/test/onboarding.test.ts`],
 		fails: "Missing expected rejection",
@@ -94,7 +94,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1160: a refused restore leaves the way open for the next",
 		file: `${B}/onboarding.ts`,
-		find: "\t\t\t\t\trunning = undefined;\n",
+		find: "if (running === own) running = undefined;",
 		replace: "",
 		tests: [`${B}/test/onboarding.test.ts`],
 		fails: "a restore is under way or done",
@@ -102,7 +102,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Q6: nothing changes in Pi while a restore runs",
 		file: `${B}/onboarding.ts`,
-		find: "gate = (await things.beginRestore({ kind: BackupKind.name }, ctx)).restore;",
+		find: "gate = (await things.beginRestore({ kind: BackupKind.name }, BACKGROUND_CONTEXT)).restore;",
 		replace: "",
 		tests: [`${B}/test/onboarding.test.ts`],
 		fails: "changes are taken again: the waits it began",
@@ -110,10 +110,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Q6: a cancelled or failed restore lets changes in again",
 		file: `${B}/onboarding.ts`,
-		find: "if (gate !== undefined) await things.endRestore({ restore: gate }, BACKGROUND_CONTEXT);",
+		find: "if (unmarked) await things.endRestore({ restore: gate }, BACKGROUND_CONTEXT);",
 		replace: "",
 		tests: [`${B}/test/onboarding.test.ts`],
 		fails: "a restore is already under way",
+	},
+	{
+		rule: "Q6: a cancel up to the mark stops the restore",
+		file: `${B}/onboarding.ts`,
+		find: '\t\tcontext.abortSignal?.throwIfAborted();\n\t\town.phase = "committing";',
+		replace: '\t\town.phase = "committing";',
+		tests: [`${B}/test/onboarding.test.ts`],
+		fails: "Missing expected rejection",
 	},
 	{
 		rule: "ERNDL-1160: a restore marks what it staged complete",
@@ -126,7 +134,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1160: a restore restarts the server once staged",
 		file: `${B}/onboarding.ts`,
-		find: "setTimeout(() => runtime.value.restart(), RESTART_AFTER_MS);",
+		find: "setTimeout(() => restart(), RESTART_AFTER_MS);",
 		replace: "",
 		tests: [`${B}/test/onboarding.test.ts`],
 		fails: "eventually: 0 did not pass",

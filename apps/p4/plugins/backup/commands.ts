@@ -14,7 +14,6 @@ import {
 	invalid,
 	type JsonValue,
 	lit,
-	type MessageData,
 	obj,
 	opt,
 	type P4Principal,
@@ -25,7 +24,7 @@ import {
 import { type MachineId, Machines, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { OneThing, ServerCommands, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
 import type { TargetChoice } from "./contract.ts";
-import { messages } from "./messages.ts";
+import { messages, ownMessage } from "./messages.ts";
 import { Onboarding } from "./onboarding.ts";
 import { backupPlugin } from "./plugin.ts";
 
@@ -126,11 +125,4 @@ async function answered(run: () => Promise<JsonValue>): Promise<JsonValue> {
 			message === undefined ? String(error instanceof Error ? error.message : error) : messages.render(message);
 		return { kind: "refused", text };
 	}
-}
-
-/** The backup's own message an error carries (`invalid`'s details, as the onboarding and the targets throw it). */
-function ownMessage(error: unknown): MessageData | undefined {
-	// Our own errors: `details.message` is the `MessageData` they were thrown with.
-	const message = (error as { details?: { message?: MessageData } } | null)?.details?.message;
-	return message?.namespace === messages.namespace ? message : undefined;
 }

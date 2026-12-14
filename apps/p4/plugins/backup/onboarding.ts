@@ -8,26 +8,31 @@
 // and the Pi stays the new one it was. One restore at a time, and none once one is staged: the staging folder is one.
 // Only a supervised server restores (`p4 start`): a foreground one (`p4 server`) would only stop at the restart.
 //
-// Nothing runs during a restore (target §19): the restore puts the Pi in a restore first (`Things.beginRestore`, on the
-// things store's line), so from then on the things layer takes no change, and only then checks the Pi is new: a session
-// made before it is seen, none can be made after it. The Pi stays so until the restart (the store the check read is the
-// one replaced), or until the restore fails or is cancelled (`cancelRestore`), which drops what it staged and ends it
-// (`Things.endRestore`). How it stands is `restoring` (pulling with how far it is, staged, failed with why).
+// Nothing runs during a restore (target §20, "The backup restores only a new Pi"): the restore puts the Pi in a restore
+// first (`Things.beginRestore`, on the things store's line), so from then on the things layer takes no change, and only
+// then checks the Pi is new: a session made before it is seen, none can be made after it. The restore runs on its own
+// lifetime, not the caller's: references of its own from the host's root, under no caller's cancellation, with the
+// host and the data directory read before it begins, so a page going away stops waiting, never the restore. Its Cancel
+// (`cancelRestore`), a reload of the plugin, or the process ending stop it before it is staged; its mark is written in a
+// committing phase no cancel reaches. A failed or cancelled restore drops what it staged (its mark first, so a restart
+// never takes it) and ends the gate (`Things.endRestore`) on every path; a refused begin is only its own refusal and
+// touches nothing. How it stands is `restoring` (pulling with how far it is, staged, failed with why).
 
 import { rm } from "node:fs/promises";
 import {
 	arr,
+	awaitWithContext,
 	BACKGROUND_CONTEXT,
 	bool,
 	type Context,
 	type FacetHost,
 	invalid,
-	type MessageData,
 	method,
 	obj,
 	type P4Principal,
 	type Problem,
 	type Reference,
+	reportError,
 	str,
 	type TableItem,
 	withAbortSignal,
@@ -39,10 +44,11 @@ import {
 	ServerRuntime,
 	stagedDir,
 	Things,
+	unmarkStaged,
 } from "@earendil-works/p4/v1/server";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BackupKind, PiBackup, RestoreProgress, TargetChoice } from "./contract.ts";
-import { messages } from "./messages.ts";
+import { messages, ownMessage } from "./messages.ts";
 import { backupPlugin } from "./plugin.ts";
 import { backupsAt, type Pulled, RestoreRefused, restorePi } from "./restore.ts";
 import { BackupTargets, type BackupTargetType, type OpenTarget } from "./targets.ts";
@@ -73,8 +79,11 @@ const RESTART_AFTER_MS = 200;
 /** No restore under way. */
 const IDLE: RestoreProgress = { kind: "idle" };
 
-/** A restore under way: its own cancel, and whether it is staged (no cancel then: the restart follows). */
-type Running = { readonly cancel: AbortController; staged: boolean };
+/**
+ * A restore under way: its own cancel, and its phase: pulling (a cancel stops it), committing (its mark being written:
+ * no cancel then, it would race the mark) or staged (the restart follows).
+ */
+type Running = { readonly cancel: AbortController; phase: "pulling" | "committing" | "staged" };
 
 /** Serves `Onboarding` on `host`. */
 export function serveOnboarding(host: FacetHost<P4Principal>): void {
@@ -83,16 +92,26 @@ export function serveOnboarding(host: FacetHost<P4Principal>): void {
 		const targets = self.registry(BackupTargets);
 		const runtime = self.registry(ServerRuntime);
 		const progress = self.writable<RestoreProgress>(IDLE);
-		// Set by the restore that starts; cleared only when it fails: what a success staged is taken at the restart.
+		// Set by the restore that starts; cleared when it fails or is cancelled: what a success staged is taken at the
+		// restart.
 		let running: Running | undefined;
+		// A reload of the plugin cancels its restore still pulling: the new code knows nothing of it (it starts idle and
+		// may restore again once the cancelled one let go of the Pi). One committing or staged goes on to the restart.
+		self.open(
+			async () => null,
+			() => {
+				if (running?.phase === "pulling") running.cancel.abort(new Error("backup: the plugin was reloaded"));
+			},
+		);
 		return {
 			isNew: async (_args, ctx) => !(await used(things, ctx)),
 			backupsIn: (choice, ctx) => withTarget(choice, targets.value, (target) => backupsAt(target.remote, ctx), ctx),
 			restoring: self.derive([progress], ([now]) => now),
 			restore: async ({ target, device }, ctx) => {
+				const { supervised, host: root, dataDir, restart } = runtime.value;
 				// The restore ends in a restart: without a supervisor the server would only stop, and the page wait for a
 				// Pi that never comes back. Refused before anything is staged.
-				if (!runtime.value.supervised) {
+				if (!supervised) {
 					throw invalid("args", "backup: no supervisor would start the server again", {
 						message: messages.message("notSupervised"),
 					});
@@ -102,47 +121,135 @@ export function serveOnboarding(host: FacetHost<P4Principal>): void {
 						message: messages.message("restoring"),
 					});
 				}
-				const own: Running = { cancel: new AbortController(), staged: false };
+				const own: Running = { cancel: new AbortController(), phase: "pulling" };
 				running = own;
-				let gate: RestoreId | undefined;
-				try {
-					// The Pi takes no change from here: a session made before is seen by the check below, none after.
-					gate = (await things.beginRestore({ kind: BackupKind.name }, ctx)).restore;
-					if (await used(things, ctx)) {
-						throw invalid("args", "backup: this Pi is not new", { message: messages.message("notNewPi") });
-					}
-					progress.set({ kind: "pulling", done: 0, total: 0 });
-					const pulled: Pulled = (done, total) => progress.set({ kind: "pulling", done, total });
-					const restoring = withAbortSignal(own.cancel.signal, ctx);
-					await restoreStaged(target, device, targets.value, runtime.value.dataDir, restoring, pulled);
-				} catch (error) {
-					// What it staged goes, and the Pi takes changes again: it is the new Pi it was.
-					await rm(stagedDir(runtime.value.dataDir), { recursive: true, force: true });
-					if (gate !== undefined) await things.endRestore({ restore: gate }, BACKGROUND_CONTEXT);
-					running = undefined;
-					const cancelled = own.cancel.signal.aborted;
-					progress.set({ kind: "failed", problem: cancelled ? CANCELLED : problemOf(error) });
-					if (cancelled)
-						throw invalid("args", "backup: the restore was cancelled", { message: CANCELLED.message });
-					throw error;
-				}
-				own.staged = true;
-				progress.set({ kind: "staged" });
-				// After the answer: the owner's page hears the restore went through, then the server restarts into it.
-				setTimeout(() => runtime.value.restart(), RESTART_AFTER_MS);
+				// Its own lifetime, not the caller's: a page going away (a phone locking, a reload) stops waiting, never the
+				// restore. Only its cancel, a reload of the plugin before it is staged, or the process ending stop it.
+				const restored = root
+					.root(
+						(rootCtx) =>
+							restoreOn(
+								{
+									things: () => rootCtx.get(Things, {}),
+									// Held for the restore: the object (its progress, its cancel) lives as long as it runs.
+									hold: () => rootCtx.get(Onboarding, {}),
+									targets: targets.value,
+									dataDir,
+									own,
+									progress: (now) => progress.set(now),
+									ended: () => {
+										if (running === own) running = undefined;
+									},
+								},
+								target,
+								device,
+							),
+						BACKGROUND_CONTEXT,
+					)
+					.then(() => {
+						// After the answer: the owner's page hears the restore went through, then the server restarts into it,
+						// whether or not anyone still waits.
+						setTimeout(() => restart(), RESTART_AFTER_MS);
+					});
+				// A caller gone meanwhile hears nothing; the restore's outcome is `restoring`'s.
+				restored.catch(() => {});
+				await awaitWithContext(restored, ctx);
 				return null;
 			},
 			cancelRestore: async () => {
-				if (running?.staged === true) {
+				if (running !== undefined && running.phase !== "pulling") {
 					throw invalid("args", "backup: the restore is staged: the server restarts into it", {
 						message: messages.message("restoreStaged"),
 					});
 				}
-				running?.cancel.abort();
+				running?.cancel.abort(new Error("backup: the restore was cancelled"));
 				return null;
 			},
 		};
 	});
+}
+
+/** What a restore works with, beside its object: references of its own lifetime, and its object's state to tell. */
+type RestoreParts = {
+	/** The things layer, through a reference of the restore's own (not its object's, which a reload releases). */
+	readonly things: () => Promise<Reference<typeof Things>>;
+	/** Holds the restore's object for as long as it runs. */
+	readonly hold: () => Promise<unknown>;
+	readonly targets: ReadonlyMap<string, TableItem<BackupTargetType>>;
+	/** The data directory, read before the restore began. */
+	readonly dataDir: string;
+	readonly own: Running;
+	readonly progress: (now: RestoreProgress) => void;
+	/** The restore let go of its object's state: failed or cancelled. */
+	readonly ended: () => void;
+};
+
+/**
+ * Restores device `device`'s Pi from the target `target` (see the file's head): the Pi held still first (a refusal there
+ * is only that), then the check that it is new, the pull into staging and its mark, in a committing phase no cancel
+ * reaches. A failure or a cancel drops what this restore staged (its mark first), then lets the Pi take changes again,
+ * whatever the drop did; a drop that can't take the mark away keeps the Pi held (a restart would take the staged Pi).
+ */
+async function restoreOn(parts: RestoreParts, target: TargetChoice, device: string): Promise<void> {
+	const { own, dataDir } = parts;
+	await parts.hold();
+	const things = await parts.things();
+	let gate: RestoreId;
+	try {
+		// The Pi takes no change from here: a session made before is seen by the check below, none after.
+		gate = (await things.beginRestore({ kind: BackupKind.name }, BACKGROUND_CONTEXT)).restore;
+	} catch (error) {
+		parts.ended();
+		throw error;
+	}
+	let staging = false;
+	try {
+		const context = withAbortSignal(own.cancel.signal, BACKGROUND_CONTEXT);
+		context.abortSignal?.throwIfAborted();
+		if (await used(things, context)) {
+			throw invalid("args", "backup: this Pi is not new", { message: messages.message("notNewPi") });
+		}
+		parts.progress({ kind: "pulling", done: 0, total: 0 });
+		staging = true;
+		await pullStaged(target, device, parts.targets, dataDir, context, (done, total) =>
+			parts.progress({ kind: "pulling", done, total }),
+		);
+		// A cancel up to here stops it; from here the mark is written, which no cancel may race.
+		context.abortSignal?.throwIfAborted();
+		own.phase = "committing";
+		await completeStaged(dataDir);
+		own.phase = "staged";
+		parts.progress({ kind: "staged" });
+	} catch (error) {
+		const cancelled = own.cancel.signal.aborted;
+		try {
+			const unmarked = !staging || (await dropped(dataDir));
+			if (unmarked) await things.endRestore({ restore: gate }, BACKGROUND_CONTEXT);
+		} finally {
+			parts.ended();
+			parts.progress({ kind: "failed", problem: cancelled ? CANCELLED : problemOf(error) });
+		}
+		if (cancelled) throw invalid("args", "backup: the restore was cancelled", { message: CANCELLED.message });
+		throw error;
+	}
+}
+
+/**
+ * Drops what a failed or cancelled restore staged in `dataDir`: its mark first (`unmarkStaged`), then the rest; whether
+ * nothing marked is left (an unmarked leftover the next start drops). A failure is reported, never thrown: the restore's
+ * own failure is what its caller hears.
+ */
+async function dropped(dataDir: string): Promise<boolean> {
+	try {
+		await unmarkStaged(dataDir);
+	} catch (error) {
+		reportError("backup: a failed restore's staged Pi could not be unmarked", error, BACKGROUND_CONTEXT);
+		return false;
+	}
+	await rm(stagedDir(dataDir), { recursive: true, force: true }).catch((error: unknown) =>
+		reportError("backup: what a failed restore staged could not be removed", error, BACKGROUND_CONTEXT),
+	);
+	return true;
 }
 
 /** A cancelled restore's problem. */
@@ -150,9 +257,8 @@ const CANCELLED: Problem = { message: messages.message("restoreCancelled"), deta
 
 /** The problem a failed restore is: the plugin's own refusal (its message), else "the restore failed" with its words. */
 function problemOf(error: unknown): Problem {
-	// The plugin's and the targets' refusals carry their message as `details.message` (`invalid`, `openOwnersTarget`).
-	const own = (error as { readonly details?: { readonly message?: MessageData } } | null)?.details?.message;
-	if (own?.namespace === messages.namespace) return { message: own, details: "" };
+	const own = ownMessage(error);
+	if (own !== undefined) return { message: own, details: "" };
 	return {
 		message: messages.message("restoreFailed"),
 		details: error instanceof Error ? error.message : String(error),
@@ -165,11 +271,11 @@ function used(things: Reference<typeof Things>, context: Context): Promise<boole
 }
 
 /**
- * Restores device `device`'s Pi from the target `choice` into the staging folder of data directory `dataDir`, emptied
- * first (what a restore cut off left there), and marks it complete; `pulled` hears how far it is. Refused when the target holds no backup of that
- * device, or (`UNREACHABLE`, `INVALID_TARGET`) when it does not open.
+ * Pulls device `device`'s Pi from the target `choice` into the staging folder of data directory `dataDir`, emptied
+ * first (what a restore cut off left there); `pulled` hears how far it is. Refused when the target holds no backup of
+ * that device, or (`UNREACHABLE`, `INVALID_TARGET`) when it does not open. Its mark is the caller's to write.
  */
-async function restoreStaged(
+async function pullStaged(
 	choice: TargetChoice,
 	device: string,
 	targets: ReadonlyMap<string, TableItem<BackupTargetType>>,
@@ -192,7 +298,6 @@ async function restoreStaged(
 		},
 		context,
 	);
-	await completeStaged(dataDir);
 }
 
 /** Runs `use` with the target `choice` open, closed after; refused with why when it does not open. */

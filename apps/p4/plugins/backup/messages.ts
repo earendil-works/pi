@@ -1,7 +1,7 @@
 // The backup plugin's texts people see: the kind's title and its tick, the Settings part's texts, its refusals the
 // owner can cause (a restore's among them), and why a target does not open.
 
-import { formatTime } from "@earendil-works/p4/v1";
+import { formatTime, type MessageData } from "@earendil-works/p4/v1";
 import { backupPlugin } from "./plugin.ts";
 
 /** How a time shows (a state's start, a backup's last one): one options object, so one formatter per language. */
@@ -80,8 +80,8 @@ export const messages = backupPlugin.messages({
 		stoppedRefused: "The backup target refused an upload.",
 		invalidTarget: "The backup target can't be used until you change it.",
 		catchUpFailed: "This session couldn't be backed up for 7 days. Opening it tries again.",
-		restoreCancelled: "The restore was cancelled. This Pi is the new one it was.",
-		restoreFailed: "The restore failed. This Pi is the new one it was.",
+		restoreCancelled: "The restore was cancelled. Nothing changed: this Pi is still new.",
+		restoreFailed: "The restore failed. Nothing changed: this Pi is still new.",
 		restoreStaged: "The restore is done: Pi restarts into it.",
 		restorePulling: (done: number, total: number) =>
 			total === 0 ? "Restoring your Pi…" : `Restoring your Pi… ${done} of ${total} sessions`,
@@ -91,6 +91,16 @@ export const messages = backupPlugin.messages({
 			"Nothing would start this Pi again after the restore: it runs in the foreground (p4 server). Start it with p4 start, then restore.",
 	},
 });
+
+/**
+ * The backup's own message an error carries, if it carries one (`details.message`, as the onboarding, the targets and
+ * the relay throw them with `invalid` or a `PluginError`): what the owner reads of a refusal.
+ */
+export function ownMessage(error: unknown): MessageData | undefined {
+	// Our own errors: `details.message` is the `MessageData` they were thrown with.
+	const message = (error as { details?: { message?: MessageData } } | null)?.details?.message;
+	return message?.namespace === messages.namespace ? message : undefined;
+}
 
 /** The message of a stop for `reason`, when the target gave none of its own. */
 export function stoppedMessage(reason: "diverged" | "behind" | "refused" | "invalid_target" | "catch_up_failed") {

@@ -5,7 +5,9 @@
 // takes (`backupsIn`): what a person tells two Pis of one machine apart by, where a device id would be a random string;
 // then Restore (`restore`): the server stages that Pi and restarts into it. Meanwhile the card shows how far the restore
 // is (`restoring`: how many of the sessions are in), that changes made elsewhere meanwhile are not kept, and Cancel
-// (`cancelRestore`); a failed or cancelled restore says why above the steps, the Pi the new one it was. Once staged the
+// (`cancelRestore`). The restore runs on the server whether or not the page stays: its Cancel, a reload of the backup
+// plugin, or the process ending stop it before it is staged. A failed or cancelled restore says why above the steps,
+// the Pi still new. Once staged the
 // card waits for the page's connection to go and come back (`PageConnection`: the server restarted, as the restored
 // Pi) and reloads the page into it. Nothing
 // for anyone else, and nothing once the Pi is in use: a restore replaces the Pi whole. A read the card needs that fails
