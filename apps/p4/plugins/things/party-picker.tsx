@@ -16,12 +16,11 @@ import {
 	RowNote,
 	SearchField,
 	useAction,
-	useAgentsPicker,
 	useMessages,
-	usePicker,
 	type WholeHold,
 } from "@earendil-works/p4/v1/web";
 import { memo, type ReactNode, useMemo, useState } from "react";
+import { useAgentsPicker, usePicker } from "@earendil-works/p4/v1/web/kit";
 import { useDebounced } from "./debounced.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { page } from "./page-messages.ts";

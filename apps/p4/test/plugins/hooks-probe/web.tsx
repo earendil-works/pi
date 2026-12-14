@@ -26,7 +26,6 @@ import {
 import {
 	type Held,
 	PageConnection,
-	PageRoot,
 	SettingsIcon,
 	ThingPart,
 	type ThingViewProps,
@@ -39,11 +38,11 @@ import {
 	useMessageText,
 	useNames,
 	useRegistry,
-	useRoute,
 	useThing,
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
+import { PageRoot, useRoute } from "@earendil-works/p4/v1/web/kit";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { BellKind, messages, PARTIAL } from "./contract.ts";
 import { FreshProbe, IdentityProbe, LoopsProbe } from "./identity.tsx";

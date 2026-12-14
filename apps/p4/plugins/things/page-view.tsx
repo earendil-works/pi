@@ -12,7 +12,8 @@
 // app stays the same component (its frame and its state kept: a move inside an app doesn't blank or rebuild it), and
 // renders again only when its props change (the frame renders at every change of its own: its bar, a sheet).
 
-import { PageCurrent, type PageShown, Settings, useHostedRoute, usePageStep } from "@earendil-works/p4/v1/web";
+import { Settings, useHostedRoute } from "@earendil-works/p4/v1/web";
+import { PageCurrent, type PageShown, usePageStep } from "@earendil-works/p4/v1/web/kit";
 import { useMemo } from "react";
 import { HostedShown } from "./hosted-view.tsx";
 import { NotAvailable, NoView } from "./not-available.tsx";

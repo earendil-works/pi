@@ -25,7 +25,6 @@ import {
 	ConfirmSheet,
 	componentOf,
 	ErrorLine,
-	FromLabel,
 	groupView,
 	HereRows,
 	HostedView,
@@ -33,11 +32,9 @@ import {
 	Invite,
 	ManageDialog,
 	MoveDialog,
-	MovedNotice,
 	NotAvailable,
 	PageView,
 	PersonDetails,
-	PersonName,
 	PickerShell,
 	PickRow,
 	PrivateChoice,
@@ -57,6 +54,7 @@ import {
 	ValueRow,
 	WorkspaceTitle,
 } from "@earendil-works/p4/v1/web";
+import { FromLabel, MovedNotice, PersonName } from "@earendil-works/p4/v1/web/kit";
 import { AddThing as AddThingView } from "./add-thing.tsx";
 import { AppCannotShowView } from "./app-cannot-show.tsx";
 import { ErrorLine as ErrorLineView } from "./error-line.tsx";

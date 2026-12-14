@@ -50,18 +50,24 @@ const CHORD_REACT_EXPORTS = "export {\n\ttype ExternalStore,\n\tHostProvider,\n\
  */
 function brokenUseEvents(broken: Partial<typeof USE_EVENTS>): string {
 	const { deliver, deps, guard, cleanup } = { ...USE_EVENTS, ...broken };
-	return `import { useLayoutEffect as useMutantLayoutEffect, useRef as useMutantRef, useState as useMutantState } from "react";
+	return `import {
+	useEffect as useMutantEffect,
+	useLayoutEffect as useMutantLayoutEffect,
+	useRef as useMutantRef,
+	useState as useMutantState,
+} from "react";
 import { withAbortSignal as mutantSignal } from "@earendil-works/chord/context";
+import { BACKGROUND_CONTEXT as MUTANT_CONTEXT } from "./index.ts";
 export function useEvents(member: any, listener: any): void {
 	const latest = useMutantRef(listener);
 	useMutantLayoutEffect(() => {
 		latest.current = listener;
 	});
 	const [, rendered] = useMutantState(0);
-	useEffect(() => {
+	useMutantEffect(() => {
 		${guard}
 		const abort = new AbortController();
-		member.on((event: unknown) => { ${deliver} }, mutantSignal(abort.signal, BACKGROUND_CONTEXT)).catch(() => {});
+		member.on((event: unknown) => { ${deliver} }, mutantSignal(abort.signal, MUTANT_CONTEXT)).catch(() => {});
 		${cleanup}
 	}, [${deps}]);
 }

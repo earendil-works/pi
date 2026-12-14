@@ -27,7 +27,8 @@
 // Tokens only, in the base's page code (`/v1/web`); the rows behind them are the things plugin's
 // (`plugins/things/rows.tsx`), so a live apply of that plugin changes them on every open page.
 
-import { type ComponentToken, plugin } from "@earendil-works/p4/v1/web";
+import { plugin } from "@earendil-works/p4/v1/web";
+import type { ComponentToken } from "@earendil-works/p4/v1/web/kit";
 import type { ComponentType, ReactNode } from "react";
 
 /** The things layer's names on the page: its row tokens. */

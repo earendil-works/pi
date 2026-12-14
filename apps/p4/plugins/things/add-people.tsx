@@ -18,11 +18,11 @@ import {
 	RowNote,
 	SheetFrame,
 	useAction,
-	useDialog,
 	useMessages,
 	useNarrowViewport,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
+import { useDialog } from "@earendil-works/p4/v1/web/kit";
 import { type ReactNode, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import makeStyles from "./make-step.module.css";

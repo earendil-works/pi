@@ -5,7 +5,8 @@
 // a hosted view (a tab's face, `useHostedView`) renders nothing and counts nowhere, so a nested host's own controls
 // never join the top host's (that host puts its focused tab's controls into its own slot if it wants them there).
 
-import { createPortal, useHostedView } from "@earendil-works/p4/v1/web";
+import { createPortal } from "@earendil-works/p4/v1/web";
+import { useHostedView } from "@earendil-works/p4/v1/web/kit";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 /** The frame's slot: the "This tab" section's element while the View sheet is open, and the mounted slots' count. */

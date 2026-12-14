@@ -28,6 +28,11 @@
 			"types": "./dist/src/api/v1/web.d.ts",
 			"import": "./dist/src/api/v1/web.js"
 		},
+		"./v1/web/kit": {
+			"source": "./src/api/v1/web-kit.ts",
+			"types": "./dist/src/api/v1/web-kit.d.ts",
+			"import": "./dist/src/api/v1/web-kit.js"
+		},
 		"./v1/testing": {
 			"source": "./src/api/v1/testing.ts",
 			"types": "./dist/src/api/v1/testing.d.ts",

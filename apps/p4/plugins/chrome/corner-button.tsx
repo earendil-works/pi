@@ -11,7 +11,6 @@ import {
 	CheckIcon,
 	homePath,
 	MenuIcon,
-	type PageShown,
 	PiMark,
 	useAction,
 	useLinkHref,
@@ -21,6 +20,7 @@ import {
 	useRegistry,
 	useSheet,
 } from "@earendil-works/p4/v1/web";
+import type { PageShown } from "@earendil-works/p4/v1/web/kit";
 import { AccountItems } from "./account-menu.tsx";
 import styles from "./corner-button.module.css";
 import { messages } from "./messages.ts";

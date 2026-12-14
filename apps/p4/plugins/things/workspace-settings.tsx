@@ -46,14 +46,11 @@ import {
 	ChoiceRow,
 	DeleteIcon,
 	groupRows,
-	type KindGroup,
 	LockIcon,
-	type More,
 	MoveDialog,
 	overrideStateOf,
 	PiSettings,
 	type RegisteredApp,
-	type RowData,
 	RowHeading,
 	RowList,
 	RowNote,
@@ -62,7 +59,6 @@ import {
 	SheetFrame,
 	SwitchRow,
 	useAction,
-	useDialog,
 	useHeld,
 	useKindGrouping,
 	useKindIcon,
@@ -72,16 +68,22 @@ import {
 	useMessages,
 	useMessageText,
 	useNames,
-	useOpenThing,
 	usePathRows,
 	useRegistry,
 	useWorkspace,
 	ValueRow,
 	VisibilityOffIcon,
+} from "@earendil-works/p4/v1/web";
+import {
+	type KindGroup,
+	type More,
+	type RowData,
+	useDialog,
+	useOpenThing,
 	type WorkspaceFaceShown,
 	WorkspacePages,
 	workspaceFaceOf,
-} from "@earendil-works/p4/v1/web";
+} from "@earendil-works/p4/v1/web/kit";
 import { memo, type ReactNode, useContext, useMemo, useState } from "react";
 import { SettingsNavigation } from "./contract.web.ts";
 import { ErrorLine } from "./error-line.tsx";

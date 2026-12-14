@@ -432,7 +432,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a mounted token follows `Components` live: an override applied, then removed",
-		file: "src/api/v1/web.ts",
+		file: "src/api/v1/web/component-tokens.ts",
 		find: "return components?.get(token.name)?.value.component as ComponentType<Props> | undefined;",
 		replace:
 			"const kept = ((globalThis as { kept?: Map<string, unknown> }).kept ??= new Map());\n\tif (!kept.has(token.name) && components?.has(token.name)) kept.set(token.name, components.get(token.name)!.value.component);\n\treturn kept.get(token.name) as ComponentType<Props> | undefined;",

@@ -12,7 +12,6 @@ import {
 	Apps,
 	CheckIcon,
 	homePath,
-	type PageShown,
 	PiMark,
 	useLinkHref,
 	useMessages,
@@ -20,6 +19,7 @@ import {
 	usePopup,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
+import type { PageShown } from "@earendil-works/p4/v1/web/kit";
 import { type ReactNode, useContext } from "react";
 import styles from "./app-switcher.module.css";
 import { CompactTip } from "./compact-tip.tsx";

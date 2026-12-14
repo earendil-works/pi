@@ -17,11 +17,10 @@ import {
 	FolderIcon,
 	navigate,
 	PageView,
-	useDrawingApp,
 	useLinks,
 	usePageView,
-	useRoute,
 } from "@earendil-works/p4/v1/web";
+import { useDrawingApp, useRoute } from "@earendil-works/p4/v1/web/kit";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { useEffect, useState } from "react";
 

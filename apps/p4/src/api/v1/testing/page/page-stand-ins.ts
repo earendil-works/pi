@@ -44,7 +44,8 @@ import {
 	type WorkspaceId,
 	type WorkspaceKind,
 } from "@earendil-works/p4/v1";
-import { type ComponentEntry, Components, HostProvider, PageHolds, useRegistry } from "@earendil-works/p4/v1/web";
+import { Components, HostProvider, useRegistry } from "@earendil-works/p4/v1/web";
+import { type ComponentEntry, PageHolds } from "@earendil-works/p4/v1/web/kit";
 import { type BoundFunctions, getQueriesForElement, type queries } from "@testing-library/dom";
 import { type UserEvent, userEvent } from "@testing-library/user-event";
 import type { JSDOM } from "jsdom";

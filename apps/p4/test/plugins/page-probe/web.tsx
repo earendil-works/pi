@@ -3,7 +3,7 @@
 // an error.
 
 import { defineFacet } from "@earendil-works/p4/v1";
-import { PageRoot } from "@earendil-works/p4/v1/web";
+import { PageRoot } from "@earendil-works/p4/v1/web/kit";
 import { useEffect, useState } from "react";
 
 export default defineFacet((_host, self) => {

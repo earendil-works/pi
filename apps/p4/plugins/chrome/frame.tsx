@@ -21,18 +21,15 @@
 import { EmptyState, Layout } from "@earendil-works/elanor-react";
 import {
 	Components,
-	PageHolds,
-	type PageShown,
 	PageView,
-	useDrawnPage,
 	useMessages,
 	useNarrowViewport,
 	usePageView,
 	useRegistry,
-	useRoute,
 } from "@earendil-works/p4/v1/web";
 import { ThingTitleScope, useThingTitleScope } from "@earendil-works/p4/v1/web/things";
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { PageHolds, type PageShown, useDrawnPage, useRoute } from "@earendil-works/p4/v1/web/kit";
 import { AppSwitcherPart } from "./app-switcher.tsx";
 import { ChromeChoice } from "./contract.web.ts";
 import { DesktopCorner, PhoneCorner } from "./corner-button.tsx";

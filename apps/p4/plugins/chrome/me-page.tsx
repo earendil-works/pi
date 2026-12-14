@@ -18,7 +18,6 @@ import {
 	LogoutIcon,
 	PersonDetails,
 	PersonIcon,
-	PersonName,
 	RowHeading,
 	RowList,
 	RowNote,
@@ -31,10 +30,10 @@ import {
 	useRegistry,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { PersonName } from "@earendil-works/p4/v1/web/kit";
 import { PreferenceViews } from "@earendil-works/p4/v1/web/preferences";
 import { pageSignIn } from "@earendil-works/p4/v1/web/sign-in";
 import { useState } from "react";
-
 import styles from "./me-page.module.css";
 import { messages } from "./messages.ts";
 import { signingOut } from "./sign-out.ts";

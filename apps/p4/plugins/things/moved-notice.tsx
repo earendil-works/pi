@@ -5,7 +5,8 @@
 // when it comes.
 
 import { announce, Button, Card, Stack, Text } from "@earendil-works/elanor-react";
-import { useMessages, useRoute } from "@earendil-works/p4/v1/web";
+import { useMessages } from "@earendil-works/p4/v1/web";
+import { useRoute } from "@earendil-works/p4/v1/web/kit";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { page } from "./page-messages.ts";
 

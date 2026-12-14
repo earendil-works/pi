@@ -3,7 +3,8 @@
 // page's entry loads it with the connection its link reports; a page stand-in (`/v1/testing/page`) with its own.
 
 import { type ConnectionState, contribute, defineFacet } from "@earendil-works/p4/v1";
-import { Components, LinkBase, PageConnection, PageRoot } from "@earendil-works/p4/v1/web";
+import { Components, LinkBase, PageConnection } from "@earendil-works/p4/v1/web";
+import { PageRoot } from "@earendil-works/p4/v1/web/kit";
 import { followLinks } from "../api/v1/web/links.ts";
 import { composedComponents } from "./components.ts";
 

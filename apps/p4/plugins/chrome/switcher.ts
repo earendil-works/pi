@@ -10,14 +10,8 @@
 // menu draws them as link items). What it reads are page-wide holds (the `Apps` registry): opening it fetches nothing.
 
 import type { MessageData } from "@earendil-works/p4/v1";
-import {
-	homePath,
-	type PageShown,
-	type RegisteredApp,
-	type RegisteredApps,
-	useLinkHref,
-	useLinks,
-} from "@earendil-works/p4/v1/web";
+import { homePath, type RegisteredApp, type RegisteredApps, useLinkHref, useLinks } from "@earendil-works/p4/v1/web";
+import type { PageShown } from "@earendil-works/p4/v1/web/kit";
 import { useMemo } from "react";
 
 /** One entry: an app and `href`, its link's (under the host's link base). */

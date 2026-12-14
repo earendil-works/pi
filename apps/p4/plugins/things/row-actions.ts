@@ -3,7 +3,8 @@
 // opens a sheet empty of actions (a seeded thing only agents are let in on, at its place: no Open, no Rename, fixed).
 
 import { type KindView, type ManagedRow, mayMake, type WorkspaceId } from "@earendil-works/p4/v1";
-import { ThingPages, useRegistry, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { useRegistry, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { ThingPages } from "@earendil-works/p4/v1/web/kit";
 import { useCallback } from "react";
 import { useKindsData } from "./kinds-data.ts";
 

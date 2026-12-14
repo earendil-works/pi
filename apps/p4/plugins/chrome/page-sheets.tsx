@@ -16,7 +16,6 @@ import {
 	ErrorLine,
 	homePath,
 	LogoutIcon,
-	type PageShown,
 	PersonIcon,
 	PiMark,
 	type Sheet,
@@ -28,8 +27,8 @@ import {
 	useMessageText,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
+import type { PageShown } from "@earendil-works/p4/v1/web/kit";
 import { ConnectionStatus } from "./connection.tsx";
-
 import { messages } from "./messages.ts";
 import styles from "./page-sheets.module.css";
 import { PluginsChip } from "./plugins-chip.tsx";

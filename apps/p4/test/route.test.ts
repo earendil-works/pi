@@ -13,7 +13,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { homePath, type Route } from "@earendil-works/p4/v1/web";
+import { homePath } from "@earendil-works/p4/v1/web";
+import type { Route } from "@earendil-works/p4/v1/web/kit";
 import { atPath, RESERVED_SEGMENTS, routeOf, targetPath, VIEW_ID } from "../src/api/v1/web/route.ts";
 
 /** `route`'s address, as the formatters write it. */

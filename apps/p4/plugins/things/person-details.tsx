@@ -17,7 +17,6 @@ import {
 	RowHeading,
 	RowList,
 	RowNote,
-	useAllPeople,
 	useLinks,
 	useMe,
 	useMessages,
@@ -26,6 +25,7 @@ import {
 	useTargetNames,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { useAllPeople } from "@earendil-works/p4/v1/web/kit";
 import { createContext, memo, type ReactNode, useContext, useMemo } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { page } from "./page-messages.ts";

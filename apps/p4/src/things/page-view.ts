@@ -34,13 +34,12 @@ import {
 	homePath,
 	navigate,
 	type OnPiece,
-	type Route,
 	redirect,
 	type Target,
 	useHeld,
 	useRegistry,
-	useRoute,
 } from "@earendil-works/p4/v1/web";
+import { type Route, useRoute } from "@earendil-works/p4/v1/web/kit";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { NO_READ } from "../api/v1/web/access.ts";
 import { answerCache } from "../api/v1/web/answer-cache.ts";

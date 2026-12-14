@@ -29,11 +29,9 @@ import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import {
 	AddThing,
-	FromLabel,
 	HostedView,
 	ManageDialog,
 	navigate,
-	PageRoot,
 	PersonDetails,
 	RowList,
 	Settings,
@@ -42,9 +40,9 @@ import {
 	TextRow,
 	ThingPart,
 	useHost,
-	useRoute,
 	ViewHostProvider,
 } from "@earendil-works/p4/v1/web";
+import { FromLabel, PageRoot, useRoute } from "@earendil-works/p4/v1/web/kit";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 export default defineFacet((_host, self) => {

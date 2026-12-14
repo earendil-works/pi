@@ -30,14 +30,12 @@ import {
 	ConfirmSheet,
 	ErrorLine,
 	type Held,
-	PluginTitles,
 	RowHeading,
 	RowList,
 	RowNote,
 	ShapesIcon,
 	SheetFrame,
 	useAction,
-	useDialog,
 	useLinkHref,
 	useMessages,
 	useMessageText,
@@ -46,6 +44,7 @@ import {
 	ValueRow,
 	WarningIcon,
 } from "@earendil-works/p4/v1/web";
+import { PluginTitles, useDialog } from "@earendil-works/p4/v1/web/kit";
 import { type ComponentType, useCallback, useState } from "react";
 import { messages } from "./messages.ts";
 import { PLUGINS_PAGE, useOwnerPlugins, usePluginsChip } from "./plugins-chip.tsx";

@@ -47,8 +47,6 @@ import {
 	RowList,
 	RowNote,
 	type SettingsManage,
-	type ThingFaceShown,
-	ThingPages,
 	ThingPart,
 	useAction,
 	useKindIcon,
@@ -57,10 +55,10 @@ import {
 	useMessages,
 	useNames,
 	useRegistry,
-	useThingFaces,
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
+import { type ThingFaceShown, ThingPages, useThingFaces, WorkspacePages } from "@earendil-works/p4/v1/web/kit";
 import { type RefObject, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SettingsNavigation, ThingTitleScope, useThingTitleScope } from "./contract.web.ts";
 import { ErrorLine } from "./error-line.tsx";

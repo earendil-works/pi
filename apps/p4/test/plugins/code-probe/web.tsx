@@ -6,14 +6,8 @@
 // nothing to what is tested.
 
 import { defineFacet } from "@earendil-works/p4/v1";
-import {
-	CodeLines,
-	CodeText,
-	PageRoot,
-	type ShownLines,
-	useCodeColors,
-	useWarmCodeColors,
-} from "@earendil-works/p4/v1/web";
+import { CodeLines, CodeText, type ShownLines, useCodeColors, useWarmCodeColors } from "@earendil-works/p4/v1/web";
+import { PageRoot } from "@earendil-works/p4/v1/web/kit";
 import { useState } from "react";
 
 export default defineFacet((_host, self) => {

@@ -21,10 +21,10 @@ import {
 	useLinks,
 	useMe,
 	useMessages,
-	usePlaceAt,
 	useWorkspace,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { usePlaceAt } from "@earendil-works/p4/v1/web/kit";
 import { useMemo, useState } from "react";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";

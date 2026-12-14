@@ -29,26 +29,28 @@ import {
 	ChevronRightIcon,
 	ChoiceList,
 	ChoiceRow,
-	type Move,
 	type MoveDialogProps,
-	type MoveOffer,
-	type MoveRead as ReadMove,
 	RowHeading,
 	RowList,
 	RowNote,
 	SheetFrame,
 	useAction,
-	useDialog,
 	useErrorText,
 	useKindIcon,
 	useMessages,
 	useMessageText,
-	useMove,
 	useNames,
 	useNarrowViewport,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import {
+	type Move,
+	type MoveOffer,
+	type MoveRead as ReadMove,
+	useDialog,
+	useMove,
+} from "@earendil-works/p4/v1/web/kit";
 import { ErrorLine } from "./error-line.tsx";
 import { useKindsData } from "./kinds-data.ts";
 import own from "./move-dialog.module.css";

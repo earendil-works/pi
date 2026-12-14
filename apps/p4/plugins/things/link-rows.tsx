@@ -20,11 +20,11 @@ import {
 	RowList,
 	RowNote,
 	RowSheet,
-	useInviteLinks,
 	useLinks,
 	useMessages,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { useInviteLinks } from "@earendil-works/p4/v1/web/kit";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import styles from "./link-rows.module.css";

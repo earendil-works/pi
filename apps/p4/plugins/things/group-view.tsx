@@ -37,7 +37,6 @@ import {
 	RowSheet,
 	SheetFrame,
 	useAction,
-	useDialog,
 	useHeld,
 	useLinks,
 	useLocate,
@@ -46,6 +45,7 @@ import {
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { useMemo, useState } from "react";
+import { useDialog } from "@earendil-works/p4/v1/web/kit";
 import { ErrorLine } from "./error-line.tsx";
 import { Invite } from "./invite-dialog.tsx";
 import { LinkRows } from "./link-rows.tsx";

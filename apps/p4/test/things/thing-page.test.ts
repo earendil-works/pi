@@ -39,24 +39,20 @@ import {
 	Apps,
 	appView,
 	groupView,
-	headingOf,
-	InterfaceHeadings,
 	interfaceHeading,
 	interfaceViews,
-	PluginTitles,
 	personView,
 	pluginTitle,
 	Recommended,
-	ThingPages,
 	type ThingSettingsProps,
 	type ThingViewProps,
 	thingPage,
 	useThing,
 	useWorkspace,
-	WorkspacePages,
 	workspacePage,
 	workspaceView,
 } from "@earendil-works/p4/v1/web";
+import { headingOf, InterfaceHeadings, PluginTitles, ThingPages, WorkspacePages } from "@earendil-works/p4/v1/web/kit";
 import { servePageRegistries } from "../../src/things/page-registries.ts";
 import { InterfaceViews } from "../../src/things/thing-page.ts";
 import { GroupViews, PersonViews, WorkspaceViews } from "../../src/things/views.ts";

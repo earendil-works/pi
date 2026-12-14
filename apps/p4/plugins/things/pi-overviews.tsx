@@ -24,16 +24,12 @@ import {
 	RowNote,
 	RowSheet,
 	SheetFrame,
-	useAllGroups,
-	useAllInviteLinks,
-	useAllPeople,
-	useDialog,
 	useLinks,
 	useMessages,
-	usePlaceAt,
 	useWorkspace,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { useAllGroups, useAllInviteLinks, useAllPeople, useDialog, usePlaceAt } from "@earendil-works/p4/v1/web/kit";
 import { useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import styles from "./link-rows.module.css";

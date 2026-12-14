@@ -14,13 +14,13 @@ import {
 	RowList,
 	SheetFrame,
 	useAction,
-	useDialog,
 	useLinks,
 	useMessages,
 	useNames,
 	useNarrowViewport,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
+import { useDialog } from "@earendil-works/p4/v1/web/kit";
 import { useRef, useState } from "react";
 import { NameInPlace } from "./add-thing.tsx";
 import { ErrorLine } from "./error-line.tsx";

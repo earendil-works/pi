@@ -13,7 +13,6 @@ import type { GroupId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	PersonDetails,
 	PersonIcon,
-	PersonName,
 	type PersonViewProps,
 	RowHeading,
 	RowList,
@@ -24,6 +23,7 @@ import {
 	useNames,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { FromLabel, PersonName } from "@earendil-works/p4/v1/web/kit";
 import type { ReactNode } from "react";
 import { FromLine, useFromWords } from "./from-label.tsx";
 import { page } from "./page-messages.ts";

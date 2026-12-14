@@ -13,11 +13,8 @@ import {
 	ExpandLessIcon,
 	ExpandMoreIcon,
 	type InputRowProps,
-	type More,
 	MoreHorizIcon,
-	type PickOption,
 	type PickRowProps,
-	type RowData,
 	type RowListProps,
 	type RowNoteProps,
 	type SearchFieldProps,
@@ -27,6 +24,7 @@ import {
 	usePopup,
 	type ValueRowProps,
 } from "@earendil-works/p4/v1/web";
+import type { More, PickOption, RowData } from "@earendil-works/p4/v1/web/kit";
 import { type ComponentType, type CSSProperties, type ReactNode, useId, useState } from "react";
 import { SmallSheet } from "./row-sheet.tsx";
 import styles from "./rows.module.css";

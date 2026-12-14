@@ -5,7 +5,7 @@
 // then.
 
 import type { PluginsStatus } from "@earendil-works/p4/v1/control";
-import type { PageShown } from "@earendil-works/p4/v1/web";
+import type { PageShown } from "@earendil-works/p4/v1/web/kit";
 import { createContext } from "react";
 
 /** The page the frame draws; `undefined` outside the chrome's frame. */

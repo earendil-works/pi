@@ -33,19 +33,17 @@ import {
 	RowNote,
 	SheetFrame,
 	useAction,
-	useDialog,
 	useKindIcon,
 	useManagedThings,
 	useMessages,
 	useMessageText,
 	useNames,
-	usePicker,
 	useSheet,
-	useThingFaces,
 	useThings,
 	useWorkspace,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { useDialog, usePicker, useThingFaces } from "@earendil-works/p4/v1/web/kit";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import styles from "./invite.module.css";

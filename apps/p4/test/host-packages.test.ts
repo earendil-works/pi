@@ -37,6 +37,7 @@ const IMPORTED = [
 	"@earendil-works/elanor-react",
 	"@earendil-works/p4/v1",
 	"@earendil-works/p4/v1/web",
+	"@earendil-works/p4/v1/web/kit",
 	"marked",
 	"react-dom",
 	"react-dom/client",

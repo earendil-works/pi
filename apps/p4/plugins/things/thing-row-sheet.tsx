@@ -20,18 +20,16 @@ import {
 	MoveUpIcon,
 	RowList,
 	RowSheet,
-	ThingPages,
 	useAction,
 	useKindIcon,
 	useMessages,
 	useMessageText,
 	useNames,
-	useOpenThing,
 	useRegistry,
 	useWorkspace,
 	VisibilityOffIcon,
-	WorkspacePages,
 } from "@earendil-works/p4/v1/web";
+import { ThingPages, useOpenThing, WorkspacePages } from "@earendil-works/p4/v1/web/kit";
 import { useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { useKindsData } from "./kinds-data.ts";

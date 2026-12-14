@@ -7,15 +7,8 @@
 // (the reader holds no Rename there).
 
 import type { OpensWith, ViewId } from "@earendil-works/p4/v1";
-import {
-	Apps,
-	type SettingsTarget,
-	useMessages,
-	useMessageText,
-	useOpensWith,
-	useRegistry,
-	useViewChoices,
-} from "@earendil-works/p4/v1/web";
+import { Apps, type SettingsTarget, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
+import { useOpensWith, useViewChoices } from "@earendil-works/p4/v1/web/kit";
 import { useMemo } from "react";
 import { page } from "./page-messages.ts";
 import { PickRow } from "./rows.tsx";

@@ -31,7 +31,6 @@ import {
 	componentOf,
 	HostProvider,
 	navigate,
-	PageRoot,
 	plugin,
 	redirect,
 	SheetFrame,
@@ -40,11 +39,11 @@ import {
 	useLinks,
 	useNarrowViewport,
 	usePopup,
-	useRoute,
 	useSheet,
 	type ViewHost,
 	ViewHostProvider,
 } from "@earendil-works/p4/v1/web";
+import { PageRoot, useRoute } from "@earendil-works/p4/v1/web/kit";
 import { startTransition, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Counter } from "./contract.ts";

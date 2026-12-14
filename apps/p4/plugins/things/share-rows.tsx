@@ -35,7 +35,6 @@ import {
 	RowSheet,
 	SearchField,
 	useAction,
-	useAllPeople,
 	useLinks,
 	useLocate,
 	useMe,
@@ -45,6 +44,7 @@ import {
 	usePeople,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { useAllPeople } from "@earendil-works/p4/v1/web/kit";
 import { type ComponentType, createElement, memo, useMemo, useState } from "react";
 import { AddPeople } from "./add-people.tsx";
 import { ErrorLine } from "./error-line.tsx";

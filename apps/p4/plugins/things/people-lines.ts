@@ -5,7 +5,8 @@
 
 import type { PluginName } from "@earendil-works/p4/v1";
 import { compareNames, type ManagedBy, type Named, type Source } from "@earendil-works/p4/v1";
-import { PluginTitles, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
+import { useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
+import { PluginTitles } from "@earendil-works/p4/v1/web/kit";
 import { useMemo } from "react";
 import { page } from "./page-messages.ts";
 

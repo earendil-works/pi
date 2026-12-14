@@ -13,7 +13,7 @@ import { Message } from "@earendil-works/elanor-react";
 import { defineFacet, type EpochMs, type SessionId, Translations } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import type { WhenBusy } from "@earendil-works/p4/v1/sessions";
-import { PageRoot } from "@earendil-works/p4/v1/web";
+import { PageRoot } from "@earendil-works/p4/v1/web/kit";
 import {
 	type CardCall,
 	Composer,

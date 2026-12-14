@@ -226,7 +226,7 @@ const TESTING_ONLY = new Set(
 const HOSTS: Readonly<Record<string, readonly string[]>> = {
 	server: ["src/api/v1/server.ts", "src/server.ts"],
 	worker: ["src/api/v1/worker.ts", "src/worker.ts", "src/codemode-worker.ts"],
-	web: ["src/api/v1/web.ts", "src/web/page.tsx"],
+	web: ["src/api/v1/web.ts", "src/api/v1/web-kit.ts", "src/web/page.tsx"],
 };
 
 /** The files of the API's folder `name` (`src/api/v1/<name>/`), none while it is absent. */
@@ -288,7 +288,15 @@ describe("p4's public API", () => {
 		const loose = readdirSync(join(APP, "src/api/v1"), { withFileTypes: true })
 			.filter((entry) => !entry.isDirectory())
 			.map((entry) => entry.name);
-		assert.deepEqual(loose.sort(), ["index.ts", "server.ts", "testing-page.ts", "testing.ts", "web.ts", "worker.ts"]);
+		assert.deepEqual(loose.sort(), [
+			"index.ts",
+			"server.ts",
+			"testing-page.ts",
+			"testing.ts",
+			"web-kit.ts",
+			"web.ts",
+			"worker.ts",
+		]);
 		const crossings = Object.keys(HOSTS).flatMap((host) => {
 			const own = new Set(apiFolder(host));
 			const others = Object.entries(HOSTS).flatMap(([name, starts]) => (name === host ? [] : starts));

@@ -22,25 +22,13 @@ import { Button, Heading, Stack, Text } from "@earendil-works/elanor-react";
 import { type KindName, NAME_MAX, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type Action,
-	type Added,
 	ArrowBackIcon,
 	ChevronRightIcon,
-	headingOf,
-	InterfaceHeadings,
-	isConfiguration,
-	KindMake,
-	type ListKind,
-	type MakeElsewhereEntry,
 	type MakeState,
-	PluginTitles,
 	Recommended,
-	recommendedAt,
 	SearchField,
 	SheetFrame,
-	ThingPages,
 	useAction,
-	useDialog,
-	useDrawingApp,
 	useKindIcon,
 	useLinks,
 	useMessages,
@@ -49,8 +37,22 @@ import {
 	useNarrowViewport,
 	useRegistry,
 	useWorkspace,
-	WorkspacePages,
 } from "@earendil-works/p4/v1/web";
+import {
+	type Added,
+	headingOf,
+	InterfaceHeadings,
+	isConfiguration,
+	KindMake,
+	type ListKind,
+	type MakeElsewhereEntry,
+	PluginTitles,
+	recommendedAt,
+	ThingPages,
+	useDialog,
+	useDrawingApp,
+	WorkspacePages,
+} from "@earendil-works/p4/v1/web/kit";
 import { type ComponentType, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { interfaceOffers, isFolded, type Offer, offersOf, type ThingChoice } from "./add-offers.ts";
 import { ErrorLine } from "./error-line.tsx";

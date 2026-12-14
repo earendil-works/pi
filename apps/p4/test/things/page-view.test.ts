@@ -9,7 +9,8 @@ import { describe, it } from "node:test";
 import { ids } from "@earendil-works/p4/v1/testing";
 import "@earendil-works/p4/v1";
 import type { PathRow } from "@earendil-works/p4/v1";
-import type { PageShown, RegisteredApp, RegisteredApps, Route } from "@earendil-works/p4/v1/web";
+import type { RegisteredApp, RegisteredApps } from "@earendil-works/p4/v1/web";
+import type { PageShown, Route } from "@earendil-works/p4/v1/web/kit";
 import { drawnPage } from "../../src/things/page-view.ts";
 
 /** An app with id `id`, a registration of its own each call. */

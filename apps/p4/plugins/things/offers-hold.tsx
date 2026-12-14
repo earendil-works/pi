@@ -5,18 +5,8 @@
 // add sheet's list and step; a kind's title as the page names it (its icon: `names.ts`).
 
 import { type KindName, NO_KIND, ThingKindsView, ThingsList, type WorkspaceId } from "@earendil-works/p4/v1";
-import {
-	type ListKind,
-	MakeElsewhere,
-	type MakeElsewhereEntry,
-	ThingPages,
-	useHeld,
-	useMessageText,
-	useRegistry,
-	useWatch,
-	useWorkspace,
-	WorkspacePages,
-} from "@earendil-works/p4/v1/web";
+import { MakeElsewhere, useHeld, useMessageText, useRegistry, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { type ListKind, type MakeElsewhereEntry, ThingPages, WorkspacePages } from "@earendil-works/p4/v1/web/kit";
 import { type ReactNode, useCallback } from "react";
 import { type Above, type Offer, offersFrom } from "./add-offers.ts";
 import { ErrorLine } from "./error-line.tsx";

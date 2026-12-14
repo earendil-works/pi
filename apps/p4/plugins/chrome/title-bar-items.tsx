@@ -6,7 +6,8 @@
 // puts anything into the window's bar. With no bar (a whole-page view, the chrome hidden) nothing renders.
 
 import { Heading } from "@earendil-works/elanor-react";
-import { createPortal, useHostedView } from "@earendil-works/p4/v1/web";
+import { createPortal } from "@earendil-works/p4/v1/web";
+import { useHostedView } from "@earendil-works/p4/v1/web/kit";
 import { type ReactNode, useId, useLayoutEffect } from "react";
 import type { TitleBarSlotName } from "./contract.web.ts";
 import styles from "./title-bar.module.css";

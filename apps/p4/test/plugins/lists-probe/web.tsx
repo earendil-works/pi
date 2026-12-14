@@ -20,32 +20,27 @@ import {
 } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
 import {
-	KindMake,
 	type ListFrom,
-	type ListKind,
 	type MakeProps,
 	navigate,
 	type PagedHold,
-	PageRoot,
 	redirect,
 	SettingsIcon,
 	ThingPart,
 	thingPage,
 	useAction,
-	useAgentsPicker,
 	useArchived,
 	useLocate,
 	useMakeState,
 	useManagedThings,
 	usePeople,
-	usePicker,
-	useRoute,
 	useScreenId,
 	useSelection,
 	useThings,
 	useWorkspace,
 	type WholeHold,
 } from "@earendil-works/p4/v1/web";
+import { KindMake, type ListKind, PageRoot, useAgentsPicker, usePicker, useRoute } from "@earendil-works/p4/v1/web/kit";
 import { useState } from "react";
 import { listsProbePlugin } from "./plugin.ts";
 import { ByPlace, Here, Recent } from "./views.ts";

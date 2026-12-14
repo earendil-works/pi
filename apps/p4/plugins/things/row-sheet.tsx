@@ -23,10 +23,10 @@ import {
 	type ConfirmSheetProps,
 	type RowSheetProps,
 	useAction,
-	useDialog,
 	useMessages,
 	useNarrowViewport,
 } from "@earendil-works/p4/v1/web";
+import { useDialog } from "@earendil-works/p4/v1/web/kit";
 import {
 	type ComponentType,
 	type KeyboardEvent,
