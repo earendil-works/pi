@@ -351,7 +351,7 @@ describe("code mode's step in the steps view", { skip: BROWSER_SKIP }, () => {
 			for (const step of ["start", "settle"] as const)
 				await w.page.server.host.root(async (ctx) => {
 					const writer = await ctx.get(TranscriptAnswer, { session: w.deployFix });
-					await writer.shown({ call: "s1", things: [plan], workspace: w.deployFix, to, step }, ctx);
+					await writer.shown({ call: "s1", things: [plan], to, step }, ctx);
 				}, context);
 			await openedScript(w);
 			const item = `${STEP} [data-transcript-nested]`;

@@ -153,7 +153,7 @@ export { WebSocket } from "ws";
 export { callerKey } from "../../app.ts";
 export { type PiEnvDaemons, piEnvDaemons } from "../../daemons.ts";
 // Data staged to replace this Pi's, taken at the next start (`ServerRuntime.restart`): a restore's.
-export { completeStaged, stagedDir } from "../../files.ts";
+export { completeStaged, stagedDir, unmarkStaged } from "../../files.ts";
 export { callerOf, callerOfPrincipal } from "../../things/callers.ts";
 export {
 	abortWhenLost,
@@ -166,6 +166,7 @@ export {
 	type PersonsRemovedStep,
 	Redeemed,
 	RefusalReason,
+	RestoreId,
 	Spent,
 	type ThingCleanup,
 	ThingCleanups,

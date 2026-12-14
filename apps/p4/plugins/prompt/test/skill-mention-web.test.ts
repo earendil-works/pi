@@ -1,11 +1,10 @@
 // The skill mention type on the page (`skill-mention-web.tsx`). Its ranking (`matchingSkills`): a bare `@` lists every
 // skill the switches turn on, in the order found; a query matches a name, or a description by a word or a part of it,
 // not by letters merely in order; a switch off leaves its skills out; of a name both folders have, the user's while the
-// project switch is off. In a browser, in the coding app at the phone's and
-// the desktop's widths, a project's session working in a folder of the case's own holding a project skill: `@` in the
-// session's composer lists it, a pick is a chip of the skill type, and sent, the transcript shows it; on the project's
-// start screen, before any session, `@` lists it too. Browser cases skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// project switch is off. In a browser, in the coding app on a desktop, a project's session working in a folder of the
+// case's own holding a project skill: `@` in the session's composer lists it, a pick is a chip of the skill type, and
+// sent, the transcript shows it. The phone's pick and the start screen's list are `skill-mention-web.test.tsx`'s
+// (ERNDL-1768). Browser cases skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -187,9 +186,8 @@ function noErrors(w: MentionWorld): void {
 	assert.deepEqual(w.page.server.errors, []);
 }
 
-/** The session's composer, and the start screen's. */
+/** The session's composer. */
 const SESSION_FIELD = "[data-coding-session] [data-message]";
-const START_FIELD = "[data-coding-start-composer] [data-message]";
 
 /** A chip of the skill type in `field`. */
 const chipIn = (field: string) => `${field} [data-mention-type="pi.prompt.skill"]`;
@@ -199,8 +197,10 @@ const LOOKS: readonly { readonly name: string; readonly viewport: Viewport }[] =
 	{ name: "phone", viewport: PHONE },
 ];
 
+// The desktop's run: the phone's pick and send and the start screen's list are `skill-mention-web.test.tsx`'s
+// (ERNDL-1768).
 describe("a skill mention", { skip: BROWSER_SKIP }, () => {
-	for (const look of LOOKS) {
+	for (const look of LOOKS.filter((each) => !each.viewport.phone)) {
 		it(`is picked from the skills where the session works, and sent as a chip (${look.name})`, async () => {
 			const w = await mentionWorld(look.viewport, (path) => address(path), SESSION_FIELD);
 			try {
@@ -212,18 +212,6 @@ describe("a skill mention", { skip: BROWSER_SKIP }, () => {
 				const sent = `[data-transcript-user] [data-mention-type="pi.prompt.skill"]`;
 				await browser.wait(`document.querySelector(${JSON.stringify(sent)}) !== null`);
 				assert.equal(await browser.text(sent), "@review");
-				noErrors(w);
-			} finally {
-				await w.close();
-			}
-		});
-
-		it(`is listed on the start screen, before any session, where the session would work (${look.name})`, async () => {
-			const w = await mentionWorld(look.viewport, (path) => `/-/~new/${path[1]}?app=pi.coding.app`, START_FIELD);
-			try {
-				await typeIn(w, START_FIELD, "use @revi");
-				await pick(w, "review");
-				await w.page.browser.wait(`document.querySelector(${JSON.stringify(chipIn(START_FIELD))}) !== null`);
 				noErrors(w);
 			} finally {
 				await w.close();

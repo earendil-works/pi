@@ -14,6 +14,7 @@ import {
 	type KindName,
 	lit,
 	obj,
+	opt,
 	type P4Principal,
 	type PluginFacet,
 	type Provider,
@@ -68,6 +69,9 @@ export function testProviderKind(name: string) {
 				]),
 			),
 		)
+		.evolve((e) => e.state("source", union([LoginSourceInfo, obj({ kind: lit("radius") })])), {
+			input: obj({ attempt: opt(AttemptId), source: opt(lit("radius")) }),
+		})
 		.evolve((e) => e.state("source", LoginSourceInfo), { input: ModelProviderInput });
 }
 

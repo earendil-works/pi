@@ -25,6 +25,7 @@ import type { RailModel } from "./rail-model.ts";
 
 export type {
 	HeldLevel,
+	LevelAnswer,
 	LevelFacts,
 	LevelModel,
 	LevelSource,
@@ -32,6 +33,7 @@ export type {
 	MenuLevels,
 	RailMenus,
 	RailModel,
+	RailSelection,
 	RowMenu,
 } from "./rail-model.ts";
 

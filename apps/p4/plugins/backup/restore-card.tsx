@@ -3,8 +3,14 @@
 // refuses otherwise, and the card says why); then whose backup, the Pis found there newest first, each by the machine
 // it ran on, when it last backed up (today and yesterday by the time of day) and how many sessions a restore of it
 // takes (`backupsIn`): what a person tells two Pis of one machine apart by, where a device id would be a random string;
-// then Restore (`restore`): the server stages that Pi and restarts into it; the card waits for the page's connection to
-// go and come back (`PageConnection`: the server restarted, as the restored Pi) and reloads the page into it. Nothing
+// then Restore (`restore`): the server stages that Pi and restarts into it. Meanwhile the card shows how far the restore
+// is (`restoring`: how many of the sessions are in), that changes made elsewhere meanwhile are not kept, and Cancel
+// (`cancelRestore`). The restore runs on the server whether or not the page stays: its Cancel, a reload of the backup
+// plugin, or the process ending stop it before it is staged. A failed or stopped restore says why above the steps,
+// the Pi still new; a stuck one (its mark couldn't be removed) says so with no steps: the Pi's next start may become
+// the restored Pi. Once staged the
+// card waits for the page's connection to go and come back (`PageConnection`: the server restarted, as the restored
+// Pi) and reloads the page into it. Nothing
 // for anyone else, and nothing once the Pi is in use: a restore replaces the Pi whole. A read the card needs that fails
 // (Pi's info, the backup thing's listing or hold) says why on the card, to the owner only. A backup folder is on one of
 // the Pi's machines, so where the backup is also lists the machines connected and adds one (the add sheet narrowed to the
@@ -12,10 +18,11 @@
 // machine first, and the card says so, pointing at Add a machine while This device is the only one.
 
 import { Button, Card, Heading, Stack, Text } from "@earendil-works/elanor-react";
-import { idOf, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
+import { idOf, PI_WORKSPACE, type Problem, type WorkspaceId } from "@earendil-works/p4/v1";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import type { Location } from "@earendil-works/p4/v1/harness";
 import {
+	type Access,
 	AddThing,
 	ErrorLine,
 	type Held,
@@ -24,6 +31,7 @@ import {
 	useAction,
 	useMe,
 	useMessages,
+	useMessageText,
 	useRegistry,
 	useThing,
 	useThings,
@@ -74,11 +82,10 @@ function Failed({ error }: { readonly error: unknown }) {
 /** What the card reads of Pi: its info (its id, once present). */
 const INFO = ["info"] as const;
 
-/** Where the owner is in the restore: choosing where the backup is, choosing whose, or restored. */
+/** Where the owner is in choosing a restore: where the backup is, or whose. */
 type Step =
 	| { readonly kind: "where" }
-	| { readonly kind: "whose"; readonly target: TargetChoice; readonly backups: readonly PiBackup[] }
-	| { readonly kind: "restored" };
+	| { readonly kind: "whose"; readonly target: TargetChoice; readonly backups: readonly PiBackup[] };
 
 /** The backup thing in Pi `pi`, once listed; why when its listing failed. */
 function RestoreIn({ pi }: { readonly pi: WorkspaceId }) {
@@ -98,7 +105,7 @@ function RestoreIn({ pi }: { readonly pi: WorkspaceId }) {
 
 /** The card for the owner of Pi `pi`, over its backup thing `thing`, while the Pi is new; why when its hold failed. */
 function Restore({ pi, thing }: { readonly pi: WorkspaceId; readonly thing: BackupId | undefined }) {
-	const hold = useThing(BackupKind, pi, thing, NO_READ);
+	const hold = useThing(BackupKind, pi, thing, RESTORING);
 	switch (hold.kind) {
 		case "loading":
 		case "unavailable":
@@ -111,10 +118,20 @@ function Restore({ pi, thing }: { readonly pi: WorkspaceId; readonly thing: Back
 }
 
 /** The restore's steps over the held backup thing `held` in Pi `pi`, while the Pi is new. */
-function Steps({ pi, held }: { readonly pi: WorkspaceId; readonly held: Held<typeof BackupKind.contract> }) {
+function Steps({
+	pi,
+	held,
+}: {
+	readonly pi: WorkspaceId;
+	readonly held: Held<typeof BackupKind.contract, typeof RESTORING>;
+}) {
 	const { t } = useMessages(messages);
+	const problemText = useProblemText();
 	const manage = held.can.manage;
+	const progress = held.data.restoring;
 	const action = useAction(held);
+	// The restore's own call: a refusal after it began is `restoring`'s (failed, with why), one before it is this one's.
+	const restoring = useAction(held);
 	const { run } = action;
 	const [isNew, setIsNew] = useState<boolean>();
 	const [step, setStep] = useState<Step>({ kind: "where" });
@@ -127,25 +144,26 @@ function Steps({ pi, held }: { readonly pi: WorkspaceId; readonly held: Held<typ
 		});
 	}, [manage, run]);
 	if (manage === undefined || isNew !== true) return null;
+	if (progress.kind === "pulling")
+		return <Pulling done={progress.done} held={held} manage={manage} total={progress.total} />;
+	if (progress.kind === "staged") return <Restored />;
+	if (progress.kind === "stuck") return <Stuck problem={progress.problem} />;
 	const look = async (target: TargetChoice) => {
 		const found = await action.run((ctx) => manage.backupsIn(target, ctx));
 		if (found.kind === "done") setStep({ kind: "whose", target, backups: found.value });
 	};
 	const fromFolder = (location: Location) =>
 		look({ type: "folder", settings: { machine: location.machine, path: location.folder } });
-	const restore = async (target: TargetChoice, device: string) => {
-		const restoring = await action.run((ctx) => manage.restore({ target, device }, ctx));
-		if (restoring.kind === "done") setStep({ kind: "restored" });
-	};
+	const restore = (target: TargetChoice, device: string) =>
+		restoring.run((ctx) => manage.restore({ target, device }, ctx));
 	return (
 		<Card data-backup-restore="">
 			<Stack gap="medium">
 				<Heading level={2} size={4}>
 					{t("restoreTitle")}
 				</Heading>
-				{step.kind === "restored" ? (
-					<ReloadWhenBack />
-				) : step.kind === "where" ? (
+				{progress.kind === "failed" ? <ErrorLine text={problemText(progress.problem)} /> : null}
+				{step.kind === "where" ? (
 					<>
 						<Text>{t("restoreWhy")}</Text>
 						<RestoreMachines pi={pi} />
@@ -178,7 +196,7 @@ function Steps({ pi, held }: { readonly pi: WorkspaceId; readonly held: Held<typ
 							{step.backups.map(({ device, name, backedUpAt, sessions }) => (
 								<Button
 									data-backup-restore-device={device}
-									disabled={action.pending}
+									disabled={action.pending || restoring.pending}
 									key={device}
 									onClick={() => restore(step.target, device)}
 								>
@@ -196,6 +214,86 @@ function Steps({ pi, held }: { readonly pi: WorkspaceId; readonly held: Held<typ
 					</>
 				)}
 				<ErrorLine text={action.error} />
+				{progress.kind === "failed" ? null : <ErrorLine text={restoring.error} />}
+			</Stack>
+		</Card>
+	);
+}
+
+/** A restore pulling: how far it is (`done` of `total` sessions looked at), what it means meanwhile, and Cancel. */
+function Pulling({
+	done,
+	total,
+	held,
+	manage,
+}: {
+	readonly done: number;
+	readonly total: number;
+	readonly held: Held<typeof BackupKind.contract, typeof RESTORING>;
+	readonly manage: Access<typeof BackupKind.contract, "manage">;
+}) {
+	const { t } = useMessages(messages);
+	const cancelling = useAction(held);
+	return (
+		<Card data-backup-restore="pulling">
+			<Stack gap="medium">
+				<Heading level={2} size={4}>
+					{t("restoreTitle")}
+				</Heading>
+				<Text data-backup-restore-progress="">{t("restorePulling", done, total)}</Text>
+				<Text>{t("restoreElsewhere")}</Text>
+				<Stack align="start" direction="row" gap="small">
+					<Button
+						data-backup-restore-cancel=""
+						disabled={cancelling.pending}
+						hierarchy="secondary"
+						onClick={() => cancelling.run((ctx) => manage.cancelRestore({}, ctx))}
+					>
+						{t("restoreCancel")}
+					</Button>
+				</Stack>
+				<ErrorLine text={cancelling.error} />
+			</Stack>
+		</Card>
+	);
+}
+
+/**
+ * A restore stuck (`stuck`): it failed once its mark may have been written, and the mark couldn't be removed. The Pi
+ * stays held and its next start may become the restored Pi: the card says so, with no steps to try again.
+ */
+function Stuck({ problem }: { readonly problem: Problem }) {
+	const { t } = useMessages(messages);
+	const problemText = useProblemText();
+	return (
+		<Card data-backup-restore="stuck">
+			<Stack gap="medium">
+				<Heading level={2} size={4}>
+					{t("restoreTitle")}
+				</Heading>
+				<ErrorLine text={problemText(problem)} />
+			</Stack>
+		</Card>
+	);
+}
+
+/** A problem's text in the reader's words, with its details after it. */
+function useProblemText(): (problem: Problem) => string {
+	const text = useMessageText();
+	return (problem) =>
+		problem.details === "" ? text(problem.message) : `${text(problem.message)} (${problem.details})`;
+}
+
+/** A restore staged: the card that waits for the restarted Pi and reloads into it. */
+function Restored() {
+	const { t } = useMessages(messages);
+	return (
+		<Card data-backup-restore="staged">
+			<Stack gap="medium">
+				<Heading level={2} size={4}>
+					{t("restoreTitle")}
+				</Heading>
+				<ReloadWhenBack />
 			</Stack>
 		</Card>
 	);
@@ -210,8 +308,8 @@ function daysBefore(at: number): number {
 /** A day, in milliseconds (a day with a clock change is rounded to one). */
 const DAY_MS = 86_400_000;
 
-/** The backup thing's hold reads no member: its calls are Manage's. */
-const NO_READ = [] as const;
+/** What the card reads of the backup thing: how a restore stands (Manage's; followed while the card shows). */
+const RESTORING = ["restoring"] as const;
 
 /**
  * The machines a backup folder may be on, Pi `pi`'s connected ones, and Add a machine: a line that a folder needs its

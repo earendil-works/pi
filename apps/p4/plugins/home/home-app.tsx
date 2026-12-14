@@ -2,7 +2,7 @@
 // owner, the Radius plugin's `RadiusSetup` (signing this Pi in to Radius, step by step; without the Radius plugin, the
 // static About Radius card under the tiles instead); then, while it applies, the first-login ask at Pi (the sessions
 // plugin's `FirstLogin`: "Models", the owner's login import, the login import plugin's `ImportLogins`,
-// its second card; a provider such as the linked Radius provider dismisses it) and the owner's restore of
+// its second card; a provider such as Radius's models dismisses it) and the owner's restore of
 // a new Pi (the backup plugin's `RestoreBackup`), after the owner's Machines card while Pi is new
 // (`machines-card.tsx`); then every app the reader can reach as tiles: the chrome's
 // `AppTiles`, the app switcher's own entries, so new apps show up by themselves and the set and order are the
@@ -106,8 +106,11 @@ function useFirstUse(workspace: WorkspaceId | undefined): boolean | undefined {
 	const list = useHeld(SessionModels, workspace === undefined ? undefined : { workspace, agents: "new" }, MODELS);
 	const models = list.kind === "ready" ? list.held.data : undefined;
 	if (models === undefined) return undefined;
+	// Read on every path, as the hold reads it (a member read and never used is warned of); it decides while no provider
+	// is listed.
+	const complete = models.complete;
 	if (models.providers.length > 0) return false;
-	return models.complete ? true : undefined;
+	return complete ? true : undefined;
 }
 
 /** What the intro reads of the models a new session's agents are offered: whether the list is whole, its providers. */

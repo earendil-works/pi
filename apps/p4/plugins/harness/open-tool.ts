@@ -1,10 +1,10 @@
 // The agents' `open` tool (ERNDL-1314; target §6, "Looking around"), behind code mode beside `things` and
 // `workspaces`: it shows a thing to the person whose message started the turn. On the worker it only checks and
-// answers: the agents must be let in on the thing (as `things` lists it: in the session or coming down to it, else at
-// its own place, where their role there holds), and the turn must have been started by a person, whom it names. The
-// opening itself is the page's: the call's `details` (`OpenDetails`) say what and for whom, the transcript's card shows
-// it, and the asker's devices watching the session open it beside the transcript when the result arrives. Nothing is
-// stored but the call.
+// answers: the agents must be let in on the thing (at its own place, where their role there holds, else as `things`
+// lists it: in the session or coming down to it, not hidden there), and the turn must have been started by a person,
+// whom it names. The opening itself is the page's: the call's `details` (`OpenDetails`) say what and for whom, the
+// transcript's card shows it, and the asker's devices watching the session open it beside the transcript when the
+// result arrives. Nothing is stored but the call.
 
 import {
 	agentTool,
@@ -75,14 +75,14 @@ async function askerOf(
 }
 
 /**
- * Refuses `thing` unless the agents are let in on it: in the session or coming down to it (`Locate` from the session,
- * the rows `things` lists), else at its own place (`ThingPlace`, then `Locate` there). One refusal for every other
- * case, naming no place.
+ * Refuses `thing` unless the agents are let in on it where it lives (`ThingPlace`, then `Locate` there), else in the
+ * session, coming down to it (`Locate` from the session, the rows `things` lists); hidden there, it doesn't count. One
+ * refusal for every other case, naming no place. The page's card and the session's area place a thing by the same rule.
  */
 async function checkReachable(thing: ThingId, session: WorkspaceId, ctx: Ctx<P4Principal>): Promise<void> {
-	if (await letInFrom(session, thing, ctx)) return;
 	const place = await unlessNotGiven(ctx.get(ThingPlace, { thing }));
 	if (place !== undefined && (await letInFrom(place.workspace.value, thing, ctx))) return;
+	if (await letInFrom(session, thing, ctx)) return;
 	throw forbidden(
 		`${thing} is no thing you can reach: it is gone, or you have no role where it is ` +
 			`(${agentTool(Workspace.name, "things")} lists what you can reach here and above).`,
@@ -90,10 +90,13 @@ async function checkReachable(thing: ThingId, session: WorkspaceId, ctx: Ctx<P4P
 	);
 }
 
-/** Whether the agents are let in on `thing` as `Locate` sees it from `workspace`. */
+/**
+ * Whether the agents are let in on `thing` as `Locate` sees it from `workspace`: living there or coming down to it. A
+ * thing hidden there is not: its row says what a Hide holder would get were it shown, not what they hold there.
+ */
 async function letInFrom(workspace: WorkspaceId, thing: ThingId, ctx: Ctx<P4Principal>): Promise<boolean> {
 	const answer = (await unlessNotGiven(ctx.get(Locate, { ...NOT_ASKED, workspace, thing })))?.located.value;
 	if (answer?.kind !== "ready") return false;
-	if (answer.placement !== "here" && answer.placement !== "above" && answer.placement !== "hidden") return false;
+	if (answer.placement !== "here" && answer.placement !== "above") return false;
 	return answer.row.letIn;
 }

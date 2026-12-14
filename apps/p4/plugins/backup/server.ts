@@ -61,7 +61,9 @@ export default defineFacet((host) => {
 				setTarget: (choice, ctx) => store.setTarget(choice, ctx),
 				isNew: (args, ctx) => onboarding.isNew(args, ctx),
 				backupsIn: (choice, ctx) => onboarding.backupsIn(choice, ctx),
+				restoring: () => onboarding.restoring,
 				restore: (args, ctx) => onboarding.restore(args, ctx),
+				cancelRestore: (args, ctx) => onboarding.cancelRestore(args, ctx),
 			};
 		},
 		// A gone workspace that is a session this Pi backed up: its backup at the target, then its rows (`deletions.ts`).

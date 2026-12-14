@@ -40,9 +40,11 @@ export function problemOf(error: unknown, otherwise: MessageData): Problem {
 	return { message: otherwise, details: text.trim() };
 }
 
-/** `text` with `bearer`, and any other bearer it names, left out: for the server's log. */
+/** `text` without `bearer`, other bearers or echoed channel tickets: for the server's log. */
 export function redacted(text: string, bearer: string): string {
-	return (bearer === "" ? text : text.replaceAll(bearer, "[redacted]")).replace(/Bearer\s+\S+/gi, "Bearer [redacted]");
+	return (bearer === "" ? text : text.replaceAll(bearer, "[redacted]"))
+		.replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
+		.replace(/((?:x-radius-channel-ticket|channel_ticket)"?\s*:)[^\r\n]*/gi, "$1 [redacted]");
 }
 
 /** pi-ai's `ModelsError` codes: fixed texts, the only part of a thrown value that is shown or logged. */

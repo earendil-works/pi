@@ -22,6 +22,7 @@ import {
 } from "@earendil-works/chord";
 import { MarkdownEnginesProvider } from "@earendil-works/elanor-markdown/react";
 import {
+	type AnyKind,
 	type Context,
 	defineFacet,
 	type Host,
@@ -34,6 +35,7 @@ import {
 	type ThingOrWorkspaceId,
 	type ViewId,
 	type WorkspaceId,
+	type WorkspaceKind,
 } from "@earendil-works/p4/v1";
 import { type ComponentEntry, Components, HostProvider, PageHolds, useRegistry } from "@earendil-works/p4/v1/web";
 import { type BoundFunctions, getQueriesForElement, type queries } from "@testing-library/dom";
@@ -92,6 +94,12 @@ export type PageStandInsOptions = {
 	 * (`standInRows`), any other contract's object (a `StandIn` of the test's own: `{ serve: (host, calls) => … }`).
 	 */
 	readonly serve?: readonly StandIn[];
+	/**
+	 * The thing kinds and workspace kinds `ThingKindsView` names, each viewed as the server registers it (`kinds.ts`;
+	 * by default none: an add sheet offers no kind, though `makes` names it).
+	 */
+	readonly kinds?: readonly AnyKind[];
+	readonly workspaceKinds?: readonly WorkspaceKind[];
 	/** How the page's calls are answered (see `StandInAnswers`; by default none is: every call is refused). */
 	readonly answers?: StandInAnswers;
 	/** Stand-ins of other plugins' component tokens (`componentOf(SessionFrame, Fake)`). */
@@ -339,7 +347,10 @@ async function hosts(
 	const host = createHost<P4Principal>({ principalKey: callerKey, onError });
 	closers.push((ctx) => host.close(ctx));
 	const served = defineFacet((serving) => {
-		serveStandIns(serving, model, person, calls);
+		serveStandIns(serving, model, person, calls, {
+			kinds: options.kinds ?? [],
+			workspaceKinds: options.workspaceKinds ?? [],
+		});
 		for (const standIn of options.serve ?? []) standIn.serve(serving, calls);
 	});
 	throwFailed(await server.load([{ name: standInsPlugin.name, facet: served }], context));

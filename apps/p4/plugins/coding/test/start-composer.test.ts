@@ -4,7 +4,10 @@
 // first-login sign-in's submit sends only its answer, never a session; a message sent before the place's Defaults have
 // loaded waits for them and starts the session (never "A session can't be started here"); placed by another app through
 // its token (`StartComposer`), the session its first message made goes to the app's `onStarted`, the address left
-// alone. Skipped without
+// alone. Page audit round 2: with no Defaults the person reads but Private ones there, the session is Private (the page
+// never sends "shared"); a place the person can't reach, and a session (whose `makes` offers no session kind though
+// its Make is there), say at once that no session starts there; a message whose start screen closes before it went
+// comes back to the field with why; a host moving the token to another place starts it afresh. Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -185,6 +188,145 @@ describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 					"nothing navigated",
 				);
 				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		// Page audit round 2 (coding D1): with no Defaults he reads, the page sent `shared: true`, overriding Private ones.
+		it(`is Private where the only Defaults, which the person can't read, keep sessions Private (${width})`, async () => {
+			const w = await codingWorld(viewport, "light", "member");
+			try {
+				const { browser } = w.page;
+				await testModelProvider(
+					w.page.server,
+					{ workspace: w.pi, by: await owner(w.page.server, context) },
+					context,
+				);
+				const nested = await w.store((store, ctx) =>
+					store.makeWorkspace({ kind: Place.name, workspace: w.p3, name: "Nested", input: {}, by: BY }, ctx),
+				);
+				const unreadable = await makeDefaults(w, nested, false);
+				const party = { kind: "person", person: w.page.as.person } as const;
+				await w.store((store, ctx) =>
+					store.setRole({ workspace: nested, thing: unreadable, party, role: "none", source: BY, by: BY }, ctx),
+				);
+				await w.page.open(`/-/~new/${nested}?app=pi.coding.app`);
+				await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
+				await stillScreen(browser);
+				await browser.type(FIELD, "Keep it to us");
+				await browser.wait(
+					`document.querySelector(${JSON.stringify(FIELD)}).textContent.includes("Keep it to us")`,
+				);
+				await browser.click(SEND);
+				await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
+				assert.deepEqual(
+					await eventually(
+						() => sessions(w, nested),
+						(made) => made.length === 1,
+					),
+					[true],
+					"made Private as the Defaults there say, never shared by the page",
+				);
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		// Page audit round 2 (coding C1): the first message's send lived only while the start screen showed; leaving it
+		// first lost the message (the field had emptied, the send never settled).
+		it(`gives a message back to the field when its start screen closes before it went (${width})`, async () => {
+			const w = await codingWorld(viewport);
+			try {
+				const { browser } = w.page;
+				await testModelProvider(
+					w.page.server,
+					{ workspace: w.pi, by: await owner(w.page.server, context) },
+					context,
+				);
+				await recordFrames(w.page);
+				// Global settings from the rail's foot (on a phone, in its drawer) and Back: the history entry ahead is a
+				// screen whose holds linger, so going Forward to it later reads nothing before it draws.
+				await w.page.open(`/-/~new/${w.p3}?app=pi.coding.app`);
+				await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
+				if (viewport.phone) {
+					await browser.click("[data-coding-rail-open]");
+					await browser.settled("[data-coding-drawer]");
+				}
+				await browser.click('[data-coding-pi-settings="off"]');
+				await browser.wait(`document.querySelector("[data-coding-place-settings]") !== null`);
+				await browser.back();
+				await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
+				await stillScreen(browser);
+				await browser.type(FIELD, "Kept for later");
+				await browser.wait(
+					`document.querySelector(${JSON.stringify(FIELD)}).textContent.includes("Kept for later")`,
+				);
+				// The new session's conversation is never held while the screen shows: its send waits.
+				await gateFrames(w.page, "agent-conversation");
+				await browser.click(SEND);
+				await eventually(
+					() => sessions(w, w.p3),
+					(made) => made.length === 2,
+				);
+				await gatedFrames(w.page);
+				// Forward to Global settings closes the start screen; Back shows it again, the message in its field.
+				await browser.forward();
+				await browser.wait(`document.querySelector("[data-coding-start-composer]") === null`);
+				await browser.back();
+				await browser.wait(`document.querySelector(${JSON.stringify(FIELD)}) !== null`);
+				await browser.wait(
+					`document.querySelector(${JSON.stringify(FIELD)}).textContent.includes("Kept for later")`,
+				);
+				await browser.wait(
+					`document.querySelector("[data-coding-start-composer]").textContent.includes("couldn't be sent")`,
+				);
+				await releaseFrames(w.page);
+			} finally {
+				await w.close();
+			}
+		});
+
+		// Page audit round 2 (coding D2, D3): Start waited for the models at a place the person can't reach, and offered
+		// Send on a leaf whose Make makes things but no session.
+		it(`says at once that no session starts at a place the person can't reach, or in a session (${width})`, async () => {
+			const w = await codingWorld(viewport, "light", "member");
+			try {
+				const { browser } = w.page;
+				const elsewhere = await w.store((store, ctx) =>
+					store.makeWorkspace({ kind: Place.name, workspace: w.pi, name: "Elsewhere", input: {}, by: BY }, ctx),
+				);
+				const refusal = `document.querySelector("[data-coding-start-composer] [data-error-line]")?.textContent ?? null`;
+				await w.page.open(`/-/~new/${elsewhere}?app=pi.coding.app`);
+				await browser.wait(`${refusal} !== null`);
+				// Its Where says so too, never an empty pill.
+				await browser.wait(`document.querySelector("[data-coding-where]")?.textContent === "Not available"`);
+				// In a session (Deploy fix, where Leo may make notes): its Make is there, no session kind among its makes.
+				await w.page.open(`/-/~new/${w.deployFix}?app=pi.coding.app`);
+				await browser.wait(`${refusal} === "A session can't be started here."`);
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		// Page audit round 2 (coding D7): the token kept the first place's Where (`useState(place)`) when its host moved it.
+		it(`starts afresh at another place when its host moves it (${width})`, async () => {
+			const w = await codingWorld(viewport, "light", "owner", ["test/plugins/coding-start-probe"]);
+			try {
+				const { browser } = w.page;
+				await w.page.open(`${pathTo([w.pi, w.p3])}?app=p4-coding-start-probe.app`);
+				await browser.wait(`document.querySelector('[data-coding-where="${w.p3}"]') !== null`);
+				await browser.click("[data-test-up]");
+				await browser.wait(`document.querySelector('[data-coding-start-composer="${w.pi}"]') !== null`);
+				assert.equal(
+					await browser.evaluate<string | null>(
+						`document.querySelector("[data-coding-where]")?.getAttribute("data-coding-where") ?? null`,
+					),
+					w.pi,
+					"Where at the new place",
+				);
 			} finally {
 				await w.close();
 			}

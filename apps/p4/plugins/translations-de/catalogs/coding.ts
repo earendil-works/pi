@@ -21,6 +21,7 @@ export const catalog = {
 		sessionName: "Sitzung",
 		cantStartHere: "Hier kann keine Sitzung gestartet werden.",
 		chooseModelFirst: "Wähle zuerst ein Modell.",
+		firstNotSent: "Die Sitzung wurde erstellt, aber diese Nachricht konnte nicht an sie gesendet werden.",
 		notAvailable: "Nicht verfügbar",
 		name: "Name",
 		folder: "Ordner",

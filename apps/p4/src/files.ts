@@ -12,7 +12,7 @@
 // shell's variables, and the command and the Mac app must find one Pi in one place.
 
 import { randomBytes } from "node:crypto";
-import { chmod, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat } from "node:fs/promises";
+import { chmod, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, parse, posix, resolve, win32 } from "node:path";
 import { type ChordStore, openStore, type StoreOptions, sqliteBackend } from "@earendil-works/chord";
@@ -446,6 +446,24 @@ const COMPLETE = ".complete";
 /** Marks the data staged in `dataDir` complete: the next start takes it. */
 export async function completeStaged(dataDir: string): Promise<void> {
 	await writePrivate(join(stagedDir(dataDir), COMPLETE), "");
+}
+
+/**
+ * Takes the mark off the data staged in `dataDir` (a restore that failed while or after `completeStaged` wrote it),
+ * durably: the removal is flushed to the staging folder before it resolves, so a power loss after writes resume never
+ * brings the mark back, and the next start drops the staged data instead of taking it. None there: nothing to do. A
+ * rejection means the mark may still be there.
+ */
+export async function unmarkStaged(dataDir: string): Promise<void> {
+	const staged = stagedDir(dataDir);
+	try {
+		await unlink(join(staged, COMPLETE));
+	} catch (error) {
+		// Node's file errors carry their code (a trust boundary: the file system's answer).
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+		throw error;
+	}
+	await flushDir(staged);
 }
 
 /**

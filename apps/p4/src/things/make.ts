@@ -69,6 +69,8 @@ export type MakeStore = {
 	workspaceKinds(): ReadonlyMap<KindName, TableItem<WorkspaceKindInfo>>;
 	hooks(): ReadonlyMap<KindName, TableItem<KindHook>>;
 	write<R>(fn: (tx: Tx, changes: Changes) => Promise<R>, ctx: Ctx<P4Principal>, checked?: Checked): Promise<R>;
+	/** Refuses while a restore is under way (`restores.ts`): a make's entry, before anything is prepared. */
+	refuseWrite(): void;
 	/** Why `caller` may not make kind `kind` in `workspace` now (one question of the World, not live): none, they may. */
 	makeRefusal(
 		workspace: WorkspaceId,
@@ -96,6 +98,8 @@ export type MakeRequest<O extends "thing" | "workspace" = "thing" | "workspace">
 	readonly input: unknown;
 	readonly by: Source;
 	readonly caller?: Caller;
+	/** A server make in Pi with no derived id (`ThingsStore.make`). */
+	readonly fixed?: true;
 	/**
 	 * A thing make's only (`ThingsStore.make`): the id derived from its key (`keyed-make.ts`), whose claim and wait keep
 	 * any other make of it away; none: a new one.
@@ -140,6 +144,8 @@ export async function make<O extends "thing" | "workspace">(
 		structure: (reads, made, target) => refusalOf(store, reads, made, target),
 	},
 ): Promise<MadeId<O>> {
+	// Nothing of a make runs while a restore is under way (its `making`, its pending job); the commit checks again.
+	store.refuseWrite();
 	// The kind as its plugin registered it, read before the first wait: its data (`target`) and its hooks contribution,
 	// the registration the make keeps to (a kind's data and hooks come from one contributor, so a reload or an
 	// uninstall replaces the contribution; another plugin's reload leaves it, as `one.ts` keys).
@@ -211,7 +217,7 @@ export async function make<O extends "thing" | "workspace">(
 			opensApp: answer.opensApp,
 			showsThings: answer.showsThings,
 			private: answer.private,
-			fixed: false,
+			fixed: request.fixed ?? false,
 			plugin: target.plugin,
 		};
 		const stands = await store.write(

@@ -23,7 +23,7 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ThingKinds } from "@earendil-works/p4/v1/server";
+import { makeThing, ThingKinds, Things } from "@earendil-works/p4/v1/server";
 import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore, WorkspaceKinds } from "../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
@@ -178,6 +178,39 @@ describe("making, moving and removing a thing", () => {
 		assert.deepEqual(placesOf(thing), [pi]);
 		assert.deepEqual(rolesAt(thing), [{ party: by, role: "admin", source: { kind: "system", as: "maker" } }]);
 		assert.deepEqual(HOOKS, [`making ${thing}`]);
+	});
+
+	it("makes a fixed thing in Pi through the server helper", async () => {
+		const things = await w.host.get(Things, {}, context);
+		const made = await makeThing(
+			things,
+			Board,
+			{ workspace: pi, name: "Board", input: {}, by: BY, fixed: true },
+			context,
+		);
+		assert.equal(await refusal(things.remove(made, context)), "invalid fixedStays");
+	});
+
+	it("refuses a fixed make outside Pi, with a key, or on behalf of a caller", async () => {
+		const things = await w.host.get(Things, {}, context);
+		const team = await plain(pi, "Team");
+		const args = { kind: Board.name, workspace: pi, name: "Board", input: {}, by: BY };
+		const key = "kept";
+		await things.make({ ...args, key }, context);
+		const refused = /a fixed make requires server code, Pi as its workspace, and no key/;
+		await assert.rejects(
+			things.make({ ...args, workspace: team, fixed: true }, context),
+			refused,
+			"fixed outside Pi",
+		);
+		await assert.rejects(things.make({ ...args, key, fixed: true }, context), refused, "fixed with a key");
+		const { person } = await store.machineOwner({}, context);
+		const owner = { kind: "person", person } as const;
+		await assert.rejects(
+			store.make({ ...args, by: owner, caller: owner, fixed: true }, context),
+			refused,
+			"fixed on behalf of a caller",
+		);
 	});
 
 	it("moves a thing's one place, its rows and switches staying with it", async () => {

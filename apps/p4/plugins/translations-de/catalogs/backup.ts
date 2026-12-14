@@ -91,6 +91,20 @@ export const catalog = {
 		invalidTarget: "Das Sicherungsziel ist nicht nutzbar, bis du es änderst.",
 		catchUpFailed:
 			"Diese Sitzung konnte 7 Tage lang nicht gesichert werden. Wenn du sie öffnest, wird es erneut versucht.",
+		restoreCancelled: "Die Wiederherstellung wurde abgebrochen. Nichts hat sich geändert: Dieses Pi ist noch neu.",
+		restoreFailed: "Die Wiederherstellung ist fehlgeschlagen. Nichts hat sich geändert: Dieses Pi ist noch neu.",
+		restoreStaged: "Die Wiederherstellung ist fertig: Pi startet damit neu.",
+		restoreReloaded:
+			"Die Wiederherstellung wurde beendet: Das Sicherungs-Plugin wurde neu geladen. Nichts hat sich geändert: Dieses Pi ist noch neu.",
+		restoreStuck:
+			"Die Wiederherstellung ist nach dem Markieren des wiederhergestellten Pi fehlgeschlagen, und die Markierung ließ sich nicht entfernen. Pi nimmt jetzt keine Änderungen an, und sein nächster Start kann das wiederhergestellte Pi werden.",
+		restorePulling: (done: number, total: number) =>
+			total === 0
+				? "Dein Pi wird wiederhergestellt…"
+				: `Dein Pi wird wiederhergestellt… ${done} von ${total} Sitzungen`,
+		restoreElsewhere:
+			"Änderungen, die während der Wiederherstellung anderswo gemacht werden, bleiben nicht erhalten.",
+		restoreCancel: "Abbrechen",
 		notSupervised:
 			"Nach der Wiederherstellung würde nichts dieses Pi neu starten: Es läuft im Vordergrund (p4 server). Starte es mit p4 start und stelle dann wieder her.",
 	} satisfies Partial<MessagesOf<typeof messages>>,

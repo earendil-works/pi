@@ -162,12 +162,12 @@ export default defineFacet((host) => {
 					}, ctx);
 					return null;
 				},
-				shown: async ({ call, things, workspace, to, step }, ctx) => {
+				shown: async ({ call, things, to, step }, ctx) => {
 					const durable = (await open(ctx)).durable;
 					const nested = (index: number) => `${call}/c${index + 1}`;
+					// Each call's details as the `open` tool writes them (`OpenDetails`).
 					const details = (thing: string) => ({
 						thing,
-						workspace,
 						to: { person: to.kind === "person" ? to.person : "", name: to.name },
 					});
 					/** The script's calls' slots, running or (`done`) ended with their details. */

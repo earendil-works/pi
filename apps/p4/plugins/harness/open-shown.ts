@@ -17,7 +17,7 @@ export const OPEN_TOOL = agentTool(Workspace.name, "open");
 /**
  * An `open` call's details: the thing, and the person it was shown to with the name their message carried. Written by
  * the worker before its result, so a live slot has them. Where the thing lives is the reader's to find (the card
- * locates it from the session they read it in): where the agents found it may be a place the reader can't open.
+ * locates it as the reader): where the agents found it may be a place the reader can't open.
  */
 export type OpenDetails = {
 	readonly thing: ThingId;
