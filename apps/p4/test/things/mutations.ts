@@ -3868,9 +3868,23 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the World's views: a container's rename builds the views ordering by places again",
 		file: "src/things/world-views.ts",
-		find: "\t\t\t\t\t\tfor (const view of this.#placeReaders) rebuild(view);\n",
+		find: "\t\tfor (const view of reached) if (this.#placeReaders.has(view)) rebuild(view);\n",
 		replace: "",
 		tests: ["test/things/world-views.test.ts"],
+	},
+	{
+		rule: "the World's views: a container's rename builds only the views over or under it again (page audit)",
+		file: "src/things/world-views.ts",
+		find: "\t\tthis.#ancestors(line.pathText, true, (view) => reached.add(view));\n",
+		replace: "\t\tfor (const view of this.#placeReaders) reached.add(view);\n",
+		tests: ["test/things/world-views.test.ts"],
+	},
+	{
+		rule: "RolePlaces asking `makes` follows a change of the kinds' catalog (page audit)",
+		file: "src/things/world.ts",
+		find: "\t\tfor (const list of this.#lists) this.#askList(list);\n\t\tthis.#rolePlacesRecataloged();\n\t\tthis.views.redeclared();\n\t}\n\n",
+		replace: "\t\tfor (const list of this.#lists) this.#askList(list);\n\t\tthis.views.redeclared();\n\t}\n\n",
+		tests: ["test/things/role-places.test.ts"],
 	},
 	{
 		rule: "the World's views: a viewer's last view closed takes it out of its parties' files",

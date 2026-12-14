@@ -519,6 +519,7 @@ export class World {
 		for (const view of this.#groupViews) this.#askGroup(view, true);
 		for (const list of this.#lists) this.#askList(list);
 		for (const view of this.#targetNames) this.#askTargetWhole(view);
+		this.#rolePlacesRecataloged();
 		this.views.redeclared();
 	}
 
@@ -545,7 +546,17 @@ export class World {
 		this.#catalog = next;
 		for (const view of this.#views) this.#ask(view);
 		for (const list of this.#lists) this.#askList(list);
+		this.#rolePlacesRecataloged();
 		this.views.redeclared();
+	}
+
+	/** The `RolePlaces` views the catalog decides, built again over the catalog in use now and filed again. */
+	#rolePlacesRecataloged(): void {
+		for (const view of this.#rolePlaces) {
+			if (!view.catalogChanged(this.#context)) continue;
+			this.#unfileRolePlaces(view);
+			this.#fileRolePlaces(view);
+		}
 	}
 
 	/**

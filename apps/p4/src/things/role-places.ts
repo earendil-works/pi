@@ -11,8 +11,10 @@
 //
 // A change rebuilds only what it reaches. A role row of the caller's parties, or a line changed in where it is, its
 // Private flag or its kind, computes the roots again and rebuilds the subtrees of the roots it touches (a new root
-// built, a gone one dropped); a change of the caller's groups rebuilds every root; a rename patches the names on the
-// paths of the rows below it. The rows are told as row diffs by key (`RowsSource.patch`): the list is ordered by key,
+// built, a gone one dropped); a change of the caller's groups rebuilds every root, and so does a change of the kinds'
+// catalog when `makes` asks (a kind's make rule, and whether a place's kind holds workspaces, are the catalog's: a
+// workspace kind uninstalled leaves its places holding none); a rename patches the names on the paths of the rows below
+// it. The rows are told as row diffs by key (`RowsSource.patch`): the list is ordered by key,
 // and a reader sorts it by path. Cost is counted in three parts: the role rows of the caller's parties read
 // (`ROLE_PLACES_GRANTS`, a thing's and a None row too), the subtree lines read with one role read each
 // (`ROLE_PLACES_LINES`), the path elements built (`ROLE_PLACES_PATHS`).
@@ -126,6 +128,20 @@ export class RolePlacesView {
 		}
 		for (const workspace of change.renamed) this.#rename(workspace, keys);
 		if (keys.size > 0) this.rows.patch(keys, context);
+	}
+
+	/**
+	 * The kinds' catalog changed (a plugin loaded, reloaded or removed): a view whose rows the catalog decides (`makes`:
+	 * a kind's make rule, and whether a place's kind holds workspaces) builds its roots' rows again, as a fresh view
+	 * would; one asking by kinds' names alone keeps them. Tells the rows; answers whether it rebuilt.
+	 */
+	catalogChanged(context: Context): boolean {
+		if (this.source.makes === undefined) return false;
+		this.apply(
+			{ groups: false, at: new Set(this.#roots.map(({ pathText }) => pathText)), renamed: new Set() },
+			context,
+		);
+		return true;
 	}
 
 	/**

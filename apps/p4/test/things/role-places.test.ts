@@ -13,9 +13,12 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
+	editor,
 	type FollowObserver,
+	obj,
 	type P4Principal,
 	type Party,
+	plugin,
 	type Reference,
 	type Role,
 	type RolePlaceRow,
@@ -33,9 +36,12 @@ import { ROLE_PLACES_GRANTS, ROLE_PLACES_LINES, ROLE_PLACES_PATHS } from "../../
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { Board, TestArea, TestLeaf } from "./kinds.ts";
 import { type World, world } from "./world.ts";
-import { probe, probeKinds } from "./world-probe.ts";
+import { type ProbeKinds, probe, probeKinds } from "./world-probe.ts";
 
 const ADA = { kind: "person", person: ids.person("ada") } as const;
+
+/** A second workspace kind holding workspaces, of a plugin that can go (its uninstall's case). */
+const Room = plugin("test").workspace("room", { leaf: false, make: { atLeast: editor }, input: obj({}) });
 const id = (text: string) => ids.workspace(text);
 
 /** A row as compared: where, its rung, its path's ids and names. */
@@ -47,7 +53,7 @@ const shown = ({ workspace, role, path }: RolePlaceRow) =>
  * `held` attaches a `RolePlaces` for `asker` at or below `under` and answers its rows now (as told last) and its
  * detach; `fresh` reads them from a new view.
  */
-async function places(t: TestContext, tree: readonly [string, string][], more = probeKinds([TestLeaf])) {
+async function places(t: TestContext, tree: readonly [string, string][], more: ProbeKinds = probeKinds([TestLeaf])) {
 	const p = await probe(t, more);
 	await p.write((tx) => {
 		p.put.line(tx, id("pi"));
@@ -350,6 +356,30 @@ describe("RolePlaces, held", () => {
 		assert.equal(count(ROLE_PLACES_PATHS) - before, 5);
 		assert.ok(view.rows().includes("x1:viewer pi=pi/x=X/x1=x1"));
 		view.detach();
+	});
+
+	it("with `makes`, follows a workspace kind's uninstall and its return without a line or role change (page audit)", async (t) => {
+		const kinds: { -readonly [K in keyof ProbeKinds]: ProbeKinds[K] } = probeKinds([TestLeaf, Room]);
+		const { role, write, put, held, world: engine } = await places(t, [["p", "pi"]], kinds);
+		await write((tx) => put.line(tx, id("r"), id("pi"), { kind: Room.name }));
+		await role("p", ADA, "editor");
+		await role("r", ADA, "editor");
+		// Where a session-shaped leaf may be made: a place of a kind holding workspaces.
+		const makers = await held("pi", ADA, [], TestLeaf.name);
+		const rows = () => makers.rows().map((row) => row.split(":")[0]);
+		assert.deepEqual(rows(), ["p", "r"]);
+		// The room kind's plugin gone: a room is no kind holding workspaces any more, as a fresh read says.
+		const installed = kinds.catalog;
+		kinds.catalog = probeKinds([TestLeaf]).catalog;
+		engine.catalogChanged([]);
+		assert.deepEqual(rows(), ["p"]);
+		const fresh = await held("pi", ADA, [], TestLeaf.name);
+		assert.deepEqual(fresh.rows(), makers.rows());
+		fresh.detach();
+		kinds.catalog = installed;
+		engine.catalogChanged([]);
+		assert.deepEqual(rows(), ["p", "r"]);
+		makers.detach();
 	});
 
 	it("is let go of whole: nothing filed or held after its detach", async (t) => {
