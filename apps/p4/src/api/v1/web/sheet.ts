@@ -8,7 +8,9 @@
 // write lands; and a stack's entry with no stack open is passed in the person's direction: reached by Forward or a
 // forward jump (also one that loads a new document), on to the entry after it when the page can see one (the last
 // entry, or one followed by another site's page: below it); by Back, a reload or a restored tab, back to the entry
-// below it, so a reload never shows a stale dialog. Its callbacks (an opener's `ended`, its subscribers) follow the
+// below it, so a reload never shows a stale dialog. A traversal is taken from the Navigation API's entry change, or from
+// `popstate` alone where the browser withholds that change (WebKit, in a cross-origin frame), once either way. Its
+// callbacks (an opener's `ended`, its subscribers) follow the
 // owner's rule: called once the operation that produced them ended (`page-history.ts`). Browser only; the coordinator
 // takes the window it works on, so its tests give it a recorded one.
 
@@ -27,8 +29,9 @@ export type Sheet = {
 	 * Opens sheet `id` on top of the open ones. The first pushes the stack's history entry (the same address) and shows
 	 * once it was made (while a stack's close is on its way, once that landed); one above shows at once and pushes
 	 * nothing. `ended` runs once when this open's sheet ends: closed (`close()`, Back, a navigation, the component
-	 * gone), cancelled before it showed, its open ignored (another first sheet was waiting to open) or never made (the
-	 * person's Back while it waited, the browser refusing it). An id already open or opening changes nothing.
+	 * gone), cancelled before it showed, its open ignored (another first sheet was waiting to open, or the component had
+	 * gone: an async continuation's late open shows nothing) or never made (the person's Back while it waited, the
+	 * browser refusing it). An id already open or opening changes nothing.
 	 */
 	open(id: string, options?: { readonly ended?: () => void }): void;
 	/** Closes this hook's topmost sheet and any sheet above it; the last one open leaves the stack's entry. */
@@ -53,10 +56,23 @@ export function useSheet(): Sheet {
 		if (now.length !== shown.current.length || now.some((key, at) => key !== shown.current[at])) shown.current = now;
 		return shown.current;
 	});
+	// Whether the component is mounted: an `open` an async continuation calls after it went opens nothing no one would
+	// draw. True from the first render (a child may open its parent's sheet in its own mount effect, which runs first);
+	// StrictMode's replayed mount sets it again.
+	const live = useRef(true);
 	// A component gone while its sheets are open or opening takes them with it.
-	useEffect(() => () => sheets.release(owner), [sheets, owner]);
+	useEffect(() => {
+		live.current = true;
+		return () => {
+			live.current = false;
+			sheets.release(owner);
+		};
+	}, [sheets, owner]);
 	const open = useCallback(
-		(id: string, options?: { readonly ended?: () => void }) => sheets.open(`${owner}:${id}`, options?.ended),
+		(id: string, options?: { readonly ended?: () => void }) => {
+			if (live.current) sheets.open(`${owner}:${id}`, options?.ended);
+			else sheets.ignore(options?.ended);
+		},
 		[sheets, owner],
 	);
 	const close = useCallback(() => sheets.close(owner), [sheets, owner]);
@@ -97,12 +113,27 @@ export class SheetCoordinator {
 	#base = "";
 	#opening: Opening | undefined;
 	readonly #listeners = new Set<() => void>();
+	/**
+	 * The entry the sheets last took a landing on, and its place: a traversal told twice (`currententrychange`, then
+	 * `popstate`) is taken once, and one told by `popstate` alone (WebKit's cross-origin frame) comes from there.
+	 */
+	#seen: { readonly key: string; readonly index: number };
 
 	constructor(window: HistoryWindow) {
 		this.#window = window;
 		this.#history = historyOf(window);
+		const current = window.navigation.currentEntry;
+		this.#seen = { key: current?.key ?? "", index: current?.index ?? 0 };
 		window.navigation.addEventListener("currententrychange", (event) =>
 			this.#history.operation(() => this.#landed(event)),
+		);
+		// `popstate` follows every traversal, after its entry change (taken already: a second landing would pass a
+		// stack's entry from where the first left it); it alone tells one where the frame's browser withholds that change.
+		window.addEventListener("popstate", () =>
+			this.#history.operation(() => {
+				if (this.#isSeen()) return;
+				this.#landed({ navigationType: "traverse", from: { index: this.#seen.index } });
+			}),
 		);
 		this.#history.onNavigate((here) => this.#leave(here));
 		// A page loaded on a stack's entry has no sheet open: passed as a landing is, from the entry the document was
@@ -139,6 +170,13 @@ export class SheetCoordinator {
 				return;
 			}
 			this.#first(key, ended);
+		});
+	}
+
+	/** An open of a component that went: nothing opens, its opener (`ended`) told at once that the sheet ended. */
+	ignore(ended: (() => void) | undefined): void {
+		this.#history.operation(() => {
+			if (ended !== undefined) this.#history.later(ended);
 		});
 	}
 
@@ -237,11 +275,18 @@ export class SheetCoordinator {
 	 * or Forward: the owner's own traversals go to a base or past a stack's entry, never onto one), is passed.
 	 */
 	#landed(event: EntryChange): void {
+		const current = this.#window.navigation.currentEntry!;
+		this.#seen = { key: current.key, index: current.index };
 		const marker = markerOf(this.#window.history.state);
 		if (marker !== undefined && this.#stack.length > 0 && this.#window.navigation.currentEntry!.key === this.#entry)
 			return;
 		this.#set([]);
 		if (marker !== undefined && event.navigationType === "traverse") this.#pass(marker, event.from);
+	}
+
+	/** Whether the page is on the entry the sheets last took a landing on. */
+	#isSeen(): boolean {
+		return this.#window.navigation.currentEntry?.key === this.#seen.key;
 	}
 
 	/**

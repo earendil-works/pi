@@ -13,6 +13,20 @@ import { AppPage, areas } from "./app-page.ts";
 import { ShellPage } from "./shell-page.ts";
 import { BUILDS, type TestPi, testPi } from "./test-pi.ts";
 
+/**
+ * A frame script making Chromium's listeners of `currententrychange` hear no traversal, as WebKit 26.5 tells a
+ * cross-origin frame's Back by `popstate` alone; a traversal withheld marks the document.
+ */
+const WITHHOLD_TRAVERSALS = `const add = Navigation.prototype.addEventListener;
+Navigation.prototype.addEventListener = function (type, listener, options) {
+	if (type !== "currententrychange") return add.call(this, type, listener, options);
+	const heard = (event) => {
+		if (event.navigationType !== "traverse") return listener.call(this, event);
+		document.documentElement.dataset.withheld = "traverse";
+	};
+	return add.call(this, type, heard, options);
+};`;
+
 describe("the page's route", { skip: BROWSER_SKIP }, () => {
 	let pi: TestPi;
 	let browser: Browser;
@@ -187,31 +201,38 @@ describe("the page's route", { skip: BROWSER_SKIP }, () => {
 		it("reports a Back the browser tells by popstate alone", async () => {
 			// WebKit 26.5 fires no currententrychange when a cross-origin frame goes Back. Here
 			// Chromium's listeners of it hear no traversal, as there.
-			await shell.withFrameScript(
-				`const add = Navigation.prototype.addEventListener;
-				Navigation.prototype.addEventListener = function (type, listener, options) {
-					if (type !== "currententrychange") return add.call(this, type, listener, options);
-					const heard = (event) => {
-						if (event.navigationType !== "traverse") return listener.call(this, event);
-						document.documentElement.dataset.withheld = "traverse";
-					};
-					return add.call(this, type, heard, options);
-				};`,
-				async () => {
-					await shell.openShell();
-					await browser.evaluate("__hello()");
-					await shell.posted(`m.kind === "ready"`);
-					await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "/me?tab=1", entry: "push" })`);
-					await shell.posted(`m.kind === "route" && m.key === "/me?tab=1"`);
-					await shell.inFrame("history.back()");
-					await shell.posted(
-						`m.kind === "route" && m.key === "/me" && window.__got.filter(({ data }) => data.message.kind === "route").length === 3`,
-					);
-					assert.equal(await shell.inFrame("document.documentElement.dataset.withheld"), "traverse");
-					// Back off an entry at the same address, told by popstate alone too.
-					await sameAddressBack(["/me replace", "/me?tab=1 push", "/me replace"]);
-				},
-			);
+			await shell.withFrameScript(WITHHOLD_TRAVERSALS, async () => {
+				await shell.openShell();
+				await browser.evaluate("__hello()");
+				await shell.posted(`m.kind === "ready"`);
+				await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "/me?tab=1", entry: "push" })`);
+				await shell.posted(`m.kind === "route" && m.key === "/me?tab=1"`);
+				await shell.inFrame("history.back()");
+				await shell.posted(
+					`m.kind === "route" && m.key === "/me" && window.__got.filter(({ data }) => data.message.kind === "route").length === 3`,
+				);
+				assert.equal(await shell.inFrame("document.documentElement.dataset.withheld"), "traverse");
+				// Back off an entry at the same address, told by popstate alone too.
+				await sameAddressBack(["/me replace", "/me?tab=1 push", "/me replace"]);
+			});
+		});
+
+		// Page audit round 2 (host bridge P1): the bridge heard such a Back, but the page drew the page it left, its
+		// route and sheets listening to the entry change alone.
+		it("draws the page a Back told by popstate alone goes to", async () => {
+			await shell.withFrameScript(WITHHOLD_TRAVERSALS, async () => {
+				await shell.openShell();
+				await browser.evaluate("__hello()");
+				await shell.posted(`m.kind === "ready"`);
+				await shell.frameWait(`document.querySelector("[data-me]") !== null`);
+				await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "/", entry: "push" })`);
+				await shell.frameWait(`document.querySelector("[data-home-app]") !== null`);
+				await shell.inFrame("history.back()");
+				await shell.frameWait(
+					`document.querySelector("[data-me]") !== null && document.querySelector("[data-home-app]") === null`,
+				);
+				assert.equal(await shell.inFrame("document.documentElement.dataset.withheld"), "traverse");
+			});
 		});
 
 		/**

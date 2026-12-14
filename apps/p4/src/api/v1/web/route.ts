@@ -398,8 +398,16 @@ function keyed(state: unknown): object {
 	return { ...kept, [ENTRY]: keyOf(state) || crypto.randomUUID() };
 }
 
-/** Subscribes `changed` to the route's changes: the page's current entry (a move, Back, Forward). */
+/**
+ * Subscribes `changed` to the route's changes: the page's current entry (a move, Back, Forward), told by the Navigation
+ * API, or by `popstate` alone where the browser withholds the entry change (WebKit's Back in a cross-origin frame); told
+ * twice, the second read finds the same route.
+ */
 function subscribe(changed: () => void): () => void {
 	navigation.addEventListener("currententrychange", changed);
-	return () => navigation.removeEventListener("currententrychange", changed);
+	window.addEventListener("popstate", changed);
+	return () => {
+		navigation.removeEventListener("currententrychange", changed);
+		window.removeEventListener("popstate", changed);
+	};
 }
