@@ -141,13 +141,15 @@ export const FAILING_PEOPLE: StandIn = {
 
 /**
  * What a plugin's composer cases add to the world: built-ins whose page facets load beside the composer's (a mention
- * type's plugin), things at Pi (This device) and in the session (its agent thing), and the stand-ins they serve;
+ * type's plugin), things at Pi (This device), in Team (its Session defaults) and in the session (its agent thing), and
+ * the stand-ins they serve;
  * `probes: false` leaves out the mention probes (their groups answer every query).
  */
 export type MentionsWorldAdds = {
 	readonly builtIns?: readonly string[];
 	readonly facets?: NonNullable<PageStandInsOptions["facets"]>;
 	readonly piThings?: readonly StandInThing[];
+	readonly teamThings?: readonly StandInThing[];
 	readonly sessionThings?: readonly StandInThing[];
 	readonly serve?: readonly StandIn[];
 	readonly probes?: false;
@@ -173,7 +175,10 @@ export function mentionsStandIns(
 						workspace: TEAM,
 						kind: Place.name,
 						name: "Team",
-						things: [{ thing: CARD, kind: CardKind.name, name: "Card", ticks: ["read"] }],
+						things: [
+							{ thing: CARD, kind: CardKind.name, name: "Card", ticks: ["read"] },
+							...(adds.teamThings ?? []),
+						],
 						children: [
 							{
 								workspace: SESSION_PLACE,

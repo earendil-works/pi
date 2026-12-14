@@ -5,13 +5,14 @@
 // (ERNDL-1438), the pane's tree and uploads (ERNDL-1598: a drop on a folder, More, an expand read, Retry, the bytes
 // through `sendFile`), and the `file` mention type's (ERNDL-710: the search's bounds and cancellation, an expansion's
 // machine rule, links and image bytes, the subject's addressable path, the one location read, the chip's side pane and
-// its absence, one search per settled query; the `@` path completion's: a step's bound and order, what a path query is,
-// its labels, "Mention this folder" first, a folder picked going on inside it; the scopes': another place's labels, no
-// path completed there, a file's chip adding no scope; a mention on another machine read there with its note, or why
-// not); the viewers' (ERNDL-1659: a page sandboxed under a CSP of its own without scripts, only HTML shown as a page, a
-// frame that runs nothing, no text tab beside bytes, a preview in place only for a file a viewer lists, the PDF
-// viewer's absence said, a file opened in the File pane). Its pane cases need `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`. Run by hand (through `heavy.sh test`), not by `npm test`:
+// its absence; the `@` path completion's: a step's bound and order, what a path query is, its labels, "Mention this
+// folder" first, a folder picked going on inside it; the scopes': another place's labels, no path completed there, a
+// file's chip adding no scope; a mention on another machine read there with its note, or why not); the viewers'
+// (ERNDL-1659: a page sandboxed under a CSP of its own without scripts, only HTML shown as a page, a frame that runs
+// nothing, no text tab beside bytes, a preview in place only for a file a viewer lists, the PDF viewer's absence said,
+// a file opened in the File pane). The search's pause in typing has no rule: elapsed time is only a lower bound, so no
+// case can tell a 10 ms pause from none (ERNDL-1768). Its pane cases need `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`. Run
+// by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/files/test/mutations.ts [--rule=<rule>...]
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -32,8 +33,6 @@ const SEARCH = [`${F}/test/search.test.ts`];
 const EXPANSION = [`${F}/test/file-expansion.test.ts`];
 const MENTION = [`${F}/test/file-mention.test.ts`];
 const MENTION_PAGE = [`${F}/test/file-mention-web.test.ts`];
-// The file mention's burst of typing on page stand-ins (ERNDL-1768: `file-mention-web.test.tsx`).
-const MENTION_STAND_INS = [`${F}/test/file-mention-web.test.tsx`];
 const OPEN = [`${F}/test/file-open.test.ts`];
 const COMPLETE = [`${F}/test/complete.test.ts`];
 const PATHS = [`${F}/test/path-completion.test.ts`];
@@ -528,14 +527,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "false",
 		tests: MENTION_PAGE,
 		fails: "the chip opens nothing where there is no side pane",
-	},
-	{
-		rule: "ERNDL-710: a burst of typing runs one search per settled query",
-		file: "plugins/mentions/mention-search.ts",
-		find: "}, PAUSE_MS);",
-		replace: "}, 0);",
-		tests: MENTION_STAND_INS,
-		fails: "one search for the settled query",
 	},
 	{
 		rule: "ERNDL-710: a completion step counts what it reads towards its bound",

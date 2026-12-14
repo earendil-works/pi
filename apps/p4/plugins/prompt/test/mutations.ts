@@ -542,7 +542,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/prompt/place-location.tsx",
 		find: "inEffect !== null && inEffect.thing !== thing",
 		replace: "false",
-		tests: ["plugins/prompt/test/agents-files-session.test.ts"],
+		tests: ["plugins/prompt/test/agents-files-session.test.tsx"],
 		fails: "the nearer setting's line",
 	},
 	{
