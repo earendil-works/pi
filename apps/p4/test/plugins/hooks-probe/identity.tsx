@@ -97,6 +97,7 @@ import {
 	useNearestDefaults,
 	useSessionAgent,
 } from "@earendil-works/p4/v1/web/sessions";
+import { useThingTitleScope } from "@earendil-works/p4/v1/web/things";
 import { useOpenConversation, useSessionSide } from "@earendil-works/p4/v1/web/transcript";
 import { memo, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { GaugeV2 } from "../thing-as-probe/crate/interface.ts";
@@ -277,6 +278,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useThing: ({ w, t }) => useThing(BellKind, w, t as IdOf<typeof BellKind>, NO_READ),
 	useThingAs: ({ w, box }) => useThingAs(GaugeV2, w, box as IdOf<typeof GaugeV2>, NO_READ),
 	useThingFaces: () => useThingFaces(),
+	useThingTitleScope: () => useThingTitleScope(),
 	useThings: ({ w }) => useThings(w),
 	useViewChoices: ({ target }) => useViewChoices(target, "page"),
 	useViewOrder: ({ target }) => useViewOrder(target, { where: "page" }),

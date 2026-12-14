@@ -199,6 +199,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the calls' count names the failed one",
 	},
 	{
+		rule: "a thing's Settings face in the app starts the edit of the Settings path's name from its Rename row",
+		file: `${C}/coding-app.tsx`,
+		find: "return <ThingTitleScope.Provider value={useThingTitleScope()}>{children}</ThingTitleScope.Provider>;",
+		replace: "return children;",
+		tests: APP,
+		fails: "data-things-rename-start",
+	},
+	{
 		rule: "a focused thing with no view shows its Settings face in the app",
 		file: `${C}/coding-app.tsx`,
 		find: '<Settings manage={codingManage(target)} target={target} titled="host" />',

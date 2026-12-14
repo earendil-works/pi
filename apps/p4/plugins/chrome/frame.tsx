@@ -9,14 +9,14 @@
 // (`ViewBoundary`), the chrome puts its own items back, the account among them, so the way Home stays with the app's
 // own controls gone. An app that decides on the chrome (`frame: "app"`) gets the whole page without it until it says,
 // with `useChrome`, that the chrome shows (`ChromeChoice`). A page no app draws gets its title row above its view
-// (`TargetTitle`). While the next address loads the frame draws what the page still draws (`useDrawnPage`, the base's
-// rule: the page drawn last, an app only while its plugin registers it), its bar with it, and gives `PageView` (and its
-// parts, `ShownPage`) that page. The view keeps one place in the tree whatever the frame shows around it, so it keeps
-// its state. The
-// document stays at the window's height and the main area below the bar scrolls (frame.module.css): its position is
-// kept per history entry, and it takes the focus where the page arrives with nothing focused (`entry-scroll.ts`). `/me`
-// and an unknown path are the chrome's own; home without an app says there is nothing yet. The page's holds
-// (`pageHold`) render here, outside every view, for the page's life.
+// (`TargetTitle`), the two in one `ThingTitleScope`, so a thing's Settings face's Rename row starts the title's edit.
+// While the next address loads the frame draws what the page still draws (`useDrawnPage`, the base's rule: the page
+// drawn last, an app only while its plugin registers it), its bar with it, and gives `PageView` (and its parts,
+// `ShownPage`) that page. The view keeps one place in the tree whatever the frame shows around it, so it keeps its
+// state. The document stays at the window's height and the main area below the bar scrolls (frame.module.css): its
+// position is kept per history entry, and it takes the focus where the page arrives with nothing focused
+// (`entry-scroll.ts`). `/me` and an unknown path are the chrome's own; home without an app says there is nothing yet.
+// The page's holds (`pageHold`) render here, outside every view, for the page's life.
 
 import { EmptyState, Layout } from "@earendil-works/elanor-react";
 import {
@@ -31,7 +31,8 @@ import {
 	useRegistry,
 	useRoute,
 } from "@earendil-works/p4/v1/web";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ThingTitleScope, useThingTitleScope } from "@earendil-works/p4/v1/web/things";
+import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppSwitcherPart } from "./app-switcher.tsx";
 import { ChromeChoice } from "./contract.web.ts";
 import { DesktopCorner, PhoneCorner } from "./corner-button.tsx";
@@ -124,15 +125,17 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 				<Layout.Main className={styles.main} ref={main}>
 					<ChromeChoice.Provider value={setSaid}>
 						<OwnBar.Provider value={own ? ownBar : undefined}>
-							{page.kind === "target" && !whole ? <TargetTitle page={page} /> : null}
-							<ViewBoundary
-								code={[route, codeOf(page), components]}
-								details={t("details")}
-								onFailed={setFailed}
-								title={t("stopped")}
-							>
-								<Shown current={page === next} page={page} />
-							</ViewBoundary>
+							<TitleScope>
+								{page.kind === "target" && !whole ? <TargetTitle page={page} /> : null}
+								<ViewBoundary
+									code={[route, codeOf(page), components]}
+									details={t("details")}
+									onFailed={setFailed}
+									title={t("stopped")}
+								>
+									<Shown current={page === next} page={page} />
+								</ViewBoundary>
+							</TitleScope>
 						</OwnBar.Provider>
 					</ChromeChoice.Provider>
 				</Layout.Main>
@@ -140,6 +143,14 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 			</Layout.Root>
 		</ShownPage.Provider>
 	);
+}
+
+/**
+ * The scope where a thing's title in the title row (`TargetTitle`) and the Rename row of the Settings face below it,
+ * starting its edit, meet; a state of its own, so a title coming or going renders it alone.
+ */
+function TitleScope({ children }: { readonly children: ReactNode }) {
+	return <ThingTitleScope.Provider value={useThingTitleScope()}>{children}</ThingTitleScope.Provider>;
 }
 
 /**

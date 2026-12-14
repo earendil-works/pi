@@ -1657,6 +1657,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/plugins-restart.test.ts`],
 		fails: "no Restart without a supervisor",
 	},
+	{
+		rule: "a thing's title row and its Settings face below it meet in one scope: its Rename row starts the title's edit",
+		file: `${C}/frame.tsx`,
+		find: "return <ThingTitleScope.Provider value={useThingTitleScope()}>{children}</ThingTitleScope.Provider>;",
+		replace: "return children;",
+		tests: [`${C}/test/frame.test.ts`],
+		fails: "data-things-rename-start",
+	},
 ];
 
 await mutate(MUTATIONS);

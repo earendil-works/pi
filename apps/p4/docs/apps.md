@@ -224,7 +224,9 @@ thing's Settings has Rename in its Manage, which starts the path's name's edit i
 Move… and Delete (`codingManage`); a place's leaves Move, Archive and Delete to its rail row's ⋯.
 
 The path comes from `AppProps.path`, not a hold per ancestor. A host showing it wraps `Settings` in
-`SettingsNavigation.Provider` (`/v1/web/things`, value `"path"`) instead of also showing the face's parent link.
+`SettingsNavigation.Provider` (`/v1/web/things`, value `"path"`) instead of also showing the face's parent link, and
+the path's name (`ThingTitle`) and the face in one `ThingTitleScope.Provider` (`/v1/web/things`, value
+`useThingTitleScope()`), where the face's Rename row finds the title it starts.
 A thing's row on a place's face and New here open the thing's Settings; the row's ⋯ opens its sheet, where Open is a
 separate action for its content.
 

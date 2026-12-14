@@ -14,13 +14,15 @@
 // - Share (`ShareRows`), where the kind's face shows it: its parties, then Add people and Invite link for a Share
 //   holder, then its open invite links.
 // - Manage, for a thing living here and not fixed, each row where the reader's ticks give it: Rename (Rename's tick,
-//   let in, while a renamable title of the thing shows: it starts that title's edit in place, the face's head or the
-//   host's `ThingTitle`), then where the host offers it and the kind's face allows it (Move, Delete): Opens with (a
-//   kind with two views or more), Move…, Delete in the danger colour; no heading when none shows.
+//   let in, while a renamable title of the thing shows in the scope around the face: it starts that title's edit in
+//   place, the face's head or the host's `ThingTitle`; `title-scope.ts`), then where the host offers it and the kind's
+//   face allows it (Move, Delete): Opens with (a kind with two views or more), Move…, Delete in the danger colour; no
+//   heading when none shows.
 // A thing the reader isn't let in on (its row on a place's face opens this face too) shows the head, the 🔒 line of a
 // fixed one, and Share and Manage where they apply: nothing of its kind, never a "no access" mark.
 // Titled by its host (`titled: "host"`: the coding app's header names it with `ThingTitle`, the same title renamed in
-// place), the face has no head: the kind's status line alone comes first, after the way up.
+// place, in a `ThingTitleScope` around both), the face has no head: the kind's status line alone comes first, after
+// the way up. With its own head the face is the scope its head and its Rename row meet in.
 // The face shows at once, whole: hidden while its parts load (the kind's part and status line, each drawn by its own
 // plugin once its hold answers, and Share's list), at most `DRAW_WAIT_MS`, so it never arrives in stages.
 
@@ -63,16 +65,16 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { type RefObject, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { SettingsNavigation } from "./contract.web.ts";
+import { SettingsNavigation, ThingTitleScope, useThingTitleScope } from "./contract.web.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { useKindsData } from "./kinds-data.ts";
 import { OpensWithRow, useOpensWithChoices, viewOpensWith } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
-import { useRenameStart } from "./renaming.ts";
 import { SETTINGS, SettingsUp } from "./settings-up.tsx";
 import { ShareRows } from "./share-rows.tsx";
 import styles from "./thing-settings.module.css";
 import { Name } from "./thing-title.tsx";
+import { useRenameStart } from "./title-scope.ts";
 import { INFO } from "./workspace-info.ts";
 
 /** Thing `thing` as seen from `workspace`, its Manage rows those `manage` names (see the file's head). */
@@ -136,7 +138,8 @@ function FaceRows({
 	const here = row.from === null;
 	const page = pages?.get(row.kind)?.value;
 	const face = faces(row.kind);
-	return (
+	const scope = useThingTitleScope();
+	const rows = (
 		<div
 			className={styles.face}
 			data-drawing={drawn ? undefined : ""}
@@ -168,6 +171,8 @@ function FaceRows({
 			{here && !row.fixed ? <Manage face={face} manage={manage} row={row} workspace={workspace} /> : null}
 		</div>
 	);
+	// Its own head and its Rename row meet in its own scope; a host's title in the host's.
+	return titled === "host" ? rows : <ThingTitleScope.Provider value={scope}>{rows}</ThingTitleScope.Provider>;
 }
 
 /** How long a face waits for its parts before it shows without them (a part that draws nothing for this reader). */
@@ -385,10 +390,10 @@ function EditWhereItLives({ from, thing }: { readonly from: WorkspaceId; readonl
 }
 
 /**
- * Manage, for a thing living here and not fixed: Rename (let in, Rename, while a renamable title of the thing shows:
- * it starts that title's edit), then each row where the host offers it (`manage`) and the kind's `face` allows it:
- * Opens with (two views or more, let in; given by Rename), Move… (let in, Move), Delete (Move: removing is deleting,
- * behind a confirm); nothing, no heading either, where no row shows.
+ * Manage, for a thing living here and not fixed: Rename (let in, Rename, while a renamable title of the thing shows in
+ * the scope around the face: it starts that title's edit), then each row where the host offers it (`manage`) and the
+ * kind's `face` allows it: Opens with (two views or more, let in; given by Rename), Move… (let in, Move), Delete (Move:
+ * removing is deleting, behind a confirm); nothing, no heading either, where no row shows.
  */
 function Manage({
 	workspace,
@@ -413,7 +418,7 @@ function Manage({
 	const opensWith = viewOpensWith(row.view);
 	const choices = useOpensWithChoices(target, opensWith);
 	const name = names.thing(row.kind, row.name);
-	const startRename = useRenameStart(row.thing, name);
+	const startRename = useRenameStart();
 	const offers = (item: "move" | "delete") =>
 		move !== undefined && face.manage.includes(item) && manage.includes(item);
 	const renames = row.letIn && rename !== undefined && startRename !== undefined;

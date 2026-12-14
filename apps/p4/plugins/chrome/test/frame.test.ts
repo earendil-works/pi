@@ -5,7 +5,8 @@
 // (the page's holds across navigations: `workspace-switcher.test.ts`, `hold-boundary.test.ts`). The page's view host is
 // bound to the chrome's own pages too: an open from `/me` pushes the target's arrival address, Back returns to `/me`
 // while its read is out (the late answer moves nothing), and a refusal shows Not available at the arrival address; one
-// owner binds it, so another reader of the page, mounted or gone, changes nothing. In an
+// owner binds it, so another reader of the page, mounted or gone, changes nothing. A thing's Settings face below the
+// title row starts the edit of the name in it from its Rename row, at both widths (one `ThingTitleScope`). In an
 // app (ERNDL-1209) the bar, the desktop's and the phone's, keeps to the titlebar area: at its top, its height but at
 // least a touch target's, its content inside it and centred in it, marked for dragging; a whole-page view's area starts
 // at the area's top; in a browser the bar is full width at its own height. The main area's scrolling (ERNDL-1186):
@@ -25,11 +26,12 @@ import {
 	sentFrames,
 	sentHolds,
 } from "../../../test/page-tools.ts";
+import { TagKind } from "../../../test/plugins/chrome-kinds/contract.ts";
 import { TestKioskApp } from "../../../test/plugins/test-app/contract.ts";
 import { WITHOUT_APPS } from "../../../test/support.ts";
 import { setTitlebarArea, titlebarAreas, token } from "../../../test/titlebar-area.ts";
 import { eventually } from "../../../test/until.ts";
-import { at, chromePage, PAINTED, pathTo } from "./chrome-page.ts";
+import { at, chromePage, PAINTED, pathTo, personOf } from "./chrome-page.ts";
 
 describe("the frame", { skip: BROWSER_SKIP }, () => {
 	it("shows the bar around the page's view", async () => {
@@ -83,6 +85,33 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 			await page.close(context);
 		}
 	});
+
+	for (const [width, viewport] of [
+		["desktop", DESKTOP],
+		["phone", PHONE],
+	] as const) {
+		it(`starts the edit of a thing's name in its title row from its Settings face's Rename row (${width})`, async () => {
+			await chromePage(
+				"anna",
+				async (page, tree, writes) => {
+					const place = ids.workspace(await writes.workspace("Place", tree.pi));
+					await writes.role(personOf(tree, "anna"), "editor", { workspace: place });
+					const tag = await writes.thing("Red", { kind: TagKind.name, workspace: place });
+					await page.open(pathTo([tree.pi, place], `/t/${tag}/settings`));
+					const field = "[data-target-title] [data-things-rename]";
+					await page.browser.click("[data-things-manage] [data-things-rename-start]");
+					await page.browser.wait(`document.activeElement?.matches(${JSON.stringify(field)}) === true`);
+					assert.equal(
+						await page.browser.evaluate(`document.querySelector(${JSON.stringify(field)}).value`),
+						"Red",
+					);
+					await page.browser.escape();
+					await page.browser.wait(`document.querySelector(${JSON.stringify(field)}) === null`);
+				},
+				{ viewport, plugins: ["test/plugins/chrome-kinds"] },
+			);
+		});
+	}
 
 	// b1311's real-frame screenshots, ERNDL-1271 round 2: main-area views sat flush against the window's edge.
 	for (const [width, viewport] of [

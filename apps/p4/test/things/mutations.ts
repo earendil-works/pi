@@ -122,12 +122,28 @@ const APPLIES_BELOW: readonly Mutation[] = [
 		fails: "no Move, no Hide: no action, no ⋯",
 	},
 	{
-		rule: "a thing's Rename row shows only while a renamable title of it shows",
+		rule: "a thing's Rename row shows only while a renamable title of it shows in the scope around the face",
 		file: "plugins/things/thing-settings.tsx",
 		find: "const renames = row.letIn && rename !== undefined && startRename !== undefined;",
 		replace: "const renames = row.letIn && rename !== undefined;",
-		tests: ["plugins/things/test/renaming.test.tsx"],
+		tests: ["plugins/things/test/title-scope.test.tsx"],
 		fails: "no Rename row without a title",
+	},
+	{
+		rule: "a thing's Settings face with its own head is the scope its head and its Rename row meet in",
+		file: "plugins/things/thing-settings.tsx",
+		find: 'return titled === "host" ? rows : <ThingTitleScope.Provider value={scope}>{rows}</ThingTitleScope.Provider>;',
+		replace: "return rows;",
+		tests: ["plugins/things/test/title-scope.test.tsx"],
+		fails: "the Rename row",
+	},
+	{
+		rule: "a renamable title registers the start of its edit in the scope around it",
+		file: "plugins/things/thing-title.tsx",
+		find: "useTitleStart(useMemo(() => (rename === undefined ? undefined : () => setDraft(name)), [rename, setDraft, name]));",
+		replace: "useTitleStart(useMemo(() => undefined, []));",
+		tests: ["plugins/things/test/title-scope.test.tsx"],
+		fails: "the Rename row",
 	},
 ];
 
