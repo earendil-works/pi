@@ -8,8 +8,9 @@
 // empty part of the top bar drags the window, a drag from the page's control there does not; the Edit menu is there;
 // File > New Window opens another window showing the Pi, a window of its own also with tabs preferred; with no Pi
 // the window shows the cover, says it waits for one and, a Debug build carrying no runtime, how to start one, and its
-// covered page is out of the accessibility tree. Run with `xcodebuild test -testPlan UITests` or ⌘U (README "Test": it
-// takes the screen; the Mac must be unlocked and in automation mode).
+// covered page is out of the accessibility tree; the Pi switcher switches the window to the home's other Pi, and with
+// ⌥ opens a new window on a Pi. Run with `xcodebuild test -testPlan UITests` or ⌘U (README "Test": it takes the
+// screen; the Mac must be unlocked and in automation mode).
 
 import XCTest
 
@@ -19,14 +20,15 @@ final class PiUITests: XCTestCase {
 	/// The home of this class's p4, which the app is launched with.
 	private var root: URL!
 
-	/// The p4 this class's tests show: started by its first test, stopped after its last (the class's `tearDown()`).
+	/// The p4 this class's tests show, the default Pi and `dev`: started by its first test, stopped after its last (the
+	/// class's `tearDown()`).
 	///
 	/// A failed start is not kept: the next test starts it again.
 	private static var p4: P4?
 
 	override func setUp() async throws {
 		continueAfterFailure = false
-		if Self.p4 == nil { Self.p4 = try await P4.start(pis: ["default"]) }
+		if Self.p4 == nil { Self.p4 = try await P4.start(pis: ["default", "dev"]) }
 		root = Self.p4?.root
 		launch()
 	}
@@ -205,6 +207,31 @@ final class PiUITests: XCTestCase {
 				window.groups["loading"].waitForNonExistence(timeout: 60), "window \(index) never showed the page")
 			XCTAssertTrue(p4Page(in: window).waitForExistence(timeout: 10), "window \(index) shows p4's page")
 		}
+	}
+
+	func testTheSwitcherSwitchesTheWindowsPiAndWithOptionOpensANewWindow() throws {
+		// ERNDL-1693, decision A1: the window's Pi is the switcher's; ⌥ opens the pick in a new window.
+		pageShown()
+		XCTAssertEqual(window.title, "default")
+		let switcher = window.descendants(matching: .any)["Switch Pi"].firstMatch
+		XCTAssertTrue(switcher.waitForExistence(timeout: 10), "no switcher")
+		switcher.click()
+		let dev = app.menuItems["dev"].firstMatch
+		XCTAssertTrue(dev.waitForExistence(timeout: 30), "dev not listed")
+		dev.click()
+		XCTAssertTrue(app.windows["dev"].waitForExistence(timeout: 10), "the window switched to dev")
+		XCTAssertEqual(app.windows.count, 1)
+		pageShown()
+		XCTAssertTrue(p4Page(in: window).waitForExistence(timeout: 10), "dev's page")
+		switcher.click()
+		let pi = app.menuItems["default"].firstMatch
+		XCTAssertTrue(pi.waitForExistence(timeout: 10), "default not listed")
+		XCUIElement.perform(withKeyModifiers: .option) { pi.click() }
+		XCTAssertTrue(app.windows["default"].waitForExistence(timeout: 10), "a new window on the default Pi")
+		XCTAssertEqual(app.windows.count, 2)
+		XCTAssertTrue(app.windows["dev"].exists, "the window on dev stays")
+		XCTAssertTrue(
+			app.windows["default"].groups["loading"].waitForNonExistence(timeout: 60), "the new window shows its page")
 	}
 
 	func testWithTabsPreferredANewWindowIsAWindowOfItsOwn() throws {
