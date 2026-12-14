@@ -1,7 +1,8 @@
 // The backup plugin's store, once per server, and the only writer of its data: whether the Pi is backed up, where
-// backups go, and each session's backup state with how many sessions are in each state. The backup thing and the
-// plugin's remotes (`server.ts`) are doors to it. Version 1 in p4's own data directory; until p4's first lasting deploy
-// its tables change in place (decision 144).
+// backups go, and each session's backup state at the chosen target with how many sessions are in each state. The
+// backup thing and the plugin's remotes (`server.ts`) are doors to it. A session's state belongs to one target: a state
+// reported for another target, or before another one was chosen, says nothing of this one (a new target's sessions are
+// not backed up there yet), so it is neither counted nor listed, and a late report of the target before is dropped.
 
 import {
 	and,
@@ -9,20 +10,25 @@ import {
 	type Ctx,
 	EpochMs,
 	eq,
+	evolveTable,
 	type FacetHost,
 	invalid,
 	type JsonValue,
 	json,
+	lit,
 	method,
 	NO_TIME,
 	ne,
 	nul,
 	obj,
+	oneOf,
 	opt,
 	type P4Principal,
+	type Problem,
 	queries,
 	query,
 	SessionId,
+	type Static,
 	str,
 	type TableItem,
 	union,
@@ -31,17 +37,18 @@ import {
 } from "@earendil-works/p4/v1";
 import { Things } from "@earendil-works/p4/v1/server";
 import { BackupState, BackupStatus, BackupTargetId, ChosenTarget, Counts, TargetChoice } from "./contract.ts";
-import { messages } from "./messages.ts";
+import { messages, stoppedMessage } from "./messages.ts";
 import { SessionBackupRow, StateKind } from "./own.ts";
 import { backupPlugin } from "./plugin.ts";
 import { BackupTargets, type BackupTargetType, completeChoice, openChoice } from "./targets.ts";
 
 /**
  * The backup's store, once per server: whether the Pi is backed up, where backups go, and each session's backup
- * state.
+ * state at the chosen target.
  */
 export const BackupStore = backupPlugin.local("store", {
-	version: 1,
+	// 2: a state is a target's (`report`'s `target`, the queries' `target`), and says why as a problem.
+	version: 2,
 	params: {},
 	members: {
 		/** Whether the Pi is backed up: every session and the server's own store. */
@@ -52,17 +59,21 @@ export const BackupStore = backupPlugin.local("store", {
 		target: union([ChosenTarget, nul()]),
 		/** Sets where backups go (checked and opened once, refused with why), or `null` for nowhere. */
 		setTarget: method(union([TargetChoice, nul()])),
-		/** Each session's backup state, for sessions that reported one. */
+		/** Each session's backup state at a target, for sessions that reported one for it. */
 		states: queries(SessionBackupRow, {
-			/** Session `session`'s state, if it reported one. */
-			one: obj({ session: SessionId }),
-			/** The sessions in state `state`, the longest in it first. */
-			inState: obj({ state: StateKind }),
+			/** Session `session`'s state at target `target`, if it reported one for it. */
+			one: obj({ session: SessionId, target: BackupTargetId }),
+			/** The sessions in state `state` at target `target`, the longest in it first. */
+			inState: obj({ target: BackupTargetId, state: StateKind }),
 		}),
-		/** How many sessions are in each state. */
+		/** How many sessions are in each state at the chosen target. */
 		counts: Counts,
-		/** Keeps session `session`'s reported state: written only when it differs from the stored one. */
-		report: method(obj({ session: SessionId, status: BackupStatus })),
+		/**
+		 * Keeps session `session`'s reported state at the chosen target: written only when it differs from the stored
+		 * one. `target` is the target an uploader's status is for (missing for a paused store, which uploads to none):
+		 * one that is no longer the chosen target is dropped. Nothing is kept while no target is chosen.
+		 */
+		report: method(obj({ session: SessionId, status: BackupStatus, target: opt(BackupTargetId) })),
 		/** Whether session `session` has a row here: this Pi began backing it up (`track` made the row). */
 		has: method(obj({ session: SessionId }), bool()),
 		/**
@@ -89,8 +100,8 @@ const Settings = backupPlugin.document("settings", {
  * Where backups go: one row (`slot` is `pi`) once the owner chose, none before. A target type's name and its settings,
  * opaque here (each target type checks its own with its schema), so a new target type changes nothing here. A table,
  * not a document: settings are any JSON value, and a document's schema cannot say so. `target` is the target's own id,
- * made when the owner chooses a target of another type, kept while they edit its settings: sessions keep their upload
- * bookmark per target id.
+ * made when the owner chooses another place, kept only when a choice is the same place again (the same type, and the
+ * type's `samePlace`): sessions keep their upload bookmark and their state per target id.
  */
 const Targets = backupPlugin.table("target", {
 	version: 1,
@@ -102,31 +113,69 @@ const Targets = backupPlugin.table("target", {
 const PI = { slot: "pi" };
 
 /**
+ * Where a store's backup stood, as version 1 of the sessions table stored it: why it retries or stopped as an English
+ * sentence (`error`). Kept for the table's history and its migration (`stateOfV1`).
+ */
+const BackupStateV1 = union([
+	obj({ kind: lit("synced") }),
+	obj({ kind: lit("retrying"), error: str() }),
+	obj({ kind: lit("paused"), reason: oneOf("off", "no_target") }),
+	obj({
+		kind: lit("stopped"),
+		reason: oneOf("diverged", "behind", "refused", "invalid_target", "catch_up_failed"),
+		error: str(),
+	}),
+]);
+
+/** Where a store's backup stood, as version 1 stored it. */
+type BackupStateV1 = Static<typeof BackupStateV1>;
+
+/**
  * One row per session whose upload began here, keyed by the session: its state, missing until its first report, and
  * `changedAt`, when its kind last changed. Written only when the state changes, never per report. `kind` is `state`'s
  * kind as text, `none` without one, because the owner's list reads it through the index `by_state`, and a `json(...)`
- * column has no index.
+ * column has no index. Version 1, kept as the history's base (and for the test that opens a store it wrote).
  */
-const Sessions = backupPlugin.table("sessions", {
+export const SessionsV1 = backupPlugin.table("sessions", {
 	version: 1,
-	columns: { session: SessionId, kind: str(), state: opt(json(BackupState, { version: 1 })), changedAt: EpochMs },
+	columns: { session: SessionId, kind: str(), state: opt(json(BackupStateV1, { version: 1 })), changedAt: EpochMs },
 	key: ["session"],
 	indexes: { by_state: ["kind", "changedAt"] },
 });
+
+/**
+ * The sessions' rows (see version 1 above), version 2: each state is a target's (`target`, the chosen target's id when
+ * it was stored; `""` for a row with no state, and for the rows version 1 left, whose target nobody knows), listed by
+ * target, state and time (`by_target`); and a state says why as a problem (`BackupState` version 2: a version 1 cell's
+ * sentence becomes its details). A row of another target is no state at the chosen one: not counted, not listed.
+ */
+export const Sessions = evolveTable(SessionsV1, (t) =>
+	t
+		.add("target", str({ default: "" }))
+		.json("state", json(BackupState, { version: 2, migrate: (old) => stateOfV1(old as BackupStateV1) }))
+		.dropIndex("by_state")
+		.index("by_target", ["target", "kind", "changedAt"]),
+);
 
 /**
  * How many sessions are in each state, kept as the rows change: in the same commit as the row whose state changes.
  * Why not count the rows: a count reads every row in the state each time a row changes state, so an outage that turns
  * every session to `retrying` and back would read the whole table once per session.
  */
-const StateCounts = backupPlugin.document("counts", {
+export const StateCounts = backupPlugin.document("counts", {
 	schema: Counts,
-	version: 1,
-	initial: () => ({ synced: 0, retrying: 0, paused: 0, stopped: 0 }),
+	// 2: the chosen target's sessions only. Version 1 counted every row whatever its target; those rows are nobody's
+	// now (the sessions table's version 2), so its counts start again from none.
+	version: 2,
+	migrate: () => ({ ...NONE_COUNTED }),
+	initial: () => ({ ...NONE_COUNTED }),
 	persist: true,
 	// One small value: a checkpoint each time keeps it a single row.
 	checkpointWhen: () => true,
 });
+
+/** No session counted in any state. */
+const NONE_COUNTED: Counts = { synced: 0, retrying: 0, paused: 0, stopped: 0 };
 
 /** Serves `BackupStore` on `host`. */
 export function serveStore(host: FacetHost<P4Principal>): void {
@@ -149,13 +198,14 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		 */
 		const exists = async (session: SessionId, ctx: Ctx<P4Principal>) =>
 			(await things.archivedOf({ workspaces: [session] }, ctx)).length > 0;
-		/** Forgets session `session`: its row and its count. */
+		/** Forgets session `session`: its row, and its count when the row is the chosen target's. */
 		const forget = (session: SessionId, ctx: Ctx<P4Principal>) =>
 			self.tx(async (tx) => {
 				const row = await tx.get(rows, { session });
 				if (row === undefined) return null;
 				tx.delete(rows, { session });
-				if (row.state !== undefined) (await tx.draft(counts))[row.state.kind] -= 1;
+				const chosen = (await tx.get(targetRows, PI))?.target;
+				if (row.state !== undefined && row.target === chosen) (await tx.draft(counts))[row.state.kind] -= 1;
 				return null;
 			}, ctx);
 		return {
@@ -180,6 +230,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				const type = choice === null ? undefined : targets.value.get(choice.type)?.value;
 				await self.tx(async (tx) => {
 					if (choice === null) {
+						// No target: no session has a state anywhere.
+						if ((await tx.get(targetRows, PI)) !== undefined) Object.assign(await tx.draft(counts), NONE_COUNTED);
 						tx.delete(targetRows, PI);
 						return null;
 					}
@@ -193,6 +245,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 							: // A target's id is made here.
 								(uuidv7() as BackupTargetId);
 					tx.put(targetRows, { ...PI, ...choice, target });
+					// Another target: no session has a state there yet (the rows of the one before count no more).
+					if (target !== row?.target) Object.assign(await tx.draft(counts), NONE_COUNTED);
 					return null;
 				}, ctx);
 				return null;
@@ -206,18 +260,18 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					reads: ["session", "state", "changedAt"],
 				},
 				{
-					// The key; a row without a reported state is left out.
-					one: ({ session }: { session: SessionId }) =>
-						query(Sessions).where((c) => and(eq(c.session, session), ne(c.kind, "none"))),
-					// Index `by_state`.
-					inState: ({ state }: { state: StateKind }) =>
+					// The key; a row without a reported state, or another target's, is left out.
+					one: ({ session, target }: { session: SessionId; target: BackupTargetId }) =>
+						query(Sessions).where((c) => and(eq(c.session, session), eq(c.target, target), ne(c.kind, "none"))),
+					// Index `by_target`.
+					inState: ({ target, state }: { target: BackupTargetId; state: StateKind }) =>
 						query(Sessions)
-							.where((c) => eq(c.kind, state))
+							.where((c) => and(eq(c.target, target), eq(c.kind, state)))
 							.orderBy((c) => c.changedAt, "asc"),
 				},
 			),
 			counts,
-			report: async ({ session, status }, ctx) => {
+			report: async ({ session, status, target }, ctx) => {
 				const state = status.state;
 				// `uploading` and the last commit change on every upload: they are never stored.
 				if (state.kind === "uploading") return null;
@@ -226,14 +280,19 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					self.tx(async (tx) => {
 						const row = await tx.get(rows, { session });
 						if (row === undefined && !exists) return false;
-						const from = row?.state;
+						// The chosen target at this write's turn: a report for another (late, the one before) says nothing of
+						// it, and with none chosen there is nothing to keep a state at.
+						const chosen = (await tx.get(targetRows, PI))?.target;
+						if (chosen === undefined || (target !== undefined && target !== chosen)) return true;
+						// A state of another target is none at this one.
+						const from = row?.target === chosen ? row.state : undefined;
 						if (from !== undefined && sameState(from, state)) return true;
-						// Another reason or error in the same kind: `changedAt` stays, so the list keeps the longest first.
+						// Another reason or problem in the same kind: `changedAt` stays, so the list keeps the longest first.
 						if (from?.kind === state.kind) {
 							tx.update(rows, { session }, { state });
 							return true;
 						}
-						tx.put(rows, { session, kind: state.kind, state, changedAt: status.reportedAt });
+						tx.put(rows, { session, target: chosen, kind: state.kind, state, changedAt: status.reportedAt });
 						recount(await tx.draft(counts), from?.kind, state.kind);
 						return true;
 					}, ctx);
@@ -255,7 +314,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				self.tx(async (tx) => {
 					// A row with no state: no list or count reads it until the session's first report fills it.
 					if ((await tx.get(rows, { session })) === undefined) {
-						tx.put(rows, { session, kind: "none", changedAt: NO_TIME });
+						tx.put(rows, { session, target: "", kind: "none", changedAt: NO_TIME });
 					}
 					return null;
 				}, ctx),
@@ -277,17 +336,49 @@ async function checkTarget(
 	await opened.target.close(ctx);
 }
 
-/** Whether `a` and `b` are the same state: the same kind, reason and error. */
+/** Whether `a` and `b` are the same state: the same kind, reason and problem. */
 function sameState(a: BackupState, b: BackupState): boolean {
 	switch (a.kind) {
 		case "synced":
 			return b.kind === "synced";
 		case "retrying":
-			return b.kind === "retrying" && b.error === a.error;
+			return b.kind === "retrying" && sameProblem(a.problem, b.problem);
 		case "paused":
 			return b.kind === "paused" && b.reason === a.reason;
 		case "stopped":
-			return b.kind === "stopped" && b.reason === a.reason && b.error === a.error;
+			return b.kind === "stopped" && b.reason === a.reason && sameProblem(a.problem, b.problem);
+	}
+}
+
+/** Whether problems `a` and `b` say the same: the same message (namespace, key, each parameter) and details. */
+function sameProblem(a: Problem, b: Problem): boolean {
+	const [x, y] = [a.message, b.message];
+	return (
+		a.details === b.details &&
+		x.namespace === y.namespace &&
+		x.key === y.key &&
+		x.params.length === y.params.length &&
+		x.params.every((param, at) => param === y.params[at])
+	);
+}
+
+/**
+ * A version 1 state as version 2 says it: its sentence becomes the details of the plugin's message for its kind and
+ * reason (the target's own reason it lost is not recovered).
+ */
+function stateOfV1(old: BackupStateV1): BackupState {
+	switch (old.kind) {
+		case "synced":
+		case "paused":
+			return old;
+		case "retrying":
+			return { kind: "retrying", problem: { message: messages.message("uploadFailed"), details: old.error } };
+		case "stopped":
+			return {
+				kind: "stopped",
+				reason: old.reason,
+				problem: { message: stoppedMessage(old.reason), details: old.error },
+			};
 	}
 }
 

@@ -1,6 +1,7 @@
 // The backup thing's Settings part (`backup-settings.tsx`) on page stand-ins, its sessions' sheet open over 20
 // sessions synced: the counts changing draws neither the sheet's list nor its lines again, and one session's row
-// changing draws that session's line alone (the list keeps an unchanged row's object). Each loaded session named by one
+// changing draws that session's line alone (the list keeps an unchanged row's object), its problem in the reader's
+// words with its details apart. Each loaded session named by one
 // names hold per page (`useTargetNames`), none holding a `Workspace`: one the reader may not hold keeps the generic
 // label, a rename draws its line alone, More to 100 and 150 names every row in the list's order. The part in a browser
 // on the real server: `web.test.ts`.
@@ -11,9 +12,11 @@ import {
 	allow,
 	constant,
 	BACKGROUND_CONTEXT as context,
+	defineFacet,
 	type EpochMs,
 	ordered,
 	TargetNames,
+	Translations,
 	Workspace,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
@@ -26,19 +29,25 @@ import {
 } from "@earendil-works/p4/v1/testing/page";
 import { useThing } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { BackupSettings } from "../backup-settings.tsx";
-import { BackupKind, type Counts } from "../contract.ts";
+import { BackupSettings, SETTINGS_READ } from "../backup-settings.tsx";
+import { BackupKind, type BackupTargetId, type Counts } from "../contract.ts";
+import { messages } from "../messages.ts";
 import { BackupsList, SessionBackupRow } from "../own.ts";
 
 const pi = ids.workspace("pi");
 const backup = ids.thing("backup", BackupKind);
+
+/** The backup plugin's texts, as its web facet contributes them. */
+const TEXTS = defineFacet((_host, self) => {
+	self.contribute(Translations, messages.translations);
+});
 
 /** A part's route: none. */
 const NO_ROUTE = { value: undefined, inner: [], go: () => {}, replace: () => {} };
 
 /** The part, held as its host holds it. */
 function Part() {
-	const hold = useThing(BackupKind, pi, backup, []);
+	const hold = useThing(BackupKind, pi, backup, SETTINGS_READ);
 	return hold.kind === "ready" ? (
 		<BackupSettings held={hold.held} readOnly route={NO_ROUTE} thing={backup} workspace={pi} />
 	) : null;
@@ -77,6 +86,8 @@ async function sheetOver(n: number, hidden: readonly number[] = []) {
 	const page = await pageStandIns(
 		{
 			builtIns: ["things"],
+			// The plugin's texts: a state's problem is shown in the reader's words.
+			facets: [{ name: "backup-test-texts", facet: TEXTS }],
 			tree: {
 				workspace: pi,
 				kind: ids.kind("pi.things.pi"),
@@ -88,7 +99,7 @@ async function sheetOver(n: number, hidden: readonly number[] = []) {
 				rows,
 				standIn(BackupKind, ({ self, answer }) => ({
 					enabled: () => constant(true),
-					target: () => constant(null),
+					target: () => constant({ target: "target-1" as BackupTargetId, type: "radius", settings: {} }),
 					server: () => constant(null),
 					counts: () => counts.watch(self),
 					setEnabled: (args, ctx) => answer("setEnabled", args, ctx),
@@ -157,14 +168,18 @@ describe("the backup's sessions sheet on the page", () => {
 		await waitFor(() => assert.notEqual(page!.rendered("BackupSettings").length, 0));
 		assert.deepEqual(page.rendered("SessionsIn"), [], "the open sheet not drawn again for the counts");
 		assert.deepEqual(page.rendered("SessionLine"), []);
+		// The target's own reason, in the reader's words, its details apart.
+		const problem = { message: messages.message("folderMissing", "/Volumes/Backup"), details: "ENOENT" };
 		rows.set(
-			Array.from({ length: 20 }, (_, n) =>
-				n === 3 ? { ...row(n), state: { kind: "paused", reason: "off" } } : row(n),
-			),
+			Array.from({ length: 20 }, (_, n) => (n === 3 ? { ...row(n), state: { kind: "retrying", problem } } : row(n))),
 		);
 		await waitFor(() =>
-			assert.doesNotMatch(document.querySelector('[data-backup-session="s3"]')?.textContent ?? "", /Backed up/),
+			assert.match(
+				document.querySelector('[data-backup-session="s3"]')?.textContent ?? "",
+				/Retrying: The folder \/Volumes\/Backup is not there now/,
+			),
 		);
+		assert.equal(document.querySelector('[data-backup-session="s3"] [data-backup-details]')?.textContent, "ENOENT");
 		assert.deepEqual(page.rendered("SessionLine"), [ids.session("s3")], "only the changed session's line");
 		assert.deepEqual(page.errors, []);
 	});

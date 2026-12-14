@@ -34,6 +34,7 @@ import {
 	epochNow,
 	epochPlus,
 	eq,
+	evolveTable,
 	type FacetHost,
 	type Host,
 	inArray,
@@ -62,6 +63,7 @@ import {
 import { ServerRuntime, serveSelections, Things } from "@earendil-works/p4/v1/server";
 import { SessionStart, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BackupStatus, BackupTargetId } from "./contract.ts";
+import { stoppedMessage } from "./messages.ts";
 import { StateKind } from "./own.ts";
 import { backupPlugin } from "./plugin.ts";
 import { BackupStore } from "./store.ts";
@@ -78,7 +80,8 @@ const LiveSessions = backupPlugin.selection("live-sessions", {
 
 /** The catch-up's own data and its wait for a session's report, for the server's door and its loop. */
 export const CatchUp = backupPlugin.local("catch-up", {
-	version: 2,
+	// 3: a report's state says why as a problem (`BackupState` version 2).
+	version: 3,
 	params: {},
 	members: {
 		/**
@@ -112,7 +115,7 @@ export const CatchUp = backupPlugin.local("catch-up", {
  * failed, since when (`firstFailedAt`), when it may be tried again (`retryAt`) and whether it was given up. One row per
  * session: a row of another target counts as none.
  */
-const CaughtUp = backupPlugin.table("caught-up", {
+export const CaughtUpV1 = backupPlugin.table("caught-up", {
 	version: 1,
 	columns: {
 		session: SessionId,
@@ -125,6 +128,15 @@ const CaughtUp = backupPlugin.table("caught-up", {
 	},
 	key: ["session"],
 });
+
+/**
+ * The catch-up rows (see version 1 above), version 2: every session caught up before is due again, once. The backup
+ * store's states became a target's (its sessions table's version 2), and the states version 1 stored name no target,
+ * so the overview counts none of them; a session's next `synced` report gives its state its target again, and the
+ * catch-up's wake is what brings it for sessions nobody opens (a worker start each, two at a time, its upload finding
+ * nothing new).
+ */
+export const CaughtUp = evolveTable(CaughtUpV1, (t) => t.update({ set: { done: false } }));
 
 /** How long a session may fail to catch up before it is given up. */
 const GIVE_UP_MS = 7 * 24 * 60 * 60 * 1000;
@@ -231,8 +243,9 @@ export function serveCatchUp(host: FacetHost<P4Principal>): void {
 					return null;
 				}
 				if (givenUp) {
-					const state = { kind: "stopped", reason: "catch_up_failed", error } as const;
-					await store.report({ session, status: { state, reportedAt: now } }, ctx);
+					const problem = { message: stoppedMessage("catch_up_failed"), details: error };
+					const state = { kind: "stopped", reason: "catch_up_failed", problem } as const;
+					await store.report({ session, status: { state, reportedAt: now }, target }, ctx);
 				}
 				return null;
 			},

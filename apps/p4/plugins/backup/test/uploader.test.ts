@@ -19,7 +19,8 @@ import {
 import { storeWithWriter } from "../../../test/store-with-writer.ts";
 import { eventually } from "../../../test/until.ts";
 import type { BackupStatus } from "../contract.ts";
-import { type DeviceId, INVALID_TARGET, NO_TARGET, SESSION_GONE } from "../own.ts";
+import { messages } from "../messages.ts";
+import { type DeviceId, INVALID_TARGET, NO_TARGET, SESSION_GONE, UNREACHABLE } from "../own.ts";
 import { BackupUploader } from "../uploader.ts";
 
 /** Two Pi servers' device ids: the backup's own brand, made here for the test. */
@@ -143,7 +144,10 @@ describe("a store's uploads", () => {
 				},
 			});
 			await reported(world, "synced", head);
-			assert.ok(world.reports.some(({ state }) => state.kind === "retrying" && state.error === "offline"));
+			assert.ok(
+				world.reports.some(({ state }) => state.kind === "retrying" && state.problem.details === "offline"),
+				"retrying, the failure's words its details",
+			);
 		});
 	});
 
@@ -156,16 +160,33 @@ describe("a store's uploads", () => {
 		});
 		await withStore(async (world) => {
 			await world.commit(1);
-			const invalid = failing(new PluginError(INVALID_TARGET, "target unusable"));
+			// The relay's refusal carries the target's own reason (`openOwnersTarget`): it is what the owner reads.
+			const why = messages.message("noAccess", "/backups");
+			const invalid = failing(new PluginError(INVALID_TARGET, "backup: target unusable", { message: why }));
 			const uploader = world.uploader(invalid.remote);
 			const stopped = await reported(world, "stopped");
-			assert.deepEqual(stopped?.state, { kind: "stopped", reason: "invalid_target", error: "target unusable" });
+			assert.deepEqual(stopped?.state, {
+				kind: "stopped",
+				reason: "invalid_target",
+				problem: { message: why, details: "" },
+			});
 			// Nothing is tried after: not on a commit, not on the scheduler's backoff.
 			const calls = invalid.calls();
 			await world.commit(2);
 			uploader.committed(true);
 			await new Promise((resolve) => setTimeout(resolve, 100));
 			assert.equal(invalid.calls(), calls);
+		});
+	});
+
+	it("retry an unreachable target with its own reason, not a sentence of the relay's", async () => {
+		await withStore(async (world) => {
+			// Page audit round 2: a missing drive's "the folder … is not there now" became "backup: target not reachable".
+			await world.commit(1);
+			const why = messages.message("folderMissing", "/Volumes/Backup");
+			world.uploader(failing(new PluginError(UNREACHABLE, "backup: target not reachable", { message: why })).remote);
+			const retrying = await reported(world, "retrying");
+			assert.deepEqual(retrying?.state, { kind: "retrying", problem: { message: why, details: "" } });
 		});
 	});
 

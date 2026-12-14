@@ -178,7 +178,7 @@ The contracts' names now (each described in its section):
 | Plugin | `/v1/<plugin>` (every host) | `/v1/server/<plugin>` | `/v1/worker/<plugin>` | `/v1/web/<plugin>` |
 |---|---|---|---|---|
 | auth | `Attempt`, `AttemptId`, `CredentialSignIn`, `FlowName`, `flowOf`, `LoginSource`, `messages`, `Notice`, `Prompt`, `PromptId` | `Adopted`, `CredentialFlow`, `CredentialFlows`, `CredentialInteraction`, `CredentialMethod`, `CredentialSignIns`, `OAuthReturn`, `OAuthReturnHandler`, `OAuthReturnReceiver` |  | `SignInForm`, `SignInFormProps`, `SignInForThing` |
-| backup | `BackupId`, `BackupKind`, `BackupState`, `BackupStatus`, `BackupTargetId`, `ChosenTarget`, `Counts`, `messages`, `PiBackup`, `TargetChoice` |  |  | `RestoreBackup` |
+| backup | `BackupId`, `BackupKind`, `BackupNow`, `BackupState`, `BackupStatus`, `BackupTargetId`, `ChosenTarget`, `Counts`, `messages`, `PiBackup`, `TargetChoice` |  |  | `RestoreBackup` |
 | chrome |  |  |  | `Account`, `AppSwitcher`, `AppTiles`, `ChromeChoice`, `ChromeMenu`, `ChromeVariant`, `messages`, `PersonInitial`, `PluginsPage`, `Theme`, `TitleBarItem`, `TitleBarSlotName`, `TitleBarTitle`, `TopBarSlot`, `useChrome` |
 | coding | `CodingApp`, `messages`, `Project`, `ProjectInput`, `ProjectView` |  |  | `CodingRailActions`, `CodingRailRow`, `CodingRailRows`, `CodingRailSection`, `CodingRailSections`, `RailAction`, `RailModel`, `RailRow`, `RailRowView`, `RailView` |
 | control | `ControlPlugins`, `ControlPluginsV1`, `failingPlugins`, `messages`, `PluginState`, `pluginState` |  |  |  |

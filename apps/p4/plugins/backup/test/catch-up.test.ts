@@ -14,14 +14,40 @@
 // - a run: with backup on and a target, it waits for each due session's worker.
 
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { describe, it, mock } from "node:test";
-import { type Context, BACKGROUND_CONTEXT as context, type SessionId, withCancel } from "@earendil-works/p4/v1";
-import { ServerRuntime } from "@earendil-works/p4/v1/server";
+import {
+	arr,
+	bool,
+	type Context,
+	BACKGROUND_CONTEXT as context,
+	createHost,
+	defineFacet,
+	type Facet,
+	type Host,
+	int,
+	method,
+	NO_TIME,
+	obj,
+	openStore,
+	type P4Principal,
+	type Problem,
+	Server,
+	type SessionId,
+	sqliteBackend,
+	str,
+	withCancel,
+} from "@earendil-works/p4/v1";
+import { callerKey, openNodeSqliteDatabase, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ids, thingsStore } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { CatchUp, holdWorker, type WorkerHold, walkLiveSessions } from "../catch-up.ts";
+import { CatchUp, CaughtUp, CaughtUpV1, holdWorker, type WorkerHold, walkLiveSessions } from "../catch-up.ts";
 import type { BackupStatus, BackupTargetId } from "../contract.ts";
+import { messages, stoppedMessage } from "../messages.ts";
 import { SessionBackup } from "../own.ts";
+import { backupPlugin } from "../plugin.ts";
 import { BackupStore } from "../store.ts";
 import {
 	archive,
@@ -108,9 +134,16 @@ async function failed({ t }: BackupWorld, session: SessionId) {
 	await (await t.host.get(CatchUp, {}, context)).failed({ session, error: "no worker" }, context);
 }
 
-/** Session `session`'s stored backup state. */
-async function stateOf({ t }: BackupWorld, session: SessionId) {
-	return (await (await t.host.get(BackupStore, {}, context)).states.one.page({ session }, 1, context)).items[0]?.state;
+/** Session `session`'s stored backup state at the chosen target. */
+async function stateOf(world: BackupWorld, session: SessionId) {
+	const target = (await targetOf(world))!.target;
+	const store = await world.t.host.get(BackupStore, {}, context);
+	return (await store.states.one.page({ session, target }, 1, context)).items[0]?.state;
+}
+
+/** A problem in the plugin's words "the upload failed", with `details`. */
+function failure(details: string): Problem {
+	return { message: messages.message("uploadFailed"), details };
 }
 
 const MINUTE = 60 * 1000;
@@ -263,7 +296,7 @@ describe("a session that fails", () => {
 				assert.deepEqual(await stateOf(world, a), {
 					kind: "stopped",
 					reason: "catch_up_failed",
-					error: "no worker",
+					problem: { message: stoppedMessage("catch_up_failed"), details: "no worker" },
 				});
 				// Opened: its worker uploads, and the sync replaces the state and catches it up.
 				await report(world, a, { kind: "synced" }, target);
@@ -318,7 +351,7 @@ describe("a report", () => {
 			const catchUp = await world.t.host.get(CatchUp, {}, context);
 			const settled = catchUp.settle({ session: a }, context);
 			await report(world, a, { kind: "synced" }, previous);
-			await report(world, a, { kind: "retrying", error: "disk is offline" }, target);
+			await report(world, a, { kind: "retrying", problem: failure("disk is offline") }, target);
 			assert.equal(await settled, "retrying");
 		});
 	});
@@ -366,7 +399,7 @@ describe("the wait for a session's report", () => {
 				world.t.root(async (root) => (await root.get(CatchUp, {})).settle({ session: a }, ctx), ctx);
 			const first = settle();
 			await report(world, a, { kind: "uploading" }, target);
-			await report(world, a, { kind: "retrying", error: "down" }, target);
+			await report(world, a, { kind: "retrying", problem: failure("down") }, target);
 			assert.equal(await first, "retrying");
 			const { context: cancelled, cancel } = withCancel(context);
 			const second = settle(cancelled);
@@ -449,7 +482,16 @@ describe("a run", () => {
 			const catchUp = await world.t.host.get(CatchUp, {}, context);
 			const after = await eventually(
 				async () => {
-					await report(world, a, { kind: "stopped", reason: "refused", error: "too large" }, target);
+					await report(
+						world,
+						a,
+						{
+							kind: "stopped",
+							reason: "refused",
+							problem: { message: stoppedMessage("refused"), details: "too large" },
+						},
+						target,
+					);
 					return catchUp.pending({ sessions: [a, b] }, context);
 				},
 				(now) => now.waiting === 1,
@@ -458,3 +500,84 @@ describe("a run", () => {
 		});
 	});
 });
+
+/** The catch-up's table written and read through objects of the catch-up's own name, so it is the same table. */
+const OldCatchUp = backupPlugin.local("catch-up", { version: 2, params: {}, members: { fill: method() } });
+const NewCatchUp = backupPlugin.local("catch-up", {
+	version: 3,
+	params: {},
+	members: { read: method(obj({}), arr(obj({ session: str(), done: bool(), failures: int() }))) },
+});
+
+/** Session `n`'s id. */
+const old = (n: number) => ids.session(`old-${n}`);
+
+describe("a catch-up table version 1 wrote", () => {
+	it("opens with every session caught up due again, once: its state is a target's now (the store's version 2)", async () => {
+		const path = join(await mkdtemp(join(tmpdir(), "p4-backup-catch-up-")), "store.db");
+		const target = "target-1" as BackupTargetId;
+		const row = { target, firstFailedAt: NO_TIME, retryAt: NO_TIME, givenUp: false };
+		const oldFacet = defineFacet((host) =>
+			host.serve(OldCatchUp, (_params, self) => {
+				const rows = self.table(CaughtUpV1);
+				return {
+					fill: (ctx) =>
+						self.tx(async (tx) => {
+							tx.put(rows, { session: old(1), done: true, failures: 0, ...row });
+							tx.put(rows, { session: old(2), done: false, failures: 2, ...row });
+							return null;
+						}, ctx),
+				};
+			}),
+		);
+		const newFacet = defineFacet((host) =>
+			host.serve(NewCatchUp, (_params, self) => {
+				const rows = self.table(CaughtUp);
+				return {
+					read: (_args, ctx) =>
+						self.tx(async (tx) => {
+							const found = [];
+							for (const n of [1, 2]) {
+								const one = await tx.get(rows, { session: old(n) });
+								if (one !== undefined)
+									found.push({ session: one.session, done: one.done, failures: one.failures });
+							}
+							return found;
+						}, ctx),
+				};
+			}),
+		);
+		try {
+			await on(path, oldFacet, async (host) => {
+				await (await host.get(OldCatchUp, {}, context)).fill(context);
+			});
+			await on(path, newFacet, async (host) => {
+				assert.deepEqual(await (await host.get(NewCatchUp, {}, context)).read({}, context), [
+					{ session: old(1), done: false, failures: 0 },
+					{ session: old(2), done: false, failures: 2 },
+				]);
+			});
+		} finally {
+			await rm(dirname(path), { recursive: true, force: true });
+		}
+	});
+});
+
+/** A host on the store file at `path` with `facet` loaded, for `work`; closed after it. */
+async function on(path: string, facet: Facet<P4Principal>, work: (host: Host<P4Principal>) => Promise<void>) {
+	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
+	const host = createHost<P4Principal>({
+		address: Server(),
+		principal: { kind: "server" },
+		principalKey: callerKey,
+		store,
+		onError: (error) => assert.fail(error.kind),
+	});
+	try {
+		await host.load([{ name: backupPlugin.name, facet }], context);
+		await work(host);
+	} finally {
+		await host.close(context);
+		await store.close(context);
+	}
+}

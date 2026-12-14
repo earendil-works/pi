@@ -20,10 +20,12 @@ import {
 	obj,
 	oneOf,
 	opt,
+	Problem,
 	type Static,
 	str,
 	union,
 	unknown,
+	whileFollowed,
 } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 import { backupPlugin } from "./plugin.ts";
@@ -36,8 +38,10 @@ export type BackupTargetId = Brand<string, "pi.backup.target">;
 export const BackupTargetId = str<BackupTargetId>();
 
 /**
- * Where a store's backup stands. A session's row stores it in a `json` column of this schema (`store.ts`), so a change
- * here (a new reason) changes that table.
+ * Where a store's backup stands, version 2 (version 1 said why as an English sentence; `store.ts` migrates it). A
+ * session's row stores it in a `json` column of this schema (`store.ts`), so a change here (a new reason) is a new
+ * version of that column. Why it retries or stopped is a problem: the plugin's message, translated on the page, and
+ * what the target, the network or the store said as details.
  * - `synced`: everything is uploaded.
  * - `retrying`: the last upload failed; it is retried by itself.
  * - `paused`: nothing broke, uploads wait. `off`: backup is off; the outbox keeps the commits, so turning it on again
@@ -50,17 +54,23 @@ export const BackupTargetId = str<BackupTargetId>();
  */
 export const BackupState = union([
 	obj({ kind: lit("synced") }),
-	obj({ kind: lit("retrying"), error: str() }),
+	obj({ kind: lit("retrying"), problem: Problem }),
 	obj({ kind: lit("paused"), reason: oneOf("off", "no_target") }),
 	obj({
 		kind: lit("stopped"),
 		reason: oneOf("diverged", "behind", "refused", "invalid_target", "catch_up_failed"),
-		error: str(),
+		problem: Problem,
 	}),
 ]);
 
 /** Where a store's backup stands. */
 export type BackupState = Static<typeof BackupState>;
+
+/** Where a store's backup stands now: its state, or `uploading` while an upload runs. */
+export const BackupNow = union([BackupState, obj({ kind: lit("uploading") })]);
+
+/** Where a store's backup stands now. */
+export type BackupNow = Static<typeof BackupNow>;
 
 /**
  * What an uploader reports: the state, or `uploading` while an upload runs; the last commit uploaded (missing before
@@ -68,14 +78,30 @@ export type BackupState = Static<typeof BackupState>;
  *
  * `uploading` is added here and not to `BackupState` so it can never be stored: it would mean a write on every upload.
  */
-export const BackupStatus = obj({
-	state: union([BackupState, obj({ kind: lit("uploading") })]),
-	syncedHead: opt(num()),
-	reportedAt: EpochMs,
-});
+export const BackupStatus = obj({ state: BackupNow, syncedHead: opt(num()), reportedAt: EpochMs });
 
 /** What an uploader reports. */
 export type BackupStatus = Static<typeof BackupStatus>;
+
+/**
+ * What an uploader reported in version 1 of the backup thing: why it retries or stopped as an English sentence
+ * (`error`), which reached the owner untranslated and without the target's own reason.
+ */
+const BackupStatusV1 = obj({
+	state: union([
+		obj({ kind: lit("synced") }),
+		obj({ kind: lit("retrying"), error: str() }),
+		obj({ kind: lit("paused"), reason: oneOf("off", "no_target") }),
+		obj({
+			kind: lit("stopped"),
+			reason: oneOf("diverged", "behind", "refused", "invalid_target", "catch_up_failed"),
+			error: str(),
+		}),
+		obj({ kind: lit("uploading") }),
+	]),
+	syncedHead: opt(num()),
+	reportedAt: EpochMs,
+});
 
 /** How many sessions are in each state (`store.ts` keeps it in a document of this schema). */
 export const Counts = obj({ synced: num(), retrying: num(), paused: num(), stopped: num() });
@@ -111,9 +137,10 @@ export type PiBackup = Static<typeof PiBackup>;
 const PiBackupV1 = obj({ device: str(), name: union([str(), nul()]) });
 
 /**
- * The chosen target with its id: made when the owner chooses a target, kept while they edit its settings (the same
- * target type), new for another target type. A session's upload bookmark is kept per target id, so an edited target
- * resumes where its sessions were and another target starts from a full copy.
+ * The chosen target with its id: made when the owner chooses a target, kept only when a new choice is the same place
+ * (the same target type, and its type's `samePlace` says the settings name the same place), new for any other place,
+ * also of the same type (another folder). A session's upload bookmark and its state are kept per target id, so the
+ * same place saved again resumes where its sessions were and another place starts from a full copy.
  */
 export const ChosenTarget = obj({ target: BackupTargetId, type: str(), settings: unknown() });
 
@@ -134,7 +161,7 @@ const BackupKindV1 = backupPlugin.thing("backup", {
 	state: {
 		enabled: bool(),
 		target: union([ChosenTarget, nul()]),
-		server: union([BackupStatus, nul()]),
+		server: union([BackupStatusV1, nul()]),
 		counts: Counts,
 	},
 	methods: {
@@ -170,7 +197,16 @@ const BackupKindV1 = backupPlugin.thing("backup", {
  * The backup thing (see version 1 above), version 2: `backupsIn` tells each Pi's backup by when it last backed up and
  * how many sessions it held (`PiBackup`), newest first. Version 1's holders are refused (a page from before reloads).
  */
-export const BackupKind = BackupKindV1.evolve((e) => e.result("backupsIn", arr(PiBackup)));
+const BackupKindV2 = BackupKindV1.evolve((e) => e.result("backupsIn", arr(PiBackup)));
+
+/**
+ * The backup thing (see versions 1 and 2 above), version 3: `server` is only where the server store's backup stands
+ * (`BackupNow`, `null` until it first reports for the chosen target), not each upload's bookkeeping (its last commit
+ * and time), and is followed only while a reader watches it (`whileFollowed`): a holder that reads none of it, as
+ * Home's restore card, gets no frame per upload. A state says why it retries or stopped as a problem (`BackupState`
+ * version 2). Version 2's holders are refused (a page from before reloads).
+ */
+export const BackupKind = BackupKindV2.evolve((e) => e.state("server", whileFollowed(union([BackupNow, nul()]))));
 
 /** The backup's id: the one thing of `BackupKind` in Pi. */
 export type BackupId = IdOf<typeof BackupKind>;

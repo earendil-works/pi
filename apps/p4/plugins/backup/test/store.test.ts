@@ -1,30 +1,46 @@
 // The backup store (`store.ts`), plugin tier, through its doors as their callers use them (the backup thing as the
 // owner, `SessionBackup` as a worker, `BackupsList`): a worker's reported state is stored only when it changes, and
 // refused for a session there is not; the owner sees the counts by state and the sessions in one state, the longest in
-// it first; a report in the same state writes nothing, another reason or error in the same kind keeps `changedAt`; a
+// it first; a report in the same state writes nothing, another reason or problem in the same kind keeps `changedAt`; a
 // session forgotten leaves its count; where backups go is kept with an id (the same place saved again keeps it; another
-// place or another type is a new target, every session due again there) and cleared, and a choice that does not open
-// is refused with why, the last good one kept.
+// place or another type is a new target, every session due again there, none counted or listed there until it reports
+// for it, a late report of the target before dropped) and cleared, and a choice that does not open is refused with why,
+// the last good one kept; a store version 1 wrote opens with its states nobody's target and its counts none.
 
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import {
+	arr,
 	BACKGROUND_CONTEXT as context,
 	contribute,
+	createHost,
 	defineFacet,
+	type Facet,
+	type Host,
 	isChordError,
+	method,
+	NO_TIME,
 	obj,
+	openStore,
+	type P4Principal,
+	type Problem,
+	Server,
 	type SessionId,
+	sqliteBackend,
+	unknown,
 	until,
 } from "@earendil-works/p4/v1";
-import { ServerRuntime, type SessionSyncStore } from "@earendil-works/p4/v1/server";
+import { callerKey, openNodeSqliteDatabase, ServerRuntime, type SessionSyncStore } from "@earendil-works/p4/v1/server";
 import { ids, refused, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { CatchUp } from "../catch-up.ts";
-import { BackupKind, type BackupState, type BackupStatus, type Counts } from "../contract.ts";
+import { BackupKind, type BackupState, type BackupStatus, type BackupTargetId, Counts } from "../contract.ts";
+import { messages, stoppedMessage } from "../messages.ts";
 import { BackupsList, type DeviceId, SessionBackup, type SessionBackupRow, type StateKind } from "../own.ts";
-import { BackupStore } from "../store.ts";
+import { backupPlugin } from "../plugin.ts";
+import { BackupStore, Sessions, SessionsV1, StateCounts } from "../store.ts";
 import { BackupTargets } from "../targets.ts";
 import {
 	asOwner,
@@ -39,24 +55,47 @@ import {
 	withBackup,
 } from "./backup-world.ts";
 
-/** Runs `test` with two sessions made in Pi. */
+/** Runs `test` with a folder chosen as where backups go and two sessions made in Pi. */
 async function withSessions(
 	test: (world: BackupWorld, sessions: [SessionId, SessionId]) => Promise<void>,
 ): Promise<void> {
-	await withBackup(async (world) => test(world, [await newSession(world, "one"), await newSession(world, "two")]));
-}
-
-/** What session `session`'s worker reports. */
-async function report({ t }: BackupWorld, session: SessionId, status: BackupStatus): Promise<void> {
-	await t.root(async (ctx) => (await ctx.get(SessionBackup, {})).report({ status }, ctx), context, {
-		principal: { kind: "worker", session },
+	await withBackup(async (world) => {
+		await setTarget(world, folderChoice(world));
+		await test(world, [await newSession(world, "one"), await newSession(world, "two")]);
 	});
 }
 
-/** Session `session`'s stored state, if it reported one. */
-async function stateOf({ t }: BackupWorld, session: SessionId): Promise<SessionBackupRow | undefined> {
-	const { items } = await (await t.host.get(BackupStore, {}, context)).states.one.page({ session }, 1, context);
-	return items[0];
+/** What session `session`'s worker reports, for target `target` (none: a paused store's, no uploader). */
+async function report(
+	{ t }: BackupWorld,
+	session: SessionId,
+	status: BackupStatus,
+	target?: BackupTargetId,
+): Promise<void> {
+	await t.root(
+		async (ctx) =>
+			(await ctx.get(SessionBackup, {})).report({ status, ...(target === undefined ? {} : { target }) }, ctx),
+		context,
+		{ principal: { kind: "worker", session } },
+	);
+}
+
+/** Session `session`'s stored state at the chosen target, if one is chosen and it reported one for it. */
+async function stateOf(world: BackupWorld, session: SessionId): Promise<SessionBackupRow | undefined> {
+	const chosen = await targetOf(world);
+	if (chosen === null) return undefined;
+	const store = await world.t.host.get(BackupStore, {}, context);
+	return (await store.states.one.page({ session, target: chosen.target }, 1, context)).items[0];
+}
+
+/** A problem in the plugin's words "the upload failed", with `details`. */
+function failed(details: string): Problem {
+	return { message: messages.message("uploadFailed"), details };
+}
+
+/** A stop's problem for `reason`, with `details`. */
+function why(reason: "diverged" | "refused", details: string): Problem {
+	return { message: stoppedMessage(reason), details };
 }
 
 /** What the owner sees: how many sessions are in each state, and the sessions in state `state`, in order. */
@@ -78,12 +117,12 @@ describe("a session's reported state", () => {
 			await report(world, s1, { state: { kind: "synced" }, syncedHead: 7, reportedAt: ids.epochMs(5) });
 			assert.deepEqual(await stateOf(world, s1), { session: s1, state: { kind: "synced" }, changedAt: 2 });
 			await report(world, s1, {
-				state: { kind: "stopped", reason: "diverged", error: "head moved" },
+				state: { kind: "stopped", reason: "diverged", problem: why("diverged", "head moved") },
 				reportedAt: ids.epochMs(9),
 			});
 			assert.deepEqual(await stateOf(world, s1), {
 				session: s1,
-				state: { kind: "stopped", reason: "diverged", error: "head moved" },
+				state: { kind: "stopped", reason: "diverged", problem: why("diverged", "head moved") },
 				changedAt: 9,
 			});
 		});
@@ -110,15 +149,18 @@ describe("the owner's overview", () => {
 	it("counts the sessions in each state, moving a session when its state changes", async () => {
 		await withSessions(async (world, [s1, s2]) => {
 			await report(world, s1, { state: { kind: "synced" }, reportedAt: ids.epochMs(1) });
-			await report(world, s2, { state: { kind: "retrying", error: "offline" }, reportedAt: ids.epochMs(2) });
+			await report(world, s2, {
+				state: { kind: "retrying", problem: failed("offline") },
+				reportedAt: ids.epochMs(2),
+			});
 			assert.deepEqual((await ownerSees(world, "synced")).counts, { synced: 1, retrying: 1, paused: 0, stopped: 0 });
 			await report(world, s1, {
-				state: { kind: "stopped", reason: "diverged", error: "head moved" },
+				state: { kind: "stopped", reason: "diverged", problem: why("diverged", "head moved") },
 				reportedAt: ids.epochMs(3),
 			});
 			// The same state with another reason: the counts stay.
 			await report(world, s1, {
-				state: { kind: "stopped", reason: "refused", error: "too large" },
+				state: { kind: "stopped", reason: "refused", problem: why("refused", "too large") },
 				reportedAt: ids.epochMs(4),
 			});
 			assert.deepEqual((await ownerSees(world, "synced")).counts, { synced: 0, retrying: 1, paused: 0, stopped: 1 });
@@ -127,8 +169,14 @@ describe("the owner's overview", () => {
 
 	it("lists the sessions in one state, the longest in it first", async () => {
 		await withSessions(async (world, [s1, s2]) => {
-			await report(world, s1, { state: { kind: "retrying", error: "offline" }, reportedAt: ids.epochMs(5) });
-			await report(world, s2, { state: { kind: "retrying", error: "offline" }, reportedAt: ids.epochMs(3) });
+			await report(world, s1, {
+				state: { kind: "retrying", problem: failed("offline") },
+				reportedAt: ids.epochMs(5),
+			});
+			await report(world, s2, {
+				state: { kind: "retrying", problem: failed("offline") },
+				reportedAt: ids.epochMs(3),
+			});
 			assert.deepEqual((await ownerSees(world, "retrying")).sessions, [s2, s1]);
 			assert.deepEqual((await ownerSees(world, "synced")).sessions, []);
 			await report(world, s2, { state: { kind: "synced" }, reportedAt: ids.epochMs(6) });
@@ -139,6 +187,8 @@ describe("the owner's overview", () => {
 
 	it("pages its list: the first page, then `more` loads the rest, the longest in the state still first", async () => {
 		await withBackup(async (world) => {
+			await setTarget(world, folderChoice(world));
+			const target = (await targetOf(world))!.target;
 			// One more session than the list's first page (50).
 			const sessions: SessionId[] = [];
 			for (let n = 0; n < 51; n++) {
@@ -153,6 +203,7 @@ describe("the owner's overview", () => {
 						workspace: world.pi,
 						backup,
 						screen: "test",
+						target,
 						state: "synced",
 					});
 					const watched = await list.list.watch(ctx);
@@ -179,7 +230,8 @@ describe("the owner's overview", () => {
 			// types would stop: the query's argument check refuses it.
 			const none = "none" as StateKind;
 			const store = await t.host.get(BackupStore, {}, context);
-			await assert.rejects(store.states.inState.page({ state: none }, 10, context), (error) =>
+			const target = "target-t" as BackupTargetId;
+			await assert.rejects(store.states.inState.page({ target, state: none }, 10, context), (error) =>
 				isChordError(error, "invalid"),
 			);
 		});
@@ -196,30 +248,30 @@ describe("the store's work", () => {
 				await report(world, session, { state, reportedAt: ids.epochMs(at) });
 				return store.lastSeq - before;
 			};
-			await reported(s2, 2, { kind: "retrying", error: "offline" });
+			await reported(s2, 2, { kind: "retrying", problem: failed("offline") });
 			// Reviewers' reproduction (p3, 2026-11-27): another error in the same kind moved `changedAt`, and a session
 			// retrying for days went to the end of a list that puts the longest first.
-			assert.equal(await reported(s2, 9, { kind: "retrying", error: "offline" }), 0);
-			await reported(s2, 10, { kind: "retrying", error: "timeout" });
+			assert.equal(await reported(s2, 9, { kind: "retrying", problem: failed("offline") }), 0);
+			await reported(s2, 10, { kind: "retrying", problem: failed("timeout") });
 			assert.deepEqual(await stateOf(world, s2), {
 				session: s2,
-				state: { kind: "retrying", error: "timeout" },
+				state: { kind: "retrying", problem: failed("timeout") },
 				changedAt: 2,
 			});
 			await reported(s1, 11, { kind: "paused", reason: "off" });
 			assert.equal(await reported(s1, 12, { kind: "paused", reason: "off" }), 0);
 			assert.equal((await stateOf(world, s1))?.changedAt, 11);
-			await reported(s1, 13, { kind: "stopped", reason: "diverged", error: "head moved" });
-			await reported(s1, 14, { kind: "stopped", reason: "refused", error: "head moved" });
+			await reported(s1, 13, { kind: "stopped", reason: "diverged", problem: why("diverged", "head moved") });
+			await reported(s1, 14, { kind: "stopped", reason: "refused", problem: why("refused", "head moved") });
 			assert.deepEqual(await stateOf(world, s1), {
 				session: s1,
-				state: { kind: "stopped", reason: "refused", error: "head moved" },
+				state: { kind: "stopped", reason: "refused", problem: why("refused", "head moved") },
 				changedAt: 13,
 			});
-			await reported(s1, 15, { kind: "stopped", reason: "refused", error: "too large" });
+			await reported(s1, 15, { kind: "stopped", reason: "refused", problem: why("refused", "too large") });
 			assert.deepEqual(await stateOf(world, s1), {
 				session: s1,
-				state: { kind: "stopped", reason: "refused", error: "too large" },
+				state: { kind: "stopped", reason: "refused", problem: why("refused", "too large") },
 				changedAt: 13,
 			});
 			const counts = await asOwner(world, async (backup) => backup.counts.value);
@@ -239,6 +291,9 @@ describe("the store's work", () => {
 		});
 	});
 });
+
+/** No session in any state. */
+const NONE: Counts = { synced: 0, retrying: 0, paused: 0, stopped: 0 };
 
 /** What the second target type opens: a target nothing here writes to (none of its remote's members is called). */
 const opened = {
@@ -315,22 +370,46 @@ describe("where backups go", () => {
 			// the owner chose an empty folder B, so B never got it and the owner saw it synced.
 			const session = await newSession(world, "cold");
 			await setTarget(world, folderChoice(world));
-			const target = (await targetOf(world))!.target;
-			await world.t.root(
-				async (ctx) =>
-					(await ctx.get(SessionBackup, {})).report(
-						{ status: { state: { kind: "synced" }, reportedAt: ids.epochMs(1) }, target },
-						ctx,
-					),
-				context,
-				{ principal: { kind: "worker", session } },
-			);
+			const first = (await targetOf(world))!.target;
+			await report(world, session, { state: { kind: "synced" }, reportedAt: ids.epochMs(1) }, first);
 			const catchUp = await world.t.host.get(CatchUp, {}, context);
 			assert.equal((await catchUp.pending({ sessions: [session] }, context)).due.includes(session), false);
 			const fresh = join(world.folder, "fresh");
 			await mkdir(fresh);
 			await setTarget(world, folderChoice(world, fresh));
+			const second = (await targetOf(world))!.target;
 			assert.equal((await catchUp.pending({ sessions: [session] }, context)).due.includes(session), true);
+			// Page audit round 2: the new, empty folder said "Backed up" for the session the old one held.
+			assert.deepEqual(
+				await ownerSees(world, "synced"),
+				{ counts: NONE, sessions: [] },
+				"nothing backed up there yet",
+			);
+			// The old folder's uploader, late: its report says nothing of the new one.
+			await report(world, session, { state: { kind: "synced" }, reportedAt: ids.epochMs(2) }, first);
+			assert.deepEqual(await ownerSees(world, "synced"), { counts: NONE, sessions: [] }, "a late report dropped");
+			// Backed up at the new one: counted, since then.
+			await report(world, session, { state: { kind: "synced" }, reportedAt: ids.epochMs(3) }, second);
+			assert.deepEqual(await ownerSees(world, "synced"), {
+				counts: { ...NONE, synced: 1 },
+				sessions: [session],
+			});
+			assert.equal((await stateOf(world, session))?.changedAt, 3, "since it was backed up at the new folder");
+		});
+	});
+
+	it("keeps no state while no target is chosen, and counts none once the target is cleared", async () => {
+		await withSessions(async (world, [s1]) => {
+			await report(world, s1, { state: { kind: "paused", reason: "off" }, reportedAt: ids.epochMs(1) });
+			assert.deepEqual((await ownerSees(world, "paused")).counts, { ...NONE, paused: 1 });
+			await setTarget(world, null);
+			assert.deepEqual(await asOwner(world, async (backup) => backup.counts.value), NONE, "cleared: none counted");
+			await report(world, s1, { state: { kind: "paused", reason: "no_target" }, reportedAt: ids.epochMs(2) });
+			assert.deepEqual(
+				await asOwner(world, async (backup) => backup.counts.value),
+				NONE,
+				"nothing kept for no target",
+			);
 		});
 	});
 
@@ -357,3 +436,126 @@ describe("where backups go", () => {
 		});
 	});
 });
+
+/** The counts as version 1 of the store kept them (every row's, whatever its target). */
+const CountsV1 = backupPlugin.document("counts", {
+	schema: Counts,
+	version: 1,
+	initial: () => ({ synced: 0, retrying: 0, paused: 0, stopped: 0 }),
+	persist: true,
+	checkpointWhen: () => true,
+});
+
+/** Version 1 of the store, written through an object of the store's own name, so its tables are the same ones. */
+const OldStore = backupPlugin.local("store", { version: 1, params: {}, members: { fill: method() } });
+
+/** Session `n`'s id. */
+const old = (n: number) => ids.session(`old-${n}`);
+
+/** Writes, with version 1's definitions, three sessions' states (one per stored kind with a sentence) and a tracked one. */
+const oldFacet = defineFacet((host) => {
+	host.serve(OldStore, (_params, self) => {
+		const rows = self.table(SessionsV1);
+		const counts = self.document(CountsV1);
+		return {
+			fill: (ctx) =>
+				self.tx(async (tx) => {
+					tx.put(rows, { session: old(1), kind: "synced", state: { kind: "synced" }, changedAt: ids.epochMs(1) });
+					const retrying = { kind: "retrying", error: "connect ECONNREFUSED" } as const;
+					tx.put(rows, { session: old(2), kind: "retrying", state: retrying, changedAt: ids.epochMs(2) });
+					const stopped = { kind: "stopped", reason: "invalid_target", error: "backup: target unusable" } as const;
+					tx.put(rows, { session: old(3), kind: "stopped", state: stopped, changedAt: ids.epochMs(3) });
+					tx.put(rows, { session: old(4), kind: "none", changedAt: NO_TIME });
+					Object.assign(await tx.draft(counts), { synced: 1, retrying: 1, paused: 0, stopped: 1 });
+					return null;
+				}, ctx),
+		};
+	});
+});
+
+/** Version 2 of the store's tables read through an object of the store's own name: its rows and counts as they open. */
+const NewStore = backupPlugin.local("store", {
+	version: 2,
+	params: {},
+	members: { read: method(obj({}), obj({ rows: arr(unknown()), counts: Counts })) },
+});
+
+/** Reads, with version 2's definitions, the four sessions' rows and the counts. */
+const newFacet = defineFacet((host) => {
+	host.serve(NewStore, (_params, self) => {
+		const rows = self.table(Sessions);
+		const counts = self.document(StateCounts);
+		return {
+			read: (_args, ctx) =>
+				self.tx(
+					async (tx) => ({
+						rows: await Promise.all([1, 2, 3, 4].map((n) => tx.get(rows, { session: old(n) }))),
+						counts: counts.value,
+					}),
+					ctx,
+				),
+		};
+	});
+});
+
+describe("a store version 1 wrote", () => {
+	it("opens with its states nobody's target (none counted or listed), each sentence the details of the plugin's message", async () => {
+		const path = join(await mkdtemp(join(tmpdir(), "p4-backup-store-")), "store.db");
+		try {
+			await on(path, oldFacet, async (host) => {
+				await (await host.get(OldStore, {}, context)).fill(context);
+			});
+			await on(path, newFacet, async (host) => {
+				const read = await (await host.get(NewStore, {}, context)).read({}, context);
+				assert.deepEqual(read.counts, NONE, "version 1's counts were of every target: none now");
+				// The rows as the probe read them from the table: its own rows, of its columns.
+				const rows = read.rows as readonly (
+					| { readonly target: string; readonly state?: BackupState }
+					| undefined
+				)[];
+				const [synced, retrying, stopped, tracked] = rows;
+				// The rows version 1 left name no target (`""`): no chosen target counts or lists them.
+				assert.deepEqual(
+					rows.map((row) => row?.target),
+					["", "", "", ""],
+				);
+				assert.deepEqual(synced?.state, { kind: "synced" });
+				assert.deepEqual(retrying?.state, {
+					kind: "retrying",
+					problem: { message: messages.message("uploadFailed"), details: "connect ECONNREFUSED" },
+				});
+				assert.deepEqual(stopped?.state, {
+					kind: "stopped",
+					reason: "invalid_target",
+					problem: { message: stoppedMessage("invalid_target"), details: "backup: target unusable" },
+				});
+				assert.deepEqual(
+					tracked,
+					{ session: old(4), target: "", kind: "none", changedAt: NO_TIME },
+					"still tracked",
+				);
+			});
+		} finally {
+			await rm(dirname(path), { recursive: true, force: true });
+		}
+	});
+});
+
+/** A host on the store file at `path` with `facet` loaded, for `work`; closed after it. */
+async function on(path: string, facet: Facet<P4Principal>, work: (host: Host<P4Principal>) => Promise<void>) {
+	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
+	const host = createHost<P4Principal>({
+		address: Server(),
+		principal: { kind: "server" },
+		principalKey: callerKey,
+		store,
+		onError: (error) => assert.fail(error.kind),
+	});
+	try {
+		await host.load([{ name: backupPlugin.name, facet }], context);
+		await work(host);
+	} finally {
+		await host.close(context);
+		await store.close(context);
+	}
+}

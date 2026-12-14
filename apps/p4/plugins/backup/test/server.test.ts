@@ -35,14 +35,22 @@ function workerSees({ t }: BackupWorld): Promise<boolean> {
 describe("the backup thing", () => {
 	it("is the one of its kind in Pi, its members the owner's: off, no target, server status or counts", async () => {
 		await withBackup(async (world) => {
-			const seen = await asOwner(world, async (backup) => ({
-				name: backup.name.value,
-				granted: backup.granted.has("manage"),
-				enabled: backup.enabled.value,
-				target: backup.target.value,
-				server: backup.server.value,
-				counts: backup.counts.value,
-			}));
+			const seen = await asOwner(world, async (backup, ctx) => {
+				// `server` is followed only while watched: read as the status line does.
+				const server = await backup.server.watch(ctx);
+				try {
+					return {
+						name: backup.name.value,
+						granted: backup.granted.has("manage"),
+						enabled: backup.enabled.value,
+						target: backup.target.value,
+						server: server.value,
+						counts: backup.counts.value,
+					};
+				} finally {
+					await server.stop();
+				}
+			});
 			assert.deepEqual(seen, {
 				name: "Backup",
 				granted: true,
@@ -78,6 +86,8 @@ describe("the backup thing", () => {
 describe("who may use what", () => {
 	it("gives the backup thing's members and BackupsList to Manage only: the owner's and whom it is given", async () => {
 		await withBackup(async (world) => {
+			// A target chosen: the lists are the chosen target's.
+			await setTarget(world, folderChoice(world));
 			const store = await thingsStore(world.t.host, context);
 			const id = await store.createPerson({ name: "Leo", madeBy: BY }, context);
 			await store.setRole(

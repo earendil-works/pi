@@ -4,12 +4,13 @@
 // one of the machines the owner may use in Pi, This device's home, a recent folder or one browsed to; a pick is the
 // target at once, the folder checked and opened, a refusal saying why), or the owner's Radius account (a row choosing
 // it, the organization the Pi is signed in to completed on the server; refused while signed out), with Clear (nowhere)
-// while one is chosen and a note that another place is a new backup; then Sessions, how many are in each state, each opening the sessions in it
-// in a sheet (the longest in it first, a page at a time, named by one names hold per page of them, `useTargetNames`: a
-// session the reader may not hold keeps the generic label). How the server's own store
-// stands is the thing's status line (`BackupStatusLine`). One column on a phone and a desktop alike. Nothing without
-// Manage. Read only (shown from above), the same rows with nothing to change: the switch drawn disabled, where backups
-// go as words, no Use Radius or Clear.
+// while one is chosen and a note that another place is a new backup; then, once a place is chosen, Sessions: how many
+// are in each state there, each opening the sessions in it in a sheet (the longest in it first, a page at a time,
+// named by one names hold per page of them, `useTargetNames`: a session the reader may not hold keeps the generic
+// label). How the server's own store stands is the thing's status line (`BackupStatusLine`).
+// One column on a phone and a desktop alike. Nothing without Manage (the part's reads are Manage's: its registration's
+// `read`, so the page host draws a failed hold and leaves out a refused one). Read only (shown from above), the same
+// rows with nothing to change: the switch drawn disabled, where backups go as words, no Use Radius or Clear.
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import type { FolderPath, WorkspaceId } from "@earendil-works/p4/v1";
@@ -27,34 +28,42 @@ import {
 	useAction,
 	useHeld,
 	useMessages,
+	useMessageText,
 	useScreenId,
 	useSheet,
 	useTargetNames,
-	useWatch,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { PANE_OPENS } from "@earendil-works/p4/v1/web/layout";
 import { LocationPicker } from "@earendil-works/p4/v1/web/sessions";
 import { memo, useState } from "react";
 import styles from "./backup.module.css";
-import type { BackupId, BackupKind, BackupState, BackupStatus, ChosenTarget } from "./contract.ts";
+import type { BackupId, BackupKind, BackupNow, BackupState, BackupTargetId, ChosenTarget, Counts } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { BackupsList, type SessionBackupRow, type StateKind } from "./own.ts";
 
 /** The states, in the order the part lists them. */
 const STATES: readonly StateKind[] = ["synced", "retrying", "paused", "stopped"];
 
+/** What the Settings part reads of the backup thing: Manage's overview. */
+export const SETTINGS_READ = ["enabled", "target", "counts"] as const;
+
+/** What the status line reads of the backup thing: how the server's own store stands. */
+export const STATUS_READ = ["server"] as const;
+
 /** The Settings part (see the file's head). */
-export function BackupSettings({ workspace, thing, held, readOnly }: ThingSettingsProps<typeof BackupKind>) {
-	const manage = held.can.manage;
-	const enabled = useWatch(manage?.enabled);
-	const target = useWatch(manage?.target);
-	const counts = useWatch(manage?.counts);
+export function BackupSettings({
+	workspace,
+	thing,
+	held,
+	readOnly,
+}: ThingSettingsProps<typeof BackupKind, typeof SETTINGS_READ>) {
+	const { enabled, target, counts } = held.data;
 	const action = useAction(held);
-	const sheet = useSheet();
-	const [state, setState] = useState<StateKind>("synced");
 	const { t } = useMessages(messages);
-	if (manage === undefined || enabled === undefined || target === undefined || counts === undefined) return null;
+	const manage = held.can.manage;
+	// The reads are Manage's: a holder without it has no part (its hold is refused before it draws).
+	if (manage === undefined) return null;
 	const folder = folderOf(target);
 	const choose = (location: Location) =>
 		action.run((ctx) =>
@@ -108,6 +117,23 @@ export function BackupSettings({ workspace, thing, held, readOnly }: ThingSettin
 			</RowList>
 			{readOnly ? null : <RowNote>{t("newPlace")}</RowNote>}
 			<ErrorLine text={action.error} />
+			{target === null ? null : (
+				<Sessions backup={thing} counts={counts} target={target.target} workspace={workspace} />
+			)}
+		</div>
+	);
+}
+
+/**
+ * How many sessions are in each state at the chosen target, each count opening its sessions in a sheet. The sheet is
+ * this part's: it goes with the target (cleared, nothing is listed).
+ */
+function Sessions({ counts, ...place }: Place & { readonly counts: Counts }) {
+	const { t } = useMessages(messages);
+	const sheet = useSheet();
+	const [state, setState] = useState<StateKind>("synced");
+	return (
+		<>
 			<RowHeading>{t("sessions")}</RowHeading>
 			<RowList>
 				{STATES.map((each) => (
@@ -132,18 +158,18 @@ export function BackupSettings({ workspace, thing, held, readOnly }: ThingSettin
 			</RowList>
 			{sheet.isOpen(SESSIONS) ? (
 				<SheetFrame onClose={sheet.close} title={t(state)}>
-					<SessionsIn backup={thing} state={state} workspace={workspace} />
+					<SessionsIn {...place} state={state} />
 				</SheetFrame>
 			) : null}
-		</div>
+		</>
 	);
 }
 
 /** The status line under the backup's name: how this Pi's own data stands. */
-export function BackupStatusLine({ held }: ThingSettingsProps<typeof BackupKind>) {
+export function BackupStatusLine({ held }: ThingSettingsProps<typeof BackupKind, typeof STATUS_READ>) {
 	const { t } = useMessages(messages);
-	const server = useWatch(held.can.manage?.server);
-	return <Text data-backup-server="">{server == null ? t("notYet") : <StatusText status={server} />}</Text>;
+	const { server } = held.data;
+	return <Text data-backup-server="">{server === null ? t("notYet") : <NowText now={server} />}</Text>;
 }
 
 /** The sheet of the sessions in one state. */
@@ -157,21 +183,26 @@ function folderOf(target: ChosenTarget | null): Location | undefined {
 	return { machine, folder: path };
 }
 
-/** Where the backup thing is: the Settings part's workspace and thing. */
-type Place = { readonly workspace: WorkspaceId; readonly backup: BackupId };
+/** Where the backup thing is, and the chosen target: the Settings part's workspace, thing and target. */
+type Place = { readonly workspace: WorkspaceId; readonly backup: BackupId; readonly target: BackupTargetId };
 
 /**
- * The sessions in `state`, the longest in it first, a page at a time (`BackupsList`, one per screen and state), named
- * by one names hold per page of them (`useTargetNames` over the loaded rows' sessions). Memoized, as its lines: the
- * Settings part's changes (its counts, a call pending) don't draw the open sheet again, and a change of one row, or of
- * one session's name, draws that row's line alone (a list keeps an unchanged row's object; a line takes its name as
- * text).
+ * The sessions in `state` at target `target`, the longest in it first, a page at a time (`BackupsList`, one per
+ * screen, target and state), named by one names hold per page of them (`useTargetNames` over the loaded rows'
+ * sessions). Memoized, as its lines: the Settings part's changes (its counts, a call pending) don't draw the open sheet
+ * again, and a change of one row, or of one session's name, draws that row's line alone (a list keeps an unchanged
+ * row's object; a line takes its name as text).
  */
-const SessionsIn = memo(function SessionsIn({ state, workspace, backup }: Place & { readonly state: StateKind }) {
+const SessionsIn = memo(function SessionsIn({
+	state,
+	workspace,
+	backup,
+	target,
+}: Place & { readonly state: StateKind }) {
 	const { t } = useMessages(messages);
 	const screen = useScreenId();
 	// The hold reads the list it shows: its first answer carries the rows.
-	const hold = useHeld(BackupsList, { workspace, backup, screen, state }, LIST);
+	const hold = useHeld(BackupsList, { workspace, backup, screen, target, state }, LIST);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const action = useAction(held);
 	// A new array each render is fine: the hook compares the ids one by one.
@@ -202,7 +233,10 @@ const SessionsIn = memo(function SessionsIn({ state, workspace, backup }: Place 
 /** What `SessionsIn` reads of its list: the rows. */
 const LIST = ["list"] as const;
 
-/** One session in a state: its name (none: the generic label), why when it has a reason, and since when. */
+/**
+ * One session in a state: its name (none: the generic label), why when it has a reason (and its details), and since
+ * when.
+ */
 const SessionLine = memo(function SessionLine({
 	row,
 	name,
@@ -217,28 +251,39 @@ const SessionLine = memo(function SessionLine({
 			<Text className={styles.detail}>
 				<StateText state={row.state} />
 			</Text>
+			{detailsOf(row.state) === "" ? null : (
+				<Text className={styles.detail} data-backup-details="">
+					{detailsOf(row.state)}
+				</Text>
+			)}
 			<Text className={styles.detail}>{t("since", row.changedAt)}</Text>
 		</li>
 	);
 });
 
-/** A status's text: `uploading`, or its state's. */
-function StatusText({ status }: { readonly status: BackupStatus }) {
+/** Where a store stands now as text: `uploading`, or its state's. */
+function NowText({ now }: { readonly now: BackupNow }) {
 	const { t } = useMessages(messages);
-	return status.state.kind === "uploading" ? t("uploading") : <StateText state={status.state} />;
+	return now.kind === "uploading" ? t("uploading") : <StateText state={now} />;
 }
 
-/** A state's text: its kind, with its reason or error where it has one. */
+/** A state's text: its kind, with its reason or problem (in the reader's language) where it has one. */
 function StateText({ state }: { readonly state: BackupState }) {
 	const { t } = useMessages(messages);
+	const text = useMessageText();
 	switch (state.kind) {
 		case "synced":
 			return t("synced");
 		case "retrying":
-			return t("retryingWhy", state.error);
+			return t("retryingWhy", text(state.problem.message));
 		case "paused":
 			return t(state.reason === "off" ? "pausedOff" : "pausedNoTarget");
 		case "stopped":
-			return t("stoppedWhy", state.error);
+			return t("stoppedWhy", text(state.problem.message));
 	}
+}
+
+/** What the target, the network or the store said of a state's problem (`""`: nothing, or no problem). */
+function detailsOf(state: BackupState): string {
+	return state.kind === "retrying" || state.kind === "stopped" ? state.problem.details : "";
 }

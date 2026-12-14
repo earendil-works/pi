@@ -31,7 +31,7 @@ import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { ids, owner as machineOwner, type TestServer, testServer, within } from "@earendil-works/p4/v1/testing";
 import { BackupProbe } from "../../../test/plugins/backup-probe/contract.ts";
 import { eventually } from "../../../test/until.ts";
-import { BackupKind, type TargetChoice } from "../contract.ts";
+import { BackupKind, type BackupTargetId, type TargetChoice } from "../contract.ts";
 import { BackupsList } from "../own.ts";
 import { backupOf, oneOf } from "./backup-world.ts";
 
@@ -126,7 +126,18 @@ describe("a session's backup", () => {
 			const synced = await eventually(
 				() =>
 					owner.root(async (ctx) => {
-						const list = await ctx.get(BackupsList, { workspace: pi, backup, screen: "e2e", state: "synced" });
+						const thing = withTicks(
+							await ctx.get(BackupKind.contract, { workspace: pi, thing: backup }),
+							"manage",
+						);
+						const chosen = thing?.target.value?.target ?? ("" as BackupTargetId);
+						const list = await ctx.get(BackupsList, {
+							workspace: pi,
+							backup,
+							screen: "e2e",
+							target: chosen,
+							state: "synced",
+						});
 						return (await list.list.watch(ctx)).value.rows.map((row) => row.session);
 					}, context),
 				(sessions) => sessions.includes(session),

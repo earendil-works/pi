@@ -29,6 +29,7 @@ import type { SyncFileSystem } from "@earendil-works/p4/v1/worker";
 import { storeWithWriter } from "../../../test/store-with-writer.ts";
 import { eventually } from "../../../test/until.ts";
 import { type BackupStatus, BackupTargetId } from "../contract.ts";
+import { stoppedMessage } from "../messages.ts";
 import { StoreUploads } from "../store-uploads.ts";
 import type { BackupUploader } from "../uploader.ts";
 
@@ -218,6 +219,25 @@ describe("a store's uploads", () => {
 		});
 	});
 
+	it("pause with off when backup is turned off after a pause for no target, though no uploader ran", async () => {
+		await withUploads(async ({ sw, made, reports }) => {
+			// Page audit round 2: on, with no place chosen ("no place chosen"); off; a place chosen while off. The last word
+			// stayed "no place chosen" though a place was chosen: off was said only by a store whose uploader had run.
+			await sw.set(true);
+			await eventually(
+				() => paused(reports, "no_target"),
+				(found) => found,
+			);
+			await sw.set(false);
+			await sw.setTarget(T1);
+			await eventually(
+				() => reports.at(-1)?.status.state,
+				(state) => state?.kind === "paused" && state.reason === "off",
+			);
+			assert.equal(made.length, 0, "no uploader ran");
+		});
+	});
+
 	it("feed each commit to the uploader, and send what is left once more when they end", async () => {
 		await withUploads(async ({ add, sw, made, end }) => {
 			await sw.setTarget(T1);
@@ -244,7 +264,11 @@ describe("a store's uploads", () => {
 				(n) => n === 1,
 			);
 			made[0]!.report({
-				state: { kind: "stopped", reason: "refused", error: "no" },
+				state: {
+					kind: "stopped",
+					reason: "refused",
+					problem: { message: stoppedMessage("refused"), details: "no" },
+				},
 				reportedAt: ids.epochMs(1),
 			});
 			await eventually(
@@ -321,7 +345,11 @@ describe("a store's uploads", () => {
 			// Its close (the final flush) reports stopped: the store is paused as it ends.
 			made[0]!.closing = () =>
 				made[0]!.report({
-					state: { kind: "stopped", reason: "invalid_target", error: "x" },
+					state: {
+						kind: "stopped",
+						reason: "invalid_target",
+						problem: { message: stoppedMessage("invalid_target"), details: "x" },
+					},
 					reportedAt: ids.epochMs(1),
 				});
 			armed = true;

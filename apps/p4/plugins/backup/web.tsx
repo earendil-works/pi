@@ -4,7 +4,7 @@
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { CloudIcon, Components, componentOf, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
-import { BackupSettings, BackupStatusLine } from "./backup-settings.tsx";
+import { BackupSettings, BackupStatusLine, SETTINGS_READ, STATUS_READ } from "./backup-settings.tsx";
 import { BackupKind } from "./contract.ts";
 import { RestoreBackup } from "./contract.web.ts";
 import { messages } from "./messages.ts";
@@ -17,8 +17,8 @@ export default defineFacet((_host, self) => {
 		title: messages.message("kindTitle"),
 		icon: CloudIcon,
 		views: [],
-		settings: { component: BackupSettings },
-		status: { component: BackupStatusLine },
+		settings: { component: BackupSettings, read: SETTINGS_READ },
+		status: { component: BackupStatusLine, read: STATUS_READ },
 	});
 	self.contribute(Components, [componentOf(RestoreBackup, RestoreCard)]);
 	self.contribute(Translations, messages.translations);
