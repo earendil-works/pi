@@ -19,7 +19,7 @@ export type RailWidth = {
 	readonly onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
 };
 
-/** The width the person set (px; `null`: the default). */
+/** The width the person set (px; `null`: the default; 0 kept as 0, the stylesheet clamping it to its minimum). */
 const Width = codingWeb.pageSlot<number | null>("rail-width", {
 	initial: null,
 	stored: { version: 1, schema: nullable(num()) },

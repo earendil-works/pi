@@ -248,6 +248,10 @@ slotOf(host, Draft, notebook).set(""); // the same outside React: read, set, sub
   or its own `parse` (another `version`, or a value refused, starts at `initial`), written through at each set; on a
   full storage the person's least recently used records go first; what never fits stays in page state. `remove`
   takes a part back to `initial` and removes its record (a target met denied).
+- A stored part's record is read once the page knows its person (`Me`, live from the page's start): a part read
+  before that answers `initial`, and its readers are told when the record comes in. A value you copy out once (a
+  snapshot taken as a list opens, the model picker's recent providers) is `initial` if taken that early; read it again
+  at the next use rather than keeping the first copy.
 - A stored slot holds JSON (`StoredSlotValue`): `null` says absence, since a record can't hold `undefined`
   (`pageSlot<number | null>("width", { initial: null, stored: { version: 1, schema: nullable(num()) } })`).
 - `stored: { …, evict: "last" }` is for the person's own words (the composer's draft): a full storage gives up such a

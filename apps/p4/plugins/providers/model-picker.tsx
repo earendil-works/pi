@@ -491,7 +491,8 @@ function useModelList(
 ) {
 	const [query, setQuery] = useState("");
 	const chosen = slotOf(useHost(), RecentProviders);
-	// Read when a list opens, not at each pick: the groups keep their order while the list is open.
+	// Read when a list opens, not at each pick: the groups keep their order while the list is open. A list opened before
+	// the page knows its person (`Me`) shows the order without the recent picks once (page.md, page slots).
 	const [recent, setRecent] = useState(() => recentOf(chosen.read()));
 	// Listed anew with each change of the rows, a model unchanged keeping its object: only its changed rows render.
 	const [listing, setListing] = useState(() => ({ models, listed: listedProviders(models) }));

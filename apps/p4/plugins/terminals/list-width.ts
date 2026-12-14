@@ -23,7 +23,7 @@ export type ListWidth = {
 	readonly onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
 };
 
-/** The width the person set (px; `null`: the default). */
+/** The width the person set (px; `null`: the default; 0 kept as 0, the stylesheet clamping it to its minimum). */
 const Width = terminalsWeb.pageSlot<number | null>("list-width", {
 	initial: null,
 	stored: { version: 1, schema: nullable(num()) },
