@@ -87,6 +87,10 @@ export const catalog = {
 		restoreCancelled: "Die Wiederherstellung wurde abgebrochen. Nichts hat sich geändert: Dieses Pi ist noch neu.",
 		restoreFailed: "Die Wiederherstellung ist fehlgeschlagen. Nichts hat sich geändert: Dieses Pi ist noch neu.",
 		restoreStaged: "Die Wiederherstellung ist fertig: Pi startet damit neu.",
+		restoreReloaded:
+			"Die Wiederherstellung wurde beendet: Das Sicherungs-Plugin wurde neu geladen. Nichts hat sich geändert: Dieses Pi ist noch neu.",
+		restoreStuck:
+			"Die Wiederherstellung ist nach dem Markieren des wiederhergestellten Pi fehlgeschlagen, und die Markierung ließ sich nicht entfernen. Pi nimmt jetzt keine Änderungen an, und sein nächster Start kann das wiederhergestellte Pi werden.",
 		restorePulling: (done: number, total: number) =>
 			total === 0
 				? "Dein Pi wird wiederhergestellt…"

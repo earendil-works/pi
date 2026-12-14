@@ -11,7 +11,18 @@
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import {
+	chmod,
+	type FileHandle,
+	mkdir,
+	mkdtemp,
+	open,
+	readdir,
+	readFile,
+	realpath,
+	rm,
+	writeFile,
+} from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it, type TestContext } from "node:test";
@@ -55,6 +66,7 @@ import {
 	thingsStore,
 } from "@earendil-works/p4/v1/testing";
 import { BackupProbe } from "../../../test/plugins/backup-probe/contract.ts";
+import { RestoreGate } from "../../../test/restore-gate.ts";
 import { storeWithWriter } from "../../../test/store-with-writer.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { SPACES, TestArea } from "../../../test/things/kinds.ts";
@@ -264,6 +276,8 @@ const heldTargetType = {
 							sessions: (_cursor: string | undefined, ctx: Context) =>
 								new Promise<never>((_resolve, reject) => {
 									const signal = ctx.abortSignal;
+									// Stopped already: no listener would hear it.
+									signal?.throwIfAborted();
 									signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
 								}),
 						} as unknown as SessionSyncStore,
@@ -355,49 +369,171 @@ describe("a restore under way", () => {
 		});
 	});
 
-	it("outlives its caller: a page going away stops waiting, not the restore", async () => {
-		// Opus's repro (Q6 r1): a dropped link or a released hold failed the restore.
-		await withBackup(
-			async (world) => {
-				await supervise(world.t.host);
-				const caller = withCancel(context);
-				const thing = await oneOf(world.t, BackupKind.name);
-				const waiting = world.t.root(
-					async (ctx) => {
-						const held = await ctx.get(
-							BackupKind.contract,
-							{ workspace: world.pi, thing },
-							{ readyTimeout: 500 },
-						);
-						return withTicks(held, "manage")!.restore(
-							{ target: { type: "held", settings: {} }, device: "a" },
-							ctx,
-						);
-					},
-					caller.context,
-					{ principal: world.owner },
+	it("outlives its caller: a page going away mid-pull stops waiting, and the restore stages and restarts by itself", async (t) => {
+		// Astra's probe (Q6 r2): the caller cancelled once the real folder listing started; no second Cancel or caller.
+		await withBackup(async (world) => {
+			await supervise(world.t.host);
+			await backedUp(world, "a");
+			const runtime = (await world.t.host.registry(ServerRuntime, context)).value;
+			const restart = t.mock.method(runtime, "restart", () => {});
+			const entered = Promise.withResolvers<void>();
+			const resume = Promise.withResolvers<void>();
+			const sessions = FileSystemSyncRemote.prototype.sessions;
+			t.mock.method(
+				FileSystemSyncRemote.prototype,
+				"sessions",
+				async function (this: FileSystemSyncRemote, ...args: Parameters<typeof sessions>) {
+					entered.resolve();
+					await resume.promise;
+					args[1].abortSignal?.throwIfAborted();
+					return sessions.call(this, ...args);
+				},
+			);
+			const caller = withCancel(context);
+			const waiting = asOwner(world, (backup) =>
+				backup.restore({ target: folderChoice(world), device: "a" }, caller.context),
+			);
+			await entered.promise;
+			try {
+				caller.cancel(new Error("the page went away"));
+				await assert.rejects(waiting, /the page went away/);
+			} finally {
+				resume.resolve();
+			}
+			const outcome = await eventually(
+				() => restoringOf(world),
+				(now) => now.kind === "staged" || now.kind === "failed",
+			);
+			assert.equal(outcome.kind, "staged", "losing the caller never stops a restore");
+			assert.ok(existsSync(join(stagedDir(world.dataDir), ".complete")));
+			await eventually(
+				() => restart.mock.callCount(),
+				(calls) => calls === 1,
+			);
+		});
+	});
+
+	it("outlives a caller cancelled while it takes the gate: the Pi takes changes again once it ends", async (t) => {
+		// Astra's probe (Q6 r1, P505), at the plugin's level.
+		await withBackup(async (world) => {
+			await supervise(world.t.host);
+			const caller = withCancel(context);
+			const real = RestoreGate.prototype.begin;
+			t.mock.method(RestoreGate.prototype, "begin", function (this: RestoreGate, ...args: Parameters<typeof real>) {
+				const begun = real.call(this, ...args);
+				queueMicrotask(() => caller.cancel());
+				return begun;
+			});
+			await assert.rejects(
+				asOwner(world, (backup) => backup.restore({ target: folderChoice(world), device: "a" }, caller.context)),
+			);
+			// The folder holds no backup of "a": the restore, on its own, fails and lets go of the Pi.
+			await eventually(
+				() => restoringOf(world),
+				(now) => now.kind === "failed",
+			);
+			await newSession(world, "after");
+		});
+	});
+
+	it("takes no Cancel while its mark is written, and stages and restarts", async (t) => {
+		// Astra's probe (Q6 r2).
+		await withBackup(async (world) => {
+			await backedUp(world, "a");
+			const runtime = (await world.t.host.registry(ServerRuntime, context)).value;
+			const restart = t.mock.method(runtime, "restart", () => {});
+			const held = await holdMark(t, world);
+			const restoring = restore(world, "a");
+			await held.entered;
+			try {
+				await refused(
+					asOwner(world, (backup, ctx) => backup.cancelRestore({}, ctx)),
+					"invalid",
+					"restoreStaged",
 				);
-				await eventually(
-					() => restoringOf(world),
-					(now) => now.kind === "pulling",
-				);
+			} finally {
+				held.resume.resolve();
+			}
+			await restoring;
+			assert.ok(existsSync(held.mark));
+			await eventually(
+				() => restart.mock.callCount(),
+				(calls) => calls === 1,
+			);
+		});
+	});
+
+	it("goes on to the restart when the backup plugin is reloaded while its mark is written", async (t) => {
+		// Astra's probe (Q6 r2): the old object's state, gone with the reload, rolled the committed restore back.
+		const caught = catchLoads(t);
+		const end = t.mock.method(RestoreGate.prototype, "end");
+		await withBackup(async (world) => {
+			await supervise(world.t.host);
+			await backedUp(world, "a");
+			const runtime = (await world.t.host.registry(ServerRuntime, context)).value;
+			const restart = t.mock.method(runtime, "restart", () => {});
+			const held = await holdMark(t, world);
+			const caller = withCancel(context);
+			const waiting = asOwner(world, (backup) =>
+				backup.restore({ target: folderChoice(world), device: "a" }, caller.context),
+			);
+			await held.entered;
+			try {
 				caller.cancel(new Error("the page went away"));
 				await assert.rejects(waiting);
-				// Still running: what ends it is its own cancel, which it then says.
-				await asOwner(world, (backup, ctx) => backup.cancelRestore({}, ctx));
-				const ended = await eventually(
-					() => restoringOf(world),
-					(now) => now.kind === "failed",
-				);
-				assert.deepEqual(
-					ended,
-					{ kind: "failed", problem: { message: messages.message("restoreCancelled"), details: "" } },
-					"ended by its cancel, not by the page going away",
-				);
-				await newSession(world, "after");
-			},
-			[heldTargetType],
-		);
+				await reloadBackup(world, caught);
+			} finally {
+				held.resume.resolve();
+			}
+			await eventually(
+				() => restart.mock.callCount() + end.mock.callCount(),
+				(calls) => calls > 0,
+			);
+			assert.ok(existsSync(held.mark), "the mark stands");
+			assert.equal(restart.mock.callCount(), 1, "the restart follows");
+			assert.equal(end.mock.callCount(), 0, "the Pi stays held");
+		});
+	});
+
+	it("takes the mark off and lets changes in when the mark's flush fails", async (t) => {
+		// Astra's probe (Q6 r2).
+		await withBackup(async (world) => {
+			await backedUp(world, "a");
+			const runtime = (await world.t.host.registry(ServerRuntime, context)).value;
+			const restart = t.mock.method(runtime, "restart", () => {});
+			const held = await holdMark(t, world);
+			const restoring = restore(world, "a");
+			await held.entered;
+			held.resume.reject(new Error("mark sync failed"));
+			await assert.rejects(restoring, /mark sync failed/);
+			assert.equal(existsSync(held.mark), false, "unmarked");
+			assert.equal(restart.mock.callCount(), 0, "no restart");
+			await newSession(world, "after");
+		});
+	});
+
+	it("says it is stuck, holding the Pi, when a mark that may be in can't be taken off", async (t) => {
+		// Astra's probe (Q6 r2): it said "Nothing changed" while a restart would take the staged Pi.
+		await withBackup(async (world) => {
+			await backedUp(world, "a");
+			const dir = stagedDir(world.dataDir);
+			const held = await holdMark(t, world);
+			const restoring = restore(world, "a");
+			await held.entered;
+			try {
+				await chmod(dir, 0o500);
+				held.resume.reject(new Error("mark sync failed"));
+				await refused(restoring, "invalid", "restoreStuck");
+				assert.ok(existsSync(held.mark), "the mark is still there");
+				await assert.rejects(newSession(world, "after"), restoreInProgress, "the Pi stays held");
+				assert.deepEqual(await restoringOf(world), {
+					kind: "stuck",
+					problem: { message: messages.message("restoreStuck"), details: "mark sync failed" },
+				});
+			} finally {
+				await chmod(dir, 0o700);
+			}
+		});
 	});
 
 	it("takes a cancel up to its mark: one while the target closes stages nothing", async (t) => {
@@ -495,6 +631,25 @@ describe("a restore under way", () => {
 		});
 	});
 
+	it("lets the Pi take changes again after a failure before the mark, even when staging can't be searched", async () => {
+		// Astra's probe (Q6 r2): it tried to unmark a mark it never wrote, failed, and kept the Pi held.
+		await withBackup(async (world) => {
+			await supervise(world.t.host);
+			const dir = stagedDir(world.dataDir);
+			await mkdir(dir);
+			await writeFile(join(dir, "unfinished"), "partial");
+			await chmod(dir, 0);
+			try {
+				await assert.rejects(restore(world, "a"), /EACCES/);
+			} finally {
+				await chmod(dir, 0o700);
+			}
+			assert.equal(existsSync(join(dir, ".complete")), false);
+			assert.equal((await restoringOf(world)).kind, "failed");
+			await newSession(world, "after");
+		});
+	});
+
 	it("is cancelled by a reload of the backup plugin before it is staged: the new one starts idle and may restore", async (t) => {
 		const caught = catchLoads(t);
 		await withBackup(
@@ -536,6 +691,31 @@ describe("a restore under way", () => {
 		});
 	});
 });
+
+/**
+ * Holds the restore after its mark is in place, before the staging folder's flush answers (as slow storage would): the
+ * flush waits for `resume`.
+ */
+async function holdMark(t: TestContext, world: BackupWorld) {
+	const entered = Promise.withResolvers<void>();
+	const resume = Promise.withResolvers<void>();
+	const probe = await open(world.dataDir, "r");
+	// Every file handle's class: the one `open` makes.
+	const prototype = Object.getPrototypeOf(probe) as FileHandle;
+	await probe.close();
+	const sync = prototype.sync;
+	const mark = join(stagedDir(world.dataDir), ".complete");
+	let held = false;
+	t.mock.method(prototype, "sync", async function (this: FileHandle) {
+		if (!held && existsSync(mark) && (await this.stat()).isDirectory()) {
+			held = true;
+			entered.resolve();
+			await resume.promise;
+		}
+		return sync.call(this);
+	});
+	return { entered: entered.promise, resume, mark };
+}
 
 /** The facets each host is loaded with, caught (by `catchLoads`) so a case can reload one plugin with new code. */
 type CaughtLoads = (host: TestServer["host"]) => readonly PluginFacet<P4Principal>[];

@@ -83,6 +83,9 @@ export const messages = backupPlugin.messages({
 		restoreCancelled: "The restore was cancelled. Nothing changed: this Pi is still new.",
 		restoreFailed: "The restore failed. Nothing changed: this Pi is still new.",
 		restoreStaged: "The restore is done: Pi restarts into it.",
+		restoreReloaded: "The restore stopped: the backup plugin was reloaded. Nothing changed: this Pi is still new.",
+		restoreStuck:
+			"The restore failed after marking the restored Pi, and the mark couldn't be removed. Pi takes no changes now, and its next start may become the restored Pi.",
 		restorePulling: (done: number, total: number) =>
 			total === 0 ? "Restoring your Pi…" : `Restoring your Pi… ${done} of ${total} sessions`,
 		restoreElsewhere: "Changes made elsewhere during the restore are not kept.",

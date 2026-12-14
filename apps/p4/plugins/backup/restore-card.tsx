@@ -6,15 +6,16 @@
 // then Restore (`restore`): the server stages that Pi and restarts into it. Meanwhile the card shows how far the restore
 // is (`restoring`: how many of the sessions are in), that changes made elsewhere meanwhile are not kept, and Cancel
 // (`cancelRestore`). The restore runs on the server whether or not the page stays: its Cancel, a reload of the backup
-// plugin, or the process ending stop it before it is staged. A failed or cancelled restore says why above the steps,
-// the Pi still new. Once staged the
+// plugin, or the process ending stop it before it is staged. A failed or stopped restore says why above the steps,
+// the Pi still new; a stuck one (its mark couldn't be removed) says so with no steps: the Pi's next start may become
+// the restored Pi. Once staged the
 // card waits for the page's connection to go and come back (`PageConnection`: the server restarted, as the restored
 // Pi) and reloads the page into it. Nothing
 // for anyone else, and nothing once the Pi is in use: a restore replaces the Pi whole. A read the card needs that fails
 // (Pi's info, the backup thing's listing or hold) says why on the card, to the owner only.
 
 import { Button, Card, Heading, Stack, Text } from "@earendil-works/elanor-react";
-import { idOf, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
+import { idOf, PI_WORKSPACE, type Problem, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { Location } from "@earendil-works/p4/v1/harness";
 import {
 	type Access,
@@ -117,7 +118,7 @@ function Steps({
 	readonly held: Held<typeof BackupKind.contract, typeof RESTORING>;
 }) {
 	const { t } = useMessages(messages);
-	const text = useMessageText();
+	const problemText = useProblemText();
 	const manage = held.can.manage;
 	const progress = held.data.restoring;
 	const action = useAction(held);
@@ -138,6 +139,7 @@ function Steps({
 	if (progress.kind === "pulling")
 		return <Pulling done={progress.done} held={held} manage={manage} total={progress.total} />;
 	if (progress.kind === "staged") return <Restored />;
+	if (progress.kind === "stuck") return <Stuck problem={progress.problem} />;
 	const look = async (target: TargetChoice) => {
 		const found = await action.run((ctx) => manage.backupsIn(target, ctx));
 		if (found.kind === "done") setStep({ kind: "whose", target, backups: found.value });
@@ -152,15 +154,7 @@ function Steps({
 				<Heading level={2} size={4}>
 					{t("restoreTitle")}
 				</Heading>
-				{progress.kind === "failed" ? (
-					<ErrorLine
-						text={
-							progress.problem.details === ""
-								? text(progress.problem.message)
-								: `${text(progress.problem.message)} (${progress.problem.details})`
-						}
-					/>
-				) : null}
+				{progress.kind === "failed" ? <ErrorLine text={problemText(progress.problem)} /> : null}
 				{step.kind === "where" ? (
 					<>
 						<Text>{t("restoreWhy")}</Text>
@@ -253,6 +247,32 @@ function Pulling({
 			</Stack>
 		</Card>
 	);
+}
+
+/**
+ * A restore stuck (`stuck`): it failed once its mark may have been written, and the mark couldn't be removed. The Pi
+ * stays held and its next start may become the restored Pi: the card says so, with no steps to try again.
+ */
+function Stuck({ problem }: { readonly problem: Problem }) {
+	const { t } = useMessages(messages);
+	const problemText = useProblemText();
+	return (
+		<Card data-backup-restore="stuck">
+			<Stack gap="medium">
+				<Heading level={2} size={4}>
+					{t("restoreTitle")}
+				</Heading>
+				<ErrorLine text={problemText(problem)} />
+			</Stack>
+		</Card>
+	);
+}
+
+/** A problem's text in the reader's words, with its details after it. */
+function useProblemText(): (problem: Problem) => string {
+	const text = useMessageText();
+	return (problem) =>
+		problem.details === "" ? text(problem.message) : `${text(problem.message)} (${problem.details})`;
 }
 
 /** A restore staged: the card that waits for the restarted Pi and reloads into it. */

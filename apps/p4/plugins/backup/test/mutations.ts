@@ -110,7 +110,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Q6: a cancelled or failed restore lets changes in again",
 		file: `${B}/onboarding.ts`,
-		find: "if (unmarked) await things.endRestore({ restore: gate }, BACKGROUND_CONTEXT);",
+		find: "\t\tawait things.endRestore({ restore: gate }, BACKGROUND_CONTEXT);\n",
 		replace: "",
 		tests: [`${B}/test/onboarding.test.ts`],
 		fails: "a restore is already under way",
@@ -122,6 +122,24 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: '\t\town.phase = "committing";',
 		tests: [`${B}/test/onboarding.test.ts`],
 		fails: "Missing expected rejection",
+	},
+	{
+		rule: "Q6: a reload during the mark never rolls the restore back",
+		file: `${B}/onboarding.ts`,
+		find: "if (!closed) progress.set(now);",
+		replace: "progress.set(now);",
+		tests: [`${B}/test/onboarding.test.ts`],
+		// The old object's state, gone, threw on the restore's last word: the wait for the restart never passes.
+		fails: "eventually: 0 did not pass",
+	},
+	{
+		rule: 'Q6: a mark that can\'t be taken off is stuck, never "nothing changed"',
+		file: `${B}/onboarding.ts`,
+		find: 'const problem = { message: messages.message("restoreStuck"), details: describe(error) };',
+		replace: 'const problem = { message: messages.message("restoreFailed"), details: describe(error) };',
+		tests: [`${B}/test/onboarding.test.ts`],
+		// The refusal's key isn't `restoreStuck`: the refused check prints the error it caught.
+		fails: "backup: the staged Pi could not be unmarked: mark sync failed",
 	},
 	{
 		rule: "ERNDL-1160: a restore marks what it staged complete",

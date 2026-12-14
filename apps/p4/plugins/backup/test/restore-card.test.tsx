@@ -2,7 +2,8 @@
 // name are told apart by when each last backed up and its sessions, in the order `backupsIn` gives (newest first), no
 // device id shown; one of today or yesterday says so with the time of day; a backup the target kept no time for says
 // so; the backup thing's hold failing says why on the card instead of drawing nothing; a restore under way shows how far
-// it is, that changes made elsewhere are not kept, and Cancel, and a cancelled one says so above the steps. The browser twin
+// it is, that changes made elsewhere are not kept, and Cancel, and a cancelled one says so above the steps; a stuck one
+// says the Pi stays held, with no steps. The browser twin
 // (`restore-card.test.ts`) shows the card on a fresh Pi's home, at both widths.
 
 import assert from "node:assert/strict";
@@ -211,4 +212,51 @@ it("shows how far a restore is with Cancel, and a cancelled one says so above th
 	await waitFor(() =>
 		assert.match(document.querySelector("[data-backup-restore]")?.textContent ?? "", /The restore was cancelled/),
 	);
+});
+
+it("says a stuck restore holds the Pi, with no steps to try again", async (t) => {
+	// Astra's probe (Q6 r2): a mark that couldn't be removed said "Nothing changed" and offered a retry.
+	const problem = { message: messages.message("restoreStuck"), details: "mark sync failed" };
+	const page = await pageStandIns(
+		{
+			builtIns: ["things"],
+			facets: [{ name: "backup-test-texts", facet: TEXTS }],
+			as: { person: ids.person("anna"), name: "Anna", owner: true },
+			tree: {
+				workspace: ids.workspace("pi"),
+				kind: ids.kind("pi.things.pi"),
+				name: "Pi",
+				things: [
+					{ thing: ids.thing("backup", BackupKind), kind: BackupKind.name, name: "Backup", ticks: ["manage"] },
+				],
+			},
+			components: [componentOf(LocationPicker, () => null)],
+			serve: [
+				standIn(BackupKind, () => ({
+					enabled: () => constant(false),
+					target: () => constant(null),
+					server: () => constant(null),
+					counts: () => constant({ synced: 0, retrying: 0, paused: 0, stopped: 0 }),
+					setEnabled: async () => null,
+					setTarget: async () => null,
+					restore: async () => null,
+					isNew: async () => true,
+					backupsIn: async () => [],
+					restoring: () => constant({ kind: "stuck", problem }),
+					cancelRestore: async () => null,
+				})),
+			],
+		},
+		context,
+	);
+	t.after(() => page.close(context));
+	page.render(<RestoreCard />);
+	const said = await waitFor(() => {
+		const card = document.querySelector('[data-backup-restore="stuck"]');
+		assert.ok(card !== null);
+		return card.textContent ?? "";
+	});
+	assert.match(said, /the mark couldn't be removed/);
+	assert.match(said, /mark sync failed/);
+	assert.ok(document.querySelector("[data-backup-restore-radius]") === null, "no steps to try again");
 });
