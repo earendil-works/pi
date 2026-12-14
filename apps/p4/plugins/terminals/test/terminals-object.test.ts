@@ -161,9 +161,9 @@ describe("renaming", () => {
 });
 
 describe("the declaration", () => {
-	it("changes only with its version: 2 took a location of either system's spelling", () => {
-		// Astra A, round 1: version 1's fingerprint changed with the Windows locations, its version not.
+	it("changes only with its version: 3 took a location of either system's spelling", () => {
+		// Astra A, round 1: the fingerprint changed with the Windows locations, its version not (2 is main's own list).
 		const { name, version, fingerprint } = Terminals;
-		assert.deepEqual([name, version, fingerprint], ["pi.terminals.terminals", 2, "227236e8cc7161b9"]);
+		assert.deepEqual([name, version, fingerprint], ["pi.terminals.terminals", 3, "c594cf2686859565"]);
 	});
 });
