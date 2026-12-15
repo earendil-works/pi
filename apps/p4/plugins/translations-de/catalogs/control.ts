@@ -9,6 +9,8 @@ export const catalog = {
 	messages: {
 		noWork:
 			"Zum Anwenden von Änderungen und Neustarten benötigen die Agenten dieser Sitzung das Recht, auf diesem Gerät zu arbeiten.",
+		notStartable: (problems: string) =>
+			`Nicht neu gestartet: Der Server würde mit dem Checkout in seinem jetzigen Zustand nicht starten, daher läuft er weiter.\n${problems}`,
 		cardApplying: "Plugin-Änderungen werden angewendet",
 		cardApplied: "Plugin-Änderungen angewendet",
 		cardApplyFailed: "Anwenden fehlgeschlagen",

@@ -103,8 +103,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a rerun of the agents' restart after the restart asks no second one (in a browser)",
 		file: `${C}/worker.ts`,
-		find: "if ((await api.memo(RESTART_FROM, now, context)) !== now) return true;",
-		replace: "",
+		find: "if ((await api.memo(RESTART_FROM, now, context)) !== now)",
+		replace: "if (false)",
 		tests: [`${C}/test/agent-e2e.test.ts`],
 		// Each rerun restarts the server again: the case fails on the third server, its teardown stops the Pi.
 		fails: "the server restarted again",
