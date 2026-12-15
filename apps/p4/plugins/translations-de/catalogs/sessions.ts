@@ -49,7 +49,7 @@ export const catalog = {
 		whereItWorks: "Wo die Sitzung arbeitet",
 		thisDevice: "Dieses Gerät",
 		machineFolder: (first: string, second: string) => `${first} · ${second}`,
-		folderOn: (folder: string, machine: string) => `${folder} auf ${machine}`,
+		folderOn: (folder: string) => `${folder} auf`,
 		machineHeading: "Rechner",
 		folderOnMachine: (machine: string) => `Ordner auf ${machine}`,
 		machineOffline: "offline",

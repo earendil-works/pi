@@ -5,15 +5,16 @@
 import { type FolderPath, fromHome, type WorkspaceId } from "@earendil-works/p4/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { Files } from "@earendil-works/p4/v1/files";
-import { useHeld, useMessages, useMessageText, useThings } from "@earendil-works/p4/v1/web";
+import { ComputerIcon, useHeld, useMessages, useMessageText, useThings } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import { useMemo } from "react";
 import type { LocationPickerProps } from "./contract.web.ts";
+import styles from "./location-picker.module.css";
 import { messages } from "./messages.ts";
 
 /**
  * A location in plain words: the machine and the folder (a pill and an icon's tooltip: machine first; a phrase:
- * "~/webshop on build-box"; a row: folder first; a header's line: machine first, on This device the folder alone, as
+ * "~/webshop on 🖥 build-box"; a row: folder first; a header's line: machine first, on This device the folder alone, as
  * the session's read-only line), the folder as `~/…` below the machine's home once known; `null` This device's home
  * (`~`), or `empty`'s words.
  */
@@ -44,7 +45,14 @@ function Words({ workspace, value, look }: Pick<LocationPickerProps, "workspace"
 				(machines === undefined ? "" : t("machineGone")));
 	const folder = value === null ? HOME : shortened(value.folder, home);
 	if (look === "row") return <>{t("machineFolder", folder, machine)}</>;
-	if (look === "phrase") return <>{t("folderOn", folder, machine)}</>;
+	// The computer icon marks the machine: "~/webshop on 🖥 build-box".
+	if (look === "phrase")
+		return (
+			<>
+				{t("folderOn", folder)} <ComputerIcon className={styles.machineIcon} />
+				{machine}
+			</>
+		);
 	// This device is where p4 runs: on a header's line its folder alone says where.
 	const here = value === null || (devices.kind === "ready" && devices.rows.some((row) => row.thing === value.machine));
 	return <>{look === "line" && here ? folder : t("machineFolder", machine, folder)}</>;

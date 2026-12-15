@@ -35,13 +35,14 @@ export function LocationPickerView({ workspace, value, onChange, empty, look }: 
 		) : look === "icon" ? (
 			<LocationIcon data-sessions-location="" label={t("whereItWorks")} tip={words} />
 		) : look === "pill" || look === "phrase" ? (
+			// The phrase's words carry the computer icon before the machine; the pill's leads.
 			<Button
 				className={styles.pill}
 				data-sessions-location=""
 				density="compact"
 				hierarchy="tertiary"
 				iconEnd={<KeyboardArrowDownIcon />}
-				iconStart={<ComputerIcon />}
+				iconStart={look === "pill" ? <ComputerIcon /> : undefined}
 			>
 				<span className={styles.words}>{words}</span>
 			</Button>

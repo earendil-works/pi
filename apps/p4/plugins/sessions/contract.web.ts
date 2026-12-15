@@ -67,9 +67,9 @@ export type LocationPickerProps = {
 	/** The words where `value` `null` is no location yet (a project's "Choose a folder"); none: This device's home. */
 	readonly empty?: MessageData;
 	/**
-	 * A ghost pill ("🖥 This device · ~ ▾": a restore's target), a ghost pill in a sentence, folder first ("🖥 ~/webshop
-	 * on build-box ▾": the start composer's "…, working in"), a settings row's value ("~ · This device ›"), or a session
-	 * header's line ("slayer · ~/code/pi": the line under its title), or a toolbar's ghost computer icon whose tooltip says
+	 * A ghost pill ("🖥 This device · ~ ▾": a restore's target), a ghost pill in a sentence, folder first, the icon at the
+	 * machine ("~/webshop on 🖥 build-box ▾": the start composer's "…, working in"), a settings row's value ("~ · This
+	 * device ›"), or a session header's line ("slayer · ~/code/pi": the line under its title), or a toolbar's ghost computer icon whose tooltip says
 	 * where ("slayer · ~/code/pi": a session composer's footer).
 	 */
 	readonly look: "pill" | "phrase" | "row" | "line" | "icon";
