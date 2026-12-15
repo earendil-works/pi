@@ -20,6 +20,7 @@
 // declaration's `parse` (a part's record is read through the declaration whose handle reads it next) and the parts of
 // a version a newer stored version replaced. Once the person is known every waiting part is ready (its remove done,
 // then its set written, else its record left to read, in use for those writes' evictions) before any reader is told.
+// A record still to be read that any write evicts is kept on its part for that read (and stays evicted).
 // Browser only, exported from `/v1/web`.
 
 import { useHost } from "@earendil-works/chord/react";
@@ -217,8 +218,8 @@ export class Slots {
 	#person: PersonId | null | undefined;
 	/** Whether the page's `Me` is followed (from the first stored part met, until the person is known). */
 	#following = false;
-	/** The records the page opens as the person becomes known, by storage name, while `#known` writes its sets. */
-	#opening: ReadonlyMap<string, Part<SlotValue>> | undefined;
+	/** Whether `#known` is writing the sets queued before the person was known (the records opened count as used). */
+	#flushing = false;
 
 	constructor(host: HoldingHost, storage: SlotStorageArea | undefined, now: () => number) {
 		this.#host = host;
@@ -260,8 +261,9 @@ export class Slots {
 				kept.touched = "set";
 				// A set waiting for the person is written as its last setter's declaration keeps it.
 				kept.evict = stored?.evict;
-				// The page's value replaces the record from now on.
+				// The page's value replaces the record from now on (and one kept from an eviction).
 				if (kept.record === "unread") kept.record = "met";
+				kept.evicted = undefined;
 				// Stored before the readers are told: a write one of them makes then is the one that stays.
 				const saved = stored === undefined || this.#write(slot.name, part, stored, value);
 				// Readers told of this change need no telling of the record met with the person.
@@ -272,6 +274,7 @@ export class Slots {
 				if (kept.retired) return;
 				kept.touched = "removed";
 				if (kept.record === "unread") kept.record = "met";
+				kept.evicted = undefined;
 				if (stored !== undefined) this.#remove(slot.name, part);
 				if (state.set(slot.initial)) kept.toldPending = false;
 			},
@@ -394,8 +397,8 @@ export class Slots {
 	 * The person is known (`null`: no person): every live part waiting for it is met, and only then are the untouched
 	 * ones' readers told to read again, so a reader acting on another part finds that one ready too. The removes the page
 	 * made go first, then its sets are written; an untouched part's record is left to read at its next read, and is in
-	 * use now for those writes' evictions (the most recent of its class), so a set evicts no record the page is opening
-	 * before others; one it must evict anyway is kept for that read (`#fits`). A reader already told of a change by a
+	 * use now for those writes' evictions (the most recent of its class, where it is of the part's version), so a set
+	 * evicts no record the page is opening before others of its class (`#evictionOrder`). A reader already told of a
 	 * set meanwhile is not told again, nor one of a part retired meanwhile. Parts a newer version retired are none of
 	 * the names' any more: nothing of them is kept for this.
 	 */
@@ -404,7 +407,7 @@ export class Slots {
 		this.#person = person;
 		this.#following = false;
 		const sets: (readonly [string, string, RecordKind, Part<SlotValue>])[] = [];
-		const opening = new Map<string, Part<SlotValue>>();
+		const opening: Part<SlotValue>[] = [];
 		for (const [name, named] of this.#names) {
 			for (const [part, made] of named.parts) {
 				if (made.record !== "waiting") continue;
@@ -421,14 +424,14 @@ export class Slots {
 						if (person === null) break;
 						made.record = "unread";
 						made.toldPending = true;
-						opening.set(recordName(person, name, part), made);
+						opening.push(made);
 				}
 			}
 		}
-		this.#opening = opening;
+		this.#flushing = true;
 		for (const [name, part, kind, made] of sets) this.#write(name, part, kind, made.kept.read());
-		this.#opening = undefined;
-		for (const made of opening.values()) {
+		this.#flushing = false;
+		for (const made of opening) {
 			if (made.retired || !made.toldPending) continue;
 			made.toldPending = false;
 			made.kept.tell();
@@ -460,7 +463,8 @@ export class Slots {
 
 	/**
 	 * Writes `text` as `record`; on a quota failure evicts `person`'s other records one at a time (`#evictionOrder`),
-	 * retrying, and writes the evicted back when it never fits. Answers whether it was written.
+	 * retrying, and writes the evicted back when it never fits. Answers whether it was written. A record evicted whose
+	 * part is still to read it (unread, of its version) is kept on the part for that read, whichever write evicted it.
 	 */
 	#fits(person: PersonId, record: string, text: string): boolean {
 		const storage = this.#storage!;
@@ -473,10 +477,10 @@ export class Slots {
 			storage.removeItem(victim);
 			evicted.push([victim, old]);
 			if (tryWrite(storage, record, text) !== "written") continue;
-			// A record the page is opening, evicted: kept for the read that opens it.
 			for (const [name, kept] of evicted) {
-				const opened = this.#opening?.get(name);
-				if (opened !== undefined) opened.evicted = recordOf(kept);
+				const read = recordOf(kept);
+				const unread = read === undefined ? undefined : this.#unreadPart(person, name, read);
+				if (unread !== undefined) unread.evicted = read;
 			}
 			return true;
 		}
@@ -497,10 +501,24 @@ export class Slots {
 			const name = storage.key(index);
 			if (name === null || name === except || !name.startsWith(prefix)) continue;
 			const record = this.#stored(name);
-			const lastUse = this.#opening?.has(name) ? Number.POSITIVE_INFINITY : (record?.lastUse ?? 0);
+			const opening = this.#flushing && record !== undefined && this.#unreadPart(person, name, record) !== undefined;
+			const lastUse = opening ? Number.POSITIVE_INFINITY : (record?.lastUse ?? 0);
 			found.push({ name, last: record?.evict === "last", lastUse });
 		}
 		return found.sort((a, b) => Number(a.last) - Number(b.last) || a.lastUse - b.lastUse).map(({ name }) => name);
+	}
+
+	/**
+	 * The live part whose record `name` (`person`'s, `recordName`'s form) is, where that part is still to read it and
+	 * `record` is of its version: a quota failure's victim the page has not opened yet.
+	 */
+	#unreadPart(person: PersonId, name: string, record: SlotRecord): Part<SlotValue> | undefined {
+		// The slot's name holds no `:`; the part, last, may hold any.
+		const rest = name.slice(`${RECORD}:${person}:`.length);
+		const end = rest.indexOf(":");
+		const named = this.#names.get(rest.slice(0, end));
+		const made = named?.parts.get(rest.slice(end + 1));
+		return made?.record === "unread" && named?.version === record.version ? made : undefined;
 	}
 
 	/** Record `name` as stored (`undefined`: none, unreadable, or storage refused). */
