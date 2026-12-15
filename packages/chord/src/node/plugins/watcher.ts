@@ -40,7 +40,15 @@ import {
 	samePlugin,
 } from "./discover.ts";
 import { PackageRecords } from "./package-records.ts";
-import { type BuildView, type RunningRecord, RunningRecords, testsOf, viewedParts, viewOf } from "./running-records.ts";
+import {
+	type BuildView,
+	type RunningRecord,
+	RunningRecords,
+	testFoldersRead,
+	testsOf,
+	viewedParts,
+	viewOf,
+} from "./running-records.ts";
 import type { PluginScript } from "./runtime.ts";
 
 /**
@@ -257,7 +265,7 @@ export class PluginWatcher extends Source {
 			this.#latch([built.plugin]);
 			return "kept";
 		}
-		const tests = testsReadBy(built, start.skipped);
+		const tests = testFoldersRead(built, start.skipped);
 		if (tests.length > 0) {
 			for (const dir of tests) this.#testsRead.add(dir);
 			this.#skipTests(this.#discovery.plugins);
@@ -695,18 +703,6 @@ export class PluginWatcher extends Source {
 			this.batch.within(() => this.changed(), BACKGROUND_CONTEXT);
 		});
 	}
-}
-
-/** The test folders of `skipped` `built` read a file in or went through a link in (the link itself among them). */
-function testsReadBy(built: Extract<BuiltFacet, { kind: "script" }>, skipped: ReadonlySet<string>): string[] {
-	const found = new Set<string>();
-	for (const path of [...built.inputs.map(({ file }) => file), ...built.links])
-		for (let at = path; at !== dirname(at); at = dirname(at))
-			if (skipped.has(at)) {
-				found.add(at);
-				break;
-			}
-	return [...found];
 }
 
 /** The plugin directories `before` had and `now` has not (a single-file plugin has no directory of its own). */

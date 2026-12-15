@@ -576,7 +576,7 @@ describe("one scan for a start: watches before listings, rescans of parts, skipp
 		}
 	});
 
-	it("skips a directory: no listing names it, no event there rescans the tree; a directory target there lists it; unskipped, a rescan finds it", async () => {
+	it("skips a directory's contents: it stays its parent's name, no event beneath it rescans the tree; a directory target there lists it; unskipped, a rescan finds them", async () => {
 		const root = await tempRoot();
 		const tests = join(root, "p", "test");
 		await mkdir(tests, { recursive: true });
@@ -592,17 +592,18 @@ describe("one scan for a start: watches before listings, rescans of parts, skipp
 			]);
 			seen.watcher.skip(new Set([tests]));
 			expect([...filesIn(seen.watcher.layout(), root)]).toEqual([join(root, "p", "worker.ts")]);
-			// Nothing of it is kept: no target covers it, so nothing is known there.
-			expect(seen.watcher.state(tests)).toBeUndefined();
+			// It stays its parent's entry; nothing beneath it is kept: no target covers it, so nothing is known there.
+			expect(seen.watcher.layout().names.get(join(root, "p"))?.has("test")).toBe(true);
+			expect(seen.watcher.state(tests)).toEqual({ kind: "other" });
+			expect(seen.watcher.state(join(tests, "a.test.ts"))).toBeUndefined();
 			await settleFileEvents();
 			const listed = listings(seen.watcher);
-			// An event there asks for no scan (its parent's, naming it, here): the sweep after it is the only one listing the
-			// root.
+			// An event beneath it (as a recursive watch names one, here on its parent's watch) asks for no scan: the sweep
+			// after it is the only one listing the root.
 			await andDebounce(async () => {
-				await rm(tests, { recursive: true });
-				await mkdir(tests);
-				await writeFile(join(tests, "a.test.ts"), "");
 				await writeFile(join(tests, "b.test.ts"), "");
+				for (const { dir, listener } of watches.made)
+					if (dir === join(root, "p")) listener("rename", "test/b.test.ts");
 				await settleFileEvents();
 			});
 			await seen.watcher.sweep(context);
@@ -614,7 +615,7 @@ describe("one scan for a start: watches before listings, rescans of parts, skipp
 			expect(listed.map(({ path }) => path)).not.toContain(tests);
 			// A test file a facet reads: its directory watched alone.
 			seen.watcher.watchDirectory(tests);
-			await seen.watcher.scannedOver(tests, context);
+			await seen.watcher.sweep(context);
 			expect([...(seen.watcher.layout().names.get(tests) ?? [])].sort()).toEqual(["a.test.ts", "b.test.ts"]);
 			seen.watcher.unwatchDirectory(tests);
 			seen.watcher.skip(new Set());
@@ -691,7 +692,30 @@ describe("rescans of parts keep a directory's listing true to its entries", () =
 		}
 	});
 
-	it("never joins a skipped directory to its parent's listing, held alone and scanned", async () => {
+	it("joins a subtree part, its parent new too, to the listings: removed, a verify finds it gone", async () => {
+		const root = await tempRoot();
+		const file = join(root, "new", "dir", "x.ts");
+		watches.deaf = true;
+		const { watcher } = watcherOf();
+		try {
+			watcher.watchTree(root);
+			await watcher.verify(context);
+			await mkdir(join(root, "new", "dir"), { recursive: true });
+			await writeFile(file, "one");
+			watcher.want(file);
+			await watcher.rescan([{ kind: "tree", path: join(root, "new", "dir") }], context);
+			expect(watcher.state(file)?.kind).toBe("file");
+			expect([...filesIn(watcher.layout(), root)]).toEqual([file]);
+			await rm(join(root, "new"), { recursive: true });
+			await watcher.verify(context);
+			expect(watcher.state(file)).toEqual({ kind: "gone" });
+		} finally {
+			watches.deaf = false;
+			watcher.close();
+		}
+	});
+
+	it("keeps a skipped directory its parent's name, held alone and scanned, and nothing beneath it in a tree", async () => {
 		const root = await tempRoot();
 		const tests = join(root, "p", "test");
 		await mkdir(tests, { recursive: true });
@@ -704,8 +728,11 @@ describe("rescans of parts keep a directory's listing true to its entries", () =
 			watcher.skip(new Set([tests]));
 			watcher.watchDirectory(tests);
 			await watcher.rescan([{ kind: "directory", path: tests }], context);
-			expect(watcher.layout().names.get(join(root, "p"))?.has("test")).toBe(false);
-			expect([...filesIn(watcher.layout(), root)]).toEqual([]);
+			expect(watcher.layout().names.get(join(root, "p"))?.has("test")).toBe(true);
+			expect([...(watcher.layout().names.get(tests) ?? [])]).toEqual(["fixture.ts"]);
+			watcher.unwatchDirectory(tests);
+			expect(watcher.layout().names.get(join(root, "p"))?.has("test")).toBe(true);
+			expect(watcher.layout().names.get(tests)).toBeUndefined();
 		} finally {
 			watches.deaf = false;
 			watcher.close();

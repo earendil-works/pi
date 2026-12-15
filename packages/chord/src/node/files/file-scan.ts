@@ -7,9 +7,9 @@
 // left out; one whose stat had no answer stays, so a later listing without it removes it), and a directory gone takes
 // with it what the snapshot had beneath it and what this scan saw there. A stat, listing or read that finds no
 // descriptor is no answer: what was seen there stays, and a path never seen is recorded as not known yet, never as
-// absent. It tells which targets' own entries had an answer. Its listings leave out the directories the watcher skips
-// (a plugin's tests), and each directory is announced before it is listed (the watcher watches it first: a change
-// after the listing is an event, one before it is in the listing).
+// absent. It tells which targets' own entries had an answer. A directory the watcher skips (a plugin's tests) is seen as
+// its parent's entry, never listed by a tree; and each directory is announced before it is listed (the watcher watches
+// it first: a change after the listing is an event, one before it is in the listing).
 
 import type { BigIntStats } from "node:fs";
 import { basename, dirname } from "node:path";
@@ -64,7 +64,10 @@ export type Scan = {
  * before it is listed.
  */
 export type ScanAround = {
-	/** Directories no listing names and no tree covers (a directory target there still lists its own entries). */
+	/**
+	 * Directories seen as their parents' entries but never listed by a tree (a directory target there still lists its
+	 * own entries).
+	 */
 	readonly skipped: ReadonlySet<string>;
 	/** Told of each directory, with its identity, right before it is listed. */
 	readonly listing: (dir: string, identity: string) => void;
@@ -196,6 +199,8 @@ class ScanRun {
 
 	/** How deep the directory at `path` is listed: a tree's everything, a directory target's own entries, else as reached. */
 	#depthOf(path: string, inherited: Depth): Depth {
+		// A skipped directory is its parent's entry, listed only by a directory target there.
+		if (this.#around.skipped.has(path)) return this.#depths.get(path) ?? "none";
 		return inherited === "tree" ? "tree" : (this.#depths.get(path) ?? inherited);
 	}
 
@@ -244,10 +249,9 @@ class ScanRun {
 			return "there";
 		}
 		if (listing.kind === "gone") return this.#gone(path);
-		// Neither `node_modules`, `.git` nor a skipped directory is a name of any listing: every target lists a directory
-		// alike, whatever the depth it lists it to.
-		const { skipped } = this.#around;
-		const listed = listing.names.filter((name) => !IGNORED.has(name) && !skipped.has(joinPath(path, name)));
+		// Neither `node_modules` nor `.git` is a name of any listing: every target lists a directory alike, whatever the
+		// depth it lists it to.
+		const listed = listing.names.filter((name) => !IGNORED.has(name));
 		const present = new Set(listed);
 		this.#listed.set(path, present);
 		for (const name of previous ?? []) if (!present.has(name)) this.#gone(joinPath(path, name));
@@ -337,8 +341,8 @@ class ScanRun {
 			const entry = this.updates.has(parent) ? this.updates.get(parent) : this.#entries.get(parent);
 			if (entry?.kind !== "directory" || entry.names === undefined) continue;
 			const name = basename(path);
-			// Named as a listing names entries: never `node_modules`, `.git` or a skipped directory.
-			if (IGNORED.has(name) || this.#around.skipped.has(path)) continue;
+			// Named as a listing names entries: never `node_modules` or `.git`.
+			if (IGNORED.has(name)) continue;
 			const outcome = await this.outcome(path);
 			if ((outcome === "there") === entry.names.has(name) || outcome === "unknown") continue;
 			const names = new Set(entry.names);

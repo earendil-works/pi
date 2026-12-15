@@ -13,7 +13,7 @@
 // scan: a change before the watch is in the listing, one after it is an event, so a watch made by a scan asks for no
 // rescan. A watch that cannot be made for want of resources (the system's limit) is reported once, every watch stops,
 // and sweeps still see everything. A rescan of some paths scans those paths (a subtree, a directory's entries, a
-// file), not the trees covering them; directories the owner skips (`skip`) are no part of a tree.
+// file), not the trees covering them; what lies beneath a directory the owner skips (`skip`) is no part of a tree.
 
 import { type FSWatcher, lstatSync, watch } from "node:fs";
 import { dirname, join, sep } from "node:path";
@@ -190,8 +190,9 @@ export class FileWatcher {
 	}
 
 	/**
-	 * Skips `dirs` from now on (`FileSnapshot.skip`): no tree lists or watches them, and an event there concerns only a
-	 * directory target there. A directory skipped before and not now is found by a rescan of the trees.
+	 * Skips the contents of `dirs` from now on (`FileSnapshot.skip`): each stays its parent's entry, but no tree lists or
+	 * watches it, and an event beneath it concerns only a directory target there. A directory skipped before and not now
+	 * is found by a rescan of the trees.
 	 */
 	skip(dirs: ReadonlySet<string>): void {
 		if (this.#closing.signal.aborted) return;
@@ -528,7 +529,7 @@ export class FileWatcher {
 			const named = join(dir, parts[0]!);
 			if (this.#watchedWays.has(named)) this.#suspects.add(named);
 		}
-		// What lies in a skipped directory is no tree's (a directory target there still is).
+		// What lies beneath a skipped directory is no tree's (a directory target there still is); the directory itself is.
 		const skipped = parts !== undefined && this.#snapshot.skips(join(dir, ...parts));
 		for (const target of this.#snapshot.targets())
 			if (concerns(target, dir, parts) && !(skipped && target.kind === "tree")) this.#request(target);

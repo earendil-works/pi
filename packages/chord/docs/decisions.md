@@ -5070,7 +5070,6 @@ process the base the first of them built.
   - a memo inside Chord for every app (no production gain);
   - memoizing facets (the measurement above; later taken up across a test run's processes, under the same contract
     with a tripwire: decision "A facet build cache for test harnesses");
-
   - one process-wide production watcher as the validity (production's base tracking is restart-needed detection,
     which does not follow a base's resolution metadata, and it is the largest change to the most reviewed code);
   - esbuild's incremental contexts (they re-resolve, but a rebuild costs 61-94 % of a cold build);
@@ -5582,8 +5581,9 @@ Refines "One file watcher: changed is what differs from what runs".
   - **`node_modules` and `.git` are no names of any listing**, whatever the depth a target lists a directory to (a
     directory target inside a tree listed them, the tree did not, and the next tree scan changed the folder's view).
   - **Tests are not watched:** once discovery found a directory plugin, its `test/` folder is skipped
-    (`FileWatcher.skip`): no listing names it, nothing beneath it is kept but what a directory target covers, an event
-    there concerns no tree, and its watches go. No build reads a plugin's tests. One that does (a fixture imported, a
+    (`FileWatcher.skip`) for its contents: it stays its parent's entry (its name in that listing, skipped or not), but no
+    tree lists it, nothing beneath it is kept but what a directory target covers, an event beneath it concerns no tree,
+    and it needs no watch. No build reads a plugin's tests. One that does (a fixture imported, a
     link there gone through) keeps nothing: that folder is watched from then on (for the watcher's life) and listed, and
     the build is made again, so its view holds what resolution saw there (a preferred file added, a link retargeted
     mark it). Whether a build is made again is decided by what was skipped at its start, so two builds reading one
@@ -5591,14 +5591,15 @@ Refines "One file watcher: changed is what differs from what runs".
     plugin, before any of that discovery's builds takes its view; the first scan, which discovery must follow, still
     lists them. Only `test/` folders: p4's, Herd's and gamelab's plugins keep every `*.test.*` file in one.
   - **A test folder is never part of a folder view:** a record compares its plugin folder's files but its `test/`
-    folder's, watched or not, so one facet starting to read from it changes no other build's view. A build that read
+    folder's, watched or not, and its parent's listing names it either way, so one facet starting to read from it
+    changes no other build's view (its folder, another plugin's listing of that folder). A build that read
     from it compares it through listings instead: that folder and every directory beneath it, each watched alone, so a
     file added or removed there marks its importers only. The cost is one watch and one listing per directory of an
     imported test folder, paid only by a plugin whose code imports from its tests.
 - **Measured** (one process starting and closing six p4 test servers, Linux): 61,273 `lstat` and 3,022 `readdir`
   calls before, 25,678 and 1,433 after (per start about 10,200 and 500 before, 4,300 and 240 after; with the facet
-  build cache on, about 8,600 `lstat` a start before and 3,600 after). A start now scans the tree once, then each built plugin's folder without
-  its tests and the directories its copied files lie in.
+  build cache on, about 8,600 `lstat` a start before and 3,600 after). A start now scans the tree once, then each built
+  plugin's folder without its tests and the directories its copied files lie in.
 - **Rejected:** a partial scan in a mode that lists without statting (a view compares listings, but the snapshot's
   entries keep stamps: two kinds of freshness); skipping test folders by name before discovery (a repository of a
   root may itself be named `test`); narrowing an event's rescan to its directory (an event's rescan stays the safety

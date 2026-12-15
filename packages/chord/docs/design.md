@@ -4004,8 +4004,9 @@ Order: the server, then every running worker by the same rules, then the clients
   its copied files lie in and its links; a reread and a newly wanted file their own entries (decision "One scan for a
   server's start"). Nothing under `node_modules` or `.git` is watched, listed or read; a dependency changes by an
   install; neither name is in any listing. Nor is a discovered directory plugin's `test/` folder watched once
-  discovery found the plugin (no build reads a plugin's tests): no listing names it and an event there concerns no tree;
-  a build that reads from one has it watched from then on and is made again with it listed. A rescan's part keeps its
+  discovery found the plugin (no build reads a plugin's tests): it stays its parent's entry, but no tree lists it and an
+  event beneath it concerns no tree; a build that reads from one has it watched from then on and is made again with it
+  listed. A rescan's part keeps its
   directory's listing true to what it found (a new directory on its way is scanned whole), so names never disagree with
   entries. A root is installed only when the app marks it (`{ path, installed: true }`: shipped with the
   app, changed only by an upgrade, which restarts); Chord infers nothing from a path, and every other root is source.
@@ -4019,8 +4020,7 @@ Order: the server, then every running worker by the same rules, then the clients
     an `index.*` file: `shared/foo.ts` beside `shared/foo/index.ts` changes what `../shared/foo` resolves to), and its
     plugin folder's files but its `test/` folder's (never part of a folder view; a build that read from it lists that
     folder and every directory beneath it instead), those three as the file watcher's layout showed them when the build
-    started and still shows
-    after a rescan of them at its end (its view). A part the start did not show (a directory not listed yet, a link not
+    started and still shows after a rescan of them at its end (its view). A part the start did not show (a directory not listed yet, a link not
     read yet) or that changed while the build ran counts as differing, also one that came back (a link switched and
     restored: the layout keeps each names set and each link target as one object until it changes, so the start and the
     end compare by identity): at most one extra rebuild, never a resolution blessed that the build did not make (a

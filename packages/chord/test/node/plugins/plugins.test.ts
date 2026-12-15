@@ -4359,6 +4359,63 @@ describe("one scan for a start: rescans of parts, ignored names and test folders
 		}
 	});
 
+	it("leaves a plugin copying another's contract clean when that other's facet starts reading from its test folder", async () => {
+		const root = await realpath(await tempRoot());
+		const p = await writePlugin(root, "p", {
+			"worker.ts": reading("./test/fixture"),
+			"test/fixture/index.ts": 'export const v = "one";',
+			"server.ts": "export default {};",
+			"contract.ts": 'export const v = "one";',
+		});
+		await writePlugin(root, "b", { "server.ts": reading("../p/contract.ts") });
+		const plugins = createPlugins({ roots: [root], kinds: kindsOf({}), onError: () => {} }, context);
+		const dirty = async () => {
+			await plugins.changedBase(context);
+			return plugins.state.value.dirty;
+		};
+		try {
+			await plugins.scripts("server", context);
+			expect(await dirty()).toEqual([]);
+			await plugins.scripts("worker", context);
+			expect(await dirty()).toEqual([]);
+			await writeFile(join(p, "test", "fixture.ts"), 'export const v = "two";');
+			expect(await dirty()).toEqual(["p"]);
+		} finally {
+			plugins.close();
+		}
+	});
+
+	it("starts clean when another plugin's build reading a test folder ends while the folder's owner builds", async () => {
+		const root = await realpath(await tempRoot());
+		await writePlugin(root, "p", {
+			"worker.ts": "export default {};",
+			"test/fixture/index.ts": 'export const v = "one";',
+		});
+		await writePlugin(root, "b", { "worker.ts": reading("../p/test/fixture") });
+		// Orders the builds' ends: the reader's first (it lists the folder), then the owner's.
+		const listed = Promise.withResolvers<void>();
+		const real = PluginWatcher.prototype.built;
+		const spy = vi.spyOn(PluginWatcher.prototype, "built").mockImplementation(async function (
+			this: PluginWatcher,
+			plugin,
+			built,
+			start,
+			context,
+		) {
+			if (plugin.name === "p") await listed.promise;
+			const outcome = await real.call(this, plugin, built, start, context);
+			if (plugin.name === "b") listed.resolve();
+			return outcome;
+		});
+		const { plugins, dirty } = await started(root);
+		try {
+			expect(await dirty()).toEqual([]);
+		} finally {
+			spy.mockRestore();
+			plugins.close();
+		}
+	});
+
 	it("starts clean with a test folder that is a link itself, and marks it retargeted", async () => {
 		const root = await realpath(await tempRoot());
 		const p = await writePlugin(root, "p", {

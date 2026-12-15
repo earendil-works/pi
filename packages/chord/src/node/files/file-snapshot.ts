@@ -6,10 +6,10 @@
 // wanted now, is due for a read), and tells what changed: the wanted paths whose state changed, and the entries that
 // came or went where a target had been scanned before. A path is gone only where a scanned directory's listing lacks
 // it, or a target's own entry on its way was seen gone; beneath a directory not listed, or one whose stat had no
-// answer, nothing is known. Directories it skips (`skip`: a plugin's tests) are no part of any tree: nothing beneath
-// them is kept but what a directory target covers there.
+// answer, nothing is known. Directories it skips (`skip`: a plugin's tests) are their parents' entries, but no tree lists
+// them: nothing beneath them is kept but what a directory target covers there.
 
-import { basename, dirname } from "node:path";
+import { dirname } from "node:path";
 import type { Context } from "../../context/index.ts";
 import type { ContentReads } from "./content-reads.ts";
 import {
@@ -163,9 +163,10 @@ export class FileSnapshot {
 	}
 
 	/**
-	 * Skips `dirs` from now on: no tree covers them or what lies beneath them. What only a tree covered there is
-	 * forgotten (and their names leave their parents' listings), as no scan lists it any more; whether a directory
-	 * skipped before is covered again (a tree's next scan finds it). Directory targets there keep their entries.
+	 * Skips the contents of `dirs` from now on: a skipped directory stays an entry of its parent (its name in that
+	 * listing, whether skipped or not), but no tree lists it or covers what lies beneath it. What only a tree covered
+	 * there is forgotten, as no scan lists it any more; whether a directory skipped before is covered again (a tree's next
+	 * scan finds it). A directory target there keeps its entries.
 	 */
 	skip(dirs: ReadonlySet<string>): boolean {
 		const before = this.#skipped;
@@ -176,28 +177,26 @@ export class FileSnapshot {
 		let changed = false;
 		for (const dir of added) {
 			for (const path of this.#beneath(dir)) {
-				if (this.#covered(path)) continue;
+				if (path === dir || this.#covered(path)) continue;
 				this.#entries.delete(path);
 				names.delete(path);
 				links.delete(path);
 				changed = true;
 			}
-			const parent = this.#entries.get(dirname(dir));
-			if (parent?.kind !== "directory" || parent.names?.has(basename(dir)) !== true) continue;
-			const listed = new Set(parent.names);
-			listed.delete(basename(dir));
-			this.#entries.set(dirname(dir), { ...parent, names: listed });
-			names.set(dirname(dir), listed);
+			const entry = this.#entries.get(dir);
+			if (entry?.kind !== "directory" || entry.names === undefined || this.#lists(dir)) continue;
+			this.#entries.set(dir, { ...entry, names: undefined });
+			names.set(dir, undefined);
 			changed = true;
 		}
 		if (changed) this.#layout = { names, links };
 		return [...before].some((dir) => !dirs.has(dir));
 	}
 
-	/** Whether `path` is or lies beneath a skipped directory (`skip`): looked up by its ancestors. */
+	/** Whether `path` lies beneath a skipped directory (`skip`): looked up by its ancestors. */
 	skips(path: string): boolean {
 		if (this.#skipped.size === 0) return false;
-		for (let at = path; ; at = dirname(at)) {
+		for (let at = dirname(path); ; at = dirname(at)) {
 			if (this.#skipped.has(at)) return true;
 			if (at === dirname(at)) return false;
 		}
@@ -223,7 +222,8 @@ export class FileSnapshot {
 		const found = new Map<string, string>();
 		const walk = (at: string): void => {
 			const entry = this.#entries.get(at);
-			if (entry?.kind !== "directory") return;
+			// A skipped directory's name changes are its parent's: it needs no watch of its own.
+			if (entry?.kind !== "directory" || this.#skipped.has(at)) return;
 			found.set(at, entry.identity);
 			for (const name of entry.names ?? []) walk(joinPath(at, name));
 		};
@@ -255,8 +255,8 @@ export class FileSnapshot {
 		// A part, and a held directory target a held tree covers, scan where the snapshot can join them (`#placed`).
 		const placed = new Map<string, ScanTarget>();
 		for (const target of unique.values()) {
-			const alone = target.kind === "tree" || (this.holds(target) && !this.#treeHolding(target.path, () => true));
-			const at = alone ? target : this.#placed(target);
+			const asIs = this.holds(target) && (target.kind === "tree" || !this.#treeHolding(target.path, () => true));
+			const at = asIs ? target : this.#placed(target);
 			placed.set(targetKey(at), at);
 		}
 		const trees = new Map<string, ScanTarget>();
@@ -367,9 +367,13 @@ export class FileSnapshot {
 		return false;
 	}
 
-	/** Whether a held target lists the directory at `path`: a directory target of it, or a tree covering it. */
+	/**
+	 * Whether a held target lists the directory at `path`: a directory target of it, or a tree covering it but where it
+	 * skips (a skipped directory is its parent's entry, not listed).
+	 */
 	#lists(path: string): boolean {
-		return this.#targets.has(targetKey({ kind: "directory", path })) || this.#treeHolding(path, () => true);
+		if (this.#targets.has(targetKey({ kind: "directory", path }))) return true;
+		return !this.#skipped.has(path) && this.#treeHolding(path, () => true);
 	}
 
 	/** The entries `target` covers, as last seen: its own, its directory's, and for a tree everything beneath it. */
@@ -423,8 +427,12 @@ export class FileSnapshot {
 		return covers(target, path) && (target.kind !== "tree" || !this.skips(path));
 	}
 
-	/** The tree among `trees` (by path) covering `target`, other than itself; found by its path's ancestors. */
+	/**
+	 * The tree among `trees` (by path) that scans `target` through it, other than itself; found by its path's ancestors.
+	 * None for a skipped directory: a tree sees it as an entry, never lists it.
+	 */
 	#treeAmong(trees: ReadonlyMap<string, ScanTarget>, target: ScanTarget): ScanTarget | undefined {
+		if (this.#skipped.has(target.path)) return undefined;
 		for (let at = target.path; ; at = dirname(at)) {
 			const tree = trees.get(at);
 			if (tree !== undefined && tree !== target && this.#covers(tree, target.path)) return tree;

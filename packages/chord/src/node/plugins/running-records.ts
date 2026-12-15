@@ -91,7 +91,7 @@ export function viewedParts(plugin: Plugin, built: Extract<BuiltFacet, { kind: "
 }
 
 /** A directory plugin's `test/` folder holds its tests: no part of its folder's view, and the watcher skips it. */
-export const TEST_FOLDER = "test";
+const TEST_FOLDER = "test";
 
 /** `plugin`'s test folder. */
 export function testsOf(plugin: Plugin): string {
@@ -100,9 +100,22 @@ export function testsOf(plugin: Plugin): string {
 
 /** Whether `built` of `plugin` read a file in, or went through a link in (or at), its plugin's test folder. */
 function readsTests(plugin: Plugin, built: Extract<BuiltFacet, { kind: "script" }>): boolean {
-	if (!hasFolder(plugin)) return false;
-	const tests = testsOf(plugin);
-	return [...built.inputs.map(({ file }) => file), ...built.links].some((path) => within(tests, path));
+	return hasFolder(plugin) && testFoldersRead(built, new Set([testsOf(plugin)])).length > 0;
+}
+
+/** The folders of `folders` `built` read a file in or went through a link in (the link itself among them). */
+export function testFoldersRead(
+	built: Extract<BuiltFacet, { kind: "script" }>,
+	folders: ReadonlySet<string>,
+): string[] {
+	const found = new Set<string>();
+	for (const path of [...built.inputs.map(({ file }) => file), ...built.links])
+		for (let at = path; at !== dirname(at); at = dirname(at))
+			if (folders.has(at)) {
+				found.add(at);
+				break;
+			}
+	return [...found];
 }
 
 /** Directory `dir` and every directory beneath it, as `layout` lists them; none when it is not listed. */
