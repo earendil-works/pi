@@ -1,19 +1,8 @@
-// The secrets plugin's part of a restore's carry-over (`RestoreCarryOvers`, stage `vault`): the vault key. A
-// restored Pi's vault selection names the old Pi's key, which stays on the old machine unless the restore was given
-// it: the recovery key the owner typed on the restore card, checked against the backup's primary vault and written
-// beside the data directory before the restore was marked, with the decision staged beside the restored stores
-// (`Secrets.stageRecoveryKey`, `STAGED_KEY_FILE`). The old key is decided then, once: after the restart nothing
-// waits. The new Pi's key lives outside its data directory and survives the restore, so the new Pi's selection is
-// carried (its record checked against `CarriedVault` by the backup). Given the key, the restored vault is kept with its secrets (what the later carry-overs store goes into
-// it); a backup taken during a migration keeps its source vault's values only if that key is here too, else drops
-// them. Given it but its key gone, the record fails and stays for the next pass, the old values kept. Not given it
-// (a decision is this restore's only when it names the attempt the vault's record carries: each restore exports a
-// fresh one), a key file of the restored vault left by a restore cut off after writing it goes first, then the
-// carried vault is adopted and the old values dropped (their things ask to sign in again): a file's presence is no
-// decision. A vault that keeps its own key (not the built-in file vault) is kept whenever it is readable. Once every
-// carried record applied, the decision is removed and the new Pi's key, unused when the restored vault was kept, too
-// (`finish`): nothing else needs it, as a new Pi uploads no backup before its restore (so none is sealed with its
-// key), and the old key was checked at the restore.
+// The vault's restore carry-over. It carries the new Pi's file vault, whose key survives the store replacement.
+// A restored file vault stays only when this restore was given its key (`Secrets.stageRecoveryKey`); an external
+// vault stays when its key is readable. Otherwise the new Pi's vault takes over, dropping values whose keys are
+// absent. A Keychain lookup on macOS cannot prove absence, so the carry-over waits without dropping those values.
+// After all carry-overs apply, cleanup removes the staged decision and the new Pi's key if no longer used.
 
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -32,15 +21,17 @@ import {
 	ThingId,
 	union,
 } from "@earendil-works/p4/v1";
-import { ServerRuntime, uuidv7 } from "@earendil-works/p4/v1/server";
+import { ServerRuntime, Things, uuidv7 } from "@earendil-works/p4/v1/server";
 import { RestoreCarryOvers, restoreCarryOver } from "@earendil-works/p4/v1/server/backup";
 import { FileVaultKind } from "./contract.ts";
 import { EncryptedValueStore } from "./encrypted-value-store.ts";
 import { fileVaultOf } from "./file-vault.ts";
+import { MacKeychainKind } from "./keychain-kind.ts";
+import { messages } from "./messages.ts";
 import { secretsPlugin } from "./plugin.ts";
 import { withVaultKey } from "./secret-encryption.ts";
 import { STAGED_KEY_FILE, stagedKeyIn } from "./staged-recovery-key.ts";
-import { type VaultBackendLookup, vaultBackendLookup } from "./vault-backends.ts";
+import { type VaultBackend, vaultBackendLookup } from "./vault-backends.ts";
 import { type RegisteredVault, usesVault } from "./vault-selection.ts";
 
 /**
@@ -62,11 +53,18 @@ const CarriedVault = obj({ vault: ThingId, fingerprint: str({ pattern: "^[a-f0-9
 type CarriedVault = Static<typeof CarriedVault>;
 
 /** Serves `VaultCarryOver` on `host`, which contributes the vault's carry-over. */
-export function serveVaultCarryOver(host: FacetHost<P4Principal>): void {
+export function serveVaultCarryOver(host: FacetHost<P4Principal>, hasKeychain: boolean): void {
 	host.serve(VaultCarryOver, (_params, self) => {
 		const values = self.get(EncryptedValueStore, {});
+		const things = self.get(Things, {});
 		const backends = vaultBackendLookup(self);
 		const runtime = self.registry(ServerRuntime);
+		const restoredBackend = async (vault: ThingId, ctx: Context) => {
+			const kind = await things.kindOf({ thing: vault }, ctx);
+			// On a server without Keychain, these keys are unavailable, not temporarily locked.
+			if (kind === MacKeychainKind.name && !hasKeychain) return undefined;
+			return backends.byKind(kind ?? FileVaultKind.name);
+		};
 		// The attempt the last export started: one restore at a time.
 		let attempt: string | null = null;
 		// Whether this restore attempt, `carried`'s, was given the key of restored vault `primary` (`STAGED_KEY_FILE`): a
@@ -84,27 +82,42 @@ export function serveVaultCarryOver(host: FacetHost<P4Principal>): void {
 				name: secretsPlugin.id("vault"),
 				stage: "vault",
 				exported: async (ctx) => {
-					const { primaryVault } = await values.vaultSelection({}, ctx);
+					const { primaryVault, activeMigration } = await values.vaultSelection({}, ctx);
 					if (primaryVault === null) return null;
+					// The carried vault loses its Thing when the stores are replaced; only file keys can be
+					// located by vault id alone. An unfinished migration can still switch the sealing key.
+					if (
+						activeMigration !== null ||
+						(await backends.forKey(primaryVault.vault, ctx)).kind !== FileVaultKind.name
+					) {
+						throw new PluginError(
+							secretsPlugin.id("restore-needs-file-vault"),
+							"Finish any vault change and switch this Pi to File vault before restoring a backup.",
+							{ message: messages.message("restoreNeedsFileVault") },
+						);
+					}
 					attempt = uuidv7();
 					return { vault: primaryVault.vault, fingerprint: primaryVault.fingerprint, attempt };
 				},
 				apply: async (carried, ctx) => {
 					const { primaryVault, activeMigration } = await values.vaultSelection({}, ctx);
 					if (primaryVault !== null) {
-						const backend = await backends.forKey(primaryVault.vault, ctx);
-						const file = backend.kind === FileVaultKind.name;
+						const backend = await restoredBackend(primaryVault.vault, ctx);
+						const file = backend?.kind === FileVaultKind.name;
 						// A file vault is kept only for the key this attempt was given (also of the carried vault's own
 						// lineage: checked before anything else); a vault keeping its own key whenever it is readable.
-						if (file ? await given(primaryVault, carried) : await readable(backends, primaryVault, ctx)) {
-							// Given, its key must be here: missing or another, this throws, and the record stays for the next
-							// pass with the old values, never dropping what a restore given the key keeps.
-							await withVaultKey(backend, primaryVault, ctx, () => {});
+						if (file ? await given(primaryVault, carried) : await readable(backend, primaryVault, ctx)) {
+							// Given, the file key must be here; otherwise the record waits without dropping its values.
+							if (file) await withVaultKey(backend, primaryVault, ctx, () => {});
 							// A backup taken during a migration: its source's values stay only if that key is here too.
 							if (
 								activeMigration !== null &&
 								"source" in activeMigration &&
-								!(await readable(backends, activeMigration.source, ctx))
+								!(await readable(
+									await restoredBackend(activeMigration.source.vault, ctx),
+									activeMigration.source,
+									ctx,
+								))
 							) {
 								await values.dropSource(activeMigration.source, ctx);
 							}
@@ -123,7 +136,11 @@ export function serveVaultCarryOver(host: FacetHost<P4Principal>): void {
 					const source =
 						activeMigration !== null &&
 						"source" in activeMigration &&
-						(await readable(backends, activeMigration.source, ctx))
+						(await readable(
+							await restoredBackend(activeMigration.source.vault, ctx),
+							activeMigration.source,
+							ctx,
+						))
 							? activeMigration.source
 							: null;
 					await values.adopt({ primary: { vault: carried.vault, fingerprint: carried.fingerprint }, source }, ctx);
@@ -154,13 +171,20 @@ export function serveVaultCarryOver(host: FacetHost<P4Principal>): void {
 /** The vault's checkpoint: the carried vault's id. */
 const Checkpoint = obj({ vault: ThingId });
 
-/** Whether vault `vault`'s key is here; a failure other than its absence passes on. */
-async function readable(backends: VaultBackendLookup, vault: RegisteredVault, context: Context): Promise<boolean> {
+/** Whether the key is here. Only a definitive absence permits dropping any ciphertext. */
+async function readable(backend: VaultBackend | undefined, vault: RegisteredVault, context: Context): Promise<boolean> {
+	if (backend === undefined) return false;
 	try {
-		await withVaultKey(backends.forKey(vault.vault, context), vault, context, () => {});
+		await withVaultKey(backend, vault, context, () => {});
 		return true;
 	} catch (error) {
-		if (error instanceof PluginError && error.code === secretsPlugin.id("key-missing")) return false;
+		// `security` can report not found when its search failed. Keep the restore pending rather than lose values.
+		if (
+			backend.kind !== MacKeychainKind.name &&
+			error instanceof PluginError &&
+			error.code === secretsPlugin.id("key-missing")
+		)
+			return false;
 		throw error;
 	}
 }

@@ -35,6 +35,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useEffect, useId, useState } from "react";
 import { FileVaultKind } from "./contract.ts";
+import { MacKeychainKind } from "./keychain-kind.ts";
 import { messages } from "./messages.ts";
 import styles from "./secrets-settings.module.css";
 import { type VaultAction, type VaultChange, VaultSettings } from "./vault-settings.ts";
@@ -171,8 +172,11 @@ function CurrentVault({ held }: { readonly held: SettingsHold }) {
 	if (status === null) return <ErrorLine text={t("vaultUnavailable")} />;
 
 	const { at, primaryKind } = status;
-	const labelOf = (kind: KindName) =>
-		kind === FileVaultKind.name ? t("fileVault") : (backends.find((backend) => backend.kind === kind)?.label ?? kind);
+	const labelOf = (kind: KindName) => {
+		if (kind === FileVaultKind.name) return t("fileVault");
+		if (kind === MacKeychainKind.name) return t("macKeychainVault");
+		return backends.find((backend) => backend.kind === kind)?.label ?? kind;
+	};
 	const items = backends
 		.filter(({ selectable }) => selectable)
 		.map(({ kind }) => ({ value: kind, label: labelOf(kind) }))
@@ -205,7 +209,15 @@ function CurrentVault({ held }: { readonly held: SettingsHold }) {
 						<Notice.Icon />
 						<Notice.Title>{t("vaultRotationNotice")}</Notice.Title>
 					</Notice.Root>
-					{available ? null : <ErrorLine text={t("vaultUnavailable")} />}
+					{available ? null : (
+						<ErrorLine
+							text={t(primaryKind === MacKeychainKind.name ? "macKeychainUnavailable" : "vaultUnavailable")}
+						/>
+					)}
+					{available && (primaryKind === MacKeychainKind.name || selected?.value === MacKeychainKind.name) ? (
+						<RowNote>{t("macKeychainPrompt")}</RowNote>
+					) : null}
+					{selected?.value === MacKeychainKind.name ? <RowNote>{t("macKeychainBackup")}</RowNote> : null}
 					{action.pending ? (
 						<Text role="status">{t("migrationWorking")}</Text>
 					) : at.kind === "idle" ? (

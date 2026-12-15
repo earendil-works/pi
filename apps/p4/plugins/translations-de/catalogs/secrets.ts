@@ -34,6 +34,15 @@ export const catalog = {
 		inventoryFailed: "Die gespeicherten Zugangsdaten konnten nicht aufgelistet werden.",
 		currentVault: "Aktueller Tresor",
 		fileVault: "Dateitresor",
+		macKeychainVault: "macOS-Schlüsselbund",
+		macKeychainPrompt:
+			"Wenn macOS nach Zugriff auf den Schlüsselbund fragt, antworte auf dem Mac, auf dem dieses Pi läuft.",
+		macKeychainUnavailable:
+			"Dieser Server kann den macOS-Schlüsselbund mit dem Schlüssel dieses Tresors nicht lesen.",
+		macKeychainBackup:
+			"Pi sichert diesen Schlüssel nicht und zeigt ihn nicht als Wiederherstellungsschlüssel an. Bewahre den Schlüsselbundeintrag auf, um deine Zugangsdaten wiederherzustellen.",
+		restoreNeedsFileVault:
+			"Schließe einen laufenden Tresorwechsel ab und wechsle auf diesem Pi zum Dateitresor, bevor du eine Sicherung wiederherstellst.",
 		vaultUnavailable: "Der aktuelle Tresor ist nicht verfügbar.",
 		vaultLoading: "Tresoreinstellungen werden geladen …",
 		vaultChanged:
@@ -42,7 +51,7 @@ export const catalog = {
 		vaultPluginHelp:
 			"Erstelle ein kompatibles Tresor-Plugin und lade P4 neu. Sein Tresor erscheint automatisch hier.",
 		vaultRotationNotice:
-			"P4 erneuert beim Tresorwechsel deinen Verschlüsselungsschlüssel und verschlüsselt alle gespeicherten Zugangsdaten neu. Wähle den aktuellen Tresortyp, um nur den Schlüssel zu erneuern. Bewahre deinen alten Wiederherstellungsschlüssel für bestehende Sicherungen auf.",
+			"Pi erstellt beim Tresorwechsel einen neuen Schlüssel und verschlüsselt alle gespeicherten Zugangsdaten neu. Wähle den aktuellen Tresortyp, um den Schlüssel zu erneuern. Bewahre den ursprünglichen Schlüssel für bestehende Sicherungen auf.",
 		migrate: "Tresor wechseln",
 		rotate: "Schlüssel erneuern",
 		resumeMigration: "Wechsel fortsetzen",

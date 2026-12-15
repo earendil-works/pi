@@ -1809,9 +1809,8 @@ contract, checked in the types and again at runtime, in the declaration and in e
   one, else `NodeExecutionEnv` without it), and wholly through the daemon with `P4_LOCAL_PI_ENV=1`
   (`RemoteExecutionEnv`, on the server and on the worker, so tests run the remote machines' path anywhere); the flag
   without a daemon throws in the environments plugin's setup, so the server refuses to start. The providers plugin
-  similarly has per-kind sign-in and model code. Secrets is intentionally different: the MVP resolves its fixed
-  `pi.secrets.file` thing directly and uses its built-in file key custodian. There is no public vault backend registry,
-  and registering another kind that implements `VaultV1` does not make it eligible for writes. Native handles and
+  similarly has per-kind sign-in and model code. Secrets resolves Pi's primary `VaultV1` thing through its kind's
+  server-only `VaultBackends` contribution. Installing a vault does not select it (section 15). Native handles and
   secrets never enter the remote interface. An uninstalled kind's contribution goes with its plugin, so the lookup
   answers none, as the hold does.
 - **Worker native code too:** `MachineEnvs` (`pi.environments.envs`, `/v1/worker/environments`) holds each machine
@@ -4657,10 +4656,11 @@ Pickers use actor projections, not raw rows:
 
 ## 15. Secrets: the vault
 
-A vault keeps encryption keys, never secret values. `Secrets` keeps each authenticated encrypted value in its own Chord
-store, and `pi.secrets.file` keeps its one immutable encryption key in a protected file outside Pi's
-data directory. `pi.secrets.file` implements the marker interface `pi.secrets.vault`
-(`VaultV1`, section 7); its seeded thing is fixed in Pi. A secret belongs to one ordinary thing and goes with it.
+A vault keeps one immutable encryption key, never secret values. `Secrets` keeps each authenticated encrypted value in
+its own Chord store. Pi starts with a fixed `pi.secrets.file` thing whose key is in a protected file outside Pi's data
+directory. On a macOS server, the owner can migrate to `pi.secrets.macos-keychain`, which keeps its key in the server
+user's Keychain. Both kinds implement the marker interface `pi.secrets.vault` (`VaultV1`, section 7). A secret belongs
+to one ordinary thing and goes with it.
 
 ```ts
 // Server only, including during the thing's `making`: every secret uses Pi's active vault.
@@ -4678,7 +4678,7 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   Plugins' value calls take no vault or workspace selector. The owner's Secrets settings can switch custody for the
   whole Pi. A migration makes a new vault Thing and encryption key, switches new writes to it, and re-encrypts the
   existing values. Choosing the current kind rotates the key. An interrupted migration can resume from its saved phase.
-- **Key-only custody:** the file custodian receives only the vault id and its registered key fingerprint. It returns a
+- **Key-only custody:** the custodian receives only the vault id and its registered key fingerprint. It returns a
   fresh 32-byte key copy only on a match, for reads and writes; Secrets clears it. It never receives a token,
   thing-controlled text, plaintext, nonce, tag or ciphertext. Missing, unsafe or wrong key material fails closed with a
   finite `secrets.*` error.
@@ -4705,7 +4705,7 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   secrets plugin's removes the thing's values) in one retrying attempt. Removal deletes the Things record before ciphertext and needs no key or
   working custodian. Interrupted deletion leaves unbound ciphertext for startup recovery. A make refused or abandoned
   after `put` follows the same retirement path; owner retirement wins over an in-flight pending secret write.
-- **Stable token:** replacement uses the same token, thing and fixed vault, with a fresh nonce. The calling plugin
+- **Stable token:** replacement uses the same token and thing, with a fresh nonce under the primary vault. The calling plugin
   coordinates concurrent replacements.
 - **Only the current secrets of a thing:** `Secrets.keepOnly({ thing, tokens? })` removes every secret of `thing` but
   `tokens` (none given: every one), without a key lookup, once the puts already queued on the things store landed; a
@@ -4822,9 +4822,11 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   sends a signed-out frame) signs in the owner's principal as the machine's owner (`SignInFlow`, identity `radius` and the
   principal's id). Turning the switch off, signing out or another account's sign-in closes the link; Radius has no
   way for a Pi to remove its registration (it drops a Pi offline for 30 days).
-- **Backup separation:** ordinary Chord backup carries the things store's records, pending recovery metadata, authenticated
-  ciphertext and vault key fingerprints, but never the file key. Restoring only Chord data leaves the value unreadable;
-  the exact separately retained key file restores it. Secrets are never present in plaintext backup data.
+- **Backup separation:** ordinary Chord backup carries records, recovery metadata, authenticated ciphertext and key
+  fingerprints, but no keys. Restoring saved secrets requires the original keys. Keep a file vault's recovery key or
+  keep the original Keychain items readable by the macOS account that runs the restored Pi. A backup during migration
+  can need both the source and destination keys. Migration does not delete old keys. Keychain access uses macOS's
+  `security` helper for each load; Pi does not keep a key cache.
 - **Sealed values:** `Secrets.seal({ value })` encrypts bytes with the primary vault's key for a caller that keeps them
   outside the table (`Sealed`: the vault, its key's fingerprint, nonce, ciphertext and tag; AES-256-GCM authenticates
   the vault, apart from any row); `Secrets.unseal({ sealed })` opens one with the exact key it names, also a vault no
@@ -4858,8 +4860,9 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   (the folder synced), every finishing record is replaced by its `checkpoint` (no secret: no key is needed to read it),
   in reverse stage order, and each cleanup `run`s from its checkpoint, which leaves the file once it ran: a throw or a
   crash runs it again, so `run` gives the same result twice.
-- **The vault over a restore:** the secrets plugin's own record, at `vault`, is the new Pi's vault selection. The old
-  Pi's key is decided once, at the restore: the restore card takes the old Pi's recovery key (optional, hidden as a
+- **The vault over a restore:** the secrets plugin's own record, at `vault`, is the new Pi's vault selection. The new
+  Pi must use a file vault with no migration in progress: its key is looked up by vault id after the stores are replaced,
+  when the new Pi's vault Thing no longer exists. The old Pi's file key is decided once, at the restore: the restore card takes the old Pi's recovery key (optional, hidden as a
   credential's field is) before Restore (`BackupKind.restore`'s `key`), and after the pull, before the restore is
   marked, the secrets plugin checks it (`Secrets.stageRecoveryKey`) on the staged server store, read-only: the key must
   be its primary vault's (its fingerprint the staged vault selection's, read through Chord's document reads; a
@@ -4878,8 +4881,10 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   for a keyless retry of the same backup, is no decision; checked before anything else, also when the restored vault is
   the carried one's own); given it but its key gone, the record fails and stays for the next pass, the old values kept;
   a vault that keeps its own key is kept whenever it is readable; what the later carry-overs store goes into the kept
-  vault, and a backup taken during a migration keeps its source vault's values only if that key is here too, else drops
-  them and ends the migration (`EncryptedValueStore.dropSource`). Otherwise a key file of the restored vault left here
+  vault. A server without macOS Keychain cannot keep Keychain-backed values. On macOS, Keychain can report a failed
+  search as a missing item, so the record waits for the key without dropping the values. This rule applies to the
+  primary vault and to the source of a migration. When the source key is definitively absent in a kept vault, the
+  restore drops those source values and ends the migration (`EncryptedValueStore.dropSource`). Otherwise a key file of the restored vault left here
   (a restore cut off after writing it) is removed first (a failed removal is tried again at the next pass), then the new
   Pi's vault is adopted (no migration), every value of another vault dropped, unreadable here anyway, so their things
   see `item-missing` and ask to sign in again: a file's presence is no decision. A backup taken after a vault
@@ -5824,7 +5829,7 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | server | `ThingCleanups` (`pi.things.thing-cleanups`) | the step of a plugin owning records bound to things (`ThingRecords`) once such a thing is deleted, keyed by owner: the things store's retirement runs each owner's after the kind's `deleted`, waiting for an owner's entry until its plugin contributes it (contributor: the secrets plugin; section 15) | |
 | server | `PersonsRemoved` (`pi.things.persons-removed`) | a plugin's step for persons removed from the Pi, run by the things store's job after the commit that removed them: the step of every contributor there once at least one is, each looked up as it is called. With none (the sign-in plugin off) the job waits; a plugin contributing only after a removal ran gets no call for it (contributor: the sign-in plugin, ending their sign-ins; section 10). Apart from `ThingCleanups`: no stored row names whose step a removed person needs | replaces `SignOuts` |
 | server | `VaultBackends` (`pi.secrets.backends`, the secrets plugin's) | a vault kind's key custody (`VaultBackend`: `provisionKey`, `loadKey`), by kind and plugin; `vaultBackendCases` (`/v1/testing`) checks one (section 15) | |
-| server | an interface owner's domain registry, keyed by kind (`MachineHosts`, Auth's `CredentialFlows`, Providers' `ModelDefinitions`) | each implementing kind's native code for the owner (section 7); Secrets has no vault registry and resolves its built-in fixed file custodian directly | replaces `MachineTypes`, `providers.catalogs` (`LoginCatalogs`) |
+| server | an interface owner's domain registry, keyed by kind (`MachineHosts`, Auth's `CredentialFlows`, Providers' `ModelDefinitions`) | each implementing kind's native code for the owner (section 7) | replaces `MachineTypes`, `providers.catalogs` (`LoginCatalogs`) |
 | server | `Preferences` | preferences (new) | |
 | server | `serveSelections` (`pi.things.selections`) | the Selections a plugin's screens show, by name (section 14) (new) | |
 | server | `serveThingReferences` (`pi.things.thing-references`) | a plugin's stored choices naming things (a location's machine, a model's login), counted for a move's report (section 8) (new) | |
@@ -8158,10 +8163,9 @@ What is still to decide, with whom, and the problem each decision solves.
    notices](https://linear.app/earendil/issue/ERNDL-1280); section 13).** Several people may answer one request: Anna
    and Leo both start the OpenAI sign-in a session asked for, and one of them wastes it. Claims would stop that, at the
    price of a claim nobody finishes.
-2. **Pluggable vault custody ([ERNDL-1521](https://linear.app/earendil/issue/ERNDL-1521); section 15).** The MVP puts
-   every secret under Pi's fixed file custodian. Supporting Keychain, 1Password or another custodian later requires a
-   fenced whole-Pi migration of keys or ciphertext, recovery and retirement rules; it does not include nearest-vault or
-   per-workspace selection.
+2. **Vault retirement ([ERNDL-1521](https://linear.app/earendil/issue/ERNDL-1521); section 15).** Pi retains previous
+   vaults and their keys after migration so existing backups can still use them. How to retire them is separate from
+   migrating the whole Pi to another vault.
 3. **Export and import ([ERNDL-1238 Export and import of things](https://linear.app/earendil/issue/ERNDL-1238); section
    17).** Only the hooks and the HTTP transport are settled: who may export, what a workspace export holds and how a
    failed import is staged are not. Moving the coding workspace to another Pi needs all three.

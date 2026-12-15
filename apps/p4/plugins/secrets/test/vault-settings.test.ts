@@ -18,6 +18,7 @@ import { thingServer } from "@earendil-works/p4/v1/server";
 import { ids, owner as machineOwner, refused } from "@earendil-works/p4/v1/testing";
 import { Secrets, withSecret } from "../contract.server.ts";
 import { FileVaultKind, VaultRecovery, VaultV1 } from "../contract.ts";
+import { MacKeychainKind } from "../keychain-kind.ts";
 import { VaultBackends } from "../vault-backends.ts";
 import { VaultSettings } from "../vault-settings.ts";
 import { OnePasswordVault, onePasswordPlugin, TestOnePassword } from "./one-password.ts";
@@ -60,6 +61,11 @@ const configuredFacet = defineFacet((host) => {
 });
 
 describe("Secrets settings", () => {
+	it("does not seed a Keychain vault or offer it through ordinary Thing creation", () => {
+		assert.equal(MacKeychainKind.info.seed, undefined);
+		assert.equal(MacKeychainKind.info.make, undefined);
+	});
+
 	it("admits only owners and lists a thing once while it has saved secrets", async () => {
 		server = await secretsServer();
 		await refused(
@@ -117,7 +123,14 @@ describe("Secrets settings", () => {
 		const running = server;
 		await asOwner(running, async (settings, ctx) => {
 			const selectable = settings.backends.value.filter((option) => option.selectable).map((option) => option.kind);
-			assert.deepEqual(new Set(selectable), new Set([FileVaultKind.name, OnePasswordVault.name]));
+			assert.deepEqual(
+				new Set(selectable),
+				new Set([
+					FileVaultKind.name,
+					OnePasswordVault.name,
+					...(process.platform === "darwin" ? [MacKeychainKind.name] : []),
+				]),
+			);
 			await running.w.reload(
 				onePasswordPlugin.name,
 				context,

@@ -36,12 +36,15 @@ export type SecretsServer = {
 };
 
 /** Starts the secrets plugin's server facet on the things plugin's test host, beside `more`. */
-export async function secretsServer(more: readonly PluginFacet<P4Principal>[] = []): Promise<SecretsServer> {
-	return start(await vaultRoot("p4-secrets"), more);
+export async function secretsServer(
+	more: readonly PluginFacet<P4Principal>[] = [],
+	facet = secretsFacet,
+): Promise<SecretsServer> {
+	return start(await vaultRoot("p4-secrets"), [{ name: "pi.secrets", facet }, ...more]);
 }
 
-async function start(root: string, more: readonly PluginFacet<P4Principal>[]): Promise<SecretsServer> {
-	const { w, stop, close } = await vaultWorld(root, [{ name: "pi.secrets", facet: secretsFacet }, ...more]);
+async function start(root: string, facets: readonly PluginFacet<P4Principal>[]): Promise<SecretsServer> {
+	const { w, stop, close } = await vaultWorld(root, facets);
 	const { host } = w;
 	const things = await thingsStore(host, context);
 	const { pi } = things;
@@ -64,7 +67,7 @@ async function start(root: string, more: readonly PluginFacet<P4Principal>[]): P
 		thing: () => things.make({ kind: Board.name, workspace: pi, name: "Secret Thing", input: {}, by: BY }, context),
 		restart: async () => {
 			await stop();
-			return start(root, more);
+			return start(root, facets);
 		},
 		close,
 	};

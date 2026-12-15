@@ -164,8 +164,8 @@ first apply; a release records none, its code changes by an upgrade).
   (the model provider interface and its kinds, a login's source); `login-import` (the owner's API keys found on the
   server's machine, in its login shell's environment or pi's auth.json, taken over as sign-ins; a key from a variable
   keeps following it); `shell-env` (the login shell's environment on the server's machine, read and followed as its
-  startup files change); `secrets` (encrypted values, startup recovery and the fixed file key
-  custodian, sealed values); `backup` (backup targets, uploads, restore, and what a restore carries over on top of
+  startup files change); `secrets` (encrypted and sealed values, the default file vault and migration to macOS
+  Keychain or a plugin vault); `backup` (backup targets, uploads, restore, and what a restore carries over on top of
   the restored Pi);
   `search` (the derived transcript index in `server/search.sqlite` under the data directory, created or replaced only
   at server startup and kept out of Radius backups);

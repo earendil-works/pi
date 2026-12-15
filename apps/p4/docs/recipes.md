@@ -2351,8 +2351,8 @@ describe("a secret", () => {
 - Secrets stores authenticated ciphertext and the vault's expected key fingerprint; the file vault stores its one
   32-byte key. A Chord backup carries ciphertext and the fingerprint, not the key. Keep and restore the key file
   separately, or use the owner's recovery key from Backup Settings or the completion sheet after a change to a file
-  vault. The restore card checks and writes the typed key before the restart. A Pi restored without its key adopts the
-  new Pi's vault and drops what it can't read (target §15, "A restore's carry-over"). Use `valueUnavailable(error)` to
+  vault. The restore card checks and writes the typed key before the restart. A Pi restored without its file key adopts
+  the new Pi's vault and drops the unreadable file-vault values (target §15, "The vault over a restore"). Use `valueUnavailable(error)` to
   tell when a value can't be read here (`vault-failed` passes on).
 - A successful write promotes pending Things metadata only after its ciphertext exists. Before going live Secrets
   removes abandoned reservations and provisional ciphertext and sweeps encrypted rows with no committed `things.secrets`
@@ -2362,10 +2362,24 @@ describe("a secret", () => {
 - Workers and pages can't hold `Secrets`: Provider server code answers a worker with one request's authorization, never
   the stored credential, token, ciphertext or key.
 
-Future custodians require the whole-Pi migration and recovery design in
-[ERNDL-1521](https://linear.app/earendil/issue/ERNDL-1521), not workspace routing or a public backend registry.
-
 See: target [§15](target-api.md#15-secrets-the-vault).
+
+### I want to keep Pi's vault key in macOS Keychain
+
+When the Pi server itself runs on macOS, open **Settings → This Pi → Secrets**, expand **Current vault**, choose
+**macOS Keychain**, and select **Migrate vault**. If macOS prompts for access, respond on the Mac that runs the server.
+Opening Settings does not read the key. Pi creates a fresh key and moves the saved secrets without changing their
+bindings. If migration stops before the switch, you can resume or cancel it; after the switch, resume to move the
+remaining secrets.
+
+Keep the original keys for old backups. Pi does not include Keychain keys in a backup and does not show them as a
+recovery key. To restore Keychain-backed secrets, the same items must be readable from the macOS account that runs the
+restored Pi. Start a restore on a fresh Pi still using its file vault. On macOS, if the original Keychain items cannot
+be read, the vault step of the restore waits without deleting those secrets. On another operating system, the restored
+Pi uses its file vault instead and you must sign in again for secrets stored under Keychain.
+
+To return to a file vault, migrate to **File vault** while the Keychain key is still readable, save the new recovery
+key and take a new backup.
 
 ### I want to give the backup a target
 
