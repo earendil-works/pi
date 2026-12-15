@@ -4099,6 +4099,17 @@ Order: the server, then every running worker by the same rules, then the clients
     base bundle per surface (host packages and the app runtime) is an app's startup optimization, the web's in slice
     11. The costs (a rescan of 1,663 files about 10 ms, an apply's verify about 20 µs per file read besides):
     `benchmarks.md`.
+- **A test harness's facet build cache** (decision "A facet build cache for test harnesses"): `FacetCache`, passed to
+  `createPlugins` and `testPlugin` as `cache` by a test harness only, keeps the facets a test run's processes build in
+  the run's own directory. A kept facet is taken when the record the watcher compares to call a running build current
+  holds at the plugin's place now (every file it read holds those bytes, every directory outside the plugin's folder a
+  copied file lies in lists the same names, the folder holds the same files) and its key matches (the kind, the build
+  options, the plugin relative to its root, the repositories linked into the root, Node's and esbuild's versions); a
+  facet whose build went through a link or bundled a package, or saw such a listing change while it ran, is never
+  kept. A test's copy of a root takes a facet built in another root, its paths moved, when every path its source maps
+  name relative to the plugin's folder stays the same, and never from a root sharing a directory with the API's files.
+  What neither covers (Chord's own code, a manifest or tsconfig above the root) is the run's contract, as for the build
+  memo: unchanged while the run runs. Production builds every facet.
 - Project plugins, trust, snapshots, scopes and npm/git package installs: `apps/p2/docs/plugin-loading.md` (still the
   reference for those; not in 7c).
 

@@ -107,6 +107,17 @@ export type BuiltFacet =
 	  }
 	| { readonly kind: "failed"; readonly plugin: string; readonly facet: string; readonly errors: readonly string[] };
 
+/**
+ * The repositories of the plugins of `own`'s root lying outside the root's real path (linked into it), as `options`'
+ * discovered plugins name them: their files are copied as the root's own.
+ */
+export function linkedRepositories(own: Plugin, options: BuildOptions): string[] {
+	const linked = (options.plugins ?? []).filter(
+		({ root, repo, layout }) => root === own.root && layout === "directory" && !inside(root, repo),
+	);
+	return [...new Set(linked.map(({ repo }) => repo))];
+}
+
 /** What a free `__dirname` and `__filename` become in a build: names no script has, found again by `freeGlobals`. */
 const GLOBAL_MARKERS = { __dirname: "__chord_plugin_dirname", __filename: "__chord_plugin_filename" };
 
@@ -374,13 +385,7 @@ class ImportRules {
 			const name = packageName(specifier);
 			this.#hostPaths.set(name, [...(this.#hostPaths.get(name) ?? []), specifier]);
 		}
-		this.#linked = [
-			...new Set(
-				(options.plugins ?? [])
-					.filter(({ root, repo, layout }) => root === own.root && layout === "directory" && !inside(root, repo))
-					.map(({ repo }) => repo),
-			),
-		];
+		this.#linked = linkedRepositories(own, options);
 		this.plugin = {
 			name: "chord-plugin-imports",
 			setup: (builder) => {

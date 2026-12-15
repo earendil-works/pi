@@ -5068,7 +5068,8 @@ process the base the first of them built.
 - **Rejected:**
   - validating a kept base (the three rounds above);
   - a memo inside Chord for every app (no production gain);
-  - memoizing facets (the measurement above);
+  - memoizing facets (the measurement above; later taken up across a test run's processes, with a validation the
+    watcher's record gives: decision "A facet build cache for test harnesses");
   - one process-wide production watcher as the validity (production's base tracking is restart-needed detection,
     which does not follow a base's resolution metadata, and it is the largest change to the most reviewed code);
   - esbuild's incremental contexts (they re-resolve, but a rebuild costs 61-94 % of a cold build);
@@ -5498,3 +5499,57 @@ failure, and the shared-hold join's "a watch on it rejects with its error".
   sweep's no-timestamps rule of "A base change answers restart needed" for scans between applies (an apply still reads
   every compared file). Rejected: filtering events against the last build's record (the holes above); polling (it
   costs while nothing changes); trusting event kinds (Windows reports reads).
+
+## A facet build cache for test harnesses (2026-12-15; the owner: "i want all the improvements t-speed outlined. i'm ok with the chord changes")
+
+- **Problem:** every test server builds every facet of its plugins from cold: p4's ~28 server facets at each start, its
+  workers' and pages' facets as they are needed, the same files every time. `test/server.test.ts` made 11,239 esbuild
+  builds, building 56 s of its 127 s; a bare server start spent about 0.5 s of its 0.65-0.9 s building, an `openPage`
+  1-1.5 s. The build memo (decision "A build memo for test harnesses") keeps only the page's base, for one process.
+- **Rule:** `FacetCache` (`src/node/plugins/facet-cache.ts`), a test harness's, passed to `createPlugins` and
+  `testPlugin` as `cache` (production passes none): the facets a test run's processes build, kept on disk in the run's
+  own directory (made for the run and removed after it by the run's runner: p4's `scripts/facet-cache-run.ts`), so a
+  facet one test server built serves every later one, in any process of the run.
+  - **Taken only when the watcher's record holds now:** a kept facet is taken when, at the plugin's place now, every
+    file its build read holds the bytes it read (hashed again at each lookup, no timestamp trusted), every directory
+    outside the plugin's folder one of those files lies in (and an `index.*` file's parent) lists the same names, and
+    the plugin's folder holds the same files (every entry but its directories, `node_modules` and `.git` as entries): the
+    record by which production's watcher calls a running build current (decision "One file watcher: changed is what
+    differs from what runs"). So a kept facet is stale only where a running one would be too, and whatever a test edits
+    in a copy (a file's bytes, a file added beside an `index.ts`, one removed) misses.
+  - **The key holds the rest a build depends on:** the facet kind; the build options (platform, host packages, public
+    path, the API's name, versions and files); the plugin as discovery found it, relative to its root (name, layout,
+    folder, repository, package: its folder, install top, dependencies, external packages and the hash of its bytes);
+    the repositories linked into its root (they are copied as the root's own); Node's and esbuild's versions. The facet
+    file is not in it: discovery takes a directory plugin's from its folder's files (compared), and a single-file
+    plugin's file is an input.
+  - **Never kept:** a failed build; a build that went through a link or bundled a package (its record would need the
+    links' targets and the installed packages: p4's plugins have neither, so the cache leaves them out rather than
+    model them); a build during which its folder, or a listed directory inside its root or a linked repository, changed:
+    those are listed before the build and again after it, so a listing is kept only as the build saw it (a file added
+    beside a copied one while esbuild resolved past it would else be blessed).
+  - **A test's copies hit:** a facet built in a root that shares no directory with the API's files is taken for the
+    same plugin in another root (a test's copy of a plugin or of the built-in plugins), its paths inside the root moved
+    there, when every path its script's and stylesheet's source maps name relative to the plugin's folder stays the
+    same (a copy at the same depth: then the build there makes the same bytes, measured for all 79 of p4's built-in
+    facets; at another depth only the map's paths to files outside the root differ, so it misses). A root sharing a
+    directory with the API's files (p4's checkout: its plugins root lies in the API package) is never moved from or to:
+    a path in it may be an API file, which stays where it is. Nothing is rewritten: a facet whose output would change
+    misses.
+  - **The run's contract, as for the build memo:** what neither the record nor the key covers is unchanged while the
+    run runs: Chord's own build code, and a `package.json` or tsconfig above the plugin's root (esbuild ignores
+    tsconfigs here: `tsconfigRaw` is given). The cache's directory is the run's alone, so nothing outlives the run:
+    edits between runs, a branch switch, an install or an upgrade never meet a kept facet.
+  - **Builds under way:** lookups of one key in one process wait for its build (bounded by their own contexts), then look
+    again; processes of the run may build one facet at once, each writing its own file (written aside, then renamed: a
+    reader sees a whole file or none). Each lookup gets its own object: a build's identity stays the watcher's (`#kept`
+    by object).
+- **Measured** (p4, the 40 heaviest non-browser test files at 8 at once, loaded machine): see below once measured.
+- **Rejected:**
+  - a cache across runs (the prototype's): edits between runs, branch switches, installs and upgrades are what its
+    validation would have to model, the build memo's three failed rounds' ground; a run-scoped cache filled during the
+    run measured as fast;
+  - rewriting a kept facet's source map for a copy at another depth (esbuild's map formatting would be copied, and the
+    copy's bytes would no longer be esbuild's);
+  - keying copies by content only (paths stay in the record: a copy's own build names its own files);
+  - a module-level cache in `buildFacet` (production would pay the validation; a harness's object owns what it keeps).

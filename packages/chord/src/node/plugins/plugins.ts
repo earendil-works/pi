@@ -33,6 +33,7 @@ import {
 	samePlugin,
 } from "./discover.ts";
 import type { HostPackages } from "./evaluate.ts";
+import type { FacetCache } from "./facet-cache.ts";
 import { type InstallOptions, installDependencies, installPlugin, type PluginSource } from "./install.ts";
 import { createPluginRuntime, PluginError, type PluginRuntime, type PluginScript } from "./runtime.ts";
 import { type PluginsState, PluginWatcher } from "./watcher.ts";
@@ -67,6 +68,11 @@ export type PluginsOptions = {
 	readonly publicPath?: string;
 	/** How `installDependencies` runs npm. */
 	readonly install?: InstallOptions;
+	/**
+	 * A test harness's facet build cache (`FacetCache`): a facet one of the run's processes built is taken from it while
+	 * it fits. Production passes none.
+	 */
+	readonly cache?: FacetCache;
 	/** The watcher cannot watch (reported once), and the marks' watch listeners that threw. */
 	readonly onError: (error: PluginsError) => void;
 };
@@ -732,7 +738,9 @@ class PluginsComponent implements Plugins {
 		this.#latest.set(key, build);
 		const discovery = this.#discovery;
 		const start = await this.#watcher.building(plugin, context);
-		const built = await buildFacet(plugin, kind, options, context);
+		const make = () => buildFacet(plugin, kind, options, context);
+		const cache = this.#options.cache;
+		const built = await (cache === undefined ? make() : cache.facet(plugin, kind, options, make, context));
 		if (this.#latest.get(key) !== build) return built;
 		await this.#watcher.built(plugin, built, start, context);
 		// A newer build may have started while the watcher looked again.

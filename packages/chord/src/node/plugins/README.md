@@ -128,7 +128,7 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   arguments after `--`), an invalid npm name or one naming no plugin folder, an existing directory (no updating in
   place), a repository with a discovery problem or no plugin, a plugin name another of `roots` has. On failure only what
   it created is removed; staging directories older than an hour (a crashed install's) are removed at the next one.
-- `testPlugin(dir, { kind, modules, api?, kinds?, platform?, stubs?, principal?, address? }, ctx)` (`testing.ts`): the
+- `testPlugin(dir, { kind, modules, api?, kinds?, platform?, stubs?, principal?, address?, cache? }, ctx)` (`testing.ts`): the
   plugin (a folder, or a single-file plugin's file), discovered in the root that holds the nearest repository above it
   listing it in `chord.plugins` (else that repository taken as the root, else its parent folder as the root; the
   folder above a scope folder `@scope` for a repository inside one; a `package.json` above it that can't be read fails
@@ -137,7 +137,18 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   loaded on a new host with a `:memory:` store beside `stubs`; every registry with contributions and no provider after
   the load is served by a collecting facet, again until no new one appears (`t.contributions(R)`: its entries).
   `t.unserved()` lists the names requests wait for unbound that nobody serves, `t.root(fn, ctx, { principal })` runs as
-  any principal, `t.errors` holds what the host reported, `t.close(ctx)`.
+  any principal, `t.errors` holds what the host reported, `t.close(ctx)`. With `cache` (a `FacetCache`) the facet is
+  taken from it while a kept one fits.
+- `FacetCache` (`facet-cache.ts`, a test harness's; decision "A facet build cache for test harnesses"): `new
+  FacetCache({ dir })` over the test run's own directory, `facet(plugin, kind, options, build, ctx)` gives the facet
+  `build()` (its `buildFacet`) makes: a facet one of the run's processes built and kept, when the record production's
+  watcher compares holds at the plugin's place now (every input's bytes, the listing of every directory outside the
+  folder a copied file lies in, the folder's files) and the key matches (the kind, the build options, the plugin
+  relative to its root, the linked repositories, Node's and esbuild's versions); else `build()`'s, kept when its build
+  went through no link, bundled no package and saw no listing change while it ran. A facet built in a root sharing no
+  directory with the API's files is taken for the same plugin in another root, its paths moved there, when every path
+  its source maps name relative to the folder stays the same. Each call gets its own object. Passed to `createPlugins`
+  and `testPlugin` as `cache`; production passes none.
 - `createPluginRuntime()` (`runtime.ts`, slice 10 D11): loads and reloads hosts with shipped scripts, never builds.
   Per host it keeps each plugin's loaded facet; `load(host, { kind, core, scripts, modules }, ctx)` evaluates the
   complete set `scripts` (`PluginScript`: `{ plugin, built }`, plain data) with `modules` (the host packages, this
@@ -158,7 +169,8 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   host packages they keep external (by specifier; the modules are given where scripts are evaluated). `roots` lists the
   roots in order, each a path or `{ path, required?, installed? }`: a root marked `installed` (the app ships it; it
   changes only by an upgrade, which restarts) is listed once, never watched and never read at an apply; Chord infers
-  this from no path, and every other root is source. It starts the watcher and uses a plugin runtime.
+  this from no path, and every other root is source. It starts the watcher and uses a plugin runtime. A test harness
+  passes `cache` (`FacetCache`): every facet build goes through it.
   - `scripts(kind, ctx)`: the kind's complete current set, every discovered plugin's facet of it built at first use,
     then updated only by what ships the kind (a rollout step of that kind, a direct `reload`): what a worker starts
     with. `build` never changes it.
