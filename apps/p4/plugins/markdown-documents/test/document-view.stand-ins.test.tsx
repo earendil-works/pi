@@ -27,7 +27,7 @@ type ReadStandIn = { readonly readVersion: (args: { readonly version?: number })
 
 /** What a stand-in Write gives the view: the next version written whole. */
 type WriteStandIn = {
-	readonly writeVersion: (args: { readonly markdown: string; readonly base?: number }) => Promise<number>;
+	readonly saveUrl: (args: { readonly base: number }) => Promise<{ url: string }>;
 };
 
 /** A Read answering `versions` (version n is `versions[n - 1]`), each at once. */
@@ -144,7 +144,7 @@ describe("the document view", () => {
 	it("offers Edit only to a writer, on the newest version", async () => {
 		page = await pageStandIns({ builtIns: ["things"] }, context);
 		const read = readOf(["one", "two"]);
-		const write: WriteStandIn = { writeVersion: async () => 3 };
+		const write: WriteStandIn = WRITE;
 		page.render(<View newest={2} read={read} shown="newest" />);
 		await waitFor(() => assert.equal(shown().drawn, "2"));
 		assert.equal(shown().edit, false, "a reader: no Edit");
@@ -157,10 +157,47 @@ describe("the document view", () => {
 	});
 });
 
+/** A Write whose save address names the base it was asked for. */
+const WRITE: WriteStandIn = { saveUrl: async ({ base }) => ({ url: `http://pi.test/save/${base}` }) };
+
+/** What the save route answers a `PUT` (its status and JSON), and the saves it got: the base and the body each. */
+type Route = {
+	answer: (save: { readonly base: number; readonly markdown: string }) => Promise<{ status: number; json: unknown }>;
+	readonly saves: { readonly base: number; readonly markdown: string }[];
+};
+
+/**
+ * Runs `fn` with the page's `fetch` answering as `route` says, the process's own put back after it (stand-in files share
+ * their process: nothing global stays changed).
+ */
+async function withRoute(route: Route, fn: () => Promise<void>): Promise<void> {
+	const own = globalThis.fetch;
+	globalThis.fetch = (async (url: string, init?: RequestInit) => {
+		const save = { base: Number(String(url).split("/").at(-1)), markdown: String(init?.body) };
+		route.saves.push(save);
+		const { status, json } = await route.answer(save);
+		return new Response(JSON.stringify(json), { status, headers: { "Content-Type": "application/json" } });
+	}) as typeof globalThis.fetch;
+	try {
+		await fn();
+	} finally {
+		globalThis.fetch = own;
+	}
+}
+
+/** A route that saves every `PUT` as version 3. */
+const saving = (): Route => ({ answer: async () => ({ status: 200, json: { version: 3 } }), saves: [] });
+
 describe("an edit", () => {
-	/** The view over a two-version document, with `write`, opened for an edit: the editor showing version 2's text. */
+	/**
+	 * The view over a two-version document, with `write`, opened for an edit: the editor showing version 2's text. The
+	 * plugin's own page facet is loaded: a refusal's words are its catalog's.
+	 */
 	async function editing(write: WriteStandIn): Promise<PageStandIns> {
-		const opened = await pageStandIns({ builtIns: ["things"] }, context);
+		const opened = await pageStandIns(
+			{ builtIns: ["things", "transcript", "mentions", "preferences", "markdown-documents"] },
+			context,
+		);
 		page = opened;
 		opened.render(<View newest={2} read={readOf(["one", "# Two"])} shown="newest" write={write} />);
 		await waitFor(() => assert.equal(shown().edit, true));
@@ -172,37 +209,65 @@ describe("an edit", () => {
 	/** The editor's text area. */
 	const source = () => document.querySelector<HTMLTextAreaElement>("[data-markdown-documents-source]")!;
 
-	it("starts from the newest version's Markdown, saves from its base and closes", async () => {
-		const writes: { markdown: string; base?: number }[] = [];
-		const opened = await editing({
-			writeVersion: async (args) => {
-				writes.push(args);
-				return 3;
-			},
+	it("starts from the newest version's Markdown, saves it through the save route from its base and closes", async () => {
+		const route = saving();
+		await withRoute(route, async () => {
+			const opened = await editing(WRITE);
+			assert.equal(source().value, "# Two");
+			fireEvent.change(source(), { target: { value: "# Two, edited" } });
+			await opened.user.click(document.querySelector<HTMLElement>("[data-markdown-documents-save]")!);
+			await waitFor(() => assert.equal(shown().editing, false, "closed"));
+			assert.deepEqual(route.saves, [{ base: 2, markdown: "# Two, edited" }]);
+			assert.deepEqual(opened.errors, []);
 		});
-		assert.equal(source().value, "# Two");
-		fireEvent.change(source(), { target: { value: "# Two, edited" } });
-		await opened.user.click(document.querySelector<HTMLElement>("[data-markdown-documents-save]")!);
-		await waitFor(() => assert.equal(shown().editing, false, "closed"));
-		assert.deepEqual(writes, [{ markdown: "# Two, edited", base: 2 }]);
-		assert.deepEqual(opened.errors, []);
 	});
 
-	it("keeps the text and says why when the save is refused", async () => {
-		const opened = await editing({
-			writeVersion: async () => {
-				throw new Error("The document changed meanwhile: a newer version is there.");
-			},
+	it("keeps the text and says the refusal's words when the save is refused", async () => {
+		const refusal = { namespace: "pi.markdown-documents", key: "notNewest", params: [] };
+		const route: Route = {
+			answer: async () => ({ status: 409, json: { details: { message: refusal } } }),
+			saves: [],
+		};
+		await withRoute(route, async () => {
+			const opened = await editing(WRITE);
+			fireEvent.change(source(), { target: { value: "mine" } });
+			await opened.user.click(document.querySelector<HTMLElement>("[data-markdown-documents-save]")!);
+			await waitFor(() => assert.match(shown().error ?? "", /a newer version is there/));
+			assert.deepEqual([shown().editing, source().value], [true, "mine"]);
+			assert.deepEqual(opened.errors, []);
 		});
-		fireEvent.change(source(), { target: { value: "mine" } });
-		await opened.user.click(document.querySelector<HTMLElement>("[data-markdown-documents-save]")!);
-		await waitFor(() => assert.match(shown().error ?? "", /a newer version is there/));
-		assert.deepEqual([shown().editing, source().value], [true, "mine"]);
-		assert.deepEqual(opened.errors, []);
+	});
+
+	it("saved after it was cancelled and a new edit began leaves the new edit", async () => {
+		const gate = Promise.withResolvers<void>();
+		const route: Route = {
+			answer: async () => {
+				await gate.promise;
+				return { status: 200, json: { version: 3 } };
+			},
+			saves: [],
+		};
+		await withRoute(route, async () => {
+			const opened = await editing(WRITE);
+			fireEvent.change(source(), { target: { value: "first" } });
+			await opened.user.click(document.querySelector<HTMLElement>("[data-markdown-documents-save]")!);
+			await waitFor(() => assert.equal(route.saves.length, 1, "the save is out"));
+			await opened.user.click(document.querySelector<HTMLElement>("[data-markdown-documents-cancel]")!);
+			await opened.user.click(
+				await waitFor(() => document.querySelector<HTMLElement>("[data-markdown-documents-edit]")!),
+			);
+			await waitFor(() => assert.equal(shown().editing, true));
+			fireEvent.change(source(), { target: { value: "second" } });
+			gate.resolve();
+			// The first save landed; the second edit is another draft and stays.
+			await waitFor(() => assert.equal(source().value, "second"));
+			assert.equal(shown().editing, true);
+			assert.deepEqual(opened.errors, []);
+		});
 	});
 
 	it("is dropped by Cancel", async () => {
-		const opened = await editing({ writeVersion: async () => 3 });
+		const opened = await editing(WRITE);
 		await opened.user.click(document.querySelector<HTMLElement>("[data-markdown-documents-cancel]")!);
 		await waitFor(() => assert.equal(shown().editing, false));
 		assert.equal(shown().text, "Two");
@@ -210,7 +275,7 @@ describe("an edit", () => {
 	});
 
 	it("not saved is still there when the view mounts again", async () => {
-		const write: WriteStandIn = { writeVersion: async () => 3 };
+		const write: WriteStandIn = WRITE;
 		const opened = await editing(write);
 		fireEvent.change(source(), { target: { value: "half written" } });
 		opened.render(<p>elsewhere</p>);
