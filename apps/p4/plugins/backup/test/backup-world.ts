@@ -4,7 +4,7 @@
 // folder of the test's own; the owner's calls on the backup thing; and a live reload of the plugin with fresh code.
 
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
@@ -70,7 +70,8 @@ export async function withBackup(
 		...more,
 	];
 	const t = await testPlugin(PLUGIN, { kind: "server", stubs }, context);
-	const folder = await mkdtemp(join(tmpdir(), "p4-backup-target-"));
+	// Real: a stored folder is the path its open placed (macOS's /var is /private/var).
+	const folder = await realpath(await mkdtemp(join(tmpdir(), "p4-backup-target-")));
 	try {
 		const store = await thingsStore(t.host, context);
 		const { person, name } = await machineOwner(t, context);
