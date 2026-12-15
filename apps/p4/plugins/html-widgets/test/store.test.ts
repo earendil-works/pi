@@ -3,7 +3,7 @@
 // errors read as none. A widget's state (`changeState`, `states`): absent until first changed; a change's ops applied
 // in one step, all or none, each change one revision more; a whole replacement (`r`), an unsafe path and an unknown verb
 // refused (Delta's validator), and an op whose path leads to nothing, with nothing written; at most 1 MiB of JSON, by
-// its UTF-8 bytes, also for two changes landing together; array splices and permutations,
+// its UTF-8 bytes, also for two changes landing together; array splices and permutations (150,000 items in one splice),
 // text appended and cut; `clear` retires it; it outlives a new version and a reopened store.
 
 import assert from "node:assert/strict";
@@ -239,6 +239,17 @@ describe("a widget's state", () => {
 			// An element past the end, or by a name, is no element: Delta's rule.
 			for (const ops of [[["s", ["cards", 3], "z"]], [["d", ["cards", 2]]], [["s", ["cards", "0"], "z"]]])
 				await refused(change(ops), "invalid", "stateRefused");
+		});
+	});
+
+	// Astra, review round 3: one `splice` with every item as an argument passes the engine's argument limit.
+	it("splices 150,000 items into an array in one change", async () => {
+		await withStore(async (store) => {
+			const items = Array.from({ length: 150_000 }, (_, i) => i % 10);
+			await store.changeState({ widget: WIDGET, ops: [["s", ["xs"], ["first", "last"]]] }, context);
+			await store.changeState({ widget: WIDGET, ops: [["p", ["xs"], 1, 0, items]] }, context);
+			const xs = (await stateOf(store))!.value.xs as unknown[];
+			assert.deepEqual([xs.length, xs[0], xs[1], xs[150_000], xs[150_001]], [150_002, "first", 0, 9, "last"]);
 		});
 	});
 

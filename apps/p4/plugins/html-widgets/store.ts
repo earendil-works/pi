@@ -265,7 +265,7 @@ function applied(state: Container, op: DeltaOp): void {
 	if (op[0] === "p" || op[0] === "m") {
 		const list = at(state, path);
 		if (!Array.isArray(list)) throw stateRefused(`no array at ${JSON.stringify(path)}`);
-		if (op[0] === "p") list.splice(op[2], op[3], ...op[4]);
+		if (op[0] === "p") spliced(list, op[2], op[3], op[4]);
 		else {
 			const before = [...list];
 			if (op[2].length !== before.length) throw stateRefused(`the permutation doesn't fit ${JSON.stringify(path)}`);
@@ -296,6 +296,19 @@ function applied(state: Container, op: DeltaOp): void {
 			parent[key] = op[0] === "a" ? text + op[2] : text.slice(op[2]);
 		}
 	}
+}
+
+/** How many items one `splice` call inserts at most: well inside every engine's argument limit. */
+const SPLICE_CHUNK = 10_000;
+
+/**
+ * `list` with `remove` elements at `start` replaced by `items`, the items inserted in chunks: one `splice` call with
+ * all of them as arguments overflows the engine's argument limit past about 100,000 (Chord's applier does the same).
+ */
+function spliced(list: unknown[], start: number, remove: number, items: readonly unknown[]): void {
+	list.splice(start, remove);
+	for (let offset = 0; offset < items.length; offset += SPLICE_CHUNK)
+		list.splice(start + offset, 0, ...items.slice(offset, offset + SPLICE_CHUNK));
 }
 
 /** The container at `path` from `root`; refused where the path leads to none (an array's element only by index). */
