@@ -537,6 +537,7 @@ describe("the entry points", () => {
 				"RowSheet",
 				"SearchField",
 				"Settings",
+				"SettingsPath",
 				"Share",
 				"SheetFrame",
 				"SwitchRow",
