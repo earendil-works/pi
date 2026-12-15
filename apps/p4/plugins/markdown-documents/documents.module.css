@@ -12,7 +12,12 @@
 	min-inline-size: 0;
 }
 
+/* Sticks at the scroller's top: Comment shows for a selection however far down the reader is. */
 .bar {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 1;
+	background-color: var(--semantic-color-background-canvas);
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
@@ -56,7 +61,7 @@
 	gap: var(--semantic-dimension-space-gap-small);
 	max-inline-size: var(--semantic-dimension-size-max-width-text);
 	padding: var(--semantic-dimension-space-padding-small);
-	border: 1px solid var(--semantic-color-border-secondary);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-medium);
 }
 
@@ -70,7 +75,7 @@
 /* A comment's selected words, set off from what it says. */
 .quote {
 	padding-inline-start: var(--semantic-dimension-space-padding-small);
-	border-inline-start: 2px solid var(--semantic-color-border-secondary);
+	border-inline-start: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-border-secondary);
 	color: var(--semantic-color-text-secondary);
 }
 

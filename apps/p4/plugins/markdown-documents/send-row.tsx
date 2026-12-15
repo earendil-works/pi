@@ -7,6 +7,7 @@ import { thingMentionType } from "@earendil-works/p4/v1/mentions";
 import { useMessages } from "@earendil-works/p4/v1/web";
 import { type EntryRendererProps, MessageMention } from "@earendil-works/p4/v1/web/transcript";
 import { useMemo } from "react";
+import { rowKeys } from "./comments.tsx";
 import { type DocumentCommentsData, DocumentKind } from "./contract.ts";
 import styles from "./documents.module.css";
 import { messages } from "./messages.ts";
@@ -19,6 +20,7 @@ export function DocumentCommentsBody({ entry, session }: EntryRendererProps<Docu
 	const { t } = useMessages(messages);
 	const { document, name, version, comments } = entry.data;
 	const subject = useMemo(() => ({ workspace: session, thing: document }), [session, document]);
+	const keys = useMemo(() => rowKeys(comments), [comments]);
 	return (
 		<div className={styles.sent} data-markdown-documents-sent={document}>
 			<div className={styles.sentFrom}>
@@ -26,8 +28,8 @@ export function DocumentCommentsBody({ entry, session }: EntryRendererProps<Docu
 				<span className={styles.sentVersion}>{t("version", version)}</span>
 			</div>
 			<ul className={styles.drafts}>
-				{comments.map(({ start, end, quote, text }) => (
-					<li className={styles.draftBody} key={`${start}:${end}:${text}`}>
+				{comments.map(({ quote, text }, index) => (
+					<li className={styles.draftBody} key={keys[index]}>
 						<span className={styles.quote}>{quote}</span>
 						<span>{text}</span>
 					</li>

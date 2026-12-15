@@ -1,11 +1,13 @@
 // The words a person's comments not sent yet are about, highlighted where the document shows them (CSS custom
-// highlights: the page's DOM stays as React made it). Each comment's words are found in the text of the blocks from the
-// one its place starts in; a comment whose words aren't found there (a selection across a link's address, say) shows
-// no highlight, and is still listed with its words.
+// highlights: the page's DOM stays as React made it). The page has one highlight of that name, shared by every document
+// view open on it (two panes, two documents): each view adds its own ranges and takes back only those. Each comment's
+// words are found in the text of its own blocks only (from the block its place starts in to the one it ends in), the
+// match it was made on (`occurrence`); one whose words aren't found there (a selection across blocks, say) shows no
+// highlight and is still listed with its words.
 
 import { type RefObject, useLayoutEffect } from "react";
 import type { DraftComment } from "./comment-drafts.ts";
-import { BLOCK } from "./source-range.ts";
+import { BLOCK, BLOCK_END, spaced } from "./source-range.ts";
 
 /** The highlight's name, which `documents.module.css` styles (`::highlight(pi-markdown-documents-comments)`). */
 const NAME = "pi-markdown-documents-comments";
@@ -20,30 +22,39 @@ export function useCommentHighlights(content: RefObject<HTMLElement | null>, com
 			const range = rangeOf(element, comment);
 			return range === undefined ? [] : [range];
 		});
-		CSS.highlights.set(NAME, new Highlight(...ranges));
+		const highlight = CSS.highlights.get(NAME) ?? new Highlight();
+		CSS.highlights.set(NAME, highlight);
+		for (const range of ranges) highlight.add(range);
 		return () => {
-			CSS.highlights.delete(NAME);
+			for (const range of ranges) highlight.delete(range);
+			if (highlight.size === 0 && CSS.highlights.get(NAME) === highlight) CSS.highlights.delete(NAME);
 		};
 	}, [content, comments]);
 }
 
-/** The DOM range of `comment`'s words in `content`, from the block its place starts in; `undefined` where not found. */
+/**
+ * The DOM range of `comment`'s words in `content`: match `occurrence` of them in the text of the blocks from the one its
+ * place starts in to the one it ends in; `undefined` where not found.
+ */
 function rangeOf(content: HTMLElement, comment: DraftComment): Range | undefined {
-	const marker = [...content.querySelectorAll(`[${BLOCK}]`)].findLast(
-		(element) => Number(element.getAttribute(BLOCK)) <= comment.start,
-	);
-	if (marker === undefined) return undefined;
-	// The text nodes after the marker, with where each starts in their joined text.
+	const markers = [...content.querySelectorAll(`[${BLOCK}]`)];
+	const first = markers.findLastIndex((marker) => Number(marker.getAttribute(BLOCK)) <= comment.start);
+	const last = markers.findIndex((marker) => Number(marker.getAttribute(BLOCK_END)) >= comment.end);
+	if (first < 0 || last < first) return undefined;
+	// The text nodes from the first block's marker to the marker after the last block, with where each starts in their
+	// joined text.
+	const stop = markers[last + 1];
 	const walker = content.ownerDocument.createTreeWalker(content, NodeFilter.SHOW_TEXT);
-	walker.currentNode = marker;
+	walker.currentNode = markers[first]!;
 	const nodes: { readonly node: Text; readonly at: number }[] = [];
 	let text = "";
 	for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+		if (stop !== undefined && stop.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) break;
 		// The walker shows text nodes only.
 		nodes.push({ node: node as Text, at: text.length });
 		text += node.nodeValue ?? "";
 	}
-	const found = spaced(text).indexOf(comment.selected);
+	const found = nth(spaced(text), comment.selected, comment.occurrence);
 	if (found < 0) return undefined;
 	const start = pointAt(nodes, original(text, found));
 	const end = pointAt(nodes, original(text, found + comment.selected.length));
@@ -54,9 +65,11 @@ function rangeOf(content: HTMLElement, comment: DraftComment): Range | undefined
 	return range;
 }
 
-/** `text` with every run of white space as one space, as a selection's words are kept. */
-function spaced(text: string): string {
-	return text.replace(/\s+/g, " ");
+/** Where match `occurrence` (from 0) of `words` starts in `text`, not overlapping; -1 where there is none. */
+function nth(text: string, words: string, occurrence: number): number {
+	let at = text.indexOf(words);
+	for (let seen = 0; seen < occurrence && at >= 0; seen++) at = text.indexOf(words, at + words.length);
+	return at;
 }
 
 /** Where the `index`th character of `spaced(text)` is in `text`. */

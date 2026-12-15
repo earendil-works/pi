@@ -4,10 +4,9 @@
 // `pi.send`). The comments are a stored draft per document (`comment-drafts.ts`), on one version at a time.
 
 import { Button, IconButton, Text, TextArea } from "@earendil-works/elanor-react";
-import { uuidv7 } from "@earendil-works/p4/v1";
 import { type Access, CloseIcon, ErrorLine, useAction, useMessages } from "@earendil-works/p4/v1/web";
 import { type RefObject, useEffect, useState } from "react";
-import type { DraftComment, DraftComments } from "./comment-drafts.ts";
+import { type DraftComment, type DraftComments, draftsOf } from "./comment-drafts.ts";
 import { COMMENT_MAX, type DocumentKind } from "./contract.ts";
 import styles from "./documents.module.css";
 import { messages } from "./messages.ts";
@@ -46,16 +45,37 @@ export function useSelectedRange(
 	return range;
 }
 
-/** `drafts` without `gone` (each the same object as one of them): `null` once none is left. */
+/**
+ * `drafts` without `gone` (each the same object as one of them), a send of their own (a new request id); `null` once
+ * none is left.
+ */
 function without(drafts: DraftComments | null, gone: readonly DraftComment[]): DraftComments | null {
 	if (drafts === null) return null;
-	const comments = drafts.comments.filter((comment) => !gone.includes(comment));
-	return comments.length === 0 ? null : { version: drafts.version, comments };
+	return draftsOf(
+		drafts.version,
+		drafts.comments.filter((comment) => !gone.includes(comment)),
+	);
 }
 
-/** The start of `words` for a row: at most `EXCERPT` characters. */
+/**
+ * Each comment's row key: its place and words, with how many alike came before it where the same comment is there
+ * twice (a list's rows keep their elements by key, never by index).
+ */
+export function rowKeys(comments: readonly { start: number; end: number; text: string }[]): string[] {
+	const seen = new Map<string, number>();
+	return comments.map(({ start, end, text }) => {
+		const key = `${start}:${end}:${text}`;
+		const before = seen.get(key) ?? 0;
+		seen.set(key, before + 1);
+		return `${key}:${before}`;
+	});
+}
+
+/** The start of `words` for a row: at most `EXCERPT` code units, never between a surrogate pair's halves. */
 function excerpt(words: string): string {
-	return words.length > EXCERPT ? `${words.slice(0, EXCERPT)}…` : words;
+	if (words.length <= EXCERPT) return words;
+	const low = words.charCodeAt(EXCERPT);
+	return `${words.slice(0, low >= 0xdc00 && low <= 0xdfff ? EXCERPT - 1 : EXCERPT)}…`;
 }
 
 /** The form a comment on `range` is written in: its words quoted, Add (off while blank) and Cancel. */
@@ -104,27 +124,31 @@ export function CommentForm({
 
 /**
  * The comments not sent yet: each with its words and what it says, removable; Send delivers them all to the session's
- * agent and clears them, Clear drops them. `drawn` is the version shown, to say when they are on another.
+ * agent with their request id (a retry of the same comments is placed once) and clears those it sent, Clear drops them.
+ * `drawn` is the version shown, to say when they are on another; `unsaved`, that storage kept no copy of them.
  */
 export function CommentsPanel({
 	drafts,
 	drawn,
 	read,
 	onChange,
+	unsaved,
 }: {
 	readonly drafts: DraftComments;
 	readonly drawn: number;
 	readonly read: Access<typeof DocumentKind.contract, "read">;
 	readonly onChange: (next: (now: DraftComments | null) => DraftComments | null) => void;
+	readonly unsaved: boolean;
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction(read);
+	const keys = rowKeys(drafts.comments);
 	const remove = (gone: DraftComment) => onChange((now) => without(now, [gone]));
 	const send = async () => {
 		const sending = drafts.comments;
 		const comments = sending.map(({ start, end, text }) => ({ start, end, text }));
 		const sent = await action.run((ctx) =>
-			read.send({ version: drafts.version, comments, requestId: uuidv7() }, ctx),
+			read.send({ version: drafts.version, comments, requestId: drafts.requestId }, ctx),
 		);
 		// Only those it sent: one written while it was out stays.
 		if (sent.kind === "done") onChange((now) => without(now, sending));
@@ -138,11 +162,7 @@ export function CommentsPanel({
 			</Text>
 			<ul className={styles.drafts}>
 				{drafts.comments.map((comment, index) => (
-					<li
-						className={styles.draft}
-						data-markdown-documents-draft={index}
-						key={`${comment.start}:${comment.end}:${index}`}
-					>
+					<li className={styles.draft} data-markdown-documents-draft={index} key={keys[index]}>
 						<div className={styles.draftBody}>
 							<Text className={styles.quote}>{excerpt(comment.selected)}</Text>
 							<Text>{comment.text}</Text>
@@ -179,6 +199,7 @@ export function CommentsPanel({
 				</Button>
 			</div>
 			<ErrorLine text={action.error} />
+			{unsaved ? <Text className={styles.faded}>{t("unsaved")}</Text> : null}
 		</section>
 	);
 }

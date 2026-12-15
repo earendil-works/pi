@@ -33,5 +33,11 @@ export const messages = markdownDocumentsPlugin.messages({
 		editNotUnique: "A replacement's text is in the document more than once.",
 		tooLarge: "The document would be larger than 2 MiB.",
 		outsideText: "A comment's place is outside the document's text.",
+		splitsCharacter: "A comment's place splits a character.",
+		noSession: "Comments go to the agent of the session a document is in: this one is in none.",
+		mayNotSend: "You may not send messages to this session's agent.",
+		tooLong: "These comments are too long to send at once: send fewer.",
+		saveFailed: "The document could not be saved.",
+		noSignIn: "Saving a document needs a sign-in.",
 	},
 });

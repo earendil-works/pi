@@ -119,7 +119,7 @@ describe("the document kind's tools", () => {
 		await t.host.root(
 			async (ctx) =>
 				(await ctx.get(DocumentKind.contract, { workspace: h.workspace, thing: made.document as DocumentId }))
-					.writeVersion!({ markdown: "b" }, ctx),
+					.writeVersion!({ markdown: "b", base: 1 }, ctx),
 			context,
 			{ principal: owner },
 		);
