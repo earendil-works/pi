@@ -3235,15 +3235,17 @@ self.onLive(async (ctx) => {                                    // set up, wait 
 - **A source with no value yet** (ERNDL-1851): a source failed before its first value, or with none until something
   follows it (a reference's `listOf` or `whileFollowed` member, a derive over one: section 11), is waited for, as
   `watch` waits (`openWhenValued`, section 11), and its first value is the first call (a failure before it calls
-  nothing). The routine follows the source until its watch follows it: a followed member has a value only while
-  followed, and letting go in between would drop it. It asks the source in the turn it started following it, so a value
-  the follow gave at once (a member over a document of this host) is where its watch opens; otherwise it takes its
-  watch in the turn the wait found a value (or a failure after one: the watch then opens at the failure and its first
-  call waits for the next value), before anything else can change it. A source that ended (before the routine started,
-  or while it waited) ends it at once and quietly: a watch would reject with the end, or open at the value an ended
-  reference keeps (section 7), and a call with that value would act on a source that is gone. An `on` over a member of
-  a reference released before the routine started is reported, though: the reference throws its end where the routine
-  takes its source (section 7).
+  nothing). The routine follows the source before anything watches it, until its watch follows it, for cost: a derive
+  over several followed members, followed first, follows them one by one with nothing watching it and computes once;
+  were a waiting watch its first follower, each member's arrival would recompute it, reading every member up to the
+  next one without a value (n members: about n²/2 reads at start). It asks the source in the turn it started following
+  it, so a value the follow gave at once (a member over a document of this host) is where its watch opens; otherwise
+  it takes its watch in the turn the wait found a value (or a failure after one: the watch then opens at the failure
+  and its first call waits for the next value), before anything else can change it. A source that ended (before the
+  routine started, or while it waited) ends it at once and quietly: a watch would reject with the end, or open at the
+  value an ended reference keeps (section 7), and a call with that value would act on a source that is gone. An `on`
+  over a member of a reference released before the routine started is reported, though: the reference throws its end
+  where the routine takes its source (section 7).
 - **`onLive(fn)`:** called once when the object goes live. Returning ends it until the next reload or activation;
   throwing is reported and restarts it after the same backoff (reset after a run of at least a minute); an abort is
   no error.

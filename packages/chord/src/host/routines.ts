@@ -326,10 +326,12 @@ class OnRoutine {
 	/**
 	 * Takes the source's watch (`#take`); first, when it is a Chord source with no value yet (`#failing`), waits for its
 	 * first value (or a failure after one) with `openWhenValued`, and takes the watch in the turn the wait found it, before
-	 * anything else can change it. A Chord source stays followed until its watch follows it: a followed member (`listOf`,
-	 * `whileFollowed`) or a derive over one has a value only while followed, and would drop it in between; asked after
-	 * that follow, in its turn, it may have its value already (a member over a document of this host). `undefined` when
-	 * the owner ended, or as `#take` says.
+	 * anything else can change it. A Chord source is followed before anything watches it, until its watch follows it, for
+	 * cost: a derive over followed members then follows them one by one unwatched, is only marked, and computes once when
+	 * asked; with a waiting subscriber as its first follower it would be watched while they get their values, and each
+	 * one's batch would recompute it up to the next member without a value (n members: about n²/2 reads at start).
+	 * Asked after that follow, in its turn, it may have its value already (a member over a document of this host).
+	 * `undefined` when the owner ended, or as `#take` says.
 	 */
 	async #open(): Promise<Opened | undefined> {
 		const source = this.#chordSource();

@@ -1348,6 +1348,7 @@ describe("on over a followed member (ERNDL-1851)", () => {
 			await host.close(context);
 		},
 	);
+
 	it("calls first with the value a watch opens at after a failure, though its provider changes it again a turn later", async () => {
 		let input: Writable<number> | undefined;
 		let counter: Reference<typeof Counter> | undefined;
@@ -1390,6 +1391,40 @@ describe("on over a followed member (ERNDL-1851)", () => {
 		await flushed();
 		const after = { first: watch.value, calls, followers: followers(counter.n), reports: reports(errors) };
 		expect(after).toEqual({ first: 7, calls: [7, 8], followers: 0, reports: [] });
+		await host.close(context);
+	});
+	/** One followed member per object. */
+	const Single = local("app.single", { version: 1, params: { id: int() }, members: { n: whileFollowed(int()) } });
+
+	it.each([4, 16, 64])("starts on a derive over %i followed members reading each once", async (count) => {
+		const calls: number[] = [];
+		const reads: (() => number)[] = [];
+		let read = 0;
+		const { host, errors } = await loaded((h) => {
+			h.serve(Single, (_, self) => ({ n: self.derive([self.writable(1)], ([n]) => n) }));
+			h.serve(Follower, (_, self) => {
+				const members = Array.from({ length: count }, (_, id) => self.get(Single, { id }).n);
+				const sum = self.derive(members, (values) => values.reduce((total, n) => total + n, 0));
+				// Runs before the routine starts: the members' reads are counted from there.
+				self.onLive(() => {
+					for (const member of members) {
+						const getter = vi.spyOn(resolveWatchable(member) as Source, "value", "get");
+						reads.push(() => getter.mock.calls.length);
+					}
+				});
+				self.on(sum, async ({ value }) => {
+					calls.push(value);
+					read = reads.reduce((total, counted) => total + counted(), 0);
+				});
+				return {};
+			});
+		});
+		const follower = await host.get(Follower, { id: 1 }, context);
+		await waitFor(() => expect(calls).toEqual([count]));
+		// Followed before anything watches it, the derive computes once; a waiting subscriber as its first follower made
+		// each member's arrival recompute it up to the next member without a value (13, 151, 2,143 reads).
+		expect({ read, errors }).toEqual({ read: count, errors: [] });
+		follower.release();
 		await host.close(context);
 	});
 });
