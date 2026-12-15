@@ -2,14 +2,16 @@
 // The one-time address is asked again for each version shown, and again when the frame loads a second time (its pane
 // moved, which reloads an iframe, or the widget reloaded itself): an address is good for one load. A refused one shows
 // its words, never another version's frame. The bridge's messages are taken from that frame alone and are untrusted
-// (`bridge-message.ts`). Each reported text goes once per frame, in batches. The frame loaded now is linked to the server while it is open (`open-frame.ts`);
-// a value the widget sends (`pi.send`) goes to the widget's `send`, and the bridge is told whether it was delivered.
+// (`bridge-message.ts`). Each reported text goes once per frame, in batches. The frame loaded now is linked to the
+// server while it is open (`open-frame.ts`); a value the widget sends (`pi.send`) goes to the widget's `send`, and the
+// bridge is told whether it was delivered.
 // The widget's state (`pi.state`) goes into the frame once its bridge listens and again at each change (Chord's deltas
 // on the hold, the value whole across the frame's boundary); a change the frame makes goes to the widget's
 // `changeState`, and the bridge is told the revision that holds it, or why it was refused. Chord sends the state that
 // holds a change before the change's answer, and a frame shown a value holding a change it still has on top would show
-// it twice (an append, a splice): while one of the frame's changes is out, the values wait, and once its answer came the
-// frame hears `changed` first, then the latest value.
+// it twice (an append, a splice): a value waits only for the frame's changes sent before it came, and once their
+// answers came the frame hears their `changed` first, then that value (the newest so released). Changes sent later
+// don't hold it, so a frame changing all the time still sees others' values about one round trip late.
 
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import { reportError } from "@earendil-works/p4/v1";
@@ -127,17 +129,26 @@ export function FramedWidget({ workspace, widget, read, state, present, version,
 		const module: ViewMessage = { channel: BRIDGE_CHANNEL, kind: "state-module", code: STATE_SCRIPT };
 		frame.current?.contentWindow?.postMessage(module, "*");
 	}, [ready]);
-	// The frame's changes out now, and whether a value came meanwhile (held until their answers came).
-	const flight = useRef({ changes: 0, held: false, latest: state });
+	// The frame's changes by number: how many were sent, the first ones all answered (`answered`), those answered out of
+	// order past them (`early`), and the values waiting, each for the changes sent before it came (`until`).
+	const flight = useRef({
+		sent: 0,
+		answered: 0,
+		early: new Set<number>(),
+		held: [] as { readonly value: WidgetState; readonly until: number }[],
+	});
 	const postState = useEffectEvent((value: WidgetState) => {
 		const message: ViewMessage = { channel: BRIDGE_CHANNEL, kind: "state", ...value };
 		frame.current?.contentWindow?.postMessage(message, "*");
 	});
 	useEffect(() => {
 		if (!ready) return;
-		flight.current.latest = state;
-		if (flight.current.changes > 0) flight.current.held = true;
-		else postState(state);
+		const now = flight.current;
+		if (now.answered < now.sent) now.held.push({ value: state, until: now.sent });
+		else {
+			now.held = [];
+			postState(state);
+		}
 	}, [ready, state]);
 	// Who has it open, this frame marked, into the frame whose bridge listens: once it does, and at every change.
 	const own = opened.frame;
@@ -162,17 +173,22 @@ export function FramedWidget({ workspace, widget, read, state, present, version,
 	// then the latest value if one waited for the answer.
 	const change = useEffectEvent((id: string, ops: unknown[], from: MessageEventSource) => {
 		const reply = replyTo(from);
-		flight.current.changes += 1;
+		const number = ++flight.current.sent;
 		void run((ctx) => read.changeState({ ops }, ctx)).then((done) => {
 			reply(
 				done.kind === "done"
 					? { channel: BRIDGE_CHANNEL, kind: "changed", id, ok: true, revision: done.value.revision }
 					: { channel: BRIDGE_CHANNEL, kind: "changed", id, ok: false, error: done.error },
 			);
-			flight.current.changes -= 1;
-			if (flight.current.changes > 0 || !flight.current.held) return;
-			flight.current.held = false;
-			postState(flight.current.latest);
+			const now = flight.current;
+			now.early.add(number);
+			while (now.early.delete(now.answered + 1)) now.answered += 1;
+			// The newest value whose changes were all answered goes; the older ones it replaces with it.
+			const released = now.held.findLastIndex(({ until }) => until <= now.answered);
+			if (released < 0) return;
+			const { value } = now.held[released]!;
+			now.held.splice(0, released + 1);
+			postState(value);
 		});
 	});
 	// The bridge: messages from this frame's window only, reported for the version it loaded.

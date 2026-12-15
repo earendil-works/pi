@@ -2,7 +2,8 @@
 // the refusal's words in the frame's place, at once and after a version that loaded (never the loading placeholder for
 // good, nor the version before under this version's label); a return to a version shown before waits for its own new
 // one-time address, never the one already used; a value holding one of the frame's changes, come before the change's
-// answer, reaches the frame after `changed`; a live value set before the frame's report succeeded goes once it did. The
+// answer, reaches the frame after `changed`, and another person's value waits only for the changes sent before it came
+// (a frame changing all the time still sees it); a live value set before the frame's report succeeded goes once it did. The
 // frame in a browser: `widget-view.test.ts`. Run with
 // `node --conditions=source --import @earendil-works/p4/v1/testing/page --test
 // plugins/html-widgets/test/widget-view.stand-ins.test.tsx`.
@@ -247,6 +248,66 @@ describe("the widget's state in its frame", () => {
 				["state", 2],
 			],
 		);
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+describe("the widget's state while its frame keeps changing", () => {
+	// Astra, review round 3 recheck: values waited until no change was out, so a frame changing all the time (a slider)
+	// never saw another person's.
+	it("posts another person's value once the changes sent before it are answered, though later ones are out", async () => {
+		page = await pageStandIns({ builtIns: ["things"] }, context);
+		const answers: PromiseWithResolvers<{ revision: number }>[] = [];
+		const read: ReadStandIn = {
+			frame: async ({ version }) => ({ version, url: `about:blank#v${version}` }),
+			report: async () => null,
+			changeState: () => {
+				const answer = Promise.withResolvers<{ revision: number }>();
+				answers.push(answer);
+				return answer.promise;
+			},
+		};
+		const listening = countListeners();
+		try {
+			page.render(<View read={read} state={{ value: { n: 0 }, revision: 1 }} version={1} />);
+			await waitFor(() => assert.ok(frameState().frame === "1" && listening.count > 0, "framed and listening"));
+		} finally {
+			listening.stop();
+		}
+		const frame = document.querySelector<HTMLIFrameElement>("iframe[data-html-widgets-frame]")!;
+		const into: { kind: string; id?: string; revision?: number }[] = [];
+		frame.contentWindow!.postMessage = ((message: { kind: string; id?: string; revision?: number }) => {
+			into.push(message);
+		}) as Window["postMessage"];
+		fromFrame(frame, { kind: "ready" });
+		await waitFor(() =>
+			assert.ok(
+				into.some(({ kind }) => kind === "state"),
+				"the state once it listens",
+			),
+		);
+		into.length = 0;
+		const shown = () =>
+			into.map(({ kind, id, revision }) => (kind === "changed" ? `changed ${id}` : `state ${revision}`));
+		// Change 1 out; another person's value (revision 2) comes; change 2 goes out after it.
+		fromFrame(frame, { kind: "change", id: "1", ops: [["s", ["n"], 1]] });
+		await waitFor(() => assert.equal(answers.length, 1));
+		page.render(<View read={read} state={{ value: { n: 0, theirs: 1 }, revision: 2 }} version={1} />);
+		await new Promise((frame) => requestAnimationFrame(frame));
+		fromFrame(frame, { kind: "change", id: "2", ops: [["s", ["n"], 2]] });
+		await waitFor(() => assert.equal(answers.length, 2));
+		assert.deepEqual(shown(), [], "held for change 1");
+		answers[0]!.resolve({ revision: 3 });
+		await waitFor(() => assert.deepEqual(shown(), ["changed 1", "state 2"], "change 2 still out: the value goes"));
+		// The value holding change 2 comes while change 3 goes out: it waits for change 2 alone.
+		page.render(<View read={read} state={{ value: { n: 2, theirs: 1 }, revision: 4 }} version={1} />);
+		await new Promise((frame) => requestAnimationFrame(frame));
+		fromFrame(frame, { kind: "change", id: "3", ops: [["s", ["n"], 3]] });
+		await waitFor(() => assert.equal(answers.length, 3));
+		answers[1]!.resolve({ revision: 4 });
+		await waitFor(() => assert.deepEqual(shown(), ["changed 1", "state 2", "changed 2", "state 4"]));
+		answers[2]!.resolve({ revision: 5 });
+		await waitFor(() => assert.deepEqual(shown().at(-1), "changed 3"));
 		assert.deepEqual(page.errors, []);
 	});
 });
