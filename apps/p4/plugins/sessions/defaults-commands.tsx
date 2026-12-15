@@ -80,7 +80,15 @@ function MakeDefaultPage(props: { readonly model: ModelChoice; readonly label: s
 
 /** `PlaceDefaultsCommands`' implementation: the handlers at `place` while the reader may write its defaults. */
 export function DefaultsCommandsView({ place }: { readonly place: WorkspaceId }) {
-	const { write, nearest } = useDefaults(place);
+	return <DefaultsHandlers defaults={useDefaults(place)} place={place} />;
+}
+
+/**
+ * The handlers over `defaults`, the nearest at `place` and their write, held by the caller (Global's page hold holds
+ * them through `PI_WORKSPACE` from its first render, before Pi's id, which the pages take, answers).
+ */
+export function DefaultsHandlers({ place, defaults }: { readonly place: WorkspaceId; readonly defaults: Defaults }) {
+	const { write, nearest } = defaults;
 	const known = nearest.kind === "ready" ? nearest.defaults : undefined;
 	useCommand(
 		DefaultModel,

@@ -16,8 +16,8 @@ export function contributeKeyRules(host: FacetHost<P4Principal>): void {
 		const rules = self.writable<KeyRulesValue>(NO_RULES);
 		self.contribute(KeyRules, rules);
 		self.onLive(async (ctx) => {
-			const mine = await ctx.get(MyPreferences, { key: Keys.name });
-			const file = await ctx.get(PiKeys, {});
+			// Both held at once: the Pi's file in the page's first wave, not in one of its own after the person's.
+			const [mine, file] = await Promise.all([ctx.get(MyPreferences, { key: Keys.name }), ctx.get(PiKeys, {})]);
 			const person = await mine.current.watch(ctx);
 			const pi = await file.keys.watch(ctx);
 			ctx.abortSignal?.throwIfAborted();

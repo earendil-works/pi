@@ -16,6 +16,8 @@
 // built-in plugin is in, the coding plugin too: the app switcher reads only page-wide holds (the `Apps` registry, Pi,
 // `DefaultApp`), so it adds no wave to a reload or a typed link (ERNDL-1510). A place's Settings face from the coding
 // app's header button: a project needs its settings lists and the kinds together in one wave, reopening it needs none.
+// Pi's owner, present in Pi with its seeded session defaults: the page-wide defaults commands list them through
+// `PI_WORKSPACE` in the first wave, the defaults thing its row names a wave later (a thing's id comes from its list).
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -28,6 +30,7 @@ import {
 	ids,
 	type OpenedPage,
 	openPage,
+	owner,
 	PHONE,
 	Place,
 	TEST_PLACES,
@@ -403,4 +406,36 @@ describe("request waves of a place's Settings face in the coding app", { skip: B
 			}
 		});
 	}
+});
+
+describe("request waves of Global's session defaults", { skip: BROWSER_SKIP }, () => {
+	it("lists them in a reload's first wave, their thing in the next (desktop)", async () => {
+		const page = await openPage({ plugins: [TEST_PLACES], viewport: DESKTOP, as: owner }, context);
+		try {
+			await page.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: INSTRUMENT });
+			await page.open("/");
+			await page.browser.wait(present("[data-frame]"));
+			await loaded(page, present("[data-frame]"));
+			const frames = await page.browser.evaluate<{ dir: string; kind: string; text: string }[]>("window.__frames");
+			const held = heldPerWave(frames);
+			// The list of Pi's defaults: held by `""`, never by Pi's id, so it waits for no answer.
+			const list = frames.filter(
+				({ kind, text }) =>
+					kind === "hold" && text.includes("pi.things.things-list") && text.includes("pi.sessions.defaults"),
+			);
+			assert.deepEqual(
+				list.map(({ text }) => text.includes('"workspace":""')),
+				[true],
+				'one list of the defaults, at Pi by `""`',
+			);
+			assert.ok(held[0]?.includes("pi.things.things-list"), "the list in the first wave");
+			// The defaults thing its row names: held once, in a wave after the list's, as a thing's id comes from its list
+			// (which wave depends on the other holds' answers coming in meanwhile, which start waves of their own).
+			assert.equal(held.flat().filter((contract) => contract === "pi.sessions.defaults").length, 1);
+			assert.ok(held.findIndex((wave) => wave.includes("pi.sessions.defaults")) > 0, "the thing after the list");
+			assert.deepEqual(page.browser.errors, []);
+		} finally {
+			await page.close(context);
+		}
+	});
 });

@@ -28,7 +28,8 @@ import {
 import { CommandGroup, CommandItem, useCommandMenuQuery } from "@earendil-works/p4/v1/web/commands";
 import { SessionWorkspace } from "./contract.ts";
 import { PlacePage } from "./contract.web.ts";
-import { DefaultsCommandsView } from "./defaults-commands.tsx";
+import { DefaultsCommandsView, DefaultsHandlers } from "./defaults-commands.tsx";
+import { useDefaults } from "./defaults-write.ts";
 import { messages } from "./messages.ts";
 import { useMoveDialog } from "./move-session.tsx";
 import { usePlaceActs } from "./place-acts.ts";
@@ -95,19 +96,21 @@ export function SessionPlaceCommandsView({ session }: { readonly session: Sessio
 	return <DefaultsCommandsView place={session} />;
 }
 
-/** What the hold reads of Global: its id (a list's params name Pi by its id, not by the `PI_WORKSPACE` stand-in). */
+/** What the hold reads of Global: its id, which Switch session…'s and the defaults' pages name it by. */
 const INFO = ["info"] as const;
 
-/** The page hold: Restore session… and Global's Switch session…, for the page's life. */
+/** The page hold: Restore session… and Global's Switch session… and defaults' commands, for the page's life. */
 export function SessionCommandsHold() {
 	const pi = useWorkspace(PI_WORKSPACE, INFO);
 	const global = pi.kind === "ready" ? pi.held.data.info.workspace : undefined;
+	// Pi's defaults read through `PI_WORKSPACE`: their list goes with the page's first holds, not once Pi's id answered.
+	const defaults = useDefaults(PI_WORKSPACE);
 	useCommand(RestoreSession, () => ({ page: <PlacePage action="restore" kind={SessionWorkspace.name} /> }));
 	useCommand(
 		SwitchSession,
 		global === undefined ? undefined : () => ({ page: <SwitchPage current={undefined} place={global} /> }),
 	);
-	return global === undefined ? null : <DefaultsCommandsView place={global} />;
+	return global === undefined ? null : <DefaultsHandlers defaults={defaults} place={global} />;
 }
 
 /** Switch session…'s page: the sessions right below `place`, `current` checked (see the file's head). */
