@@ -881,6 +881,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/conversation-model.test.ts`],
 		fails: "no failure kept for a gap no longer shown",
 	},
+	{
+		rule: "the session's own view holds its presence (page audit M3)",
+		file: `${T}/session-view.tsx`,
+		find: "\tuseHeld(SessionPresence, { session }, NO_READ);\n",
+		replace: "",
+		tests: [`${T}/test/session-view.stand-ins.test.tsx`],
+		fails: "the session's presence held by the view",
+	},
 ];
 
 await mutate(MUTATIONS);

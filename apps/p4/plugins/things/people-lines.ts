@@ -27,7 +27,7 @@ export function usePeopleTexts(): PeopleTexts {
 	// One object while the language and the plugins' titles stay.
 	return useMemo((): PeopleTexts => {
 		const pluginTitle = (plugin: PluginName) => {
-			const title = titles?.get(plugin)?.title;
+			const title = titles?.byName.get(plugin)?.title;
 			return title === undefined ? plugin : text(title);
 		};
 		return {

@@ -129,17 +129,18 @@ function Steps({
 	// and its answer, refusal or pending dropped: only the latest pick's backups are offered.
 	const looking = useAction(held);
 	const latestLook = useRef<AbortController | undefined>(undefined);
-	const { run } = action;
+	const { overlap } = action;
 	const [isNew, setIsNew] = useState<boolean>();
 	const [step, setStep] = useState<Step>({ kind: "where" });
 	// Asked once per grant: whether the Pi is new does not change while the card shows (a session made elsewhere is
-	// caught by `restore`, which asks again).
+	// caught by `restore`, which asks again). A read, not a press: one asked again while the last is out (a new grant,
+	// StrictMode's replayed effect) overlaps it (`run` would answer busy).
 	useEffect(() => {
 		if (manage === undefined) return;
-		void run((ctx) => manage.isNew({}, ctx)).then((asked) => {
+		void overlap((ctx) => manage.isNew({}, ctx)).then((asked) => {
 			if (asked.kind === "done") setIsNew(asked.value);
 		});
-	}, [manage, run]);
+	}, [manage, overlap]);
 	if (manage === undefined || isNew !== true) return null;
 	if (progress.kind === "pulling") return <Pulling done={progress.done} manage={manage} total={progress.total} />;
 	if (progress.kind === "staged") return <Restored />;

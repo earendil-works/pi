@@ -285,7 +285,7 @@ function Choices({
 	const shown = offersOf(offers ?? [], recommended ?? [], foldedHere, query, kind === undefined ? titleOf : undefined);
 	// `marked`: a folded kind a search shows in Things.
 	const row = (offer: Offer, marked: boolean) => {
-		const plugin = titles?.get(offer.plugin)?.title;
+		const plugin = titles?.byName.get(offer.plugin)?.title;
 		return (
 			<OfferRow
 				Icon={icon(offer.kind)}
@@ -435,7 +435,7 @@ function GroupStep({
 			<Heading level={4}>{group.title}</Heading>
 			<RowList>
 				{kinds.map((offer) => {
-					const plugin = titles?.get(offer.plugin)?.title;
+					const plugin = titles?.byName.get(offer.plugin)?.title;
 					return (
 						<OfferRow
 							Icon={icon(offer.kind)}

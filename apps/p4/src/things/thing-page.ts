@@ -10,6 +10,7 @@ import type {
 	MessageData,
 	ParamsOf,
 	PluginName,
+	PluginPath,
 	TableItem,
 	ThingId,
 	ViewId,
@@ -282,9 +283,20 @@ export const ThingPages = thingsPlugin.registry<readonly ThingPage[], ReadonlyMa
 /** A plugin's title and icon, by its name as it declares it: the add dialog's heading for its kinds. */
 export type PluginTitle = { readonly plugin: PluginName; readonly title: MessageData; readonly icon: ComponentType };
 
-/** The plugins' titles by plugin name (`pluginTitle`); of two for one name, the later contribution's. */
-export const PluginTitles = thingsPlugin.registry<PluginTitle, ReadonlyMap<PluginName, PluginTitle>>("plugin-titles", {
-	version: 1,
+/**
+ * The plugins' titles (`pluginTitle`): by the name a plugin declares (`byName`: its kinds' heading, a row's source) and
+ * by its folder's path (`byPath`: the Plugins page's rows, whose plugin is a folder); of two for one key, the later
+ * contribution's.
+ */
+export type PluginTitlesByKey = {
+	readonly byName: ReadonlyMap<PluginName, PluginTitle>;
+	readonly byPath: ReadonlyMap<PluginPath, PluginTitle>;
+};
+
+/** The plugins' titles (see `PluginTitlesByKey`). */
+export const PluginTitles = thingsPlugin.registry<PluginTitle, PluginTitlesByKey>("plugin-titles", {
+	// 2: by name and by folder (`PluginTitlesByKey`), not by name alone.
+	version: 2,
 });
 
 /**

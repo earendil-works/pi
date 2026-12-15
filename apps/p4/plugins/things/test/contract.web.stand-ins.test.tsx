@@ -61,11 +61,12 @@ function Root() {
 	return Page === undefined ? null : <Page />;
 }
 
-/** The action probe on the bell, its state shown. */
-async function opened(): Promise<PageStandIns> {
+/** The action probe on the bell, its state shown; `busy`: a case whose `run` answers busy, its report allowed. */
+async function opened(busy?: "busy"): Promise<PageStandIns> {
 	page = await pageStandIns(
 		{
 			tree: TREE,
+			...(busy === undefined ? {} : { allowWarnings: "a run answering busy is reported" }),
 			facets: [{ name: "hooks-probe", facet: hooksWeb }],
 			address: `/w/${webshop}?probe=action&w=${webshop}&t=${bell}`,
 			serve: [
@@ -178,7 +179,7 @@ describe("useAction on the hooks probe, on stand-ins", () => {
 
 	// ERNDL-1793: `run` takes one call at a time.
 	it("runs one call at a time: Refuse pressed while Ring is out sends nothing", async () => {
-		await opened();
+		const p = await opened("busy");
 		await press("ring");
 		await rang(1);
 		await press("refuse");
@@ -194,5 +195,10 @@ describe("useAction on the hooks probe, on stand-ins", () => {
 		rings[1]!.answer();
 		await shows("false", "Too loud to ring");
 		assert.equal(rings.length, 2, "nothing else was sent");
+		assert.equal(
+			p.warnings.filter((line) => line.includes("run answered busy")).length,
+			1,
+			"Refuse's busy run reported",
+		);
 	});
 });

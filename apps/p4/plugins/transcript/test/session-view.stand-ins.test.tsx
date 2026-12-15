@@ -1,15 +1,17 @@
 // The session's own view (`session-view.tsx`, `SessionScreen`) on page stand-ins: it reads only A's `main` of the
 // session's agent thing (`useMainConversation`), so a change of A's `conversations` it doesn't show (a subagent's
 // activity, a run starting) renders it not, while a reader of `conversations` on the same page sees the change; its
-// conversation opener moves with the route the page shows, never with one of a render React dropped. Over its
-// conversation (`transcript-stand-ins.tsx`), on a phone: its transcript above its composer, an answer's Quote quoting it
-// into the composer. A second plugin's card for a tool name and renderer for an entry kind are reported, the first by
-// plugin name kept. Its rows, composer and bar are their own components' (`transcript-view.test.ts`, in a browser
-// `session-view.test.ts`: the desktop's run with a live revocation, a swapped composer, the read marks).
+// conversation opener moves with the route the page shows, never with one of a render React dropped; showing it holds
+// the session's presence (its reader is here). Over its conversation (`transcript-stand-ins.tsx`), on a phone: its
+// transcript above its composer, an answer's Quote quoting it into the composer. A second plugin's card for a tool name
+// and renderer for an entry kind are reported, the first by plugin name kept. Its rows, composer and bar are their own
+// components' (`transcript-view.test.ts`, in a browser `session-view.test.ts`: the desktop's run with a live
+// revocation, a swapped composer, the read marks).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+	allow,
 	constant,
 	BACKGROUND_CONTEXT as context,
 	type EpochMs,
@@ -23,6 +25,7 @@ import {
 	AgentKind,
 	ConversationInfo,
 	ConversationSetting,
+	SessionPresence,
 	SessionWorkspace,
 } from "@earendil-works/p4/v1/sessions";
 import { ids, PHONE } from "@earendil-works/p4/v1/testing";
@@ -118,7 +121,11 @@ describe("the session's own view", () => {
 	const conversations = standInRows("conversations", Conversations, [report(main, 1), report(reviewer, 2)]);
 	const settings = standInRows("settings", Settings, [{ conversation: reviewer, name: "reviewer" }]);
 
+	/** The sessions whose presence the page held, in order. */
+	let present: string[] = [];
+
 	beforeEach(async () => {
+		present = [];
 		conversations.set([report(main, 1), report(reviewer, 2)]);
 		page = await pageStandIns(
 			{
@@ -139,6 +146,17 @@ describe("the session's own view", () => {
 				serve: [
 					conversations,
 					settings,
+					{
+						serve: (host) =>
+							host.serve(
+								SessionPresence,
+								({ session: of }) => {
+									present.push(of);
+									return { count: constant(1), first: constant([]) };
+								},
+								{ admit: () => constant(allow({})) },
+							),
+					},
 					standIn(AgentKind, ({ self, answer }) => ({
 						conversations: conversations.list(self, "conversations").value,
 						subagents: constant({ rows: [], moreAfter: false }),
@@ -178,6 +196,13 @@ describe("the session's own view", () => {
 		conversations.set([report(main, 1), report(reviewer, 3)]);
 		await waitFor(() => assert.equal(document.querySelector("[data-activity]")?.textContent, "3"));
 		assert.deepEqual(page.rendered("SessionScreen"), [], "the view rendered for a change it doesn't show");
+		assert.deepEqual(page.errors, []);
+	});
+
+	// Page audit round 2 (sessions-subagents-1 M3): the view shown outside the coding app counted no one as here.
+	it("holds the session's presence while it shows: its reader is here", async () => {
+		page.render(<Screen route={ROUTE} />);
+		await waitFor(() => assert.deepEqual(present, [sessionOf(session)], "the session's presence held by the view"));
 		assert.deepEqual(page.errors, []);
 	});
 

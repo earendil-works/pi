@@ -56,6 +56,7 @@ import {
 import { defineThingValue, type ThingValue, type ThingValueOptions } from "../../../things/thing-value.ts";
 import { defineWorkspace, type WorkspaceDeclaration, type WorkspaceKind } from "../../../things/workspace.ts";
 import { type PluginName, VIEW_ID_PATTERN } from "./ids.ts";
+import { neverLingers } from "./linger.ts";
 
 /**
  * A personal preference's schema, default and stored-value migration (target §16): what `plugin(...).preference`
@@ -74,6 +75,9 @@ type Params = NonNullable<KindShape["~params"]>;
 
 /** What a local contract's members may be (Chord's `local` states it). */
 type LocalMembers = Parameters<typeof local>[1]["members"];
+
+/** A remote contract's page option (`Plugin.remote`): `linger: false`, its page references never linger. */
+export type RemoteOptions = { readonly linger?: false };
 
 /**
  * What `plugin(name)` answers: the plugin's name, and every way to make one of its names, each on `<plugin>.<short>`.
@@ -126,7 +130,10 @@ export type Plugin<P extends string> = {
 		short: S,
 		declaration: Parameters<typeof local<`${P}.${S}`, Pa, V, M>>[1],
 	): ReturnType<typeof local<`${P}.${S}`, Pa, V, M>>;
-	/** A remote contract: Chord's `remote`. */
+	/**
+	 * A remote contract: Chord's `remote`; `options.linger: false` gives a page's reference back at the turn's end once
+	 * no component uses it, never lingering (`linger.ts`: a contract whose holding counts, as a session's presence).
+	 */
 	remote<
 		const S extends string,
 		const Pa extends Params,
@@ -139,6 +146,7 @@ export type Plugin<P extends string> = {
 	>(
 		short: S,
 		declaration: Parameters<typeof remote<`${P}.${S}`, Pa, V, St, M, E, T, A>>[1],
+		options?: RemoteOptions,
 	): ReturnType<typeof remote<`${P}.${S}`, Pa, V, St, M, E, T, A>>;
 	/** A table: Chord's `defineTable`. */
 	table: typeof defineTable;
@@ -229,7 +237,11 @@ export function plugin<const P extends string>(name: P): Plugin<P> {
 		// The declaration is `local`'s (`remote`'s) own for the full name, which TypeScript can't infer again through the
 		// definer's `NoInfer` parts.
 		local: (short, declaration) => local(id(short), declaration as never) as never,
-		remote: (short, declaration) => remote(id(short), declaration as never) as never,
+		remote: (short, declaration, options) => {
+			const contract = remote(id(short), declaration as never);
+			if (options?.linger === false) neverLingers(contract);
+			return contract as never;
+		},
 		table: (short, options) => defineTable(id(short), options),
 		job: (short, options) => defineJob(id(short), options),
 		// `defineDocument`'s overloads differ only in the type of `persist`; the call passes `options` as it came.

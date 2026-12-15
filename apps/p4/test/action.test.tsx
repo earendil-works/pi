@@ -1,22 +1,22 @@
 // A component's calls (`useAction`, `src/api/v1/web/action.ts`) on page stand-ins, rendered under StrictMode: `run`
 // answers the call's `Result` (its value, or its refusal in the reader's words) and never throws or rejects, a call
 // throwing before its first `await` included, and an error with no text of its own (the base's fallback words); `run`
-// takes one call at a time (a second one while a call is out answers `busy` at once, two in one handler too), while
-// `overlap` runs calls meant to overlap and is never refused; `pending` stays while a call is out, a refusal is kept as
-// `error` until the next call; the calls belong to the object any snapshot of it names (`held`, `held.can.<tick>`,
-// `held.plain`, a spread copy: one object), so a component shown for another bell starts clean and a call of the bell
-// before still answers its caller but sets nothing shown now; back on the first bell after another (A, B, A) nothing of
-// the earlier visit shows or makes the new one busy (also across two synchronous commits and a redirect straight back),
-// and a late start of the earlier visit leaves the new one's state alone; a call out keeps its object held past its
-// view's end and the page's eviction (`drain`) until it settles, then the object lingers as any just left (also at the
-// last of two calls, the last refused); a component's own calls (`useAction()`) keep nothing. A change of object renders
-// nothing more than that change (its hold's first answer, a switch of bells: as often as a twin without `useAction`); a
-// transition render that changed the object and was abandoned leaves the visit as it was; a call a child starts in its
-// layout effect at the change belongs to the new visit, also beside a saved call of the visit before (started in that
-// layout effect or a synchronous event); a call of the visit before renders nothing, settling after the change or
-// started by a child's effect at it (the visit is written by a layout effect); the visit before's object is collected
-// once released, a call refused on it or not; a parent's and a child's calls on one object hold while a sibling
-// suspends (urgent, in a transition, abandoned).
+// takes one call at a time (a second one while a call is out answers `busy` at once, two in one handler too, reported
+// once per visit where it was called), while `overlap` runs calls meant to overlap and is never refused; `pending`
+// stays while a call is out, a refusal is kept as `error` until the next call; the calls belong to the object any
+// snapshot of it names (`held`, `held.can.<tick>`, `held.plain`, a spread copy: one object), so a component shown for
+// another bell starts clean and a call of the bell before still answers its caller but sets nothing shown now; back on
+// the first bell after another (A, B, A) nothing of the earlier visit shows or makes the new one busy (also across two
+// synchronous commits and a redirect straight back), and a late start of the earlier visit leaves the new one's state
+// alone; a call out keeps its object held past its view's end and the page's eviction (`drain`) until it settles, then
+// the object lingers as any just left (also at the last of two calls, the last refused); a component's own calls
+// (`useAction()`) keep nothing. A change of object renders nothing more than that change (its hold's first answer, a
+// switch of bells: as often as a twin without `useAction`); a transition render that changed the object and was
+// abandoned leaves the visit as it was; a call a child starts in its layout effect at the change belongs to the new
+// visit, also beside a saved call of the visit before (started in that layout effect or a synchronous event); a call of
+// the visit before renders nothing, settling after the change or started by a child's effect at it (the visit is
+// written by a layout effect); the visit before's object is collected once released, a call refused on it or not; a
+// parent's and a child's calls on one object hold while a sibling suspends (urgent, in a transition, abandoned).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -152,11 +152,12 @@ describe("useAction on page stand-ins", () => {
 		page = undefined;
 	});
 
-	/** A page holding `thing` through `Holder`, under StrictMode. */
-	async function open(thing: ThingId, naming: Naming = "held"): Promise<PageStandIns> {
+	/** A page holding `thing` through `Holder`, under StrictMode; a busy `run` warns (`busy`: allowed, kept). */
+	async function open(thing: ThingId, naming: Naming = "held", busy?: "busy"): Promise<PageStandIns> {
 		page = await pageStandIns(
 			{
 				tree: TREE,
+				...(busy === undefined ? {} : { allowWarnings: "a run answering busy is reported once per visit" }),
 				serve: [
 					standIn(BellKind, ({ self }) => ({
 						rings: () => self.derive([], () => 0),
@@ -224,7 +225,7 @@ describe("useAction on page stand-ins", () => {
 	});
 
 	it("takes one call at a time: a second one while a call is out answers busy at once, two in one handler too", async () => {
-		await open(bell);
+		const p = await open(bell, "held", "busy");
 		const first = deferred();
 		rings.push(first);
 		// Two presses in one turn: the second sees the same render.
@@ -234,6 +235,13 @@ describe("useAction on page stand-ins", () => {
 		await waitFor(() => assert.equal(shown!.action.pending, true));
 		assert.deepEqual(await ring(), { kind: "busy" }, "still busy on a later turn");
 		assert.equal(rings.length, 0, "the first call took its ring; no other ran");
+		// A busy run is reported where it was called, once for the visit however often it answers busy.
+		assert.equal(p.warnings.length, 1, "one busy report for the visit");
+		assert.match(
+			p.warnings[0]!,
+			/p4: ring \(.*action\.test\.tsx:\d+:\d+\): run answered busy: a call of this visit was still out\. A call meant to overlap uses action\.overlap\./,
+			"the busy run reported where it was called",
+		);
 		first.resolve(1);
 		assert.deepEqual(await one, { kind: "done", value: 1 }, "the first call untouched");
 		await waitFor(() => assert.equal(shown!.action.pending, false));
@@ -245,14 +253,16 @@ describe("useAction on page stand-ins", () => {
 	});
 
 	it("overlap runs calls meant to overlap, never busy; pending until the last ends; run is busy meanwhile", async () => {
-		await open(bell);
+		const p = await open(bell, "held", "busy");
 		const [first, second] = [deferred(), deferred()];
 		rings.push(first, second);
 		const one = shown!.action.overlap((ctx) => callRing(ctx));
 		const two = shown!.action.overlap((ctx) => callRing(ctx));
 		await waitFor(() => assert.equal(rings.length, 0, "overlap ran both: never busy"));
 		assert.equal(shown!.action.pending, true);
+		assert.deepEqual(p.warnings, [], "overlapping calls report nothing");
 		assert.deepEqual(await ring(), { kind: "busy" }, "run waits for nothing: refused while an overlap call is out");
+		assert.equal(p.warnings.length, 1, "a run beside them is reported busy");
 		second.reject(new Error("too loud"));
 		const refused = await two;
 		const words = refused.kind === "failed" ? refused.error : "";
@@ -376,7 +386,7 @@ describe("useAction on page stand-ins", () => {
 	});
 
 	it("takes a spread copy, made anew at every render, as the same object: one visit across its renders", async () => {
-		await open(bell, "spread");
+		await open(bell, "spread", "busy");
 		const [first, second] = [deferred(), deferred()];
 		rings.push(first, second);
 		const one = ring();

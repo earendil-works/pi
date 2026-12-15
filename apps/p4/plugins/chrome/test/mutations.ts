@@ -1750,6 +1750,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/frame.test.ts`],
 		fails: "data-things-rename-start",
 	},
+	{
+		rule: "the Plugins page finds a plugin's title by its folder (page audit M3)",
+		file: "plugins/chrome/plugins-page.tsx",
+		find: "titles?.byPath.get(row.plugin)",
+		replace: "titles?.byName.get(row.plugin as never)",
+		tests: ["plugins/chrome/test/plugins-page.test.tsx"],
+		fails: "team/notes titled by its pluginTitle",
+	},
 ];
 
 await mutate(MUTATIONS);

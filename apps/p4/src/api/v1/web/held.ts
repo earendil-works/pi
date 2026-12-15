@@ -16,7 +16,7 @@ import {
 	type RefState,
 	reportError,
 } from "../index.ts";
-import { type AnyHeld, type Held, heldOf, type Read } from "./access.ts";
+import { type AnyHeld, type Held, heldOf, type Read, type ReadSet, readerOf, readSetOf } from "./access.ts";
 import { answerCache } from "./answer-cache.ts";
 import { type Follow, type HeldRef, type HeldStore, heldStoreOf, paramsKey, type Taken } from "./held-store.ts";
 import { namedHolder, ReadTracker, siteHolder, Tracking } from "./read-tracker.ts";
@@ -117,7 +117,8 @@ function useHeldOf<C extends Contract, const R extends Read<C> = readonly []>(
 	const host = useHost();
 	const store = heldStoreOf(host);
 	const { keys, joined } = useKeys(params);
-	const readKey = useReadKey(read);
+	// The read set as the holds take it: its names once each, in order, and its key (`readSetOf`).
+	const { names, key: readKey } = useReadSet(read);
 	const [leases, setLeases] = useState<Leases>();
 	// The takes now: reconciled as the params change (a key kept keeps its take; only the keys that leave are given
 	// back, after the new ones are taken), all given back at unmount. A kept reference never passes through the linger.
@@ -127,7 +128,7 @@ function useHeldOf<C extends Contract, const R extends Read<C> = readonly []>(
 		const before = kept.current;
 		// Takes of another host, contract or read set are none of these: each key taken anew, the old ones given back.
 		const same = before?.store === store && before.Type === Type && before.readKey === readKey ? before : undefined;
-		const follow = followedOf(Type, read);
+		const follow = followedOf(Type, names);
 		const taken = new Map<string, Taken<Contract>>();
 		params.forEach((each, at) => {
 			const key = keys[at]!;
@@ -173,7 +174,7 @@ function useHeldOf<C extends Contract, const R extends Read<C> = readonly []>(
 	const errorText = useErrorText();
 	// A carrier's take follows `read` for the readers to come, but its answers watch no member: a member's change
 	// renders it not (its holder decides the page, the view below reads the members itself).
-	const watched = who.kind === "carrier" ? NO_MEMBERS : read;
+	const watched = who.kind === "carrier" ? NO_MEMBERS : names;
 	const watchedKey = who.kind === "carrier" ? "" : readKey;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `watchedKey` is `watched` by value.
 	const watch = useMemo(
@@ -210,15 +211,16 @@ function useKeys(params: readonly object[]): Keyed {
 }
 
 /**
- * The read set's key, built only when it changes: the last one while `read` is that array or names the same members.
+ * The read set of `read` (`readSetOf`), built only when it changes: the last one while `read` is that array or names
+ * the same members in the same order.
  */
-function useReadKey(read: readonly string[]): string {
-	const kept = useRef<{ readonly read: readonly string[]; readonly key: string } | undefined>(undefined);
+function useReadSet(read: readonly string[]): ReadSet {
+	const kept = useRef<{ readonly read: readonly string[]; readonly set: ReadSet } | undefined>(undefined);
 	const last = kept.current;
-	if (last !== undefined && (last.read === read || sameNames(last.read, read))) return last.key;
-	const key = read.join("\u0000");
-	kept.current = { read, key };
-	return key;
+	if (last !== undefined && (last.read === read || sameNames(last.read, read))) return last.set;
+	const set = readSetOf(read);
+	kept.current = { read, set };
+	return set;
 }
 
 /** Whether two read sets name the same members in the same order. */
@@ -336,6 +338,8 @@ class HoldsWatch {
 							resync();
 							changed();
 						}),
+						// Its `Held` of this read set kept while this component reads it.
+						readerOf(source.ref, this.#readKey),
 					]
 				: [],
 		);

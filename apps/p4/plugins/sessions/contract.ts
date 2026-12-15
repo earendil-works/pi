@@ -620,27 +620,36 @@ export const ConversationChoice = sessionsPlugin.remote("conversation-choice", {
  * them by name (`first`; the page leaves the reader out): a join or a leave sends its holders a number, and a face only
  * when the first ones change. Holding it is being here: nothing is stored, nothing is sent to say so, and a closed tab,
  * a dropped link or a lost access (a revoked invite, a removal) takes the person out. Anyone let in on the session's
- * agent thing (`SessionAccess`) holds it. Everyone by name is `SessionHere`'s.
+ * agent thing (`SessionAccess`) holds it. Everyone by name is `SessionHere`'s. A page's reference never lingers
+ * (`linger: false`): a reader who stops showing the session leaves at once.
  */
-export const SessionPresence = sessionsPlugin.remote("presence", {
-	// Nothing stored: a page from before reloads.
-	version: 2,
-	params: { session: SessionId },
-	hostAddress: () => Server(),
-	admission: obj({}),
-	state: { count: int({ min: 0 }), first: arr(PresentPerson, { max: FIRST_HERE }) },
-});
+export const SessionPresence = sessionsPlugin.remote(
+	"presence",
+	{
+		// Nothing stored: a page from before reloads.
+		version: 2,
+		params: { session: SessionId },
+		hostAddress: () => Server(),
+		admission: obj({}),
+		state: { count: int({ min: 0 }), first: arr(PresentPerson, { max: FIRST_HERE }) },
+	},
+	{ linger: false },
+);
 
 /**
  * Everyone who has session `session` open now, by name, one whole list, live: held only while someone looks at it (the
  * Share sheet's Here now, which shows it whole: the people here are at most the people let in). Admitted as
- * `SessionPresence`.
+ * `SessionPresence`; never lingering, as it.
  */
-export const SessionHere = sessionsPlugin.remote("here", {
-	// A page from before reloads.
-	version: 2,
-	params: { session: SessionId },
-	hostAddress: () => Server(),
-	admission: obj({}),
-	state: { list: listOf(PresentPerson) },
-});
+export const SessionHere = sessionsPlugin.remote(
+	"here",
+	{
+		// A page from before reloads.
+		version: 2,
+		params: { session: SessionId },
+		hostAddress: () => Server(),
+		admission: obj({}),
+		state: { list: listOf(PresentPerson) },
+	},
+	{ linger: false },
+);

@@ -439,16 +439,28 @@ describe("a workspace kind's views: the page's registration is the one list", ()
 });
 
 describe("the things plugin's web facet", () => {
-	it("gives each plugin its heading, its own texts, and its workspace kinds' page entries", async () => {
+	// Page audit round 2 (chrome-files): titles were kept by declared name alone, so the Plugins page, whose rows are
+	// folders, guessed a name from a folder and missed one named otherwise.
+	it("gives each plugin its heading by its declared name and by its folder, its own texts, and its workspace kinds' page entries", async () => {
 		const facet = defineFacet((_host, self) =>
-			pluginTitle(self, { plugin: ids.plugin("test-board"), title: title("plugin"), icon: View }),
+			pluginTitle(self, { plugin: ids.plugin("acme.board"), title: title("plugin"), icon: View }),
 		);
-		const page = await pageHost([{ name: "test-board", facet }]);
+		const page = await pageHost([{ name: "team/board", facet }]);
 		const titles = (await page.registry(PluginTitles, context)).value;
-		assert.deepEqual([...titles].map(([plugin, { title: text }]) => [plugin, text.key]).sort(), [
+		const keys = (by: ReadonlyMap<string, { readonly title: { readonly key: string } }>) =>
+			[...by].map(([key, { title: text }]) => [key, text.key]).sort();
+		assert.deepEqual(keys(titles.byName), [
+			["acme.board", "plugin"],
 			["pi.things", "workspaces"],
-			["test-board", "plugin"],
 		]);
+		assert.deepEqual(
+			keys(titles.byPath),
+			[
+				["pi.things", "workspaces"],
+				["team/board", "plugin"],
+			],
+			"a plugin's title by its folder",
+		);
 		const workspaceKinds = (await page.registry(WorkspacePages, context)).value;
 		assert.deepEqual([...workspaceKinds.keys()].sort(), ["pi.things.pi"]);
 		const catalogs = (await page.registry(Translations, context)).value.catalogs;

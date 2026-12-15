@@ -113,7 +113,7 @@ function Plugins({
 	const closeShown = useCallback(() => setShown(undefined), []);
 	const listed: Listed[] = plugins.rows
 		.map((row) => {
-			const titled = titles?.get(`p4.${row.plugin}` as never) ?? titles?.get(row.plugin as never);
+			const titled = titles?.byPath.get(row.plugin);
 			return {
 				row,
 				state: row.state,

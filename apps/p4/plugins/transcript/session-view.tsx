@@ -2,11 +2,12 @@
 // It opens where no app draws the session; the coding app draws its own frame from the same parts, with the plugins'
 // `SessionParts`, which this view doesn't show. What shows a session marks it read, never the transcript: the view
 // writes the reader's `ReadAt` with the newest answer its transcript reports shown, as target §20's frame does.
+// Showing it holds the session's presence (`SessionPresence`): the reader is here.
 
 import { Notice } from "@earendil-works/elanor-react";
 import { checkValue, sessionOf } from "@earendil-works/p4/v1";
 import { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { AgentConversation } from "@earendil-works/p4/v1/sessions";
+import { AgentConversation, SessionPresence } from "@earendil-works/p4/v1/sessions";
 import {
 	ErrorLine,
 	NotAvailable,
@@ -52,6 +53,8 @@ export function SessionScreen({ workspace, route }: WorkspaceViewProps<readonly 
 	const feed = useHeld(AgentConversation, shown === undefined ? undefined : { session, conversation: shown }, NO_READ);
 	const writes = feed.kind === "ready" && feed.held.can.send !== undefined;
 	const { onShown, error } = useMarkRead(session);
+	// Showing the session is being here (target §9, "Who is here"): the reader counts in its presence while it shows.
+	useHeld(SessionPresence, { session }, NO_READ);
 	const open = useConversationOpener(route, main);
 	return (
 		<OpenConversationProvider value={open}>

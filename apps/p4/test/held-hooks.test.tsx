@@ -7,22 +7,26 @@
 // linger's cap; StrictMode's replayed mount takes each reference once (the store keeps its cap at the turn's end); an
 // unmount gives every take back at once (a drain right after it finds them), in the order readers left; a reader moved
 // under another host never shows the first host's reference; a refusal is attempted anew by a reader after an empty
-// commit. Each case ends with the page's errors empty: an answer made anew per snapshot would loop React ("Maximum
-// update depth exceeded").
+// commit. A reference keeps a `Held` per read set its readers read now, one per set in any order. Each case ends with
+// the page's errors empty: an answer made anew per snapshot would loop React ("Maximum update depth exceeded").
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { HostProvider } from "@earendil-works/chord/react";
 import {
+	allow,
 	constant,
 	BACKGROUND_CONTEXT as context,
 	type EpochMs,
 	epochNow,
 	type FollowAttachment,
 	type FollowObserver,
+	int,
 	type ListHandle,
+	obj,
 	ordered,
 	plugin,
+	Server,
 	TargetNames,
 	Workspace,
 	type WorkspaceId,
@@ -35,6 +39,7 @@ import { waitFor } from "@testing-library/dom";
 import { memo, StrictMode, useEffect, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
+import { readSetOf, readSetsKept } from "../src/api/v1/web/access.ts";
 import { heldStoreOf, paramsKey } from "../src/api/v1/web/held-store.ts";
 import { TARGET_NAMES_TEXT } from "../src/things/target-names.ts";
 
@@ -43,6 +48,9 @@ const notebook = ids.thing("plans", NotesKind);
 
 /** The notebook's notes, the newest first. */
 const NoteOrder = ordered(Note, { key: ["note"], order: ["writtenAt", "note"], direction: "desc" });
+
+/** Read sets of the notebook, two of them one set in two orders. */
+const SETS = [["list"], ["order"], ["list", "order"], ["order", "list"]] as const;
 
 /** What the probe reads of the notebook: its list, a followed member. */
 const LIST = ["list"] as const;
@@ -155,6 +163,30 @@ describe("a hold as a component reads it", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
+	// Page audit round 2 (base-web P2): read sets were keyed by their names joined (`[]` and `[""]` alike) and every one
+	// a reference was ever read with kept its `Held` for the reference's life.
+	it("keeps a reference's `Held` per live read set only: two orders of one set share one, a set left goes", async () => {
+		function Reader({ read }: { readonly read: (typeof SETS)[number] }) {
+			const hold = useThing(NotesKind, pi, notebook, read);
+			// Every member read is used.
+			if (hold.kind === "ready") Object.values(hold.held.data);
+			return <p data-reader={hold.kind} data-read={read.join()} />;
+		}
+		const ref = () => heldStoreOf(page.host).peek(NotesKind.contract, paramsKey({ workspace: pi, thing: notebook }))!;
+		for (let round = 0; round < 25; round++)
+			for (const read of SETS) {
+				page.render(<Reader read={read} />);
+				await waitFor(() =>
+					assert.ok(document.querySelector(`[data-reader="ready"][data-read="${read.join()}"]`), read.join()),
+				);
+			}
+		// The last reader's left read sets went a microtask after it left them.
+		await waitFor(() => assert.equal(readSetsKept(ref()), 1, "one read set kept: the one read now"));
+		assert.deepEqual(readSetOf(["order", "list", "list"]), readSetOf(["list", "order"]), "one set, any order");
+		assert.notEqual(readSetOf([]).key, readSetOf([""]).key, "no read set shares another's key");
+		assert.deepEqual(page.errors, []);
+	});
+
 	it("a grant withdrawn reaches a memo child given held.can", async () => {
 		page.render(<Probe />);
 		await waitFor(() => assert.equal(document.querySelector("[data-write]")?.getAttribute("data-write"), "true"));
@@ -256,6 +288,78 @@ describe("a held list whose first run fails", () => {
 		await waitFor(() => assert.ok(document.body.textContent === "named Plansready two,one"));
 		// The page's only error is the failed attach, reported once.
 		assert.ok(page.errors.length === 1 && (page.errors[0] as { kind?: string }).kind === "follow_failed");
+	});
+});
+
+/** A contract whose holding counts (a session's presence's kind): its page references never linger. */
+const Counted = plugin("test").remote(
+	"counted",
+	{ version: 1, params: {}, hostAddress: () => Server(), admission: obj({}), state: { n: int() } },
+	{ linger: false },
+);
+
+/** The same contract lingering as any. */
+const Kept = plugin("test").remote("kept", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { n: int() },
+});
+
+/** Holds `Counted` and `Kept`, reading nothing. */
+function Both() {
+	const counted = useHeld(Counted, {}, NO_READ);
+	const kept = useHeld(Kept, {}, NO_READ);
+	return <p>{`${counted.kind},${kept.kind}`}</p>;
+}
+
+// Page audit round 2, §5.9 M3 (sessions-subagents-1 M3): a session's presence lingered 30 s after its view went, the
+// reader still counted as here.
+describe("a contract declared `linger: false`", () => {
+	let page: PageStandIns;
+	/** How many references to `Counted` the server made. */
+	let made = 0;
+	beforeEach(async () => {
+		made = 0;
+		const serve = (Type: typeof Counted | typeof Kept) => ({
+			serve: (host: Parameters<NonNullable<Parameters<typeof pageStandIns>[0]["serve"]>[number]["serve"]>[0]) =>
+				host.serve(
+					Type,
+					() => {
+						if (Type === Counted) made += 1;
+						return { n: constant(1) };
+					},
+					{ admit: () => constant(allow({})) },
+				),
+		});
+		page = await pageStandIns({ serve: [serve(Counted), serve(Kept)] }, context);
+	});
+	afterEach(() => page.close(context));
+
+	it("is given back at the turn's end once no component uses it; another contract lingers", async () => {
+		page.render(
+			<StrictMode>
+				<Both />
+			</StrictMode>,
+		);
+		const store = heldStoreOf(page.host);
+		// The other contract's reference ready: the replayed mount's turn is long over, the counted one still held.
+		await page.screen.findByText(/,ready$/);
+		assert.notEqual(store.peek(Counted, paramsKey({})), undefined, "the replayed mount kept the counted reference");
+		await page.screen.findByText("ready,ready");
+		assert.equal(made, 1, "StrictMode's replayed mount took the reference again, not anew");
+		page.render(<p>elsewhere</p>);
+		await page.screen.findByText("elsewhere");
+		// The unmount's gives are in once the other contract's reference lingers; the counted one went at that turn's
+		// end (a lingering one would stay 30 s).
+		await waitFor(() => assert.ok(store.lingering > 0, "the other one lingers"));
+		assert.equal(store.peek(Counted, paramsKey({})), undefined, "the counted reference given back");
+		assert.notEqual(store.peek(Kept, paramsKey({})), undefined, "the other one kept");
+		page.render(<Both />);
+		await page.screen.findByText("ready,ready");
+		assert.equal(made, 2, "a return asks anew");
+		assert.deepEqual(page.errors, []);
 	});
 });
 

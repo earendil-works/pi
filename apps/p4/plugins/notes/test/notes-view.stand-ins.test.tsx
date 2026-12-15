@@ -61,6 +61,9 @@ function texts(): string[] {
 	return [...document.querySelectorAll("li p")].map((text) => text.textContent ?? "");
 }
 
+/** The double press case: the one whose page lets a busy `run` be reported. */
+const DOUBLE_DELETE = "Delete ignores a second press while its removal is out: a double press removes once";
+
 describe("the notes page's rows", () => {
 	let page: PageStandIns;
 	let ids40: NoteId[];
@@ -73,7 +76,7 @@ describe("the notes page's rows", () => {
 	/** The notebook's rows, as the notes server keeps them. */
 	let notes: StandInList<typeof Note>;
 
-	beforeEach(async () => {
+	beforeEach(async (t) => {
 		refusing = false;
 		addGate = Promise.resolve();
 		removeGate = Promise.resolve();
@@ -99,6 +102,8 @@ describe("the notes page's rows", () => {
 					things: [{ thing: notebook, kind: NotesKind.name, name: "Plans", ticks: ["read", "write"] }],
 				},
 				builtIns: ["things"], // the error line
+				// A second press of Delete while its removal is out answers busy, reported once (page.md, `run`).
+				...(t.name === DOUBLE_DELETE ? { allowWarnings: "a double press's busy run is reported" } : {}),
 				serve: [
 					notes,
 					standIn(NotesKind, ({ self, answer }) => {
@@ -215,7 +220,7 @@ describe("the notes page's rows", () => {
 	});
 
 	// Page audit, round 2 (P1): a double press removed the note, then said "This note is not here any more."
-	it("Delete ignores a second press while its removal is out: a double press removes once", async () => {
+	it(DOUBLE_DELETE, async () => {
 		page.render(<Notebook />);
 		await waitFor(() => assert.equal(texts().length, NOTES));
 		let open = () => {};
@@ -227,6 +232,8 @@ describe("the notes page's rows", () => {
 		open();
 		await waitFor(() => assert.equal(texts().length, NOTES - 1));
 		assert.equal(page.log.calls.filter(({ method }) => method === "remove").length, 1);
+		assert.equal(page.warnings.length, 1, "the second press's busy run, reported once");
+		assert.match(page.warnings[0]!, /run answered busy/);
 		assert.deepEqual(page.errors, []);
 	});
 

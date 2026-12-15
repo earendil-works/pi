@@ -159,7 +159,8 @@ export function accessOf(Type: Contract, ref: object, granted: ReadonlySet<strin
 		[RESOURCE]: resource,
 	});
 	const before = last?.access.can as Readonly<Record<string, Owned>> | undefined;
-	const can: Record<string, Owned> = {};
+	// No prototype: a tick not granted reads `undefined`, also one named as an `Object.prototype` member (`toString`).
+	const can: Record<string, Owned> = Object.create(null);
 	for (const [tick, given] of shape.ticks) {
 		if (granted?.has(tick) === true) can[tick] = before?.[tick] ?? pick([...shape.plain, ...given]);
 	}
@@ -221,9 +222,22 @@ function closureOf(
 	return members;
 }
 
+/** A read set as the holds take it: its member names once each, in code-unit order, and its key. */
+export type ReadSet = { readonly names: readonly string[]; readonly key: string };
+
 /**
- * The `Held` of `ref` (of `Type`, grant `granted`) reading `read` with `values` (in `read`'s order): one object per
- * reference, read set (`readKey`, `read` joined), grant and values, shared by every reader of the same members.
+ * `read` as a read set: distinct names, sorted (two orders of one set read the same `Held`), keyed with each name
+ * length-prefixed, so no two sets share a key (`[]` and `[""]` too).
+ */
+export function readSetOf(read: readonly string[]): ReadSet {
+	const names = [...new Set(read)].sort();
+	return { names, key: names.map((name) => `${name.length}:${name}`).join("") };
+}
+
+/**
+ * The `Held` of `ref` (of `Type`, grant `granted`) reading `read` (a `ReadSet`'s names) with `values` (in their order):
+ * one object per reference, read set (`readKey`), grant and values, shared by every reader of the same members. It is
+ * kept while a reader of that read set holds it (`readerOf`), and the reference's last reader of it drops it.
  */
 export function heldOf(
 	Type: Contract,
@@ -233,26 +247,69 @@ export function heldOf(
 	readKey: string,
 	values: readonly unknown[],
 ): AnyHeld {
-	let byRead = helds.get(ref);
-	if (byRead === undefined) {
-		byRead = new Map();
-		helds.set(ref, byRead);
-	}
-	const last = byRead.get(readKey);
+	const slot = slotOf(ref, readKey);
+	const last = slot.last;
 	if (last !== undefined && last.granted === granted && last.values.every((value, at) => Object.is(value, values[at])))
 		return last.held;
 	const access = accessOf(Type, ref, granted);
 	const data = Object.fromEntries(read.map((member, at) => [member, values[at]]));
 	const held: AnyHeld = { data, can: access.can, plain: access.plain, [RESOURCE]: access.resource };
-	byRead.set(readKey, { granted, values, held });
+	slot.last = { granted, values, held };
 	return held;
 }
 
-/** Each reference's last `Held` per read set. */
-const helds = new WeakMap<
-	object,
-	Map<
-		string,
-		{ readonly granted: ReadonlySet<string> | undefined; readonly values: readonly unknown[]; readonly held: AnyHeld }
-	>
->();
+/**
+ * A reader of `ref`'s `Held` of read set `readKey` (a component subscribed to it): its `Held` kept until the answered
+ * call, the last reader's dropping it, so a reference keeps only its live readers' read sets.
+ */
+export function readerOf(ref: object, readKey: string): () => void {
+	const slot = slotOf(ref, readKey);
+	slot.readers += 1;
+	return () => {
+		slot.readers -= 1;
+		// A microtask later: a reader subscribing again in the same turn (StrictMode's replay, a remount) keeps its
+		// `Held`.
+		queueMicrotask(() => {
+			const byRead = helds.get(ref);
+			if (slot.readers === 0 && byRead?.get(readKey) === slot) byRead.delete(readKey);
+		});
+	};
+}
+
+/** How many read sets `ref` keeps a `Held` of (for tests). */
+export function readSetsKept(ref: object): number {
+	return helds.get(ref)?.size ?? 0;
+}
+
+/** One reference's `Held` of one read set: its last one, and how many readers hold it. */
+type Slot = {
+	last:
+		| {
+				readonly granted: ReadonlySet<string> | undefined;
+				readonly values: readonly unknown[];
+				readonly held: AnyHeld;
+		  }
+		| undefined;
+	readers: number;
+};
+
+/** `ref`'s slot of read set `readKey`, made at its first use. */
+function slotOf(ref: object, readKey: string): Slot {
+	let byRead = helds.get(ref);
+	if (byRead === undefined) {
+		byRead = new Map();
+		helds.set(ref, byRead);
+	}
+	let slot = byRead.get(readKey);
+	if (slot === undefined) {
+		slot = { last: undefined, readers: 0 };
+		byRead.set(readKey, slot);
+	}
+	return slot;
+}
+
+/**
+ * Each reference's `Held` per read set its readers read (one a render React abandoned made, never subscribed, stays
+ * with its reference).
+ */
+const helds = new WeakMap<object, Map<string, Slot>>();

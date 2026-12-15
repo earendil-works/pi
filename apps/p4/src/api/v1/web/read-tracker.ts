@@ -136,11 +136,19 @@ export function siteHolder(contract: string): Holder {
 /** A holder's name: its registration's, else its call site's first frame outside the hooks. */
 function nameOf(holder: Holder): string {
 	if (holder.kind === "named") return holder.name;
-	const frames = (holder.site.stack ?? "").split("\n").slice(1).map(frameOf);
+	// Every frame the hooks' own (a base component in the page's bundle): the contract it holds says which.
+	return siteOf(holder.site, `a component holding ${holder.contract}`);
+}
+
+/**
+ * Who called, from `site` (a stack captured in the base's code): the first frame outside the file it was captured in
+ * that is no hook (`use…`), as its function and where; `none` when every frame is the base's own.
+ */
+export function siteOf(site: Error, none: string): string {
+	const frames = (site.stack ?? "").split("\n").slice(1).map(frameOf);
 	const own = frames[0]?.file;
 	const caller = frames.find(({ fn, file }) => file !== own && !/^(use[A-Z]|use$)/.test(fn) && fn !== "");
-	// Every frame the hooks' own (a base component in the page's bundle): the contract it holds says which.
-	if (caller === undefined) return `a component holding ${holder.contract}`;
+	if (caller === undefined) return none;
 	return caller.fn === "" ? caller.at : `${caller.fn} (${caller.at})`;
 }
 

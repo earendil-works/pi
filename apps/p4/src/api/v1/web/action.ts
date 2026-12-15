@@ -1,6 +1,7 @@
 // A component's calls (`useAction`, target §5, §18).
-// `run` takes one call at a time (a second answers `busy`), so a control pressed twice writes once. While a call is
-// out the page keeps its object held, so no linger or cap cancels it. A change of object starts a new visit, clean: an
+// `run` takes one call at a time (a second answers `busy`), so a control pressed twice writes once; a busy answer is
+// reported once per visit (`reportWarning`, naming where `run` was called), so a call meant to overlap written with
+// `run` shows at once. While a call is out the page keeps its object held, so no linger or cap cancels it. A change of object starts a new visit, clean: an
 // earlier visit's call still answers its caller but changes nothing shown now.
 //
 // Each render derives its visit from the committed one, kept in a ref written at commit by a layout effect: a render
@@ -15,9 +16,10 @@
 import { useHost } from "@earendil-works/chord/react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useErrorText } from "../../../things/texts.ts";
-import { BACKGROUND_CONTEXT, type Context } from "../index.ts";
+import { BACKGROUND_CONTEXT, type Context, reportWarning } from "../index.ts";
 import { type Owned, RESOURCE, Resource } from "./access.ts";
 import { heldStoreOf } from "./held-store.ts";
+import { siteOf } from "./read-tracker.ts";
 
 /** What a call answered: its value, its refusal in the reader's words, or `busy`: not run, a call was still out. */
 export type Result<T> =
@@ -78,6 +80,11 @@ export function useAction(of?: Owned): Action {
 	// The calls out per visit, by `seq`: made and written only by the calls, never read in a render. Busy is decided at
 	// the call: two presses in one turn see the same render.
 	const out = useRef<Map<number, number>>(undefined);
+	// Whether this visit's `run` reported a busy answer (`warnBusy`): one bit per visit, made with it and captured by its
+	// callbacks (a saved one reports for its own visit); it holds no object, and survives the visit's re-renders and
+	// language changes.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: one bit per visit, its key `seq`.
+	const warned = useMemo<Warned>(() => ({ warned: false }), [seq]);
 	const members = useMemo(() => {
 		// Whether this visit is earlier than the committed one now (read at a call's start and again at its end).
 		const earlier = (): boolean => visited.current !== undefined && seq < visited.current.seq;
@@ -119,16 +126,37 @@ export function useAction(of?: Owned): Action {
 			}
 		};
 		return {
-			run: <T>(call: (context: Context) => T | Promise<T>): Promise<Result<T>> =>
-				out.current?.has(seq) === true ? Promise.resolve(BUSY) : settle(call),
+			run: <T>(call: (context: Context) => T | Promise<T>): Promise<Result<T>> => {
+				if (out.current?.has(seq) !== true) return settle(call);
+				warnBusy(warned);
+				return Promise.resolve(BUSY);
+			},
 			overlap: settle,
 		};
-	}, [seq, resource, store, errorText]);
+	}, [seq, resource, store, errorText, warned]);
 	const pending = calls !== undefined && calls.running > 0;
 	const error = calls?.error;
 	return useMemo(() => ({ pending, error, ...members }), [pending, error, members]);
 }
 
 const BUSY = { kind: "busy" } as const;
+
+/** Whether a visit's `run` reported a busy answer yet. */
+type Warned = { warned: boolean };
+
+/**
+ * Reports a `run` that answered busy (`reportWarning`, as the read-but-never-used check does), once per visit
+ * (`visit`, its bit): a deliberate single write pressed twice says it once; a call meant to overlap written with `run`
+ * shows at its first refusal, naming where it was called.
+ */
+function warnBusy(visit: Warned): void {
+	if (visit.warned) return;
+	visit.warned = true;
+	const site = siteOf(new Error("p4: where run answered busy"), "a component");
+	reportWarning(
+		`p4: ${site}: run answered busy: a call of this visit was still out. A call meant to overlap uses action.overlap.`,
+		BACKGROUND_CONTEXT,
+	);
+}
 
 const NOTHING_KEPT = (): void => {};

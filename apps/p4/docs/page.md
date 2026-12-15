@@ -260,6 +260,9 @@ const action = useAction(held);
   gives references back and takes them again (StrictMode's replayed mount) finds them (`HELD_LINGER_MS`,
   `HELD_LINGER_CAP` in `src/api/v1/web/held-store.ts`). A call out on a reference (`useAction`'s) counts as a user
   until it settles (`HeldStore.keep`), so neither releases it.
+- A contract whose holding counts lingers not at all: declared `plugin(name).remote(short, declaration, { linger:
+  false })` (a session's `SessionPresence` and `SessionHere`: holding it is being here), a reference no component uses
+  is given back at the turn's end unless taken again in it (StrictMode's replayed mount keeps it); a return asks anew.
 - A hold the host refuses (params its schema refuses, a contract it doesn't know) is reported once, never thrown: the
   hook answers `failed`, the list hooks `failed`.
 
@@ -329,7 +332,10 @@ const remove = (note: NoteId) =>
 
 `run` takes one call at a time. A second call while one is out (a double press, two presses in one turn) answers
 `{ kind: "busy" }` at once and runs nothing. Disabling a control on `action.pending` is for looks only; correctness
-doesn't depend on it.
+doesn't depend on it. A busy answer is reported once per visit (`reportWarning`, as a member read and never used is),
+naming where `run` was called: `p4: <caller>: run answered busy: a call of this visit was still out. A call meant to
+overlap uses action.overlap.` A deliberate single write pressed twice says it once; a call meant to overlap written
+with `run` shows at its first refusal. Tests fail on it unless they allow the page's warnings ([testing.md](testing.md)).
 
 - **`run`, for a deliberate single write:** Save, Delete, Archive, Make, Remove, Sign out, Test. Pressed twice, it
   writes once.
