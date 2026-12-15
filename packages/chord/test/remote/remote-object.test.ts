@@ -2,6 +2,7 @@ import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context, withCancel, withTelemetry } from "../../src/context/index.ts";
 import {
+	type Address,
 	arr,
 	type Contract,
 	evolve,
@@ -1732,75 +1733,78 @@ describe('references sharing one wire hold (decision "References share one wire 
 		});
 	});
 
+	/**
+	 * What each generation's `hostAddress` does now: the session id it places on, or a function that answers the
+	 * address (or throws).
+	 */
+	const placing = new Map<number, string | (() => Address)>();
+	/** The generations whose `hostAddress` ran, in order. */
+	const placements: number[] = [];
+
+	/**
+	 * A copy of the remote type `app.gen` as plugin generation `gen` bundles it: equal name, version and fingerprint
+	 * (its references share one hold), its `hostAddress` that generation's code. `token`, which only that code
+	 * keeps, stands for the generation's scope: collected once nothing keeps the copy.
+	 */
+	function generation(gen: number) {
+		const token = { gen };
+		const Type = remote("app.gen", {
+			version: 1,
+			params: {},
+			hostAddress: () => {
+				placements.push(token.gen);
+				const now = placing.get(token.gen) ?? "s1";
+				return typeof now === "string" ? Session({ id: now }) : now();
+			},
+			state: { text: str() },
+			methods: {},
+		});
+		return { Type, token: new WeakRef(token) };
+	}
+	const GEN = wireNames(generation(-1).Type);
+
+	/** Binds `hold` with `text`: past the link's 64-byte part limit when long, failing its object `too_large`. */
+	const bindGen = (peer: RawPeer, hold: number, text: string): void => {
+		const members = [{ member: GEN.state.text!, value: jsonPart(text) }];
+		peer.send({ kind: "bound", holds: [{ hold, granted: GEN.granted, members, failed: [] }] });
+	};
+
+	/**
+	 * Generations 0 and 1 hold one shared object, failed `too_large/part` (each retries alone from there), on a client
+	 * whose parent link has a 64-byte part limit and records its spans in `telemetry`; `placements` empty.
+	 */
+	async function sharedTooLarge(telemetry?: InMemoryTelemetryContext) {
+		placing.clear();
+		placements.length = 0;
+		const { client, peer } = await rawProvider({ limits: { part: 64 }, telemetry });
+		const [g0, g1] = [generation(0), generation(1)];
+		const refs = [client.hold(g0.Type, {}, context), client.hold(g1.Type, {}, context)] as const;
+		const { hold } = await peer.next("hold");
+		bindGen(peer, hold, "x".repeat(100));
+		await delivered();
+		await peer.next("release");
+		expect([placements, taken(peer, "hold")]).toEqual([[0, 1], 0]);
+		placements.length = 0;
+		return { client, peer, refs, first: g0.token };
+	}
+
+	/** Retries `ref` alone and binds its new hold with `text`; the hold message. */
+	async function retryAlone(peer: RawPeer, ref: Reference<Contract>, text: string) {
+		ref.retry();
+		const held = await peer.next("hold");
+		bindGen(peer, held.hold, text);
+		await waitLive(ref);
+		return held;
+	}
+
 	describe("a shared object keeps no consumer's contract (hot swap)", () => {
-		/** What each generation's `hostAddress` does now: the session id it places on, or a function that throws. */
-		const placing = new Map<number, string | (() => never)>();
-		/** The generations whose `hostAddress` ran, in order. */
-		const placements: number[] = [];
-
-		/**
-		 * A copy of the remote type `app.gen` as plugin generation `gen` bundles it: equal name, version and fingerprint
-		 * (its references share one hold), its `hostAddress` that generation's code. `token`, which only that code
-		 * keeps, stands for the generation's scope: collected once nothing keeps the copy.
-		 */
-		function generation(gen: number) {
-			const token = { gen };
-			const Type = remote("app.gen", {
-				version: 1,
-				params: {},
-				hostAddress: () => {
-					placements.push(token.gen);
-					const now = placing.get(token.gen) ?? "s1";
-					return Session({ id: typeof now === "string" ? now : now() });
-				},
-				state: { text: str() },
-				methods: {},
-			});
-			return { Type, token: new WeakRef(token) };
-		}
-		const GEN = wireNames(generation(-1).Type);
-
-		/** Binds `hold` with `text`: past the link's 64-byte part limit when long, failing its object `too_large`. */
-		const bindText = (peer: RawPeer, hold: number, text: string): void => {
-			const members = [{ member: GEN.state.text!, value: jsonPart(text) }];
-			peer.send({ kind: "bound", holds: [{ hold, granted: GEN.granted, members, failed: [] }] });
-		};
-
-		/**
-		 * Generations 0 and 1 hold one shared object, failed `too_large/part` (each retries alone from there), on a client
-		 * whose parent link has a 64-byte part limit; `placements` empty.
-		 */
-		async function sharedTooLarge() {
-			placing.clear();
-			placements.length = 0;
-			const { client, peer } = await rawProvider({ limits: { part: 64 } });
-			const [g0, g1] = [generation(0), generation(1)];
-			const refs = [client.hold(g0.Type, {}, context), client.hold(g1.Type, {}, context)] as const;
-			const { hold } = await peer.next("hold");
-			bindText(peer, hold, "x".repeat(100));
-			await delivered();
-			await peer.next("release");
-			expect([placements, taken(peer, "hold")]).toEqual([[0, 1], 0]);
-			placements.length = 0;
-			return { client, peer, refs, first: g0.token };
-		}
-
-		/** Retries `ref` alone and binds its new hold with `text`; the hold message. */
-		async function retryAlone(peer: RawPeer, ref: Reference<Contract>, text: string) {
-			ref.retry();
-			const held = await peer.next("hold");
-			bindText(peer, held.hold, text);
-			await waitLive(ref);
-			return held;
-		}
-
 		it("the first generation's contract is collected while a joiner of the second keeps the hold", async () => {
 			placing.clear();
 			const { client, peer } = await rawProvider();
 			const { second, first } = await (async () => {
 				const g0 = generation(0);
 				const a = client.hold(g0.Type, {}, context);
-				bindText(peer, (await peer.next("hold")).hold, "one");
+				bindGen(peer, (await peer.next("hold")).hold, "one");
 				await waitLive(a);
 				const b = client.hold(generation(1).Type, {}, context);
 				expect([b.state.value.kind, taken(peer, "hold")]).toEqual(["live", 0]);
@@ -1844,7 +1848,7 @@ describe('references sharing one wire hold (decision "References share one wire 
 			const { peer, refs, first } = await sharedTooLarge();
 			// The private object fails past the limits again: the next retry moves the reference to another one.
 			refs[1].retry();
-			bindText(peer, (await peer.next("hold")).hold, "x".repeat(100));
+			bindGen(peer, (await peer.next("hold")).hold, "x".repeat(100));
 			await delivered();
 			await peer.next("release");
 			expect([placements, refs[1].state.value.kind]).toEqual([[1], "failed"]);
@@ -1895,8 +1899,54 @@ describe('references sharing one wire hold (decision "References share one wire 
 			expect(refs[1].text.value).toBe("one");
 			refs[1].release();
 		});
+
+		it("a private retry's hold span names the kind of the host its placement chose; a failed placement's the old one", async () => {
+			const telemetry = new InMemoryTelemetryContext();
+			const { peer, refs } = await sharedTooLarge(telemetry);
+			placing.set(1, () => {
+				throw new Error("no address");
+			});
+			refs[1].retry();
+			placing.set(1, () => Server());
+			const moved = await retryAlone(peer, refs[1], "one");
+			const holds = telemetry.getSpans().filter(({ name }) => name === "chord.hold");
+			expect([moved.address, holds.slice(-2).map(({ attributes }) => attributes)]).toEqual([
+				{ kind: "server", params: {} },
+				[
+					expect.objectContaining({ "address.kind": "session", outcome: "failed" }),
+					expect.objectContaining({ "address.kind": "server", outcome: "bound" }),
+				],
+			]);
+			for (const ref of refs) ref.release();
+		});
+
+		for (const order of ["while the other stays", "as the old object's last"] as const) {
+			it(`a reference released while its retry's placement runs holds nothing (${order})`, async () => {
+				const { peer, refs } = await sharedTooLarge();
+				if (order === "as the old object's last") {
+					await retryAlone(peer, refs[1], "one");
+					placements.length = 0;
+				}
+				placing.set(0, () => {
+					refs[0].release();
+					return Session({ id: "s1" });
+				});
+				refs[0].retry();
+				await delivered();
+				expect([placements, refs[0].state.value.kind, refs[1].state.value.kind, taken(peer, "hold")]).toEqual([
+					[0],
+					"ended",
+					order === "as the old object's last" ? "live" : "failed",
+					0,
+				]);
+				refs[1].release();
+			});
+		}
+	});
+
+	describe("a kept failure keeps no live stack (hot swap)", () => {
 		it("a kept failure keeps nothing of the code that threw it: its stack is text before it is kept", async () => {
-			const { peer, refs } = await sharedTooLarge();
+			const { refs } = await sharedTooLarge();
 			// The placement's error is made by a closure over `scope`: its unformatted stack keeps that frame's function.
 			const scope = (() => {
 				const scope = { thrown: 0 };
@@ -1912,7 +1962,6 @@ describe('references sharing one wire hold (decision "References share one wire 
 			await expectCollected(scope);
 			expect(refs[0].state.value).toMatchObject({ cause: { error: { message: "no address now" } } });
 			for (const ref of refs) ref.release();
-			expect(peer).toBeDefined();
 		});
 	});
 

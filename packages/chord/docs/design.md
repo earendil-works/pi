@@ -1572,8 +1572,9 @@ location are dropped.
   on a parked object it passes on to the failed dependencies, §6); success goes `loading`, then `live`. A retry of a
   shared hold the provider refused restarts it for every reference sharing it; after `too_large/part` the retrying
   reference alone moves to a new private remote object, placed anew by its own contract (its own `hostAddress`: its
-  path and the address its hold names from that one placement; one that throws fails only it, broken), keeping its own
-  watches, subscriptions, calls and last values (the others stay failed until they retry). A provider
+  path and the address its hold names from that one placement; one that throws fails only it, broken; a reference
+  released while its placement runs holds nothing), keeping its own watches, subscriptions, calls and last values (the
+  others stay failed until they retry). A provider
   tells a pending hold's consumer each failure (`failed`, with the rest of its backoff window for a transient one),
   each new cause of an object parked on a failed dependency, and the next attempt (`loading`).
 - **Parked calls** (slice 3b): calls made while the reference is loading are queued in order, each waiting at most the

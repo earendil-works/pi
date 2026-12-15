@@ -5674,8 +5674,11 @@ Refines "References share one wire hold".
   as data (members, grants, fingerprint; equal across copies by the key's fingerprint), and its label; a lacking
   member's error takes the version's data, not a contract. A private retry (`#retryAlone`) places with the retrying
   reference's own contract, its path and the address its hold names from that one placement (another address than
-  the shared object's is used, not dropped); a placement that throws fails only that private object.
-- **Not claimed:** relays forward a downstream hold by address and keep no consumer contract; nothing changes there.
+  the shared object's is used, not dropped); the private hold's span starts with that placement's host kind; a
+  placement that throws fails only that private object. The placement runs app code (`hostAddress`, a route's
+  `authorize`): a reference released (or retried again) meanwhile has left the old object, and nothing is held for it
+  afterwards; a route address the placement made for it is forgotten as at a last release.
+- **Relays:** unchanged. A relay forwards a downstream hold by address and keeps no consumer contract.
 - **Rejected:** keeping a representative consumer's contract and handing it to a remaining reference whenever one
   leaves (both deletion paths, `unhold` and the private retry, would have to keep that invariant, and a contract
   would still be kept that none of the object's uses needs).

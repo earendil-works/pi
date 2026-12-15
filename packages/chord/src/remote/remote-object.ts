@@ -184,6 +184,11 @@ type GrantedSets = {
 /** The granted sets of each version (`grantedSet`): gone with the version. */
 const grantedSets = new WeakMap<VersionData, GrantedSets>();
 
+/** Where a private retry goes: a path with the address its hold names (one placement), or why it has none. */
+type Placement =
+	| { readonly kind: "path"; readonly path: Path; readonly address: WireAddress }
+	| { readonly kind: "failed"; readonly error: ChordError };
+
 /**
  * The object of the remote references with one sharing key, owned by its host across the links of its path (one held
  * by a `self.get` reference or a private retry is its reference's alone). It is `loading` until a link's hold of it is
@@ -202,11 +207,8 @@ export class RemoteObject implements Target {
 	 */
 	readonly #version: VersionData;
 	readonly #host: AnyHost;
-	/**
-	 * The address its holds name (its host's, as its type's `hostAddress` computed it); a private retry's placement
-	 * sets it with its path.
-	 */
-	#address: WireAddress;
+	/** The address its holds name (its host's, as its type's `hostAddress` computed it). */
+	readonly #address: WireAddress;
 	/** Whom its reference acts for: named on route links (`actingFor`). */
 	readonly caller: Caller;
 	/** Its params as L1 checked them, for placing it anew (a private retry after a part past the limits). */
@@ -719,22 +721,34 @@ export class RemoteObject implements Target {
 
 	/**
 	 * Moves `binding` to a private object (never shared) that keeps what this one had for it (its grant, copies of its
-	 * replicas with their counts: its last values and seen members stay its own) and places it anew with the binding's
-	 * own contract (its own `hostAddress`: never another reference's, whose code may be retired); the others stay
-	 * here, failed, until they retry. The binding leaves first, so this object ending with its last binding never ends
-	 * it. A placement that throws fails only the private object broken (`hostAddress`, a route that refuses).
+	 * replicas with their counts: its last values and seen members stay its own), placed anew with the binding's own
+	 * contract (its own `hostAddress`: never another reference's, whose code may be retired); the others stay here,
+	 * failed, until they retry. Placed first, so the private hold's span starts with the kind of the host it goes to.
+	 * The placement runs app code (`hostAddress`, a route's `authorize`) that may release the binding or retry it again:
+	 * once it left this object meanwhile nothing more happens here (no hold outlives its last release), and a path the
+	 * placement made for it is let go. A placement that throws fails only the private object broken, on the unplaced
+	 * path. The binding leaves before the private object holds, so this object ending with its last binding never ends
+	 * it.
 	 */
 	#retryAlone(binding: Binding): void {
-		const { batch, unplaced } = this.#host;
 		// A binding is unreleased while it retries: it has its contract.
 		const { contract } = binding;
+		const placement = this.#placement(contract);
+		if (!this.#bindings.has(binding)) {
+			if (placement.kind === "path") placement.path.unused();
+			return;
+		}
+		const { batch, unplaced } = this.#host;
+		const placed = placement.kind === "path";
+		const path = placed ? placement.path : unplaced;
+		const address = placed ? placement.address : this.#address;
 		const own = new RemoteObject(
 			this.#host,
 			contract,
 			this.#params,
-			this.#address,
+			address,
 			this.caller,
-			unplaced,
+			path,
 			this.#dependent,
 			BACKGROUND_CONTEXT.telemetry,
 		);
@@ -743,30 +757,21 @@ export class RemoteObject implements Target {
 			const replicas = new Map([...bound.replicas].map(([member, replica]) => [member, replica.fork(batch)]));
 			own.#bound = { ...bound, replicas, eventNode: eventNodes(bound.names.events) };
 		}
-		unplaced.attach(own);
 		this.#bindings.delete(binding);
 		this.#countFollows(binding, false);
 		binding.transfer(own);
 		if (this.#bindings.size === 0) this.#end(stackless({ code: "released", message: `${this.label}: released` }));
-		own.#place(contract);
+		path.attach(own);
+		if (placement.kind === "failed") own.#fail(placement.error);
 	}
 
-	/**
-	 * Places a private object anew by `contract` (its one reference's): on the path and with the address of one
-	 * placement now (a throwing `hostAddress` or route fails it broken).
-	 */
-	#place(contract: Contract): void {
-		let placed: { readonly path: Path; readonly address: WireAddress };
+	/** Where a private retry by `contract` goes now: one placement's path and address, or why it has none. */
+	#placement(contract: Contract): Placement {
 		try {
-			placed = this.#host.placementOf(contract, this.#params.params, this.caller.principal);
+			return this.#host.placementOf(contract, this.#params.params, this.caller.principal);
 		} catch (error) {
-			this.#fail(asChordError(error, this.#type));
-			return;
+			return { kind: "failed", error: asChordError(error, this.#type) };
 		}
-		this.#path.detach(this);
-		this.#path = placed.path;
-		this.#address = placed.address;
-		placed.path.attach(this);
 	}
 
 	/**
@@ -1116,7 +1121,7 @@ export class RemoteObject implements Target {
 	#markEnded(error: ChordError): void {
 		this.#unpublish();
 		this.#held("ended");
-		this.#state = { kind: "ended", error };
+		this.#state = { kind: "ended", error: handedOut(error) };
 		this.#bindings.clear();
 		this.#dependent = undefined;
 		this.#side = undefined;
