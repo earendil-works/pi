@@ -5079,14 +5079,20 @@ process the base the first of them built.
   (alternating runs under a load of ~20). Rejected for the same reasons as the page base: a cache inside Chord
   validated by re-hashing the build's recorded inputs (it misses a resolution that would now pick another file: a
   changed `package.json`, a new preferred candidate, a swapped link).
-- **Which entries it keeps, one rule for page and worker bases** (2026-12-15, the worker bases' review): an absolute
-  path naming a file whose real path lies under the memo's directories, so a link out of them (a directory or a file
-  link) is no way in. Any other entry is built every time: a relative one (esbuild resolves it against the working
-  directory it saved when it loaded, which a `chdir` since makes another file than the one the process's working
-  directory names), a package specifier, a directory (esbuild takes its index, or a sibling file it completes with an
-  extension), a path missing its extension. A request is kept by its entry as spelled (`worker` and `worker/` are other
-  entries). Before, page entries were matched lexically, so a page entry linked out of the directories was kept; the
-  harnesses' entries are real absolute files, which keep their reuse.
+- **Which entries it keeps, one rule for page and worker bases** (2026-12-15, the worker bases' review): an absolute,
+  normalized path naming a file whose real path lies under the memo's directories, so a link out of them (a directory
+  or a file link) is no way in. Any other entry is built every time: a relative one (esbuild resolves it against the
+  working directory it saved when it loaded, which a `chdir` since makes another file than the one the process's
+  working directory names), one not normalized (esbuild drops a `..` after a link lexically while the kernel follows
+  the link: `outside/linked/../main.ts` with `linked` a link into the checkout is the checkout's `main.ts` to the
+  kernel, `outside/main.ts` to esbuild), a package specifier, a directory (esbuild takes its index, or a sibling file
+  it completes with an extension), a path missing its extension. The check is synchronous (a `stat` and a `realpath`
+  per lookup, in a harness only): a lookup takes or joins its build in the turn it was asked, so a close before the
+  owner's build settles fails the closed caller's wait, and a bypassed build starts at once, in the caller's working
+  directory (a lookup that first awaited file system calls answered a closed surface with the owner's kept base, and
+  moved a relative page entry's build to a later working directory). A request is kept by its entry as spelled
+  (`worker` and `worker/` are other entries). Before, page entries were matched lexically, so a page entry linked out
+  of the directories was kept; the harnesses' entries are real absolute files, which keep their reuse.
 - **Rejected:**
   - validating a kept base (the three rounds above);
   - a memo inside Chord for every app (no production gain);

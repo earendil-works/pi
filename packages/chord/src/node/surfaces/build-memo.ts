@@ -1,18 +1,17 @@
 // A build memo for a test harness (ERNDL-1586; decision "A build memo for test harnesses"): a surface's base bundle and
-// a worker kind's base kept for the life of the process, by their request, for entries naming a file whose real path
-// lies under the directories the harness names (any other entry is built every time). Its contract, not a check:
-// those directories (a checkout) do not change while the process runs. Tests edit copies, never the checkout. An edit
-// made there during a run (a developer's) reaches the processes started after it, and fails, at their end, the
-// processes then running whose kept base read the file (their results may come from the old base): `changedInputs`
-// names it to their harness, which fails loudly; rerun them. It detects changed recorded inputs only, not a changed
-// resolution: the contract covers the checkout's dependencies and resolution metadata too. The memo checks nothing
-// before a reuse (three rounds of validating resolution each found another way esbuild consults the file system
-// unrecorded). Production passes none: a server builds its bases once per start. One build per request at a time;
-// failures never kept.
+// a worker kind's base kept for the life of the process, by their request, for absolute, normalized entries naming a
+// file whose real path lies under the directories the harness names (any other entry is built every time). Its
+// contract, not a check: those directories (a checkout) do not change while the process runs. Tests edit copies, never
+// the checkout. An edit made there during a run (a developer's) reaches the processes started after it, and fails, at
+// their end, the processes then running whose kept base read the file (their results may come from the old base):
+// `changedInputs` names it to their harness, which fails loudly; rerun them. It detects changed recorded inputs only,
+// not a changed resolution: the contract covers the checkout's dependencies and resolution metadata too. The memo
+// checks nothing before a reuse (three rounds of validating resolution each found another way esbuild consults the file
+// system unrecorded). Production passes none: a server builds its bases once per start. One build per request at a
+// time; failures never kept.
 
-import { readFileSync } from "node:fs";
-import { realpath, stat } from "node:fs/promises";
-import { isAbsolute, sep } from "node:path";
+import { readFileSync, realpathSync, statSync } from "node:fs";
+import { isAbsolute, resolve, sep } from "node:path";
 import { awaitWithContext, type Context } from "../../context/index.ts";
 import { type BaseInputs, contentHash } from "../plugins/base-inputs.ts";
 import { within } from "../plugins/discover.ts";
@@ -56,7 +55,7 @@ export class BuildMemo {
 	 * caller started. A request the memo does not keep (`#keeps`) is built every time.
 	 */
 	async base(request: BundleRequest, build: () => Promise<BaseBundle>, context: Context): Promise<BaseBundle> {
-		if (!(await this.#keeps(request.entry))) return build();
+		if (!this.#keeps(request.entry)) return build();
 		const key = JSON.stringify([
 			request.entry,
 			request.platform,
@@ -77,7 +76,7 @@ export class BuildMemo {
 		build: () => Promise<WorkerBundle>,
 		context: Context,
 	): Promise<WorkerBundle> {
-		if (!(await this.#keeps(request.entry))) return build();
+		if (!this.#keeps(request.entry)) return build();
 		return kept(this.#workerBases, JSON.stringify([request.entry, request.conditions]), build, context);
 	}
 
@@ -93,17 +92,19 @@ export class BuildMemo {
 	}
 
 	/**
-	 * Whether the memo keeps a request for `entry`: an absolute path naming a file whose real path lies under the memo's
-	 * directories, so a link out of them is no way in. Any other entry is built every time: a relative one (esbuild
-	 * resolves it against the working directory it saved when it loaded, maybe not this process's now), a package
+	 * Whether the memo keeps a request for `entry`: an absolute, normalized path naming a file whose real path lies under
+	 * the memo's directories, so a link out of them is no way in. Any other entry is built every time: a relative one
+	 * (esbuild resolves it against the working directory it saved when it loaded, maybe not this process's now), one not
+	 * normalized (esbuild drops a `..` after a link lexically, the kernel follows the link: another file), a package
 	 * specifier, a directory (esbuild takes its index, or a sibling file it completes with an extension), a path missing
-	 * its extension. A request is kept by its entry as spelled.
+	 * its extension. Synchronous: a lookup takes or joins its build in the turn it was asked, so a close before the
+	 * owner's build settles is seen, and a bypassed build starts at once. A request is kept by its entry as spelled.
 	 */
-	async #keeps(entry: string): Promise<boolean> {
-		if (!isAbsolute(entry)) return false;
+	#keeps(entry: string): boolean {
+		if (!isAbsolute(entry) || resolve(entry) !== entry) return false;
 		try {
-			if (!(await stat(entry)).isFile()) return false;
-			const real = await realpath(entry);
+			if (!statSync(entry).isFile()) return false;
+			const real = realpathSync.native(entry);
 			return this.#under.some((dir) => within(dir, real));
 		} catch {
 			// No such file.

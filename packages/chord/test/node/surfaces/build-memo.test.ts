@@ -7,12 +7,14 @@
 //   of the request (prefix, platform, conditions, tsconfig) kept apart;
 // - the contract: an edit to an input during the process is not seen (the kept base comes back, by design), and
 //   `changedInputs` names the edited file (a gone one too; nothing under node_modules; nothing when nothing changed);
-// - builds under way: one build for concurrent lookups, one for the joiners of a rejected build (each seen waiting
-//   first), failures never kept, a waiting joiner's wait ended by its own context while the owner's build is kept;
+// - builds under way: one build for concurrent lookups, one for the joiners of a rejected build (each joining it in
+//   the turn it asks), failures never kept, a joiner's wait ended by its own context while the owner's build is kept;
 // - worker bases: kept for their entry and conditions (each set apart), an entry outside its directories built every
 //   time, also one reached through a link out of them (a directory link, a file link), and any entry that names no file
 //   (a directory, a package specifier, a path missing its extension), and a relative entry (esbuild resolves it against
-//   the working directory it saved when it loaded, also after a `chdir`); failures never kept, concurrent lookups one
+//   the working directory it saved when it loaded, also after a `chdir`; a relative page entry's build starts at once,
+//   in the caller's working directory), and an entry not normalized (a `..` after a link, a `.`, a doubled separator);
+//   failures never kept, concurrent lookups one
 //   build, the kept bundle served after an input's edit and `changedInputs` naming it;
 // - retention: a dropped memo is collected with its kept bases and worker bases, a real worker base with its files and
 //   the handles written from it.
@@ -23,9 +25,9 @@ import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { describe, expect, expectTypeOf, it, vi } from "vitest";
-import type * as Contexts from "../../../src/context/index.ts";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/context/index.ts";
+import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
 import { BuildMemo, type BundleRequest } from "../../../src/node/surfaces/build-memo.ts";
 import { type BaseBundle, buildBase } from "../../../src/node/surfaces/bundle.ts";
 import { WEB_PREFIX } from "../../../src/node/surfaces/index.ts";
@@ -39,24 +41,6 @@ import { expectCollected } from "../../support.ts";
 import { tempRoot, writeFiles } from "../plugins/support.ts";
 
 const execFileAsync = promisify(execFile);
-
-/** How many lookups wait for each build under way (`awaitWithContext` on its settling), counted as they start. */
-const waits = vi.hoisted(() => new Map<Promise<unknown>, number>());
-
-vi.mock("../../../src/context/index.ts", async (original) => {
-	const real = await original<typeof Contexts>();
-	const counted: typeof real.awaitWithContext = (promise, waitContext) => {
-		waits.set(promise, (waits.get(promise) ?? 0) + 1);
-		return real.awaitWithContext(promise, waitContext);
-	};
-	return { ...real, awaitWithContext: counted };
-});
-
-/** Resolves once `count` lookups wait for one build under way (checked each turn of the event loop). */
-async function waiting(count: number): Promise<void> {
-	while (![...waits.values()].some((each) => each >= count)) await new Promise((resolve) => setImmediate(resolve));
-	waits.clear();
-}
 
 /** A base bundle of `files`' texts as they are now, each recorded as an input it read: a build without esbuild. */
 async function readingBuild(...files: string[]): Promise<BaseBundle> {
@@ -280,8 +264,8 @@ describe("builds under way", () => {
 			context,
 		);
 		await started.promise;
+		// Each lookup joins the owner's build in the turn it is asked.
 		const joiners = [t.base(), t.base(), t.base()];
-		await waiting(3);
 		fail.resolve();
 		await expect(owner).rejects.toThrow("the owner's context ended");
 		const results = await Promise.all(joiners);
@@ -319,7 +303,6 @@ describe("builds under way", () => {
 		await started.promise;
 		const ended = new AbortController();
 		const joiner = t.memo.base(t.request, t.build, withAbortSignal(ended.signal, context));
-		await waiting(1);
 		ended.abort(new Error("the joiner closed"));
 		await expect(joiner).rejects.toThrow();
 		finish.resolve();
@@ -426,6 +409,51 @@ describe("worker bases", () => {
 			cwd: outside,
 		});
 		expect(JSON.parse(stdout)).toEqual({ same: true, kept: [] });
+	});
+
+	// Astra, round 3: the memo's admission is synchronous, so a bypassed build starts in the turn it was asked, in the
+	// working directory the caller had then.
+	it("starts a relative page entry's build at once, in the caller's working directory, as without a memo", async () => {
+		const root = await tempRoot();
+		const child = fileURLToPath(new URL("../fixtures/memo/page-cwd.ts", import.meta.url));
+		const { stdout } = await execFileAsync(process.execPath, ["--conditions=source", "--no-warnings", child], {
+			cwd: root,
+		});
+		const read = JSON.parse(stdout) as { without: string[]; withMemo: string[] };
+		expect(read.withMemo).toEqual(read.without);
+		expect(read.without).toEqual([expect.stringMatching(/first-[^/]+\/page\.ts$/)]);
+	});
+
+	// Astra, round 3: esbuild drops a `..` after a link lexically while the kernel follows the link, so the memo's real
+	// path would be another file than the one the build reads.
+	it("builds an entry not normalized every time: a `..` after a link, a `.`, a doubled separator", async () => {
+		const [root, outside] = [await tempRoot(), await tempRoot()];
+		await mkdir(join(root, "nested"));
+		await writeFiles(root, { "main.ts": 'console.log("checkout");\n' });
+		await writeFiles(outside, { "main.ts": 'console.log("outside");\n' });
+		await symlink(join(root, "nested"), join(outside, "linked"), "dir");
+		const memo = new BuildMemo({ under: [root] });
+		const linked = `${outside}${sep}linked${sep}..${sep}main.ts`;
+		const page = (entry: string) =>
+			memo.base(
+				requestOf(entry),
+				() => buildBase(entry, "browser", WEB_PREFIX, { conditions: [] }, context),
+				context,
+			);
+		const worker = (entry: string) =>
+			memo.workerBase({ entry, conditions: [] }, () => bundleWorkerBase({ entry, conditions: [] }), context);
+		const firstPage = await page(linked);
+		const firstWorker = await worker(linked);
+		expect(firstPage.inputs.has(join(outside, "main.ts"))).toBe(true);
+		expect(firstWorker.inputs.has(join(outside, "main.ts"))).toBe(true);
+		await writeFile(join(outside, "main.ts"), 'console.log("outside, edited");\n');
+		const edited = contentHash(Buffer.from('console.log("outside, edited");\n'));
+		expect((await page(linked)).inputs.get(join(outside, "main.ts"))).toBe(edited);
+		expect((await worker(linked)).inputs.get(join(outside, "main.ts"))).toBe(edited);
+		for (const entry of [`${root}${sep}.${sep}main.ts`, `${root}${sep}${sep}main.ts`]) {
+			expect(await worker(entry)).not.toBe(await worker(entry));
+		}
+		expect(memo.changedInputs()).toEqual([]);
 	});
 
 	it("serves the kept worker base after an input's edit, by design; changedInputs names the file", async () => {

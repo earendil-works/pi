@@ -33,9 +33,9 @@ web.close(); tui.close();             // at the server's close, before HTTP drai
   and forks no child. The memo keeps it for the process's life, checking nothing: the harness's contract is that the
   memo's directories do not change meanwhile, and `changedInputs()` names the kept inputs that did, for the harness to
   fail loudly at its exit. The same memo keeps worker bases for the workers component (`createWorkers({ memo })`,
-  `workerBase`, by entry and conditions). Only an absolute entry naming a file whose real path lies under the memo's
-  directories is kept, a page's or a worker's; any other (a relative one, a link out, a directory) is built every
-  time. The surface resolves its conditions once, for the key and the build alike; its wait for
+  `workerBase`, by entry and conditions). Only an absolute, normalized entry naming a file whose real path lies under
+  the memo's directories is kept, a page's or a worker's; any other (a relative one, one not normalized, a link out, a
+  directory) is built every time. The surface resolves its conditions once, for the key and the build alike; its wait for
   another surface's build ends at its own close. Packages resolve with `conditions` (the surface's option), by default
   the server process's (`processConditions(process.execArgv, NODE_OPTIONS)`: the `--conditions`/`-C` flags of both,
   `NODE_OPTIONS` split as Node splits it, quoted values included); a page's build adds `module`, which esbuild's

@@ -4567,39 +4567,38 @@ without polling).
   from that snapshot: an edit of the app's source after the build (an agent half way through a change) reaches no
   worker; a server restart applies it (the kit gives the inputs, each with its bytes' hash as the build read it, to the
   watcher's `base` mark). A base that does not build fails every start of the kind (the kit reports it as `base_build`;
-  the server runs on). What it holds: the app's files and workspace
-  packages linked into `node_modules` (by their real paths); external, loaded by Node at each fork from where the build
-  resolved them: Node builtins and every package resolved under a `node_modules` directory (native addons and packages
-  reading their own files work as installed; they change only through an install, which needs a restart anyway).
-  Resolution as the child's Node does it (its `execArgv` `--conditions`, `main` only, `tsconfig.json` paths as esbuild
-  reads them); every imported module runs (`sideEffects: false` drops nothing); `import.meta.url`, `.dirname`,
-  `.filename`, `__dirname` and `__filename` name each module's source file. Split at each dynamic `import()` with a
-  literal specifier: the entry and the chunks it imports statically load at each fork, a lazily imported module and the
-  packages it imports only when the worker first imports it (an app's lazily loaded providers stay lazy; a module still
-  runs after its imports, but modules that do not import each other may run in another order than unbundled); a
-  variable-specifier import resolves at run time against its module's source file, outside the snapshot. ES modules,
-  each with its source map beside it (`<name>.mjs.map`, linked), forked without `--enable-source-maps`: Node would
-  parse the whole map at the first stack made text (Chord makes a kept error's stack text at once), about 1M positions
-  and 50 MiB of a p2 session worker's heap for its life; stack traces name the bundle's files and functions, and an app
-  that wants them mapped passes the flag in `execArgv`, at that cost. `execArgv` and `env` apply to every fork as before (modules an `--import` names load from disk at each fork).
-  The files live in one private temporary directory (0700, written again into a new one when a cleaner removed one of
-  them), removed at `close`. A test harness's build memo (`createWorkers({ memo })`, decision "A build memo for test
+  the server runs on). What it holds: the app's files and workspace packages linked into `node_modules` (by their real
+  paths); external, loaded by Node at each fork from where the build resolved them: Node builtins and every package
+  resolved under a `node_modules` directory (native addons and packages reading their own files work as installed; they
+  change only through an install, which needs a restart anyway). Resolution as the child's Node does it (its `execArgv`
+  `--conditions`, `main` only, `tsconfig.json` paths as esbuild reads them); every imported module runs (`sideEffects:
+  false` drops nothing); `import.meta.url`, `.dirname`, `.filename`, `__dirname` and `__filename` name each module's
+  source file. Split at each dynamic `import()` with a literal specifier: the entry and the chunks it imports statically
+  load at each fork, a lazily imported module and the packages it imports only when the worker first imports it (an
+  app's lazily loaded providers stay lazy; a module still runs after its imports, but modules that do not import each
+  other may run in another order than unbundled); a variable-specifier import resolves at run time against its module's
+  source file, outside the snapshot. ES modules, each with its source map beside it (`<name>.mjs.map`, linked), forked
+  without `--enable-source-maps`: Node would parse the whole map at the first stack made text (Chord makes a kept
+  error's stack text at once), about 1M positions and 50 MiB of a p2 session worker's heap for its life; stack traces
+  name the bundle's files and functions, and an app that wants them mapped passes the flag in `execArgv`, at that cost.
+  `execArgv` and `env` apply to every fork as before (modules an `--import` names load from disk at each fork). The
+  files live in one private temporary directory (0700, written again into a new one when a cleaner removed one of them),
+  removed at `close`. A test harness's build memo (`createWorkers({ memo })`, decision "A build memo for test
   harnesses") hands every workers component of the process with the same entry and conditions the bundle the first one
   built, kept for the process's life with no check before a reuse, under the harness's contract that the memo's
-  directories do not change meanwhile; only an absolute entry naming a file whose real path lies under them is kept,
-  any other is built every time. Each component writes the files into its own directory, removes only that one, and its
-  `inputs` are the build's record. Production passes none: a server builds each kind's base once per start.
-  The worker's side alone is `@earendil-works/chord/workers/child` (`workerMain`,
-  `processLock`, `processLockState`, and what an app's own runner uses to work as the component does: the crossing of
-  errors and reports over the control channel, `crossed`, `uncrossed`, `crossedReport`, `uncrossedReport`, and the
-  rollout's comparison of what a worker runs with a set, `startSetOf`, `sameStart` (a starting worker by its start set,
-  D144) and `runsAll` (a ready one by what it says); such a runner's process link is the root's `TellingLink`, which
-  tells who closed it, ERNDL-1309): a worker entry importing it loads no esbuild. Plugins are unaffected: workers
-  evaluate the server's
-  built scripts. Cost: a build at start (the kit's test worker 55-100 ms, p2's session worker 215-250 ms, 4.2 MB of
-  code); a fork then loads the entry and its static chunks (the kit's test worker 60 ms instead of 360 ms from source,
-  p2's 350 ms instead of 760 ms; on a phone, splitting and the child entry took p2's fork from 690 to 301 loaded
-  modules, no provider SDK or esbuild among them, about 300 ms less to `workerMain`).
+  directories do not change meanwhile; only an absolute, normalized entry naming a file whose real path lies under them
+  is kept, any other is built every time. Each component writes the files into its own directory, removes only that one,
+  and its `inputs` are the build's record. Production passes none: a server builds each kind's base once per start. The
+  worker's side alone is `@earendil-works/chord/workers/child` (`workerMain`, `processLock`, `processLockState`, and
+  what an app's own runner uses to work as the component does: the crossing of errors and reports over the control
+  channel, `crossed`, `uncrossed`, `crossedReport`, `uncrossedReport`, and the rollout's comparison of what a worker
+  runs with a set, `startSetOf`, `sameStart` (a starting worker by its start set, D144) and `runsAll` (a ready one by
+  what it says); such a runner's process link is the root's `TellingLink`, which tells who closed it, ERNDL-1309): a
+  worker entry importing it loads no esbuild. Plugins are unaffected: workers evaluate the server's built scripts. Cost:
+  a build at start (the kit's test worker 55-100 ms, p2's session worker 215-250 ms, 4.2 MB of code); a fork then loads
+  the entry and its static chunks (the kit's test worker 60 ms instead of 360 ms from source, p2's 350 ms instead of 760
+  ms; on a phone, splitting and the child entry took p2's fork from 690 to 301 loaded modules, no provider SDK or
+  esbuild among them, about 300 ms less to `workerMain`).
 - **Keep-alive** (D9, R3, Q5): the child reports when `host.activity`'s references, jobs and lingering objects and the
   app's `busy` counts flip between all zero and not (local calls do not count; the first state with `ready`, which
   also carries the load report); the server stops a worker idle for `idleMs` (5 min).
