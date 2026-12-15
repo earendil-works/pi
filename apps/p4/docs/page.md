@@ -254,7 +254,14 @@ const agent = useSessionAgent(session, ["main"]); // the composer: its conversat
   attach) may be out together. `test/api-surface.test.ts` refuses the name in every
   file a plugin's page facet reaches (its `web.tsx` and `contract.web.ts` and their relative imports, `.ts` helpers
   too, tests aside). The base's own hooks under `src/` (`usePagedHold`'s `more`, the held store, page slots,
-  `useAction` itself) are the one exception.
+  `useAction` itself, `useCollabText`) are the one exception.
+- **A shared text** (target-api §4, "A text per thing"): `useCollabText(Text, held.can.read, held.can.write)` opens
+  the text's session while the component is mounted, one per held reference: its calls (the log's follow, a batch a
+  frame, the cursor) are the hook's own, made with the page's background context and ended with the component (a
+  close drains the edits first); a grant change keeps the session and `writable` follows Write. `<TextEditor text
+  language label className />` draws it (CodeMirror in a shadow root: the page's CSP refuses the `<style>` it would
+  add) and shows a refused edit's words under it; a component that leaves editing awaits `text.session.flush()` in its
+  action, so the last keystroke is the owner's before it goes.
 
 ```tsx
 // wrong: no pending, the refusal goes nowhere, and nothing keeps the object held while the call is out

@@ -59,6 +59,11 @@ export type TextSource = {
 	readonly log: Watchable<TextLog>;
 	/** Runs `step` in the source's transaction on the state as committed; its row is published and persisted in it. */
 	commit<R>(step: (current: LogState) => TextStep<R>, ctx: Ctx<P4Principal>): Promise<R>;
+	/**
+	 * Gives a text nothing was stored for yet its first state, `text` (a new thing's, from its make's input): answers
+	 * whether it did (`false`: one is stored already, which stays). After it, every read finds `text`, never the seed.
+	 */
+	start(text: string, ctx: Ctx<P4Principal>): Promise<boolean>;
 	/** Starts bringing in outside changes through `edits` (a file's watcher); answers the stop. None for a document. */
 	follow?(edits: SourceEdits): () => void;
 };
@@ -104,6 +109,13 @@ export function documentSource(
 	let seeded: string | undefined;
 	return {
 		log: store.log,
+		start: (text, ctx) =>
+			store.change((log, snapshot) => {
+				if (log.lineage !== "") return false;
+				start(log, snapshot, freshState(text));
+				kept = undefined;
+				return true;
+			}, ctx),
 		commit: async (step, ctx) => {
 			// Read before the transaction, which takes no other I/O; only a text never stored needs it.
 			if (store.log.value.lineage === "" && seeded === undefined) seeded = (await options.seed?.(ctx)) ?? "";
@@ -131,11 +143,7 @@ type Kept = { readonly state: LogState; readonly weight: number };
  * stored.
  */
 function keptOf(kept: Kept | undefined, log: TextLog, snapshot: StoredSnapshot, seed: string): Kept {
-	if (log.lineage === "")
-		return {
-			state: { lineage: uuidv7(), counter: 0, clients: 0, text: stateOf(seed, "0.0"), members: new Map() },
-			weight: 0,
-		};
+	if (log.lineage === "") return { state: freshState(seed), weight: 0 };
 	const counter = log.first + log.rows.length;
 	if (kept?.state.lineage === log.lineage && kept.state.counter === counter) return kept;
 	let state = stateOfStored(snapshot);
@@ -146,6 +154,11 @@ function keptOf(kept: Kept | undefined, log: TextLog, snapshot: StoredSnapshot, 
 		weight += weightOf(row);
 	}
 	return { state, weight };
+}
+
+/** A text's first state, `text`, before any row: a lineage of its own, its ids one run, no members. */
+function freshState(text: string): LogState {
+	return { lineage: uuidv7(), counter: 0, clients: 0, text: stateOf(text, "0.0"), members: new Map() };
 }
 
 /** A text's first stored state: its lineage and seed as the snapshot, the log empty after it. */

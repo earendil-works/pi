@@ -235,6 +235,12 @@ export type ThingText<K extends ThingKind, S extends string> = {
 	readonly name: string;
 	/** In a factory only: thing `thing`'s text for `caller`, its owner held while the object lives. */
 	at(self: Self<P4Principal>, thing: IdOf<K>, caller: Caller): ThingTextAt<S>;
+	/**
+	 * Gives thing `thing`'s text its first state, `text`, unless one is stored already (answers whether it did): for a
+	 * kind's `making` hook, which runs before the thing exists, so the thing's text is `text` from its first read on
+	 * (no read sees the seed or an empty text). Server code only; no row, no cursor.
+	 */
+	start(thing: IdOf<K>, text: string, ctx: Ctx<P4Principal>): Promise<boolean>;
 	/** Its owner and store, for `thingServer` (`serveThingText`). */
 	readonly "~owner": ThingTextOwner;
 };
@@ -283,6 +289,14 @@ export function defineThingText<K extends ThingKind, S extends string>(
 			source: source as ThingTextOwner["source"],
 			maxLength,
 			check,
+		},
+		start: async (thing, text, ctx) => {
+			const owner = await ctx.get(Owner, { thing });
+			try {
+				return await owner.start({ text }, ctx);
+			} finally {
+				owner.release();
+			}
 		},
 		at: (self, thing, caller) => {
 			const owner = self.get(Owner, { thing });
@@ -362,6 +376,8 @@ function makeOwner(name: string, local: Local) {
 				}),
 				nul(),
 			),
+			/** Gives a text nothing was stored for its first state (see `ThingText.start`); answers whether it did. */
+			start: method(obj({ text: str() }), bool()),
 			/** The text now and its counter. */
 			read: method(undefined, Written),
 			/** What each anchor names in the text now; refused for an anchor of a lineage the text has left. */
@@ -547,6 +563,13 @@ function serveOwner(
 				}),
 				ctx,
 			),
+		start: async ({ text }, ctx) => {
+			// Wire input: a lone surrogate would leave a text no side can send.
+			if (!text.isWellFormed()) throw textRefused("a first text would split a character", "textSplitsCharacter");
+			if (maxLength !== undefined && text.length > maxLength) throw tooLong(name, text.length, maxLength);
+			check?.(text);
+			return source.start(text, ctx);
+		},
 		quote: ({ anchors }, ctx) =>
 			source.commit((current) => ({ state: current, row: undefined, result: quoted(current, anchors, name) }), ctx),
 		replace: ({ edits, who, name: shown }, ctx) =>
@@ -620,7 +643,12 @@ function ownsIds(mutation: Mutation, prefix: string): boolean {
 function checkLength(state: LogState, before: LogState, maxLength: number | undefined, name: string): void {
 	const length = state.text.text.length;
 	if (maxLength === undefined || length <= maxLength || length <= before.text.text.length) return;
-	throw invalid("args", `${name}: the text would be ${length} code units long; at most ${maxLength}`, {
+	throw tooLong(name, length, maxLength);
+}
+
+/** The refusal of a text `length` code units long, past `maxLength`. */
+function tooLong(name: string, length: number, maxLength: number) {
+	return invalid("args", `${name}: the text would be ${length} code units long; at most ${maxLength}`, {
 		message: messages.message("textTooLong"),
 	});
 }

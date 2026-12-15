@@ -61,7 +61,11 @@ async function opened(owner: TextOwnerStandIn, ticks: readonly ("read" | "write"
 /** The editor's view, once drawn. */
 async function editor(): Promise<EditorView> {
 	const content = await waitFor(() => {
-		const found = document.querySelector("[data-text-editor]")?.shadowRoot?.querySelector<HTMLElement>(".cm-content");
+		// The page's editor: the newest one drawn (a page closed before leaves no editor behind, but its element may stay
+		// until the document is cleared).
+		const found = [...document.querySelectorAll("[data-text-editor]")]
+			.at(-1)
+			?.shadowRoot?.querySelector<HTMLElement>(".cm-content");
 		assert.ok(found !== null && found !== undefined, "the editor is drawn");
 		return found;
 	});
@@ -149,10 +153,13 @@ describe("the shared text's editor", () => {
 			};
 		};
 		await opened(owner, ["read", "write"]);
-		const view = await editor();
 		const words = () => document.body.textContent ?? "";
-		view.dispatch({ changes: { from: 5, insert: "!" } });
-		await eventually(() => view.state.doc.toString() === "Hello" && /longer than it may be/.test(words()), Boolean);
+		// The editor as it is now each time: a page that suspends above it (a catalog loading) makes it anew.
+		(await editor()).dispatch({ changes: { from: 5, insert: "!" } });
+		await eventually(
+			async () => (await editor()).state.doc.toString() === "Hello" && /longer than it may be/.test(words()),
+			Boolean,
+		);
 		refuse = false;
 		(await editor()).dispatch({ changes: { from: 5, insert: "?" } });
 		await eventually(() => !/longer than it may be/.test(words()), Boolean);

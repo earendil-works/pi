@@ -112,6 +112,8 @@ export class TextSession {
 	#selection: TextSelection | null = null;
 	#sentSelection: TextSelection | null | undefined;
 	readonly #others = new Map<number, Other>();
+	/** Who follows the text besides the editor (`follow`): told after every change it shows. */
+	readonly #followers = new Set<() => void>();
 	/** The timer that drops the next cursor to fade (an agent's after its edit, anyone's not heard from), while one shows. */
 	#fade: ReturnType<typeof setTimeout> | undefined;
 
@@ -144,6 +146,16 @@ export class TextSession {
 	/** Tells `listener` from now on (`undefined`: nobody; the editor reads `text` when it comes back). */
 	listen(listener: SessionListener | undefined): void {
 		this.#listener = listener;
+	}
+
+	/**
+	 * Calls `onChange` after every change of the text shown (the person's own edits, others' rows, a correction, a
+	 * reopen, a fold), beside the editor's listener: a view rendering the text, a list of what is anchored in it.
+	 * Answers the stop.
+	 */
+	follow(onChange: () => void): () => void {
+		this.#followers.add(onChange);
+		return () => void this.#followers.delete(onChange);
 	}
 
 	/** The text shown. */
@@ -181,6 +193,7 @@ export class TextSession {
 	 */
 	edit(changes: ChangeSet): ChangeSet | undefined {
 		const correction = this.#client.edit(changes);
+		this.#changed();
 		this.#sendSoon();
 		return correction;
 	}
@@ -239,6 +252,7 @@ export class TextSession {
 		this.#stopCursors?.();
 		this.#stopState?.();
 		await this.#watch?.stop();
+		this.#followers.clear();
 		if (!drained) return;
 		await this.#port
 			.select({ lineage: this.#client.lineage, client: this.#client.client, selection: null }, this.#context)
@@ -281,6 +295,7 @@ export class TextSession {
 		}
 		if (received.changes !== undefined) this.#listener?.changes(received.changes);
 		if (this.#client.lineage !== lineage) this.#refolded(at, received.changes);
+		if (received.changes !== undefined || this.#client.lineage !== lineage) this.#changed();
 		this.#settled();
 		// The link is back, or the owner moved on: a batch whose call failed goes again.
 		this.#sendSoon();
@@ -295,6 +310,11 @@ export class TextSession {
 		this.#sentSelection = undefined;
 		if (at !== undefined) this.#reselect(at, changes);
 		this.#listener?.cursors();
+	}
+
+	/** Tells the followers the text shown changed. */
+	#changed(): void {
+		for (const onChange of this.#followers) onChange();
 	}
 
 	/** Tells whoever waits in `flush` once nothing is pending. */
@@ -384,6 +404,7 @@ export class TextSession {
 			if (isChordError(error) && (error.code === "invalid" || error.code === "forbidden")) {
 				const changes = this.#client.refused(batch.seq);
 				if (changes !== undefined) this.#listener?.changes(changes);
+				if (changes !== undefined) this.#changed();
 				this.#listener?.refused(error);
 				for (const flush of this.#flushes.splice(0)) flush.reject(error);
 			} else {
@@ -424,6 +445,7 @@ export class TextSession {
 		if (changes !== undefined) this.#listener?.changes(changes);
 		this.#sentSelection = undefined;
 		if (this.#client.lineage !== lineage) this.#refolded(at, changes);
+		if (changes !== undefined || this.#client.lineage !== lineage) this.#changed();
 		if (unconfirmed > 0) this.#listener?.refused(unconfirmedEdits());
 		if (this.#watch !== undefined) this.#receive(this.#watch.value);
 		this.#settled();

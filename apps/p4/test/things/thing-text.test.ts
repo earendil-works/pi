@@ -19,11 +19,13 @@ import {
 	isChordError,
 	method,
 	obj,
+	opt,
 	type P4Principal,
 	participant,
 	plugin,
 	type Reference,
 	sessionOf,
+	str,
 	type ThingId,
 	until,
 	viewer,
@@ -48,6 +50,8 @@ const PadText = pad.text("text");
 /** A pad: Read follows its text and shows a cursor, Write edits it and replaces exact text in it (as an agent's tool). */
 const Pad = pad.thing("pad", {
 	version: 1,
+	/** The text a new pad starts with (`PadServer.start` in `making`); the source's seed when left out. */
+	input: obj({ text: opt(str()) }),
 	state: { ...PadText.state },
 	methods: {
 		...PadText.methods,
@@ -85,6 +89,9 @@ const PadServer = pad.textServer(Pad, PadText, {
 const server = defineFacet((host) => {
 	thingServer(host, Pad, {
 		texts: [PadServer],
+		making: async ({ thing, input }, ctx) => {
+			if (input.text !== undefined) await PadServer.start(thing, input.text, ctx);
+		},
 		implement: ({ thing, caller, self }) => {
 			const text = PadServer.at(self, thing, caller);
 			return {
@@ -179,7 +186,7 @@ function type(editor: Editor, from: number, to: number, insert: string): void {
 async function settled(editors: readonly Editor[], ref: Reference<typeof Pad.contract>, ctx: Ctx<P4Principal>) {
 	// The sessions' state is no watchable: polled.
 	await eventually(() => editors.every((editor) => !editor.session.pending), Boolean);
-	const owner = await PadServerRead(ref, ctx);
+	const owner = await textNow(ref, ctx);
 	for (const editor of editors) {
 		await eventually(() => editor.session.text.toString() === owner, Boolean);
 		assert.equal(editor.doc.toString(), editor.session.text.toString(), "the editor shows the session's text");
@@ -188,7 +195,7 @@ async function settled(editors: readonly Editor[], ref: Reference<typeof Pad.con
 }
 
 /** The owner's text now, through a fresh snapshot. */
-async function PadServerRead(ref: Reference<typeof Pad.contract>, ctx: Ctx<P4Principal>): Promise<string> {
+async function textNow(ref: Reference<typeof Pad.contract>, ctx: Ctx<P4Principal>): Promise<string> {
 	return (await ref.textOpen!({}, ctx)).snapshot.text;
 }
 
@@ -366,7 +373,7 @@ describe("the log and the store", () => {
 			await editor.session.close();
 		});
 		await k.holding(ben, k.pi, thing, async (ref, ctx) => {
-			assert.equal(await PadServerRead(ref, ctx), "seeded one two", "read again from the store");
+			assert.equal(await textNow(ref, ctx), "seeded one two", "read again from the store");
 		});
 	});
 
@@ -584,7 +591,7 @@ describe("retries, folds and leaving (Astra's probes)", () => {
 			);
 			session.edit(ChangeSet.of({ from: 6, insert: "!" }, 6));
 			await session.close().finally(() => cancel(new Error("unmounted")));
-			assert.equal(await PadServerRead(ref, ctx), "seeded!");
+			assert.equal(await textNow(ref, ctx), "seeded!");
 		});
 	});
 
@@ -598,7 +605,7 @@ describe("retries, folds and leaving (Astra's probes)", () => {
 				"textSplitsCharacter",
 			);
 		});
-		await k.holding(ann, k.pi, thing, async (ref, ctx) => assert.equal(await PadServerRead(ref, ctx), "seeded"));
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => assert.equal(await textNow(ref, ctx), "seeded"));
 	});
 
 	it("keeps a person's committed change when an outside edit comes with its base", async () => {
@@ -743,5 +750,54 @@ describe("anchors on the server", () => {
 				{ kind: "text", from: 0, to: 5, text: "se_ed" },
 			]);
 		});
+	});
+});
+
+describe("a new thing's first text", () => {
+	it("is the make's from the first read on: never the seed, never empty", async () => {
+		const thing = await k.thingIn(k.pi, "Pad", { text: "first words" });
+		for (const person of [ann, ben])
+			await k.role(k.pi, thing, { kind: "person", person: person.person }, "participant");
+		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+			assert.equal(await textNow(ref, ctx), "first words");
+			const editor = await editorOn(ref, ctx);
+			assert.equal(editor.doc.toString(), "first words");
+			assert.equal(await PadServer.start(thing, "again", ctx), false, "a text stored stays");
+			assert.equal(await textNow(ref, ctx), "first words");
+		});
+	});
+});
+
+describe("following a session", () => {
+	it("tells its followers after every change: the person's, another's, a fold", async () => {
+		const thing = await padOfBoth();
+		const agent = await agentOn(thing, "Research");
+		const holders = await k.holders([ann, ben], k.pi, thing);
+		try {
+			const [a, b] = holders.held;
+			const anns = await editorOn(a!.ref, a!.ctx);
+			const bens = await editorOn(b!.ref, b!.ctx);
+			const seen: string[] = [];
+			const stop = anns.session.follow(() => seen.push(anns.session.text.toString()));
+			type(anns, 6, 6, "!");
+			assert.deepEqual(seen, ["seeded!"], "the person's own edit");
+			type(bens, 0, 0, ">");
+			await eventually(() => seen.at(-1) === ">seeded!", Boolean);
+			const lineage = a!.ref.text!.value.lineage;
+			const count = seen.length;
+			const edits = Array.from({ length: 128 }, (_, i) =>
+				i % 2 === 0 ? { old: "!", new: "?" } : { old: "?", new: "!" },
+			);
+			await k.holding(agent, k.pi, thing, (held, actx) => held.replace!({ edits }, actx));
+			assert.notEqual(a!.ref.text!.value.lineage, lineage);
+			// The agent's rows and the fold's: the text shown follows, and so does the follower.
+			await eventually(async () => seen.length > count && seen.at(-1) === (await textNow(a!.ref, a!.ctx)), Boolean);
+			stop();
+			const before = seen.length;
+			type(anns, 0, 0, "x");
+			assert.equal(seen.length, before, "stopped");
+		} finally {
+			await holders.release();
+		}
 	});
 });

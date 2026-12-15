@@ -7,7 +7,8 @@ Each recipe is a task: how, the code, the rules that bite, a test, and where to 
 a number people and agents count up), `rc-team`
 (workspace kinds, apps and the page), `rc-gauge` (an interface) and `rc-ops` (server code and people driving a real
 server). Every block below is an excerpt from those checked files,
-with the imports it uses; `cd apps/p4 && npm run check` type-checks them and `npm run test:recipes` runs their tests.
+with the imports it uses; `cd apps/p4 && npm run check` type-checks them and `npm run test:recipes` runs their tests
+(`rc-pad` has none of its own: its tests are the base's, named in its section).
 They aren't installed: copy one into a plugin root (its own repository: one plugin, no `package.json` needed
 without dependencies), or into `apps/p4/plugins/<name>/` (fixing its relative test imports), and rename. Every name they
 declare is their plugin name's (`acme.counter`, `acme.tally`, `acme.team`, `acme.gauge`, `acme.ops`), made by their
@@ -220,7 +221,7 @@ members in the contract, the server side in `thingServer`, one hook and one comp
 // The pad kind (`acme.pad.pad`): a text several people and agents edit at once. Read follows it (and shows the
 // reader's cursor); Write edits it, replaces exact text in it (what an agent's tool calls) and includes Read. Data only:
 // every facet imports it.
-import { arr, editor, int, method, obj, participant, str, viewer } from "@earendil-works/p4/v1";
+import { arr, editor, int, method, obj, participant, TextReplacement, viewer } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 import { padPlugin } from "./plugin.ts";
 
@@ -230,9 +231,6 @@ export const PadView = padPlugin.view("pad");
 /** The pad's shared text: its members `text`, `textOpen`, `textEdit`, `textSelect`, `textCursors`. */
 export const PadText = padPlugin.text("text");
 
-/** An exact replacement: `old` occurs in the text exactly once. */
-const Replacement = obj({ old: str({ min: 1 }), new: str() });
-
 /** A pad: its shared text. */
 export const PadKind = padPlugin.thing("pad", {
   version: 1,
@@ -241,12 +239,16 @@ export const PadKind = padPlugin.thing("pad", {
   methods: {
     ...PadText.methods,
     /** Replaces exact text in the text now, merged with whoever types (an agent's edit); answers the row's counter. */
-    replace: method(obj({ edits: arr(Replacement, { min: 1 }) }), int({ min: 0 })),
+    replace: method(obj({ edits: arr(TextReplacement, { min: 1 }) }), int({ min: 0 })),
   },
   events: { ...PadText.events },
   ticks: {
     read: { label: messages.message("tickRead"), gives: [...PadText.reads], atLeast: viewer },
-    write: { label: messages.message("tickWrite"), gives: ["read", "replace", ...PadText.writes], atLeast: participant },
+    write: {
+      label: messages.message("tickWrite"),
+      gives: ["read", "replace", ...PadText.writes],
+      atLeast: participant,
+    },
   },
 });
 ```
@@ -261,7 +263,7 @@ import { PadKind, PadText } from "./contract.ts";
 import { padPlugin } from "./plugin.ts";
 
 /** Every pad's text, in the base's store (`documentSource`, the default source). */
-const Text = padPlugin.textServer(PadKind, PadText, { version: 1 });
+const Text = padPlugin.textServer(PadKind, PadText);
 
 export default defineFacet((host) => {
   thingServer(host, PadKind, {
@@ -269,7 +271,7 @@ export default defineFacet((host) => {
     implement: ({ thing, caller, self }) => {
       const text = Text.at(self, thing, caller);
       // An agent's replacement shows on every page as its cursor, named by its session, for a moment.
-      return { ...text.members, replace: ({ edits }, ctx) => text.replace(edits, ctx) };
+      return { ...text.members, replace: async ({ edits }, ctx) => (await text.replace(edits, ctx)).counter };
     },
   });
 });
@@ -299,6 +301,9 @@ function PadScreen({ held }: ThingViewProps<typeof PadKind, []>) {
   from an older read. Every page shows it as the agent's cursor, named by its session, for a few seconds.
 - **Its own words in a method** take the server's writers the same way: `read(ctx)` for the text now (a "Save version"
   writing it into a table of your own), `setText(text, ctx)` for a whole new text as its difference.
+- **A text on a kind that exists already** goes into its next version by `evolve`: `addState("text", …)`,
+  `addMethod` for `textOpen`, `textEdit` and `textSelect`, `addEvent("textCursors", …)`, and the ticks' `gives`
+  spreading `reads` and `writes` (target-api §4, "A text on an existing kind", has the six lines).
 - **A text kept elsewhere** (a file): `textServer`'s `source`, which loads, persists and brings in outside changes
   (target-api §4, "A text per thing").
 
