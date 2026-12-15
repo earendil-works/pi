@@ -2,7 +2,8 @@
 // keys"): which device key `mod` is (Cmd on a Mac, Ctrl elsewhere), a press's name (a letter or digit by the layout's
 // `event.key`, else by its place, `event.code`, as a non-Latin layout or Option on a Mac gives; a symbol by its place,
 // the numpad's + and − as `=` and `-`; a named key by `event.key`), whether a step is that press, the press written as a
-// person writes it (the log's line, the editor's recording), and a key written for people ("⇧⌘T", "Ctrl+Shift+T").
+// person writes it (the log's line, the editor's recording), and a key written for people ("⇧⌘T", "Ctrl+Shift+T"), as
+// text or as its parts, one per key cap.
 // Browser only, but pure but for `appleDevice`.
 
 import type { KeyCap, KeyStep, KeySteps } from "../shared/key-names.ts";
@@ -15,6 +16,17 @@ export type Pressed = {
 	readonly shift: boolean;
 	readonly name: string | undefined;
 	readonly code: string;
+};
+
+/**
+ * A step's parts as this device writes them, one per key cap: its modifiers in the device's order, then its key, and the
+ * text written between two of them.
+ */
+export type StepParts = {
+	readonly modifiers: readonly string[];
+	readonly key: string;
+	/** "" on a Mac (symbols side by side), "+" elsewhere. */
+	readonly separator: string;
 };
 
 /** Apple's platforms as `navigator.platform` names them (`MacIntel`, `iPhone`, `iPad`). */
@@ -159,7 +171,39 @@ export function pressedStep(pressed: Pressed, apple: boolean): KeyStep {
 
 /** `steps` written for people on this device: "⇧⌘T", "⌘K ⌘S" on a Mac; "Ctrl+Shift+T", "Ctrl+K Ctrl+S" elsewhere. */
 export function keyLabel(steps: KeySteps, apple: boolean): string {
-	return steps.map((step) => (apple ? appleLabel(step) : otherLabel(step))).join(" ");
+	return steps
+		.map((step) => {
+			const parts = stepParts(step, apple);
+			return [...parts.modifiers, parts.key].join(parts.separator);
+		})
+		.join(" ");
+}
+
+/** `step`'s parts on this device (`apple`): on a Mac ⌃⌥⇧⌘ and the key's sign; elsewhere Ctrl, Alt, Shift, Super, the key. */
+export function stepParts(step: KeyStep, apple: boolean): StepParts {
+	return apple
+		? { modifiers: appleModifiers(step), key: capLabel(step.key, APPLE_CAPS), separator: "" }
+		: { modifiers: otherModifiers(step), key: capLabel(step.key, OTHER_CAPS), separator: "+" };
+}
+
+/** A step's modifiers as Apple's menus write them, in their order: ⌃⌥⇧⌘. */
+function appleModifiers(step: KeyStep): string[] {
+	const held: string[] = [];
+	if (step.ctrl) held.push("⌃");
+	if (step.alt) held.push("⌥");
+	if (step.shift) held.push("⇧");
+	if (step.mod || step.super) held.push("⌘");
+	return held;
+}
+
+/** A step's modifiers as other systems write them, in their order: Ctrl, Alt, Shift, Super. */
+function otherModifiers(step: KeyStep): string[] {
+	const held: string[] = [];
+	if (step.mod || step.ctrl) held.push("Ctrl");
+	if (step.alt) held.push("Alt");
+	if (step.shift) held.push("Shift");
+	if (step.super) held.push("Super");
+	return held;
 }
 
 /** Key caps both kinds of device share. */
@@ -186,12 +230,6 @@ const APPLE_CAPS: ReadonlyMap<string, string> = new Map([
 	["delete", "⌦"],
 ]);
 
-/** A step as Apple's menus write it: ⌃⌥⇧⌘, then the key. */
-function appleLabel(step: KeyStep): string {
-	const held = `${step.ctrl ? "⌃" : ""}${step.alt ? "⌥" : ""}${step.shift ? "⇧" : ""}${step.mod || step.super ? "⌘" : ""}`;
-	return `${held}${capLabel(step.key, APPLE_CAPS)}`;
-}
-
 /** Other systems' key caps (words). */
 const OTHER_CAPS: ReadonlyMap<string, string> = new Map([
 	...SHARED_CAPS,
@@ -200,17 +238,6 @@ const OTHER_CAPS: ReadonlyMap<string, string> = new Map([
 	["backspace", "Backspace"],
 	["delete", "Delete"],
 ]);
-
-/** A step as other systems write it: Ctrl+Alt+Shift+Super+Key. */
-function otherLabel(step: KeyStep): string {
-	const held = [
-		step.mod || step.ctrl ? "Ctrl" : "",
-		step.alt ? "Alt" : "",
-		step.shift ? "Shift" : "",
-		step.super ? "Super" : "",
-	];
-	return [...held.filter((part) => part !== ""), capLabel(step.key, OTHER_CAPS)].join("+");
-}
 
 /** A key's cap: its label where the device has one, else its name in capitals; a place by the key it is on a US keyboard. */
 function capLabel(key: KeyCap, caps: ReadonlyMap<string, string>): string {

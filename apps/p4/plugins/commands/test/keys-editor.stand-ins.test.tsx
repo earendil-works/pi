@@ -288,7 +288,7 @@ describe("the keys editor", () => {
 		await waitFor(() => assert.equal(again.value, "mod+k s", "a plain second step within a second"));
 		await open.user.keyboard("{Enter}");
 		await waitFor(() => assert.deepEqual(written(open), [{ [Save.id]: { add: ["mod+k s"] } }]));
-		await waitFor(() => assert.ok(rowOf(Save.id).includes("Ctrl+KSYours"), rowOf(Save.id)));
+		await waitFor(() => assert.ok(rowOf(Save.id).includes("Ctrl+K SYours"), rowOf(Save.id)));
 	});
 
 	it("cancels on Escape, and adds Escape itself typed by name", async () => {

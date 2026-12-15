@@ -743,6 +743,7 @@ describe("the entry points", () => {
 			"recommendedAt",
 			"runCommand",
 			"stepIndexKey",
+			"stepParts",
 			"takeResult",
 			"targetKey",
 			"thingFaceOf",

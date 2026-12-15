@@ -25,13 +25,10 @@ import {
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import {
-	appleDevice,
-	bindingsOf,
 	CommandScopeProvider,
 	Commands,
 	commandsAt,
 	type HandledCommand,
-	KeyRules,
 	type Scope,
 	useCommandsVersion,
 	useOverlayCommandScope,
@@ -40,7 +37,7 @@ import {
 import { createContext, type ReactNode, use, useCallback, useMemo, useState } from "react";
 import { OpenMenu } from "./contract.web.ts";
 import { type GoTo, type GoToItem, useGoTo } from "./go-to.tsx";
-import { KeyCaps } from "./key-caps.tsx";
+import { FirstKeyCaps } from "./key-caps.tsx";
 import { openKeysFor } from "./keys-section.tsx";
 import styles from "./menu.module.css";
 import { CommandGroupPart, MenuContext, type Menu as MenuPick, MenuRow, useMenu } from "./menu-parts.tsx";
@@ -200,10 +197,6 @@ function takesNoArgs(declaration: Command<unknown>): boolean {
 /** A command on the root page: its title, icon and keys, and its ⋯; a pick runs its handler where the menu opened. */
 function CommandRow({ offered }: { readonly offered: Offered }) {
 	const { handled, declaration, title } = offered;
-	const apple = appleDevice();
-	const declared = useRegistry(Commands);
-	const rules = useRegistry(KeyRules);
-	const first = bindingsOf(declared, rules, apple).byCommand.get(declaration.id)?.[0];
 	return (
 		<div className={styles.line}>
 			<MenuRow
@@ -212,7 +205,7 @@ function CommandRow({ offered }: { readonly offered: Offered }) {
 				onPick={() => handled.handler.run(undefined)}
 				title={title}
 			>
-				{first === undefined ? null : <KeyCaps apple={apple} steps={first.steps} />}
+				<FirstKeyCaps command={declaration.id} />
 			</MenuRow>
 			<RowMore command={declaration.id} title={title} />
 		</div>

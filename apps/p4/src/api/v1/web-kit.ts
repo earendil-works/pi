@@ -148,7 +148,9 @@ export {
 	type Pressed,
 	pressedOf,
 	pressedStep,
+	type StepParts,
 	stepIndexKey,
+	stepParts,
 } from "./web/key-events.ts";
 export { useModalRouteHref } from "./web/links.ts";
 export type { Pending } from "./web/pending-key.ts";

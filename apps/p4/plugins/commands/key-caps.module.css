@@ -1,0 +1,14 @@
+/*
+ * A key's caps (key-caps.tsx): a step's caps and the separators between them as one group, spaced as Elanor's
+ * shortcut spaces its keys; the steps of a two-step key parted by more room, as a space between them would. Elanor's
+ * tokens only.
+ */
+.step {
+	display: inline-flex;
+	align-items: baseline;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+}
+
+.step + .step {
+	margin-inline-start: var(--semantic-dimension-space-gap-x-small);
+}

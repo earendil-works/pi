@@ -3,7 +3,7 @@
 // place (Shift+= as `=`, the numpad's + and − as `=` and `-`); a named key by its key; a physical key by `event.code`;
 // `mod` as Cmd on a Mac and Ctrl elsewhere, `ctrl` the Control key (off a Mac the same as `mod`), `super` the Windows
 // key (on a Mac the same as `mod`); a modifier alone is no step; a press written as a person writes it; and keys written
-// for people on a Mac and elsewhere, two steps too.
+// for people on a Mac and elsewhere, two steps too, as text and as a step's parts (one per key cap).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -16,6 +16,7 @@ import {
 	pressedStep,
 	stepIndexKey,
 	stepMatches,
+	stepParts,
 } from "../src/api/v1/web/key-events.ts";
 
 /** A keyboard event's fields a press reads. */
@@ -123,5 +124,17 @@ describe("written for people", () => {
 		assert.equal(label("mod+[IntlBackslash]", true), "⌘IntlBackslash");
 		assert.equal(label("escape", false), "Esc");
 		assert.equal(label("super+e", false), "Super+E");
+	});
+
+	it("gives a step's parts, one per cap: the modifiers in the device's order, then the key", () => {
+		assert.deepEqual(stepParts(step("mod+shift+t"), true), { modifiers: ["⇧", "⌘"], key: "T", separator: "" });
+		assert.deepEqual(stepParts(step("mod+shift+t"), false), {
+			modifiers: ["Ctrl", "Shift"],
+			key: "T",
+			separator: "+",
+		});
+		assert.deepEqual(stepParts(step("ctrl+alt+shift+mod+enter"), true).modifiers, ["⌃", "⌥", "⇧", "⌘"]);
+		assert.deepEqual(stepParts(step("super+alt+shift+ctrl+k"), false).modifiers, ["Ctrl", "Alt", "Shift", "Super"]);
+		assert.deepEqual(stepParts(step("escape"), false), { modifiers: [], key: "Esc", separator: "+" });
 	});
 });
