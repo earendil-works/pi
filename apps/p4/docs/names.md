@@ -112,8 +112,8 @@ Examples are from `apps/p4/plugins/notes/` unless named.
 
 Every name a plugin declares, and every name it puts in a space plugins share, is its plugin name, a dot and a short
 name (`pi.notes.notes`), made by its maker in `plugin.ts`, `notesPlugin = plugin("pi.notes")`
-([target-api.md](target-api.md) §2, "Names"). A plugin name is plain: dot-separated parts, its author's to make
-unique (`acme.polls`; dots namespace it); a built-in's is `pi.<folder>`, the base's own names are `pi.<short>`, and no
+([target-api.md](target-api.md) §2, "Names"). A plugin name is plain: dot-separated parts, at most 128 characters (a view id is at most 256), its
+author's to make unique (`acme.polls`; dots namespace it); a built-in's is `pi.<folder>`, the base's own names are `pi.<short>`, and no
 plugin is named `pi`. **`pi.` is reserved for pi core** (the base, the built-in plugins and Durable, whose own are
 `pi.user`, `pi.generation`, ...): other plugins never name anything `pi.…`. This is a convention, not checked. No
 `package.json` names a plugin, and nothing checks at registration that a plugin declares only its own names: a clash

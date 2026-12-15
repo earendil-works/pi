@@ -1,8 +1,9 @@
 // The manifest's reader (`src/plugin-manifest.ts`): `readManifest` judges `plugin.json`'s text field by field against
 // its bounds (refused, never cut), answers the name even when another field is refused, takes p4's version for a shipped
-// plugin and warns on an unknown icon or field; `pluginTsName` reads the one `plugin("…")` declaration of a maker in the
-// repo's form, the formatter's line breaks and comments included, and declines what it can't judge; `reservedName` and
-// `pluginNameProblem` agree with `plugin()`.
+// plugin and warns on an unknown icon or field, quoting what it echoes within the name bound; `pluginTsName` reads the
+// one `plugin("…")` declaration of a maker in the repo's form (the formatter's line breaks, comments between tokens),
+// never one in a comment or in text, and declines what it can't judge; `reservedName` and `pluginNameProblem` agree with
+// `plugin()`.
 
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -10,7 +11,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { MANIFEST_BOUNDS, type PluginName, plugin } from "@earendil-works/p4/v1";
 import { pluginNameProblem } from "../src/api/v1/shared/plugin.ts";
-import { PLUGIN_ICONS, pluginTsName, readManifest, reservedName } from "../src/plugin-manifest.ts";
+import { PLUGIN_ICONS, pluginTsName, quoted, readManifest, reservedName } from "../src/plugin-manifest.ts";
 
 const P4 = "9.9.9";
 
@@ -115,7 +116,7 @@ describe("readManifest", () => {
 		assert.equal(readManifest(manifest({ name }), "yours", P4).kind, "read");
 		assert.equal(
 			refusal(manifest({ name: `${name}b` })).error,
-			`plugin.json: name: "${name}b": longer than 128 characters`,
+			`plugin.json: name: "${name}…": longer than 128 characters`,
 		);
 		for (const [field, max] of [
 			["title", MANIFEST_BOUNDS.title],
@@ -156,6 +157,19 @@ describe("readManifest", () => {
 		assert.deepEqual(read.warnings, [
 			'icon: "rocket_launch" is no icon of p4\'s set; the default icon shows',
 			'unknown field "homepage"',
+		]);
+	});
+});
+
+describe("quoted", () => {
+	it("quotes a value whole up to the name bound, past it cut there with …, also in a warning", () => {
+		const at = "a".repeat(MANIFEST_BOUNDS.name);
+		assert.equal(quoted(at), JSON.stringify(at));
+		assert.equal(quoted(`${at}b`), JSON.stringify(`${at}…`));
+		const icon = `${"a".repeat(64)}b`;
+		const read = readManifest(manifest({ icon }), "yours", P4);
+		assert.deepEqual(read.kind === "read" && read.warnings, [
+			`icon: "${icon}" is no icon of p4's set; the default icon shows`,
 		]);
 	});
 });
@@ -202,6 +216,55 @@ export const notesPlugin = plugin("pi.notes");
 		const name = `acme.${"a".repeat(80)}.${"b".repeat(80)}`;
 		const text = `/** The maker. */\nexport const longPlugin =\n\tplugin(\n\t\t"${name}",\n\t);\n`;
 		assert.deepEqual(pluginTsName(text), { kind: "name", name });
+	});
+
+	it("takes the same whitespace in a call and a declaration, and a comment between tokens as whitespace", () => {
+		const notes = readFileSync(join(import.meta.dirname, "../plugins/notes/plugin.ts"), "utf8");
+		const pi = { kind: "name", name: "pi.notes" };
+		assert.deepEqual(pluginTsName(notes.replace("= plugin(", "= plugin (")), pi);
+		assert.deepEqual(pluginTsName(notes.replace("= plugin(", "= plugin\n(")), pi);
+		assert.deepEqual(pluginTsName('export/*one*/const p = plugin("pi.notes");'), pi);
+		assert.deepEqual(pluginTsName('export const café = plugin("pi.notes")'), pi);
+		assert.deepEqual(pluginTsName('// src/*.ts\n/** Notes */\nexport const p = plugin("pi.notes");'), pi);
+		assert.equal(pluginTsName(`${notes}const second = plugin (name);`).kind, "declined");
+		assert.equal(
+			pluginTsName('export const p = plugin("pi.notes");\nconst q = plugin<Name>(name);').kind,
+			"declined",
+		);
+	});
+
+	it("never reads a declaration from a trailing comment or from text", () => {
+		const notes = readFileSync(join(import.meta.dirname, "../plugins/notes/plugin.ts"), "utf8");
+		const computed = notes.replace(
+			'= plugin("pi.notes");',
+			'= make(name); // previously export const notesPlugin = plugin("pi.notes");',
+		);
+		assert.equal(pluginTsName(computed).kind, "declined");
+		assert.equal(
+			pluginTsName(
+				'import { plugin } from "@earendil-works/p4/v1"; // export const old = plugin("pi.notes");\nexport const p = plugin(name);',
+			).kind,
+			"declined",
+		);
+		assert.deepEqual(
+			pluginTsName('const example = `export const p = plugin("pi.notes");`;\nexport const p = makePlugin(name);'),
+			{ kind: "declined", why: "a plugin(…) call inside a string" },
+		);
+		assert.deepEqual(pluginTsName('const doc = "see plugin (x)";\nexport const p = plugin("acme.p");'), {
+			kind: "declined",
+			why: "a plugin(…) call inside a string",
+		});
+		const substitution = ["const t = `$", '{a}`;\nexport const p = plugin("acme.p");'].join("");
+		assert.deepEqual(pluginTsName(substitution), { kind: "declined", why: "a template with a substitution" });
+		assert.deepEqual(pluginTsName('const s = "open\nexport const p = plugin("acme.p");'), {
+			kind: "declined",
+			why: "a string is left open",
+		});
+		// A comment marker inside a string is text: it neither opens a comment nor hides what follows.
+		assert.deepEqual(pluginTsName('const glob = "src/*.ts";\nexport const p = plugin("acme.p");'), {
+			kind: "name",
+			name: "acme.p",
+		});
 	});
 
 	it("skips `//` lines and `/* */` spans, which neither hide nor fake a declaration", () => {

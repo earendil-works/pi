@@ -4,5 +4,5 @@
 	"title": "Coding",
 	"description": "The coding app and its workspace kinds: projects and their sessions.",
 	"icon": "code",
-	"requires": ["pi.search", "pi.sessions"]
+	"requires": ["pi.layout", "pi.search", "pi.sessions", "pi.transcript"]
 }

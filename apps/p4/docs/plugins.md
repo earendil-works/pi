@@ -21,7 +21,7 @@ plugins/<plugin>/     a folder of a repository (the built-ins: apps/p4/plugins/,
   test/               one test file per source file
   README.md           what it does, for people choosing plugins: a `# Title` line and a paragraph (required)
   CHANGELOG.md        its releases, `## [1.3.0]` headings (optional)
-  docs/<topic>.md     more pages, shown on its page and to the agents (optional)
+  docs/<topic>.md     more pages, shown on its page and to the agents (optional; ERNDL-1838 and ERNDL-1835, planned)
 ```
 
 `server.ts` runs once per Pi as trusted code, `web.tsx` per tab as the person, `worker.ts` per session as its agent.
@@ -62,7 +62,7 @@ plugins/<plugin>/     a folder of a repository (the built-ins: apps/p4/plugins/,
 | `title` | required, at most 200 characters (a thing's name bound: titles sit in the same rows and headings) |
 | `description` | required, one or two sentences, at most 600 characters (the agents' docs list shows it as the plugin's summary) |
 | `icon` | optional, a Material name of p4's icon set (the icons `/v1/web` exports: `how_to_vote` is `HowToVoteIcon`); another name warns and shows the default icon |
-| `requires` | optional, the plugin names it can't work without (the prompts when one is turned off); none twice |
+| `requires` | optional, the plugin names it can't work without (the prompts when one is turned off); none twice. A plugin it can't work without is one whose running code it uses: a component it draws its own parts inside, a registry it waits on. A type import, a schema from a contract or a contribution to another plugin's registry is no requirement |
 | `default` | optional, `"on"` (the default) or `"off"` |
 
 The file is at most 16 KiB (read for every folder of every root before anything about it is trusted); a field past its

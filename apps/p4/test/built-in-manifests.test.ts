@@ -1,12 +1,13 @@
 // Every built-in plugin and every recipe carries a manifest the reader takes without a warning: a built-in named
 // `pi.<folder>` with no version of its own (p4's applies), a recipe under `acme.` with one; its maker declares the same
-// name; each `requires` names a built-in; and a README with a `# Title` line and a paragraph.
+// name; each `requires` names a built-in and holds the hard edges the code shows; and a README with a `# Title` line
+// and a paragraph.
 
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import type { PluginOrigin } from "@earendil-works/p4/v1";
+import type { PluginName, PluginOrigin } from "@earendil-works/p4/v1";
 import { pluginTsName, readManifest } from "../src/plugin-manifest.ts";
 
 const APP = join(import.meta.dirname, "..");
@@ -59,6 +60,29 @@ describe("the built-ins' manifests", () => {
 			checkMaker(dir, manifest.name);
 			for (const name of manifest.requires) assert.ok(BUILT_IN_NAMES.has(name), `${dir} requires ${name}`);
 			checkReadme(dir);
+		}
+	});
+});
+
+/**
+ * Uses whose provider a plugin can't work without (plugins.md, the manifest's `requires`): each `[plugin, required, why]`
+ * must be in the plugin's own `requires`.
+ */
+const HARD_EDGES: readonly (readonly [string, string, string])[] = [
+	[
+		"coding",
+		"pi.layout",
+		"the desktop session is drawn inside `PaneLayout`: a missing component draws nothing, its children with it",
+	],
+	["coding", "pi.transcript", "the conversation is drawn inside the transcript's `AttachDrop`"],
+	["sessions", "pi.harness", "`AgentConversation` waits for the harness's `SessionHarness`"],
+];
+
+describe("the built-ins' requires", () => {
+	it("holds the uses each plugin can't work without", () => {
+		for (const [folder, required, why] of HARD_EDGES) {
+			const { manifest } = manifestOf(join(APP, "plugins", folder), "earendil");
+			assert.ok(manifest.requires.includes(required as PluginName), `pi.${folder} requires ${required}: ${why}`);
 		}
 	});
 });

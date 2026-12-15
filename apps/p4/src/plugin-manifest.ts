@@ -34,14 +34,13 @@ export function readManifest(text: string, origin: PluginOrigin, p4Version: stri
 	if (name === undefined) return refused("name: missing", undefined);
 	if (typeof name !== "string") return refused("name: not a string", undefined);
 	const nameProblem = pluginNameProblem(name);
-	if (nameProblem !== undefined) return refused(`name: ${JSON.stringify(name)}: ${nameProblem}`, undefined);
+	if (nameProblem !== undefined) return refused(`name: ${quoted(name)}: ${nameProblem}`, undefined);
 	// The check above made it a plugin name.
 	const pluginName = name as PluginName;
 	const warnings: string[] = [];
 	const read = readFields(fields, origin, p4Version, warnings);
 	if (read.kind === "refused") return refused(read.error, pluginName);
-	for (const key of Object.keys(fields))
-		if (!KNOWN_FIELDS.has(key)) warnings.push(`unknown field ${JSON.stringify(key)}`);
+	for (const key of Object.keys(fields)) if (!KNOWN_FIELDS.has(key)) warnings.push(`unknown field ${quoted(key)}`);
 	return { kind: "read", manifest: { name: pluginName, ...read.fields }, warnings };
 }
 
@@ -56,6 +55,14 @@ const KNOWN_FIELDS: ReadonlySet<string> = new Set([
 	"requires",
 	"default",
 ]);
+
+/**
+ * A value of a plugin's files echoed in a problem or warning (a name, a `requires` entry, an icon, an unknown field, the
+ * maker's literal): JSON-quoted, cut to the name bound (`MANIFEST_BOUNDS.name`) with "…", so a row's text stays bounded.
+ */
+export function quoted(value: string): string {
+	return JSON.stringify(value.length > MANIFEST_BOUNDS.name ? `${value.slice(0, MANIFEST_BOUNDS.name)}…` : value);
+}
 
 /** A manifest's refusal: its text (`plugin.json: <why>`) and the name it says, if it says one. */
 function refused(why: string, name: PluginName | undefined): ManifestRead {
@@ -124,7 +131,7 @@ function iconOf(value: unknown, warnings: string[]): Field<string | null> {
 	if (value === undefined) return { kind: "value", value: null };
 	if (typeof value !== "string") return { kind: "refused", error: "icon: not a string" };
 	if (PLUGIN_ICONS.has(value)) return { kind: "value", value };
-	warnings.push(`icon: ${JSON.stringify(value.slice(0, 64))} is no icon of p4's set; the default icon shows`);
+	warnings.push(`icon: ${quoted(value)} is no icon of p4's set; the default icon shows`);
 	return { kind: "value", value: null };
 }
 
@@ -136,8 +143,8 @@ function requiresOf(value: unknown): Field<PluginName[]> {
 	for (const name of value) {
 		if (typeof name !== "string") return { kind: "refused", error: "requires: not a list of plugin names" };
 		const problem = pluginNameProblem(name);
-		if (problem !== undefined) return { kind: "refused", error: `requires: ${JSON.stringify(name)}: ${problem}` };
-		if (names.has(name)) return { kind: "refused", error: `requires: ${JSON.stringify(name)} twice` };
+		if (problem !== undefined) return { kind: "refused", error: `requires: ${quoted(name)}: ${problem}` };
+		if (names.has(name)) return { kind: "refused", error: `requires: ${quoted(name)} twice` };
 		names.add(name);
 	}
 	// Each was checked above to be a plugin name.
@@ -152,43 +159,114 @@ function defaultOf(value: unknown): Field<"on" | "off"> {
 }
 
 /**
- * The name a maker declares (rule 6), or why it isn't judged. Complete `/* … *\/` spans and `//` lines are removed
- * first (a `/*` left open declines); then exactly one `export const <identifier> = plugin("<name>")` must remain, with
- * no other `plugin(` call. Whitespace and newlines are free between the tokens, a comma may end the call and the
- * semicolon is optional: `npm run format` splits a long declaration over lines, and that is the same declaration.
+ * The name a maker declares (rule 6), or why it isn't judged. The text is read as tokens: comments (`//` to the line's
+ * end, `/* … *\/`) separate tokens and are dropped, a string or template is one token. Exactly one
+ * `export const <identifier> = plugin("<name>")` must be there and no other `plugin(` call: whitespace, newlines and
+ * comments are free between the tokens, a comma may end the call and the semicolon is optional (`npm run format`
+ * splits a long declaration over lines, and that is the same declaration). The name is one double-quoted string on one
+ * line. What can't be read for certain declines: a comment or string left open, a `plugin(` call inside a string or
+ * template, a template with a substitution (`$` and `{`).
  */
 export function pluginTsName(text: string): MakerName {
-	let code = "";
-	for (let at = 0; at < text.length; ) {
-		const open = text.indexOf("/*", at);
-		if (open === -1) {
-			code += text.slice(at);
-			break;
-		}
-		const close = text.indexOf("*/", open + 2);
-		if (close === -1) return { kind: "declined", why: "a comment is left open" };
-		code += text.slice(at, open);
-		at = close + 2;
-	}
-	code = code
-		.split("\n")
-		.filter((line) => !LINE_COMMENT.test(line))
-		.join("\n");
-	const calls = code.match(PLUGIN_CALL)?.length ?? 0;
-	const declarations = [...code.matchAll(DECLARATION)];
-	if (declarations.length === 0) return { kind: "declined", why: 'no export const … = plugin("…")' };
-	if (declarations.length > 1 || calls > 1) return { kind: "declined", why: "more than one plugin(…) call" };
-	return { kind: "name", name: declarations[0]![1]! };
+	const tokens = tokensOf(text);
+	if (tokens.kind === "declined") return tokens;
+	let calls = 0;
+	const names: string[] = [];
+	tokens.tokens.forEach((token, at) => {
+		if (token.kind === "word" && token.text === "plugin" && isCall(tokens.tokens[at + 1])) calls++;
+		const name = declaredAt(tokens.tokens, at);
+		if (name !== undefined) names.push(name);
+	});
+	if (names.length === 0) return { kind: "declined", why: 'no export const … = plugin("…")' };
+	if (names.length > 1 || calls > 1) return { kind: "declined", why: "more than one plugin(…) call" };
+	return { kind: "name", name: names[0]! };
 }
 
-/** A line that is a `//` comment. */
-const LINE_COMMENT = /^\s*\/\//;
+/** A token of a maker: a word (an identifier or keyword), a string or template (its source, quotes included), or a mark. */
+type Token =
+	| { readonly kind: "word"; readonly text: string }
+	| { readonly kind: "string"; readonly text: string }
+	| { readonly kind: "mark"; readonly text: string };
 
-/** A call of `plugin(`. */
-const PLUGIN_CALL = /\bplugin\(/g;
+/** An identifier or keyword: JavaScript's identifier characters. */
+const WORD = /[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*/uy;
 
-/** The one declaration: `export const <identifier> = plugin("<name>")`, the name one double-quoted string on one line. */
-const DECLARATION = /(?<![\w$])export\s+const\s+[A-Za-z_$][\w$]*\s*=\s*plugin\(\s*"([^"\\\n]+)"\s*,?\s*\)/g;
+/** A `plugin(` call as text: the same whitespace rule as a call in code. */
+const CALL_IN_TEXT = /(?<![\p{ID_Continue}$])plugin\s*[(<]/u;
+
+/** `text`'s tokens, or why they can't be read for certain. */
+function tokensOf(
+	text: string,
+):
+	| { readonly kind: "tokens"; readonly tokens: readonly Token[] }
+	| { readonly kind: "declined"; readonly why: string } {
+	const tokens: Token[] = [];
+	let at = 0;
+	while (at < text.length) {
+		const char = text[at]!;
+		if (/\s/u.test(char)) at++;
+		else if (text.startsWith("//", at)) {
+			const end = text.indexOf("\n", at);
+			at = end === -1 ? text.length : end + 1;
+		} else if (text.startsWith("/*", at)) {
+			const end = text.indexOf("*/", at + 2);
+			if (end === -1) return { kind: "declined", why: "a comment is left open" };
+			at = end + 2;
+		} else if (char === '"' || char === "'" || char === "`") {
+			const end = stringEnd(text, at);
+			if (end === -1) return { kind: "declined", why: "a string is left open" };
+			const source = text.slice(at, end);
+			if (CALL_IN_TEXT.test(source)) return { kind: "declined", why: "a plugin(…) call inside a string" };
+			if (char === "`" && source.includes("${")) return { kind: "declined", why: "a template with a substitution" };
+			tokens.push({ kind: "string", text: source });
+			at = end;
+		} else {
+			WORD.lastIndex = at;
+			const word = WORD.exec(text);
+			if (word === null) {
+				tokens.push({ kind: "mark", text: char });
+				at++;
+			} else {
+				tokens.push({ kind: "word", text: word[0] });
+				at += word[0].length;
+			}
+		}
+	}
+	return { kind: "tokens", tokens };
+}
+
+/** Where the string or template starting at `start` ends (past its closing quote); -1 if it is left open. */
+function stringEnd(text: string, start: number): number {
+	const quote = text[start];
+	for (let at = start + 1; at < text.length; at++) {
+		const char = text[at];
+		if (char === "\\") at++;
+		else if (char === quote) return at + 1;
+		else if (char === "\n" && quote !== "`") return -1;
+	}
+	return -1;
+}
+
+/** Whether `next` makes the `plugin` before it a call: `(`, or `<` of a call with type arguments. */
+function isCall(next: Token | undefined): boolean {
+	return next?.kind === "mark" && (next.text === "(" || next.text === "<");
+}
+
+/** A double-quoted name on one line, without escapes. */
+const NAME_STRING = /^"([^"\\\n]+)"$/;
+
+/** The name of the declaration `export const <identifier> = plugin("<name>"[,])` starting at token `at`, if one does. */
+function declaredAt(tokens: readonly Token[], at: number): string | undefined {
+	const is = (offset: number, kind: Token["kind"], text?: string) => {
+		const token = tokens[at + offset];
+		return token?.kind === kind && (text === undefined || token.text === text);
+	};
+	if (!(is(0, "word", "export") && is(1, "word", "const") && is(2, "word") && is(3, "mark", "="))) return undefined;
+	if (!(is(4, "word", "plugin") && is(5, "mark", "(") && is(6, "string"))) return undefined;
+	const close = is(7, "mark", ",") ? 8 : 7;
+	if (!is(close, "mark", ")")) return undefined;
+	return NAME_STRING.exec(tokens[at + 6]!.text)?.[1];
+}
 
 /** Whether `name` is reserved for Pi's shipped plugins: `earendil`, or under `pi` or `earendil`. */
 export function reservedName(name: PluginName): boolean {

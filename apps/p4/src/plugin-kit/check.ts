@@ -10,7 +10,7 @@ import type { Context } from "@earendil-works/chord/context";
 import type { Plugin } from "@earendil-works/chord/plugins";
 import { changelogSince } from "@earendil-works/p4/v1";
 import { KINDS } from "../app.ts";
-import { folderLocation, type PluginLocation, readPluginFile } from "../plugin-files.ts";
+import { type PluginLocation, readPluginFile } from "../plugin-files.ts";
 import { pluginTsName, readManifest, reservedName } from "../plugin-manifest.ts";
 import { P4_PACKAGE, p4PeerRange, peerRangeFits } from "../plugin-sources/versions.ts";
 import { discoverOneRepository } from "../repository-discovery.ts";
@@ -133,10 +133,13 @@ async function checkPlugin(
 	return { name, version: read.manifest.version };
 }
 
-/** Where `plugin`'s files are: its folder, and its maker beside its facet files (its folder's top or `src/`). */
+/**
+ * Where `plugin`'s files are: its folder, and its maker beside its facet files (its folder's top or `src/`). Chord's
+ * discovery records real paths (it resolves each repository it lists), so they are the location's captured folders.
+ */
 function locationOf(plugin: Plugin): PluginLocation {
 	const facet = Object.values(plugin.facets)[0];
-	return { ...folderLocation(plugin.dir), makerDir: facet === undefined ? plugin.dir : dirname(facet) };
+	return { dir: plugin.dir, makerDir: facet === undefined ? plugin.dir : dirname(facet), layout: "directory" };
 }
 
 /** `plugin.ts` beside the facets declares the manifest's name, by A's one reader. */

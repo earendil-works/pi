@@ -1,17 +1,18 @@
 // The one reader of a plugin's own files (plugins.md §1, "The manifest"): its manifest and maker for the selection,
 // its README, CHANGELOG and `docs/` topics for its page and the agents' docs. A file is named by what it is, never by a
-// path; its real path must lie inside the plugin's folder; it is opened without blocking or following a link, checked to
-// be a regular file on that descriptor, read within its bound, and closed in the same call.
+// path; its real path must lie inside the folder its location captured; it is opened without blocking or following a
+// link, checked to be a regular file on that descriptor, read within its bound, and closed in the same call.
 
 import { constants, type Stats } from "node:fs";
-import { type FileHandle, open, readdir, realpath, stat } from "node:fs/promises";
-import { join, sep } from "node:path";
+import { type FileHandle, open, readdir, realpath } from "node:fs/promises";
+import { isAbsolute, join, relative, sep } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
 import { MANIFEST_BOUNDS, type PluginText, type UnshownWhy } from "@earendil-works/p4/v1";
 
 /**
- * Where a plugin's files are: its folder (real path), its maker's folder (the facet files' folder: `src/` in layout B)
- * and its layout. Made by the selection from Chord's discovery, never from a caller's path.
+ * Where a plugin's files are: its folder and its maker's folder (the facet files' folder: `src/` in layout B), both
+ * real paths captured when the location is made, and its layout. Made by the base (the selection from Chord's
+ * discovery, `folderLocation` for p4's own package), never from a caller's path.
  */
 export type PluginLocation = {
 	readonly dir: string;
@@ -39,30 +40,23 @@ export type FileStat =
 /** A topic of a plugin's `docs/` with what `statPluginFile` found of it. */
 export type TopicEntry = { readonly topic: string; readonly stat: FileStat };
 
+/** The bound of a README, CHANGELOG or topic: the files plugin's text (`FILES_TEXT_MAX`, one method answer, 1 MiB). */
+export const PLUGIN_TEXT_MAX = 1024 * 1024;
+
 /** A topic's name: `docs/<topic>.md`, kebab case. */
 const TOPIC = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-/**
- * The bound of a whole text: README, CHANGELOG and topics as the files plugin's text (one method answer, 1 MiB); the
- * manifest and the maker `MANIFEST_BOUNDS.file`, read before anything about the plugin is trusted.
- */
-const TEXT_MAX = 1024 * 1024;
-
-/** The location of a folder that is one plugin (or p4's own package): its files beside its maker. */
-export function folderLocation(dir: string): PluginLocation {
-	return { dir, makerDir: dir, layout: "directory" };
+/** The location of a folder that is one plugin (or p4's own package), its real path resolved once here. */
+export async function folderLocation(dir: string): Promise<PluginLocation> {
+	const real = await realpath(dir);
+	return { dir: real, makerDir: real, layout: "directory" };
 }
 
 /** `file`'s metadata: opens, checks and closes its own descriptor. */
 export async function statPluginFile(location: PluginLocation, file: PluginFile, context: Context): Promise<FileStat> {
 	const found = await checkedPath(location, file);
 	if (found.kind !== "path") return found;
-	return opened(found.path, context, async (_handle, stats) => ({
-		kind: "file",
-		size: stats.size,
-		mtimeMs: stats.mtimeMs,
-		path: found.path,
-	}));
+	return statAt(found.path, context);
 }
 
 /**
@@ -77,12 +71,10 @@ export async function readPluginFile(
 	head?: number,
 ): Promise<PluginText> {
 	const found = await checkedPath(location, file);
-	if (found.kind === "none") return NONE;
-	if (found.kind === "unshown") return { kind: "unshown", why: found.why, bytes: found.bytes };
-	const read = await opened(found.path, context, (handle, stats) =>
+	if (found.kind !== "path") return found;
+	return opened(found.path, context, (handle, stats) =>
 		head === undefined ? wholeText(handle, stats, boundOf(file), context) : headText(handle, stats, head, context),
 	);
-	return read.kind === "file" ? read.text : read.kind === "none" ? NONE : read;
 }
 
 /** The topics of the plugin's `docs/`, by name, each with its `statPluginFile` outcome; a bad entry never fails it. */
@@ -92,7 +84,7 @@ export async function listPluginTopics(location: PluginLocation, context: Contex
 	if (docs.kind !== "path") return [];
 	let names: string[];
 	try {
-		if (!(await stat(docs.path)).isDirectory()) return [];
+		// `docs/` that is no directory fails here (`ENOTDIR`): no topics.
 		names = await readdir(docs.path);
 	} catch (error) {
 		if (outOfDescriptors(error)) throw error;
@@ -105,17 +97,25 @@ export async function listPluginTopics(location: PluginLocation, context: Contex
 	const entries: TopicEntry[] = [];
 	for (const topic of topics) {
 		context.abortSignal?.throwIfAborted();
-		entries.push({ topic, stat: await statPluginFile(location, { kind: "topic", topic }, context) });
+		const found = await containedPath(location.dir, join(docs.path, `${topic}.md`));
+		entries.push({ topic, stat: found.kind === "path" ? await statAt(found.path, context) : found });
 	}
 	return entries;
 }
 
-/** Nothing there: one value. */
-const NONE: PluginText = { kind: "none" };
+/** The metadata of the checked real path `path`, from its own descriptor. */
+function statAt(path: string, context: Context): Promise<FileStat> {
+	return opened(path, context, async (_handle, stats) => ({
+		kind: "file",
+		size: stats.size,
+		mtimeMs: stats.mtimeMs,
+		path,
+	}));
+}
 
-/** The bound of `file`'s whole text. */
+/** The bound of `file`'s whole text: the manifest and maker are read before anything about the plugin is trusted. */
 function boundOf(file: PluginFile): number {
-	return file.kind === "manifest" || file.kind === "maker" ? MANIFEST_BOUNDS.file : TEXT_MAX;
+	return file.kind === "manifest" || file.kind === "maker" ? MANIFEST_BOUNDS.file : PLUGIN_TEXT_MAX;
 }
 
 /** What stands in for a file that isn't shown: nothing there, or why not. */
@@ -124,9 +124,12 @@ type NotShown = Exclude<FileStat, { kind: "file" }>;
 /** A file's real path once checked to lie inside its plugin's folder, or what stands instead. */
 type Checked = { readonly kind: "path"; readonly path: string } | NotShown;
 
-/** `file`'s real path under `location`, checked to lie inside its folder (the maker's for the maker). */
+/** Nothing there: one value. */
+const NONE: NotShown = { kind: "none" };
+
+/** `file`'s real path under `location`, checked to lie inside its captured folder (the maker's for the maker). */
 async function checkedPath(location: PluginLocation, file: PluginFile): Promise<Checked> {
-	if (location.layout === "file") return NONE_STAT;
+	if (location.layout === "file") return NONE;
 	switch (file.kind) {
 		case "manifest":
 			return containedPath(location.dir, join(location.dir, "plugin.json"));
@@ -137,7 +140,7 @@ async function checkedPath(location: PluginLocation, file: PluginFile): Promise<
 		case "changelog":
 			return containedPath(location.dir, join(location.dir, "CHANGELOG.md"));
 		case "topic": {
-			if (!TOPIC.test(file.topic)) return NONE_STAT;
+			if (!TOPIC.test(file.topic)) return NONE;
 			// `docs/` itself is checked first: a link out of the folder never lists or reads a topic.
 			const docs = await containedPath(location.dir, join(location.dir, "docs"));
 			if (docs.kind !== "path") return docs;
@@ -146,30 +149,39 @@ async function checkedPath(location: PluginLocation, file: PluginFile): Promise<
 	}
 }
 
-/** Nothing there: one value. */
-const NONE_STAT: NotShown = { kind: "none" };
-
 /** Outside its folder: one value. */
 const OUTSIDE: NotShown = { kind: "unshown", why: "outside", bytes: null };
 
 /** Can't be read: one value. */
 const UNREADABLE: NotShown = { kind: "unshown", why: "unreadable", bytes: null };
 
-/** `path`'s real path (links and intermediate folders resolved) when it lies inside `folder`'s. */
+/**
+ * `path`'s real path (links and intermediate folders resolved) when it lies inside `folder`, the real path the location
+ * captured: never resolved again, so a folder swapped for a link since doesn't move the boundary with it.
+ */
 async function containedPath(folder: string, path: string): Promise<Checked> {
 	try {
-		const [real, realFolder] = await Promise.all([realpath(path), realpath(folder)]);
-		return real.startsWith(realFolder + sep) ? { kind: "path", path: real } : OUTSIDE;
+		const real = await realpath(path);
+		return inside(folder, real) ? { kind: "path", path: real } : OUTSIDE;
 	} catch (error) {
 		return failed(error);
 	}
+}
+
+/**
+ * Whether `path` lies inside directory `dir` (both absolute; not `dir` itself): Chord's discovery's `inside`, which
+ * Chord doesn't export. A `..` component or another root leaves it, a name starting with `..` (`..generated`) does not.
+ */
+function inside(dir: string, path: string): boolean {
+	const rest = relative(dir, path);
+	return rest !== "" && rest !== ".." && !rest.startsWith(`..${sep}`) && !isAbsolute(rest);
 }
 
 /** What an error of a filesystem call stands for: nothing there, or unreadable; out of descriptors is rethrown. */
 function failed(error: unknown): NotShown {
 	if (outOfDescriptors(error)) throw error;
 	const code = (error as NodeJS.ErrnoException).code;
-	return code === "ENOENT" || code === "ENOTDIR" ? NONE_STAT : UNREADABLE;
+	return code === "ENOENT" || code === "ENOTDIR" ? NONE : UNREADABLE;
 }
 
 /** Whether `error` says the process has no descriptor to spare: nothing is observed then, so it is rethrown. */
@@ -182,70 +194,61 @@ function outOfDescriptors(error: unknown): boolean {
 /**
  * Opens the checked real path without blocking (a pipe opens without waiting for a writer) and without following a
  * link where the platform can (one swapped in after the check fails the open), runs `use` on a regular file, and
- * closes the descriptor whatever happens.
+ * closes the descriptor whatever happens. A failure of the open, the use or the close is this file's (unreadable or
+ * none); a context's end and running out of descriptors are rethrown.
  */
 async function opened<T extends { readonly kind: string }>(
 	path: string,
 	context: Context,
 	use: (handle: FileHandle, stats: Stats) => Promise<T>,
 ): Promise<T | NotShown> {
-	let handle: FileHandle | undefined;
 	try {
-		handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
-		const stats = await handle.stat();
-		context.abortSignal?.throwIfAborted();
-		if (!stats.isFile()) return { kind: "unshown", why: "not_a_file", bytes: stats.size };
-		return await use(handle, stats);
+		const handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
+		let result: T | NotShown;
+		try {
+			const stats = await handle.stat();
+			context.abortSignal?.throwIfAborted();
+			result = stats.isFile() ? await use(handle, stats) : { kind: "unshown", why: "not_a_file", bytes: stats.size };
+		} finally {
+			await handle.close();
+		}
+		return result;
 	} catch (error) {
 		if (context.abortSignal?.aborted === true) throw context.abortSignal.reason;
 		return failed(error);
-	} finally {
-		await handle?.close();
-	}
-}
-
-/** A text read: its text, or why it isn't shown. */
-type TextRead = { readonly kind: "file"; readonly text: PluginText };
-
-/** Strict UTF-8: a file that isn't is not shown. */
-const UTF8 = new TextDecoder("utf-8", { fatal: true });
-
-/** The whole text within `bound` bytes: at most the bound and one byte read, even if the file grows meanwhile. */
-async function wholeText(handle: FileHandle, stats: Stats, bound: number, context: Context): Promise<TextRead> {
-	const bytes = await readUpTo(handle, bound + 1, stats.size, context);
-	if (bytes.length > bound)
-		return { kind: "file", text: { kind: "unshown", why: "too_large", bytes: Math.max(stats.size, bytes.length) } };
-	return { kind: "file", text: decoded(bytes) };
-}
-
-/** The first `head` bytes as text, a multibyte character cut at their end dropped. */
-async function headText(handle: FileHandle, stats: Stats, head: number, context: Context): Promise<TextRead> {
-	const bytes = await readUpTo(handle, head, stats.size, context);
-	return { kind: "file", text: decoded(bytes.length === head ? bytes.subarray(0, completeEnd(bytes)) : bytes) };
-}
-
-/** `bytes` as text, or `not_utf8`. */
-function decoded(bytes: Uint8Array): PluginText {
-	try {
-		return { kind: "text", text: UTF8.decode(bytes) };
-	} catch {
-		return { kind: "unshown", why: "not_utf8", bytes: null };
 	}
 }
 
 /**
- * Where `bytes` end without an incomplete UTF-8 sequence: a lead byte in the last three whose sequence needs more bytes
- * than follow it is cut with what follows; anything else is left for the strict decode to judge.
+ * The whole text within `bound` bytes: at most the bound and one byte read, even if the file grows meanwhile. Past the
+ * bound its size from the descriptor: the `fstat` taken at the open, or, when it grew past that, a fresh one.
  */
-function completeEnd(bytes: Uint8Array): number {
-	for (let back = 1; back <= Math.min(3, bytes.length); back++) {
-		const byte = bytes[bytes.length - back]!;
-		// A continuation byte (10xxxxxx): the sequence starts further back.
-		if ((byte & 0xc0) === 0x80) continue;
-		const length = byte >= 0xf0 ? 4 : byte >= 0xe0 ? 3 : byte >= 0xc0 ? 2 : 1;
-		return length > back ? bytes.length - back : bytes.length;
+async function wholeText(handle: FileHandle, stats: Stats, bound: number, context: Context): Promise<PluginText> {
+	const bytes = await readUpTo(handle, bound + 1, stats.size, context);
+	if (bytes.length <= bound) return decoded(bytes, false);
+	const size = bytes.length > stats.size ? (await handle.stat()).size : stats.size;
+	return { kind: "unshown", why: "too_large", bytes: size };
+}
+
+/**
+ * The first `head` bytes as text. One byte more is read to learn whether the head cut the file: only then is a valid
+ * character cut at its end dropped; a file ending within the head is judged whole.
+ */
+async function headText(handle: FileHandle, stats: Stats, head: number, context: Context): Promise<PluginText> {
+	const bytes = await readUpTo(handle, head + 1, stats.size, context);
+	return bytes.length > head ? decoded(bytes.subarray(0, head), true) : decoded(bytes, false);
+}
+
+/**
+ * `bytes` as text, or `not_utf8`. A cut text is decoded streaming and never flushed: a valid sequence left incomplete
+ * at its end stays pending (dropped), an invalid one throws. A fresh decoder per text: a streaming one holds state.
+ */
+function decoded(bytes: Uint8Array, cut: boolean): PluginText {
+	try {
+		return { kind: "text", text: new TextDecoder("utf-8", { fatal: true }).decode(bytes, { stream: cut }) };
+	} catch {
+		return { kind: "unshown", why: "not_utf8", bytes: null };
 	}
-	return bytes.length;
 }
 
 /** How much one read step takes. */
@@ -253,7 +256,9 @@ const STEP = 64 * 1024;
 
 /**
  * Reads at most `limit` bytes from the start, a step at a time, checking `context` between steps. The buffer starts at
- * the size `fstat` gave and one byte more (one read finds a small file's end) and grows only if the file grew.
+ * the size `fstat` gave and one byte more, so a small file is read in one call: a short read once every byte of that
+ * size is in is its end (Chord's `readOnce`); a short read before that is partial and reads on; a full buffer means it
+ * grew, and the buffer grows within `limit`.
  */
 async function readUpTo(handle: FileHandle, limit: number, size: number, context: Context): Promise<Uint8Array> {
 	let buffer = Buffer.allocUnsafe(Math.min(limit, size + 1));
@@ -264,10 +269,11 @@ async function readUpTo(handle: FileHandle, limit: number, size: number, context
 			buffer.copy(grown, 0, 0, total);
 			buffer = grown;
 		}
-		const { bytesRead } = await handle.read(buffer, total, Math.min(STEP, buffer.length - total), total);
+		const wanted = Math.min(STEP, buffer.length - total);
+		const { bytesRead } = await handle.read(buffer, total, wanted, total);
 		context.abortSignal?.throwIfAborted();
-		if (bytesRead === 0) break;
 		total += bytesRead;
+		if (bytesRead === 0 || (bytesRead < wanted && total >= size)) break;
 	}
 	return buffer.subarray(0, total);
 }
