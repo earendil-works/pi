@@ -24,7 +24,7 @@ export function useNewSession(): ReadonlyMap<KindName, (place: WorkspaceId) => v
 export function Start({ place }: { readonly place: WorkspaceId }) {
 	return (
 		<div className={`${styles.screen} ${styles.startScreen}`} data-coding-start="">
-			<div className={styles.hosted}>
+			<div className={`${styles.hosted} ${styles.startPlace}`}>
 				<StartComposer place={place} />
 			</div>
 		</div>

@@ -262,11 +262,28 @@
 }
 
 /*
- * The start screen (start.tsx): in the main area as a session's frame, its sides inset by the frame's rule below (its
- * composer's column pads itself); above and below it the screens' room (`.inset`'s).
+ * The start screen (start.tsx): the main area's height, in it as a session's frame, its sides inset by the frame's rule
+ * below (its composer's column pads itself); above and below it the screens' room (`.inset`'s). Its size is the
+ * container its block's place reads (`.startPlace`).
  */
 .startScreen {
+	flex: 1;
+	container: start-screen / size;
 	padding-block: var(--semantic-dimension-space-padding-x-large);
+}
+
+/*
+ * Where the start's block stands: on a desktop with the field's middle about 40% down the screen, near the eye's centre
+ * rather than under the title bar: 40% of the screen's height less the block's height down to that middle (13.5rem:
+ * the mark, the question, the sentence and half an empty field), never above the screen's top. Placed from the screen's
+ * height, not centred: what grows inside the block (a long prompt, the first-login card, a refusal) grows it
+ * downwards, and the mark, the question and the field never move under a pointer. On a phone at the top, where the
+ * on-screen keyboard takes the lower half.
+ */
+@media (width >= 48rem) {
+	.startPlace {
+		padding-block-start: max(0px, 40cqb - 13.5rem);
+	}
 }
 
 /*
@@ -541,19 +558,14 @@
 
 /*
  * The start at a place: what to do, the composer of a session not made yet, what it starts with under it. It stands in
- * the conversation's column (the transcript's `TranscriptColumn`), so its composer stands where a session's does.
+ * the conversation's column (the transcript's `TranscriptColumn`), so its composer stands where a session's does. Its
+ * parts 8px apart: the sentence (the head's last line) stands close to the composer it configures, 14px from the
+ * field with the composer's own 6px.
  */
 .startComposer {
 	display: flex;
 	flex-direction: column;
-	justify-content: center;
-	min-block-size: 100%;
-}
-
-.startStack {
-	display: flex;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-medium);
+	gap: var(--semantic-dimension-space-gap-small);
 	padding-block: var(--semantic-dimension-space-padding-medium);
 }
 
@@ -600,8 +612,8 @@
 	row-gap: var(--semantic-dimension-space-gap-xx-small);
 	inline-size: 100%;
 	min-inline-size: 0;
-	/* Set apart from the question above it, closer to the composer it configures. */
-	margin-block-start: var(--semantic-dimension-space-gap-medium);
+	/* Set apart from the question above it (32px with the head's gap), closer to the composer it configures. */
+	margin-block-start: var(--semantic-dimension-space-gap-large);
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 }

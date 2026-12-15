@@ -9,7 +9,8 @@
 // whose start screen closes before it went comes back to the field with why; a host moving the token to another place
 // starts it afresh. Sent again, such a message goes into the session its failed first try made, never another one.
 // Its composer stands where a session's does, on a wide and a narrow desktop and a phone (the field's frame, its text
-// and the footer's), the first-login card on the field's edges.
+// and the footer's), the first-login card on the field's edges; on a desktop the field's middle about 40% down the
+// screen, on a phone the block at the top, the question still as the block grows.
 // Placed by another app through its token, the session handed to its `onStarted`: page stand-ins
 // (`start-composer.stand-ins.test.tsx`, ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -398,7 +399,8 @@ describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 
 /**
  * A page expression: where the composer under `root` stands, in px to a 100th: its field's frame, its prompt's text,
- * the footer's first text and, while it shows, the first-login card's edges.
+ * the footer's first text and, while it shows, the first-login card's edges; and down the page, the question's top and
+ * the field's middle as a share of the start screen's height (none outside it).
  */
 const composerAt = (root: string) => `(() => {
 	const at = document.querySelector(${JSON.stringify(root)});
@@ -411,7 +413,10 @@ const composerAt = (root: string) => `(() => {
 	const range = document.createRange();
 	range.selectNodeContents(first);
 	const card = at.querySelector("[data-coding-start-login]")?.getBoundingClientRect();
+	const screen = document.querySelector("[data-coding-start]")?.getBoundingClientRect();
 	return {
+		question: px(at.querySelector("h2")?.getBoundingClientRect().top ?? 0),
+		middle: screen === undefined ? undefined : px(((field.top + field.bottom) / 2 - screen.top) / screen.height),
 		frame: [px(field.left), px(field.right)],
 		prompt: px(prompt.getBoundingClientRect().left + parseFloat(getComputedStyle(prompt).paddingLeft)),
 		footer: px(range.getBoundingClientRect().left),
@@ -421,6 +426,8 @@ const composerAt = (root: string) => `(() => {
 
 /** A composer's place as `composerAt` measures it. */
 type ComposerAt = {
+	readonly question: number;
+	readonly middle: number | undefined;
 	readonly frame: readonly [number, number];
 	readonly prompt: number;
 	readonly footer: number;
@@ -438,7 +445,7 @@ const NARROW_DESKTOP = { ...DESKTOP, width: 900 };
 const MID_DESKTOP = { ...DESKTOP, width: 1000 };
 
 describe("the start screen's composer", { skip: BROWSER_SKIP }, () => {
-	it("stands where a session's composer does, its first-login card on the field's edges", async () => {
+	it("stands where a session's composer does, its first-login card on the field's edges, the question still as the block grows", async () => {
 		// No model provider: a send shows the first-login card above the field.
 		const w = await codingWorld(DESKTOP);
 		try {
@@ -461,6 +468,11 @@ describe("the start screen's composer", { skip: BROWSER_SKIP }, () => {
 				await browser.settled("[data-coding-start-login]");
 				const asked = await browser.evaluate<ComposerAt>(composerAt("[data-coding-start-composer]"));
 				assert.deepEqual(asked.card, asked.frame, `${width}: the card on the field's edges`);
+				assert.equal(asked.question, start.question, `${width}: the question stays as the card comes`);
+				// On a desktop the field's middle about 40% down the screen; on a phone the block at the top.
+				const middle = start.middle ?? 0;
+				if (viewport.phone) assert.ok(middle < 0.4, `${width}: the field at the top, ${middle}`);
+				else assert.ok(Math.abs(middle - 0.4) < 0.03, `${width}: the field's middle 40% down, ${middle}`);
 				// A project's own view places the token in the app's inset under its header: the same column once the
 				// column is at its cap and centred.
 				if (viewport === DESKTOP) {

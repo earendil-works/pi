@@ -390,61 +390,57 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 	return (
 		<>
 			<AttachDrop to={composer}>
-				<div className={styles.startComposer} data-coding-start-composer={place}>
-					<TranscriptColumn>
-						<div className={styles.startStack}>
-							<ModelCommands models={models} onChange={setModel} value={shownModel ?? null} />
-							<MakeDefaultCommand models={models} value={shownModel} workspace={where} />
-							{kept.kind !== "none" || shownLocation === undefined ? null : (
-								<LocationCommand
-									kind="start"
-									onChange={(next) => setPicked({ at: where, location: next })}
-									value={shownLocation}
-									workspace={where}
-								/>
-							)}
-							<div className={styles.startHead}>
-								<PiMark size={52} />
-								<Heading level={2}>{t("whatToDo")}</Heading>
-								{/* One sentence: "Start a session in <place>, working in <folder on machine>", wrapping between its halves. */}
-								<span className={styles.startPlaces} data-coding-start-places="">
-									<span className={styles.startPart}>
-										<span className={styles.startWords}>{t("startIn")}</span>
-										<PlacePicker onChange={setWhere} root={root} value={where} />
-										{locationPicker === null ? null : (
-											<span className={styles.startEnd}>{t("startPlaceEnd")}</span>
-										)}
-									</span>
-									{keptSession === undefined ? null : (
-										<KeptRead onReport={setKeptReport} session={keptSession} />
-									)}
+				<TranscriptColumn>
+					<div className={styles.startComposer} data-coding-start-composer={place}>
+						<ModelCommands models={models} onChange={setModel} value={shownModel ?? null} />
+						<MakeDefaultCommand models={models} value={shownModel} workspace={where} />
+						{kept.kind !== "none" || shownLocation === undefined ? null : (
+							<LocationCommand
+								kind="start"
+								onChange={(next) => setPicked({ at: where, location: next })}
+								value={shownLocation}
+								workspace={where}
+							/>
+						)}
+						<div className={styles.startHead}>
+							<PiMark size={52} />
+							<Heading level={2}>{t("whatToDo")}</Heading>
+							{/* One sentence: "Start a session in <place>, working in <folder on machine>", wrapping between its halves. */}
+							<span className={styles.startPlaces} data-coding-start-places="">
+								<span className={styles.startPart}>
+									<span className={styles.startWords}>{t("startIn")}</span>
+									<PlacePicker onChange={setWhere} root={root} value={where} />
 									{locationPicker === null ? null : (
-										<span className={styles.startPart}>
-											<span className={styles.startWords}>{t("startWorkingIn")}</span>
-											{locationPicker}
-										</span>
+										<span className={styles.startEnd}>{t("startPlaceEnd")}</span>
 									)}
 								</span>
-								{/* Why no session starts at this place (Where stays, to pick another). */}
-								<ErrorLine text={start.kind === "refused" ? start.error : undefined} />
-							</div>
-							{askedModel ? (
-								<div className={styles.startLogin} data-coding-start-login="">
-									<FirstLogin importButton={Import === undefined ? undefined : <Import />} workspace={where} />
-								</div>
-							) : null}
-							<Composer
-								draft={`start/${place}`}
-								footer={footer}
-								header={header}
-								location={kept.kind === "ready" ? kept.location : shownLocation}
-								ref={composer}
-								send={send}
-								where={writes}
-							/>
+								{keptSession === undefined ? null : <KeptRead onReport={setKeptReport} session={keptSession} />}
+								{locationPicker === null ? null : (
+									<span className={styles.startPart}>
+										<span className={styles.startWords}>{t("startWorkingIn")}</span>
+										{locationPicker}
+									</span>
+								)}
+							</span>
+							{/* Why no session starts at this place (Where stays, to pick another). */}
+							<ErrorLine text={start.kind === "refused" ? start.error : undefined} />
 						</div>
-					</TranscriptColumn>
-				</div>
+						{askedModel ? (
+							<div className={styles.startLogin} data-coding-start-login="">
+								<FirstLogin importButton={Import === undefined ? undefined : <Import />} workspace={where} />
+							</div>
+						) : null}
+						<Composer
+							draft={`start/${place}`}
+							footer={footer}
+							header={header}
+							location={kept.kind === "ready" ? kept.location : shownLocation}
+							ref={composer}
+							send={send}
+							where={writes}
+						/>
+					</div>
+				</TranscriptColumn>
 			</AttachDrop>
 			{/* Outside the composer's tokens' subtree: a reload of their plugin never remounts a send under way. */}
 			{firsts.map((first) => (
