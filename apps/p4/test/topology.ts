@@ -31,7 +31,7 @@ import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { SERVER, workerPrincipal } from "../src/app.ts";
 import { CurrentWorkers } from "../src/current-workers.ts";
-import { inOneDirectory } from "../src/files.ts";
+import { inOneDirectory, serverLog } from "../src/files.ts";
 import { idlePluginsView } from "../src/idle-plugins-view.ts";
 import { PluginFailures } from "../src/plugin-failures.ts";
 import { admitRoute, serverCoreFacet, usedRunner } from "../src/server.ts";
@@ -189,6 +189,9 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 		supervised: false,
 		stop: () => {},
 		restart: () => {},
+		startCheck: () => Promise.reject(new Error("topology: no restart")),
+		failedStarts: [],
+		log: serverLog(dirs.state),
 		// No listener: no link to close.
 		closeLinks: () => {},
 	};

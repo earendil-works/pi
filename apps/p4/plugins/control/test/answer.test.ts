@@ -1,12 +1,13 @@
 // The control plugin's answer to `apply` (`answer.ts`): the apply's record as it is, and the lines `p4 apply` prints from
 // it: one per host, each failure's lines indented under its host, the step that stopped the apply, the base files that
-// need a restart and a base not compared.
+// need a restart and a base not compared; and the restart tool's text, with the starts that died before the new server
+// served.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ApplyRecord } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { applyAnswer } from "../answer.ts";
+import { applyAnswer, restartedText } from "../answer.ts";
 
 /** A record with `fields` over one that rolled out nothing and needs nothing. */
 function recordWith(fields: Partial<ApplyRecord>): ApplyRecord {
@@ -79,7 +80,7 @@ describe("the apply's answer", () => {
 			"p4 restart",
 		);
 		assert.deepEqual(answer.lines, [
-			"restart needed: /p4/src/api/v1/index.ts, /p4/src/api/v1/worker.ts (p4 restart applies it)",
+			"restart needed: /p4/src/api/v1/index.ts, /p4/src/api/v1/worker.ts (p4 restart applies it once the checkout is installed and built)",
 			"base not compared: server: Error: a syntax error",
 		]);
 		// The agents' apply tool names its restart tool instead.
@@ -87,7 +88,27 @@ describe("the apply's answer", () => {
 			applyAnswer(
 				recordWith({ restartNeeded: ["/p4/src/server.ts"] }),
 				"pi__control__plugins__restart",
-			).lines.includes("restart needed: /p4/src/server.ts (pi__control__plugins__restart applies it)"),
+			).lines.includes(
+				"restart needed: /p4/src/server.ts (pi__control__plugins__restart applies it once the checkout is installed and built)",
+			),
+		);
+	});
+});
+
+describe("the restart's answer", () => {
+	it("says the server restarted, and the starts that died before it served with the log that says why", () => {
+		assert.equal(restartedText([], "/s/logs/server.log"), "The server restarted; your run goes on.");
+		assert.equal(
+			restartedText(
+				[
+					{ at: ids.epochMs(0), exit: "exit 1" },
+					{ at: ids.epochMs(1000), exit: "signal SIGKILL" },
+				],
+				"/s/logs/server.log",
+			),
+			"The server restarted, but 2 starts died before it served (exit 1 at 1970-01-01T00:00:00.000Z, signal " +
+				"SIGKILL at 1970-01-01T00:00:01.000Z) and its supervisor started it again; the server's log says why: " +
+				"/s/logs/server.log. Your run goes on.",
 		);
 	});
 });

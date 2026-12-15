@@ -93,8 +93,16 @@ import { ApplyRecords } from "./apply-records.ts";
 import { Applying } from "./applying.ts";
 import { BaseRecords, type Bases, INSTALLED_BASES } from "./base-code.ts";
 import { CurrentWorkers } from "./current-workers.ts";
-import { openPiDirs, openPrivateStore, type PiDirs, privateDirectory, takeStaged } from "./files.ts";
-import { PLUGIN_API, WEB_ENTRY } from "./install.ts";
+import {
+	type FailedStart,
+	openPiDirs,
+	openPrivateStore,
+	type PiDirs,
+	privateDirectory,
+	serverLog,
+	takeStaged,
+} from "./files.ts";
+import { CHECKOUT, PLUGIN_API, WEB_ENTRY } from "./install.ts";
 import { A_DAY, INSTALLABLE_CSP, INSTALLABLE_HEAD, installableFiles } from "./installable.ts";
 import { SignInLinks } from "./links.ts";
 import { channelName, type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
@@ -102,6 +110,7 @@ import { ObservedPlugins } from "./observed-plugins.ts";
 import { pagePluginsFacet } from "./page-plugins-server.ts";
 import { PluginFailures } from "./plugin-failures.ts";
 import { RouteRecovery } from "./route-recovery.ts";
+import { startCheck } from "./start-check.ts";
 import thingsServerFacet from "./things/server.ts";
 
 /** What the server's start takes. */
@@ -148,6 +157,8 @@ export type ServerOptions = {
 	readonly onStop: (end: ServerEnd) => void;
 	/** Whether a supervisor runs this server, so the exit `onStop` makes for a `restart` starts it again. */
 	readonly supervised: boolean;
+	/** The starts that died before this one served (`ServerRuntime.failedStarts`): its supervisor's, else none. */
+	readonly failedStarts: readonly FailedStart[];
 	/** Where it fetches live model catalogs (`ServerRuntime.modelCatalogOrigin`; `null`: none). */
 	readonly modelCatalogOrigin: string | null;
 	readonly onError: (error: ServerError) => void;
@@ -435,6 +446,9 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			supervised: options.supervised,
 			stop: () => options.onStop({ kind: "stopped" }),
 			restart: () => options.onStop({ kind: "restart" }),
+			startCheck: (ctx) => startCheck(CHECKOUT, ctx),
+			failedStarts: options.failedStarts,
+			log: serverLog(dirs.state),
 			closeLinks: (signIn) => signInLinks.close(signIn),
 		};
 		const core = [
@@ -462,7 +476,13 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		// Pages go out once nothing of the start can fail: one served earlier would be a failed start's.
 		signedOutPageScripts.resolve(signedOut);
 		starting = false;
-		answering.status = { kind: "running", port: listening.port, version: options.version, startedAt: epochNow() };
+		answering.status = {
+			kind: "running",
+			port: listening.port,
+			version: options.version,
+			startedAt: epochNow(),
+			failedStarts: options.failedStarts,
+		};
 		answering.host = host;
 		return { dataDir, port: listening.port, runtime, runner: used, plugins: plugins.state, close };
 	} catch (error) {
@@ -612,7 +632,13 @@ async function closeAll(closers: readonly ((context: Context) => Promise<void> |
 type Answering = {
 	status:
 		| { readonly kind: "starting" }
-		| { readonly kind: "running"; readonly port: number; readonly version: string; readonly startedAt: EpochMs };
+		| {
+				readonly kind: "running";
+				readonly port: number;
+				readonly version: string;
+				readonly startedAt: EpochMs;
+				readonly failedStarts: readonly FailedStart[];
+		  };
 	host: Host<P4Principal> | undefined;
 	runner: UsedRunner | undefined;
 	/** The apply path, once made: a status says what an apply in flight waits on. */

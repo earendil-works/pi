@@ -38,9 +38,9 @@ import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/
 import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
 import { WebSocket } from "ws";
 import { callerKey, KINDS, type P4Principal, SERVER, workerPrincipal } from "../../../app.ts";
-import { inOneDirectory, type PiDirs } from "../../../files.ts";
+import { inOneDirectory, type PiDirs, serverLog } from "../../../files.ts";
 import { idlePluginsView } from "../../../idle-plugins-view.ts";
-import { INSTALLED, PLUGIN_API, PLUGINS, ROOT, WORKER } from "../../../install.ts";
+import { CHECKOUT, INSTALLED, PLUGIN_API, PLUGINS, ROOT, WORKER } from "../../../install.ts";
 import { PluginFailures } from "../../../plugin-failures.ts";
 import {
 	admitRoute,
@@ -52,6 +52,7 @@ import {
 	startServer,
 	usedRunner,
 } from "../../../server.ts";
+import { startCheck } from "../../../start-check.ts";
 // The processes' own maps: a worker facet gets a worker's modules (never the server's), as in a real worker.
 import thingsServer from "../../../things/server.ts";
 import { WORKER_MODULES, workerCoreFacet, workerRuntime } from "../../../worker.ts";
@@ -243,6 +244,10 @@ function serverStubs(host: Host<P4Principal>, store: ChordStore, dirs: PiDirs, h
 		supervised: false,
 		stop: () => {},
 		restart: () => {},
+		// The checkout's own check: the plugin tier restarts nothing, but what a restart would start is the checkout's.
+		startCheck: (ctx) => startCheck(CHECKOUT, ctx),
+		failedStarts: [],
+		log: serverLog(dirs.state),
 		// The plugin tier opens no link.
 		closeLinks: () => {},
 	};
@@ -483,6 +488,7 @@ async function startTestServer(
 				],
 				onStop: () => {},
 				supervised: false,
+				failedStarts: [],
 				modelCatalogOrigin: options.modelCatalogOrigin ?? null,
 				onError: (error) => {
 					if (error.kind === "apply_waiting") waiting.push(error.error);

@@ -24,12 +24,14 @@ import { BackupKind } from "@earendil-works/p4/v1/backup";
 import { ThisDevice } from "@earendil-works/p4/v1/environments";
 import { FileSystemSyncRemote, NodeExecutionEnv, OneThing, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
 import { testServer, within } from "@earendil-works/p4/v1/testing";
-import { RESTART_EXIT, serverLog } from "../src/files.ts";
+import { FAILED_STARTS, RESTART_EXIT, serverLog } from "../src/files.ts";
 import { COMMAND, SUPERVISOR } from "../src/install.ts";
 import { pipeOf } from "../src/local-pipe.ts";
 import { ASK_MS, askServer, exchange, serverSocket, supervisorSocket, takeSocket } from "../src/local-socket.ts";
 import { ThingsStore } from "../src/things/contract.server.ts";
+import { copyApp } from "./copied.ts";
 import { storeWithWriter } from "./store-with-writer.ts";
+import { supervisedPi } from "./supervised.ts";
 import {
 	alive,
 	envWithHome,
@@ -263,7 +265,93 @@ describe("the supervisor", () => {
 		await exchange(supervisorSocket(dataDir), { kind: "stop" });
 		assert.equal(await exited, 0);
 	});
+
+	it("starts a server that died before it served again, bounded, once a start served, and hands it the failed starts", async (t) => {
+		const { home } = await homeOf(t);
+		const dataDir = join(home, "failing");
+		await mkdir(dataDir, { mode: 0o700 });
+		const handed = join(home, "handed.json");
+		// A stand-in server: the first start serves and asks to restart; the next two die before they serve (the
+		// incident's unbuilt checkout); the fourth writes the failed starts it was handed and serves.
+		const server = standIn(home, [
+			`process.send("listening", () => process.exit(${RESTART_EXIT}));`,
+			"process.exit(1);",
+			"process.exit(1);",
+			`fs.writeFileSync(${JSON.stringify(handed)}, process.env.${FAILED_STARTS} ?? "none");
+			process.send("listening");`,
+		]);
+		const supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, dataDir, ...server], { stdio: "ignore" });
+		t.after(() => supervisor.kill("SIGKILL"));
+		const exited = new Promise<number | null>((resolve) => supervisor.once("exit", resolve));
+		const failed = JSON.parse(
+			await Promise.race([
+				eventually(
+					() => readFile(handed, "utf8").catch(() => ""),
+					(text) => text !== "",
+				),
+				exited.then((code) => assert.fail(`the supervisor ended (${code}) instead of starting the server again`)),
+			]),
+		);
+		assert.deepEqual(
+			failed.map(({ exit }: { exit: string }) => exit),
+			["exit 1", "exit 1"],
+			"the serving start got the two failed ones",
+		);
+		const log = await readFile(join(dataDir, "logs", "server.log"), "utf8");
+		const tries = [...log.matchAll(/died before it served \(exit 1\); starting it again in (\d+) ms \((\d) of 5\)/g)];
+		assert.deepEqual(
+			tries.map(([, wait, of]) => [Number(wait), Number(of)]),
+			[
+				[1000, 1],
+				[2000, 2],
+			],
+		);
+		await exchange(supervisorSocket(dataDir), { kind: "stop" });
+		assert.equal(await exited, 0);
+	});
+
+	it("gives up after five tries of a start that dies before it serves, and ends", { timeout: 120_000 }, async (t) => {
+		const { home } = await homeOf(t);
+		const dataDir = join(home, "giving-up");
+		await mkdir(dataDir, { mode: 0o700 });
+		// The first start serves and asks to restart; every later one dies before it serves: 1, 2, 4, 8 and 16 s apart.
+		const server = standIn(home, [
+			`process.send("listening", () => process.exit(${RESTART_EXIT}));`,
+			"process.exit(3);",
+		]);
+		const supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, dataDir, ...server], { stdio: "ignore" });
+		t.after(() => supervisor.kill("SIGKILL"));
+		const exited = new Promise<number | null>((resolve) => supervisor.once("exit", resolve));
+		const starts = (text: string) => [...text.matchAll(/the server starts/g)].length;
+		// Given up, or an eighth start: one more than the bound.
+		const log = await eventually(
+			() => readFile(join(dataDir, "logs", "server.log"), "utf8").catch(() => ""),
+			(text) => /giving up/.test(text) || starts(text) > 7,
+		);
+		assert.equal(starts(log), 7, "the first, the restart's and five tries, no more");
+		assert.match(log, /died before it served 6 times in a row; giving up/);
+		assert.equal(await exited, 3, "it ends with the last start's exit");
+	});
 });
+
+/**
+ * Node's arguments of a stand-in server whose `n`th start (counted in a file in `home`) runs `starts[n]`, the last one
+ * for every start after (`fs` is `node:fs`); one that serves runs until a `SIGTERM`.
+ */
+function standIn(home: string, starts: readonly string[]): string[] {
+	const count = join(home, "starts");
+	return [
+		"-e",
+		`const fs = require("node:fs");
+		const n = fs.existsSync(${JSON.stringify(count)}) ? Number(fs.readFileSync(${JSON.stringify(count)}, "utf8")) : 0;
+		fs.writeFileSync(${JSON.stringify(count)}, String(n + 1));
+		process.on("SIGTERM", () => process.exit(0));
+		setInterval(() => {}, 1000);
+		switch (Math.min(n, ${starts.length - 1})) {
+			${starts.map((code, at) => `case ${at}: { ${code} break; }`).join("\n")}
+		}`,
+	];
+}
 
 describe("the p4 command", { concurrency: true }, () => {
 	it("starts a Pi in the background once, says its port and a fresh owner link (the sign-in plugin's), says it runs, and stops it", async (t) => {
@@ -737,6 +825,42 @@ export default defineFacet((host) => {
 	});
 
 	// Opus, review round 2 (B1, M16): nothing failed when the server's socket answered a stop without stopping.
+	it("says the starts that died before the server served, which its supervisor handed it", async (t) => {
+		const home = await homeOf(t);
+		const failed = [{ at: Date.parse("2026-12-15T15:43:57.000Z"), exit: "exit 1" }];
+		await launchPi(COMMAND, "default", home.dataDir, { ...home.env, [FAILED_STARTS]: JSON.stringify(failed) }).then(
+			(server) => t.after(() => void server.kill("SIGKILL")),
+		);
+		const status = await home.p4("status");
+		assert.match(
+			status.out,
+			/^ {2}failed starts {3}1 before this one: exit 1 at 2026-12-15T15:43:57\.000Z \(the log says why\)$/m,
+		);
+	});
+
+	it("refuses to restart onto a checkout the server would not start on, and leaves the server running", async (t) => {
+		const copy = await copyApp();
+		// Its own directory, which the Pi's teardown removes once the Pi stopped.
+		const dataDir = await temporaryHome("p4-unbuilt-");
+		// The copy goes after the Pi's teardown, which stops it with the copy's command.
+		const pi = await supervisedPi(t, copy.command, dataDir, 60_000).finally(() => t.after(() => copy.remove()));
+		const before = await pi.serverPid();
+		// The lockfile names a package nobody installed: `npm ci` was not run since it changed.
+		const lockfile = join(copy.app, "..", "..", "package-lock.json");
+		const locked = JSON.parse(await readFile(lockfile, "utf8"));
+		locked.packages["node_modules/not-installed"] = { version: "1.0.0" };
+		await writeFile(lockfile, JSON.stringify(locked));
+		await assert.rejects(pi.p4("restart"), (error: { stderr?: string }) => {
+			assert.match(error.stderr ?? "", /not restarted: it would not start; the server keeps running/);
+			assert.match(
+				error.stderr ?? "",
+				/installed packages differ from package-lock\.json \(not-installed\): run `npm ci/,
+			);
+			return true;
+		});
+		assert.equal(await pi.serverPid(), before, "the server still runs");
+	});
+
 	it("stops a foreground server on its socket's command, cleanly", async (t) => {
 		const home = await homeOf(t);
 		const server = await foreground(t, home);

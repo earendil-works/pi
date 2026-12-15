@@ -49,6 +49,8 @@ export function serveAgentPlugins(host: FacetHost<P4Principal>): void {
 			};
 			return {
 				started: constant(STARTED),
+				failedStarts: constant([...runtime.value.failedStarts]),
+				log: constant(runtime.value.log),
 				apply: async (_args, ctx) => {
 					await mayControl(ctx);
 					const applied = await runtime.value.apply(ctx);
@@ -56,7 +58,7 @@ export function serveAgentPlugins(host: FacetHost<P4Principal>): void {
 				},
 				restart: async (_args, ctx) => {
 					await mayControl(ctx);
-					return restartSupervised(runtime.value, NO_SUPERVISOR);
+					return restartSupervised(runtime.value, NO_SUPERVISOR, ctx);
 				},
 			};
 		},

@@ -3,8 +3,9 @@
 // follows the base's value live; a held object attaches to each value once (the lists to theirs only while watched) and
 // its release detaches every observer, so nothing runs while nobody holds it; its activation starts the bases' recording; `apply()` is the base's apply path
 // and answers the record's number; `supervised` is the base's, and `restart()` restarts a supervised server after its
-// answer and is refused on one no supervisor would start again; the chip's status and each plugin's state are served,
-// the lists told row by row.
+// answer and is refused on one no supervisor would start again, and on a checkout the server would not start on (the
+// base's start check), saying each problem; the chip's status and each plugin's state are served, the lists told row
+// by row.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -18,7 +19,7 @@ import {
 	type PluginMarks,
 	until,
 } from "@earendil-works/p4/v1";
-import { type ApplyResult, type DiscoveryRows, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { type ApplyResult, type DiscoveryRows, ServerRuntime, type StartCheck } from "@earendil-works/p4/v1/server";
 import { ids, owner as machineOwner, person, within } from "@earendil-works/p4/v1/testing";
 import { FollowedValue } from "../../../test/followed.ts";
 import { type World, world } from "../../../test/things/world.ts";
@@ -36,8 +37,11 @@ const recordOf = (seq: number): ApplyRecord => ({
 	comparison: { kind: "compared" },
 });
 
-/** The base's view as the test drives it (a supervised server's when `supervised`), and what the object asked of it. */
-function base(supervised = false) {
+/**
+ * The base's view as the test drives it (a supervised server's when `supervised`, its checkout as `check` says), and
+ * what the object asked of it.
+ */
+function base(supervised = false, check: StartCheck = { kind: "ready" }) {
 	const values = {
 		marks: new FollowedValue<PluginMarks>({ dirty: [], install: [], set: false, base: [] }),
 		discovery: new FollowedValue<DiscoveryRows>({
@@ -47,11 +51,15 @@ function base(supervised = false) {
 		failures: new FollowedValue<HostFailures[]>([{ host: { kind: "server" }, failed: [] }]),
 		lastApply: new FollowedValue<ApplyRecord | null>(null),
 	};
-	const asked = { recordBases: 0, applies: 0, restarts: 0 };
+	const asked = { recordBases: 0, applies: 0, restarts: 0, checks: 0 };
 	const runtime = {
 		machine: { user: "ann", hostname: "test" },
 		supervised,
 		restart: () => void asked.restarts++,
+		startCheck: async () => {
+			asked.checks++;
+			return check;
+		},
 		plugins: {
 			marks: values.marks.attach,
 			discovery: values.discovery.attach,
@@ -207,5 +215,30 @@ describe("pi.control.plugins", () => {
 			() => b.asked.restarts,
 			(restarts) => restarts === 1,
 		);
+		assert.equal(b.asked.checks, 1, "checked before");
+	});
+
+	it("refuses a restart onto a checkout the server would not start on, saying each problem; it keeps running", async () => {
+		await w.close(context);
+		const stale = "built files are older than their sources (packages/ai/dist/x.js): run `npm run build` in /r";
+		b = base(true, { kind: "unbuilt", problems: [stale] });
+		await start();
+		await w.host.root(
+			async (ctx) => {
+				const ref = await ctx.get(ControlPlugins, {});
+				await assert.rejects(
+					ref.restart({}, ctx),
+					(error) =>
+						isChordError(error) &&
+						error.code === "unavailable" &&
+						error.message.includes("it keeps running") &&
+						error.message.includes(`- ${stale}`),
+					"refused with the problem and what to run",
+				);
+			},
+			context,
+			{ principal: owner },
+		);
+		assert.equal(b.asked.restarts, 0);
 	});
 });

@@ -6,6 +6,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { AppApi } from "@earendil-works/chord/plugins";
 import { API } from "./app.ts";
+import type { Checkout } from "./start-check.ts";
 
 /** p4's files. */
 export type Files = {
@@ -29,6 +30,11 @@ export type Files = {
 	readonly command: readonly string[];
 	/** Node's arguments that run the background server's supervisor (`supervisor.ts`). */
 	readonly supervisor: readonly string[];
+	/**
+	 * What a restart starts, which it checks first (`start-check.ts`): a checkout's root (the repository's, with its
+	 * `package-lock.json` and `node_modules`), the command's entry and the worker's; none in a release.
+	 */
+	readonly checkout: Checkout | undefined;
 };
 
 /** p4's files as this module finds them from `file`, its own path: a TypeScript file is a source checkout's. */
@@ -36,14 +42,18 @@ export function filesOf(file: string): Files {
 	const dir = dirname(file);
 	const root = basename(dir) === "src" && basename(dirname(dir)) === "dist" ? dirname(dirname(dir)) : dirname(dir);
 	if (file.endsWith(".ts")) {
+		const worker = { entry: join(root, "src", "worker.ts"), execArgv: [...SOURCE_FLAGS, ...WORKER_V8_FLAGS] };
+		const command = { entry: join(root, "src", "bin.ts"), execArgv: SOURCE_FLAGS };
 		return {
 			root,
 			installed: false,
 			plugins: join(root, "plugins"),
-			worker: { entry: join(root, "src", "worker.ts"), execArgv: [...SOURCE_FLAGS, ...WORKER_V8_FLAGS] },
+			worker,
 			web: join(root, "src", "web", "page.tsx"),
-			command: [...SOURCE_FLAGS, join(root, "src", "bin.ts")],
+			command: [...command.execArgv, command.entry],
 			supervisor: [...SOURCE_FLAGS, join(root, "src", "supervisor.ts")],
+			// A checkout's p4 is its repository's `apps/p4`.
+			checkout: { root: dirname(dirname(root)), server: command, worker },
 		};
 	}
 	const dist = join(root, "dist");
@@ -55,6 +65,7 @@ export function filesOf(file: string): Files {
 		web: join(dist, "src", "web", "page.js"),
 		command: [join(dist, "p4.js")],
 		supervisor: [join(dist, "supervisor.js")],
+		checkout: undefined,
 	};
 }
 
@@ -107,6 +118,9 @@ export const COMMAND = FILES.command;
 
 /** Node's arguments that run the background server's supervisor. */
 export const SUPERVISOR = FILES.supervisor;
+
+/** What a restart of this install starts and checks first; none in a release. */
+export const CHECKOUT = FILES.checkout;
 
 /**
  * p4's API as plugin builds take it: `API` with the files it publishes, the built-in plugins' contracts

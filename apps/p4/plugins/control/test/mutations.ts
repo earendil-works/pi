@@ -40,6 +40,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/plugins-object.test.ts`, `${C}/test/agent-tools.test.ts`],
 	},
 	{
+		rule: "a restart is refused where the checkout would not start",
+		file: `${C}/restart.ts`,
+		find: 'if (check.kind === "unbuilt") {',
+		replace: "if (false) {",
+		tests: [`${C}/test/plugins-object.test.ts`],
+	},
+	{
 		rule: "a restart restarts a supervised server",
 		file: `${C}/restart.ts`,
 		find: "setImmediate(() => runtime.restart());",

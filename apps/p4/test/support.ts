@@ -398,6 +398,7 @@ export async function starting(
 			facets,
 			onStop: (end) => void ends.push(end),
 			supervised: false,
+			failedStarts: [],
 			// No case reaches pi.dev.
 			modelCatalogOrigin: null,
 			onError: (error) => void errors.push(error),

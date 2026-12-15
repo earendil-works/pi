@@ -18,6 +18,8 @@ import type { HttpRequest, ListenAddress } from "@earendil-works/chord/http";
 import type { JsonValue } from "@earendil-works/chord/json";
 import type { PluginScript, RolloutHost, RolloutResult } from "@earendil-works/chord/plugins";
 import type { P4Principal } from "../../app.ts";
+import type { FailedStart } from "../../files.ts";
+import type { StartCheck } from "../../start-check.ts";
 import type { Session } from "./index.ts";
 import type { FolderPath, SessionId, SignInId } from "./shared/ids.ts";
 import type {
@@ -164,9 +166,10 @@ export { WebSocket } from "ws";
 export { callerKey } from "../../app.ts";
 export { type PiEnvDaemons, piEnvDaemons } from "../../daemons.ts";
 // Data staged to replace this Pi's, taken at the next start (`ServerRuntime.restart`): a restore's.
-export { completeStaged, stagedDir, unmarkStaged } from "../../files.ts";
+export { completeStaged, type FailedStart, stagedDir, unmarkStaged } from "../../files.ts";
 // The one minting point of a placed folder (`FolderPath`): a typed path as its machine spells it, through its env.
 export { placedFolder } from "../../placed-folder.ts";
+export type { StartCheck } from "../../start-check.ts";
 export { callerOf, callerOfPrincipal } from "../../things/callers.ts";
 export {
 	abortWhenLost,
@@ -312,9 +315,24 @@ export type ServerRuntime = {
 	stop(): void;
 	/**
 	 * Stops the server and has its supervisor start it again at once; that start takes the data staged to replace the
-	 * Pi's (`stagedDir`, `completeStaged`: a restore's). A server without a supervisor (`p4 server`) only stops.
+	 * Pi's (`stagedDir`, `completeStaged`: a restore's). A server without a supervisor (`p4 server`) only stops. Code
+	 * restarting for a base change asks `startCheck` first.
 	 */
 	restart(): void;
+	/**
+	 * Whether a restart would start (base.md, "Apply and restart"): in a checkout, its packages installed as its
+	 * lockfile says, the built files its bases load not older than their sources, and the server's and the workers'
+	 * code loading in a child process; else not, each problem saying what to run (`npm ci --ignore-scripts`, `npm run
+	 * build`). A release is always ready. Takes seconds (two scans and two loads).
+	 */
+	startCheck(context: Context): Promise<StartCheck>;
+	/**
+	 * The starts that died before this one served, which its supervisor tried again (bounded): none for a start that
+	 * served at once. `log` has why.
+	 */
+	readonly failedStarts: readonly FailedStart[];
+	/** The background server's log file: its output and its supervisor's lines (`p4 paths`' `log`). */
+	readonly log: string;
 	/**
 	 * Closes every open link of sign-in `signIn` (the base records each signed-in person's link under its
 	 * sign-in before any hook sees it): the sign-in plugin calls it after deleting the sign-in's row.
@@ -380,7 +398,7 @@ export type WorkerPluginsReport =
 	| { readonly kind: "exited"; readonly incarnation: WorkerIncarnation };
 
 /** The server's process values (`ServerRuntime`), served by the base. */
-export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 4 });
+export const ServerRuntime = defineRegistry<never, ServerRuntime>("pi.server-runtime", { version: 5 });
 
 /**
  * A started session worker as the route gets it: the link to its host, and what to do when the route does not take that

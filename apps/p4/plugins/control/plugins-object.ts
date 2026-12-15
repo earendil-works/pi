@@ -80,7 +80,7 @@ export function servePluginsObject(host: FacetHost<P4Principal>): void {
 				lastApply: self.follow((observer, ctx) => view().lastApply(observer, ctx)),
 				supervised: constant(runtime.value.supervised),
 				apply: async (_args, ctx) => ({ seq: (await runtime.value.apply(ctx)).record.seq }),
-				restart: async () => restartSupervised(runtime.value, NO_SUPERVISOR),
+				restart: async (_args, ctx) => restartSupervised(runtime.value, NO_SUPERVISOR, ctx),
 			};
 		},
 		{ admit: admitOwner },

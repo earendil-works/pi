@@ -4,7 +4,8 @@
 // reload of the server facet), the answer says only that: a rollout that already started continues, one still queued
 // does not. `restart` restarts the session's worker with the server and the run goes on after; a rerun of the call
 // after it (replay safe) finds a server started later than the one it memoized before asking, and answers without
-// asking again.
+// asking again. A restart onto a checkout the server would not start on (not installed or built as it is now) is
+// refused with each problem and what to run, and the server keeps running.
 
 import {
 	contribute,
@@ -20,7 +21,7 @@ import {
 import { chord, defineExtension, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { answered, defineTool, HarnessPlugins } from "@earendil-works/p4/v1/worker/harness";
 import { type AgentApplied, AgentPlugins, APPLIED } from "./agent-contract.ts";
-import { applyAnswer } from "./answer.ts";
+import { applyAnswer, restartedText } from "./answer.ts";
 import { controlPlugin } from "./plugin.ts";
 import { APPLY_TOOL, CONTROL_TOOLS, RESTART_TOOL } from "./tool-names.ts";
 
@@ -77,7 +78,8 @@ function applyTool(session: SessionId) {
 			'the Plugins page and in the server log). Answers `{ kind: "applied", plugins, record }`: the plugins it ' +
 			"added, changed or removed, and the apply's record (each step's hosts, what failed there with Chord's " +
 			"`file:line:column: text` lines or a page's `failed to load in a page: …`, the step that stopped it, and " +
-			`\`restartNeeded\`: the files of Pi's own code that changed, which only a restart loads: ${RESTART_TOOL}). ` +
+			`\`restartNeeded\`: the files of Pi's own code that changed, which only a restart loads: ${RESTART_TOOL}, ` +
+			"which first checks that the checkout is installed and built (`npm ci --ignore-scripts`, `npm run build`)). " +
 			'An apply that reloads the control plugin\'s own server code may answer only `{ kind: "replaced" }`: the ' +
 			"object answering it was replaced; check the Plugins page for the latest record and pending changes. Needs " +
 			"Work on This device.",
@@ -113,17 +115,24 @@ function applyTool(session: SessionId) {
  * `restart`: the server restarts, and this session's worker with it. The call answers only after the restart: once the
  * server answered it waits for this worker's end (the server's close stops it), which cuts the call off; the call is
  * replay safe, so the next worker runs it again, finds a server started later than the one it memoized before asking,
- * and answers. A call that answered at once would let the run go on into the closing server (a model request failing
- * on its closed link) instead of after the restart.
+ * and answers, naming the starts that died before the new server served (`failedStarts`) and its log. A call that
+ * answered at once would let the run go on into the closing server (a model request failing on its closed link)
+ * instead of after the restart. Refused at the ask where the checkout would not start (`restartSupervised`).
  */
 function restartTool(session: SessionId) {
 	return defineTool({
 		name: RESTART_TOOL,
 		description:
-			"Restarts the server, which loads the changed files of Pi's own code (an apply's `restartNeeded`). The " +
+			"Restarts the server, which loads the changed files of Pi's own code (an apply's `restartNeeded`). First it " +
+			"checks that the server would start on the checkout as it is now: its packages installed as " +
+			"package-lock.json says, its built files (`dist/`) not older than their sources, its code loading. If not, " +
+			"the restart is refused, the server keeps running, and the error says each problem and what to run " +
+			"(`npm ci --ignore-scripts`, `npm run build` at the checkout's root); run it, then restart again. Else the " +
 			"server stops and starts again at once, this session's worker with it; your run continues after the " +
-			"restart, and this call answers then (`{ restarted: true }`). Only where a supervisor runs the server " +
-			"(`p4 start`): refused otherwise, with why. Needs Work on This device.",
+			"restart, and this call answers then (`{ restarted: true }`). Should a start still die before it serves, " +
+			"its supervisor starts it again a few times (about 30 s); the answer then says how many starts failed and " +
+			"where the log is. Only where a supervisor runs the server (`p4 start`): refused otherwise, with why. " +
+			"Needs Work on This device.",
 		parameters: obj({}),
 		structuredOutputSchema: obj({ restarted: lit(true) }),
 		// The main agent's (the session's top-level conversations'): a subagent restarts no server.
@@ -134,14 +143,15 @@ function restartTool(session: SessionId) {
 				const ref = await ctx.get(AgentPlugins, { session });
 				const now = ref.started.value;
 				// Kept before the ask: a rerun after the restart meets a server started later and asks no second restart.
-				if ((await api.memo(RESTART_FROM, now, context)) !== now) return true;
+				if ((await api.memo(RESTART_FROM, now, context)) !== now)
+					return { failedStarts: ref.failedStarts.value, log: ref.log.value };
 				await ref.restart({}, ctx);
-				return false;
+				return undefined;
 			}, context);
-			if (restarted)
+			if (restarted !== undefined)
 				return {
 					...answered({ restarted: true as const }),
-					output: [{ type: "text" as const, text: "The server restarted; your run goes on." }],
+					output: [{ type: "text" as const, text: restartedText(restarted.failedStarts, restarted.log) }],
 				};
 			// This worker ends with the server's close, which cuts the call off here (see the function's head).
 			await sleep(RESTART_WAIT_MS, context);

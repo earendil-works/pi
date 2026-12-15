@@ -110,7 +110,9 @@ describe("an apply after an edit of p4's own code", () => {
 		assert.deepEqual(answer.restartNeeded, [file("src/worker.ts")]);
 		assert.deepEqual(answer.comparison, { kind: "compared" });
 		assert.ok(
-			answer.lines.includes(`restart needed: ${file("src/worker.ts")} (p4 restart applies it)`),
+			answer.lines.includes(
+				`restart needed: ${file("src/worker.ts")} (p4 restart applies it once the checkout is installed and built)`,
+			),
 			answer.lines.join("\n"),
 		);
 		assert.deepEqual(await workers(server), pids, "the worker was not restarted");

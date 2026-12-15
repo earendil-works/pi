@@ -29,6 +29,7 @@ import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { processLock } from "@earendil-works/chord/workers/child";
 import type { EpochMs } from "./api/v1/shared/ids.ts";
+import type { FailedStart } from "./files.ts";
 import { dropKey, isNonce, isProof, listenPipe, newKey, newNonce, pipeOf, proofOf, readKey } from "./local-pipe.ts";
 
 /** A held socket: `release` closes it and removes its file (the process's exit does too). */
@@ -61,6 +62,8 @@ export type ServerStatus =
 			readonly startedAt: EpochMs;
 			/** What an apply in flight waits on, and since when; `null` with none. */
 			readonly applying: { readonly on: string; readonly since: EpochMs } | null;
+			/** The starts that died before this one served (`ServerRuntime.failedStarts`). */
+			readonly failedStarts: readonly FailedStart[];
 	  };
 
 /** What the server answers a `command`, or a request it does not know. */

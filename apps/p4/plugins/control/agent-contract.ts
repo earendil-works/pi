@@ -18,20 +18,25 @@ export const AgentApplied = obj(APPLIED);
 /** An apply as the agents get it (see `AgentApplied`). */
 export type AgentApplied = Static<typeof AgentApplied>;
 
+/** A start that died before it served (`ServerRuntime.failedStarts`): when, and how it ended ("exit 1"). */
+export const FailedStart = obj({ at: EpochMs, exit: str() });
+
 /**
  * The session's agents' control of the server, held by the session's worker only. `started` is when the server
  * process started (constant for its life, also across a plugin reload), so a restart's caller tells a new server from
- * the one it asked. `apply()` builds the changed plugins and rolls them out (the server, the running workers, this one
- * too, the page) and answers the record; `restart()` answers, then the server closes and its supervisor starts it
- * again. Both refuse unless the session's agents hold Work on This device (`forbidden`); `restart()` also on a server
- * no supervisor runs (`unavailable`: it would only stop).
+ * the one it asked; `failedStarts` the starts that died before this one served (its supervisor tried again), and `log`
+ * the server's log, which says why. `apply()` builds the changed plugins and rolls them out (the server, the running
+ * workers, this one too, the page) and answers the record; `restart()` answers, then the server closes and its
+ * supervisor starts it again. Both refuse unless the session's agents hold Work on This device (`forbidden`);
+ * `restart()` also on a server no supervisor runs (`unavailable`: it would only stop), and where the checkout would not
+ * start (`unavailable`, each problem with what to run: `ServerRuntime.startCheck`). Version 2: `failedStarts`, `log`.
  */
 export const AgentPlugins = controlPlugin.remote("agent-plugins", {
-	version: 1,
+	version: 2,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { started: EpochMs },
+	state: { started: EpochMs, failedStarts: arr(FailedStart), log: str() },
 	methods: {
 		apply: method(obj({}), AgentApplied),
 		restart: method(obj({}), obj({})),

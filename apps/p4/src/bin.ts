@@ -19,6 +19,8 @@ import {
 	DEFAULT_PORT,
 	dirsOf,
 	existingDataDir,
+	FAILED_STARTS,
+	type FailedStart,
 	type FileKind,
 	isPiName,
 	keepConfig,
@@ -31,7 +33,7 @@ import {
 	readConfig,
 	serverLog,
 } from "./files.ts";
-import { COMMAND, INSTALLED, PLUGINS, SUPERVISOR, version, WORKER } from "./install.ts";
+import { CHECKOUT, COMMAND, INSTALLED, PLUGINS, SUPERVISOR, version, WORKER } from "./install.ts";
 import {
 	ASK_MS,
 	applyNotDone,
@@ -48,6 +50,7 @@ import {
 } from "./local-socket.ts";
 import { type RunningServer, type ServerEnd, startServer } from "./server.ts";
 import { watchStalls } from "./stall-watch.ts";
+import { startCheck } from "./start-check.ts";
 
 const USAGE = `Usage: p4 [command] [--pi <name> | --dir <path>] [--port <n>] [--wait <s>] [--json]
           [--from <folder> | --radius] [--device <id>]
@@ -213,6 +216,7 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 		if (command === "server") await serve(dirs, port);
 		else if (command === "start") await start(dirs, port);
 		else if (command === "restart") {
+			await startable();
 			await stop(dirs.data, waitMs);
 			await start(dirs, port);
 		} else if (command === "stop") await stop(dirs.data, waitMs);
@@ -228,6 +232,35 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 		console.error(error instanceof Error ? error.message : String(error));
 		process.exit(1);
 	}
+}
+
+/**
+ * Refuses a restart that would not start (`start-check.ts`): this command's own checkout, which the start runs, not
+ * installed, built or loading; the server keeps running.
+ */
+async function startable(): Promise<void> {
+	const check = await startCheck(CHECKOUT, context);
+	if (check.kind === "unbuilt") {
+		throw new Error(
+			["p4: not restarted: it would not start; the server keeps running", ...check.problems].join("\n  "),
+		);
+	}
+}
+
+/**
+ * The starts that died before serving which the supervisor handed this one (`FAILED_STARTS`), removed from the
+ * environment; none without it.
+ */
+function failedStarts(): FailedStart[] {
+	const text = process.env[FAILED_STARTS];
+	delete process.env[FAILED_STARTS];
+	if (text === undefined) return [];
+	// A trust boundary: the environment (set by this Pi's supervisor).
+	const starts = JSON.parse(text) as unknown;
+	const valid = (start: { readonly at?: unknown; readonly exit?: unknown }) =>
+		typeof start.at === "number" && typeof start.exit === "string";
+	if (Array.isArray(starts) && starts.every(valid)) return starts as FailedStart[];
+	throw new Error(`p4: ${FAILED_STARTS} names no failed starts`);
 }
 
 /** The directories a supervisor pinned for its server (`PINNED_DIRS`), removed from the environment; none: `undefined`. */
@@ -283,6 +316,7 @@ async function serve(resolved: PiDirs, port: number | undefined): Promise<void> 
 			worker: WORKER,
 			onStop: (why) => end(exitCodeOf(why)),
 			supervised,
+			failedStarts: failedStarts(),
 			modelCatalogOrigin: configuredCatalog(),
 			onError: (error) => reportError(`p4: ${error.kind}`, error.error, context),
 		},
@@ -486,8 +520,15 @@ async function status(path: string): Promise<void> {
 		["workers", server.workers.length === 0 ? "none" : server.workers.join(" ")],
 		["version", server.version],
 		["started", new Date(server.startedAt).toISOString()],
+		...(server.failedStarts.length === 0 ? [] : [["failed starts", failedText(server.failedStarts)]]),
 	];
 	console.log(["running", ...rows.map(([name, value]) => `  ${String(name).padEnd(16)}${value}`)].join("\n"));
+}
+
+/** The starts that died before this one served, for `status`: "2 before this one: exit 1 at …, exit 1 at …". */
+function failedText(starts: readonly FailedStart[]): string {
+	const each = starts.map(({ at, exit }) => `${exit} at ${new Date(at).toISOString()}`);
+	return `${starts.length} before this one: ${each.join(", ")} (the log says why)`;
 }
 
 /** Builds the changed plugins and rolls them out (the control plugin's command `apply`); exit 1 when a step stopped. */

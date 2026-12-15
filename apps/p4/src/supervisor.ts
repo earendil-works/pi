@@ -3,16 +3,24 @@
 // Detached, it leads a process group its server joins (session workers lead their own). One per data directory: it
 // holds `supervisor.sock`, so `p4 stop` finds it also while no server runs between two starts.
 //
-// A child that never listened failed its start (a busy port, another server on the directory): the supervisor ends with
-// its exit code instead of trying again for ever. Exit 0 is a stop; `RESTART_EXIT` asks to start again at once.
-// Anything else after the listen is a crash, and the next start waits 1 s, doubled for each crash in a row.
+// A start *served* once it told the supervisor it listens (its store open, its plugins loaded, its port bound). Exit 0 is
+// a stop; `RESTART_EXIT` asks to start again at once. Anything else after serving is a crash, and the next start waits
+// 1 s, doubled for each crash in a row. A start that dies before it serves:
+// - when no start of this supervisor served yet, failed the start (a busy port, another server on the directory): the
+//   supervisor ends with its exit code instead of trying again for ever;
+// - after one served (a restart, a crash), starts the same command again after 1, 2, 4, 8 and 16 s (`TRIES`: a lock or
+//   a port the old process still releases), then gives up and ends. The start that serves gets the failed ones
+//   (`FAILED_STARTS`): `p4 status` and the agents' restart say them.
+// It starts the one command line it was given: no older copy of the code exists to fall back to (a checkout's files are
+// what is on disk now), so a restart first refuses a checkout that would not start (`start-check.ts`).
 
 import "./minimum-node.ts";
 import { type ChildProcess, spawn } from "node:child_process";
 import { fchmodSync, openSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { privateDirectory, RESTART_EXIT, serverLog } from "./files.ts";
+import { epochNow } from "./api/v1/shared/ids.ts";
+import { FAILED_STARTS, type FailedStart, privateDirectory, RESTART_EXIT, serverLog } from "./files.ts";
 import { type SupervisorAnswer, supervisorSocket, takeSocket } from "./local-socket.ts";
 
 /** The wait before a crashed server starts again: 1 s, doubled for each crash in a row, at most 30 s. */
@@ -22,8 +30,11 @@ const LONGEST_DELAY_MS = 30_000;
 /** A server that ran this long was no crash in a row: the next wait is the first one again. */
 const SETTLED_MS = 60_000;
 
-const [dataDir, stateDir, ...command] = process.argv.slice(2);
-if (dataDir !== undefined && stateDir !== undefined && command.length > 0) await supervise(dataDir, stateDir, command);
+/**
+ * How often a start that died before it served is tried again once an earlier start served: 1, 2, 4, 8 and 16 s
+ * apart, about 31 s in all (see the file's head).
+ */
+const TRIES = 5;
 
 /**
  * Runs the server `command` on `dataDir` until it is stopped, starting it again after each crash; its log is in
@@ -61,35 +72,88 @@ async function supervise(dataDir: string, stateDir: string, command: readonly st
 	if (taken.kind === "held") process.exit(1);
 	for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, stop);
 	const { out, say } = await logOf(stateDir);
-	let delay = FIRST_DELAY_MS;
+	const starts = new Starts();
 	let code = 0;
 	while (!stopping) {
 		const started = Date.now();
-		child = spawn(process.execPath, command, { stdio: ["ignore", out, out, "ipc"], windowsHide: true });
+		const env = starts.env();
+		child = spawn(process.execPath, command, { stdio: ["ignore", out, out, "ipc"], env, windowsHide: true });
 		say(`the server starts (pid ${child.pid})`);
 		const ended = await runOnce(child, say);
 		child = undefined;
 		// A stop's `SIGTERM` that came before the server could handle it (it closes and exits 0 on it) ended it: stopped.
 		code = stopping && ended.signal === "SIGTERM" ? 0 : ended.code;
-		// Asked for (`ServerRuntime.restart`): started again at once, as no crash.
-		if (!stopping && ended.code === RESTART_EXIT) {
-			say("the server restarts");
-			delay = FIRST_DELAY_MS;
-			continue;
-		}
-		if (stopping || ended.code === 0 || !ended.listened) break;
-		if (Date.now() - started >= SETTLED_MS) delay = FIRST_DELAY_MS;
-		say(`the server exited with ${ended.code}; starting it again in ${delay} ms`);
+		if (stopping) break;
+		const next = starts.next(ended, Date.now() - started);
+		if (next.why !== undefined) say(next.why);
+		if (next.kind === "end") break;
+		if (next.kind === "restart") continue;
 		await new Promise<void>((resolve) => {
 			wake = resolve;
-			setTimeout(resolve, delay);
+			setTimeout(resolve, next.wait);
 		});
 		// A stop during the wait: the server was stopped, not crashed.
 		if (stopping) code = 0;
-		delay = Math.min(delay * 2, LONGEST_DELAY_MS);
 	}
 	await taken.socket.release();
 	process.exit(code);
+}
+
+/** How a start ended (`runOnce`). */
+type Ended = { readonly code: number; readonly signal: NodeJS.Signals | null; readonly listened: boolean };
+
+/** What follows a start: start again at once (asked for), after a wait, or end; with what the log says. */
+type Next =
+	| { readonly kind: "restart"; readonly why: string }
+	| { readonly kind: "again"; readonly wait: number; readonly why: string }
+	| { readonly kind: "end"; readonly why?: string };
+
+/**
+ * What the supervisor keeps across its starts (see the file's head): the wait after a crash, whether a start served,
+ * and the starts that died before serving since the last one that did.
+ */
+class Starts {
+	#delay = FIRST_DELAY_MS;
+	#served = false;
+	#failed: FailedStart[] = [];
+
+	/** The next start's environment: the failed starts since the last that served (`FAILED_STARTS`), when any. */
+	env(): NodeJS.ProcessEnv {
+		return this.#failed.length === 0
+			? process.env
+			: { ...process.env, [FAILED_STARTS]: JSON.stringify(this.#failed) };
+	}
+
+	/** What follows a start that was not stopped and ended as `ended` after running `ran` ms. */
+	next(ended: Ended, ran: number): Next {
+		if (ended.listened) {
+			this.#served = true;
+			this.#failed = [];
+		}
+		// Asked for (`ServerRuntime.restart`): started again at once, as no crash.
+		if (ended.code === RESTART_EXIT) {
+			this.#delay = FIRST_DELAY_MS;
+			return { kind: "restart", why: "the server restarts" };
+		}
+		if (ended.code === 0 || (!ended.listened && !this.#served)) return { kind: "end" };
+		if (ended.listened) {
+			if (ran >= SETTLED_MS) this.#delay = FIRST_DELAY_MS;
+			const wait = this.#delay;
+			this.#delay = Math.min(wait * 2, LONGEST_DELAY_MS);
+			return { kind: "again", wait, why: `the server exited with ${ended.code}; starting it again in ${wait} ms` };
+		}
+		const exit = ended.signal === null ? `exit ${ended.code}` : `signal ${ended.signal}`;
+		this.#failed.push({ at: epochNow(), exit });
+		const tries = this.#failed.length;
+		if (tries > TRIES)
+			return { kind: "end", why: `the server died before it served ${tries} times in a row; giving up` };
+		const wait = FIRST_DELAY_MS * 2 ** (tries - 1);
+		return {
+			kind: "again",
+			wait,
+			why: `the server died before it served (${exit}); starting it again in ${wait} ms (${tries} of ${TRIES})`,
+		};
+	}
 }
 
 /**
@@ -108,10 +172,7 @@ async function logOf(stateDir: string): Promise<{ readonly out: number; say(text
  * Waits for `child` to exit: its exit code (1 for a signal or a failed spawn), the signal that ended it, and whether it
  * had listened.
  */
-async function runOnce(
-	child: ChildProcess,
-	say: (text: string) => void,
-): Promise<{ readonly code: number; readonly signal: NodeJS.Signals | null; readonly listened: boolean }> {
+async function runOnce(child: ChildProcess, say: (text: string) => void): Promise<Ended> {
 	let listened = false;
 	child.once("message", () => {
 		listened = true;
@@ -125,3 +186,7 @@ async function runOnce(
 	});
 	return { code, signal, listened };
 }
+
+// Last: `Starts` (a class, never hoisted) exists by now.
+const [dataDir, stateDir, ...command] = process.argv.slice(2);
+if (dataDir !== undefined && stateDir !== undefined && command.length > 0) await supervise(dataDir, stateDir, command);

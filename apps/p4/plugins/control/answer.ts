@@ -1,8 +1,12 @@
-// The control plugin's answer to `apply` (`ApplyAnswer`, `/v1/server`): the apply's record and its lines.
-// The lines are a record's one text: what `p4 apply` prints and the agents' apply tool's text.
+// The control plugin's answers: to `apply` (`ApplyAnswer`, `/v1/server`), the apply's record and its lines, a record's
+// one text (what `p4 apply` prints and the agents' apply tool's text); and the agents' restart tool's text.
 
-import type { AppliedHost, ApplyRecord } from "@earendil-works/p4/v1";
+import type { AppliedHost, ApplyRecord, Static } from "@earendil-works/p4/v1";
 import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
+import type { FailedStart } from "./agent-contract.ts";
+
+/** What a restart needs first: it refuses a checkout the server would not start on (`ServerRuntime.startCheck`). */
+const RESTART_READY = "once the checkout is installed and built";
 
 /** `record` with its lines, a restart needed naming `restartBy` as what applies it (`p4 restart`, a tool's name). */
 export function applyAnswer(record: ApplyRecord, restartBy: string): ApplyAnswer {
@@ -14,7 +18,7 @@ export function applyAnswer(record: ApplyRecord, restartBy: string): ApplyAnswer
 			...(stopped === null ? [] : [`stopped at its ${stopped.step} step`, ...indented(stopped.lines)]),
 			...(restartNeeded.length === 0
 				? []
-				: [`restart needed: ${restartNeeded.join(", ")} (${restartBy} applies it)`]),
+				: [`restart needed: ${restartNeeded.join(", ")} (${restartBy} applies it ${RESTART_READY})`]),
 			...(comparison.kind === "compared"
 				? []
 				: comparison.failed.map(({ base, error }) => `base not compared: ${base}: ${error}`)),
@@ -42,4 +46,18 @@ function linesOf(step: string, host: AppliedHost): string[] {
 /** `lines`, each indented under the line it belongs to. */
 function indented(lines: readonly string[]): string[] {
 	return lines.map((line) => `    ${line}`);
+}
+
+/**
+ * What the restart tool answers once the server restarted: so, and the starts that died before it served (`failed`,
+ * which its supervisor followed with another), with the server's `log` that says why.
+ */
+export function restartedText(failed: readonly Static<typeof FailedStart>[], log: string): string {
+	if (failed.length === 0) return "The server restarted; your run goes on.";
+	const starts = failed.length === 1 ? "1 start" : `${failed.length} starts`;
+	const exits = failed.map(({ at, exit }) => `${exit} at ${new Date(at).toISOString()}`).join(", ");
+	return (
+		`The server restarted, but ${starts} died before it served (${exits}) and its supervisor started it again; ` +
+		`the server's log says why: ${log}. Your run goes on.`
+	);
 }

@@ -17,6 +17,7 @@ import { flushDir } from "@earendil-works/chord/app/files";
 import type { Context } from "@earendil-works/chord/context";
 import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import { piFoldersOn } from "@earendil-works/pi-env";
+import type { EpochMs } from "./api/v1/shared/ids.ts";
 import { checkSocketPaths } from "./local-socket.ts";
 
 /** Which Pi a command line names: `--pi <name>`, `--dir <path>`, or neither (the default Pi). */
@@ -462,6 +463,19 @@ export async function openPrivateStore(path: string, context: Context, options?:
  * again without a crash's wait. 75 is `EX_TEMPFAIL`.
  */
 export const RESTART_EXIT = 75;
+
+/**
+ * A start of the server that died before it served (`supervisor.ts`): when it began, and how it ended ("exit 1",
+ * "signal SIGKILL").
+ */
+export type FailedStart = { readonly at: EpochMs; readonly exit: string };
+
+/**
+ * The variable a supervisor hands a start the starts that died before serving since the last one that served (JSON,
+ * `FailedStart[]`, at most `supervisor.ts`' tries): the server reads and removes it (`ServerRuntime.failedStarts`), so
+ * its workers and their tools never see it.
+ */
+export const FAILED_STARTS = "P4_FAILED_STARTS";
 
 /**
  * Where data staged to replace this Pi's lies (`staged/` in the data directory), each entry under its name in the data
