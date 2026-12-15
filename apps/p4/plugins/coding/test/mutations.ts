@@ -612,13 +612,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: ".filter(() => true)",
 		tests: MODEL,
 	},
-	{
-		rule: "4b + New only where makes offers something",
-		file: `${C}/rail-model.ts`,
-		find: "newIn: (row, own) => holdsOwn(row) && (own?.makes.length ?? 0) > 0,",
-		replace: "newIn: (row) => holdsOwn(row),",
-		tests: MODEL,
-	},
 
 	{
 		rule: "4b no ⚙ on a session",

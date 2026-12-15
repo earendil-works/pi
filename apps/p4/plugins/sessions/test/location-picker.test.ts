@@ -1,5 +1,5 @@
 // The folder picker (`location-picker.tsx`, `location-sheet.tsx`) in a browser on the real server, at the phone's and
-// the desktop's widths (a sheet and a popover; one scheme: the looks assert the same): the start screen's pill reads This device's home ("This device · ~"); a press
+// the desktop's widths (a sheet and a popover; one scheme: the looks assert the same): the start screen's pill reads This device's home ("~ on This device"); a press
 // opens the choices (a sheet on a phone, its one history entry; a popover on a desktop, none): This device with its
 // check, Home with the home's full path, the person's recent folders there and Browse…; Browse… is the files plugin's
 // folder picker inline, listing the home's folders a level at a time (crumbs from `~`, a filter over the names), "Use
@@ -101,7 +101,7 @@ describe("the folder picker", { skip: BROWSER_SKIP }, () => {
 				const { home } = page.server;
 				await madeAt(page, "code/webshop");
 				const name = `${viewport.phone ? "phone" : "desktop"}-${scheme}`;
-				assert.equal(await textOf(page, PILL), "This device · ~", "the pill reads This device's home");
+				assert.equal(await textOf(page, PILL), "~ on This device", "the pill reads This device's home");
 				await browser.screenshot(join(SHOTS, `location-${name}-1-pill.png`));
 				let seen = (await historyMoves(page)).length;
 				await browser.click(PILL);
@@ -135,7 +135,7 @@ describe("the folder picker", { skip: BROWSER_SKIP }, () => {
 					`document.querySelector("[data-sessions-location-choose], [data-files-picker]") === null`,
 				);
 				seen = await moved(page, seen, viewport.phone ? ["traverseTo"] : [], "a pick closes the picker");
-				assert.equal(await textOf(page, PILL), "This device · ~/code", "the pill reads the folder picked");
+				assert.equal(await textOf(page, PILL), "~/code on This device", "the pill reads the folder picked");
 				await browser.screenshot(join(SHOTS, `location-${name}-4-picked.png`));
 				// Browse… opens the folder picker at the folder shown; its Back returns to the choices.
 				await browser.click(PILL);
@@ -150,7 +150,7 @@ describe("the folder picker", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`document.querySelector("[data-sessions-location-recent]") !== null`);
 				await browser.click("[data-sessions-location-recent]");
 				await browser.wait(`document.querySelector("[data-sessions-location-choose]") === null`);
-				assert.equal(await textOf(page, PILL), "This device · ~/code/webshop", "a recent folder picked at a tap");
+				assert.equal(await textOf(page, PILL), "~/code/webshop on This device", "a recent folder picked at a tap");
 				assert.ok(home.length > 0);
 			});
 		});

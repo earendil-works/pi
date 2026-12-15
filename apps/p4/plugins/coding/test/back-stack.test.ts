@@ -186,7 +186,8 @@ describe("the coding app's back stack", { skip: BROWSER_SKIP }, () => {
 			await w.page.open(start);
 			const before = await index(w);
 			await rail(w, PHONE);
-			await browser.click("[data-coding-new]");
+			await browser.click("[data-coding-new-more]");
+			await browser.click("[data-coding-new-entry='any']");
 			// A kind with no make step and no input is made at once, and opens.
 			await browser.click(`[data-things-make='${TEST_APP}']`);
 			await browser.wait(`location.search === "?app=${TEST_APP}" && ${shows(`[data-app='${TEST_APP}']`)}`);

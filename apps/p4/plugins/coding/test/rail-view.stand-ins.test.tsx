@@ -85,24 +85,25 @@ for (const viewport of [DESKTOP, PHONE]) {
 	const form = viewport.phone ? "phone" : "desktop";
 
 	describe(`the rail (${form})`, () => {
-		it(`starts a session with a project's +: its start screen there, Back to where the person was (${form})`, async () => {
+		it(`starts a session from a project's ⋯ New…: its start screen there, Back to where the person was (${form})`, async () => {
 			const start = at([PI, LOOSE]);
 			page = await codingStandIns({ address: start, viewport }, context);
 			await present(`[data-coding-session='${LOOSE}']`);
 			await openRail(page, viewport);
-			const before = page.log.moves.length;
-			await page.user.click(await present(`[data-coding-item='${P3}'] [data-coding-row-new]`));
+			// No "+" on a row: New… is the row menu's.
+			assert.ok(document.querySelector("[data-coding-row-new]") === null, "no row +");
+			await page.user.click(await present(`[data-coding-item='${P3}'] [data-coding-more]`));
+			await page.user.click(await present("[data-coding-action='pi.coding.new']"));
 			// The add sheet at the project, Session first; a pick of it opens the start screen there (no make step).
 			await page.user.click(await present('[data-things-recommended] [data-things-make="pi.sessions.session"]'));
 			await present("[data-coding-start-composer]");
 			await waitFor(() => assert.ok(document.querySelector("[data-things-add-thing]") === null, "the sheet closed"));
 			assert.equal(document.querySelector("[data-coding-where]")?.textContent, "p3");
-			// The sheet's entry (a desktop's push; a phone's sheet takes the drawer's), replaced by the start screen.
-			const sheet = viewport.phone ? [] : [{ kind: "push", to: start }];
-			assert.deepEqual(page.log.moves.slice(before), [
-				...sheet,
-				{ kind: "replace", to: pathTo([PI, LOOSE], `/-/~new/${P3}?app=pi.coding.app`) },
-			]);
+			// The sheet's entry replaced by the start screen.
+			assert.deepEqual(page.log.moves.at(-1), {
+				kind: "replace",
+				to: pathTo([PI, LOOSE], `/-/~new/${P3}?app=pi.coding.app`),
+			});
 			page.back();
 			await waitFor(() => assert.equal(page!.history.url, start));
 			await waitFor(() => assert.ok(document.querySelector("[data-things-add-thing]") === null, "no sheet"));
@@ -110,7 +111,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 		});
 
 		// Mario, 2026-12-08: the rail was four rows of chrome, headings, Active repeating the session, a tree-hide button.
-		it(`draws + New alone on top, no headings, each session once; the foot's switch shows things (${form})`, async () => {
+		it(`draws + New and its ⋯ alone on top, no headings, each session once; the foot's switch shows things (${form})`, async () => {
 			page = await codingStandIns(
 				{
 					address: at([PI, LOOSE]),
@@ -125,14 +126,14 @@ for (const viewport of [DESKTOP, PHONE]) {
 				? "[data-coding-drawer] [data-coding-rail]"
 				: "[data-coding-sidebar] [data-coding-rail]";
 			await present(`${rail} [data-coding-row='${P3}']`);
-			// One row: + New alone (no rail menu); nothing else above the rows.
+			// One row: + New and its ⋯ (no rail menu); nothing else above the rows.
 			const top = document.querySelector(rail)!;
 			assert.deepEqual(
 				[...top.children].map((e) => e.tagName + ((e as HTMLElement).dataset.codingSection ?? "")),
 				["DIV", "SECTIONpi.coding.places"],
 			);
 			assert.ok(document.querySelector(`${rail} > div [data-coding-new]`) !== null, "+ New on top");
-			assert.equal(top.firstElementChild?.children.length, 1, "+ New alone");
+			assert.equal(top.firstElementChild?.children.length, 2, "+ New and its ⋯ alone");
 			assert.ok(document.querySelector(`${rail} h3`) === null, "no headings");
 			// The session once (no Active repeating it), before the place.
 			assert.equal(document.querySelectorAll(`${rail} [data-coding-row='${LOOSE}']`).length, 1);
@@ -149,19 +150,49 @@ for (const viewport of [DESKTOP, PHONE]) {
 			assert.deepEqual(page.errors, []);
 		});
 
-		it(`opens the add sheet from + New at Recommended; Back closes it (${form})`, async () => {
+		it(`opens the start screen at the root from + New; Back returns (${form})`, async () => {
+			const start = at([PI, LOOSE]);
+			page = await codingStandIns({ address: start, viewport }, context);
+			await present(`[data-coding-session='${LOOSE}']`);
+			await openRail(page, viewport);
+			await page.user.click(await present(`[data-coding-rail='${PI}'] > div [data-coding-new]`));
+			await present("[data-coding-start-composer]");
+			assert.ok(document.querySelector("[data-things-add-thing]") === null, "no add sheet");
+			assert.equal(page.history.url, pathTo([PI, LOOSE], `/-/~new/${PI}?app=pi.coding.app`));
+			page.back();
+			await waitFor(() => assert.equal(page!.history.url, start));
+			assert.deepEqual(page.errors, []);
+		});
+
+		it(`lists the recommended kinds and New thing… in + New's ⋯; New thing… opens the add sheet, Back closes it (${form})`, async () => {
 			const start = at([PI]);
 			page = await codingStandIns({ address: start, viewport }, context);
 			await openRail(page, viewport);
-			const before = page.log.moves.length;
-			await page.user.click(await present(`[data-coding-rail='${PI}'] > div [data-coding-new]`));
-			// The sheet at once: Recommended first.
+			await page.user.click(await present(`[data-coding-rail='${PI}'] > div [data-coding-new-more]`));
+			await present("[data-coding-new-menu] [data-coding-new-entry='any']");
+			// Recommended at Pi in the coding app, as the reader may make them, then New thing… last.
+			assert.deepEqual(
+				[...document.querySelectorAll<HTMLElement>("[data-coding-new-menu] [data-coding-new-entry]")].map(
+					(e) => e.dataset.codingNewEntry,
+				),
+				["pi.sessions.session", "pi.coding.project", "any"],
+			);
+			await page.user.click(await present("[data-coding-new-menu] [data-coding-new-entry='any']"));
 			await present(`[data-things-add-thing='${PI}'] [data-things-recommended]`);
-			// A desktop's sheet is one entry; a phone's takes the drawer's.
-			assert.deepEqual(page.log.moves.slice(before), viewport.phone ? [] : [{ kind: "push", to: start }]);
 			page.back();
 			await waitFor(() => assert.ok(document.querySelector("[data-things-add-thing]") === null, "closed"));
 			assert.equal(page.history.url, start);
+			assert.deepEqual(page.errors, []);
+		});
+
+		it(`starts a session from + New's ⋯ New Session (${form})`, async () => {
+			page = await codingStandIns({ address: at([PI]), viewport }, context);
+			await openRail(page, viewport);
+			await page.user.click(await present(`[data-coding-rail='${PI}'] > div [data-coding-new-more]`));
+			await page.user.click(await present("[data-coding-new-menu] [data-coding-new-entry='pi.sessions.session']"));
+			await present("[data-coding-start-composer]");
+			await waitFor(() => assert.ok(document.querySelector("[data-coding-new-menu]") === null, "the menu closed"));
+			assert.equal(page.history.url, pathTo([PI], `/-/~new/${PI}?app=pi.coding.app`));
 			assert.deepEqual(page.errors, []);
 		});
 	});

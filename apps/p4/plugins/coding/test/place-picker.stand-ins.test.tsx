@@ -1,10 +1,11 @@
 // The start screen's Where (`place-picker.tsx`) on page stand-ins (`coding-stand-ins.tsx`), at both widths: its trigger
-// names the screen's place, the rail selecting the place picked (none at Global); it opens the one picker frame (a popover on a desktop, a sheet on a phone) listing the
-// places at and below the rail's root where the person may make a session (`RolePlaces`: Anna's own Admin at Pi), by
-// path and name, the chosen one current, the sessions none; its search narrows the list by words; a pick closes it,
-// names the place and moves no history (a phone's sheet: its open a step, the pick back over it); opened again it lists
-// all, the pick current; a phone's Back closes the sheet, the start screen staying on its entry. In a browser: the
-// search's focus by width, the close by Escape on a desktop and by Back on a phone (`place-picker.test.ts`; ERNDL-1768,
+// names the screen's place, the rail selecting the place picked (none at Global); it opens the one picker frame (a
+// popover on a desktop, a sheet on a phone) listing the places at and below the rail's root where the person may make a
+// session (`RolePlaces`: Anna's own Admin at Pi), by path and name, the chosen one current, the sessions none; its
+// search narrows the list by words; a pick closes it, names the place and moves no history (a phone's sheet: its open a
+// step, the pick back over it); opened again it lists all, the pick current; a phone's Back closes the sheet, the start
+// screen staying on its entry; its last row, New project…, opens the add sheet at the root. In a browser: the search's
+// focus by width, the close by Escape on a desktop and by Back on a phone (`place-picker.test.ts`; ERNDL-1768,
 // ERNDL-1738).
 
 import assert from "node:assert/strict";
@@ -93,6 +94,17 @@ for (const viewport of [DESKTOP, PHONE]) {
 				assert.equal(page.history.index, 0, "on the start screen's entry");
 			} else assert.deepEqual(page.log.moves.slice(moves), [], "a desktop's popover moves no history");
 			assert.equal(page.history.url, at([PI]), "the start screen's address");
+			assert.deepEqual(page.errors, []);
+		});
+
+		it(`ends with New project…, the add sheet's project form at the root (${form})`, async () => {
+			page = await codingStandIns({ address: at([PI, P3]), viewport }, context);
+			await page.user.click(await present("[data-coding-where]"));
+			await page.user.click(await present("[data-coding-where-popup] [data-coding-where-new-project]"));
+			await waitFor(() =>
+				assert.ok(document.querySelector("[data-coding-where-popup]") === null, "the list closed"),
+			);
+			await present(`[data-things-add-thing="${PI}"]`);
 			assert.deepEqual(page.errors, []);
 		});
 	});

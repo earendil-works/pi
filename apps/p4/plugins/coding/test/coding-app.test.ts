@@ -34,7 +34,7 @@ describe("the coding app", { skip: BROWSER_SKIP }, () => {
 			await w.page.open(w.at([w.pi, w.p3]));
 			// The project's start: a new session there starts in the project's folder.
 			await browser.wait(
-				`document.querySelector("[data-coding-project] [data-sessions-location]")?.textContent === "This device · ~/p3"`,
+				`document.querySelector("[data-coding-project] [data-sessions-location]")?.textContent === "~/p3 on This device"`,
 			);
 			await browser.screenshot(join(SHOTS, "coding-project-phone.png"));
 			await w.page.open(w.at([w.pi]));
@@ -108,8 +108,14 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			const session = w.at([w.pi, w.p3, w.deployFix]);
 			await w.page.open(session);
 			// The session's Settings from its rail row's ⋯ in the drawer (its header has no gear).
+			// The session drawn for good first: its arrival closes a drawer opened before it.
+			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
+			await browser.settled("[data-coding-rail-open]");
 			await browser.click("[data-coding-rail-open]");
-			await browser.click(`[data-coding-drawer] [data-coding-item='${w.deployFix}'] [data-coding-more]`);
+			await browser.wait(`document.querySelector("[data-coding-drawer] [data-coding-rail]") !== null`);
+			// The drawer slides in: click its ⋯ once it stopped moving.
+			await browser.settled(`[data-coding-drawer] [data-coding-row='${w.deployFix}'] ~ [data-coding-more]`);
+			await browser.click(`[data-coding-drawer] [data-coding-row='${w.deployFix}'] ~ [data-coding-more]`);
 			await browser.click("[data-coding-action='pi.coding.settings']");
 			const path = "[data-things-settings-path]";
 			await browser.wait(`document.querySelector("${path} [aria-current]")?.textContent === "Deploy fix"`);
@@ -247,10 +253,10 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			const start = w.at([w.pi]);
 			await w.page.open(start);
-			// The rail's + New: Project opens its make step, its folder picked in the folder picker (This device's home).
-			await browser.wait(`document.querySelector("[data-coding-new]") !== null`);
-			await browser.click("[data-coding-new]");
-			await browser.click('[data-things-make="pi.coding.project"]');
+			// The rail's + New ⋯ New Project opens its make step, its folder picked in the folder picker (This device's home).
+			await browser.wait(`document.querySelector("[data-coding-new-more]") !== null`);
+			await browser.click("[data-coding-new-more]");
+			await browser.click("[data-coding-new-entry='pi.coding.project']");
 			const folder = "[data-coding-folder] [data-sessions-location]";
 			await browser.wait(`document.querySelector(${JSON.stringify(folder)}) !== null`);
 			await browser.click(folder);
@@ -259,7 +265,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector("[data-things-make-go]:not([disabled])") !== null`);
 			await browser.click("[data-things-make-go]");
 			await browser.wait(
-				`document.querySelector("[data-coding-project] [data-sessions-location]")?.textContent === "This device · ~"`,
+				`document.querySelector("[data-coding-project] [data-sessions-location]")?.textContent === "~ on This device"`,
 			);
 			assert.ok((await browser.evaluate<string>("location.search")) === "?app=pi.coding.app");
 			await browser.back();

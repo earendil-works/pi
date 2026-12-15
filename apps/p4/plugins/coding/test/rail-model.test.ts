@@ -210,7 +210,6 @@ describe("the rail model's levels", () => {
 		assert.equal(model.folds(way), false);
 		assert.equal(model.holdsOwn(way), false);
 		assert.deepEqual(menuOf(model, fixture.levels, way), []);
-		assert.equal(model.newIn(way, fixture.levels.get(RAIL.project)), false);
 		assert.equal(model.settingsOf(way), undefined);
 	});
 });
@@ -532,13 +531,10 @@ describe("the rail model's menus", () => {
 });
 
 describe("the rail model's + New and ⚙", () => {
-	it("+ New where the row's own makes offers anything; ⚙ on a present place, not on a session or a thing", () => {
+	it("+ New where the root's makes offers anything; ⚙ on a present place, not on a session or a thing", () => {
 		const { fixture, model } = stateOf("tree");
 		const project = rowAt(model, fixture.levels, RAIL.pi, RAIL.project);
 		const session = rowAt(model, fixture.levels, RAIL.project, RAIL.fixDeploy);
-		assert.equal(model.newIn(project, fixture.levels.get(RAIL.project)), true);
-		assert.equal(model.newIn(project, undefined), false, "none while its own facts aren't in");
-		assert.equal(model.newIn(session, fixture.levels.get(RAIL.project)), false);
 		assert.equal(model.offersAny(fixture.levels.get(RAIL.pi)), true);
 		assert.equal(
 			model.settingsOf(project),

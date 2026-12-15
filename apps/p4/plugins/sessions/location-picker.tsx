@@ -30,7 +30,7 @@ export function LocationPickerView({ workspace, value, onChange, empty, look }: 
 			<button className={styles.line} data-sessions-location="" type="button">
 				{words}
 			</button>
-		) : look === "pill" ? (
+		) : look === "pill" || look === "phrase" ? (
 			<Button
 				className={styles.pill}
 				data-sessions-location=""

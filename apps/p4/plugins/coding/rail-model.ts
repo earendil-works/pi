@@ -219,8 +219,6 @@ export type RailModel = {
 	opensIn(row: RailRow, own: LevelFacts | undefined): OpensInApp | undefined;
 	/** The rows' menus: one object while what they are made of stays, so a memoized row may take it. */
 	readonly menus: RailMenus;
-	/** "+ New" offered on a row, given its own facts: a present workspace whose `makes` offers anything. */
-	newIn(row: RailRow, own: LevelFacts | undefined): boolean;
 	/** Whether the reader may make anything at a level, given its facts (its `makes` offers something). */
 	offersAny(facts: LevelFacts | undefined): boolean;
 	/** A present place's settings in the app (its ⚙: its Settings face); none for a session, a thing, an inert row. */
@@ -398,7 +396,6 @@ export function railModelOf(inputs: RailInputs): RailModel {
 		},
 		menus: inputs.menus,
 		offersAny: (facts) => (facts?.makes.length ?? 0) > 0,
-		newIn: (row, own) => holdsOwn(row) && (own?.makes.length ?? 0) > 0,
 		settingsOf: (row) =>
 			row.kind === "workspace" && row.presence.kind === "present" && row.workspaceKind !== SessionWorkspace.name
 				? inputs.links.href(targetOf(row), SETTINGS_FACE)

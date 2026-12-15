@@ -63,9 +63,9 @@ describe("a project's machine", { skip: BROWSER_SKIP }, () => {
 				),
 			);
 			await w.page.open(w.at([w.pi]));
-			await browser.wait(`document.querySelector("[data-coding-new]") !== null`);
-			await browser.click("[data-coding-new]");
-			await browser.click('[data-things-make="pi.coding.project"]');
+			await browser.wait(`document.querySelector("[data-coding-new-more]") !== null`);
+			await browser.click("[data-coding-new-more]");
+			await browser.click("[data-coding-new-entry='pi.coding.project']");
 			await browser.wait(`document.querySelector(${JSON.stringify(FOLDER)})?.textContent === "Choose"`);
 			await browser.click(FOLDER);
 			await browser.click(`[data-sessions-location-machine="${box}"]`);
@@ -116,9 +116,9 @@ describe("a project's folder", { skip: BROWSER_SKIP }, () => {
 						// The drawer slides in: a tap aimed while it moves lands elsewhere.
 						await browser.settled("[data-coding-drawer]");
 					}
-					await browser.wait(`document.querySelector("[data-coding-new]") !== null`);
-					await browser.click("[data-coding-new]");
-					await browser.click('[data-things-make="pi.coding.project"]');
+					await browser.wait(`document.querySelector("[data-coding-new-more]") !== null`);
+					await browser.click("[data-coding-new-more]");
+					await browser.click("[data-coding-new-entry='pi.coding.project']");
 					await browser.wait(`document.querySelector(${JSON.stringify(FOLDER)})?.textContent === "Choose"`);
 					await pick();
 					await browser.wait(

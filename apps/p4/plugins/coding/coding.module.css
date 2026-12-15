@@ -561,8 +561,8 @@
 }
 
 /*
- * The start screen's sentence under the question, "Start a session in <place> on <machine › folder>": centred, in the
- * secondary type, its words quiet and its pickers in the text colour. Too narrow for one line, it wraps between its
+ * The start screen's sentence under the question, "Start a session in <place>, working in <folder on machine>": centred,
+ * in the secondary type, its words quiet and its pickers in the text colour. Too narrow for one line, it wraps between its
  * halves (each a no-wrap group), the place's name truncating past 16rem, the machine › folder past the row.
  */
 .startPlaces {
@@ -593,7 +593,13 @@
 	white-space: nowrap;
 }
 
-.startPart > :not(.startWords) {
+/* The comma closing the first half sits right after the place's ⌄. */
+.startEnd {
+	flex: none;
+	margin-inline-start: calc(-1 * var(--semantic-dimension-space-gap-xx-small));
+}
+
+.startPart > :not(.startWords, .startEnd) {
 	min-inline-size: 0;
 }
 

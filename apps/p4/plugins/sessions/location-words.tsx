@@ -12,7 +12,8 @@ import type { LocationPickerProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 
 /**
- * A location in plain words: the machine and the folder (a pill: machine first; a row: folder first; a header's line:
+ * A location in plain words: the machine and the folder (a pill: machine first; a phrase: "~/webshop on build-box"; a
+ * row: folder first; a header's line:
  * machine first, on This device the folder alone, as the session's read-only line), the folder as `~/…` below the
  * machine's home once known; `null` This device's home (`~`), or `empty`'s words.
  */
@@ -43,6 +44,7 @@ function Words({ workspace, value, look }: Pick<LocationPickerProps, "workspace"
 				(machines === undefined ? "" : t("machineGone")));
 	const folder = value === null ? HOME : shortened(value.folder, home);
 	if (look === "row") return <>{t("machineFolder", folder, machine)}</>;
+	if (look === "phrase") return <>{t("folderOn", folder, machine)}</>;
 	// This device is where p4 runs: on a header's line its folder alone says where.
 	const here = value === null || (devices.kind === "ready" && devices.rows.some((row) => row.thing === value.machine));
 	return <>{look === "line" && here ? folder : t("machineFolder", machine, folder)}</>;

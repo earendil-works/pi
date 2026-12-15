@@ -351,10 +351,10 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 	// Where it works, the sentence's second half: the kept session's location read only; else, once known, a pick.
 	const locationPicker =
 		kept.kind === "ready" ? (
-			<LocationPicker look="pill" value={kept.location} workspace={where} />
+			<LocationPicker look="phrase" value={kept.location} workspace={where} />
 		) : kept.kind !== "none" || shownLocation === undefined ? null : (
 			<LocationPicker
-				look="pill"
+				look="phrase"
 				onChange={(next) => setPicked({ at: where, location: next })}
 				value={shownLocation}
 				workspace={where}
@@ -398,16 +398,17 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 					<div className={styles.startHead}>
 						<PiMark size={52} />
 						<Heading level={2}>{t("whatToDo")}</Heading>
-						{/* One sentence: "Start a session in <place> on <machine › folder>", wrapping between its halves. */}
+						{/* One sentence: "Start a session in <place>, working in <folder on machine>", wrapping between its halves. */}
 						<span className={styles.startPlaces} data-coding-start-places="">
 							<span className={styles.startPart}>
 								<span className={styles.startWords}>{t("startIn")}</span>
 								<PlacePicker onChange={setWhere} root={root} value={where} />
+								{locationPicker === null ? null : <span className={styles.startEnd}>{t("startPlaceEnd")}</span>}
 							</span>
 							{keptSession === undefined ? null : <KeptRead onReport={setKeptReport} session={keptSession} />}
 							{locationPicker === null ? null : (
 								<span className={styles.startPart}>
-									<span className={styles.startWords}>{t("startOn")}</span>
+									<span className={styles.startWords}>{t("startWorkingIn")}</span>
 									{locationPicker}
 								</span>
 							)}
