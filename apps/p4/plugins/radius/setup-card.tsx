@@ -1,9 +1,20 @@
-// Home's Radius card for the owner: sign this Pi in, then offer remote access, then show its page at Radius.
-// A step can wait until later on this device, though not while its act is under way. A failed read says why on the
-// card, to the owner only. It reads the sign-in through its hold; only the signed-in step watches remote access, and
-// only its last step the link's status.
+// Home's Radius card for the owner, unpadded and compact (Home's box pads it): sign this Pi in, then offer remote
+// access, then show its page at Radius. A step can wait until later on this device, though not while its act is under
+// way. A failed read says why on the card, to the owner only. It reads the sign-in through its hold; only the
+// signed-in step watches remote access, and only its last step the link's status.
 
-import { Button, ButtonLink, Card, Heading, Link, Notice, Stack, Text } from "@earendil-works/elanor-react";
+import {
+	Button,
+	ButtonLink,
+	Card,
+	Heading,
+	Link,
+	List,
+	Notice,
+	Separator,
+	Stack,
+	Text,
+} from "@earendil-works/elanor-react";
 import { type IdOf, idOf, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
@@ -161,10 +172,11 @@ function StepCard({
 	readonly children?: ReactNode;
 }) {
 	return (
-		<Card data-radius-setup={step}>
-			<Stack gap="medium">
-				<Stack gap="small">
-					<Heading level={2} size={4}>
+		<Card padded={false} data-radius-setup={step}>
+			{/* Stretched: its list and its button row take the card's whole width. */}
+			<Stack align="stretch" gap="small">
+				<Stack gap="xSmall">
+					<Heading level={3} size={4}>
 						{title}
 					</Heading>
 					{text === undefined ? null : <Text>{text}</Text>}
@@ -175,11 +187,16 @@ function StepCard({
 	);
 }
 
-/** What signing in brings, and Not now beside Sign in to Radius. */
+/** What connecting brings, three points, and Not now, a tertiary button, before Sign in to Radius. */
 function SignIn({ manage, onLater }: { readonly manage: Managed; readonly onLater: () => void }) {
 	const { t } = useMessages(messages);
 	return (
-		<StepCard step="sign-in" text={t("setupWhy")} title={t("setupTitle")}>
+		<StepCard step="sign-in" title={t("setupConnect")}>
+			<List.Root>
+				<List.Item>{t("setupAnywhere")}</List.Item>
+				<List.Item>{t("setupModels")}</List.Item>
+				<List.Item>{t("setupMachines")}</List.Item>
+			</List.Root>
 			<RadiusSignIn
 				manage={manage}
 				press="button"
@@ -197,18 +214,21 @@ function SignIn({ manage, onLater }: { readonly manage: Managed; readonly onLate
 function Later({ step, onOpen }: { readonly step: "sign-in-later" | "remote-later"; readonly onOpen: () => void }) {
 	const { t } = useMessages(messages);
 	return (
-		<Card data-radius-setup={step}>
-			<div className={styles.line}>
+		<Card padded={false} data-radius-setup={step}>
+			<Stack align="center" direction="row" gap="auto" wrap="wrap">
 				<Text>{t(step === "sign-in-later" ? "laterSignInLine" : "laterRemoteLine")}</Text>
 				<Button data-radius-open-step="" hierarchy="secondary" onClick={onOpen}>
 					{t(step === "sign-in-later" ? "signIn" : "laterRemoteOpen")}
 				</Button>
-			</div>
+			</Stack>
 		</Card>
 	);
 }
 
-/** Signed in, remote access off: who it is, and Turn on remote access, an explicit choice, beside Not now. */
+/**
+ * Signed in, remote access off: who it is, then Not now (a tertiary button) and Turn on remote access, an explicit
+ * choice.
+ */
 function Remote({
 	account,
 	manage,
@@ -222,17 +242,18 @@ function Remote({
 	const action = useAction(manage);
 	return (
 		<StepCard step="remote" text={t("signedInLine", account.user, account.organization)} title={t("setupTitle")}>
-			<Stack align="center" direction="row" gap="small">
+			<Separator />
+			<Stack align="center" direction="row" gap="auto" wrap="wrap">
+				{/* Put off only once the turn-on answered: unmounted meanwhile, its refusal would show nowhere. */}
+				<Button data-radius-later="" disabled={action.pending} hierarchy="tertiary" onClick={onLater}>
+					{t("notNow")}
+				</Button>
 				<Button
 					data-radius-remote=""
 					disabled={action.pending}
 					onClick={() => action.run((ctx) => manage.setRemote({ on: true }, ctx))}
 				>
 					{t("turnOnRemote")}
-				</Button>
-				{/* Put off only once the turn-on answered: unmounted meanwhile, its refusal would show nowhere. */}
-				<Button data-radius-later="" disabled={action.pending} hierarchy="tertiary" onClick={onLater}>
-					{t("notNow")}
 				</Button>
 			</Stack>
 			<ErrorLine text={action.error} />
@@ -249,8 +270,8 @@ function Reachable({ manage, settings }: { readonly manage: Managed; readonly se
 	const status = useWatch(manage.remoteStatus);
 	if (status === undefined) return null;
 	return (
-		<Card data-radius-setup="on">
-			<div className={styles.line}>
+		<Card padded={false} data-radius-setup="on">
+			<Stack align="center" direction="row" gap="auto" wrap="wrap">
 				<Text>{t("reachableLine")}</Text>
 				{status.status === "online" && status.url !== null ? (
 					<Link data-radius-setup-link="" href={status.url} rel="noopener noreferrer" target="_blank">
@@ -261,7 +282,7 @@ function Reachable({ manage, settings }: { readonly manage: Managed; readonly se
 						{t(STATUS[status.status])}
 					</ButtonLink>
 				)}
-			</div>
+			</Stack>
 		</Card>
 	);
 }

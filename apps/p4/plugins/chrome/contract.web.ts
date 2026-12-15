@@ -52,9 +52,9 @@ export type ChromeVariant = "default" | "compact";
 export const AppSwitcher = chromeWeb.component<Record<never, never>>("app-switcher");
 
 /**
- * The apps of the switcher of the page the chrome's frame draws as a grid of tiles (the home app's main area,
- * `AppCannotShow`'s ways on): the same apps in the same order, each a link to where its switcher entry goes, but for
- * the app drawing the page; nothing outside the chrome's frame.
+ * The apps of the switcher of the page the chrome's frame draws as a list (the home app's main area, `AppCannotShow`'s
+ * ways on): the same apps in the switcher's order, each row a link to where its switcher entry goes with Launch at its
+ * end, but for the app drawing the page; a search above it past six apps; nothing outside the chrome's frame.
  */
 export const AppTiles = chromeWeb.component<Record<never, never>>("app-tiles");
 
@@ -77,9 +77,12 @@ export const Account = chromeWeb.component<{ readonly variant?: ChromeVariant }>
 
 /**
  * A person drawn small: the first character of `name`, upper-cased, in a soft circle (`Account`'s; who is in a
- * session). Decorative: it carries no name for assistive technology, so whoever places it names the people.
+ * session); `size` `"large"` a bigger circle (home's welcome). Decorative: it carries no name for assistive technology,
+ * so whoever places it names the people.
  */
-export const PersonInitial = chromeWeb.component<{ readonly name: string }>("person-initial");
+export const PersonInitial = chromeWeb.component<{ readonly name: string; readonly size?: "medium" | "large" }>(
+	"person-initial",
+);
 
 /**
  * The owner's Plugins page (target §21, "Plugins"): its status, Apply, Restart needed, one row per plugin by title

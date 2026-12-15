@@ -9,9 +9,9 @@
 // settings changed the rail's root; a fresh Pi and the places below draw in the coding app with no `?app=` asked; named
 // by `?app=` at home it roots its rail at Pi and hosts a thing's own view; a place opening with a view is drawn by that
 // view in the app's main area; a thing made in Settings opens its Settings face, Back returning; + New here starts a
-// session on the start screen there; the first-login ask while no model reaches a new session, gone live once one does.
-// Where a focused workspace's view order fails (its `Workspace` hold refused), the main area shows the failure's words
-// (Astra, milestone 2).
+// session on the start screen there; the first-login ask once a send finds no model (the message kept), gone live once
+// a model reaches a new session. Where a focused workspace's view order fails (its `Workspace` hold refused), the main
+// area shows the failure's words (Astra, milestone 2).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -20,6 +20,7 @@ import { ModelProviderV2, type ProviderId } from "@earendil-works/p4/v1/provider
 import { SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
 import { DESKTOP, ids, PHONE, targetPath } from "@earendil-works/p4/v1/testing";
 import {
+	insertText,
 	type PageStandIns,
 	pageStandIns,
 	type StandInPlace,
@@ -274,14 +275,21 @@ describe("the coding app's main area on stand-ins", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("asks for a login while no model reaches a new session, gone live once one does (desktop)", async () => {
+	it("asks for a login once a send finds no model, the message kept, gone live once one reaches (desktop)", async () => {
 		const providers = standInValue<ProviderId[]>([]);
 		const models = sessionModels(providers);
 		page = await codingStandIns(
 			{ address: at([PI]), viewport: DESKTOP, builtIns: ["sessions"], serve: [models] },
 			context,
 		);
+		const field = await present("[data-coding-start-composer] [data-message]");
+		assert.ok(document.querySelector("[data-sessions-first-login]") === null, "no ask before a send");
+		await page.user.click(field);
+		insertText(field, "Tidy the build");
+		await waitFor(() => assert.ok(field.textContent?.includes("Tidy the build"), "the message typed"));
+		await page.user.click(await present("[data-coding-start-composer] [data-composer-send]"));
 		await present("[data-sessions-first-login]");
+		assert.ok(field.textContent?.includes("Tidy the build"), "the message kept");
 		providers.set([ids.thing("test", ModelProviderV2)]);
 		await waitFor(() => assert.ok(document.querySelector("[data-sessions-first-login]") === null, "gone"));
 		assert.deepEqual(page.errors, []);

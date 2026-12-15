@@ -31,11 +31,17 @@ export const messages = sessionsPlugin.messages({
 		workEnded: "This session's work ended: it was archived or removed.",
 		noRecent: "Only a person has recent folders.",
 		// The first-login ask (`first-login.tsx`).
-		noModelYet: "Sign in to a model provider to start a session.",
+		noModelYet: "Sign in with ChatGPT, Claude, Copilot or an API key to start a session.",
+		noModelYetImport:
+			"Sign in with ChatGPT, Claude, Copilot or an API key, or import API keys your other tools already use on this machine.",
 		noModelMember: "No model yet. An owner of this Pi signs in to a provider.",
 		signIn: "Sign in",
+		/** Between the first-login ask's secondary way in and Sign in. */
+		or: "or",
 		loginTitle: "Models",
-		waySignInWhy: "ChatGPT, Claude, Copilot, or an API key.",
+		disconnect: "Disconnect",
+		disconnectTitle: (name: string) => `Disconnect ${name}?`,
+		disconnectNote: "Pi stops using this provider's models. You can sign in again any time.",
 		save: "Save",
 		noModel: "No model",
 		defaultsNote: "What new sessions here start with.",

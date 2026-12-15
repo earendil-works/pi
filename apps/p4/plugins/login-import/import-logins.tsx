@@ -1,28 +1,43 @@
-// The owner's login import card (`ImportLogins`): finds the logins where the server runs and imports the picked ones.
-// Rows name where each key was, never a secret. A login imported before is offered again (the card can't tell a
-// credential in Pi's vault without opening it): importing it twice makes a second login.
+// The owner's login import (`ImportLogins`): a "Use existing API keys" button opening a sheet that finds the API keys
+// other tools use on the machine the server runs on and imports the picked ones (the drawer places the button, beside
+// the first-login ask's Sign in). Rows name where each key was, never a secret. Each import is a copy or follows its
+// variable, and subscriptions are never read, so the other tools keep working. A login imported before is offered
+// again (the sheet can't tell a credential in Pi's vault without opening it): importing it twice makes a second login.
 
-import { Button, Card, Checkbox, Heading, SelectionControlAndLabel, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, Checkbox, SelectionControlAndLabel, Stack, Text } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE } from "@earendil-works/p4/v1";
 import { BUILT_IN_MODEL_PROVIDERS, BUILT_IN_PROVIDERS } from "@earendil-works/p4/v1/providers";
-import { useAction, useHeld, useMakeIn, useMe, useMessages } from "@earendil-works/p4/v1/web";
+import { SheetFrame, useAction, useHeld, useMakeIn, useMe, useMessages, useSheet } from "@earendil-works/p4/v1/web";
 import { memo, useCallback, useState } from "react";
 import styles from "./import-logins.module.css";
 import { messages } from "./messages.ts";
 import { type Found, type FoundRow, type FoundSource, LoginImport } from "./own.ts";
 
-/** The card, for Pi's owner (always present at Pi: no Pi hold needed); nothing for anyone else. */
-export function ImportLoginsCard() {
+/** The button and its sheet, for Pi's owner (always present at Pi: no Pi hold needed); nothing for anyone else. */
+export function ImportLoginsButton() {
+	const { t } = useMessages(messages);
 	const me = useMe();
+	const sheet = useSheet();
 	if (me?.kind !== "person" || !me.owner) return null;
-	return <ImportCard />;
+	return (
+		<>
+			<Button data-login-import="" hierarchy="tertiary" onClick={() => sheet.open("import")}>
+				{t("title")}
+			</Button>
+			{sheet.isOpen("import") ? (
+				<SheetFrame onClose={sheet.close} title={t("title")}>
+					<ImportSheet />
+				</SheetFrame>
+			) : null}
+		</>
+	);
 }
 
 /** What the last import did: how many logins it made, and whether what `find` read had gone first. */
 type Outcome = { readonly made: number; readonly gone: boolean };
 
-/** The card's contents for Pi's owner. */
-function ImportCard() {
+/** The sheet's contents for Pi's owner. */
+function ImportSheet() {
 	const { t } = useMessages(messages);
 	const importing = useHeld(LoginImport, {}, NO_READ);
 	const importer = importing.kind === "ready" ? importing.held : undefined;
@@ -71,42 +86,33 @@ function ImportCard() {
 			setOutcome({ made, gone: held.some((result) => result.kind === "refused") });
 		});
 	return (
-		<Card data-login-import="">
-			<Stack gap="medium">
-				<Heading level={3} size={5}>
-					{t("title")}
-				</Heading>
-				<Text>{t("why")}</Text>
-				{found === undefined ? null : found.rows.length === 0 ? (
-					<Text data-login-import-nothing="">{t("nothing")}</Text>
-				) : (
-					<Stack className={styles.rows} gap="small">
-						{found.rows.map((row) => (
-							<FoundRowView key={row.row} onTick={onTick} place={place} row={row} ticked={tickedOf(row)} />
-						))}
-					</Stack>
-				)}
-				{outcome === undefined ? null : (
-					<Text data-login-import-done="">{outcome.gone ? t("gone") : t("imported", outcome.made)}</Text>
-				)}
-				{action.error === undefined ? null : <Text data-login-import-error="">{action.error}</Text>}
-				<Stack align="start" direction="row" gap="small">
-					{found === undefined || found.rows.length === 0 ? (
-						<Button data-login-import-look="" disabled={importer === undefined || action.pending} onClick={look}>
-							{action.pending ? t("looking") : t("look")}
-						</Button>
-					) : (
-						<Button
-							data-login-import-go=""
-							disabled={action.pending || picked.length === 0}
-							onClick={importPicked}
-						>
-							{t("import")}
-						</Button>
-					)}
+		<Stack data-login-import-sheet="" gap="medium">
+			<Text>{t("why")}</Text>
+			{found === undefined ? null : found.rows.length === 0 ? (
+				<Text data-login-import-nothing="">{t("nothing")}</Text>
+			) : (
+				<Stack className={styles.rows} gap="small">
+					{found.rows.map((row) => (
+						<FoundRowView key={row.row} onTick={onTick} place={place} row={row} ticked={tickedOf(row)} />
+					))}
 				</Stack>
+			)}
+			{outcome === undefined ? null : (
+				<Text data-login-import-done="">{outcome.gone ? t("gone") : t("imported", outcome.made)}</Text>
+			)}
+			{action.error === undefined ? null : <Text data-login-import-error="">{action.error}</Text>}
+			<Stack align="start" direction="row" gap="small">
+				{found === undefined || found.rows.length === 0 ? (
+					<Button data-login-import-look="" disabled={importer === undefined || action.pending} onClick={look}>
+						{action.pending ? t("looking") : t("look")}
+					</Button>
+				) : (
+					<Button data-login-import-go="" disabled={action.pending || picked.length === 0} onClick={importPicked}>
+						{t("import")}
+					</Button>
+				)}
 			</Stack>
-		</Card>
+		</Stack>
 	);
 }
 

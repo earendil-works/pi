@@ -15,6 +15,9 @@
 // first send as pending chips, nothing uploaded while the place or the location may still change; once the session is
 // made and its conversation held with Send, they upload into the new session's uploads folder (`FilesAtSend`) and the
 // message goes with them. Their failing fails the first message as any failure after the make.
+//
+// With no model to start with, the person still types: Send keeps the message and only then shows the first-login ask
+// (`FirstLogin`), as a card above the composer, to sign in and send again.
 
 import { Heading, Notice } from "@earendil-works/elanor-react";
 import {
@@ -38,6 +41,7 @@ import {
 	PiMark,
 	plugin,
 	useAction,
+	useComponent,
 	useHeld,
 	useLinks,
 	useMessages,
@@ -45,6 +49,7 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
+import { ImportLogins } from "@earendil-works/p4/v1/web/login-import";
 import { ModelPicker, type SessionModelsHold, useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import {
 	FirstLogin,
@@ -190,6 +195,7 @@ export function StartComposerImpl(props: StartComposerProps) {
 /** The start composer at `place` (see `StartComposerImpl`). */
 function StartComposerAt({ place, onStarted }: StartComposerProps) {
 	const { t } = useMessages(messages);
+	const Import = useComponent(ImportLogins);
 	// The places Where offers: at or below the rail's root; outside the app (a project's view drawn alone), at or
 	// below the screen's place.
 	const root = useRailRoot() ?? place;
@@ -224,6 +230,8 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 	useEffect(() => {
 		if (gone !== undefined) setTried((now) => (now?.session === gone ? undefined : now));
 	}, [gone, setTried]);
+	// Whether a send found no model: the first-login ask shows from then on.
+	const [askedModel, setAskedModel] = useState(false);
 	const screen = useScreen();
 	const start = startState(held, makes, nearest, offered, kept, t("cantStartHere"), {
 		where,
@@ -243,8 +251,11 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 		if (known.kind === "refused") throw new Error(known.error);
 		// The person picked another place while this send waited for the first one's answers.
 		if (known.where !== asked) throw new Error(t("cantStartHere"));
-		// A session with no model could only fail its first run: the message stays, the picker is right there.
-		if (known.model === null) throw new Error(t("chooseModelFirst"));
+		// A session with no model could only fail its first run: the message stays, the first-login ask shows.
+		if (known.model === null) {
+			setAskedModel(true);
+			throw new Error(t("chooseModelFirst"));
+		}
 		// Tried again here: into the session the failed try made, while it takes the reader's messages; else a session
 		// is made where the screen shows (the kept one's location while it was kept).
 		if (known.kept !== undefined && (await deliver(known.kept, known.where, parts, files, closing, context))) return;
@@ -387,7 +398,11 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 						{/* Why no session starts at this place (Where stays, to pick another). */}
 						<ErrorLine text={start.kind === "refused" ? start.error : undefined} />
 					</div>
-					<FirstLogin workspace={where} />
+					{askedModel ? (
+						<div className={styles.startLogin}>
+							<FirstLogin importButton={Import === undefined ? undefined : <Import />} workspace={where} />
+						</div>
+					) : null}
 					<Composer
 						draft={`start/${place}`}
 						footer={footer}

@@ -4,7 +4,7 @@
 // way (`SignInWay`), so no page answers it however many show the attempt. Leaving the form while the attempt runs
 // cancels it. The credential is never in the page.
 
-import { Button, Text } from "@earendil-works/elanor-react";
+import { Button, Separator, Stack, Text } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
@@ -214,13 +214,24 @@ export function SignInFormView({
 					</RowList>
 					{secondary === undefined ? null : <div className={styles.actions}>{secondary}</div>}
 				</>
-			) : (
+			) : // A secondary action goes first, at the left, the press at the right (a card's button row, under a line).
+			secondary === undefined ? (
 				<div className={styles.actions}>
 					<Button data-providers-start="" disabled={action.pending} onClick={() => signIn(chosen)}>
 						{words}
 					</Button>
-					{secondary}
 				</div>
+			) : (
+				// The form's own gap is tighter than a card's: the line keeps a card's gap on both sides, as other cards do.
+				<Stack align="stretch" gap="small">
+					<Separator />
+					<Stack align="center" direction="row" gap="auto" wrap="wrap">
+						{secondary}
+						<Button data-providers-start="" disabled={action.pending} onClick={() => signIn(chosen)}>
+							{words}
+						</Button>
+					</Stack>
+				</Stack>
 			)}
 			{shown?.status !== "working" ? null : (
 				<div className={styles.actions}>

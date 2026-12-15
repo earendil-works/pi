@@ -542,6 +542,17 @@
 	color: var(--semantic-color-text-secondary);
 }
 
+/* The first-login ask once a send found no model: a card, as Home's boxes; gone while it draws nothing. */
+.startLogin {
+	padding: var(--semantic-dimension-space-padding-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+.startLogin:empty {
+	display: none;
+}
+
 /*
  * The start screen's sentence under the question, "Start a session in <place> on <machine › folder>": centred, in the
  * secondary type, its words quiet and its pickers in the text colour. Too narrow for one line, it wraps between its
