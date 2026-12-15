@@ -4,8 +4,11 @@
 // follower starting on a variable already read is told at once; the watch follows the union of the followers' names,
 // starts with the first and ends with the last, and with a reload; a follower whose plugin is gone is followed no more;
 // one replaced by its plugin's reload is told every value again; a variable nobody follows is forgotten, so following
-// it again waits for a fresh read; a watch that stopped tells each follower its variables are not followed, and a
-// follower following later too, and none starts again until a reload, after which each is told it is followed. On this
+// it again waits for a fresh read; a read that failed while watched tells each follower its variables are not
+// followed, a follower following meanwhile too (never a value read before), and the next good read tells every value
+// again, then that they are followed; a watch that stopped tells each follower its variables are not followed, a
+// follower following later or replaced by a reload too (never a value read before), and none starts again until a
+// reload of the shell environment plugin, after which each is told it is followed. On this
 // machine: a change to `/bin/sh`'s startup file reaches the follower through the real watch.
 
 import assert from "node:assert/strict";
@@ -29,6 +32,8 @@ const FOLLOWERS = "test-followers";
 
 /** What the stand-in shell holds now. */
 let held: Record<string, string>;
+/** Whether the stand-in watch's reads fail now. */
+let failing: boolean;
 /** The stand-in watch's registry helpers, its watches made and closed (a helper stopped). */
 let helpers: RegistryHandlers[];
 let made: number;
@@ -43,6 +48,7 @@ let w: World | undefined;
 
 beforeEach(() => {
 	held = {};
+	failing = false;
 	helpers = [];
 	made = 0;
 	closed = 0;
@@ -71,10 +77,10 @@ const SETUP: ShellSetup = { platform: "darwin", shell: "/bin/zsh", home: "/Users
 function standInDeps(): WatchDeps {
 	made++;
 	return {
-		read: async (names): Promise<ShellRead> => ({
-			kind: "registry",
-			values: new Map(Object.entries(held).filter(([name]) => names.has(name))),
-		}),
+		read: async (names): Promise<ShellRead> => {
+			if (failing) throw new Error("unreadable");
+			return { kind: "registry", values: new Map(Object.entries(held).filter(([name]) => names.has(name))) };
+		},
 		watchFolder: () => ({ kind: "watching", watch: { close: () => {} } }),
 		watchFile: () => undefined,
 		watchRegistry: (handlers) => {
@@ -274,7 +280,67 @@ describe("following", () => {
 	});
 });
 
+describe("a read that failed while watched", () => {
+	it("tells each follower its variables are not followed, a follower following meanwhile no older value, and every value at the next good read", async () => {
+		held = { OPENAI_API_KEY: "sk-1" };
+		await (await shellWorld(() => SETUP, standInDeps)).host.get(ShellEnv, {}, context);
+		following("test.a", ["OPENAI_API_KEY"]);
+		await toldCount(1);
+		failing = true;
+		helpers[0]?.line();
+		await toldUntil(() => notFollowedSome().length >= 1);
+		assert.deepEqual(notFollowedSome(), [["test.a", ["OPENAI_API_KEY"]]]);
+		following("test.b", ["OPENAI_API_KEY"]);
+		await toldUntil(() => notFollowedSome().length >= 2);
+		assert.deepEqual(
+			notFollowedSome()[1],
+			["test.b", ["OPENAI_API_KEY"]],
+			"not followed, never the value read before",
+		);
+		assert.deepEqual(told, [["test.a", "OPENAI_API_KEY", "sk-1"]]);
+		const before = notFollowed.length;
+		failing = false;
+		helpers[0]?.line();
+		await toldCount(3);
+		assert.deepEqual(told.slice(1).toSorted(), [
+			["test.a", "OPENAI_API_KEY", "sk-1"],
+			["test.b", "OPENAI_API_KEY", "sk-1"],
+		]);
+		await until(() => notFollowed.length >= before + 2);
+		assert.deepEqual(
+			notFollowed.slice(before).toSorted(),
+			[
+				["test.a", []],
+				["test.b", []],
+			],
+			"then followed again",
+		);
+	});
+});
+
 describe("a watch that stopped", () => {
+	it("tells a follower replaced by its plugin's reload that its variables are not followed, never the values read before", async () => {
+		held = { OPENAI_API_KEY: "sk-1" };
+		const world = await shellWorld(() => SETUP, standInDeps);
+		await world.host.get(ShellEnv, {}, context);
+		following("test.a", ["OPENAI_API_KEY"]);
+		await toldCount(1);
+		helpers[0]?.end("exit 1");
+		await helperCount(2);
+		helpers[1]?.end("exit 1");
+		await toldUntil(() => notFollowedSome().length >= 1);
+		const before = starts;
+		await world.reload(FOLLOWERS, context);
+		await until(() => starts > before);
+		await toldUntil(() => notFollowedSome().length >= 3);
+		assert.ok(
+			notFollowedSome()
+				.slice(1)
+				.every(([follower, names]) => follower === "test.a" && names.join() === "OPENAI_API_KEY"),
+		);
+		assert.equal(told.length, 1, "no value replayed");
+	});
+
 	it("tells each follower its variables are not followed, a follower following later too, until a reload", async () => {
 		const world = await shellWorld(() => SETUP, standInDeps);
 		await world.host.get(ShellEnv, {}, context);

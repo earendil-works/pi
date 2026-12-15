@@ -14,6 +14,8 @@
 //
 // A failed watch or first read starts over once (every watch closed, the shell read again); a second failure stops the
 // watch, logs one line (the folder and the code, never a value) and follows nothing until its owner starts again.
+// A later read that fails while the watches are in place is told (`unread`: the values last told may be stale) and
+// logged once; the watch goes on, and the next read that succeeds tells every value again, then that it resumed.
 // nushell is not read, so it stops at once. Values and file contents never leave memory.
 
 import { createHash } from "node:crypto";
@@ -75,11 +77,15 @@ export type StopReason =
 	| { readonly kind: "skipped"; readonly shell: string };
 
 /**
- * What a watch tells: a followed variable changed or was first read (its value now, `undefined`: not set), and that it
- * stopped following (once, after which it tells nothing).
+ * What a watch tells: a followed variable changed or was first read (its value now, `undefined`: not set); that a read
+ * failed while it watches (`unread`: the values are unknown until a read succeeds, the watch goes on); that a read
+ * succeeded after that (`resumed`, after it told every followed variable's value again); and that it stopped following
+ * (once, after which it tells nothing).
  */
 export type WatchHandlers = {
 	changed(name: string, value: string | undefined): void;
+	unread(): void;
+	resumed(): void;
 	stopped(reason: StopReason): void;
 };
 
@@ -156,7 +162,8 @@ export class EnvWatch {
 	/** Whether the one start-over after a failure was used. */
 	#retried = false;
 	#settle: unknown;
-	#failedLogged = false;
+	/** Whether the last read failed while watching: told once (`unread`), the next good read tells every value. */
+	#unread = false;
 
 	constructor(deps: WatchDeps, handlers: WatchHandlers) {
 		this.#deps = deps;
@@ -224,12 +231,16 @@ export class EnvWatch {
 			if (this.#ended) return;
 			// With watches in place a later change reads again; with none, nothing would.
 			if (this.#folders.size === 0 && this.#registry === undefined) this.#fail({ kind: "unread" });
-			else if (!this.#failedLogged) this.#deps.log("shell-env: the login shell could not be read");
-			this.#failedLogged = true;
+			else if (!this.#unread) {
+				// The values last told may be stale now: forgotten, so the next good read tells every one again.
+				this.#unread = true;
+				this.#last.clear();
+				this.#deps.log("shell-env: the login shell could not be read");
+				this.#handlers.unread();
+			}
 			return;
 		}
 		if (this.#ended) return;
-		this.#failedLogged = false;
 		switch (read.kind) {
 			case "skipped":
 				this.#stop({ kind: "skipped", shell: read.shell });
@@ -267,6 +278,10 @@ export class EnvWatch {
 			if (this.#last.has(name) && this.#last.get(name) === value) continue;
 			this.#last.set(name, value);
 			this.#handlers.changed(name, value);
+		}
+		if (this.#unread) {
+			this.#unread = false;
+			this.#handlers.resumed();
 		}
 	}
 

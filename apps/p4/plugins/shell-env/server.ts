@@ -2,8 +2,11 @@
 // One watch follows the union of the entries' names, started with the first name and ended with the last. A name no
 // entry follows is forgotten with its value, so following it again starts from a fresh read. An entry that
 // replaces another (its plugin reloaded) is a new subscriber: told every value already read, and nothing more goes to
-// the one it replaced. A stopped watch tells every entry, also later ones, that its names are not followed, and starts
-// again only when the object does. Served untraced: its answers are values of the person's environment.
+// the one it replaced. A read that failed while watching tells every entry that its names are not followed and
+// forgets the values read, so an entry added or replaced meanwhile is told the same, never an older value; the next
+// good read tells every value again, then that they are followed. A stopped watch tells every entry, also later ones,
+// that its names are not followed, forgets the values, and starts again only when the object does. Served untraced:
+// its answers are values of the person's environment.
 
 import {
 	type Ctx,
@@ -52,6 +55,8 @@ export function serveShellEnv(host: FacetHost<P4Principal>, setup: () => ShellSe
 			let ended = false;
 			/** Whether a watch stopped: nothing is followed until the object ends. */
 			let stopped = false;
+			/** Whether the last read failed while watching: nothing is followed until a read succeeds. */
+			let unread = false;
 			/** The object's own context while it is live: what entries are told under, and what watches their names. */
 			const live = Promise.withResolvers<Ctx<P4Principal>>();
 			self.onLive(async (ctx) => {
@@ -86,6 +91,13 @@ export function serveShellEnv(host: FacetHost<P4Principal>, setup: () => ShellSe
 				tell(follower, subscription, (entry, ctx) => entry.changed(name, value, ctx), `${name}'s change`);
 			const tellNotFollowed = (follower: string, subscription: Subscription, names: readonly string[]) =>
 				tell(follower, subscription, (entry, ctx) => entry.notFollowed(names, ctx), "whether it is followed");
+			/** No value read is good any more: forgotten, and every entry told none of its names is followed. */
+			const notFollowed = () => {
+				known.clear();
+				for (const [follower, subscription] of subscriptions) {
+					void tellNotFollowed(follower, subscription, [...subscription.names]);
+				}
+			};
 			/** Follows the union of every entry's names; a watch with the first, none after the last. */
 			const refollow = () => {
 				if (ended) return;
@@ -105,12 +117,19 @@ export function serveShellEnv(host: FacetHost<P4Principal>, setup: () => ShellSe
 							if (subscription.names.has(name)) void tellValue(follower, subscription, name, value);
 						}
 					},
+					unread: () => {
+						unread = true;
+						notFollowed();
+					},
+					resumed: () => {
+						unread = false;
+						for (const [follower, subscription] of subscriptions)
+							void tellNotFollowed(follower, subscription, []);
+					},
 					stopped: () => {
 						stopped = true;
 						watch = undefined;
-						for (const [follower, subscription] of subscriptions) {
-							void tellNotFollowed(follower, subscription, [...subscription.names]);
-						}
+						notFollowed();
 					},
 				});
 				watch.follow(names);
@@ -122,7 +141,7 @@ export function serveShellEnv(host: FacetHost<P4Principal>, setup: () => ShellSe
 				for (const name of subscription.names) {
 					if (!before.has(name) && known.has(name)) void tellValue(follower, subscription, name, known.get(name));
 				}
-				if (stopped && [...subscription.names].some((name) => !before.has(name))) {
+				if ((stopped || unread) && [...subscription.names].some((name) => !before.has(name))) {
 					void tellNotFollowed(follower, subscription, [...subscription.names]);
 				}
 				refollow();
@@ -139,8 +158,9 @@ export function serveShellEnv(host: FacetHost<P4Principal>, setup: () => ShellSe
 					if (subscriptions.has(follower) || ended) continue;
 					const subscription: Subscription = { entry, names: new Set(), handle: undefined };
 					subscriptions.set(follower, subscription);
-					// Whether its names are followed, as a new subscriber hears it: none stopped, or all of them.
-					void tellNotFollowed(follower, subscription, stopped ? [...entry.names.value] : []);
+					// Whether its names are followed, as a new subscriber hears it: all of them, or none while the watch is
+					// stopped or its last read failed.
+					void tellNotFollowed(follower, subscription, stopped || unread ? [...entry.names.value] : []);
 					const handle = await entry.names.watch(ctx);
 					if (subscriptions.get(follower) !== subscription) {
 						void handle.stop();
