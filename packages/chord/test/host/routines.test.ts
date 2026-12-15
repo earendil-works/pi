@@ -1393,6 +1393,7 @@ describe("on over a followed member (ERNDL-1851)", () => {
 		expect(after).toEqual({ first: 7, calls: [7, 8], followers: 0, reports: [] });
 		await host.close(context);
 	});
+
 	/** One followed member per object. */
 	const Single = local("app.single", { version: 1, params: { id: int() }, members: { n: whileFollowed(int()) } });
 
@@ -1421,8 +1422,8 @@ describe("on over a followed member (ERNDL-1851)", () => {
 		});
 		const follower = await host.get(Follower, { id: 1 }, context);
 		await waitFor(() => expect(calls).toEqual([count]));
-		// Followed before anything watches it, the derive computes once; a waiting subscriber as its first follower made
-		// each member's arrival recompute it up to the next member without a value (13, 151, 2,143 reads).
+		// Followed before anything watches it, the derive computes once; a waiting subscriber as its first follower would
+		// make each member's arrival recompute it up to the next member without a value (13, 151, 2,143 reads).
 		expect({ read, errors }).toEqual({ read: count, errors: [] });
 		follower.release();
 		await host.close(context);

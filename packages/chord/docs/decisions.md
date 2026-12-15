@@ -5633,24 +5633,23 @@ Refines "One file watcher: changed is what differs from what runs".
   re-exposure, opened at the value the ended reference kept and called with it; it waited for its owner's end on a
   source that had ended before it started; and a value the follow gave at once was only seen a turn later, after a
   change made in that turn (an `onLive` setting an input), so its first call was the changed value, not the first.
-- **Rule:** one wait. A routine over a Chord source follows it before anything watches it, until its watch follows
-  it, and lets go on every path (the watch taken, the watch refused and reported, the owner ended, the source ended).
-  The reason is cost, since `openWhenValued`'s own subscriber already holds the source until the watch is taken: a
-  derive over n followed members, followed first, follows them one by one unwatched, is only marked dirty, and computes
-  once (n reads); with the waiting subscriber as its first follower it is watched while the members get their values,
-  each member's batch delivers it, and each delivery recomputes it, reading the members up to the next one without a
-  value (measured, 4 / 16 / 64 members: 13 / 151 / 2,143 reads, against 4 / 16 / 64; Astra and Opus, round 3). It asks
-  the source in the turn
-  it started following it, and takes its watch then when the follow gave a value; otherwise it waits with
-  `openWhenValued` (a frame, a recheck, an end) and takes its watch in the callback `openWhenValued` calls once the
-  source can start a watch, before anything yields: a value opens the watch there, a failure after one opens it at the
-  failure (its first call waits for the next value). Taken a turn later, after the wait returned, the first value was
-  lost when another routine changed the source in between (Astra, round 2: a provider answering 7 with 8 a turn later;
-  a plain watch opened at 7, the routine's first call was 8). A source that ended, before the routine started or while
-  it waited, ends it at once and quietly (§14's quiet end), whether a watch would reject or open at a kept value. Only
-  `routines.ts` changes: reference demand, reference members, member demand and `openWhenValued` are as they were. An
-  `on` declared over a reference that ended already (a released one) still gets the end's error where it takes its
-  source (§7: an ended reference's member source throws), and is reported.
+- **Rule:** one wait. A routine over a Chord source follows it before anything watches it, until its watch follows it,
+  and lets go on every path (the watch taken, the watch refused and reported, the owner ended, the source ended). The
+  reason is cost, since `openWhenValued`'s own subscriber already holds the source until the watch is taken: a derive
+  over n followed members, followed first, follows them one by one unwatched, is only marked dirty, and computes once
+  (n reads); with the waiting subscriber as its first follower it is watched while the members get their values, each
+  member's batch delivers it, and each delivery recomputes it, reading the members up to the next one without a value
+  (measured, 4 / 16 / 64 members: 13 / 151 / 2,143 reads, against 4 / 16 / 64; Astra and Opus, round 3). It asks the
+  source in the turn it started following it, and takes its watch then when the follow gave a value; otherwise it
+  waits with `openWhenValued` (a frame, a recheck, an end) and takes its watch in the callback `openWhenValued` calls
+  once the source can start a watch, before anything yields: a value opens the watch there, a failure after one opens
+  it at the failure (its first call waits for the next value). Taken a turn later, after the wait returned, the first
+  value was lost when another routine changed the source in between (Astra, round 2: a provider answering 7 with 8 a
+  turn later; a plain watch opened at 7, the routine's first call was 8). A source that ended, before the routine
+  started or while it waited, ends it at once and quietly (§14's quiet end), whether a watch would reject or open at a
+  kept value. Only `routines.ts` changes: reference demand, reference members, member demand and `openWhenValued` are
+  as they were. An `on` declared over a reference that ended already (a released one) still gets the end's error where
+  it takes its source (§7: an ended reference's member source throws), and is reported.
 - **Checked beside it:** `on` over a plain member, a keyed member's key and an ordered member through `self.list` never
   had the gap (their start is never `none` for lack of followers); a derive over a reference's list member, or the
   member re-exposed, read through `watch`, waits with `openWhenValued`, which never lets go in between. A routine does
