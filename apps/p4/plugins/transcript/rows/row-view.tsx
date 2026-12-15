@@ -1,6 +1,6 @@
 // One row of the list, drawn by its kind's component; memoized by the row object, so an unchanged row (the row cache
 // keeps it the same object) never renders again. A live row and the committed row that takes its place under the same
-// key (a run's line, a compaction's marker, an answer) are the same component, so their element stays.
+// key (a run's line, a compaction's marker) are the same component, so their element stays.
 
 import { memo } from "react";
 import type { AnyRow } from "../rows.ts";

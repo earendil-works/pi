@@ -181,6 +181,9 @@ export type TailRow =
 /** Any row the list draws. */
 export type AnyRow = Row | TailRow;
 
+/** The raw HTML an answer's Markdown draws, GitHub's (`answer-markdown.tsx`); the streaming row repairs with it too. */
+export const ANSWER_TAGS = githubTags;
+
 /** An answer's row: committed (`answer`) or being written (`streaming`); one component draws both. */
 export type AnswerRowOf = Extract<AnyRow, { readonly kind: "answer" | "streaming" }>;
 
@@ -745,9 +748,8 @@ function showsWords(answer: NonNullable<LiveSlices["answer"]>, previous: readonl
 	if (!streamingParts(answer).text) return false;
 	const key = answerKey(answer);
 	if (previous.some((row) => row.key === key)) return true;
-	// Repaired with the tags the answer's Markdown draws (`answer-markdown.tsx`): an HTML tag only opened shows nothing.
 	// SAFETY: the live answer is the JSON form of an assistant message; its text parts are the same strings.
-	return repairOpenEnd(answerOf(answer as unknown as AssistantMessage).text, githubTags).text.trim() !== "";
+	return repairOpenEnd(answerOf(answer as unknown as AssistantMessage).text, ANSWER_TAGS).text.trim() !== "";
 }
 
 /** Whether two tail rows draw the same: the same key, a run's line in the same state, an answer in the same place. */

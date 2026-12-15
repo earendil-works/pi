@@ -1,6 +1,6 @@
 // Transcript Markdown resolves mentions and paths inside Elanor’s blocks, and draws GitHub's HTML (pictures as links).
 
-import { githubTags, type UrlTransform } from "@earendil-works/elanor-markdown/core";
+import type { UrlTransform } from "@earendil-works/elanor-markdown/core";
 import {
 	CodeBlock,
 	imageLinks,
@@ -34,6 +34,7 @@ import {
 import { type AnswerMentions, codeOf, KnownMentionsContext, PathChip, runView } from "./answer-chips.tsx";
 import styles from "./answer-markdown.module.css";
 import { labelOf, NO_LABELS, pathOf, runsOf } from "./answer-mentions.ts";
+import { ANSWER_TAGS } from "./rows.ts";
 
 /**
  * Draws an answer, GitHub's HTML among it; while streaming, only the block it grows in is treated as growing. One tree
@@ -47,7 +48,7 @@ export function AnswerMarkdown({ text, writing = false }: { readonly text: strin
 	return (
 		<div className={styles.markdown} data-transcript-markdown="">
 			<Markdown
-				allowedTags={githubTags}
+				allowedTags={ANSWER_TAGS}
 				breaks
 				components={COMPONENTS}
 				text={text}

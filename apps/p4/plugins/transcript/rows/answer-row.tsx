@@ -1,7 +1,7 @@
 // The agent's answer (Max's Answer spec): Elanor's Markdown in an article of its own, never a `Message` (a Message is
 // what was said to the model). The streaming answer is the same row and the same component, keyed as its committed
-// entry will be, so committing it keeps its elements: only it re-renders per frame, and its Markdown treats only the
-// block it grows in as growing.
+// entry will be, so committing it keeps its elements (a code block scrolled sideways, an open `<details>`): only it
+// re-renders per frame.
 
 import { CopyButton, IconButton, TextReveal } from "@earendil-works/elanor-react";
 import { type EpochMs, epochOf } from "@earendil-works/p4/v1";
@@ -20,9 +20,8 @@ import styles from "./rows.module.css";
 
 /**
  * An answer, committed (`answer`: `final` when its turn is over, its footer) or being written (`streaming`, from the
- * live slice); `alone`, the key of the run's line it stands in place of. One component for both, so the answer keeps
- * its elements as it is committed (a code block scrolled sideways). A committed answer that mounts so is
- * written in only when it came while the transcript showed (its reveal kept since).
+ * live slice); `alone`, the key of the run's line it stands in place of. A committed answer that mounts so is written
+ * in only when it came while the transcript showed (its reveal kept since).
  */
 export function AnswerRow({ row }: { readonly row: AnswerRowOf }) {
 	const partial = useStreamingAnswer(row);
@@ -44,7 +43,6 @@ export function AnswerRow({ row }: { readonly row: AnswerRowOf }) {
 			writing={!committed}
 			answeredAt={answerTime(message.timestamp)}
 			final={committed && row.final}
-			complete={committed}
 			reveal={reveal}
 			alone={row.alone}
 			onQuote={!committed || quote === undefined ? undefined : () => quote({ kind: "answer", key, markdown: text })}
@@ -84,8 +82,6 @@ function Answer(props: {
 	readonly writing: boolean;
 	readonly answeredAt: EpochMs;
 	readonly final: boolean;
-	/** Whether all of its text arrived (committed). */
-	readonly complete: boolean;
 	readonly reveal: Reveal | undefined;
 	readonly alone: string | undefined;
 	/** Quotes the answer into the host's composer (a finished answer's footer action). */
@@ -120,7 +116,7 @@ function Answer(props: {
 			{reveal === undefined ? (
 				markdown
 			) : (
-				<WrittenIn id={props.id} reveal={reveal} complete={props.complete}>
+				<WrittenIn id={props.id} reveal={reveal} complete={!props.writing}>
 					{markdown}
 				</WrittenIn>
 			)}
