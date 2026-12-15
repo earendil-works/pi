@@ -1,7 +1,8 @@
 // The menus of Pis' content (PiMenuContent.swift), drawn by AppKit from SwiftUI as the Dock's is (`NSHostingMenu`): a
-// section per source in the directory's order, titled as it, a line while it has no answer yet or its last refresh
-// failed, its Pis by name; in the switcher's picker the window's Pi checked, in File's and the Dock's buttons none. A
-// pick with ⌥ held, by its own event, opens a new window, without it where the menu opens Pis.
+// section per source in the directory's order, its header the source's title, then a line while it has no answer yet
+// or its last refresh failed and its Pis by name, a separator only between sources; in the switcher the window's Pi
+// checked, in File's and the Dock's menus none. A pick with ⌥ held, by its own event, opens a new window, without it
+// where the menu opens Pis.
 
 import AppKit
 import SwiftUI
@@ -52,6 +53,34 @@ import Testing
 		#expect(picker.filter { $0.hasSuffix(" ✓") } == ["dev ✓"])
 		let buttons = try await Self.items(of: PiMenuContent(directory: Self.directory(), pick: .open(nil, .newWindow)))
 		#expect(buttons.allSatisfy { !$0.hasSuffix(" ✓") })
+	}
+
+	@Test func eachSourceIsItsHeaderThenItsPisALineOnlyBetweenSourcesInEveryMenu() async throws {
+		let expected = [
+			"This Mac", "default", "dev", "—", "Loading", "Looking for Pis…", "—", "Failed", "Couldn't list the Pis.",
+			"old",
+		]
+		for pick in [PiMenuContent.Pick.window(.constant(.local(name: "none"))), .open(nil, .newWindow)] {
+			let menu = NSHostingMenu(rootView: PiMenuContent(directory: Self.directory(), pick: pick))
+			menu.update()
+			try await until("the menu filled") { menu.items.contains { $0.title == "old" } }
+			#expect(Self.drawn(menu.items) == expected, "\(pick)")
+			let headers = menu.items.filter(\.isSectionHeader).map(\.title)
+			#expect(headers == ["This Mac", "Loading", "Failed"], "\(pick)")
+		}
+	}
+
+	/// The titles of `items` as AppKit draws the menu, a separator as a dash: none first, last or doubled.
+	private static func drawn(_ items: [NSMenuItem]) -> [String] {
+		var drawn: [String] = []
+		for item in items {
+			if !item.isSeparatorItem {
+				drawn.append(item.title)
+			} else if drawn.last.map({ $0 != "—" }) == true {
+				drawn.append("—")
+			}
+		}
+		return drawn.last == "—" ? drawn.dropLast() : drawn
 	}
 
 	@Test func aStartingPiIsToldFromARunningOneByItsDotsWords() async throws {

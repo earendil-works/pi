@@ -5,9 +5,9 @@
 // while it is open: when it opens, the directory refreshes by itself (any menu's tracking, PiDirectory.swift), and an
 // answer that comes meanwhile shows in place.
 //
-// A pick either sets the window's Pi, through an inline picker that checks the window's Pi (the switcher), or opens a
-// Pi in a window (File, the Dock). ⌥ held as an item is picked opens a new window instead: read from the pick's own
-// event (`NSApp.currentEvent`), as an item's action runs once the menu closed, when the keys may be released already
+// A pick either sets the window's Pi, through toggles that check the window's Pi (the switcher), or opens a Pi in a
+// window (File, the Dock). ⌥ held as an item is picked opens a new window instead: read from the pick's own event
+// (`NSApp.currentEvent`), as an item's action runs once the menu closed, when the keys may be released already
 // (`NSEvent.modifierFlags` misses a quick ⌥). No alternate items: the item stays as it is while ⌥ is held.
 
 import AppKit
@@ -37,11 +37,16 @@ struct PiMenuContent: View {
 				let pis = source.listing.pis
 				switch pick {
 				case .window(let selection):
-					Picker(source.title, selection: selection) {
-						ForEach(pis) { pi in PiMenuLabel(pi: pi).tag(pi.id) }
+					// Toggles, not an inline picker: a picker is a section of its own, drawn with a line under the
+					// source's header.
+					ForEach(pis) { pi in
+						Toggle(
+							isOn: Binding(
+								get: { selection.wrappedValue == pi.id }, set: { _ in selection.wrappedValue = pi.id })
+						) {
+							PiMenuLabel(pi: pi)
+						}
 					}
-					.pickerStyle(.inline)
-					.labelsHidden()
 				case .open(let open, let placement):
 					ForEach(pis) { pi in
 						Button {
