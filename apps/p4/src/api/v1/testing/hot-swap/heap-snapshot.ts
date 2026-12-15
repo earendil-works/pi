@@ -71,34 +71,59 @@ export function describeNode(graph: HeapGraph, node: number): string {
 }
 
 /**
- * The shortest paths from the snapshot's root to each of `targets` over strong edges (weak ones skipped), each a list of
- * hops from the root; `undefined` for a target no strong path reaches. One breadth-first walk serves all targets.
+ * The shortest paths from the snapshot's root to each of `targets` over strong edges, each a list of hops from the root;
+ * `undefined` for a target no strong path reaches. Weak edges are skipped, and so are the reads of the job that took the
+ * snapshot (`weak_refs_keep_during_job`). A WeakMap entry is an ephemeron: V8 lists an edge to its value from the table
+ * and one from the key; the value is reached only once both the key and the table are, so the table's own edge is
+ * skipped and the key's waits until the table is reached. One breadth-first walk serves all targets.
  */
 export function retainingPaths(graph: HeapGraph, targets: readonly number[]): (readonly Hop[] | undefined)[] {
-	const { nodes, edges, nodeFields, edgeFields, edgeTypes, firstEdge } = graph;
+	const { nodes, edges, nodeFields, edgeFields, edgeTypes, firstEdge, strings } = graph;
 	const count = nodes.length / nodeFields;
 	const weak = edgeTypes.indexOf("weak");
-	// The targets a `WeakRef` read in the job that took the snapshot keeps to the job's end: the probe's own reads.
-	const keptDuringJob = graph.strings.indexOf("weak_refs_keep_during_job");
+	const internal = edgeTypes.indexOf("internal");
+	const keptDuringJob = strings.indexOf("weak_refs_keep_during_job");
+	const indexOf = new Map<number, number>();
+	for (let node = 0; node < count; node++) indexOf.set(nodes[node * nodeFields + 2]!, node);
 	// The edge that first reached each node (an index into `edges`, in values), and the node it came from.
 	const via = new Int32Array(count).fill(-1);
 	const from = new Int32Array(count).fill(-1);
 	const seen = new Uint8Array(count);
 	const queue = new Uint32Array(count);
+	// Key edges waiting for their table to be reached, by the table's node: [key holder, edge].
+	const waiting = new Map<number, [number, number][]>();
 	let head = 0;
 	let tail = 0;
+	const reach = (node: number, edge: number): void => {
+		const to = edges[edge + 2]! / nodeFields;
+		if (seen[to] === 1) return;
+		seen[to] = 1;
+		via[to] = edge;
+		from[to] = node;
+		queue[tail++] = to;
+		const keys = waiting.get(to);
+		if (keys === undefined) return;
+		waiting.delete(to);
+		for (const [holder, keyEdge] of keys) reach(holder, keyEdge);
+	};
 	queue[tail++] = 0;
 	seen[0] = 1;
 	while (head < tail) {
 		const node = queue[head++]!;
 		for (let edge = firstEdge[node]!; edge < firstEdge[node + 1]!; edge += edgeFields) {
-			if (edges[edge] === weak || fromTable(graph, node, edge) || edges[edge + 1] === keptDuringJob) continue;
-			const to = edges[edge + 2]! / nodeFields;
-			if (seen[to] === 1) continue;
-			seen[to] = 1;
-			via[to] = edge;
-			from[to] = node;
-			queue[tail++] = to;
+			if (edges[edge] === weak || edges[edge + 1] === keptDuringJob) continue;
+			if (edges[edge] === internal) {
+				const pair = PAIR.exec(strings[edges[edge + 1]!]!);
+				const table = pair === null ? undefined : indexOf.get(Number(pair[1]));
+				if (table === node) continue;
+				if (table !== undefined && seen[table] !== 1) {
+					const keys = waiting.get(table) ?? [];
+					keys.push([node, edge]);
+					waiting.set(table, keys);
+					continue;
+				}
+			}
+			reach(node, edge);
 		}
 	}
 	return targets.map((target) => {
@@ -111,19 +136,8 @@ export function retainingPaths(graph: HeapGraph, targets: readonly number[]): (r
 	});
 }
 
-/**
- * Whether `edge` of `node` is a WeakMap table's edge to one of its values: V8 lists it beside the key's own edge to the
- * value, and only the key's keeps the value (an ephemeron), so a path through the table would name the wrong holder.
- */
-function fromTable(graph: HeapGraph, node: number, edge: number): boolean {
-	const { edges, edgeTypes, strings, nodes, nodeFields } = graph;
-	if (edgeTypes[edges[edge]!] !== "internal") return false;
-	const name = strings[edges[edge + 1]!]!;
-	const table = TABLE.exec(name);
-	return table !== null && Number(table[1]) === nodes[node * nodeFields + 2];
-}
-
-const TABLE = /pair in WeakMap \(table @(\d+)\)$/;
+/** An ephemeron's edge to its value, naming its table: from the table, or from the key. */
+const PAIR = /pair in WeakMap \(table @(\d+)\)$/;
 
 /** An edge's text: its type and its name (a property's) or index (an element's, a hidden one's). */
 function edgeName(graph: HeapGraph, edge: number): string {
