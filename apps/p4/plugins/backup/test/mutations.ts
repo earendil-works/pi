@@ -9,6 +9,22 @@ const B = "plugins/backup";
 /** The mutations, one per rule the design names. */
 const MUTATIONS: readonly Mutation[] = [
 	{
+		rule: "the restore card drops an overtaken read's refusal (page audit M3 review)",
+		file: `${B}/restore-card.tsx`,
+		find: "\t\t\t\tif (asking.signal.aborted) return undefined;\n",
+		replace: "",
+		tests: [`${B}/test/restore-card.stand-ins.test.tsx`],
+		fails: "its refusal, dropped: no failure line",
+	},
+	{
+		rule: "the restore card's read is overtaken at its effect's cleanup (page audit M3 review)",
+		file: `${B}/restore-card.tsx`,
+		find: "\t\treturn () => asking.abort();\n",
+		replace: "",
+		tests: [`${B}/test/restore-card.stand-ins.test.tsx`],
+		fails: "the earlier read's answer, dropped",
+	},
+	{
 		rule: "ERNDL-1537: backup's device id is named pi.backup.device, never another plugin's brand",
 		file: `${B}/own.ts`,
 		find: 'export type DeviceId = Brand<string, "pi.backup.device">;',

@@ -196,9 +196,11 @@ async function unmounted(page: PageStandIns): Promise<void> {
 describe("a hook call's tracker", () => {
 	const Type = Workspace as unknown as Contract;
 	const ref = { info: undefined, granted: undefined };
+	/** The reader's own memo (no reader subscribed: the answer is this test's). */
+	const own = { last: undefined };
 	/** A ready answer of `info` with `value`. */
 	const answer = (value: unknown) => {
-		const held = heldOf(Type, ref, undefined, INFO, "info", [value]);
+		const held = heldOf(Type, ref, undefined, INFO, "info", [value], own);
 		return { kind: "ready", held } as const;
 	};
 

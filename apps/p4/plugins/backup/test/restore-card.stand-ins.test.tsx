@@ -361,3 +361,68 @@ it("looks in a second folder picked while the first one's look is out, and offer
 	assert.deepEqual(offered, ["in-b"], "the latest pick's backups are offered");
 	assert.deepEqual(page.errors, []);
 });
+
+// M3 review (Astra must 3): StrictMode's replayed effect asks whether the Pi is new twice, overlapping; the earlier
+// read's answer or refusal arriving last was shown over the latest read's.
+for (const earlier of ["new", "refused"] as const)
+	it(`shows only the latest read of whether the Pi is new, the earlier one's ${earlier === "new" ? "answer" : "refusal"} arriving last dropped`, async (t) => {
+		const asks: PromiseWithResolvers<boolean>[] = [];
+		const pi = ids.workspace("pi");
+		const thing = ids.thing("backup", BackupKind);
+		const page = await pageStandIns(
+			{
+				as: { person: ids.person("anna"), name: "Anna", owner: true },
+				tree: {
+					workspace: pi,
+					kind: ids.kind("pi.things.pi"),
+					name: "Pi",
+					things: [{ thing, kind: BackupKind.name, name: "Backup", ticks: ["manage"] }],
+				},
+				builtIns: ["things"],
+				facets: [{ name: "backup-test-texts", facet: TEXTS }],
+				components: [componentOf(LocationPicker, () => null)],
+				serve: [
+					standIn(BackupKind, () => ({
+						enabled: () => constant(false),
+						target: () => constant(null),
+						server: () => constant(null),
+						counts: () => constant({ synced: 0, retrying: 0, paused: 0, stopped: 0 }),
+						setEnabled: async () => null,
+						setTarget: async () => null,
+						restore: async () => null,
+						backupsIn: async () => [],
+						restoring: () => constant({ kind: "idle" }),
+						cancelRestore: async () => null,
+						isNew: () => {
+							const ask = Promise.withResolvers<boolean>();
+							asks.push(ask);
+							return ask.promise;
+						},
+					})),
+				],
+			},
+			context,
+		);
+		t.after(() => page.close(context));
+		page.render(<RestoreCard />);
+		await waitFor(() => assert.equal(asks.length, 2, "StrictMode's two reads, overlapping"));
+		// A round trip on the same link: whatever was answered before it reached the page, React's next turn rendered.
+		const roundTrip = async () => {
+			const probe = page.host.hold(BackupKind.contract, { workspace: pi, thing }, context);
+			await withTicks(probe, "manage")!.backupsIn({ type: "radius", settings: {} }, context);
+			probe.release();
+			await new Promise((resolve) => setImmediate(resolve));
+		};
+		const card = () => document.querySelector("[data-backup-restore]");
+		// The latest read answers first: not new (no card), or new (the card).
+		asks[1]!.resolve(earlier === "refused");
+		await roundTrip();
+		if (earlier === "refused") await waitFor(() => assert.ok(card() !== null, "the latest read: new"));
+		else assert.ok(card() === null, "the latest read: not new");
+		if (earlier === "new") asks[0]!.resolve(true);
+		else asks[0]!.reject(new Error("The earlier read failed."));
+		await roundTrip();
+		await roundTrip();
+		if (earlier === "new") assert.ok(card() === null, "the earlier read's answer, dropped");
+		else assert.ok(card()?.querySelector("[data-error-line]") === null, "its refusal, dropped: no failure line");
+	});

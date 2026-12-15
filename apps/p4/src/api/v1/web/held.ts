@@ -16,7 +16,16 @@ import {
 	type RefState,
 	reportError,
 } from "../index.ts";
-import { type AnyHeld, type Held, heldOf, type Read, type ReadSet, readerOf, readSetOf } from "./access.ts";
+import {
+	type AnyHeld,
+	type Held,
+	type HeldMemo,
+	heldOf,
+	type Read,
+	type ReadSet,
+	readerOf,
+	readSetOf,
+} from "./access.ts";
 import { answerCache } from "./answer-cache.ts";
 import { type Follow, type HeldRef, type HeldStore, heldStoreOf, paramsKey, type Taken } from "./held-store.ts";
 import { namedHolder, ReadTracker, siteHolder, Tracking } from "./read-tracker.ts";
@@ -294,6 +303,9 @@ class HoldsWatch {
 	readonly #readKey: string;
 	readonly #errorText: (error: unknown) => string;
 	#last: readonly Hold<Contract, Read<Contract>>[] = [];
+	// Each reference's `Held` this component made before it subscribed (`heldOf`'s `own`): kept here, not by the
+	// reference, so a render React abandons leaves nothing behind.
+	readonly #own = new WeakMap<object, HeldMemo>();
 
 	constructor(
 		store: HeldStore,
@@ -339,7 +351,7 @@ class HoldsWatch {
 							changed();
 						}),
 						// Its `Held` of this read set kept while this component reads it.
-						readerOf(source.ref, this.#readKey),
+						readerOf(source.ref, this.#readKey, this.#ownOf(source.ref)),
 					]
 				: [],
 		);
@@ -361,6 +373,16 @@ class HoldsWatch {
 		if (now.length !== this.#last.length || now.some((hold, at) => hold !== this.#last[at])) this.#last = now;
 		return this.#last;
 	};
+
+	/** This component's own memo of `ref`'s `Held` (see `#own`). */
+	#ownOf(ref: object): HeldMemo {
+		let own = this.#own.get(ref);
+		if (own === undefined) {
+			own = { last: undefined };
+			this.#own.set(ref, own);
+		}
+		return own;
+	}
 
 	/** The answer of one source (see `Hold`). */
 	#holdOf(source: Source): Hold<Contract, Read<Contract>> {
@@ -394,7 +416,7 @@ class HoldsWatch {
 			}
 		}
 		const granted = (ref as { readonly granted?: ReadonlySet<string> }).granted;
-		const held = heldOf(this.#Type, ref, granted, this.#read, this.#readKey, values);
+		const held = heldOf(this.#Type, ref, granted, this.#read, this.#readKey, values, this.#ownOf(ref));
 		return readyAnswerOf(held);
 	}
 }

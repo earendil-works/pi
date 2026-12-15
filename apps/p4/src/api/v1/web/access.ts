@@ -236,8 +236,9 @@ export function readSetOf(read: readonly string[]): ReadSet {
 
 /**
  * The `Held` of `ref` (of `Type`, grant `granted`) reading `read` (a `ReadSet`'s names) with `values` (in their order):
- * one object per reference, read set (`readKey`), grant and values, shared by every reader of the same members. It is
- * kept while a reader of that read set holds it (`readerOf`), and the reference's last reader of it drops it.
+ * one object per reference, read set (`readKey`), grant and values, shared by every reader of the same members while
+ * one of them holds it (`readerOf`); a reader not subscribed yet (a render React may still abandon) keeps its own in
+ * `own`, which its subscription hands on, so nothing is kept for a render that never commits.
  */
 export function heldOf(
 	Type: Contract,
@@ -246,8 +247,9 @@ export function heldOf(
 	read: readonly string[],
 	readKey: string,
 	values: readonly unknown[],
+	own: HeldMemo,
 ): AnyHeld {
-	const slot = slotOf(ref, readKey);
+	const slot = helds.get(ref)?.get(readKey) ?? own;
 	const last = slot.last;
 	if (last !== undefined && last.granted === granted && last.values.every((value, at) => Object.is(value, values[at])))
 		return last.held;
@@ -259,11 +261,14 @@ export function heldOf(
 }
 
 /**
- * A reader of `ref`'s `Held` of read set `readKey` (a component subscribed to it): its `Held` kept until the answered
- * call, the last reader's dropping it, so a reference keeps only its live readers' read sets.
+ * A reader of `ref`'s `Held` of read set `readKey` (a component subscribed to it, `own` the `Held` it read before):
+ * its `Held` kept until the answered call, the last reader's dropping it, so a reference keeps only its live readers'
+ * read sets.
  */
-export function readerOf(ref: object, readKey: string): () => void {
+export function readerOf(ref: object, readKey: string, own: HeldMemo): () => void {
 	const slot = slotOf(ref, readKey);
+	// The first reader's own `Held` becomes the shared one: the snapshot React read keeps its identity.
+	slot.last ??= own.last;
 	slot.readers += 1;
 	return () => {
 		slot.readers -= 1;
@@ -281,19 +286,20 @@ export function readSetsKept(ref: object): number {
 	return helds.get(ref)?.size ?? 0;
 }
 
-/** One reference's `Held` of one read set: its last one, and how many readers hold it. */
-type Slot = {
-	last:
-		| {
-				readonly granted: ReadonlySet<string> | undefined;
-				readonly values: readonly unknown[];
-				readonly held: AnyHeld;
-		  }
-		| undefined;
-	readers: number;
+/** A `Held` of one read set, the last one made: for its grant and values. */
+type LastHeld = {
+	readonly granted: ReadonlySet<string> | undefined;
+	readonly values: readonly unknown[];
+	readonly held: AnyHeld;
 };
 
-/** `ref`'s slot of read set `readKey`, made at its first use. */
+/** Where a reader keeps its `Held` of one reference before it subscribes (see `heldOf`). */
+export type HeldMemo = { last: LastHeld | undefined };
+
+/** One reference's `Held` of one read set, shared by its subscribed readers: its last one, and how many they are. */
+type Slot = HeldMemo & { readers: number };
+
+/** `ref`'s slot of read set `readKey`, made by its first reader. */
 function slotOf(ref: object, readKey: string): Slot {
 	let byRead = helds.get(ref);
 	if (byRead === undefined) {
@@ -308,8 +314,5 @@ function slotOf(ref: object, readKey: string): Slot {
 	return slot;
 }
 
-/**
- * Each reference's `Held` per read set its readers read (one a render React abandoned made, never subscribed, stays
- * with its reference).
- */
+/** Each reference's `Held` per read set its subscribed readers read (`readerOf`). */
 const helds = new WeakMap<object, Map<string, Slot>>();

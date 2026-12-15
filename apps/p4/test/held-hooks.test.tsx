@@ -36,7 +36,7 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, standIn, standInRows } from "@earendil-works/p4/v1/testing/page";
 import { type Hold, useHeld, useHeldEach, useThing } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { memo, StrictMode, useEffect, useLayoutEffect, useState } from "react";
+import { memo, StrictMode, Suspense, useEffect, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { readSetOf, readSetsKept } from "../src/api/v1/web/access.ts";
@@ -198,6 +198,119 @@ describe("a hold as a component reads it", () => {
 		assert.deepEqual(page.errors, []);
 	});
 });
+
+/** Seven members of one contract: a reader's read set any subset of them. */
+const MEMBERS = Array.from({ length: 7 }, (_, at) => `n${at}`);
+
+/** A contract of `MEMBERS`, each a constant. */
+const Many = plugin("test").remote("many", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: Object.fromEntries(MEMBERS.map((name) => [name, int()])),
+});
+
+/** A promise that never settles: what a suspended render waits on. */
+const STALLED = new Promise<never>(() => {});
+
+// M3 review (Astra must 1): a reader's render made its read set's slot in the reference's map before it subscribed, so
+// a render React abandoned (it suspended, never committed) left a slot no reader would ever drop.
+describe("a reference's read sets, renders abandoned", () => {
+	let page: PageStandIns;
+	beforeEach(async () => {
+		page = await pageStandIns(
+			{
+				serve: [
+					{
+						serve: (host) =>
+							host.serve(Many, () => Object.fromEntries(MEMBERS.map((name, at) => [name, constant(at)])), {
+								admit: () => constant(allow({})),
+							}),
+					},
+				],
+			},
+			context,
+		);
+	});
+	afterEach(() => page.close(context));
+
+	it("keeps no read set for a render that never commits; a committed reader's stays", async () => {
+		let tried = 0;
+		let committed = 0;
+		function Holder() {
+			const hold = useHeld(Many, {}, NO_MEMBERS);
+			return <p>{hold.kind}</p>;
+		}
+		function Suspended({ read }: { readonly read: readonly string[] }) {
+			const hold = useHeld(Many, {}, read);
+			useEffect(() => {
+				committed++;
+			}, []);
+			if (hold.kind !== "ready") return null;
+			tried++;
+			Object.values(hold.held.data);
+			throw STALLED;
+		}
+		const show = (mask: number) =>
+			page.render(
+				<>
+					<Holder />
+					{mask === 0 ? null : (
+						<Suspense fallback={<p>waiting</p>} key={mask}>
+							<Suspended read={MEMBERS.filter((_, at) => mask & (1 << at))} />
+						</Suspense>
+					)}
+				</>,
+			);
+		show(0);
+		await page.screen.findByText("ready");
+		const ref = heldStoreOf(page.host).peek(Many, paramsKey({}))!;
+		// Its subscription (after its commit) keeps its read set.
+		await waitFor(() => assert.equal(readSetsKept(ref), 1, "the committed reader's read set"));
+		for (let mask = 1; mask <= 100; mask++) flushSync(() => show(mask));
+		flushSync(() => show(0));
+		await new Promise((resolve) => setImmediate(resolve));
+		assert.ok(tried >= 100, `every abandoned render read its answer (${tried})`);
+		assert.equal(committed, 0, "none of them committed");
+		assert.equal(readSetsKept(ref), 1, "the abandoned renders' read sets kept");
+	});
+
+	it("hands a reader's first answer on at its subscription: the same `held` before and after", async () => {
+		const helds = new Set<unknown>();
+		function Holder() {
+			const hold = useHeld(Many, {}, NO_MEMBERS);
+			return <p>{hold.kind}</p>;
+		}
+		function Reader() {
+			const hold = useHeld(Many, {}, ONE_MEMBER);
+			if (hold.kind === "ready") {
+				Object.values(hold.held.data);
+				helds.add(hold.held.data);
+			}
+			return <p>{hold.kind === "ready" ? "read" : hold.kind}</p>;
+		}
+		page.render(<Holder />);
+		await page.screen.findByText("ready");
+		// The reference is live: the reader's first render is ready, before it subscribed.
+		page.render(
+			<>
+				<Holder />
+				<Reader />
+			</>,
+		);
+		await page.screen.findByText("read");
+		const ref = heldStoreOf(page.host).peek(Many, paramsKey({}))!;
+		await waitFor(() => assert.equal(readSetsKept(ref), 2, "both readers subscribed"));
+		assert.equal(helds.size, 1, "the reader's answer, the same across its subscription");
+	});
+});
+
+/** A read of no member. */
+const NO_MEMBERS = [] as const;
+
+/** A read of one member. */
+const ONE_MEMBER = ["n0"] as const;
 
 /** A source of the notebook's notes whose first attach fails: its list's first run fails, its retry heals it. */
 const FailingNotes = plugin("test").local("failing-notes", { version: 1, params: {}, members: { rows: NoteOrder } });

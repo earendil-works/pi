@@ -1,10 +1,10 @@
 // The page's reference store (target §5, §18): one reference per contract and params for the whole page, users counted.
 // An unused reference lingers, still following, so Back, Forward and a switch of tabs or screens reopen what was shown
-// with no message; at most `HELD_LINGER_CAP` linger after each synchronous burst (the oldest unused released first).
-// A contract declared `linger: false` (`linger.ts`: holding it counts, as a session's presence) lingers not at all:
-// given back at the turn's end. References in use never count toward the cap and are never released; a call out on
-// one counts as a user until it settles, so no linger or cap cancels it. A refused hold is shared by the readers that
-// come while one reads it, attempted anew once none does. Browser only (base).
+// with no message; at most `HELD_LINGER_CAP` linger after each synchronous burst (the oldest unused released first). A
+// contract declared `linger: false` (`linger.ts`: holding it counts, as a session's presence) lingers not at all, nor
+// counts toward the cap: given back at the turn's end. References in use never count toward the cap and are never
+// released; a call out on one counts as a user until it settles, so no linger or cap cancels it. A refused hold is
+// shared by the readers that come while one reads it, attempted anew once none does. Browser only (base).
 
 import {
 	BACKGROUND_CONTEXT,

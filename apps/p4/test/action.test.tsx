@@ -36,6 +36,7 @@ import {
 	useState,
 } from "react";
 import { flushSync } from "react-dom";
+import { RESOURCE } from "../src/api/v1/web/access.ts";
 import { heldStoreOf, paramsKey } from "../src/api/v1/web/held-store.ts";
 import { BellKind } from "./plugins/hooks-probe/contract.ts";
 import { collected } from "./until.ts";
@@ -1093,5 +1094,109 @@ describe("useAction's visits at a commit's edges, under StrictMode", () => {
 		store.drain();
 		assert.ok(store.peek(BellKind.contract, key) === undefined, "given back at the last call's end");
 		assert.deepEqual(p.errors, []);
+	});
+});
+
+// M3 review (Astra must 2): the busy report remembered the last visit that warned, so a saved callback of an earlier
+// visit warned again (seven warnings for three visits), and it kept that visit's object until another warned.
+describe("useAction's busy report, per visit", () => {
+	let page: PageStandIns | undefined;
+	afterEach(async () => {
+		await page?.close(context);
+		page = undefined;
+	});
+
+	/** The page with both bells, their `ring` answering 0, busy reports allowed and kept. */
+	async function opened(): Promise<PageStandIns> {
+		page = await pageStandIns(
+			{
+				tree: TREE,
+				allowWarnings: "a run answering busy is reported once per visit",
+				serve: [
+					standIn(BellKind, ({ self }) => ({
+						rings: () => self.derive([], () => 0),
+						rang: () => self.events(),
+						ring: async () => 0,
+					})),
+				],
+			},
+			context,
+		);
+		return page;
+	}
+
+	it("reports once per visit, a saved callback of an earlier visit for its own: three visits, three reports", async () => {
+		const p = await opened();
+		let go: (step: number) => void = () => {};
+		let latest: Action["run"] | undefined;
+		function View({ one, two }: { one: BellHeld; two: BellHeld }) {
+			const [step, setStep] = useState(0);
+			const action = useAction(step === 1 ? two : one);
+			useLayoutEffect(() => {
+				go = setStep;
+				latest = action.run;
+			});
+			return <p>visit {step}</p>;
+		}
+		p.render(<Both view={View} />);
+		await p.screen.findByText("visit 0");
+		const [first, second, third] = [deferred(), deferred(), deferred()];
+		const busy = async (run: Action["run"]) => assert.equal((await run(() => 0)).kind, "busy");
+		const runA = latest!;
+		const a = runA(() => first.promise);
+		await busy(runA);
+		flushSync(() => go(1));
+		const runB = latest!;
+		const b = runB(() => second.promise);
+		await busy(runB);
+		await busy(runA);
+		await busy(runB);
+		flushSync(() => go(2));
+		const runC = latest!;
+		const c = runC(() => third.promise);
+		await busy(runC);
+		await busy(runA);
+		await busy(runC);
+		first.resolve(1);
+		second.resolve(2);
+		third.resolve(3);
+		assert.deepEqual(
+			(await Promise.all([a, b, c])).map((result) => result.kind),
+			["done", "done", "done"],
+		);
+		assert.equal(p.warnings.length, 3, "one report per visit, a saved callback's for its own");
+	});
+
+	it("keeps no visit's object once the visit is gone, a busy answer reported or not", async () => {
+		const p = await opened();
+		let owner: WeakRef<object> | undefined;
+		let latest: Action["run"] | undefined;
+		function Single({ thing, n }: { readonly thing: typeof bell; readonly n: number }) {
+			const hold = useThing(BellKind, webshop, thing, NO_READ);
+			const action = useAction(hold.kind === "ready" ? hold.held : undefined);
+			useLayoutEffect(() => {
+				if (hold.kind === "ready" && thing === bell) owner = new WeakRef(hold.held[RESOURCE]);
+				latest = action.run;
+			});
+			return (
+				<p>
+					{thing}:{hold.kind}:{n}
+				</p>
+			);
+		}
+		p.render(<Single n={0} thing={bell} />);
+		await p.screen.findByText(`${bell}:ready:0`);
+		const first = deferred();
+		const one = latest!(() => first.promise);
+		assert.equal((await latest!(() => 0)).kind, "busy");
+		first.resolve(1);
+		await one;
+		p.render(<Single n={1} thing={other} />);
+		await p.screen.findByText(`${other}:ready:1`);
+		const store = heldStoreOf(p.host);
+		store.drain();
+		assert.equal(store.peek(BellKind.contract, paramsKey({ workspace: webshop, thing: bell })), undefined);
+		for (let n = 2; n < 10; n++) flushSync(() => p.render(<Single n={n} thing={other} />));
+		assert.equal(await collected([owner!]), true, "the first bell's object, its visit gone");
 	});
 });
