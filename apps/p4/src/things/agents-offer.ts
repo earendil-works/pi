@@ -7,11 +7,13 @@
 //
 // For each of the caller's places, counted at every workspace on its path from it up to Pi: how many places sit there
 // or below (`all`), and how many of them a row there reaches, no Private place between (`open`: a place's own Private
-// stops what comes from above it, the place where a row sits doesn't). A row of an agent's at workspace W then offers it
-// when the caller is present at W itself, or, for an Admin row (it passes None and Private), when any of the caller's
-// places sits at or below W; for another rung, when some place W reaches is not below a nearer row of the same agent
-// (that row decides there instead: a None takes the agent out, another rung is its own row's question): `open` at W
-// less `open` at each nearer row W reaches. One pass over the places and their paths, then a few reads per agent row.
+// stops what comes from above it, the place where a row sits doesn't). A row of an agent's at workspace W then offers
+// it when the caller is present at W itself, or, for an Admin row (it passes None and Private), when any of the
+// caller's places sits at or below W; for another rung, when some place W reaches is not below a nearer row of the same
+// agent (that row decides there instead: a None takes the agent out, another rung is its own row's question): `open` at
+// W less `open` at each nearer row right below it that W reaches. Each row finds the row it is nearer to by one walk up
+// its own path (to the agent's first row above it, or the first Private place): one pass over the places' paths, then a
+// walk up per agent row, whatever the number of the agent's rows.
 
 import type { PartyKey, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Offering } from "./access-rules.ts";
@@ -24,7 +26,7 @@ import { NO_PARENT } from "./tables.ts";
 export type AgentGrant = { readonly line: WorkspaceLine; readonly role: Role };
 
 /**
- * The agents `grants` (each agent's role rows on the caller's places' paths and below them, by party key) that
+ * The agents of `grants` (each agent's role rows on the caller's places' paths and below them, by party key) that
  * `offering`'s caller is offered: those `AccessRules.offers` offers, decided over these rows (see the file's head).
  */
 export function offeredAgents(
@@ -35,7 +37,7 @@ export function offeredAgents(
 	const counts = placeCounts(r, offering.places);
 	const present = (workspace: WorkspaceId) => r.rules.presentAt(workspace, offering.who);
 	const offered = new Set<PartyKey>();
-	for (const [key, rows] of grants) if (rows.some((row) => offers(r, row, rows, counts, present))) offered.add(key);
+	for (const [key, rows] of grants) if (agentOffered(r, rows, counts, present)) offered.add(key);
 	return offered;
 }
 
@@ -58,51 +60,53 @@ function placeCounts(r: ListReads, places: readonly WorkspaceLine[]): Counts {
 	return { all, open };
 }
 
-/** Whether the agent's row `row` (one of `rows`, all its rows found) offers it where the caller is (file's head). */
-function offers(
+/**
+ * Whether one agent's rows `rows` offer it (see the file's head): each row's places less those its nearer rows decide
+ * (`nearer`), then each row asked in turn.
+ */
+function agentOffered(
 	r: ListReads,
-	row: AgentGrant,
 	rows: readonly AgentGrant[],
 	{ all, open }: Counts,
 	present: (workspace: WorkspaceId) => boolean,
 ): boolean {
-	const { line, role } = row;
-	if (role === "none") return false;
-	if (role === "admin") return (all.get(line.workspace) ?? 0) > 0 || present(line.workspace);
-	// The agent's own row decides at its workspace: present there wherever the caller is.
-	if (present(line.workspace)) return true;
-	let reached = open.get(line.workspace) ?? 0;
-	for (const nearer of nearestBelow(line, rows)) {
-		if (reaches(r, nearer, line)) reached -= open.get(nearer.workspace) ?? 0;
+	const decidedBelow = nearer(r, rows, open);
+	for (const { line, role } of rows) {
+		if (role === "none") continue;
+		const at = line.workspace;
+		if (role === "admin") {
+			if ((all.get(at) ?? 0) > 0 || present(at)) return true;
+			continue;
+		}
+		// The agent's own row decides at its workspace: present there wherever the caller is.
+		if (present(at) || (open.get(at) ?? 0) - (decidedBelow.get(at) ?? 0) > 0) return true;
 	}
-	return reached > 0;
+	return false;
 }
 
-/** The lines of `rows` strictly below `line` that no other of them is above. */
-function nearestBelow(line: WorkspaceLine, rows: readonly AgentGrant[]): WorkspaceLine[] {
-	const below = rows
-		.map((each) => each.line)
-		.filter((each) => each.workspace !== line.workspace && each.pathText.startsWith(line.pathText))
-		.sort((a, b) => (a.pathText < b.pathText ? -1 : a.pathText > b.pathText ? 1 : 0));
-	const nearest: WorkspaceLine[] = [];
-	// In path order a line below another comes right after it: one pass keeps the topmost.
-	for (const each of below) {
-		const last = nearest.at(-1);
-		if (last === undefined || !each.pathText.startsWith(last.pathText)) nearest.push(each);
+/**
+ * For each of `rows`' workspaces, how many of the places it reaches (`open`) a nearer row of the same agent decides
+ * instead: each row walks up its own path to the agent's first row above it (the one it is nearer to), stopping at a
+ * Private place (no row above it reaches what is below), and adds its own `open` there.
+ */
+function nearer(
+	r: ListReads,
+	rows: readonly AgentGrant[],
+	open: ReadonlyMap<WorkspaceId, number>,
+): Map<WorkspaceId, number> {
+	const at = new Set(rows.map(({ line }) => line.workspace));
+	const decided = new Map<WorkspaceId, number>();
+	for (const { line } of rows) {
+		const own = open.get(line.workspace) ?? 0;
+		if (own === 0) continue;
+		for (let step: WorkspaceLine | undefined = line; step !== undefined && !step.private; ) {
+			step = parentOf(r, step);
+			if (step === undefined || !at.has(step.workspace)) continue;
+			decided.set(step.workspace, (decided.get(step.workspace) ?? 0) + own);
+			break;
+		}
 	}
-	return nearest;
-}
-
-/** Whether a row at `above` reaches `below` (a workspace under it): no Private workspace from `below` up to `above`. */
-function reaches(r: ListReads, below: WorkspaceLine, above: WorkspaceLine): boolean {
-	for (
-		let line: WorkspaceLine | undefined = below;
-		line !== undefined && line.workspace !== above.workspace;
-		line = parentOf(r, line)
-	) {
-		if (line.private) return false;
-	}
-	return true;
+	return decided;
 }
 
 /** `line`'s parent's line (`undefined` at Pi). */

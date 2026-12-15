@@ -3,12 +3,12 @@
 // people list) and its invite links, the people and groups picker) is one object per question and caller, shared by
 // every component and screen asking it (no screen id): its rows come whole and then as row diffs, in its order (the
 // things list nearest last by each row's `level`, the rest by key; a page sorts by name with `compareNames` of
-// `/v1/web`). A paged list (a Selection, the archive list) keeps its order fields and one object per screen (`screen`:
-// the screen's id, `useScreenId`), its rows a window a screen loads more of. The agents picker reads pages now
-// (`agents`): no window, no screen id, one object per workspace and caller. A workspace's children are its `Workspace`
-// hold's (`children`, `workspace.ts`). Filters are flat params: a kind's or interface's name (`kind`, `""`: any), where
-// things come from (`from`). Admitted for the caller present in its workspace, a person or a session's agents alike
-// (`PickerList`, `AgentsPicker` and `InviteLinks`: Share there, Admin; the archive list: present or inert there). The server side (who sees what) is the
+// `/v1/web`). A paged list (a Selection, the archive list, the agents picker) keeps its order fields and one object per
+// screen (`screen`: the screen's id, `useScreenId`), its rows a window a screen loads more of (the agents picker's over
+// the query its `search` sets). A workspace's children are its `Workspace` hold's (`children`, `workspace.ts`). Filters
+// are flat params: a kind's or interface's name (`kind`, `""`: any), where things come from (`from`). Admitted for the
+// caller present in its workspace, a person or a session's agents alike (`PickerList`, `AgentsPicker` and
+// `InviteLinks`: Share there, Admin; the archive list: present or inert there). The server side (who sees what) is the
 // things layer's World; the page side is `lists-page.ts`.
 //
 // Import order: `/v1` is the entry (see `contract.ts`).

@@ -45,6 +45,7 @@ import { thingsPlugin } from "../../src/things/plugin.ts";
 import { roleAt } from "../../src/things/role-at.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import type { World as Engine } from "../../src/things/world.ts";
+import { collected } from "../until.ts";
 import { Board, TestArea, TestSession } from "./kinds.ts";
 import { seeded } from "./seeded.ts";
 import { type World, worldWithEngine } from "./world.ts";
@@ -675,6 +676,140 @@ describe("what an agents offer costs", () => {
 				[partyKey(agent)],
 				"Team's row reaches Open",
 			);
+		} finally {
+			list?.detach();
+		}
+	});
+
+	// A row is nearer only to the agent's first row above it: a row two levels below decides nothing of the top row's
+	// places beside the middle one.
+	it("offers an agent through its top row beside two nested rows of its own", async () => {
+		const team = await plain(pi, "Team");
+		const open = await plain(team, "Open");
+		const area = await plain(team, "Area");
+		const deep = await plain(area, "Deep");
+		const elsewhere = await plain(pi, "Elsewhere");
+		const kim = await person("Kim");
+		for (const at of [open, deep]) await give(at, kim.party, "admin");
+		const at = await store.makeWorkspace(
+			{ kind: TestSession.name, workspace: elsewhere, name: "S", input: {}, by: BY },
+			context,
+		);
+		const agent = { kind: "agent", session: sessionOf(at) } as const;
+		await give(team, agent, "viewer");
+		await give(area, agent, "viewer");
+		await give(deep, agent, "none");
+		const list = await engine.attachList(
+			{ list: "agents", workspace: open, asker: kim.caller, query: "" },
+			{ advance() {}, end() {} },
+		);
+		try {
+			assert.deepEqual(
+				(list?.value as AgentPickRow[]).map(({ partyKey: key }) => key),
+				[partyKey(agent)],
+				"Team's row reaches Open beside Area",
+			);
+		} finally {
+			list?.detach();
+		}
+	});
+
+	// M2b recheck 3 (Astra must 1): each of an agent's rows scanned all its rows for the nearer ones (map, filter,
+	// sort): one agent with a row at each of N teams paid about N² reads of their lines.
+	it("reads an agent's rows' lines in proportion to its rows: 16, 32 and 64 teams with a row each", async (t: TestContext) => {
+		const kim = await person("Kim");
+		const elsewhere = await plain(pi, "Elsewhere");
+		const at = await store.makeWorkspace(
+			{ kind: TestSession.name, workspace: elsewhere, name: "Setup", input: {}, by: BY },
+			context,
+		);
+		const agent = { kind: "agent", session: sessionOf(at) } as const;
+		const granted = new Set<WorkspaceId>();
+		const get = engine.c.workspaces.get.bind(engine.c.workspaces);
+		let reads = 0;
+		// Every field read of the lines of the workspaces holding the agent's rows, through a keyed lookup.
+		t.mock.method(engine.c.workspaces, "get", (key: { readonly workspace: WorkspaceId }) => {
+			const line = get(key);
+			if (line === undefined || !granted.has(line.workspace)) return line;
+			return new Proxy(line, {
+				get(row, field) {
+					reads++;
+					return Reflect.get(row, field);
+				},
+			});
+		});
+		const samples: { readonly n: number; readonly open: number; readonly query: number }[] = [];
+		let first: WorkspaceId | undefined;
+		for (let n = 1; n <= 64; n++) {
+			const team = await plain(pi, `Team${n}`);
+			const area = await plain(team, `Area${n}`);
+			const project = await plain(area, `Project${n}`);
+			first ??= project;
+			await give(project, kim.party, "admin");
+			await give(team, agent, "viewer");
+			await give(area, agent, "none");
+			granted.add(team);
+			granted.add(area);
+			if (n !== 16 && n !== 32 && n !== 64) continue;
+			const counts: number[] = [];
+			for (const query of ["", "set"]) {
+				reads = 0;
+				const list = await engine.attachList(
+					{ list: "agents", workspace: first, asker: kim.caller, query },
+					{ advance() {}, end() {} },
+				);
+				try {
+					assert.deepEqual(list?.value, [], "the None at each area keeps Setup's agents out");
+				} finally {
+					list?.detach();
+				}
+				counts.push(reads);
+			}
+			samples.push({ n, open: counts[0]!, query: counts[1]! });
+		}
+		const [a, b, c] = samples as [(typeof samples)[0], (typeof samples)[0], (typeof samples)[0]];
+		for (const key of ["open", "query"] as const) {
+			const [low, high] = [(b[key] - a[key]) / 16, (c[key] - b[key]) / 32];
+			assert.equal(high, low, `${key}: the rows' line reads per team, at 32 and at 64: ${JSON.stringify(samples)}`);
+		}
+	});
+
+	// M2b recheck 3 (Astra must 2): the list's patch function shared its computation's closure, which held the rows
+	// found and their lines: an empty picker kept every refused agent's grant lines alive while open.
+	it("keeps none of its computation's rows or lines for its patches", async () => {
+		const kim = await person("Kim");
+		const elsewhere = await plain(pi, "Elsewhere");
+		const teams: WorkspaceId[] = [];
+		let first: WorkspaceId | undefined;
+		for (let n = 0; n < 16; n++) {
+			const team = await plain(pi, `Team${n}`);
+			const area = await plain(team, `Area${n}`);
+			const project = await plain(area, `Project${n}`);
+			first ??= project;
+			await store.setPrivate({ workspace: area, private: true }, context);
+			await give(project, kim.party, "admin");
+			const at = await store.makeWorkspace(
+				{ kind: TestSession.name, workspace: elsewhere, name: `Setup${n}`, input: {}, by: BY },
+				context,
+			);
+			await give(team, { kind: "agent", session: sessionOf(at) }, "viewer");
+			teams.push(team);
+		}
+		const lines = () => teams.map((workspace) => new WeakRef(engine.c.workspaces.get({ workspace })!));
+		/** Superseding each team's line (its facts: no list asked again), then how many old lines are still reachable. */
+		const kept = async (old: readonly WeakRef<object>[], at: number) => {
+			for (const row of teams)
+				await store.setFacts({ row, kind: TestArea.name, touchedAt: ids.epochMs(at) }, context);
+			await collected(old);
+			return old.filter((ref) => ref.deref() !== undefined).length;
+		};
+		const list = await engine.attachList(
+			{ list: "agents", workspace: first!, asker: kim.caller, query: "" },
+			{ advance() {}, end() {} },
+		);
+		try {
+			assert.deepEqual(list?.value, [], "the agents' rows at the teams stop at each Private area");
+			assert.equal(await kept(lines(), 2), 0, "the old team lines kept by the empty picker");
 		} finally {
 			list?.detach();
 		}

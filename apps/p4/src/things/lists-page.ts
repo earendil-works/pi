@@ -5,11 +5,11 @@
 // the hold's words: loading, unavailable (not present there; for the pickers, no Share there), failed (the hold itself
 // refused, its words), or ready with its rows: a whole list (`WholeHold`: things, the management listing, people, the
 // people and groups picker) with every row, one object for every component and screen asking it; a paged one
-// (`PagedHold`: the agents picker's read-now pages; a Selection and the archive list, one object per screen,
-// `useScreenId` or the `screen` a page-wide caller names) with the rows loaded so far, whether more follow and `more`
-// (a window told with no row while more follow asks its next page itself). The page sorts and filters whole lists
-// itself (`compareNames`, `matchesWords`). Filters take tokens and the hook sends their names. Hooks only, in the
-// base's page code (`/v1/web`).
+// (`PagedHold`: the agents picker, a Selection and the archive list, one object per screen, `useScreenId` or the
+// `screen` a page-wide caller names; the agents picker's window over the query it sends) with the rows loaded so far,
+// whether more follow and `more` (a window told with no row while more follow asks its next page itself). The page
+// sorts and filters whole lists itself (`compareNames`, `matchesWords`). Filters take tokens and the hook sends their
+// names. Hooks only, in the base's page code (`/v1/web`).
 
 import {
 	BACKGROUND_CONTEXT,
