@@ -127,7 +127,7 @@
 			}
 		},
 		{
-			"name": "Windows: APPDATA and LOCALAPPDATA",
+			"name": "Windows: LOCALAPPDATA holds data, state and cache; the config is in the home",
 			"platform": "win32",
 			"home": "C:\\Users\\ada",
 			"env": {
@@ -139,8 +139,8 @@
 			"expect": {
 				"pis": "D:\\Profiles\\ada\\Local\\Pi\\Pis",
 				"pi": {
-					"config": "D:\\Profiles\\ada\\Roaming\\Pi\\Server\\work",
-					"plugins": ["D:\\Profiles\\ada\\Roaming\\Pi\\Server\\work\\plugins", "D:\\Profiles\\ada\\Roaming\\Pi\\plugins"],
+					"config": "C:\\Users\\ada\\.config\\pi\\server\\work",
+					"plugins": ["C:\\Users\\ada\\.config\\pi\\server\\work\\plugins", "C:\\Users\\ada\\.config\\pi\\plugins"],
 					"data": "D:\\Profiles\\ada\\Local\\Pi\\Pis\\work",
 					"state": "D:\\Profiles\\ada\\Local\\Pi\\Logs\\Pis\\work",
 					"cache": "D:\\Profiles\\ada\\Local\\Pi\\Cache\\Pis\\work"
@@ -156,13 +156,13 @@
 			"name": "Windows: without the variables, their defaults under the home",
 			"platform": "win32",
 			"home": "C:\\Users\\ada",
-			"env": { "APPDATA": "Roaming" },
+			"env": { "LOCALAPPDATA": "Local" },
 			"pi": "default",
 			"expect": {
 				"pis": "C:\\Users\\ada\\AppData\\Local\\Pi\\Pis",
 				"pi": {
-					"config": "C:\\Users\\ada\\AppData\\Roaming\\Pi\\Server\\default",
-					"plugins": ["C:\\Users\\ada\\AppData\\Roaming\\Pi\\Server\\default\\plugins", "C:\\Users\\ada\\AppData\\Roaming\\Pi\\plugins"],
+					"config": "C:\\Users\\ada\\.config\\pi\\server\\default",
+					"plugins": ["C:\\Users\\ada\\.config\\pi\\server\\default\\plugins", "C:\\Users\\ada\\.config\\pi\\plugins"],
 					"data": "C:\\Users\\ada\\AppData\\Local\\Pi\\Pis\\default",
 					"state": "C:\\Users\\ada\\AppData\\Local\\Pi\\Logs\\Pis\\default",
 					"cache": "C:\\Users\\ada\\AppData\\Local\\Pi\\Cache\\Pis\\default"

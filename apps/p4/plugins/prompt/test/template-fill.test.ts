@@ -244,7 +244,7 @@ describe("which templates a send may use", () => {
 
 	it("the user's template of a name the project has too, once the project switch is off", async () => {
 		await putTemplate("review", "The project's review of $1.");
-		await putTemplate("review", "The user's review of $1.", join(t!.home, ".pi/p4/prompts"));
+		await putTemplate("review", "The user's review of $1.", join(t!.home, ".config/pi/prompts"));
 		assert.equal(said(await send(["/review auth.ts"])), "The project's review of auth.ts.", "the project's first");
 		const thing = await pis();
 		await (await t!.host.get(TemplatesStore, {}, context)).set({ thing, switches: { project: false } }, context);

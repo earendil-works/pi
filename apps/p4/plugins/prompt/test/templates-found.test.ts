@@ -55,13 +55,13 @@ async function listed() {
 
 describe("where prompt templates are found", () => {
 	it("finds the project's templates first, then the user's, each folder in name order", async () => {
-		await put("home/.pi/p4/prompts/b.md");
-		await put("home/.pi/p4/prompts/a.md");
+		await put("home/.config/pi/prompts/b.md");
+		await put("home/.config/pi/prompts/a.md");
 		await put("work/.pi/prompts/review.md");
 		assert.deepEqual(await listed(), [
 			["review", "project", "work/.pi/prompts/review.md"],
-			["a", "user", "home/.pi/p4/prompts/a.md"],
-			["b", "user", "home/.pi/p4/prompts/b.md"],
+			["a", "user", "home/.config/pi/prompts/a.md"],
+			["b", "user", "home/.config/pi/prompts/b.md"],
 		]);
 	});
 
@@ -105,7 +105,7 @@ describe("what a prompt template says", () => {
 
 	it("lists a project and a user template of one name both, the project's first", async () => {
 		const project = await put("work/.pi/prompts/commit.md", "The project's.\n");
-		const user = await put("home/.pi/p4/prompts/commit.md", "The user's.\n");
+		const user = await put("home/.config/pi/prompts/commit.md", "The user's.\n");
 		const found = await foundTemplates(where(), context);
 		assert.deepEqual(
 			found.templates.map(({ description, path }) => [description, path]),

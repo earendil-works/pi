@@ -1823,7 +1823,7 @@ which a watchdog kills when the worker dies without its close; on Windows only w
   reference is live with Work, refused otherwise (the MCP servers of `mcp.json` files named by URL).
 - **mcp.json** (`pi.mcp.files`, the mcp plugin; an `override` kind seeded in Pi, its title and the seeded thing
   "mcp.json"; version 2): while the agents hold one with Read, the servers of two `mcp.json` files run at each location
-  the session's conversations work at, on the session's worker: the machine's own `~/.pi/p4/mcp.json` (`machineFile`,
+  the session's conversations work at, on the session's worker: the machine's own `~/.config/pi/mcp.json` (`machineFile`,
   on unless set) and the project's `.pi/mcp.json` in the working folder (`projectFile`, off unless set: a folder's file
   starts programs as soon as a session works there). A stdio entry runs as a program started through
   `MachineProcesses`; an entry by URL (`url`) speaks Streamable HTTP through `MachineFetches` at the location, so its
@@ -5209,7 +5209,7 @@ one more when a report came during it), so a file created or removed changes the
 and at a request whose switches differ from the last read's; where the
 environment can't watch, at every request; a request with no environment at its place (Work withdrawn, the machine gone)
 gets only the server's file, the load letting the place's watchers and read go until a request has one again), in this
-order, by its switches: `serverGlobal`, the file of the server's machine's `~/.pi/p4` (the worker reads it directly);
+order, by its switches: `serverGlobal`, the file of the server's machine's `~/.config/pi` (the worker reads it directly);
 `machineGlobal`, the same folder's on the hands' machine through the request's environment, only when the hands are
 another machine (on This device it is the server's file, which `serverGlobal` alone decides); `workingFolder`, from `/`
 down to the working folder, each folder's file. A folder's file is the first that reads of pi's names, in pi's order:
@@ -5255,7 +5255,7 @@ sends nothing. The text is pi's (`formatSkillsForPrompt` with the read tool): "T
 instructions for specific tasks.", "Use the read tool to load a skill's file when the task matches its description.",
 the line on relative paths, then `<available_skills>` with each skill's `name`, `description` and `location` (its
 `SKILL.md`'s full path); the agent loads a skill with `read`, no tool of its own. Skills come only from the machine the
-conversation works on (never the server's, unless that is the machine): user skills from `~/.pi/p4/skills` and
+conversation works on (never the server's, unless that is the machine): user skills from `~/.config/pi/skills` and
 `~/.agents/skills` there; project skills from the working folder's `.pi/skills`, and `.agents/skills` in the working
 folder and each folder above it up to the git root (the nearest folder holding `.git`), else up to `/` (the home's
 `.agents/skills` counting as the user's only); in pi's order, project ones first. The server lists every one, also
@@ -5296,7 +5296,7 @@ its frontmatter, `</skill>`), read through the environment the conversation's to
 the skills thing the agents hold offers there (its switches, one per name: the skill `@` offered); a name not offered
 there (no skills thing held too) is unavailable, saying so. Prompt templates' two switches (`user`, `project`) are given by their Read tick, as skills'
 are, and turned in their Settings part the same way; a template is a person's to pick, so no section reaches the
-agents' prompt. Templates come only from the machine the conversation works on: user templates from `~/.pi/p4/prompts`
+agents' prompt. Templates come only from the machine the conversation works on: user templates from `~/.config/pi/prompts`
 there, project templates from the working folder's `.pi/prompts`; in each only the folder's direct `.md` files (pi's
 rule), links followed; the name is the file's less `.md`, the frontmatter gives `description` (else the body's first
 non-empty line, cut to 60 characters with `...`, as pi) and `argument-hint`, read by the frontmatter reader skills share

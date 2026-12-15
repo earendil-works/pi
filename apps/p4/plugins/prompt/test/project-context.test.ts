@@ -155,11 +155,11 @@ async function known(thing: AgentsFilesId, env: ExecutionEnv | undefined): Promi
 }
 
 /** The global file the tests write, as the section shows it. */
-const GLOBAL = () => shown("home/.pi/p4/AGENTS.md", "Answer briefly.");
+const GLOBAL = () => shown("home/.config/pi/AGENTS.md", "Answer briefly.");
 
 describe("the AGENTS.md files kind's harness part", () => {
 	it("puts the global file before the working folder's", async () => {
-		await write({ "home/.pi/p4/AGENTS.md": "Answer briefly.", "work/AGENTS.md": "Use pnpm." });
+		await write({ "home/.config/pi/AGENTS.md": "Answer briefly.", "work/AGENTS.md": "Use pnpm." });
 		assert.equal(
 			await renderedIn(await envIn("work")),
 			expected(GLOBAL(), shown("work/AGENTS.md", "Use pnpm.")),
@@ -180,7 +180,7 @@ describe("the AGENTS.md files kind's harness part", () => {
 	});
 
 	it("reads through a real environment on This device: the global file first, the working folder's last", async () => {
-		await write({ "home/.pi/p4/AGENTS.md": "Answer briefly.", "work/AGENTS.md": "Use pnpm." });
+		await write({ "home/.config/pi/AGENTS.md": "Answer briefly.", "work/AGENTS.md": "Use pnpm." });
 		await mkdir(join(folder, "work"), { recursive: true });
 		// The walk goes up to `/`: files in the folders above the test's folder may come between.
 		const text = await renderedIn(new NodeExecutionEnv({ cwd: join(folder, "work") }));
@@ -189,15 +189,18 @@ describe("the AGENTS.md files kind's harness part", () => {
 	});
 
 	it("reads the global file of both machines when the session works on another one, the server's first", async () => {
-		await write({ "home/.pi/p4/AGENTS.md": "Answer briefly.", "remote/.pi/p4/AGENTS.md": "Answer in German." });
+		await write({
+			"home/.config/pi/AGENTS.md": "Answer briefly.",
+			"remote/.config/pi/AGENTS.md": "Answer in German.",
+		});
 		assert.equal(
 			await renderedIn(await otherMachine("work", "remote")),
-			expected(GLOBAL(), shown("remote/.pi/p4/AGENTS.md", "Answer in German.")),
+			expected(GLOBAL(), shown("remote/.config/pi/AGENTS.md", "Answer in German.")),
 		);
 	});
 
 	it("reads both global files when the other machine's is at the same path", async () => {
-		await write({ "home/.pi/p4/AGENTS.md": "Answer briefly." });
+		await write({ "home/.config/pi/AGENTS.md": "Answer briefly." });
 		assert.equal(
 			await renderedIn(await otherMachine("work", "home")),
 			expected(GLOBAL(), GLOBAL()),
@@ -207,11 +210,11 @@ describe("the AGENTS.md files kind's harness part", () => {
 
 	// A request whose location is not known: the other machine is named by its environment's id (`other-machine`).
 	it("keys a file on the server's machine by its path, one on another machine by that machine and its path", async () => {
-		await write({ "home/.pi/p4/AGENTS.md": "Answer briefly.", "work/AGENTS.md": "Use pnpm." });
+		await write({ "home/.config/pi/AGENTS.md": "Answer briefly.", "work/AGENTS.md": "Use pnpm." });
 		const env = await otherMachine("work", "home");
 		const thing = await n.thingIn(s1, "AGENTS.md files");
 		await known(thing, env);
-		const global = join(folder, "home/.pi/p4/AGENTS.md");
+		const global = join(folder, "home/.config/pi/AGENTS.md");
 		await n.giving({ session: S1, workspace: s1 }, [thing], async (part) =>
 			assert.deepEqual(
 				fileKeys(part),
@@ -222,16 +225,22 @@ describe("the AGENTS.md files kind's harness part", () => {
 	});
 
 	it("leaves out the server's global file with its switch off", async () => {
-		await write({ "home/.pi/p4/AGENTS.md": "Answer briefly.", "remote/.pi/p4/AGENTS.md": "Answer in German." });
+		await write({
+			"home/.config/pi/AGENTS.md": "Answer briefly.",
+			"remote/.config/pi/AGENTS.md": "Answer in German.",
+		});
 		assert.equal(
 			await renderedIn(await otherMachine("work", "remote"), { serverGlobal: false }),
-			expected(shown("remote/.pi/p4/AGENTS.md", "Answer in German.")),
+			expected(shown("remote/.config/pi/AGENTS.md", "Answer in German.")),
 			"the server's global file follows its switch",
 		);
 	});
 
 	it("leaves out the session machine's global file with its switch off", async () => {
-		await write({ "home/.pi/p4/AGENTS.md": "Answer briefly.", "remote/.pi/p4/AGENTS.md": "Answer in German." });
+		await write({
+			"home/.config/pi/AGENTS.md": "Answer briefly.",
+			"remote/.config/pi/AGENTS.md": "Answer in German.",
+		});
 		assert.equal(
 			await renderedIn(await otherMachine("work", "remote"), { machineGlobal: false }),
 			expected(GLOBAL()),
@@ -240,7 +249,7 @@ describe("the AGENTS.md files kind's harness part", () => {
 	});
 
 	it("on This device, leaves out the global file with the server's switch off", async () => {
-		await write({ "home/.pi/p4/AGENTS.md": "Answer briefly." });
+		await write({ "home/.config/pi/AGENTS.md": "Answer briefly." });
 		assert.equal(
 			await renderedIn(await envIn("work"), { serverGlobal: false }),
 			undefined,
@@ -249,12 +258,12 @@ describe("the AGENTS.md files kind's harness part", () => {
 	});
 
 	it("on This device, keeps the global file with the session machine's switch off", async () => {
-		await write({ "home/.pi/p4/AGENTS.md": "Answer briefly." });
+		await write({ "home/.config/pi/AGENTS.md": "Answer briefly." });
 		assert.equal(await renderedIn(await envIn("work"), { machineGlobal: false }), expected(GLOBAL()));
 	});
 
 	it("reads by the nearest one held: a nearer one replaces Pi's", async () => {
-		await write({ "home/.pi/p4/AGENTS.md": "Answer briefly.", "work/AGENTS.md": "Use pnpm." });
+		await write({ "home/.config/pi/AGENTS.md": "Answer briefly.", "work/AGENTS.md": "Use pnpm." });
 		const env = await envIn("work");
 		const one = await n.host.get(OneThing, { kind: AgentsFilesKind.name }, context);
 		const pi = ids.thing(await until(one.thing, (id) => id !== "", within("Pi's", context)), AgentsFilesKind);
@@ -272,7 +281,7 @@ describe("the AGENTS.md files kind's harness part", () => {
 	});
 
 	it("leaves out the working folder's files with their switch off", async () => {
-		await write({ "home/.pi/p4/AGENTS.md": "Answer briefly.", "work/AGENTS.md": "Use pnpm." });
+		await write({ "home/.config/pi/AGENTS.md": "Answer briefly.", "work/AGENTS.md": "Use pnpm." });
 		assert.equal(
 			await renderedIn(await envIn("work"), { workingFolder: false }),
 			expected(GLOBAL()),
@@ -281,12 +290,12 @@ describe("the AGENTS.md files kind's harness part", () => {
 	});
 
 	it("reads only the server's global file when the session has no machine", async () => {
-		await write({ "home/.pi/p4/AGENTS.md": "Answer briefly." });
+		await write({ "home/.config/pi/AGENTS.md": "Answer briefly." });
 		assert.equal(await renderedIn(undefined), expected(GLOBAL()));
 	});
 
 	it("follows a switch turned since the part was given", async () => {
-		await write({ "home/.pi/p4/AGENTS.md": "Answer briefly.", "work/AGENTS.md": "Use pnpm." });
+		await write({ "home/.config/pi/AGENTS.md": "Answer briefly.", "work/AGENTS.md": "Use pnpm." });
 		const env = await envIn("work");
 		const ann = await n.person("Ann", s1);
 		const thing = await n.thingIn(s1, "AGENTS.md files");
@@ -309,12 +318,12 @@ describe("the AGENTS.md files kind's harness part", () => {
 
 	it("reads the global AGENTS.override.md in place of the global AGENTS.md", async () => {
 		await write({
-			"home/.pi/p4/AGENTS.override.md": "Answer in German.",
-			"home/.pi/p4/AGENTS.md": "Answer briefly.",
+			"home/.config/pi/AGENTS.override.md": "Answer in German.",
+			"home/.config/pi/AGENTS.md": "Answer briefly.",
 		});
 		assert.equal(
 			await renderedIn(await envIn("work")),
-			expected(shown("home/.pi/p4/AGENTS.override.md", "Answer in German.")),
+			expected(shown("home/.config/pi/AGENTS.override.md", "Answer in German.")),
 		);
 	});
 
@@ -337,8 +346,11 @@ describe("the AGENTS.md files kind's harness part", () => {
 	});
 
 	it("reads the global CLAUDE.md when there is no global AGENTS.md", async () => {
-		await write({ "home/.pi/p4/CLAUDE.md": "Answer briefly." });
-		assert.equal(await renderedIn(await envIn("work")), expected(shown("home/.pi/p4/CLAUDE.md", "Answer briefly.")));
+		await write({ "home/.config/pi/CLAUDE.md": "Answer briefly." });
+		assert.equal(
+			await renderedIn(await envIn("work")),
+			expected(shown("home/.config/pi/CLAUDE.md", "Answer briefly.")),
+		);
 	});
 
 	it("reads the files again at each request: an edited file shows up in the next one", async () => {
@@ -400,17 +412,17 @@ describe("the AGENTS.md files kind's harness part", () => {
 	);
 
 	it("shows the global file once when the agent works in its folder", async () => {
-		await write({ "home/.pi/p4/AGENTS.md": "Answer briefly." });
+		await write({ "home/.config/pi/AGENTS.md": "Answer briefly." });
 		assert.equal(
-			await renderedIn(await envIn("home/.pi/p4")),
+			await renderedIn(await envIn("home/.config/pi")),
 			expected(GLOBAL()),
 			"a folder reached twice is read once",
 		);
 	});
 
 	it("shows the global file once, at its own path, when the working folder is a link to its folder", async () => {
-		await write({ "home/.pi/p4/AGENTS.md": "Answer briefly." });
-		await symlink(join(folder, "home/.pi/p4"), join(folder, "linked"));
+		await write({ "home/.config/pi/AGENTS.md": "Answer briefly." });
+		await symlink(join(folder, "home/.config/pi"), join(folder, "linked"));
 		assert.equal(await renderedIn(await envIn("linked")), expected(GLOBAL()), "a linked folder is read once");
 	});
 
@@ -433,7 +445,7 @@ describe("the AGENTS.md files kind's harness part", () => {
 
 	it("watches every folder's CLAUDE.md, so one created later is noticed", async () => {
 		const targets = (await watchTargets(await envIn("work"), true, context)).map(({ path }) => path);
-		for (const path of ["home/.pi/p4/CLAUDE.md", "CLAUDE.md", "work/CLAUDE.md"]) {
+		for (const path of ["home/.config/pi/CLAUDE.md", "CLAUDE.md", "work/CLAUDE.md"]) {
 			assert.ok(targets.includes(join(folder, path)), `${path} is watched`);
 		}
 	});

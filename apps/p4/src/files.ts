@@ -104,8 +104,8 @@ export function piDirsOn(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, home
 /**
  * The folders the Pis on `platform` keep their files in, by kind, for the user whose home is `home`, in pi-env's family
  * folders (`piFoldersOn`, its `docs/paths.md`): the config in the servers' folder, which holds the Pis' folders alone,
- * `Server` on Windows and `server` elsewhere (macOS's `~/.config/pi` follows the XDG spelling); the rest in `Pis` on
- * macOS and Windows, `pis` elsewhere.
+ * `server` (the config family folder follows the XDG spelling on every system); the rest in `Pis` on macOS and Windows, `pis`
+ * elsewhere.
  */
 export function pisDirsOn(
 	platform: NodeJS.Platform,
@@ -116,7 +116,7 @@ export function pisDirsOn(
 	const path = platform === "win32" ? win32 : posix;
 	const titled = platform === "darwin" || platform === "win32" ? "Pis" : "pis";
 	return {
-		config: path.join(folders.config, platform === "win32" ? "Server" : "server"),
+		config: path.join(folders.config, "server"),
 		data: path.join(folders.data, titled),
 		state: path.join(folders.state, titled),
 		cache: path.join(folders.cache, titled),
@@ -382,10 +382,10 @@ async function checkParent(dir: string, own: number): Promise<void> {
 /**
  * Windows: no owner or mode Node can read or set (`stat` answers 0o666 for every file, `chmod` only flips read-only),
  * so a Pi's directories are the owner's through the profile's access list, which keeps everything under `%USERPROFILE%`
- * to the user, SYSTEM and Administrators, as p4's default directories are (`%APPDATA%`, `%LOCALAPPDATA%`). Each is
- * made when missing and refused as p4's own place (`checkOwnPlace`); a data directory outside the profile is warned
- * about, not refused (`warnOutsideProfile`): the owner may have restricted it. The channels need no path check: a
- * pipe's name is a hash (`local-pipe.ts`).
+ * to the user, SYSTEM and Administrators, as p4's default directories are (`<home>\.config\pi`, `%LOCALAPPDATA%`).
+ * Each is made when missing (missing parents in the same make) and refused as p4's own place (`checkOwnPlace`); a data
+ * directory outside the profile is warned about, not refused (`warnOutsideProfile`): the owner may have restricted it.
+ * The channels need no path check: a pipe's name is a hash (`local-pipe.ts`).
  */
 const WINDOWS_DIRS: DirRules = {
 	open: async (dirs) => ({

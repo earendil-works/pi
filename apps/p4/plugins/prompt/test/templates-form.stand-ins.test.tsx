@@ -29,8 +29,8 @@ const NO_ROUTE = { value: undefined, inner: [], go: () => {}, replace: () => {} 
 
 /** The templates' files: the working folder's review, the user's commit and their review of the same name. */
 const REVIEW = `${WORK}/.pi/prompts/review.md`;
-const COMMIT = "/home/anna/.pi/p4/prompts/commit.md";
-const TAKEN = "/home/anna/.pi/p4/prompts/review.md";
+const COMMIT = "/home/anna/.config/pi/prompts/commit.md";
+const TAKEN = "/home/anna/.config/pi/prompts/review.md";
 
 /** The user's templates, found at every location. */
 const USERS: FoundTemplates["templates"] = [

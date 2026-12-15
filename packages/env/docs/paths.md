@@ -1,26 +1,29 @@
 # Where Pi's tools keep their files
 
 Every Pi tool (p4, pi-env, the Mac app) puts each kind of file where its platform expects it: Apple's folders on
-macOS, the XDG base directories on Linux, `%APPDATA%` and `%LOCALAPPDATA%` on Windows. Going against a platform's
-conventions costs in ways the tools can't control (backups of caches and logs, cleaners and uninstallers that miss the
-files, logs missing from Console); handling the differences is code the tools own.
+macOS, the XDG base directories on Linux, `%LOCALAPPDATA%` on Windows; on macOS and Windows the config is in
+`~/.config/pi`, the XDG default. Going against a platform's conventions costs in ways the tools can't control (backups of caches and logs,
+cleaners and uninstallers that miss the files, logs missing from Console); handling the differences is code the tools
+own.
 
 This table is the one statement of the layout. p4 (`apps/p4/src/files.ts`) and pi-env (`daemon/src/paths.rs`,
 `src/paths.ts`) implement it, and their tests check them against the shared fixture
 [`platform-paths.json`](platform-paths.json). Nothing else hardcodes a path: docs,
-scripts and agents ask the tool (`p4 paths`, `pi-env paths`). Two rows are another program's, outside the fixture:
-the Mac app's own files (the app) and the command-line install (pi.dev's installer, `apps/p4/docs/install.md`).
+scripts and agents ask the tool (`p4 paths`, `pi-env paths`). Three rows are outside the fixture: the agents' files
+(p4's prompt and mcp plugins, read on the machine the agents work on), the Mac app's own files (the app) and the
+command-line install (pi.dev's installer, `apps/p4/docs/install.md`).
 
 ## The layout
 
 A Pi is one person's p4 server; `<name>` is its name, `default` unless chosen. A folder named after a Pi uses the
 name exactly (Pi names are lower case). The folders the tools name themselves are Title Case on macOS and Windows,
-lower case on Linux.
+lower case on Linux and in the config family folder everywhere (it follows the XDG spelling).
 
 | What | macOS | Linux and Android | Windows |
 | --- | --- | --- | --- |
-| Config any Pi tool may read, the config family folder (`plugins/` every Pi loads) | `~/.config/pi` | `$XDG_CONFIG_HOME/pi` | `%APPDATA%\Pi` |
-| A Pi's own config (`pi.json`, `plugins/`) | `~/.config/pi/server/<name>` | `$XDG_CONFIG_HOME/pi/server/<name>` | `%APPDATA%\Pi\Server\<name>` |
+| Config any Pi tool may read, the config family folder (`plugins/` every Pi loads) | `~/.config/pi` | `$XDG_CONFIG_HOME/pi` | `%USERPROFILE%\.config\pi` |
+| The agents' files (`AGENTS.md`, `mcp.json`, `skills/`, `prompts/`), on every machine the agents work on | `~/.config/pi` | `~/.config/pi` | `%USERPROFILE%\.config\pi` |
+| A Pi's own config (`pi.json`, `plugins/`) | `~/.config/pi/server/<name>` | `$XDG_CONFIG_HOME/pi/server/<name>` | `%USERPROFILE%\.config\pi\server\<name>` |
 | A Pi's data (stores, sign-ins, sockets) | `~/Library/Application Support/Pi/Pis/<name>` | `$XDG_DATA_HOME/pi/pis/<name>` | `%LOCALAPPDATA%\Pi\Pis\<name>` |
 | A Pi's state (its log, `logs/server.log`) | `~/Library/Logs/Pi/Pis/<name>` | `$XDG_STATE_HOME/pi/pis/<name>` | `%LOCALAPPDATA%\Pi\Logs\Pis\<name>` |
 | A Pi's cache (Node's compile cache) | `~/Library/Caches/Pi/Pis/<name>` | `$XDG_CACHE_HOME/pi/pis/<name>` | `%LOCALAPPDATA%\Pi\Cache\Pis\<name>` |
@@ -32,9 +35,10 @@ lower case on Linux.
 
 - **The variables.** On Linux and Android each `XDG_*_HOME` that is an absolute path moves its kind; unset, empty or
   relative, its default is used (`~/.config`, `~/.local/share`, `~/.local/state`, `~/.cache`). On Windows the same
-  holds for `APPDATA` and `LOCALAPPDATA` (defaults `<home>\AppData\Roaming`, `<home>\AppData\Local`). macOS reads no
-  variable: an app started from Finder does not see a shell's variables, and the Mac app and `p4` in Terminal must find
-  one Pi in one place. Every other POSIX system follows Linux.
+  holds for `LOCALAPPDATA` (default `<home>\AppData\Local`); the config is `.config\pi` in the home, one tree with
+  macOS's and Linux's default, made with its parents in one make. macOS reads no variable: an app started from Finder does not see a shell's
+  variables, and the Mac app and `p4` in Terminal must find one Pi in one place. Every other POSIX system follows
+  Linux.
 - **pi-env reads no `XDG_*` variable.** Its folders are the Linux defaults, whatever the variables say: its commands
   run from login shells, plain `ssh host command`s, cron and service managers, which set the variables differently or
   not at all, and each must find the one enrollment (one shell's install would otherwise enroll the machine again,
@@ -45,23 +49,27 @@ lower case on Linux.
 - **One folder.** `p4 --dir <path>` keeps all of a Pi's kinds in that folder (its log in `logs/`, its cache in
   `cache/`), `pi-env --state <dir>` all of pi-env's.
 - **Config folders by reach.** What a person writes lives in the config family folder. What every Pi reads is at
-  its top (`plugins/`; the agents' `AGENTS.md`, `skills/`, `prompts/` and `mcp.json`, planned); what one tool reads
-  alone is in that tool's folder: a Pi's own in `server/<name>`, pi-env's in `env` (planned: it reads no config).
-  `server` holds the Pis' folders alone. A Pi reads its own folder, then the family folder. Folders of entries
+  its top (`plugins/`); the agents' files are in `~/.config/pi`, the family folder's default place (below); what one
+  tool reads alone is in that tool's folder: a Pi's own in `server/<name>`, pi-env's in `env` (planned: it reads no
+  config). `server` holds the Pis' folders alone. A Pi reads its own folder, then the family folder. Folders of entries
   combine, an entry of one name taken from the most specific folder that has it, as a whole file is: every Pi loads
   the plugins of both plugin roots, of two with one name its own (the other is reported as a discovery problem). `pi.json` is read from the Pi's own folder only (its
   one key, `port`, is the Pi's own); a key at several levels would take the most specific `pi.json`, whole (planned,
   with the first such key). `--dir` reads no shared
   folder. The config holds no data and no secret: it is the part a person may keep in a dotfiles repository.
+- **The agents' files** are read through the environment of the machine the agents work on (on another machine,
+  pi-env's daemon there), always in `~/.config/pi` in its home (`%USERPROFILE%\.config\pi` on Windows): the home is
+  what every login shell, `ssh` command and service manager agrees on, as for pi-env's own folders. Where
+  `XDG_CONFIG_HOME` names another folder than `~/.config`, a Linux machine's Pi reads its own config and its plugins
+  there and its agents' files in `~/.config/pi`.
 - **The Pis of a machine** are the folders with a Pi's name in the Pis' data folder (`…/Pi/Pis`, `…/pi/pis`). The
   vault's key folders (`.<name>.secrets-key-*`) lie beside a Pi's data folder there.
-- **The `Pis`, `Server` and `Env` levels** keep each tool's folders apart under the family folder: a Pi may be named
+- **The `Pis`, `server` and `Env` levels** keep each tool's folders apart under the family folder: a Pi may be named
   `env` or `tools`.
 - **pi-env deployed over SSH** to another machine goes where that machine's system puts it: pi-env's probe reports
   the remote system, its home and (Windows) `LOCALAPPDATA`, and the column of that system applies. The binary is `pi-env-<content hash>` (`.exe` on Windows) in the Tools folder.
-- **Not in the layout yet:** the coding agent's `~/.pi/agent` and p4's files for the agents in `~/.pi/p4`
-  (`AGENTS.md`, `mcp.json`, `skills/`, `prompts/`, read on every machine the agents work on) move later, under the same
-  rules: the agents' files to the config family folder.
+- **Not in the layout yet:** the coding agent's `~/.pi/agent`, and the files the composer uploads to the session's
+  machine, `~/.pi/p4/uploads`.
 - On macOS everything but the settings, logs and caches is one tree, `~/Library/Application Support/Pi/`. Time
   Machine skips `~/Library/Logs` and `~/Library/Caches`.
 
@@ -84,4 +92,6 @@ path itself.
 
 The old places were `~/.pi/p4/<name>` (a Pi, every kind in one folder) and `~/.pi/env` (pi-env). A Pi of the old
 layout is moved by hand (p4's README). A machine enrolled with pi-env in `~/.pi/env` keeps it ([agent.md](agent.md)). The pi-env binaries under `~/.pi/mobile/tools` on remote machines are left; a deploy puts the
-next one in the Tools folder.
+next one in the Tools folder. The agents' files in `~/.pi/p4` (`AGENTS.md`, `mcp.json`, `skills/`, `prompts/`) move
+by hand to `~/.config/pi` on each machine, and a Pi's config on Windows from `%APPDATA%\Pi` to
+`%USERPROFILE%\.config\pi`, every Pi stopped.

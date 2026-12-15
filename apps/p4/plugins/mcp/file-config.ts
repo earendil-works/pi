@@ -1,4 +1,4 @@
-// Checks the `mcp.json` files a session's worker reads: the machine's (`~/.pi/p4/mcp.json`) and the project's. Both are
+// Checks the `mcp.json` files a session's worker reads: the machine's (`~/.config/pi/mcp.json`) and the project's. Both are
 // untrusted (whoever can write the machine's files wrote them, and the agents can edit them), so they may only reach
 // what the agents already reach from where they work: stdio servers, run with the machine's own environment, and
 // servers by URL, whose requests leave from the location's machine and whose sign-in is the MCP files thing's, by the

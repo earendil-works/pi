@@ -93,7 +93,7 @@ export const AgentsFilesId = str<AgentsFilesId>();
 
 /** A skills thing's switches, each saying whether its skills reach the agents' prompt. */
 const SKILLS_SWITCHES = {
-	/** The user's skills on the session's machine: `~/.pi/p4/skills` and `~/.agents/skills`. */
+	/** The user's skills on the session's machine: `~/.config/pi/skills` and `~/.agents/skills`. */
 	user: bool(),
 	/** The project's skills: the working folder's `.pi/skills`, `.agents/skills` from it up to the git root. */
 	project: bool(),
@@ -138,7 +138,7 @@ export const SkillsId = str<SkillsId>();
 
 /** A prompt templates thing's switches, each saying whether its templates are offered. */
 const TEMPLATES_SWITCHES = {
-	/** The user's templates on the session's machine: `~/.pi/p4/prompts`. */
+	/** The user's templates on the session's machine: `~/.config/pi/prompts`. */
 	user: bool(),
 	/** The project's templates: the working folder's `.pi/prompts`. */
 	project: bool(),

@@ -86,8 +86,8 @@ async function filesWorld(
 	homeBefore = process.env.HOME;
 	// This device resolves `~` with the home of the process (the worker inherits it).
 	process.env.HOME = home;
-	await mkdir(join(home, ".pi/p4"), { recursive: true });
-	await writeFile(join(home, ".pi/p4/mcp.json"), JSON.stringify({ mcpServers: servers }));
+	await mkdir(join(home, ".config/pi"), { recursive: true });
+	await writeFile(join(home, ".config/pi/mcp.json"), JSON.stringify({ mcpServers: servers }));
 	const work = join(folder, "work");
 	await mkdir(work, { recursive: true });
 	const made = { path: [] as WorkspaceId[] };

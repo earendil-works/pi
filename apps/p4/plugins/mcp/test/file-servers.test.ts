@@ -76,7 +76,7 @@ beforeEach(async () => {
 	process.env.HOME = join(folder, "home");
 	pids = join(folder, "pids");
 	await mkdir(pids);
-	await mkdir(join(folder, "home/.pi/p4"), { recursive: true });
+	await mkdir(join(folder, "home/.config/pi"), { recursive: true });
 	work = await workIn("work");
 	locations = { [ROOT_CONVERSATION]: work };
 	withdrawn = false;
@@ -155,7 +155,7 @@ function fake(more: readonly string[] = [], extra: object = {}): object {
 
 /** Writes the machine's file with `servers`. */
 async function machineFile(servers: Record<string, object>): Promise<void> {
-	await writeFile(join(folder, "home/.pi/p4/mcp.json"), JSON.stringify({ mcpServers: servers }));
+	await writeFile(join(folder, "home/.config/pi/mcp.json"), JSON.stringify({ mcpServers: servers }));
 }
 
 /** Writes the project's file at `location` with `servers`. */
@@ -311,7 +311,7 @@ describe("a server of the machine's mcp.json", () => {
 		assert.deepEqual(files.runsAt(work), []);
 		await machineFile({ fake: fake() });
 		await connected("fake");
-		await rm(join(folder, "home/.pi/p4/mcp.json"));
+		await rm(join(folder, "home/.config/pi/mcp.json"));
 		await running(0);
 		assert.deepEqual(files.runsAt(work), []);
 	});
@@ -332,7 +332,7 @@ describe("a server of the machine's mcp.json", () => {
 			read?.problems[0]?.reason ?? "",
 			/"headers" is refused: a file doesn't choose where a credential goes/,
 		);
-		await writeFile(join(folder, "home/.pi/p4/mcp.json"), "{ not json");
+		await writeFile(join(folder, "home/.config/pi/mcp.json"), "{ not json");
 		const broken = await placeState(
 			work,
 			(now) => now.kind === "read" && now.files[0]?.problems[0]?.reason.startsWith("not JSON") === true,

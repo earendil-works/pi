@@ -63,7 +63,7 @@ beforeEach(async () => {
 	home = process.env.HOME;
 	// This device resolves `~` with the home of the process (Node's `homedir()`, a daemon started from it).
 	process.env.HOME = join(folder, "home");
-	await mkdir(join(folder, "home/.pi/p4"), { recursive: true });
+	await mkdir(join(folder, "home/.config/pi"), { recursive: true });
 	pids = join(folder, "pids");
 	await mkdir(pids);
 	await mkdir(join(folder, "work"));
@@ -97,7 +97,7 @@ function fake(more: readonly string[] = []): object {
 
 /** Writes the machine's file with `servers`. */
 async function machineFile(servers: Record<string, object>): Promise<void> {
-	await writeFile(join(folder, "home/.pi/p4/mcp.json"), JSON.stringify({ mcpServers: servers }));
+	await writeFile(join(folder, "home/.config/pi/mcp.json"), JSON.stringify({ mcpServers: servers }));
 }
 
 /** The process ids of the fake servers still running. */

@@ -105,8 +105,8 @@ async function templatesWorld(viewport: Viewport): Promise<TemplatesWorld> {
 		},
 		context,
 	);
-	const commit = await put(join(page.server.home, ".pi/p4/prompts/commit.md"), "Writes commits.\n");
-	const taken = await put(join(page.server.home, ".pi/p4/prompts/review.md"), "The user's review.\n");
+	const commit = await put(join(page.server.home, ".config/pi/prompts/commit.md"), "Writes commits.\n");
+	const taken = await put(join(page.server.home, ".config/pi/prompts/review.md"), "The user's review.\n");
 	const one = await page.server.host.get(OneThing, { kind: TemplatesKind.name }, context);
 	// The seeded thing of the prompt templates kind.
 	const thing = (await until(one.thing, (id) => id !== "", within("Pi's prompt templates", context))) as TemplatesId;
