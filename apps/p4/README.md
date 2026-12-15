@@ -18,6 +18,8 @@ p4 apply           build the plugins changed since the start or the last apply, 
                    base files changed since the start ("restart needed": `p4 restart` applies them)
 p4 list            the Pis on this machine and their state (--json: as one JSON object, for the apps that read it)
 p4 paths           where the Pi keeps its files (--json: as one JSON object)
+p4 plugin check    check a plugin's repository (the working folder by default) as p4 would load it, no Pi asked: one
+                   line per finding (--json: the findings), exit 1 on an error
 ```
 
 `--pi <name>` names a Pi; without an option it is the default Pi, named `default`, on port 8799. A Pi keeps each kind

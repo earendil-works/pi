@@ -48,6 +48,7 @@ import {
 	serverSocket,
 	supervisorSocket,
 } from "./local-socket.ts";
+import { type CommandRun, pluginCheckCommand } from "./plugin-kit/commands.ts";
 import { type RunningServer, type ServerEnd, startServer } from "./server.ts";
 import { watchStalls } from "./stall-watch.ts";
 import { startCheck } from "./start-check.ts";
@@ -73,6 +74,9 @@ Commands:
   apply      Build the plugins changed since the server started or last applied, and roll them out to it and its workers
   list       The Pis on this machine and their state
   paths      Where the Pi keeps its files: config, its plugin roots (its own first), data, state (its log), cache
+  plugin check [<folder>] [--json]
+             Check a plugin's repository (the working folder by default) as p4 would load it: one line per finding,
+             or the findings as JSON; exit 1 on an error
   restore    Make a new Pi from a backup and start it, as plain p4 does (its port and the restored owner's sign-in
              link). Without --from it starts the new Pi and asks: a folder on this computer, your Radius account
              (--radius: without asking; signs this Pi in to Radius, printing a code to approve, when it isn't), or a
@@ -86,7 +90,7 @@ Options:
   --port <n>    The port for this start (also restore's), on 127.0.0.1 (0: a free one). Without it a Pi listens on its own port:
                 ${DEFAULT_PORT} for the default Pi, else a free one taken at its first start and kept
   --wait <s>    For stop and restart: how long the server gets to stop before it is killed (at least 1; default 10)
-  --json        For paths and list: print one JSON object
+  --json        For paths, list and plugin check: print JSON
   --from <path> For restore: a backup folder on this computer
   --radius      For restore: your Radius account
   --device <id> For restore: whose backup, when the folder holds several Pis'
@@ -195,14 +199,16 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 	if (process.platform === "win32") console.error(WINDOWS_IN_PROGRESS);
 	// A trust boundary: the command line.
 	const starts = command === "start" || command === "server" || command === "restart" || command === "restore";
-	if (rest.length > 0 || (flags.pi !== undefined && flags.dir !== undefined)) usage();
+	// Only `plugin` takes words after the command (its verb and the verb's own).
+	if ((rest.length > 0 && command !== "plugin") || (flags.pi !== undefined && flags.dir !== undefined)) usage();
 	if (flags.pi !== undefined && !isPiName(flags.pi)) usage();
 	if (flags.port !== undefined && !(starts && /^\d{1,5}$/.test(flags.port) && Number(flags.port) <= 65535)) usage();
 	const stops = command === "stop" || command === "restart";
 	// At least 1 s: a shorter wait would give a healthy server's first answer no time, and kill it unasked.
 	if (flags.wait !== undefined && !(stops && /^\d{1,4}(\.\d+)?$/.test(flags.wait) && Number(flags.wait) >= 1)) usage();
 	if (command === "list" && (flags.pi !== undefined || flags.dir !== undefined)) usage();
-	if (flags.json === true && command !== "paths" && command !== "list") usage();
+	// `plugin`'s verbs say whether they take it.
+	if (flags.json === true && command !== "paths" && command !== "list" && command !== "plugin") usage();
 	const restores = command === "restore";
 	const restoreFlags = flags.from !== undefined || flags.radius === true || flags.device !== undefined;
 	if ((restoreFlags && !restores) || (flags.from !== undefined && flags.radius === true)) usage();
@@ -224,6 +230,7 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 		else if (command === "apply") await apply(dirs.data);
 		else if (command === "list") await list(flags.json === true);
 		else if (command === "paths") paths(dirs, flags.json === true);
+		else if (command === "plugin") await pluginCommand(rest, flags);
 		else if (command === "restore") {
 			if (flags.from !== undefined) await requireMissingOrEmpty(dirs.data);
 			await restore(dirs, port, fromFlags(flags), flags.device);
@@ -547,6 +554,45 @@ async function apply(path: string): Promise<void> {
 	for (const line of applied.lines) console.log(line);
 	if (applied.stopped !== null) throw new Error(`p4: the apply stopped at its ${applied.stopped.step} step`);
 	console.log("applied");
+}
+
+/** One verb of `p4 plugin`: the words it takes after it, the flags it takes, and its body. */
+type PluginVerb = {
+	readonly args: { readonly min: number; readonly max: number };
+	/** The flags it takes besides none (`--pi` and `--dir` only where it asks a Pi). */
+	readonly flags: readonly (keyof Flags)[];
+	run(args: readonly string[], flags: Flags): Promise<CommandRun>;
+};
+
+/**
+ * `p4 plugin`'s verb `name`, or `undefined` for none p4 has. A function, not a table: the command runs at this
+ * module's top, before a constant below it is made.
+ */
+function pluginVerb(name: string | undefined): PluginVerb | undefined {
+	switch (name) {
+		case "check":
+			return {
+				args: { min: 0, max: 1 },
+				flags: ["json"],
+				run: ([folder = "."], flags) => pluginCheckCommand(folder, flags.json === true, version(), context),
+			};
+		default:
+			return undefined;
+	}
+}
+
+/**
+ * `p4 plugin <verb> [words…]`: the verb's body with its words, its output printed and its exit code taken. A verb
+ * p4 doesn't have, a word count or a flag it doesn't take is refused with the usage.
+ */
+async function pluginCommand([verb, ...args]: readonly string[], flags: Flags): Promise<void> {
+	const known = pluginVerb(verb);
+	if (known === undefined || args.length < known.args.min || args.length > known.args.max) usage();
+	const given = (Object.keys(flags) as (keyof Flags)[]).filter((flag) => flags[flag] !== undefined);
+	if (given.some((flag) => !known.flags.includes(flag))) usage();
+	const { output, code } = await known.run(args, flags);
+	process.stdout.write(output);
+	process.exitCode = code;
 }
 
 /**

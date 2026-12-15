@@ -55,7 +55,7 @@ p4's own compiler options and rules. Keep them: TypeScript checks another plugin
 resolve p4 from `node_modules` as anyone who installs it does, without `--conditions=source`.
 `--import @earendil-works/p4/v1/testing/register` strips the types of another plugin's contract installed from npm
 (plugins ship as source, and Node strips no file under `node_modules`); ESM only, so the package is `"type":
-"module"` (`pi:testing` "Commands", `docs/testing.md`). `p4 plugin check` (planned) reads the files only and says what
+"module"` (`pi:testing` "Commands", `docs/testing.md`). `p4 plugin check` reads the files only and says what
 breaks the rules of steps 1 and 8, each finding with its fix.
 
 ## 3. Change it

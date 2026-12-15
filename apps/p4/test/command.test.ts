@@ -15,6 +15,7 @@ import { createServer, type Socket } from "node:net";
 import { basename, dirname, join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, it, type TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { encodeSnapshot } from "@earendil-works/chord/sync";
@@ -653,6 +654,22 @@ export default defineFacet((host) => {
 		assert.equal((await p4("status", "--wait", "1")).code, 2);
 		assert.equal((await p4("status", "--json")).code, 2);
 		assert.equal((await p4("list", "--json", "--pi", "two")).code, 2);
+	});
+
+	it("checks a plugin's repository with `p4 plugin check`, no Pi asked; refuses a verb, words or flags it lacks", async (t) => {
+		const { home, p4 } = await homeOf(t);
+		const hello = fileURLToPath(new URL("../examples/hello", import.meta.url));
+		assert.deepEqual(await p4("plugin", "check", hello), { code: 0, out: `${hello}: no findings\n` });
+		assert.deepEqual(await p4("plugin", "check", hello, "--json"), { code: 0, out: "[]\n" });
+		const gone = join(home, "gone");
+		assert.deepEqual(await p4("plugin", "check", gone), { code: 1, out: `p4: ${gone} is no folder\n` });
+		assert.equal((await p4("plugin")).code, 2);
+		assert.equal((await p4("plugin", "bogus")).code, 2);
+		assert.equal((await p4("plugin", "check", hello, "two")).code, 2);
+		assert.equal((await p4("plugin", "check", hello, "--pi", "two")).code, 2);
+		assert.equal((await p4("plugin", "check", hello, "--wait", "1")).code, 2);
+		assert.equal((await p4("status", "extra")).code, 2, "only plugin takes words");
+		assert.deepEqual(await readdir(home), [], "no Pi made");
 	});
 
 	it("says where a Pi keeps its files and its plugin roots, as lines and as JSON, and makes none of them", async (t) => {
