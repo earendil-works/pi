@@ -5,12 +5,13 @@
 // Windows here, so `mod` is Ctrl.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type JsonValue } from "@earendil-works/p4/v1";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { CommandScope } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { menuClosed, menuRows, openMenu, pickRow, piKeysStandIn } from "../../../test/command-menu-rows.ts";
+import { onPlatform } from "../../../test/platform.ts";
 import { DetailLevel } from "../detail.ts";
 import { useStopRun } from "../menu-commands.tsx";
 
@@ -67,54 +68,54 @@ function written(page: PageStandIns, name: string): readonly JsonValue[] {
 	);
 }
 
-let page: PageStandIns | undefined;
-beforeEach(() => {
-	Object.defineProperty(navigator, "platform", { value: "Win32", configurable: true });
-});
-afterEach(async () => {
-	const done = page;
-	page = undefined;
-	stopped.length = 0;
-	try {
-		assert.deepEqual(done?.errors, []);
-	} finally {
-		await done?.close(context);
-	}
-});
-
-describe("Stop run", () => {
-	it("is offered only while a run can be stopped, and stops the one around the focus", async () => {
-		page = await opened();
-		page.render(
-			<>
-				<Scoped name="idle" working={false} />
-				<Scoped name="a" working />
-				<Scoped name="b" working />
-			</>,
-		);
-		await focus("idle");
-		await openMenu(page, "Detail level…");
-		assert.ok(!menuRows().includes("Stop run"), menuRows().join(", "));
-		await page.user.keyboard("{Escape}");
-		await waitFor(menuClosed);
-		await focus("b");
-		await openMenu(page, "Stop run");
-		await pickRow(page, "Stop run");
-		await waitFor(menuClosed);
-		await waitFor(() => assert.deepEqual(stopped, ["b"]));
+describe("the transcript's menu commands", () => {
+	let page: PageStandIns | undefined;
+	onPlatform("Win32");
+	afterEach(async () => {
+		const done = page;
+		page = undefined;
+		stopped.length = 0;
+		try {
+			assert.deepEqual(done?.errors, []);
+		} finally {
+			await done?.close(context);
+		}
 	});
-});
 
-describe("Detail level…", () => {
-	it("shows the levels, the current one checked, and a pick writes the detail level", async () => {
-		page = await opened();
-		page.render(<p />);
-		await openMenu(page, "Detail level…");
-		await pickRow(page, "Detail level…");
-		await waitFor(() => assert.equal(menuRows().length, 4));
-		const levels = menuRows();
-		await pickRow(page, levels[3]!);
-		await waitFor(menuClosed);
-		await waitFor(() => assert.deepEqual(written(page!, DetailLevel.name), [4]));
+	describe("Stop run", () => {
+		it("is offered only while a run can be stopped, and stops the one around the focus", async () => {
+			page = await opened();
+			page.render(
+				<>
+					<Scoped name="idle" working={false} />
+					<Scoped name="a" working />
+					<Scoped name="b" working />
+				</>,
+			);
+			await focus("idle");
+			await openMenu(page, "Detail level…");
+			assert.ok(!menuRows().includes("Stop run"), menuRows().join(", "));
+			await page.user.keyboard("{Escape}");
+			await waitFor(menuClosed);
+			await focus("b");
+			await openMenu(page, "Stop run");
+			await pickRow(page, "Stop run");
+			await waitFor(menuClosed);
+			await waitFor(() => assert.deepEqual(stopped, ["b"]));
+		});
+	});
+
+	describe("Detail level…", () => {
+		it("shows the levels, the current one checked, and a pick writes the detail level", async () => {
+			page = await opened();
+			page.render(<p />);
+			await openMenu(page, "Detail level…");
+			await pickRow(page, "Detail level…");
+			await waitFor(() => assert.equal(menuRows().length, 4));
+			const levels = menuRows();
+			await pickRow(page, levels[3]!);
+			await waitFor(menuClosed);
+			await waitFor(() => assert.deepEqual(written(page!, DetailLevel.name), [4]));
+		});
 	});
 });

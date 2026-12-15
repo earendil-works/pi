@@ -10,7 +10,7 @@
 // the place through its parent's Move. The platform is Windows here, so `mod` is Ctrl.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
@@ -25,6 +25,7 @@ import { type PageStandIns, pageStandIns, type StandInPlace } from "@earendil-wo
 import { type Command, CommandScope, command, useCommand } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { menuClosed, menuRows, openMenu, pickRow, piKeysStandIn } from "../../../test/command-menu-rows.ts";
+import { onPlatform } from "../../../test/platform.ts";
 import { SessionWorkspace } from "../contract.ts";
 import { PlacePage, SessionPlaceCommands } from "../contract.web.ts";
 
@@ -141,126 +142,130 @@ function texts(): readonly string[] {
 	);
 }
 
-let page: PageStandIns | undefined;
-beforeEach(() => {
-	Object.defineProperty(navigator, "platform", { value: "Win32", configurable: true });
-});
-afterEach(async () => {
-	const done = page;
-	page = undefined;
-	try {
-		assert.deepEqual(done?.errors, []);
-	} finally {
-		await done?.close(context);
-	}
-});
-
-describe("Rename session", () => {
-	it("renames the session to the query typed", async () => {
-		page = await opened();
-		await openMenu(page, "Rename session");
-		await pickRow(page, "Rename session");
-		await waitFor(() =>
-			assert.equal(document.querySelector("[data-command-group]")?.textContent, "New name for “New one”"),
-		);
-		assert.deepEqual(menuRows(), [], "no choice before a name is typed");
-		await page.user.type(document.querySelector<HTMLElement>("[data-command-menu] input")!, "Ship it");
-		await pickRow(page, "Rename to “Ship it”");
-		await waitFor(menuClosed);
-		await waitFor(() => assert.deepEqual(calls(page!, "setName"), [{ workspace: NEW, args: { name: "Ship it" } }]));
+describe("the sessions' commands", () => {
+	let page: PageStandIns | undefined;
+	onPlatform("Win32");
+	afterEach(async () => {
+		const done = page;
+		page = undefined;
+		try {
+			assert.deepEqual(done?.errors, []);
+		} finally {
+			await done?.close(context);
+		}
 	});
 
-	it("isn't offered without Rename, nor Archive and Move without Move at the parent", async () => {
-		page = await opened({ teamTicks: [], sessionTicks: [] });
-		// Until the session's own Switch session… lists Team's (the page level's lists Global's): its handlers are mounted.
-		await waitFor(async () => {
-			await openMenu(page!, "Switch session…");
-			await pickRow(page!, "Switch session…");
-			const shown = await waitFor(menuRows).catch(() => []);
-			await page!.user.keyboard("{Escape}{Escape}");
-			assert.deepEqual(shown, ["New one", "Old one"]);
+	describe("Rename session", () => {
+		it("renames the session to the query typed", async () => {
+			page = await opened();
+			await openMenu(page, "Rename session");
+			await pickRow(page, "Rename session");
+			await waitFor(() =>
+				assert.equal(document.querySelector("[data-command-group]")?.textContent, "New name for “New one”"),
+			);
+			assert.deepEqual(menuRows(), [], "no choice before a name is typed");
+			await page.user.type(document.querySelector<HTMLElement>("[data-command-menu] input")!, "Ship it");
+			await pickRow(page, "Rename to “Ship it”");
+			await waitFor(menuClosed);
+			await waitFor(() =>
+				assert.deepEqual(calls(page!, "setName"), [{ workspace: NEW, args: { name: "Ship it" } }]),
+			);
 		});
-		await openMenu(page, "Switch session…");
-		for (const title of ["Rename session", "Archive session", "Move to project…"])
-			assert.ok(!menuRows().includes(title), menuRows().join(", "));
-	});
-});
 
-describe("Archive session", () => {
-	it("archives the session through its parent's Move", async () => {
-		page = await opened();
-		await openMenu(page, "Archive session");
-		await pickRow(page, "Archive session");
-		await pickRow(page, "Archive “New one”");
-		await waitFor(menuClosed);
-		await waitFor(() =>
-			assert.deepEqual(calls(page!, "archiveWorkspace"), [
-				{ workspace: TEAM, args: { workspace: NEW, archived: true } },
-			]),
-		);
+		it("isn't offered without Rename, nor Archive and Move without Move at the parent", async () => {
+			page = await opened({ teamTicks: [], sessionTicks: [] });
+			// Until the session's own Switch session… lists Team's (the page level's lists Global's): its handlers are mounted.
+			await waitFor(async () => {
+				await openMenu(page!, "Switch session…");
+				await pickRow(page!, "Switch session…");
+				const shown = await waitFor(menuRows).catch(() => []);
+				await page!.user.keyboard("{Escape}{Escape}");
+				assert.deepEqual(shown, ["New one", "Old one"]);
+			});
+			await openMenu(page, "Switch session…");
+			for (const title of ["Rename session", "Archive session", "Move to project…"])
+				assert.ok(!menuRows().includes(title), menuRows().join(", "));
+		});
 	});
-});
 
-describe("Move to project…", () => {
-	it("opens the move dialog for the session once the menu closed", async () => {
-		page = await opened();
-		await openMenu(page, "Move to project…");
-		await pickRow(page, "Move to project…");
-		await waitFor(menuClosed);
-		await waitFor(() => assert.ok(document.querySelector(`[data-things-move="${NEW}"]`) !== null, "the dialog"));
-		menuClosed();
+	describe("Archive session", () => {
+		it("archives the session through its parent's Move", async () => {
+			page = await opened();
+			await openMenu(page, "Archive session");
+			await pickRow(page, "Archive session");
+			await pickRow(page, "Archive “New one”");
+			await waitFor(menuClosed);
+			await waitFor(() =>
+				assert.deepEqual(calls(page!, "archiveWorkspace"), [
+					{ workspace: TEAM, args: { workspace: NEW, archived: true } },
+				]),
+			);
+		});
 	});
-});
 
-describe("Switch session…", () => {
-	it("lists the sessions beside it, newest first, the one shown checked, and a pick opens one", async () => {
-		page = await opened();
-		// Once the session's own handlers are mounted (the page level's Switch session… lists Global's).
-		await openMenu(page, "Rename session");
-		await pickRow(page, "Switch session…");
-		await waitFor(() => assert.deepEqual(menuRows(), ["New one", "Old one"]));
-		const before = page.log.moves.length;
-		await pickRow(page, "Old one");
-		await waitFor(menuClosed);
-		await waitFor(() => assert.ok(page!.log.moves.slice(before).some((move) => move.to.includes(OLD))));
+	describe("Move to project…", () => {
+		it("opens the move dialog for the session once the menu closed", async () => {
+			page = await opened();
+			await openMenu(page, "Move to project…");
+			await pickRow(page, "Move to project…");
+			await waitFor(menuClosed);
+			await waitFor(() => assert.ok(document.querySelector(`[data-things-move="${NEW}"]`) !== null, "the dialog"));
+			menuClosed();
+		});
 	});
-});
 
-describe("Restore session…", () => {
-	it("lists the archived sessions below Global, each in its place, and restores a pick through its place's Move", async () => {
-		page = await opened();
-		await openMenu(page, "Restore session…");
-		await pickRow(page, "Restore session…");
-		await waitFor(() => assert.deepEqual(texts(), ["Fixed one", "Gone onein Team"], "sessions only, newest first"));
-		const before = page.log.moves.length;
-		await pickRow(page, "Gone one");
-		await waitFor(menuClosed);
-		await waitFor(() =>
-			assert.deepEqual(calls(page!, "archiveWorkspace"), [
-				{ workspace: TEAM, args: { workspace: GONE, archived: false } },
-			]),
-		);
-		await waitFor(() => assert.ok(page!.log.moves.slice(before).some((move) => move.to.includes(GONE))));
+	describe("Switch session…", () => {
+		it("lists the sessions beside it, newest first, the one shown checked, and a pick opens one", async () => {
+			page = await opened();
+			// Once the session's own handlers are mounted (the page level's Switch session… lists Global's).
+			await openMenu(page, "Rename session");
+			await pickRow(page, "Switch session…");
+			await waitFor(() => assert.deepEqual(menuRows(), ["New one", "Old one"]));
+			const before = page.log.moves.length;
+			await pickRow(page, "Old one");
+			await waitFor(menuClosed);
+			await waitFor(() => assert.ok(page!.log.moves.slice(before).some((move) => move.to.includes(OLD))));
+		});
 	});
-});
 
-describe("Delete", () => {
-	it("closes the menu, then confirms on an entry of its own, and removes the place through its parent's Move", async () => {
-		page = await opened();
-		await openMenu(page, "Delete place");
-		await pickRow(page, "Delete place");
-		const before = page.log.moves.length;
-		await pickRow(page, "Delete “Team”…");
-		await waitFor(() => assert.ok(document.querySelector("[data-things-confirm-go]") !== null, "the confirm"));
-		menuClosed();
-		assert.deepEqual(
-			page.log.moves.slice(before).map(({ kind }) => kind),
-			["traverse", "push"],
-			"the menu's entry left, the confirm's own pushed",
-		);
-		await page.user.click(document.querySelector<HTMLElement>("[data-things-confirm-go]")!);
-		await waitFor(() =>
-			assert.deepEqual(calls(page!, "removeWorkspace"), [{ workspace: PI, args: { workspace: TEAM } }]),
-		);
+	describe("Restore session…", () => {
+		it("lists the archived sessions below Global, each in its place, and restores a pick through its place's Move", async () => {
+			page = await opened();
+			await openMenu(page, "Restore session…");
+			await pickRow(page, "Restore session…");
+			await waitFor(() =>
+				assert.deepEqual(texts(), ["Fixed one", "Gone onein Team"], "sessions only, newest first"),
+			);
+			const before = page.log.moves.length;
+			await pickRow(page, "Gone one");
+			await waitFor(menuClosed);
+			await waitFor(() =>
+				assert.deepEqual(calls(page!, "archiveWorkspace"), [
+					{ workspace: TEAM, args: { workspace: GONE, archived: false } },
+				]),
+			);
+			await waitFor(() => assert.ok(page!.log.moves.slice(before).some((move) => move.to.includes(GONE))));
+		});
+	});
+
+	describe("Delete", () => {
+		it("closes the menu, then confirms on an entry of its own, and removes the place through its parent's Move", async () => {
+			page = await opened();
+			await openMenu(page, "Delete place");
+			await pickRow(page, "Delete place");
+			const before = page.log.moves.length;
+			await pickRow(page, "Delete “Team”…");
+			await waitFor(() => assert.ok(document.querySelector("[data-things-confirm-go]") !== null, "the confirm"));
+			menuClosed();
+			assert.deepEqual(
+				page.log.moves.slice(before).map(({ kind }) => kind),
+				["traverse", "push"],
+				"the menu's entry left, the confirm's own pushed",
+			);
+			await page.user.click(document.querySelector<HTMLElement>("[data-things-confirm-go]")!);
+			await waitFor(() =>
+				assert.deepEqual(calls(page!, "removeWorkspace"), [{ workspace: PI, args: { workspace: TEAM } }]),
+			);
+		});
 	});
 });

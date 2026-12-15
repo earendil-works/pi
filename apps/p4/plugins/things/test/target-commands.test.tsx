@@ -9,7 +9,7 @@
 // The platform is Windows here, so `mod` is Ctrl.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
@@ -23,6 +23,7 @@ import { CommandScopeProvider, useMainCommandScope } from "@earendil-works/p4/v1
 import { waitFor } from "@testing-library/dom";
 import type { ReactNode } from "react";
 import { menuClosed, menuRows, openMenu, pickRow, piKeysStandIn } from "../../../test/command-menu-rows.ts";
+import { onPlatform } from "../../../test/platform.ts";
 import { TestApp, TestChild } from "../../../test/plugins/test-app/contract.ts";
 import testApp from "../../../test/plugins/test-app/web.tsx";
 
@@ -120,122 +121,126 @@ function invites(page: PageStandIns): readonly unknown[] {
 	);
 }
 
-let page: PageStandIns | undefined;
-beforeEach(() => {
-	Object.defineProperty(navigator, "platform", { value: "Win32", configurable: true });
-});
-afterEach(async () => {
-	const done = page;
-	page = undefined;
-	try {
-		assert.deepEqual(done?.errors, []);
-	} finally {
-		await done?.close(context);
-	}
-});
+describe("the commands on a hosted view's target", () => {
+	let page: PageStandIns | undefined;
+	onPlatform("Win32");
+	afterEach(async () => {
+		const done = page;
+		page = undefined;
+		try {
+			assert.deepEqual(done?.errors, []);
+		} finally {
+			await done?.close(context);
+		}
+	});
 
-describe("Copy link", () => {
-	it("copies the shown target's link, absolute", async () => {
-		page = await opened();
-		await openMenu(page, "Copy link");
-		await pickRow(page, "Copy link");
-		await waitFor(menuClosed);
-		await waitFor(async () => {
-			const copied = await navigator.clipboard.readText();
-			assert.ok(copied.startsWith(`${location.origin}/`) && copied.includes(C), copied);
+	describe("Copy link", () => {
+		it("copies the shown target's link, absolute", async () => {
+			page = await opened();
+			await openMenu(page, "Copy link");
+			await pickRow(page, "Copy link");
+			await waitFor(menuClosed);
+			await waitFor(async () => {
+				const copied = await navigator.clipboard.readText();
+				assert.ok(copied.startsWith(`${location.origin}/`) && copied.includes(C), copied);
+			});
 		});
 	});
-});
 
-describe("Copy link, refused", () => {
-	it("says a refused clipboard write in the failure notice", async () => {
-		page = await opened();
-		await openMenu(page, "Copy link");
-		await clipboardRefusing(async () => {
-			await pickRow(page!, "Copy link");
-			assert.ok((await noticeOf("pi.things.copy-link")).startsWith("Copy link didn't work: "));
+	describe("Copy link, refused", () => {
+		it("says a refused clipboard write in the failure notice", async () => {
+			page = await opened();
+			await openMenu(page, "Copy link");
+			await clipboardRefusing(async () => {
+				await pickRow(page!, "Copy link");
+				assert.ok((await noticeOf("pi.things.copy-link")).startsWith("Copy link didn't work: "));
+			});
 		});
 	});
-});
 
-describe("Share…", () => {
-	it("opens the place's Share in its sheet once the menu closed, on an entry of its own", async () => {
-		page = await opened();
-		await openMenu(page, "Share…");
-		const before = page.log.moves.length;
-		await pickRow(page, "Share…");
-		await waitFor(() => assert.ok(document.querySelector('[data-things-manage="share"]') !== null, "Share's sheet"));
-		menuClosed();
-		assert.deepEqual(
-			page.log.moves.slice(before).map(({ kind }) => kind),
-			["traverse", "push"],
-			"the menu's entry left, the sheet's own pushed",
-		);
-		page.back();
-		await waitFor(() => assert.ok(document.querySelector('[data-things-manage="share"]') === null, "Back closed it"));
-	});
-
-	it("isn't offered where no view is shown, nor Copy link", async () => {
-		page = await opened({ hosted: false });
-		await openMenu(page, "Log key presses");
-		for (const title of ["Copy link", "Share…", "Copy invite link…"])
-			assert.ok(!menuRows().includes(title), menuRows().join(", "));
-	});
-});
-
-describe("Copy invite link…", () => {
-	it("makes an invite link giving the role picked, and copies it, absolute", async () => {
-		page = await opened({
-			answers: ({ method }) => (method === "invite" ? { url: "/_p4/invite#secret", invite: "i1" } : undefined),
+	describe("Share…", () => {
+		it("opens the place's Share in its sheet once the menu closed, on an entry of its own", async () => {
+			page = await opened();
+			await openMenu(page, "Share…");
+			const before = page.log.moves.length;
+			await pickRow(page, "Share…");
+			await waitFor(() =>
+				assert.ok(document.querySelector('[data-things-manage="share"]') !== null, "Share's sheet"),
+			);
+			menuClosed();
+			assert.deepEqual(
+				page.log.moves.slice(before).map(({ kind }) => kind),
+				["traverse", "push"],
+				"the menu's entry left, the sheet's own pushed",
+			);
+			page.back();
+			await waitFor(() =>
+				assert.ok(document.querySelector('[data-things-manage="share"]') === null, "Back closed it"),
+			);
 		});
-		await openMenu(page, "Copy invite link…");
-		await pickRow(page, "Copy invite link…");
-		await waitFor(() => assert.deepEqual(menuRows(), ["Viewer", "Participant", "Editor", "Admin"]));
-		await pickRow(page, "Editor");
-		await waitFor(menuClosed);
-		await waitFor(() => assert.deepEqual(invites(page!), [{ at: C, args: { role: "editor" } }]));
-		await waitFor(async () =>
-			assert.equal(await navigator.clipboard.readText(), `${location.origin}/_p4/invite#secret`),
-		);
-	});
 
-	it("isn't offered to a reader without Share there", async () => {
-		page = await opened({ ticks: ["move"] });
-		await openMenu(page, "Share…");
-		assert.ok(!menuRows().includes("Copy invite link…"), menuRows().join(", "));
-	});
-
-	it("says a refused invite in the failure notice", async () => {
-		page = await opened({
-			answers: ({ method }) => {
-				if (method === "invite") throw new Error("no invites now");
-				return undefined;
-			},
+		it("isn't offered where no view is shown, nor Copy link", async () => {
+			page = await opened({ hosted: false });
+			await openMenu(page, "Log key presses");
+			for (const title of ["Copy link", "Share…", "Copy invite link…"])
+				assert.ok(!menuRows().includes(title), menuRows().join(", "));
 		});
-		await openMenu(page, "Copy invite link…");
-		await pickRow(page, "Copy invite link…");
-		await pickRow(page, "Editor");
-		await waitFor(menuClosed);
-		assert.ok((await noticeOf("Editor")).startsWith("Editor didn't work: "));
 	});
 
-	it("leaves Copy link free while an invite is still out", async () => {
-		// The invite answers only at the case's end: its call stays out meanwhile.
-		let answer: (value: unknown) => void = () => undefined;
-		const late = new Promise((resolve) => {
-			answer = resolve;
+	describe("Copy invite link…", () => {
+		it("makes an invite link giving the role picked, and copies it, absolute", async () => {
+			page = await opened({
+				answers: ({ method }) => (method === "invite" ? { url: "/_p4/invite#secret", invite: "i1" } : undefined),
+			});
+			await openMenu(page, "Copy invite link…");
+			await pickRow(page, "Copy invite link…");
+			await waitFor(() => assert.deepEqual(menuRows(), ["Viewer", "Participant", "Editor", "Admin"]));
+			await pickRow(page, "Editor");
+			await waitFor(menuClosed);
+			await waitFor(() => assert.deepEqual(invites(page!), [{ at: C, args: { role: "editor" } }]));
+			await waitFor(async () =>
+				assert.equal(await navigator.clipboard.readText(), `${location.origin}/_p4/invite#secret`),
+			);
 		});
-		page = await opened({ answers: ({ method }) => (method === "invite" ? late : undefined) });
-		await openMenu(page, "Copy invite link…");
-		await pickRow(page, "Copy invite link…");
-		await pickRow(page, "Viewer");
-		await waitFor(menuClosed);
-		await waitFor(() => assert.equal(invites(page!).length, 1));
-		// Nothing on the clipboard before: what is there after is Copy link's.
-		await navigator.clipboard.writeText("");
-		await openMenu(page, "Copy link");
-		await pickRow(page, "Copy link");
-		await waitFor(async () => assert.ok((await navigator.clipboard.readText()).includes(C)));
-		answer({ url: "/_p4/invite#late", invite: "i2" });
+
+		it("isn't offered to a reader without Share there", async () => {
+			page = await opened({ ticks: ["move"] });
+			await openMenu(page, "Share…");
+			assert.ok(!menuRows().includes("Copy invite link…"), menuRows().join(", "));
+		});
+
+		it("says a refused invite in the failure notice", async () => {
+			page = await opened({
+				answers: ({ method }) => {
+					if (method === "invite") throw new Error("no invites now");
+					return undefined;
+				},
+			});
+			await openMenu(page, "Copy invite link…");
+			await pickRow(page, "Copy invite link…");
+			await pickRow(page, "Editor");
+			await waitFor(menuClosed);
+			assert.ok((await noticeOf("Editor")).startsWith("Editor didn't work: "));
+		});
+
+		it("leaves Copy link free while an invite is still out", async () => {
+			// The invite answers only at the case's end: its call stays out meanwhile.
+			let answer: (value: unknown) => void = () => undefined;
+			const late = new Promise((resolve) => {
+				answer = resolve;
+			});
+			page = await opened({ answers: ({ method }) => (method === "invite" ? late : undefined) });
+			await openMenu(page, "Copy invite link…");
+			await pickRow(page, "Copy invite link…");
+			await pickRow(page, "Viewer");
+			await waitFor(menuClosed);
+			await waitFor(() => assert.equal(invites(page!).length, 1));
+			// Nothing on the clipboard before: what is there after is Copy link's.
+			await navigator.clipboard.writeText("");
+			await openMenu(page, "Copy link");
+			await pickRow(page, "Copy link");
+			await waitFor(async () => assert.ok((await navigator.clipboard.readText()).includes(C)));
+			answer({ url: "/_p4/invite#late", invite: "i2" });
+		});
 	});
 });

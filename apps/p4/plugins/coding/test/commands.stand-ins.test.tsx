@@ -8,7 +8,7 @@
 // Ctrl.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
@@ -16,6 +16,7 @@ import { waitFor } from "@testing-library/dom";
 import { at, codingStandIns, DEPLOY_FIX, P3, PI, sessionModels } from "../../../test/coding-stand-ins.tsx";
 import { menuClosed, menuRows, openMenu, pickRow, piKeysStandIn } from "../../../test/command-menu-rows.ts";
 import { pathTo } from "../../../test/page-tools.ts";
+import { onPlatform } from "../../../test/platform.ts";
 import codingSide from "../../../test/plugins/coding-side/web.tsx";
 import { CodingApp } from "../contract.ts";
 
@@ -43,122 +44,124 @@ async function opened(
 /** The collapse control's state: whether the sidebar shows. */
 const expanded = () => document.querySelector("[data-coding-rail-collapse]")?.getAttribute("aria-expanded");
 
-let page: PageStandIns | undefined;
-beforeEach(() => {
-	Object.defineProperty(navigator, "platform", { value: "Win32", configurable: true });
-});
-afterEach(async () => {
-	const done = page;
-	page = undefined;
-	try {
-		assert.deepEqual(done?.errors, []);
-	} finally {
-		await done?.close(context);
-	}
-});
-
-describe("New session", () => {
-	it("opens the app's start screen at the place shown", async () => {
-		page = await opened(at([PI, P3]));
-		await openMenu(page, "New session");
-		await pickRow(page, "New session");
-		await waitFor(menuClosed);
-		await waitFor(() =>
-			assert.ok(page!.history.url.endsWith(`/${P3}/-/~new/${P3}?app=${CodingApp}`), page!.history.url),
-		);
+describe("the coding app's commands", () => {
+	let page: PageStandIns | undefined;
+	onPlatform("Win32");
+	afterEach(async () => {
+		const done = page;
+		page = undefined;
+		try {
+			assert.deepEqual(done?.errors, []);
+		} finally {
+			await done?.close(context);
+		}
 	});
 
-	it("opens it at the session's place in a session", async () => {
-		page = await opened(at([PI, P3, DEPLOY_FIX]));
-		await openMenu(page, "New session");
-		await pickRow(page, "New session");
-		await waitFor(() => assert.ok(page!.history.url.includes(`/-/~new/${P3}?`), page!.history.url));
-	});
-
-	it("opens the app's own start at home outside the app", async () => {
-		// Pi's Settings face, a page the chrome draws with no app.
-		page = await opened(pathTo([PI], "/settings"));
-		await openMenu(page, "New session");
-		await pickRow(page, "New session");
-		await waitFor(() => assert.equal(page!.history.url, `/?app=${CodingApp}`));
-	});
-});
-
-describe("Open settings", () => {
-	it("opens the shown place's Settings face in the app", async () => {
-		page = await opened(at([PI, P3]));
-		await openMenu(page, "Open settings");
-		await pickRow(page, "Open settings");
-		await waitFor(() =>
-			assert.ok(page!.history.url.endsWith(`/${P3}/-/~settings?app=${CodingApp}`), page!.history.url),
-		);
-	});
-});
-
-describe("the project commands", () => {
-	it("rename the project shown to the query typed", async () => {
-		page = await opened(at([PI, P3]), { answers: ({ method }) => (method === "setName" ? null : undefined) });
-		// The focus in the project's screen (its composer's field): its view's commands are on the walk from there.
-		const field = await waitFor(() => {
-			const found = document.querySelector<HTMLElement>(
-				`[data-coding-project="${P3}"] [contenteditable], [data-coding-project="${P3}"] textarea`,
+	describe("New session", () => {
+		it("opens the app's start screen at the place shown", async () => {
+			page = await opened(at([PI, P3]));
+			await openMenu(page, "New session");
+			await pickRow(page, "New session");
+			await waitFor(menuClosed);
+			await waitFor(() =>
+				assert.ok(page!.history.url.endsWith(`/${P3}/-/~new/${P3}?app=${CodingApp}`), page!.history.url),
 			);
-			assert.ok(found !== null, "the project's field");
-			return found;
 		});
-		field.focus();
-		await openMenu(page, "Rename project…");
-		await pickRow(page, "Rename project…");
-		await page.user.type(document.querySelector<HTMLElement>("[data-command-menu] input")!, "p4");
-		await pickRow(page, "Rename to “p4”");
-		await waitFor(menuClosed);
-		await waitFor(() =>
-			assert.deepEqual(
-				page!.log.calls.flatMap(({ method, params, args }) =>
-					method === "setName" ? [{ at: params.workspace, args }] : [],
+
+		it("opens it at the session's place in a session", async () => {
+			page = await opened(at([PI, P3, DEPLOY_FIX]));
+			await openMenu(page, "New session");
+			await pickRow(page, "New session");
+			await waitFor(() => assert.ok(page!.history.url.includes(`/-/~new/${P3}?`), page!.history.url));
+		});
+
+		it("opens the app's own start at home outside the app", async () => {
+			// Pi's Settings face, a page the chrome draws with no app.
+			page = await opened(pathTo([PI], "/settings"));
+			await openMenu(page, "New session");
+			await pickRow(page, "New session");
+			await waitFor(() => assert.equal(page!.history.url, `/?app=${CodingApp}`));
+		});
+	});
+
+	describe("Open settings", () => {
+		it("opens the shown place's Settings face in the app", async () => {
+			page = await opened(at([PI, P3]));
+			await openMenu(page, "Open settings");
+			await pickRow(page, "Open settings");
+			await waitFor(() =>
+				assert.ok(page!.history.url.endsWith(`/${P3}/-/~settings?app=${CodingApp}`), page!.history.url),
+			);
+		});
+	});
+
+	describe("the project commands", () => {
+		it("rename the project shown to the query typed", async () => {
+			page = await opened(at([PI, P3]), { answers: ({ method }) => (method === "setName" ? null : undefined) });
+			// The focus in the project's screen (its composer's field): its view's commands are on the walk from there.
+			const field = await waitFor(() => {
+				const found = document.querySelector<HTMLElement>(
+					`[data-coding-project="${P3}"] [contenteditable], [data-coding-project="${P3}"] textarea`,
+				);
+				assert.ok(found !== null, "the project's field");
+				return found;
+			});
+			field.focus();
+			await openMenu(page, "Rename project…");
+			await pickRow(page, "Rename project…");
+			await page.user.type(document.querySelector<HTMLElement>("[data-command-menu] input")!, "p4");
+			await pickRow(page, "Rename to “p4”");
+			await waitFor(menuClosed);
+			await waitFor(() =>
+				assert.deepEqual(
+					page!.log.calls.flatMap(({ method, params, args }) =>
+						method === "setName" ? [{ at: params.workspace, args }] : [],
+					),
+					[{ at: P3, args: { name: "p4" } }],
 				),
-				[{ at: P3, args: { name: "p4" } }],
-			),
-		);
-	});
-});
-
-describe("the sidebar's commands", () => {
-	it("hide the desktop's sidebar while it shows, and show it again while hidden", async () => {
-		page = await opened(at([PI]), { viewport: DESKTOP });
-		await waitFor(() => assert.equal(expanded(), "true"));
-		await openMenu(page, "Hide sidebar");
-		assert.ok(!menuRows().includes("Show sidebar"), menuRows().join(", "));
-		await pickRow(page, "Hide sidebar");
-		await waitFor(() => assert.equal(expanded(), "false"));
-		await waitFor(menuClosed);
-		await openMenu(page, "Show sidebar");
-		await pickRow(page, "Show sidebar");
-		await waitFor(() => assert.equal(expanded(), "true"));
-	});
-
-	it("open the phone's drawer once the menu closed", async () => {
-		page = await opened(at([PI]), { viewport: PHONE });
-		await openMenu(page, "Show sidebar");
-		await pickRow(page, "Show sidebar");
-		await waitFor(() => assert.ok(document.querySelector("[data-coding-drawer]") !== null, "the drawer open"));
-		menuClosed();
-	});
-});
-
-describe("Close side panel", () => {
-	it("closes the view beside the transcript, and isn't offered once none is open", async () => {
-		page = await opened(pathTo([PI, P3, DEPLOY_FIX], `/-/~side/${NOTES}?app=pi.coding.app`), {
-			viewport: DESKTOP,
-			facets: [{ name: "coding-side", facet: codingSide }],
+			);
 		});
-		await waitFor(() => assert.ok(document.querySelector("[data-side-entry='notes']") !== null, "the view"));
-		await openMenu(page, "Close side panel");
-		await pickRow(page, "Close side panel");
-		await waitFor(() => assert.ok(!page!.history.url.includes("~side"), page!.history.url));
-		await waitFor(menuClosed);
-		await waitFor(() => assert.ok(document.querySelector("[data-side-entry='notes']") === null, "the view closed"));
-		await openMenu(page, "Open settings");
-		assert.ok(!menuRows().includes("Close side panel"), menuRows().join(", "));
+	});
+
+	describe("the sidebar's commands", () => {
+		it("hide the desktop's sidebar while it shows, and show it again while hidden", async () => {
+			page = await opened(at([PI]), { viewport: DESKTOP });
+			await waitFor(() => assert.equal(expanded(), "true"));
+			await openMenu(page, "Hide sidebar");
+			assert.ok(!menuRows().includes("Show sidebar"), menuRows().join(", "));
+			await pickRow(page, "Hide sidebar");
+			await waitFor(() => assert.equal(expanded(), "false"));
+			await waitFor(menuClosed);
+			await openMenu(page, "Show sidebar");
+			await pickRow(page, "Show sidebar");
+			await waitFor(() => assert.equal(expanded(), "true"));
+		});
+
+		it("open the phone's drawer once the menu closed", async () => {
+			page = await opened(at([PI]), { viewport: PHONE });
+			await openMenu(page, "Show sidebar");
+			await pickRow(page, "Show sidebar");
+			await waitFor(() => assert.ok(document.querySelector("[data-coding-drawer]") !== null, "the drawer open"));
+			menuClosed();
+		});
+	});
+
+	describe("Close side panel", () => {
+		it("closes the view beside the transcript, and isn't offered once none is open", async () => {
+			page = await opened(pathTo([PI, P3, DEPLOY_FIX], `/-/~side/${NOTES}?app=pi.coding.app`), {
+				viewport: DESKTOP,
+				facets: [{ name: "coding-side", facet: codingSide }],
+			});
+			await waitFor(() => assert.ok(document.querySelector("[data-side-entry='notes']") !== null, "the view"));
+			await openMenu(page, "Close side panel");
+			await pickRow(page, "Close side panel");
+			await waitFor(() => assert.ok(!page!.history.url.includes("~side"), page!.history.url));
+			await waitFor(menuClosed);
+			await waitFor(() =>
+				assert.ok(document.querySelector("[data-side-entry='notes']") === null, "the view closed"),
+			);
+			await openMenu(page, "Open settings");
+			assert.ok(!menuRows().includes("Close side panel"), menuRows().join(", "));
+		});
 	});
 });
