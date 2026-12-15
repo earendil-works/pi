@@ -45,8 +45,14 @@ export const AgentApplied = obj(APPLIED);
 /** An apply as the agents get it (see `AgentApplied`). */
 export type AgentApplied = Static<typeof AgentApplied>;
 
-/** A start that died before it served (`ServerRuntime.failedStarts`): when, and how it ended ("exit 1"). */
+/** A start that died before it served (`ServerRuntime.failedStarts`): when it ended, and how ("exit 1"). */
 export const FailedStart = obj({ at: EpochMs, exit: str() });
+
+/** A start that died before it served (see `FailedStart`). */
+export type FailedStart = Static<typeof FailedStart>;
+
+/** How this server process started: the starts that died before it served, and the server's log that says why. */
+export const ServerStart = obj({ failedStarts: arr(FailedStart), log: str() });
 
 /**
  * The config files as the agents read them (the config tool's answer): each file's layers, shown parts, problems and
@@ -159,6 +165,15 @@ export type NewPluginAnswer = Static<typeof NewPluginAnswer>;
 const AgentPluginsV7 = evolve(AgentPluginsV6, (e) => e.addMethod("new", NewPluginArgs, NewPluginAnswer));
 
 /** Version 8: the sources' rows say the p4 that runs beside a `needs_p4` source's range (`SourceRow`). */
-export const AgentPlugins = evolve(AgentPluginsV7, (e) =>
+const AgentPluginsV8 = evolve(AgentPluginsV7, (e) =>
 	e.result("sources", arr(SourceRow)).result("checkUpdates", arr(SourceRow)),
+);
+
+/**
+ * Version 9: the worker asks how the server started only after a restart. Binding the object must not read the
+ * restart check's members: agents can still apply on a running base without them. Like restart, only with Work on
+ * This device.
+ */
+export const AgentPlugins = evolve(AgentPluginsV8, (e) =>
+	e.removeState("failedStarts").removeState("log").addMethod("start", obj({}), ServerStart),
 );

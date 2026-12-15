@@ -21,6 +21,7 @@ import { askServer } from "../../../test/local-socket.ts";
 import { type SupervisedPi, supervisedPi } from "../../../test/supervised.ts";
 import { manifestOf, written } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
+import { olderBase } from "./older-base.ts";
 
 /**
  * The guard of the case, CPU-bound: a copied p4 launched under its supervisor, its page built, a worker started, then
@@ -36,6 +37,9 @@ const AGENT_RESTART = fileURLToPath(new URL("../../../test/plugins/agent-restart
 
 /** What the model says once the run goes on after the restart. */
 const AFTER = "Back after the restart.";
+
+/** What the model says after a refused restart. */
+const REFUSED = "Not restarted.";
 
 /** What the model says after the apply. */
 const AFTER_APPLY = "Applied it.";
@@ -63,30 +67,31 @@ after(async () => {
 type Ran = { readonly pi: SupervisedPi; readonly before: number; readonly browser: Browser };
 
 /**
- * Starts the copy as `pi-roam start` (`supervisedPi`: its ordered teardown) on a data directory of the case's own with
- * the test model provider answering `script`; once it runs, writes `edits` into its user root (plugins the turn
- * applies); signs the owner in and starts a session on the coding app's start screen at Pi.
+ * Starts the copy (`from`, the file's own unless given) as `pi-roam start` (`supervisedPi`: its ordered teardown) on a data
+ * directory of the case's own with the test model provider answering `script`; once it runs, writes `edits` into its
+ * user root (plugins the turn applies); signs the owner in and starts a session on the coding app's start screen at Pi.
  */
 async function startedTurn(
 	t: { after(fn: () => Promise<void>): void },
 	name: string,
 	script: readonly string[],
 	edits: Readonly<Record<string, string>>,
+	from: CopiedApp = copy,
 ): Promise<Ran> {
 	const dataDir = join(tmpdir(), `p4-agent-${name}-${process.pid}`);
 	await mkdir(join(dataDir, "plugins"), { recursive: true, mode: 0o700 });
 	// The copy's own test model provider, one of its shipped plugins (it is named `pi.test-model-provider`, a name only
 	// Pi's own plugins take), and the test's plugin making one in Pi.
 	await cp(
-		join(copy.app, "src/api/v1/testing/faux-model-provider"),
-		join(copy.app, "plugins", "faux-model-provider"),
+		join(from.app, "src/api/v1/testing/faux-model-provider"),
+		join(from.app, "plugins", "faux-model-provider"),
 		{
 			recursive: true,
 		},
 	);
 	await cp(AGENT_RESTART, join(dataDir, "plugins", "agent-restart"), { recursive: true });
 	await writeFile(join(dataDir, "agent-restart-script.json"), JSON.stringify(script));
-	const pi = await supervisedPi(t, copy.command, dataDir, ASK_MS);
+	const pi = await supervisedPi(t, from.command, dataDir, ASK_MS);
 	const setup = await askServer(dataDir, { kind: "command", name: "agent-restart.setup" }, ASK_MS);
 	assert.ok(setup.kind === "answered" && setup.answer.kind === "answer", JSON.stringify(setup));
 	// The test plugin's answer: Pi's id.
@@ -206,4 +211,37 @@ describe("the agents' apply and restart in a real session", { skip: BROWSER_SKIP
 		]).finally(() => settled.abort());
 		assert.equal(calls, "1 call");
 	});
+
+	// Astra, review round 1 (A5): on the base before the restart check the agents' object did not bind: neither tool ran.
+	it(
+		"applies on the base before the restart check, and refuses a restart there, saying to restart with pi-roam restart",
+		BUILDS,
+		async (t) => {
+			const older = await copyApp();
+			await olderBase(older);
+			const code = `
+			await tools.pi__control__plugins__apply({});
+			await tools.pi__control__plugins__restart({});
+		`;
+			const { pi, before, browser } = await startedTurn(
+				t,
+				"older-base",
+				[callAnswer("codemode", { code }), REFUSED],
+				{},
+				older,
+			).finally(() => t.after(() => older.remove()));
+			const shown = (said: string) =>
+				`document.querySelector("[data-coding-session]")?.innerText.includes(${JSON.stringify(said)}) === true`;
+			await browser.wait(`${shown("Restart failed")} && ${shown(REFUSED)}`);
+			await browser.screenshot(join(SHOTS, "agent-restart-older-base.png"));
+			// The calls' own rows: the apply's words, the restart's with its error's lines.
+			const rows = await browser.evaluate<string>(
+				`[...document.querySelectorAll("[data-control-call]")].map((row) => row.textContent).join("\\n")`,
+			);
+			assert.match(rows, /Applied plugin changes/, "the apply ran");
+			assert.match(rows, /older base than this control plugin/, "the restart refused, saying why");
+			assert.match(rows, /pi-roam restart/, "and what to run");
+			assert.equal(await pi.serverPid(), before, "the server still runs");
+		},
+	);
 });

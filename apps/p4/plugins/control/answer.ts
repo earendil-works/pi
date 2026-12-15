@@ -17,7 +17,6 @@ import {
 	type Rollout,
 	reportError,
 	type SourceOutcome,
-	type Static,
 	type SwitchLock,
 	type SwitchRefusal,
 	type SwitchRequest,
@@ -34,9 +33,6 @@ import {
 	type SourcesChanged,
 	type SwitchedAnswer,
 } from "./contract.ts";
-
-/** What a restart needs first: it refuses a checkout the server would not start on (`ServerRuntime.startCheck`). */
-const RESTART_READY = "once the checkout is installed and built";
 
 /**
  * How a report names a plugin the record names by its Chord name: `name (path)` where the server knows its manifest's
@@ -60,7 +56,9 @@ export function applyAnswer(record: ApplyRecord, restartBy: string, named: Named
 			...(stopped === null ? [] : [`stopped at its ${stopped.step} step`, ...indented(stopped.lines)]),
 			...(restartNeeded.length === 0
 				? []
-				: [`restart needed: ${restartNeeded.join(", ")} (${restartBy} applies it ${RESTART_READY})`]),
+				: [
+						`restart needed: ${restartNeeded.join(", ")} (${restartBy} applies it once the checkout is installed and built)`,
+					]),
 			...(comparison.kind === "compared"
 				? []
 				: comparison.failed.map(({ base, error }) => `base not compared: ${base}: ${error}`)),
@@ -211,7 +209,7 @@ function indented(lines: readonly string[]): string[] {
  * What the restart tool answers once the server restarted: so, and the starts that died before it served (`failed`,
  * which its supervisor followed with another), with the server's `log` that says why.
  */
-export function restartedText(failed: readonly Static<typeof FailedStart>[], log: string): string {
+export function restartedText(failed: readonly FailedStart[], log: string): string {
 	if (failed.length === 0) return "The server restarted; your run goes on.";
 	const starts = failed.length === 1 ? "1 start" : `${failed.length} starts`;
 	const exits = failed.map(({ at, exit }) => `${exit} at ${new Date(at).toISOString()}`).join(", ");
