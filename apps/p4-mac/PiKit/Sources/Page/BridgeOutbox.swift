@@ -7,7 +7,7 @@
 // again after a `hello` reaches the page after it, and the page takes no pointer before its first `hello` (ERNDL-1474,
 // section 4, the host's rule 4).
 //
-// The window's model (PiWindowModel.swift) drives the outbox as its table says: the Pi's origin it trusts, whether it speaks,
+// The window's model (PageModel.swift) drives the outbox as its table says: the Pi's origin it trusts, whether it speaks,
 // and the app's `hello`, whose number it gives the table.
 
 import CoreGraphics

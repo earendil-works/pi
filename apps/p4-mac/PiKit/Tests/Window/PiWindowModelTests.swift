@@ -555,7 +555,7 @@ extension OnScreen {
 				first.cancel()
 				held.run()
 				// `run()` counts before it waits for the flight under way.
-				try await until("the second run started") { held.model.runs == 2 }
+				try await until("the second run started") { held.model.pageModel.runs == 2 }
 				pi.holdOwnerLinks(false)
 				try await loaded(held.model, pi)
 				#expect(pi.counts.links == 2 && pi.posts == 1, "the second link only posted: \(pi.counts), \(pi.posts)")
@@ -571,7 +571,8 @@ extension OnScreen {
 			let store = piDataStoreID(for: piDataDirectory(pi.dataDirectory))
 			try await holding(pi) { held in
 				// No run going on: no sign-in of it counts.
-				SignInGroup.keep("late", of: pi.origin, for: held.model, SignInGroup.Ticket(signIn: 0, run: 0))
+				SignInGroup.keep(
+					"late", of: pi.origin, for: held.model.pageModel, SignInGroup.Ticket(signIn: 0, run: 0))
 				#expect(SignInGroup.kept[store] == nil)
 			}
 		}
@@ -2206,7 +2207,7 @@ extension OnScreen {
 				held.run()
 				try await loaded(model, pi)
 				let replacing = held.run()
-				try await until("the replacing run started") { model.runs == 2 }
+				try await until("the replacing run started") { model.pageModel.runs == 2 }
 				replacing.cancel()
 				await replacing.value
 				try await Task.sleep(for: .seconds(9))
@@ -2275,7 +2276,7 @@ extension OnScreen {
 				let replaced = held.run()
 				try await until("the link posted, held") { pi.posts == 1 }
 				let replacing = held.run()
-				try await until("the replacing run started") { model.runs == 2 }
+				try await until("the replacing run started") { model.pageModel.runs == 2 }
 				replacing.cancel()
 				pi.holdRedeems(false)
 				// The replaced run ends once its post answered and its result was taken, or dropped (Astra, review
@@ -2430,7 +2431,7 @@ extension OnScreen {
 				let before = pi.pages.count
 				held.run()
 				// Stopped once the run started (Astra, review round 57).
-				try await until("the next run started") { model.runs == 2 }
+				try await until("the next run started") { model.pageModel.runs == 2 }
 				#expect(
 					pi.pages.count == before && model.page.url?.path() == "/w/other", "no reload while it is under way")
 				model.page.stopLoading()
@@ -2851,7 +2852,7 @@ extension OnScreen {
 				try await Task.sleep(for: .seconds(6))
 				#expect(model.state.trouble == nil, "not before 8 s in loading")
 				try await until("slow") { model.state.trouble == .notReady }
-				#expect(PiWindowModel.slowAfter == .seconds(8), "as Radius")
+				#expect(PageModel.slowAfter == .seconds(8), "as Radius")
 				#expect(model.state.offersShowAnyway && !model.state.isShown)
 				model.showAnyway()
 				#expect(model.state.isShown)
