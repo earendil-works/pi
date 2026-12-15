@@ -5,7 +5,7 @@
 // shows for the next.
 
 import type { OnPiece, Target } from "@earendil-works/p4/v1/web";
-// Through `/v1/web`, not by path: the page's one context, which the top bar's slot reads.
+// Through `/v1/web`, not by path: the page's one context, which the title bar's items read.
 import { Settings, useHostedRoute } from "@earendil-works/p4/v1/web";
 import { type HostedViewProps, InHostedView, type Shown, targetKey, useViewOrder } from "@earendil-works/p4/v1/web/kit";
 import { ErrorLine } from "./error-line.tsx";

@@ -1,7 +1,6 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the chrome's rules and the parts it brings with it (the
 // sign-in plugin's `MySignIns` and sign-out route, the page's holds, `signOut`, `testServer`'s `leaveOut`, the hosted
-// view's mark). A View sheet staying while the page's view stays has no rule: the phone bar's close runs only when the
-// view shown, the slot or `useSheet`'s stable close change, so no case can tell its view check from none (ERNDL-1768).
+// view's mark).
 // Run by hand (through `heavy.sh test`, the browser cases with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/chrome/test/mutations.ts [--rule=<rule>...]
@@ -25,13 +24,6 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\tpageHold(self, PiHold);\n",
 		replace: "",
 		tests: [`${C}/test/page-sheets.stand-ins.test.tsx`],
-	},
-	{
-		rule: "the top bar's slot renders only into the open View sheet",
-		file: `${C}/top-bar-slot.tsx`,
-		find: "return hosted || target === null ? null : createPortal(children, target);",
-		replace: "return hosted || target === null ? children : createPortal(children, target);",
-		tests: [`${C}/test/top-bar-slot.test.tsx`],
 	},
 	{
 		rule: "a person who isn't an owner never holds pi.control.plugins",
@@ -423,13 +415,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/phone-bar.test.ts`],
 	},
 	{
-		rule: "the sheets' entries are touch targets",
-		file: `${C}/page-sheets.module.css`,
-		find: "\tmin-block-size: var(--semantic-dimension-size-x-large);\n\tcolor",
-		replace: "\tcolor",
-		tests: [`${C}/test/phone-bar.test.ts`],
-	},
-	{
 		rule: "the phone's account is a sheet",
 		file: `${C}/phone-bar.tsx`,
 		find: 'onClick={() => sheet.open("account")}',
@@ -565,18 +550,12 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/corner-button.test.ts`],
 	},
 	{
-		rule: "a slot inside a hosted view fills nothing",
-		file: `${C}/top-bar-slot.tsx`,
-		find: "const hosted = useHostedView();",
-		replace: "const hosted = useHostedView() && false;",
-		tests: [`${C}/test/top-bar-slot.test.tsx`],
-	},
-	{
 		rule: "a hosted view marks what it renders",
 		file: "plugins/things/hosted-view.tsx",
-		find: "<InHostedView>",
-		replace: "<>",
-		tests: [`${C}/test/top-bar-slot.test.tsx`],
+		find: "<InHostedView>\n\t\t\t<Hosted {...props} />\n\t\t</InHostedView>",
+		replace: "<Hosted {...props} />",
+		tests: [`${C}/test/title-bar-items.stand-ins.test.tsx`],
+		fails: "no item or title of a hosted view in the bar",
 	},
 	{
 		rule: "the phone's place truncates within the bar",
@@ -614,24 +593,6 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'reportError("chrome: the page\'s view failed", error);',
 		replace: "void error;",
 		tests: [`${C}/test/view-boundary.stand-ins.test.tsx`],
-	},
-	{
-		rule: "ERNDL-1254 phone: a View sheet asked for closes when the page's view changes in place",
-		file: `${C}/phone-bar.tsx`,
-		find: "if (askedOn.current !== undefined && (askedOn.current.shown !== props.shown || !slot)) close();",
-		replace: "",
-		tests: [`${C}/test/phone-bar.test.ts`],
-		fails: "[data-view-sheet]",
-	},
-	// No rule for "the view a View sheet was asked for on is kept while it opens": equivalent (a view change changes the
-	// address, whose navigation ends an opening; with nothing left to offer the effect runs again and closes it once
-	// open).
-	{
-		rule: "ERNDL-1254 phone: the request ends with its sheet",
-		file: `${C}/phone-bar.tsx`,
-		find: "askedOn.current = undefined;",
-		replace: "",
-		tests: ["plugins/chrome/test/phone-bar.test.ts"],
 	},
 	{
 		rule: "leaveOut resolves the built-in root",
@@ -1578,29 +1539,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the window drags from the bar's empty parts",
 	},
 	{
-		rule: "the title bar: an item shows in its slot",
-		file: `${C}/title-bar-items.tsx`,
-		find: "const target = useTitleBar().targets[slot];",
-		replace: "const target = useTitleBar().targets.trailing;",
-		tests: [`${C}/test/title-bar-items.stand-ins.test.tsx`],
-		fails: "the item in its slot",
-	},
-	{
 		rule: "the title bar: an item in a hosted view renders nothing",
 		file: `${C}/title-bar-items.tsx`,
-		find: "return hosted || target === null\n\t\t? null",
-		replace: "return target === null\n\t\t? null",
+		find: "const drawn = !hosted && targets.row !== null;",
+		replace: "const drawn = targets.row !== null;",
 		tests: [`${C}/test/title-bar-items.stand-ins.test.tsx`],
 		fails: "no item or title of a hosted view in the bar",
-	},
-	{
-		rule: "the title bar: an item's changing content keeps its place among the slot's items",
-		file: `${C}/title-bar-items.tsx`,
-		find: '<div className={styles.item} data-title-bar-item="">\n\t\t\t\t\t{children}\n\t\t\t\t</div>,',
-		// The children straight in the slot, beside a wrapper of their own (non-empty: the slot still shows).
-		replace: "<>\n\t\t\t\t\t<div className={styles.item}> </div>\n\t\t\t\t\t{children}\n\t\t\t\t</>,",
-		tests: [`${C}/test/title-bar-items.stand-ins.test.tsx`],
-		fails: "the first item's new content before the second item",
 	},
 	{
 		rule: "the title bar: the latest title mounted shows, alone",
@@ -1609,6 +1553,95 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "if (hosted || target === null) return null;",
 		tests: [`${C}/test/title-bar-items.stand-ins.test.tsx`],
 		fails: "the latest title alone",
+	},
+	{
+		rule: "the title bar: items show in tree order, not mount order",
+		file: `${C}/title-bar-fold.ts`,
+		find: ".filter((item) => item.marker.isConnected).sort(byTreeOrder);",
+		replace: ".filter((item) => item.marker.isConnected);",
+		tests: [`${C}/test/title-bar-items.stand-ins.test.tsx`],
+		fails: "tree order: the later one first",
+	},
+	{
+		rule: "the title bar: an unmounting item is placed nowhere",
+		file: `${C}/title-bar-fold.ts`,
+		find: ".filter((item) => item.marker.isConnected).sort(byTreeOrder);",
+		replace: ".sort(byTreeOrder);",
+		tests: [`${C}/test/title-bar-items.stand-ins.test.tsx`],
+		fails: "no item container left",
+	},
+	{
+		rule: "the title bar: an app placing the chrome's items has its first item at the bar's start",
+		file: `${C}/title-bar-fold.ts`,
+		find: "const first = leads ? sorted.slice(0, 1) : [];",
+		replace: "const first = sorted.slice(0, 0);",
+		tests: [`${C}/test/title-bar-items.stand-ins.test.tsx`],
+		fails: "the app's first item at the bar's start",
+	},
+	{
+		rule: "the title bar: items fold from the end",
+		file: `${C}/title-bar-fold.ts`,
+		find: "place(row, rest.slice(0, shown));\n\tplace(panel ?? holder, rest.slice(shown));",
+		replace:
+			"place(row, rest.slice(rest.length - shown));\n\tplace(panel ?? holder, rest.slice(0, rest.length - shown));",
+		tests: [`${C}/test/title-bar-fold.test.ts`],
+		fails: "the first items in tree order show",
+	},
+	{
+		rule: "the title bar: the fold leaves room for ⋯",
+		file: `${C}/title-bar-fold.ts`,
+		find: "while (count > 0 && taken(count) + more > room) count -= 1;",
+		replace: "while (count > 0 && taken(count) > room) count -= 1;",
+		tests: [`${C}/test/title-bar-fold.test.ts`],
+		fails: "one shows with ⋯ after it",
+	},
+	{
+		rule: "the title bar: the title keeps its least room",
+		file: `${C}/title-bar-fold.ts`,
+		find: "if (titled) room -= TITLE_LEAST",
+		replace: "if (!titled) room -= TITLE_LEAST",
+		tests: [`${C}/test/title-bar-fold.test.ts`],
+		fails: "the title keeps its least room",
+	},
+	{
+		rule: "the title bar: ⋯ shows only with items folded",
+		file: `${C}/title-bar-more.tsx`,
+		find: "hidden={folded === 0}\n\t\t\t\t\t\thierarchy",
+		replace: "hidden={false}\n\t\t\t\t\t\thierarchy",
+		tests: [`${C}/test/title-bar-fold.test.ts`],
+		fails: '!(document.querySelector("[data-title-bar-more]")',
+	},
+	{
+		rule: "the title bar: ⋯ is a touch target on a phone",
+		file: `${C}/title-bar-more.tsx`,
+		find: "className={PHONE_MORE}",
+		replace: "className={styles.more}",
+		tests: [`${C}/test/title-bar-fold.test.ts`],
+		fails: "⋯ a touch target",
+	},
+	{
+		rule: "the title bar: a press in ⋯ closes it",
+		file: `${C}/title-bar-more.tsx`,
+		find: "onClickCapture={(event) => closing(event) && onOpenChange(false)}",
+		replace: "",
+		tests: [`${C}/test/title-bar-more.test.ts`],
+		fails: 'document.querySelector("[data-title-bar-panel]") === null',
+	},
+	{
+		rule: "the title bar: a control opening a popup of its own leaves ⋯ open",
+		file: `${C}/title-bar-more.tsx`,
+		find: 'return popup === null || popup === "false";',
+		replace: "return true;",
+		tests: [`${C}/test/title-bar-more.test.ts`],
+		fails: "a popup of its own leaves ⋯ open",
+	},
+	{
+		rule: "the title bar: a phone's ⋯ is a sheet Back closes",
+		file: `${C}/title-bar-more.tsx`,
+		find: 'form === "phone" ? (',
+		replace: 'form === "none" ? (',
+		tests: [`${C}/test/title-bar-more.test.ts`],
+		fails: "[data-sheet-frame]",
 	},
 	{
 		rule: "the title bar: no chrome items for an app placing them itself",

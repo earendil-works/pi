@@ -32,38 +32,35 @@ import { OwnBar, ShownPage } from "./shown-page.ts";
 import { TargetTitle } from "./target-title.tsx";
 import { TitleBar, TitleBarProvider } from "./title-bar.tsx";
 import { TopBarActions } from "./top-bar.tsx";
-import { SlotProvider, useSlotFilled } from "./top-bar-slot.tsx";
 import { ViewBoundary } from "./view-boundary.tsx";
 
-/** The frame: the page's holds, the slot for the top view's controls, the chrome and the view. */
+/** The frame: the page's holds, the chrome and the view. */
 export function Frame() {
 	const holds = useRegistry(PageHolds) ?? [];
-	const [slot, setSlot] = useState<HTMLElement | null>(null);
 	// The document as wide as the window, however narrow (frame.module.css's `.document`). Kept when the frame goes: at
 	// an apply of the chrome the main area's position is taken after this frame's effects end, and a wider document
 	// would rewrap the content first (the frame mounted next puts its own on); with the chrome gone, so is its style
 	// sheet.
 	useLayoutEffect(() => document.documentElement.classList.add(styles.document), []);
 	return (
-		<SlotProvider target={slot}>
+		<>
 			{holds.map(({ key, plugin, component }) => (
 				<HoldBoundary Hold={component} key={key} plugin={plugin} />
 			))}
 			<TitleBarProvider>
-				<Chrome onSlot={setSlot} />
+				<Chrome />
 			</TitleBarProvider>
-		</SlotProvider>
+		</>
 	);
 }
 
 /** The chrome around the page's view. */
-function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => void }) {
+function Chrome() {
 	const { t } = useMessages(messages);
 	const next = usePageView();
 	const page = useDrawnPage(next);
 	const narrow = useNarrowViewport();
 	const chip = usePluginsChip();
-	const slot = useSlotFilled();
 	const route = useRoute();
 	const components = useRegistry(Components);
 	const main = useRef<HTMLElement>(null);
@@ -91,12 +88,8 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 	const items = own
 		? undefined
 		: {
-				leading: <AppSwitcherPart />,
-				trailing: narrow ? (
-					<PhoneBarActions chip={chip} onSlot={onSlot} shown={shownView(page)} slot={slot} />
-				) : (
-					<TopBarActions chip={chip} />
-				),
+				start: <AppSwitcherPart />,
+				end: narrow ? <PhoneBarActions chip={chip} /> : <TopBarActions chip={chip} />,
 			};
 	return (
 		<ShownPage.Provider value={page}>
@@ -152,23 +145,6 @@ function Shown({ page, current }: { readonly page: PageShown; readonly current: 
 			return <Note text="nothingToShow" />;
 		default:
 			return <PageView current={current} page={page} />;
-	}
-}
-
-/** The view or app `page` shows by id (an app's tagged apart); none while it shows none (Settings, loading, denied). */
-function shownView(page: PageShown): string | undefined {
-	switch (page.kind) {
-		case "app":
-			return `app:${page.app.id}`;
-		case "target":
-			return page.face.kind === "view" ? page.face.view : undefined;
-		case "me":
-		case "unknown":
-		case "loading":
-		case "unavailable":
-		case "failed":
-		case "nothing":
-			return undefined;
 	}
 }
 

@@ -2,10 +2,8 @@
 // taking the sheet's entry for the new page (no sheet entry left behind), Back closing it first; once its close
 // resolves (the history back on its base entry), nothing of it is shown or hit-testable, light and dark; the corner
 // button's apps sheet over a whole-page view, a new-tab click on an entry the browser's with the sheet left open (its
-// entries' links and Pi held once by the frame: `page-sheets.stand-ins.test.tsx`, ERNDL-1768); the View sheet's "This tab"
-// filled by the top view's slot (home's app's too). In an
-// app (ERNDL-1209) the account sheet, a
-// `SheetFrame` drawer, keeps out of the top inset and the titlebar area. Skipped without `P4_BROWSER_TESTS=1` and
+// entries' links and Pi held once by the frame: `page-sheets.stand-ins.test.tsx`, ERNDL-1768). In an app (ERNDL-1209)
+// the account sheet, a `SheetFrame` drawer, keeps out of the top inset and the titlebar area. Skipped without `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -132,25 +130,6 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await page.browser.evaluate(`document.querySelector("[data-apps-sheet]") !== null`), true);
 			},
 			{ viewport: PHONE, plugins: ["test/plugins/test-home"] },
-		);
-	});
-
-	// The View sheet kept open while its view stays is a browser case: jsdom renders no change of the slot as the sheet
-	// mounts, so a sheet that closed itself then stays open there (ERNDL-1768).
-	it("the View sheet: This tab from the top view's slot", async () => {
-		await chromePage(
-			"anna",
-			async (page, { pi, A }) => {
-				await page.open(`/w/${pi}/${A}?view=p4-test-app.tabs`);
-				await page.browser.click("[data-view-button]");
-				await page.browser.wait(`document.querySelector("[data-view-sheet] [data-slot='tabs']") !== null`);
-				await page.browser.back();
-				await page.browser.wait(`document.querySelector("[data-view-sheet]") === null`);
-				await page.open("/");
-				await page.browser.click("[data-view-button]");
-				await page.browser.wait(`document.querySelector("[data-view-sheet] [data-slot='global']") !== null`);
-			},
-			{ viewport: PHONE },
 		);
 	});
 });

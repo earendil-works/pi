@@ -26,7 +26,7 @@ afterEach(async () => {
 /** The own app's page at `viewport`, its account in its title bar pressed. */
 async function pressedAccount(viewport: Viewport): Promise<PageStandIns> {
 	page = await chromeStandIns({ address: `/?app=${TestOwnApp}`, viewport }, context);
-	const account = "[data-own-trailing] [data-account-menu]";
+	const account = "[data-own-account] [data-account-menu]";
 	await waitFor(() => assert.ok(document.querySelector(account) !== null, "the app's account"));
 	await page.user.click(document.querySelector<HTMLElement>(account)!);
 	return page;

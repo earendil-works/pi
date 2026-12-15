@@ -193,7 +193,7 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 				const host = HOSTS[1]!;
 				const pressed = `document.querySelector('[data-coding-side-toggle="pi.files.pane"]')?.getAttribute("aria-pressed")`;
 				// What the header offers, by its hooks: the same for main and a subagent.
-				const offered = `[...document.querySelectorAll("[data-coding-session-header] [data-coding-header-item], [data-coding-session-header] [data-coding-side-toggle], [data-coding-session-header] [data-coding-settings-gear]")].map((e) => e.dataset.codingHeaderItem ?? e.dataset.codingSideToggle ?? "gear")`;
+				const offered = `[...document.querySelectorAll(":is([data-coding-session-header], [data-title-bar]) :is([data-coding-header-item], [data-coding-side-toggle], [data-coding-settings-gear])")].map((e) => e.dataset.codingHeaderItem ?? e.dataset.codingSideToggle ?? "gear")`;
 				await w.page.open(host.address(w, ""));
 				await browser.wait(`document.querySelector("${host.root} [data-composer]") !== null`);
 				const reviewer = await subagent(w, w.deployFix, "reviewer", folder);

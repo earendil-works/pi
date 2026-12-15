@@ -197,18 +197,10 @@
 	}
 }
 
-/* A screen's items in the window's title bar (main-header.tsx): its buttons, on a phone the statuses. */
-.barItems {
-	display: flex;
-	flex: none;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-}
-
-/* On a phone the bar's buttons are touch targets, as the chrome's own (48 px, Elanor's x-large size): ☰, settings,
- * the side toggles. */
+/* On a phone the bar's buttons, also those folded into ⋯, are touch targets, as the chrome's own (48 px, Elanor's
+ * x-large size): ☰, settings, the side toggles. */
 @media (width < 48rem) {
-	.barItems .gear,
+	:is([data-title-bar], [data-title-bar-panel]) .gear,
 	.railOpen {
 		inline-size: var(--semantic-dimension-size-x-large);
 		block-size: var(--semantic-dimension-size-x-large);
@@ -335,8 +327,8 @@
 	max-inline-size: 50%;
 }
 
-/* Leading the window's title bar on a desktop (app-frame.tsx): the chrome's app switcher, its statuses and the
- * collapse control, the same whether the sidebar is expanded or collapsed. The switcher gives way first. */
+/* Leading the window's title bar on a desktop (app-frame.tsx): the chrome's app switcher and the collapse control,
+ * the same whether the sidebar is expanded or collapsed. The switcher gives way first. */
 .barRail {
 	display: flex;
 	flex: 0 1 auto;
@@ -639,11 +631,11 @@
 
 /* In the window's title bar (outside the frame): a narrow window. */
 @media (width < 60rem) {
-	.barItems :is(.hereLast, .hereWide) {
+	:is([data-title-bar], [data-title-bar-panel]) :is(.hereLast, .hereWide) {
 		display: none;
 	}
 
-	.barItems .hereTight {
+	:is([data-title-bar], [data-title-bar-panel]) .hereTight {
 		display: inline;
 	}
 }

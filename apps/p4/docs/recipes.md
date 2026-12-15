@@ -2854,8 +2854,8 @@ See: target [§18](target-api.md#18-reusing-built-ins); [`testing.md`](testing.m
 ### I want my screen's title and buttons in the window's title bar
 
 The window's top row is the chrome's title bar ([`page.md`](page.md) "Phone and desktop"). Your screen names itself
-with `TitleBarTitle` and puts its buttons there with `TitleBarItem`; both show while the screen is mounted. The hub app
-at the hub itself:
+with `TitleBarTitle` and puts each of its buttons there in a `TitleBarItem`; both show while the screen is mounted. The
+hub app at the hub itself:
 
 ```tsx
 // rc-team/hub-app.tsx
@@ -2867,7 +2867,7 @@ import { TitleBarItem, TitleBarTitle } from "@earendil-works/p4/v1/web/chrome";
 		return (
 			<>
 				<TitleBarTitle title={name} />
-				<TitleBarItem slot="trailing">
+				<TitleBarItem>
 					<Button hierarchy="tertiary" data-team-gear onClick={() => route.go("settings")}>
 						{t("settings")}
 					</Button>
@@ -2878,10 +2878,13 @@ import { TitleBarItem, TitleBarTitle } from "@earendil-works/p4/v1/web/chrome";
 	}
 ```
 
-- `slot`: `"trailing"` at the bar's end, `"leading"` before the title (your app's own controls, a phone's ☰). Which
-  items you give at which width is yours (`useNarrowViewport()`): the coding app's switcher leads on a desktop and sits
-  in its drawer on a phone (`plugins/coding/app-frame.tsx`).
-- Order your buttons inside one item; items of one slot show in mount order. One `TitleBarTitle` per screen.
+- One control per item: the item is what the bar folds. The bar shows the items after the title in tree order, so your
+  frame's come before your screen's, wherever they mounted; when they don't fit, it folds them into ⋯ (a popover, a
+  sheet on a phone) from the end: the deepest and last declared first. Put a screen's most needed button first. Give
+  the same items at both widths: the fold is the bar's. Controls that must stay together (a segmented control) share
+  one item and fold as one. One `TitleBarTitle` per screen.
+- A folded item's own content shows in ⋯ as it shows in the bar; a press of a button or link there closes ⋯ first, but
+  for one opening a popup of its own (`aria-haspopup`).
 - `title` and `subtitle` take any content, not only words: a link to another place (`<a href={links.href(target)}>`,
   `useLinks()`), a control. A Settings screen's title is `SettingsPath` (`/v1/web`): its places are links to their
   Settings.
@@ -2889,7 +2892,8 @@ import { TitleBarItem, TitleBarTitle } from "@earendil-works/p4/v1/web/chrome";
 - The chrome adds its own items (π and the switcher, the statuses, the account) unless your app places them itself
   (`frame: "own"`, [`apps.md`](apps.md) "The chrome around an app").
 
-Test your screen's items where they show: `[data-title-bar] <your hook>`. Where the bar sits in an app's window is the
+Test your screen's items where they show: `[data-title-bar] <your hook>` (folded ones are under
+`[data-title-bar-panel]` while ⋯ is open). Where the bar sits in an app's window is the
 chrome's to test (`plugins/chrome/test/frame.test.ts`).
 
 See: target [§18](target-api.md#18-reusing-built-ins), [§21 "The chrome"](target-api.md#the-chrome).

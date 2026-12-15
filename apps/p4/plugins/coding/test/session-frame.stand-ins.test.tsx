@@ -63,7 +63,7 @@ describe("the session frame", () => {
 			assert.deepEqual(
 				[
 					...document.querySelectorAll<HTMLElement>(
-						"[data-coding-session-header] :is([data-coding-settings-gear], [data-test-header])",
+						":is([data-coding-session-header], [data-title-bar]) :is([data-coding-settings-gear], [data-test-header])",
 					),
 				].map((e) => e.dataset.testHeader ?? (e.dataset.codingSettingsGear === undefined ? "?" : "gear")),
 				["first", "second", "gear"],
@@ -73,7 +73,10 @@ describe("the session frame", () => {
 		// field; no chip in the header.
 		await present("[data-coding-session] [data-composer]");
 		await present("[data-coding-session] [data-composer-state]");
-		assert.ok(document.querySelector("[data-coding-session-header] [data-providers-picker]") === null, "no chip");
+		assert.ok(
+			document.querySelector(":is([data-coding-session-header], [data-title-bar]) [data-providers-picker]") === null,
+			"no chip",
+		);
 		assert.deepEqual(page.errors, []);
 	});
 

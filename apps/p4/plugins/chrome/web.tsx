@@ -28,7 +28,6 @@ import {
 	PluginsPage,
 	TitleBarItem,
 	TitleBarTitle,
-	TopBarSlot,
 } from "./contract.web.ts";
 import { Frame } from "./frame.tsx";
 import { LanguagePicker } from "./language.tsx";
@@ -42,7 +41,6 @@ import { Theme } from "./preferences.ts";
 import { TextSizeHold } from "./text-size.tsx";
 import { AppearanceHold, ThemePicker } from "./theme.tsx";
 import { TitleBarItemPart, TitleBarTitlePart } from "./title-bar-items.tsx";
-import { TopBarSlotPart } from "./top-bar-slot.tsx";
 
 export default defineFacet((_host, self) => {
 	pluginTitle(self, { plugin: chromePlugin.name, title: messages.message("plugin"), icon: MenuIcon });
@@ -51,7 +49,6 @@ export default defineFacet((_host, self) => {
 		componentOf(TitleBarItem, TitleBarItemPart),
 		componentOf(TitleBarTitle, TitleBarTitlePart),
 		componentOf(AppSwitcher, PlacedSwitcher),
-		componentOf(TopBarSlot, TopBarSlotPart),
 		componentOf(AppTiles, AppTilesPart),
 		componentOf(ChromeMenu, ChromeMenuPart),
 		componentOf(Account, AccountPart),

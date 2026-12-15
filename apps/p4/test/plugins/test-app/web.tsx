@@ -5,9 +5,9 @@
 // opens with (its `making`, `server.ts`) and which shows only targets with a workspace of that kind on their path
 // (elsewhere `AppCannotShow`), the app `p4-test-app.kiosk` (not listed; it decides on the chrome, `frame: "app"`:
 // hidden at its piece `hidden`, shown at `shown`, never said at `silent`), the app `p4-test-app.own` (not listed; it
-// places the chrome's items itself, `frame: "own"`: the chrome's `AppSwitcher` and `ChromeMenu` in a title bar item at
-// "leading", `Account` at "trailing", and its title, `TitleBarTitle`; at its piece `second` a second title after it;
-// it throws at its piece `throws`), and
+// places the chrome's items itself, `frame: "own"`: the chrome's `AppSwitcher` in its first title bar item, its
+// `ChromeMenu`, its title, `TitleBarTitle`, an item, `Account` in the last; at its piece `second` a second title after
+// it; it throws at its piece `throws`), and
 // the app `p4-test-app.nested`, which `p4-test-app.nested` workspaces open with (its Settings piece `settings`, drawing
 // the focus's Settings face), each
 // printing its `AppProps` and hosting the all-workspace view `p4-test-app.items` (a nested pane layout of two panes;
@@ -20,8 +20,8 @@
 // (never nests), `p4-test-app.sheets` (two nested sheets and a pick that finishes them, `useSheet`),
 // `p4-test-app.whole` (the whole page), `p4-test-app.throws` (it throws while it renders), and `p4-test-app.kids`,
 // offered on `p4-test-app.child` workspaces only (`kinds`). Persons and groups open in the things plugin's own views
-// (`pi.things.person`, `pi.things.group`). The global app and the tabs host put a marker into the top bar's slot
-// (`TopBarSlot`).
+// (`pi.things.person`, `pi.things.group`). The global app at its piece `bar` fills the title bar with a title and
+// wide items, one of them mounted later though declared first.
 
 import { defineFacet, type PersonId, Translations, type ViewId, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
@@ -47,7 +47,6 @@ import {
 	ChromeMenu,
 	TitleBarItem,
 	TitleBarTitle,
-	TopBarSlot,
 	useChrome,
 } from "@earendil-works/p4/v1/web/chrome";
 import {
@@ -62,7 +61,7 @@ import {
 	parsePaneTree,
 	startPaneDrag,
 } from "@earendil-works/p4/v1/web/layout";
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import {
 	TestApp,
 	TestAppApp,
@@ -221,32 +220,32 @@ function KioskApp(props: AppProps<string | undefined>) {
 const LONG = "A rather long name for a screen, ".repeat(8);
 
 /**
- * The app placing the chrome's items itself: the chrome's switcher and menu at "leading" (`data-own-bar`, a marker
- * `data-own-extra` in it at its piece `extra`), a second "leading" item after it (`data-own-lead2`), its title, the
- * account at "trailing", over its probe; at its piece `second` a second title (`data-own-second`), at its piece `long`
- * a long title and subtitle; it throws while it renders at its piece `throws`.
+ * The app placing the chrome's items itself: the chrome's switcher in its first item (`data-own-bar`, a marker
+ * `data-own-extra` in it at its piece `extra`), the chrome's menu, its title, an item (`data-own-action`), the account
+ * in its last item, over its probe; at its piece `second` a second title (`data-own-second`), at its piece `long` a
+ * long title and subtitle; it throws while it renders at its piece `throws`.
  */
 function OwnBar(props: AppProps<string | undefined>) {
 	if (props.route.value === "throws") throw new Error(`${TestOwnApp} threw`);
 	return (
 		<>
-			<TitleBarItem slot="leading">
+			<TitleBarItem>
 				<span data-own-bar="">
 					<AppSwitcher />
-					<ChromeMenu />
 				</span>
 				{props.route.value === "extra" ? <span data-own-extra="">extra</span> : null}
 			</TitleBarItem>
-			<TitleBarItem slot="leading">
-				<span data-own-lead2="">lead 2</span>
-			</TitleBarItem>
+			<ChromeMenu />
 			<TitleBarTitle
 				subtitle={<span data-own-subtitle="">{props.route.value === "long" ? LONG : "sub"}</span>}
 				title={<span data-own-title="">{props.route.value === "long" ? LONG : "Own"}</span>}
 			/>
 			{props.route.value === "second" ? <TitleBarTitle title={<span data-own-second="">Second</span>} /> : null}
-			<TitleBarItem slot="trailing">
-				<span data-own-trailing="">
+			<TitleBarItem>
+				<span data-own-action="">a</span>
+			</TitleBarItem>
+			<TitleBarItem>
+				<span data-own-account="">
 					<Account />
 				</span>
 			</TitleBarItem>
@@ -261,15 +260,63 @@ function SaysChrome({ visible, children }: { readonly visible: boolean; readonly
 	return children;
 }
 
-/** The global app, with a marker in the top bar's slot. */
+/** The global app, at its piece `bar` with items in the title bar. */
 function GlobalApp(props: AppProps<string | undefined>) {
 	return (
 		<>
 			<AppProbe {...props} app="p4-test-app.global" />
-			<TopBarSlot>
-				<p data-slot="global" />
-			</TopBarSlot>
+			{props.route.value === "bar" ? <BarItems /> : null}
 		</>
+	);
+}
+
+/** The names of `BarItems`' items, in the order declared. */
+const BAR_ITEMS = ["a", "b", "c", "d", "e", "f"] as const;
+
+/**
+ * A title (`data-bar-title`) and wide items (`data-bar-item`, each a button marking itself `data-bar-pressed` when
+ * pressed), one declared first but mounted only once `data-bar-add` is pressed (`late`), the last one deeper
+ * (`f`), and one opening a popup of its own (`data-bar-popup`, `aria-haspopup`).
+ */
+function BarItems() {
+	const [late, setLate] = useState(false);
+	return (
+		<>
+			<TitleBarTitle title={<span data-bar-title="">Items</span>} />
+			{late ? <BarItem name="late" /> : null}
+			{BAR_ITEMS.slice(0, -1).map((name) => (
+				<BarItem key={name} name={name} />
+			))}
+			<TitleBarItem>
+				<button aria-haspopup="menu" data-bar-popup="" type="button">
+					a popup of its own
+				</button>
+			</TitleBarItem>
+			<div>
+				<BarItem name="f" />
+			</div>
+			<button data-bar-add="" onClick={() => setLate(true)} type="button">
+				add
+			</button>
+		</>
+	);
+}
+
+/** One wide item of `BarItems`, named `name`. */
+function BarItem({ name }: { readonly name: string }) {
+	const [pressed, setPressed] = useState(false);
+	return (
+		<TitleBarItem>
+			<button
+				data-bar-item={name}
+				data-bar-pressed={pressed ? "" : undefined}
+				onClick={() => setPressed(true)}
+				style={{ inlineSize: 160 }}
+				type="button"
+			>
+				item {name}
+			</button>
+		</TitleBarItem>
 	);
 }
 
@@ -489,7 +536,7 @@ function Items({ workspace, route }: WorkspaceViewProps<readonly [], string | un
 	return (
 		<div data-items={workspace} data-focused={route.value ?? ""} style={{ height: 300 }}>
 			{/* In the window's title bar only as the page's top view: hosted in an app, nothing. */}
-			<TitleBarItem slot="trailing">
+			<TitleBarItem>
 				<button data-items-trailing={workspace} type="button">
 					items
 				</button>
@@ -598,9 +645,6 @@ function Tabs({ workspace, route }: WorkspaceViewProps<readonly [], Focus>) {
 	});
 	return (
 		<div data-tabs={workspace} data-focused={focusedKey ?? ""} style={{ height: 600 }}>
-			<TopBarSlot>
-				<p data-slot="tabs" data-slot-tab={focusedKey ?? ""} />
-			</TopBarSlot>
 			<input data-tab-target="" />
 			<button
 				data-tab-open=""
