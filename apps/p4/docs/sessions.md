@@ -290,7 +290,7 @@ has no answer row: its run's line reports it shown (`answeredAt`), as the read m
 A picture in a message or a call's result opens the transcript's picture viewer (Elanor's `ImageViewer`,
 `picture-viewer.tsx`; one per transcript and per steps view, outside the rows) as a sheet, so Back closes it; it steps
 through that message's or result's pictures, also those its grid counts instead of showing. A picture whose bytes
-failed says so on its cell, with Retry. A press on a picture is a quick look everywhere; a file's way is its chip. A
+failed says so on its cell, with Retry. A press on a picture is a quick look everywhere, a picture file's chip among them (its type's `look`, target-api §18 "Where a click goes": the files plugin's sheet, its Open in tab where the chip opens otherwise); a file's other way is its chip. A
 result's pictures that are its card's file (`ToolCard.file`: a read of a picture) carry the file's path, so the viewer
 saves them under its name and offers Open in tab, which closes the sheet first and then opens the file as its chip
 would, once the conversation's path reader found it (`path-mentions.ts`); opened while the sheet is open, on a phone

@@ -187,7 +187,7 @@ The contracts' names (each described in its section):
 | layout |  |  |  | `activatePane`, `applyPaneEdit`, `closePanes`, `groupOf`, `groupsOf`, `keepPane`, `keepPanes`, `markPending`, `messages`, `openPane`, `openPending`, `Pane`, `PaneDrop`, `PaneDropAt`, `PaneEdge`, `PaneEdit`, `PaneFocus`, `PaneGroup`, `PaneGroupId`, `PaneId`, `PaneLayout`, `PaneLayoutProps`, `PaneNode`, `panesOf`, `PaneSplit`, `paneTree`, `parsePaneTree`, `replacePane`, `splitPane`, `startPaneDrag` |
 | login-import | `messages` |  |  | `ImportLogins` |
 | mcp | `McpAlias`, `McpServerId`, `McpServerKey`, `McpServerInput`, `McpServerKind`, `McpStatus`, `McpTool`, `McpToolCall`, `McpTransport`, `McpTransportInput`, `McpUrl`, `messages` | `McpSignInSource`, `McpSignInSources` |  |  |
-| mentions | `defineMentionType`, `LABEL_MAX`, `MentionAvailability`, `MentionPart`, `mentionPart`, `Mentions`, `MENTIONS_MAX`, `MentionScope`, `MentionType`, `MentionTypeName`, `MentionWhere`, `messages`, `PartyMention`, `PartySubject`, `rankLabel`, `thingMentionType`, `ThingSubject`, `WorkspaceMention`, `WorkspaceSubject` |  | `Availability`, `Budget`, `ExpandAt`, `Expanded`, `Expansion`, `mentionExpander`, `MentionExpanderEntry`, `MentionExpanders`, `MentionTypeWorker`, `Said`, `SlashRewrite`, `SlashRewrites`, `thingMention`, `ThingMentionWorker`, `ToolsAt` | `byRank`, `carriesMentions`, `ChipProps`, `ChipTooltipProps`, `DraggedMentions`, `DragFile`, `dragMentions`, `droppedMentions`, `Found`, `MentionChip`, `MentionGroup`, `MentionOutcome`, `mentionType`, `MentionTypeEntry`, `MentionTypePage`, `MentionTypes`, `OpenAt`, `PathRead`, `PathReaderProps`, `PathSubject`, `SourceItem`, `SourceProps`, `thingMention`, `ThingMentionPage`, `useMentionSearch` |
+| mentions | `defineMentionType`, `LABEL_MAX`, `MentionAvailability`, `MentionPart`, `mentionPart`, `Mentions`, `MENTIONS_MAX`, `MentionScope`, `MentionType`, `MentionTypeName`, `MentionWhere`, `messages`, `PartyMention`, `PartySubject`, `rankLabel`, `thingMentionType`, `ThingSubject`, `WorkspaceMention`, `WorkspaceSubject` |  | `Availability`, `Budget`, `ExpandAt`, `Expanded`, `Expansion`, `mentionExpander`, `MentionExpanderEntry`, `MentionExpanders`, `MentionTypeWorker`, `Said`, `SlashRewrite`, `SlashRewrites`, `thingMention`, `ThingMentionWorker`, `ToolsAt` | `byRank`, `carriesMentions`, `ChipProps`, `ChipTooltipProps`, `DraggedMentions`, `DragFile`, `dragMentions`, `droppedMentions`, `Found`, `LookProps`, `MentionChip`, `MentionGroup`, `MentionLook`, `MentionOutcome`, `mentionType`, `MentionTypeEntry`, `MentionTypePage`, `MentionTypes`, `OpenAt`, `PathRead`, `PathReaderProps`, `PathSubject`, `SourceItem`, `SourceProps`, `thingMention`, `ThingMentionPage`, `useMentionSearch` |
 | notes | `Author`, `messages`, `Note`, `NotebookId`, `NoteId`, `NotesKind`, `NotesOrder`, `NotesPage`, `NotesView`, `NoteText` |  |  |  |
 | preferences | `messages`, `MyPreferences`, `PreferenceKey`, `readPreferenceValue` | `Preferences` |  | `PreferenceView`, `preferenceView`, `PreferenceViews`, `usePreference` |
 | prompt | `AgentsFilesId`, `AgentsFilesKind`, `AgentsFilesSwitches`, `InstructionsId`, `InstructionsKind`, `InstructionsText`, `messages`, `SkillsId`, `SkillsKind`, `SkillsSwitches`, `SomeSkillsSwitches`, `SomeSwitches`, `SomeTemplatesSwitches`, `TemplatesId`, `TemplatesKind`, `TemplatesSwitches` |  |  |  |
@@ -5628,6 +5628,7 @@ which path an answer wrote names one of its subjects.
   source?: ComponentType<SourceProps<R>>;              // none: never suggested
   chip?: ComponentType<ChipProps<R>>;                  // none: the generic chip (icon, label, `describe` in the tooltip)
   open?: (subject: R, label: string, where: MentionWhere) => OpenAt | undefined;  // { kind: "target", target, face? } | { kind: "side", show }
+  look?: MentionLook<R>;                               // a quick look a press shows instead (a picture file's); none: open
   describe?: (subject: R) => MessageData;              // what a screen reader says it is; none: the title
   dragText?: (subject: R, label: string) => string;    // a sent chip dragged out, for other targets; none: its address, else @label
   dragFile?: (subject: R, label: string, from: WorkspaceId) => DragFile | undefined;  // the file it is, in the apps
@@ -5641,6 +5642,9 @@ which path an answer wrote names one of its subjects.
 //                 typed: the text naming it where that is not its label (a path typed `../x/`, said in full)
 // Found<R>:       { query, items, done, step?, error? }   // step: a path's step, its group shown longer (12, 6 on a
 //                 phone); error: why a search failed, said instead of "Nothing found" (useMentionSearch's on a refusal)
+// MentionLook<R>: { shows(subject, label): boolean, component: ComponentType<LookProps<R>> }
+// LookProps<R>:   { subject, label, where, origin, open, ended(how: "closed" | "failed") }   // open: where the chip
+//                 opens otherwise (the look's Open in tab), undefined where nothing; failed: the chip then opens so
 // ChipProps<R>:   { subject, label, where, place: "composer" | "transcript", outcome?, WithTooltip }
 //                 WithTooltip: the list's one tooltip, ChipTooltipProps { render, tooltip, children? }
 // PathReaderProps<R>: { where, report(read: PathRead<R> | undefined) }   // rendered once per shown conversation
@@ -5690,6 +5694,12 @@ which path an answer wrote names one of its subjects.
 - **Where a click goes** (`OpenAt`): a target, opened through the view host (`useLinks().open`), or an entry of the
   session view's side pane at its piece of the address (`{ kind: "side", show }`, through `useSessionSide()`: a
   file opens in the File pane's pending tab, a folder's chip, its label ending in a slash, in the Files pane); where the session shows without a side pane (its own view) such a chip opens nothing.
+  A type's `look` goes first where it `shows` for the mention: a press shows the quick look instead (a picture file's
+  chip: the picture full screen, the files plugin's sheet, Back closing it), mounted by the transcript's chips beside
+  its rows (`ChipsProvider`), so a row the list lets go takes no look with it; its Open in tab goes where `open` says,
+  once the look closed. A look that can't show (the machine refused, the file gone, bytes no picture) ends `failed`
+  and the chip opens as `open` says, where the reason shows. A chip with a look is a button also where `open` gives
+  nothing (the session's own view).
 - **Mentions on a drag** (`dragMentions`, `carriesMentions`, `droppedMentions`: the mentions plugin's page contract;
   `mentionPart`, `thingMentionType`: its shared one): a part a person drags something from puts mentions of it on the
   drag in `dragstart`, each a `MentionPart` as a send carries it (`mentionPart(type, subject, label)`, the subject typed

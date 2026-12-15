@@ -15,7 +15,8 @@
 // folder's label ends in a slash), so "@~/notes/ @todo" finds `todo.md` there. Its chip is "place › name"
 // (`file-chip.tsx`); a click on a sent one opens the Files pane beside the conversation at it, a folder shown, a file
 // previewed in its folder (`OpenAt`'s `side`, where the session shows with a side pane); one dragged out carries its
-// full path as text, and for a host that takes files a file's own bytes (`file-drag.ts`).
+// full path as text, and for a host that takes files a file's own bytes (`file-drag.ts`). A press on a sent chip of a
+// picture file shows it full screen instead (`picture-look.tsx`), the File pane a press away.
 // The paths a conversation's answers write are read where it works (`PathReader`, once per conversation: its start,
 // its machine's `Files`): a path is a file mention once the machine says it names a file or a folder (`filePathRead`);
 // until then, and outside a session, it shows as written.
@@ -41,15 +42,20 @@ import { filePathRead } from "./file-path.ts";
 import { type FileScope, fileSearch } from "./file-source.ts";
 import { type FilesAccess, HOME, useMachineFiles } from "./machine-files.ts";
 import { messages } from "./messages.ts";
+import { PICTURE_LOOK } from "./picture-look.tsx";
 import { ConversationStart, type FilesStart, useFilesStart, useHomeStart, usePlaceStart } from "./start.tsx";
 
-/** Registers the `file` mention type's page side: its source, a folder chip's scope, the pane a click opens. */
+/**
+ * Registers the `file` mention type's page side: its source, a folder chip's scope, the pane a click opens, a picture's
+ * quick look.
+ */
 export function fileMentionPage(self: FacetSelf): void {
 	mentionType(self, FileMention, {
 		title: messages.message("title"),
 		icon: DescriptionIcon,
 		source: FileSource,
 		open: fileOpenAt,
+		look: PICTURE_LOOK,
 		describe: () => messages.message("fileMention"),
 		dragText: ({ path }) => path,
 		dragFile: fileDragFile,

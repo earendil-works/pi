@@ -15,16 +15,16 @@ import { messages } from "./messages.ts";
 export type Loaded<T> = { readonly value: T; readonly release?: () => void };
 
 /**
- * What `load` (a function of the viewer's module: one per viewer) answers for `file`, `undefined` while it loads or
- * after it failed (said through `onStatus`).
+ * What `load` (a function of the viewer's module: one per viewer) answers for `file` (a viewed file, or what a quick
+ * look loads from), `undefined` while it loads or after it failed (said through `onStatus`).
  */
-export function useViewerLoad<T>(
-	file: ViewedFile,
-	load: (file: ViewedFile, ctx: Context) => Promise<Loaded<T>>,
+export function useViewerLoad<F, T>(
+	file: F,
+	load: (file: F, ctx: Context) => Promise<Loaded<T>>,
 	onStatus: (status: ViewerStatus) => void,
 ): T | undefined {
 	const action = useAction();
-	const [loaded, setLoaded] = useState<{ readonly file: ViewedFile; readonly value: T }>();
+	const [loaded, setLoaded] = useState<{ readonly file: F; readonly value: T }>();
 	// The run of the language now, its status said to the latest `onStatus`, without asking the file again; a new file's
 	// load goes at once, the one before aborted (`overlap`).
 	const ask = useEffectEvent(action.overlap);
@@ -69,6 +69,11 @@ async function textOf(file: ViewedFile, ctx: Context): Promise<Loaded<string | n
 
 /** File `file`'s bytes through a single-use download address, `undefined` when the route answers otherwise. */
 export async function bytesOf(file: ViewedFile, ctx: Context): Promise<Blob | undefined> {
-	const response = await fetch(await file.url("once", ctx), { signal: ctx.abortSignal });
+	return await bytesAt(await file.url("once", ctx), ctx);
+}
+
+/** The bytes download address `url` answers, `undefined` when it answers otherwise (its sign-in refused, the file gone). */
+export async function bytesAt(url: string, ctx: Context): Promise<Blob | undefined> {
+	const response = await fetch(url, { signal: ctx.abortSignal });
 	return response.ok ? await response.blob() : undefined;
 }

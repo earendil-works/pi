@@ -1,7 +1,9 @@
 // A mention's chip, wherever one shows (target §18): the composer's prompt and a sent message's words.
 // A mention whose type this page doesn't have, or whose subject its type's schema refuses (a type changed since it was
 // sent), shows as its words, `@<label>`, and opens nothing. The chips of one list share one registry read and one
-// tooltip (`ChipsProvider`): a long transcript mounts no tooltip per chip.
+// tooltip (`ChipsProvider`): a long transcript mounts no tooltip per chip. A sent chip whose type has a quick look for it
+// (`MentionTypePage.look`: a picture's file) shows that on a press instead of opening it; the look is mounted beside
+// the rows by the list's `ChipsProvider`, so a row the list lets go meanwhile takes no look with it.
 
 import { Chip, Tooltip, type TooltipHandle } from "@earendil-works/elanor-react";
 import { checkValue, type JsonValue, type TableItem } from "@earendil-works/p4/v1";
@@ -10,19 +12,24 @@ import { useLinks, useMessages, useMessageText, useRegistry } from "@earendil-wo
 import {
 	type ChipProps,
 	dragMentions,
+	type LookProps,
 	type MentionOutcome,
 	type MentionTypeEntry,
 	MentionTypes,
 } from "@earendil-works/p4/v1/web/mentions";
 import {
+	type ComponentType,
 	cloneElement,
 	createContext,
 	type DragEvent,
+	type MouseEvent,
 	memo,
 	type ReactElement,
 	type ReactNode,
 	use,
+	useCallback,
 	useMemo,
+	useRef,
 	useState,
 } from "react";
 import { type MessageMentionProps, useSessionSide } from "./contract.web.ts";
@@ -40,10 +47,20 @@ export type MentionChipViewProps = {
 	readonly outcome?: MentionOutcome | undefined;
 };
 
-/** What the chips of one list share: the mention types, read once, and the one tooltip every chip opens. */
+/**
+ * What the chips of one list share: the mention types, read once, the one tooltip every chip opens, and where a chip
+ * shows its quick look (`showLook`).
+ */
 type ChipsShared = {
 	readonly types: ReadonlyMap<string, TableItem<MentionTypeEntry>> | undefined;
 	readonly tooltip: TooltipHandle<string>;
+	readonly showLook: (look: ChipLook) => void;
+};
+
+/** A quick look a chip asked for: its type's component and what it is drawn with, but its end (the list's). */
+type ChipLook = {
+	readonly Look: ComponentType<LookProps<JsonValue>>;
+	readonly props: Omit<LookProps<JsonValue>, "ended">;
 };
 
 const ChipsContext = createContext<ChipsShared | undefined>(undefined);
@@ -52,11 +69,28 @@ const ChipsContext = createContext<ChipsShared | undefined>(undefined);
 export function ChipsProvider({ children }: { readonly children: ReactNode }) {
 	const types = useRegistry(MentionTypes);
 	const [tooltip] = useState(() => Tooltip.createHandle<string>());
-	const shared = useMemo(() => ({ types, tooltip }), [types, tooltip]);
+	// The look showing, numbered: a press while one shows mounts the new one afresh, and only its own end removes it.
+	const [shown, setShown] = useState<{
+		readonly seq: number;
+		readonly Look: ChipLook["Look"];
+		readonly props: LookProps<JsonValue>;
+	}>();
+	const counted = useRef(0);
+	const showLook = useCallback((look: ChipLook) => {
+		counted.current += 1;
+		const seq = counted.current;
+		const ended = (how: "closed" | "failed") => {
+			setShown((before) => (before?.seq === seq ? undefined : before));
+			if (how === "failed") look.props.open?.();
+		};
+		setShown({ seq, Look: look.Look, props: { ...look.props, ended } });
+	}, []);
+	const shared = useMemo(() => ({ types, tooltip, showLook }), [types, tooltip, showLook]);
 	return (
 		<ChipsContext value={shared}>
 			{children}
 			<ChipsTooltip handle={tooltip} />
+			{shown === undefined ? null : <shown.Look {...shown.props} key={shown.seq} />}
 		</ChipsContext>
 	);
 }
@@ -114,6 +148,7 @@ function Known(
 ) {
 	const links = useLinks();
 	const side = useSessionSide();
+	const showLook = use(ChipsContext)?.showLook;
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const { entry, subject, label, where, place, outcome } = props;
@@ -130,7 +165,16 @@ function Known(
 		dragMentions(event.dataTransfer, { from: where.workspace, mentions }, words);
 	};
 	// A side entry opens only where the session shows with a side pane.
-	if (at === undefined || (at.kind === "side" && side === undefined))
+	const open =
+		at === undefined
+			? undefined
+			: at.kind === "target"
+				? () => links.open(at.target, at.to)
+				: side === undefined
+					? undefined
+					: () => at.show(side);
+	const look = entry.page.look?.shows(subject, label) === true ? entry.page.look.component : undefined;
+	if (open === undefined && look === undefined)
 		return (
 			// biome-ignore lint/a11y/noStaticElementInteractions: a drag source for the pointer; `@` is the keyboard's way to mention.
 			<span className={styles.drag} data-mention-drag="" draggable onDragStart={drag}>
@@ -156,7 +200,7 @@ function Known(
 			: warning === undefined
 				? t("mentionOpensAfter", what)
 				: t("mentionOpensAfterWarned", what, warning);
-	if (at.kind === "target")
+	if (look === undefined && at?.kind === "target")
 		return (
 			<a
 				aria-label={name}
@@ -169,14 +213,19 @@ function Known(
 				{drawn}
 			</a>
 		);
+	const press = (event: MouseEvent<HTMLButtonElement>) =>
+		look === undefined
+			? open?.()
+			: showLook?.({ Look: look, props: { subject, label, where, origin: event.currentTarget, open } });
 	return (
 		<button
 			aria-label={name}
 			className={styles.open}
 			data-mention-after={after}
+			data-mention-look={look === undefined ? undefined : ""}
 			data-mention-open={entry.type.name}
 			draggable
-			onClick={() => side !== undefined && at.show(side)}
+			onClick={press}
 			onDragStart={drag}
 			type="button"
 		>

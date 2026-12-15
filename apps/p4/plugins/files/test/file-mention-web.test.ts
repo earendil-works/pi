@@ -2,7 +2,8 @@
 // app's session frame on a session working in a folder of the case's own, what the transcript and a real browser need:
 // a pick sent as a chip reading "This device › app.ts" and named so first, which in the transcript opens the File pane
 // beside the conversation at the file (`OpenAt`'s `side`; phone), and in the session's own view (no side pane) shows as
-// a chip that is no button. A path an answer wrote (a code span with a line after it, a link's target, a
+// a chip that is no button. A picture's chip shows the picture full screen on a press (`picture-look.tsx`), its Open in
+// tab the File pane at the file. A path an answer wrote (a code span with a line after it, a link's target, a
 // `file://` address in the text) is a file's chip once the machine has the file, and opens it in the File pane; a path
 // naming nothing stays as written. A folder's chip, sent, opens the Files pane at the folder (phone); on the start
 // screen at Global, a workspace's chip adds the workspace, so its folder's files and the models a new session there
@@ -16,6 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { crc32, deflateSync } from "node:zlib";
 import { BACKGROUND_CONTEXT as context, sessionOf, until, type WorkspaceId } from "@earendil-works/p4/v1";
 import { Project } from "@earendil-works/p4/v1/coding";
 import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
@@ -47,7 +49,8 @@ import { FilePane, FilesPane } from "../contract.web.ts";
 const ANSWER = fileURLToPath(new URL("../../../test/plugins/transcript-answer/", import.meta.url));
 
 /**
- * A page on a session working in `dir` (a project's folder), which holds `src/app.ts` and `zqabc.txt`, opened on the
+ * A page on a session working in `dir` (a project's folder), which holds `src/app.ts`, `zqabc.txt` and `shot.png` (a
+ * picture of `SHOT`'s size), opened on the
  * session or on the start screen at Global (`field`: its composer's).
  */
 type MentionWorld = {
@@ -58,6 +61,40 @@ type MentionWorld = {
 	readonly field: string;
 	close(): Promise<void>;
 };
+
+/** The picture `shot.png`'s size. */
+const SHOT = { width: 320, height: 200 } as const;
+
+/** A PNG of `width` by `height` pixels: a gradient in RGB, rows unfiltered. */
+function png(width: number, height: number): Buffer {
+	const rows = Buffer.alloc((width * 3 + 1) * height);
+	for (let y = 0; y < height; y++)
+		for (let x = 0; x < width; x++) {
+			const at = y * (width * 3 + 1) + 1 + x * 3;
+			rows[at] = Math.round((255 * x) / width);
+			rows[at + 1] = Math.round((255 * y) / height);
+			rows[at + 2] = 160;
+		}
+	const header = Buffer.alloc(13);
+	header.writeUInt32BE(width, 0);
+	header.writeUInt32BE(height, 4);
+	header.set([8, 2, 0, 0, 0], 8);
+	const chunk = (type: string, data: Buffer) => {
+		const named = Buffer.concat([Buffer.from(type, "latin1"), data]);
+		const length = Buffer.alloc(4);
+		length.writeUInt32BE(data.length);
+		const sum = Buffer.alloc(4);
+		sum.writeUInt32BE(crc32(named));
+		return Buffer.concat([length, named, sum]);
+	};
+	const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+	return Buffer.concat([
+		signature,
+		chunk("IHDR", header),
+		chunk("IDAT", deflateSync(rows)),
+		chunk("IEND", Buffer.alloc(0)),
+	]);
+}
 
 /** Where a world's page opens: the session, or the start screen at Global (no session there yet). */
 type Opened = "session" | "global";
@@ -84,6 +121,7 @@ async function mentionWorld(viewport: Viewport, opened: Opened = "session"): Pro
 	await mkdir(join(dir, "src"));
 	await writeFile(join(dir, "src", "app.ts"), "export const app = 1;");
 	await writeFile(join(dir, "zqabc.txt"), "burst");
+	await writeFile(join(dir, "shot.png"), png(SHOT.width, SHOT.height));
 	const made = { path: [] as WorkspaceId[], device: ids.thing("", MachineV1) };
 	const page = await openPage(
 		{
@@ -233,6 +271,39 @@ describe("a file mention", { skip: BROWSER_SKIP }, () => {
 			await w.close();
 		}
 	});
+});
+
+describe("a picture's chip", { skip: BROWSER_SKIP }, () => {
+	for (const look of LOOKS)
+		it(`sent, shows the picture full screen on a press, Open in tab the File pane at it (${look.name})`, async () => {
+			const w = await mentionWorld(look.viewport);
+			try {
+				const { browser } = w.page;
+				await browser.type("[data-coding-session] [data-message]", "where @shot");
+				await pick(w, "shot.png");
+				await browser.wait(`document.querySelector('[data-message] [data-mention-type="pi.files.file"]') !== null`);
+				await browser.click("[data-composer-send]");
+				const chip = `[data-transcript-user] [data-mention-look][data-mention-open="pi.files.file"]`;
+				await browser.wait(`document.querySelector(${JSON.stringify(chip)}) !== null`);
+				const before = await browser.evaluate<string>("location.pathname");
+				await browser.click(chip);
+				// The picture full screen at its own size, decoded: no pane opened under it.
+				const picture = "[data-files-viewer] img";
+				await browser.wait(
+					`document.querySelector(${JSON.stringify(picture)})?.naturalWidth === ${SHOT.width} && document.querySelector("[data-files-viewer]").checkVisibility({ opacityProperty: true, visibilityProperty: true })`,
+				);
+				assert.equal(await browser.evaluate<string>("location.pathname"), before, "no pane opened");
+				await browser.click("[data-files-viewer-open]");
+				const file = join(w.dir, "shot.png");
+				const piece = ["~side", FilePane.part, w.device, ...file.split("/").filter(Boolean)];
+				await at(w.page, address(w.path, piece));
+				await browser.wait(`document.querySelector("[data-files-viewer]") === null`);
+				await browser.wait(`document.querySelector("[data-files-image]")?.naturalWidth === ${SHOT.width}`);
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		});
 });
 
 /** Whether suggestion `label` is shown, answering the current query. */
