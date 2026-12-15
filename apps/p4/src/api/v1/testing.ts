@@ -6,6 +6,7 @@ export type { TestedPlugin } from "@earendil-works/chord/plugins";
 export type { ServerError } from "../../server.ts";
 export { BROWSER_SKIP, Browser, DESKTOP, PHONE, SHOTS, type Viewport } from "./testing/browser.ts";
 export { callAnswer, callsAnswer } from "./testing/faux-model-provider/contract.ts";
+export { type HotSwapProbeOptions, type HotSwapReport, hotSwapProbe } from "./testing/hot-swap/probe.ts";
 export { owner, person } from "./testing/identities.ts";
 export {
 	type Holders,

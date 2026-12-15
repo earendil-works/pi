@@ -894,7 +894,7 @@ describe("the entry points", () => {
 		]);
 	});
 
-	it("`/v1/testing`: plugin tier, test server, worker scripts, harness, browser driver, people, ids, places, waits, kind server, things store, page world, other plugins' facets, a target's full address", () => {
+	it("`/v1/testing`: plugin tier, test server, worker scripts, harness, browser driver, people, ids, places, waits, kind server, things store, page world, other plugins' facets, a target's full address, the hot-swap probe", () => {
 		assert.deepEqual(own(testing), [
 			"BROWSER_SKIP",
 			"Browser",
@@ -908,6 +908,7 @@ describe("the entry points", () => {
 			"builtInPlugin",
 			"callAnswer",
 			"callsAnswer",
+			"hotSwapProbe",
 			"ids",
 			"kindServer",
 			"machineConnectorCases",

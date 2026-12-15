@@ -195,6 +195,7 @@ the store itself.
 | `ids.workspace("w1")`, `ids.session`, `ids.thing("t1")`, `ids.thing("d1", DocumentKind)`, `ids.person`, `ids.group`, `ids.kind`, `ids.epochMs`, `ids.view`, `ids.folder`, `ids.conversation`, `ids.model`, `ids.entry`, `ids.plugin` (a declared plugin name), `ids.pluginPath` (Chord's name of a plugin), `ids.signIn` | `/v1/testing` | a test's ids, typed as the code's (types only: each answers its text, but `ids.folder`, minted as a placed folder is: joined, its schema checked, so a folder the machine would spell otherwise is realpathed first; `test/ids.test.ts`) |
 | `within("what", ctx)` | `/v1/testing` | names a wait (no deadline: a case that timed out prints the waits it began) |
 | `eventually(probe, done)`, `collected(refs)` | `test/until.ts` | polls what no watchable shows; GC check |
+| `hotSwapProbe({ lane, plugins }, ctx)` | `/v1/testing` | a plugin applied again and again on a real server, worker and page: every replaced generation collected ("Hot swap" below) |
 | `kindServer(plugin, Kind, ctx, beside?)`: `host`, `world` (`KindServerHost`: `path`, `errors`, `reload`, `stop`), `things`, `pi`, `person`, `workspace`, `thingIn`, `role`, `holding`, `granted`, `holders`, `count`, `reload`, `giving`, `worker`, `close` | `/v1/testing` | a kind's setup, each with its doc comment |
 | `runTool`, `toolNames`, `refused(promise, code?, key?)` | `/v1/testing` | a part's tools; a refusal's code and message key |
 | `thingsStore(host, ctx)` (`TestThings`) | `/v1/testing` | the things layer written and read as server code, for a case's setup and its checks: makes, removals, archives, moves, roles, switches, people, groups, invites, facts and marks of any kind's rows; rows by key. What production code reaches (`Things`, `People` from `/v1/server`: `answerOf`, `archivedOf`, `nameOf`, ...) a test reaches the same way, in a root; the machine's owner is `owner(server, ctx)` |
@@ -705,6 +706,37 @@ direction and the phone's real drawer), at the one width its browser-only step n
   every part of every plugin in it). `testServer({ builtIn })` on a copy of the whole `plugins/` is for a case that
   needs the built-in root itself to change. Edit, wait for its dirty mark in `server.plugins`, `apply(ctx)`, check each
   step's `failed` (`plugins/control/test/plugins-e2e.test.ts`).
+
+## Hot swap
+
+An apply replaces a plugin's code while the page, the server and the workers run on: the old generation must be
+collected, or every apply keeps another copy of the plugin's module state (Chord's design §21, "Loader D"). One
+retained closure keeps its whole generation: a facet's files are one script with one scope.
+`hotSwapProbe({ lane, plugins }, ctx)` (`/v1/testing`, `src/api/v1/testing/hot-swap/`) checks it for your plugin:
+
+- it copies `plugins` and ends each facet file with a generation token (an object kept in the script's scope, held
+  weakly by the host), opens a real server, a session's worker and one page document;
+- each apply edits the marked facets, waits until every host runs the new generation and the page is idle, collects
+  garbage on each host and checks at once: every current generation alive, every replaced or removed one gone;
+- `lane`: `together` (every marked plugin per apply, the page toured between), `idle` (no tour: readers that never
+  render again), `alone` (one plugin at a time, the others untouched); `remove` takes plugins out at the end, `edit`
+  changes a facet's source at a generation (a control);
+- the tour is what a person reaches, in the same document (never a page load, which would start every generation
+  over; the probe throws if one happens): the session in the coding app with an agent turn and every side entry its
+  "+" menu adds, the start screen, every app the switcher lists, every view and Settings face Opens with offers on
+  Pi, the project, the session and the owner, and the `targets` you add;
+- the report (`HotSwapReport`): `retained` (each with its retaining path from that host's heap snapshot, the
+  snapshots in `out`), `notAdopted`, `applyFailures`, and the Markdown `text`.
+
+```ts
+const report = await hotSwapProbe({ lane: "idle", plugins: [PLUGIN] }, context);
+assert.deepEqual(report.retained, [], report.text);
+```
+
+Run it with `--expose-gc` (the server is in the test's process) and as a browser test. The built-ins run under it in
+`test/hot-swap/built-ins.test.ts`, its controls (a leak it must report, a kept-old failed staging, a removal, a late
+contribution of a restarted object) in `test/hot-swap/controls.test.ts`. What a plugin must do to pass is the plugin
+guide's rule on what outlives its owner (`plugins.md`).
 
 ## Footguns
 
