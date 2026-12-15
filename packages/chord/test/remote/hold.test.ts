@@ -67,6 +67,7 @@ import {
 	valuesOf,
 	wireNames,
 } from "../support.ts";
+import { waitFor } from "../wait-for.ts";
 
 /** Every Delta encoder made while this file runs, weakly: the holds' member encoders among them. */
 const encoders = vi.hoisted(() => [] as WeakRef<object>[]);
@@ -2995,3 +2996,51 @@ function countingInspections(): { count(): number; restore(): void } {
 		},
 	};
 }
+
+describe("what a refused reference keeps (hot swap)", () => {
+	const Placed = remote("gc.placed", { version: 1, params: {}, hostAddress: () => Server(), state: { n: int() } });
+
+	/**
+	 * The provider's plugin at generation `generation`: its copy of the type places by its own code, which throws at
+	 * generation 0 (an Error with a cause, of the plugin's code); a weak reference to that code.
+	 */
+	function provider(generation: number) {
+		const code = { generation };
+		const Type = remote("gc.placed", {
+			version: 1,
+			params: {},
+			hostAddress: () => {
+				if (code.generation === 0) throw new Error("no address", { cause: new Error("below") });
+				return Server();
+			},
+			state: { n: int() },
+		});
+		const facet = defineFacet((h) => h.serve(Type, () => ({ n: constant(1) })));
+		return { plugins: [{ name: "@gc/placed", facet }], code: new WeakRef(code) };
+	}
+
+	it("over a link: refused at the provider (its hold keeps the refusal) broken by the provider's placement, it keeps none of that code once replaced", async () => {
+		const server = createHost({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+		const code = await (async () => {
+			const { plugins, code } = provider(0);
+			await server.load(plugins, context);
+			return code;
+		})();
+		const client = createHost({ onError: () => {} });
+		await client.load([], context);
+		const [toClient, toServer] = memoryLinkPair();
+		server.accept(toClient, { principal: { kind: "owner" } }, context);
+		client.connect(toServer, { principal: { kind: "server" } }, context);
+		try {
+			const ref = client.hold(Placed, {}, context);
+			await waitFor(() => expect(ref.state.value).toMatchObject({ kind: "failed", cause: { kind: "broken" } }));
+			await server.reload(provider(1).plugins, context);
+			await expectCollected(code);
+			expect(ref.state.value).toMatchObject({ kind: "failed", cause: { kind: "broken" } });
+			ref.release();
+		} finally {
+			await client.close(context);
+			await server.close(context);
+		}
+	});
+});

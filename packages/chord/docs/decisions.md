@@ -5993,23 +5993,28 @@ and "A watch waits through a first failure" (natives).
     (ended, or replaced by a reload) and with it its `served.factory`; one made by `ctx.get` in a method kept the call's
     `ctx`, whose chain node is the creator's attempt (a restart's old attempt) and its factory. Prompt's and
     providers' retired generations stayed while a child lived.
-- **Rule, errors:** every error Chord keeps past the call that raised it, or hands to an app, has its stack made text
-  where it is kept, its causes' included (`handedOut` walks `cause` and an `AggregateError`'s `errors`, once each, a
-  looping chain ending): an object's failed and ended states and last failure, an attempt's abandonment and seal, a
-  reference's ended and waiting states, a follow's, an ordered source's and a list window's failure, a writable's end,
-  a registry's failure, every report `onError` gets. An attempt's first dependency check keeps its cause only while
-  that park lasts (a reload asks for it right after its commit); a check whose park is over keeps none. Errors that
+- **Rule, errors handed on:** an error Chord hands to app code at the moment (a call's rejection, a context's abort
+  reason, a watch's failure call, a report to `onError`) is the original, its stack made text first, its causes' too (`handedOut` walks `cause`
+  and an `AggregateError`'s `errors` with a worklist, each error once: no recursion, so a chain 10,000 deep that loops
+  through an aggregate ends). What an app keeps of it is its own choice.
+- **Rule, errors kept (a review round: "Kept failures are inert copies"):** formatting frees the frames, but an error
+  of a plugin's own class (`class MyError extends Error`, p4's plugins define them) keeps that class, its methods and
+  what they close over, and a cause may be any value, a closure too. Every error Chord itself keeps past its call is an
+  inert copy (`keptError`, `data/kept.ts`): an error of the platform's class (ChordError, PluginError, or the built-in
+  class it derives from), its name, message and stack as text, a ChordError's or PluginError's code, reason and details,
+  its other own enumerable fields as JSON data (what is not JSON left out), its causes copied alike (iteratively, a
+  shared or looping cause once). A copy is marked, so it is kept as it is. Where: an object's failed and ended states
+  and last failure; an attempt's abandonment, its jobs' seal and its first dependency check (whose cause is kept only while that park
+  lasts: a reload asks for it right after its commit); a reference's waiting, refused and ended states and the values
+  it keeps; a hold's refusal; a remote object's failure; a replica's, a derive's (every failure of an episode, a
+  source's throw too), a framed source's, a follow's, an ordered source's and a list window's failure, a shared read's
+  outcome; a pending attachment's failure; a writable's end; a readiness refusal; a registry's composition and mapping
+  failure and what its waiters were told; a job run's outcome; the reports `load`, `reload` and a loader return; the
+  unbound clock's waits. What a parked or broken attempt shows of a dependency's failure is such a copy too: it
+  compares a new cause with the one it shows by value and keeps the old one when they say the same, so a reader parked
+  on a registry whose providers, reload after reload, fail alike kept the first retired provider's error. Errors that
   describe a state ("waiting for X: …", "X is loading") and errors rebuilt from the wire carry no stack (`stackless`):
-  their frames would name Chord's code that found the state or decoded the message, never where the failure was raised.
-- **Rule, blockers** (a later round, from a review of the registries' part): a formatted error still keeps its class
-  (a plugin's own error class, whose methods close over its generation's code) and its causes (which may be any value,
-  a function too). A parked attempt compares a new cause with the one it shows by value and keeps the old one when they
-  say the same, so a reader parked on a registry whose providers, reload after reload, fail alike kept the first
-  retired provider's error, and its first dependency check kept it too. What an attempt shows of a dependency's failure
-  (a registry's, an object's, a key that failed to load; also as `broken` for a cycle, authority or an end) is a
-  description Chord makes (`describedError`: code, reason, message, details, no stack, no cause); the failure itself
-  stays at the registry or object and in its report. The unbound clock keeps its waits' errors as descriptions too (up
-  to 5 s, across a reload). Value comparison stays as it was, so an identity-only change wakes nothing.
+  their frames would name Chord's code that found the state or decoded the message, never where it was raised.
 - **Rule, creators:** an object's context (`CreatorContext`) answers as its creator's, without the creator's signal,
   until its first activation ended (live, failed, abandoned) or the object ended; then only with the creator's
   telemetry. Every context made from it (attempts, openers, routines, follows, documents) looks up through it, so one
@@ -6017,14 +6022,18 @@ and "A watch waits through a first failure" (natives).
   on the open old attempts), reload cycles (its opener's gate waits), a route's admission refusing a hold behind itself.
   The telemetry stays: the spans the object's later work makes are parented there and the metrics it counts reach the
   adapter through it.
-- **Limit, accepted:** a first activation that stays parked keeps its creator's chain until it goes on or ends. It
-  shows `loading` or `failed { waiting }` and is reported `parked_long`: not silent. Cutting it when the creator's scope
+- **Limit, accepted:** a first activation that stays parked keeps its creator's chain until it goes on or ends. Parked
+  on its dependencies it shows `loading` or `failed { waiting }` and is reported `parked_long`; parked on its first
+  admission's denial it shows `failed { denied }` (no `parked_long`, as for any denial) until allowed: not silent. Cutting it when the creator's scope
   ends would need a listener per created object on the creator's signal, and a `ctx.get`'s linked signal is released
   when the get gives up, so it would not even fire there.
-- **Cost:** formatting a kept error's stack once (Chord's state errors and wire errors now skip capturing one at all);
+- **Cost:** a kept failure is copied once where it is stored (failures are rare; Chord's state errors and wire errors
+  skip capturing a stack at all);
   one small context node per object, and at its cut one context carrying the telemetry (none without a recording
   adapter).
-- **Rejected:** dropping every kept error (a failed state must say why); `Error.stackTraceLimit` changes or a global
+- **Rejected:** dropping every kept error (a failed state must say why); an author rule "no Error subclasses in plugins"
+  (libraries define them; nothing could check it); keeping the original in stores and only formatting it (keeps the
+  class); `Error.stackTraceLimit` changes or a global
   `Error.prepareStackTrace` (process-wide); cutting an object's context at its creation (old work and reload cycles read
   it during the first activation); dropping the telemetry at the cut (the cost counters of the object's later work would
   be lost).

@@ -1004,19 +1004,26 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   a stack or a cause; plugin errors never use Chord's codes. An error rebuilt from the wire is not copied and only its
   envelope is checked; a malformed envelope is a protocol error. Chord's root exports `invalid` and `forbidden`, which an
   app's API re-exports, so a plugin throws a decided `ChordError` (decision "Tutorial gaps" (4)).
-  **A kept error holds no frames** (decision "A kept error and an object's creator keep no code"): V8 keeps the function
-  and receiver of every frame of an error's stack until the stack is read as text, so an error kept long keeps the code
-  that ran when it was made (a retired plugin generation, every facet a host's `load` loaded). Every error Chord keeps
-  past the call that raised it, or hands to an app, has its stack made text, and its causes' (`cause`, an
-  `AggregateError`'s `errors`), where it is kept: an object's, a reference's and a source's failed or ended state, an
-  attempt's first dependency check while it is parked (a check whose park is over keeps no cause), a registry's
-  failure, what `onError` gets (an app may keep it). Errors that describe a state rather than a throw ("waiting for X",
-  "X is loading") and errors rebuilt from the wire are made without a stack. **What a parked or broken attempt shows of
-  a dependency's failure is a description** Chord makes (code, reason, message, details; no stack, no cause), never
-  the dependency's error: a formatted error still keeps its class and its causes, so an attempt parked across reloads
-  of a provider that fails alike (its cause compared by value, so it keeps the first) would keep the first retired
-  provider. The failure itself stays where it happened (the registry or object, and its report); an `unbound_long`
-  report names the latest error as such a description.
+  **A kept error keeps no code** (decisions "A kept error and an object's creator keep no code", "Kept failures are
+  inert copies"). An error kept long would keep the code that raised it: V8 keeps the function and receiver of every
+  frame of a stack until it is read as text (a retired plugin generation, every facet a host's `load` loaded), and an
+  error of a plugin's own class keeps that class (its methods, what they close over), as a cause that is a closure
+  does. So Chord hands errors on and keeps them in two ways (`data/kept.ts`):
+  - **Handed on at the moment** (a call's rejection, a context's abort reason, a watch's failure call, a report to
+    `onError`): the original
+    error, its stack and its causes' (`cause`, an `AggregateError`'s `errors`) made text first (`handedOut`). What an
+    app keeps of it (a log of `onError`'s reports) is its own choice.
+  - **Kept by Chord** (an object's, a reference's, a hold's or a source's failed, refused or ended state, its last
+    failure, an attempt's abandonment and parked cause, its jobs' seal, a readiness refusal, a registry's composition or mapping
+    failure, a pending attachment's failure, a job run's outcome, the reports `load` and `reload` return): an inert
+    copy (`keptError`): an error of the platform's class (ChordError, PluginError, or the built-in class it derives
+    from), its name, message and stack as text, a ChordError's or PluginError's code, reason and details, its other own
+    enumerable fields as JSON data (what is not JSON left out), its causes copied alike. Cause chains are walked without
+    recursion, a loop or a shared cause once.
+  An attempt's first dependency check keeps its cause only while its park lasts. What a parked or broken attempt shows
+  of a dependency's failure is such a copy, never the dependency's error: its cause is compared by value, so it keeps
+  the first of failures alike, which would be the first retired provider's. Errors that describe a state ("waiting for
+  X", "X is loading") and errors rebuilt from the wire are made without a stack.
 - **Methods return data,** never objects; an object is handed out as its address and the receiver does `ctx.get`.
 - **No callbacks as arguments,** on either kind: behaviour goes through registries, multi-step work through jobs,
   input through flows, runtime services through core objects. Real schemas instead of `Type.Unsafe`.
@@ -1161,7 +1168,7 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   attempt (registry values); a reference's member is a type error. A facet cannot fail
   after `load`: its setup only declares (a throwing setup leaves its plugin out of `load`, reported in `load`'s
   `failed`; decision "Per plugin at startup and reload"; owner, 2026-10-26, 2026-10-30). A failure an object shows is
-  kept with its stack made text (section 5, "A kept error holds no frames").
+  kept as an inert copy (section 5, "A kept error keeps no code").
 - **What an object keeps of its creator** (decision "A kept error and an object's creator keep no code"): an object
   is made under its first getter's context (a method's `ctx.get`, a factory's `self.get` during its attempt's
   activation, a root, a hold), without that context's cancellation (one getter's cancel does not end a shared object).
@@ -1171,8 +1178,9 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   makes, and the metrics that work counts), and every context made from it (its attempts', their openers', routines',
   follows', documents') sees the cut: a long-lived object made under a short call keeps neither that call, nor the
   attempt or object that made it, nor their code. **A limit:** a first activation that stays parked keeps its
-  creator's chain until it goes on or ends; it shows `loading` or `failed { waiting }` and is reported `parked_long`,
-  never silent.
+  creator's chain until it goes on or ends: parked on its dependencies it shows `loading` or `failed { waiting }` and
+  is reported `parked_long`; parked on its first admission's denial it shows `failed { denied }` (no `parked_long`, as
+  for any denial) until it is allowed.
 
 ### Admission (slice 14; `slice-14.md` §2; `host/admission.ts`)
 

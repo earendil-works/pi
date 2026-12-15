@@ -26,8 +26,9 @@ export class CreatorContext implements Context {
 		this.#context = withoutAbortSignal(creator);
 	}
 
-	get abortSignal(): AbortSignal | undefined {
-		return this.#context.abortSignal;
+	/** None: a creator's cancellation never ends the object (derived contexts read it through `value`, as `undefined`). */
+	get abortSignal(): undefined {
+		return undefined;
 	}
 
 	get telemetry(): Context["telemetry"] {

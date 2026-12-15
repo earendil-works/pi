@@ -1706,3 +1706,31 @@ describe("the reports of an ordered source and its lists, on microtasks (ERNDL-1
 		await w.host.close(context);
 	});
 });
+
+describe("a failure before the attachment resolved (hot swap)", () => {
+	for (const how of ["a failed call", "a failed end"] as const) {
+		it(`keeps ${how} as an inert copy while it attaches`, async () => {
+			const batch = new Batch(() => {}, undefined);
+			const gate = Promise.withResolvers<FollowAttachment<JsonValue[]>>();
+			let observer: FollowObserver<unknown> | undefined;
+			const attach = (given: FollowObserver<unknown>): Promise<FollowAttachment<JsonValue[]>> => {
+				observer = given;
+				return gate.promise;
+			};
+			const source = new OrderedSource(fixed(attach as unknown as FollowAttach<JsonValue[]>), quietOwner(batch));
+			source.open({ ...listener(batch), sourceFailed: () => {} });
+			await flushed();
+			const code = (() => {
+				const code = { message: "transient" };
+				const make = (): Error => new Error(code.message);
+				if (how === "a failed call") observer!.advance({ kind: "failed", error: make() }, context);
+				else observer!.end({ kind: "failed", error: make() });
+				return new WeakRef(code);
+			})();
+			await expectCollected(code);
+			gate.resolve({ value: [], detach() {} });
+			await flushed();
+			source.detach();
+		});
+	}
+});

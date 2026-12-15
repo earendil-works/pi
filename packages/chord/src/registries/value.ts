@@ -7,7 +7,7 @@
 // registries it is contributed to learn when its composition is retired, and drop what they built from it (§17).
 
 import { ChordError, isChordError } from "../data/index.ts";
-import { asChordError } from "../data/internal.ts";
+import { asChordError, keptError } from "../data/internal.ts";
 import { type Batch, FollowedSource, handedOut, type NativeStart } from "../state/internal.ts";
 import type { RegistryContribution } from "./contribution.ts";
 import type { Built, RegistryRecord, Retired } from "./record.ts";
@@ -243,12 +243,12 @@ export class RegistryValueSource extends FollowedSource<unknown> {
 		} catch (error) {
 			last = { kind: "failed", error, last: undefined };
 		}
-		// Kept for as long as the app keeps this value: a failure as its stack text (no frames keep the host or the code
-		// behind the throw), a last good value without the composition record it came in.
+		// Kept for as long as the app keeps this value: a failure as an inert copy (nothing of the host or the code behind
+		// the throw), a last good value without the composition record it came in.
 		if (last.kind === "failed") {
 			last = {
 				kind: "failed",
-				error: handedOut(last.error),
+				error: keptError(last.error),
 				last: last.last === undefined ? undefined : { value: last.last.value },
 			};
 		}
@@ -285,7 +285,7 @@ export class RegistryValueSource extends FollowedSource<unknown> {
 			record.clock.stop(this);
 		} else {
 			if (told?.kind === "failed" && !retold && sameError(told.error, start.error)) return;
-			this.#told = { kind: "failed", error: handedOut(start.error) };
+			this.#told = { kind: "failed", error: keptError(start.error) };
 			const label = `registry ${this.name}`;
 			const error = asChordError(start.error, label);
 			if (told?.kind === "failed") record.clock.failed(this, error);
@@ -341,8 +341,9 @@ export class RegistryValueSource extends FollowedSource<unknown> {
 				this.#mapFailure = undefined;
 				this.#mapFailing = false;
 			} catch (error) {
-				const kept = handedOut(error);
-				if (!this.#mapFailing) record.failed(kept);
+				// Kept as this version's failure: an inert copy; the report gets the error itself.
+				const kept = keptError(error);
+				if (!this.#mapFailing) record.failed(handedOut(error));
 				this.#mapFailing = true;
 				this.#mapFailure = { from, map, error: kept, table };
 			}

@@ -43,7 +43,7 @@ import { memoryLinkPair } from "../../src/link/index.ts";
 import { jsonPart, type Message } from "../../src/link/internal.ts";
 import { watchStore } from "../../src/react/stores.ts";
 import { defineRegistry } from "../../src/registries/index.ts";
-import { constant, type Watchable } from "../../src/state/index.ts";
+import { constant, type Watchable, type Writable } from "../../src/state/index.ts";
 import { query } from "../../src/store/query.ts";
 import { defineTable } from "../../src/store/table.ts";
 import {
@@ -4408,4 +4408,69 @@ describe("what an object keeps of its creator (hot swap)", () => {
 			await host.close(context);
 		}
 	});
+
+	for (const made of ["self.get", "ctx.get"] as const) {
+		it(`a child (${made}) whose first admission is denied keeps its creator's chain until it is allowed`, async () => {
+			const Door = local("gc.door", { version: 1, params: {}, members: { open: bool() } });
+			const Guarded = remote("gc.guarded", {
+				version: 1,
+				hostAddress: () => Server(),
+				admission: obj({}),
+				params: { id: int() },
+				state: { n: int() },
+			});
+			const Maker = local("gc.maker", { version: 1, params: { id: int() }, members: { n: int(), make: method() } });
+			let door: Writable<boolean> | undefined;
+			const guarded = {
+				name: "@gc/guarded",
+				facet: defineFacet((h) => {
+					h.serve(Door, (_, self) => {
+						door = self.writable(false);
+						return { open: self.derive([door], ([open]) => open) };
+					});
+					h.serve(Guarded, () => ({ n: constant(1) }), {
+						admit: (_, __, self) =>
+							self.derive([self.get(Door, {}).open], ([open]) => (open ? allow({}) : deny("closed"))),
+					});
+				}),
+			};
+			const maker = (generation: number) => {
+				const code = { generation };
+				const facet = defineFacet((h) =>
+					h.serve(Maker, ({ id }, self) => ({
+						n: made === "self.get" ? self.get(Guarded, { id }).n : constant(code.generation),
+						make: async (ctx: Ctx) => {
+							await ctx.get(Guarded, { id }).catch(() => {});
+							return null;
+						},
+					})),
+				);
+				return { plugins: [guarded, { name: "@gc/maker", facet }], code: new WeakRef(code) };
+			};
+			const host = createHost({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+			try {
+				const code = await (async () => {
+					const { plugins, code } = maker(0);
+					await host.load(plugins, context);
+					return code;
+				})();
+				const creator = host.hold(Maker, { id: 1 }, context);
+				await flushed();
+				if (made === "ctx.get") await creator.make(context);
+				const kept = host.hold(Guarded, { id: 1 }, context);
+				await flushed();
+				expect(kept.state.value).toMatchObject({ kind: "failed", cause: { kind: "denied" } });
+				creator.release();
+				await flushed();
+				await host.reload(maker(1).plugins, context);
+				// Denied, never activated: its first activation is still its creator's work (the limit, design §6).
+				door!.set(true);
+				await waitFor(() => expect(kept.state.value.kind).toBe("live"));
+				await expectCollected(code);
+				kept.release();
+			} finally {
+				await host.close(context);
+			}
+		});
+	}
 });

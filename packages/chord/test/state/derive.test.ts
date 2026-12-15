@@ -513,6 +513,81 @@ describe("GC of handed-out errors", () => {
 	});
 });
 
+describe("what a failed derive keeps (hot swap)", () => {
+	/** A maker of errors of a class of its own (a plugin's), whose getter keeps `code`: a weak reference to `code`. */
+	function thrower(message: string): { readonly make: () => Error; readonly code: WeakRef<object> } {
+		const code = { message };
+		class ComputeError extends Error {
+			get detail(): string {
+				return code.message;
+			}
+		}
+		return { make: () => new ComputeError(code.message), code: new WeakRef(code) };
+	}
+
+	it("keeps every failure of an episode as an inert copy: what made each is collected while it stays failed", async () => {
+		const reports: unknown[] = [];
+		const batch = new Batch(() => {}, undefined);
+		let make: (() => Error) | undefined;
+		const derived = new Derive(
+			[],
+			() => {
+				throw make!();
+			},
+			batch,
+		);
+		derived.attach(
+			(input) => input as Source,
+			(error) => void reports.push(error),
+		);
+		const fail = (message: string): WeakRef<object> => {
+			const made = thrower(message);
+			make = made.make;
+			derived.invalidate();
+			expect(derived.start().kind).toBe("failed");
+			make = undefined;
+			return made.code;
+		};
+		const first = fail("first");
+		const second = fail("second");
+		// Reported once (the episode's first, the error itself); the second is only kept.
+		expect(reports).toHaveLength(1);
+		reports.length = 0;
+		await expectCollected(first, second);
+		expect(() => derived.value).toThrow("second");
+	});
+
+	it("keeps a source's throw as an inert copy, and the source keeps its own", async () => {
+		const batch = new Batch(() => {}, undefined);
+		let make: (() => Error) | undefined;
+		const source = new Derive(
+			[],
+			() => {
+				throw make!();
+			},
+			batch,
+		);
+		const derived = new Derive([source], ([value]) => value as JsonValue, batch);
+		source.attach(
+			(input) => input as Source,
+			() => {},
+		);
+		derived.attach(
+			(input) => input as Source,
+			() => {},
+		);
+		const code = (() => {
+			const made = thrower("source");
+			make = made.make;
+			expect(derived.start().kind).toBe("failed");
+			make = undefined;
+			return made.code;
+		})();
+		await expectCollected(code);
+		expect(() => derived.value).toThrow("source");
+	});
+});
+
 describe("mapShared", () => {
 	it("maps an object element once while it stays the same object; primitives every time", () => {
 		const f = vi.fn((x: { n: number } | number) => (typeof x === "number" ? x : x.n));

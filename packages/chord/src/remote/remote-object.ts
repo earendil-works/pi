@@ -555,7 +555,7 @@ export class RemoteObject implements Target {
 	 * `error`, still on the path, bound by its next link.
 	 */
 	unreachable(error: ChordError): void {
-		const kept = this.#failedWith(error);
+		const kept = this.#keepFailure(error);
 		if (this.#state.kind !== "ended")
 			this.#move({ kind: "failed", cause: { kind: "waiting", error: kept }, retryAt: undefined });
 	}
@@ -570,7 +570,7 @@ export class RemoteObject implements Target {
 		this.#side = undefined;
 		const { error } = cause;
 		side?.release(this.#holdId, cause.kind === "denied" ? revoked(this.label, error) : error);
-		const kept = this.#failedWith(error);
+		const kept = this.#keepFailure(error);
 		if (this.#state.kind !== "ended")
 			this.#move({ kind: "failed", cause: { kind: cause.kind, error: kept }, retryAt: undefined });
 	}
@@ -797,7 +797,7 @@ export class RemoteObject implements Target {
 	 * itself would keep what raised it (the frames of a throwing `hostAddress` or a route's `resolve`, a plugin's error
 	 * class) for as long as the failure stands. Its hold's span ends failed with it.
 	 */
-	#failedWith(error: ChordError): ChordError {
+	#keepFailure(error: ChordError): ChordError {
 		const kept = keptError(error);
 		this.#lastFailure = kept;
 		this.#held("failed", kept);
@@ -806,7 +806,7 @@ export class RemoteObject implements Target {
 
 	/** Fails broken with `error`: no automatic retry. */
 	#fail(error: ChordError): void {
-		const kept = this.#failedWith(error);
+		const kept = this.#keepFailure(error);
 		this.#move({ kind: "failed", cause: { kind: "broken", error: kept }, retryAt: undefined });
 	}
 
@@ -976,7 +976,7 @@ export class RemoteObject implements Target {
 	failed(message: Extract<Message, { readonly kind: "failed" }>): void {
 		// A plugin's error a provider failed with is this object's failure, as a ChordError.
 		const error = asChordError(errorFromWire(message.cause.error), this.label);
-		const kept = this.#failedWith(error);
+		const kept = this.#keepFailure(error);
 		const retryAt = message.retryIn === undefined ? undefined : Date.now() + message.retryIn;
 		this.#move({ kind: "failed", cause: { kind: message.cause.kind, error: kept }, retryAt });
 	}

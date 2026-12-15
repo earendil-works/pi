@@ -1068,13 +1068,14 @@ export class ChordObject implements Target {
 		if (state.kind !== "live" || state.attempt !== attempt) return;
 		if (cause.kind === "transient") this.host.backoff.failed(this.identity);
 		else this.host.backoff.delete(this.identity);
-		// Kept as its state (and its calls' and contexts' reason) as an inert copy; `onError` gets the original.
+		// Kept as its state as an inert copy; `onError`, its calls and its contexts get the original.
 		const kept = keptCause(cause);
 		const failure: Failed = { kind: "failed", cause: kept, retryAt: this.host.backoff.until(this.identity) };
 		this.#state = { kind: "failed", failure };
 		this.#lastFailure = kept.error;
 		this.#withdraw(attempt);
-		attempt.seal(kept.error);
+		// Its calls and contexts get the error itself now.
+		attempt.seal(cause.error);
 		// Its references follow every member on until the commits admitted before the seal adopted and published once
 		// (frames included), then stop. A retry's factory and hydration wait for both (its ending), so no old commit
 		// lands in a new attempt.

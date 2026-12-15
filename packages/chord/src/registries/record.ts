@@ -6,7 +6,7 @@
 // code is never kept by a table nobody reads.
 
 import { ChordError } from "../data/index.ts";
-import { invalid, stackless } from "../data/internal.ts";
+import { invalid, keptError, stackless } from "../data/internal.ts";
 import type { UnboundClock } from "../host/unbound-clock.ts";
 import { type Batch, handedOut, type NativeStart } from "../state/internal.ts";
 import type { RegistryContribution } from "./contribution.ts";
@@ -363,8 +363,9 @@ export class RegistryRecord {
 				this.#batch.count("chord.registry.composes");
 				value = this.#batch.compute(() => provider.compose(table, context));
 			} catch (error) {
-				this.#failure = { error: handedOut(error) };
-				if (!this.#failing) this.failed(this.#failure.error);
+				// Kept as its failure: an inert copy (a provider's error keeps its code); the report gets the error itself.
+				this.#failure = { error: keptError(error) };
+				if (!this.#failing) this.failed(handedOut(error));
 				this.#failing = true;
 				return;
 			}
