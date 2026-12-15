@@ -39,10 +39,18 @@ const ANSWERS: StandInAnswers = ({ method, args }) => {
 	switch (method) {
 		case "check":
 			return (args as { mentions: unknown[] }).mentions.map(() => "readable");
+		case "take":
+			// Let through at once, unless a case holds this item's take.
+			return held.get((args as { item: number }).item)?.promise.then(() => null) ?? null;
 		default:
 			return null;
 	}
 };
+
+/** The takes a case holds back, by item, until it resolves them. */
+const held = new Map<number, PromiseWithResolvers<void>>();
+
+afterEach(() => held.clear());
 
 /**
  * The probe's page on Deploy fix at `query`, drawn: the reader's ticks on its conversations (`ticks`), Anna in its
@@ -370,6 +378,32 @@ describe("the composer on page stand-ins", () => {
 			calls("take").map((args) => (args as { item: number }).item),
 			[7, 9],
 			"one take each",
+		);
+		assert.deepEqual(w!.page.errors, []);
+	});
+
+	// Astra, review round 3 recheck: takes were ordered within one change of the returns, not across them.
+	it("takes a message a later Stop withdrew after the ones before it, also while their take waits", async () => {
+		await opened("");
+		await present("[data-composer] [data-message]");
+		const conversations = w!.conversations.get(deploy)!;
+		held.set(7, Promise.withResolvers<void>());
+		await conversations.returns(
+			[
+				{ item: 7, person: ANNA, said: "first", mentions: [] },
+				{ item: 9, person: ANNA, said: "second", mentions: [] },
+			],
+			context,
+		);
+		await waitFor(() => assert.equal(calls("take").length, 1, "7's take out"));
+		await conversations.returns([{ item: 11, person: ANNA, said: "third", mentions: [] }], context);
+		await new Promise((frame) => requestAnimationFrame(frame));
+		assert.equal(calls("take").length, 1, "nothing taken past 7 while its take waits");
+		held.get(7)!.resolve();
+		await waitFor(() => assert.match(field(), /first[\s\S]*second[\s\S]*third/, "in the order queued"));
+		assert.deepEqual(
+			calls("take").map((args) => (args as { item: number }).item),
+			[7, 9, 11],
 		);
 		assert.deepEqual(w!.page.errors, []);
 	});

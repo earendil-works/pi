@@ -11,8 +11,8 @@
 // `submit`, `withdraw`, `abort`, and the composer's mentions' `check`, `Mentions`) is recorded and answered by the
 // case's `answers` (so pages before Durable's window are the case's). The messages a Stop withdrew (`returned`, `take`)
 // are kept as the sessions plugin keeps them, in a conversation document of their own in the same harness, followed
-// per person; a case writes them (`returns`) and the composer's takes remove them, each recorded. Built-in plugins'
-// tests only.
+// per person; a case writes them (`returns`) and the composer's takes remove them, each recorded and let through by the
+// case's answer. Built-in plugins' tests only.
 
 import {
 	allow,
@@ -143,9 +143,10 @@ export async function conversationStandIn(
 						image: answer("image"),
 						submit: answer("submit"),
 						withdraw: answer("withdraw"),
-						// Recorded, and answered as the worker's commit answers: one take wins.
+						// Recorded and let through by the case's answer (which may hold it), then answered as the worker's
+						// commit answers: one take wins.
 						take: async (args, ctx) => {
-							calls.record({ contract: AgentConversation.name, params, method: "take", args });
+							await calls.answer({ contract: AgentConversation.name, params, method: "take", args }, ctx);
 							return harness.commit(async (tx) => {
 								const kept = (await tx.doc(ReturnsDoc, id)).items;
 								const at = kept.findIndex((row) => row.item === args.item && row.person === person);
