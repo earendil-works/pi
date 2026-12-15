@@ -12,10 +12,10 @@ import type { LocationPickerProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 
 /**
- * A location in plain words: the machine and the folder (a pill: machine first; a phrase: "~/webshop on build-box"; a
- * row: folder first; a header's line:
- * machine first, on This device the folder alone, as the session's read-only line), the folder as `~/…` below the
- * machine's home once known; `null` This device's home (`~`), or `empty`'s words.
+ * A location in plain words: the machine and the folder (a pill and an icon's tooltip: machine first; a phrase:
+ * "~/webshop on build-box"; a row: folder first; a header's line: machine first, on This device the folder alone, as
+ * the session's read-only line), the folder as `~/…` below the machine's home once known; `null` This device's home
+ * (`~`), or `empty`'s words.
  */
 export function LocationWords({
 	workspace,

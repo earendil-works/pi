@@ -103,3 +103,11 @@
 [data-side]:has(> .choices) {
 	block-size: min(32rem, 80vh);
 }
+
+/* The icon look (a composer's footer): centred on its row, whose items sit on their text's baseline (an icon has none),
+ * whole and unclipped (the footer cuts its items' overflow, the focus ring's halo included). */
+.icon {
+	flex: none;
+	align-self: center;
+	overflow: visible;
+}

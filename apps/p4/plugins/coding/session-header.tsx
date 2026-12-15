@@ -1,13 +1,14 @@
 // The session frame's header (`MainHeader`; target §20, "The session frame").
 // The status mark has a slot of its own (empty until its facts are in), so the name never moves; its row facts are held
-// by the mark alone, so a turn renders the mark, not the header, its actions or the frame. No model chip: the
-// composer's pickers are the one place to see and set the model. No ⚙: a session's Settings are its rail row's ⋯. No
-// side entries: the area's "+" menus open them (`add-view.tsx`).
+// by the mark alone, so a turn renders the mark, not the header, its actions or the frame. No model chip and no
+// location line: the composer's footer is the one place to see and set the model and where the session works (its
+// computer icon). No ⚙: a session's Settings are its rail row's ⋯. No side entries: the area's "+" menus open them
+// (`add-view.tsx`).
 
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { ChatBubbleIcon, useWorkspace } from "@earendil-works/p4/v1/web";
-import { markOf, type RowStatus, reasonOf, SessionLocation, SessionMark } from "@earendil-works/p4/v1/web/sessions";
+import { markOf, type RowStatus, reasonOf, SessionMark } from "@earendil-works/p4/v1/web/sessions";
 import { SubagentTitle } from "@earendil-works/p4/v1/web/subagents";
 import { type ReactNode, useMemo } from "react";
 import styles from "./coding.module.css";
@@ -66,7 +67,6 @@ export function SessionHeader({
 		<MainHeader
 			actions={actions}
 			data={{ "data-coding-session-header": "" }}
-			line={<SessionLocation conversation={subagent ? conversation : undefined} session={session} />}
 			mark={subagent ? null : <HeaderMark session={session} />}
 			name={info?.name}
 			title={

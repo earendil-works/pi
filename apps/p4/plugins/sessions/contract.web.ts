@@ -69,9 +69,10 @@ export type LocationPickerProps = {
 	/**
 	 * A ghost pill ("🖥 This device · ~ ▾": a restore's target), a ghost pill in a sentence, folder first ("🖥 ~/webshop
 	 * on build-box ▾": the start composer's "…, working in"), a settings row's value ("~ · This device ›"), or a session
-	 * header's line ("slayer · ~/code/pi": the line under its title).
+	 * header's line ("slayer · ~/code/pi": the line under its title), or a toolbar's ghost computer icon whose tooltip says
+	 * where ("slayer · ~/code/pi": a session composer's footer).
 	 */
-	readonly look: "pill" | "phrase" | "row" | "line";
+	readonly look: "pill" | "phrase" | "row" | "line" | "icon";
 };
 
 /**
@@ -84,15 +85,17 @@ export type LocationPickerProps = {
 export const LocationPicker = sessionsWeb.component<LocationPickerProps>("location-picker");
 
 /**
- * Where session `session` runs, the line under its title in a session's header: its main conversation's machine and
- * folder (with `conversation`, that subagent's: its own, else the main conversation's) in the folder picker's words
- * ("slayer · ~/code/webshop"; on This device the folder alone), muted; with Configure the folder picker that moves it,
- * else a press opening them whole in the picker's look (a popover on a desktop, a sheet on a phone), read only;
- * nothing while it loads or when it works nowhere.
+ * Where session `session` runs: its main conversation's machine and folder (with `conversation`, that subagent's: its
+ * own, else the main conversation's) in the folder picker's words ("slayer · ~/code/webshop"; on a header's line on
+ * This device the folder alone); with Configure the folder picker that moves it, else a press opening them whole in
+ * the picker's look (a popover on a desktop, a sheet on a phone), read only; nothing while it loads or when it works
+ * nowhere. `look`: the line under a session header's title (the default), or a composer footer's computer icon whose
+ * tooltip has the words.
  */
 export const SessionLocation = sessionsWeb.component<{
 	readonly session: SessionId;
 	readonly conversation?: ConversationKey | undefined;
+	readonly look?: "line" | "icon" | undefined;
 }>("session-location");
 
 /**

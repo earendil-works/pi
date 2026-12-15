@@ -1,7 +1,8 @@
 // The folder picker (`LocationPicker`, `/v1/web/sessions`): where a session works, as its words, a press opening its
-// choices in the one picker frame (`PickerShell`). Read-only without `onChange`: the words alone.
+// choices in the one picker frame (`PickerShell`). Read-only without `onChange`: the words alone. The icon look is a
+// computer icon whose tooltip has the words (a pointer resting on it).
 
-import { Button } from "@earendil-works/elanor-react";
+import { Button, IconButton, type IconButtonProps, Tooltip } from "@earendil-works/elanor-react";
 import {
 	ChevronRightIcon,
 	ComputerIcon,
@@ -9,6 +10,7 @@ import {
 	PickerShell,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
+import type { ReactNode } from "react";
 import type { LocationPickerProps } from "./contract.web.ts";
 import styles from "./location-picker.module.css";
 import { LocationChoices } from "./location-sheet.tsx";
@@ -30,6 +32,8 @@ export function LocationPickerView({ workspace, value, onChange, empty, look }: 
 			<button className={styles.line} data-sessions-location="" type="button">
 				{words}
 			</button>
+		) : look === "icon" ? (
+			<LocationIcon data-sessions-location="" label={t("whereItWorks")} tip={words} />
 		) : look === "pill" || look === "phrase" ? (
 			<Button
 				className={styles.pill}
@@ -66,5 +70,30 @@ export function LocationPickerView({ workspace, value, onChange, empty, look }: 
 				/>
 			)}
 		</PickerShell>
+	);
+}
+
+/**
+ * The icon look's trigger: a ghost computer icon named `label`, its tooltip `tip` (where it is); `rest` the props a
+ * picker's trigger hands its element.
+ */
+export function LocationIcon({
+	label,
+	tip,
+	...rest
+}: { readonly label: string; readonly tip: ReactNode } & Omit<IconButtonProps, "children">) {
+	return (
+		<Tooltip.Root>
+			<Tooltip.Trigger
+				render={<IconButton {...rest} aria-label={label} className={styles.icon} hierarchy="tertiary" />}
+			>
+				<ComputerIcon />
+			</Tooltip.Trigger>
+			<Tooltip.Portal>
+				<Tooltip.Positioner>
+					<Tooltip.Popup data-sessions-location-tip="">{tip}</Tooltip.Popup>
+				</Tooltip.Positioner>
+			</Tooltip.Portal>
+		</Tooltip.Root>
 	);
 }

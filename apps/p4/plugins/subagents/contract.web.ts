@@ -23,8 +23,7 @@ export const SubagentsBar = subagentsWeb.component<{
 /**
  * The title of a session view bound to a subagent's conversation, a breadcrumb: back to the main conversation (the
  * host's `useOpenConversation`), then the session's name (which goes back too) and the subagent's (not editable here).
- * The host places it where its header names what it shows, with the conversation's location (`SessionLocation` for it)
- * beside or under it.
+ * The host places it where its header names what it shows.
  */
 export const SubagentTitle = subagentsWeb.component<{
 	readonly session: SessionId;

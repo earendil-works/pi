@@ -1,4 +1,5 @@
-// The composer wired to a conversation (`SessionComposer`, target §18), with its model picker and figures.
+// The composer wired to a conversation (`SessionComposer`, target §18), with its model picker, where it works (a computer
+// icon, its tooltip saying where; a press moves it with Configure) and figures.
 // Nothing for a reader without Send (no disabled composer). On an archived subagent, a send by a reader with Archive
 // restores it first; a reader without Archive gets no composer there. Its model choice, the subagent's name and whether
 // it is archived are the conversation's own (`ConversationChoice`), so another conversation's activity renders it not.
@@ -29,7 +30,12 @@ import {
 	useModelNotice,
 	useSessionModels,
 } from "@earendil-works/p4/v1/web/providers";
-import { LocationCommand, MakeDefaultCommand, useSessionAgent } from "@earendil-works/p4/v1/web/sessions";
+import {
+	LocationCommand,
+	MakeDefaultCommand,
+	SessionLocation,
+	useSessionAgent,
+} from "@earendil-works/p4/v1/web/sessions";
 import {
 	type ReactNode,
 	type RefObject,
@@ -164,10 +170,11 @@ function Wired(
 					session={session}
 					value={choice.chosen ?? null}
 				/>
+				<SessionLocation conversation={conversation} look="icon" session={session} />
 				<ConversationFigures model={model} size={size} />
 			</>
 		),
-		[shownModels, setter, choice.chosen, choice.choose, session, model, size],
+		[shownModels, setter, choice.chosen, choice.choose, session, conversation, model, size],
 	);
 	const send = useCallback(
 		async (parts: readonly SendPart[], whenBusy: WhenBusy, ctx: Context) => {

@@ -32,7 +32,7 @@ const none = (selector: string) => `document.querySelector(${JSON.stringify(sele
 
 /**
  * The window's title bar; its end (the chrome's statuses); the page's items (the session's buttons); its title, and
- * where the session works (`SessionLocation`).
+ * where the session works (`SessionLocation`), which is the composer's, never the title's.
  */
 const BAR = "[data-title-bar]";
 const END = `${BAR} [data-title-bar-slot="end"]`;
@@ -570,12 +570,9 @@ describe("the app's items in the title bar", { skip: BROWSER_SKIP }, () => {
 				// The sidebar and the main area start right below the bar.
 				const bar = await browser.box(BAR);
 				for (const below of [SIDEBAR, MAIN]) assert.equal((await browser.box(below)).y, bar.y + bar.height, below);
-				// One line: where the session works sits beside its name.
-				await browser.wait(shown(LOCATION));
-				const name = await browser.box(`${TITLE} h1`);
-				const where = await browser.box(LOCATION);
-				assert.ok(where.x >= name.x + name.width, "where the session works sits after its name");
-				assert.ok(Math.abs(where.y + where.height / 2 - (name.y + name.height / 2)) <= 4, "on the name's line");
+				// Where the session works is the composer footer's, not the title's.
+				await browser.wait(shown("[data-composer-footer] [data-sessions-location]"));
+				assert.equal(await browser.evaluate(none(LOCATION)), true, "no location in the title");
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {
@@ -596,8 +593,7 @@ describe("the app's items in the title bar", { skip: BROWSER_SKIP }, () => {
 					true,
 					"no switcher in the phone's bar",
 				);
-				// Every button of the bar's slots a touch target, as the chrome's own (phone-bar.test.ts); the title's
-				// line (where the session works) is text.
+				// Every button of the bar's slots a touch target, as the chrome's own (phone-bar.test.ts).
 				assert.deepEqual(
 					await browser.evaluate(
 						`[...document.querySelectorAll(${JSON.stringify(`${BAR} :is([data-title-bar-slot="start"], [data-title-bar-slot="items"], [data-title-bar-slot="end"]) button:not([hidden])`)})].filter((b) => { const r = b.getBoundingClientRect(); return r.width < 44 || r.height < 44; }).map((b) => b.getAttribute("aria-label") + ": " + Math.round(b.getBoundingClientRect().width) + "x" + Math.round(b.getBoundingClientRect().height))`,
@@ -605,13 +601,9 @@ describe("the app's items in the title bar", { skip: BROWSER_SKIP }, () => {
 					[],
 					"touch targets in the phone's bar",
 				);
-				// On a phone where the session works goes under its name.
-				await browser.wait(shown(LOCATION));
-				const name = await browser.box(`${TITLE} h1`);
-				assert.ok(
-					(await browser.box(LOCATION)).y >= name.y + name.height - 1,
-					"where the session works under its name",
-				);
+				// Where the session works is the composer footer's, not the title's.
+				await browser.wait(shown("[data-composer-footer] [data-sessions-location]"));
+				assert.equal(await browser.evaluate(none(LOCATION)), true, "no location in the title");
 				assert.equal(await browser.evaluate(none("[data-coding-sidebar]")), true);
 				await browser.click("[data-coding-rail-open]");
 				// The drawer slides in: a tap aimed while it moves lands elsewhere.

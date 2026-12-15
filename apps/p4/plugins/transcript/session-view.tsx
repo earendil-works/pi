@@ -16,7 +16,7 @@ import {
 	type ViewRoute,
 	type WorkspaceViewProps,
 } from "@earendil-works/p4/v1/web";
-import { SessionLocation, SessionPlaceCommands, useMainConversation } from "@earendil-works/p4/v1/web/sessions";
+import { SessionPlaceCommands, useMainConversation } from "@earendil-works/p4/v1/web/sessions";
 import { ConversationCommands, SubagentsBar, SubagentTitle } from "@earendil-works/p4/v1/web/subagents";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import {
@@ -72,7 +72,6 @@ export function SessionScreen({ workspace, route }: WorkspaceViewProps<readonly 
 					{subagent ? (
 						<div className={styles.subagent} data-transcript-subagent={shown}>
 							<SubagentTitle conversation={shown} session={session} />
-							<SessionLocation conversation={shown} session={session} />
 						</div>
 					) : null}
 					<Transcript
