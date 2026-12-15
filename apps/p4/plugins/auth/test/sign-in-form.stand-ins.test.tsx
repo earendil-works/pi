@@ -1,17 +1,26 @@
-// The sign-in form (`sign-in-form.tsx`) on page stand-ins, a loopback-only flow's sign-in waiting in the browser (pi-ai's
-// Anthropic login: the provider's address, then its pasted-code question with the address it waits on,
+// The sign-in form (`sign-in-form.tsx`) on page stand-ins, a loopback-only flow's sign-in waiting in the browser
+// (pi-ai's Anthropic login: the provider's address, then its pasted-code question with the address it waits on,
 // `http://localhost:53692/callback`): on a page this browser can't come back from (Pi's public address), pasting that
 // address is step 2 from the start, in words saying which page to copy it from, with Sign in, and no "Signing in…"
 // claimed; the whole address, its query, `code#state` or a bare code goes to the flow as that address. On a loopback
-// page the return finishes it: one step, "Waiting for you to sign in…", the paste under "Doesn't work?". A flow
-// waiting on the page's own origin (Pi's callback) is the same. The attempt's texts as the server said them: Auth's
-// messages with the provider's name, a flow's own words as they are. Cancel goes while a paste is still out. The flow's
-// choice of way and the real flow behind it: `sign-in-form.test.ts`, `plugins/providers/test/sign-in-form.test.ts`.
+// page the return finishes it: one step, "Waiting for you to sign in…", the paste under "Doesn't work?". A flow waiting
+// on the page's own origin (Pi's callback) is the same. The attempt's texts as the server said them: Auth's messages
+// with the provider's name, a flow's own words as they are. Cancel goes while a paste is still out. Over the redirect
+// probe's login flow: nothing starts before the press, a press starts by the default way and shows no choice of way
+// (the server answered it), and a choice without a default is asked, the pick answering it and the attempt done. The
+// real flows behind it, the methods offered and the browser's return: `sign-in-form.test.ts`,
+// `plugins/providers/test/sign-in-form.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { type PageStandIns, pageStandIns, standInValue } from "@earendil-works/p4/v1/testing/page";
+import {
+	type PageStandIns,
+	pageStandIns,
+	type StandIn,
+	type StandInValue,
+	standInValue,
+} from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { OAUTH_CALLBACK_PATH } from "../contract.server.ts";
 import { type Attempt, type AttemptId, CredentialSignIn, type FlowName, type PromptId } from "../contract.ts";
@@ -57,6 +66,48 @@ function answers(page: PageStandIns): readonly unknown[] {
 let page: PageStandIns | undefined;
 afterEach(() => page?.close(context));
 
+/** The flows a person's sign-ins offer, each with its methods. */
+type Flows = {
+	flow: FlowName;
+	methods: { method: string; label: (typeof FLOWS)[number]["methods"][number]["label"]; browser?: true }[];
+}[];
+
+/**
+ * The person's sign-ins offering `flows`, their attempt `attempt`: a start records itself and sets the attempt
+ * `started(method)` answers; an answer records itself and is taken as `answered` says.
+ */
+function signIns(
+	flows: Flows,
+	attempt: StandInValue<Attempt | null>,
+	started: (method: string) => Attempt,
+	answered: (args: { readonly prompt: PromptId; readonly value: string }) => Promise<null>,
+): StandIn {
+	return {
+		serve: (host, calls) =>
+			host.serve(
+				CredentialSignIn,
+				(_params, _principal, _admitted, self) => ({
+					flows: constant(flows),
+					attempt: attempt.watch(self),
+					start: async (args) => {
+						calls.record({ contract: CredentialSignIn.name, params: {}, method: "start", args });
+						attempt.set(started(args.method));
+						return ATTEMPT;
+					},
+					answer: async (args) => {
+						calls.record({ contract: CredentialSignIn.name, params: {}, method: "answer", args });
+						return answered(args);
+					},
+					cancel: async (args) => {
+						calls.record({ contract: CredentialSignIn.name, params: {}, method: "cancel", args });
+						return null;
+					},
+				}),
+				{ admit: () => constant(allow({})) },
+			),
+	};
+}
+
 /**
  * The form on a page at `address`, pressed: its attempt is `started` (by default waiting on the return address); the
  * flow takes an answer as `answered` says (by default it takes every one).
@@ -68,36 +119,7 @@ async function pressed(
 ): Promise<PageStandIns> {
 	const attempt = standInValue<Attempt | null>(null);
 	const opened = await pageStandIns(
-		{
-			builtIns: ["things"],
-			address,
-			serve: [
-				{
-					serve: (host, calls) =>
-						host.serve(
-							CredentialSignIn,
-							(_params, _principal, _admitted, self) => ({
-								flows: constant(FLOWS),
-								attempt: attempt.watch(self),
-								start: async (args) => {
-									calls.record({ contract: CredentialSignIn.name, params: {}, method: "start", args });
-									attempt.set(started);
-									return ATTEMPT;
-								},
-								answer: async (args) => {
-									calls.record({ contract: CredentialSignIn.name, params: {}, method: "answer", args });
-									return answered();
-								},
-								cancel: async (args) => {
-									calls.record({ contract: CredentialSignIn.name, params: {}, method: "cancel", args });
-									return null;
-								},
-							}),
-							{ admit: () => constant(allow({})) },
-						),
-				},
-			],
-		},
+		{ builtIns: ["things"], address, serve: [signIns(FLOWS, attempt, () => started, answered)] },
 		context,
 	);
 	page = opened;
@@ -377,6 +399,131 @@ describe("a sign-in's texts as the server said them", () => {
 			"OpenAI Codex token exchange failed (400)",
 		);
 		assert.ok(on.screen.queryByText("Your workspace's own note.") !== null, "the flow's own note");
+		assert.deepEqual(on.errors, []);
+	});
+});
+
+// The redirect probe's login flow's ways (`test/plugins/redirect-probe/server.ts`), as the server's sign-in answers
+// them: `oauth` asks a choice of way whose default (the browser) the server answers by the start's way, then waits on
+// the provider's address and the pasted code; `plain` asks a choice without a default, which the person answers.
+describe("a flow's choice of way", () => {
+	const LOGIN = "p4-test-redirect-probe.login" as FlowName;
+	const CHOICE = "prompt-choice" as PromptId;
+	const LOGIN_FLOWS = [
+		{
+			flow: LOGIN,
+			methods: [
+				{ method: "oauth", label: messages.message("withBrowser"), browser: true as const },
+				// Its label unshown: a form offers one method here.
+				{ method: "plain", label: messages.message("withBrowser") },
+			],
+		},
+	];
+	const theirs = (text: string) => ({ kind: "theirs" as const, text });
+	/** The attempt a start by `method` makes, as the server makes it. */
+	const started = (method: string): Attempt =>
+		method === "oauth"
+			? {
+					status: "working",
+					attempt: ATTEMPT,
+					flow: LOGIN,
+					method,
+					thing: null,
+					chose: {
+						option: "browser",
+						default: "browser",
+						others: [{ option: "device", label: theirs("Device") }],
+					},
+					prompt: { prompt: PASTE, type: "manual_code", said: theirs("Paste the address"), returnTo: RETURN },
+					notices: [{ type: "auth_url", url: "https://provider.invalid/login" }],
+				}
+			: {
+					status: "working",
+					attempt: ATTEMPT,
+					flow: LOGIN,
+					method,
+					thing: null,
+					chose: null,
+					prompt: {
+						prompt: CHOICE,
+						type: "select",
+						said: theirs("Which one?"),
+						options: [
+							{ option: "one", label: theirs("One") },
+							{ option: "two", label: theirs("Two") },
+						],
+					},
+					notices: [],
+				};
+
+	/** The probe's login form offering `method` alone, on a loopback page, drawn; its attempt `attempt`. */
+	async function form(method: string, attempt: StandInValue<Attempt | null>): Promise<PageStandIns> {
+		const answered = async ({ value }: { readonly value: string }) => {
+			attempt.set({
+				status: "done",
+				attempt: ATTEMPT,
+				flow: LOGIN,
+				method,
+				thing: null,
+				chose: { option: value, others: [] },
+				notices: [],
+			});
+			return null;
+		};
+		page = await pageStandIns(
+			{
+				builtIns: ["things"],
+				address: "http://localhost:8788/",
+				serve: [signIns(LOGIN_FLOWS, attempt, started, answered)],
+			},
+			context,
+		);
+		window.open = () => null;
+		page.render(<SignInFormView flow={LOGIN} methods={[method]} name="Probe" onDone={() => {}} />);
+		await waitFor(() => assert.ok(document.querySelector(`[data-providers-sign-in="${LOGIN}"]`) !== null));
+		return page;
+	}
+
+	/** The `start` calls the page made, their arguments. */
+	const starts = (on: PageStandIns) => on.log.calls.flatMap(({ method, args }) => (method === "start" ? [args] : []));
+
+	it("starts nothing before the press, then starts by the default way and shows no choice", async () => {
+		const on = await form("oauth", standInValue<Attempt | null>(null));
+		const start = await on.screen.findByRole("button", { name: "Sign in" });
+		assert.deepEqual(on.log.calls, [], "nothing started on the form's view");
+		await on.user.click(start);
+		await waitFor(() => assert.ok(document.querySelector("[data-providers-open]") !== null, "the provider to open"));
+		assert.deepEqual(
+			starts(on),
+			[{ flow: LOGIN, method: "oauth", way: { kind: "default" } }],
+			"one start, by default",
+		);
+		assert.ok(document.querySelector("[data-providers-option]") === null, "no choice shown");
+		assert.ok(document.querySelector("[data-providers-prompt]") === null, "no paste field");
+		assert.ok(document.querySelector("[data-providers-doesnt-work]") !== null, "the paste under Doesn't work?");
+		assert.deepEqual(on.errors, []);
+	});
+
+	it("asks a choice without a default, and the pick finishes it", async () => {
+		const on = await form("plain", standInValue<Attempt | null>(null));
+		await on.user.click(await on.screen.findByRole("button", { name: "Sign in" }));
+		const two = await waitFor(() => {
+			const found = document.querySelector<HTMLElement>('[data-providers-option="two"]');
+			assert.ok(found !== null, "the choice asked");
+			return found;
+		});
+		assert.deepEqual(
+			starts(on),
+			[{ flow: LOGIN, method: "plain", way: { kind: "default" } }],
+			"one start, by default",
+		);
+		await on.user.click(two);
+		await waitFor(() => assert.ok(document.querySelector("[data-providers-done]") !== null, "done"));
+		assert.deepEqual(
+			on.log.calls.flatMap(({ method, args }) => (method === "answer" ? [args] : [])),
+			[{ prompt: CHOICE, value: "two" }],
+			"the pick answered",
+		);
 		assert.deepEqual(on.errors, []);
 	});
 });
