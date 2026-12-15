@@ -220,8 +220,7 @@ export abstract class FollowedSource<T = unknown> extends NativeSource<T> {
 		const signal = context.abortSignal;
 		if (batch === undefined || signal?.aborted) return NOTHING;
 		const notifier = new ChangeNotifier(this, changed, batch.reportListener, signal);
-		this.#follow(this.#startOrNone());
-		this.#observers.set(notifier, notifier.detached);
+		this.subscribe(notifier);
 		return notifier.stop;
 	}
 
@@ -336,7 +335,8 @@ export abstract class FollowedSource<T = unknown> extends NativeSource<T> {
  * A value-free follower of a followed source (`FollowedSource.notifyChanges`): each call of its source schedules one
  * notification for the next microtask (calls of later batches before it runs fold into it); the source's end gives a
  * last one. Stopped, aborted, or ended and notified, it lets go of the source, the callback, the report and the abort
- * signal, so a stop its caller keeps holds nothing.
+ * signal, so a stop its caller keeps holds nothing. Its abort listener stays until then: a stop or an abort between the
+ * source's end and that last notification cancels it.
  */
 class ChangeNotifier<T> implements NativeObserver<T> {
 	#source: FollowedSource<T> | undefined;
@@ -363,12 +363,6 @@ class ChangeNotifier<T> implements NativeObserver<T> {
 		const source = this.#source;
 		this.#release();
 		source?.unsubscribe(this);
-	};
-
-	/** The source let it go (its stop, the source's end): its abort listener goes. */
-	readonly detached = (): void => {
-		this.#signal?.removeEventListener("abort", this.stop);
-		this.#signal = undefined;
 	};
 
 	advance(): void {
@@ -406,6 +400,7 @@ class ChangeNotifier<T> implements NativeObserver<T> {
 		this.#source = undefined;
 		this.#changed = undefined;
 		this.#report = undefined;
-		this.detached();
+		this.#signal?.removeEventListener("abort", this.stop);
+		this.#signal = undefined;
 	}
 }

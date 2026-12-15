@@ -1339,7 +1339,14 @@ describe("retirement by what a kept value was derived from", () => {
 	});
 	const Omitter = local("app.omitter", { version: 1, params: {}, members: { omit: method() } });
 	const Bridge = local("app.history-bridge", { version: 1, params: {}, members: {} });
-	const lanes = ["mapped", "failed mapping", "transitive", "watched", "transitive broken"] as const;
+	const lanes = [
+		"mapped",
+		"failed mapping",
+		"transitive",
+		"watched",
+		"watched, read meanwhile",
+		"transitive broken",
+	] as const;
 
 	it.each(lanes)(
 		"%s: the contribution's code is collected once it leaves, though the latest table left it out",
@@ -1406,13 +1413,16 @@ describe("retirement by what a kept value was derived from", () => {
 			};
 			expect(read()).toBe(lane === "failed mapping" ? undefined : 42);
 			let changes = 0;
-			const stop =
-				lane === "watched" ? watchStore(host.usableRegistry(Source)).subscribe(() => changes++) : () => {};
+			const stop = lane.startsWith("watched")
+				? watchStore(host.usableRegistry(Source)).subscribe(() => changes++)
+				: () => {};
 			// The contribution is left out now: version 2 composes without it, version 1's mapping of it stays its last good
 			// value (its contributor is live), the sink is not read again.
 			await (await host.get(Omitter, {}, context)).omit(context);
 			expect(host.usableRegistry(Current)?.value).toEqual([]);
 			await flushed();
+			// Read while its contributor is live: version 1 still gives the last good mapping of it.
+			if (lane === "watched, read meanwhile") expect(read()).toBe(42);
 			expect((await host.reload([provider], context)).failed).toEqual([]);
 			await expectCollected(ref);
 			expect(read()).toBeUndefined();

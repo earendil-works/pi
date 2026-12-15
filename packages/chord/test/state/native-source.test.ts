@@ -330,4 +330,37 @@ describe("a native source that loses its value", () => {
 			stop?.();
 		},
 	);
+
+	// Astra, round 2 of the hot-swap slice: a stop or an abort between the source's end and the last notification
+	// cancels that notification.
+	it.each(["abort", "stop", "neither"] as const)(
+		"cancels the last notification at the source's end: %s in between",
+		async (lane) => {
+			const host = createHost({ onError: () => {} });
+			// No object contributor: nothing changes at the close before the source ends.
+			await host.load([provider], context);
+			const count = await host.registry(Count, context);
+			const calls: string[] = [];
+			const abort = new AbortController();
+			const stop = (count as unknown as FollowedSource<number>).notifyChanges(
+				() => calls.push(abort.signal.aborted ? "told after abort" : "told"),
+				withAbortSignal(abort.signal, context),
+			);
+			count.observe(
+				{
+					advance: () => {},
+					end: () => {
+						calls.push("end");
+						if (lane === "abort") abort.abort();
+						if (lane === "stop") stop();
+					},
+				},
+				context,
+			);
+			await host.close(context);
+			await flushed();
+			expect(calls).toEqual(lane === "neither" ? ["end", "told"] : ["end"]);
+			expect(getEventListeners(abort.signal, "abort")).toHaveLength(0);
+		},
+	);
 });
