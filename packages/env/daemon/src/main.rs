@@ -40,9 +40,9 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 const PROTOCOL: u64 = 1;
-/// Operations added after protocol 1's first release; clients check `hello.features` before using them. `pty` on
-/// every system (Windows' daemons before it answered `ENOTSUP`); kept terminals (`keptPty`) need Unix so far.
-#[cfg(unix)]
+/// Operations added after protocol 1's first release; clients check `hello.features` before using them. `pty` marks
+/// terminals on every system (Windows' daemons before it answered `pty` with `ENOTSUP`), `keptPty` kept terminals
+/// (Windows' daemons before it had none).
 const FEATURES: &[&str] = &[
     "listFiles",
     "process",
@@ -51,8 +51,6 @@ const FEATURES: &[&str] = &[
     "pty",
     "keptPty",
 ];
-#[cfg(not(unix))]
-const FEATURES: &[&str] = &["listFiles", "process", "fsyncdir", "search", "pty"];
 /// The npm package version this daemon ships with (build.rs).
 const VERSION: &str = env!("PI_ENV_VERSION");
 const SCAN_CHUNK: usize = 64 * 1024;
@@ -645,7 +643,6 @@ fn main() {
             std::process::exit(0);
         }
         Some("--version") => println!("pi-env {VERSION}"),
-        #[cfg(unix)]
         Some("hold") => std::process::exit(kept::hold(&args[2..])),
         Some(command @ ("agent" | "install" | "enroll" | "status" | "uninstall" | "paths")) => {
             std::process::exit(agent::main(command, &args[2..]));

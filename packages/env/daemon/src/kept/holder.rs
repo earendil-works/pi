@@ -1,11 +1,11 @@
 //! `pi-env hold <folder> <id>`: the holder of a kept terminal, a process of its own that outlives the daemon's
-//! connection. The daemon starts it in a session of its own with the `pty` request on stdin. It starts the program in a
+//! connection. The daemon starts it outside its groups with the `pty` request on stdin. It starts the program in a
 //! pseudo-terminal as `pty` does, reports `{ pid }` or `{ error }` as one line on stdout, and then keeps the last 4 MiB
-//! of output at absolute offsets and serves the daemon's attachments on its Unix socket, until the terminal is closed
-//! or a day after the program ended.
+//! of output at absolute offsets and serves the daemon's attachments (`os::Listener`: a Unix socket, or on Windows a
+//! named pipe), until the terminal is closed or a day after the program ended.
 
-use super::PROTOCOL;
-use super::place;
+use super::os::{self, Listener, Stream};
+use super::{PROTOCOL, place};
 use crate::errors::Failure;
 use crate::exec::{Ending, Groups, Message, Registered, register, start_waiter};
 use crate::frame::{self, ERROR, EVENT, Frame, RESULT};
@@ -13,10 +13,6 @@ use crate::pty::{EXIT_GRACE, Pty, PtyRequest, Started, foreground_json};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::io::{self, BufReader, BufWriter, Read, Write};
-use std::net::Shutdown;
-use std::os::fd::AsRawFd;
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -28,7 +24,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 const RING_BYTES: usize = 4 * 1024 * 1024;
 /// A holder whose program ended exits this long after the end unless it was closed before.
 const ENDED_LIFETIME: Duration = Duration::from_secs(24 * 60 * 60);
-/// How often the holder checks that its socket is still in place, to recreate it after a cleaner removed it.
+/// How often the holder checks that its socket and metadata are still in place, to recreate them after a cleaner of
+/// temporary files removed them.
 const CHECK_INTERVAL: Duration = Duration::from_secs(5);
 /// Largest output event an attachment sends.
 const CHUNK: usize = 256 * 1024;
@@ -129,11 +126,7 @@ pub fn main(args: &[String]) -> i32 {
     }
     let mut request = Vec::new();
     let _ = io::stdin().read_to_end(&mut request);
-    // SAFETY: plain signal disposition; the program's own start resets it. Without a terminal of its own the holder gets
-    // no hangup anyway; this keeps one sent to it by mistake from ending every kept program.
-    unsafe {
-        libc::signal(libc::SIGHUP, libc::SIG_IGN);
-    }
+    os::prepare_holder();
     let started = start(PathBuf::from(folder), id, &request);
     let report = match &started {
         Ok((holder, _)) => json!({ "pid": holder.pid }),
@@ -146,7 +139,7 @@ pub fn main(args: &[String]) -> i32 {
         return 1;
     };
     // The daemon's pipes are no business of the holder's: a connection over SSH must close when the daemon exits.
-    detach_stdio();
+    os::detach_stdio();
     collect(&holder, messages);
     linger(&holder)
 }
@@ -170,7 +163,7 @@ fn start(
             format!("Working directory does not exist: {}", request.cwd),
         ));
     }
-    let listener = listen(&folder, id, &scope)?;
+    let listener = Listener::bind(&folder, id, &scope)?;
     let fail = |error: io::Error| {
         place::remove(&folder, id);
         Failure::new("spawn_error", error.to_string())
@@ -216,7 +209,7 @@ fn start(
         changed: Condvar::new(),
     });
     // A thread that cannot start fails the start; the program is killed and reaped.
-    let abandon = |mut child: std::process::Child, error: io::Error| {
+    let abandon = |mut child: crate::sys::Child, error: io::Error| {
         registered.end(&groups);
         let _ = child.wait();
         fail(error)
@@ -261,66 +254,6 @@ fn start(
         return Err(fail(error));
     }
     Ok((holder, messages))
-}
-
-/// The holder's listening socket and the inode it was bound as, to tell when the file was removed or replaced.
-struct Listener {
-    socket: UnixListener,
-    inode: u64,
-}
-
-/// Bind the socket under a draft name and rename it into place, so a socket file at its path always listens: a client
-/// refused there may remove it as stale.
-fn listen(folder: &std::path::Path, id: &str, scope: &str) -> Result<Listener, Failure> {
-    let draft = place::socket_draft(folder, id);
-    let path = place::socket(folder, id);
-    place::check_socket_path(&path)?;
-    let display = path.to_string_lossy().into_owned();
-    // The last holder can remove the empty folder between mkdir and bind. Once bound, even the draft keeps it.
-    let socket = loop {
-        let Some(checked) = place::scope_folder(scope, true)? else {
-            continue;
-        };
-        if checked != folder {
-            return Err(Failure::new(
-                "EINVAL",
-                "wrong folder for the terminal's scope",
-            ));
-        }
-        let _ = std::fs::remove_file(&draft);
-        match UnixListener::bind(&draft) {
-            Ok(socket) => break socket,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-            Err(error) => return Err(Failure::io(&error, "bind", &display)),
-        }
-    };
-    let placed = std::fs::set_permissions(&draft, std::fs::Permissions::from_mode(0o600))
-        .and_then(|()| std::fs::rename(&draft, &path))
-        .and_then(|()| std::fs::metadata(&path))
-        .and_then(|metadata| socket.set_nonblocking(true).map(|()| metadata.ino()));
-    match placed {
-        Ok(inode) => Ok(Listener { socket, inode }),
-        Err(error) => {
-            let _ = std::fs::remove_file(&draft);
-            Err(Failure::io(&error, "bind", &display))
-        }
-    }
-}
-
-/// Point stdin, stdout and stderr at `/dev/null`.
-fn detach_stdio() {
-    if let Ok(null) = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open("/dev/null")
-    {
-        for fd in 0..3 {
-            // SAFETY: dup2 onto the standard descriptors, which this process owns.
-            unsafe {
-                libc::dup2(null.as_raw_fd(), fd);
-            }
-        }
-    }
 }
 
 /// Keep the program's output until it exited and the terminal closed (or went silent after the exit, as for `pty`),
@@ -389,20 +322,16 @@ fn linger(holder: &Holder) -> i32 {
     0
 }
 
-/// Accept the daemon's connections, and put the socket back in place when it went missing.
+/// How long the listener waits for a connection before the holder looks at its files again.
+const ACCEPT_WAIT: Duration = Duration::from_secs(1);
+
+/// Accept the daemon's connections, and put the socket and metadata back in place when they went missing.
 fn accept(holder: &Arc<Holder>, mut listener: Listener) {
     let mut checked = Instant::now();
     loop {
-        if readable(&listener.socket, 1000)
-            && let Ok((stream, _)) = listener.socket.accept()
-        {
-            // Only the holder's user may attach; the folder is private too, this holds where it was not.
-            if place::peer_uid(&stream).ok() == Some(place::uid())
-                && stream.set_nonblocking(false).is_ok()
-            {
-                let holder = holder.clone();
-                let _ = thread::Builder::new().spawn(move || serve(&holder, stream));
-            }
+        if let Some(stream) = listener.accept(ACCEPT_WAIT) {
+            let holder = holder.clone();
+            let _ = thread::Builder::new().spawn(move || serve(&holder, stream));
         }
         if checked.elapsed() >= CHECK_INTERVAL {
             checked = Instant::now();
@@ -413,43 +342,38 @@ fn accept(holder: &Arc<Holder>, mut listener: Listener) {
     }
 }
 
-/// A new socket when the old one's file was removed or replaced (by a cleaner of temporary files, say), with its
-/// folders and the metadata recreated; `None` while all is in place, or when it cannot be recreated yet.
+/// A new listener when the socket's file was removed or replaced (by a cleaner of temporary files, say), with its
+/// folders and the metadata recreated, and the metadata recreated when only it is missing; `None` while all is in
+/// place or nothing could be recreated yet.
 fn repair(holder: &Holder, listener: &Listener) -> Option<Listener> {
-    let path = place::socket(&holder.folder, &holder.id);
-    if std::fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.ino() == listener.inode) {
+    let listening = listener.in_place(&holder.folder, &holder.id);
+    if listening && place::metadata(&holder.folder, &holder.id).exists() {
         return None;
     }
-    // Serialize repair with close so it cannot put the socket back after close removed it.
+    // Serialize repair with close so it cannot put the files back after close removed them.
     let state = holder.state.lock().unwrap();
     if state.closing {
         return None;
     }
-    let repaired = listen(&holder.folder, &holder.id, &holder.scope).ok()?;
-    holder.write_metadata(&state);
-    Some(repaired)
-}
-
-/// Whether the listener has a connection waiting, after at most `timeout_ms`.
-fn readable(socket: &UnixListener, timeout_ms: i32) -> bool {
-    let mut poll = libc::pollfd {
-        fd: socket.as_raw_fd(),
-        events: libc::POLLIN,
-        revents: 0,
+    let repaired = if listening {
+        place::claim_folder(&holder.folder, &holder.scope).ok()?;
+        None
+    } else {
+        Some(Listener::bind(&holder.folder, &holder.id, &holder.scope).ok()?)
     };
-    // SAFETY: one valid pollfd.
-    unsafe { libc::poll(&mut poll, 1, timeout_ms) > 0 }
+    holder.write_metadata(&state);
+    repaired
 }
 
 /// Frames to one connection; the attachment's output and replies to its requests share it.
-type Writer = Arc<Mutex<BufWriter<UnixStream>>>;
+type Writer = Arc<Mutex<BufWriter<Stream>>>;
 
 fn send(writer: &Writer, frame: &Frame) -> bool {
     frame::write_frame(&mut *writer.lock().unwrap(), frame).is_ok()
 }
 
 /// One connection: its first frame says what it wants (docs/protocol.md has the internal protocol).
-fn serve(holder: &Arc<Holder>, stream: UnixStream) {
+fn serve(holder: &Arc<Holder>, stream: Stream) {
     let (Ok(reading), Ok(writing)) = (stream.try_clone(), stream.try_clone()) else {
         return;
     };
@@ -500,9 +424,9 @@ fn serve(holder: &Arc<Holder>, stream: UnixStream) {
 fn attach(
     holder: &Arc<Holder>,
     json: &Value,
-    reader: &mut BufReader<UnixStream>,
+    reader: &mut BufReader<Stream>,
     writer: &Writer,
-    stream: &UnixStream,
+    stream: &Stream,
 ) {
     let detached = Arc::new(AtomicBool::new(false));
     holder.state.lock().unwrap().sending += 1;
@@ -516,7 +440,7 @@ fn attach(
             send_output(&holder, &writer, from, &detached);
             // Everything through the end was sent: the daemon's read ends here.
             if let Ok(stream) = stream {
-                let _ = stream.shutdown(Shutdown::Write);
+                stream.finish_writing();
             }
             holder.state.lock().unwrap().sending -= 1;
             holder.changed.notify_all();

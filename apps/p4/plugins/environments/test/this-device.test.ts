@@ -7,8 +7,8 @@
 // is this checkout's (`npm run build:daemon` in packages/env) or `P4_PI_ENV_DAEMONS`'s. Its kept terminals go through
 // the daemon in both modes that have one, and none on Node without one; a kept terminal's program outlives the
 // keeper's connection: the next connection lists it and attaches to it. On Windows the same, but what it can't show
-// there: a command's parent (its shells don't name it: `$PPID` reads 1), kept terminals (pi-env's daemon keeps none on
-// Windows yet), and a failing daemon (its stand-in is a shell script).
+// there: a command's parent (its shells don't name it: `$PPID` reads 1) and a failing daemon (its stand-in is a shell
+// script).
 
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -161,60 +161,59 @@ describe("This device's host", () => {
 });
 
 describe("This device's kept terminals", () => {
-	const keeps = { skip: WINDOWS && "pi-env's daemon keeps no terminals on Windows yet" };
-	it(
-		"keep a program across the keeper's connection: the next one lists it and attaches to it",
-		keeps,
-		async (test) => {
-			daemon();
-			const server = await start();
-			const scope = `test:${server.pi}`;
-			// A timeout can stop the keeper before the case gets to close its terminal.
-			test.after(() => closeTerminalScope(scope));
-			const { terminals } = await reach(server);
-			assert.ok(terminals !== undefined);
-			let first = "";
-			const opened = await terminals.open({
-				cwd: dir,
-				argv: ["/bin/sh"],
-				cols: 80,
-				rows: 24,
-				keep: { scope, tag: { case: 1 } },
+	// Text that only a command's output has, not its echo: cmd.exe on Windows, sh elsewhere.
+	const shell = WINDOWS
+		? { argv: ["cmd.exe"], mark: "set MARK=kept-%COMSPEC:~0,0%21", show: "echo %MARK%", again: "echo still-%MARK%" }
+		: { argv: ["/bin/sh"], mark: "MARK=kept-$((20+1))", show: "echo $MARK", again: "echo still-$MARK" };
+	it("keep a program across the keeper's connection: the next one lists it and attaches to it", async (test) => {
+		daemon();
+		const server = await start();
+		const scope = `test:${server.pi}`;
+		// A timeout can stop the keeper before the case gets to close its terminal.
+		test.after(() => closeTerminalScope(scope));
+		const { terminals } = await reach(server);
+		assert.ok(terminals !== undefined);
+		let first = "";
+		const opened = await terminals.open({
+			cwd: dir,
+			argv: shell.argv,
+			cols: 80,
+			rows: 24,
+			keep: { scope, tag: { case: 1 } },
+			onData: (bytes) => {
+				first += new TextDecoder().decode(bytes);
+			},
+		});
+		const id = opened.kept as string;
+		try {
+			opened.write(`${shell.mark}\r${shell.show}\r`);
+			// The shell ran it before the connection goes: a write still in flight would go with it.
+			await eventually(
+				() => first,
+				(text) => text.includes("kept-21"),
+			);
+			await server.host.root(async (ctx) => reconnectMachine(await thisDevice(server), ctx), context);
+			const again = await reach(server);
+			assert.notEqual(again.terminals, terminals, "a new connection");
+			const [listed] = await again.terminals!.list(scope);
+			assert.deepEqual([listed?.id, listed?.tag, listed?.exitCode], [id, { case: 1 }, null]);
+			let output = "";
+			const attached = await again.terminals!.attach({
+				scope,
+				id,
 				onData: (bytes) => {
-					first += new TextDecoder().decode(bytes);
+					output += new TextDecoder().decode(bytes);
 				},
 			});
-			const id = opened.kept as string;
-			try {
-				opened.write("MARK=kept-$((20+1)); echo $MARK\r");
-				// The shell ran it before the connection goes: a write still in flight would go with it.
-				await eventually(
-					() => first,
-					(text) => text.includes("kept-21"),
-				);
-				await server.host.root(async (ctx) => reconnectMachine(await thisDevice(server), ctx), context);
-				const again = await reach(server);
-				assert.notEqual(again.terminals, terminals, "a new connection");
-				const [listed] = await again.terminals!.list(scope);
-				assert.deepEqual([listed?.id, listed?.tag, listed?.exitCode], [id, { case: 1 }, null]);
-				let output = "";
-				const attached = await again.terminals!.attach({
-					scope,
-					id,
-					onData: (bytes) => {
-						output += new TextDecoder().decode(bytes);
-					},
-				});
-				attached.write("echo still-$MARK\r");
-				await eventually(
-					() => output,
-					(text) => text.includes("still-kept-21"),
-				);
-			} finally {
-				await (await reach(server)).terminals!.close(scope, id);
-			}
-		},
-	);
+			attached.write(`${shell.again}\r`);
+			await eventually(
+				() => output,
+				(text) => text.includes("still-kept-21"),
+			);
+		} finally {
+			await (await reach(server)).terminals!.close(scope, id);
+		}
+	});
 });
 
 describe("This device's status", () => {

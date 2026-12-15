@@ -207,14 +207,16 @@ no process groups: there it always answers `{ foreground: null }`.
 
 ## Kept terminals
 
-With feature `keptPty` (Unix daemons; a Windows daemon omits it and answers these operations with `ENOTSUP`), a
-terminal's program can outlive the connection, as under `dtach` or `abduco`: the machine keeps it, not the connection.
+With feature `keptPty` (a Windows daemon released before Windows' kept terminals omits it and answers these operations
+with `ENOTSUP`), a terminal's program can outlive the connection, as under `dtach` or `abduco`: the machine keeps it, not the connection.
 A later connection, after the client restarted or SSH dropped, finds it, reattaches and gets the output it missed.
 
 `pty { ..., keep: { scope, tag? } }` runs the program under a **holder**, a process of the daemon's binary
-(`pi-env hold`) started in a session of its own with stdio on `/dev/null`: the daemon's exit, a hangup and the daemon's
+(`pi-env hold`) started outside the daemon's groups: on Unix in a session of its own with stdio on `/dev/null`, on
+Windows without a console, out of the job the daemon runs in where that job allows it (Node's job for its children
+does), in no job of the daemon's, and with its stdio closed once it runs. The daemon's exit, a hangup and the daemon's
 killing of what it started do not reach it. The holder owns the pseudo-terminal and the program, started as for `pty`
-(when the program exits, the rest of its session is killed), and keeps the last 4 MiB of output at absolute offsets:
+(when the program exits, the rest of its session or job is killed), and keeps the last 4 MiB of output at absolute offsets:
 byte offsets in the output since the start. `scope` is any string; only requests naming the same scope see the
 terminal. `tag` is any JSON value, reported by `ptyList`. The request is an attachment from offset 0: the first event
 is `{ kind: "started", pid, kept }`, `kept` being the terminal's id (12 characters of `[a-z2-7]`), then `output`
@@ -241,15 +243,17 @@ order as for `pty`; once the program has ended they fail with `EBADF`.
 offset after the last output byte, and `exitCode` `null` while the program runs. Ended programs stay listed, with
 their output, until closed. `tag` is `null` without one.
 
-`ptyClose { scope, id }` → `{}` kills the program and everything in its session, as closing a `pty` does, waits for its
-end, ends the holder and removes its files. An unknown id fails with `ENOENT`. Its live attachments finish with the
-killed program's exit code (137 for `SIGKILL`) after the output through its end. A holder whose program ended and that
+`ptyClose { scope, id }` → `{}` kills the program and everything in its session or job, as closing a `pty` does, waits
+for its end, ends the holder and removes its files. An unknown id fails with `ENOENT`. Its live attachments finish with
+the killed program's exit code (137 for `SIGKILL`; 1 on Windows, which the job's termination sets) after the output
+through its end. A holder whose program ended and that
 nobody closed exits on its own 24 hours after the end (`ENDED_LIFETIME` in `holder.rs`).
 
 ### Where holders live
 
-Each holder has a Unix socket and a metadata file in a private runtime folder, `<tmpdir>/pi-env-<uid>` (`tmpdir` as in
-`hello`), created with mode 0700. It is not `XDG_RUNTIME_DIR`: systemd-logind removes that folder when the user's last
+Each holder has a metadata file in a private runtime folder, `<tmpdir>/pi-env-<user>` (`tmpdir` as in `hello`), and is
+reached through a Unix socket beside it or, on Windows, a named pipe. On Unix `<user>` is the uid and the folder is
+created with mode 0700. It is not `XDG_RUNTIME_DIR`: systemd-logind removes that folder when the user's last
 session ends, as when the only SSH connection drops, and the next connection would not find the holders. The daemon
 refuses (`EACCES`) a runtime folder, or a scope folder in it, that is not a directory owned by the user or that the
 group or others may enter. Each scope has a folder named by the first 12 hex digits of its SHA-256 (short: macOS
@@ -258,10 +262,19 @@ does not mix scopes. In it, `<id>.sock` is the socket and `<id>.json` the metada
 `{ holder, pid, scope, tag, cols, rows, startedAt, exitCode, end }` (`holder` is the holder's pid; `exitCode` and `end`
 are `null` while the program runs). A socket path too long for the system fails the `pty` request with `ENAMETOOLONG`.
 `ptyList` removes the files of holders that are gone (the socket is missing or refuses connections; a holder renames
-its socket into place only once it listens). A holder checks every 5 seconds that its socket is still in place and
-recreates the folders, the socket and the metadata if a cleaner of temporary files removed them.
+its socket into place only once it listens). A holder checks every 5 seconds that its socket and metadata are still in
+place and recreates the folders, the socket and the metadata if a cleaner of temporary files removed them.
 
-The holder accepts connections only from processes of its own user (`SO_PEERCRED`, `getpeereid`). Its protocol with
+The holder accepts connections only from processes of its own user (`SO_PEERCRED`, `getpeereid`).
+
+On Windows `<user>` is the first 12 hex digits of the SHA-256 of the user's SID. `tmpdir` (`TEMP`) is inside the user's
+profile, which only the user and administrators may enter, so the folders' own access lists are not checked; a link or
+junction is refused (`EACCES`). The scope folder holds only `<id>.json`. The holder listens on the named pipe
+`\\.\pipe\pi-env-<user>-<scope folder>-<id>`, whose access list admits only the user, with local clients only;
+the daemon connects with identification-level security (the holder cannot act as it), and each side checks that the
+other end's process runs as the user. The holder always keeps an instance of the pipe waiting, so `ptyList` and
+`ptyAttach` take a pipe that does not exist as a holder that is gone and remove its files. Since a pipe cannot be
+closed one way, the holder ends an attachment by waiting until the daemon has read everything, then disconnecting it. Its protocol with
 the daemon is internal: frames as above, without the sync line. The daemon's first frame is a request
 `{ protocol: 1, scope, op }` with `op` one of `info` (answered with the `ptyList` entry), `close` (answered once closed)
 or `attach` with `from`; an attachment then carries the `attached`, `output` and `ended { exitCode, end }` events from
@@ -270,7 +283,8 @@ through the end was sent.
 
 A holder lives in the cgroup of whoever started the daemon. Under a systemd unit with the default
 `KillMode=control-group`, such as `pi-env agent`'s user service, stopping or restarting the unit kills the holders too:
-an agent restart or upgrade ends its kept terminals.
+an agent restart or upgrade ends its kept terminals. On Windows a daemon started in a job that forbids leaving it keeps
+its holders in that job, which may end them with the daemon's session (an SSH server's job for a connection, say).
 
 `process { argv, cwd, env, inheritEnv }` runs a program with plain pipes for stdin, stdout and stderr (feature
 `process`), for programs that speak a protocol on stdin and stdout, such as MCP servers. `argv` is required and runs

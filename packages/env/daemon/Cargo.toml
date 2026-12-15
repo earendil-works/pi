@@ -30,6 +30,7 @@ libc = "=0.2.190"
 windows-sys = { version = "=0.61.2", features = [
 	"Win32_Foundation",
 	"Win32_Security",
+	"Win32_Security_Authorization",
 	"Win32_Storage_FileSystem",
 	"Win32_System_Console",
 	"Win32_System_Diagnostics_ToolHelp",

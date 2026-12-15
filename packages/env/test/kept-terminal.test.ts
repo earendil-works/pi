@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { Connection, RemoteError } from "../src/connection.ts";
@@ -11,6 +12,8 @@ import {
 	type TerminalOptions,
 } from "../src/terminal.ts";
 import { daemon } from "./daemon.ts";
+
+const windows = process.platform === "win32";
 
 /** Each test's runtime folders live under a short private TMPDIR: socket paths are at most 103 bytes on macOS. */
 interface Place {
@@ -36,18 +39,41 @@ afterEach(async () => {
 	await Promise.all(connections.splice(0).map((connection) => connection.close()));
 });
 
-function newPlace(tmpdir = mkdtempSync("/tmp/pi-env-kept-")): Place {
-	const place = { tmpdir, scopes: new Set<string>() };
+function newPlace(folder = mkdtempSync(windows ? join(tmpdir(), "pi-env-kept-") : "/tmp/pi-env-kept-")): Place {
+	const place = { tmpdir: folder, scopes: new Set<string>() };
 	places.push(place);
 	return place;
 }
 
 /** A daemon whose kept terminals live under `place`. */
 function connectTo(place: Place): Connection {
-	const connection = new Connection({ command: ["/usr/bin/env", `TMPDIR=${place.tmpdir}`, daemon] });
+	const command = windows
+		? [process.execPath, join(import.meta.dirname, "with-tmpdir.ts"), place.tmpdir, daemon]
+		: ["/usr/bin/env", `TMPDIR=${place.tmpdir}`, daemon];
+	const connection = new Connection({ command });
 	connections.push(connection);
 	return connection;
 }
+
+/** The runtime folder of `place`'s daemons, `pi-env-<user>` (a uid on Unix, a hash of the SID on Windows). */
+function runtimeFolder(place: Place): string {
+	const name = readdirSync(place.tmpdir).find((entry) => entry.startsWith("pi-env-"));
+	if (name === undefined) throw new Error(`no runtime folder in ${place.tmpdir}`);
+	return join(place.tmpdir, name);
+}
+
+/** Node running `script`: the same program on every system. */
+function node(script: string): string[] {
+	return [process.execPath, "-e", script];
+}
+
+/** A program that runs until it is killed. */
+const IDLE = node("setInterval(() => {}, 100_000)");
+/** An interactive shell, and the key that ends a line typed into it. */
+const SHELL = windows ? ["cmd.exe"] : ["/bin/sh"];
+const ENTER = windows ? "\r" : "\n";
+/** The exit code of a program killed by `ptyClose`: SIGKILL's, or what TerminateJobObject sets. */
+const KILLED = windows ? 1 : 137;
 
 /** Collects output with its offsets and waits for text to appear in it. */
 function collector(): {
@@ -115,16 +141,20 @@ function alive(pid: number): boolean {
 	}
 }
 
-describe.skipIf(process.platform === "win32")("kept terminals", () => {
+describe("kept terminals", () => {
 	it("keep running when the connection ends; a new connection lists and attaches with the right offsets", async () => {
 		const place = newPlace();
 		const first = connectTo(place);
 		const output = collector();
 		const terminal = await openTerminal(
 			first,
-			keptOptions(place, "s", ["/bin/sh", "-c", "echo first; sleep 1; echo second; exec sleep 100"], output.onData, {
-				name: "t1",
-			}),
+			keptOptions(
+				place,
+				"s",
+				node("console.log('first'); setTimeout(() => console.log('second'), 1000); setInterval(() => {}, 100_000)"),
+				output.onData,
+				{ name: "t1" },
+			),
 		);
 		expect(terminal.kept).toMatch(/^[a-z2-7]{12}$/);
 		await output.waitFor("first");
@@ -179,12 +209,19 @@ describe.skipIf(process.platform === "win32")("kept terminals", () => {
 		const size = 5_000_000;
 		const terminal = await openTerminal(
 			connection,
-			keptOptions(place, "s", ["/bin/sh", "-c", `head -c ${size} /dev/zero | tr '\\0' x; exec sleep 100`], () => {}),
+			keptOptions(
+				place,
+				"s",
+				node(`process.stdout.write("x".repeat(${size})); setInterval(() => {}, 100_000)`),
+				() => {},
+			),
 		);
-		await until(
+		// A Windows console adds a few sequences of its own to the program's output.
+		const [listed] = await until(
 			() => listTerminals(connection, "s"),
-			(terminals) => terminals[0]?.end === size,
+			(terminals) => (windows ? terminals[0]!.end >= size : terminals[0]?.end === size),
 		);
+		const end = listed!.end;
 		const kept = 4 * 1024 * 1024;
 		const output = collector();
 		const attached = await attachTerminal(connection, {
@@ -193,58 +230,66 @@ describe.skipIf(process.platform === "win32")("kept terminals", () => {
 			from: 0,
 			onData: output.onData,
 		});
-		expect(attached.attached).toEqual({ from: size - kept, skipped: size - kept, cols: 80, rows: 24, end: size });
+		expect(attached.attached).toEqual({ from: end - kept, skipped: end - kept, cols: 80, rows: 24, end });
 		await until(
 			async () => output.text().length,
 			(length) => length === kept,
 		);
-		expect(output.offsets[0]).toBe(size - kept);
+		expect(output.offsets[0]).toBe(end - kept);
 	}, 30_000);
 
 	it("delivers to several attachments and takes input and resizes through any", async () => {
 		const place = newPlace();
 		const connection = connectTo(place);
 		const opened = collector();
-		const terminal = await openTerminal(connection, keptOptions(place, "s", ["/bin/sh"], opened.onData));
+		const terminal = await openTerminal(connection, keptOptions(place, "s", SHELL, opened.onData));
 		const other = connectTo(place);
 		const attached = collector();
 		const attachment = await attachTerminal(other, { scope: "s", id: terminal.kept!, onData: attached.onData });
-		attachment.write("echo HELLO-$((6 * 7))\n");
+		// Text that only the command's output has, not its echo.
+		attachment.write(windows ? "echo HELLO-%COMSPEC:~0,0%42\r" : "echo HELLO-$((6 * 7))\n");
 		await opened.waitFor("HELLO-42");
 		await attached.waitFor("HELLO-42");
 		attachment.resize(100, 30);
-		attachment.write("stty size\n");
-		await opened.waitFor("30 100");
+		attachment.write(
+			windows ? `for /f "tokens=2" %c in ('mode con ^| findstr Columns') do @echo COLUMNS=%c\r` : "stty size\n",
+		);
+		await opened.waitFor(windows ? "COLUMNS=100" : "30 100");
 		expect(await listTerminals(connection, "s")).toMatchObject([{ cols: 100, rows: 30 }]);
-		terminal.write("exit 3\n");
+		terminal.write(`exit 3${ENTER}`);
 		expect(await terminal.exited).toBe(3);
 		expect(await attachment.exited).toBe(3);
 		expect(attached.text()).toBe(opened.text());
 	}, 20_000);
 
-	it("reports the foreground job of a kept terminal", async () => {
-		const place = newPlace();
-		const connection = connectTo(place);
-		const output = collector();
-		const terminal = await openTerminal(connection, keptOptions(place, "s", ["/bin/sh", "-i"], output.onData));
-		terminal.write("echo READY\n");
-		await output.waitFor("READY");
-		expect(await terminal.foreground()).toBeUndefined();
-		terminal.write("sleep 100\n");
-		const named = process.platform === "darwin" || process.platform === "linux";
-		const foreground = await until(
-			() => terminal.foreground(),
-			(job) => job !== undefined && (!named || job.name === "sleep"),
-		);
-		expect(foreground?.pid).not.toBe(terminal.pid);
-	}, 20_000);
+	// Windows has no process groups: there the foreground is always null.
+	it.skipIf(windows)(
+		"reports the foreground job of a kept terminal",
+		async () => {
+			const place = newPlace();
+			const connection = connectTo(place);
+			const output = collector();
+			const terminal = await openTerminal(connection, keptOptions(place, "s", ["/bin/sh", "-i"], output.onData));
+			terminal.write("echo READY\n");
+			await output.waitFor("READY");
+			expect(await terminal.foreground()).toBeUndefined();
+			terminal.write("sleep 100\n");
+			const named = process.platform === "darwin" || process.platform === "linux";
+			const foreground = await until(
+				() => terminal.foreground(),
+				(job) => job !== undefined && (!named || job.name === "sleep"),
+			);
+			expect(foreground?.pid).not.toBe(terminal.pid);
+		},
+		20_000,
+	);
 
 	it("keeps an ended program's exit code and output until it is closed", async () => {
 		const place = newPlace();
 		const connection = connectTo(place);
 		const terminal = await openTerminal(
 			connection,
-			keptOptions(place, "s", ["/bin/sh", "-c", "echo bye; exit 7"], () => {}),
+			keptOptions(place, "s", node("console.log('bye'); process.exitCode = 7"), () => {}),
 		);
 		expect(await terminal.exited).toBe(7);
 		await expect(terminal.foreground()).rejects.toMatchObject({ code: "EBADF" });
@@ -255,7 +300,8 @@ describe.skipIf(process.platform === "win32")("kept terminals", () => {
 		const output = collector();
 		const attached = await attachTerminal(connection, { scope: "s", id: terminal.kept!, onData: output.onData });
 		expect(await attached.exited).toBe(7);
-		expect(output.text()).toBe("bye\r\n");
+		if (windows) expect(output.text()).toContain("bye\r\n");
+		else expect(output.text()).toBe("bye\r\n");
 
 		await closeTerminal(connection, "s", terminal.kept!);
 		expect(await listTerminals(connection, "s")).toEqual([]);
@@ -269,16 +315,20 @@ describe.skipIf(process.platform === "win32")("kept terminals", () => {
 		const place = newPlace();
 		const connection = connectTo(place);
 		const output = collector();
-		const terminal = await openTerminal(connection, keptOptions(place, "s", ["/bin/sh", "-i"], output.onData));
-		terminal.write("sleep 100 & echo JOB=$!\n");
-		await output.waitFor("\n");
+		// A program that starts a background job, which ends with the program's group (session or job object).
+		const background = [
+			"const job = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 100_000)'], { stdio: 'ignore' });",
+			"console.log('JOB=' + job.pid);",
+			"setInterval(() => {}, 100_000);",
+		].join(" ");
+		const terminal = await openTerminal(connection, keptOptions(place, "s", node(background), output.onData));
 		const job = await until(
 			async () => /JOB=(\d+)/.exec(output.text())?.[1],
 			(match) => match !== undefined,
 		);
 		expect(alive(Number(job))).toBe(true);
 		terminal.close();
-		expect(await terminal.exited).toBe(137);
+		expect(await terminal.exited).toBe(KILLED);
 		await until(
 			async () => alive(Number(job)) || alive(terminal.pid),
 			(running) => !running,
@@ -295,13 +345,13 @@ describe.skipIf(process.platform === "win32")("kept terminals", () => {
 		const place = newPlace();
 		const first = connectTo(place);
 		const second = connectTo(place);
-		const root = join(place.tmpdir, `pi-env-${process.getuid!()}`);
 		const open = (connection: Connection) =>
 			openTerminal(
 				connection,
-				keptOptions(place, "s", ["/bin/sh"], () => {}),
+				keptOptions(place, "s", IDLE, () => {}),
 			);
 		const active = await open(first);
+		const root = runtimeFolder(place);
 		const next = await open(second);
 		await closeTerminal(first, "s", active.kept!);
 		expect((await listTerminals(first, "s")).map(({ id }) => id)).toEqual([next.kept]);
@@ -316,7 +366,7 @@ describe.skipIf(process.platform === "win32")("kept terminals", () => {
 		const connection = connectTo(place);
 		const terminal = await openTerminal(
 			connection,
-			keptOptions(place, "a", ["sleep", "100"], () => {}),
+			keptOptions(place, "a", IDLE, () => {}),
 		);
 		expect(await listTerminals(connection, "b")).toEqual([]);
 		expect((await listTerminals(connection, "a")).map((kept) => kept.id)).toEqual([terminal.kept]);
@@ -331,9 +381,9 @@ describe.skipIf(process.platform === "win32")("kept terminals", () => {
 		const connection = connectTo(place);
 		const terminal = await openTerminal(
 			connection,
-			keptOptions(place, "s", ["sleep", "100"], () => {}),
+			keptOptions(place, "s", IDLE, () => {}),
 		);
-		const folder = join(place.tmpdir, `pi-env-${process.getuid!()}`);
+		const folder = runtimeFolder(place);
 		const [scopeFolder] = readdirSync(folder);
 		const metadata = JSON.parse(readFileSync(join(folder, scopeFolder!, `${terminal.kept}.json`), "utf8")) as {
 			holder: number;
@@ -343,18 +393,19 @@ describe.skipIf(process.platform === "win32")("kept terminals", () => {
 		expect(metadata).toMatchObject({ pid: terminal.pid, scope: "s" });
 		process.kill(metadata.holder, "SIGKILL");
 		await expect(terminal.exited).rejects.toMatchObject({ code: "ECONNRESET" });
-		// The orphaned program, by its pid; the hangup of its terminal may end it at any moment.
+		// The orphaned program, by its pid; the hangup of its terminal (on Windows, the end of its job) may end it at any
+		// moment.
 		try {
 			process.kill(terminal.pid, "SIGKILL");
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
 		}
-		// A listing removes a gone holder's files once its socket refuses connections; a holder still exiting may
-		// accept one and leave the listing to time out its question.
+		// A listing removes a gone holder's files once its socket (or pipe) refuses connections; a holder still exiting
+		// may accept one and leave the listing to time out its question.
 		await until(
 			async () =>
 				(await listTerminals(connection, "s")).length === 0 &&
-				!existsSync(join(folder, scopeFolder!, `${terminal.kept}.sock`)),
+				!existsSync(join(folder, scopeFolder!, `${terminal.kept}.json`)),
 			(gone) => gone,
 		);
 	}, 20_000);
@@ -364,9 +415,9 @@ describe.skipIf(process.platform === "win32")("kept terminals", () => {
 		const connection = connectTo(place);
 		const terminal = await openTerminal(
 			connection,
-			keptOptions(place, "s", ["sleep", "100"], () => {}),
+			keptOptions(place, "s", IDLE, () => {}),
 		);
-		const folder = join(place.tmpdir, `pi-env-${process.getuid!()}`);
+		const folder = runtimeFolder(place);
 		rmSync(folder, { recursive: true });
 		expect(await listTerminals(connection, "s")).toEqual([]);
 		// The holder looks every five seconds.
@@ -379,40 +430,46 @@ describe.skipIf(process.platform === "win32")("kept terminals", () => {
 	it("fails to open in a missing directory, leaving nothing behind", async () => {
 		const place = newPlace();
 		const connection = connectTo(place);
-		const options = keptOptions(place, "s", ["true"], () => {});
+		const options = keptOptions(place, "s", node(""), () => {});
 		await expect(openTerminal(connection, { ...options, cwd: join(place.tmpdir, "missing") })).rejects.toMatchObject({
 			code: "spawn_error",
 		});
 		expect(await listTerminals(connection, "s")).toEqual([]);
 	});
 
-	it("refuses a runtime folder others may enter, and socket paths that are too long", async () => {
-		const place = newPlace();
-		mkdirSync(join(place.tmpdir, `pi-env-${process.getuid!()}`), { mode: 0o755 });
-		const connection = connectTo(place);
-		await expect(listTerminals(connection, "s")).rejects.toMatchObject({ code: "EACCES" });
-		await expect(
-			openTerminal(
-				connection,
-				keptOptions(place, "s", ["true"], () => {}),
-			),
-		).rejects.toMatchObject({
-			code: "EACCES",
-		});
+	// Unix only: a mode others may enter, and socket path lengths. A Windows folder is in the user's profile, and pipes
+	// have long names.
+	it.skipIf(windows)(
+		"refuses a runtime folder others may enter, and socket paths that are too long",
+		async () => {
+			const place = newPlace();
+			mkdirSync(join(place.tmpdir, `pi-env-${process.getuid!()}`), { mode: 0o755 });
+			const connection = connectTo(place);
+			await expect(listTerminals(connection, "s")).rejects.toMatchObject({ code: "EACCES" });
+			await expect(
+				openTerminal(
+					connection,
+					keptOptions(place, "s", ["true"], () => {}),
+				),
+			).rejects.toMatchObject({
+				code: "EACCES",
+			});
 
-		const long = newPlace(mkdtempSync("/tmp/pi-env-kept-"));
-		const deep = join(long.tmpdir, "d".repeat(100));
-		mkdirSync(deep);
-		const far = connectTo({ tmpdir: deep, scopes: new Set() });
-		await expect(
-			openTerminal(
-				far,
-				keptOptions(long, "s", ["true"], () => {}),
-			),
-		).rejects.toMatchObject({
-			code: "ENAMETOOLONG",
-		});
-	}, 20_000);
+			const long = newPlace(mkdtempSync("/tmp/pi-env-kept-"));
+			const deep = join(long.tmpdir, "d".repeat(100));
+			mkdirSync(deep);
+			const far = connectTo({ tmpdir: deep, scopes: new Set() });
+			await expect(
+				openTerminal(
+					far,
+					keptOptions(long, "s", ["true"], () => {}),
+				),
+			).rejects.toMatchObject({
+				code: "ENAMETOOLONG",
+			});
+		},
+		20_000,
+	);
 
 	it("reports daemons without kept terminals as not supported", async () => {
 		const connection = new Connection({ command: [process.execPath, join(import.meta.dirname, "old-daemon.ts")] });
@@ -422,7 +479,7 @@ describe.skipIf(process.platform === "win32")("kept terminals", () => {
 			attachTerminal(connection, { scope: "s", id: "aaaaaaaaaaaa", onData: () => {} }),
 		).rejects.toMatchObject({ code: "not_supported" });
 		await expect(
-			openTerminal(connection, { cwd: "/", cols: 80, rows: 24, keep: { scope: "s" }, onData: () => {} }),
+			openTerminal(connection, { cwd: tmpdir(), cols: 80, rows: 24, keep: { scope: "s" }, onData: () => {} }),
 		).rejects.toMatchObject({ code: "not_supported" });
 	});
 });

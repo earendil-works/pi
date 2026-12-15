@@ -20,8 +20,8 @@ use std::process::{Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_IO_PENDING, FALSE, FILETIME, GENERIC_READ, GENERIC_WRITE, HANDLE,
-    INVALID_HANDLE_VALUE, TRUE, WAIT_OBJECT_0, WAIT_TIMEOUT,
+    CloseHandle, ERROR_ACCESS_DENIED, ERROR_IO_PENDING, FALSE, FILETIME, GENERIC_READ,
+    GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE, TRUE, WAIT_OBJECT_0, WAIT_TIMEOUT,
 };
 use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
 use windows_sys::Win32::Storage::FileSystem::{
@@ -46,7 +46,8 @@ use windows_sys::Win32::System::Pipes::{
     CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
 };
 use windows_sys::Win32::System::Threading::{
-    CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateEventW, CreateProcessW,
+    CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, CREATE_SUSPENDED,
+    CREATE_UNICODE_ENVIRONMENT, CreateEventW, CreateProcessW, DETACHED_PROCESS,
     DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetExitCodeProcess, GetProcessId,
     GetProcessTimes, INFINITE, InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST,
     OpenProcess, PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
@@ -144,7 +145,7 @@ pub fn home() -> String {
 
 /// A NUL-terminated wide path; an embedded NUL fails like the standard library's path conversion (Node rejects such
 /// paths before any system call, which the client reports with the same code).
-fn wide(text: &str) -> io::Result<Vec<u16>> {
+pub fn wide(text: &str) -> io::Result<Vec<u16>> {
     if text.contains('\0') {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -798,6 +799,73 @@ fn start(
     launch: &Launch,
     streams: Streams,
 ) -> io::Result<(Child, Group)> {
+    let (child, thread) = create(program, args, launch, streams, CREATE_SUSPENDED)?;
+    let fail = |child: Child, error: io::Error| {
+        // SAFETY: a valid process handle; the process never ran.
+        unsafe { TerminateProcess(child.process.as_raw_handle() as HANDLE, 1) };
+        Err(error)
+    };
+    let group = match group(&child) {
+        Ok(group) => group,
+        Err(error) => return fail(child, error),
+    };
+    // SAFETY: the main thread's handle, created suspended above.
+    if unsafe { ResumeThread(thread.as_raw_handle() as HANDLE) } == u32::MAX {
+        return fail(child, io::Error::last_os_error());
+    }
+    Ok((child, group))
+}
+
+/// Start `program` outside every group of the daemon's, for a process that outlives it (a kept terminal's holder):
+/// without a console (`DETACHED_PROCESS`), out of a job the daemon runs in where that job allows it (Node's job for its
+/// children does, silently; one that forbids it keeps the program in it), and in no job of the daemon's. Its stdin and
+/// stdout are pipes (the daemon's ends overlapped, for `read_pipe` and `write_pipe`), its stderr the null device, and
+/// those are all it inherits. It runs in the system folder, which is never removed while it runs there.
+pub fn spawn_detached(program: &str, args: &[String]) -> io::Result<Child> {
+    let (our_stdin, their_stdin) = pipe(Flow::ToChild)?;
+    let (our_stdout, their_stdout) = pipe(Flow::FromChild)?;
+    let their_stderr = open_inheritable(
+        &wide("NUL")?,
+        GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE,
+    )?;
+    let handles =
+        [&their_stdin, &their_stdout, &their_stderr].map(|handle| handle.as_raw_handle() as HANDLE);
+    let system = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+    let launch = Launch {
+        cwd: &system,
+        env: &Map::new(),
+        inherit_env: true,
+    };
+    let detached = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP;
+    let created = create(
+        program,
+        args,
+        &launch,
+        Streams::Handles(&handles),
+        detached | CREATE_BREAKAWAY_FROM_JOB,
+    );
+    // A job that forbids breaking away refuses the start; then the program stays in that job, as everything else does.
+    let created = match created {
+        Err(error) if error.raw_os_error() == Some(ERROR_ACCESS_DENIED as i32) => {
+            create(program, args, &launch, Streams::Handles(&handles), detached)
+        }
+        other => other,
+    };
+    let (mut child, _thread) = created?;
+    child.stdin = Some(our_stdin);
+    child.stdout = Some(our_stdout);
+    Ok(child)
+}
+
+/// `CreateProcessW` with `streams` and the creation flags `flags` adds; the process and its main thread.
+fn create(
+    program: &str,
+    args: &[String],
+    launch: &Launch,
+    streams: Streams,
+    flags: u32,
+) -> io::Result<(Child, OwnedHandle)> {
     let mut line = wide(&command_line(program, args))?;
     let environment = environment_block(launch.env, launch.inherit_env)?;
     let cwd = wide(launch.cwd)?;
@@ -815,7 +883,13 @@ fn start(
                 startup.StartupInfo.hStdOutput,
                 startup.StartupInfo.hStdError,
             ] = *handles;
-            (TRUE, CREATE_NO_WINDOW)
+            // A detached process has no console to hide.
+            let window = if flags & DETACHED_PROCESS == 0 {
+                CREATE_NO_WINDOW
+            } else {
+                0
+            };
+            (TRUE, window)
         }
         Streams::Console(console) => {
             // The value is the console's handle itself, not a pointer to it.
@@ -841,7 +915,7 @@ fn start(
             std::ptr::null(),
             std::ptr::null(),
             inherit,
-            CREATE_SUSPENDED | window | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT,
+            flags | window | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT,
             environment.as_ptr().cast(),
             cwd.as_ptr(),
             &startup.StartupInfo,
@@ -865,20 +939,7 @@ fn start(
         stdout: None,
         stderr: None,
     };
-    let fail = |child: Child, error: io::Error| {
-        // SAFETY: a valid process handle; the process never ran.
-        unsafe { TerminateProcess(child.process.as_raw_handle() as HANDLE, 1) };
-        Err(error)
-    };
-    let group = match group(&child) {
-        Ok(group) => group,
-        Err(error) => return fail(child, error),
-    };
-    // SAFETY: the main thread's handle, created suspended above.
-    if unsafe { ResumeThread(thread.as_raw_handle() as HANDLE) } == u32::MAX {
-        return fail(child, io::Error::last_os_error());
-    }
-    Ok((child, group))
+    Ok((child, thread))
 }
 
 /// The packaged apps `keeps_children_in_package` starts so that their children stay in the job, by the file name of

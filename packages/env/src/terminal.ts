@@ -25,7 +25,7 @@ export interface TerminalOptions {
 	cols: number;
 	rows: number;
 	/**
-	 * Keep the program running when the connection ends (Unix daemons with feature `keptPty`); the terminal's `kept` is
+	 * Keep the program running when the connection ends (daemons with feature `keptPty`); the terminal's `kept` is
 	 * its id.
 	 */
 	keep?: TerminalKeep;
@@ -178,12 +178,12 @@ async function requireTerminals(connection: Connection): Promise<void> {
 	}
 }
 
-/** Fails with `not_supported` when the daemon was released before kept terminals or runs on Windows. */
+/** Fails with `not_supported` when the daemon was released before kept terminals (on Windows, before Windows' ones). */
 async function requireKept(connection: Connection): Promise<void> {
 	if (!(await connection.info()).features?.includes("keptPty")) {
 		throw new RemoteError({
 			code: "not_supported",
-			message: "The pi-env daemon cannot keep terminals; update it (or it runs on Windows)",
+			message: "The pi-env daemon cannot keep terminals; update it",
 		});
 	}
 }

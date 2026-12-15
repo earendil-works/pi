@@ -644,17 +644,13 @@ export class TerminalHost {
 		await this.#store.clear({ session }, ctx);
 	}
 
-	/**
-	 * Machine `machine` as the server reaches it from `session`, with its kept terminals; refused when it can't, and on
-	 * Windows, where pi-env's daemon has no terminal (its PTY is Unix only) and would answer only `not_supported`.
-	 */
+	/** Machine `machine` as the server reaches it from `session`, with its kept terminals; refused when it can't. */
 	async #terminalHost(
 		session: SessionId,
 		machine: MachineId,
 		ctx: Ctx,
 	): Promise<MachineHost & { readonly terminals: KeptTerminals }> {
 		const at = await this.#reach(session, machine, ctx);
-		if (at.platform === "windows") throw noWindowsTerminals(machine);
 		if (at.terminals === undefined) throw noKeptTerminals(machine);
 		return { ...at, terminals: at.terminals };
 	}
@@ -789,13 +785,6 @@ function unplaced(path: string, error: FileError) {
 				? messages.message("notAFolder", path)
 				: messages.message("folderUnreadable", path, error.message);
 	return invalid("args", `terminals: the folder ${path} can't be placed: ${error.message}`, { message });
-}
-
-/** The refusal of a Windows machine: pi-env's daemon keeps no terminals there yet. */
-function noWindowsTerminals(machine: MachineId) {
-	return invalid("args", `terminals: machine ${machine} runs Windows, where terminals aren't available yet`, {
-		message: messages.message("noWindowsTerminals"),
-	});
 }
 
 /** The refusal of a daemon too old to keep terminals. */

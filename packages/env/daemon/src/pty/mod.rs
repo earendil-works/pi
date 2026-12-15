@@ -38,8 +38,6 @@ const MAX_CELLS: u64 = 4096;
 /// to a kept terminal (`pty` with `keep`, `ptyAttach`), whose holder does the work.
 pub enum Terminal {
     Own(Own),
-    // Kept terminals need Unix so far (kept/).
-    #[cfg(unix)]
     Kept(crate::kept::Attachment),
 }
 
@@ -124,7 +122,6 @@ pub fn write(terminals: &Terminals, json: &Value, payload: Vec<u8>) -> Result<Va
                 .map_err(|_| Failure::new("EBADF", "the terminal has ended"))?;
             Ok(json!({}))
         }
-        #[cfg(unix)]
         Terminal::Kept(attachment) => attachment.write(payload),
     }
 }
@@ -138,7 +135,6 @@ pub fn resize(terminals: &Terminals, json: &Value) -> Result<Value, Failure> {
             terminal.pty.resize(cols, rows)?;
             Ok(json!({}))
         }
-        #[cfg(unix)]
         Terminal::Kept(attachment) => attachment.resize(cols, rows),
     }
 }
@@ -154,7 +150,6 @@ pub fn foreground(terminals: &Terminals, json: &Value, id: u32) -> Result<Option
             let _ = id;
             Ok(Some(foreground_json(terminal.pty.foreground()?)))
         }
-        #[cfg(unix)]
         Terminal::Kept(attachment) => attachment.foreground(id).map(|()| None),
     }
 }

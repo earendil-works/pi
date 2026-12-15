@@ -68,7 +68,9 @@ keeps it and the last 4 MiB of its output. `listTerminals(connection, scope)` li
 gets each chunk's offset), `terminal.detach()` ends an attachment and `closeTerminal` (or `terminal.close()`) kills the
 program. When discarding a scope, stop opening terminals in it, then use `await closeTerminal(connection, scope, id)`
 for each listed terminal, including ended ones. Closing the connection only detaches. A daemon released before kept
-terminals, or on Windows, reports `not_supported` (`hello.features` lacks `keptPty`).
+terminals (on Windows, before Windows' kept terminals) reports `not_supported` (`hello.features` lacks `keptPty`). On
+Windows the holder is reached through a named pipe; a daemon started in a job that forbids leaving it (an SSH server's,
+say) keeps its holders in that job, which may end them with the connection.
 
 ```ts
 const terminal = await openTerminal(connection, { cwd, cols: 80, rows: 24, keep: { scope: "p4" }, onData });

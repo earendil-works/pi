@@ -75,7 +75,6 @@ export const catalog = {
 		cardOpenTerminal: (window: number) => `Terminal ${window} öffnen`,
 		restarting: "Die Terminals starten neu. Versuche es gleich erneut.",
 		noKeptTerminals: "Dieser Rechner kann keine Terminals halten: Er braucht einen neueren pi-env-Daemon.",
-		noWindowsTerminals: "Terminals gibt es unter Windows noch nicht.",
 		folderMissing: (path: string) => `Auf diesem Rechner gibt es keinen Ordner ${path}.`,
 		notAFolder: (path: string) => `${path} ist eine Datei, kein Ordner.`,
 		folderUnreadable: (path: string, why: string) => `Der Ordner ${path} kann nicht gelesen werden: ${why}`,

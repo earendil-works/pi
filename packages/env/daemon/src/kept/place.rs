@@ -1,13 +1,10 @@
-//! Where kept terminals live: the user's private runtime folder, a folder per scope in it, and each holder's socket and
-//! metadata file there; and the checks around them (folder ownership, socket path length, the peer's user).
+//! Where kept terminals live: the user's private runtime folder, a folder per scope in it, and each holder's metadata
+//! file there (and on Unix its socket, `unix.rs`); the folders are checked before use (`os::private_folder`).
 
+use super::os;
 use crate::errors::Failure;
 use crate::sys;
-use std::fs::{self, DirBuilder};
-use std::io;
-use std::os::fd::AsRawFd;
-use std::os::unix::fs::{DirBuilderExt, MetadataExt};
-use std::os::unix::net::UnixStream;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Characters of a terminal id: lowercase base32 (256 is a multiple of 32, so every character is equally likely).
@@ -17,16 +14,11 @@ const ID_LENGTH: usize = 12;
 /// takes about 49 of them. The scope itself is checked by the holder, so a collision does not mix scopes.
 const SCOPE_NAME_LENGTH: usize = 12;
 
-/// This process's user.
-pub fn uid() -> u32 {
-    // SAFETY: getuid cannot fail.
-    unsafe { libc::getuid() }
-}
-
-/// Never `XDG_RUNTIME_DIR`: systemd-logind removes it when the user's last session ends (an SSH connection
-/// dropping), and the next connection would not find the holders.
+/// In the temporary folder (`TMPDIR`; on Windows `TEMP`, which is the user's own), never `XDG_RUNTIME_DIR`:
+/// systemd-logind removes that when the user's last session ends (an SSH connection dropping), and the next connection
+/// would not find the holders.
 fn runtime_folder() -> PathBuf {
-    PathBuf::from(sys::tmpdir()).join(format!("pi-env-{}", uid()))
+    PathBuf::from(sys::tmpdir()).join(format!("pi-env-{}", os::user_tag()))
 }
 
 /// The path alone, for the holder's arguments. Check both folders before using them (`scope_folder`).
@@ -35,14 +27,31 @@ pub fn scope_path(scope: &str) -> PathBuf {
 }
 
 /// The private folder of `scope`'s kept terminals, or `None` if missing. A holder creates it and the runtime
-/// folder (mode 0700) just before binding. Another holder may remove the empty folder before we see it.
+/// folder just before it listens. Another holder may remove the empty folder before we see it.
 pub fn scope_folder(scope: &str, create: bool) -> Result<Option<PathBuf>, Failure> {
     let root = runtime_folder();
-    if !private_folder(&root, create)? {
+    if !os::private_folder(&root, create)? {
         return Ok(None);
     }
     let folder = root.join(scope_name(scope));
-    Ok(private_folder(&folder, create)?.then_some(folder))
+    Ok(os::private_folder(&folder, create)?.then_some(folder))
+}
+
+/// Create `scope`'s folder (and the runtime folder) and check that it is `folder`, the one the holder was given.
+pub fn claim_folder(folder: &Path, scope: &str) -> Result<(), Failure> {
+    loop {
+        // The last holder can remove the empty folder right after it was created: create it again.
+        let Some(checked) = scope_folder(scope, true)? else {
+            continue;
+        };
+        if checked != folder {
+            return Err(Failure::new(
+                "EINVAL",
+                "wrong folder for the terminal's scope",
+            ));
+        }
+        return Ok(());
+    }
 }
 
 /// The scope folder's name: the start of the scope's SHA-256 in hex.
@@ -54,34 +63,6 @@ fn scope_name(scope: &str) -> String {
         .map(|byte| format!("{byte:02x}"))
         .collect();
     hex[..SCOPE_NAME_LENGTH].to_string()
-}
-
-/// Whether the folder exists (created first with `create`); `EACCES` unless it is a directory (not a link) of this user
-/// that nobody else may enter.
-fn private_folder(path: &Path, create: bool) -> Result<bool, Failure> {
-    let display = path.to_string_lossy();
-    if create {
-        match DirBuilder::new().mode(0o700).create(path) {
-            Ok(()) => {}
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(Failure::io(&error, "mkdir", &display)),
-        }
-    }
-    let metadata = match fs::symlink_metadata(path) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
-        Err(error) => return Err(Failure::io(&error, "lstat", &display)),
-    };
-    if !metadata.is_dir() || metadata.uid() != uid() || metadata.mode() & 0o077 != 0 {
-        return Err(Failure::new(
-            "EACCES",
-            format!(
-                "Refusing the kept terminals' folder {display}: it must be a directory owned by this user with mode 0700"
-            ),
-        )
-        .path(&display));
-    }
-    Ok(true)
 }
 
 /// A new random terminal id.
@@ -97,19 +78,9 @@ pub fn valid_id(id: &str) -> bool {
     id.len() == ID_LENGTH && id.bytes().all(|byte| ID_ALPHABET.contains(&byte))
 }
 
-/// The holder's socket.
-pub fn socket(folder: &Path, id: &str) -> PathBuf {
-    folder.join(format!("{id}.sock"))
-}
-
 /// The holder's metadata file (docs/protocol.md).
 pub fn metadata(folder: &Path, id: &str) -> PathBuf {
     folder.join(format!("{id}.json"))
-}
-
-/// Where the holder binds its socket before renaming it into place, so a socket at `socket()` always listens.
-pub fn socket_draft(folder: &Path, id: &str) -> PathBuf {
-    folder.join(format!("{id}.bind"))
 }
 
 /// Where the metadata is written before it is renamed into place.
@@ -119,12 +90,8 @@ pub fn metadata_draft(folder: &Path, id: &str) -> PathBuf {
 
 /// Remove a terminal's files.
 pub fn remove(folder: &Path, id: &str) {
-    for path in [
-        socket(folder, id),
-        metadata(folder, id),
-        socket_draft(folder, id),
-        metadata_draft(folder, id),
-    ] {
+    os::remove_address(folder, id);
+    for path in [metadata(folder, id), metadata_draft(folder, id)] {
         let _ = fs::remove_file(path);
     }
     // Only the last holder succeeds. A new holder retries if this wins the race with its bind.
@@ -147,57 +114,6 @@ pub fn ids(folder: &Path) -> Vec<String> {
     ids.sort();
     ids.dedup();
     ids
-}
-
-/// `ENAMETOOLONG` when `path` does not fit a socket address (`sun_path` with its terminating NUL).
-pub fn check_socket_path(path: &Path) -> Result<(), Failure> {
-    // SAFETY: an all-zero sockaddr_un is valid; only the size of its path field is read.
-    let limit = unsafe { std::mem::zeroed::<libc::sockaddr_un>() }
-        .sun_path
-        .len();
-    if path.as_os_str().len() >= limit {
-        let display = path.to_string_lossy();
-        return Err(Failure::new(
-            "ENAMETOOLONG",
-            format!("The socket path {display} is longer than this system allows ({} bytes); set a shorter TMPDIR", limit - 1),
-        )
-        .path(&display));
-    }
-    Ok(())
-}
-
-/// The user of the process at the other end of a Unix socket.
-#[cfg(any(target_os = "linux", target_os = "android"))]
-pub fn peer_uid(stream: &UnixStream) -> io::Result<u32> {
-    // SAFETY: an all-zero ucred for getsockopt to fill, with its size.
-    let mut credentials: libc::ucred = unsafe { std::mem::zeroed() };
-    let mut length = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
-    // SAFETY: SO_PEERCRED writes one ucred into the buffer of `length` bytes.
-    let result = unsafe {
-        libc::getsockopt(
-            stream.as_raw_fd(),
-            libc::SOL_SOCKET,
-            libc::SO_PEERCRED,
-            (&raw mut credentials).cast(),
-            &mut length,
-        )
-    };
-    if result != 0 {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(credentials.uid)
-}
-
-/// The user of the process at the other end of a Unix socket.
-#[cfg(not(any(target_os = "linux", target_os = "android")))]
-pub fn peer_uid(stream: &UnixStream) -> io::Result<u32> {
-    let mut user: libc::uid_t = 0;
-    let mut group: libc::gid_t = 0;
-    // SAFETY: getpeereid writes the peer's user and group.
-    if unsafe { libc::getpeereid(stream.as_raw_fd(), &mut user, &mut group) } != 0 {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(user)
 }
 
 #[cfg(test)]
