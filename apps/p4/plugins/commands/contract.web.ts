@@ -1,7 +1,7 @@
 // The commands plugin's page contract (`@earendil-works/p4/v1/web/commands`, target §21 "Commands and keys"): its own
 // commands (the menu, `OpenMenu`; the key log, `LogKeys`: other plugins name them, `useCommandKeys(OpenMenu)`), what a
 // page a handler answered (`{ page }`) draws its choices with (`CommandGroup`, `CommandItem`) and reads the query by
-// (`useCommandMenuQuery`), and the menu's button for whoever places the chrome's items (`CommandMenuButton`).
+// (`useCommandMenuQuery`), and the menu's button for whoever places it (`CommandMenuButton`).
 
 import type { MessageData } from "@earendil-works/p4/v1";
 import { type Command, type CommandResult, SearchIcon, StepsIcon } from "@earendil-works/p4/v1/web";
@@ -46,11 +46,9 @@ export const CommandItem = commandsWeb.component<{
 }>("command-item");
 
 /**
- * The command menu's button, for whoever places the chrome's items: on a desktop the chrome among its title bar's end
- * items, which never fold into ⋯ (`ChromeMenu` too, for an app placing the chrome's items itself); on a phone the
- * chrome's frame as its first item in the bar (folding into ⋯ last), and an app placing the chrome's items itself where
- * it puts its navigation (the coding app at its drawer's head). `onPress` runs before the menu opens: a sheet holding
- * the button (a drawer) closes itself there, or the menu's sheet would stack above it and close with it.
+ * The command menu's button, for an app to place where its navigation is (the coding app at its phone drawer's head;
+ * the title bar holds none: on a desktop the menu's key opens it). `onPress` runs before the menu opens: a sheet
+ * holding the button (a drawer) closes itself there, or the menu's sheet would stack above it and close with it.
  */
 export const CommandMenuButton = commandsWeb.component<{ readonly onPress?: (() => void) | undefined }>("menu-button");
 

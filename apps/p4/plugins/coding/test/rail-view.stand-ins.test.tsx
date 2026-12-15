@@ -6,7 +6,7 @@
 // labelled, a click on it leaves the coding app for that app in one step, Back returns, a session below it stays in the
 // coding app with no "Open in" in its ⋯, its link by id at once and its mark once its own facts are in; a level's
 // sessions all shown, newest first; a plugin's
-// section, its rows open and have their menus, the main area's gear opens the Settings face and Back returns; a
+// section, its rows open and have their menus, a row menu's Settings opens the Settings face and Back returns; a
 // plugin's thing rows and sessions below a folded place have their menus, Hide on a shown override thing with things
 // off; a plugin's thing in a folded session linked as the rail knows it; a folded session renamed from its menu; a
 // redesign replacing `RailView` with `replaces`. The rest in a browser on the real server: `rail-view.test.ts`
@@ -345,8 +345,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 			await waitFor(() => assert.ok(document.querySelector("[data-coding-action]") === null, "the menu closed"));
 			if (viewport.phone)
 				await waitFor(() => assert.ok(document.querySelector("[data-coding-drawer] [data-coding-rail]") === null));
-			// The session's header has no gear: its row menu's Settings opens its Settings face; Back returns.
-			assert.ok(document.querySelector("[data-coding-settings-gear]") === null, "no gear");
+			// Its row menu's Settings opens its Settings face; Back returns.
 			const here = page.history.url;
 			await openRail(page, viewport);
 			await page.user.click(await present(`${rail} [data-test-pinned] [data-coding-more]`));

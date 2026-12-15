@@ -5,7 +5,7 @@
 // app registered meanwhile is the app the kept page's opens go to, its links reading nothing; one whose plugin is
 // removed is drawn and bound no more, the chrome staying with what it draws (the person's own modal route); one whose
 // plugin is reloaded draws its new registration, never the old, and never corrects the next page's address for a piece
-// or a bar it changed, at any level of its piece (a view it hosts too); its own address is corrected once drawn for it
+// it changed or kept, at any level of its piece (a view it hosts too); its own address is corrected once drawn for it
 // again, on Back, also with the app still mounted (Back before the next page is decided, or C readable again after it
 // was denied in place: `PageCurrent`); its pushes go as ever; its tiles keep its target; a denied arrival ends the app
 // bound; a move inside one app keeps `useLinks`' identity; a stale link inside one app is corrected once, one history
@@ -79,11 +79,11 @@ function Other({ path }) {
 }`;
 
 /**
- * The app `other.app` as a user plugin for its reloads: `version` on its root (`data-other`), placing the chrome's items
- * itself where `own`, a piece of one segment where `route` (none of its own without), a link to A (`[data-go]`) and a
- * button pushing its piece `new` (`[data-push]`).
+ * The app `other.app` as a user plugin for its reloads: `version` on its root (`data-other`), a piece of one segment
+ * where `route` (none of its own without), a link to A (`[data-go]`) and a button pushing its piece `new`
+ * (`[data-push]`).
  */
-function reloadable(version: string, own: boolean, route: boolean): string {
+function reloadable(version: string, route: boolean): string {
 	return `import { defineFacet, plugin, Translations } from "@earendil-works/p4/v1";
 import { appView, useLinks } from "@earendil-works/p4/v1/web";
 const other = plugin("other");
@@ -92,7 +92,6 @@ export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	appView(self, {
 		id: other.app("app"), title: messages.message("title"), icon: () => null, component: Other,
-		${own ? `frame: "own",` : ""}
 		${route ? "route: { parse: (piece) => ({ value: piece[0], inner: piece.slice(1) }), format: (value) => (value ? [value] : []) }," : ""}
 	});
 });
@@ -263,20 +262,20 @@ for (const [form, viewport] of [
 			});
 		}
 
-		// A reload of the app still drawn, its piece or its frame changed: it draws as its new registration says, and the
+		// A reload of the app still drawn, its piece changed or kept: it draws as its new registration says, and the
 		// address, the next page's by now, is never corrected for it; the kept page's own address is, once it is current.
-		for (const change of ["piece", "bar", "removed"] as const) {
+		for (const change of ["piece", "kept", "removed"] as const) {
 			it(`never moves the next page's address for a kept app reloaded (${change})`, async () => {
 				await paging(
 					"anna",
 					async (page, { pi, A, C }) => {
 						const file = join(page.server.userRoot, "other.web.tsx");
-						const load = async (version: string, own: boolean, route: boolean) => {
-							await writeFile(file, reloadable(version, own, route));
+						const load = async (version: string, route: boolean) => {
+							await writeFile(file, reloadable(version, route));
 							await page.server.apply(context);
 						};
 						await mkdir(page.server.userRoot, { recursive: true });
-						await load("1", true, true);
+						await load("1", true);
 						const start = pathTo([pi, A, C], "/-/details?app=other.app");
 						const destination = pathTo([pi, A], "?app=p4-test-app.app");
 						const arrival = `/at/w/${A}?from=other.app`;
@@ -285,9 +284,9 @@ for (const [form, viewport] of [
 						await page.browser.wait(
 							`document.documentElement.dataset.drawing === "other.app" && document.querySelector('[data-other="1"] [data-go]') !== null`,
 						);
-						// The frame's padding for an app placing the chrome's items, and whether the chrome's own are in the bar.
-						const bar = `[document.querySelector("[data-frame]").dataset.bar ?? "none", document.querySelector("[data-title-bar] [data-account]") === null ? "none" : "chrome"]`;
-						assert.deepEqual(await page.browser.evaluate(bar), ["own", "none"]);
+						// The chrome's bar, its account at the end, over the app.
+						const bar = `document.querySelector("[data-title-bar] [data-account]") !== null`;
+						await page.browser.wait(bar);
 						// A's page waits for its Locate while Other still draws C.
 						await gateFrames(page, LOCATE);
 						await page.browser.click("[data-go]");
@@ -299,18 +298,18 @@ for (const [form, viewport] of [
 							await page.server.apply(context);
 							await page.browser.wait(`document.documentElement.dataset.registered === "false"`);
 							await page.browser.evaluate(PAINTED);
-							// Nothing left to draw, the chrome stays and puts its own items back: "a later address keeps the page
-							// drawn before it, chrome and all" (target §21); only the first address's load draws no chrome.
-							assert.deepEqual(await page.browser.evaluate(bar), ["none", "chrome"]);
+							// Nothing left to draw, the chrome stays: "a later address keeps the page drawn before it, chrome and
+							// all" (target §21); only the first address's load draws no chrome.
+							assert.equal(await page.browser.evaluate(bar), true, "the chrome's bar kept");
 							assert.equal(await mark(page, "drawing"), "none");
 						} else {
-							// Its own items gone either way; "piece": no route of its own any more, so `details` is none of its.
-							await load("2", false, change === "bar");
+							// "piece": no route of its own any more, so `details` is none of its.
+							await load("2", change === "kept");
 							await page.browser.wait(
 								`document.documentElement.dataset.registrations === "2" && document.querySelector('[data-other="2"]') !== null`,
 							);
 							await page.browser.evaluate(PAINTED);
-							assert.deepEqual(await page.browser.evaluate(bar), ["none", "chrome"]);
+							assert.equal(await page.browser.evaluate(bar), true, "the chrome's bar kept");
 						}
 						assert.equal(
 							await page.browser.evaluate("location.pathname + location.search"),
@@ -323,7 +322,7 @@ for (const [form, viewport] of [
 						if (change !== "removed") {
 							// Back to C: corrected only now, its own address current ("piece": the start, in place).
 							await page.browser.back();
-							await at(page, change === "bar" ? start : pathTo([pi, A, C], "?app=other.app"));
+							await at(page, change === "kept" ? start : pathTo([pi, A, C], "?app=other.app"));
 							await page.browser.wait(`document.querySelector('[data-other="2"]') !== null`);
 							await page.browser.forward();
 							await at(page, destination);
@@ -344,7 +343,7 @@ for (const [form, viewport] of [
 					async (page, { pi, A, C }) => {
 						const file = join(page.server.userRoot, "other.web.tsx");
 						await mkdir(page.server.userRoot, { recursive: true });
-						await writeFile(file, reloadable("1", false, true));
+						await writeFile(file, reloadable("1", true));
 						await page.server.apply(context);
 						await recordFrames(page);
 						await page.open(pathTo([pi, A, C], "/-/details?app=other.app"));
@@ -483,7 +482,7 @@ for (const [form, viewport] of [
 								file,
 								change === "inner"
 									? hosting(version, version === "1" ? "items" : "wide")
-									: reloadable(version, false, version === "1" || change === "push"),
+									: reloadable(version, version === "1" || change === "push"),
 							);
 							await page.server.apply(context);
 						};
@@ -558,7 +557,7 @@ for (const [form, viewport] of [
 					async (page, { pi, A, C, person, secret }, writes) => {
 						const file = join(page.server.userRoot, "other.web.tsx");
 						const load = async (version: string) => {
-							await writeFile(file, reloadable(version, false, version === "1"));
+							await writeFile(file, reloadable(version, version === "1"));
 							await page.server.apply(context);
 						};
 						await mkdir(page.server.userRoot, { recursive: true });

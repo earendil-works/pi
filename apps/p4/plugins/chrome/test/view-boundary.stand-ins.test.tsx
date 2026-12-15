@@ -1,14 +1,14 @@
-// The view's boundary (`view-boundary.tsx`) on page stand-ins (`chrome-stand-ins.tsx`; the browser's
-// `view-boundary.test.ts`, ERNDL-1768): a view that throws shows its error in its place, the bar kept, the boundary
-// reporting it; at another address it starts afresh. An app placing the chrome's items itself whose view throws gets
-// the chrome's own items until it renders again, in the same bar.
+// The view's boundary (`view-boundary.tsx`) on page stand-ins (`chrome-stand-ins.tsx`): a view that throws shows its
+// error in its place, the bar kept, the boundary reporting it; at another address it starts afresh. An app whose view
+// throws has its error inset as a view's (`data-inset`; the padding seen in the browser: `frame.test.ts`), its items
+// gone with it and the chrome's account kept, until it renders again, to the main area's edges, in the same bar.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
-import { TestOwnApp } from "../../../test/plugins/test-app/contract.ts";
+import { TestFilledApp } from "../../../test/plugins/test-app/contract.ts";
 import { A, chromeStandIns, PI } from "./chrome-stand-ins.tsx";
 
 let page: PageStandIns | undefined;
@@ -24,7 +24,7 @@ describe("the view's boundary on stand-ins", () => {
 		await waitFor(() => assert.ok(document.querySelector("[data-view-error]") !== null, "the view's error"));
 		assert.ok(document.querySelector("[data-top-bar]") !== null, "the bar kept");
 		assert.ok(document.querySelector("[data-view-error]")?.textContent?.includes("This view stopped with an error."));
-		await p.user.click(document.querySelector<HTMLElement>("[data-switcher-pi]")!);
+		history.pushState({ p4entry: crypto.randomUUID() }, "", "/");
 		await waitFor(() => assert.ok(document.querySelector("[data-app='p4-test-app.global']") !== null, "home's app"));
 		assert.ok(document.querySelector("[data-view-error]") === null, "started afresh");
 		// The boundary reports it (Opus, ERNDL-1271 round 1, N6), React logs what it caught; nothing else.
@@ -39,38 +39,31 @@ describe("the view's boundary on stand-ins", () => {
 		);
 	});
 
-	// The phone's run stays in the browser: the chrome's items seen while the app's view fails.
-	it("gives an app placing the chrome's items the chrome's own items while its view fails (desktop)", async () => {
-		const p = await chromeStandIns({ address: `/-/fine?app=${TestOwnApp}` }, context);
+	it("insets an app's failed view, its items gone, the account kept, until it renders again", async () => {
+		const p = await chromeStandIns({ address: `/-/fine?app=${TestFilledApp}` }, context);
 		page = p;
-		const homes = () => document.querySelectorAll("[data-title-bar] [data-switcher-pi]").length;
+		const inset = () => document.querySelector<HTMLElement>("[data-frame]")?.dataset.inset;
 		await waitFor(() =>
-			assert.ok(
-				document.querySelector("[data-title-bar] [data-own-bar] [data-switcher]") !== null,
-				"the app's items",
-			),
+			assert.ok(document.querySelector("[data-title-bar] [data-filled-bar]") !== null, "the app's items"),
 		);
-		assert.equal(homes(), 1, "the app's switcher only, none of the chrome's");
+		await waitFor(() => assert.ok(document.querySelector("[data-title-bar] [data-account]") !== null, "the account"));
+		assert.equal(inset(), undefined, "the app to the main area's edges");
 		const bar = document.querySelector("[data-title-bar]");
-		// Its view throws: the app's items went with it, so the chrome's own come, the account among them.
-		history.pushState({ p4entry: crypto.randomUUID() }, "", `/-/throws?app=${TestOwnApp}`);
+		// Its view throws: the app's items went with it; the bar's end items stay.
+		history.pushState({ p4entry: crypto.randomUUID() }, "", `/-/throws?app=${TestFilledApp}`);
 		await waitFor(() => assert.ok(document.querySelector("[data-view-error]") !== null, "the view's error"));
-		await waitFor(() =>
-			assert.ok(document.querySelector("[data-title-bar] [data-account]") !== null, "the chrome's own items"),
-		);
-		assert.ok(document.querySelector("[data-title-bar] [data-switcher-pi]") !== null, "the chrome's switcher");
-		assert.ok(document.querySelector("[data-own-bar]") === null, "the app's items gone");
-		// It renders again at another address: its own items, and none of the chrome's.
-		history.pushState({ p4entry: crypto.randomUUID() }, "", `/-/fine?app=${TestOwnApp}`);
-		await waitFor(() =>
-			assert.ok(document.querySelector("[data-title-bar] [data-own-bar] [data-switcher]") !== null, "back"),
-		);
-		await waitFor(() => assert.equal(homes(), 1, "none of the chrome's"));
+		await waitFor(() => assert.equal(inset(), "", "the failure inset"));
+		assert.ok(document.querySelector("[data-filled-bar]") === null, "the app's items gone");
+		assert.ok(document.querySelector("[data-title-bar] [data-account]") !== null, "the account kept");
+		// It renders again at another address: its own items, to the main area's edges.
+		history.pushState({ p4entry: crypto.randomUUID() }, "", `/-/fine?app=${TestFilledApp}`);
+		await waitFor(() => assert.ok(document.querySelector("[data-title-bar] [data-filled-bar]") !== null, "back"));
+		await waitFor(() => assert.equal(inset(), undefined, "not inset again"));
 		assert.ok(bar !== null && document.querySelector("[data-title-bar]") === bar, "the same bar");
 		const reported = p.errors.map(String);
 		assert.ok(
 			reported.every(
-				(error) => error.includes(`${TestOwnApp} threw`) || error.includes("chrome: the page's view failed"),
+				(error) => error.includes(`${TestFilledApp} threw`) || error.includes("chrome: the page's view failed"),
 			),
 			reported.join("\n"),
 		);

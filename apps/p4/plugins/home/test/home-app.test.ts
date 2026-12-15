@@ -6,10 +6,9 @@
 // turning live into the providers' list (each with Disconnect), the apps moving above the setup, once a model provider
 // reaches Pi and back once the last goes, reading Pi's providers list and never a provider's models; the Coding tile
 // opens the coding app picked (`?app=`) and Back returns home; Sign in opens the add dialog over the model provider
-// kinds at Pi; at home the switcher marks home's app as the one drawing; a member present in Pi who may make no model
-// provider there (a Viewer) gets the tiles and a line that the owner signs in, and no owner's action (Sign in) and no
-// Radius card. On a new Pi the Pi Roam intro (`intro.tsx`) plays first, home waiting, a key fading it out; none once a
-// provider is in Pi. Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// kinds at Pi; a member present in Pi who may make no model provider there (a Viewer) gets the tiles and a line that
+// the owner signs in, and no owner's action (Sign in) and no Radius card. On a new Pi the Pi Roam intro (`intro.tsx`)
+// plays first, home waiting, a key fading it out; none once a provider is in Pi. Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -210,29 +209,6 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 					({ contract }) => contract === "pi.providers.model-provider-models",
 				);
 				assert.deepEqual(catalogs, []);
-				assert.deepEqual(browser.errors, []);
-				assert.deepEqual(page.server.errors, []);
-			} finally {
-				await page.close(context);
-			}
-		});
-
-		// Opus, round 1, S3: Home and "Apps › Home" were the same screen. Now π is Home, and the menu lists every app,
-		// the one drawing marked: home's app is that one at home, not a second Home.
-		it(`marks home's app as the one drawing in the switcher at home (${form})`, async () => {
-			const { page } = await freshPi(viewport, "owner");
-			try {
-				const { browser } = page;
-				await page.open("/");
-				await browser.wait(present(CODING_TILE));
-				await browser.click("[data-switcher]");
-				await browser.wait(present(`[data-switcher-app="pi.coding.app"]`));
-				assert.equal(
-					await browser.evaluate(
-						`document.querySelector('[data-switcher-popup] [aria-current="page"]')?.dataset.switcherApp ?? null`,
-					),
-					"pi.home.app",
-				);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {

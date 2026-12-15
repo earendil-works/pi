@@ -1,9 +1,9 @@
 // The subagents on the page (target §9 "Subagents"; ERNDL-1428) on page stand-ins (`subagents-stand-ins.tsx`), in the
 // session's own view and in the coding app's frame: the bar above the main conversation's composer (a pill, no count)
 // and a report in the main transcript, a message under its sender line, its words as Markdown; a pill opens the
-// subagent's view in place (`~c/<conversation>`, one history step) under its breadcrumb, its transcript, the main
-// agent's message to it as written, its composer naming it, no bar; Back, ‹ and the session's name return to the main
-// one; a report's sender opens its subagent, archived too, its composer saying a send restores it; a call's result
+// subagent's view in place (`~c/<conversation>`, one history step) under its breadcrumb (in the session's own view;
+// the coding app's frame has no header), its transcript, the main agent's message to it as written, its composer naming
+// it, no bar; Back, Main in the bar, and in the view ‹ and the session's name return to the main one; a report's sender opens its subagent, archived too, its composer saying a send restores it; a call's result
 // opens the conversation it resolved, though a later subagent took its name. In a browser (`page.test.ts`): a desktop
 // run each of the history across documents (a view opened by its address), the coding frame's Files at a subagent's
 // folder and its area across a reload, the pills' padding, 40 subagents scrolling, a report cut at about four lines, a
@@ -57,6 +57,21 @@ async function opened(host: Host, viewport: Viewport): Promise<SubagentsWorld> {
 	return w;
 }
 
+/**
+ * Waits for subagent `conversation` shown in `host`: under its breadcrumb where the host has a header, else at its
+ * address (the coding app's frame).
+ */
+async function onSubagent(host: Host, conversation: ConversationKey): Promise<void> {
+	if (host.header !== undefined) await present(`${host.header} [data-subagent-title="${conversation}"]`);
+	else await waitFor(() => assert.ok(w!.page.history.url.includes(`/-/~c/${conversation}`), `at ~c/${conversation}`));
+}
+
+/** Waits for the main conversation shown in `host`: no breadcrumb where the host has a header, else its address. */
+async function onMain(host: Host): Promise<void> {
+	if (host.header !== undefined) await gone(`${host.header} [data-subagent-title]`);
+	else await waitFor(() => assert.ok(!w!.page.history.url.includes("~c"), "at the main one's address"));
+}
+
 /** The page's own history steps since `from` (an index into `log.moves`): their kinds. */
 const movesSince = (from: number) => w!.page.log.moves.slice(from).map(({ kind }) => kind);
 
@@ -88,11 +103,11 @@ describe("subagents on the page, on stand-ins", () => {
 			const moves = page.log.moves.length;
 			const index = page.history.index;
 			await page.user.click(pill);
-			await present(`${host.header} [data-subagent-title="${reviewer}"]`);
+			await onSubagent(host, reviewer);
 			assert.ok(page.history.url.includes(`/-/~c/${reviewer}`), "at the subagent's address");
 			assert.deepEqual(movesSince(moves), ["push"], "one step");
 			assert.equal(page.history.index, index + 1, "one entry on");
-			assert.equal(text("[data-subagent-name]"), "reviewer", "its name");
+			if (host.header !== undefined) assert.equal(text("[data-subagent-name]"), "reviewer", "its name");
 			await waitFor(() =>
 				assert.ok(text(`${host.root} [data-transcript]`).includes("Found 3 issues in auth.ts."), "its transcript"),
 			);
@@ -125,17 +140,18 @@ describe("subagents on the page, on stand-ins", () => {
 			assert.ok(document.querySelector(`${host.root} [data-subagents-main][data-selected]`) === null, "Main not");
 			// Back: the main conversation again, Main selected.
 			page.back();
-			await gone(`${host.header} [data-subagent-title]`);
+			await onMain(host);
 			await present(`${host.root} [data-subagents-main][data-selected]`);
 			assert.ok(document.querySelector(`${host.root} [data-subagents-chip][data-selected]`) === null, "no pill");
 			// Main in the bar goes back as ‹ does: back to the entry it came from.
 			await page.user.click(await present(`${host.root} [data-subagents-chip="reviewer"]`));
-			await present(`${host.header} [data-subagent-title="${reviewer}"]`);
+			await onSubagent(host, reviewer);
 			await page.user.click(await present(`${host.root} [data-subagents-main]`));
-			await gone(`${host.header} [data-subagent-title]`);
+			await onMain(host);
 			assert.ok(!page.history.url.includes("~c"), "Main: the main one's address");
 			assert.equal(page.history.index, index, "Main: back to the entry it came from");
-			// ‹ in its header goes back the same way.
+			// ‹ in its header goes back the same way (the coding app's frame has none).
+			if (host.header === undefined) return;
 			await page.user.click(await present(`${host.root} [data-subagents-chip="reviewer"]`));
 			await page.user.click(await present(`${host.header} [data-subagent-back]`));
 			await gone(`${host.header} [data-subagent-title]`);
@@ -158,17 +174,17 @@ describe("subagents on the page, on stand-ins", () => {
 				const moves = page.log.moves.length;
 				const index = page.history.index;
 				await page.user.click(await present(sender));
-				await present(`${host.header} [data-subagent-title="${reviewer}"]`);
+				await onSubagent(host, reviewer);
 				assert.ok(page.history.url.includes(`/-/~c/${reviewer}`), "at the subagent's address");
 				assert.deepEqual(movesSince(moves), ["push"], "one step");
 				assert.equal(page.history.index, index + 1, "one entry on");
 				page.back();
-				await gone(`${host.header} [data-subagent-title]`);
+				await onMain(host);
 				// Archived: it opens all the same, its composer saying a send restores it.
 				agent.archive(reviewer);
 				await gone(`${host.root} [data-subagents-bar]`);
 				await page.user.click(await present(sender));
-				await present(`${host.header} [data-subagent-title="${reviewer}"]`);
+				await onSubagent(host, reviewer);
 				await waitFor(() =>
 					assert.ok(
 						text(`${host.root} [data-composer-state]`).includes("Sending restores this subagent"),
@@ -219,14 +235,14 @@ describe("subagents on the page, on stand-ins", () => {
 				assert.ok(page.history.url.includes(`~c/${conversation}`), `the call's ~c/${conversation}`),
 			);
 			page.back();
-			await gone(`${host.header} [data-subagent-title]`);
+			await onMain(host);
 		}
 	});
 });
 
 // The desktop's run stays in the browser: Files at the subagent's folder (a machine's), its area across a reload.
 describe("a subagent's view in the coding app's frame, on stand-ins", () => {
-	it("is the session view bound to it: the same header items, its own area (phone)", async () => {
+	it("is the session view bound to it: its own area (phone)", async () => {
 		const host = HOSTS[1]!;
 		w = await subagentsStandIns({ address: host.address(""), viewport: PHONE, builtIns: ["files"] }, context);
 		const { page, subagent } = w;
@@ -235,26 +251,15 @@ describe("a subagent's view in the coding app's frame, on stand-ins", () => {
 		const files = "pi.files.pane";
 		/** Whether Files is open in the area shown (its chip in the strip). */
 		const open = () => document.querySelector(`[data-coding-chip="side:${files}"]`) !== null;
-		/** What the header offers, by its hooks: the same for main and a subagent. */
-		const offered = () =>
-			[
-				...document.querySelectorAll<HTMLElement>(
-					":is([data-coding-session-header], [data-title-bar]) :is([data-coding-header-item], [data-coding-settings-gear])",
-				),
-			].map((e) => e.dataset.codingHeaderItem ?? "gear");
 		await present("[data-coding-add]");
-		const main = offered();
 		// Main's area: Files open over its transcript, from the strip's "+".
 		await addView(page, files);
 		await waitFor(() => assert.ok(page.history.url.includes("/-/~side/pi.files.pane"), "Files open in main's area"));
 		await waitFor(() => assert.ok(open(), "open"));
-		// The subagent's view (its report's sender, in the transcript under Files): one header, its breadcrumb; the same
-		// items; its own area, Files shut.
+		// The subagent's view (its report's sender, in the transcript under Files): its own area, Files shut.
 		await page.user.click(await present(`${host.root} [data-transcript-sender-open="${reviewer}"]`));
-		await present(`${host.header} [data-subagent-title="${reviewer}"]`);
-		assert.equal(document.querySelectorAll(`${host.header} [data-coding-session-header]`).length, 1, "one header");
-		assert.deepEqual(offered(), main, "the same header items");
-		assert.equal(open(), false, "its own area: Files shut");
+		await onSubagent(host, reviewer);
+		await waitFor(() => assert.equal(open(), false, "its own area: Files shut"));
 		// Files there opens in its own area: one step.
 		const moves = page.log.moves.length;
 		await addView(page, files);
@@ -262,12 +267,12 @@ describe("a subagent's view in the coding app's frame, on stand-ins", () => {
 			assert.ok(page.history.url.includes(`/-/~c/${reviewer}/~side/pi.files.pane`), "Files in the subagent's area"),
 		);
 		assert.deepEqual(movesSince(moves), ["push"], "one step");
-		// Back: its transcript, its Files still open in its area; ‹ to main: main's area as it was, Files open there.
+		// Back: its transcript, its Files still open in its area; Main in the bar: main's area as it was, Files open there.
 		page.back();
 		await waitFor(() => assert.ok(open(), "its transcript, its Files still open in its area"));
 		assert.ok(page.history.url.endsWith(`/-/~c/${reviewer}?app=pi.coding.app`), "at the subagent's view");
-		await page.user.click(await present(`${host.header} [data-subagent-back]`));
-		await gone(`${host.header} [data-subagent-title]`);
+		await page.user.click(await present(`${host.root} [data-subagents-main]`));
+		await onMain(host);
 		await waitFor(() => assert.ok(open(), "main's area as it was"));
 	});
 });

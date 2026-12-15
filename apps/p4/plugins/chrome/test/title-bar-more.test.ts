@@ -62,19 +62,20 @@ describe("⋯ in the title bar", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(shown("[data-title-bar-more]"));
 				const base = (await browser.history()).index;
 				await browser.click("[data-title-bar-more]");
-				await browser.wait(shown(`[data-sheet-frame] ${PANEL} [data-bar-item='a']`));
+				// The deepest item, folded first: in ⋯ whatever fits beside the end items (the first may not fold).
+				await browser.wait(shown(`[data-sheet-frame] ${PANEL} [data-bar-item='f']`));
 				assert.equal((await browser.history()).index, base + 1, "the sheet one entry");
 				await browser.back();
 				await browser.wait(`${none("[data-sheet-frame]")} && history.state?.p4sheet === undefined`);
 				assert.equal((await browser.history()).index, base);
 				await browser.click("[data-title-bar-more]");
-				await browser.wait(shown(`${PANEL} [data-bar-item='a']`));
+				await browser.wait(shown(`${PANEL} [data-bar-item='f']`));
 				await browser.settled("[data-sheet-frame]");
-				await browser.click(`${PANEL} [data-bar-item='a']`);
+				await browser.click(`${PANEL} [data-bar-item='f']`);
 				await browser.wait(`${none("[data-sheet-frame]")} && history.state?.p4sheet === undefined`);
 				assert.equal((await browser.history()).index, base, "no entry left");
 				assert.equal(
-					await browser.evaluate(`document.querySelector("[data-bar-item='a']").hasAttribute("data-bar-pressed")`),
+					await browser.evaluate(`document.querySelector("[data-bar-item='f']").hasAttribute("data-bar-pressed")`),
 					true,
 					"the press worked",
 				);

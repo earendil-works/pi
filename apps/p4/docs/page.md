@@ -289,7 +289,7 @@ linger 0.
   context; a drawer holding its own lists fetches again on an open after the linger let them go
   ([apps.md](apps.md)).
 - A page hold that walks levels (one hold per level, each from the last one's answer) adds a wave per level to every
-  reload: keep chains out of page holds; hold page-wide objects there (the app switcher reads only `Apps`, Pi and
+  reload: keep chains out of page holds; hold page-wide objects there (the app tiles read only `Apps`, Pi and
   `DefaultApp`).
 
 ## A thing that goes away, optimistic UI
@@ -534,7 +534,7 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
 - The base's kit pieces (`/v1/web`, target §18) are the one look of their part; use them, never a copy: the settings
   rows (`RowList`, `ValueRow`, `PickRow`, `SwitchRow`, ...; a Settings part draws only these), a row's sheet
   (`RowSheet`), a question before an act (`ConfirmPopover` in place for a row's act, `ConfirmSheet` for an act with no
-  row), a Settings screen's title (`SettingsPath`), the title row of a screen
+  row), the title row of a screen
   drawn in a pane (`TitleRow`), a picker's frame (`PickerShell`: a popover on a desktop, a sheet on a phone), the search
   above a list (`SearchField`), a refusal's line under its control (`ErrorLine`, `[data-error-line]`) and the neutral
   "Not available" (`NotAvailable`).
@@ -584,22 +584,22 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
 
 ## Phone and desktop
 
-- **The window's top row is the chrome's title bar** (`plugins/chrome/title-bar.tsx`), one per window. In the macOS
-  and Windows apps it sits beside the window's controls; in a browser it is an ordinary top row. Never draw a bar of
-  your own: name your screen with `TitleBarTitle { title, subtitle?, icon? }` and put each of its buttons in a
-  `TitleBarItem { children }` of its own (`/v1/web/chrome`). Both render where you declare them, so they keep your
-  context. The title and its subtitle take any content (a link to another place, a control), not only words. The
-  latest title mounted shows. The bar shows the items in tree order, your frame's before your screen's; what doesn't
-  fit folds into ⋯ from the end, the deepest and last declared first, at both widths: no width checks of your own.
-  Several controls share an item only when they must stay together (they fold as one). Inside a hosted view both
-  render nothing. A page no
-  app draws is named in the bar by the chrome already (`TargetTitle`, its Settings by their path): an app and the
-  screens it draws name themselves, a view opened alone doesn't. Everything else is content below the bar, clear of the
-  window's controls (recipes.md, "I want my screen's title and buttons in the window's title bar"). **A control on
-  every page** (a font switcher, a status of your plugin's) is a `TitleBarItem` your page hold renders (`pageHold`,
-  "The first wave"): the frame renders the page's holds inside the bar's state after the app and its screen, so the
-  item shows in the bar wherever the page is, after the app's and the screen's items, and folds into ⋯ first. Never
-  portal into the bar's markup yourself: its elements are the chrome's and change.
+- **The window's top row is the chrome's title bar** (`plugins/chrome/title-bar.tsx`), one per window. In the macOS and
+  Windows apps it sits beside the window's controls; in a browser it is an ordinary top row. It holds the chrome's end
+  items, the same for every app: the owner's Plugins chip, the connection while not connected, the account. No π, no app
+  switcher, no app's or screen's name: the bar names nothing itself (an app's own rail says where the page is; apps are
+  switched from the main area, ⌘K's Switch app and the host's Back and Forward). Never draw a bar of your own. A control
+  that must stay in reach while the main area changes (the coding app's ☰ on a phone, where its rail has no room) goes
+  in a `TitleBarItem { children }` of its own (`/v1/web/chrome`), at the bar's start; the bar has no title. An item
+  renders where you declare it, so it keeps your context. The bar shows the items in tree order, your frame's before
+  your screen's; what doesn't fit folds into ⋯ from the end, the deepest and last declared first, at both widths: no
+  width checks of your own. Several controls share an item only when they must stay together (they fold as one). Inside
+  a hosted view an item renders nothing. A screen names itself in its content where it needs a name (a Settings face's
+  own head). Everything else is content below the bar, clear of the window's controls (recipes.md, "I want a control in
+  the window's title bar"). **A control on every page** (a font switcher, a status of your plugin's) is a `TitleBarItem`
+  your page hold renders (`pageHold`, "The first wave"): the frame renders the page's holds inside the bar's state after
+  the app and its screen, so the item shows in the bar wherever the page is, after the app's and the screen's items, and
+  folds into ⋯ first. Never portal into the bar's markup yourself: its elements are the chrome's and change.
 
   ```tsx
   import { defineFacet } from "@earendil-works/p4/v1";
@@ -617,10 +617,10 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   export default defineFacet((_host, self) => pageHold(self, FontHold));
   ```
 
-  The bar is on the page's `canvas` with a `border-secondary` hairline at its foot, as Elanor's top navigation; an
-  app's own frame around its content (the coding app's rail, a session's bands of tabs) is `canvas` too, parted from
-  the content by hairlines, as Elanor's `Layout` and `Sidebar` are; what is selected in it takes Elanor's
-  `fill-secondary` (the focused band's tab in use) or the ghost fills (the rail's selected row).
+  The bar is on the page's `canvas` with a `border-secondary` hairline at its foot, as Elanor's top navigation; an app's
+  own frame around its content (the coding app's rail, a session's bands of tabs) is `canvas` too, parted from the
+  content by hairlines, as Elanor's `Layout` and `Sidebar` are; what is selected in it takes Elanor's `fill-secondary`
+  (the focused band's tab in use) or the ghost fills (the rail's selected row).
 - **The window's zones**, in an app's window (the host bridge's `--titlebar-area-*` and `--safe-area-inset-*`):
   backgrounds reach the window's edges; the title bar lies in the titlebar area; content stays in the safe area. A
   panel of your own that reaches the window's top (a drawer, a sheet) pads its content below
@@ -634,8 +634,9 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   Never measure a container for it: a narrow desktop pane shows the desktop form, and a look that follows the pane
   uses `@container` (each pane's body is a query container).
 - **The main area scrolls, never the document** (`plugins/chrome/frame.module.css`): a view sits in a scroller from the
-  bar's end to the window's (padded as the bar is, but for an app placing the chrome's items, [apps.md](apps.md)), so
-  its sticky elements stick at the main area's top inset (one padding below the bar) and what it positions absolutely
+  bar's end to the window's (padded as the bar is, but for an app, which insets what it draws itself:
+  [apps.md](apps.md)), so its sticky elements stick at the main area's top inset (one padding below the bar, none in an
+  app) and what it positions absolutely
   scrolls with it. The view's root is a flex item of the main area, a column of the
   window's height below the bar: `flex: 1; min-block-size: 0` fills it (`plugins/coding/coding.module.css`'s `.app`);
   never compute a height from the window's (`100dvh` less a bar's guess misses an app's titlebar area). Read a
@@ -1189,13 +1190,13 @@ useCommand(MoveSession, () => ({ page: <MoveToPage session={workspace} /> })); /
 | A preference's control in the person's own modal route, named by the row the window draws: a choice, saved at once, its failure under it | `plugins/chrome/theme.tsx` (`ThemePicker`), `plugins/transcript/detail-picker.tsx` (`DetailPicker`); `plugins/preferences/contract.web.ts` (`PreferenceView`: `group`, `description`; `PreferenceControlProps`, `PreferenceChoice`), `plugins/preferences/choice.tsx` |
 | The window's rows on Elanor's grid of four columns, the window owning the row and naming its end; a field saved as it is left, Escape taking the edit back | `plugins/chrome/setting-row.tsx` (`SettingRow`, `SettingActRow`), `plugins/chrome/me-profile.tsx` (`NameField`), `plugins/chrome/me-preferences.tsx` (`PreferenceRow`) |
 | A section of its own in the person's settings, its own segments in the modal route's piece, opened from a command | `plugins/commands/keys-section.tsx` (`KeysSection`, `openKeysFor`); `plugins/preferences/contract.web.ts` (`preferenceSection`) |
-| A link: each entry a plain `href` | `plugins/chrome/app-switcher.tsx`, `plugins/chrome/app-tiles.tsx` |
+| A link: each entry a plain `href` | `plugins/chrome/corner-button.tsx` (`DesktopCorner`), `plugins/chrome/app-tiles.tsx` |
 | A view's piece: `useHostedRoute`; a host mapping pieces to history | `src/things/hosted-route.ts` (`useHostedRoute`), `plugins/things/page-view.tsx` (`Shown`, `usePageStep`) |
 | `plugin(...).component`, `componentOf`, `useComponent` | `src/api/v1/web.ts` (`plugin`), `src/api/v1/web/component-tokens.ts` (`defineComponent`), `plugins/chrome/contract.web.ts` |
 | Ticks decide what is offered | `plugins/things/workspace-settings.tsx` (`Manage`: `held.can.<tick>` per row) |
 | An action's failure in the plugin's words | `plugins/chrome/sign-out.ts`, `plugins/chrome/me-modal-route.tsx` (Sign out in `DesktopMe`, `PhoneMe`) |
 | The viewport's form; a persisted layout on a stored page slot (`parse` for a recursive shape, `remove` for a denied target) | `plugins/layout/pane-layout.tsx` (`PaneLayout`), `plugins/layout/tree.ts`, `plugins/coding/area-grid.ts` (`Areas`, `parseAreaGrid`), `plugins/coding/session-frame.tsx` |
-| The window's title bar: items rendered where declared, shown in the chrome's bar in tree order (an inert marker each), what doesn't fit folded into ⋯ (a container per item, moved, never mounted again) | `plugins/chrome/title-bar.tsx`, `plugins/chrome/title-bar-items.tsx`, `plugins/chrome/title-bar-fold.ts`, `plugins/chrome/title-bar-more.tsx`; a screen's items `plugins/coding/main-header.tsx` (`HeaderItem`), the sidebar's control `plugins/coding/app-frame.tsx`; a control on every page `test/plugins/bar-hold/web.tsx`, the holds inside the bar's state `plugins/chrome/frame.tsx` (`Frame`) |
+| The window's title bar: items rendered where declared, shown in the chrome's bar in tree order (an inert marker each), what doesn't fit folded into ⋯ (a container per item, moved, never mounted again) | `plugins/chrome/title-bar.tsx`, `plugins/chrome/title-bar-items.tsx`, `plugins/chrome/title-bar-fold.ts`, `plugins/chrome/title-bar-more.tsx`; an app's item, ☰ on a phone, `plugins/coding/app-frame.tsx`; a control on every page `test/plugins/bar-hold/web.tsx`, the holds inside the bar's state `plugins/chrome/frame.tsx` (`Frame`) |
 | An app's chrome kept mounted (a drawer's `keepMounted`), each part holding what it draws; a sheet closed on widening | `plugins/coding/app-frame.tsx`, `plugins/coding/rail-sections.tsx` (`OwnLevel`, `RowLevel`: a component per open level), `plugins/coding/rail-data.tsx` (`FRAME_LEVELS`) |
 | A list sorted once per change | `plugins/coding/rail-model.ts` (`levelModel`, cached by its held level) |
 | A headless model and dumb views: the rules a pure function of plain inputs, a gathering hook, the look as component tokens over the model, named states as fixtures | `plugins/coding/rail-model.ts`, `rail-data.tsx`, `rail-view.tsx`; `plugins/coding/fixtures/`; apps.md "Built so the look can change" |

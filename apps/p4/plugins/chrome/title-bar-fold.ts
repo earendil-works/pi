@@ -6,9 +6,8 @@
 // closed), so an item keeps its state whether shown or folded. A container is moved only when it is out of place:
 // moving the element that has the focus would drop it.
 //
-// The room: the bar's width less the chrome's items (the start's at its own width: it gives way only once everything
-// folded and the title has none left) and a least room for the title (it gives way before any item folds, but only
-// down to that). An item's width is measured while it shows; a folded one keeps the width it had.
+// The room: the bar's width less the chrome's end items. An item's width is measured while it shows; a folded one
+// keeps the width it had.
 // Measured again when the bar or the chrome's items change size (a resize, at once, before the frame is drawn), and in
 // the next frame when an item's own size changes (measuring and moving the items from inside their own observation
 // would leave the observer a loop). A bar not laid out (no width) folds nothing.
@@ -21,9 +20,6 @@ export type BarItem = { readonly marker: Element; readonly container: HTMLElemen
 /** The bar's elements the fold reads and fills; `null` while not drawn. */
 export type FoldElements = {
 	readonly header: HTMLElement | null;
-	/** The chrome's start items, and `lead` in it: where an app's first item goes when it places the chrome's own. */
-	readonly start: HTMLElement | null;
-	readonly lead: HTMLElement | null;
 	readonly row: HTMLElement | null;
 	/** Where folded items wait while ⋯ is closed: hidden. */
 	readonly holder: HTMLElement | null;
@@ -32,83 +28,66 @@ export type FoldElements = {
 	readonly panel: HTMLElement | null;
 };
 
-/**
- * Lays out `items` in the bar's `elements` (see the file's head); `leads`: the first item leads the bar (an app placing
- * the chrome's items itself), `titled`: a title shows. Answers how many items are folded.
- */
+/** Lays out `items` in the bar's `elements` (see the file's head). Answers how many items are folded. */
 export function useFold({
 	elements,
 	items,
-	leads,
-	titled,
 }: {
 	readonly elements: FoldElements;
 	readonly items: readonly BarItem[];
-	readonly leads: boolean;
-	readonly titled: boolean;
 }): number {
 	const [folded, setFolded] = useState(0);
 	// Each container's width when it last showed in the row.
 	const widths = useRef(new WeakMap<HTMLElement, number>());
 	// The latest layout, for the observer's calls.
 	const lay = useRef(() => {});
-	lay.current = () => setFolded(layOut(elements, items, leads, titled, widths.current));
-	const { header, start, end } = elements;
+	lay.current = () => setFolded(layOut(elements, items, widths.current));
+	const { header, end } = elements;
 	useLayoutEffect(() => lay.current());
 	useLayoutEffect(() => {
 		if (header === null) return;
 		let frame = 0;
 		const observer = new ResizeObserver((entries) => {
-			if (entries.some((entry) => entry.target === header || entry.target === start || entry.target === end))
-				lay.current();
+			if (entries.some((entry) => entry.target === header || entry.target === end)) lay.current();
 			else if (frame === 0)
 				frame = requestAnimationFrame(() => {
 					frame = 0;
 					lay.current();
 				});
 		});
-		for (const element of [header, start, end]) if (element !== null) observer.observe(element);
+		for (const element of [header, end]) if (element !== null) observer.observe(element);
 		for (const item of items) observer.observe(item.container);
 		return () => {
 			observer.disconnect();
 			cancelAnimationFrame(frame);
 		};
-	}, [header, start, end, items]);
+	}, [header, end, items]);
 	return folded;
 }
 
 /** Places the items (see the file's head) and answers how many folded. */
-function layOut(
-	elements: FoldElements,
-	items: readonly BarItem[],
-	leads: boolean,
-	titled: boolean,
-	widths: WeakMap<HTMLElement, number>,
-): number {
-	const { header, lead, row, holder, panel } = elements;
-	if (header === null || lead === null || row === null || holder === null) return 0;
+function layOut(elements: FoldElements, items: readonly BarItem[], widths: WeakMap<HTMLElement, number>): number {
+	const { header, row, holder, panel } = elements;
+	if (header === null || row === null || holder === null) return 0;
 	// An item whose marker left the document is unmounting (its removal may commit with a layout of the items before).
 	const sorted = items.filter((item) => item.marker.isConnected).sort(byTreeOrder);
-	const first = leads ? sorted.slice(0, 1) : [];
-	const rest = sorted.slice(first.length);
-	place(lead, first);
 	// A container never measured shows in the row first, to be measured.
-	for (const item of rest) if (!widths.has(item.container)) row.append(item.container);
-	for (const item of rest)
+	for (const item of sorted) if (!widths.has(item.container)) row.append(item.container);
+	for (const item of sorted)
 		if (item.container.parentElement === row)
 			widths.set(item.container, item.container.getBoundingClientRect().width);
 	const shown =
 		header.clientWidth === 0
-			? rest.length
+			? sorted.length
 			: shownCount(
-					rest.map((item) => widths.get(item.container) ?? 0),
-					roomOf(elements, header, titled),
+					sorted.map((item) => widths.get(item.container) ?? 0),
+					roomOf(elements, header),
 					gapOf(row),
 					moreWidth(header),
 				);
-	place(row, rest.slice(0, shown));
-	place(panel ?? holder, rest.slice(shown));
-	return rest.length - shown;
+	place(row, sorted.slice(0, shown));
+	place(panel ?? holder, sorted.slice(shown));
+	return sorted.length - shown;
 }
 
 /** Orders two items by where their markers lie in the document. */
@@ -138,29 +117,14 @@ export function shownCount(widths: readonly number[], room: number, gap: number,
 	return count;
 }
 
-/** The title's least room: it gives way before any item folds, down to this (rem). */
-const TITLE_LEAST = 5;
-
-/** The room (px) the items have: the bar's content box less the shown slots, their gaps, and the title's least. */
-function roomOf(elements: FoldElements, header: HTMLElement, titled: boolean): number {
+/** The room (px) the items have: the bar's content box less the end items and their gap. */
+function roomOf(elements: FoldElements, header: HTMLElement): number {
 	const style = getComputedStyle(header);
 	const gap = Number.parseFloat(style.columnGap) || 0;
 	let room = header.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
-	for (const slot of [elements.start, elements.end])
-		if (slot !== null && slot.getClientRects().length > 0) room -= ownWidth(slot) + gap;
-	// The gap between the title and the items.
-	room -= gap;
-	if (titled) room -= TITLE_LEAST * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+	const { end } = elements;
+	if (end !== null && end.getClientRects().length > 0) room -= end.getBoundingClientRect().width + gap;
 	return room;
-}
-
-/** `slot`'s width (px) where it doesn't give way, as it has with room. */
-function ownWidth(slot: HTMLElement): number {
-	const shrink = slot.style.flexShrink;
-	slot.style.flexShrink = "0";
-	const width = slot.getBoundingClientRect().width;
-	slot.style.flexShrink = shrink;
-	return width;
 }
 
 /** The gap (px) between the row's items: its slot's (the row lays its items out as the slot's own). */

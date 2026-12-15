@@ -2,7 +2,7 @@
 // it handles the plugin's own commands there (`OpenMenu`: opens the menu, and closes it pressed again while open, the
 // menu's popup a modal scope whose walk goes on to this one; `LogKeys`: the key log on and off), keeps the menu's state
 // (where the focus was as it opened, its stack of pages) and draws it, one sheet (`useSheet`: Back closes it whole).
-// What opens it from elsewhere comes through the facet's channel: its button, which the chrome places
+// What opens it from elsewhere comes through the facet's channel: its button, which an app places
 // (`CommandMenuButton`), and a handler's `{ page }` answer (the base's `CommandMenu`), which opens the menu on that page,
 // or, open, shows it on top. A pick closes the menu's sheet and, once that close landed, gives the focus back to where
 // it was and runs it (`runCommand`, the base's one invocation boundary: a throw is a failure too), so what the handler

@@ -113,7 +113,6 @@ import {
 	usePlaceActs,
 	useSessionAgent,
 } from "@earendil-works/p4/v1/web/sessions";
-import { useThingTitleScope } from "@earendil-works/p4/v1/web/things";
 import { useMarkRead, useOpenConversation, useSessionSide } from "@earendil-works/p4/v1/web/transcript";
 import { memo, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { BellKind, Flag, messages, Places } from "./contract.ts";
@@ -329,7 +328,6 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useTargetNames: ({ w, t }) => useTargetNames({ workspaces: [w], things: [t] }),
 	useThing: ({ w, t }) => useThing(BellKind, w, t as IdOf<typeof BellKind>, NO_READ),
 	useThingFaces: () => useThingFaces(),
-	useThingTitleScope: () => useThingTitleScope(),
 	useThings: ({ w }) => useThings(w),
 	useViewChoices: ({ target }) => useViewChoices(target, "page"),
 	useViewOrder: ({ target }) => useViewOrder(target, { where: "page" }),

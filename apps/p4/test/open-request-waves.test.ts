@@ -11,11 +11,12 @@
 // with the management ticks): a workspace's link 2 (its `Locate` and `Workspace`, then its Settings face's lists), its
 // notebooks' fold and a notebook's row sheet from its ⋯ 0 (what the face holds already), the sheet's Open 1, a reload
 // of the notebook's address 1, a typed link to a notebook naming no view 2 (`Locate`, then the view's hold with its
-// list), the notebook's Settings face from its title row's ⚙ 1, Back within the linger 0, "+ New here" 1 (the place's
-// things list an override kind's offer reads); Pi opens with nothing there, so its places draw their own views. Every
-// built-in plugin is in, the coding plugin too: the app switcher reads only page-wide holds (the `Apps` registry, Pi,
-// `DefaultApp`), so it adds no wave to a reload or a typed link (ERNDL-1510). A place's Settings face from the coding
-// app's header button: a project needs its settings lists and the kinds together in one wave, reopening it needs none.
+// list), the notebook's Settings face (its address's `/settings`, moved to in the document) 1, Back within the linger
+// 0, "+ New here" 1 (the place's things list an override kind's offer reads); Pi opens with nothing there, so its
+// places draw their own views. Every built-in plugin is in, the coding plugin too: the chrome reads only page-wide holds
+// (the `Apps` registry, Pi, `DefaultApp`), so it adds no wave to a reload or a typed link (ERNDL-1510). A place's
+// Settings face in the coding app (its piece `~settings`, moved to in the document): a project needs its settings lists
+// and the kinds together in one wave, Back and opening it again none.
 // Pi's owner, present in Pi with its seeded session defaults: the page-wide defaults commands list them through
 // `PI_WORKSPACE` in the first wave, the defaults thing its row names a wave later (a thing's id comes from its list).
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -267,6 +268,9 @@ function heldPerWave(
 const click = (selector: string) => `document.querySelector(${JSON.stringify(selector)}).click()`;
 const present = (selector: string) => `document.querySelector(${JSON.stringify(selector)}) !== null`;
 
+/** A page script: moves the page in this document to `path` (a page expression), as a link the page follows does. */
+const moveTo = (path: string) => `history.pushState({ p4entry: crypto.randomUUID() }, "", ${path})`;
+
 /** The address of the workspace at `ids` (from Pi down), with `rest` after it. */
 const pathTo = (ids: readonly string[], rest = "") => `/w/${ids.join("/")}${rest}`;
 
@@ -304,8 +308,8 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 				present("[data-things-thing-sheet] [data-things-row-view]"),
 			);
 			seen.notebook = await waves(page, click("[data-things-thing-sheet] [data-things-row-view]"), notebook);
-			// Its title row's ⚙: the notebook's Settings face, Share's rows.
-			seen.face = await waves(page, click("[data-target-settings]"), face);
+			// The notebook's Settings face, Share's rows.
+			seen.face = await waves(page, moveTo(`location.pathname + "/settings"`), face);
 			seen.backToNotebook = await waves(page, "history.back()", notebook);
 			seen.backToTeam = await waves(page, "history.back()", workspace(tree.team));
 			// The notebook's address names its view: a reload holds it with the page's first holds.
@@ -381,11 +385,13 @@ describe("request waves of a place's Settings face in the coding app", { skip: B
 			const { page, tree } = await annasPage(viewport);
 			try {
 				await page.open(pathTo([tree.pi, tree.team, tree.project]));
-				await page.browser.wait(present('[data-coding-settings-gear][aria-label="Project settings"]'));
+				await page.browser.wait(present("[data-coding-project]"));
 				const b = page.browser;
 				await b.wait(QUIET);
+				// The project's Settings, the app's piece `~settings`.
+				const settings = moveTo('location.pathname + "/-/~settings" + location.search');
 				const mark = await b.evaluate<number>(
-					`(() => { const at = window.__frames.length; ${click("[data-coding-settings-gear]")}; return at; })()`,
+					`(() => { const at = window.__frames.length; ${settings}; return at; })()`,
 				);
 				await b.wait(
 					`${present('[data-things-settings="workspace"] [data-things-list]')} && ${present(`[data-things-share="${tree.project}"] [data-things-share-row]`)}`,
@@ -394,12 +400,12 @@ describe("request waves of a place's Settings face in the coding app", { skip: B
 				const held = heldPerWave(await b.evaluate(`window.__frames.slice(${mark})`));
 				// A plain Place is already in Settings. From a project's ordinary view only the lists are new, with the
 				// kinds the face reads its lists by (nothing on the project's view holds them: its start composer shows
-				// the first-login ask only once a send finds no model), never a hold per ancestor in the title.
+				// the first-login ask only once a send finds no model), never a hold per ancestor.
 				assert.deepEqual(held, [
 					["pi.things.invite-links", "pi.things.share-list", "pi.things.managed-things-list", "pi.things.kinds"],
 				]);
-				assert.equal(await waves(page, click("[data-coding-settings-close]"), present("[data-coding-project]")), 0);
-				assert.equal(await waves(page, click("[data-coding-settings-gear]"), present("[data-things-list]")), 0);
+				assert.equal(await waves(page, "history.back()", present("[data-coding-project]")), 0);
+				assert.equal(await waves(page, settings, present("[data-things-list]")), 0);
 				assert.deepEqual(page.browser.errors, []);
 			} finally {
 				await page.close(context);

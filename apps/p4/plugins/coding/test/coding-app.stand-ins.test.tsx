@@ -3,10 +3,10 @@
 // (a project) falls back to the main area in place, so the project's own view moves again (page audit round 2, coding
 // D5: it drew the hosted view with an empty piece whose every move was refused). At home with Pi refused, the app says
 // "Not available" (D2: it drew nothing). In the coding app's world (`coding-stand-ins.tsx`; moved from the browser's
-// `coding-app.test.ts`, ERNDL-1768): the start screen draws no title and no gear (on a phone ☰ leads the bar); a thing
-// with no view shows its Settings face in the app, also by `~settings`, Close leaving it; Settings shows the session's
-// path, links to a parent's Settings and closes back to the session (desktop); Close returns to the session when Global
-// settings changed the rail's root; a fresh Pi and the places below draw in the coding app with no `?app=` asked; named
+// `coding-app.test.ts`, ERNDL-1768): the start screen draws nothing above its composer, and the title bar holds no app
+// item but ☰ on a phone; a thing with no view shows its Settings face in the app, also by `~settings`, with its own head
+// and its way up; a session's Settings face (its rail row's ⋯) draws its own head with "‹ p3 Settings", which goes to
+// p3's (desktop); Global settings' ⚙ returns to the session when it changed the rail's root; a fresh Pi and the places below draw in the coding app with no `?app=` asked; named
 // by `?app=` at home it roots its rail at Pi and hosts a thing's own view; a place opening with a view is drawn by that
 // view in the app's main area; a thing made in Settings opens its Settings face, Back returning; + New here starts a
 // session on the start screen there; the first-login ask once a send finds no model (the message kept), gone live once
@@ -123,20 +123,18 @@ for (const viewport of [DESKTOP, PHONE]) {
 	const form = viewport.phone ? "phone" : "desktop";
 
 	describe(`the coding app on stand-ins (${form})`, () => {
-		it(`the start screen draws no title and no gear: on a phone ☰ leads the title bar, no other button (${form})`, async () => {
+		it(`the start screen draws nothing above its composer; the bar's one app item is ☰ on a phone, none on a desktop (${form})`, async () => {
 			page = await codingStandIns({ address: `/?app=${CodingApp}`, viewport }, context);
 			await present("[data-coding-start] [data-coding-start-composer]");
-			const above = [
-				...document.querySelectorAll("[data-coding-start] :is(button, h1, h2, [data-coding-place-header])"),
-			]
+			const above = [...document.querySelectorAll("[data-coding-start] :is(button, h1, h2)")]
 				.filter((e) => !e.closest("[data-coding-start-composer]"))
 				.map((e) => e.outerHTML.slice(0, 60));
 			assert.deepEqual(above, [], "nothing above the composer");
-			// The title bar: no title; besides a desktop's switcher and sidebar control, only ☰ on a phone (⋯ hidden).
-			assert.ok(document.querySelector("[data-title-bar-title]") === null, "no title");
-			const buttons = [...document.querySelectorAll("[data-title-bar] :is(button, a):not([hidden])")]
-				.filter((e) => !e.closest("[data-coding-rail-head]"))
-				.map((e) => (e.getAttribute("data-coding-rail-open") === null ? e.outerHTML.slice(0, 60) : "☰"));
+			// The bar's items (the chrome's own at its end aside): ☰ on a phone (⋯ hidden), nothing on a desktop.
+			await present('[data-title-bar] [data-title-bar-slot="end"]');
+			const buttons = [
+				...document.querySelectorAll('[data-title-bar] [data-title-bar-slot="items"] :is(button, a):not([hidden])'),
+			].map((e) => (e.getAttribute("data-coding-rail-open") === null ? e.outerHTML.slice(0, 60) : "☰"));
 			assert.deepEqual(buttons, viewport.phone ? ["☰"] : [], "☰ leads the phone's bar");
 			assert.deepEqual(page.errors, []);
 		});
@@ -207,37 +205,37 @@ describe("the coding app's main area on stand-ins", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	// On a phone the path's More (where the path overflows: layout) stays the browser's.
-	it("Settings shows the session path, links to parent Settings and closes back to the session (desktop)", async () => {
+	it("a session's Settings face draws its own head, its way up going to the parent's Settings (desktop)", async () => {
 		const session = at([PI, P3, DEPLOY_FIX]);
 		page = await codingStandIns({ address: session, viewport: DESKTOP }, context);
-		// The session's Settings from its rail row's ⋯ (its header has no gear).
+		// The session's Settings from its rail row's ⋯.
 		await page.user.click(await present(`[data-coding-item='${DEPLOY_FIX}'] [data-coding-more]`));
 		await page.user.click(await present('[data-coding-action="pi.coding.settings"]'));
+		const face = `[data-coding-hosted-settings] [data-things-workspace-settings="${DEPLOY_FIX}"]`;
 		await waitFor(() =>
-			assert.equal(document.querySelector("[data-things-settings-path] [aria-current]")?.textContent, "Deploy fix"),
+			assert.ok(
+				document.querySelector(`${face} [data-things-head]`)?.textContent?.includes("Deploy fix") === true,
+				"the face's own head names the session",
+			),
 		);
-		assert.ok(document.querySelector("[data-things-settings-up]") === null, "no Up");
-		await page.user.click(await present(`[data-things-ancestor="${P3}"]`));
-		await present(`[data-things-workspace-settings="${P3}"]`);
-		await page.user.click(await present("[data-coding-settings-close]"));
-		await waitFor(() => assert.equal(page!.history.url, session));
-		await present("[data-coding-session]");
+		await page.user.click(await present(`${face} [data-things-settings-up="${P3}"]`));
+		await present(`[data-coding-hosted-settings] [data-things-workspace-settings="${P3}"]`);
+		await waitFor(() => assert.equal(page!.history.url, pathTo([PI, P3], `/-/~settings?app=${CodingApp}`)));
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("Close returns to the session when Global settings changed the root of the rail", async () => {
+	it("Global settings' ⚙ returns to the session when Global settings changed the root of the rail", async () => {
 		const session = at([PI, P3, DEPLOY_FIX]);
 		page = await codingStandIns(
 			{ address: session, viewport: DESKTOP, piOpensWith: null, p3OpensWith: { kind: "app", app: CodingApp } },
 			context,
 		);
 		await present(`[data-coding-rail="${P3}"]`);
-		await page.user.click(await present('[data-coding-pi-settings][aria-label="Global settings"]'));
-		await waitFor(() =>
-			assert.equal(document.querySelector("[data-things-settings-path] [aria-current]")?.textContent, "Global"),
+		await page.user.click(
+			await present('[data-coding-pi-settings][aria-label="Global settings"][aria-pressed="false"]'),
 		);
-		await page.user.click(await present("[data-coding-settings-close]"));
+		await present(`[data-coding-hosted-settings] [data-things-workspace-settings="${PI}"]`);
+		await page.user.click(await present('[data-coding-pi-settings][aria-pressed="true"]'));
 		await waitFor(() => assert.equal(page!.history.url, session));
 		await present("[data-coding-session]");
 		assert.deepEqual(page.errors, []);
@@ -315,16 +313,12 @@ describe("the coding app's main area on stand-ins", () => {
 			{ address: pathTo([PI, P3], `/t/${defaults}?app=${CodingApp}`), viewport: DESKTOP, ...P3_DEFAULTS },
 			context,
 		);
-		// Its Settings face is its only view: Close on a direct link must still leave Settings.
 		await present("[data-coding-hosted] [data-things-settings='thing']");
 		assert.ok(document.querySelector("[data-things-settings='workspace']") === null, "not the workspace's");
-		assert.ok(document.querySelector("[data-coding-settings-gear]") === null, "no gear");
-		await page.user.click(await present("[data-coding-settings-close]"));
-		await present("[data-coding-start]");
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("draws `~settings` on a thing whose only face is Settings with a close button (desktop)", async () => {
+	it("draws `~settings` on a thing whose only face is Settings, with its own head and its way up (desktop)", async () => {
 		page = await codingStandIns(
 			{
 				address: pathTo([PI, P3], `/t/${defaults}/-/~settings?app=${CodingApp}`),
@@ -334,7 +328,8 @@ describe("the coding app's main area on stand-ins", () => {
 			context,
 		);
 		await present("[data-coding-hosted] [data-things-settings='thing']");
-		await present("[data-coding-settings-close]");
+		await present("[data-coding-hosted-settings] [data-things-head]");
+		await present(`[data-coding-hosted-settings] [data-things-settings-up="${P3}"]`);
 		assert.ok(document.querySelector("[data-things-settings='workspace']") === null, "not the workspace's");
 		assert.deepEqual(page.errors, []);
 	});

@@ -1,6 +1,6 @@
-// The session frame in a browser on the real server: the header (status mark, name, gear) above the transcript and
-// composer, the composer inside a phone's viewport as short as an open keyboard leaves, the transcript's dock keeping
-// its room below it (the frame's own padding left out), the mark following the session's row facts live; marking read:
+// The session frame in a browser on the real server: placed by another app (`test/plugins/coding-frame-probe`) its
+// header's status mark following the session's row facts live; the composer inside a phone's viewport as short as an open keyboard leaves, the transcript's dock keeping
+// its room below it (the frame's own padding left out); marking read:
 // the frame writes the reader's ReadAt with the answer time the transcript reports, the rail's row turning read, a
 // lower one refused by the mark's rise rule taken as done (no error), the open session's answer read as it lands and a
 // run's step after it (a message with a tool call) never making it unread, a closed one's answer unread; a reader who
@@ -23,7 +23,7 @@ import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
 import { ReadAt, type SessionSummary, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, within } from "@earendil-works/p4/v1/testing";
 import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
-import { attributeValues, recordAttribute } from "../../../test/page-tools.ts";
+import { attributeValues, pathTo, recordAttribute } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { asAgents } from "../../../test/sessions-server.ts";
 import { frames } from "../../../test/transcript-page.ts";
@@ -90,12 +90,13 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("draws the header's mark from the session's row facts, live: working, then the session's own icon (desktop)", async () => {
-		const w = await codingWorld(DESKTOP);
+	it("draws a placed frame's header mark from the session's row facts, live: working, then the session's own icon (desktop)", async () => {
+		// The frame probe draws a frame for each session right in p3: Deploy fix, with its own header.
+		const w = await codingWorld(DESKTOP, "light", "owner", ["test/plugins/coding-frame-probe"]);
 		try {
 			const { browser } = w.page;
-			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
-			// In the window's title bar on a desktop; no status at all until the facts are in.
+			await w.page.open(pathTo([w.pi, w.p3], "?app=p4-coding-frame-probe.app"));
+			// In the frame's own header; no status at all until the facts are in.
 			const mark = `document.querySelector("[data-coding-title-mark]")?.dataset.codingTitleMark`;
 			// The session's facts read: idle, its own icon.
 			await browser.wait(`${mark} === "idle"`);
@@ -321,14 +322,13 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			);
 			await frames(browser);
 			assert.equal(await browser.evaluate(markOn(w.deployFix)), "idle");
-			// A step after it (a message with a tool call, as a run's next step writes it) moves its activity, not its
-			// answer.
+			// A step after it (a message with a tool call, as a run's next step writes it) moves neither its answer nor its
+			// place in the lists (only an input or a final answer does).
 			await writer(w.deployFix).step();
-			const stepped = await eventually(
-				() => factsOf(w.deployFix),
-				(facts) => facts.touchedAt > answered.touchedAt,
+			await browser.wait(
+				`document.querySelector("[data-coding-session='${w.deployFix}'] [data-transcript]")?.textContent.includes("Sleeping for 60 seconds.") === true`,
 			);
-			assert.equal(stepped.answeredAt, 1_000_000);
+			assert.deepEqual(await factsOf(w.deployFix), answered);
 			await frames(browser);
 			assert.equal(await browser.evaluate(markOn(w.deployFix)), "idle");
 			// The closed session's answer: unread.
@@ -346,7 +346,7 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { browser } = w.page;
 			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
-			await browser.wait(`document.querySelector("[data-coding-session-header]") !== null`);
+			await browser.wait(`document.querySelector("[data-coding-session] [data-transcript]") !== null`);
 			await w.page.server.host.root(
 				async (ctx) =>
 					(await ctx.get(TranscriptAnswer, { session: w.deployFix })).answer({ text: "A finished answer." }, ctx),

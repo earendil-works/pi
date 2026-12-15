@@ -523,18 +523,10 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1504 the page host: a thing's Settings face is drawn, not a blank page (in a browser)",
 		file: "plugins/things/page-view.tsx",
-		find: '<Settings key={targetKey(target)} target={target} titled="host" />',
-		replace: '<div hidden><Settings key={targetKey(target)} target={target} titled="host" /></div>',
+		find: "<Settings key={targetKey(target)} target={target} />",
+		replace: "<div hidden><Settings key={targetKey(target)} target={target} /></div>",
 		tests: ["plugins/things/test/page-view.test.ts"],
 		fails: "Settings shows its rows",
-	},
-	{
-		rule: "the Settings path is the target's mark and name alone beside a phone's switcher (in a browser)",
-		file: "plugins/things/settings-path.module.css",
-		find: '.trail:has(> .parents[data-fold="none"]) > :not(.mark, .name) {',
-		replace: ".nothing {",
-		tests: ["plugins/chrome/test/target-title.test.ts"],
-		fails: "filter((e) => e.checkVisibility()).length === 2",
 	},
 	{
 		rule: "ERNDL-1504 opening a thing from a place's Settings is one history step (in a browser)",

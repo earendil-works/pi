@@ -1,18 +1,19 @@
 // The frame (`frame.tsx`) in a browser: the page host asked once, the bar around the main area, the view keeping its
-// place, inset as the bar is (a whole-page view and an app placing the chrome's items to the window's edges), at both
-// widths (an unknown path the chrome's own, home without an app saying there is nothing yet, the default app held once
-// from the page's start: `frame.stand-ins.test.tsx`, ERNDL-1768; the page's holds across navigations:
-// `workspace-switcher.stand-ins.test.tsx`, `hold-boundary.test.ts`). The page's view host is bound to the chrome's own
-// pages too: at an unknown path, the person's own modal route opens over it in place (no load), an open from there
-// pushes the target's arrival address, Back returns to the unknown path with the modal route while its read is out (the
-// late answer moves nothing), and a refusal shows Not available at the arrival address; one owner binds it, so another
-// reader of the page, mounted or gone, changes nothing. A thing's Settings face below the title bar starts the edit of
-// the name in it from its Rename row, at both widths (one `ThingTitleScope`). In an app (ERNDL-1209) the bar, the
-// desktop's and the phone's, keeps to the titlebar area: at its top, its height but at least a touch target's, its
-// content inside it and centred in it, marked for dragging; a whole-page view's area starts at the area's top; in a
-// browser the bar is full width at its own height. The main area's scrolling (ERNDL-1186): `frame-scroll*.test.ts`. A
-// page hold's title-bar item (`test/plugins/bar-hold`) shows in the bar's row on a page with room for it and, the last
-// item, folds into ⋯ first on a crowded bar, shown there when ⋯ opens, at both widths.
+// place; a view, the chrome's own pages and an app whose view failed inset as the bar is, an app and a whole-page view
+// to the window's edges, at both widths (an unknown path the chrome's own, home without an app saying there is nothing
+// yet, the default app held once from the page's start, which pages are inset: `frame.stand-ins.test.tsx`,
+// ERNDL-1768; the page's holds across navigations: `corner-button.stand-ins.test.tsx`, `hold-boundary.test.ts`). The
+// page's view host is bound to the chrome's own pages too: at an unknown path, the person's own modal route opens over
+// it in place (no load), an open from there pushes the target's arrival address, Back returns to the unknown path with
+// the modal route while its read is out (the late answer moves nothing), and a refusal shows Not available at the
+// arrival address; one owner binds it, so another reader of the page, mounted or gone, changes nothing. A thing's
+// Settings face, a page no app draws, draws its own head and way up, the bar naming nothing: its Rename row starts the
+// edit of the name in its head, at both widths. In an app (ERNDL-1209) the bar, the desktop's and the phone's, keeps to
+// the titlebar area: at its top, its height but at least a touch target's, its content inside it and centred in it,
+// marked for dragging; a whole-page view's area starts at the area's top; in a browser the bar is full width at its own
+// height. The main area's scrolling (ERNDL-1186): `frame-scroll*.test.ts`. A page hold's title-bar item
+// (`test/plugins/bar-hold`) shows in the bar's row on a page with room for it and, the last item, folds into ⋯ first on
+// a crowded bar, shown there when ⋯ opens, at both widths.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -28,7 +29,7 @@ import {
 	sentFrames,
 } from "../../../test/page-tools.ts";
 import { TagKind } from "../../../test/plugins/chrome-kinds/contract.ts";
-import { TestKioskApp } from "../../../test/plugins/test-app/contract.ts";
+import { TestFilledApp, TestKioskApp } from "../../../test/plugins/test-app/contract.ts";
 import { setTitlebarArea, titlebarAreas, token } from "../../../test/titlebar-area.ts";
 import { eventually } from "../../../test/until.ts";
 import { at, chromePage, PAINTED, pathTo, personOf } from "./chrome-page.ts";
@@ -61,7 +62,7 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 			);
 		});
 
-		it(`starts the edit of a thing's name in the title bar from its Settings face's Rename row (${width})`, async () => {
+		it(`draws a thing's Settings face with its own head and way up, the bar naming nothing; its Rename row starts the edit in its head (${width})`, async () => {
 			await chromePage(
 				"anna",
 				async (page, tree, writes) => {
@@ -69,7 +70,19 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 					await writes.role(personOf(tree, "anna"), "editor", { workspace: place });
 					const tag = await writes.thing("Red", { kind: TagKind.name, workspace: place });
 					await page.open(pathTo([tree.pi, place], `/t/${tag}/settings`));
-					const field = "[data-title-bar] [data-things-settings-path] [data-things-rename]";
+					const head = "[data-frame] > main [data-things-head]";
+					await page.browser.wait(`document.querySelector("${head} [data-things-name]")?.textContent === "Red"`);
+					await page.browser.wait(
+						`document.querySelector('[data-frame] > main [data-things-settings-up="${place}"]')?.checkVisibility() === true`,
+					);
+					assert.equal(
+						await page.browser.evaluate(
+							`document.querySelector("[data-title-bar] :is([data-things-name], [data-things-rename])") === null`,
+						),
+						true,
+						"the bar names no page",
+					);
+					const field = `${head} [data-things-rename]`;
 					await page.browser.click("[data-things-manage] [data-things-rename-start]");
 					await page.browser.wait(`document.activeElement?.matches(${JSON.stringify(field)}) === true`);
 					assert.equal(
@@ -89,7 +102,7 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 		["desktop", DESKTOP],
 		["phone", PHONE],
 	] as const) {
-		it(`insets a main-area view as the bar is, a whole-page view and an app placing the chrome's items not at all (${width})`, async () => {
+		it(`insets a view, the chrome's own page and an app whose view failed as the bar is, a whole-page view and an app not at all (${width})`, async () => {
 			await chromePage(
 				"anna",
 				async (page, { pi, A }) => {
@@ -103,27 +116,46 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 							bar: bar === null ? null : getComputedStyle(bar).paddingInlineStart,
 						};
 					})()`;
+					/** Asserts the main area is inset as the bar is, on `what`. */
+					const inset = async (what: string) => {
+						const main = await page.browser.evaluate<{ inline: string; end: string; block: string; bar: string }>(
+							padding,
+						);
+						assert.equal(main.inline, main.bar, `${what}: ${JSON.stringify(main)}`);
+						assert.equal(main.end, main.bar, `${what}: ${JSON.stringify(main)}`);
+						assert.notEqual(main.inline, "0px", `${what}: ${JSON.stringify(main)}`);
+						assert.notEqual(main.block, "0px", `${what}: ${JSON.stringify(main)}`);
+					};
 					await page.open(`/w/${pi}/${A}?view=p4-test-app.wide`);
 					await page.browser.wait(`document.querySelector("[data-wide]") !== null`);
-					const main = await page.browser.evaluate<{ inline: string; end: string; block: string; bar: string }>(
-						padding,
-					);
-					assert.equal(main.inline, main.bar, JSON.stringify(main));
-					assert.equal(main.end, main.bar, JSON.stringify(main));
-					assert.notEqual(main.inline, "0px", JSON.stringify(main));
-					assert.notEqual(main.block, "0px", JSON.stringify(main));
+					await inset("a view");
+					await page.open("/elsewhere");
+					await page.browser.wait(NOT_FOUND);
+					await inset("the chrome's own page");
 					await page.open(`/w/${pi}/${A}?view=p4-test-app.whole`);
 					await page.browser.wait(`document.querySelector("[data-whole]") !== null`);
 					const whole = await page.browser.evaluate<{ inline: string; block: string }>(padding);
 					assert.deepEqual([whole.inline, whole.block], ["0px", "0px"]);
-					// No bar of the chrome's to inset it as: the app insets what it draws.
-					await page.open("/?app=p4-test-app.own");
-					await page.browser.wait(`document.querySelector("[data-own-bar] [data-switcher]") !== null`);
-					const own = await page.browser.evaluate<{ inline: string; end: string; block: string }>(padding);
+					// The app draws the main area to its edges and insets what it draws itself.
+					await page.open(`/?app=${TestFilledApp}`);
+					await page.browser.wait(`document.querySelector("[data-title-bar] [data-filled-bar]") !== null`);
+					const app = await page.browser.evaluate<{ inline: string; end: string; block: string }>(padding);
 					assert.deepEqual(
-						[own.inline, own.end, own.block],
+						[app.inline, app.end, app.block],
 						["0px", "0px", "0px"],
-						"an app placing the chrome's items",
+						"an app drawn to the main area's edges",
+					);
+					// Its view failed: the failure is said inset, as a view's.
+					await page.open(`/-/throws?app=${TestFilledApp}`);
+					await page.browser.wait(`document.querySelector("[data-view-error]") !== null`);
+					await inset("an app whose view failed");
+					const errors = page.browser.errors.splice(0);
+					assert.ok(
+						errors.every(
+							(error) =>
+								error.includes(`${TestFilledApp} threw`) || error.includes("chrome: the page's view failed"),
+						),
+						errors.join("\n"),
 					);
 				},
 				{ viewport },
@@ -203,8 +235,10 @@ describe("the frame in an app's window (ERNDL-1209)", { skip: BROWSER_SKIP }, ()
 				async (page, { pi, A }) => {
 					const { browser } = page;
 					const width = viewport.width;
-					await page.open(`/w/${pi}/${A}?view=p4-test-app.wide`);
+					// The bar's start: the screen's first item (`FIRST`), its end: the account.
+					await page.open(`/?app=${TestFilledApp}`);
 					await browser.wait(`document.querySelector("[data-top-bar] [data-account]") !== null`);
+					await browser.wait(`document.querySelector("[data-top-bar] [data-filled-bar]") !== null`);
 					const middle = async (selector: string) => {
 						const box = await browser.box(selector);
 						return box.y + box.height / 2;
@@ -222,7 +256,7 @@ describe("the frame in an app's window (ERNDL-1209)", { skip: BROWSER_SKIP }, ()
 						[own.y, own.width, own.height],
 						[0, width, await token(browser, "--semantic-dimension-size-top-navigation")],
 					);
-					assert.equal((await browser.box("[data-top-bar] [data-switcher-pi]")).x, padding);
+					assert.equal((await browser.box(FIRST)).x, padding);
 					assert.equal(await end("[data-top-bar] [data-account]"), width - padding);
 					assert.equal(
 						await browser.evaluate(
@@ -240,18 +274,14 @@ describe("the frame in an app's window (ERNDL-1209)", { skip: BROWSER_SKIP }, ()
 						assert.deepEqual([bar.y, bar.height], [area.y, Math.max(area.height, least)], where);
 						assert.equal((await browser.box("[data-frame] > main")).y, bar.y + bar.height, where);
 						// The content inside the area: the bar's own padding only where the area reaches the window's edge.
-						assert.equal(
-							(await browser.box("[data-top-bar] [data-switcher-pi]")).x,
-							Math.max(padding, area.x),
-							where,
-						);
+						assert.equal((await browser.box(FIRST)).x, Math.max(padding, area.x), where);
 						assert.equal(
 							await end("[data-top-bar] [data-account]"),
 							Math.min(width - padding, area.x + area.width),
 							where,
 						);
 						// The content in the bar's middle, which is the area's row where the area is high enough.
-						for (const selector of ["[data-top-bar] [data-switcher-pi]", "[data-top-bar] [data-account]"]) {
+						for (const selector of [FIRST, "[data-top-bar] [data-account]"]) {
 							const off = Math.abs((await middle(selector)) - (bar.y + bar.height / 2));
 							assert.ok(off <= 2, `${where}: ${selector}`);
 						}
@@ -383,6 +413,9 @@ const ME = `document.querySelector("[data-me]") !== null`;
 
 /** The person's own modal route over an unknown path. */
 const OVER_UNKNOWN = "/no-such-screen?modal=pi.chrome.me";
+
+/** The title bar's first item, at the bar's start. */
+const FIRST = "[data-top-bar] [data-title-bar-item]";
 
 const NOT_AVAILABLE = `document.querySelector("[data-things-not-available]") !== null`;
 

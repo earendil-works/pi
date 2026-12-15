@@ -13,7 +13,7 @@ import {
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
 import type { ViewPick } from "@earendil-works/p4/v1/web/kit";
-import { createContext, useCallback, useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { type CodingRoute, codingRoute, MAIN } from "./app-route.ts";
 import { CodingApp } from "./contract.ts";
 
@@ -29,9 +29,6 @@ export function codingManage(target: SettingsTarget): readonly SettingsManage[] 
 const PLACE_MANAGE: readonly SettingsManage[] = ["opensWith", "inheritThings"];
 
 const THING_MANAGE: readonly SettingsManage[] = ["opensWith", "move", "delete"];
-
-/** Opens the current screen's settings, in the app or the host of a placed session frame. */
-export const OpenSettings = createContext<() => void>(() => {});
 
 /**
  * Remember only screens with a view: a thing whose only view is Settings must never be its own exit. Answers one

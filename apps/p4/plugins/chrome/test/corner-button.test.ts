@@ -1,16 +1,39 @@
 // The corner button (`corner-button.tsx`) in a browser: over a whole-page view, the viewport widening with the apps
 // sheet open takes the sheet and its history entry with it; no view's own layers cover it (its menu and sheet, a
-// workspace's and a thing's whole-page view, the secondary button: `corner-button.stand-ins.test.tsx`, ERNDL-1768). Its
-// "Your settings" opens the person's own modal route over the view, where a failed Sign out shows under it (at the side
-// navigation's foot on a wide viewport, below the sections' rows on a phone), the page staying signed in; a second
-// click signs out. In an app (ERNDL-1209) it keeps to the titlebar area's top and end,
+// workspace's and a thing's whole-page view, the secondary button, its apps' order and a pick keeping the path:
+// `corner-button.stand-ins.test.tsx`, ERNDL-1768). Its menu's app entries are links to their destinations, a pick
+// going there on the page, a Ctrl or middle click on one the browser's; the coding app, a built-in app, opens at the
+// current place with its rail rooted at Pi, in a world that has it (the apps sheet's links: `page-sheets*.test.ts*`).
+// Its "Your settings" opens the person's own modal route over the view, where a failed Sign out shows under it (at the
+// side navigation's foot on a wide viewport, below the sections' rows on a phone), the page staying signed in; a
+// second click signs out. In an app (ERNDL-1209) it keeps to the titlebar area's top and end,
 // at both widths. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, DESKTOP, openPage, owner, PHONE, thingsStore } from "@earendil-works/p4/v1/testing";
 import { setTitlebarArea, titlebarAreas, token } from "../../../test/titlebar-area.ts";
-import { chromePage, failSignOut, restoreSignOut, SIGN_OUT_FAILED } from "./chrome-page.ts";
+import { eventually } from "../../../test/until.ts";
+import {
+	at,
+	chromePage,
+	clickElsewhere,
+	failSignOut,
+	openPages,
+	pathTo,
+	restoreSignOut,
+	SIGN_OUT_FAILED,
+} from "./chrome-page.ts";
+
+/** The open corner menu's app entries, in order. */
+const ENTRIES = `[...document.querySelectorAll("[data-corner-popup] [data-switcher-app]")].map((e) => e.dataset.switcherApp).join(" ")`;
+
+/** A second plugin's app, listed after the test app's three. */
+const LAUNCHER = { plugins: ["test/plugins/test-home"] };
+
+/** Every app of the test world, in plugin order. */
+const EVERY = "p4-test-app.global p4-test-app.app p4-test-app.nested p4-test-home.launcher";
 
 describe("the corner button", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
@@ -38,6 +61,81 @@ describe("the corner button", { skip: BROWSER_SKIP }, () => {
 			);
 		});
 	}
+
+	it("leaves a Ctrl+click or a middle click on an app entry to the browser: another tab, this screen unmoved", async () => {
+		await chromePage(
+			"anna",
+			async (page, { pi, A, C }) => {
+				const start = pathTo([pi, A, C], "?view=p4-test-app.whole");
+				await page.open(start);
+				for (const how of ["new-tab", "middle"] as const) {
+					const before = { pages: await openPages(page), urls: (await page.browser.history()).urls };
+					await page.browser.click("[data-corner-button]");
+					await page.browser.settled("[data-corner-popup]");
+					await clickElsewhere(page, `[data-corner-popup] [data-switcher-app="p4-test-home.launcher"]`, how);
+					await eventually(
+						() => openPages(page),
+						(pages) => pages === before.pages + 1,
+					).catch(() => {
+						throw new Error(`a ${how} click opened no other tab`);
+					});
+					assert.equal(await page.browser.evaluate("location.pathname + location.search"), start, how);
+					assert.deepEqual((await page.browser.history()).urls, before.urls, how);
+					await page.browser.escape();
+					await page.browser.wait(`document.querySelector("[data-corner-popup]") === null`);
+				}
+			},
+			LAUNCHER,
+		);
+	});
+
+	// Astra, round 2, should 2: the desktop's entries weren't links, so their addresses couldn't be copied.
+	it("makes every app entry a link to its destination, a pick going there on the page", async () => {
+		await chromePage(
+			"anna",
+			async (page, { pi, A, C }) => {
+				await page.open(pathTo([pi, A, C], "?view=p4-test-app.whole"));
+				await page.browser.click("[data-corner-button]");
+				await page.browser.wait(`${ENTRIES} === ${JSON.stringify(EVERY)}`);
+				const href = (selector: string) =>
+					page.browser.evaluate(
+						`document.querySelector('[data-corner-popup] ${selector}')?.closest("a")?.getAttribute("href")`,
+					);
+				// Every entry shows C in its app: C's arrival address with `?app=`, replaced by the full one on arrival.
+				for (const app of EVERY.split(" "))
+					assert.equal(await href(`[data-switcher-app="${app}"]`), `/at/w/${C}?app=${app}`, app);
+				const before = (await page.browser.history()).urls.length;
+				await page.browser.click(`[data-corner-popup] [data-switcher-app="p4-test-home.launcher"]`);
+				await at(page, pathTo([pi, A, C], "?app=p4-test-home.launcher"));
+				assert.equal((await page.browser.history()).urls.length, before + 1, "one entry, no reload");
+				await page.browser.wait(`document.querySelector("[data-corner-popup]") === null`);
+			},
+			LAUNCHER,
+		);
+	});
+
+	it("opens the coding app, a global app, at the current place, its rail rooted at Pi", async () => {
+		// The coding app kept (Home left out): the owner on Pi with the test app's whole-page view.
+		const page = await openPage(
+			{ plugins: ["test/plugins/test-app"], leaveOut: ["home"], as: owner, viewport: DESKTOP },
+			context,
+		);
+		try {
+			const { pi } = await thingsStore(page.server.host, context);
+			await page.open(pathTo([pi], "?view=p4-test-app.whole"));
+			await page.browser.wait(`document.querySelector("[data-whole]") !== null`);
+			await page.browser.click("[data-corner-button]");
+			const coding = `[data-corner-popup] [data-switcher-app="pi.coding.app"]`;
+			await page.browser.wait(`document.querySelector(${JSON.stringify(coding)}) !== null`);
+			await page.browser.click(coding);
+			await at(page, pathTo([pi], "?app=pi.coding.app"));
+			await page.browser.wait(`document.querySelector("[data-coding-rail='${pi}']") !== null`);
+			assert.deepEqual(page.browser.errors, []);
+			assert.deepEqual(page.server.errors, []);
+		} finally {
+			await page.close(context);
+		}
+	});
 
 	// Astra, ERNDL-1271 round 1, must 2: the desktop corner never showed its action's error.
 	for (const viewport of [DESKTOP, PHONE])

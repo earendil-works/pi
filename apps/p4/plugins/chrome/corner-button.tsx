@@ -1,4 +1,4 @@
-// The corner button: a whole-page view (`area: "page"`) keeps one button no view can hide, with Home (no π there).
+// The corner button: a whole-page view (`area: "page"`, no bar) keeps one button no view can hide, with Home.
 // The frame mounts the menu or the phone's sheet by the viewport, so the sheet's history entry goes with the phone's
 // button when the viewport widens (no sheet stays open unseen).
 

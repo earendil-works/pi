@@ -1,14 +1,16 @@
-// The switcher's view of a place in another app on page stand-ins (`chrome-stand-ins.tsx`; the browser's
-// `switcher-view.test.ts`, ERNDL-1768): an app picked shows the place in it, one step; moves stay in that app (the test
-// app's opening probe, naming no destination) until a place opening with another app; Back and Forward step through
-// those entries, back to the place in its own app.
+// A place shown in another app on page stand-ins (`chrome-stand-ins.tsx`, the commands plugin loaded; the browser's
+// `switcher-view.test.ts`, ERNDL-1768): an app picked with Switch app shows the place in it, one step; moves stay in
+// that app (the test app's opening probe, naming no destination) until a place opening with another app; Back and
+// Forward step through those entries, back to the place in its own app. The platform is Windows here, so `mod` is
+// Ctrl.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
+import { menuClosed, openMenu, pickRow } from "../../../test/command-menu-rows.ts";
 import { A, C, chromeStandIns, N, O, PI } from "./chrome-stand-ins.tsx";
 
 const NESTED = "p4-test-app.nested";
@@ -42,6 +44,9 @@ async function openById(page: PageStandIns, id: string): Promise<void> {
 }
 
 let page: PageStandIns | undefined;
+beforeEach(() => {
+	Object.defineProperty(navigator, "platform", { value: "Win32", configurable: true });
+});
 afterEach(async () => {
 	const done = page;
 	page = undefined;
@@ -53,15 +58,17 @@ afterEach(async () => {
 	}
 });
 
-describe("the switcher's view of a place in another app, on stand-ins", () => {
+describe("a place shown in another app, on stand-ins", () => {
 	for (const viewport of [DESKTOP, PHONE])
 		it(`shows the place in that app; moves stay in it until a place opening with another app; Back steps back (${viewport.phone ? "phone" : "desktop"})`, async () => {
-			const p = await chromeStandIns({ address: `/w/${PI}/${A}/${C}`, viewport }, context);
+			const p = await chromeStandIns({ address: `/w/${PI}/${A}/${C}`, viewport, commands: true }, context);
 			page = p;
 			await at(p, pathTo([PI, A, C], APP));
 			const start = p.history.index;
-			await press(p, "[data-switcher]");
-			await press(p, `[data-switcher-popup] [data-switcher-app="${GLOBAL}"]`);
+			await openMenu(p, "Switch app…");
+			await pickRow(p, "Switch app…");
+			await pickRow(p, "Global");
+			await waitFor(menuClosed);
 			await at(p, pathTo([PI, A, C], GLOBAL));
 			await drawn(GLOBAL, C);
 			assert.equal(p.history.index, start + 1);

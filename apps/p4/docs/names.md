@@ -63,9 +63,9 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | alias | the name an MCP server's tools go by (`mcp__<alias>__<tool>`): a server thing's own (`McpServerKind`'s `alias`, its name while unset), an `mcp.json` entry's name in the file. Names tools only, never the sign-in | tool name, nickname, namespace (pi-mcp's word for the tools' prefix) |
 | server key | which sign-in an MCP server by URL uses (`McpServerKey`, `serverKey`): its alias's namespace and its address, and the machine for a loopback address; a thing whose key a file's entry has replaces that entry | server id, credential key |
 | view | one way to show a target (thing, workspace, person, group); a kind has 0 to n | pane, panel |
-| app | draws the whole main area (`appView`) where the address names it or a place opens with it; a listed one (the default) is offered by the switcher, the app tiles and Opens with | view |
+| app | draws the whole main area (`appView`) where the address names it or a place opens with it; a listed one (the default) is offered by Switch app, the corner button, the app tiles and Opens with | view |
 | modal route | a registered page part drawn over the main area, named by `?modal=<id>[/<piece>]` (`modalRouteView`, `<plugin>Plugin.modalRoute(short)`, its id a `ModalRouteId`): one at a time, over whatever page shows, one history entry (the person's settings, `pi.chrome.me`) | overlay (any modal layer, the commands' word), modal (Elanor's component, a scope's modality), panel, dialog, layer |
-| app choice | an app named in the address by `?app=<app>` (a switcher entry, a tile, a row's "Open in <App>"): moves from there stay in it until one reaches a workspace opening with another app | override, pick |
+| app choice | an app named in the address by `?app=<app>` (Switch app, a tile, a row's "Open in <App>"): moves from there stay in it until one reaches a workspace opening with another app | override, pick |
 | app link | a link to a target from where it is drawn (`useLinks`): in the app drawing the page, but a workspace whose own Opens with names another app opens in that app; moves go the same way (`appOfLink`) | |
 | arrival address | a target's address by its ids alone, `/at/w/<ws>…` with `?from=<app>`, what a link writes; the page replaces it in place with the full address once the target's `Locate` answers | short link |
 | destination | where a link or a move to a target asks to go (`Destination`: the drawing app's piece, Settings, an app, a view, the target's defaults) | intent, face |
@@ -73,8 +73,8 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | view host | the page part that resolves and draws a target's view (`ViewHostProvider`, `HostedView`; `useLinks().open` asks the nearest) | router |
 | component | a React component offered to others (`<plugin>Web.component`), no `View` suffix (`PaneLayout`) | widget |
 | layout | the pane grid: splits, tabs, chips on a phone | |
-| chrome | the page's frame: title bar, app switcher, account | shell |
-| title bar | the window's one top row, the chrome's: beside an app window's controls, filled by the page's items (`TitleBarItem`, `TitleBarTitle`) | top bar, header, toolbar |
+| chrome | the page's frame: title bar, statuses, account | shell |
+| title bar | the window's one top row, the chrome's: beside an app window's controls, the statuses and the account at its end, the page's items where it gives any (`TitleBarItem`); no title | top bar, header, toolbar |
 | ⋯ (the bar's) | where the title bar folds the items that don't fit: a popover on a desktop, a sheet on a phone | overflow menu, more, drawer |
 | plugin source | where plugins come from besides the Pi's plugin folders: an npm package, a git repository or a folder, added on the Plugins page ("Add plugin"), by `p4 plugin install`, an agent's tool, or listed in `pi.json`'s `plugins.sources` (target §21, "Plugin sources") | package, extension, repository (for the source itself) |
 

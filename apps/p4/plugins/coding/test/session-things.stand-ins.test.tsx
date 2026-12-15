@@ -5,10 +5,11 @@
 // M2: the whole listing was sent and filtered on the page). On the coding app's page (`coding-stand-ins.tsx`), at a
 // phone's width and a desktop's, its conversation Durable's own (`test/conversation-stand-in.ts`): a script calling
 // `open` for the reader (written as Durable writes it, step by step) shows its card as a row of its own after the
-// script's, while it runs and once it settled (a file card: "Plan", "shown to Anna", Open), at the same row; a thing
-// the reader isn't let in on reads "Showed something", "Not available", no Open; Things · N in the session's header
-// counts the session's things but its fixed parts (its agent thing) and lists them as Settings does, a popover on a
-// desktop and a sheet on a phone; Settings, its own path, lists a place's fixed part of another kind (a crew's badge).
+// script's, while it runs and once it settled (a file card: "Plan", "shown", Open), at the same row; a thing
+// the reader isn't let in on reads "Showed something", "Not available", no Open; Things · N (on a phone at the view
+// strip's end, on a desktop in the header of a frame another app places: `test/plugins/coding-frame-probe`) counts the
+// session's things but its fixed parts (its agent thing) and lists them as Settings does, a popover on a desktop and a
+// sheet on a phone; Settings, its own path, lists a place's fixed part of another kind (a crew's badge).
 // In a browser on the real server: `session-things.test.ts` (ERNDL-1768).
 
 import assert from "node:assert/strict";
@@ -23,6 +24,7 @@ import { agentRow } from "../../../test/agent-stand-in.ts";
 import { at, codingStandIns, DEPLOY_FIX, P3, PI, sessionModels } from "../../../test/coding-stand-ins.tsx";
 import { type ConversationStandIn, conversationStandIn } from "../../../test/conversation-stand-in.ts";
 import { pathTo } from "../../../test/page-tools.ts";
+import codingFrameProbe from "../../../test/plugins/coding-frame-probe/web.tsx";
 import { CodingApp, Project } from "../contract.ts";
 import { SessionThings, useSessionThings } from "../session-things.tsx";
 
@@ -177,7 +179,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 			await present("[data-transcript-shown]");
 			await writes.shown({ call: "s1", things: [plan], to: ANNA, step: "end" }, context);
 			await waitFor(() => {
-				assert.ok(card(plan)?.includes("shown to Anna"), "shown to Anna");
+				assert.ok(card(plan)?.includes("shown"), "shown");
 				assert.ok(card(plan)?.startsWith("Plan"), "named Plan");
 			});
 			await present(`[data-things-shown='${plan}'] [data-things-shown-open]`);
@@ -195,7 +197,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 					"the same row once settled",
 				),
 			);
-			assert.ok(card(plan)?.includes("shown to Anna") && card(plan)?.startsWith("Plan"), "the card as it was");
+			assert.ok(card(plan)?.includes("shown") && card(plan)?.startsWith("Plan"), "the card as it was");
 			assert.deepEqual(page!.errors, []);
 		});
 
@@ -215,10 +217,20 @@ for (const viewport of [PHONE, DESKTOP]) {
 		});
 	});
 
-	describe(`Things · N in a session's header (${form})`, () => {
+	describe(`Things · N (${form})`, () => {
 		it(`counts and lists the session's things in Things · N (${form})`, async () => {
-			page = await codingStandIns({ address: at([PI, P3, DEPLOY_FIX]), viewport }, context);
-			await present("[data-coding-session-header]");
+			// On a phone the coding app's own (the strip's end); on a desktop a placed frame's header has it.
+			page = await codingStandIns(
+				viewport.phone
+					? { address: at([PI, P3, DEPLOY_FIX]), viewport }
+					: {
+							address: pathTo([PI, P3], "?app=p4-coding-frame-probe.app"),
+							viewport,
+							facets: [{ name: "coding-frame-probe", facet: codingFrameProbe }],
+						},
+				context,
+			);
+			await present(viewport.phone ? "[data-coding-session]" : "[data-coding-session-header]");
 			// None yet (the session's agent thing doesn't count): no button.
 			assert.ok(document.querySelector("[data-coding-things]") === null, "no Things · N");
 			const two = ids.thing("two", NotesKind);

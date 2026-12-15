@@ -24,8 +24,6 @@ export const messages = chromePlugin.messages({
 		searchApps: "Search apps",
 		more: "More",
 		settings: "Settings",
-		settingsOf: (name: string) => `Settings of ${name}`,
-		closeSettings: "Close Settings",
 		pluginsChanged: (count: number) => (count === 1 ? "1 plugin changed" : `${count} plugins changed`),
 		applyFailed: "Apply failed",
 		restartNeeded: "Restart needed",
@@ -66,7 +64,6 @@ export const messages = chromePlugin.messages({
 		hostFailed: "failed",
 		applyFailedShort: "Failed",
 		changesShort: (count: number) => (count === 1 ? "1 change" : `${count} changes`),
-		connected: "Connected",
 		connecting: "Connecting…",
 		offline: "Offline",
 		// The account's name (`account.tsx`): the person's name as it shows, then what it opens; the modal route's name

@@ -1,16 +1,14 @@
 // The page's frame, the chrome's `PageRoot` (target §21 "The chrome"): the bar and the chrome's items around the view.
 // The page host is asked once (`usePageView`), so the frame knows the view's area before the view renders. The view
-// keeps one place in the tree whatever the frame shows around it, so it keeps its state. When an app's own view fails,
-// the chrome puts its own items back, the account among them, so the way Home stays with the app's controls gone. The
-// command menu's button is among the chrome's end items on a desktop (`TopBarActions`); on a phone, where those leave
-// the title only its least room, it is the frame's first item in the bar, folding into ⋯ after every screen's. A page
-// no app draws gets its title (`TargetTitle`, shown in the bar) and view in one `ThingTitleScope`, so a thing's
-// Settings face's Rename row starts the title's edit. The page's holds (`pageHold`) render here, outside every view,
-// for the page's life, inside the title bar's state and after the chrome: a hold's `TitleBarItem` shows in the bar on
-// every page, after the app's and the screen's items in tree order, so it folds into ⋯ before them. The modal route the
-// address names (`ModalRouteHost`) is drawn over whatever the frame shows, from the page's start; the frame reads only
-// the page's part of the address and keeps the main area's history entries apart (`EntryScroll`), so a modal route
-// opened, changed or closed renders nothing of the frame or the page.
+// keeps one place in the tree whatever the frame shows around it, so it keeps its state. The bar holds the chrome's
+// statuses and the account at its end, the same for every app, and the items the page puts in it (`TitleBarItem`).
+// An app draws the main area to its edges and insets what it draws itself; a view and an app whose view failed are
+// inset by the main area's padding. The page's holds (`pageHold`) render here, outside every view, for the page's life,
+// inside the title bar's state and after the chrome: a hold's `TitleBarItem` shows in the bar on every page, after the
+// app's and the screen's items in tree order, so it folds into ⋯ before them. The modal route the address names
+// (`ModalRouteHost`) is drawn over whatever the frame shows, from the page's start; the frame reads only the page's part
+// of the address and keeps the main area's history entries apart (`EntryScroll`), so a modal route opened, changed or
+// closed renders nothing of the frame or the page.
 
 import { EmptyState, Layout } from "@earendil-works/elanor-react";
 import {
@@ -22,7 +20,6 @@ import {
 	usePageView,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
-import { CommandMenuButton } from "@earendil-works/p4/v1/web/commands";
 import {
 	CommandScopeProvider,
 	PageHolds,
@@ -31,9 +28,7 @@ import {
 	useMainCommandScope,
 	useRoute,
 } from "@earendil-works/p4/v1/web/kit";
-import { ThingTitleScope, useThingTitleScope } from "@earendil-works/p4/v1/web/things";
-import { type ReactNode, type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AppSwitcherPart } from "./app-switcher.tsx";
+import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ChromeChoice } from "./chrome-choice.ts";
 import { PageCommands } from "./commands.tsx";
 import { DesktopCorner, PhoneCorner } from "./corner-button.tsx";
@@ -44,10 +39,8 @@ import { messages } from "./messages.ts";
 import { ModalRouteHost } from "./modal-route-host.tsx";
 import { PhoneBarActions } from "./phone-bar.tsx";
 import { usePluginsChip } from "./plugins-chip.tsx";
-import { OwnBar, ShownPage } from "./shown-page.ts";
-import { TargetTitle } from "./target-title.tsx";
+import { ShownPage } from "./shown-page.ts";
 import { TitleBar, TitleBarProvider } from "./title-bar.tsx";
-import { TitleBarItemPart } from "./title-bar-items.tsx";
 import { TopBarActions } from "./top-bar.tsx";
 import { ViewBoundary } from "./view-boundary.tsx";
 
@@ -108,20 +101,9 @@ function Chrome() {
 		[mainScope],
 	);
 	const whole = (page.kind === "target" && page.area === "page") || bare;
-	// Whether the page's view failed (`ViewBoundary`): an app that places the chrome's items itself placed them in that
-	// view, so the chrome puts its own into the bar while the failure shows.
+	// Whether the page's view failed (`ViewBoundary`): the failure is said in the main area's padding, an app's too.
 	const [failed, setFailed] = useState(false);
-	const own = !whole && !failed && page.kind === "app" && page.app.frame === "own";
-	// What an app placing the chrome's items gets: one object while the chip's state is the same, so its menu renders
-	// only for a change.
-	const ownBar = useMemo(() => ({ chip }), [chip]);
-	// The chrome's own items, but for an app that places them itself.
-	const items = own
-		? undefined
-		: {
-				start: <AppSwitcherPart />,
-				end: narrow ? <PhoneBarActions chip={chip} /> : <TopBarActions chip={chip} />,
-			};
+	const inset = failed || page.kind !== "app";
 	return (
 		<ShownPage.Provider value={page}>
 			{/* Outside the main area: the page-level commands that read the shown page (Switch app). */}
@@ -129,34 +111,27 @@ function Chrome() {
 			<Layout.Root
 				className={styles.frame}
 				data-area={whole ? "page" : "main"}
-				data-bar={own ? "own" : undefined}
 				data-frame={page.kind}
+				data-inset={inset ? "" : undefined}
 			>
-				{whole ? null : <TitleBar chrome={items} form={narrow ? "phone" : "desktop"} />}
+				{whole ? null : (
+					<TitleBar
+						end={narrow ? <PhoneBarActions chip={chip} /> : <TopBarActions chip={chip} />}
+						form={narrow ? "phone" : "desktop"}
+					/>
+				)}
 				<Layout.Main className={styles.main} ref={mainRef}>
 					<CommandScopeProvider scope={mainScope}>
 						<ChromeChoice.Provider value={setSaid}>
-							<OwnBar.Provider value={own ? ownBar : undefined}>
-								{/* A phone's end items have no room left beside the title: there the command menu's button is the
-								frame's first item, before the screen's, so it folds into ⋯ last. */}
-								{narrow && !own ? (
-									<TitleBarItemPart>
-										<CommandMenuButton />
-									</TitleBarItemPart>
-								) : null}
-								<TitleScope>
-									{page.kind === "target" && !whole ? <TargetTitle page={page} /> : null}
-									<ViewBoundary
-										code={[route, codeOf(page), components]}
-										details={t("details")}
-										onFailed={setFailed}
-										title={t("stopped")}
-										what="the page's view"
-									>
-										<Shown current={page === next} page={page} />
-									</ViewBoundary>
-								</TitleScope>
-							</OwnBar.Provider>
+							<ViewBoundary
+								code={[route, codeOf(page), components]}
+								details={t("details")}
+								onFailed={setFailed}
+								title={t("stopped")}
+								what="the page's view"
+							>
+								<Shown current={page === next} page={page} />
+							</ViewBoundary>
 						</ChromeChoice.Provider>
 					</CommandScopeProvider>
 				</Layout.Main>
@@ -175,14 +150,6 @@ function Chrome() {
 function EntryScroll({ main, shows }: { readonly main: RefObject<HTMLElement | null>; readonly shows: MainShows }) {
 	useEntryScroll(main, shows);
 	return null;
-}
-
-/**
- * The scope where a thing's title in the title bar (`TargetTitle`) and the Rename row of the Settings face below it,
- * starting its edit, meet; a state of its own, so a title coming or going renders it alone.
- */
-function TitleScope({ children }: { readonly children: ReactNode }) {
-	return <ThingTitleScope.Provider value={useThingTitleScope()}>{children}</ThingTitleScope.Provider>;
 }
 
 /**

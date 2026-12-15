@@ -1,42 +1,16 @@
-// A thing's or a place's name as the title of its Settings face and of a host's header that titles that face
-// (`ThingTitle`, `WorkspaceTitle`, behind `/v1/web`'s tokens), through the one in-place title (`TitleInPlace`).
+// A thing's or a place's name as the title of its Settings face, through the one in-place title (`TitleInPlace`).
 // A thing's renamable title registers the start of its edit in the scope around it while mounted (`title-scope.ts`), so
 // its Settings face's Rename row starts it.
 
-import type { ManagedRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
-import { locatedThing, useLocate, useNames, useWorkspace } from "@earendil-works/p4/v1/web";
+import type { ManagedRow, WorkspaceId } from "@earendil-works/p4/v1";
+import { useNames, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useMemo, useState } from "react";
 import { TitleInPlace } from "./title-in-place.tsx";
 import { useTitleStart } from "./title-scope.ts";
 import { INFO } from "./workspace-info.ts";
 
-/**
- * Thing `thing`'s name as seen from `workspace`, for a host's header that titles its Settings face: plain text in the
- * header's type, pressed (where the workspace gives Rename) a text field in place, as the face's own title.
- */
-export function ThingTitle({ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing: ThingId }) {
-	const located = useLocate({ kind: "thing", workspace, thing });
-	const row = locatedThing(located);
-	return row === undefined ? null : <Name inline row={row} workspace={workspace} />;
-}
-
-/**
- * Place `workspace`'s name, for a host's header that titles its Settings face (a place's, a session's): plain text in
- * the header's type, pressed (with the place's Rename) a text field in place.
- */
-export function WorkspaceTitle({ workspace }: { readonly workspace: WorkspaceId }) {
-	return <PlaceName inline workspace={workspace} />;
-}
-
 /** The place's name as the title (the root's word for the root); with its Rename, renamed in place, never the root. */
-export function PlaceName({
-	workspace,
-	inline = false,
-}: {
-	readonly workspace: WorkspaceId;
-	/** In a host's header: the header's own type, not a heading of the face's. */
-	readonly inline?: boolean;
-}) {
+export function PlaceName({ workspace }: { readonly workspace: WorkspaceId }) {
 	const held = useWorkspace(workspace, INFO);
 	const ready = held.kind === "ready" ? held.held : undefined;
 	const info = ready?.data.info;
@@ -46,7 +20,6 @@ export function PlaceName({
 	if (info === undefined) return null;
 	return (
 		<TitleInPlace
-			inline={inline}
 			name={names.place(info.kind, info.name)}
 			onRename={rename === undefined ? undefined : (name, ctx) => rename.setName({ name }, ctx)}
 		/>
@@ -57,16 +30,7 @@ export function PlaceName({
  * The thing's name as the title; with the workspace's Rename (a thing living here, let in), renamed in place, the start
  * of its edit registered in the scope around it (its Settings face's Rename row starts it).
  */
-export function Name({
-	workspace,
-	row,
-	inline = false,
-}: {
-	readonly workspace: WorkspaceId;
-	readonly row: ManagedRow;
-	/** In a host's header: the header's own type, not a heading of the face's. */
-	readonly inline?: boolean;
-}) {
+export function Name({ workspace, row }: { readonly workspace: WorkspaceId; readonly row: ManagedRow }) {
 	const names = useNames();
 	const held = useWorkspace(workspace, NO_READ);
 	const rename =
@@ -78,7 +42,6 @@ export function Name({
 	return (
 		<TitleInPlace
 			draft={draft}
-			inline={inline}
 			name={name}
 			onRename={
 				rename === undefined ? undefined : (name, ctx) => rename.renameThing({ thing: row.thing, name }, ctx)

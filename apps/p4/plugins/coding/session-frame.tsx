@@ -1,16 +1,17 @@
 // The session frame (target §20): the main area for a session in the coding app, bound to one of its conversations.
 // Each conversation's area is stored on its own per person, device and session, so going to a subagent and back shows
 // each one's layout again. A reader who may not write (Send) gets no composer, whichever composer `Components` has.
-// Only the main conversation's answers mark the session read. Archived or gone for the reader, it is "Not available"
-// in place, the address kept.
+// Only the main conversation's answers mark the session read; showing it holds the session's presence (the reader is
+// here). Archived or gone for the reader, it is "Not available" in place, the address kept.
 //
 // Placed by another app (`PlacedSessionFrame`), it keeps its focused view and conversation in its own state, never the
-// address: no history step, Back is the placing app's.
+// address: no history step, Back is the placing app's; there it has a header of its own (`SessionHeader`), which the
+// coding app's own session screen has not: the window's title bar names no screen and the rail shows where it is.
 
 import { Notice, Skeleton } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { AgentConversation } from "@earendil-works/p4/v1/sessions";
+import { AgentConversation, SessionPresence } from "@earendil-works/p4/v1/sessions";
 import {
 	ErrorLine,
 	NotAvailable,
@@ -42,18 +43,20 @@ import {
 	TranscriptDock,
 	useMarkRead,
 } from "@earendil-works/p4/v1/web/transcript";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { addressedMessage, type CodingRoute, codingRoute } from "./app-route.ts";
 import { Areas, areaPart, type StoredArea } from "./area-grid.ts";
 import { useAreaMoves } from "./area-moves.ts";
 import styles from "./coding.module.css";
 import type { SessionFrameProps } from "./contract.web.ts";
-import { HeaderPlace } from "./main-header.tsx";
 import { SidePanelCommand } from "./pane-commands.tsx";
 import { SessionArea } from "./session-area.tsx";
 import { SessionHeader } from "./session-header.tsx";
 import { type FrameParts, frameParts } from "./session-parts.ts";
 import { SessionThings, useSessionThings } from "./session-things.tsx";
+
+/** Where the frame is drawn: in the coding app, or placed by another app, which gives it its header. */
+const FramePlace = createContext<"app" | "placed">("app");
 
 /** Session `session`'s frame placed by another app: `SessionFrame`'s implementation (see the file's head). */
 export function PlacedSessionFrame({ session }: SessionFrameProps) {
@@ -66,11 +69,11 @@ function Placed({ session }: SessionFrameProps) {
 	const [piece, setPiece] = useState<readonly string[]>([]);
 	const route = useHostedRoute(codingRoute, piece, setPiece);
 	return (
-		<HeaderPlace.Provider value="frame">
+		<FramePlace.Provider value="placed">
 			<div className={styles.placed}>
 				<RoutedSessionFrame route={route} session={session} />
 			</div>
-		</HeaderPlace.Provider>
+		</FramePlace.Provider>
 	);
 }
 
@@ -158,6 +161,9 @@ function FrameBody({
 	readonly area: StoredArea;
 }) {
 	const moves = useAreaMoves(route, bound, parts.side, area);
+	const placed = useContext(FramePlace) === "placed";
+	// Showing the session is being here (`SessionPresence`), with or without a header to say who else is.
+	useHeld(SessionPresence, { session }, NO_READ);
 	const things = useSessionThings(session);
 	const thingsButton = useMemo(
 		() =>
@@ -227,13 +233,15 @@ function FrameBody({
 		<OpenConversationProvider value={open}>
 			<SessionSideProvider value={moves.side}>
 				<div className={styles.frame} data-coding-session={session}>
-					<SessionHeader
-						conversation={shown}
-						items={parts.header}
-						session={session}
-						subagent={subagent}
-						things={moves.narrow ? undefined : thingsButton}
-					/>
+					{placed ? (
+						<SessionHeader
+							conversation={shown}
+							items={parts.header}
+							session={session}
+							subagent={subagent}
+							things={moves.narrow ? undefined : thingsButton}
+						/>
+					) : null}
 					<SessionArea
 						conversation={shown}
 						entries={parts.side}

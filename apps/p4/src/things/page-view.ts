@@ -92,7 +92,7 @@ export type PageContent =
 
 /**
  * What the page shows for its address, the address replaced in place where it doesn't name its screen. A reading: any
- * number of callers (the frame, the switcher an app places) answer the same.
+ * number of callers (the frame, a second reader) answer the same.
  */
 export function usePageView(): PageShown {
 	const route = useRoute();

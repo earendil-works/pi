@@ -174,7 +174,7 @@ first apply; a release records none, its code changes by an upgrade).
   `search` (the derived transcript index in `server/search.sqlite` under the data directory, created or replaced only
   at server startup and kept out of Radius backups);
   `layout` (the pane grid); `preferences` (versioned personal values, their controls and the sections plugins add to the person's settings); `chrome` (the page's
-  frame, the app switcher and the app tiles, the person's settings, personal appearance and language); `home` (the home app: a
+  frame, the title bar and the app tiles, the person's settings, personal appearance and language); `home` (the home app: a
   fresh Pi's home, the Pi Roam intro, the app tiles and the first-start cards); `host-bridge` (the page's side of the channel to the desktop
   apps and the Radius shell, the script a page with no sign-in runs to tell its host, `signed-out.ts`, and the fixture
   every host's tests load, `spec/fixture/`); `coding` (the coding app and its workspace kinds);

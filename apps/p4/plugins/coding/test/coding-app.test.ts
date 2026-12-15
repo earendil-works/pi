@@ -1,13 +1,14 @@
 // The coding app in a browser on the real server: the session, the project and the start drawn on a phone (the
 // session's real composer and transcript, the project's start in its folder, the drawer); a session archived while
-// shown going up to its place, its row back after Restore; Settings' path with its More on a phone; a guest below Pi
+// shown going up to its place, its row back after Restore; a session's Settings face from its rail row's ⋯ on a phone,
+// its own head naming it and its way up to the parent's Settings; a guest below Pi
 // drawn in the app; a project made with the rail's + New (its folder picked in the folder picker) opened in the app. A
 // place's Settings face in the app: no Move, Archive or Delete (its rail row has them), a thing's row opening the
 // thing's Settings face in one step, its ⋯ the row sheet without a Settings row; the thing's face with Rename (the
-// header's title edited in place), Move and Delete; a thing nobody is let in on (Global's Subagents) opening its face
+// face's own head's name edited in place), Move and Delete; a thing nobody is let in on (Global's Subagents) opening its face
 // from its row too, with no ⋯. The app fills the page's main area below the bar, in a browser and in an app's titlebar
-// area (ERNDL-1186). The address's choices, the main area by focus, the start screen's bar, Settings' path on a
-// desktop, + New here and the first-login ask are page stand-ins' (`coding-app.test.tsx`, ERNDL-1768).
+// area (ERNDL-1186). The address's choices, the main area by focus, the start screen's bar, a Settings face's head on
+// a desktop, + New here and the first-login ask are page stand-ins' (`coding-app.test.tsx`, ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -84,7 +85,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { browser } = w.page;
 			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
-			await browser.wait(`document.querySelector("[data-coding-session-header]") !== null`);
+			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
 			const archived = (value: boolean) =>
 				w.store((store, ctx) => store.setArchived({ parent: w.p3, workspace: w.deployFix, archived: value }, ctx));
 			await archived(true);
@@ -101,33 +102,29 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("Settings shows the session path, links to parent Settings and closes back to the session (phone)", async () => {
+	it("a session's Settings face from its rail row's ⋯ names it in its own head, its way up to the parent's (phone)", async () => {
 		const w = await codingWorld(PHONE, "dark");
 		try {
 			const { browser } = w.page;
 			const session = w.at([w.pi, w.p3, w.deployFix]);
 			await w.page.open(session);
-			// The session's Settings from its rail row's ⋯ in the drawer (its header has no gear).
 			// The session drawn for good first: its arrival closes a drawer opened before it.
 			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
 			await browser.settled("[data-coding-rail-open]");
 			await browser.click("[data-coding-rail-open]");
+			// The drawer slides in: click its ⋯ once it stopped moving with its rail drawn.
+			await browser.settled("[data-coding-drawer]");
 			await browser.wait(`document.querySelector("[data-coding-drawer] [data-coding-rail]") !== null`);
-			// The drawer slides in: click its ⋯ once it stopped moving.
-			await browser.settled(`[data-coding-drawer] [data-coding-row='${w.deployFix}'] ~ [data-coding-more]`);
+			await browser.settled("[data-coding-drawer]");
 			await browser.click(`[data-coding-drawer] [data-coding-row='${w.deployFix}'] ~ [data-coding-more]`);
 			await browser.click("[data-coding-action='pi.coding.settings']");
-			const path = "[data-things-settings-path]";
-			await browser.wait(`document.querySelector("${path} [aria-current]")?.textContent === "Deploy fix"`);
-			assert.equal(await browser.evaluate(`document.querySelector("[data-things-settings-up]") === null`), true);
-			await browser.screenshot(join(SHOTS, "coding-settings-phone.png"));
-			await browser.click("[data-things-settings-more]");
-			await browser.click(`[data-things-ancestor="${w.p3}"]`);
-			await browser.wait(`document.querySelector('[data-things-workspace-settings="${w.p3}"]') !== null`);
-			await browser.click("[data-coding-settings-close]");
+			const face = `[data-coding-hosted-settings] [data-things-workspace-settings="${w.deployFix}"]`;
 			await browser.wait(
-				`location.pathname + location.search === ${JSON.stringify(session)} && document.querySelector("[data-coding-session]") !== null`,
+				`document.querySelector(${JSON.stringify(`${face} [data-things-head]`)})?.textContent.includes("Deploy fix") === true`,
 			);
+			await browser.screenshot(join(SHOTS, "coding-settings-phone.png"));
+			await browser.click(`${face} [data-things-settings-up="${w.p3}"]`);
+			await browser.wait(`document.querySelector('[data-things-workspace-settings="${w.p3}"]') !== null`);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
@@ -179,18 +176,18 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await absent("[data-things-row-open]"), true, "no Settings row on the sheet");
 				await browser.back();
 				await browser.wait(`document.querySelector("[data-things-thing-sheet]") === null`);
-				// The thing's face: Rename starts the header's title's edit; Move and Delete there too.
+				// The thing's face: Rename starts the edit of its own head's name; Move and Delete there too.
 				await browser.click(`[data-things-row="${notebook}"]`);
 				await here(thing);
 				await browser.wait(`document.querySelector("[data-things-manage] [data-things-move-open]") !== null`);
 				await browser.click("[data-things-manage] [data-things-rename-start]");
-				const field = "[data-things-settings-path] [data-things-rename]";
+				const field = "[data-coding-hosted-settings] [data-things-head] [data-things-rename]";
 				await browser.wait(`document.activeElement?.matches(${JSON.stringify(field)}) === true`);
 				await browser.evaluate(`document.querySelector(${JSON.stringify(field)}).select()`);
 				await browser.call("Input.insertText", { text: "Plan B" });
 				await browser.enter();
 				await browser.wait(
-					`document.querySelector("[data-things-settings-path] [aria-current]")?.textContent === "Plan B"`,
+					`document.querySelector("[data-coding-hosted-settings] [data-things-head]")?.textContent.includes("Plan B") === true`,
 				);
 				await browser.click("[data-things-manage] [data-things-delete]");
 				await browser.click("[data-things-confirm-delete] [data-things-confirm-go]");
@@ -234,10 +231,10 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 				);
 				assert.equal((await browser.history()).index, before + 1, "one step");
 				assert.equal(
-					await browser.evaluate<string>(
-						`document.querySelector("[data-things-settings-path] [aria-current]").textContent`,
+					await browser.evaluate<boolean>(
+						`document.querySelector("[data-coding-hosted-settings] [data-things-head]").textContent.includes("Subagents")`,
 					),
-					"Subagents",
+					true,
 				);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);

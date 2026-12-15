@@ -15,8 +15,6 @@ export const catalog = {
 		opensWith: "Öffnen mit",
 		opensWithDefault: "Standardansicht",
 		opensWithAbove: (app: string) => `Geerbt: ${app}`,
-		settings: "Einstellungen",
-		settingsPath: "Einstellungspfad",
 		settingsOf: (name: string) => `Einstellungen von ${name}`,
 		settingsUp: (place: string) => `Einstellungen von ${place}`,
 		archive: "Archivieren",

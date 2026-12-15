@@ -5,7 +5,7 @@
 // back, and a pick from it replaces the sheet's entry with the new page (the apps sheet's app, arriving and then
 // resolved in place, and its own modal route). End to end at both widths: from Home or a whole-page view, the account's
 // link, or a sheet or a menu and a pick, Back, Back leaves the page's entries (the account's own modal route, the
-// switcher's app, the corner's app). Forward onto a closed sheet's entry after a reload at a width that mounts no sheet
+// corner's app). Forward onto a closed sheet's entry after a reload at a width that mounts no sheet
 // goes back to its base, and with an address typed while a sheet was open (a place's Settings face, drawn by no app,
 // its address never corrected), Back then Forward reaches the typed page. Nothing waits for a paint or a closed menu:
 // with the page's animation frames held, a pick navigates and a sheet's entry is pushed in the task of the click, and
@@ -121,20 +121,6 @@ describe("the chrome's history, end to end", { skip: BROWSER_SKIP }, () => {
 						ready: "[data-account]",
 						clicks: ["[data-account]"],
 						to: meOver("/?app=p4-test-app.global"),
-					}),
-				{ viewport },
-			);
-		});
-
-		it(`Home, an app from the switcher, Back, Back leaves the page on ${width}`, async () => {
-			await chromePage(
-				"anna",
-				(page) =>
-					roundTrip(page, {
-						start: "/?app=p4-test-app.global",
-						ready: "[data-switcher]",
-						clicks: ["[data-switcher]", `[data-switcher-popup] [data-switcher-app="p4-test-app.app"]`],
-						to: "/?app=p4-test-app.app",
 					}),
 				{ viewport },
 			);

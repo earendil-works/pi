@@ -19,9 +19,7 @@ export const page = thingsPlugin.messages(
 			opensWithDefault: "Its default view",
 			// Opens with's default where an Opens with above names an app (it holds below), and its two groups.
 			opensWithAbove: (app: string) => `Inherited: ${app}`,
-			settings: "Settings",
 			// The Settings path's menu of the places above, folded (`settings-path.tsx`).
-			settingsPath: "Settings path",
 			settingsOf: (name: string) => `Settings of ${name}`,
 			// The Settings face's way up: the Settings of the place it is seen from, or of a place's parent.
 			settingsUp: (place: string) => `${place} Settings`,

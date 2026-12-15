@@ -1,17 +1,15 @@
 // The test app's page (the proof of the route API; test code, plain elements with `data-` hooks; the page's one slot is
 // `test-frame`'s, or the chrome's in the chrome's tests): the app `p4-test-app.unlisted` (registered first, not listed:
-// no switcher, tile or Opens with offers it, nor is it home's first app), the app `p4-test-app.global` (home's first by
+// no app list, tile or Opens with offers it, nor is it home's first app), the app `p4-test-app.global` (home's first by
 // plugin name; `test-home` brings a second), the app `p4-test-app.app`, which its workspace kind `p4-test-app.app`
 // opens with (its `making`, `server.ts`) and which shows only targets with a workspace of that kind on their path
 // (elsewhere `AppCannotShow`), the app `p4-test-app.kiosk` (not listed; it decides on the chrome, `frame: "app"`:
-// hidden at its piece `hidden`, shown at `shown`, never said at `silent`), the app `p4-test-app.own` (not listed; it
-// places the chrome's items itself, `frame: "own"`: the chrome's `AppSwitcher` in its first title bar item, its
-// `ChromeMenu`, its title, `TitleBarTitle`, an item, `Account` in the last; at its piece `second` a second title after
-// it; it throws at its piece `throws`), and
+// hidden at its piece `hidden`, shown at `shown`, never said at `silent`), the app `p4-test-app.filled` (not listed;
+// it fills the title bar with two items; it throws at its piece `throws`), and
 // the app `p4-test-app.nested`, which `p4-test-app.nested` workspaces open with (its Settings piece `settings`, drawing
 // the focus's Settings face), each
 // printing its `AppProps` and hosting the all-workspace view `p4-test-app.items` (a nested pane layout of two panes;
-// a title bar item and title of its own, shown only while it is the page's top view) for a workspace focus: the
+// a title bar item of its own, shown only while it is the page's top view) for a workspace focus: the
 // app's tab, then the items' focused pane, in one address; each with an opening probe
 // (`useLinks().open` of an id typed in, naming no destination, the view `p4-test-app.wide`, the target's defaults or
 // its Settings face; `useLinks().replace` naming none). The
@@ -20,8 +18,8 @@
 // (never nests), `p4-test-app.sheets` (two nested sheets and a pick that finishes them, `useSheet`),
 // `p4-test-app.whole` (the whole page), `p4-test-app.throws` (it throws while it renders), and `p4-test-app.kids`,
 // offered on `p4-test-app.child` workspaces only (`kinds`). Persons and groups open in the things plugin's own views
-// (`pi.things.person`, `pi.things.group`). The global app at its piece `bar` fills the title bar with a title and
-// wide items, one of them mounted later though declared first.
+// (`pi.things.person`, `pi.things.group`). The global app at its piece `bar` fills the title bar with wide items, one
+// of them mounted later though declared first.
 
 import { defineFacet, type PersonId, Translations, type ViewId, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
@@ -43,14 +41,7 @@ import {
 	workspacePage,
 	workspaceView,
 } from "@earendil-works/p4/v1/web";
-import {
-	Account,
-	AppSwitcher,
-	ChromeMenu,
-	TitleBarItem,
-	TitleBarTitle,
-	useChrome,
-} from "@earendil-works/p4/v1/web/chrome";
+import { TitleBarItem, useChrome } from "@earendil-works/p4/v1/web/chrome";
 import {
 	activatePane,
 	applyPaneEdit,
@@ -68,11 +59,11 @@ import {
 	TestApp,
 	TestAppApp,
 	TestChild,
+	TestFilledApp,
 	TestKioskApp,
 	TestNested,
 	TestNestedApp,
 	TestOther,
-	TestOwnApp,
 } from "./contract.ts";
 import { testAppPlugin } from "./plugin.ts";
 import { testAppWeb } from "./web-plugin.ts";
@@ -88,7 +79,7 @@ const messages = testAppPlugin.messages({
 		kiosk: "Kiosk",
 		nested: "Nested",
 		other: "Other",
-		own: "Own",
+		filled: "Filled",
 		sheets: "Sheets",
 		solo: "Solo",
 		tabs: "Tabs",
@@ -104,7 +95,7 @@ const title = (key: Parameters<typeof messages.message>[0]) => messages.message(
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
-	// An app no switcher, tile or Opens with lists, registered first: home's first app is the first listed one.
+	// An app no app list, tile or Opens with lists, registered first: home's first app is the first listed one.
 	appView(self, {
 		id: testAppPlugin.app("unlisted"),
 		title: title("unlisted"),
@@ -131,7 +122,7 @@ export default defineFacet((_host, self) => {
 		route: ONE,
 		settingsPiece: "settings",
 	});
-	// It decides on the chrome by its piece; not listed, so no switcher or tile of another test shows it.
+	// It decides on the chrome by its piece; not listed, so no app list or tile of another test shows it.
 	appView(self, {
 		id: TestKioskApp,
 		title: title("kiosk"),
@@ -141,15 +132,14 @@ export default defineFacet((_host, self) => {
 		listed: false,
 		frame: "app",
 	});
-	// It places the chrome's items in the title bar itself at both widths.
+	// It fills the title bar with its items.
 	appView(self, {
-		id: TestOwnApp,
-		title: title("own"),
+		id: TestFilledApp,
+		title: title("filled"),
 		icon: FolderIcon,
-		component: OwnBar,
+		component: FilledApp,
 		route: ONE,
 		listed: false,
-		frame: "own",
 	});
 	workspacePage(self, TestApp, { title: title("app"), icon: FolderIcon });
 	workspacePage(self, TestNested, { title: title("nested"), icon: FolderIcon });
@@ -218,58 +208,41 @@ function KioskApp(props: AppProps<string | undefined>) {
 	return said === "shown" || said === "hidden" ? <SaysChrome visible={said === "shown"}>{probe}</SaysChrome> : probe;
 }
 
-/** The own app's command, handled by a title bar item's button at its piece `command`. */
-export const OwnCommand: Command = { id: testAppPlugin.id("own-command"), title: messages.message("own") };
+/** The filled app's command, handled by a title bar item's button at its piece `command`. */
+export const FilledCommand: Command = { id: testAppPlugin.id("filled-command"), title: messages.message("filled") };
 
-/** A title bar item's button handling `OwnCommand`. */
+/** A title bar item's button handling `FilledCommand`. */
 function ItemCommand() {
-	useCommand(OwnCommand, () => undefined);
+	useCommand(FilledCommand, () => undefined);
 	return (
-		<button type="button" data-own-command="">
+		<button type="button" data-filled-command="">
 			command
 		</button>
 	);
 }
 
-/** A title and a subtitle longer than any bar. */
-const LONG = "A rather long name for a screen, ".repeat(8);
-
 /**
- * The app placing the chrome's items itself: the chrome's switcher in its first item (`data-own-bar`, a marker
- * `data-own-extra` in it at its piece `extra`), the chrome's menu, its title, an item (`data-own-action`), the account
- * in its last item, over its probe; at its piece `second` a second title (`data-own-second`), at its piece `long` a
- * long title and subtitle; it throws while it renders at its piece `throws`.
+ * The app filling the title bar: its first item (`data-filled-bar`, a marker `data-filled-extra` in it at its piece
+ * `extra`), a second item (`data-filled-action`), over its probe; at its piece `command` an item handling
+ * `FilledCommand` between them; it throws while it renders at its piece `throws`.
  */
-function OwnBar(props: AppProps<string | undefined>) {
-	if (props.route.value === "throws") throw new Error(`${TestOwnApp} threw`);
+function FilledApp(props: AppProps<string | undefined>) {
+	if (props.route.value === "throws") throw new Error(`${TestFilledApp} threw`);
 	return (
 		<>
 			<TitleBarItem>
-				<span data-own-bar="">
-					<AppSwitcher />
-				</span>
-				{props.route.value === "extra" ? <span data-own-extra="">extra</span> : null}
+				<span data-filled-bar="">first</span>
+				{props.route.value === "extra" ? <span data-filled-extra="">extra</span> : null}
 			</TitleBarItem>
-			<ChromeMenu />
 			{props.route.value === "command" ? (
 				<TitleBarItem>
 					<ItemCommand />
 				</TitleBarItem>
 			) : null}
-			<TitleBarTitle
-				subtitle={<span data-own-subtitle="">{props.route.value === "long" ? LONG : "sub"}</span>}
-				title={<span data-own-title="">{props.route.value === "long" ? LONG : "Own"}</span>}
-			/>
-			{props.route.value === "second" ? <TitleBarTitle title={<span data-own-second="">Second</span>} /> : null}
 			<TitleBarItem>
-				<span data-own-action="">a</span>
+				<span data-filled-action="">a</span>
 			</TitleBarItem>
-			<TitleBarItem>
-				<span data-own-account="">
-					<Account />
-				</span>
-			</TitleBarItem>
-			<AppProbe {...props} app={TestOwnApp} />
+			<AppProbe {...props} app={TestFilledApp} />
 		</>
 	);
 }
@@ -294,7 +267,7 @@ function GlobalApp(props: AppProps<string | undefined>) {
 const BAR_ITEMS = ["a", "b", "c", "d", "e", "f"] as const;
 
 /**
- * A title (`data-bar-title`) and wide items (`data-bar-item`, each a button marking itself `data-bar-pressed` when
+ * Wide items (`data-bar-item`, each a button marking itself `data-bar-pressed` when
  * pressed), one declared first but mounted only once `data-bar-add` is pressed (`late`), the last one deeper
  * (`f`), and one opening a popup of its own (`data-bar-popup`, `aria-haspopup`).
  */
@@ -302,7 +275,6 @@ function BarItems() {
 	const [late, setLate] = useState(false);
 	return (
 		<>
-			<TitleBarTitle title={<span data-bar-title="">Items</span>} />
 			{late ? <BarItem name="late" /> : null}
 			{BAR_ITEMS.slice(0, -1).map((name) => (
 				<BarItem key={name} name={name} />
@@ -331,7 +303,7 @@ function BarItem({ name }: { readonly name: string }) {
 				data-bar-item={name}
 				data-bar-pressed={pressed ? "" : undefined}
 				onClick={() => setPressed(true)}
-				style={{ inlineSize: 160 }}
+				style={{ inlineSize: 200 }}
 				type="button"
 			>
 				item {name}
@@ -566,7 +538,6 @@ function Items({ workspace, route }: WorkspaceViewProps<readonly [], string | un
 					items
 				</button>
 			</TitleBarItem>
-			<TitleBarTitle title={<span data-items-title={workspace}>Items</span>} />
 			<PaneLayout
 				panes={panes}
 				tree={tree}

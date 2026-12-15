@@ -1,22 +1,21 @@
-// The title bar's items and title (the tokens are the chrome's contract's, `/v1/web/chrome`).
+// The title bar's items (`TitleBarItem`, the chrome's contract's token, `/v1/web/chrome`).
 // An item renders where it is declared, so it keeps its context: an inert marker there tells the bar its place in tree
 // order, and its content renders into a container of its own, which the bar shows in its row or in ⋯
 // (`title-bar-fold.ts`). Only the page's top view fills the bar: inside a hosted view an item renders nothing, so a
 // pane never puts anything into the bar.
 
-import { Heading } from "@earendil-works/elanor-react";
 import { createPortal } from "@earendil-works/p4/v1/web";
 import { useCommandScopeMark, useHostedView } from "@earendil-works/p4/v1/web/kit";
-import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import styles from "./title-bar.module.css";
 import { useTitleBar } from "./title-bar.tsx";
 
 /** `children` in the title bar (see the file's head). */
 export function TitleBarItemPart({ children }: { readonly children: ReactNode }) {
-	const { targets, mountItem } = useTitleBar();
+	const { row, mountItem } = useTitleBar();
 	const hosted = useHostedView();
 	const mark = useCommandScopeMark();
-	const drawn = !hosted && targets.row !== null;
+	const drawn = !hosted && row !== null;
 	// One container for the item's life: the bar moves it between its row and ⋯, its content staying mounted.
 	const [container] = useState(itemContainer);
 	const marker = useRef<HTMLTemplateElement>(null);
@@ -47,36 +46,4 @@ function itemContainer(): HTMLElement {
 	container.className = styles.item ?? "";
 	container.dataset.titleBarItem = "";
 	return container;
-}
-
-/** The page's title in the title bar: `icon`, `title`, `subtitle` beside it (under it on a phone); the latest shows. */
-export function TitleBarTitlePart({
-	title,
-	subtitle,
-	icon,
-}: {
-	readonly title: ReactNode;
-	readonly subtitle?: ReactNode;
-	readonly icon?: ReactNode;
-}) {
-	const bar = useTitleBar();
-	const hosted = useHostedView();
-	const id = useId();
-	const { mountTitle } = bar;
-	// Mounted before paint, so a screen's title replaces the last one in the frame it comes in.
-	useLayoutEffect(() => (hosted ? undefined : mountTitle(id)), [hosted, mountTitle, id]);
-	const target = bar.targets.title;
-	if (hosted || target === null || bar.title !== id) return null;
-	return createPortal(
-		<div className={styles.titleBlock} data-title-bar-title="">
-			<span className={styles.titleLine}>
-				{icon === undefined || icon === null ? null : <span className={styles.icon}>{icon}</span>}
-				<Heading className={styles.heading} level={1} size={6}>
-					{title}
-				</Heading>
-			</span>
-			{subtitle === undefined || subtitle === null ? null : <span className={styles.subtitle}>{subtitle}</span>}
-		</div>,
-		target,
-	);
 }

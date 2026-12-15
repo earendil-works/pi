@@ -1,8 +1,8 @@
-// The switcher's view of a place in another app, in a browser, on a desktop and on a phone: a reload keeps the view
-// (the address names it); an old `?pick=` address names nothing, so the page resolves the place's own app in place (no
-// step); π goes Home. An entry showing the place in another app and lasting until a move reaches a workspace opening
-// with another app, Back and Forward stepping through each, is `switcher-view.stand-ins.test.tsx`'s (ERNDL-1768). Skipped
-// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// A place shown in another app (`?app=`), in a browser, on a desktop and on a phone: a reload keeps the view (the
+// address names it); an old `?pick=` address names nothing, so the page resolves the place's own app in place (no
+// step). An entry showing the place in another app and lasting until a move reaches a workspace opening with another
+// app, Back and Forward stepping through each, is `switcher-view.stand-ins.test.tsx`'s (ERNDL-1768). Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -29,9 +29,9 @@ async function index(page: OpenedPage): Promise<number> {
 	return (await page.browser.history()).index;
 }
 
-describe("the switcher's view of a place in another app", { skip: BROWSER_SKIP }, () => {
+describe("a place shown in another app", { skip: BROWSER_SKIP }, () => {
 	for (const look of LOOKS) {
-		it(`keeps the view over a reload; an old ?pick= resolves to the place's own app in place; π goes Home (${look.name})`, async () => {
+		it(`keeps the view over a reload; an old ?pick= resolves to the place's own app in place (${look.name})`, async () => {
 			await chromePage(
 				"anna",
 				async (page, { pi, A, N }) => {
@@ -44,11 +44,6 @@ describe("the switcher's view of a place in another app", { skip: BROWSER_SKIP }
 					const opened = await index(page);
 					await at(page, pathTo([pi, A, N], `?app=${NESTED}`));
 					assert.equal(await index(page), opened, "resolved in place, no step");
-					await page.browser.click("[data-switcher-pi]");
-					// Home names no app, so the page host resolves it: its first app, named with `?app=`.
-					await at(page, `/?app=${GLOBAL}`);
-					await page.browser.back();
-					await at(page, pathTo([pi, A, N], `?app=${NESTED}`));
 				},
 				{ viewport: look.viewport },
 			);

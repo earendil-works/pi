@@ -2,7 +2,7 @@
 // `pi.commands.log-keys`, the key log), handled by the menu's page hold at the page level; the key changes in effect
 // merged into the base's `KeyRules` (`key-rules.ts`); the command menu as the base's `CommandMenu` (where a handler's
 // `{ page }` answer goes) and the key log as its `KeyLog`; the menu's parts and its button for other plugins
-// (`CommandGroup`, `CommandItem`, `CommandMenuButton`, which the chrome places); the keys editor, a section of its own
+// (`CommandGroup`, `CommandItem`, `CommandMenuButton`, which an app places); the keys editor, a section of its own
 // in the person's settings, Keyboard shortcuts (`keys-section.tsx`); and its texts.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";

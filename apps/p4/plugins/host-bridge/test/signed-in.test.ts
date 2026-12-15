@@ -8,7 +8,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { MyPreferences } from "@earendil-works/p4/v1/preferences";
 import { BROWSER_SKIP, type Browser, DESKTOP, owner, PHONE } from "@earendil-works/p4/v1/testing";
 import { Theme } from "@earendil-works/p4/v1/web/chrome";
-import { recordFrames } from "../../../test/page-tools.ts";
+import { meOver, recordFrames } from "../../../test/page-tools.ts";
 import { eventually } from "../../../test/until.ts";
 import type { Appearance } from "../spec/schemas.ts";
 import { VERSION } from "../spec/wire.ts";
@@ -244,6 +244,14 @@ describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 	describe("framed", () => {
 		beforeEach(() => shell.openShell());
 
+		/** The account's `href` in the frame, once the chrome drew it. */
+		async function accountHref(): Promise<string | null> {
+			await shell.frameWait(`document.querySelector(${JSON.stringify(ACCOUNT)}) !== null`);
+			return shell.inFrame<string | null>(
+				`document.querySelector(${JSON.stringify(ACCOUNT)})?.getAttribute("href") ?? null`,
+			);
+		}
+
 		it("applies the shell's hello and answers ready with its number, after its route; a change is not answered", async () => {
 			await browser.evaluate("__hello()");
 			await shell.posted(`m.kind === "ready"`);
@@ -316,27 +324,26 @@ describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 
 		it("takes the shell's link base for the page's links, never one of another origin", async () => {
 			const base = `${shell.origin}/pi/acme/p1`;
-			const home = () =>
-				shell.inFrame<string | null>(`document.querySelector("[data-switcher-pi]")?.getAttribute("href") ?? null`);
-			await shell.frameWait(`document.querySelector("[data-switcher-pi]") !== null`);
+			// The account links to the person's own modal route over the page shown (Pi's Settings face).
+			const own = meOver(pi.page);
 			await browser.evaluate(`__hello(${JSON.stringify(base)})`);
 			await shell.posted(`m.kind === "ready"`);
-			await eventually(home, (href) => href === base);
+			await eventually(accountHref, (href) => href === `${base}${own}`);
 			// A link base of another origin is none: the href is the route itself.
 			await browser.evaluate(`__hello("https://evil.example/pi")`);
 			await shell.posted(`m.kind === "ready" && m.sequence === 2`);
-			const href = await eventually(home, (found) => found !== null && found !== base);
-			assert.equal(href, "/", "a link base of another origin is none");
+			const href = await eventually(accountHref, (found) => found !== null && found !== `${base}${own}`);
+			assert.equal(href, own, "a link base of another origin is none");
 		});
 
-		it("gives the switcher's π its href under the link base: Copy Link copies what Ctrl opens", async () => {
+		it("gives the account its href under the link base: Copy Link copies what Ctrl opens", async () => {
 			// What a person copies must be what a Ctrl click opens.
 			const base = `${shell.origin}/pi/acme/p1`;
 			await browser.evaluate(`__hello(${JSON.stringify(base)})`);
 			await shell.posted(`m.kind === "ready"`);
-			await shell.frameWait(`document.querySelector("[data-switcher-pi]") !== null`);
+			await eventually(accountHref, (href) => href === `${base}${meOver(pi.page)}`);
 			const ctrl = await shell.inFrame<{ href: string; prevented: boolean }>(`(() => {
-				const a = document.querySelector("[data-switcher-pi]");
+				const a = document.querySelector(${JSON.stringify(ACCOUNT)});
 				// Last on the way up, after the page's handlers (React's root): whether they left the click to the browser;
 				// then the test keeps the browser from opening the tab.
 				let prevented = true;
@@ -345,18 +352,24 @@ describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 				a.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ctrlKey: true }));
 				return { href: a.href, prevented };
 			})()`);
-			// The href is the shell's page of home, and the page leaves the Ctrl click to the browser.
-			assert.deepEqual(ctrl, { href: base, prevented: false });
+			// The href is the shell's page of the person's own modal route, and the page leaves the Ctrl click to the browser.
+			assert.deepEqual(ctrl, { href: `${base}${meOver(pi.page)}`, prevented: false });
 			// A plain click moves the page in place, to its own route (the frame's origin).
-			await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "${pi.page}", entry: "push" })`);
-			await shell.posted(`m.kind === "route" && m.key === "${pi.page}"`);
-			await shell.frameWait(`location.pathname === "${pi.page}"`);
-			await shell.inFrame(`document.querySelector("[data-switcher-pi]").click()`);
-			await shell.frameWait(`location.pathname === "/" && location.origin === ${JSON.stringify(pi.origin)}`);
+			const moved = `${pi.page}?tab=1`;
+			await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "${moved}", entry: "push" })`);
+			await shell.posted(`m.kind === "route" && m.key === "${moved}"`);
+			await eventually(accountHref, (href) => href === `${base}${meOver(moved)}`);
+			await shell.inFrame(`document.querySelector(${JSON.stringify(ACCOUNT)}).click()`);
+			await shell.frameWait(
+				`location.pathname + location.search === ${JSON.stringify(meOver(moved))} && location.origin === ${JSON.stringify(pi.origin)}`,
+			);
 			// Without a link base the href is the route itself.
 			await browser.evaluate("__hello()");
 			await shell.posted(`m.kind === "ready" && m.sequence === 2`);
-			await shell.frameWait(`document.querySelector("[data-switcher-pi]")?.getAttribute("href") === "/"`);
+			await eventually(accountHref, (href) => href === meOver(moved));
 		});
 	});
 });
+
+/** The account in the bar: a link to the person's own modal route, which the chrome draws under the link base. */
+const ACCOUNT = "[data-title-bar] [data-account]";

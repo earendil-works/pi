@@ -1,11 +1,11 @@
-// The rail's foot (`rail-foot.tsx`) on page stand-ins, with the chrome's real page facet (its `Account`) and the coding
-// app drawing the address (so ⚙ opens Settings in it, as the page's view host does): the person, a link to their own
-// modal route over the page shown (on a phone from the drawer, taking the drawer's entry; Back closes it); ⚙ for a
-// reader present at Pi, opening Pi's Settings face in the app in one push, from an open sheet (the phone's drawer) a
-// replace of the sheet's entry, pressed while open, closing on the next press; none for a reader inert at Pi, the
-// person still there; the things switch before ⚙, pressed while things show, named by what a press does, its press the
-// switch's one call and no history step, none in the compact foot (the collapsed sidebar's). The modal route opened
-// from the foot and the phone's real drawer: `rail-foot.test.ts`, in a browser.
+// The rail's foot (`rail-foot.tsx`) on page stand-ins, with the chrome's real page facet and the coding app drawing the
+// address (so ⚙ opens Settings in it, as the page's view host does): no account (the chrome's title bar has it); the
+// sidebar's collapse control the frame gives it first, then the things switch and ⚙ (the collapsed sidebar's: the
+// control over ⚙, no switch), the drawer's with no control; ⚙ for a reader present at Pi, opening Pi's Settings face in
+// the app in one push, from an open sheet (the phone's drawer) a replace of the sheet's entry, pressed while open,
+// closing on the next press; none for a reader inert at Pi; the things switch before ⚙, pressed while things show,
+// named by what a press does, its press the switch's one call and no history step. The phone's real drawer:
+// `rail-foot.test.ts`, in a browser; the real collapse control: `app-frame.stand-ins.test.tsx`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -13,15 +13,13 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { DESKTOP, ids, PHONE, targetPath, type Viewport } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns, type StandInPlace } from "@earendil-works/p4/v1/testing/page";
 import { redirect, useSheet } from "@earendil-works/p4/v1/web";
-import type { ChromeVariant } from "@earendil-works/p4/v1/web/chrome";
 import { useRoute } from "@earendil-works/p4/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
 import { at, codingStandIns, DEPLOY_FIX, P3, PI } from "../../../test/coding-stand-ins.tsx";
-import { meOver } from "../../../test/page-tools.ts";
 import { codingRoute, SETTINGS as SETTINGS_ROUTE } from "../app-route.ts";
 import { CodingApp, Project } from "../contract.ts";
-import { RailFoot } from "../rail-foot.tsx";
+import { RailFoot, type RailFootProps } from "../rail-foot.tsx";
 
 const pi = ids.workspace("pi");
 const p3 = ids.workspace("p3");
@@ -49,11 +47,17 @@ const START = targetPath([pi], { kind: "workspace", workspace: pi }, APP);
 /** The things switch's calls, in order. */
 let switched: boolean[] = [];
 
+/** The sidebar's collapse control, stood in: a marked button. */
+const COLLAPSE = <button data-test-collapse="" type="button" />;
+
+/** The expanded sidebar's frame. */
+const SIDEBAR: RailFootProps["frame"] = { kind: "sidebar", collapsed: false, collapse: COLLAPSE };
+
 /**
  * As in the app, give the foot Close only when Global settings is open, and the things switch as the rail model's
  * (its calls recorded in `switched`).
  */
-function Foot({ variant = "default" }: { readonly variant?: ChromeVariant }) {
+function Foot({ frame = SIDEBAR }: { readonly frame?: RailFootProps["frame"] }) {
 	const route = useRoute();
 	const open = route.kind === "target" && route.target.workspace === pi && route.piece[0] === SETTINGS_PIECE[0];
 	const [showThings, setShowThings] = useState(false);
@@ -64,8 +68,8 @@ function Foot({ variant = "default" }: { readonly variant?: ChromeVariant }) {
 				switched.push(on);
 				setShowThings(on);
 			}}
+			frame={frame}
 			showThings={showThings}
-			variant={variant}
 		/>
 	);
 }
@@ -78,7 +82,7 @@ function Drawer() {
 			<button type="button" onClick={() => sheet.open("drawer")}>
 				Drawer
 			</button>
-			{sheet.isOpen("drawer") ? <Foot /> : null}
+			{sheet.isOpen("drawer") ? <Foot frame={{ kind: "drawer", close: sheet.close }} /> : null}
 		</>
 	);
 }
@@ -108,6 +112,19 @@ function thingsSwitch(): HTMLElement | null {
 	return document.querySelector("[data-coding-rail-foot] [data-coding-things-switch]");
 }
 
+/** The foot's controls in order: the collapse control, the things switch, ⚙. */
+function controls(): string[] {
+	return [...document.querySelectorAll<HTMLElement>("[data-coding-rail-foot] > *")].map((e) =>
+		e.dataset.testCollapse !== undefined
+			? "collapse"
+			: e.dataset.codingThingsSwitch !== undefined
+				? "things"
+				: e.dataset.codingPiSettings !== undefined
+					? "⚙"
+					: e.outerHTML.slice(0, 60),
+	);
+}
+
 describe("the rail's foot", () => {
 	let page: PageStandIns | undefined;
 	afterEach(() => page?.close(context));
@@ -115,19 +132,19 @@ describe("the rail's foot", () => {
 		switched = [];
 	});
 
-	it("holds the account's link and toggles Global settings without leaving a second start entry (desktop)", async () => {
+	it("starts with the sidebar's collapse control, the things switch and ⚙ at its end, no account (desktop)", async () => {
 		page = await opened(DESKTOP);
 		page.render(<Foot />);
-		const account = await waitFor(() => {
-			const trigger = document.querySelector<HTMLElement>("[data-coding-rail-foot] [data-account]");
-			assert.ok(trigger?.textContent?.endsWith("Anna") === true, "the person drawn");
-			return trigger!;
-		});
-		assert.ok(
-			account.getAttribute("href")?.endsWith("modal=pi.chrome.me") === true,
-			"a link to their own modal route",
-		);
-		assert.equal(gear()?.dataset.codingPiSettings, "off");
+		await waitFor(() => assert.ok(gear() !== null, "⚙ drawn"));
+		assert.deepEqual(controls(), ["collapse", "things", "⚙"]);
+		assert.ok(document.querySelector("[data-account]") === null, "no account: the title bar has it");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("toggles Global settings without leaving a second start entry (desktop)", async () => {
+		page = await opened(DESKTOP);
+		page.render(<Foot />);
+		await waitFor(() => assert.equal(gear()?.dataset.codingPiSettings, "off"));
 		const before = page.log.moves.length;
 		await page.user.click(gear()!);
 		assert.deepEqual(page.log.moves.slice(before), [{ kind: "push", to: SETTINGS }], "Pi's Settings in one push");
@@ -142,28 +159,15 @@ describe("the rail's foot", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("opens the person's modal route from the drawer in its entry, Back closing it; ⚙ takes the drawer's entry too (phone)", async () => {
+	it("has no collapse control and no account in the drawer; ⚙ from it takes the drawer's entry (phone)", async () => {
 		page = await opened(PHONE);
 		page.render(<Drawer />);
 		const start = page.history.index;
 		await page.user.click(await page.screen.findByText("Drawer"));
-		const account = await waitFor(() => {
-			const trigger = document.querySelector<HTMLElement>("[data-coding-rail-foot] [data-account]");
-			assert.ok(trigger !== null, "the foot drawn in the drawer");
-			return trigger;
-		});
+		await waitFor(() => assert.ok(gear() !== null, "the foot drawn in the drawer"));
 		assert.equal(page.history.index, start + 1, "the drawer is one entry");
-		await page.user.click(account);
-		// The modal route over the page shown (the chrome's frame draws it, not rendered here).
-		await waitFor(() => assert.equal(page!.history.url, meOver(START)));
-		assert.equal(page.history.index, start + 1, "the modal route takes the drawer's entry");
-		await waitFor(() => assert.ok(document.querySelector("[data-coding-rail-foot]") === null, "the drawer closed"));
-		page.back();
-		await waitFor(() => assert.equal(page!.history.url, START));
-		// Back closed it (the drawer went as it opened): open the drawer again, then ⚙ from it.
-		await waitFor(() => assert.equal(page!.history.index, start));
-		await page.user.click(page.screen.getByText("Drawer"));
-		await waitFor(() => assert.ok(gear() !== null));
+		assert.deepEqual(controls(), ["things", "⚙"]);
+		assert.ok(document.querySelector("[data-account]") === null, "no account");
 		const before = page.log.moves.length;
 		await page.user.click(gear()!);
 		assert.deepEqual(page.log.moves.slice(before), [{ kind: "replace", to: SETTINGS }], "the drawer's entry taken");
@@ -171,14 +175,11 @@ describe("the rail's foot", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("has no ⚙ for a reader inert at Pi, the person still there (desktop)", async () => {
+	it("has no ⚙ for a reader inert at Pi (desktop)", async () => {
 		page = await opened(DESKTOP, "inert");
 		page.render(<Foot />);
-		await waitFor(() => {
-			const trigger = document.querySelector("[data-coding-rail-foot] [data-account]");
-			assert.ok(trigger?.textContent?.endsWith("Anna") === true, "the person drawn");
-		});
-		assert.ok(gear() === null);
+		await waitFor(() => assert.ok(thingsSwitch() !== null, "the foot drawn"));
+		assert.deepEqual(controls(), ["collapse", "things"]);
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -215,11 +216,11 @@ describe("the rail's foot", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("has no things switch in the compact foot, ⚙ still there (desktop)", async () => {
+	it("has the expand control over ⚙ in the collapsed sidebar's foot, no things switch (desktop)", async () => {
 		page = await opened(DESKTOP);
-		page.render(<Foot variant="compact" />);
+		page.render(<Foot frame={{ kind: "sidebar", collapsed: true, collapse: COLLAPSE }} />);
 		await waitFor(() => assert.ok(gear() !== null, "⚙ drawn"));
-		assert.ok(thingsSwitch() === null);
+		assert.deepEqual(controls(), ["collapse", "⚙"]);
 		assert.deepEqual(page.errors, []);
 	});
 });
@@ -239,7 +240,9 @@ describe("the rail's foot in the coding app", () => {
 				assert.ok(found !== null, `${selector} there`);
 				return found;
 			});
-		await shown.user.click(await present("[data-coding-settings-gear]"));
+		// The session's Settings from its rail row's ⋯.
+		await shown.user.click(await present(`[data-coding-item='${DEPLOY_FIX}'] [data-coding-more]`));
+		await shown.user.click(await present('[data-coding-action="pi.coding.settings"]'));
 		await present(`[data-coding-place-settings="${DEPLOY_FIX}"]`);
 		const gear = "[data-coding-sidebar] [data-coding-rail-foot] [data-coding-pi-settings]";
 		await shown.user.click(await present(`${gear}[aria-pressed="false"]`));

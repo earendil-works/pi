@@ -1,10 +1,10 @@
 // The title bar's fold (`title-bar-fold.ts`): how many items show in a room (`shownCount`, no browser), and in a
-// browser with the test app's global app at its piece `bar` (a title and seven items 160 px wide, one deeper, one
-// mounted later though declared first): at both widths the items that show are the first in tree order, the rest
-// folded into ⋯, which shows only then; the shown items end before the chrome's end items, the title keeping its least
-// room; an item mounted later shows before those declared after it, pushing the last shown one into ⋯; the bar measures
-// again as the window narrows and widens, every item showing and no ⋯ once all fit; on a phone ⋯ is a touch target.
-// Skipped (the browser cases) without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// browser with the test app's global app at its piece `bar` (seven items 200 px wide, one deeper, one mounted later
+// though declared first): at both widths the items that show are the first in tree order, the rest folded into ⋯,
+// which shows only then; the shown items end before the chrome's end items; an item mounted later shows before those
+// declared after it, pushing the last shown one into ⋯; the bar measures again as the window narrows and widens, every
+// item showing and no ⋯ once all fit; on a phone ⋯ is a touch target. Skipped (the browser cases) without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -53,8 +53,6 @@ type Laid = {
 	readonly more: boolean;
 	readonly rowEnd: number;
 	readonly endStart: number;
-	readonly title: number;
-	readonly least: number;
 };
 
 /** The page's bar as `Laid` says it. */
@@ -73,8 +71,6 @@ function laid(browser: Browser): Promise<Laid> {
 			more: more !== null && visible(more),
 			rowEnd: Math.max(last?.right ?? 0, more !== null && visible(more) ? more.getBoundingClientRect().right : 0),
 			endStart: end.left,
-			title: document.querySelector('[data-title-bar-slot="title"]').getBoundingClientRect().width,
-			least: 5 * parseFloat(getComputedStyle(document.documentElement).fontSize),
 		};
 	})()`);
 }
@@ -85,7 +81,6 @@ function assertFolded(bar: Laid, declared: readonly string[], where: string): vo
 	assert.deepEqual(bar.hidden, declared.slice(bar.row.length), `${where}: the rest folded`);
 	assert.equal(bar.more, bar.hidden.length > 0, `${where}: ⋯ only with items folded`);
 	assert.ok(bar.rowEnd <= bar.endStart + 0.5, `${where}: the items end before the chrome's end items`);
-	assert.ok(bar.title >= bar.least - 0.5, `${where}: the title keeps its least room (${bar.title} px)`);
 }
 
 describe("the title bar's fold", { skip: BROWSER_SKIP }, () => {
@@ -98,7 +93,7 @@ describe("the title bar's fold", { skip: BROWSER_SKIP }, () => {
 				async (page) => {
 					const { browser } = page;
 					await page.open(BAR);
-					await browser.wait(shown("[data-title-bar] [data-bar-title]"));
+					await browser.wait(shown("[data-title-bar] [data-bar-item='a']"));
 					await browser.wait(shown("[data-title-bar-more]"));
 					const before = await laid(browser);
 					assertFolded(before, DECLARED, "at first");
@@ -125,7 +120,7 @@ describe("the title bar's fold", { skip: BROWSER_SKIP }, () => {
 			async (page) => {
 				const { browser } = page;
 				await page.open(BAR);
-				await browser.wait(shown("[data-title-bar] [data-bar-title]"));
+				await browser.wait(shown("[data-title-bar] [data-bar-item='a']"));
 				await browser.wait(shown("[data-title-bar-more]"));
 				const wide = (await laid(browser)).row.length;
 				await browser.size({ ...DESKTOP, width: 900 });

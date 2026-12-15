@@ -1,7 +1,8 @@
 // How what opens the command menu from outside its page hold reaches it (target §21, "Commands and keys"): the base
-// hands a handler's `{ page }` answer and a command's failure to the plugin's `CommandMenu` contribution, and a phone's
-// button is drawn where the chrome places it (`CommandMenuButton`), all far from the hold that draws the menu. The web facet makes one
-// channel for them and the hold, living as long as the facet (no module state); the hold listens while mounted.
+// hands a handler's `{ page }` answer and a command's failure to the plugin's `CommandMenu` contribution, and the
+// button is drawn where an app places it (`CommandMenuButton`), all far from the hold that draws the menu. The web
+// facet makes one channel for them and the hold, living as long as the facet (no module state); the hold listens while
+// mounted.
 
 import type { ReactNode } from "react";
 

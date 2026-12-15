@@ -36,7 +36,6 @@ export const messages = codingPlugin.messages({
 		folder: "Folder",
 		chooseFolder: "Choose its folder.",
 		chooseFolderShort: "Choose",
-		plugins: "Plugins",
 		model: "Model",
 		next: "Next",
 		make: "Make",
@@ -47,7 +46,6 @@ export const messages = codingPlugin.messages({
 		resizeRail: "Resize the sidebar",
 		settings: "Settings",
 		globalSettings: "Global settings",
-		settingsOf: (kind: string) => `${kind} settings`,
 		// The rail's top row.
 		new: "New",
 		searchMessages: "Search messages",

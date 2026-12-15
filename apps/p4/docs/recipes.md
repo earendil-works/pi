@@ -799,7 +799,7 @@ See: target [§8 "A workspace kind"](target-api.md#a-workspace-kind).
 ### I want an app
 
 An app draws the whole main area for a path and a focus, its own way. It draws wherever a place on the address's path
-opens with it (Opens with, holding below) or the address names it (`?app=`: the switcher's pick, lasting until a move
+opens with it (Opens with, holding below) or the address names it (`?app=`: Switch app's pick, lasting until a move
 reaches a workspace whose own Opens with names another registered app);
 a workspace kind whose workspaces should open in it answers `opensWith` from its `making`. It gets the path rows from
 Pi (inert ancestors named), the focus, and its own piece after `-`, decides what the focus shows, and says so where it
@@ -846,7 +846,7 @@ import { messages } from "./messages.ts";
 ```
 ```tsx
 // rc-team/hub-app.tsx
-import { Stack, Text } from "@earendil-works/elanor-react";
+import { Container, Stack, Text } from "@earendil-works/elanor-react";
 import { AppCannotShow, type AppProps, useMessages } from "@earendil-works/p4/v1/web";
 import { HubApp } from "./contract.ts";
 import type { HubMode } from "./hub-route.ts";
@@ -854,12 +854,18 @@ import { messages } from "./messages.ts";
 
 export function HubAppView({ root, path, focus, route }: AppProps<HubMode>) {
   const { t } = useMessages(messages);
-  if (root === null) return focus === null ? <Text>{t("noHub")}</Text> : <AppCannotShow app={HubApp} target={focus} />;
+  // An app draws the main area to its edges: `Container` insets what it draws.
   return (
-    <Stack direction="row" gap="medium">
-      <Teams root={root} />
-      <Main root={root} path={path} focus={focus} route={route} />
-    </Stack>
+    <Container>
+      {root === null ? (
+        focus === null ? <Text>{t("noHub")}</Text> : <AppCannotShow app={HubApp} target={focus} />
+      ) : (
+        <Stack direction="row" gap="medium">
+          <Teams root={root} />
+          <Main root={root} path={path} focus={focus} route={route} />
+        </Stack>
+      )}
+    </Container>
   );
 }
 ```
@@ -881,7 +887,7 @@ function Focused({ target, route }: { readonly target: Target; readonly route: V
 
 - The focus shows its view by the view order (`HostedView` with no `view`), hosted with the app's piece; no view: its
   Settings face; not offered to the reader: "Not available".
-- `root === null` (no place opening with the hub app reaches the target: the switcher's pick, or home) comes before any
+- `root === null` (no place opening with the hub app reaches the target: Switch app's pick, or home) comes before any
   hook needing the root: at home a line, for a target `AppCannotShow` ("Hub can't show <place>.", its own view, the
   other apps).
 - Which app draws; links and moves inside it: [`apps.md`](apps.md), [`page.md`](page.md).
@@ -890,8 +896,8 @@ function Focused({ target, route }: { readonly target: Target; readonly route: V
   render (fifty rows are fifty strings), and the page finds each team's path on arrival, where the team opens in its
   own Opens with's app if it names one, else in the hub app the link was made in.
 
-Test it from the switcher: [`testing.md`](testing.md) "UI tests" ("An app from the switcher"),
-`plugins/chrome/test/workspace-switcher.test.ts`.
+Test it from its address or a tile: [`testing.md`](testing.md) "UI tests" ("An app from its address"),
+`plugins/chrome/test/corner-button.test.ts`.
 
 See: target [§20](target-api.md#20-writing-an-app-the-coding-app), [§21 "Views and
 apps"](target-api.md#views-and-apps).
@@ -2815,7 +2821,7 @@ See: target [§21 "Views and apps", "Which app or view draws"](target-api.md#vie
 
 Home is drawn by an app with no path and no focus: `?app=`, the install's default (an owner's Start app on Pi's
 Settings face), the first listed app in plugin order. A Pi's default is the home plugin's launcher (`pi.home.app`, set
-at its first start), so a new app shows there as a tile and in the switcher (unless it registers `listed: false`), and
+at its first start), so a new app shows there as a tile and in Switch app (unless it registers `listed: false`), and
 draws home only by its tile or entry (`?app=`), or when an owner makes it the start app. Every app is an `appView`; it
 also draws anywhere the address names it.
 
@@ -2873,22 +2879,23 @@ body is the query container.
 See: target [§18](target-api.md#18-reusing-built-ins); [`testing.md`](testing.md) "UI tests" (`PHONE`,
 `DESKTOP`).
 
-### I want my screen's title and buttons in the window's title bar
+### I want a control in the window's title bar
 
-The window's top row is the chrome's title bar ([`page.md`](page.md) "Phone and desktop"). Your screen names itself
-with `TitleBarTitle` and puts each of its buttons there in a `TitleBarItem`; both show while the screen is mounted. The
-hub app at the hub itself:
+The window's top row is the chrome's title bar ([`page.md`](page.md) "Phone and desktop"): the chrome's statuses and
+the account at its end, the same for every app, and no title. A control that must stay in reach while your main area
+changes goes in a `TitleBarItem` at its start; it shows while the screen declaring it is mounted. Your screen names
+itself in its content. The hub app at the hub itself:
 
 ```tsx
 // rc-team/hub-app.tsx
-import { Button, Text } from "@earendil-works/elanor-react";
-import { TitleBarItem, TitleBarTitle } from "@earendil-works/p4/v1/web/chrome";
+import { Button, Heading, Text } from "@earendil-works/elanor-react";
+import { TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
 
 	if (focus === null) {
 		const name = path.at(-1)?.name ?? "";
 		return (
 			<>
-				<TitleBarTitle title={name} />
+				<Heading level={2}>{name}</Heading>
 				<TitleBarItem>
 					<Button hierarchy="tertiary" data-team-gear onClick={() => route.go("settings")}>
 						{t("settings")}
@@ -2900,25 +2907,21 @@ import { TitleBarItem, TitleBarTitle } from "@earendil-works/p4/v1/web/chrome";
 	}
 ```
 
-- One control per item: the item is what the bar folds. The bar shows the items after the title in tree order, so your
-  frame's come before your screen's, wherever they mounted; when they don't fit, it folds them into ⋯ (a popover, a
-  sheet on a phone) from the end: the deepest and last declared first. Put a screen's most needed button first. Give
-  the same items at both widths: the fold is the bar's. Controls that must stay together (a segmented control) share
-  one item and fold as one. One `TitleBarTitle` per screen.
+- One control per item: the item is what the bar folds. The bar shows the items in tree order, so your frame's come
+  before your screen's, wherever they mounted; when they don't fit, it folds them into ⋯ (a popover, a sheet on a
+  phone) from the end: the deepest and last declared first. Put a screen's most needed control first. Give the same
+  items at both widths: the fold is the bar's. Controls that must stay together (a segmented control) share one item
+  and fold as one.
 - A folded item's own content shows in ⋯ as it shows in the bar; a press of a button or link there closes ⋯ first, but
   for one opening a popup of its own (`aria-haspopup`).
-- `title` and `subtitle` take any content, not only words: a link to another place (`<a href={links.href(target)}>`,
-  `useLinks()`), a control. A Settings screen's title is `SettingsPath` (`/v1/web`): its places are links to their
-  Settings.
-- In a hosted view (a pane's view) both render nothing: only the page's top view fills the bar.
+- In a hosted view (a pane's view) an item renders nothing: only the page's top view fills the bar.
+- The built-in apps put in the bar only what must stay in reach (the coding app's ☰ on a phone); their rails say where
+  the page is.
 - A control on every page, not one screen's, is a `TitleBarItem` your page hold renders ([`page.md`](page.md) "Phone
   and desktop"): it shows after the app's and the screen's items and folds first.
-- The chrome adds its own items (π and the switcher, the statuses, the account) unless your app places them itself
-  (`frame: "own"`, [`apps.md`](apps.md) "The chrome around an app").
 
-Test your screen's items where they show: `[data-title-bar] <your hook>` (folded ones are under
-`[data-title-bar-panel]` while ⋯ is open). Where the bar sits in an app's window is the
-chrome's to test (`plugins/chrome/test/frame.test.ts`).
+Test your items where they show: `[data-title-bar] <your hook>` (folded ones are under `[data-title-bar-panel]` while
+⋯ is open). Where the bar sits in an app's window is the chrome's to test (`plugins/chrome/test/frame.test.ts`).
 
 See: target [§18](target-api.md#18-reusing-built-ins), [§21 "The chrome"](target-api.md#the-chrome).
 

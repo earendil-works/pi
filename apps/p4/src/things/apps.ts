@@ -33,10 +33,10 @@ export type AppProps<R = undefined> = {
 
 /**
  * An app as a plugin registers it: its id (a view id's characters, the plugin's short name first), its title and icon
- * (the switcher's), its component, its piece's shape (none: no segments of its own, and a component given no piece's
- * value: an app without `route` can't claim one), and whether the switcher, the app tiles and Opens with offer it
- * (`listed`, default true; `false`: an app reached another way, which still draws wherever the address or an Opens with
- * already set names it, and is never home's first app).
+ * (the apps' lists: the corner button's, Switch app's, the tiles'), its component, its piece's shape (none: no
+ * segments of its own, and a component given no piece's value: an app without `route` can't claim one), and whether
+ * those lists and Opens with offer it (`listed`, default true; `false`: an app reached another way, which still draws
+ * wherever the address or an Opens with already set names it, and is never home's first app).
  */
 export type AppView<R = undefined> = (
 	| {
@@ -60,13 +60,12 @@ export type AppView<R = undefined> = (
 	readonly icon: ComponentType;
 	readonly listed?: boolean;
 	/**
-	 * How the page's frame (the title bar with the app switcher and the account) goes with the app: `"own"`, the app
-	 * places the switcher, the statuses and the account itself at both widths, and the chrome adds none of its own
-	 * (while the app's view has failed, the chrome puts its own back); `"app"`, the app decides whether the
-	 * frame shows, with `useChrome(visible)` (`/v1/web/chrome`) while it renders, and until its first call the frame
-	 * stays hidden (a reader the app keeps in never sees it flash). Without it the frame shows above the app as always.
+	 * How the page's frame (the title bar with the statuses and the account) goes with the app: `"app"`, the app decides
+	 * whether the frame shows, with `useChrome(visible)` (`/v1/web/chrome`) while it renders, and until its first call
+	 * the frame stays hidden (a reader the app keeps in never sees it flash). Without it the frame shows above the app as
+	 * always.
 	 */
-	readonly frame?: "own" | "app";
+	readonly frame?: "app";
 };
 
 /** What the page hands a registered app: `AppProps` with its route erased (`ErasedRoute`), as its shape is. */
@@ -82,7 +81,7 @@ export type RegisteredApp = {
 	/** Its piece showing the focus's Settings face (`AppView.settingsPiece` formatted), if it has one. */
 	readonly settingsPiece: readonly string[] | undefined;
 	readonly listed: boolean;
-	readonly frame: "own" | "app" | undefined;
+	readonly frame: "app" | undefined;
 };
 
 /**

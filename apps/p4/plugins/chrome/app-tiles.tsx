@@ -1,5 +1,5 @@
-// `AppTiles`: the app switcher's entries as a list, in its order, for a launcher and for `AppCannotShow`'s ways on,
-// each row a link with Launch; past `SEARCHED` apps a search sits above it. The app drawing the page has no row (a
+// `AppTiles`: the page's apps (`switcher.ts`) as a list, in their order, for a launcher and for `AppCannotShow`'s ways
+// on, each row a link with Launch; past `SEARCHED` apps a search sits above it. The app drawing the page has no row (a
 // launcher doesn't launch itself). It draws the page the chrome's frame draws (`ShownPage`), so while the next address
 // loads a kept app's rows keep its path. Everything it reads is a page-wide hold, so it fetches nothing of its own.
 
@@ -20,7 +20,7 @@ import { messages } from "./messages.ts";
 import { ShownPage } from "./shown-page.ts";
 import { type SwitcherEntry, useSwitcherEntries } from "./switcher.ts";
 
-/** The list of the switcher of the page the frame draws (see the file's head). */
+/** The list of the apps of the page the frame draws (see the file's head). */
 export function AppTilesPart() {
 	const page = useContext(ShownPage);
 	return page === undefined ? null : <Tiles page={page} />;
@@ -29,7 +29,7 @@ export function AppTilesPart() {
 /** More apps than this, and a search shows above the list. */
 const SEARCHED = 6;
 
-/** The list of `page`'s switcher, but for the app drawing it, filtered by the search. */
+/** The list of `page`'s apps, but for the app drawing it, filtered by the search. */
 function Tiles({ page }: { readonly page: PageShown }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();

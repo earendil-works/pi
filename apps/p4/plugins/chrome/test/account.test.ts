@@ -118,7 +118,7 @@ describe("the account and Sign out", { skip: BROWSER_SKIP }, () => {
 	});
 
 	// Astra, ERNDL-1271 round 4: at 768 px beside Apply failed and Connected the failure read "This si…" in the bar.
-	it("shows a refusal whole under Sign out at 768 px beside the owner's two chips, the bar none", async () => {
+	it("shows a refusal whole under Sign out at 768 px beside the owner's chip, the bar none", async () => {
 		const page = await openPage(
 			{
 				plugins: [],
@@ -134,7 +134,7 @@ describe("the account and Sign out", { skip: BROWSER_SKIP }, () => {
 			await page.server.apply(context);
 			await page.open("/");
 			await page.browser.wait(`document.querySelector("[data-plugins-chip]")?.textContent === "Apply failed"`);
-			await page.browser.wait(`document.querySelector("[data-connection]")?.textContent === "Connected"`);
+			await page.browser.wait(`document.querySelector("[data-account]") !== null`);
 			await failSignOut(page, 403);
 			await page.browser.click("[data-account]");
 			await page.browser.click(SIGN_OUT);

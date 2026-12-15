@@ -1,20 +1,20 @@
 // The coding frame: keeps the main area mounted across desktop and phone layouts.
 // The rail stays mounted at both widths (collapsed, the sidebar only hides it; closed, the drawer keeps it, hidden and
 // inert), so what it holds, its folds and its scroll position wait for its return and reopening sends nothing. The
-// phone drawer is a sheet, so Back closes it before leaving the screen. The app places the chrome's items itself: its
-// first title bar item, declared before the screen's, leads the bar (☰ on a phone; the switcher and the sidebar's
-// control on a desktop), and the chrome's statuses (`ChromeMenu`) show at the bar's end.
+// phone drawer is a sheet, so Back closes it before leaving the screen. The app's one title bar item is ☰ on a phone,
+// where the rail has no room beside the main area; on a desktop the sidebar's collapse control is in its foot.
 
 import { Drawer, IconButton, Sidebar } from "@earendil-works/elanor-react";
 import { bool } from "@earendil-works/p4/v1";
 import { MenuIcon, useMessages, useNarrowViewport, usePageSlot, useSheet } from "@earendil-works/p4/v1/web";
-import { AppSwitcher, ChromeMenu, type ChromeVariant, TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
+import { TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
 import { CommandMenuButton } from "@earendil-works/p4/v1/web/commands";
 import { CommandScopeMark } from "@earendil-works/p4/v1/web/kit";
 import { type CSSProperties, createContext, type ReactNode, useCallback, useEffect, useRef } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
 import { SidebarCommands } from "./pane-commands.tsx";
+import type { RailFootProps } from "./rail-foot.tsx";
 import { useRailSwipe } from "./rail-swipe.ts";
 import { useRailWidth } from "./rail-width.ts";
 import { codingWeb } from "./web-plugin.ts";
@@ -38,8 +38,8 @@ export function AppFrame({
 	children,
 }: {
 	readonly rail: ReactNode;
-	/** The rail's foot, whole or compact (the collapsed sidebar's). */
-	readonly foot: (variant: ChromeVariant, closeDrawer?: () => void) => ReactNode;
+	/** The rail's foot, with what the frame gives it: its form, the drawer's close, the sidebar's collapse control. */
+	readonly foot: (frame: RailFootProps["frame"]) => ReactNode;
 	readonly children: ReactNode;
 }) {
 	const narrow = useNarrowViewport();
@@ -73,15 +73,7 @@ export function AppFrame({
 				openDrawer={openDrawer}
 				setCollapsed={setCollapsed}
 			/>
-			{narrow ? null : (
-				<DesktopSidebar
-					collapsed={collapsed}
-					setCollapsed={setCollapsed}
-					rail={rail}
-					foot={foot(collapsed ? "compact" : "default")}
-				/>
-			)}
-			<ChromeMenu />
+			{narrow ? null : <DesktopSidebar collapsed={collapsed} setCollapsed={setCollapsed} rail={rail} foot={foot} />}
 			{narrow ? (
 				<TitleBarItem>
 					<IconButton
@@ -121,7 +113,6 @@ export function AppFrame({
 								<CommandScopeMark>
 									<Drawer.Title className={styles.drawerTitle}>{t("rail")}</Drawer.Title>
 									<div className={styles.railHead} data-coding-rail-head="">
-										<AppSwitcher />
 										<span className={styles.railSearch}>
 											<CommandMenuButton onPress={sheet.close} />
 										</span>
@@ -131,7 +122,7 @@ export function AppFrame({
 											{rail}
 										</RailDisplay.Provider>
 									</div>
-									{foot("default", sheet.close)}
+									{foot({ kind: "drawer", close: sheet.close })}
 								</CommandScopeMark>
 							</Drawer.Popup>
 						</Drawer.Viewport>
@@ -150,7 +141,7 @@ function DesktopSidebar({
 	setCollapsed,
 }: {
 	readonly rail: ReactNode;
-	readonly foot: ReactNode;
+	readonly foot: (frame: RailFootProps["frame"]) => ReactNode;
 	readonly collapsed: boolean;
 	readonly setCollapsed: (collapsed: boolean) => void;
 }) {
@@ -166,21 +157,6 @@ function DesktopSidebar({
 				render={<aside aria-label={t("rail")} data-coding-sidebar="" ref={sidebar} />}
 				style={width.width === undefined ? undefined : ({ "--rail-width": `${width.width}px` } as CSSProperties)}
 			>
-				{/* Inside the sidebar, so the control is the sidebar's; drawn in the window's title bar, the same in both
-				    states, so the focus stays on it. */}
-				<TitleBarItem>
-					<span className={styles.barRail} data-coding-rail-head="">
-						<AppSwitcher />
-						<Sidebar.Trigger
-							aria-expanded={!collapsed}
-							aria-label={t(collapsed ? "expandRail" : "collapseRail")}
-							// biome-ignore lint/a11y/useValidAriaValues: omit Elanor’s default toggle state; this disclosure announces aria-expanded instead.
-							aria-pressed={undefined}
-							className={styles.collapse}
-							data-coding-rail-collapse=""
-						/>
-					</span>
-				</TitleBarItem>
 				{/* Collapsed, the rail stays mounted and only hidden (`.railContent`), so it keeps its holds, folds and
 					    scroll position for its return. */}
 				<div className={styles.railContent}>
@@ -188,7 +164,24 @@ function DesktopSidebar({
 						<RailDisplay.Provider value={collapsed ? "hidden" : "sidebar"}>{rail}</RailDisplay.Provider>
 					</Sidebar.Content>
 				</div>
-				<Sidebar.Footer>{foot}</Sidebar.Footer>
+				<Sidebar.Footer>
+					{foot({
+						kind: "sidebar",
+						collapsed,
+						// Inside the sidebar, so the control is the sidebar's; the same element in both states, so the focus
+						// stays on it.
+						collapse: (
+							<Sidebar.Trigger
+								aria-expanded={!collapsed}
+								aria-label={t(collapsed ? "expandRail" : "collapseRail")}
+								// biome-ignore lint/a11y/useValidAriaValues: omit Elanor’s default toggle state; this disclosure announces aria-expanded instead.
+								aria-pressed={undefined}
+								className={styles.collapse}
+								data-coding-rail-collapse=""
+							/>
+						),
+					})}
+				</Sidebar.Footer>
 			</Sidebar.Root>
 			{collapsed ? null : (
 				// biome-ignore lint/a11y/useSemanticElements: a focusable separator is the ARIA pattern for a splitter; <hr> takes no focus.

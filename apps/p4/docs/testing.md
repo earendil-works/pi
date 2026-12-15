@@ -542,7 +542,7 @@ direction and the phone's real drawer), at the one width its browser-only step n
   | a phone sheet opened | `["pushState"]` |
   | a pick from an open sheet (it replaces the sheet's entry) | `["replaceState"]`: open and pick, `["pushState", "replaceState"]` |
   | the sheet's close button | `["traverseTo"]` |
-  | a navigation the page settles (the switcher's Home) | `["pushState", "replaceState"]` |
+  | a navigation the page settles (the corner menu's Home) | `["pushState", "replaceState"]` |
   | the browser's Back | none: assert `(await browser.history()).index` and `at` |
 
   To prove nothing more moved, `evaluate(TRACK_TRAVERSALS)`, then `evaluate(TRAVERSALS_SETTLED)`
@@ -557,12 +557,11 @@ direction and the phone's real drawer), at the one width its browser-only step n
   `eventually(() => heldFrames(page), …)` until it holds every hold of the open, sent before any answer (`gatedFrames`
   returns too early); release; assert `sentFrames` has no `follow` for those hold ids. The counts per open:
   `test/open-request-waves.test.ts`.
-- **An app from the switcher:** `openPage` with `plugins: []` for a built-in app, its rows made in `as(server, ctx)`;
-  open a page no app draws (Pi's Settings face: `piSettings(page)`, `test/page-tools.ts`); click `[data-switcher]`, then
-  `[data-switcher-popup] [data-switcher-app="<app>"]` (π is
-  `[data-switcher-pi]`); over a whole-page view with no bar, `[data-corner-button]`, then in `[data-corner-popup]`
-  (`[data-switcher-home]` there); assert what opened is visible (`plugins/chrome/test/switcher-view.test.ts`). An app
-  not listed (`listed: false`) has no entry: open its address.
+- **An app from its address:** `openPage` with `plugins: []` for a built-in app, its rows made in `as(server, ctx)`;
+  open the place's address with `?app=<app>` (at home `/?app=<app>`), or the app's tile on home
+  (`[data-app-tiles]`); over a whole-page view with no bar, `[data-corner-button]`, then in `[data-corner-popup]`
+  `[data-switcher-app="<app>"]` (`[data-switcher-home]` there); assert what opened is visible
+  (`plugins/chrome/test/corner-button.test.ts`). An app not listed (`listed: false`) has no entry: open its address.
 - **Switching sessions in one document:** a second `page.open` reloads and can't catch state kept across a switch.
   Go with `history.pushState({ p4entry: crypto.randomUUID() }, "", path)` in `evaluate`
   (`plugins/transcript/test/session-view.test.ts`), or `test/plugins/page-opener` (`useLinks().open`); entries at
@@ -577,7 +576,7 @@ direction and the phone's real drawer), at the one width its browser-only step n
   earlier one.
   A link site's click needs no case of its own: the base's one listener follows it, and its rules (the modifier keys
   among them) are pinned once, in `test/follow-links.test.ts`; a site's case clicks the link and waits for the address
-  (`at`). The real new-tab clicks are the switcher's and the apps sheet's (`plugins/chrome/test/`,
+  (`at`). The real new-tab clicks are the corner menu's and the apps sheet's (`plugins/chrome/test/`,
   `clickElsewhere`): the platform's new-tab modifier, Cmd on macOS (where Ctrl and a click is a context menu, no click)
   and Ctrl elsewhere.
 - **An apply while open:** a new plugin goes into `server.userRoot`; the next `apply` loads it (no dirty mark comes:

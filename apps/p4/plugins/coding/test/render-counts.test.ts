@@ -1,7 +1,7 @@
 // What the coding app renders again, counted in the page (React's commits walked through its devtools hook, each
 // function component's render filed under the first `data-*` attribute it draws and that attribute's value): another
 // session's report renders that session's rail item alone, no other row's; the shown session's own facts render its
-// rail row and its header's mark alone (not its frame, header, header items or area); a click on a rail row renders
+// rail row alone (not its frame or area); a click on a rail row renders
 // each open level at most once, and no row's item but the two whose selection changed; a fold renders the folded row
 // alone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -72,19 +72,18 @@ async function report(w: CodingWorld, session: WorkspaceId): Promise<void> {
 	}, context);
 }
 
-/** What a session's own report may draw again: its rail row (level, item, row, its mark, time and ⋯) and the header's mark. */
-const RAIL_AND_MARK: ReadonlySet<string> = new Set([
+/** What a session's own report may draw again: its rail row (level, item, row, its mark, time and ⋯). */
+const RAIL_ROW: ReadonlySet<string> = new Set([
 	"data-coding-level",
 	"data-coding-item",
 	"data-coding-row",
 	"data-session-mark",
 	"data-coding-session-time",
 	"data-coding-more",
-	"data-coding-title-mark",
 ]);
 
 describe("what the coding app renders again", { skip: BROWSER_SKIP }, () => {
-	it("renders another session's rail item alone for its report, and for the shown session's own only its rail row and mark (desktop)", async () => {
+	it("renders another session's rail item alone for its report, and for the shown session's own only its rail row (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
@@ -106,21 +105,23 @@ describe("what the coding app renders again", { skip: BROWSER_SKIP }, () => {
 				[],
 				`no other row's item: ${JSON.stringify(items)}`,
 			);
-			// The shown session's own facts: its header's mark and its rail row change; nothing else draws again (not its
-			// frame, header, header items or area: they read the session's `info`, never its `activity`).
+			// The shown session's own facts: its rail row changes; nothing else draws again (not its frame or area: they
+			// read the session's `info`, never its `activity`).
 			await reset(w);
 			await report(w, w.deployFix);
-			await browser.wait(`document.querySelector("[data-coding-title-mark='working']") !== null`);
+			await browser.wait(
+				`document.querySelector("[data-coding-row='${w.deployFix}'] [data-session-mark='working']") !== null`,
+			);
 			await frames(browser, 4);
 			const drawn = await w.page.browser.evaluate<Record<string, Record<string, number>>>("window.renders");
 			assert.deepEqual(
-				Object.keys(drawn).filter((name) => !RAIL_AND_MARK.has(name)),
+				Object.keys(drawn).filter((name) => !RAIL_ROW.has(name)),
 				[],
-				`only the rail and the mark: ${JSON.stringify(drawn)}`,
+				`only the rail: ${JSON.stringify(drawn)}`,
 			);
 			assert.deepEqual(await rendersOf(w, "data-coding-area"), {}, "the area draws nothing again");
 			// Page audit round 2 (coding-2 P2): the frame held `info` at its top, so every fact rendered it whole, with
-			// every header item; only the header's mark, which draws the facts, holds them now (`activity`).
+			// every header item; only what draws the facts holds them now (`activity`).
 			assert.deepEqual(await rendersOf(w, "data-coding-session"), {}, "the frame draws nothing again");
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);

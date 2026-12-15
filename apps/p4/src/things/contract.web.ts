@@ -5,7 +5,7 @@
 // start from the thing it overrides, `useOverriddenStart`), and the types they take (`ThingViewProps`, `MakeProps`,
 // `MakeState`). The page components' tokens (`Settings`, `AppCannotShow`, `AddThing`, `Invite`, `Share`,
 // `ManageDialog`, `FromLabel`, `SheetFrame`, `RowSheet`, `ConfirmSheet`, `ConfirmPopover`, `PersonDetails`, `PersonName`,
-// `MoveDialog`, `ErrorLine`, `NotAvailable`, `PickerShell`, `ThingTitle`, `WorkspaceTitle`, `SettingsPath`, `TitleRow`;
+// `MoveDialog`, `ErrorLine`, `NotAvailable`, `PickerShell`, `TitleRow`;
 // the settings rows', `row-tokens.ts`), what "+ New" recommends (`Recommended`, `recommended.ts`), the options of moving a workspace
 // (`move-options.ts`), the list hooks (`lists-page.ts`), a kind's parts embedded (`thing-part.ts`), the views' order
 // (`use-view-order.ts`), which app draws (`pickApp`, `app-order.ts`), links and moves to a target (`useLinks`,
@@ -20,7 +20,6 @@ import type {
 	KindName,
 	ManagedRow,
 	P4Principal,
-	PathRow,
 	PersonId,
 	ThingId,
 	ViewId,
@@ -292,9 +291,9 @@ export type SettingsTarget =
 	| { readonly kind: "thing"; readonly workspace: WorkspaceId; readonly thing: ThingId };
 
 /**
- * The generic Settings view of a workspace or a thing (target §18). `titled: "host"`: the host's own header names the
- * thing (`ThingTitle`, renamed in place there), so a thing's face draws no head of its own (no icon, name or line),
- * only the kind's status line above its rows. `manage`: the Manage rows the host wants its faces to offer (an app with
+ * The generic Settings view of a workspace or a thing (target §18). `titled: "host"`: the host names the target (a
+ * session's pane, by its tab), so the face draws no head of its own (no icon, name or line, so no Rename row), only
+ * the kind's status line above its rows. `manage`: the Manage rows the host wants its faces to offer (an app with
  * its own Move, Archive and Delete elsewhere leaves them out); left out, every one the kind's face allows.
  */
 export const Settings = thingsWeb.component<{
@@ -460,33 +459,6 @@ export type PickerShellProps = {
  * so the person never loses their place. Each opening starts the choices afresh.
  */
 export const PickerShell = thingsWeb.component<PickerShellProps>("picker-shell");
-
-/**
- * Thing `thing`'s name as seen from `workspace`, for a host's header that titles its Settings face (the coding app's
- * headers): plain text in the header's type, pressed (where the workspace gives Rename) a text field in place, as the
- * face's own title (Enter or leaving it saves a changed name, Escape cancels, a refusal shows under it).
- */
-export const ThingTitle = thingsWeb.component<{ readonly workspace: WorkspaceId; readonly thing: ThingId }>(
-	"thing-title",
-);
-
-/**
- * Place `workspace`'s name, for a host's header that titles its Settings face (a place's, a session's): plain text in
- * the header's type, pressed (with the place's Rename) a text field in place.
- */
-export const WorkspaceTitle = thingsWeb.component<{ readonly workspace: WorkspaceId }>("workspace-title");
-
-/**
- * The title of the Settings face of `target`, for a host's header that titles it (the coding app's Settings screen,
- * the chrome's title bar over a page no app draws): "Settings ›", the places of `path` above the target that the reader
- * can visit, each a link to its own Settings (folded into a menu behind ⋯ when they would take more than half the
- * title), then the target's kind icon and its name (`ThingTitle` or `WorkspaceTitle`, renamed in place), the page's
- * current item. `path` runs from Pi down to the target's workspace, as the page's path does.
- */
-export const SettingsPath = thingsWeb.component<{
-	readonly target: SettingsTarget;
-	readonly path: readonly PathRow[];
-}>("settings-path");
 
 /** What a `TitleRow` takes; `level` its heading's level (the page's own, 1; in an app, 2). */
 export type TitleRowProps = {

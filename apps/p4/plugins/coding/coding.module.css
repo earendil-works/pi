@@ -24,7 +24,7 @@
 	border-inline-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
 
-/* Equal insets centre the icon column without moving π away from the expanded rail's leading edge. */
+/* Equal insets centre the icon column without moving the controls away from the expanded rail's leading edge. */
 .sidebar[data-collapsed] {
 	--rail-end: var(--rail-start);
 	inline-size: auto;
@@ -87,11 +87,16 @@
 	content-visibility: hidden;
 }
 
-/* Keep the collapse target as large as the icon buttons beside it in the title bar, independent of the glyph inside. */
+/* Keep the collapse target as large as the icon buttons beside it in the foot, independent of the glyph inside.
+ * Expanded, it starts the foot, the switch and ⚙ at its end. */
 .collapse {
 	inline-size: var(--semantic-dimension-size-small);
 	block-size: var(--semantic-dimension-size-small);
 	margin: 0;
+}
+
+.sidebar:not([data-collapsed]) .collapse {
+	margin-inline-end: auto;
 }
 
 /* In the compact rail this is an action to expand, not a selected destination. */
@@ -112,12 +117,13 @@
 	overflow: auto;
 }
 
-/* The rail's foot (rail-foot.tsx): the person at the start, the things switch and Pi's ⚙ at the end, over a thin
- * line. */
+/* The rail's foot (rail-foot.tsx): the sidebar's collapse control at the start, the things switch and Pi's ⚙ at the
+ * end, over a thin line. */
 .railFoot {
 	display: flex;
 	flex: none;
 	align-items: center;
+	justify-content: flex-end;
 	gap: var(--semantic-dimension-space-gap-small);
 	padding-block: var(--semantic-dimension-space-padding-x-small);
 	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
@@ -129,7 +135,7 @@
 	padding-inline: var(--rail-start) var(--rail-end);
 }
 
-/* The compact rail's foot: the person over Pi's ⚙. */
+/* The compact rail's foot: the expand control over Pi's ⚙. */
 .sidebar[data-collapsed] .railFoot {
 	flex-direction: column;
 }
@@ -197,23 +203,13 @@
 	}
 }
 
-/* On a phone the bar's buttons, also those folded into ⋯, are touch targets, as the chrome's own (48 px, Elanor's
- * x-large size): ☰, settings. */
+/* On a phone ☰ in the bar, also folded into ⋯, is a touch target, as the chrome's own (48 px, Elanor's x-large
+ * size). */
 @media (width < 48rem) {
-	:is([data-title-bar], [data-title-bar-panel]) .gear,
 	.railOpen {
 		inline-size: var(--semantic-dimension-size-x-large);
 		block-size: var(--semantic-dimension-size-x-large);
 	}
-}
-
-/* The name gives way first. */
-.titleName {
-	flex: 0 1 auto;
-	min-inline-size: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 }
 
 /* The status mark's slot: the rail's icon column, so the name never moves as the mark changes. */
@@ -250,7 +246,7 @@
 	min-block-size: 0;
 }
 
-/* The header of a frame another app places (main-header.tsx), on the page's canvas as its area's bands of tabs right
+/* The header of a frame another app places (session-header.tsx), on the page's canvas as its area's bands of tabs right
  * below it (layout's tab-bar.module.css), whose foot's hairline parts both from the content. The padding is split above
  * and below, so the tabs keep their place. */
 .frameHead {
@@ -288,7 +284,7 @@
 }
 
 /* The drawer reaches the window's top; in an app its content starts below the top inset and the titlebar area, so the
- * window's own buttons never cover the switcher (as the chrome's sheets: things/sheet-frame.module.css). */
+ * window's own buttons never cover its head (as the chrome's sheets: things/sheet-frame.module.css). */
 .drawer {
 	display: flex;
 	flex-direction: column;
@@ -309,7 +305,7 @@
 	display: none;
 }
 
-/* The drawer's head (app-frame.tsx): the chrome's app switcher, a row's height. */
+/* The drawer's head (app-frame.tsx): the command menu's button, a row's height. */
 .railHead {
 	display: flex;
 	flex: none;
@@ -332,16 +328,6 @@
 	--rail-row-end: var(--semantic-dimension-space-padding-x-small);
 	min-inline-size: calc(14rem + var(--semantic-dimension-space-padding-x-large));
 	max-inline-size: 50%;
-}
-
-/* Leading the window's title bar on a desktop (app-frame.tsx): the chrome's app switcher and the collapse control,
- * the same whether the sidebar is expanded or collapsed. The switcher gives way first. */
-.barRail {
-	display: flex;
-	flex: 0 1 auto;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-	min-inline-size: 0;
 }
 
 /* The drawer's title: for assistive technology only, the rail's header row names what it shows. */
@@ -694,17 +680,6 @@
 	}
 
 	.hereTight {
-		display: inline;
-	}
-}
-
-/* In the window's title bar (outside the frame): a narrow window. */
-@media (width < 60rem) {
-	:is([data-title-bar], [data-title-bar-panel]) :is(.hereLast, .hereWide) {
-		display: none;
-	}
-
-	:is([data-title-bar], [data-title-bar-panel]) .hereTight {
 		display: inline;
 	}
 }

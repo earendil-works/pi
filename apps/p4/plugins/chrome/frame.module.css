@@ -21,11 +21,11 @@
  * (`--app-region: drag`, the host bridge's stand-in for CSS `app-region`). A whole-page view's area starts at the
  * area's top too. In a browser the properties are absent: the bar is the top navigation's own height, full width.
  *
- * The bar is the window's one title bar, also over an app that places the chrome's items itself (`appView`'s `frame:
- * "own"`, the coding app): such an app's main area has no padding, since the padding insets a view as the chrome's own
- * items are, and the app insets what it draws itself (the coding app's sidebar and screens). The bar is on the page's
- * canvas with a hairline at its foot, as Elanor's top navigation: the lines below the bar (the rail's edge, the
- * dividers between panes) start from it. */
+ * The bar is the window's one title bar, over every app too. An app's main area has no padding: an app draws the whole
+ * main area its own way and insets what it draws itself (the coding app's sidebar and screens, the home app's
+ * launcher); a view and an app whose view failed are inset (`data-inset`). The bar is on the page's canvas with
+ * a hairline at its foot, as Elanor's top navigation: the lines below the bar (the rail's edge, the dividers between
+ * panes) start from it. */
 
 /* The window's height: the root's (`#root`, 100 %) where `dvh` is unknown (Chrome before 108; p4 runs from 102); as a
  * length for the main area's padding (below), `vh` there. */
@@ -104,7 +104,7 @@
  * window (a large text size) it would make the main area taller than that space and scroll the document, or leave the
  * view no room; the view keeps at least half. The bar counted at its tallest least height (the phone's touch target,
  * x-large), so the padding never comes out too large. */
-.frame[data-area="main"]:not([data-bar="own"]) > .main {
+.frame[data-area="main"][data-inset] > .main {
 	padding-block: max(
 		0px,
 		min(
@@ -128,7 +128,7 @@
  * the transcript's dock) marks it `data-main-foot`: while the main area holds one, it leaves out its own bottom
  * padding, so the two never add up.
  */
-.frame[data-area="main"]:not([data-bar="own"]) > .main:has([data-main-foot]) {
+.frame[data-area="main"][data-inset] > .main:has([data-main-foot]) {
 	padding-block-end: 0;
 }
 

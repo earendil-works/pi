@@ -87,9 +87,14 @@ describe("the page's route", { skip: BROWSER_SKIP }, () => {
 			await shell.posted(`m.kind === "ready"`);
 			await browser.evaluate(`__post({ kind: "navigate", version: 1, key: "${pi.page}?tab=1", entry: "push" })`);
 			await shell.posted(`m.kind === "route" && m.key === "${pi.page}?tab=1"`);
-			// The switcher's π, Home, a link the page follows itself (the base's listener).
-			await shell.frameWait(`document.querySelector("[data-switcher-pi]") !== null`);
-			await shell.inFrame(`document.querySelector("[data-switcher-pi]").click()`);
+			// A link Home, which the page follows itself (the base's listener).
+			await shell.inFrame(`(() => {
+				const home = document.createElement("a");
+				home.href = "/";
+				document.body.append(home);
+				home.click();
+				home.remove();
+			})()`);
 			// Home names its app in place (the home app, a fresh Pi's default): a replace before Back.
 			await shell.frameWait(`location.pathname + location.search === "/?app=pi.home.app"`);
 			await shell.inFrame("history.back()");

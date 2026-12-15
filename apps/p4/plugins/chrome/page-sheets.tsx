@@ -25,8 +25,8 @@ import styles from "./page-sheets.module.css";
 import { useSwitcherEntries } from "./switcher.ts";
 
 /**
- * The apps sheet (the corner button's, on a phone, where no π is drawn): Home, the app switcher's apps, the drawing one
- * ✓, then the person's own modal route over the page shown (no title bar, so no account, is drawn there).
+ * The apps sheet (the corner button's, on a phone, where no bar is drawn): Home, the page's apps (`switcher.ts`), the
+ * drawing one ✓, then the person's own modal route over the page shown.
  */
 export function AppsSheet({ sheet, page }: { readonly sheet: Sheet; readonly page: PageShown }) {
 	const { t } = useMessages(messages);

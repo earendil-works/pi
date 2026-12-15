@@ -41,15 +41,12 @@ import {
 	RowSheet,
 	SearchField,
 	Settings,
-	SettingsPath,
 	Share,
 	SheetFrame,
 	SwitchRow,
 	TextRow,
-	ThingTitle,
 	TitleRow,
 	ValueRow,
-	WorkspaceTitle,
 } from "@earendil-works/p4/v1/web";
 import { FromLabel, PersonName } from "@earendil-works/p4/v1/web/kit";
 import { AddThing as AddThingView } from "./add-thing.tsx";
@@ -72,12 +69,10 @@ import { PickerShell as PickerShellView } from "./picker-shell.tsx";
 import { PrivateChoice as PrivateChoiceView } from "./private-choice.tsx";
 import { ConfirmSheet as ConfirmSheetView, RowSheetView } from "./row-sheet.tsx";
 import * as rows from "./rows.tsx";
-import { SettingsPath as SettingsPathView } from "./settings-path.tsx";
 import { Settings as SettingsView } from "./settings-view.tsx";
 import { ShareRows } from "./share-rows.tsx";
 import { FramedSheet } from "./sheet-frame.tsx";
 import { TargetCommandsView, targetCommands } from "./target-commands.tsx";
-import { ThingTitle as ThingTitleView, WorkspaceTitle as WorkspaceTitleView } from "./thing-title.tsx";
 import { TitleRow as TitleRowView } from "./title-row.tsx";
 import { HereRowsView } from "./workspace-settings.tsx";
 
@@ -107,9 +102,6 @@ export default defineFacet((_host, self) => {
 		componentOf(ErrorLine, ErrorLineView),
 		componentOf(NotAvailable, NotAvailableView),
 		componentOf(PickerShell, PickerShellView),
-		componentOf(ThingTitle, ThingTitleView),
-		componentOf(WorkspaceTitle, WorkspaceTitleView),
-		componentOf(SettingsPath, SettingsPathView),
 		componentOf(TitleRow, TitleRowView),
 		componentOf(RowList, rows.RowList),
 		componentOf(RowHeading, rows.RowHeading),

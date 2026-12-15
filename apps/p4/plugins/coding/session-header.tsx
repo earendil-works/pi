@@ -1,18 +1,17 @@
-// The session frame's header (`MainHeader`; target §20, "The session frame").
-// The status mark has a slot of its own (empty until its facts are in), so the name never moves; its row facts are held
-// by the mark alone, so a turn renders the mark, not the header, its actions or the frame. No model chip and no
-// location line: the composer's footer is the one place to see and set the model and where the session works (its
-// computer icon). No ⚙: a session's Settings are its rail row's ⋯. No side entries: the area's "+" menus open them
-// (`add-view.tsx`).
+// The header of a session frame another app places (`SessionFrame`; target §20, "The session frame"): a title row of
+// the frame's own (`TitleRow`), since the window's title bar names no screen. The status mark has a slot of its own
+// (empty until its facts are in), so the name never moves; its row facts are held by the mark alone, so a turn renders
+// the mark, not the header, its actions or the frame. No model chip and no location line: the composer's footer is the
+// one place to see and set the model and where the session works (its computer icon). No ⚙: a session's Settings are
+// its rail row's ⋯. No side entries: the area's "+" menus open them (`add-view.tsx`).
 
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { ChatBubbleIcon, useWorkspace } from "@earendil-works/p4/v1/web";
+import { ChatBubbleIcon, TitleRow, useWorkspace } from "@earendil-works/p4/v1/web";
 import { markOf, type RowStatus, reasonOf, SessionMark } from "@earendil-works/p4/v1/web/sessions";
 import { SubagentTitle } from "@earendil-works/p4/v1/web/subagents";
 import { type ReactNode, useMemo } from "react";
 import styles from "./coding.module.css";
-import { HeaderItem, MainHeader } from "./main-header.tsx";
 import { SessionHere } from "./session-here.tsx";
 import type { HeaderPart } from "./session-parts.ts";
 
@@ -46,35 +45,34 @@ export function SessionHeader({
 	const actions = useMemo(
 		() => (
 			<>
-				<HeaderItem>
-					<SessionHere session={session} />
-				</HeaderItem>
-				{things === undefined ? null : <HeaderItem>{things}</HeaderItem>}
+				<SessionHere session={session} />
+				{things}
 				{conversation === undefined
 					? null
 					: items.map(({ part, component: Item }) => (
-							<HeaderItem key={part}>
-								<span data-coding-header-item={part}>
-									<Item conversation={conversation} session={session} />
-								</span>
-							</HeaderItem>
+							<span data-coding-header-item={part} key={part}>
+								<Item conversation={conversation} session={session} />
+							</span>
 						))}
 			</>
 		),
 		[session, things, conversation, items],
 	);
 	return (
-		<MainHeader
-			actions={actions}
-			data={{ "data-coding-session-header": "" }}
-			mark={subagent ? null : <HeaderMark session={session} />}
-			name={info?.name}
-			title={
-				subagent && conversation !== undefined ? (
-					<SubagentTitle conversation={conversation} session={session} />
-				) : undefined
-			}
-		/>
+		<div className={styles.frameHead}>
+			<TitleRow
+				actions={actions}
+				data={{ "data-coding-session-header": "" }}
+				level={2}
+				mark={subagent ? null : <HeaderMark session={session} />}
+				name={info?.name ?? ""}
+				title={
+					subagent && conversation !== undefined ? (
+						<SubagentTitle conversation={conversation} session={session} />
+					) : undefined
+				}
+			/>
+		</div>
 	);
 }
 

@@ -3,7 +3,7 @@
 // box: Models (`FirstLogin` with the login import's button), Radius (`RadiusSetup`; without the Radius plugin, the
 // About Radius card at the end instead), restoring a new Pi from a backup (`RestoreBackup`) and a new Pi's machines
 // (`MachinesCard`). A box whose card draws nothing hides, the group once none draws. And "Apps": the chrome's
-// `AppTiles`, the app switcher's own entries as a list, so new apps show up by themselves; for an owner below the setup
+// `AppTiles`, every listed app as a list, so new apps show up by themselves; for an owner below the setup
 // while no model works in Pi (nothing in them would answer), above it otherwise. It reads no path or focus: at home
 // both are empty, and named on a workspace it draws the same launcher.
 

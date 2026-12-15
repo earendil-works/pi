@@ -104,12 +104,9 @@ for (const viewport of [PHONE, DESKTOP]) {
 			);
 			const inFrame = (session: SessionId, selector: string) => `[data-coding-session='${session}'] ${selector}`;
 			for (const session of [DEPLOY_FIX, second]) await present(inFrame(session, "[data-coding-add]"));
-			// Each frame's header is its own: none of it goes to the window's title bar.
-			assert.ok(
-				document.querySelector("[data-title-bar] :is([data-coding-session-header], [data-title-bar-title])") ===
-					null,
-				"the frames' headers in the frames",
-			);
+			// Each frame's header is its own, in the frame: none of it goes to the window's title bar.
+			for (const session of [DEPLOY_FIX, second]) await present(inFrame(session, "[data-coding-session-header]"));
+			assert.ok(document.querySelector("[data-title-bar] [data-coding-session-header]") === null, "none in the bar");
 			const since = page.log.moves.length;
 			await addView(page, NOTES, inFrame(DEPLOY_FIX, "[data-coding-add]"));
 			await present(inFrame(DEPLOY_FIX, "[data-side-entry='notes'][data-side-page='start']"));

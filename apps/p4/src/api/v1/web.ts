@@ -156,7 +156,6 @@ export {
 	SearchField,
 	Settings,
 	type SettingsManage,
-	SettingsPath,
 	type SettingsTarget,
 	Share,
 	SheetFrame,
@@ -164,7 +163,6 @@ export {
 	TextRow,
 	ThingPart,
 	type ThingSettingsProps,
-	ThingTitle,
 	type ThingViewProps,
 	TitleRow,
 	thingPage,
@@ -192,7 +190,6 @@ export {
 	type ViewHost,
 	ViewHostProvider,
 	type WholeHold,
-	WorkspaceTitle,
 	type WorkspaceViewProps,
 	workspacePage,
 	workspaceView,
@@ -233,7 +230,7 @@ export {
 	slotOf,
 	usePageSlot,
 } from "./web/page-slot.ts";
-// The Pi mark, the pixel π: the chrome's way Home and the coding app's start.
+// The Pi mark, the pixel π: Home in the corner button's menu and the apps sheet, and the coding app's start.
 export { PiMark } from "./web/pi-mark.ts";
 export { type Popup, usePopup } from "./web/popup.ts";
 export {

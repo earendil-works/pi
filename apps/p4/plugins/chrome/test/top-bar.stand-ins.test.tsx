@@ -1,17 +1,22 @@
-// The top bar (`top-bar.tsx`) and the account (`account.tsx`) on page stand-ins (`chrome-stand-ins.tsx`; the
-// browser's `top-bar.test.ts` and `account.test.ts`, ERNDL-1768): at home π first, the switcher on home's app,
-// nothing naming where the page is, the account's name and the connection's word; the account is a link named by the
-// person and what it opens, their own modal route over the page shown.
+// The top bar (`top-bar.tsx`, `phone-bar.tsx`) and the account (`account.tsx`) on page stand-ins
+// (`chrome-stand-ins.tsx`; the browser's `top-bar.test.ts`, `phone-bar.test.ts` and `account.test.ts`, ERNDL-1768): the
+// bar the same for an app and a page no app draws, on a desktop and a phone: the account at its end, no app switcher,
+// no command menu's button, no connection chip while connected; the account is a link named by the person and what it
+// opens, their own modal route over the page shown.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
-import { chromeStandIns } from "./chrome-stand-ins.tsx";
+import { A, chromeStandIns, PI } from "./chrome-stand-ins.tsx";
 
 /** The text of what `selector` matches (none: `undefined`). */
 const text = (selector: string) => document.querySelector(selector)?.textContent ?? undefined;
+
+/** How many elements match `selector`. */
+const count = (selector: string) => document.querySelectorAll(selector).length;
 
 let page: PageStandIns | undefined;
 afterEach(async () => {
@@ -26,17 +31,23 @@ afterEach(async () => {
 });
 
 describe("the top bar on stand-ins", () => {
-	it("at home: π, the switcher on home's app, nothing naming where the page is, the account's name", async () => {
-		page = await chromeStandIns({ address: "/" }, context);
-		await waitFor(() => assert.equal(text("[data-switcher]"), "Global", "the switcher on home's app"));
-		assert.ok(
-			document.querySelector("[data-top-bar] a, [data-top-bar] button")?.hasAttribute("data-switcher-pi") === true,
-			"π comes first",
-		);
-		assert.ok(document.querySelector("[data-target-title]") === null, "nothing naming where the page is");
-		await waitFor(() => assert.equal(text("[data-account]"), "Anna", "the account's name"));
-		await waitFor(() => assert.equal(text("[data-connection]"), "Connected", "the connection's word"));
-	});
+	for (const viewport of [DESKTOP, PHONE])
+		for (const [what, address, drawn] of [
+			["an app", "/?app=p4-test-app.global", "[data-app='p4-test-app.global']"],
+			["a page no app draws", `/w/${PI}/${A}?view=p4-test-app.wide`, "[data-wide]"],
+		] as const)
+			it(`holds the account at its end, no switcher, no command menu's button, no connection chip while connected, for ${what} (${viewport.phone ? "phone" : "desktop"})`, async () => {
+				// The commands plugin loaded, so its button could be drawn wherever someone placed it.
+				page = await chromeStandIns({ address, viewport, commands: true }, context);
+				await waitFor(() => assert.ok(document.querySelector(drawn) !== null, what));
+				await waitFor(() =>
+					assert.equal(count('[data-title-bar-slot="end"] [data-account]'), 1, "the account at the end"),
+				);
+				if (!viewport.phone) assert.equal(text("[data-account]"), "Anna", "the account's name");
+				assert.equal(count("[data-title-bar] [data-command-menu-button]"), 0, "no command menu's button");
+				assert.equal(count("[data-app-switcher], [data-switcher], [data-switcher-pi]"), 0, "no app switcher, no π");
+				assert.equal(count("[data-connection]"), 0, "connected: no chip");
+			});
 });
 
 describe("the account on stand-ins", () => {

@@ -3,10 +3,11 @@
 // arrives where the team opens, the hub app unless its own Opens with names another; inert ones are named only); its
 // main area shows the
 // focus's own view by the view order, hosted with the rest of the app's piece, or a level's Settings under `~settings`.
-// At the hub itself the window's title bar names it and holds its Settings button (`TitleBarTitle`, `TitleBarItem`).
-// Named where no place opening with it is above the target (the switcher's pick), it can't show the target and says so
-// (`AppCannotShow`).
-import { Button, Link, Stack, Text } from "@earendil-works/elanor-react";
+// At the hub itself the main area names it, and its Settings button stays in reach in the window's title bar
+// (`TitleBarItem`).
+// Named where no place opening with it is above the target (Switch app's pick), it can't show the target and says so
+// (`AppCannotShow`). An app draws the main area to its edges: Elanor's `Container` insets what it draws.
+import { Button, Container, Heading, Link, Stack, Text } from "@earendil-works/elanor-react";
 import { compareNames, type PathRow, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	AppCannotShow,
@@ -20,7 +21,7 @@ import {
 	useWorkspace,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
-import { TitleBarItem, TitleBarTitle } from "@earendil-works/p4/v1/web/chrome";
+import { TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
 import { useMemo } from "react";
 import { HubApp, Team } from "./contract.ts";
 import type { HubMode } from "./hub-route.ts";
@@ -29,12 +30,21 @@ import { messages } from "./messages.ts";
 /** The hub app: its rail and main area; with no place opening with it above, a line at home, else "can't show". */
 export function HubAppView({ root, path, focus, route }: AppProps<HubMode>) {
 	const { t } = useMessages(messages);
-	if (root === null) return focus === null ? <Text>{t("noHub")}</Text> : <AppCannotShow app={HubApp} target={focus} />;
 	return (
-		<Stack direction="row" gap="medium">
-			<Teams root={root} />
-			<Main root={root} path={path} focus={focus} route={route} />
-		</Stack>
+		<Container>
+			{root === null ? (
+				focus === null ? (
+					<Text>{t("noHub")}</Text>
+				) : (
+					<AppCannotShow app={HubApp} target={focus} />
+				)
+			) : (
+				<Stack direction="row" gap="medium">
+					<Teams root={root} />
+					<Main root={root} path={path} focus={focus} route={route} />
+				</Stack>
+			)}
+		</Container>
 	);
 }
 
@@ -71,8 +81,8 @@ function Teams({ root }: { readonly root: WorkspaceId }) {
 const CHILDREN = ["children"] as const;
 
 /**
- * The main area: a level's Settings under `~settings`; at the hub itself a prompt, the hub's name and its Settings
- * button in the window's title bar; else the focus's own view.
+ * The main area: a level's Settings under `~settings`; at the hub itself its name, a prompt and its Settings button in
+ * the window's title bar; else the focus's own view.
  */
 function Main({
 	root,
@@ -94,7 +104,7 @@ function Main({
 		const name = path.at(-1)?.name ?? "";
 		return (
 			<>
-				<TitleBarTitle title={name} />
+				<Heading level={2}>{name}</Heading>
 				<TitleBarItem>
 					<Button hierarchy="tertiary" data-team-gear onClick={() => route.go("settings")}>
 						{t("settings")}

@@ -1,13 +1,12 @@
 // The command menu in a browser (`menu-hold.tsx`, `menu.tsx`, `menu-parts.tsx`, `go-to.tsx`, `menu-button.tsx`), at
-// both widths, light and dark: the bar's button (the chrome's on a phone) opens it over the page, the field focused
-// (the whole screen on a phone), and Escape closes it with the focus back on the button; mod+K opens it, the arrows
-// move the highlight, Enter runs the highlighted row as a click does (Go to: two notebooks at Global, each opened at its
-// address); a row's ⋯ "Change keys…" opens the person's settings at Keyboard shortcuts on its command; Back closes it
-// whole, leaving no entry,
-// and so does mod+K pressed again. On a desktop the button is among the bar's end items (never folded), on a page the
-// chrome draws (Pi's Settings face) and in the coding app; on a phone the frame's first item in the bar. On a phone the coding app has the button at its
-// drawer's head, not in the bar: a press closes the drawer, then opens the menu, and a pick goes to the notebook. Skipped without `P4_BROWSER_TESTS=1`
-// and `CHROMIUM_BIN`.
+// both widths, light and dark: mod+K opens it over the page, the field focused (the whole screen on a phone), and
+// Escape closes it with the focus back where it was; the arrows move the highlight, Enter runs the highlighted row as
+// a click does (Go to: two notebooks at Global, each opened at its address); a row's ⋯ "Change keys…" opens the
+// person's settings at Keyboard shortcuts on its command; Back closes it whole, leaving no entry, and so does mod+K
+// pressed again. The title bar holds no button of the menu's, on a page the chrome draws (Pi's Settings face) and in
+// the coding app, at both widths; on a phone the coding app has the button at its drawer's head: a press closes the
+// drawer, then opens the menu, and a pick goes to the notebook. Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -59,7 +58,7 @@ async function opened(viewport: Viewport, colorScheme: "light" | "dark" = "light
 	const plan = await notebook("Deploy plan");
 	const here = await piSettings(page);
 	await page.open(here);
-	await page.browser.wait(`document.querySelector("[data-command-menu-button]") !== null`);
+	await page.browser.wait(`document.querySelector("[data-account]") !== null`);
 	return { page, here, session, notes, plan };
 }
 
@@ -102,9 +101,11 @@ describe("the command menu", { skip: BROWSER_SKIP }, () => {
 		["phone", PHONE],
 	] as const) {
 		for (const colorScheme of ["light", "dark"] as const)
-			it(`opens from the bar's button, Escape closes it, the focus back on the button (${name}, ${colorScheme})`, async () => {
+			it(`mod+K opens it over the page, Escape closes it, the focus back where it was (${name}, ${colorScheme})`, async () => {
 				const { browser } = (await opened(viewport, colorScheme)).page;
-				await browser.click("[data-command-menu-button]");
+				// The focus on the account's link as the menu opens: it goes back there.
+				await browser.evaluate(`document.querySelector("[data-account]").focus()`);
+				await press(browser, KEY_K, await modOf(browser));
 				await browser.wait(OPEN);
 				await browser.settled("[data-command-menu]");
 				assert.ok(
@@ -128,7 +129,7 @@ describe("the command menu", { skip: BROWSER_SKIP }, () => {
 				await browser.screenshot(`${SHOTS}commands-go-to-${name}-${colorScheme}.png`);
 				await browser.escape();
 				await browser.wait(CLOSED);
-				await browser.wait(`document.activeElement?.hasAttribute("data-command-menu-button") === true`);
+				await browser.wait(`document.activeElement?.hasAttribute("data-account") === true`);
 				assert.deepEqual(browser.errors, []);
 			});
 
@@ -156,7 +157,7 @@ describe("the command menu", { skip: BROWSER_SKIP }, () => {
 		it(`a click on a row runs it (${name})`, async () => {
 			const { page: opening, notes } = await opened(viewport);
 			const { browser } = opening;
-			await browser.click("[data-command-menu-button]");
+			await press(browser, KEY_K, await modOf(browser));
 			await browser.wait(OPEN);
 			await browser.type("[data-command-menu] input", "deploy");
 			await browser.wait(GO_TO_SHOWN);
@@ -210,42 +211,27 @@ describe("the command menu", { skip: BROWSER_SKIP }, () => {
 		});
 	}
 
-	it("on a desktop, the button is among the bar's end items, which never fold: the chrome's, and the coding app's", async () => {
-		const { page: opening, session } = await opened(DESKTOP);
-		const { browser } = opening;
-		const IN_END = `document.querySelectorAll('[data-title-bar-slot="end"] [data-command-menu-button]').length === 1 && document.querySelectorAll("[data-command-menu-button]").length === 1`;
-		assert.equal(await browser.evaluate(IN_END), true, "Pi's Settings face: the chrome's end items");
-		await opening.open(`/at/w/${session}?app=pi.coding.app`);
-		await browser.wait(`document.querySelector("[data-coding-rail-head]") !== null`);
-		await browser.wait(IN_END);
-		await browser.click("[data-command-menu-button]");
-		await browser.wait(OPEN);
-		assert.deepEqual(browser.errors, []);
-	});
-
-	it("on a phone, the button is the frame's first item in the bar, not among its end items", async () => {
-		const { browser } = (await opened(PHONE)).page;
-		assert.deepEqual(
-			await browser.evaluate(`(() => {
-				const items = document.querySelector('[data-title-bar-slot="items"]');
-				const first = items.querySelector("[data-title-bar-item]");
-				return [first?.querySelector("[data-command-menu-button]") !== null, document.querySelector('[data-title-bar-slot="end"] [data-command-menu-button]') === null];
-			})()`),
-			[true, true],
-		);
-		assert.deepEqual(browser.errors, []);
-	});
+	for (const [name, viewport] of [
+		["desktop", DESKTOP],
+		["phone", PHONE],
+	] as const)
+		it(`holds no button of the menu's in the title bar, on Pi's Settings face and in the coding app (${name})`, async () => {
+			const { page: opening, session } = await opened(viewport);
+			const { browser } = opening;
+			const NONE = `document.querySelector("[data-title-bar] [data-command-menu-button]") === null`;
+			assert.equal(await browser.evaluate(NONE), true, "Pi's Settings face");
+			await opening.open(`/at/w/${session}?app=pi.coding.app`);
+			await browser.wait(`document.querySelector("[data-coding-app]") !== null`);
+			await browser.wait(`document.querySelector("[data-title-bar] [data-account]") !== null`);
+			assert.equal(await browser.evaluate(NONE), true, "the coding app");
+			assert.deepEqual(browser.errors, []);
+		});
 
 	it("on a phone, the coding app's drawer head has the button: a press closes the drawer, then opens the menu", async () => {
 		const { page: opening, session, notes } = await opened(PHONE);
 		const { browser } = opening;
 		await opening.open(`/at/w/${session}?app=pi.coding.app`);
 		await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
-		// The bar keeps its room for the screen's title: no menu button there.
-		assert.equal(
-			await browser.evaluate(`document.querySelector("[data-title-bar] [data-command-menu-button]")`),
-			null,
-		);
 		const before = (await browser.history()).index;
 		await browser.click("[data-coding-rail-open]");
 		// The drawer slides in: its button is clicked once the drawer stands still.
