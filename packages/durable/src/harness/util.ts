@@ -1,6 +1,6 @@
 import type { Context } from "@earendil-works/chord/context";
 import { SessionFailed } from "../errors.ts";
-import type { ConversationId, Cursor, EntryQuery, Page } from "../types.ts";
+import type { ConversationId, Cursor, EntryId, EntryQuery, Page } from "../types.ts";
 
 /** Pending waits by key. Each settles once: through `resolve`, `rejectAll`, or cancellation of its context. */
 export class Waiters<K, T> {
@@ -82,4 +82,16 @@ export function conversationEntries(
 		...(query.maxEntryId === undefined ? {} : { maxEntryId: query.maxEntryId }),
 		...(query.order === undefined ? {} : { order: query.order }),
 	};
+}
+
+/**
+ * The arguments of an `entry()` read with its two overloads, `(id, context)` and `(token, id, context)`
+ * (`HookApi.entry()`, `RunEndApi.entry()`): the token when given, the ID, the context.
+ */
+export function entryArgs(
+	args: readonly unknown[],
+): readonly [{ readonly kind: string } | undefined, EntryId, Context] {
+	return args.length === 2
+		? [undefined, args[0] as EntryId, args[1] as Context]
+		: [args[0] as { readonly kind: string }, args[1] as EntryId, args[2] as Context];
 }

@@ -52,19 +52,21 @@ const StatusLine = defineExtension({
 const faux = fauxProvider();
 const models = createModels();
 models.setProvider(faux.provider);
-let release!: () => void;
-const held = new Promise<void>((resolve) => {
-	release = resolve;
-});
+const held = Promise.withResolvers<void>();
+const asked = Promise.withResolvers<void>();
 faux.setResponses([
 	fauxAssistantMessage("Hello."),
 	fauxAssistantMessage([], { stopReason: "error", errorMessage: "Invalid request" }),
-	// Never answers: the run is aborted below.
-	(_context, options) =>
-		new Promise((_, reject) => options!.signal!.addEventListener("abort", () => reject(options!.signal!.reason))),
+	// Never answers: the run is aborted below, once its request is sent.
+	(_context, options) => {
+		asked.resolve();
+		return new Promise((_, reject) =>
+			options!.signal!.addEventListener("abort", () => reject(options!.signal!.reason)),
+		);
+	},
 	// Answers once released, while a follow-up waits behind it.
 	async () => {
-		await held;
+		await held.promise;
 		return fauxAssistantMessage("First.");
 	},
 	fauxAssistantMessage("Second."),
@@ -82,14 +84,14 @@ await (await root.submit({ type: "input", content: "Again" }, context)).wait(con
 
 console.log("an abort:");
 const stuck = await root.submit({ type: "input", content: "Take your time" }, context);
-while (status.get(root.id) !== "working") await new Promise((resolve) => setTimeout(resolve, 1));
+await asked.promise;
 await root.abort(context);
 await stuck.wait(context);
 
 console.log("a follow-up's run, started in the commit that ends the first:");
 await root.submit({ type: "input", content: "First" }, context);
 const second = await root.submit({ type: "input", content: "Second", whenBusy: "followUp" }, context);
-release();
+held.resolve();
 await second.wait(context);
 console.log("status:", status.get(root.id));
 await harness.close(context);

@@ -257,6 +257,43 @@ describe("onRunEnd: runs that answer", () => {
 		await harness.close(context);
 	});
 
+	it("is called once for a round an afterTools task ended, with its handoff's reset as the last entry", async () => {
+		const seen: Seen[] = [];
+		const setup = observed(seen);
+		const Terminate = defineTask<null, { phase: "run" }, { terminate: true }>({
+			name: "test.terminate",
+			version: 1,
+			initial: () => ({ phase: "run" }),
+			phases: { run: (_task, runtime, ctx) => runtime.commit(() => completed({ terminate: true as const }), ctx) },
+			abort: (_task, runtime, ctx) =>
+				runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }) as const, ctx),
+		});
+		setup.registry.install(
+			defineExtension({
+				name: "terminating",
+				tasks: [Terminate],
+				tools: [noop("handoff", { handoff: "fresh start" })],
+				hooks: [hook(GenerationTask, { afterTools: () => ({ tasks: [hookTask(Terminate, null)] }) })],
+			}),
+		);
+		setup.faux.setResponses([call("handoff")]);
+		const { harness, root } = await openChat(new MemoryStorage(), setup);
+		await (await root.submit({ type: "input", content: "go" }, context)).wait(context);
+		const entries = await allEntries(root);
+		expect(entries.at(-1)!.kind).toBe("pi.reset");
+		expect(seen.map(({ end }) => end)).toEqual([
+			{
+				kind: "answered",
+				reason: "terminate",
+				taskId: expect.any(Number),
+				first: entries[0]!.id,
+				answer: newest(entries, "pi.assistant").id,
+				last: entries.at(-1)!.id,
+			},
+		]);
+		await harness.close(context);
+	});
+
 	it("is called once a run with after-run tasks ends, not at its answer, with the summary it answered with", async () => {
 		for (const terminating of [false, true]) {
 			const seen: Seen[] = [];
@@ -715,6 +752,81 @@ describe("onRunEnd: hooks that throw, hang, or are not selected", () => {
 		expect(contexts[0]!.abortSignal?.aborted).toBe(true);
 	});
 
+	it("reports no rejection of a hook that honours its context's abort at close", async () => {
+		const setup = chatSetup();
+		setup.registry.install(
+			defineExtension({
+				name: "polite",
+				hooks: [
+					hook(GenerationTask, {
+						onRunEnd: (_end, _api, ctx) => aborted(ctx.abortSignal!),
+					}),
+				],
+			}),
+		);
+		setup.faux.setResponses([fauxAssistantMessage("one")]);
+		const { harness, root } = await openChat(new MemoryStorage(), setup);
+		await (await root.submit({ type: "input", content: "1" }, context)).wait(context);
+		await harness.close(context);
+		await flush();
+		expect(setup.infos).toEqual([]);
+	});
+
+	it("reports a registry that throws while the hooks are resolved once, and calls none", async () => {
+		for (const callback of ["snapshot", "installed", "extension"] as const) {
+			const seen: Seen[] = [];
+			const setup = observed(seen);
+			const registry = setup.registry;
+			const snapshot = registry.snapshot.bind(registry);
+			// Armed when the ending commit is stored: the next call of `callback` throws, once.
+			let armed = false;
+			const storage = new MemoryStorage();
+			const commit = storage.commit.bind(storage);
+			storage.commit = async (...args: Parameters<Storage["commit"]>) => {
+				const stored = await commit(...args);
+				if (
+					args[0].some((batch) =>
+						batch.some((write) => write.type === "submission" && write.value.status === "done"),
+					)
+				)
+					armed = true;
+				return stored;
+			};
+			const check = (name: string): void => {
+				if (!armed || name !== callback) return;
+				armed = false;
+				throw new Error(`${name} failed`);
+			};
+			registry.snapshot = () => {
+				check("snapshot");
+				const current = snapshot();
+				return {
+					...current,
+					task: current.task.bind(current),
+					tasks: current.tasks.bind(current),
+					tools: current.tools.bind(current),
+					sections: current.sections.bind(current),
+					installed: () => {
+						check("installed");
+						return current.installed();
+					},
+					extension: (name) => {
+						check("extension");
+						return current.extension(name);
+					},
+				};
+			};
+			setup.faux.setResponses([fauxAssistantMessage("hello")]);
+			const { harness, root } = await openChat(storage, setup);
+			await (await root.submit({ type: "input", content: "hi" }, context)).wait(context);
+			await flush();
+			expect(seen, callback).toEqual([]);
+			expect(setup.infos, callback).toEqual([{ kind: "host_error", callback: "registry" }]);
+			expect(setup.reports.map(String), callback).toEqual([`Error: ${callback} failed`]);
+			await harness.close(context);
+		}
+	});
+
 	it("calls only the hooks of the extensions the conversation selects", async () => {
 		const seen: Seen[] = [];
 		const setup = chatSetup();
@@ -929,46 +1041,214 @@ describe("onRunEnd: crashes and restarts", () => {
 		await opened.harness.close(context);
 	});
 
-	it("opens a run held for its after-run tasks by an earlier version, which reports its answer from the checkpoint", async () => {
+	it("opens runs held for their after-run tasks by an earlier version: the summary their checkpoint keeps", async () => {
+		for (const stage of ["drain", "finish, no tasks", "finish, tasks"] as const) {
+			const path = await sqlitePath();
+			const seen: Seen[] = [];
+			const setup = observed(seen);
+			const gate = deferred();
+			const started = deferred();
+			const Gate = gateTask(gate, started);
+			// Before the reopen, the hook never finishes in `finish`; after it, it asks for the gate task, or for none.
+			let before = stage !== "drain";
+			setup.registry.install(
+				defineExtension({
+					name: "after-run",
+					tasks: [Gate],
+					tools: [noop("stop", { terminate: true })],
+					hooks: [
+						hook(GenerationTask, {
+							afterRun: (_run, _api, ctx) => {
+								if (before) {
+									started.resolve();
+									return aborted(ctx.abortSignal!);
+								}
+								return stage === "finish, no tasks" ? undefined : { tasks: [hookTask(Gate, null)] };
+							},
+						}),
+					],
+				}),
+			);
+			// A `terminate` round, whose summary only `finish`'s checkpoint keeps.
+			setup.faux.setResponses([call("stop")]);
+			let opened = await openKillable(path, setup);
+			await (await opened.root.submit({ type: "input", content: "go" }, context)).wait(context);
+			await started.promise;
+			// An earlier version kept no summary in `pi.live.run.afterRun`.
+			await opened.harness.commit(async (tx) => {
+				delete (await tx.doc(LiveDoc, opened.root.id)).run!.afterRun!.summary;
+			}, context);
+			await opened.harness.close(context);
+			before = false;
+			opened = await openKillable(path, setup);
+			expect((await live(opened.harness, opened.root.id)).run?.afterRun).not.toHaveProperty("summary");
+			gate.resolve();
+			opened.harness.resume();
+			await opened.root.waitForIdle(context);
+			const entries = await allEntries(opened.root);
+			const answer = newest(entries, "pi.assistant").id;
+			// `drain`'s checkpoint keeps only the answer: reason `answer`, the answer as the last entry.
+			const kept =
+				stage === "drain"
+					? { reason: "answer", last: answer }
+					: { reason: "terminate", last: newest(entries, "pi.tool-result").id };
+			expect(
+				seen.map(({ end }) => end),
+				stage,
+			).toEqual([{ kind: "answered", taskId: expect.any(Number), first: entries[0]!.id, answer, ...kept }]);
+			await opened.harness.close(context);
+		}
+	});
+});
+
+describe("onRunEnd: at the ending commit's publication", () => {
+	/** Whether a storage call stores a run's end: an input settled `done`. */
+	function ending(batches: Parameters<Storage["commit"]>[0]): boolean {
+		return batches.some((batch) =>
+			batch.some((write) => write.type === "submission" && write.value.status === "done"),
+		);
+	}
+
+	/**
+	 * A chat over SQLite at `path` whose storage call that stores the run's end waits at `gate` once stored (Storage's
+	 * receipt, before the Session publishes it), telling `stored`; `fail` makes that call reject before or after storing.
+	 * `order` gets `published <calls so far>` when an `observeCommits()` observer gets the ending commit.
+	 */
+	async function gated(path: string, setup: ChatSetup, seen: Seen[], fail?: "before" | "after") {
+		const storage = await openNodeSqliteStorage(path);
+		const gate = deferred();
+		const stored = deferred();
+		const commit = storage.commit.bind(storage);
+		storage.commit = async (...args: Parameters<Storage["commit"]>) => {
+			if (!ending(args[0])) return commit(...args);
+			if (fail === "before") throw new Error("storage failed");
+			const receipt = await commit(...args);
+			stored.resolve();
+			await gate.promise;
+			if (fail === "after") throw new Error("storage failed");
+			return receipt;
+		};
+		const opened = await openChat(storage, setup);
+		const order: string[] = [];
+		opened.harness.observeCommits({
+			advance: (publication) => {
+				if (publication.changes.some((change) => change.type === "submission" && change.value.status === "done"))
+					order.push(`published ${seen.length}`);
+			},
+			end() {},
+		});
+		return { ...opened, storage, gate, stored, order };
+	}
+
+	/** An observer recording each call's end and whether its context was already aborted. */
+	function recording(seen: Seen[], aborts: boolean[], name = "observer"): Extension {
+		return defineExtension({
+			name,
+			hooks: [
+				hook(GenerationTask, {
+					onRunEnd: (end, api, ctx) => {
+						seen.push({ end, conversationId: api.conversationId });
+						aborts.push(ctx.abortSignal!.aborted);
+					},
+				}),
+			],
+		});
+	}
+
+	it("calls the hooks before the commit's observeCommits() observers, once Storage stored it", async () => {
 		const path = await sqlitePath();
 		const seen: Seen[] = [];
-		const setup = observed(seen);
-		const gate = deferred();
-		const started = deferred();
-		const Gate = gateTask(gate, started);
-		setup.registry.install(
-			defineExtension({
-				name: "after-run",
-				tasks: [Gate],
-				hooks: [hook(GenerationTask, { afterRun: () => ({ tasks: [hookTask(Gate, null)] }) })],
-			}),
-		);
-		setup.faux.setResponses([fauxAssistantMessage("answer")]);
-		let opened = await openKillable(path, setup);
-		await (await opened.root.submit({ type: "input", content: "go" }, context)).wait(context);
-		await started.promise;
-		// An earlier version kept no summary in `pi.live.run.afterRun`.
-		await opened.harness.commit(async (tx) => {
-			delete (await tx.doc(LiveDoc, opened.root.id)).run!.afterRun!.summary;
-		}, context);
-		await opened.harness.close(context);
-		opened = await openKillable(path, setup);
-		expect((await live(opened.harness, opened.root.id)).run?.afterRun).toEqual({ tasks: [expect.any(Number)] });
-		gate.resolve();
-		opened.harness.resume();
+		const aborts: boolean[] = [];
+		const setup = chatSetup();
+		setup.registry.install(recording(seen, aborts));
+		setup.faux.setResponses([fauxAssistantMessage("hello")]);
+		const opened = await gated(path, setup, seen);
+		await opened.root.submit({ type: "input", content: "hi" }, context);
+		await opened.stored.promise;
+		await flush();
+		// Stored, not published: nothing yet.
+		expect(seen).toEqual([]);
+		opened.gate.resolve();
 		await opened.root.waitForIdle(context);
-		const entries = await allEntries(opened.root);
-		const answer = newest(entries, "pi.assistant").id;
-		expect(seen.map(({ end }) => end)).toEqual([
-			{
-				kind: "answered",
-				reason: "answer",
-				taskId: expect.any(Number),
-				first: entries[0]!.id,
-				answer,
-				last: answer,
-			},
-		]);
+		expect(opened.order).toEqual(["published 1"]);
+		expect(aborts).toEqual([false]);
+		await opened.harness.close(context);
+	});
+
+	it("calls nothing in any process for an end stored but never published: a crash between the two", async () => {
+		const path = await sqlitePath();
+		const seen: Seen[] = [];
+		const setup = chatSetup();
+		setup.registry.install(recording(seen, []));
+		setup.faux.setResponses([fauxAssistantMessage("hello")]);
+		const opened = await gated(path, setup, seen);
+		const id = (await opened.root.submit({ type: "input", content: "hi" }, context)).id;
+		await opened.stored.promise;
+		// The process dies here: the end is durable, its publication never comes.
+		killed.add(opened.storage);
+		const next = await openKillable(path, setup);
+		next.harness.resume();
+		expect((await (await next.harness.submission(id, context))!.wait(context)).status).toBe("done");
+		await next.root.waitForIdle(context);
+		await flush();
+		expect(seen).toEqual([]);
+		await next.harness.close(context);
+	});
+
+	it("calls the hooks of a commit admitted before close, published during it, with their context aborted", async () => {
+		const path = await sqlitePath();
+		const seen: Seen[] = [];
+		const aborts: boolean[] = [];
+		const setup = chatSetup();
+		setup.registry.install(recording(seen, aborts));
+		setup.faux.setResponses([fauxAssistantMessage("hello")]);
+		const opened = await gated(path, setup, seen);
+		await opened.root.submit({ type: "input", content: "hi" }, context);
+		await opened.stored.promise;
+		const closing = opened.harness.close(context);
+		opened.gate.resolve();
+		await closing;
+		expect(opened.order).toEqual(["published 1"]);
+		expect(aborts).toEqual([true]);
+	});
+
+	it("calls the hooks of an end Storage made durable before its call rejected, and none for one it never stored", async () => {
+		for (const fail of ["after", "before"] as const) {
+			const path = await sqlitePath();
+			const seen: Seen[] = [];
+			const aborts: boolean[] = [];
+			const setup = chatSetup();
+			setup.registry.install(recording(seen, aborts));
+			setup.faux.setResponses([fauxAssistantMessage("hello")]);
+			const opened = await gated(path, setup, seen, fail);
+			await opened.root.submit({ type: "input", content: "hi" }, context);
+			if (fail === "after") {
+				await opened.stored.promise;
+				opened.gate.resolve();
+			}
+			expect((await opened.harness.closed).kind).toBe("failed");
+			await flush();
+			// Published before the failure took effect: called, its context not aborted yet.
+			if (fail === "after") expect([opened.order, aborts]).toEqual([["published 1"], [false]]);
+			else expect(seen).toEqual([]);
+		}
+	});
+
+	it("resolves the hooks when they are called: an extension installed again meanwhile is the one called", async () => {
+		const path = await sqlitePath();
+		const seen: Seen[] = [];
+		const setup = chatSetup();
+		setup.registry.install(recording(seen, []));
+		setup.faux.setResponses([fauxAssistantMessage("hello")]);
+		const opened = await gated(path, setup, seen);
+		await opened.root.submit({ type: "input", content: "hi" }, context);
+		await opened.stored.promise;
+		const replaced: Seen[] = [];
+		setup.registry.install(recording(replaced, []));
+		opened.gate.resolve();
+		await opened.root.waitForIdle(context);
+		expect([seen.length, replaced.length]).toEqual([0, 1]);
+		expect(opened.order).toEqual(["published 0"]);
 		await opened.harness.close(context);
 	});
 });

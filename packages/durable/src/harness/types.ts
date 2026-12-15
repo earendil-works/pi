@@ -1230,24 +1230,16 @@ export type RunSummary = {
  * `api.entries({ minEntryId: first, maxEntryId: last })`.
  */
 export type RunEnd =
-	| {
+	| (RunSummary & {
 			readonly kind: "answered";
-			/** A final answer, or a tool round whose every call asked to `terminate`. */
-			readonly reason: "answer" | "terminate";
 			/** The generation whose commit ended the run; unique per run end. */
 			readonly taskId: TaskId;
-			/** As `RunSummary.first`. */
-			readonly first: EntryId;
-			/** The answer, or the terminating round's tool-calling answer. */
-			readonly answer: EntryId;
-			/** As `RunSummary.last`. */
-			readonly last: EntryId;
 			/**
 			 * Set when the tasks the run waited for after it answered (its `onYield` or `afterRun` tasks) did not finish:
 			 * the run was aborted, its task faulted or was orphaned, or that phase was cut off `settings.restartLimit` times.
 			 */
 			readonly cut?: RunCut;
-	  }
+	  })
 	| {
 			readonly kind: "unanswered";
 			/** `pi.live.runFailure.reason`. */

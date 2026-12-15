@@ -899,9 +899,9 @@ const Status = defineExtension({
 });
 ```
 
-- **Once, after the end is committed:** the commit that ends a run is the only one that reports it. The hook is called one microtask after that commit is published, before `Submission.wait()` resolves and before the conversation's next run asks any hook, so the end of one run always comes before the start of the next, also when the next run started in the same commit.
+- **Once, after the end is committed:** the commit that ends a run is the only one that reports it. The hook is called one microtask after that commit is published, before the waits that commit resolves continue and before the conversation's next run asks any hook, so the end of one run always comes before the start of the next, also when the next run started in the same commit. When `afterRun` holds the run, `Submission.wait()` already resolved at the answer, before the run's end.
 - **What it gets:** `end.taskId` (the generation that ended it, unique per end), and `end.first` and `end.last`, which bound the run's history for `api.entries({ minEntryId: first, maxEntryId: last })`. `api` reads committed state only; the hook has no task, no memos, and cannot change anything.
-- **Never awaited:** a slow hook delays nothing, and its context aborts when the Harness closes. A throw or rejection is reported through `onReport` against the hook's extension.
+- **Never awaited:** a slow hook delays nothing, and its context aborts when the Harness closes. A throw or rejection is reported through `onReport` against the hook's extension, except a rejection after that abort.
 - **Not on continuations:** an `onYield` continuation, the next request after a tool round, and a handoff are the same run; a reset or a write while idle ends no run.
 - **Not redelivered:** the process that commits the end calls the hook, or none does: a crash right after the end loses the call, and a reopened Harness never makes it. A run a crash or close cut off ends in the next process, which calls it then. Work that must not be lost goes into a task (`afterRun`), and `pi.live.runFailure` keeps why the newest run failed.
 

@@ -27,7 +27,6 @@ import type {
 	ConversationId,
 	ConversationRecord,
 	DocumentWatch,
-	EntryId,
 	EntryRecord,
 	HookRunner,
 	JsonObject,
@@ -63,7 +62,7 @@ import type {
 	TaskInspection,
 	Wake,
 } from "./types.ts";
-import { closedError, conversationEntries, optionalExtension, scanAll, Waiters } from "./util.ts";
+import { closedError, conversationEntries, entryArgs, optionalExtension, scanAll, Waiters } from "./util.ts";
 
 type AnyTaskRecord = TaskRecord<JsonValue, JsonValue, JsonValue>;
 /** A record that can still run code: pending, running, waiting, or sleeping. */
@@ -2991,10 +2990,7 @@ export class TaskScheduler {
 					),
 				),
 			entry: ((...args: readonly unknown[]) => {
-				const [token, id, context] =
-					args.length === 2
-						? [undefined, args[0] as EntryId, args[1] as Context]
-						: [args[0] as { readonly kind: string }, args[1] as EntryId, args[2] as Context];
+				const [token, id, context] = entryArgs(args);
 				return this.#read(invocation, async () => {
 					// An entry of the conversation's kept context range is committed and visible: no Storage read.
 					const kept = this.#contexts.get(invocation.conversationId);

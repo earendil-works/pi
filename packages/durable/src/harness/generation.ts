@@ -400,16 +400,23 @@ export const GenerationTask = defineTask<GenerationInput, GenerationCheckpoint, 
 			await runtime.commit(async (tx): Promise<Next> => {
 				const tasks = await createHookTasks(tx, runtime, prepared);
 				const live = await tx.doc(LiveDoc, runtime.conversationId);
-				if (live.run?.taskId === runtime.taskId && live.run.afterRun !== undefined) live.run.afterRun.tasks = tasks;
+				if (live.run?.taskId === runtime.taskId && live.run.afterRun !== undefined) {
+					live.run.afterRun.tasks = tasks;
+					// A run held by an earlier version stored no summary; `drain`'s checkpoint keeps only the answer.
+					live.run.afterRun.summary ??= run;
+				}
 				const checkpoint = { phase: "drain", answer: run.answer, tasks } as const;
 				return { status: "waiting", checkpoint, on: tasks, policy: "allSettled" };
 			}, context);
 		},
-		/** The after-run tasks are terminal, whatever their outcomes: end the run. */
+		/**
+		 * The after-run tasks are terminal, whatever their outcomes: end the run. It reports the summary `pi.live` holds;
+		 * the checkpoint's answer is the fallback for a run held by an earlier version without one.
+		 */
 		drain: async (task, runtime, context) => {
-			const answered = plainAnswer(task.state.checkpoint.answer);
-			if (cutOffTooOften(task, runtime)) return endAnsweredCutOff(runtime, task, answered, context);
-			return endAnsweredRun(runtime, answered, context);
+			const fallback = plainAnswer(task.state.checkpoint.answer);
+			if (cutOffTooOften(task, runtime)) return endAnsweredCutOff(runtime, task, fallback, context);
+			return endAnsweredRun(runtime, fallback, context);
 		},
 		/** The `afterTools` tasks are terminal: end the round, the run too when one asked to terminate. */
 		afterTools: async (task, runtime, context) => {
@@ -474,7 +481,7 @@ export const GenerationTask = defineTask<GenerationInput, GenerationCheckpoint, 
 				await appendToolResult(tx, conversationId, call, result, { timestamp: runtime.now() });
 			}
 			// In `finish`, `drain`, and `yield` the run answered already: it ends with that answer, without a failure, its
-			// inputs `done` (settled with the answer in `yield`).
+			// inputs `done` (settled with the answer in `yield`); a held run reports the summary `pi.live` holds.
 			const answered = checkpointAnswer(checkpoint);
 			await endRun(
 				tx,
@@ -1042,7 +1049,7 @@ async function asksAfterRun(runtime: Runtime, context: Context): Promise<boolean
 }
 
 /** How a run answered, as its end reports it (`RunSummary` without its first entry). */
-type Answered = Omit<RunSummary, "first">;
+export type Answered = Omit<RunSummary, "first">;
 
 /** A final answer: itself the run's last entry. */
 export function plainAnswer(answer: EntryId): Answered {
@@ -1051,8 +1058,8 @@ export function plainAnswer(answer: EntryId): Answered {
 
 /**
  * How the run answered, by a checkpoint of a generation that answered and waits for after-answer work (`finish`,
- * `drain`, `yield`); `undefined` at any other phase. `drain` and `yield` keep only the answer: a `terminate` round's
- * summary is in `pi.live` (`LiveRun.afterRun.summary`), which `endRun()` prefers.
+ * `drain`, `yield`); `undefined` at any other phase. `drain` and `yield` keep only the answer: a held run's summary is
+ * in `pi.live` (`LiveRun.afterRun.summary`), which `endRun()` prefers, so this is its fallback.
  */
 export function checkpointAnswer(checkpoint: GenerationCheckpoint): Answered | undefined {
 	switch (checkpoint.phase) {

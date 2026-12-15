@@ -1914,7 +1914,8 @@ graph, the scheduler, and submission waits, with the observers adapters attach
 (`observeDoc()`, `observeConversation()`, `observeTaskGraph()`, section 9.1). They
 advance watches and resolve waits, but run no task code: the abort signal of a task the commit newly marks
 follows in a microtask. Host `observeCommits()` observers run one microtask
-after the publication, before every wait the commit resolves and every abort it
+after the publication, after the `onRunEnd` hooks of the run ends the commit
+noted (section 8.8), before every wait the commit resolves and every abort it
 queues: those continuations are queued by the own observers, after the
 dispatch. There is no order between host listeners and watch listeners, nor
 `onWake`: they are independent observers of the commit, and a watch delivery
@@ -3598,6 +3599,10 @@ signatures compatible across task versions is the task author's
 responsibility. Hooks run in extension order off the line; a crash before the
 consuming commit may rerun them. Abort errors always propagate.
 
+`onRunEnd` is the exception: an observer the Harness calls after the commit
+that ended a run, with a `RunEndApi`, never rerun and never awaited (section
+8.8). The rest of this section is about the hooks a task asks.
+
 | hook | composition | ordinary throw |
 |---|---|---|
 | `beforeRequest` | replacement chain | report, continue |
@@ -3697,19 +3702,14 @@ type RunSummary = {
 
 /** How a run ended, for `onRunEnd` (section 8.8). */
 type RunEnd =
-  | {
-      /** It answered, and its inputs settled `done`. */
+  /** It answered, and its inputs settled `done`: how, as for `afterRun`. */
+  | (RunSummary & {
       readonly kind: "answered";
-      readonly reason: "answer" | "terminate";
       /** The generation whose commit ended the run; unique per run end. */
       readonly taskId: TaskId;
-      /** As `RunSummary.first`, `answer`, and `last`. */
-      readonly first: EntryId;
-      readonly answer: EntryId;
-      readonly last: EntryId;
       /** Set when the run answered and the tasks it then waited for (`onYield`, `afterRun`) did not finish. */
-      readonly cut?: "aborted" | "faulted" | "orphaned" | "restart_limit";
-    }
+      readonly cut?: RunCut;
+    })
   | {
       /** It ended without an answer; `reason` and `detail` are those of `pi.live.runFailure` (section 8.2). */
       readonly kind: "unanswered";
@@ -3724,6 +3724,9 @@ type RunEnd =
        */
       readonly last?: EntryId;
     };
+
+/** How the after-answer tasks of a run that answered were cut short: aborted, its task faulted or orphaned, or cut off. */
+type RunCut = "aborted" | "faulted" | "orphaned" | "restart_limit";
 
 /** What an `onRunEnd` hook may use: committed reads of the run's conversation; no task runs it. */
 interface RunEndApi extends DocumentReader {
@@ -6371,7 +6374,7 @@ ending:
 
 | ending | `RunEnd` | written by |
 |---|---|---|
-| a final answer, also once `onYield` tasks let it stand | `answered`, `answer` | generation (`answer`, `yield`) |
+| a final answer, also once `onYield` tasks let it stand | `answered`, `answer` | generation (`request`, `poll`, `yield`) |
 | a round whose calls, or an `afterTools` task, all asked to terminate | `answered`, `terminate` | generation (`tools`, `afterTools`) |
 | either of those held for `afterRun` tasks, once they are terminal or there were none | as at the answer | generation (`finish`, `drain`) |
 | a held or yielding run aborted, faulted, orphaned, or cut off `restartLimit` times | as at the answer, with `cut` | generation's abort handler or limit; scheduler cleanup (section 5.4) |
@@ -6396,13 +6399,16 @@ with its `RunEnd`, in the process whose Session published the ending commit:
   runs ended.
 - **Whose:** the hooks of the extensions the conversation selects as of the
   ending commit (its stored `pi.agent` extensions), resolved against the
-  registry and settings when they are called, in extension order. A
-  registry or settings callback that throws then is reported as a
-  `host_error`, and that commit's ends are called for no hook.
+  registry and settings when they are called, in extension order. Every
+  end of the commit is resolved before any hook is called: a registry
+  callback (the snapshot, or its `installed()` and `extension()` lookups) or
+  the settings callback that throws then is reported once as a `host_error`,
+  and that commit's ends are called for no hook.
 - **How:** each hook is started at once and never awaited, so a slow or hanging
   hook delays neither the next hook, nor a later end, nor the run, idle waits,
   or close. A throw or a rejection is reported as an `extension_error` with
-  the extension and the conversation, and ignored. The hook gets a `RunEndApi`
+  the extension and the conversation, and ignored; a rejection once its
+  context aborted (at close) is not reported. The hook gets a `RunEndApi`
   of committed reads, and the Harness's context, whose signal aborts when
   close begins. It returns nothing and changes nothing: work that must be
   durable is a task, as `afterRun` asks for.
@@ -6429,9 +6435,12 @@ with its `RunEnd`, in the process whose Session published the ending commit:
 run end. `first` and `last` bound the run's history for
 `api.entries({ minEntryId: first, maxEntryId: last })`, which also holds
 entries of others, such as display-only writes. A held run reports the
-summary it recorded when it answered; one held by an earlier version, which
-recorded none, reports the answer from its generation's checkpoint as its
-answer and last entry.
+summary it recorded when it answered. One held by an earlier version, which
+recorded none, takes it from its generation's checkpoint: in `finish`, the
+whole summary, which `finish` also records when it creates the tasks; in
+`drain`, only the answer, so the end reports reason `answer` with the answer
+as its last entry, also for a `terminate` round (the checkpoint keeps no
+more).
 
 
 ## 9. Document observation and Chord

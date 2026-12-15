@@ -20,6 +20,7 @@ import type {
 import { AgentDoc, agentHooks, selectExtensions } from "./agent.ts";
 import { GenerationTask } from "./generation.ts";
 import type { AgentState, GenerationHooks, RegistrySnapshot, RunEnd, RunEndApi, Settings } from "./types.ts";
+import { entryArgs } from "./util.ts";
 
 /** What the Harness reads and reports through, for the hooks and their `RunEndApi`. */
 export type RunEndsHost = {
@@ -93,36 +94,59 @@ export function followRunEnds(host: RunEndsHost, context: Context): void {
 	host.followNotes((notes) => queueMicrotask(() => deliver(host, notes as readonly RunEndNote[], hookContext)));
 }
 
+/** One `onRunEnd` hook to call for a noted run end, with its extension and the reads the hook gets. */
+type HookCall = {
+	readonly note: RunEndNote;
+	readonly extension: string;
+	readonly observe: GenerationHooks["onRunEnd"];
+	readonly handlers: object;
+	readonly api: RunEndApi;
+};
+
 /** Call the `onRunEnd` hooks of each of `notes`, as `followRunEnds()` says. */
 function deliver(host: RunEndsHost, notes: readonly RunEndNote[], context: Context): void {
-	let snapshot: RegistrySnapshot;
 	let settings: Settings;
-	try {
-		snapshot = host.snapshot();
-	} catch (error) {
-		host.report(error, REGISTRY, context);
-		return;
-	}
 	try {
 		settings = host.settings();
 	} catch (error) {
 		host.report(error, SETTINGS, context);
 		return;
 	}
-	for (const { conversationId, end, extensions } of notes) {
-		const hooks = agentHooks(selectExtensions(extensions, snapshot, settings), GenerationTask.definition.name);
-		if (hooks.length === 0) continue;
-		const api = runEndApi(host, conversationId);
-		for (const { extension, handlers } of hooks) {
-			// Registered handlers are extension code: this hook may be absent.
-			const observe = (handlers as Partial<GenerationHooks>).onRunEnd;
-			if (typeof observe !== "function") continue;
-			// Started now, in extension order; a throw and a rejection alike are reported.
-			void (async () => observe.call(handlers, end, api, context))().catch((error: unknown) =>
-				host.report(error, { kind: "extension_error", extension, conversationId }, context),
-			);
-		}
+	// Every note's hooks are resolved before any is called: the registry is host code (a reader's `installed()` and
+	// `extension()` too), so a throw ends the delivery as one report, not as an uncaught error halfway.
+	let calls: HookCall[];
+	try {
+		const snapshot = host.snapshot();
+		calls = notes.flatMap((note) => hookCalls(host, note, snapshot, settings));
+	} catch (error) {
+		host.report(error, REGISTRY, context);
+		return;
 	}
+	for (const { note, extension, observe, handlers, api } of calls) {
+		const { conversationId, end } = note;
+		// Started now, in extension order; a throw and a rejection alike are reported, except the abort of the hook's own
+		// context at close, which is the hook doing as asked.
+		void (async () => observe.call(handlers, end, api, context))().catch((error: unknown) => {
+			if (context.abortSignal?.aborted !== true) {
+				host.report(error, { kind: "extension_error", extension, conversationId }, context);
+			}
+		});
+	}
+}
+
+/** The `onRunEnd` hooks to call for `note`, in extension order. */
+function hookCalls(host: RunEndsHost, note: RunEndNote, snapshot: RegistrySnapshot, settings: Settings): HookCall[] {
+	const hooks = agentHooks(selectExtensions(note.extensions, snapshot, settings), GenerationTask.definition.name);
+	const calls: HookCall[] = [];
+	let api: RunEndApi | undefined;
+	for (const { extension, handlers } of hooks) {
+		// Registered handlers are extension code: this hook may be absent.
+		const observe = (handlers as Partial<GenerationHooks>).onRunEnd;
+		if (typeof observe !== "function") continue;
+		api ??= runEndApi(host, note.conversationId);
+		calls.push({ note, extension, observe, handlers, api });
+	}
+	return calls;
 }
 
 /** The committed reads of `conversationId` an `onRunEnd` hook gets. */
@@ -137,10 +161,7 @@ function runEndApi(host: RunEndsHost, conversationId: ConversationId): RunEndApi
 		snapshot: documents.snapshot.bind(documents),
 		snapshotAsOf: documents.snapshotAsOf.bind(documents),
 		entry: (async (...args: readonly unknown[]) => {
-			const [token, id, context] =
-				args.length === 2
-					? [undefined, args[0] as EntryId, args[1] as Context]
-					: [args[0] as { readonly kind: string }, args[1] as EntryId, args[2] as Context];
+			const [token, id, context] = entryArgs(args);
 			const entry = await host.entry(conversationId, id, context);
 			return token === undefined || entry?.kind === token.kind ? entry : undefined;
 		}) as RunEndApi["entry"],

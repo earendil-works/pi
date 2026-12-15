@@ -14,7 +14,13 @@ import type {
 	TaskRecord,
 	Tx,
 } from "../types.ts";
-import { checkpointAnswer, convertPartial, type GenerationCheckpoint, plainAnswer } from "./generation.ts";
+import {
+	type Answered,
+	checkpointAnswer,
+	convertPartial,
+	type GenerationCheckpoint,
+	plainAnswer,
+} from "./generation.ts";
 import { conversationTail, noteRunEnd } from "./run-ends.ts";
 import type { SchedulerOutcome } from "./scheduler.ts";
 import type { CompactionReason, CompactionResult, RunCut, RunEnd, RunSummary, ToolDiagnostic } from "./types.ts";
@@ -304,10 +310,12 @@ export function cutOffCount(task: { readonly restarts?: number }): string {
 
 /**
  * How a run ends: with an answer (also a run that answered and is cut short while its after-answer tasks run, `cut`),
- * or without one, settling its inputs `unanswered` and recording why.
+ * or without one, settling its inputs `unanswered` and recording why. A run held for its `afterRun` tasks reports the
+ * summary it recorded (`LiveRun.afterRun.summary`) instead of the answer given here, which is then the fallback for a
+ * run held by an earlier version without one: its generation checkpoint's.
  */
 export type RunSettlement =
-	| (Omit<RunSummary, "first"> & { readonly status: "done"; readonly cut?: RunCut })
+	| (Answered & { readonly status: "done"; readonly cut?: RunCut })
 	| {
 			readonly status: "unanswered";
 			readonly reason: RunFailureReason;
@@ -535,7 +543,7 @@ export async function settleSchedulerOutcome(
 	const run = live.run;
 	if (run?.taskId !== record.id) return;
 	// The run answered and waited for its `onYield` or `afterRun` tasks: it ends with its answer, without a failure.
-	const answered = run.yield === undefined ? heldAnswer(run, record) : plainAnswer(run.yield.answer);
+	const answered = heldAnswer(run, record);
 	if (answered !== undefined) {
 		const cut = outcome.status === "orphaned" ? "orphaned" : cutOff ? "aborted" : "faulted";
 		return endRun(tx, live, conversationId, record.id, { status: "done", ...answered, cut });
@@ -559,14 +567,13 @@ export async function settleSchedulerOutcome(
 }
 
 /**
- * How a run held for its `afterRun` tasks answered: the summary it recorded, or, for a run held by an earlier version,
- * its generation's checkpoint (`finish` or `drain`). `undefined` for a run that is not held. A scheduler outcome is
- * written while the task waits or runs, after its after-run tasks drained, never held, so the record has its checkpoint.
+ * How a run that answered and waits for its after-answer tasks answered, by its generation's checkpoint (`finish`,
+ * `drain`, `yield`): `endRun()` prefers a held run's recorded summary, so this is its fallback. `undefined` for a run
+ * that has not answered. A scheduler outcome is written while the task waits or runs, after its owned work drained,
+ * never held, so the record has its checkpoint.
  */
-function heldAnswer(
-	run: Draft<LiveRun>,
-	record: TaskRecord<JsonValue, JsonValue, JsonValue>,
-): Omit<RunSummary, "first"> | undefined {
+function heldAnswer(run: Draft<LiveRun>, record: TaskRecord<JsonValue, JsonValue, JsonValue>): Answered | undefined {
+	if (run.yield !== undefined) return plainAnswer(run.yield.answer);
 	if (run.afterRun === undefined) return undefined;
-	return run.afterRun.summary ?? checkpointAnswer(record.state.checkpoint as GenerationCheckpoint)!;
+	return checkpointAnswer(record.state.checkpoint as GenerationCheckpoint)!;
 }
