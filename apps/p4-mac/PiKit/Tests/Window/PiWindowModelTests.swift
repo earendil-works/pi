@@ -176,11 +176,7 @@ extension OnScreen {
 
 		/// The number of the latest `hello` the app sent, while the window waits for its `ready` or shows its answer.
 		private func asked(_ model: PiWindowModel) -> Int? {
-			switch model.state {
-			case .loading(let loading): loading.asked
-			case .shown(let shown): shown.asked
-			default: nil
-			}
+			model.state.awaitedNumber
 		}
 
 		/// What p4's page does once the values of the app's latest `hello` are on screen: `ready` with their
@@ -793,7 +789,7 @@ extension OnScreen {
 				model.signIn()
 				try await until("signed in again") { pi.redeemed.count == 2 }
 				try await until("the route committed") {
-					if case .loading(let loading) = model.state { return loading.document && loading.asked != nil }
+					if case .loading(let loading) = model.state { return loading.document && asked(model) != nil }
 					return false
 				}
 				// The route signed in to again (a cached load may ask the Pi nothing: Astra, review round 47).
@@ -2012,7 +2008,12 @@ extension OnScreen {
 				try await ready(model)
 				_ = model.page.load(pi.origin.appending(path: "cut"))
 				try await until("the fallback") { model.state.trouble == .unreachable }
-				#expect(model.state == .fallback(.init(origin: pi.origin, reason: .unreachable, document: true)))
+				#expect(
+					model.state
+						== .fallback(
+							.init(
+								origin: pi.origin, reason: .unreachable, document: true,
+								latestHello: model.state.latestHello)))
 				#expect(signInDocuments(pi) == 2 && pi.pages.filter { $0 == "/cut" }.count == 2, "\(pi.pages)")
 				#expect(model.state.offersShowAnyway)
 				model.showAnyway()
@@ -2151,7 +2152,7 @@ extension OnScreen {
 				defer { pi.hold(false) }
 				_ = model.page.load(pi.origin.appending(path: "w/next"))
 				try await until("the navigation under way") {
-					if case .shown(let shown) = model.state { return shown.navigating }
+					if case .shown(let shown) = model.state { return shown.navigation != nil }
 					return false
 				}
 				let latest = try #require(asked(model))
@@ -2594,7 +2595,7 @@ extension OnScreen {
 				}
 				try await until("the navigation ended") {
 					guard case .shown(let shown) = model.state else { return true }
-					return !shown.navigating
+					return shown.navigation == nil
 				}
 				#expect(model.state.isShown, "the page the Pi still shows")
 				#expect(signInDocuments(pi) == 1, "no new sign-in")
@@ -2732,7 +2733,7 @@ extension OnScreen {
 				#expect(model.state == .fallback(.init(origin: pi.origin, reason: .crashed, document: false)))
 				// Whichever comes first, the end or the failures: the failures asked the dead page fresh `hello`s, also
 				// under the fallback.
-				#expect(model.machine.latestHello == nil, "no hello to a page whose process ended")
+				#expect(model.state.latestHello == nil, "no hello to a page whose process ended")
 			}
 		}
 
@@ -2808,10 +2809,14 @@ extension OnScreen {
 				_ = try await model.page.callJavaScript("JSON.parse = () => { throw new Error('broken') }")
 				try await hello(model)
 				try await until("the fallback") { model.state.trouble == .notReady }
-				#expect(model.state == .fallback(.init(origin: pi.origin, reason: .notReady, document: true)))
+				// The number of the retry's `hello`, kept for a `signedOut` once shown anyway.
+				let latest = model.state.latestHello
+				#expect(
+					model.state
+						== .fallback(.init(origin: pi.origin, reason: .notReady, document: true, latestHello: latest)))
 				#expect(model.machine.recovered == false, "no recovery spent")
 				model.showAnyway()
-				#expect(model.state == .shown(.init(origin: pi.origin, asked: nil)))
+				#expect(model.state == .shown(.init(origin: pi.origin, bridge: .silent(latestHello: latest))))
 			}
 		}
 
@@ -2976,7 +2981,7 @@ extension OnScreen {
 				#expect(opened.map(\.absoluteString) == [href], "the link's, not the script's or another app's")
 				#expect(other.pages.isEmpty, "the other site got no request")
 				#expect(
-					asked(model) != nil && model.state == .shown(.init(origin: pi.origin, asked: asked(model))),
+					asked(model).map { model.state == .shown(.init(origin: pi.origin, bridge: .asking($0))) } == true,
 					"the window stays")
 				#expect(model.page.url?.port == pi.port)
 			}

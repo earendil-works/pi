@@ -59,8 +59,7 @@
 
 import Foundation
 
-/// The window as its table runs: the state, the two fields recovery reads (ERNDL-1185), and the number a `signedOut`
-/// is told by.
+/// The window as its table runs: the state, and the two fields recovery reads (ERNDL-1185).
 struct WindowMachine: Equatable {
 	/// What the window shows.
 	private(set) var state = WindowState.connecting
@@ -68,10 +67,6 @@ struct WindowMachine: Equatable {
 	private(set) var recovered = false
 	/// The last known route: path, query and fragment of the Pi's page, never one under `/_p4/`.
 	private(set) var route: String?
-	/// The number of the latest `hello` the app sent the document there, until it leaves (a `bye`, a `hello` in another
-	/// version, a commit, a crash, a sign-in): a `signedOut` counts with it or a newer one (ERNDL-1474, section 6),
-	/// also after its `ready` and over a page shown anyway, as the reference host's.
-	private(set) var latestHello: Int?
 
 	/// A window just opened (`connecting`, its `ask` under way), its route a restored window's or none.
 	init(route: String? = nil) {
@@ -83,19 +78,12 @@ struct WindowMachine: Equatable {
 		self.state = state
 		self.recovered = recovered
 		learn(route)
-		latestHello =
-			switch state {
-			case .loading(let loading): loading.asked
-			case .shown(let shown): shown.asked
-			default: nil
-			}
 	}
 
 	/// Takes `event`: the state it leads to, and what the window model does for it.
 	mutating func take(_ event: WindowState.Event) -> [WindowState.Effect] {
 		let before = state
 		let effects = transition(event)
-		keepLatestHello(after: event)
 		// The 8 s timer runs while the window stays in `loading`: a new document there keeps what it found.
 		if case .loading(var loading) = state, case .loading(let earlier) = before, earlier.slow, !loading.slow {
 			loading.slow = true
@@ -103,18 +91,6 @@ struct WindowMachine: Equatable {
 		}
 		if state.isShown { recovered = false }
 		return effects
-	}
-
-	/// Keeps `latestHello` with the document `event` leaves the window with: a `hello` said under the fallback (a
-	/// retry's) is the latest too (Astra and Opus, review round 58).
-	private mutating func keepLatestHello(after event: WindowState.Event) {
-		switch (event, state) {
-		case (.said(let hello), .loading), (.said(let hello), .shown), (.said(let hello), .fallback):
-			latestHello = hello
-		case (.bye, _), (.foreignHello, _), (.committed, _), (.crashed, _): latestHello = nil
-		case (_, .loading), (_, .shown), (_, .fallback): break
-		default: latestHello = nil
-		}
 	}
 
 	private mutating func transition(_ event: WindowState.Event) -> [WindowState.Effect] {
@@ -137,20 +113,12 @@ struct WindowMachine: Equatable {
 			// `bye`) counts for nothing, and the new document's commit asks again. During a navigation away it waits
 			// for its end, as a `ready` meanwhile does (ERNDL-1474, the window's states). The fallback waits for the
 			// person.
-			guard let latestHello, sequence >= latestHello else { return [] }
-			switch state {
-			case .loading(var loading) where loading.document && loading.navigation != nil:
-				loading.navigation?.signedOutMeanwhile = true
-				state = .loading(loading)
-			case .shown(var shown) where shown.navigating:
-				shown.signedOutMeanwhile = true
-				state = .shown(shown)
-			case .loading(let loading) where loading.document:
-				state = .signedOut(origin: loading.origin)
-			case .shown(let shown):
-				state = .signedOut(origin: shown.origin)
-			default:
-				break
+			guard let latestHello = state.latestHello, sequence >= latestHello, let page = state.page, page.document
+			else { return [] }
+			if state.navigation == nil {
+				state = .signedOut(origin: page.origin)
+			} else {
+				state.navigation?.signedOutMeanwhile = true
 			}
 			return []
 		case .measured:
@@ -158,7 +126,8 @@ struct WindowMachine: Equatable {
 			let effects = load(origin)
 			return helloOwed ? effects + [.hello] : effects
 		case .navigationStarted:
-			state = state.navigationStarted
+			// A navigation replacing one under way keeps what the document said meanwhile.
+			state.navigation = state.navigation ?? WindowState.Navigation()
 			return []
 		case .committed(let document, let settled):
 			return committed(document: document, settled: settled)
@@ -170,15 +139,9 @@ struct WindowMachine: Equatable {
 			state = .loading(loading)
 			return []
 		case .crashed:
-			// The fallback's document is gone: no Show anyway over it, and its `signedOut` kept meanwhile goes with it
-			// (Astra, review round 49).
-			if case .fallback(var fallback) = state {
-				fallback.document = false
-				fallback.signedOutMeanwhile = false
-				state = .fallback(fallback)
-				return []
-			}
-			return crashed()
+			guard case .fallback = state else { return crashed() }
+			loseTheFallbacksDocument()
+			return []
 		case .lost(let route):
 			guard let page = state.page else { return [] }
 			learn(route)
@@ -190,31 +153,27 @@ struct WindowMachine: Equatable {
 			}
 			return covered(asking: true)
 		case .foreignHello, .bye:
-			if case .measuring(let origin, _) = state {
+			switch state {
+			case .measuring(let origin, _):
 				state = .measuring(origin: origin)
 				return []
+			case .fallback(var fallback):
+				// The document's bridge ended, its `hello`'s number with it; the fallback waits for the person.
+				fallback.latestHello = nil
+				state = .fallback(fallback)
+				return []
+			default:
+				return covered(asking: false)
 			}
-			return covered(asking: false)
 		case .ready(let sequence):
 			state = state.ready(sequence: sequence)
 			return []
 		case .said(let hello):
-			switch state {
-			case .loading(var loading):
-				loading.asked = hello
-				state = .loading(loading)
-			case .shown(var shown):
-				// A fresh `hello` on a shown page (a failed script's): answers about the pointer count with its values.
-				shown.asked = hello
-				state = .shown(shown)
-			default:
-				return []
-			}
-			return [.giveAgain]
+			return said(hello)
 		case .delivered:
 			// The latest `hello` ran or can no longer fail: the retry it was, or one whose own `hello` failed before,
 			// ends.
-			state = state.retry(.asking, becomes: .clear)
+			if state.retry == .asking { state.retry = .clear }
 			return []
 		case .scriptFailed:
 			return scriptFailed()
@@ -302,7 +261,11 @@ struct WindowMachine: Equatable {
 	/// The page's process ended: reloaded in place once, with the sign-in and the route kept.
 	private mutating func crashed() -> [WindowState.Effect] {
 		guard let page = state.page else { return [] }
-		guard !recovered else { return [.giveAgain] + fallback(page.origin, .crashed, document: false) }
+		guard !recovered else {
+			let effects = [.giveAgain] + fallback(page.origin, .crashed, document: false)
+			loseTheFallbacksDocument()
+			return effects
+		}
 		recovered = true
 		// A `signedOut` kept meanwhile dies with its document (Astra, review round 48: a failed reload applied it).
 		state = .loading(
@@ -310,17 +273,31 @@ struct WindowMachine: Equatable {
 		return [.giveAgain, .reload(origin: page.origin, route: route ?? "/")]
 	}
 
-	/// The fallback, keeping a loading page's navigation under way and its retry for Show anyway (none from a sign-in
-	/// step; a page shown is never recovered, so never comes here).
+	/// The fallback's document went with its process, and what Show anyway would need of it.
+	///
+	/// No Show anyway over it, and neither its `signedOut` kept meanwhile (Astra, review round 49) nor its `hello`'s
+	/// number counts any more.
+	private mutating func loseTheFallbacksDocument() {
+		guard case .fallback(var fallback) = state else { return }
+		fallback.document = false
+		fallback.navigation?.signedOutMeanwhile = false
+		fallback.latestHello = nil
+		state = .fallback(fallback)
+	}
+
+	/// The fallback, keeping what the page had for Show anyway (a sign-in step has none).
+	///
+	/// Its navigation under way, its retry and its latest `hello`'s number.
 	private mutating func fallback(_ origin: URL, _ reason: WindowState.Reason, document: Bool) -> [WindowState.Effect]
 	{
-		var fallback = WindowState.Fallback(origin: origin, reason: reason, document: document)
-		if case .loading(let loading) = state {
-			fallback.navigating = loading.navigation != nil
-			fallback.retry = loading.retry
-			fallback.signedOutMeanwhile = document && loading.navigation?.signedOutMeanwhile == true
+		// Over no document a `signedOut` kept meanwhile has none to speak for.
+		let navigation = state.navigation.map {
+			WindowState.Navigation(signedOutMeanwhile: document && $0.signedOutMeanwhile)
 		}
-		state = .fallback(fallback)
+		state = .fallback(
+			WindowState.Fallback(
+				origin: origin, reason: reason, document: document, latestHello: state.latestHello,
+				navigation: navigation, retry: state.retry ?? .clear))
 		return []
 	}
 
@@ -334,17 +311,17 @@ struct WindowMachine: Equatable {
 			// the app has values (Astra, review round 32); nothing of it counts before the route commits.
 			state = .measuring(origin: origin, helloOwed: true)
 			return []
-		case .loading(let loading):
-			return commit(loading.origin, document: document, navigating: loading.navigation != nil && !settled)
-		case .shown(let shown):
-			return commit(shown.origin, document: document, navigating: shown.navigating && !settled)
+		case .loading, .shown:
+			guard let origin = state.origin else { return [] }
+			return commit(origin, document: document, navigating: state.navigation != nil && !settled)
 		case .fallback(var fallback):
 			// Show anyway only over the document there now (Astra, review round 38: an `about:` page after it); as any
-			// commit, it settles the navigation unless another may still commit, and clears the retry.
+			// commit, it settles the navigation unless another may still commit, and clears the retry, the `signedOut`
+			// kept and the latest `hello`'s number.
 			fallback.document = document
-			fallback.navigating = fallback.navigating && !settled
+			fallback.navigation = fallback.navigation != nil && !settled ? WindowState.Navigation() : nil
 			fallback.retry = .clear
-			fallback.signedOutMeanwhile = false
+			fallback.latestHello = nil
 			state = .fallback(fallback)
 			return []
 		default:
@@ -362,46 +339,36 @@ struct WindowMachine: Equatable {
 		return [.hello]
 	}
 
+	/// The end of a navigation: the sign-in's document checked, or the page's navigation followed.
+	///
+	/// The page's, also under the fallback for Show anyway: unsettled, another one is under way, also one whose start
+	/// the window missed (WebPage's navigation events of a load that failed end with it: Astra, review round 30);
+	/// settled, a `ready` kept meanwhile shows the page, a retry owed is asked, and a `signedOut` kept meanwhile is
+	/// applied (its document is there and has no sign-in).
 	private mutating func navigationEnded(settled: Bool) -> [WindowState.Effect] {
 		switch state {
-		case .fallback(var fallback):
-			// Followed under the cover for Show anyway; unsettled, another navigation is under way. A retry owed is
-			// asked at a settled end, as on a page: Show anyway then finds none owed with nothing left to ask it.
-			fallback.navigating = !settled
-			state = .fallback(fallback)
-			let effects = settled ? owedHello() : []
-			// A `signedOut` kept meanwhile: its document is there and has no sign-in, so Sign in is the offer.
-			if settled, fallback.signedOutMeanwhile { state = .signedOut(origin: fallback.origin) }
-			return effects
 		case .opening(let origin, let document):
 			guard settled else { return [] }
 			guard document else { return unreachable(origin, document: false, before: []) }
 			state = .checking(origin: origin)
 			return [.check(origin: origin)]
-		case .loading(var loading):
-			// Not settled: another navigation is under way, also one whose start the window missed (WebPage's
-			// navigation events of a load that failed end with it: Astra, review round 30).
+		case .loading, .shown, .fallback:
 			guard settled else {
-				state = state.navigationStarted
+				state.navigation = state.navigation ?? WindowState.Navigation()
 				return []
 			}
-			let signedOut = loading.navigation?.signedOutMeanwhile == true
-			if loading.navigation?.readyMeanwhile == true, let asked = loading.asked {
-				state = .shown(WindowState.Shown(origin: loading.origin, asked: asked, retry: loading.retry))
+			let signedOut = state.navigation?.signedOutMeanwhile == true
+			if case .loading(let loading) = state, loading.navigation?.readyMeanwhile == true,
+				case .asking = loading.bridge
+			{
+				state = .shown(WindowState.Shown(origin: loading.origin, bridge: loading.bridge, retry: loading.retry))
 			} else {
-				loading.navigation = nil
-				state = .loading(loading)
+				state.navigation = nil
 			}
+			// The retry owed is asked before a `signedOut` kept is applied, as the reference host does, until ERNDL-1474
+			// decides otherwise.
 			let effects = owedHello()
-			if signedOut { state = .signedOut(origin: loading.origin) }
-			return effects
-		case .shown(var shown):
-			shown.navigating = !settled
-			let signedOut = settled && shown.signedOutMeanwhile
-			shown.signedOutMeanwhile = shown.signedOutMeanwhile && !settled
-			state = .shown(shown)
-			let effects = settled ? owedHello() : []
-			if signedOut { state = .signedOut(origin: shown.origin) }
+			if signedOut, let origin = state.origin { state = .signedOut(origin: origin) }
 			return effects
 		default:
 			return []
@@ -411,8 +378,29 @@ struct WindowMachine: Equatable {
 	/// A failed script's `hello` owed until no navigation is under way: asked now.
 	private mutating func owedHello() -> [WindowState.Effect] {
 		guard state.retry == .owed else { return [] }
-		state = state.retry(.owed, becomes: .asking)
+		state.retry = .asking
 		return [.hello]
+	}
+
+	/// The app said its `hello` numbered `hello`: a page loading or shown awaits its `ready` and is given the pointer
+	/// again; under the fallback (a retry's), it is the latest too, for Show anyway.
+	private mutating func said(_ hello: Int) -> [WindowState.Effect] {
+		switch state {
+		case .loading(var loading):
+			loading.bridge = .asking(hello)
+			state = .loading(loading)
+		case .shown(var shown):
+			// A fresh `hello` on a shown page (a failed script's): answers about the pointer count with its values.
+			shown.bridge = .asking(hello)
+			state = .shown(shown)
+		case .fallback(var fallback):
+			fallback.latestHello = hello
+			state = .fallback(fallback)
+			return []
+		default:
+			return []
+		}
+		return [.giveAgain]
 	}
 
 	/// A failed script (D1): aborted by a navigation, owed to its end; else one fresh `hello`; its failure ends it.
@@ -423,12 +411,12 @@ struct WindowMachine: Equatable {
 	/// Show anyway restored it asking).
 	private mutating func scriptFailed() -> [WindowState.Effect] {
 		guard let retry = state.retry else { return [] }
-		if state.isNavigating {
-			state = state.retry(retry, becomes: .owed)
+		if state.navigation != nil {
+			state.retry = .owed
 			return []
 		}
 		if retry != .asking {
-			state = state.retry(retry, becomes: .asking)
+			state.retry = .asking
 			return [.hello]
 		}
 		switch state {
@@ -436,59 +424,53 @@ struct WindowMachine: Equatable {
 			return []
 		case .loading(let loading):
 			// After Show anyway, the next failure is owed its one fresh `hello`, as the reference's.
-			state = state.retry(.asking, becomes: .clear)
+			state.retry = .clear
 			return fallback(loading.origin, .notReady, document: loading.document)
 		default:
-			state = state.retry(.asking, becomes: .clear)
+			state.retry = .clear
 			return []
 		}
 	}
 
-	/// The person's Show anyway, over a document of the Pi: shown without the bridge until its next `hello` or a commit
-	/// (ERNDL-1474, section 5), a navigation under way and a retry still so.
+	/// The person's Show anyway, over a document of the Pi.
+	///
+	/// Shown without the bridge until its next `hello` or a commit (ERNDL-1474, section 5), a navigation under way and
+	/// a retry still so, the latest `hello`'s number kept.
 	private mutating func showAnyway() -> [WindowState.Effect] {
-		switch state {
-		case .loading(let loading) where loading.slow && loading.document:
-			state = .shown(
-				WindowState.Shown(
-					origin: loading.origin, asked: nil, navigating: loading.navigation != nil, retry: loading.retry,
-					signedOutMeanwhile: loading.navigation?.signedOutMeanwhile == true))
-		case .fallback(let fallback) where fallback.document:
-			state = .shown(
-				WindowState.Shown(
-					origin: fallback.origin, asked: nil, navigating: fallback.navigating, retry: fallback.retry,
-					signedOutMeanwhile: fallback.signedOutMeanwhile))
-		default:
-			break
-		}
+		guard state.offersShowAnyway, let origin = state.origin else { return [] }
+		state = .shown(
+			WindowState.Shown(
+				origin: origin, bridge: .silent(latestHello: state.latestHello),
+				navigation: state.navigation?.withoutReady, retry: state.retry ?? .clear))
 		return []
 	}
 
 	/// The page covered, a `ready` kept dropped, nothing awaited; then the app's `hello` sent if `asking`, else the
 	/// pointer given again.
 	///
-	/// Nothing while no page of the signed-in Pi is there.
+	/// The page's `hello` (`asking`) ends the silence of Show anyway, and the latest `hello`'s number counts until the
+	/// app's answer is said; a `bye` and a `hello` in another version end the document's bridge with its number, and
+	/// keep a silent app silent (Astra, review round 39). Nothing while no page of the signed-in Pi is there.
 	private mutating func covered(asking: Bool) -> [WindowState.Effect] {
+		var loading: WindowState.Loading
 		switch state {
-		case .loading(var loading):
-			loading.asked = nil
-			loading.navigation = loading.navigation.map {
-				WindowState.Navigation(signedOutMeanwhile: $0.signedOutMeanwhile)
-			}
-			// The page's `hello` ends the silence of Show anyway; a `bye` does not (Astra, review round 39).
-			loading.silent = loading.silent && !asking
-			state = .loading(loading)
+		case .loading(let covered):
+			loading = covered
 		case .shown(let shown):
 			// The document on screen stays the window's: its dialogs still come.
-			let navigation =
-				shown.navigating ? WindowState.Navigation(signedOutMeanwhile: shown.signedOutMeanwhile) : nil
-			state = .loading(
-				WindowState.Loading(
-					origin: shown.origin, document: true, navigation: navigation, retry: shown.retry,
-					silent: shown.asked == nil && !asking))
+			loading = WindowState.Loading(
+				origin: shown.origin, document: true, bridge: shown.bridge, navigation: shown.navigation,
+				retry: shown.retry)
 		default:
 			return []
 		}
+		loading.navigation = loading.navigation?.withoutReady
+		switch (asking, loading.bridge) {
+		case (true, let bridge): loading.bridge = .speaking(latestHello: bridge.latestHello)
+		case (false, .silent): loading.bridge = .silent(latestHello: nil)
+		case (false, _): loading.bridge = .speaking(latestHello: nil)
+		}
+		state = .loading(loading)
 		return [asking ? .hello : .giveAgain]
 	}
 
@@ -538,42 +520,77 @@ enum WindowState: Equatable {
 		///
 		/// The document's, not its handshakes' (Astra and Opus, review rounds 29 and 30).
 		var cutOff = false
-		/// The number of the latest `hello` the app sent, while its `ready` is awaited; none while no `ready` counts.
-		var asked: Int?
-		/// None, or a navigation away from the document under way and whether it said `ready` meanwhile.
+		/// The app's side of the bridge with the document: the `ready` it awaits, if any.
+		var bridge = Bridge.speaking(latestHello: nil)
+		/// None, or a navigation away from the document under way and what it said meanwhile.
 		var navigation: Navigation?
 		/// A failed script's fresh `hello`.
 		var retry = Retry.clear
 		/// The 8 s passed since the window entered `loading`: the cover offers Reload, and Show anyway over a document.
 		var slow = false
-		/// Covered after Show anyway (a `bye`, a `hello` in another version): the app still says nothing until the
-		/// page's next `hello` or a commit.
-		var silent = false
 	}
 
 	/// The document on screen.
 	struct Shown: Equatable {
 		/// The Pi's origin.
 		var origin: URL
-		/// The number of the latest `hello` the app sent: the page's answers about the pointer count with it or later.
+		/// Asking, or silent: shown anyway.
 		///
-		/// None: shown anyway, without the bridge, which says nothing until the page's next `hello` or a commit.
-		var asked: Int?
-		/// Whether a navigation away from it is under way.
-		var navigating = false
+		/// While asking, the page's answers about the pointer count with the number asked or a later one. Never
+		/// `speaking`: the page's `hello` covers it.
+		var bridge: Bridge
+		/// None, or a navigation away from it under way and whether it said `signedOut` meanwhile.
+		var navigation: Navigation?
 		/// A failed script's fresh `hello`.
 		var retry = Retry.clear
-		/// Whether it said `signedOut` while a navigation away was under way (`Navigation.signedOutMeanwhile`).
-		var signedOutMeanwhile = false
 	}
 
-	/// A navigation away from the covered document under way.
+	/// The app's side of the bridge with the document there: whether it speaks, the `ready` it awaits, and the number of
+	/// its latest `hello`, which a `signedOut` counts with (ERNDL-1474, sections 4 to 6).
+	enum Bridge: Equatable {
+		/// The app speaks and awaits the `ready` to its latest `hello`, numbered: one with that number or a later one
+		/// counts.
+		case asking(Int)
+		/// The app speaks and awaits no `ready`: none said to the document yet, or the page said `hello` since the
+		/// latest, whose number still counts for a `signedOut` until the app's answer is said.
+		case speaking(latestHello: Int?)
+		/// Shown anyway, or covered after it by a `bye` or a `hello` in another version: the app says nothing until the
+		/// page's next `hello` or a commit (ERNDL-1474, section 5).
+		case silent(latestHello: Int?)
+
+		/// The number of the latest `hello` the app sent the document, if any.
+		var latestHello: Int? {
+			switch self {
+			case .asking(let hello): hello
+			case .speaking(let latestHello), .silent(let latestHello): latestHello
+			}
+		}
+
+		/// Whether the app says nothing to the document.
+		fileprivate var isSilent: Bool {
+			if case .silent = self { true } else { false }
+		}
+
+		/// Whether an answer with the values numbered `sequence` counts: one to the `hello` awaited, or a later one.
+		func counts(_ sequence: Int) -> Bool {
+			guard case .asking(let asked) = self else { return false }
+			return sequence >= asked
+		}
+	}
+
+	/// A navigation away from the page's document under way, and what the document said meanwhile.
 	struct Navigation: Equatable {
-		/// Whether the document said a `ready` that counts meanwhile.
+		/// Whether the document said a `ready` that counts meanwhile: only while it is covered.
 		var readyMeanwhile = false
 		/// Whether the document said `signedOut` meanwhile: applied when the navigation ends without a commit, dropped
 		/// by a commit (the next document speaks for itself).
 		var signedOutMeanwhile = false
+
+		/// This navigation without a `ready` kept: a page shown or under the fallback keeps none, and a page's `hello`
+		/// or `bye` drops it.
+		var withoutReady: Navigation {
+			Navigation(signedOutMeanwhile: signedOutMeanwhile)
+		}
 	}
 
 	/// A failed script's fresh `hello` (D1).
@@ -591,12 +608,12 @@ enum WindowState: Equatable {
 		var origin: URL
 		var reason: Reason
 		var document: Bool
+		/// The number of the latest `hello` the app sent the page, kept for Show anyway.
+		var latestHello: Int?
 		/// The page's navigation under way, followed under the cover, for Show anyway.
-		var navigating = false
+		var navigation: Navigation?
 		/// The page's retry, followed under the cover, for Show anyway.
 		var retry = Retry.clear
-		/// Whether the page said `signedOut` during its navigation away (`Navigation.signedOutMeanwhile`).
-		var signedOutMeanwhile = false
 	}
 
 	/// Why the window shows the fallback.
@@ -810,8 +827,8 @@ enum WindowState: Equatable {
 	/// the latest `hello` or later, from a document of the Pi.
 	func takesAnswers(_ sequence: Int) -> Bool {
 		switch self {
-		case .loading(let loading): loading.document && loading.asked.map { sequence >= $0 } ?? false
-		case .shown(let shown): shown.asked.map { sequence >= $0 } ?? false
+		case .loading(let loading): loading.document && loading.bridge.counts(sequence)
+		case .shown(let shown): shown.bridge.counts(sequence)
 		default: false
 		}
 	}
@@ -819,8 +836,8 @@ enum WindowState: Equatable {
 	/// Whether the app speaks the bridge to the page: not to one shown anyway, until its next `hello` or a commit.
 	var speaksBridge: Bool {
 		switch self {
-		case .shown(let shown): shown.asked != nil
-		case .loading(let loading): !loading.silent
+		case .loading(let loading): !loading.bridge.isSilent
+		case .shown(let shown): !shown.bridge.isSilent
 		// Signed out, the app has nothing to say to the page under the cover (Astra, review round 41: a page shown
 		// anyway would have heard it again).
 		case .signedOut: false
@@ -837,58 +854,71 @@ enum WindowState: Equatable {
 		return loading.cutOff && loading.navigation == nil
 	}
 
-	/// The retry of a page loading, shown or under the fallback.
-	fileprivate var retry: Retry? {
+	/// The number of the latest `hello` the app sent the document there, until it leaves (a `bye`, a `hello` in another
+	/// version, a commit, a crash, a sign-in): a `signedOut` counts with it or a newer one (ERNDL-1474, section 6),
+	/// also after its `ready` and over a page shown anyway, as the reference host's.
+	var latestHello: Int? {
 		switch self {
-		case .loading(let loading): loading.retry
-		case .shown(let shown): shown.retry
-		case .fallback(let fallback): fallback.retry
+		case .loading(let loading): loading.bridge.latestHello
+		case .shown(let shown): shown.bridge.latestHello
+		case .fallback(let fallback): fallback.latestHello
 		default: nil
 		}
 	}
 
-	/// Whether a navigation away from the page's document is under way, also under the fallback.
-	fileprivate var isNavigating: Bool {
-		switch self {
-		case .loading(let loading): loading.navigation != nil
-		case .shown(let shown): shown.navigating
-		case .fallback(let fallback): fallback.navigating
-		default: false
+	/// The retry of a page loading, shown or under the fallback; set elsewhere, nothing changes.
+	fileprivate var retry: Retry? {
+		get {
+			switch self {
+			case .loading(let loading): loading.retry
+			case .shown(let shown): shown.retry
+			case .fallback(let fallback): fallback.retry
+			default: nil
+			}
+		}
+		set {
+			guard let newValue else { return }
+			switch self {
+			case .loading(var loading):
+				loading.retry = newValue
+				self = .loading(loading)
+			case .shown(var shown):
+				shown.retry = newValue
+				self = .shown(shown)
+			case .fallback(var fallback):
+				fallback.retry = newValue
+				self = .fallback(fallback)
+			default:
+				break
+			}
 		}
 	}
 
-	/// This state with a page's retry `from` moved to `to` (also one the fallback keeps); unchanged otherwise.
-	fileprivate func retry(_ from: Retry, becomes to: Retry) -> WindowState {
-		switch self {
-		case .loading(var loading) where loading.retry == from:
-			loading.retry = to
-			return .loading(loading)
-		case .shown(var shown) where shown.retry == from:
-			shown.retry = to
-			return .shown(shown)
-		case .fallback(var fallback) where fallback.retry == from:
-			fallback.retry = to
-			return .fallback(fallback)
-		default:
-			return self
+	/// The navigation away from the page's document under way, loading, shown or under the fallback (followed there
+	/// for Show anyway: Astra and Opus, review round 41); set elsewhere, nothing changes.
+	fileprivate var navigation: Navigation? {
+		get {
+			switch self {
+			case .loading(let loading): loading.navigation
+			case .shown(let shown): shown.navigation
+			case .fallback(let fallback): fallback.navigation
+			default: nil
+			}
 		}
-	}
-
-	fileprivate var navigationStarted: WindowState {
-		switch self {
-		case .loading(var loading):
-			// A navigation replacing one under way keeps what the document said meanwhile.
-			loading.navigation = loading.navigation ?? Navigation()
-			return .loading(loading)
-		case .shown(var shown):
-			shown.navigating = true
-			return .shown(shown)
-		case .fallback(var fallback):
-			// Followed under the cover for Show anyway (Astra and Opus, review round 41).
-			fallback.navigating = true
-			return .fallback(fallback)
-		default:
-			return self
+		set {
+			switch self {
+			case .loading(var loading):
+				loading.navigation = newValue
+				self = .loading(loading)
+			case .shown(var shown):
+				shown.navigation = newValue
+				self = .shown(shown)
+			case .fallback(var fallback):
+				fallback.navigation = newValue
+				self = .fallback(fallback)
+			default:
+				break
+			}
 		}
 	}
 
@@ -896,11 +926,9 @@ enum WindowState: Equatable {
 		// Nothing of the page counts before a document of the Pi committed since the sign-in: the document before the
 		// sign-in may say `hello` and `ready` while the route loads (Opus and Astra, review round 29), and the commit
 		// asks anew.
-		guard case .loading(var loading) = self, loading.document, let asked = loading.asked, sequence >= asked else {
-			return self
-		}
+		guard case .loading(var loading) = self, loading.document, loading.bridge.counts(sequence) else { return self }
 		guard loading.navigation != nil else {
-			return .shown(Shown(origin: loading.origin, asked: asked, retry: loading.retry))
+			return .shown(Shown(origin: loading.origin, bridge: loading.bridge, retry: loading.retry))
 		}
 		loading.navigation?.readyMeanwhile = true
 		return .loading(loading)
@@ -919,7 +947,7 @@ extension WindowState: CustomStringConvertible {
 		case .signedOut: "signed out"
 		case .measuring: "measuring the window"
 		case .loading(let loading): "loading: \(loading)"
-		case .shown(let shown): shown.navigating ? "shown, navigating" : "shown"
+		case .shown(let shown): shown.navigation == nil ? "shown" : "shown, navigating"
 		case .fallback(let fallback): "fallback: \(fallback.reason.rawValue)"
 		}
 	}
@@ -931,7 +959,7 @@ extension WindowState.Loading: CustomStringConvertible {
 	var description: String {
 		var parts = [document ? "document" : "no document"]
 		if cutOff { parts.append("cut off") }
-		if let asked { parts.append("asked \(asked)") }
+		if case .asking(let asked) = bridge { parts.append("asked \(asked)") }
 		if let navigation { parts.append(navigation.readyMeanwhile ? "navigating, ready meanwhile" : "navigating") }
 		if navigation?.signedOutMeanwhile == true { parts.append("signed out meanwhile") }
 		if slow { parts.append("slow") }

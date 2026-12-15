@@ -422,8 +422,9 @@ import Testing
 
 	// Shown anyway; covered after it (a `bye`), loading and still silent; signed out.
 	@Test(arguments: [
-		WindowState.shown(WindowState.Shown(origin: pi, asked: nil)),
-		.loading(WindowState.Loading(origin: pi, document: true, silent: true)), .signedOut(origin: pi),
+		WindowState.shown(WindowState.Shown(origin: pi, bridge: .silent(latestHello: nil))),
+		.loading(WindowState.Loading(origin: pi, document: true, bridge: .silent(latestHello: nil))),
+		.signedOut(origin: pi),
 	])
 	func `a silent window is sent nothing, also when its values change`(state: WindowState) async throws {
 		let page = StandInPage()
@@ -432,7 +433,7 @@ import Testing
 		outbox.update(values(top: 52))
 		outbox.sendPointer(at: CGPoint(x: 10, y: 8), ask: 1)
 		#expect(outbox.execute(.hello) == .delivered)
-		outbox.speak(as: .shown(WindowState.Shown(origin: Self.pi, asked: 4)))
+		outbox.speak(as: .shown(WindowState.Shown(origin: Self.pi, bridge: .asking(4))))
 		outbox.update(values(top: 53))
 		// The values once it speaks again are the first to run: nothing went out while it was silent.
 		try await until("the values once it speaks run") { !page.messages.isEmpty }
