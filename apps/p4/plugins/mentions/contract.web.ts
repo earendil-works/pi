@@ -46,7 +46,10 @@ export type MentionTypePage<R extends JsonValue> = {
 	readonly icon: ComponentType;
 	/** What matches a query, rendered while one is typed; none: never suggested (a type only code inserts). */
 	readonly source?: ComponentType<SourceProps<R>>;
-	/** How a mention of it shows; none: the generic chip (its icon and label, its title as the tooltip). */
+	/**
+	 * How a mention of it shows; none: the generic chip (its icon and label, its title as the tooltip). A sent chip that
+	 * opens is named by what this chip reads aloud, then what it is (`describe`): it reads its visible words first.
+	 */
 	readonly chip?: ComponentType<ChipProps<R>>;
 	/**
 	 * Where a click on a sent mention of `subject` (labelled `label`) goes; `where` is the chip's. None, or `undefined`

@@ -1,17 +1,17 @@
 // Files attached in the composer (`uploads.ts`, `attachers.tsx`, `attach-drop.tsx`, `upload-notices.tsx`; the files
 // plugin's `attach.tsx` and `Files.attach`), in the coding app's session frame on a session working in a folder of the
 // case's own, desktop and phone: a pasted image goes in as an upload chip at once, its bar filling, lands in the
-// session's uploads folder and becomes its file's mention (the person's name of it, never the stored one), and the send
-// gives the model an image block; files dragged over the conversation show the drop zone (dragged text shows none) and
-// a drop attaches them, in the session's own view too; a file over 25 MB is left out, said once until closed; a failed
-// upload turns its chip negative, says why with Retry, and a send holding it sends nothing, Retry landing it (a PUT the
-// browser aborted, or one that couldn't be sent, fails the same way, never left uploading); a send
-// while its file uploads goes once the file landed; Backspace on an upload selects it, a second removes it and cancels
-// the upload; an upload's chip and the space after it store no draft, so a full storage gives up no other draft. On the
-// start screen, before any session, a pasted image lands in the project's uploads on the machine the session will work
-// on and the session's first message gives the model the image; files dragged over the start composer show its drop
-// zone. Each state's look is written to `SHOTS` (`P4_SHOTS`), named by its state and form. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// session's uploads folder and becomes its file's mention (the person's name of it, never the stored one), reading
+// "Upload › screen.png", and the send gives the model an image block; files dragged over the conversation show the drop
+// zone (dragged text shows none) and a drop attaches them, in the session's own view too; a file over 25 MB is left
+// out, said once until closed; a failed upload turns its chip negative, says why with Retry, and a send holding it
+// sends nothing, Retry landing it (a PUT the browser aborted, or one that couldn't be sent, fails the same way, never
+// left uploading); a send while its file uploads goes once the file landed; Backspace on an upload selects it, a second
+// removes it and cancels the upload; an upload's chip and the space after it store no draft, so a full storage gives up
+// no other draft. On the start screen, before any session, a pasted image lands in the project's uploads on the machine
+// the session will work on and the session's first message gives the model the image; files dragged over the start
+// composer show its drop zone. Each state's look is written to `SHOTS` (`P4_SHOTS`), named by its state and form.
+// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
@@ -201,6 +201,9 @@ async function uploadsIn(w: AttachWorld, mode: "hold" | "fail" | "abort" | "thro
 	})()`);
 }
 
+/** The said text of the file chip `chip` selects: its `@<label>`. */
+const said = (chip: string) => `${chip} [data-file-chip="said"]`;
+
 /** Waits until `selector` shows: drawn, visible and not faded out. */
 const shows = (w: AttachWorld, selector: string) =>
 	w.page.browser.wait(
@@ -322,7 +325,14 @@ describe("a file attached in the composer", { skip: BROWSER_SKIP }, () => {
 				await browser.evaluate("window.releaseUploads()");
 				await landed(w, 1);
 				const chip = `${FIELD} [data-mention-type="pi.files.file"]`;
-				assert.equal(await browser.text(chip), "@screen.png", "the chip names the file as the person did");
+				assert.equal(await browser.text(said(chip)), "@screen.png", "the chip names the file as the person did");
+				assert.deepEqual(
+					await browser.evaluate<(string | null)[]>(
+						`["place", "name"].map((part) => document.querySelector(${JSON.stringify(chip)}).querySelector('[data-file-chip="' + part + '"]')?.textContent ?? null)`,
+					),
+					["Upload", "screen.png"],
+					"landed, it reads Upload › its name (Max's File chip: its place stays Upload)",
+				);
 				const { folder, names } = await uploaded(w);
 				assert.equal(names.length, 1);
 				assert.match(names[0]!, /^[0-9a-f]{8}-screen\.png$/);
@@ -335,7 +345,7 @@ describe("a file attached in the composer", { skip: BROWSER_SKIP }, () => {
 				await browser.click("[data-coding-session] [data-composer-send]");
 				const sent = `[data-transcript-user] [data-mention-open="pi.files.file"]`;
 				await browser.wait(`document.querySelector(${JSON.stringify(sent)}) !== null`);
-				assert.equal(await browser.text(sent), "@screen.png", "sent, the chip keeps the person's name");
+				assert.equal(await browser.text(said(sent)), "@screen.png", "sent, the chip keeps the person's name");
 				assert.ok(await sentImage(w), "the model got the image");
 				await shot(w, "06-sent-in-transcript", form);
 				noErrors(w);
@@ -368,7 +378,7 @@ describe("a file attached in the composer", { skip: BROWSER_SKIP }, () => {
 				await shot(w, "03-drop-overlay", form);
 				await drag("drop", true);
 				await landed(w, 1);
-				assert.equal(await browser.text(`${FIELD} [data-mention-type="pi.files.file"]`), "@crash.log");
+				assert.equal(await browser.text(said(`${FIELD} [data-mention-type="pi.files.file"]`)), "@crash.log");
 				await browser.wait(`!document.querySelector(${JSON.stringify(scrim)}).hasAttribute("data-shown")`);
 				assert.equal((await uploaded(w)).names.length, 1, "the dropped file landed");
 				noErrors(w);
@@ -394,7 +404,7 @@ describe("a file attached in the composer", { skip: BROWSER_SKIP }, () => {
 				);
 				await landed(w, 1);
 				assert.equal(
-					await browser.text(`${FIELD} [data-mention-type="pi.files.file"]`),
+					await browser.text(said(`${FIELD} [data-mention-type="pi.files.file"]`)),
 					"@crash.log",
 					"the rest attached",
 				);
@@ -487,7 +497,10 @@ describe("a file attached in the composer", { skip: BROWSER_SKIP }, () => {
 			await shot(w, "03-drop-overlay-session-view", "desktop");
 			await dragOn(w, `${view} [data-transcript-scroller]`, "drop", true);
 			await landed(w, 1, `${view} [data-message]`);
-			assert.equal(await browser.text(`${view} [data-message] [data-mention-type="pi.files.file"]`), "@crash.log");
+			assert.equal(
+				await browser.text(said(`${view} [data-message] [data-mention-type="pi.files.file"]`)),
+				"@crash.log",
+			);
 			noErrors(w);
 		} finally {
 			await w.close();
@@ -509,7 +522,7 @@ describe("a file attached in the composer", { skip: BROWSER_SKIP }, () => {
 			await browser.evaluate("window.releaseUploads()");
 			const sent = `[data-transcript-user] [data-mention-open="pi.files.file"]`;
 			await browser.wait(`document.querySelector(${JSON.stringify(sent)}) !== null`);
-			assert.equal(await browser.text(sent), "@screen.png");
+			assert.equal(await browser.text(said(sent)), "@screen.png");
 			assert.ok(await sentImage(w));
 			noErrors(w);
 		} finally {
@@ -613,7 +626,12 @@ describe("a file attached on the start screen, before any session", { skip: BROW
 				await browser.type(START_FIELD, "The crash is in ");
 				await paste(w, [pngFile("screen.png")], START_FIELD);
 				await landed(w, 1, START_FIELD);
-				assert.equal(await browser.text(`${START_FIELD} [data-mention-type="pi.files.file"]`), "@screen.png");
+				assert.equal(await browser.text(said(`${START_FIELD} [data-mention-type="pi.files.file"]`)), "@screen.png");
+				assert.equal(
+					await browser.text(`${START_FIELD} [data-mention-type="pi.files.file"] [data-file-chip="place"]`),
+					"Upload",
+					"landed in the project's uploads, it reads Upload › its name",
+				);
 				const { folder, names } = await uploaded(w, project);
 				assert.equal(names.length, 1);
 				assert.equal(
@@ -634,7 +652,7 @@ describe("a file attached on the start screen, before any session", { skip: BROW
 				);
 				const sent = `[data-transcript-user] [data-mention-open="pi.files.file"]`;
 				await browser.wait(`document.querySelector(${JSON.stringify(sent)}) !== null`);
-				assert.equal(await browser.text(sent), "@screen.png", "the first message carries the file");
+				assert.equal(await browser.text(said(sent)), "@screen.png", "the first message carries the file");
 				assert.ok(await sentImage(w, made), "the model got the image");
 				noErrors(w);
 			} finally {
@@ -657,7 +675,7 @@ describe("a file attached on the start screen, before any session", { skip: BROW
 			await shot(w, "08-start-drop-overlay", "desktop");
 			await dragOn(w, heading, "drop", true);
 			await landed(w, 1, START_FIELD);
-			assert.equal(await browser.text(`${START_FIELD} [data-mention-type="pi.files.file"]`), "@crash.log");
+			assert.equal(await browser.text(said(`${START_FIELD} [data-mention-type="pi.files.file"]`)), "@crash.log");
 			assert.equal(
 				(await uploaded(w, w.path[1]!)).names.length,
 				1,

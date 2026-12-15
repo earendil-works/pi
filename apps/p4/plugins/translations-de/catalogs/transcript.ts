@@ -134,6 +134,8 @@ export const catalog = {
 		mentioned: (label: string, what: string) => `${label} · ${what}`,
 		mentionOpens: (label: string, what: string) => `@${label}, ${what}`,
 		mentionOpensWarned: (label: string, what: string, warning: string) => `@${label}, ${what}: ${warning}`,
+		mentionOpensAfter: (what: string) => `, ${what}`,
+		mentionOpensAfterWarned: (what: string, warning: string) => `, ${what}: ${warning}`,
 		unavailable: "Pi kann dies nicht lesen",
 		notRead: "Pi konnte dies nicht lesen",
 		pasted: "Eingefügt",

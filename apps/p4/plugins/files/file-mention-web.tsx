@@ -12,10 +12,10 @@
 // `../…`, or one holding a `/`) one folder at a time, as a shell does; another place says them `~/…` or full, beside
 // its place's name where it is another workspace (`fileSearch`, `FileScope`). A place with no machine to search, or
 // where the person may not use the machine, finds nothing. A folder's chip adds its folder as a place (`scope`: a
-// folder's label ends in a slash), so "@~/notes/ @todo" finds `todo.md` there. Its chip is the generic one; a click on
-// a sent one opens the Files pane beside the conversation at it, a folder shown, a file previewed in its folder
-// (`OpenAt`'s `side`, where the session shows with a side pane); one dragged out carries its full path as text, and
-// for a host that takes files a file's own bytes (`file-drag.ts`).
+// folder's label ends in a slash), so "@~/notes/ @todo" finds `todo.md` there. Its chip is "place › name"
+// (`file-chip.tsx`); a click on a sent one opens the Files pane beside the conversation at it, a folder shown, a file
+// previewed in its folder (`OpenAt`'s `side`, where the session shows with a side pane); one dragged out carries its
+// full path as text, and for a host that takes files a file's own bytes (`file-drag.ts`).
 // The paths a conversation's answers write are read where it works (`PathReader`, once per conversation: its start,
 // its machine's `Files`): a path is a file mention once the machine says it names a file or a folder (`filePathRead`);
 // until then, and outside a session, it shows as written.
@@ -33,6 +33,7 @@ import {
 } from "@earendil-works/p4/v1/web/mentions";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFailureText } from "./failure-text.ts";
+import { FileChip } from "./file-chip.tsx";
 import { fileDragFile } from "./file-drag.ts";
 import { FileMention, type FileSubject } from "./file-mention.ts";
 import { fileOpenAt, folderScope, isPathQuery } from "./file-open.ts";
@@ -52,6 +53,7 @@ export function fileMentionPage(self: FacetSelf): void {
 		describe: () => messages.message("fileMention"),
 		dragText: ({ path }) => path,
 		dragFile: fileDragFile,
+		chip: FileChip,
 		scope: folderScope,
 		pathReader: FilePathReader,
 	});

@@ -12,7 +12,7 @@ import { PartyMention, thingMentionType } from "@earendil-works/p4/v1/mentions";
 import type { SendPart } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { insertText, type StandInAnswers } from "@earendil-works/p4/v1/testing/page";
-import { waitFor } from "@testing-library/dom";
+import { waitFor, within } from "@testing-library/dom";
 import { CardKind } from "../../../test/plugins/mention-kind/contract.ts";
 import mentionKind from "../../../test/plugins/mention-kind/web.tsx";
 import { party, READER, sent, TEAM, type TranscriptWorld, transcriptWorld } from "./transcript-stand-ins.tsx";
@@ -81,12 +81,17 @@ describe("a mention's chip on stand-ins", () => {
 			label: "Card",
 		} as const;
 		await conversation().writes.input({ author: READER, ...sent([leo, " and ", card]) }, context);
-		const names = () =>
-			[...document.querySelectorAll("[data-transcript-user] [data-mention-open]")].map((button) =>
-				button.getAttribute("aria-label"),
-			);
-		await waitFor(() => assert.equal(names().length, 2, "both chips open what they name"));
-		assert.deepEqual(names(), ["@Leo, person", "@Card, Cards"], "named by the said words and what it is");
+		const opens = "[data-transcript-user] [data-mention-open]";
+		await waitFor(() => assert.equal(document.querySelectorAll(opens).length, 2, "both chips open what they name"));
+		// As a screen reader names them: a person's chip (the party type's own) by its words, what it is said after them;
+		// the generic chip's name set whole.
+		const named = (name: string) =>
+			within(document.querySelector<HTMLElement>("[data-transcript-user]")!).queryAllByRole("link", { name }).length;
+		assert.deepEqual(
+			[named("@Leo, person"), named("@Card, Cards")],
+			[1, 1],
+			"named by the said words and what it is",
+		);
 	});
 
 	// Astra, ERNDL-1496 review round 1 (must 11): `> ` and a chip stored a mention but drew plain quoted words.

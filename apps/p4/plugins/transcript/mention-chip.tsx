@@ -138,9 +138,23 @@ function Known(
 			</span>
 		);
 	const what = text(entry.page.describe?.(subject) ?? entry.page.title);
-	const warning = notRead(outcome, place);
+	const notice = notRead(outcome, place);
+	const warning = notice === undefined ? undefined : t(notice);
+	// Named by what shows, first (WCAG 2.5.3, "Label in Name"): the generic chip shows its label, so its name is set
+	// whole; a type's own chip shows words of its own (a file's place and name), which name it with what it adds to be
+	// heard (a file's path), what it is said after them, unseen.
 	const name =
-		warning === undefined ? t("mentionOpens", label, what) : t("mentionOpensWarned", label, what, t(warning));
+		Own !== undefined
+			? undefined
+			: warning === undefined
+				? t("mentionOpens", label, what)
+				: t("mentionOpensWarned", label, what, warning);
+	const after =
+		Own === undefined ? null : (
+			<span className={styles.after}>
+				{warning === undefined ? t("mentionOpensAfter", what) : t("mentionOpensAfterWarned", what, warning)}
+			</span>
+		);
 	if (at.kind === "target")
 		return (
 			<a
@@ -151,6 +165,7 @@ function Known(
 				onDragStart={drag}
 			>
 				{drawn}
+				{after}
 			</a>
 		);
 	return (
@@ -164,6 +179,7 @@ function Known(
 			type="button"
 		>
 			{drawn}
+			{after}
 		</button>
 	);
 }

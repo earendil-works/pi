@@ -141,6 +141,33 @@
 	min-block-size: var(--semantic-dimension-size-x-large);
 }
 
+/*
+ * A failed upload's chip: its texts and icons in the negative hue its fill has (Max's "An upload failed"), an Elanor
+ * gap: Elanor's soft chip tints only its fill.
+ */
+.panel [data-chip-kind][data-upload="failed"],
+.panel [data-chip-kind][data-upload="failed"] * {
+	color: var(--semantic-color-text-on-secondary-fill-negative);
+}
+
+.panel [data-chip-kind][data-upload="failed"] svg {
+	color: var(--semantic-color-icon-on-secondary-fill-negative);
+}
+
+/*
+ * A selected chip in the information hue, its text and icons too, as selected text is (Max's "Chip selected"), an
+ * Elanor gap: Elanor's soft chip tints only its fill. Its place, quieter at rest, takes the same hue. A failed upload
+ * and a mention the agent can't read keep their own hue.
+ */
+.panel [data-chip-id][data-selected] [data-chip-kind]:not([data-upload="failed"], [data-mention-unavailable]),
+.panel [data-chip-id][data-selected] [data-chip-kind]:not([data-upload="failed"], [data-mention-unavailable]) * {
+	color: var(--semantic-color-text-on-secondary-fill-information);
+}
+
+.panel [data-chip-id][data-selected] [data-chip-kind]:not([data-upload="failed"], [data-mention-unavailable]) svg {
+	color: var(--semantic-color-icon-on-secondary-fill-information);
+}
+
 /* One button of a slot: no box of its own, only where a press is kept from taking the focus. */
 .entry {
 	display: contents;

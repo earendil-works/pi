@@ -151,6 +151,9 @@ export const messages = transcriptPlugin.messages({
 		mentioned: (label: string, what: string) => `${label} · ${what}`,
 		mentionOpens: (label: string, what: string) => `@${label}, ${what}`,
 		mentionOpensWarned: (label: string, what: string, warning: string) => `@${label}, ${what}: ${warning}`,
+		// Said after the words a type's own chip shows, which name it first: what it is.
+		mentionOpensAfter: (what: string) => `, ${what}`,
+		mentionOpensAfterWarned: (what: string, warning: string) => `, ${what}: ${warning}`,
 		unavailable: "Pi can't read this",
 		notRead: "Pi couldn't read this",
 		pasted: "Pasted",
