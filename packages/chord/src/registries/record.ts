@@ -50,13 +50,16 @@ export type RegistryError =
 /** The provider as served: the defining plugin's version, `compose` and adapters. */
 type Provider = { readonly version: number; readonly provider: RegistryProvider<unknown, unknown> };
 
+/** An input of a table: the provider it was built for, or a contribution (its own or an upstream registry's). */
+type Input = Provider | RegistryContribution;
+
 /**
  * A table as built: its entries and its inputs: the provider it was built for, the contributions of its entries, and
  * the inputs of the other registries' tables its registry-value entries were read from. Whatever is derived from it
  * (its composition, a mapping, another registry's entry) is retired when one of its inputs leaves; flat, so one test
  * answers at every depth.
  */
-export type Built = { readonly table: RegistryTable<unknown>; readonly inputs: ReadonlySet<object> };
+export type Built = { readonly table: RegistryTable<unknown>; readonly inputs: ReadonlySet<Input> };
 
 /** Whether something derived from a table used an input that left. */
 export type Retired = (built: Built) => boolean;
@@ -395,7 +398,7 @@ export class RegistryRecord {
 			from.push(contribution);
 		}
 		if (same && previous!.table.length === table.length) return previous!;
-		const inputs = new Set<object>([served, ...from]);
+		const inputs = new Set<Input>([served, ...from]);
 		for (const contribution of from) {
 			const read = contribution.entrySource;
 			if (read !== undefined) for (const input of read.inputs) inputs.add(input);
