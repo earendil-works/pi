@@ -1,23 +1,22 @@
 // A thing's Settings face for a reader who manages it but isn't let in on it (`settings-view.tsx`, target §18, §21;
 // things-decisions 228: every row a reader sees opens), and Move for one they are let in on (`MoveDialog` moving a
-// thing), in a browser on the real store, at both widths: its name, where it lives, and exactly the reader's actions
+// thing), in a browser on the real store, on a desktop: its name, where it lives, and exactly the reader's actions
 // there: Delete for a Move holder of a thing living here, the Hide switch for a Hide holder of one from above, no Share
 // without Share, never a kind's part or Rename; Share and Hide, never Delete, for a thing from above of an agents-only
 // override kind (Opus S2; hiding one hides its kind from above here); never Move (a thing its reader isn't let in on is
-// deleted, hidden or shared, never moved); no page says "no access" or "Not let in". Skipped without
+// deleted, hidden or shared, never moved); no page says "no access" or "Not let in". The phone's runs, on the ticks
+// the seed gives, are on page stand-ins (`settings-face.stand-ins.test.tsx`, ERNDL-1768). Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, pageWorld } from "@earendil-works/p4/v1/testing";
 import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { marksNoAccess } from "./share-page.ts";
 
-for (const [form, viewport] of [
-	["desktop", DESKTOP],
-	["phone", PHONE],
-] as const) {
+// The desktop's runs; the phone's are on page stand-ins (`settings-face.stand-ins.test.tsx`).
+for (const [form, viewport] of [["desktop", DESKTOP]] as const) {
 	describe(`a managed thing's Settings face (${form})`, { skip: BROWSER_SKIP }, () => {
 		it("offers a Move holder exactly Delete on a thing living here", async () => {
 			// An Editor of Team (Move, Hide, no Share) with her own None row on Plan: a bare row of hers.

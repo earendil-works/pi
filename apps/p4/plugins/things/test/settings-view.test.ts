@@ -6,7 +6,7 @@
 // bare row with its reader's actions only; every role at both widths, light and dark. The face's rows and their sheets:
 // `settings-rows.test.ts`; Opens with: `settings-opens-with.test.ts`; Delete, This Pi and what the face holds:
 // `settings-manage.test.ts`; a fixed thing: `settings-fixed.test.ts`; what a kind's face and its host show, and the
-// way up: `settings-kind-face.test.ts` (files of their own, each within the mutation
+// way up: `settings-kind-face.stand-ins.test.tsx` (files of their own, each within the mutation
 // check's limit per file). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
