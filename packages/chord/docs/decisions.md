@@ -6048,3 +6048,37 @@ and "A watch waits through a first failure" (natives).
   class); `Error.stackTraceLimit` changes or a global `Error.prepareStackTrace` (process-wide); cutting an object's
   context at its creation (old work and reload cycles read it during the first activation); dropping the telemetry at
   the cut (the cost counters of the object's later work would be lost).
+
+## A plugin's import of a name its host package lacks fails the build (ERNDL-1887, 2026-12-15; the owner: "whatever helps the agent to fix shit when it builds plugins")
+
+- **Problem:** host packages are external for esbuild, so it can't see what they export: a web plugin importing
+  `defineFacet` from `@earendil-works/p4/v1/web` (it is `/v1`'s) built cleanly, its apply's web step said nothing, and
+  the page threw `(0, l.defineFacet) is not a function` when it loaded the script. The person or the agent applying it
+  learnt of it only from the browser's console.
+- **Rule:** a plugin build resolves a host package whose names it knows to a stub module, `export { "a", "b", … } from
+  "<package>"`, whose own import of the package stays external (`host-exports.ts`, `build.ts`). esbuild checks every
+  named import against the stub and refuses a missing one with its own error, located: `web.tsx:1:10: No matching
+  export in "@acme/app/v3/web" for import "defineFacet"` (the stub's namespace taken out of the text). The script is
+  the same as before: esbuild inlines the stub into a `require` of the package.
+  - **The names** are read by bundling the package as the app loads it: from the API's files directory with its
+    conditions when the app's API publishes files there (the app's own copy of every host package), else from the
+    importing file's directory, for the kind's platform; esbuild's metafile lists the entry's exports.
+  - **Unchecked, as before:** a CommonJS package (React, React DOM: their names exist only when they run; esbuild
+    checks no named import of CommonJS either), an ES module whose `export *` reaches CommonJS (the bundle's
+    `__reExport` helper: its names are not all static), and a package the read can't bundle (it doesn't resolve, a
+    file type the read has no loader for). Never a false refusal: a package the read is unsure of is let through.
+  - **Types:** a TypeScript import used only as a type is dropped by esbuild before the check, as without the stub.
+  - **Once per package and place:** `HostExports` keeps each read (package, directory, platform, conditions) for its
+    owner's life: the plugins component's, so a process reads each host package once; a change of a host package is a
+    base change, which a restart applies. `buildFacet` without one reads for its own build.
+- **Measured** (p4's 21 host packages of its three kinds, `heavy.sh bench`): reading all of them takes about 1.05 s
+  at once (1.8 s one after another; the largest, `/v1/server`, `/v1/web`, `/v1/web/kit` and Elanor, 230-270 ms each),
+  again 0.07 ms; a p4 test server's start went from 720-890 ms to 930-1,110 ms and its first apply (the page's and the
+  workers' sets) from 2.4-3.1 s to 3.2-3.6 s, once per process; later builds pay nothing. A facet a test run's facet
+  cache keeps reads nothing.
+- **Rejected:**
+  - evaluating the host package in the build's process to list its names (a page's packages don't run in Node: CSS
+    imports, the DOM);
+  - checking only the app's API modules (a missing Elanor or Base UI name is the same mistake);
+  - a check after the build over its output's property reads (`(0, x.name)`): minified code names nothing reliably,
+    and esbuild already locates the import.

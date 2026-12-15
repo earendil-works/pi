@@ -76,7 +76,8 @@ await plugins.applyOnly((name) => name === "ssh", [plugins.step("server", server
   root's stack), as the plugins component does with its own. Each `Plugin` records its `root`, its `repo`, whether that
   root is `required` and its `package` (`dir`, `top`, `dependencies`, `external`, and `hash`: of the bytes an install
   reads, its own with its install top's when that is another `package.json`).
-- `buildFacet(plugin, kind, { hostPackages, platform, api?, plugins?, publicPath? }, ctx)`: one esbuild build from cold.
+- `buildFacet(plugin, kind, { hostPackages, platform, api?, plugins?, publicPath?, hostExports? }, ctx)`: one esbuild
+  build from cold.
   Inlined: the plugin's own files, every other file of its root it imports by relative path (another plugin's, a
   repository's `shared/`, another repository's, also one linked into the root, which `plugins` tells: the discovery's
   plugins that own paths, the shadowed ones too, `[...found.plugins, ...found.shadowed.map(({ plugin }) => plugin)]`
@@ -104,7 +105,11 @@ await plugins.applyOnly((name) => name === "ssh", [plugins.step("server", server
   root it lies in; it counts as that version's import, and its own bare imports must be host packages. A plugin's root may lie under a `node_modules` (an app
   installed from npm with its plugins): only the path below the root counts. A single-file plugin imports host packages
   only (and the API's published files, whose own relative imports are the API's). External: host packages, `@earendil-works/chord/plugins`, the plugin's `chord.external` packages and Node
-  builtins (Node builds; a browser build refuses both). Browser builds collect CSS into one stylesheet (`css`; a
+  builtins (Node builds; a browser build refuses both). A host package whose names `hostExports` knows (`HostExports`,
+  `host-exports.ts`: an ES module bundled from `api.files.dir` under its conditions, else from the importer's
+  directory; CommonJS, an `export *` of CommonJS and a package that doesn't bundle unknown) is imported through a stub
+  re-exporting them, so an import of a name it lacks fails the build (`No matching export in "<package>" for import
+  "<name>"`); the script is the same `require` of the package. Browser builds collect CSS into one stylesheet (`css`; a
   `*.module.css` file scoped to its plugin and file: its classes renamed `chord_<hash>_<file>_<class>`, its import
   esbuild's mapping, `composes` and escaped names included, `css-modules.ts`; a stylesheet's `url()` is an asset, an
   `@import`ed file plain CSS) and assets (`import url from "./icon.svg?url"`, `.wasm`) into content-hashed files

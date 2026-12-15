@@ -465,6 +465,10 @@ Refused at build, each with the file, line and rule:
 - A Node builtin in a browser build; `import.meta`, `__dirname`, `__filename`, a literal `import("x")`, top-level
   `await` (read files through `pluginFile`).
 - In a single-file plugin, anything but host packages.
+- A name a host package doesn't export (`import { defineFacet } from "@acme/app/v3/web"` where `defineFacet` is
+  `@acme/app/v3`'s): `No matching export in "@acme/app/v3/web" for import "defineFacet"`. Checked for a host package
+  that is an ES module, as the app loads it; a CommonJS one (React) is not checked: its names are known only when it
+  runs.
 
 File names carry no rule: a `contract.web.tsx` is a convention for what only web facets use, and the API's per-kind
 modules are what keeps one kind's code out of another's facets. Contract files mention native things (React

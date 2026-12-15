@@ -42,6 +42,7 @@ import {
 } from "./discover.ts";
 import type { HostPackages } from "./evaluate.ts";
 import type { FacetCache } from "./facet-cache.ts";
+import { HostExports } from "./host-exports.ts";
 import { type InstallOptions, installDependencies, installPlugin, type PluginSource } from "./install.ts";
 import { createPluginRuntime, PluginError, type PluginRuntime, type PluginScript } from "./runtime.ts";
 import { type PluginsState, PluginWatcher } from "./watcher.ts";
@@ -308,6 +309,11 @@ class PluginsComponent implements Plugins {
 	readonly #installed = new Map<number, Promise<RootListing>>();
 	/** The latest build of every (plugin, kind) built so far, by `facetKey`. */
 	readonly #built = new Map<string, BuiltFacet>();
+	/**
+	 * The host packages' names every build checks its imports against, each read once for the component's life: a
+	 * change of a host package is a base change, which a restart applies.
+	 */
+	readonly #hostExports = new HostExports();
 	/**
 	 * The latest build started of every (plugin, kind), by `facetKey`: only it publishes what it built (the
 	 * cache above, the watcher's record), so a late, older build never replaces a newer one's or revives a facet
@@ -891,6 +897,7 @@ class PluginsComponent implements Plugins {
 			platform,
 			// Shadowed plugins too: a repository linked into the root stays the root's while another root's copy wins.
 			plugins: owners,
+			hostExports: this.#hostExports,
 			...(api === undefined ? {} : { api }),
 			...(publicPath === undefined ? {} : { publicPath }),
 		} as const;
