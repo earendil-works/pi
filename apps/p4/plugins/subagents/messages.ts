@@ -17,6 +17,8 @@ export const messages = subagentsPlugin.messages({
 		idle: "Idle",
 		runningCount: (count: number) => `${count} running`,
 		failedCount: (count: number) => `${count} failed`,
+		// The summary's words with every subagent archived.
+		allArchived: "all archived",
 		// The summary's name for a screen reader: its title and its counts.
 		summaryLabel: (title: string, counts: string) => `${title}: ${counts}`,
 		closeList: "Close subagents",

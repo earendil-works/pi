@@ -7,10 +7,11 @@
 // conversation, at every width as Elanor's model picker opens its list: as wide as the composer and above it, at most
 // about nine rows high (it scrolls past them); Escape, a press outside or Back close it (`usePopup`), the focus back on
 // the chip; a row's press closes it and opens its subagent in a tab of the session's area, beside what it shows
-// (`SubagentPane`; in full view where the host has no area), its "Open in full view" and Main in full view. Nothing at all when every subagent is archived: an
-// archived one is the agents' to restore when a person asks. It reads A's subagents list and which conversation is main
-// alone, so the main conversation's activity renders none of it. All of it is A's, read on the server: the summary
-// never wakes the session's worker.
+// (`SubagentPane`; in full view where the host has no area), its "Open in full view" and Main in full view. With every
+// subagent archived it stays, saying so ("Subagents · all archived"), the way to them and their Restore; nothing at all
+// in a session that never had one. It reads A's subagents lists and which conversation is main alone, so the main
+// conversation's activity renders none of it. All of it is A's, read on the server: the summary never wakes the
+// session's worker.
 
 import { Chip } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
@@ -34,20 +35,23 @@ export function SubagentsBarView({
 	readonly conversation: ConversationKey;
 }) {
 	const hold = useSessionAgent(session, BAR_READ);
-	const rows = hold.kind === "ready" ? hold.held.data.subagents.rows : undefined;
-	const main = hold.kind === "ready" ? hold.held.data.main : null;
+	if (hold.kind !== "ready") return null;
+	const { subagents, archivedSubagents, main } = hold.held.data;
 	// Nothing while A loads, is refused or failed (a quiet line: the session's header says why), has no main
-	// conversation yet, or has no subagents.
-	if (main === null || rows === undefined || rows.length === 0) return null;
-	return <Bar main={main} rows={rows} session={session} shown={conversation} />;
+	// conversation yet, or has no subagents, archived ones neither.
+	if (main === null || (subagents.rows.length === 0 && archivedSubagents.rows.length === 0)) return null;
+	return <Bar main={main} rows={subagents.rows} session={session} shown={conversation} />;
 }
 
-/** What the summary reads of A: its subagents not archived and which conversation is main. */
-const BAR_READ = ["subagents", "main"] as const;
+/**
+ * What the summary reads of A: its subagents, archived ones too (the summary stays while any is), and which
+ * conversation is main.
+ */
+const BAR_READ = ["subagents", "archivedSubagents", "main"] as const;
 
 /**
- * The summary of a session with subagents not archived (`rows`), and its list while open; `shown` the one shown. In a
- * subagent's view "Main" before it, the way back in one press.
+ * The summary of a session with subagents, and its list while open; `rows` the ones not archived (none: every one is
+ * archived); `shown` the one shown. In a subagent's view "Main" before it, the way back in one press.
  */
 function Bar({
 	session,
@@ -192,18 +196,21 @@ function useSettled(counts: Counts): Counts {
 }
 
 /** One of the summary's words: its key, its text, and whether it counts failures (the negative colour). */
-type SummaryWord = { readonly key: "running" | "all" | "failed"; readonly text: string };
+type SummaryWord = { readonly key: "running" | "all" | "archived" | "failed"; readonly text: string };
 
 /**
- * What the summary says after its title: while any runs, how many run; at rest, how many there are; then how many
- * failed, if any.
+ * What the summary says after its title: while any runs, how many run; at rest, how many there are (none: every one is
+ * archived, as the summary shows only then); then how many failed, if any.
  */
 function useSummaryWords(counts: Counts): readonly SummaryWord[] {
 	const { t } = useMessages(messages);
+	const all = counts.running + counts.failed + counts.done;
 	const first: SummaryWord =
 		counts.running > 0
 			? { key: "running", text: t("runningCount", counts.running) }
-			: { key: "all", text: String(counts.running + counts.failed + counts.done) };
+			: all === 0
+				? { key: "archived", text: t("allArchived") }
+				: { key: "all", text: String(all) };
 	return counts.failed > 0 ? [first, { key: "failed", text: t("failedCount", counts.failed) }] : [first];
 }
 

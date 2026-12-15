@@ -3297,14 +3297,15 @@ subagent({ action: "list", archived })       // { agents, tools }: tools the mai
   conversation opener (section 18, `OpenConversationProvider`):
   - **The bar** (`SubagentsBar { session, conversation }`), one line in the transcript's dock right above the composer
     of the conversation shown, the main one's and a subagent's alike, hanging with the composer's field, while the
-    session has subagents not archived (nothing otherwise: an archived one is the agents' to restore when a person
-    asks): in a subagent's view "Main" first (Elanor's soft chip; its press goes back to the main conversation, as ‹
-    does), then one summary chip (Elanor's soft chip). While any subagent runs, the agents' working mark (`WorkingMark`,
-    section 18) runs and it counts them ("Subagents · 3 running"); at rest the same mark, still, its six dots alike, and
-    how many there are ("Subagents · 8", the title muted); failed ones counted in either ("· 1 failed", the negative
-    colour); one subagent by its name (at rest its name alone). A run that ends keeps the running look 1.5 s, so a
-    subagent steered on at once never flickers it; a start shows at once. It reads A's `subagents` and `main` alone, so
-    the main conversation's activity renders none of it. Its press opens the list.
+    session has subagents, archived ones too (nothing in a session that never had one): in a subagent's view "Main"
+    first (Elanor's soft chip; its press goes back to the main conversation, as ‹ does), then one summary chip (Elanor's
+    soft chip). While any subagent runs, the agents' working mark (`WorkingMark`, section 18) runs and it counts them
+    ("Subagents · 3 running"); at rest the same mark, still, its six dots alike, and how many there are ("Subagents ·
+    8", the title muted); failed ones counted in either ("· 1 failed", the negative colour); one subagent by its name
+    (at rest its name alone); with every one archived "Subagents · all archived", the list's archived fold open. A run
+    that ends keeps the running look 1.5 s, so a subagent steered on at once never flickers it; a start shows at once.
+    It reads A's `subagents`, `archivedSubagents` and `main` alone, so the main conversation's activity renders none of
+    it. Its press opens the list.
   - **The list**, in Elanor's popover over the conversation at every width (as the model picker's lists, `usePopup`:
     Escape, a press outside and Back close it, the focus back on the chip): as wide as the composer's field, above the
     chip as far as the chip is from the field, at most about nine rows high (a title and eight rows of a finger's

@@ -17,6 +17,7 @@ export const catalog = {
 		idle: "Bereit",
 		runningCount: (count: number) => `${count} laufend`,
 		failedCount: (count: number) => `${count} fehlgeschlagen`,
+		allArchived: "alle archiviert",
 		summaryLabel: (title: string, counts: string) => `${title}: ${counts}`,
 		closeList: "Subagenten schließen",
 		filter: "Nach Name filtern",

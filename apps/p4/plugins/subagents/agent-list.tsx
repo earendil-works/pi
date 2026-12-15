@@ -3,8 +3,9 @@
 // then what it does or how it ended), a row's press opening it (in a tab where the host has an area), Open in full view
 // and Archive per row, Archive all for every done one, the archived ones' fold at the end. In a
 // subagent's view Main is pinned on top, the way back, and the shown one's row is selected. All of it is A's own lists,
-// read on the server: the list never wakes the session's worker. The archived ones' fold holds A's
-// `archivedSubagents` only while it is open. Stopping is the subagent's own composer's, as for the main one.
+// read on the server: the list never wakes the session's worker. The archived ones' fold, open from the start when
+// every subagent is archived, reads A's `archivedSubagents` while it is open. Stopping is the subagent's own
+// composer's, as for the main one.
 
 import { Button, Collapsible, IconButton, type IconButtonProps, Tooltip } from "@earendil-works/elanor-react";
 import { matchesWords, type SessionId } from "@earendil-works/p4/v1";
@@ -211,13 +212,14 @@ function Listed({
 						</GroupRows>
 					),
 				)}
-				<Collapsible.Root className={styles.archivedFold}>
+				{/* Open from the start when every subagent is archived: then they are what the list is for. */}
+				<Collapsible.Root className={styles.archivedFold} defaultOpen={ordered.length === 0}>
 					<Collapsible.Trigger className={styles.fold} data-subagents-archived-fold="">
 						{/* The word first, on the list's line as every section's; the chevron after it. */}
 						{t("archived")}
 						<ChevronRightIcon className={styles.chevron} />
 					</Collapsible.Trigger>
-					{/* Its content mounts only while open: A's archived list is held only then. */}
+					{/* Its content mounts only while open. */}
 					<Collapsible.Panel>
 						<ArchivedRows
 							archive={archive}
