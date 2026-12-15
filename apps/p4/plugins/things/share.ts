@@ -58,13 +58,14 @@ export function write(
  * The plugin roles a row of `row`'s party's own on its target is written with when its rung changes (Share's role
  * pick, Add people, a group's Used in): every one its own row there holds (`extrasHere`, which `setRole` keeps though
  * no kind there offers it any more), then those it has from elsewhere (`extras`, what Share shows) that the target
- * offers to its audience (`offered`), each once; never one set elsewhere that the target doesn't offer.
+ * offers to its audience (`offered`), each once (a row an earlier store kept may name one twice, which `setRole`
+ * refuses); never one set elsewhere that the target doesn't offer.
  */
 export function keptExtras(row: Pick<ShareRow, "extras" | "extrasHere">, offered: readonly RoleValue[]): string[] {
-	const kept = [...row.extrasHere];
-	for (const name of row.extras)
-		if (!kept.includes(name) && offered.some((role) => role.name === name)) kept.push(name);
-	return kept;
+	const kept = new Set(row.extrasHere);
+	const names = new Set(offered.map((role) => role.name));
+	for (const name of row.extras) if (names.has(name)) kept.add(name);
+	return [...kept];
 }
 
 /** Every plugin role's label, people's and agents' (a row's role in words names any of them). */

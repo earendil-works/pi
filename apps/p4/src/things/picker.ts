@@ -11,13 +11,15 @@
 // (`pickerList`, asked again by every commit that changes who is present anywhere, the page filtering by words).
 // The sessions' agents (`agentsList`) are a live World view too, but paged on the wire (tens of thousands in a team):
 // found from the caller's own places (the agents' rows on the workspaces on their paths from Pi and below them), never
-// by walking every session, each offered by its own rows (`offersByRows`: no walk per place of the caller's); newest
-// first, or by folded name from what is searched; a name searched matches only the agents the reader may name (an
-// agent offered but not named is in the list unsearched only: its session's name is no field the reader sees).
+// by walking every session, offered all at once over those rows (`agents-offer.ts`: no walk per place of the
+// caller's); newest first, or by folded name from what is searched; a name searched matches only the agents the
+// reader may name (an agent offered but not named is in the list unsearched only: its session's name is no field the
+// reader sees).
 
 import type { GroupId, ManagedByKey, PartyKey, PersonId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Asks, Who } from "./access-rules.ts";
-import type { Reads } from "./caches.ts";
+import { type AgentGrant, offeredAgents } from "./agents-offer.ts";
+import type { Reads, WorkspaceLine } from "./caches.ts";
 import {
 	AGENT_KEY_PREFIX,
 	type Caller,
@@ -150,74 +152,89 @@ function personRow(person: PersonId, name: string): PickerRow {
 	return { partyKey: partyKey(party), party, name, unnamed: false };
 }
 
+/** The folded prefix an agents list searches for (`""`: nothing searched, the list newest first). */
+function searchedPrefix(source: Pick<AgentsSource, "query">): string {
+	return foldName(source.query.trim());
+}
+
+/** Whether an agents list is newest first (nothing searched): a session's activity moves its rows (`world.ts`). */
+export function newestFirst(source: Pick<AgentsSource, "query">): boolean {
+	return searchedPrefix(source) === "";
+}
+
 /**
  * The agents `source`'s caller is offered, whole for the World's view (paged on the wire), and an agent's row by key
- * (a session made, gone, renamed or active patches it): candidates are the agents with a row of their own on a
- * workspace on the caller's places' paths from Pi or below them (a row on a thing never makes its party present at a
- * workspace: none is read), so a session outside the caller's reach is never read, each checked by the rule `setRole`
- * checks, by its own rows (`offersByRows`: no walk per topmost place of the caller's, of whom an Admin of many
- * projects has many); with a query only the named ones whose session's folded name starts with it. Counted: `counted`,
- * each agents' row read.
+ * (a session active patches it; a session made, removed or renamed is a presence change, which asks the list whole):
+ * candidates are the agents with a role row on a workspace on the caller's places' paths from Pi or below them (a row
+ * on a thing never makes its party present at a workspace: none is read), so a session outside the caller's reach is
+ * never read; with a query only the named ones whose session's folded name starts with it; offered as
+ * `AccessRules.offers` offers, decided for all of them at once over those rows (`offeredAgents`: no walk per place of
+ * the caller's). Counted: `counted`, each agents' row read.
  */
 export function agentsList(r: ListReads, source: AgentsSource, counted: () => void): Computed<AgentPickRow> {
-	const prefix = foldName(source.query.trim());
+	const prefix = searchedPrefix(source);
 	const who = r.rules.who(source.asker);
 	const offering = r.rules.offering(who);
-	// Each agent's offer as this computation found it: the World patches its rows only while nothing it read changed (a
-	// presence change asks it whole), so a patch (a session active, renamed, made or gone) walks for no offer again.
-	const offers = new Map<PartyKey, boolean>();
-	const offered = (key: PartyKey) => {
-		let known = offers.get(key);
-		if (known === undefined) {
-			known = r.rules.offersByRows(offering, key);
-			offers.set(key, known);
-		}
-		return known;
-	};
-	const rowOf = (key: PartyKey) => agentRowOf(r, offered, who, key, prefix);
-	const rows: AgentPickRow[] = [];
-	const seen = new Set<PartyKey>();
+	const grants = new Map<PartyKey, AgentGrant[]>();
 	const visited = new Set<WorkspaceId>();
-	const place = (workspace: WorkspaceId) => {
-		if (visited.has(workspace)) return;
-		visited.add(workspace);
-		for (const { partyKey: key } of r.c.roles.index("here").get(workspace).values()) {
-			if (!key.startsWith(AGENT_KEY_PREFIX) || seen.has(key)) continue;
-			seen.add(key);
+	const place = (line: WorkspaceLine) => {
+		if (visited.has(line.workspace)) return;
+		visited.add(line.workspace);
+		for (const { partyKey: key, role } of r.c.roles.index("here").get(line.workspace).values()) {
+			if (!key.startsWith(AGENT_KEY_PREFIX)) continue;
 			counted();
-			const row = rowOf(key);
-			if (row !== undefined) rows.push(row);
+			// Asked only for the agents whose session the list can show.
+			if (sessionLine(r, key, prefix) === undefined) continue;
+			const rows = grants.get(key);
+			if (rows === undefined) grants.set(key, [{ line, role }]);
+			else rows.push({ line, role });
 		}
 	};
 	for (const root of offering.roots) {
 		// A row above a root comes down to it: its path from Pi, then everything below it.
-		for (let at = root.parent; at !== NO_PARENT; at = r.c.workspaces.get({ workspace: at })?.parent ?? NO_PARENT)
-			place(at);
-		for (const line of r.c.workspaces.index("under").get(root.pathText).values()) place(line.workspace);
+		for (let at = root.parent; at !== NO_PARENT; ) {
+			const line = r.c.workspaces.get({ workspace: at });
+			if (line === undefined) break;
+			place(line);
+			at = line.parent;
+		}
+		for (const line of r.c.workspaces.index("under").get(root.pathText).values()) place(line);
+	}
+	// The offered keys alone are kept: a patch comes only while nothing this computation read changed (a presence change
+	// asks the list whole), so an agent not offered now stays so until then.
+	const offered = offeredAgents(r, offering, grants);
+	const rowOf = (key: PartyKey) => (offered.has(key) ? agentRowOf(r, who, key, prefix) : undefined);
+	const rows: AgentPickRow[] = [];
+	for (const key of offered) {
+		const row = rowOf(key);
+		if (row !== undefined) rows.push(row);
 	}
 	// A whole agents list is keyed by party keys.
 	return { rows, rowOf: (key) => rowOf(key as PartyKey) };
 }
 
 /**
- * Agent party `key`'s row, searched by folded `prefix` (`""`: newest first), or `undefined`: no live session of a kind
- * putting in its agent, not matching (a name searched matches only the agents the reader may name: an unnamed one's
- * session name is no field they see), or not `offered` (asked last: the walks).
+ * The line of the session agent party `key` names, when the list may show it: live, of a kind putting in its agent,
+ * its folded name starting with `prefix` (`""`: any).
  */
-function agentRowOf(
-	r: ListReads,
-	offered: (key: PartyKey) => boolean,
-	who: Who,
-	key: PartyKey,
-	prefix: string,
-): AgentPickRow | undefined {
+function sessionLine(r: ListReads, key: PartyKey, prefix: string): WorkspaceLine | undefined {
 	const party = partyOf(key);
 	if (party.kind !== "agent") return undefined;
 	// A session's agents' party names the session, whose workspace id is the same id.
 	const line = r.c.workspaces.get({ workspace: party.session as string as WorkspaceId });
 	if (line === undefined || r.rules.catalog().workspaceKind(line.kind)?.agent !== true) return undefined;
-	if (prefix !== "" && !line.sort.startsWith(prefix)) return undefined;
-	if (!offered(key)) return undefined;
+	return prefix === "" || line.sort.startsWith(prefix) ? line : undefined;
+}
+
+/**
+ * Agent party `key`'s row, searched by folded `prefix` (`""`: newest first), or `undefined`: its session not shown
+ * (`sessionLine`), or a name searched and the agent unnamed (a name searched matches only the agents the reader may
+ * name: an unnamed one's session name is no field they see).
+ */
+function agentRowOf(r: ListReads, who: Who, key: PartyKey, prefix: string): AgentPickRow | undefined {
+	const line = sessionLine(r, key, prefix);
+	if (line === undefined) return undefined;
+	const party = partyOf(key);
 	const label = labelOf(r, party, who) ?? UNNAMED;
 	const shown = { partyKey: key, party, name: label.label, unnamed: label.unnamed };
 	if (prefix === "") return { ...shown, rank: -line.touchedAt, sort: "" };

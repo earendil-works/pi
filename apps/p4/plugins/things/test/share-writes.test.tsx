@@ -129,7 +129,7 @@ describe("the plugin roles a role write keeps", () => {
 						home={team}
 						onClose={() => {}}
 						roles={{ people: offered, agents: [] }}
-						rows={[fromTeam]}
+						people={{ kind: "ready", rows: [fromTeam] }}
 						share={share}
 						thing={ids.thing("board")}
 						workspace={team}
@@ -140,6 +140,41 @@ describe("the plugin roles a role write keeps", () => {
 			await press(page, `[data-things-pick="${fromTeam.partyKey}"]`);
 			await press(page, "[data-things-add-go]");
 			assert.deepEqual(await written(page), kept, "Add on the board");
+		});
+
+	// M2b recheck 2 (Astra must 3): with Share's list failed, Add took the picked party for one with no row and wrote
+	// their rung without the plugin role their own row holds (a role write replaces the row).
+	for (const failed of [false, true])
+		it(`Add people waits for Share's list: ${failed ? "failed, says so, Add disabled" : "ready, keeps the own row's role"}`, async () => {
+			const LEO = { kind: "person", person: leo } as const;
+			const own = row(LEO, "Leo", { extras: [MODERATOR.name], extrasHere: [MODERATOR.name] });
+			const page = await open({
+				tree: tree({ people: [own] }),
+				people: [{ person: leo, name: "Leo", owner: false, machineOwner: false, roleCount: 1, firstRole: null }],
+			});
+			if (failed) page.behavior.failHolds({ name: "pi.things.share-list" }, "Could not read the people here.");
+			page.render(<ShareRows workspace={team} />);
+			await press(page, "[data-things-add-people]");
+			await press(page, `[data-things-pick="${own.partyKey}"]`);
+			const go = () => document.querySelector("[data-things-add-go]") as HTMLButtonElement;
+			if (!failed) {
+				await page.user.click(go());
+				assert.deepEqual(await written(page), [MODERATOR.name], "Leo's own Moderator kept");
+				return;
+			}
+			await waitFor(() =>
+				assert.ok(
+					document
+						.querySelector("[data-things-add-people-sheet]")
+						?.textContent?.includes("Could not read the people here."),
+					"the sheet says Share's list failed",
+				),
+			);
+			assert.equal(go().disabled, true, "Add waits for Share's list");
+			assert.deepEqual(
+				page.log.calls.filter((call) => call.method === "setRole"),
+				[],
+			);
 		});
 
 	// Crew is Viewer + Moderator at Team, whose Thread Quiet hides: below Quiet nothing offers Moderator.

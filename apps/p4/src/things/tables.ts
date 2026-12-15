@@ -147,11 +147,12 @@ export const Workspaces = thingsPlugin.table("workspaces", {
 	},
 	key: ["workspace"],
 	// Children by parent (and kind); a subtree by the path text's prefix (and kind); a scope's lines by activity and by
-	// attention (the views' plans); a kind's lines by folded name and by activity (the agents' picker walks); the live
-	// lines (the cache's load); the lines one archive took under a path (a restore's); whether any archived line lies
-	// under a path (a move's report, and the archive list's seeks past each archived subtree: `archived` an equality, so
-	// the subtree's range seeks); a parent's archived children (read by nothing: the archive list seeks by path; it
-	// goes with the tables' version reset before the release, not by a version of its own).
+	// attention (the views' plans); a kind's lines by folded name and by activity (stored; no cache keeps them in order
+	// since the agents picker became a view reading its sessions' lines by key); the live lines (the cache's load); the
+	// lines one archive took under a path (a restore's); whether any archived line lies under a path (a move's report,
+	// and the archive list's seeks past each archived subtree: `archived` an equality, so the subtree's range seeks); a
+	// parent's archived children (read by nothing: the archive list seeks by path; it goes with the tables' version
+	// reset before the release, not by a version of its own).
 	indexes: {
 		live: ["archivedAt", "workspace"],
 		archived_under: ["archivedAt", "pathText"],

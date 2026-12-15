@@ -4241,7 +4241,8 @@ other page hooks above are `/v1/web`'s.
   again from its first page. The server keeps the view per caller, workspace, screen and query: one sorted array of the
   offered agents (O(offered sessions) pointers while a picker is open), found from the agents' rows on the workspaces
   on the caller's places' paths from Pi and below them (never by walking every session, never a role row on a thing),
-  each offered by its own rows (no walk per place of the caller's). It is asked again whole at a presence change (a
+  all offered at once over those rows (no walk per place of the caller's, nor of an agent's other rows: `offers`' rule
+  computed for all of them). It is asked again whole at a presence change (a
   session made or removed is one, its agents' row with it; a session renamed too); a session's activity moves its
   agent's row by key in the views newest first that show it, its offer not walked again, and changes no view by name.
   The hook sends each query (and again once the page's connection is up) and answers a `PagedHold`. Share's Add people

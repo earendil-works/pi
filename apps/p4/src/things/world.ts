@@ -68,7 +68,6 @@ import { asThing, asWorkspace, type Caller, callerKeyOf, partyKey, partyOf, sess
 import { personOf } from "./entries.ts";
 import { Expiries, type WorldClock } from "./expiries.ts";
 import { FiledBelow } from "./filed-below.ts";
-import { foldName } from "./fold.ts";
 import { addTo, removeFrom } from "./keyed-sets.ts";
 import { type LineInfo, LineInfos } from "./line-infos.ts";
 import { type ComputedSource, type KeyedSource, type ListReads, rowsSpecOf } from "./list-rows.ts";
@@ -79,7 +78,7 @@ import type { Kinds } from "./lookup.ts";
 import { type MakeCatalog, type MakeRefusal, sameCatalog } from "./makes.ts";
 import type { Mark } from "./marks.ts";
 import type { InviteId } from "./people.ts";
-import type { PickerSource } from "./picker.ts";
+import { newestFirst, type PickerSource } from "./picker.ts";
 import { thingsPlugin } from "./plugin.ts";
 import { type PathAsker, PresencePaths } from "./presence-paths.ts";
 import { partyInherited } from "./previews.ts";
@@ -1332,7 +1331,7 @@ export class World {
 		const list = this.#fileList(new RowsSource(rowsSpecOf(this.listReads(), filed), observer));
 		if (source.list === "picker") this.#pickers.set(list, source.purpose);
 		if (source.list === "agents") this.#pickers.set(list, "agents");
-		if (source.list === "agents" && foldName(source.query.trim()) === "") this.#newestFirst.add(list);
+		if (source.list === "agents" && newestFirst(source)) this.#newestFirst.add(list);
 		if (source.list === "links" || source.list === "allLinks") this.#links.add(list);
 		if (source.list === "linkPeople") this.#linkPeople.set(list, source.invite);
 		if (source.list === "invitePreview" || source.list === "inviteAgents" || source.list === "privateLeaving")

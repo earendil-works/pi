@@ -1,6 +1,7 @@
 // How names are compared and searched (target §14): one rule for the server's lists and the page's sorts and filters.
-// A workspace's folded name is stored (`pi.things.workspaces.sort`, its ordered cache indexes walk it): a change of
-// this rule needs that column migrated; the other records fold their names in their caches' `map`, at each load.
+// A workspace's folded name is stored (`pi.things.workspaces.sort`, which the agents picker matches a search
+// against): a change of this rule needs that column migrated; the other records fold their names in their caches'
+// `map`, at each load.
 
 import type { GroupId, KindName, PartyKey, PersonId, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 

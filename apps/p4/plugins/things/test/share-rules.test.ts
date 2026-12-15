@@ -178,6 +178,9 @@ describe("what a role choice writes", () => {
 		// Moderator.
 		const admin = row("kim", { role: "admin", extras: [], extrasHere: [MODERATOR.name] });
 		assert.deepEqual(await written(admin, editor, []), [[MODERATOR.name]], "Admin to Editor keeps Kim's own role");
+		// M2b recheck 2 (Astra should): a row an earlier store kept may name a role twice; `setRole` refuses that.
+		const twice = row("kim", { extras: [MODERATOR.name], extrasHere: [MODERATOR.name, MODERATOR.name] });
+		assert.deepEqual(await written(twice, editor, [MODERATOR]), [[MODERATOR.name]], "each role once");
 		// A plugin role toggled: added beside what is kept, or taken off.
 		const toggle = { kind: "extra", role: HELPER.name } as const;
 		assert.deepEqual(await written(fromAbove, toggle, [HELPER]), [[HELPER.name]], "Helper added, Moderator not kept");

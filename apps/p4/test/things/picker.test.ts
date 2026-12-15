@@ -548,6 +548,178 @@ describe("what an agents offer costs", () => {
 			);
 	});
 
+	// M2b recheck 2 (Astra must 1): Kim is Admin of N projects under a Private place; N sessions elsewhere have a row at
+	// Team, above it, which reaches none of them. Each agent was checked at every project (a walk each): N² walks to
+	// find no one.
+	it("walks in proportion behind a Private place too, to open and for a query: 16, 32 and 64 projects", async () => {
+		const kim = await person("Kim");
+		const team = await plain(pi, "Team");
+		const closed = await plain(team, "Private");
+		const elsewhere = await plain(pi, "Elsewhere");
+		await store.setPrivate({ workspace: closed, private: true }, context);
+		const walks = () => w.count(thingsPlugin.id("world-role-walks"));
+		const reads = () => w.count(thingsPlugin.id("picker-reads"));
+		const samples: { readonly n: number; readonly open: number; readonly query: number; readonly reads: number }[] =
+			[];
+		let first: WorkspaceId | undefined;
+		for (let n = 1; n <= 64; n++) {
+			const project = await plain(closed, `Project${n}`);
+			first ??= project;
+			await give(project, kim.party, "admin");
+			const at = await store.makeWorkspace(
+				{ kind: TestSession.name, workspace: elsewhere, name: `Session${n}`, input: {}, by: BY },
+				context,
+			);
+			await give(team, { kind: "agent", session: sessionOf(at) }, "viewer");
+			if (n !== 16 && n !== 32 && n !== 64) continue;
+			const [walked, read] = [walks(), reads()];
+			await picking(kim.principal, { workspace: first, purpose: "agents" }, async (held) => {
+				assert.deepEqual(await held.all(), [], "no session's agents reach past Private");
+				const open = walks() - walked;
+				const queried = walks();
+				// A search leaving the window empty tells nothing: the query's list attached directly.
+				const list = await engine.attachList(
+					{ list: "agents", workspace: first!, asker: kim.caller, query: "session" },
+					{ advance() {}, end() {} },
+				);
+				try {
+					assert.deepEqual(list?.value, []);
+				} finally {
+					list?.detach();
+				}
+				samples.push({ n, open, query: walks() - queried, reads: reads() - read });
+			});
+		}
+		const [a, b, c] = samples as [(typeof samples)[0], (typeof samples)[0], (typeof samples)[0]];
+		const step = (key: "open" | "query" | "reads") => [(b[key] - a[key]) / 16, (c[key] - b[key]) / 32];
+		for (const key of ["open", "query", "reads"] as const) {
+			const [low, high] = step(key);
+			assert.equal(high, low, `${key} per project behind Private, at 32 and at 64: ${JSON.stringify(samples)}`);
+		}
+	});
+
+	// M2b recheck 2 (Astra must 1): the agents list decides every agent's offer at once over the rows it found; the
+	// keyed rule (`offers`, what `setRole` checks) is its oracle, case by case: who wins over an agent's own rows.
+	it("offers an agent as the keyed rule does: Admin passes Private, a row at the Private place counts, a nearer row decides", async () => {
+		const team = await plain(pi, "Team");
+		const closed = await plain(team, "Closed");
+		const project = await plain(closed, "Project");
+		const elsewhere = await plain(pi, "Elsewhere");
+		await store.setPrivate({ workspace: closed, private: true }, context);
+		const kim = await person("Kim");
+		await give(project, kim.party, "admin");
+		const agents = new Map<string, Party>();
+		for (const name of ["above", "admin", "atPrivate", "none below", "own below", "none only"]) {
+			const at = await store.makeWorkspace(
+				{ kind: TestSession.name, workspace: elsewhere, name, input: {}, by: BY },
+				context,
+			);
+			agents.set(name, { kind: "agent", session: sessionOf(at) });
+		}
+		const agent = (name: string) => agents.get(name)!;
+		await give(team, agent("above"), "viewer");
+		await give(team, agent("admin"), "admin");
+		await give(closed, agent("atPrivate"), "viewer");
+		await give(closed, agent("none below"), "viewer");
+		await give(project, agent("none below"), "none");
+		await give(team, agent("own below"), "viewer");
+		await give(project, agent("own below"), "viewer");
+		await give(closed, agent("none only"), "none");
+		const list = await engine.attachList(
+			{ list: "agents", workspace: project, asker: kim.caller, query: "" },
+			{ advance() {}, end() {} },
+		);
+		try {
+			const named = new Map([...agents].map(([name, party]) => [partyKey(party), name]));
+			const listed = (list?.value as AgentPickRow[]).map(({ partyKey: key }) => named.get(key)).sort();
+			assert.deepEqual(listed, ["admin", "atPrivate", "own below"], "the agents offered past Private");
+			const offering = engine.rules.offering(engine.rules.who(kim.caller));
+			assert.deepEqual(
+				[...agents]
+					.filter(([, party]) => engine.rules.offers(offering, partyKey(party)))
+					.map(([name]) => name)
+					.sort(),
+				listed,
+				"the keyed rule agrees",
+			);
+		} finally {
+			list?.detach();
+		}
+	});
+
+	// A nearer row of the agent's shadows only the places its own row reaches: one behind a Private place hides nothing
+	// the row above reaches elsewhere.
+	it("offers an agent whose nearer None sits behind a Private place, for a place its row reaches elsewhere", async () => {
+		const team = await plain(pi, "Team");
+		const open = await plain(team, "Open");
+		const closed = await plain(team, "Closed");
+		const behind = await plain(closed, "Behind");
+		const elsewhere = await plain(pi, "Elsewhere");
+		await store.setPrivate({ workspace: closed, private: true }, context);
+		const kim = await person("Kim");
+		for (const at of [open, behind]) await give(at, kim.party, "admin");
+		const at = await store.makeWorkspace(
+			{ kind: TestSession.name, workspace: elsewhere, name: "S", input: {}, by: BY },
+			context,
+		);
+		const agent = { kind: "agent", session: sessionOf(at) } as const;
+		await give(team, agent, "viewer");
+		await give(behind, agent, "none");
+		const list = await engine.attachList(
+			{ list: "agents", workspace: open, asker: kim.caller, query: "" },
+			{ advance() {}, end() {} },
+		);
+		try {
+			assert.deepEqual(
+				(list?.value as AgentPickRow[]).map(({ partyKey: key }) => key),
+				[partyKey(agent)],
+				"Team's row reaches Open",
+			);
+		} finally {
+			list?.detach();
+		}
+	});
+
+	// M2b recheck 2 (Astra must 2): the offer read every row of each agent's by party, its maker rows on 60 boards of
+	// its session's among them, each looked up as a workspace.
+	it("reads only the workspace rows it found for an agent's offer, none of its rows elsewhere", async (t: TestContext) => {
+		const p = await plain(pi, "P");
+		const q = await plain(pi, "Q");
+		const kim = await person("Kim");
+		await give(p, kim.party, "admin");
+		const s = await store.makeWorkspace(
+			{ kind: TestSession.name, workspace: q, name: "S", input: {}, by: BY },
+			context,
+		);
+		const agent = { kind: "agent", session: sessionOf(s) } as const;
+		const boards = new Set<string>();
+		for (let i = 0; i < 60; i++)
+			boards.add(
+				await store.make({ kind: Board.name, name: `Board${i}`, workspace: q, input: {}, by: agent }, context),
+			);
+		await give(p, agent, "viewer");
+		const get = engine.c.workspaces.get.bind(engine.c.workspaces);
+		let read = 0;
+		t.mock.method(engine.c.workspaces, "get", (key: { readonly workspace: WorkspaceId }) => {
+			if (boards.has(key.workspace)) read++;
+			return get(key);
+		});
+		const list = await engine.attachList(
+			{ list: "agents", workspace: p, asker: kim.caller, query: "" },
+			{ advance() {}, end() {} },
+		);
+		try {
+			assert.deepEqual(
+				(list?.value as AgentPickRow[]).map(({ partyKey: key }) => key),
+				[partyKey(agent)],
+				"S's agents, through their row at P",
+			);
+			assert.equal(read, 0, "the boards looked up as workspaces");
+		} finally {
+			list?.detach();
+		}
+	});
+
 	// M2b recheck (Astra must 4): a role row on a thing never makes its party present at a workspace (the offer's walks
 	// are a workspace's), so the candidates are read from the workspaces' role rows alone.
 	it("reads no role rows on things for its candidates", async (t: TestContext) => {
@@ -755,7 +927,7 @@ describe("the groups an invite may join", () => {
 });
 
 describe("the picker's offer against a fresh one", () => {
-	for (const seed of [1, 2, 3, 4]) {
+	for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
 		it(`equals a fresh offeredTo at a search after every random commit, seed ${seed}`, (t) =>
 			randomRun(t, seed, 120));
 	}
@@ -905,6 +1077,15 @@ async function randomRun(t: TestContext, seed: number, writes: number): Promise<
 			const agentKeys = (await agents.all()).map(({ partyKey }) => partyKey);
 			const offered = [...people, ...agentKeys].sort();
 			const of = `seed ${seed}, step ${step}, ${caller.kind === "person" ? caller.person : ""}`;
+			// The keyed rule (`offers`, what `setRole` checks) agrees with the list's all-at-once offer.
+			const offering = engine.rules.offering(engine.rules.who(caller));
+			assert.deepEqual(
+				agentKeys.toSorted(),
+				sessionAgents()
+					.filter((key) => engine.rules.offers(offering, key))
+					.sort(),
+				`${of}: the keyed offer`,
+			);
 			// The agents' picker offers the session lines' agents (the test kind's); the people's the rest.
 			assert.deepEqual(
 				offered,
@@ -935,6 +1116,14 @@ async function randomRun(t: TestContext, seed: number, writes: number): Promise<
 	};
 	await open(0);
 	t.diagnostic(`seed ${seed}: ${workspaces.length} workspaces, ${writes} writes`);
+}
+
+/** The agent party keys of every session line (of the test session kind). */
+function sessionAgents(): PartyKey[] {
+	const keys: PartyKey[] = [];
+	for (const { workspace, kind } of engine.c.workspaces.rows())
+		if (kind === TestSession.name) keys.push(partyKey({ kind: "agent", session: sessionOf(workspace) }));
+	return keys;
 }
 
 /** Whether agent party `key`'s workspace is a session line (of the test session kind). */
