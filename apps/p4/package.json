@@ -84,8 +84,9 @@
 		"check:translations": "node --conditions=source --disable-warning=ExperimentalWarning --test plugins/translations-de/test/catalogs.test.ts",
 		"format": "node ../../scripts/biome-check.mjs --write",
 		"bench:compare": "node --conditions=source --disable-warning=ExperimentalWarning bench/compare/compare.ts",
-		"test": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"test/*.test.ts\" \"test/things/*.test.ts\" \"plugins/*/test/*.test.ts\" && npm run test:page",
-		"test:page": "node --conditions=source --disable-warning=ExperimentalWarning --import @earendil-works/p4/v1/testing/page --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"test/*.test.tsx\" \"test/things/*.test.tsx\" \"plugins/*/test/*.test.tsx\"",
+		"test": "node --disable-warning=ExperimentalWarning scripts/test.ts",
+		"test:page": "node --disable-warning=ExperimentalWarning scripts/test.ts --page",
+		"test:timings": "node --disable-warning=ExperimentalWarning scripts/test.ts --record",
 		"test:recipes": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"docs/recipes/*/test/*.test.ts\" && node --conditions=source --disable-warning=ExperimentalWarning --import @earendil-works/p4/v1/testing/page --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"docs/recipes/*/test/*.test.tsx\"",
 		"test:bench": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"bench/test/*.test.ts\"",
 		"test:release": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-concurrency=1 --test-timeout=900000 --test-force-exit \"test/release/*.test.ts\""

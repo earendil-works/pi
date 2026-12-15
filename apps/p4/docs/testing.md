@@ -19,11 +19,58 @@ server's start itself.
 | `npm run check` | Biome and TypeScript, `bench/**` included (the root check skips `apps/`) |
 | `npm run check:doc-imports` | every name the docs' code imports from `@earendil-works/p4/v1…` type-checked against the entry points and contracts, each miss with its doc and line (`scripts/check-doc-imports.sh`; prose mentions such as "`X` (`/v1/web`)" are grepped by hand) |
 | `node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 <file>` | one test file |
-| `npm test` | the whole suite (with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`, its browser tests too): in the background after a change to the base, `/v1*`, the things layer, the harness, Chord or Durable; not a condition for the push ([process.md](process.md) "Check") |
+| `npm test` | the whole suite through the runner (`scripts/test.ts`, "Running the suite" below), the stand-ins included; with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`, its browser tests too: in the background after a change to the base, `/v1*`, the things layer, the harness, Chord or Durable; not a condition for the push ([process.md](process.md) "Check"). `npm test -- <files>` runs some files the same way |
+| `npm run test:timings` | the whole suite, then its timings written into `test/timings.json` (commit it) |
 | `P4_BROWSER_TESTS=1 CHROMIUM_BIN=<chromium> node … --test <file>` | a browser test (skipped without them); `CHROMIUM_BIN` is Chromium or a wrapper that exits only once its Chromium did (`test/browser.test.ts` checks it) |
-| `npm run test:page`; one file: `node --conditions=source --disable-warning=ExperimentalWarning --import @earendil-works/p4/v1/testing/page --test --test-timeout=120000 --test-force-exit ./<file>.test.tsx` | the page stand-ins' tests (`*.test.tsx`, below); `npm test` runs them after the rest. A file's path starts with `./` (Node's runner reads a bare `.tsx` path as a pattern). One beside a browser test of its name is `<name>.stand-ins.test.tsx` (`test/api-surface.test.ts` refuses `x.test.tsx` beside `x.test.ts`); `npm run check` type-checks them all |
+| `npm run test:page`; one file: `node --conditions=source --disable-warning=ExperimentalWarning --import @earendil-works/p4/v1/testing/page --test --test-timeout=120000 --test-force-exit ./<file>.test.tsx` | the page stand-ins' tests (`*.test.tsx`, below), grouped ("Running the suite"); `npm test` runs them beside the rest. A file's path starts with `./` (Node's runner reads a bare `.tsx` path as a pattern). One beside a browser test of its name is `<name>.stand-ins.test.tsx` (`test/api-surface.test.ts` refuses `x.test.tsx` beside `x.test.ts`); `npm run check` type-checks them all |
 | `P4_LOCAL_PI_ENV=1 node … --test plugins/environments/test/*.test.ts` | a suite with This device wholly through pi-env's daemon |
 | `node --conditions=source --disable-warning=ExperimentalWarning plugins/<p>/test/mutations.ts --rule=<rule>` | the mutation check |
+
+## Running the suite
+
+`npm test` runs every test file of apps/p4, each in a process of its own (`scripts/test.ts`, its plan
+`scripts/test-plan.ts`), as many at once as the machine takes. What it does:
+
+- **As many at once as the machine takes:** half the CPUs for the test files (a file's process uses about two at
+  its busiest: its server, workers and esbuild), a third for the browser files, bounded by memory (1.5 GiB a file, 2.5
+  GiB a browser file). More is slower: on 24 CPUs 12 at once ran fastest, 16 and 24 only made each file slower. Set
+  them with `--concurrency`, `--browser-concurrency`, `--heavy-concurrency`, `--groups` or `P4_TEST_CONCURRENCY`.
+- **Longest first**, by the seconds `test/timings.json` records for each file (a file it doesn't know first), so no long
+  file starts last. `npm run test:timings` records a run's into it; refresh and commit it when files come or grow.
+- **A long file split:** a file recorded past 60 s (`--split-above`, `--no-split`) runs as several processes at once
+  (at most six), each a share of its cases chosen by name (`--test-name-pattern`), from the parts the timings keep
+  for each file of 30 s or more (its top-level tests and suites, a suite's children). The first shard skips what the
+  others run (`--test-skip-pattern`), so a case added since the timings were recorded still runs, and every case runs once. Each
+  shard runs the file's root and suite hooks again: a case never relies on another case of its file (rule 1).
+- **Slow cases** (rule 3, "Slow cases": a title ending in ` (slow)`, a case that waits out a real product bound) run
+  in a lane of their own that starts with the run, all at once, one process per file (`--test-name-pattern`); the rest
+  of the file skips them (`--test-skip-pattern`). Their waits are idle time beside the other files, so they never
+  lengthen the run, and nothing skips them.
+- **Heavy files** (`"heavy": true` in the timings: end-to-end files that launch a copy of p4 or apply with builds)
+  run at most a few at once.
+- **Browser files** (a file that reads `BROWSER_SKIP`) run in a pool of their own after the others when browser tests
+  are asked for; without, they run with the rest and their browser cases skip.
+- **The page stand-ins grouped:** the `*.test.tsx` files are packed into a few groups, each one process with
+  `--test-isolation=none`, so jsdom, React and the register's compiles load once per group instead of once per file
+  (the stand-ins took 151 CPU-seconds instead of 569). `--ungrouped` runs each in its own process.
+- Each process has a hard limit (`--file-timeout`, 1800 s: a hang outside any case, a stuck exit) and is stopped with
+  everything it started. Each job's output goes to its log in a temporary folder (`--logs <dir>`); the run prints a line
+  per job, the failed jobs' logs, and the totals as Node's spec reporter prints them.
+
+**A grouped stand-in file** shares its process with the other files of its group, one file after another: their root
+hooks, module state and globals are one. So a stand-in file:
+
+- registers its hooks inside its `describe`, or makes a root-level hook touch only its own file's state (a root
+  `afterEach` runs after every case of the group: `page?.close(context)` on the file's own `page` is fine, it is
+  `undefined` outside the file's cases);
+- leaves no state behind: no module-level value another file reads, no global (`window`, `document`, `globalThis`,
+  `process.env`, a prototype) changed and not restored, no listener on `process`, no timer or interval running, no
+  page left open (every case closes its page, as "Closing" says);
+- never counts on loading a module first (the register loads React DOM with the first window, for every file).
+
+When a grouped file fails and passes alone, a file before it in its group left something behind: `npm test --
+--ungrouped <files>` runs them one per process. `npm test -- --serial` is the serial run (one process at a time, each
+file whole: nothing split, grouped or moved to the slow lane; rule 9).
 
 ## What runs where: the tiers
 
@@ -155,7 +202,7 @@ plugin's contract.
    grows with the tree, not the change.
 8. **GC.** Every cache is a `WeakMap` keyed by its owner, with no module-level strong caches (they keep old code alive
    after a reload). Drop the owner and assert `await collected([ref])`.
-9. **Serial and loaded.** The suite passes with `--test-concurrency=1` and with four `npm test` at once.
+9. **Serial and loaded.** The suite passes with `npm test -- --serial` and with two `npm test` at once.
 10. **No leaks.** A failed case still closes its sockets, browsers and processes (`afterEach`, `finally`). A kept
     terminal outlives the connection and the server: the terminals plugin's tests use `closeTerminalTest`
     (`plugins/terminals/test/kept-terminals.ts`) with the test Pi's id and the closes in order, at final teardown
