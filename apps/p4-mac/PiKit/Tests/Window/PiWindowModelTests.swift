@@ -571,8 +571,8 @@ extension OnScreen {
 			let store = piDataStoreID(for: piDataDirectory(pi.dataDirectory))
 			try await holding(pi) { held in
 				// No run going on: no sign-in of it counts.
-				held.model.keepForWindows("late", of: pi.origin, 0, 0)
-				#expect(SignInFlights.kept[store] == nil)
+				SignInGroup.keep("late", of: pi.origin, for: held.model, SignInGroup.Ticket(signIn: 0, run: 0))
+				#expect(SignInGroup.kept[store] == nil)
 			}
 		}
 
@@ -2641,8 +2641,8 @@ extension OnScreen {
 				pi.revoke(TestPi.signIn(for: try #require(pi.redeemed.first)))
 				let elsewhere = pi.signInElsewhere()
 				let store = piDataStoreID(for: piDataDirectory(pi.dataDirectory))
-				SignInFlights.kept[store] = (pi.origin, elsewhere)
-				defer { SignInFlights.kept[store] = nil }
+				SignInGroup.kept[store] = (pi.origin, elsewhere)
+				defer { SignInGroup.kept[store] = nil }
 				pi.holdChecks(of: elsewhere)
 				defer { pi.holdChecks(of: nil) }
 				let links = pi.counts.links
