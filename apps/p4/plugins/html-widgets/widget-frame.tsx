@@ -43,6 +43,19 @@ export type FramedWidgetProps = {
 	readonly className?: string;
 };
 
+/**
+ * One loaded frame's changes by number (`url`: the address it loaded): how many were sent, the first ones all answered
+ * (`answered`), those answered out of order past them (`early`), and the values waiting, each for the changes sent
+ * before it came (`until`).
+ */
+type Flight = {
+	readonly url: string | undefined;
+	sent: number;
+	answered: number;
+	readonly early: Set<number>;
+	held: { readonly value: WidgetState; readonly until: number }[];
+};
+
 /** How long a frame gathers errors before it reports them: a widget failing in a loop sends one call a second. */
 const REPORT_MS = 1_000;
 
@@ -129,13 +142,14 @@ export function FramedWidget({ workspace, widget, read, state, present, version,
 		const module: ViewMessage = { channel: BRIDGE_CHANNEL, kind: "state-module", code: STATE_SCRIPT };
 		frame.current?.contentWindow?.postMessage(module, "*");
 	}, [ready]);
-	// The frame's changes by number: how many were sent, the first ones all answered (`answered`), those answered out of
-	// order past them (`early`), and the values waiting, each for the changes sent before it came (`until`).
-	const flight = useRef({
-		sent: 0,
-		answered: 0,
-		early: new Set<number>(),
-		held: [] as { readonly value: WidgetState; readonly until: number }[],
+	// The loaded frame's changes (a frame loaded since starts anew, never waiting for its predecessor's answers).
+	const flights = useRef<Flight>(undefined);
+	const flightOf = useEffectEvent((): Flight => {
+		const kept = flights.current;
+		if (kept !== undefined && kept.url === url) return kept;
+		const fresh: Flight = { url, sent: 0, answered: 0, early: new Set(), held: [] };
+		flights.current = fresh;
+		return fresh;
 	});
 	const postState = useEffectEvent((value: WidgetState) => {
 		const message: ViewMessage = { channel: BRIDGE_CHANNEL, kind: "state", ...value };
@@ -143,8 +157,12 @@ export function FramedWidget({ workspace, widget, read, state, present, version,
 	});
 	useEffect(() => {
 		if (!ready) return;
-		const now = flight.current;
-		if (now.answered < now.sent) now.held.push({ value: state, until: now.sent });
+		const now = flightOf();
+		// Of the values waiting for the same changes only the newest can go: it takes the place of the one before.
+		const last = now.held.at(-1);
+		if (now.answered < now.sent && last?.until === now.sent)
+			now.held[now.held.length - 1] = { value: state, until: last.until };
+		else if (now.answered < now.sent) now.held.push({ value: state, until: now.sent });
 		else {
 			now.held = [];
 			postState(state);
@@ -173,19 +191,19 @@ export function FramedWidget({ workspace, widget, read, state, present, version,
 	// then the latest value if one waited for the answer.
 	const change = useEffectEvent((id: string, ops: unknown[], from: MessageEventSource) => {
 		const reply = replyTo(from);
-		const number = ++flight.current.sent;
+		const now = flightOf();
+		const number = ++now.sent;
 		void run((ctx) => read.changeState({ ops }, ctx)).then((done) => {
 			reply(
 				done.kind === "done"
 					? { channel: BRIDGE_CHANNEL, kind: "changed", id, ok: true, revision: done.value.revision }
 					: { channel: BRIDGE_CHANNEL, kind: "changed", id, ok: false, error: done.error },
 			);
-			const now = flight.current;
 			now.early.add(number);
 			while (now.early.delete(now.answered + 1)) now.answered += 1;
 			// The newest value whose changes were all answered goes; the older ones it replaces with it.
 			const released = now.held.findLastIndex(({ until }) => until <= now.answered);
-			if (released < 0) return;
+			if (released < 0 || flights.current !== now) return;
 			const { value } = now.held[released]!;
 			now.held.splice(0, released + 1);
 			postState(value);

@@ -3,7 +3,7 @@
 // good, nor the version before under this version's label); a return to a version shown before waits for its own new
 // one-time address, never the one already used; a value holding one of the frame's changes, come before the change's
 // answer, reaches the frame after `changed`, and another person's value waits only for the changes sent before it came
-// (a frame changing all the time still sees it); a live value set before the frame's report succeeded goes once it did,
+// (a frame changing all the time still sees it), never for a frame loaded before; a live value set before the frame's report succeeded goes once it did,
 // and never from a frame loaded since. The
 // frame in a browser: `widget-view.test.ts`. Run with
 // `node --conditions=source --import @earendil-works/p4/v1/testing/page --test
@@ -309,6 +309,58 @@ describe("the widget's state while its frame keeps changing", () => {
 		await waitFor(() => assert.deepEqual(shown(), ["changed 1", "state 2", "changed 2", "state 4"]));
 		answers[2]!.resolve({ revision: 5 });
 		await waitFor(() => assert.deepEqual(shown().at(-1), "changed 3"));
+		assert.deepEqual(page.errors, []);
+	});
+});
+
+describe("the widget's state in a frame loaded since", () => {
+	// Astra, final recheck: the held values were the view's, so a frame loaded since waited for its predecessor's answers.
+	it("goes into the new frame at once, while the frame before's change is still out", async () => {
+		page = await pageStandIns({ builtIns: ["things"] }, context);
+		const answer = Promise.withResolvers<{ revision: number }>();
+		const read: ReadStandIn = {
+			frame: async ({ version }) => ({ version, url: `about:blank#v${version}` }),
+			report: async () => null,
+			changeState: () => answer.promise,
+		};
+		const listening = countListeners();
+		try {
+			page.render(<View read={read} state={{ value: { n: 0 }, revision: 1 }} version={1} />);
+			await waitFor(() => assert.ok(frameState().frame === "1" && listening.count > 0, "framed and listening"));
+		} finally {
+			listening.stop();
+		}
+		const first = document.querySelector<HTMLIFrameElement>("iframe[data-html-widgets-frame]")!;
+		first.contentWindow!.postMessage = (() => {}) as Window["postMessage"];
+		fromFrame(first, { kind: "ready" });
+		fromFrame(first, { kind: "change", id: "1", ops: [["s", ["n"], 1]] });
+		await new Promise((frame) => requestAnimationFrame(frame));
+		const again = countListeners();
+		try {
+			page.render(<View read={read} state={{ value: { n: 0 }, revision: 1 }} version="newest" />);
+			await waitFor(() =>
+				assert.ok(frameState().frame === "2" && again.count > 0, "version 2 framed and listening"),
+			);
+		} finally {
+			again.stop();
+		}
+		const second = document.querySelector<HTMLIFrameElement>("iframe[data-html-widgets-frame]")!;
+		const into: { kind: string }[] = [];
+		second.contentWindow!.postMessage = ((message: { kind: string }) => {
+			into.push(message);
+		}) as Window["postMessage"];
+		try {
+			fromFrame(second, { kind: "ready" });
+			await waitFor(() =>
+				assert.ok(
+					into.some(({ kind }) => kind === "state"),
+					"its state at once",
+				),
+			);
+		} finally {
+			// Answered at last: the page closes with no call out.
+			answer.resolve({ revision: 2 });
+		}
 		assert.deepEqual(page.errors, []);
 	});
 });
