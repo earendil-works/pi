@@ -18,14 +18,20 @@ import { ThoughtRow } from "./thought-row.tsx";
 import { UserRow } from "./user-row.tsx";
 
 /** `row`, by its kind. */
-export const RowView = memo(function RowView({ row }: { readonly row: AnyRow }) {
+export const RowView = memo(function RowView({
+	row,
+	expand,
+}: {
+	readonly row: AnyRow;
+	readonly expand?: object | undefined;
+}) {
 	switch (row.kind) {
 		case "edge":
 			return <EdgeRow />;
 		case "gap":
 			return <GapRow gap={row.gap} />;
 		case "user":
-			return <UserRow entry={row.entry} />;
+			return <UserRow entry={row.entry} expand={expand} />;
 		case "answer":
 			return <AnswerRow entry={row.entry} final={row.final} alone={row.alone} />;
 		case "activity":
@@ -51,7 +57,7 @@ export const RowView = memo(function RowView({ row }: { readonly row: AnyRow }) 
 		case "live-nested":
 			return <LiveNestedRow parent={row.parent} toolCall={row.toolCall} />;
 		case "entry":
-			return <EntryRow entry={row.entry} />;
+			return <EntryRow entry={row.entry} expand={expand} />;
 		case "marker":
 			return <MarkerRow marks={row.marks} active={false} />;
 		case "failed":

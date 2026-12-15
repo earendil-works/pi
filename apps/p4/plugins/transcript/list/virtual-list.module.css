@@ -41,6 +41,18 @@
 	padding-block: var(--semantic-dimension-space-gap-small);
 }
 
+/* A requested streaming anchor lets the page put the committed row back by its measured top. */
+.rowWithAlias {
+	position: relative;
+}
+
+.anchorAlias {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	overflow-anchor: none;
+}
+
 .fade {
 	position: absolute;
 	inset-block-start: 0;
@@ -98,4 +110,9 @@
 
 .room[data-closing] {
 	transition: height var(--semantic-transition-movement-disclosure);
+}
+.row[data-reveal-entry] {
+	border-radius: var(--semantic-dimension-radius-small);
+	outline: 1px solid var(--semantic-color-focus-halo);
+	outline-offset: 3px;
 }

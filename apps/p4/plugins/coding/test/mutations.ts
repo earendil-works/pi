@@ -94,8 +94,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a session focus draws the session frame",
 		file: `${C}/coding-app.tsx`,
-		find: 'if (focus.kind === "workspace" && sessionFocus)',
-		replace: "if (false)",
+		find: "if (session !== undefined) return <RoutedSessionFrame",
+		replace: "if (false) return <RoutedSessionFrame",
 		tests: APP_STAND_INS,
 	},
 	{

@@ -15,7 +15,7 @@ import { Images } from "./images.tsx";
 import { UserMessage, UserRow } from "./user-row.tsx";
 
 /** An entry of another plugin's kind. */
-export function EntryRow({ entry }: { readonly entry: EntryRecord }) {
+export function EntryRow({ entry, expand }: { readonly entry: EntryRecord; readonly expand?: object | undefined }) {
 	const renderers = useRegistry(EntryRenderers);
 	const { session, conversation } = useTranscript();
 	const senders = use(SendersContext);
@@ -23,7 +23,7 @@ export function EntryRow({ entry }: { readonly entry: EntryRecord }) {
 	const drawn = drawnInput(entry);
 	if (drawn !== undefined) {
 		// A drawn input whose plugin draws nothing (gone, not installed): its words, as a person's message is drawn.
-		if (Render === undefined) return <UserRow entry={entry} />;
+		if (Render === undefined) return <UserRow entry={entry} expand={expand} />;
 		return (
 			<div data-transcript-entry={entry.kind}>
 				<UserMessage
@@ -45,7 +45,14 @@ export function EntryRow({ entry }: { readonly entry: EntryRecord }) {
 	}
 	if (entry.model === undefined) return null;
 	const content = contentOf(entry);
-	return <UserMessage sender={SOMEONE} text={textOf(content)} images={<Images images={imagesOf(content)} />} />;
+	return (
+		<UserMessage
+			sender={SOMEONE}
+			text={textOf(content)}
+			images={<Images images={imagesOf(content)} />}
+			expand={expand}
+		/>
+	);
 }
 
 /** An entry as a renderer gets it: its kind and its data (JSON as Durable stores it). */

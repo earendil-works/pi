@@ -11,13 +11,10 @@ import { answerKey, type Row, thoughtId } from "../rows.ts";
 const entry = (timestamp: number) =>
 	({ model: [{ role: "assistant", content: [], timestamp }] }) as unknown as EntryRecord;
 const user = (key: string): Row => ({ kind: "user", key, entry: entry(0) });
-const answer = (at: number): Row => ({
-	kind: "answer",
-	key: answerKey({ timestamp: at }),
-	entry: entry(at),
-	final: true,
-	alone: undefined,
-});
+const answer = (at: number): Row => {
+	const key = answerKey({ timestamp: at });
+	return { kind: "answer", key, streamingKey: key, entry: entry(at), final: true, alone: undefined };
+};
 const EDGE: Row = { kind: "edge", key: "edge", more: false };
 
 describe("a text's reveal", () => {

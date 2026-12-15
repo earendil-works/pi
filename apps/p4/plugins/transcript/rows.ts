@@ -7,10 +7,11 @@ import { repairOpenEnd } from "@earendil-works/elanor-markdown/core";
 import { type EpochMs, epochOf, type JsonObject } from "@earendil-works/p4/v1";
 import { drawnInput, INPUT_ENTRY, type InputAuthor, inputAuthor } from "@earendil-works/p4/v1/harness";
 import type { AssistantMessage, EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
+import type { EntryId } from "@earendil-works/pi-durable";
 import { CODEMODE_TOOL } from "./cards.ts";
 import { answerOf, entryTime } from "./content.ts";
 import type { NestedCall } from "./contract.web.ts";
-import type { Detail } from "./detail.ts";
+import { type Detail, groupsNotes } from "./detail.ts";
 import type { LiveSlices } from "./live-store.ts";
 import type { RowCache } from "./row-cache.ts";
 
@@ -91,6 +92,8 @@ export type Row =
 	| {
 			readonly kind: "answer";
 			readonly key: string;
+			/** The row's key while its text was streaming. */
+			readonly streamingKey: string;
 			readonly entry: EntryRecord;
 			readonly final: boolean;
 			readonly alone: string | undefined;
@@ -171,6 +174,30 @@ export type TailRow =
 /** Any row the list draws. */
 export type AnyRow = Row | TailRow;
 
+/** The committed entry of a message row, including a drawn plugin input. */
+export function messageEntry(row: AnyRow): EntryId | undefined {
+	return row.kind === "answer" || row.kind === "user" || row.kind === "entry" ? row.entry.id : undefined;
+}
+
+/** Committed messages keep their scroll anchor even when their streaming/render key changes. */
+export function scrollAnchor(row: AnyRow): string {
+	const entry = messageEntry(row);
+	return entry === undefined ? row.key : `entry:${entry}`;
+}
+
+/** An unambiguous streaming anchor still points to this answer after it commits. */
+export function scrollAnchorAlias(row: AnyRow): string | undefined {
+	return row.kind === "answer" && row.key === row.streamingKey ? row.streamingKey : undefined;
+}
+
+/** The committed entry of a scroll anchor, checked because Chrome restores it from tab storage. */
+export function anchoredEntry(anchor: string): EntryId | undefined {
+	if (!anchor.startsWith("entry:")) return undefined;
+	const id = anchor.slice("entry:".length);
+	const entry = Number(id);
+	return Number.isSafeInteger(entry) && entry > 0 && String(entry) === id ? (entry as EntryId) : undefined;
+}
+
 /**
  * The entry kinds the rows know (Durable's built-in ones, and the harness's input entry); any other is another
  * plugin's (`entry`).
@@ -221,13 +248,20 @@ export function committedRows(
 	standalone: ReadonlySet<string>,
 	placement: ResultPlacement,
 	detail: Detail,
+	revealEntry?: EntryId,
 ): readonly Row[] {
 	const results = new Map<string, EntryRecord>();
 	const called = new Set<string>();
+	const answerTimes = new Set<number>();
+	const duplicateAnswerTimes = new Set<number>();
 	for (const item of items) {
 		if (item.kind !== "entry") continue;
 		if (item.entry.kind === KNOWN.assistant) {
-			for (const part of (item.entry.model?.[0] as AssistantMessage | undefined)?.content ?? []) {
+			const message = item.entry.model?.[0] as AssistantMessage | undefined;
+			if (message === undefined) continue;
+			if (answerTimes.has(message.timestamp)) duplicateAnswerTimes.add(message.timestamp);
+			else answerTimes.add(message.timestamp);
+			for (const part of message.content) {
 				if (part.type === "toolCall") called.add(part.id);
 			}
 		} else if (item.entry.kind === KNOWN.toolResult) {
@@ -266,7 +300,7 @@ export function committedRows(
 			case KNOWN.system:
 				break;
 			case KNOWN.assistant:
-				assistantRows(entry, results, activity, rows, cache, calls, turns);
+				assistantRows(entry, results, activity, rows, cache, calls, turns, duplicateAnswerTimes, revealEntry);
 				break;
 			case KNOWN.input:
 			case KNOWN.user: {
@@ -315,6 +349,8 @@ function assistantRows(
 	cache: RowCache<Row>,
 	calls: CallCache,
 	turns: Turns,
+	duplicateAnswerTimes: ReadonlySet<number>,
+	revealEntry: EntryId | undefined,
 ): void {
 	const message = entry.model?.[0] as AssistantMessage | undefined;
 	if (message === undefined) return;
@@ -324,13 +360,19 @@ function assistantRows(
 	const called = parts.filter((part) => part.type === "toolCall");
 	const onlyThinking = thinking && !text && called.length === 0;
 	if (thinking) activity.thought(entry, onlyThinking ? epochOf(message.timestamp) : undefined);
-	if (text && activity.notes && called.length > 0) activity.note(entry);
+	// A referenced answer must be readable even at the detail level that groups it under Steps.
+	if (text && activity.notes && called.length > 0 && entry.id !== revealEntry) activity.note(entry);
 	else if (text) {
 		activity.flush();
-		const key = answerKey(message);
+		const stream = answerKey(message);
+		// Usually the committed row takes over the live row. When timestamps collide, each committed answer keeps
+		// an independent row, height and scroll anchor.
+		const key = duplicateAnswerTimes.has(message.timestamp) ? `${stream}:${entry.id}` : stream;
 		const final = called.length === 0;
 		const alone = inPlaceOf(rows.at(-1)!);
-		rows.push(cache.row(key, [entry, alone], () => ({ kind: "answer", key, entry, final, alone })));
+		rows.push(
+			cache.row(key, [entry, alone], () => ({ kind: "answer", key, streamingKey: stream, entry, final, alone })),
+		);
 	}
 	for (const part of called) activity.call(calls.of(part, entry, results.get(part.id), turns.author));
 	// A turn ends with its answer (no calls), a stop or a failure.
@@ -410,7 +452,7 @@ class Activity {
 
 	/** Whether texts that calls follow are the run's notes (detail 1), not answers of their own. */
 	get notes(): boolean {
-		return this.#detail === 1;
+		return groupsNotes(this.#detail);
 	}
 
 	/**

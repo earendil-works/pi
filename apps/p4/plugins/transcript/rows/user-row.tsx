@@ -8,7 +8,7 @@ import type { EpochMs } from "@earendil-works/p4/v1";
 import type { SentMention } from "@earendil-works/p4/v1/harness";
 import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
 import { type EntryRecord, Menu, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
-import { Fragment, type ReactNode, use, useMemo } from "react";
+import { Fragment, type ReactNode, use, useCallback, useMemo } from "react";
 import { AnswerMarkdown } from "../answer-markdown.tsx";
 import { imagesOf, saidOf, sentAtOf, textOf } from "../content.ts";
 import { SenderLine } from "../contract.web.ts";
@@ -22,12 +22,13 @@ import { Images } from "./images.tsx";
 import styles from "./rows.module.css";
 
 /** A user entry's message: an input entry's by its author, a `pi.user` as Durable's own. */
-export function UserRow({ entry }: { readonly entry: EntryRecord }) {
+export function UserRow({ entry, expand }: { readonly entry: EntryRecord; readonly expand?: object | undefined }) {
 	const senders = use(SendersContext);
 	const { author, content, mentions } = saidOf(entry, entry.model?.[0]?.content);
 	const sender = senderOf(author, senders);
 	return (
 		<UserMessage
+			expand={expand}
 			sender={sender}
 			text={textOf(content)}
 			mentions={mentions}
@@ -68,12 +69,35 @@ export function UserMessage(props: {
 	readonly footer?: string | undefined;
 	readonly actions?: readonly MessageAction[] | undefined;
 	readonly agentOutput?: boolean;
+	/** The visit asking to show this message's full text. */
+	readonly expand?: object | undefined;
 	/** What it says, drawn by its entry kind's renderer (a drawn input: a page's send), in place of `text`. */
 	readonly body?: ReactNode;
 }) {
 	const labels = useMessageLabels();
 	const time = useMessageTime();
-	const { sender, actions } = props;
+	const { sender, actions, expand } = props;
+	const textRef = useCallback(
+		(text: HTMLDivElement | null) => {
+			if (expand === undefined || text === null) return;
+			// Elanor owns the disclosure. Use its toggle once it measures the clamp, then leave it with the reader.
+			const open = () => {
+				const toggle = text.parentElement?.querySelector<HTMLButtonElement>(
+					`button[aria-controls="${CSS.escape(text.id)}"]`,
+				);
+				if (toggle === null || toggle === undefined) return false;
+				if (toggle.getAttribute("aria-expanded") === "false") toggle.click();
+				return true;
+			};
+			if (open()) return;
+			const observer = new MutationObserver(() => {
+				if (open()) observer.disconnect();
+			});
+			observer.observe(text.parentElement!, { childList: true, subtree: true });
+			return () => observer.disconnect();
+		},
+		[expand],
+	);
 	const own = sender.kind === "reader";
 	// Trust boundary: a stored entry may lack its time, and an invalid date throws in `toISOString`.
 	const sent = props.sentAt === undefined || !Number.isFinite(props.sentAt) ? undefined : time(props.sentAt);
@@ -87,6 +111,7 @@ export function UserMessage(props: {
 				</div>
 			) : props.agentOutput === true ? (
 				<Message.Text
+					ref={expand === undefined ? undefined : textRef}
 					className={styles.agentText}
 					data-transcript-agent-output=""
 					showLessLabel={labels.showLess}
@@ -95,7 +120,12 @@ export function UserMessage(props: {
 					<AgentText text={props.text} />
 				</Message.Text>
 			) : (
-				<Message.Text className={styles.saidText} showLessLabel={labels.showLess} showMoreLabel={labels.showMore}>
+				<Message.Text
+					className={styles.saidText}
+					ref={expand === undefined ? undefined : textRef}
+					showLessLabel={labels.showLess}
+					showMoreLabel={labels.showMore}
+				>
 					<SaidText mentions={props.mentions ?? NO_MENTIONS} text={props.text} />
 				</Message.Text>
 			)}

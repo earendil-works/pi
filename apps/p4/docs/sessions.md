@@ -191,6 +191,17 @@ and access store are separate, so the response is not a single snapshot over con
 The `/v1/search` contract is proposed under [ERNDL-1634 Session search](https://linear.app/earendil/issue/ERNDL-1634/session-search)
 and pending Mario's decision.
 
+Coding's live search links pass their conversation and committed entry to the transcript. `Transcript`'s optional
+`revealEntry` uses that conversation's ordinary Read hold. `ConversationModel.reveal` confirms the ID on a descending
+page and gets context on an ascending page, with at most 34 and 33 records requested respectively. It uses the actual
+preceding ID as the page boundary and merges the window into the live transcript. When the current Read hold already
+has the ID, it can position the list without those reads. Opened at a message, the transcript offers controls to load
+earlier and intervening history. The list positions and marks the rendered entry once per activation, opens a collapsed
+input, and shows answer text normally grouped under Steps. Leaving cancels an outstanding read. Returning to an
+unfinished activation resumes it. Back and reload can restore a committed scroll anchor from a bounded read around its
+entry when that row is missing from the held window.
+An anchor saved while an answer streamed resolves to the committed row when the loaded answers identify it uniquely.
+
 #### The search index
 
 `pi.search` indexes committed user and assistant text while a worker is open; it does not start workers. The worker
@@ -240,7 +251,9 @@ message is theirs alone. The session's own worker and the server are refused, as
 for earlier entries at every scroll frame), and so does a watch of the view that failed. The feed's `view` is `unknown` on the wire: cast it to `ConversationView | null` (`/v1/web`, with
 `EntryRecord`); it holds a window of the newest 50 to 100 entries. Rows are built from the entries only when they
 change, never per token; the streaming answer and queued
-inputs are a live tail. Another plugin draws its own entry kind with `entryRenderer(self, Entry, Render)` and its tool's
+inputs are a live tail. An exact message or saved committed scroll anchor outside the loaded entries uses a bounded
+read around the entry. The gaps left by these reads wait for **Load more**, including when the exact address is left.
+Placing a message does not pull in earlier pages. Scrolling near the loaded start or pressing **Load earlier messages** does. Another plugin draws its own entry kind with `entryRenderer(self, Entry, Render)` and its tool's
 card with `toolCard(self, name, card)`; a drawn input of its kind (placed by the harness with its author) is a message
 by that author, the renderer drawing its body (`rows/entry-row.tsx`, `DrawnBody`; queued in `rows/live-rows.tsx`).
 
@@ -338,7 +351,7 @@ in `movement.scroll`'s time, at once under reduced motion), keeps the focus wher
 press and a release once there.
 
 **Components** (the transcript's tokens, `/v1/web/transcript`, swappable one by one):
-- `Transcript { session, conversation, onShown?, onQuote? }`: the rows only. No Read: it says so. The reader's own
+- `Transcript { session, conversation, revealEntry?, onShown?, onQuote? }`: the rows only. No Read: it says so. The reader's own
   queued messages (with Send) have Edit and Cancel (`rows/live-rows.tsx` `OwnQueued`): on a desktop quiet icons beside
   the bubble (Elanor's `Message.Actions`, Max's Message spec), on a phone a tap on the bubble opens them as a menu
   below it. Both call `withdraw`; Edit then puts the message's words and mentions back into the composer's draft

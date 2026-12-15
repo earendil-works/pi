@@ -32,6 +32,7 @@ import {
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
 import type { Found, MentionChip } from "@earendil-works/p4/v1/web/mentions";
+import type { EntryId } from "@earendil-works/pi-durable";
 import { type ComponentType, createElement, type ReactNode, type Ref, type RefObject, useContext } from "react";
 import { transcriptPlugin } from "./plugin.ts";
 import { transcriptWeb } from "./web-plugin.ts";
@@ -53,6 +54,8 @@ export type TranscriptProps = {
 	 * The conversation shown; `undefined` while it is not known yet (a session's main one before A answers): loading.
 	 */
 	readonly conversation: ConversationKey | undefined;
+	/** Reveal this committed entry once in the named conversation, or say it is unavailable. */
+	readonly revealEntry?: EntryId | undefined;
 	readonly onShown?: (answeredAt: EpochMs) => void;
 	readonly onQuote?: (quote: Quote) => void;
 	readonly onPickModel?: () => void;

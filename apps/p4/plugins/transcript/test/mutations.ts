@@ -63,7 +63,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "without overflow-anchor the list keeps the first visible row by hand",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "if (index !== undefined)\n\t\t\t\tkeep(current.offset(index) - (element.scrollTop + s.pending - s.origin) - s.anchor.top);",
+		find: "if (index !== undefined)\n\t\t\t\t\tkeep(current.offset(index) - (element.scrollTop + s.pending - s.origin) - s.anchor.top);",
 		replace: "",
 		tests: PAGE,
 		fails: "the first visible row kept its place (",
@@ -156,8 +156,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "following, each layout pins the end",
 		file: `${T}/list/virtual-list.tsx`,
-		find: "\t\t} else if (s.following && s.glide === undefined) pin();\n\t\telse if (byHand",
-		replace: "\t\t} else if (false) pin();\n\t\telse if (byHand",
+		find: "} else if (s.following && s.glide === undefined) pin();\n\t\t\telse if (byHand",
+		replace: "} else if (false) pin();\n\t\t\telse if (byHand",
 		tests: PAGE,
 		fails: "frames short of the end",
 	},
@@ -475,8 +475,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a transcript starts over for another conversation",
 		file: `${T}/transcript-view.tsx`,
-		find: "return <Conversation key=",
-		replace: "return <Conversation data-unkeyed=",
+		find: "<Conversation\n\t\t\t\t\tkey=",
+		replace: "<Conversation\n\t\t\t\t\tdata-unkeyed=",
 		tests: PAGE,
 		fails: "the other session's answer reported",
 	},
@@ -555,8 +555,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1485: another plugin's message without a renderer is Someone's",
 		file: `${T}/rows/entry-row.tsx`,
-		find: "<UserMessage sender={SOMEONE}",
-		replace: '<UserMessage sender={{ kind: "reader" }}',
+		find: "sender={SOMEONE}",
+		replace: 'sender={{ kind: "reader" }}',
 		tests: PAGE_STAND_INS,
 		fails: "each by a person the transcript does not know",
 	},

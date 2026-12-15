@@ -39,6 +39,43 @@ describe("the layout", () => {
 		assert.deepEqual([layout.total, layout.measuredTotal], [40, 30]);
 	});
 
+	it("keeps a streaming height measured across commit only through an unambiguous alias", () => {
+		const measured = new Map([["a:700", 200]]);
+		const before = new Layout(["a:700"], measured, () => 10);
+		const committed = new Layout(
+			["entry:1"],
+			measured,
+			() => 10,
+			() => "a:700",
+		);
+		assert.equal(before.measuredRemoved(committed), 0);
+		assert.deepEqual([committed.total, committed.measuredTotal], [200, 200]);
+
+		measured.set("entry:1", 180);
+		const canonical = new Layout(
+			["entry:1"],
+			measured,
+			() => 10,
+			() => "a:700",
+		);
+		assert.deepEqual([canonical.total, canonical.measuredTotal], [180, 180]);
+
+		const ambiguous = new Layout(
+			["entry:2", "entry:3"],
+			measured,
+			() => 10,
+			() => "a:700",
+		);
+		assert.deepEqual([ambiguous.total, ambiguous.measuredTotal], [20, 0]);
+		const live = new Layout(
+			["entry:2", "a:700"],
+			measured,
+			() => 10,
+			(index) => (index === 0 ? "a:700" : undefined),
+		);
+		assert.deepEqual([live.total, live.measuredTotal], [210, 200]);
+	});
+
 	it("measures the rows only removed, by key, estimates counting nothing; rows replaced by others are not removed", () => {
 		const before = new Layout(
 			["a", "q:1", "q:2", "working"],

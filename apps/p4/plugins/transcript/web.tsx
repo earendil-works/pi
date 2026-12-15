@@ -78,7 +78,12 @@ export default defineFacet((host, self) => {
 	host.serve(SessionParts, { compose: (table, { report }) => composedSessionParts(table, report) });
 	host.serve(ComposerParts, { compose: (table, { report }) => composerParts(table, report) });
 	const models = new ConversationModels(FRAMES);
-	const parts: TranscriptParts = { models, heights: new KeptHeights(), estimator: new RowEstimator() };
+	const parts: TranscriptParts = {
+		models,
+		heights: new KeptHeights(),
+		estimator: new RowEstimator(),
+		visits: new Map(),
+	};
 	self.contribute(Components, [
 		componentOf(Transcript, (props: TranscriptProps) => <TranscriptView {...props} parts={parts} />),
 		componentOf(SessionComposer, (props: SessionComposerProps) => <SessionComposerView {...props} models={models} />),

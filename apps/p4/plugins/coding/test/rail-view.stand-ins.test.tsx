@@ -1,7 +1,7 @@
 // The rail's views (`rail-view.tsx`, `rail-row-view.tsx`, `rail-menu.tsx`, `rail-dialogs.tsx`) in the coding app on
 // page stand-ins (`coding-stand-ins.tsx`), with the exact history moves of each step: a place's Settings from its ⋯ in
-// one step; a project's + with Session opening the start screen there, Back returning; one header row (+ New alone, no
-// rail menu), no headings, each session once, sessions then places then things (on by the rail foot's things switch);
+// one step; a project's + with Session opening the start screen there, Back returning; search and then + New (no rail
+// menu), no headings, each session once, sessions then places then things (on by the rail foot's things switch);
 // + New opens the add sheet at once (Recommended first), Back closes it; a place opening with another app: its icon
 // labelled, a click on it leaves the coding app for that app in one step, Back returns, a session below it stays in the
 // coding app with no "Open in" in its ⋯, its link by id at once and its mark once its own facts are in; a level's
@@ -110,7 +110,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 		});
 
 		// Mario, 2026-12-08: the rail was four rows of chrome, headings, Active repeating the session, a tree-hide button.
-		it(`draws + New and its ⋯ alone on top, no headings, each session once; the foot's switch shows things (${form})`, async () => {
+		it(`draws search above + New and its ⋯, no headings, each session once; the foot's switch shows things (${form})`, async () => {
 			page = await codingStandIns(
 				{
 					address: at([PI, LOOSE]),
@@ -125,8 +125,9 @@ for (const viewport of [DESKTOP, PHONE]) {
 				? "[data-coding-drawer] [data-coding-rail]"
 				: "[data-coding-sidebar] [data-coding-rail]";
 			await present(`${rail} [data-coding-row='${P3}']`);
-			// One row: + New and its ⋯ (no rail menu); nothing else above the rows.
-			const top = document.querySelector(rail)!;
+			await present(`${rail} input[aria-label="Search messages"]`);
+			// With search blank, + New and its ⋯ share one row above the sections.
+			const top = document.querySelector(`${rail} [data-coding-browse]`)!;
 			assert.deepEqual(
 				[...top.children].map((e) => e.tagName + ((e as HTMLElement).dataset.codingSection ?? "")),
 				["DIV", "SECTIONpi.coding.places"],

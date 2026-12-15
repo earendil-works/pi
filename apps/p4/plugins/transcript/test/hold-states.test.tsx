@@ -77,6 +77,7 @@ const transcriptParts = () => ({
 	models: new ConversationModels(FRAMES),
 	heights: new KeptHeights(),
 	estimator: new RowEstimator(),
+	visits: new Map(),
 });
 
 describe("a conversation's hold that failed", () => {
@@ -89,11 +90,7 @@ describe("a conversation's hold that failed", () => {
 	afterEach(() => page.close(context));
 
 	it("the transcript says why, not that the reader can't read it", async () => {
-		const parts = {
-			models: new ConversationModels(FRAMES),
-			heights: new KeptHeights(),
-			estimator: new RowEstimator(),
-		};
+		const parts = transcriptParts();
 		page.render(<TranscriptView session={sessionOf(session)} conversation={conversation} parts={parts} />);
 		await waitFor(() => assert.ok(document.querySelector("[data-transcript-failed] [data-error-line]") !== null));
 		assert.ok(document.querySelector("[data-transcript-denied]") === null, "no denied state");

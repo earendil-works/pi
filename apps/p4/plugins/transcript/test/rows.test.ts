@@ -12,6 +12,7 @@ import { INPUT_ENTRY } from "@earendil-works/p4/v1/harness";
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
 import type { NestedCall } from "../contract.web.ts";
+import { Layout } from "../list/layout.ts";
 import { RowCache } from "../row-cache.ts";
 import {
 	afterKey,
@@ -22,6 +23,8 @@ import {
 	goingRow,
 	type ResultPlacement,
 	type Row,
+	scrollAnchor,
+	scrollAnchorAlias,
 	type TailRow,
 	tailRows,
 } from "../rows.ts";
@@ -79,6 +82,50 @@ const NO_RESULTS: ResultPlacement = { of: () => false, nested: () => [] };
 const kinds = (rows: readonly Row[]) => rows.map((row) => row.kind);
 
 describe("committed rows", () => {
+	it("keeps a committed answer's scroll anchor when an older answer has the same timestamp", () => {
+		const answer = (text: string) =>
+			entry("pi.assistant", {
+				role: "assistant",
+				timestamp: 700,
+				stopReason: "stop",
+				content: [{ type: "text", text }],
+			});
+		const older = answer("Older answer");
+		const held = answer("Already visible answer");
+		assert.ok(held.kind === "entry");
+		const rows = new RowCache<Row>();
+		const calls = new CallCache();
+		const layout = (items: TranscriptItem[]) => {
+			const drawn = committedRows(items, rows, calls, NONE, NO_RESULTS, 1);
+			return new Layout(
+				drawn.map(scrollAnchor),
+				new Map(),
+				() => 10,
+				(index) => scrollAnchorAlias(drawn[index]!),
+			);
+		};
+		const id = `entry:${held.entry.id}`;
+		const streaming: TailRow = { kind: "streaming", key: answerKey({ timestamp: 700 }), alone: undefined };
+		const saved = scrollAnchor(streaming);
+		const afterCommit = layout([held]);
+		assert.ok(afterCommit.indexOf(id) !== undefined);
+		assert.equal(afterCommit.indexOf(saved), afterCommit.indexOf(id), "the streaming anchor names the committed row");
+		const afterPaging = layout([older, held]);
+		assert.ok(afterPaging.indexOf(id) !== undefined, "the committed anchor still resolves after paging");
+		assert.equal(afterPaging.indexOf(saved), undefined, "a shared timestamp cannot select either committed answer");
+	});
+
+	it("shows the exact answer's text when it would be grouped under Steps", () => {
+		const note = assistant([{ type: "text", text: "Looking." }, call("seek")], "toolUse");
+		assert.ok(note.kind === "entry");
+		const items = [user("Check this"), note, result("seek"), assistant([{ type: "text", text: "Done." }])];
+		const usual = committedRows(items, new RowCache(), new CallCache(), NONE, NO_RESULTS, 1);
+		assert.ok(!usual.some((row) => row.kind === "answer" && row.entry.id === note.entry.id));
+		const revealed = committedRows(items, new RowCache(), new CallCache(), NONE, NO_RESULTS, 1, note.entry.id);
+		assert.ok(revealed.some((row) => row.kind === "answer" && row.entry.id === note.entry.id));
+		assert.ok(revealed.some((row) => row.kind === "activity" && row.steps.some((step) => step.kind === "call")));
+	});
+
 	it("draws an input entry as a user row, as Durable's own pi.user", () => {
 		id = 0;
 		const author = { kind: "person", person: "p1", name: "Ann" };

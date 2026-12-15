@@ -864,6 +864,47 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: id });
 			});
 
+			it("keeps the end's room when a streamed answer commits at the same measured height", async () => {
+				const session = await w.session("Streamed note");
+				await w.show(session);
+				const browser = w.page.browser;
+				const startedAt = ids.epochMs(700);
+				await w.writer(session, (probe) =>
+					probe.stream({ text: LONG, deltas: 1, commit: false, startedAt }, context),
+				);
+				const row = `document.querySelector('[data-row-key="a:700"]')`;
+				const room = `document.querySelector('[data-transcript-room]')`;
+				await browser.wait(`${row}?.textContent.includes("Paragraph 23")`);
+				await browser.wait(
+					`![...(CSS.highlights.get("elanor-reveal-hidden") ?? [])].some(range => !range.collapsed)`,
+				);
+				// Keep the wrapper at the same measured height so a ResizeObserver callback for it cannot hide a jump.
+				const measured = await browser.evaluate<number>(`(() => {
+					const row = ${row};
+					const height = row.getBoundingClientRect().height;
+					row.style.blockSize = height + "px";
+					return height;
+				})()`);
+				assert.ok(measured > 100, "the streamed text has a measured height");
+				await frames(browser);
+				const roomBefore = await browser.evaluate<number>(`${room}.offsetHeight`);
+				await w.writer(session, (probe) =>
+					probe.slot(
+						{ tool: "lookup", what: "pwd", status: "running", output: "", text: LONG, startedAt },
+						context,
+					),
+				);
+				await browser.wait(`${row}?.dataset.scrollAnchor.startsWith("entry:")`);
+				await frames(browser, 4);
+				assert.equal(await browser.evaluate<number>(`${row}.getBoundingClientRect().height`), measured);
+				const after = await scrolled(browser);
+				assert.ok(
+					(await browser.evaluate<number>(`${room}.offsetHeight`)) <= roomBefore,
+					"the answer holds its room once",
+				);
+				assert.equal(after.atEnd, true, "still at the end");
+			});
+
 			// Seen under load: the list pinned the end, the reader's wheel event came, then the pin's scroll and its end,
 			// then the wheel's scroll; the pin's end ended the reader's move, so the wheel's scroll stayed unread and the
 			// list went on following. Here in that order: the page made shorter (the list pins the end), a wheel event

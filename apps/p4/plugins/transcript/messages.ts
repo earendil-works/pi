@@ -46,6 +46,7 @@ export const messages = transcriptPlugin.messages({
 		sessionView: "Conversation",
 		denied: "You can't read this conversation.",
 		missing: "This conversation isn't here.",
+		messageUnavailable: "This message is unavailable.",
 		/** Where the composer goes when the session's agent thing isn't there for the reader (no reason given). */
 		composerUnavailable: "You can't send to this conversation here.",
 		loading: "Loading…",
@@ -56,6 +57,8 @@ export const messages = transcriptPlugin.messages({
 		gap: "Load more",
 		/** A load that failed: the conversation's view, an earlier page, a gap's page; each with Retry. */
 		conversationFailed: "Couldn't load the conversation.",
+		revealFailed: "Couldn't load this message.",
+		findingMessage: "Finding message…",
 		earlierFailed: "Couldn't load earlier messages.",
 		gapFailed: "Couldn't load these messages.",
 		toEnd: "Scroll to the end",

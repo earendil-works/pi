@@ -11,7 +11,7 @@ import { MenuIcon, useMessages, useNarrowViewport, usePageSlot, useSheet } from 
 import { AppSwitcher, ChromeMenu, type ChromeVariant, TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
 import { CommandMenuButton } from "@earendil-works/p4/v1/web/commands";
 import { CommandScopeMark } from "@earendil-works/p4/v1/web/kit";
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef } from "react";
+import { type CSSProperties, createContext, type ReactNode, useCallback, useEffect, useRef } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
 import { SidebarCommands } from "./pane-commands.tsx";
@@ -27,6 +27,9 @@ const Collapsed = codingWeb.pageSlot("sidebar-collapsed", {
 	initial: false,
 	stored: { version: 1, schema: bool() },
 });
+
+/** Where the rail is visible. The drawer has a sheet entry that a same-address navigation first closes. */
+export const RailDisplay = createContext<"sidebar" | "drawer" | "hidden">("sidebar");
 
 /** The frame: the rail and the main area by the viewport. */
 export function AppFrame({
@@ -123,7 +126,11 @@ export function AppFrame({
 											<CommandMenuButton onPress={sheet.close} />
 										</span>
 									</div>
-									<div className={styles.railScroll}>{rail}</div>
+									<div className={styles.railScroll}>
+										<RailDisplay.Provider value={drawerOpen ? "drawer" : "hidden"}>
+											{rail}
+										</RailDisplay.Provider>
+									</div>
 									{foot("default", sheet.close)}
 								</CommandScopeMark>
 							</Drawer.Popup>
@@ -177,7 +184,9 @@ function DesktopSidebar({
 				{/* Collapsed, the rail stays mounted and only hidden (`.railContent`), so it keeps its holds, folds and
 					    scroll position for its return. */}
 				<div className={styles.railContent}>
-					<Sidebar.Content data-coding-rail-scroll="">{rail}</Sidebar.Content>
+					<Sidebar.Content data-coding-rail-scroll="">
+						<RailDisplay.Provider value={collapsed ? "hidden" : "sidebar"}>{rail}</RailDisplay.Provider>
+					</Sidebar.Content>
 				</div>
 				<Sidebar.Footer>{foot}</Sidebar.Footer>
 			</Sidebar.Root>

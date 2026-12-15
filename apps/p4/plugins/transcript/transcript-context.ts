@@ -22,6 +22,9 @@ import type { ShownTracker } from "./shown.ts";
 /** A transcript's shared parts (see the file's head). */
 export type TranscriptShared = {
 	readonly model: ConversationModel;
+	/** Fetch earlier pages and gaps only when the reader presses their controls. */
+	readonly deferEarlier: boolean;
+	readonly loadGapsManually: boolean;
 	/** The conversation's feed as held: what the rows' calls (earlier pages, gaps, pictures) name (`useAction(feed)`). */
 	readonly feed: Held<typeof AgentConversation>;
 	readonly session: SessionId;

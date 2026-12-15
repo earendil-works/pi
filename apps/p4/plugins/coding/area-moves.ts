@@ -135,11 +135,13 @@ export function useAreaMoves(
 	// newer than this render's grid.
 	const committed = useRef(grid);
 	useLayoutEffect(() => {
-		const acted = latest.current.grid !== committed.current && latest.current.grid !== stored;
+		// A change of main can switch the stored area while its conversation stays on screen.
+		const sameArea = latest.current.setStored === setStored;
+		const acted = sameArea && latest.current.grid !== committed.current && latest.current.grid !== stored;
 		const kept = latest.current.pending;
-		const pending = kept?.route === route && kept.screen === screen ? kept : undefined;
+		const pending = sameArea && kept?.route === route && kept.screen === screen ? kept : undefined;
 		// The focused view the actions closed, while the address still focuses it: the stored grid without it holds.
-		const closed = latest.current.closed === focused ? focused : undefined;
+		const closed = sameArea && latest.current.closed === focused ? focused : undefined;
 		const now = acted ? latest.current.grid : closed === undefined ? grid : stored;
 		latest.current = { grid: now, focused, pending, closed, route, screen, conversation, setStored, narrow, entries };
 		committed.current = now;

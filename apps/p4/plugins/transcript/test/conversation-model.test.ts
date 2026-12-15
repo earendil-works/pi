@@ -10,9 +10,11 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/p4/v1";
 import type { EntriesQuery } from "@earendil-works/p4/v1/sessions";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { actionOverlap } from "../../../test/action-overlap.ts";
-import { collected } from "../../../test/until.ts";
+import { collected, eventually } from "../../../test/until.ts";
 import { ConversationModel, ConversationModels, type FeedRef, type Run } from "../conversation-model.ts";
 import type { Gap } from "../rows.ts";
 
@@ -73,6 +75,71 @@ const now = (flush: () => void) => {
 	flush();
 	return () => {};
 };
+
+it("reaches an old sparse entry in two bounded reads and leaves the tail and ordinary paging available", async () => {
+	const idsInHistory = Array.from({ length: 5_000 }, (_, i) => 3 * i + 1);
+	const known = feed(0);
+	const tail = idsInHistory.slice(-50);
+	known.state.value = sparseValue(idsInHistory.at(-51), ...tail);
+	const calls: EntriesQuery[] = [];
+	const gate = Promise.withResolvers<void>();
+	const model = new ConversationModel(
+		{
+			...known.ref,
+			entries: async (query) => {
+				calls.push(query);
+				// A stub which deliberately ignores abort, to exercise the guard at merge time.
+				if (query.minEntry === 1501 || query.maxEntry === 1501) await gate.promise;
+				const range = idsInHistory.filter(
+					(id) => id >= (query.minEntry ?? 1) && id <= (query.maxEntry ?? Infinity),
+				);
+				const shown = query.order === "ascending" ? range.slice(0, query.limit) : range.slice(-query.limit);
+				return { items: shown.map(entry), more: range.length > shown.length };
+			},
+		},
+		now,
+	);
+	const stop = model.follow(actionOverlap);
+	const held = () => model.items().flatMap((item) => (item.kind === "entry" ? [item.entry.id] : []));
+	try {
+		await eventually(
+			() => model.state(),
+			(state) => state === "ready",
+		);
+		const target = ids.entry(301);
+		assert.ok(!held().includes(target));
+		assert.equal(await model.reveal(target, BACKGROUND_CONTEXT), true);
+		assert.deepEqual(calls, [
+			{ maxEntry: target, order: "descending", limit: 34 },
+			{ minEntry: target, order: "ascending", limit: 33 },
+		]);
+		assert.equal(await model.reveal(target, BACKGROUND_CONTEXT), true);
+		assert.equal(calls.length, 2, "the current Read hold already has this entry");
+		assert.ok(held().includes(target));
+		assert.ok(model.items().some((item) => item.kind === "gap"));
+		assert.equal(held().at(-1), tail.at(-1));
+		assert.equal(model.earlier(), "more");
+		model.loadEarlier(actionOverlap);
+		await eventually(
+			() => model.earlier(),
+			(state) => state === "start",
+		);
+		assert.equal(held()[0], 1);
+		assert.equal(await model.reveal(ids.entry(302), BACKGROUND_CONTEXT), false, "an ID in a hole is unavailable");
+		const controller = new AbortController();
+		const before = model.items();
+		const stale = model.reveal(ids.entry(1501), withAbortSignal(controller.signal, BACKGROUND_CONTEXT));
+		controller.abort();
+		gate.resolve();
+		await assert.rejects(stale, { name: "AbortError" });
+		assert.equal(model.items(), before, "the cancelled request cannot publish a window");
+		const newest = idsInHistory.at(-1)! + 3;
+		known.push(sparseValue(tail.at(-1), newest));
+		assert.equal(held().at(-1), newest);
+	} finally {
+		stop();
+	}
+});
 
 /** A view of 50 entries from `start`, the one before them `before` (a hole between where another conversation's are). */
 const sparse = (before: number, start: number) => ({

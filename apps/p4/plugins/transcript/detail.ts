@@ -11,6 +11,11 @@ import { transcriptPlugin } from "./plugin.ts";
  */
 export type Detail = 1 | 2 | 3 | 4;
 
+/** Whether answers with more tool calls are shown as notes in the activity row. */
+export function groupsNotes(detail: Detail): boolean {
+	return detail === 1;
+}
+
 /** The person's detail level, for all of their pages. */
 export const DetailLevel = transcriptPlugin.preference<Detail>("detail", {
 	version: 1,

@@ -9,6 +9,68 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
+.browse:not([hidden]),
+.searchResults {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.searchHint {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.searchResults[data-idle] {
+	position: absolute;
+}
+
+.searchFailure {
+	display: grid;
+	justify-items: start;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* A hit's title and excerpt already limit their own lines. Let the rail link's only label fit both. */
+.match > :only-child {
+	-webkit-line-clamp: unset;
+	line-clamp: none;
+}
+
+.matchBody {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.matchTitle {
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.matchTitle,
+.matchPath {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.matchHeading {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.matchTime {
+	flex: none;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.matchSnippet {
+	overflow-wrap: anywhere;
+}
+
 /* Rows stand one under the other, no gap between them: a row is 32 px on a desktop, 40 px on a phone. */
 .rail ul {
 	gap: 0;

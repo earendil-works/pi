@@ -12,7 +12,7 @@ import styles from "./rows.module.css";
 /** The top edge. */
 export function EdgeRow() {
 	const { t } = useMessages(messages);
-	const { model, feed } = useTranscript();
+	const { model, feed, deferEarlier } = useTranscript();
 	const { overlap } = useAction(feed);
 	const earlier = useSyncExternalStore(model.subscribe, () => model.earlier());
 	switch (earlier) {
@@ -29,6 +29,14 @@ export function EdgeRow() {
 		case "loading":
 			return <Edge text={t("loadingEarlier")} value={earlier} />;
 		case "more":
+			if (deferEarlier)
+				return (
+					<div className={styles.edge} data-transcript-edge="more">
+						<Button density="compact" hierarchy="tertiary" onClick={() => model.loadEarlier(overlap)}>
+							{t("loadEarlier")}
+						</Button>
+					</div>
+				);
 			return <Edge text={t("earlier")} value={earlier} />;
 	}
 }
@@ -45,13 +53,15 @@ function Edge({ text, value }: { readonly text: string; readonly value: string }
 /** A gap: its entries load when it is drawn; a failed load says so, with Retry. */
 export function GapRow({ gap }: { readonly gap: Gap }) {
 	const { t } = useMessages(messages);
-	const { model, feed } = useTranscript();
+	const { model, feed, loadGapsManually } = useTranscript();
 	const action = useAction(feed);
 	const failed = useSyncExternalStore(model.subscribe, () => model.gapFailed(gap));
 	// The run of the language now (a language change loads nothing again); a gap's page loads beside a page or another
 	// gap's (`overlap`).
 	const run = useEffectEvent(action.overlap);
-	useEffect(() => model.fillGap(gap, run), [model, gap]);
+	useEffect(() => {
+		if (!loadGapsManually) model.fillGap(gap, run);
+	}, [model, gap, loadGapsManually]);
 	if (failed)
 		return (
 			<Failed
@@ -59,6 +69,19 @@ export function GapRow({ gap }: { readonly gap: Gap }) {
 				onRetry={() => model.retryGap(gap, action.overlap)}
 				data={{ "data-transcript-gap": "failed" }}
 			/>
+		);
+	if (loadGapsManually)
+		return (
+			<div className={styles.edge} data-transcript-gap="">
+				<Button
+					density="compact"
+					disabled={action.pending}
+					hierarchy="tertiary"
+					onClick={() => model.fillGap(gap, action.overlap)}
+				>
+					{t(action.pending ? "loadingEarlier" : "gap")}
+				</Button>
+			</div>
 		);
 	return (
 		<Text className={styles.edge} data-transcript-gap="">

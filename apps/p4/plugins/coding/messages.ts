@@ -50,6 +50,14 @@ export const messages = codingPlugin.messages({
 		settingsOf: (kind: string) => `${kind} settings`,
 		// The rail's top row.
 		new: "New",
+		searchMessages: "Search messages",
+		clearSearch: "Clear search",
+		searchCoverage: "Older messages may be missing.",
+		searching: "Searching…",
+		searchEmpty: "No matching messages.",
+		searchMatches: (count: number) => (count === 1 ? "1 result" : `${count} results shown`),
+		searchUnavailable: "Message search is unavailable.",
+		searchRetry: "Retry",
 		// The rail foot's things switch: what a press does.
 		showThings: "Show things",
 		hideThings: "Hide things",

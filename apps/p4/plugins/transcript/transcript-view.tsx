@@ -4,7 +4,7 @@
 // its first paint.
 
 import { Button, ImageViewer, Message, Prose, SkeletonText, Text } from "@earendil-works/elanor-react";
-import type { Context, SessionId, TableItem } from "@earendil-works/p4/v1";
+import { type Context, reportError, type SessionId, type TableItem, withAbortSignal } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import type { AgentConversation } from "@earendil-works/p4/v1/sessions";
 import {
@@ -15,13 +15,16 @@ import {
 	useMe,
 	useMessages,
 	useRegistry,
+	useScreenId,
 	useWarmCodeColors,
 } from "@earendil-works/p4/v1/web";
 import { usePreference } from "@earendil-works/p4/v1/web/preferences";
+import type { EntryId } from "@earendil-works/pi-durable";
 import {
 	Fragment,
 	useCallback,
 	useEffect,
+	useEffectEvent,
 	useLayoutEffect,
 	useMemo,
 	useRef,
@@ -54,10 +57,14 @@ import { openedTexts, Reveals } from "./reveals.ts";
 import { RowView } from "./rows/row-view.tsx";
 import {
 	type AnyRow,
+	anchoredEntry,
 	type CallRef,
 	goingIndex,
 	goingRow,
+	messageEntry,
 	type Row,
+	scrollAnchor,
+	scrollAnchorAlias,
 	streamingParts,
 	type TailRow,
 	tailRows,
@@ -72,6 +79,7 @@ export type TranscriptParts = {
 	readonly models: ConversationModels;
 	readonly heights: KeptHeights;
 	readonly estimator: RowEstimator;
+	readonly visits: Map<string, "pending" | "placed">;
 };
 
 /** The transcript of a session's conversation (see the file's head). */
@@ -85,6 +93,7 @@ export function TranscriptView(props: TranscriptProps & { readonly parts: Transc
 		case "loading":
 			return <Loading />;
 		case "unavailable":
+			if (props.revealEntry !== undefined) return <MessageUnavailable />;
 			return (
 				<InColumn>
 					<Text className={styles.denied} data-transcript-denied="">
@@ -107,6 +116,17 @@ type HeldProps = TranscriptProps & {
 	readonly model: ConversationModel;
 };
 
+type MessageRequest = {
+	readonly entry: EntryId;
+	readonly attempt: number;
+	readonly resume: boolean;
+	isPlaced(): boolean;
+	placed(): void;
+};
+
+/** Twice the browser's usual history, like the Chrome scroller's record. */
+const KEPT_VISITS = 100;
+
 /**
  * A held conversation: a skeleton until its first view arrives, its rows then; a key of no conversation says so, a
  * watch that failed too, with Retry.
@@ -116,6 +136,60 @@ function HeldConversation(props: HeldProps) {
 	const { model } = props;
 	const { overlap } = useAction(props.feed);
 	const state = useSyncExternalStore(model.subscribe, () => model.state());
+	const {
+		revealEntry,
+		session,
+		conversation,
+		parts: { visits },
+	} = props;
+	const screen = useScreenId();
+	const visitKey = revealEntry === undefined ? undefined : `${screen}/${session}/${conversation}/${revealEntry}`;
+	const [attempt, retry] = useState(0);
+	const request = useMemo<MessageRequest | undefined>(
+		() =>
+			visitKey === undefined || revealEntry === undefined
+				? undefined
+				: {
+						entry: revealEntry,
+						attempt,
+						resume: visits.get(visitKey) === "pending",
+						isPlaced: () => visits.get(visitKey) === "placed",
+						placed: () => {
+							visits.set(visitKey, "placed");
+						},
+					},
+		[revealEntry, visitKey, visits, attempt],
+	);
+	// This survives a remount of the same screen. Back to a pending visit still owes its message a placement.
+	useLayoutEffect(() => {
+		if (visitKey === undefined) return;
+		const previous = visits.get(visitKey);
+		visits.delete(visitKey);
+		visits.set(visitKey, previous ?? "pending");
+		if (visits.size > KEPT_VISITS) visits.delete(visits.keys().next().value!);
+	}, [visitKey, visits]);
+	const run = useEffectEvent(overlap);
+	const [reveal, setReveal] = useState<{
+		readonly model: ConversationModel;
+		readonly request: MessageRequest;
+		readonly kind: "found" | "missing" | "failed";
+	}>();
+	const answer = reveal?.model === model && reveal.request === request ? reveal.kind : undefined;
+	const pending = request !== undefined && answer === undefined;
+	const [shown, setShown] = useState<ConversationModel>();
+	useLayoutEffect(() => {
+		if (state === "ready" && (request === undefined || answer === "found")) setShown(model);
+	}, [model, state, request, answer]);
+	useLayoutEffect(() => {
+		if (state !== "ready" || request === undefined || answer !== undefined) return;
+		const abort = new AbortController();
+		void run((ctx) => model.reveal(request.entry, withAbortSignal(abort.signal, ctx))).then((result) => {
+			if (abort.signal.aborted) return;
+			if (result.kind === "failed") reportError("transcript: revealed entry", result.error);
+			setReveal({ model, request, kind: result.kind === "done" ? (result.value ? "found" : "missing") : "failed" });
+		});
+		return () => abort.abort();
+	}, [model, request, state, answer]);
 	// Send's `withdraw`: the reference's own method, one function while Send stays.
 	const taker = props.feed.can.send?.withdraw;
 	const withdraw = useMemo(() => taker && ((item: number, ctx: Context) => taker({ item }, ctx)), [taker]);
@@ -123,6 +197,7 @@ function HeldConversation(props: HeldProps) {
 		case "waiting":
 			return <Loading />;
 		case "missing":
+			if (props.revealEntry !== undefined) return <MessageUnavailable />;
 			return (
 				<InColumn>
 					<Text className={styles.denied} data-transcript-missing="">
@@ -133,10 +208,32 @@ function HeldConversation(props: HeldProps) {
 		case "failed":
 			return <Failed error={t("conversationFailed")} onRetry={() => model.retry(overlap)} />;
 		case "ready":
+			if (pending && shown !== model) return <Loading />;
+			if (answer === "missing") return <MessageUnavailable />;
+			if (answer === "failed") return <Failed error={t("revealFailed")} onRetry={() => retry((n) => n + 1)} />;
 			// One per conversation: a host that shows another one in the same place starts its rows, list and shown
 			// answers over (a newer answer shown elsewhere never hides this one's).
-			return <Conversation key={`${props.session}/${props.conversation}`} {...props} withdraw={withdraw} />;
+			return (
+				<Conversation
+					key={`${props.session}/${props.conversation}`}
+					{...props}
+					request={request}
+					pending={pending}
+					withdraw={withdraw}
+				/>
+			);
 	}
+}
+
+function MessageUnavailable() {
+	const { t } = useMessages(messages);
+	return (
+		<InColumn>
+			<Text className={styles.denied} data-transcript-message-unavailable="" role="status">
+				{t("messageUnavailable")}
+			</Text>
+		</InColumn>
+	);
 }
 
 /** The conversation couldn't be had: why, and Retry where trying again may help. */
@@ -196,17 +293,41 @@ function Loading() {
 }
 
 /** A held conversation's rows in the list, with the feed's `withdraw` (with Send). */
-function Conversation(props: HeldProps & { readonly withdraw: TranscriptShared["withdraw"] }) {
+function Conversation(
+	props: HeldProps & {
+		readonly withdraw: TranscriptShared["withdraw"];
+		readonly request: MessageRequest | undefined;
+		readonly pending: boolean;
+	},
+) {
 	const { t } = useMessages(messages);
 	const { model, parts, session, conversation, withdraw } = props;
+	const { request, pending } = props;
+	const revealEntry = pending ? undefined : request?.entry;
+	// The outgoing frame can remain drawn after the exact route has left it. Placing or dropping an address
+	// cannot count as scrolling earlier in that frame.
+	const [addressed, setAddressed] = useState(false);
+	if (request !== undefined && !addressed) setAddressed(true);
+	const deferEarlier = addressed || request !== undefined;
 	const items = useSyncExternalStore(model.subscribe, () => model.items());
+	const sparse = useSyncExternalStore(model.subscribe, () => model.loadGapsManually());
+	const loadGapsManually = deferEarlier || sparse;
 	const cards = useRegistry(ToolCards);
 	const standalone = useMemo(() => standaloneTools(cards), [cards]);
 	const [detail] = usePreference(DetailLevel);
 	// Shared with the steps view at the same level: one build per commit.
 	const committed = useMemo(
-		() => sharedRows(model, items, cards, session, detail),
-		[model, items, cards, session, detail],
+		() => sharedRows(model, items, cards, session, detail, revealEntry),
+		[model, items, cards, session, detail, revealEntry],
+	);
+	const revealRow = useMemo(() => {
+		if (revealEntry === undefined) return undefined;
+		const row = committed.find((row) => messageEntry(row) === revealEntry);
+		return row === undefined ? undefined : scrollAnchor(row);
+	}, [committed, revealEntry]);
+	const reveal = useMemo(
+		() => (request === undefined ? undefined : { visit: request, key: revealRow }),
+		[revealRow, request],
 	);
 	// One per shown conversation (`Conversation` is keyed by it): the texts there as it opens show at once.
 	const [reveals] = useState(() => new Reveals(openedTexts(committed, model.live.get("answer"))));
@@ -215,7 +336,14 @@ function Conversation(props: HeldProps & { readonly withdraw: TranscriptShared["
 	reveals.arrived(committed);
 	// While a text on screen is still written in, the turn is not over for the reader: the list holds its end.
 	const writing = useSyncExternalStore(reveals.subscribe, reveals.anyWriting);
-	const keys = useMemo(() => new Set(committed.map((row) => row.key)), [committed]);
+	const keys = useMemo(() => {
+		const held = new Set(committed.map((row) => row.key));
+		for (const row of committed) {
+			// A duplicate timestamp gives the committed row an entry-specific key. Still suppress its live twin.
+			if (row.kind === "answer") held.add(row.streamingKey);
+		}
+		return held;
+	}, [committed]);
 	// The edge row at least.
 	const last = committed.at(-1)!;
 	const tail = useTail(model.live, keys, last, standalone, detail);
@@ -259,6 +387,8 @@ function Conversation(props: HeldProps & { readonly withdraw: TranscriptShared["
 	const shared = useMemo<TranscriptShared>(
 		() => ({
 			model,
+			deferEarlier,
+			loadGapsManually,
 			feed: props.feed,
 			session,
 			conversation,
@@ -273,6 +403,8 @@ function Conversation(props: HeldProps & { readonly withdraw: TranscriptShared["
 		}),
 		[
 			model,
+			deferEarlier,
+			loadGapsManually,
 			props.feed,
 			session,
 			conversation,
@@ -316,9 +448,21 @@ function Conversation(props: HeldProps & { readonly withdraw: TranscriptShared["
 		(row: AnyRow, height: number) => estimator.learn(estimableOf(row), height),
 		[estimator, estimableOf],
 	);
-	const renderRow = useCallback((row: AnyRow) => <RowView row={row} />, []);
+	const renderRow = useCallback((row: AnyRow, visit: object | undefined) => <RowView row={row} expand={visit} />, []);
 	const { overlap } = useAction(props.feed);
 	const onEarlier = useCallback(() => model.loadEarlier(overlap), [model, overlap]);
+	const restoreAnchor = useCallback(
+		(key: string, signal: AbortSignal) => {
+			const entry = anchoredEntry(key);
+			if (entry === undefined) return false;
+			void overlap((ctx) => model.reveal(entry, withAbortSignal(signal, ctx))).then((result) => {
+				if (result.kind === "failed" && !signal.aborted) reportError("transcript: restored entry", result.error);
+			});
+			return true;
+		},
+		[model, overlap],
+	);
+	if (revealEntry !== undefined && revealRow === undefined) return <MessageUnavailable />;
 	return (
 		<TranscriptContext value={shared}>
 			<SendersContext value={senders}>
@@ -335,13 +479,19 @@ function Conversation(props: HeldProps & { readonly withdraw: TranscriptShared["
 								aria-label={t("sessionView")}
 								data-transcript={conversation}
 							>
+								{pending ? <Text role="status">{t("findingMessage")}</Text> : null}
 								<VirtualList
 									rows={rows}
 									heights={heights}
 									estimate={estimate}
 									measured={measured}
 									renderRow={renderRow}
+									anchorOf={scrollAnchor}
+									anchorAliasOf={scrollAnchorAlias}
+									restoreAnchor={restoreAnchor}
+									reveal={reveal}
 									holding={busy || writing}
+									deferEarlier={deferEarlier}
 									onEarlier={onEarlier}
 									toEndLabel={t("toEnd")}
 									scrollerRef={(element) => {

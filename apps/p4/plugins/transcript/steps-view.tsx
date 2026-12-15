@@ -151,6 +151,8 @@ function Run(props: {
 	const shared = useMemo<TranscriptShared>(
 		() => ({
 			model,
+			deferEarlier: false,
+			loadGapsManually: false,
 			feed,
 			session,
 			conversation: spot.conversation,

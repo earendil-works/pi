@@ -12,19 +12,33 @@ export class Layout {
 	/** 1 where a row's height was measured, 0 where it is an estimate. */
 	readonly #measured: Uint8Array;
 	readonly #index = new Map<string, number>();
+	readonly #aliases = new Map<string, number | undefined>();
 	/** The first row whose offset is stale (heights changed before it); `length + 1` when none is. */
 	#stale: number;
 	/** The measured rows' heights summed. */
 	#measuredTotal = 0;
 
-	/** The layout of rows `keys`, each as high as `measured` keeps it, else as `estimate` says. */
-	constructor(keys: readonly string[], measured: ReadonlyMap<string, number>, estimate: (index: number) => number) {
+	/** The layout of rows `keys`, with measured heights kept by primary key or a unique alias. */
+	constructor(
+		keys: readonly string[],
+		measured: ReadonlyMap<string, number>,
+		estimate: (index: number) => number,
+		aliasAt?: (index: number) => string | undefined,
+	) {
 		this.keys = keys;
 		this.#heights = new Float64Array(keys.length);
 		this.#offsets = new Float64Array(keys.length + 1);
 		this.#measured = new Uint8Array(keys.length);
 		for (let i = 0; i < keys.length; i++) {
-			const kept = measured.get(keys[i]!);
+			this.#index.set(keys[i]!, i);
+			const alias = aliasAt?.(i);
+			if (alias !== undefined) this.#aliases.set(alias, this.#aliases.has(alias) ? undefined : i);
+		}
+		for (let i = 0; i < keys.length; i++) {
+			const alias = aliasAt?.(i);
+			const kept =
+				measured.get(keys[i]!) ??
+				(alias !== undefined && this.indexOf(alias) === i ? measured.get(alias) : undefined);
 			if (kept === undefined) this.#heights[i] = estimate(i);
 			else {
 				this.#heights[i] = kept;
@@ -32,7 +46,6 @@ export class Layout {
 				this.#measuredTotal += kept;
 			}
 			this.#offsets[i + 1] = this.#offsets[i]! + this.#heights[i]!;
-			this.#index.set(keys[i]!, i);
 		}
 		this.#stale = keys.length + 1;
 	}
@@ -47,9 +60,9 @@ export class Layout {
 		return this.#offsets[this.keys.length]!;
 	}
 
-	/** Row `key`'s index, or `undefined`. */
+	/** Row `key`'s index, by its current key or a unique alias. */
 	indexOf(key: string): number | undefined {
-		return this.#index.get(key);
+		return this.#index.get(key) ?? this.#aliases.get(key);
 	}
 
 	/** Row `index`'s top. */

@@ -322,6 +322,21 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
   `P4_BROWSER_TESTS=1 CHROMIUM_BIN=… node --conditions=source --test --test-name-pattern="draws every state"
   plugins/coding/test/rail-view.test.ts`.
 
+### Searching messages from the rail
+
+The default Coding rail offers **Search messages** in the sidebar and the phone drawer. Search covers the Pi's
+readable indexed transcripts. The results keep their server order and show the session title, a permitted location
+when available, the message age and a snippet. Older messages may be missing. Clearing the field brings back the
+same rail folds.
+
+A live result follows an ordinary link to the current session path by ID. The Coding app piece
+`~c/<conversation>/~entry/<entry>` names the exact message in that conversation, even if the session's main
+conversation changes or the session itself is Coding's app root. The transcript keeps the reader's place when that
+conversation stays on screen.
+On a phone a new destination takes the drawer's history entry, so Back returns in one step.
+Choosing the same result again jumps back to that message in the current history step and closes the drawer if open.
+The transcript opens with ordinary Read admission and says when a message cannot be reached.
+
 ### The rail's extension points
 
 - **A group of your own:** `CodingRailSections`, `{ id, title?, order, section }`; Active is 10, Places 50. Its

@@ -24,6 +24,7 @@ import {
 	useWorkspace,
 	type ViewRoute,
 } from "@earendil-works/p4/v1/web";
+import { useRoute } from "@earendil-works/p4/v1/web/kit";
 import { SessionPlaceCommands, useMainConversation } from "@earendil-works/p4/v1/web/sessions";
 import { ConversationCommands, SubagentsBar } from "@earendil-works/p4/v1/web/subagents";
 import { TargetCommands } from "@earendil-works/p4/v1/web/things";
@@ -42,7 +43,7 @@ import {
 	useMarkRead,
 } from "@earendil-works/p4/v1/web/transcript";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type CodingRoute, codingRoute } from "./app-route.ts";
+import { addressedMessage, type CodingRoute, codingRoute } from "./app-route.ts";
 import { Areas, areaPart, type StoredArea } from "./area-grid.ts";
 import { useAreaMoves } from "./area-moves.ts";
 import styles from "./coding.module.css";
@@ -97,10 +98,16 @@ export function RoutedSessionFrame({
 	// The conversation the view is bound to: a subagent's the address names (`null`: the main one, named or not).
 	const named = conversationOf(route.value);
 	const bound = named === main ? null : named;
+	const shown = named ?? main;
+	// The first main key fills in the loading frame. Once known, only showing a different conversation restarts it.
+	const [frame, setFrame] = useState({ shown, key: shown ?? "" });
+	if (shown !== undefined && shown !== frame.shown)
+		setFrame({ shown, key: frame.shown === undefined ? frame.key : shown });
 	const part = areaPart(session, bound);
 	const area = usePageSlot(Areas, part);
 	const { remove } = slotOf(useHost(), Areas, part);
 	const denied = held.kind === "unavailable";
+	const reveal = route.value.kind === "message";
 	// Met archived or gone for the reader: its stored area goes (the record of a session never met again, and a
 	// subagent's area not shown then, are bounded by the slot store's eviction).
 	useEffect(() => {
@@ -111,24 +118,17 @@ export function RoutedSessionFrame({
 	// The session's agent thing refused or failed: no conversation to show, said so instead of loading for good.
 	if (mainHold.kind === "unavailable") return <NotAvailable />;
 	if (mainHold.kind === "failed") return <ErrorLine text={mainHold.error} />;
-	if (parts === undefined) return <Skeleton data-coding-frame-loading="" />;
+	// Wait for the main key before a reveal, so the first frame uses the conversation's current role.
+	if (parts === undefined || (reveal && mainHold.kind === "loading")) return <Skeleton data-coding-frame-loading="" />;
 	return (
-		<FrameBody
-			area={area}
-			bound={bound}
-			// Each conversation's view starts over: its own area, header and composer.
-			key={bound ?? ""}
-			main={main}
-			parts={parts}
-			route={route}
-			session={session}
-		/>
+		<FrameBody area={area} bound={bound} key={frame.key} main={main} parts={parts} route={route} session={session} />
 	);
 }
 
 /** The conversation the app's route binds the session view to: a subagent's, else `null` (the main one). */
 function conversationOf(route: CodingRoute): ConversationKey | null {
 	switch (route.kind) {
+		case "message":
 		case "conversation":
 		case "side":
 		case "thing":
@@ -173,6 +173,8 @@ function FrameBody({
 	// The conversation shown: the subagent's the view is bound to, else the main one.
 	const shown = bound ?? main;
 	const subagent = bound !== null;
+	// The page can keep this frame drawn while another address resolves. Only the matching destination owns a reveal.
+	const revealEntry = addressedMessage(session, route.value, useRoute());
 	// The same reference the transcript and the composer hold (`useHeld`), reading nothing: Send gives the composer, so
 	// the Quote.
 	const feed = useHeld(AgentConversation, shown === undefined ? undefined : { session, conversation: shown }, NO_READ);
@@ -203,6 +205,7 @@ function FrameBody({
 						onQuote={writes ? quote : undefined}
 						// The session's read mark follows its main conversation's answers, never a subagent's.
 						onShown={subagent ? undefined : onShown}
+						revealEntry={revealEntry}
 						session={session}
 					/>
 					<TranscriptDock>
@@ -218,7 +221,7 @@ function FrameBody({
 				</div>
 			</AttachDrop>
 		),
-		[main, shown, subagent, writes, pickModel, quote, onShown, markError, session],
+		[main, shown, subagent, writes, pickModel, quote, onShown, markError, revealEntry, session],
 	);
 	return (
 		<OpenConversationProvider value={open}>
