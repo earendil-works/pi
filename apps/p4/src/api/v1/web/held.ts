@@ -185,10 +185,14 @@ function useHeldOf<C extends Contract, const R extends Read<C> = readonly []>(
 	// renders it not (its holder decides the page, the view below reads the members itself).
 	const watched = who.kind === "carrier" ? NO_MEMBERS : names;
 	const watchedKey = who.kind === "carrier" ? "" : readKey;
+	// This hook call's current `Held` of each reference it reads (`heldOf`'s `own`), across its watches of one read set:
+	// a watch made anew (a source loaded or gone, a change of language) answers each kept reference as the one before.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: one map per read set, its key `watchedKey`.
+	const memos = useMemo(() => new Map<object, HeldMemo>(), [watchedKey]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `watchedKey` is `watched` by value.
 	const watch = useMemo(
-		() => new HoldsWatch(store, Type, same, watched, watchedKey, errorText),
-		[store, Type, same, watchedKey, errorText],
+		() => new HoldsWatch(store, Type, same, watched, watchedKey, errorText, memos),
+		[store, Type, same, watchedKey, errorText, memos],
 	);
 	const answers = useSyncExternalStore(watch.subscribe, watch.snapshot, watch.snapshot) as readonly Hold<C, R>[];
 	// One tracker per hook call, made at its first tracked render (where its call site's stack is taken); none under a
@@ -303,9 +307,10 @@ class HoldsWatch {
 	readonly #readKey: string;
 	readonly #errorText: (error: unknown) => string;
 	#last: readonly Hold<Contract, Read<Contract>>[] = [];
-	// This component's current `Held` of each reference (`heldOf`'s `own`): kept here, not by the reference, so a render
-	// React abandons leaves nothing behind, and replaced at each change, so it keeps nothing superseded.
-	readonly #own = new WeakMap<object, HeldMemo>();
+	// The hook call's current `Held` of each reference (`heldOf`'s `own`): kept by the hook call, not by the reference,
+	// so a render React abandons leaves nothing behind; replaced at each change and pruned to this watch's references at
+	// its subscription, so it keeps nothing superseded or left.
+	readonly #own: Map<object, HeldMemo>;
 
 	constructor(
 		store: HeldStore,
@@ -314,7 +319,9 @@ class HoldsWatch {
 		read: readonly string[],
 		readKey: string,
 		errorText: (error: unknown) => string,
+		own: Map<object, HeldMemo>,
 	) {
+		this.#own = own;
 		this.#store = store;
 		this.#Type = Type;
 		this.#sources = sources;
@@ -351,11 +358,14 @@ class HoldsWatch {
 							changed();
 						}),
 						// Its `Held` of this read set kept while this component reads it.
-						readerOf(source.ref, this.#readKey, this.#ownOf(source.ref)),
+						readerOf(source.ref, this.#readKey),
 					]
 				: [],
 		);
 		resync();
+		// The memos of references this watch doesn't read go (a watch before it read them).
+		const kept = new Set<object>(this.#sources.flatMap((source) => (source.kind === "held" ? [source.ref] : [])));
+		for (const ref of this.#own.keys()) if (!kept.has(ref)) this.#own.delete(ref);
 		return () => {
 			stopped = true;
 			for (const end of states) end();
@@ -374,7 +384,7 @@ class HoldsWatch {
 		return this.#last;
 	};
 
-	/** This component's memo of its current `Held` of `ref` (see `#own`). */
+	/** The hook call's memo of its current `Held` of `ref` (see `#own`). */
 	#ownOf(ref: object): HeldMemo {
 		let own = this.#own.get(ref);
 		if (own === undefined) {

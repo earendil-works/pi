@@ -7,8 +7,11 @@
 // linger's cap; StrictMode's replayed mount takes each reference once (the store keeps its cap at the turn's end); an
 // unmount gives every take back at once (a drain right after it finds them), in the order readers left; a reader moved
 // under another host never shows the first host's reference; a refusal is attempted anew by a reader after an empty
-// commit. A reference keeps a `Held` per read set its readers read now, one per set in any order. Each case ends with
-// the page's errors empty: an answer made anew per snapshot would loop React ("Maximum update depth exceeded").
+// commit. A reference keeps a `Held` per read set its readers read now, one per set in any order, none for a render
+// that never commits; a hook call keeps its answer while it is the same, across its subscription and its watch made
+// anew (a source loaded or gone, the language changed) beside a second reader, and keeps no value moved past or entry
+// gone. Each case ends with the page's errors empty: an answer made anew per snapshot would loop React ("Maximum update
+// depth exceeded").
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -17,6 +20,7 @@ import {
 	allow,
 	constant,
 	BACKGROUND_CONTEXT as context,
+	defineFacet,
 	type EpochMs,
 	epochNow,
 	type FollowAttachment,
@@ -28,6 +32,7 @@ import {
 	plugin,
 	Server,
 	TargetNames,
+	Translations,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -40,7 +45,7 @@ import {
 	standInRows,
 	standInValue,
 } from "@earendil-works/p4/v1/testing/page";
-import { type Hold, useHeld, useHeldEach, useThing } from "@earendil-works/p4/v1/web";
+import { type Hold, useHeld, useHeldEach, useMessages, useThing } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { memo, StrictMode, Suspense, useEffect, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
@@ -900,6 +905,148 @@ function Named({ places, named }: { readonly places: readonly WorkspaceId[]; rea
 
 /** What `Named` reads of a place: its info. */
 const INFO = ["info"] as const;
+
+/** A word in two languages, to see the page's language change. */
+const WORDS = plugin("test-words").messages({ en: { said: "hello" }, de: { said: "hallo" } });
+
+// M3 recheck (Astra, part 2): a hook call's watch is made anew when a source loads or goes, or the language changes; a
+// reader's own `Held` lived in its watch, so a second reader of a read set two readers took together took the first's
+// then: a new answer with nothing changed.
+describe("a reader's answer across its watch made anew, two readers of one read set", () => {
+	let page: PageStandIns;
+	beforeEach(async () => {
+		page = await pageStandIns(
+			{
+				tree: {
+					workspace: pi,
+					kind: ids.kind("pi.things.pi"),
+					name: "Root",
+					children: [{ workspace: place, kind: ids.kind("pi.coding.project"), name: "Team" }],
+				},
+				language: "de",
+				facets: [
+					{
+						name: "test-words",
+						facet: defineFacet((_host, self) => self.contribute(Translations, WORDS.translations)),
+					},
+				],
+			},
+			context,
+		);
+	});
+	afterEach(() => page.close(context));
+
+	for (const cold of [true, false])
+		it(`keeps the list's Team answer while ${cold ? "Root loads" : "Root goes"} (useHeldEach)`, async () => {
+			const teams: unknown[] = [];
+			function Single() {
+				const hold = useHeld(Workspace, { workspace: place }, INFO);
+				return <p>single {hold.kind === "ready" ? hold.held.data.info.name : hold.kind}</p>;
+			}
+			function List({ drop }: { readonly drop: boolean }) {
+				const holds = useHeldEach(
+					Workspace,
+					drop ? [{ workspace: place }] : [{ workspace: pi }, { workspace: place }],
+					INFO,
+				);
+				const team = holds.at(-1)!;
+				const shown = holds.map((hold) => (hold.kind === "ready" ? hold.held.data.info.name : hold.kind)).join(",");
+				useLayoutEffect(() => {
+					if (team.kind === "ready") teams.push(team);
+				}, [team]);
+				return <p>list {shown}</p>;
+			}
+			// Team is live before the readers come (and Root too, unless cold).
+			const show = (step: number) =>
+				page.render(
+					<>
+						<Places places={cold ? [place] : [pi, place]} />
+						{step === 0 ? null : (
+							<>
+								<Single />
+								<List drop={step === 2} />
+							</>
+						)}
+					</>,
+				);
+			show(0);
+			await page.screen.findByText(cold ? "ready" : "ready,ready");
+			flushSync(() => show(1));
+			await page.screen.findByText("list Root,Team");
+			const ref = heldStoreOf(page.host).peek(Workspace, paramsKey({ workspace: place }))!;
+			await waitFor(() => assert.equal(readSetsKept(ref), 2, "the anchor's read set and the readers'"));
+			if (!cold) {
+				flushSync(() => show(2));
+				await page.screen.findByText("list Team");
+			}
+			assert.equal(new Set(teams).size, 1, "the list's one Team answer");
+		});
+
+	it("keeps nothing of an entry gone once the page released it (useHeldEach)", async () => {
+		let root: WeakRef<object> | undefined;
+		function List({ drop, n }: { readonly drop: boolean; readonly n: number }) {
+			const holds = useHeldEach(
+				Workspace,
+				drop ? [{ workspace: place }] : [{ workspace: pi }, { workspace: place }],
+				INFO,
+			);
+			const first = holds[0]!;
+			useLayoutEffect(() => {
+				if (!drop && first.kind === "ready") root = new WeakRef(first.held.data.info);
+			}, [drop, first]);
+			return (
+				<p>{`list ${holds.map((hold) => (hold.kind === "ready" ? hold.held.data.info.name : hold.kind)).join(",")} ${n}`}</p>
+			);
+		}
+		page.render(<List drop={false} n={0} />);
+		await page.screen.findByText("list Root,Team 0");
+		flushSync(() => page.render(<List drop n={1} />));
+		await page.screen.findByText("list Team 1");
+		// More commits: React's spare copy of the component holds the earlier answers no more.
+		for (let n = 2; n < 5; n++) flushSync(() => page.render(<List drop n={n} />));
+		const store = heldStoreOf(page.host);
+		store.drain();
+		assert.equal(store.peek(Workspace, paramsKey({ workspace: pi })), undefined, "Root released");
+		assert.equal(await collected([root!]), true, "Root's info, its entry gone, collected while the list stays");
+	});
+
+	it("keeps each reader's answer across a change of language", async () => {
+		const answers = [new Set<unknown>(), new Set<unknown>()];
+		function Single({ at }: { readonly at: 0 | 1 }) {
+			const hold = useHeld(Workspace, { workspace: place }, INFO);
+			const { t } = useMessages(WORDS);
+			useLayoutEffect(() => {
+				if (hold.kind === "ready") answers[at]!.add(hold);
+			});
+			return <p>{`${at} ${t("said")} ${hold.kind === "ready" ? hold.held.data.info.name : hold.kind}`}</p>;
+		}
+		const show = (readers: boolean) =>
+			page.render(
+				<>
+					<Places places={[place]} />
+					{readers ? (
+						<>
+							<Single at={0} />
+							<Single at={1} />
+						</>
+					) : null}
+				</>,
+			);
+		show(false);
+		await page.screen.findByText("ready");
+		flushSync(() => show(true));
+		await page.screen.findByText("1 hallo Team");
+		const ref = heldStoreOf(page.host).peek(Workspace, paramsKey({ workspace: place }))!;
+		await waitFor(() => assert.equal(readSetsKept(ref), 2, "the anchor's read set and the readers'"));
+		page.behavior.setLanguage("en");
+		await page.screen.findByText("1 hello Team");
+		assert.deepEqual(
+			answers.map((each) => each.size),
+			[1, 1],
+			"each reader's one answer through the language's change",
+		);
+	});
+});
 
 describe("a refused hold", () => {
 	let page: PageStandIns;

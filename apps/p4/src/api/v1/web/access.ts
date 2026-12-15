@@ -236,11 +236,11 @@ export function readSetOf(read: readonly string[]): ReadSet {
 
 /**
  * The `Held` of `ref` (of `Type`, grant `granted`) reading `read` (a `ReadSet`'s names) with `values` (in their order),
- * for a reader whose current one is `own.last`: its own while grant and values stay (its answer keeps its identity,
- * also when another reader's became the shared one meanwhile), else the one its subscribed readers share (`readerOf`),
- * else a new one, shared by them. So one object per reference, read set (`readKey`), grant and values serves every
- * reader of the same members; a reader not subscribed yet (a render React may still abandon) makes no slot, and none
- * keeps a superseded `Held`.
+ * for a reader (a hook call) whose current one is `own.last`: its own while grant and values stay (its answer keeps
+ * its identity, also when another reader's became the shared one meanwhile), else the one its subscribed readers share
+ * (`readerOf`), else a new one, shared by them. So one object per reference, read set (`readKey`), grant and values
+ * serves every reader of the same members; a reader not subscribed yet (a render React may still abandon) makes no
+ * slot, and none keeps a superseded `Held`.
  */
 export function heldOf(
 	Type: Contract,
@@ -280,14 +280,12 @@ function lastHeldOf(
 }
 
 /**
- * A reader of `ref`'s `Held` of read set `readKey` (a component subscribed to it, `own.last` its current one): the
- * slot its subscribed readers share, made by the first, whose current `Held` becomes the shared one (a reader that
- * comes later, or a component's watch made anew, answers it); kept until the last reader's leaving drops it, so a
- * reference keeps only its live readers' read sets.
+ * A reader of `ref`'s `Held` of read set `readKey` (a component subscribed to it): the slot its subscribed readers
+ * share, made by the first, kept until the last reader's leaving drops it, so a reference keeps only its live readers'
+ * read sets.
  */
-export function readerOf(ref: object, readKey: string, own: HeldMemo): () => void {
+export function readerOf(ref: object, readKey: string): () => void {
 	const slot = slotOf(ref, readKey);
-	slot.last ??= own.last;
 	slot.readers += 1;
 	return () => {
 		slot.readers -= 1;
