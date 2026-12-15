@@ -5607,3 +5607,32 @@ Refines "One file watcher: changed is what differs from what runs".
   entries keep stamps: two kinds of freshness); skipping test folders by name before discovery (a repository of a
   root may itself be named `test`); narrowing an event's rescan to its directory (an event's rescan stays the safety
   net for what the watches cannot tell).
+
+## An `on` routine holds its source followed until its watch opens (ERNDL-1851, 2026-12-15; the owner: "yes fix the chord bug")
+
+- **Problem:** `self.on(self.get(Listed, {}).list, fn)` over another object's `listOf` member never called `fn`, and the
+  process spun at 100% CPU in microtasks (timers stopped; in p4 it grew to about 4 GB and died). A reference's followed
+  member nothing follows has no value (its start is `none`), so the routine waited for its first value with a
+  subscriber of its own (ERNDL-1797 kept that wait: a routine must not call with a failure's stale last value). Once the
+  value came the subscriber let go before the routine took its watch: the member, unfollowed, dropped the value and its
+  object stopped the list's read, so the routine found no value and waited again, around and around:
+
+  ```
+  #failing: no_value (followers 0, start none) → subscribe → follow → memberFollowed(true) → the list reads
+  → first value → unsubscribe → unfollow → memberFollowed(false), value gone → #failing: no_value → …
+  ```
+
+  A derive over such a member did the same. A second gap of the same wait: it subscribed and waited for a frame, but a
+  source followed may have its value at once with no frame (a `whileFollowed` derive over a document of this host:
+  `on(ref.size, fn)` waited forever), and a derive marked before it was watched sends no frame for its next marks until
+  something reads it.
+- **Rule:** the routine follows the source from its first wait until its watch opens and follows it itself, as
+  `openWhenValued` does, and lets go on every path: the watch taken, the watch refused (reported), the owner ended while
+  it waited. Its wait asks the source right after it subscribed, as `openWhenValued` does. Only `routines.ts` changes:
+  reference demand, reference members and member demand are as they were.
+- **Checked beside it:** `on` over a plain member, a keyed member's key and an ordered member through `self.list` never
+  had the gap (their start is never `none` for lack of followers); a derive over a reference's list member, or the
+  member re-exposed, read through `watch` waits with `openWhenValued`, which never lets go in between. A routine does
+  not wait again after its watch ended (it ends with its source); a later routine (a restart, another object) starts
+  with a wait of its own, which holds and lets go the same way.
+- (Design §14 "A source with no value yet"; tests: `routines.test.ts`, "on over a followed member (ERNDL-1851)".)

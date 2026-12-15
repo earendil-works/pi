@@ -3232,6 +3232,13 @@ self.onLive(async (ctx) => {                                    // set up, wait 
   reported and called again with the current value after a backoff (1 s doubling to 60 s;
   a change during the backoff calls at once; success resets it). The source ending (a released reference, its object's
   end) ends the routine without a report; a retired document does not end it (the call has `retired: true`).
+- **A source with no value yet** (ERNDL-1851): a source failed before its first value, or with none until something
+  follows it (a reference's `listOf` or `whileFollowed` member, a derive over one: section 11), is waited for, and its
+  first value is the first call (a failure before it calls nothing). The routine follows the source from its first wait
+  until its watch opens and follows it itself, as `watch` does (`openWhenValued`): letting go in between drops a
+  followed member's value, and a routine that then waited again followed and let go around and around in microtasks.
+  It asks the source right after it starts following it: a member over a document of this host has its value at once,
+  with no frame.
 - **`onLive(fn)`:** called once when the object goes live. Returning ends it until the next reload or activation;
   throwing is reported and restarts it after the same backoff (reset after a run of at least a minute); an abort is
   no error.
