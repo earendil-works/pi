@@ -86,7 +86,7 @@ describe("the composer's sends", () => {
 				}
 				stop={async () => {
 					stops.push(1);
-					return null;
+					return [];
 				}}
 			/>,
 		);

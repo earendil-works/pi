@@ -36,7 +36,21 @@ afterEach(async () => {
  * every mention readable (`Mentions.check`).
  */
 const ANSWERS: StandInAnswers = ({ method, args }) =>
-	method === "check" ? (args as { mentions: unknown[] }).mentions.map(() => "readable") : null;
+	method === "check"
+		? (args as { mentions: unknown[] }).mentions.map(() => "readable")
+		: method === "abort"
+			? { withdrawn: WITHDRAWN }
+			: null;
+
+/**
+ * What a Stop withdrew, as the worker answers it: the reader's two queued steers, in queue order, and Bob's, which is
+ * his to get back, never the reader's.
+ */
+const WITHDRAWN = [
+	{ person: ANNA, said: "use pnpm", mentions: [] },
+	{ person: ids.person("bob"), said: "Bob's own", mentions: [] },
+	{ person: ANNA, said: "and run the tests", mentions: [] },
+];
 
 /**
  * The probe's page on Deploy fix at `query`, drawn: the reader's ticks on its conversations (`ticks`), Anna in its
@@ -338,6 +352,17 @@ describe("the composer on page stand-ins", () => {
 			await again?.close(context);
 			await conversations.close(context);
 		}
+	});
+
+	it("a Stop puts the reader's own queued messages it withdrew back into the draft, in queue order; no one else's", async () => {
+		await opened("");
+		await present("[data-composer] [data-message]");
+		await probe().busy({ on: true }, context);
+		await w!.page.user.click(await present("[data-composer-stop]"));
+		await waitFor(() => assert.equal(calls("abort").length, 1));
+		await waitFor(() => assert.match(field(), /use pnpm[\s\S]*and run the tests/, "both, in the order queued"));
+		assert.doesNotMatch(field(), /Bob/, "Bob's stays his");
+		assert.deepEqual(w!.page.errors, []);
 	});
 
 	// The browser's run keeps an input method's Escape and the run the abort stops.

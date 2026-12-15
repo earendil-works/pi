@@ -534,6 +534,72 @@ describe("taking back a queued message", () => {
 	});
 });
 
+describe("a Stop", () => {
+	it("withdraws the people's queued messages and answers each with its words; keeps anyone else's for the next run", async () => {
+		const ann = await s.n.person("Ann");
+		const bob = await s.n.person("Bob");
+		const harness = await w.harness(context);
+		const gate = Promise.withResolvers<void>();
+		FAUX.setResponses([
+			async () => {
+				await gate.promise;
+				return fauxAssistantMessage("one");
+			},
+			fauxAssistantMessage("two"),
+		]);
+		await feeding(ann, async (feed, ctx) => {
+			await feed.submit({ parts: ["first"], whenBusy: "steer", requestId: "r1" }, ctx);
+			// The first is placed and its run waits for the model: the rest queue.
+			await until(
+				feed.view,
+				(value) => (value as ConversationView | null)?.entries.some(({ kind }) => kind === INPUT_ENTRY) === true,
+				within("running", ctx),
+			);
+			await feed.submit({ parts: ["use pnpm"], whenBusy: "steer", requestId: "r2" }, ctx);
+			await feeding(bob, (bobs, bobCtx) =>
+				bobs.submit({ parts: ["Bob's"], whenBusy: "steer", requestId: "r3" }, bobCtx),
+			);
+			// A plugin's news, which nobody could send again.
+			const news = { kind: "plugin", plugin: ids.plugin("acme.ci"), name: "CI" } as const;
+			await harness.submit(undefined, { text: "CI passed", requestId: "ci-1", author: news }, ctx);
+			await feed.submit({ parts: ["and test"], whenBusy: "steer", requestId: "r4" }, ctx);
+			await until(
+				feed.view,
+				(value) => queuedIds(value as ConversationView | null).length === 4,
+				within("four queued", ctx),
+			);
+			const stop = withTicks(feed, "stop")!;
+			const stopping = stop.abort({}, ctx);
+			const kept = (await until(
+				feed.view,
+				(value) => queuedIds(value as ConversationView | null).length === 1,
+				within("the news kept", ctx),
+			)) as ConversationView;
+			assert.equal(queued(kept).length, 1, "the plugin's news stays queued");
+			// The run waits for the model, which hears no abort here: it answers, and the stop completes.
+			gate.resolve();
+			const { withdrawn } = await stopping;
+			assert.deepEqual(
+				withdrawn.map(({ person, said, mentions }) => [person, said, mentions.length]),
+				[
+					[ann.person, "use pnpm", 0],
+					[bob.person, "Bob's", 0],
+					[ann.person, "and test", 0],
+				],
+				"each person's, in queue order, with its words",
+			);
+			// The next input places the kept news before it, and its run answers both.
+			await feed.submit({ parts: ["again"], whenBusy: "steer", requestId: "r5" }, ctx);
+			await harness.durable.waitForIdle(ctx);
+			const root = await harness.durable.root(ctx);
+			const said = (await root.entries({ order: "ascending" }, 50, undefined, ctx)).items
+				.filter(({ kind }) => kind === INPUT_ENTRY)
+				.map((entry) => (entry.model?.[0]?.content as { text: string }[])[1]!.text);
+			assert.deepEqual(said, ["first", "CI passed", "again"]);
+		});
+	});
+});
+
 // Astra, ERNDL-1496 review round 1 (must 1): `submit` took `{ text }` before it took `{ parts }`; a page from before
 // must not reach the new worker with the old shape.
 describe("an older holder", () => {

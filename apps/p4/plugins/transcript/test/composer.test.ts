@@ -605,7 +605,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 						await ctx.get(AgentConversation, { session: running, conversation: ROOT_CONVERSATION }),
 						"stop",
 					)!;
-					await feed.abort(ctx);
+					await feed.abort({}, ctx);
 				}, context);
 			});
 

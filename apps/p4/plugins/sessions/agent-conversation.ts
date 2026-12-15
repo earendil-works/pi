@@ -132,11 +132,11 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 					const result = await found.durable.abortSubmission(queued.id, ctx, id);
 					return result === "aborted" ? "withdrawn" : "gone";
 				},
-				// A person's Stop, counted: its subagents' reporters report each stop once.
-				abort: async (ctx) => {
-					await stopConversation((await open(ctx)).harness, conversation, ctx);
-					return null;
-				},
+				// A person's Stop, counted: its subagents' reporters report each stop once. The people's queued messages it
+				// withdrew go back to their senders (`Stopped`).
+				abort: async (_args, ctx) => ({
+					withdrawn: [...(await stopConversation((await open(ctx)).harness, conversation, ctx))],
+				}),
 			};
 		},
 		{ admit: admitBySessionAccess(AgentConversation) },

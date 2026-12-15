@@ -89,6 +89,17 @@ describe("an input's draft", () => {
 		);
 	});
 
+	it("is kept through a Stop for anyone but a person: nobody could send it again", () => {
+		const person = inputDraft({ kind: "person", person: ids.person("p1"), name: "Anna" }, "hi", []);
+		const report = inputDraft(
+			{ kind: "subagent", conversation: ids.conversation("3"), name: "reviewer", outcome: "answered" },
+			"done",
+			[],
+		);
+		const news = inputDraft({ kind: "plugin", plugin: ids.plugin("acme.ci"), name: "CI" }, "CI passed", []);
+		assert.deepEqual([person.onAbort, report.onAbort, news.onAbort], [undefined, "keep", "keep"]);
+	});
+
 	it("places each mention's expansion after the said text, in order, and stores its place and block count", () => {
 		const author = { kind: "person", person: ids.person("p1"), name: "Anna" } as const;
 		const said = "@Ideas and @Leo";
@@ -193,16 +204,16 @@ describe("reading an input", () => {
 
 	it("takes a drawn input apart: the author the harness keeps, the plugin's data; another plugin's entry is none", () => {
 		const author = { kind: "person", person: ids.person("p1"), name: "Anna" } as const;
-		const { content, entry } = inputDraft(author, "<page-send>{}</page-send>", [], {
-			kind: "pi.html-pages.send",
+		const { content, entry } = inputDraft(author, "<widget-send>{}</widget-send>", [], {
+			kind: "pi.html-widgets.send",
 			data: { page: "pg", json: "{}" },
 		});
 		assert.deepEqual(entry, {
-			kind: "pi.html-pages.send",
+			kind: "pi.html-widgets.send",
 			data: { harness: "drawn", author, drawn: { page: "pg", json: "{}" } },
 		});
 		assert.deepEqual([inputAuthor(entry), drawnInput(entry)], [author, { author, data: { page: "pg", json: "{}" } }]);
-		assert.deepEqual(saidParts(content, entry), [{ type: "text", text: "<page-send>{}</page-send>" }]);
+		assert.deepEqual(saidParts(content, entry), [{ type: "text", text: "<widget-send>{}</widget-send>" }]);
 		// A plugin's own entry with the same fields but no harness mark is no drawn input.
 		const lookalike = { kind: "chat.mention", data: { author, drawn: {} } };
 		assert.deepEqual([inputAuthor(lookalike), drawnInput(lookalike)], [undefined, undefined]);

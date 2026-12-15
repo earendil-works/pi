@@ -16,7 +16,7 @@ import {
 	type SessionSettings as Settings,
 	thingHarness,
 } from "@earendil-works/p4/v1/worker/harness";
-import { stopConversation } from "@earendil-works/p4/v1/worker/sessions";
+import { emptyQueue, stopConversation } from "@earendil-works/p4/v1/worker/sessions";
 import { SubagentToolsKind } from "./contract.ts";
 import { endOrphans } from "./orphans.ts";
 import { subagentsPlugin } from "./plugin.ts";
@@ -50,9 +50,12 @@ export default defineFacet((host) => {
 				if (own.archived !== true) stopped.delete(key);
 				else if (!stopped.has(key)) {
 					stopped.add(key);
-					// Only a run under way is work to stop (an abort commits even with nothing to stop).
+					// Only a run under way is work to stop (an abort commits even with nothing to stop). What stays queued
+					// (another agent's message, which a Stop keeps) goes too: nobody places a put-away conversation's queue, and
+					// its senders' carriers hear it withdrawn.
 					if ((await open.durable.snapshot(LiveDoc, conversationId(key), context))?.run !== undefined)
 						await stopConversation(open, key, context);
+					await emptyQueue(open, key, context);
 				}
 			}
 		};

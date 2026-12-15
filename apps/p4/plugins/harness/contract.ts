@@ -213,14 +213,21 @@ type DrawnData = { readonly harness: "drawn"; readonly author: InputAuthor; read
  * mention's expansion blocks in order) and the entry it is placed as: the harness's input entry (the author, the
  * mentions with their block counts; none: no `mentions` field), or `drawn`'s kind with its data beside the author (no
  * mentions). The one writer of both, so the sender block is always the message's first part and the expansions its
- * last (`saidParts`).
+ * last (`saidParts`). Anyone's but a person's is kept through a Stop (Durable's `onAbort: "keep"`): a subagent's report,
+ * another agent's message or a plugin's news has no sender who could send it again, so a Stop leaves it queued for the
+ * next run; a person's queued input is withdrawn and handed back to them (`AgentConversation.abort`).
  */
 export function inputDraft(
 	author: InputAuthor,
 	said: string,
 	expansions: readonly ExpandedMention[],
 	drawn?: DrawnEntry,
-): { readonly type: "input"; readonly content: Exclude<UserInput, string>; readonly entry: InputEntry } {
+): {
+	readonly type: "input";
+	readonly content: Exclude<UserInput, string>;
+	readonly entry: InputEntry;
+	readonly onAbort?: "keep";
+} {
 	const data: InputData =
 		expansions.length === 0
 			? { author }
@@ -246,6 +253,7 @@ export function inputDraft(
 			...expansions.flatMap(({ content }) => content),
 		],
 		entry,
+		...(author.kind === "person" ? {} : { onAbort: "keep" as const }),
 	};
 }
 
