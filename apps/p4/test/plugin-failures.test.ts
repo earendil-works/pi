@@ -208,6 +208,14 @@ describe("the page's load failures", () => {
 		assert.deepEqual(shown(failures), [["web", ["e"]]]);
 	});
 
+	it("take a page step with no first set before it as the first publication: it serves what it added", () => {
+		const failures = new PluginFailures();
+		failures.webReported([], { added: ["d"], changed: [], removed: [] });
+		assert.deepEqual(failures.pageFailed([loaded("d", "d broken"), loaded("x", "never served")]), [
+			loaded("d", "d broken"),
+		]);
+	});
+
 	it("show before the page's first set, which then adds its build failures and drops those of plugins it doesn't serve", () => {
 		const failures = new PluginFailures();
 		failures.pageFailed([loaded("d", "d broken"), loaded("x", "x broken")]);

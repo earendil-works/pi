@@ -49,10 +49,11 @@ export class PluginFailures {
 	 */
 	readonly followed = new FollowedValue<HostFailures[]>([]);
 
-	/** The page's build failures: `undefined` until its first set of web scripts. */
-	#webBuilds: readonly FailedPlugin[] | undefined;
-	/** The web plugins the pages are served: `undefined` until the first set (see the file's head). */
-	#served: Set<string> | undefined;
+	/**
+	 * The page's set: its build failures and the web plugins the pages are served (see the file's head); `undefined`
+	 * until its first set of web scripts.
+	 */
+	#web: { builds: readonly FailedPlugin[]; readonly served: Set<string> } | undefined;
 	/** The plugins the owner's pages reported failing to load, by plugin, in the order first reported. */
 	readonly #webLoads = new Map<string, FailedPlugin>();
 
@@ -71,10 +72,9 @@ export class PluginFailures {
 	 * web facet failed to build. A load failure reported before it of a plugin not served goes. Later sets are steps'.
 	 */
 	webStarted(served: readonly string[], failed: FailedPlugin[]): void {
-		if (this.#webBuilds !== undefined) return;
-		this.#webBuilds = failed;
-		this.#served = new Set(served);
-		for (const plugin of this.#webLoads.keys()) if (!this.#served.has(plugin)) this.#webLoads.delete(plugin);
+		if (this.#web !== undefined) return;
+		this.#web = { builds: failed, served: new Set(served) };
+		for (const plugin of this.#webLoads.keys()) if (!this.#web.served.has(plugin)) this.#webLoads.delete(plugin);
 		this.#showWeb();
 	}
 
@@ -83,9 +83,14 @@ export class PluginFailures {
 	 * added, changed or removed (Chord's report), whose load failures it drops (see the file's head).
 	 */
 	webReported(failed: FailedPlugin[], published: ReloadReport["plugins"]): void {
-		this.#webBuilds = failed;
-		for (const plugin of published.added) this.#served?.add(plugin);
-		for (const plugin of published.removed) this.#served?.delete(plugin);
+		// Chord's web step awaits the surface's first build, whose `scripts("web")` calls `webStarted` through the base's
+		// plugins component. A surface whose first publication is this step's (one built on Chord's own component, a
+		// test's) serves exactly the plugins it added.
+		this.#web ??= { builds: failed, served: new Set() };
+		const web = this.#web;
+		web.builds = failed;
+		for (const plugin of published.added) web.served.add(plugin);
+		for (const plugin of published.removed) web.served.delete(plugin);
 		for (const plugin of [...published.added, ...published.changed, ...published.removed])
 			this.#webLoads.delete(plugin);
 		this.#showWeb();
@@ -98,7 +103,7 @@ export class PluginFailures {
 	pageFailed(failed: readonly FailedPlugin[]): FailedPlugin[] {
 		const news: FailedPlugin[] = [];
 		for (const failure of failed) {
-			if (this.#served !== undefined && !this.#served.has(failure.plugin)) continue;
+			if (this.#web !== undefined && !this.#web.served.has(failure.plugin)) continue;
 			const kept = this.#webLoads.get(failure.plugin);
 			if (kept !== undefined && sameLines(kept.lines, failure.lines)) continue;
 			this.#webLoads.set(failure.plugin, failure);
@@ -113,13 +118,13 @@ export class PluginFailures {
 	 * an apply's record adds them.
 	 */
 	webLoads(): FailedPlugin[] {
-		const builds = new Set((this.#webBuilds ?? []).map(({ plugin }) => plugin));
+		const builds = new Set((this.#web?.builds ?? []).map(({ plugin }) => plugin));
 		return [...this.#webLoads.values()].filter(({ plugin }) => !builds.has(plugin));
 	}
 
 	/** The page's entry: its build failures, then the load failures of the plugins that built. */
 	#showWeb(): void {
-		this.#baseReported("web", [...(this.#webBuilds ?? []), ...this.webLoads()]);
+		this.#baseReported("web", [...(this.#web?.builds ?? []), ...this.webLoads()]);
 	}
 
 	/** Base host `host`'s complete list of failing plugins (its own array): its entry from now on, if it changed. */

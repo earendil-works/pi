@@ -16,7 +16,7 @@ import { failedPlugins } from "../failure-lines.ts";
 import { PagePlugins } from "../page-plugins.ts";
 
 /** The page's reports of its plugins' load failures. */
-export type PagePluginReports = {
+type PagePluginReports = {
 	/** Chord's report of plugins that failed to load: sent once the page has its host. */
 	readonly failed: (failed: readonly PluginFailure[]) => void;
 	/** The page's host, once it has one. */
