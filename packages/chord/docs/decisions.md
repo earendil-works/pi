@@ -5398,10 +5398,13 @@ failure, and the shared-hold join's "a watch on it rejects with its error".
   - A live derive over a dependency that ended before it ever had a value fails with no last value but is not ended
     itself: a new watch on it waits until its context aborts. A derive computes on what its sources give and stays
     live (section 7); inferring an end through it would end a member its object still serves.
-  - `on` routines keep their own first-value wait (`routines.ts`), not `watch`: a routine waits for a value, while a
+  - `on` routines kept their own first-value wait (`routines.ts`), not `watch`: a routine waits for a value, while a
     watch also opens at a failure with a last good value, which a routine must not call with, and a source's end ends
-    a routine quietly where a watch rejects. A source that ended before a routine started tells its subscriber
-    nothing, so the routine waits until its owner's context aborts, as before this change.
+    a routine quietly where a watch rejects. A source that ended before a routine started told its subscriber
+    nothing, so the routine waited until its owner's context aborted. Changed by ERNDL-1851 ("An `on` routine holds
+    its source followed until its watch opens", below): a routine now waits with `openWhenValued` too, asks its source
+    again after the wait (a failure with a last good value opens its watch at the failure, as before, so no call is
+    made with that value), and ends quietly at once on a source that ended.
 - **Rejected:** a retry in `watchStore` (it cannot tell an ended source from a failed one: a hot loop on an ended
   source, or polling); a watch that opens with no value (an API change for every consumer); waking a waiting watch on
   every change of its source as a dependent (it would wake on every repeated failure).
@@ -5622,17 +5625,27 @@ Refines "One file watcher: changed is what differs from what runs".
   → first value → unsubscribe → unfollow → memberFollowed(false), value gone → #failing: no_value → …
   ```
 
-  A derive over such a member did the same. A second gap of the same wait: it subscribed and waited for a frame, but a
-  source followed may have its value at once with no frame (a `whileFollowed` derive over a document of this host:
-  `on(ref.size, fn)` waited forever), and a derive marked before it was watched sends no frame for its next marks until
-  something reads it.
-- **Rule:** the routine follows the source from its first wait until its watch opens and follows it itself, as
-  `openWhenValued` does, and lets go on every path: the watch taken, the watch refused (reported), the owner ended while
-  it waited. Its wait asks the source right after it subscribed, as `openWhenValued` does. Only `routines.ts` changes:
-  reference demand, reference members and member demand are as they were.
+  A derive over such a member did the same. The routine's own wait had more gaps than `openWhenValued`, the wait
+  `watch` uses: it waited for a frame, but a source followed may have its value at once with no frame (a
+  `whileFollowed` derive over a document of this host: `on(ref.size, fn)` waited forever), and a derive marked before
+  it was watched sends no frame for its next marks until something reads it; it never heard a source end between its
+  first value and its watch, so the watch then rejected with the end (reported `routine_failed`) or, through a
+  re-exposure, opened at the value the ended reference kept and called with it; it waited for its owner's end on a
+  source that had ended before it started; and a value the follow gave at once was only seen a turn later, after a
+  change made in that turn (an `onLive` setting an input), so its first call was the changed value, not the first.
+- **Rule:** one wait. A routine over a Chord source with no value yet follows it from the start of its wait until its
+  watch follows it, and lets go on every path (the watch taken, the watch refused and reported, the owner ended, the
+  source ended). It asks the source again in the turn it started following it, and opens its watch then when the
+  follow gave a value; otherwise it waits with `openWhenValued` (a frame, a recheck, an end) and asks again after each
+  wait: a value opens the watch, a failure after one opens it at the failure (its first call waits for the next value),
+  none waits again. A source that ended, before the routine started or while it waited, ends it at once and quietly
+  (§14's quiet end), whether a watch would reject or open at a kept value. Only `routines.ts` changes: reference demand,
+  reference members, member demand and `openWhenValued` are as they were. An `on` declared over a reference that ended
+  already (a released one) still gets the end's error where it takes its source (§7: an ended reference's member
+  source throws), and is reported.
 - **Checked beside it:** `on` over a plain member, a keyed member's key and an ordered member through `self.list` never
   had the gap (their start is never `none` for lack of followers); a derive over a reference's list member, or the
-  member re-exposed, read through `watch` waits with `openWhenValued`, which never lets go in between. A routine does
+  member re-exposed, read through `watch`, waits with `openWhenValued`, which never lets go in between. A routine does
   not wait again after its watch ended (it ends with its source); a later routine (a restart, another object) starts
   with a wait of its own, which holds and lets go the same way.
 - (Design §14 "A source with no value yet"; tests: `routines.test.ts`, "on over a followed member (ERNDL-1851)".)

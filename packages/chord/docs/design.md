@@ -3233,12 +3233,15 @@ self.onLive(async (ctx) => {                                    // set up, wait 
   a change during the backoff calls at once; success resets it). The source ending (a released reference, its object's
   end) ends the routine without a report; a retired document does not end it (the call has `retired: true`).
 - **A source with no value yet** (ERNDL-1851): a source failed before its first value, or with none until something
-  follows it (a reference's `listOf` or `whileFollowed` member, a derive over one: section 11), is waited for, and its
-  first value is the first call (a failure before it calls nothing). The routine follows the source from its first wait
-  until its watch opens and follows it itself, as `watch` does (`openWhenValued`): letting go in between drops a
-  followed member's value, and a routine that then waited again followed and let go around and around in microtasks.
-  It asks the source right after it starts following it: a member over a document of this host has its value at once,
-  with no frame.
+  follows it (a reference's `listOf` or `whileFollowed` member, a derive over one: section 11), is waited for, as
+  `watch` waits (`openWhenValued`, section 11), and its first value is the first call (a failure before it calls
+  nothing). The routine follows the source from the start of its wait until its watch follows it: a followed member
+  has a value only while followed, and letting go in between would drop it. It asks the source again in the turn it
+  started following it, so a value the follow gave at once (a member over a document of this host) is where its watch
+  opens, before anything else can change it; and again after each wait, since a value may be lost or followed by a
+  failure before the routine resumes (it then opens at the failure and waits for the next value). A source that ended
+  (before the routine started, or while it waited) ends it at once and quietly: a watch would reject with the end, or
+  open at the value an ended reference keeps (section 7), and a call with that value would act on a source that is gone.
 - **`onLive(fn)`:** called once when the object goes live. Returning ends it until the next reload or activation;
   throwing is reported and restarts it after the same backoff (reset after a run of at least a minute); an abort is
   no error.

@@ -25,7 +25,9 @@ import {
 	createHost,
 	defineFacet,
 	type FollowObserver,
+	followMembers,
 	type HostError,
+	type Reference,
 	type RefState,
 	type Self,
 	sleep,
@@ -34,6 +36,7 @@ import {
 import { resolveWatchable } from "../../src/host/reference.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
 import { jsonPart } from "../../src/link/internal.ts";
+import type { Writable } from "../../src/state/index.ts";
 import type { Source } from "../../src/state/internal.ts";
 import {
 	NativeWatch,
@@ -939,9 +942,9 @@ describe("on", () => {
 /**
  * `on` over a reference's followed member (ERNDL-1851): a `listOf` or `whileFollowed` member, or a derive over one, has
  * a value only while something follows it. A routine waiting for its first value let go of it between that value and
- * its watch, which dropped the value, and waited again, around and around in microtasks (no timer ran). Its readers
- * count their runs and, past `SPIN`, throw (a failure waits for a backoff, which ends such a loop) and settle `spun`,
- * which ends a test's wait, so the counts show it.
+ * its watch, which dropped the value, and waited again, around and around in microtasks (no timer ran). The readers
+ * count their runs and the routines' sources their follows from none; past `SPIN` they throw (which ends such a loop)
+ * and settle `spinning`, which ends a test's wait, so the counts show it.
  */
 describe("on over a followed member (ERNDL-1851)", () => {
 	const SPIN = 20;
@@ -965,18 +968,38 @@ describe("on over a followed member (ERNDL-1851)", () => {
 	type Declare = (self: Self) => void;
 
 	/**
-	 * A host serving the row source (its reader's attaches and detaches counted, its rows pushed by `push`; `hang` makes
-	 * the next attach wait until `resume`), `Listed` over it (`size` throws while `n` is negative; its computes counted)
-	 * and `Follower`, declaring through `declare`.
+	 * A spin guard counting into `counts`: `spin` takes a count of runs (a reader's, a compute's) and throws past `SPIN`,
+	 * which ends such a loop, settling `spinning`, which ends a test's wait; `guarded(watchable)` counts its source's
+	 * follows from none, where a routine following and letting go around and around passes every turn, also when nothing
+	 * reads or computes again.
 	 */
-	async function world() {
-		const counts = { attaches: 0, detaches: 0, computes: 0 };
+	function spinGuard(counts: { follows: number }) {
 		const spinning = Promise.withResolvers<void>();
 		const spin = (count: number): void => {
 			if (count <= SPIN) return;
 			spinning.resolve();
 			throw new Error("spinning");
 		};
+		const guarded = <W>(watchable: W): W => {
+			const source = resolveWatchable(watchable) as Source;
+			const follow = source.follow.bind(source);
+			vi.spyOn(source, "follow").mockImplementation(() => {
+				if (source.followers === 0) spin(++counts.follows);
+				follow();
+			});
+			return watchable;
+		};
+		return { spin, guarded, spinning: spinning.promise };
+	}
+
+	/**
+	 * A host serving the row source (its reader's attaches and detaches counted, its rows pushed by `push`; `hang` makes
+	 * the next attach wait until `resume`), `Listed` over it (`size` throws while `n` is negative; its computes counted)
+	 * and `Follower`, declaring through `declare`.
+	 */
+	async function world() {
+		const counts = { attaches: 0, detaches: 0, computes: 0, follows: 0 };
+		const { spin, guarded, spinning } = spinGuard(counts);
 		let rows: Row[] = [{ id: "a" }, { id: "b" }];
 		let observer: FollowObserver<unknown> | undefined;
 		let hanging: PromiseWithResolvers<void> | undefined;
@@ -1035,14 +1058,21 @@ describe("on over a followed member (ERNDL-1851)", () => {
 			hanging = Promise.withResolvers();
 		};
 		const resume = (): void => hanging?.resolve();
-		/** Its calls reached `count`, or a reader spun (the counts tell). */
+		/** Its calls reached `count`, or something spun (the counts tell). */
 		const reached = (calls: { reached(count: number): Promise<void> }, count: number): Promise<void> =>
-			Promise.race([calls.reached(count), spinning.promise]);
-		return { host, errors, listed, counts, push, follow, hang, resume, reached };
+			Promise.race([calls.reached(count), spinning]);
+		/** `check` passed, or something spun (the counts tell). */
+		const until = async (check: () => void): Promise<void> => {
+			await Promise.race([waitFor(check), spinning]);
+		};
+		return { host, errors, listed, counts, push, follow, hang, resume, reached, until, guarded };
 	}
 
 	/** How many follow `member`'s source (a reference's member, a derive). */
 	const followers = (member: unknown): number => (resolveWatchable(member) as Source).followers;
+
+	/** The kinds whose source has no value until followed: the guard counts their sources' follows. */
+	const FOLLOWED = new Set(["list", "size", "derive"]);
 
 	it.each([
 		["a listOf member", "list"],
@@ -1059,10 +1089,11 @@ describe("on over a followed member (ERNDL-1851)", () => {
 		const follower = await w.follow(1, (self) => {
 			const listed = self.get(Listed, {});
 			const sources = {
-				list: () => listed.list,
-				size: () => listed.size,
-				derive: () => self.derive([listed.list], ([l]) => l.rows.length),
+				list: () => w.guarded(listed.list),
+				size: () => w.guarded(listed.size),
+				derive: () => self.derive([w.guarded(listed.list)], ([l]) => l.rows.length),
 				n: () => listed.n,
+				// Not guarded: a key's source exists only once activation loaded it, after the factory ran.
 				key: () => listed.notes.at("k"),
 				ordered: () => self.list("rows", self.get(RowSource, {}).rows).value,
 			};
@@ -1075,12 +1106,20 @@ describe("on over a followed member (ERNDL-1851)", () => {
 		const next = { list: rows("abc"), size: 3, derive: 3, n: 3, key: { n: 3 }, ordered: rows("abc") }[kind];
 		// One read of the list behind it, one compute of `size` per change: no follow and unfollow around and around.
 		const read = kind === "list" || kind === "derive" || kind === "ordered" ? 1 : 0;
-		expect([calls, w.counts.attaches, w.counts.computes - computed]).toEqual([[first], read, 0]);
+		// Followed from none once: by the routine's wait, which its watch took over.
+		const follows = FOLLOWED.has(kind) ? 1 : 0;
+		expect([calls, w.counts.attaches, w.counts.computes - computed, w.counts.follows]).toEqual([
+			[first],
+			read,
+			0,
+			follows,
+		]);
 		if (read === 1) w.push([{ id: "a" }, { id: "b" }, { id: "c" }]);
 		else await w.listed.set(3, context);
 		await w.reached(calls, 2);
 		const changed = kind === "size" ? 1 : 0;
-		expect([calls, w.counts.attaches, w.counts.computes - computed]).toEqual([[first, next], read, changed]);
+		const counted = [calls, w.counts.attaches, w.counts.computes - computed, w.counts.follows];
+		expect(counted).toEqual([[first, next], read, changed, follows]);
 		follower.release();
 		await flushed();
 		// Nothing follows the list any more: its reader paused.
@@ -1092,51 +1131,56 @@ describe("on over a followed member (ERNDL-1851)", () => {
 	it("holds the member followed from its first wait until its watch opens, then the watch alone follows it", async () => {
 		const w = await world();
 		const calls = recorded<unknown>();
-		expect(followers(w.listed.list)).toBe(0);
 		// A reference the test holds: a follow the routine leaked would outlive its owner there.
-		const first = await w.follow(1, (self) => self.on(w.listed.list, async ({ value }) => void calls.push(value)));
+		const list = w.guarded(w.listed.list);
+		expect(followers(list)).toBe(0);
+		const first = await w.follow(1, (self) => self.on(list, async ({ value }) => void calls.push(value)));
 		await w.reached(calls, 1);
-		expect([followers(w.listed.list), w.counts.attaches]).toEqual([1, 1]);
+		expect([followers(list), w.counts.attaches, w.counts.follows]).toEqual([1, 1, 1]);
 		first.release();
 		await flushed();
-		expect([followers(w.listed.list), w.counts.attaches, w.counts.detaches]).toEqual([0, 1, 1]);
-		expect(() => w.listed.list.value).toThrow("a followed member has a value only while something follows it");
+		expect([followers(list), w.counts.attaches, w.counts.detaches]).toEqual([0, 1, 1]);
+		expect(() => list.value).toThrow("a followed member has a value only while something follows it");
 		// A routine started later waits and lets go the same way.
-		const second = await w.follow(2, (self) => self.on(w.listed.list, async ({ value }) => void calls.push(value)));
+		const second = await w.follow(2, (self) => self.on(list, async ({ value }) => void calls.push(value)));
 		await w.reached(calls, 2);
-		expect([followers(w.listed.list), w.counts.attaches]).toEqual([1, 2]);
+		expect([followers(list), w.counts.attaches, w.counts.follows]).toEqual([1, 2, 2]);
 		second.release();
 		await flushed();
-		expect([followers(w.listed.list), w.counts.attaches, w.counts.detaches]).toEqual([0, 2, 2]);
+		expect([followers(list), w.counts.attaches, w.counts.detaches]).toEqual([0, 2, 2]);
 		expect(w.errors).toEqual([]);
 		await w.host.close(context);
 	});
 
 	it("lets go of the member when its watch cannot be taken: reported, nothing follows it", async () => {
 		const w = await world();
+		const list = w.guarded(w.listed.list);
 		let derive: Source | undefined;
 		await w.follow(1, (self) => {
-			const count = self.derive([w.listed.list], ([l]) => l.rows.length);
+			const count = self.derive([list], ([l]) => l.rows.length);
 			derive = resolveWatchable(count) as Source;
 			vi.spyOn(derive, "watch").mockRejectedValueOnce(new Error("watch threw"));
 			self.on(count, async () => {});
 		});
-		await waitFor(() => expect(reports(w.errors)).toEqual(["on #1: watch threw"]));
+		await w.until(() => expect(reports(w.errors)).toEqual(["on #1: watch threw"]));
 		await flushed();
-		expect([followers(derive), followers(w.listed.list), w.counts.attaches, w.counts.detaches]).toEqual([0, 0, 1, 1]);
+		const counted = [followers(derive), followers(list), w.counts.attaches, w.counts.detaches, w.counts.follows];
+		expect(counted).toEqual([0, 0, 1, 1, 1]);
 		await w.host.close(context);
 	});
 
 	it("lets go of the member when its owner ends while it waits for a first value", async () => {
 		const w = await world();
 		const calls: unknown[] = [];
+		const list = w.guarded(w.listed.list);
 		w.hang();
-		const follower = await w.follow(1, (self) => self.on(w.listed.list, async ({ value }) => void calls.push(value)));
-		await waitFor(() => expect(w.counts.attaches).toBe(1));
-		expect(followers(w.listed.list)).toBeGreaterThan(0);
+		const follower = await w.follow(1, (self) => self.on(list, async ({ value }) => void calls.push(value)));
+		await w.until(() => expect(w.counts.attaches).toBe(1));
+		// Its wait's follow and the waiting subscriber's.
+		expect([followers(list), w.counts.follows]).toEqual([2, 1]);
 		follower.release();
 		await flushed();
-		expect(followers(w.listed.list)).toBe(0);
+		expect(followers(list)).toBe(0);
 		w.resume();
 		await flushed();
 		expect([calls, w.counts.attaches, w.errors]).toEqual([[], 1, []]);
@@ -1145,23 +1189,168 @@ describe("on over a followed member (ERNDL-1851)", () => {
 
 	it("holds the member followed through a failure before its first value: the healed value is its first call", async () => {
 		const w = await world();
+		// Followed and let go: `size` drops the value activation computed, so its failure has no last value to open at.
+		followMembers(w.listed, ["size"])();
 		await w.listed.set(-1, context);
 		const computed = w.counts.computes;
 		const calls = recorded<unknown>();
-		const follower = await w.follow(1, (self) => self.on(w.listed.size, async ({ value }) => void calls.push(value)));
-		await waitFor(() => expect(w.counts.computes - computed).toBe(1));
+		const size = w.guarded(w.listed.size);
+		console.log(
+			"START",
+			JSON.stringify((resolveWatchable(size) as Source).start()),
+			(resolveWatchable(size) as Source).followers,
+		);
+		const follower = await w.follow(1, (self) => self.on(size, async ({ value }) => void calls.push(value)));
+		await w.until(() => expect(w.counts.computes - computed).toBe(1));
 		await flushed();
-		// Failed, still waited for: followed, computed once, no call.
-		expect([followers(w.listed.size) > 0, w.counts.computes - computed, calls]).toEqual([true, 1, []]);
+		// Failed, still waited for: followed (its wait's follow and the waiting subscriber's), computed once, no call.
+		expect([followers(size), w.counts.computes - computed, w.counts.follows, calls]).toEqual([2, 1, 1, []]);
 		await w.listed.set(4, context);
 		await w.reached(calls, 1);
-		expect([calls, w.counts.computes - computed, followers(w.listed.size)]).toEqual([[4], 2, 1]);
+		expect([calls, w.counts.computes - computed, followers(size), w.counts.follows]).toEqual([[4], 2, 1, 1]);
 		follower.release();
 		await flushed();
-		expect(followers(w.listed.size)).toBe(0);
+		expect(followers(size)).toBe(0);
 		expect(reports(w.errors)).toEqual([]);
 		await w.host.close(context);
 	});
+	/** Two members, each a derive over the same input. */
+	const Counter = local("app.counter", { version: 1, params: {}, members: { n: whileFollowed(int()), plain: int() } });
+	/** Re-exposes a `Counter` reference's members. */
+	const Facade = local("app.facade", {
+		version: 1,
+		params: { id: int() },
+		members: { n: whileFollowed(int()), plain: int() },
+	});
+
+	it.each([
+		["a direct member", "direct", false],
+		["a re-exposed member", "re-exposed", false],
+		["a direct member healing from a failure", "direct", true],
+		["a re-exposed member healing from a failure", "re-exposed", true],
+	] as const)(
+		"ends quietly when its source ends between its first value and its watch: %s",
+		async (_case, path, healing) => {
+			let input: Writable<number> | undefined;
+			let counter: Reference<typeof Counter> | undefined;
+			let source: Source | undefined;
+			const calls: unknown[] = [];
+			const { host, errors } = await loaded((h) => {
+				h.serve(Counter, (_, self) => {
+					input = self.writable(7);
+					// Two derives: the object follows its plain member, which would keep `n`'s last value.
+					const counted = () =>
+						self.derive([input!], ([n]) => {
+							if (n < 0) throw new Error("n threw");
+							return n;
+						});
+					return { n: counted(), plain: counted() };
+				});
+				h.serve(Facade, () => ({ n: counter!.n, plain: counter!.plain }));
+				h.serve(Follower, (_, self) => {
+					const n = path === "direct" ? counter!.n : self.get(Facade, { id: 1 }).n;
+					self.on(n, async ({ value }) => void calls.push(value));
+					// In the activation's turn: after the routine followed the member, before its wait resumed.
+					self.onLive(() => {
+						source = resolveWatchable(n) as Source;
+						if (!healing) counter!.release();
+					});
+					return {};
+				});
+			});
+			counter = await host.get(Counter, {}, context);
+			if (healing) {
+				// The member lets go of its value (nothing follows it) and fails with none: the routine waits until it heals.
+				followMembers(counter, ["n"])();
+				input!.set(-1);
+			}
+			const follower = await host.get(Follower, { id: 1 }, context);
+			await flushed();
+			if (healing) {
+				expect([calls, source!.start()]).toMatchObject([[], { kind: "failed", last: undefined }]);
+				// Healed and ended in one turn, before the routine's wait resumed.
+				input!.set(7);
+				counter.release();
+				await flushed();
+			}
+			const after = { ended: source!.ended, followers: source!.followers, calls, reports: reports(errors) };
+			expect(after).toEqual({ ended: true, followers: 0, calls: [], reports: [] });
+			follower.release();
+			await host.close(context);
+		},
+	);
+
+	it.each([
+		["a plain member", "plain"],
+		["a whileFollowed member", "n"],
+	] as const)(
+		"ends at once, quietly, over a re-exposure of a reference that ended before it started: %s",
+		async (_case, kind) => {
+			let counter: Reference<typeof Counter> | undefined;
+			let source: Source | undefined;
+			const calls: unknown[] = [];
+			const { host, errors } = await loaded((h) => {
+				h.serve(Counter, (_, self) => {
+					const input = self.writable(7);
+					return { n: self.derive([input], ([n]) => n), plain: self.derive([input], ([n]) => n) };
+				});
+				h.serve(Facade, () => ({ n: counter!.n, plain: counter!.plain }));
+				h.serve(Follower, (_, self) => {
+					const member = self.get(Facade, { id: 1 })[kind];
+					source = resolveWatchable(member) as Source;
+					self.on(member, async ({ value }) => void calls.push(value));
+					return {};
+				});
+			});
+			counter = await host.get(Counter, {}, context);
+			const facade = await host.get(Facade, { id: 1 }, context);
+			counter.release();
+			const follower = await host.get(Follower, { id: 1 }, context);
+			await flushed();
+			// No call with what the ended reference kept, no wait until the owner ends.
+			const after = { ended: source!.ended, followers: source!.followers, calls, reports: reports(errors) };
+			expect(after).toEqual({ ended: true, followers: 0, calls: [], reports: [] });
+			follower.release();
+			facade.release();
+			await host.close(context);
+		},
+	);
+
+	it.each([
+		["a plain member", "plain"],
+		["a whileFollowed member", "n"],
+	] as const)(
+		"opens its watch in the turn its follow gave the first value: a change after it is its next call (a derive over %s)",
+		async (_case, kind) => {
+			const first: number[] = [];
+			const second: number[] = [];
+			const counts = { follows: 0 };
+			const { guarded, spinning } = spinGuard(counts);
+			const { host, errors } = await loaded((h) => {
+				h.serve(Counter, (_, self) => {
+					const input = self.writable(7);
+					return { n: self.derive([input], ([n]) => n), plain: self.derive([input], ([n]) => n) };
+				});
+				h.serve(Follower, (_, self) => {
+					const delta = self.writable(0);
+					const n = guarded(self.derive([self.get(Counter, {})[kind], delta], ([a, b]) => a + b));
+					self.on(n, async ({ value }) => void first.push(value));
+					self.on(n, async ({ value }) => void second.push(value));
+					// In the activation's turn, after both routines started.
+					self.onLive(() => delta.set(1));
+					return {};
+				});
+			});
+			const follower = await host.get(Follower, { id: 1 }, context);
+			await Promise.race([waitFor(() => expect([first.at(-1), second.at(-1)]).toEqual([8, 8])), spinning]);
+			await flushed();
+			// Followed from none once: by the first routine's wait or watch.
+			const seen = { first, second, follows: counts.follows, errors };
+			expect(seen).toEqual({ first: [7, 8], second: [7, 8], follows: 1, errors: [] });
+			follower.release();
+			await host.close(context);
+		},
+	);
 });
 
 describe("onLive", () => {

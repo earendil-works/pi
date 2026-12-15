@@ -8,7 +8,7 @@ import { type Context, withTelemetry } from "../context/index.ts";
 import type { Principal } from "../data/index.ts";
 import { type Op, PendingOps } from "../delta/index.ts";
 import type { JsonValue } from "../json.ts";
-import { NativeSource, Source } from "../state/internal.ts";
+import { NativeSource, openWhenValued, Source } from "../state/internal.ts";
 import { capped, ended, OpenSpan, untraced } from "../telemetry.ts";
 import {
 	NativeWatch,
@@ -106,9 +106,6 @@ const DONE: Called = { kind: "done" };
 
 /** One routine call: how it ended, and its span, which its routine ends once it knows whether a retry follows. */
 type CallEnd = { readonly called: Called; readonly span: OpenSpan<"chord.routine"> | undefined };
-
-/** What `#failing` says of a source failed now. */
-const FAILING = { kind: "failed" } as const;
 
 /** One run of an `onLive` that lasted this long resets its backoff. */
 const LONG_RUN = 60_000;
@@ -248,16 +245,23 @@ type OnState =
  */
 type Basis = "none" | "last";
 
-/**
- * What `#failing` says of a source: failed now, a JSON one with no value yet (with the source to follow), or neither.
- */
-type Failing = { readonly kind: "failed" } | { readonly kind: "no_value"; readonly source: Source } | undefined;
+/** What `#failing` says of a source: failed now, a JSON one with no value yet, or neither (`undefined`). */
+type Failing = "failed" | "no_value" | undefined;
 
-/** A routine's watch, taken, and what `#failing` said of its source just before. */
+/**
+ * A routine's watch, taken; `stale` when its source was failed then: the watch holds the last good value, and its first
+ * call is the failure.
+ */
 type Opened = {
 	readonly watch: WatchHandle<unknown> | NativeWatchHandle<unknown>;
-	readonly failing: Failing;
+	readonly stale: boolean;
 };
+
+/**
+ * What `openWhenValued` opens for a routine's wait: nothing, since the routine asks its source again and takes its watch
+ * from the declared source after the wait.
+ */
+const OPEN_NOTHING = (): void => {};
 
 /**
  * One `on` routine. Its watch's listener never throws (a throwing listener would end the watch) and never waits: it
@@ -303,7 +307,7 @@ class OnRoutine {
 			this.#state = { kind: "ended" };
 			return;
 		}
-		const { watch, failing } = opened;
+		const { watch, stale } = opened;
 		this.#native = watch instanceof NativeWatch;
 		void watch.closed.then((end) => this.#end(end));
 		try {
@@ -317,8 +321,7 @@ class OnRoutine {
 			// The watch ended while it was taken (the owner or the source ended): `closed` says how.
 			return;
 		}
-		// A watch opened on a failed source holds its last good value, a stale one: its first call is the failure.
-		if (failing?.kind === "failed") {
+		if (stale) {
 			this.#state = { kind: "idle" };
 			return;
 		}
@@ -327,52 +330,70 @@ class OnRoutine {
 	}
 
 	/**
-	 * Waits for the source's first good value when it has none (`#failing`), then takes its watch, with what
-	 * `#failing` said of it then; `undefined` when the owner or the source ended first, or the watch could not be taken
-	 * (reported unless the owner ended). A source waited for stays followed from the first wait until its watch follows
-	 * it (as `openWhenValued` does, ERNDL-1851): a followed member (`listOf`, `whileFollowed`) or a derive over one has
-	 * a value only while followed, so letting go between its first value and the watch dropped that value, and the
-	 * routine waited again, around and around.
+	 * Takes the source's watch; first, when it is a Chord source with no value yet (`#failing`), waits for its first
+	 * value (or a failure after one) with `openWhenValued`. The source waited for stays followed from the first wait
+	 * until its watch follows it: a followed member (`listOf`, `whileFollowed`) or a derive over one has a value only
+	 * while followed, and would drop it in between. `undefined` when the owner ended, the source ended (quietly: a watch
+	 * would reject with the end, or open at the value an ended reference keeps), or the watch could not be taken
+	 * (reported unless the owner ended).
 	 */
 	async #open(): Promise<Opened | undefined> {
 		const { source, at } = this.#declaration;
-		let failing = this.#failing();
-		const waited = failing?.kind === "no_value" ? failing.source : undefined;
-		waited?.follow();
+		const resolved = this.#chordSource();
+		let failing = this.#failing(resolved);
+		const valueless = failing === "no_value" ? resolved : undefined;
+		valueless?.follow();
 		try {
-			while (failing?.kind === "no_value") {
-				if (!(await this.#firstValue(failing.source))) return undefined;
-				// Asked again: a failure may have followed the first value before this resumed (one receive turn).
-				failing = this.#failing();
+			if (valueless !== undefined) {
+				// Followed now, it may have its value already (a member over a document of this host): asked in this turn,
+				// so its watch opens at that value before anything changes it.
+				failing = this.#failing(valueless);
+				while (failing === "no_value") {
+					try {
+						await openWhenValued(valueless, OPEN_NOTHING, this.#owner.context);
+					} catch {
+						// Only its owner's end (its context aborted) rejects it.
+						return undefined;
+					}
+					// Ended while it waited: the routine ends below, quietly.
+					if (valueless.ended) break;
+					// Asked again: it may have lost its value, or failed after it, before this resumed.
+					failing = this.#failing(valueless);
+				}
 			}
+			if (resolved?.ended) return undefined;
 			try {
-				return { watch: await source.watch(this.#owner.context), failing };
+				return { watch: await source.watch(this.#owner.context), stale: failing === "failed" };
 			} catch (error) {
 				if (!this.#aborted()) failed(this.#owner, at, error);
 				return undefined;
 			}
 		} finally {
-			waited?.unfollow();
+			valueless?.unfollow();
 		}
 	}
 
-	/**
-	 * Whether the source is a Chord source failed now (`failed`), or a JSON one with no value yet (`no_value`, with the
-	 * source to follow); `undefined` otherwise (Durable's views tell their failures through their watches).
-	 */
-	#failing(): Failing {
-		const declared = this.#declaration.source;
-		// A native source opens its watch at its last good value while failed (a registry whose `compose` threw): its
-		// first call is the failure, not that stale value.
-		if (declared instanceof NativeSource) return declared.start().kind === "failed" ? FAILING : undefined;
-		let source: unknown;
+	/** The Chord source behind the declared one (a reference's member, a document, a derive), if it is one. */
+	#chordSource(): Source | undefined {
 		try {
-			source = resolveWatchable(this.#declaration.source);
+			const source = resolveWatchable(this.#declaration.source);
+			return source instanceof Source ? source : undefined;
 		} catch {
 			// Not bound or ended: the watch says so.
 			return undefined;
 		}
-		if (!(source instanceof Source)) return undefined;
+	}
+
+	/**
+	 * Whether the source is failed now (`failed`), or a Chord JSON source (`source`, resolved by `#chordSource`) with no
+	 * value yet (`no_value`); `undefined` otherwise (Durable's views tell their failures through their watches).
+	 */
+	#failing(source: Source | undefined): Failing {
+		const declared = this.#declaration.source;
+		// A native source opens its watch at its last good value while failed (a registry whose `compose` threw): its
+		// first call is the failure, not that stale value.
+		if (declared instanceof NativeSource) return declared.start().kind === "failed" ? "failed" : undefined;
+		if (source === undefined) return undefined;
 		let start: ReturnType<Source["start"]>;
 		try {
 			start = source.start();
@@ -380,41 +401,7 @@ class OnRoutine {
 			return undefined;
 		}
 		if (start.kind === "value") return undefined;
-		return start.kind === "none" || start.last === undefined ? { kind: "no_value", source } : { kind: "failed" };
-	}
-
-	/**
-	 * Follows `source`, failed with no value, until its first good value (`true`), or until it or the owner ends
-	 * (`false`). A subscriber of its own rather than `watch`, which waits too (ERNDL-1797): a routine waits for a value,
-	 * while a watch also opens at a failure with a last good value, which a routine must not call with, and a source's
-	 * end ends a routine quietly where a watch rejects. Asked right after it subscribed, as `openWhenValued` does: a
-	 * source followed may have its value at once with no frame (a followed member over a document of this host), or be a
-	 * derive marked before it was watched, whose next marks send no frame until something reads it (ERNDL-1851).
-	 */
-	#firstValue(source: Source): Promise<boolean> {
-		const signal = this.#owner.context.abortSignal;
-		return new Promise((resolve) => {
-			const done = (got: boolean): void => {
-				source.unsubscribe(subscriber);
-				signal?.removeEventListener("abort", aborted);
-				resolve(got);
-			};
-			const subscriber = {
-				advance: (call: WatchCall<JsonValue>) => {
-					if (call.kind === "value") done(true);
-				},
-				end: () => done(false),
-				endAfterDelivery: () => done(false),
-			};
-			const aborted = (): void => done(false);
-			signal?.addEventListener("abort", aborted, { once: true });
-			if (signal?.aborted) {
-				aborted();
-				return;
-			}
-			source.subscribe(subscriber);
-			if (source.start().kind === "value") done(true);
-		});
+		return start.kind === "none" || start.last === undefined ? "no_value" : "failed";
 	}
 
 	/**
