@@ -144,11 +144,13 @@ function Steps({
 			try {
 				return await manage.isNew({}, withAbortSignal(asking.signal, ctx));
 			} catch (error) {
-				// Overtaken by a later read (aborted: its call ends at once): its refusal is no one's to read.
+				// Overtaken by a later read (aborted: its call ends at once): its refusal is no one's to read, and it
+				// answers `undefined` (no answer), which sets nothing below.
 				if (asking.signal.aborted) return undefined;
 				throw error;
 			}
 		}).then((asked) => {
+			// `undefined`: the read was overtaken (above).
 			if (asked.kind === "done" && asked.value !== undefined) setIsNew(asked.value);
 		});
 		return () => asking.abort();

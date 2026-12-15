@@ -849,7 +849,7 @@ const MOVED_IN: readonly Mutation[] = [
 	{
 		rule: "a reader keeps its own Held while grant and values stay (page audit M3 review)",
 		file: "src/api/v1/web/access.ts",
-		find: "\tif (own.last !== undefined && tells(own.last, granted, values)) return own.last.held;\n",
+		find: "\tif (own.last !== undefined && answers(own.last, granted, values)) return own.last.held;\n",
 		replace: "",
 		tests: ["test/held-hooks.test.tsx"],
 		fails: "each reader's one answer, the same across its subscription",

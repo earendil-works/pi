@@ -251,10 +251,10 @@ export function heldOf(
 	values: readonly unknown[],
 	own: HeldMemo,
 ): AnyHeld {
-	if (own.last !== undefined && tells(own.last, granted, values)) return own.last.held;
+	if (own.last !== undefined && answers(own.last, granted, values)) return own.last.held;
 	const slot = helds.get(ref)?.get(readKey);
 	own.last =
-		slot?.last !== undefined && tells(slot.last, granted, values)
+		slot?.last !== undefined && answers(slot.last, granted, values)
 			? slot.last
 			: lastHeldOf(Type, ref, granted, read, values);
 	if (slot !== undefined) slot.last = own.last;
@@ -262,7 +262,7 @@ export function heldOf(
 }
 
 /** Whether `last` answers grant `granted` and `values`. */
-function tells(last: LastHeld, granted: ReadonlySet<string> | undefined, values: readonly unknown[]): boolean {
+function answers(last: LastHeld, granted: ReadonlySet<string> | undefined, values: readonly unknown[]): boolean {
 	return last.granted === granted && last.values.every((value, at) => Object.is(value, values[at]));
 }
 
