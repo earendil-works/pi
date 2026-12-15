@@ -124,8 +124,8 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/start-composer.tsx`,
 		find: 'nearest.kind === "loading" || offered.kind === "loading" || kept.kind === "loading")',
 		replace: 'offered.kind === "loading" || kept.kind === "loading")',
-		tests: [`${C}/test/start-composer.test.ts`],
-		fails: '[data-coding-session] [data-composer]") !== null',
+		tests: [`${C}/test/start-composer.stand-ins.test.tsx`],
+		fails: "the send took the message",
 	},
 	// No rule for an app kept only at the address it drew (`page-view.ts`'s `drawsAt`): a target gone while shown takes
 	// the page up at once, so another app at that address is never seen kept (an archived focus goes up: the rule above).

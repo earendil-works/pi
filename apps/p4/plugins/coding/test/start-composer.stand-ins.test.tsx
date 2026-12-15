@@ -2,8 +2,9 @@
 // and a desktop's: placed by another app through its token (`StartComposer`, `test/plugins/coding-start-probe`), the
 // session its first message made goes to the app's `onStarted`, the address left alone, the message sent into that
 // session's conversation (`test/conversation-stand-in.ts`); mentions dragged over it, away from its field, show the drop
-// zone and go into its composer (files dropped: `plugins/transcript/test/attach.test.ts`). The privacy, the Defaults'
-// wait and the first-login submit in a browser on the real server: `start-composer.test.ts` (ERNDL-1768).
+// zone and go into its composer (files dropped: `plugins/transcript/test/attach.test.ts`). A send made before the
+// place's Defaults answered waits for them: no session is made before, and it is made Private as they say. The privacy,
+// the Defaults' wait and the first-login submit in a browser on the real server: `start-composer.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -110,6 +111,26 @@ for (const viewport of [PHONE, DESKTOP]) {
 	});
 }
 
+describe("the start screen's send before the place's Defaults answered", () => {
+	it("waits for them: no session made before they answer, then made Private as they say", async () => {
+		const answered = Promise.withResolvers<void>();
+		page = await placed(DESKTOP, { answered: answered.promise });
+		const field = await present(FIELD);
+		await page.user.click(field);
+		insertText(field, "Keep it to us");
+		await waitFor(() => assert.ok(field.textContent?.includes("Keep it to us"), "the message typed"));
+		await page.user.click(await present(SEND));
+		await waitFor(() => assert.ok(!field.textContent?.includes("Keep it to us"), "the send took the message"));
+		const make = () => page!.log.calls.find((call) => call.method === "makeWorkspace");
+		assert.equal(make(), undefined, "no session made before the place's Defaults answered");
+		answered.resolve();
+		await waitFor(() => assert.ok(make() !== undefined, "the session made once they answered"));
+		const input = (make()!.args as { readonly input: { readonly shared?: boolean } }).input;
+		assert.equal(input.shared, false, "made Private, as the Defaults it waited for say");
+		assert.deepEqual(page.errors, []);
+	});
+});
+
 /** A file's mention as the Files pane's rows drag it. */
 const FILE: MentionPart = {
 	kind: "mention",
@@ -122,10 +143,12 @@ const FILE: MentionPart = {
 const ADDRESS = `${pathTo([PI, P3])}?app=p4-coding-start-probe.app`;
 
 /**
- * The start screen placed by the probe app at p3 at `viewport`, p3's Defaults with `MODEL`; a send makes `MADE` there,
- * as the server would, and its first message is taken.
+ * The start screen placed by the probe app at p3 at `viewport`, p3's Defaults with `MODEL` (sharing new sessions, or
+ * keeping them Private with `held`, whose Defaults answer only once `held.answered` settles); a send makes `MADE`
+ * there, as the server would, and its first message is taken.
  */
-async function placed(viewport: Viewport): Promise<PageStandIns> {
+async function placed(viewport: Viewport, held?: { readonly answered: Promise<void> }): Promise<PageStandIns> {
+	const value = { model: MODEL, shared: held === undefined, location: null, opensWith: null };
 	conversations = await conversationStandIn(sessionOf(MADE), context);
 	const opened: PageStandIns = await codingStandIns(
 		{
@@ -136,8 +159,14 @@ async function placed(viewport: Viewport): Promise<PageStandIns> {
 			kinds: [SessionDefaultsKind],
 			conversations: [conversations],
 			serve: [
-				standIn(SessionDefaultsKind, ({ answer }) => ({
-					defaults: () => constant({ model: MODEL, shared: true, location: null, opensWith: null }),
+				standIn(SessionDefaultsKind, ({ self, answer }) => ({
+					defaults: () =>
+						held === undefined
+							? constant(value)
+							: self.follow<typeof value>(async () => {
+									await held.answered;
+									return { value, detach: () => {} };
+								}),
 					setFields: (args, ctx) => answer("setFields", args, ctx),
 				})),
 				sessionModels(),
