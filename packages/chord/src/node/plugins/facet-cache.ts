@@ -129,7 +129,10 @@ export class FacetCache {
 		const name = `${contentHash(Buffer.from(text))}${KEPT}`;
 		const dir = join(this.#dir, key);
 		try {
-			await mkdir(dir, { recursive: true });
+			// Not recursive: a run's directory removed (the run ended or was stopped) is never made again.
+			await mkdir(dir).catch((error: NodeJS.ErrnoException) => {
+				if (error.code !== "EEXIST") throw error;
+			});
 			const aside = join(dir, `${name}.${process.pid}.${crypto.randomUUID()}.tmp`);
 			await writeFile(aside, text);
 			await rename(aside, join(dir, name));

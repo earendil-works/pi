@@ -8,10 +8,11 @@
 //   bytes), the plugin's record (its package.json), each build option (platform, host packages, public path, the API's
 //   versions and files, a repository linked into the root), Node's and esbuild's versions;
 // - failures: a plugin folder gone answers its failed build, a kept file without JSON is a miss, the run's directory
-//   gone keeps nothing and throws nothing;
+//   gone keeps nothing, throws nothing and is not made again (a stopped run's jobs write nothing);
 // - builds under way: one build for concurrent lookups, a waiting lookup ended by its own context;
 // - retention: a dropped cache is collected.
 
+import { existsSync } from "node:fs";
 import { readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type * as Esbuild from "esbuild";
@@ -270,6 +271,8 @@ describe("failures", () => {
 		const gone = new FacetCache({ dir, under: [plugin.root] });
 		expect((await gone.facet(plugin, "worker", NODE, context)).kind).toBe("script");
 		expect((await gone.facet(plugin, "worker", NODE, context)).kind).toBe("script");
+		// Never made again: a job a stopped run's runner left behind writes nothing.
+		expect(existsSync(dir)).toBe(false);
 	});
 });
 
