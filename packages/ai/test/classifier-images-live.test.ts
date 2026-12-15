@@ -60,6 +60,7 @@ describe.skipIf(!process.env.TYPESAFE_API_KEY)("TypeSafe image classification", 
 
 describe.skipIf(!hasCloudflareWorkersAICredentials())("Cloudflare Workers AI image classification", () => {
 	it.each([
+		"@cf/cloudflare/clef-2",
 		"@cf/cloudflare/clef",
 		"@cf/cloudflare/clef-flash",
 		"@cf/cloudflare/clef-omni",

@@ -45,7 +45,7 @@ export interface SystemOneWireRequest {
  * - `assets`: TypeSafe's `assets` map, `{ "<image-1>": { type: "image", format, data_base64 } }`,
  *   with the names placed before the state: `state: ["<image-1>", state]`. PNG and JPEG only.
  * - `images`: Clef's `images` list of data URLs, which the model reads before the state.
- *   PNG, JPEG, and WebP, at most four.
+ *   PNG, JPEG, and WebP. The image count limit differs per model (`inputLimits.images.maxPerRequest`).
  * - `state-image-urls`: OpenRouter's form, data URL parts placed before the state:
  *   `state: [{ type: "image_url", image_url: { url } }, state]`. OpenRouter accepts this for every
  *   model, and drops `assets` silently.
@@ -129,8 +129,6 @@ function parseAnswers(label: string, value: unknown, context: ClassifierContext)
 
 const ASSET_FORMATS: Record<string, SystemOneImageAsset["format"]> = { "image/png": "png", "image/jpeg": "jpeg" };
 const DATA_URL_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
-/** Clef accepts at most this many images per request. */
-const MAX_DATA_URL_IMAGES = 4;
 
 /** Adds the context images to `request` in the service's form. */
 function addImages(
@@ -140,12 +138,12 @@ function addImages(
 	images: ImageContent[],
 	request: SystemOneWireRequest,
 ): void {
+	// Checked before sending: an image count the service rejects would still upload every image.
+	const maxImages = model.inputLimits?.images?.maxPerRequest;
+	if (maxImages !== undefined && images.length > maxImages) {
+		throw new Error(`${label} accepts at most ${maxImages} images for ${model.id}, got ${images.length}`);
+	}
 	if (input === "images") {
-		if (images.length > MAX_DATA_URL_IMAGES) {
-			throw new Error(
-				`${label} accepts at most ${MAX_DATA_URL_IMAGES} images for ${model.id}, got ${images.length}`,
-			);
-		}
 		request.images = images.map((image) => {
 			if (!DATA_URL_TYPES.has(image.mimeType)) {
 				throw new Error(`${label} accepts PNG, JPEG, and WebP images for ${model.id}, got ${image.mimeType}`);

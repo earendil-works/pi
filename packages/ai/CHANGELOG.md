@@ -10,6 +10,7 @@
 - Added optional `default` to the `select` login prompt (`AuthPrompt`): the option an app may pick without asking. The Anthropic, OpenAI Codex and Radius logins set it to their browser login; apps that ignore it ask as before
 - Added `@earendil-works/pi-ai/providers/model-data-generated-at` with `getBuiltinModelDataGeneratedAt()`: when the built-in model data was generated, read from its manifest alone, so an app that loads providers one at a time can tell whether a remote catalog is newer without importing `providers/all` (every provider). `providers/all` re-exports it as before
 - Added `@earendil-works/pi-ai/providers/openrouter-user-models` with `personalizeOpenRouterCatalog()`, so an app can narrow a catalog to an OpenRouter key's models without loading the OpenRouter provider and its model data. Its context parameter now takes only `credential`, `baseUrl` and `signal` (a full `RefreshModelsContext` still fits). `providers/openrouter` re-exports it as before
+- Added Cloudflare's Clef 2 decision model (`@cf/cloudflare/clef-2`) to `cloudflare-workers-ai`. System One classifiers now read their image count limit from `inputLimits.images.maxPerRequest`: 32 for Clef 2, four for the other Clef models on Workers AI ([#13210](https://github.com/earendil-works/pi/issues/13210))
 
 ### Fixed
 
