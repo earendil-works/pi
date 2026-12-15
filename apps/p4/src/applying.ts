@@ -43,7 +43,7 @@ import {
 import type { ApplyResult } from "@earendil-works/p4/v1/server";
 import type { ApplyRecords } from "./apply-records.ts";
 import type { Bases } from "./base-code.ts";
-import { failedPlugins, linesOf } from "./failure-lines.ts";
+import { failedPlugins, failureLines } from "./failure-lines.ts";
 import type { ObservedPlugins } from "./observed-plugins.ts";
 import type { PluginFailures } from "./plugin-failures.ts";
 
@@ -229,7 +229,7 @@ export class Applying {
 			stopped:
 				applied.stopped === undefined
 					? null
-					: { step: applied.stopped.step, lines: linesOf(applied.stopped.error) },
+					: { step: applied.stopped.step, lines: failureLines(applied.stopped.error) },
 			restartNeeded: [...applied.restartNeeded],
 			comparison,
 		};
@@ -246,7 +246,7 @@ function appliedHost(host: RolloutHost, more: readonly FailedPlugin[]): AppliedH
 		case "stopped":
 			return { kind: "stopped", host: host.host };
 		case "failed":
-			return { kind: "failed", host: host.host, lines: linesOf(host.error) };
+			return { kind: "failed", host: host.host, lines: failureLines(host.error) };
 	}
 }
 

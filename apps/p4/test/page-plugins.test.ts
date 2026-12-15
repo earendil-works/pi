@@ -71,7 +71,7 @@ describe("the page's reports of its plugins", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(web(), [
 				{
 					plugin: ids.pluginPath("unshown"),
-					lines: ["failed to load in a page: a thrown object that can't be shown"],
+					lines: ["failed to load in a page: [an unprintable object]"],
 				},
 			]);
 			assert.equal(page.browser.errors.length, 1, "Chord's report in the console, nothing else");
