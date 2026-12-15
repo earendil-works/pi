@@ -4,13 +4,13 @@
 // visits each (`../tour.ts`).
 
 import { defineFacet } from "@earendil-works/p4/v1";
-import { type AppProps, appView, plugin, useRegistry } from "@earendil-works/p4/v1/web";
+import { type AppProps, appView, useRegistry } from "@earendil-works/p4/v1/web";
 import { useViewChoices } from "@earendil-works/p4/v1/web/kit";
 import { SessionParts } from "@earendil-works/p4/v1/web/transcript";
 import { hotSwapPlugin } from "./plugin.ts";
 
 /** The map app's id. */
-const MAP = plugin("p4-test-hot-swap").app("map");
+const MAP = hotSwapPlugin.app("map");
 
 /** The map's title, a catalog of its own (the switcher never lists it). */
 const messages = hotSwapPlugin.messages({ en: { map: "Hot-swap map" } });

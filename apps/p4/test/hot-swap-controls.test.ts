@@ -1,0 +1,237 @@
+// The hot-swap probe's controls (`hotSwapRun`, testing.md "Hot swap"): it reports a leak on every host with its holder
+// on the path, finds a plugin in any layout Chord discovers, rejects what it can't test (an unknown removal, a failed
+// first load), keeps a plugin whose new code fails on its old generation (a setup or an evaluation throwing) without
+// calling that retained, sees a removed plugin's every generation go, catches a generation a restarted object's late
+// contribution leaves in a reader that changed first, tells a memoized child given another plugin's handler as a prop
+// (which keeps the replaced one: the plugin guide's rule) from a child reading it itself, and leaves nothing behind.
+// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+
+import assert from "node:assert/strict";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
+import { hotSwapRun } from "../src/api/v1/testing/hot-swap/probe.ts";
+import { assertClean } from "./hot-swap-built-ins.ts";
+
+/** A test plugin of `test/plugins`. */
+const testPlugin = (name: string) => fileURLToPath(new URL(`plugins/${name}/`, import.meta.url));
+
+/** A few applies of a few test plugins, each step's garbage collected on three hosts. */
+const BUILDS = { timeout: 300_000 };
+
+/** The sample's web setup, its first statement thrown in by `throwing`. */
+const SETUP = "defineFacet(() => {";
+
+/** `source` whose web facet throws at its setup or its evaluation at generation `at` (`kind`), else as it is. */
+function throwing(kind: "setup" | "evaluation", at: number) {
+	return (file: { readonly kind: string }, gen: number, source: string): string => {
+		if (file.kind !== "web" || gen !== at) return source;
+		return kind === "setup"
+			? source.replace(SETUP, `${SETUP}\n\tthrow new Error("setup throws");`)
+			: source.replace("export default", 'throw new Error("evaluation throws");\nexport default');
+	};
+}
+
+describe("the hot-swap probe's controls", { skip: BROWSER_SKIP }, () => {
+	it(
+		"reports a leaking plugin's every retired generation on each host, with the holder on its path",
+		BUILDS,
+		async () => {
+			try {
+				const report = await hotSwapRun(
+					{ lane: "idle", plugins: [testPlugin("hot-swap-leak")], applies: 2 },
+					context,
+				);
+				const kept = report.retained.map((each) => `${each.step}: ${each.host}#${each.gen}`).sort();
+				assert.deepEqual(
+					kept,
+					[
+						"apply 1: page#0",
+						"apply 1: server#0",
+						"apply 1: worker#0",
+						"apply 2: page#0",
+						"apply 2: page#1",
+						"apply 2: server#0",
+						"apply 2: server#1",
+						"apply 2: worker#0",
+						"apply 2: worker#1",
+					],
+					report.text,
+				);
+				// The holder: the window's listener on the page, the process-wide array on the server and the worker.
+				const holders = { page: "EventListener", server: "hotSwapLeak", worker: "hotSwapLeak" } as const;
+				for (const each of report.retained) {
+					assert.ok(
+						each.path.join("\n").includes(holders[each.host]),
+						`${each.host}'s path names its holder\n${report.text}`,
+					);
+				}
+				assert.deepEqual([...report.notAdopted, ...report.applyFailures], [], report.text);
+			} finally {
+				delete (globalThis as { hotSwapLeak?: unknown }).hotSwapLeak;
+			}
+		},
+	);
+
+	it("finds a plugin whose facet lies in src/ and reports its leak", BUILDS, async () => {
+		try {
+			const report = await hotSwapRun(
+				{ lane: "idle", kinds: ["server"], plugins: [testPlugin("hot-swap-layout-b")], applies: 1 },
+				context,
+			);
+			assert.deepEqual(report.marked, ["hot-swap-layout-b/server"], report.text);
+			assert.deepEqual(
+				report.retained.map((each) => `${each.host} ${each.plugin}#${each.gen}`),
+				["server hot-swap-layout-b#0"],
+				report.text,
+			);
+		} finally {
+			delete (globalThis as { hotSwapLayoutLeak?: unknown }).hotSwapLayoutLeak;
+		}
+	});
+
+	it("rejects a removal naming no plugin folder", BUILDS, async () => {
+		await assert.rejects(
+			hotSwapRun({ lane: "idle", plugins: [testPlugin("hot-swap-sample")], remove: ["hot-swap-sampl"] }, context),
+			/remove names no plugin folder: hot-swap-sampl/,
+		);
+	});
+
+	it("ends the run when the first load fails, naming what the page doesn't run", BUILDS, async () => {
+		await assert.rejects(
+			hotSwapRun(
+				{ lane: "idle", kinds: ["web"], plugins: [testPlugin("hot-swap-sample")], edit: throwing("setup", 0) },
+				context,
+			),
+			/first load: not running page hot-swap-sample\/web#0/,
+		);
+	});
+
+	it(
+		"keeps a plugin whose new server setup throws on its old generation, and calls nothing retained",
+		BUILDS,
+		async () => {
+			const report = await hotSwapRun(
+				{
+					lane: "idle",
+					plugins: [testPlugin("hot-swap-sample")],
+					applies: 2,
+					// Generation 1's server setup throws: the server keeps generation 0; the page and the worker move on.
+					edit: (file, gen, source) =>
+						file.kind === "server" && gen === 1
+							? source.replace(SETUP, `${SETUP}\n\tthrow new Error("kept old");`)
+							: source,
+				},
+				context,
+			);
+			assert.deepEqual([...report.retained.map((each) => each.plugin), ...report.notAdopted], [], report.text);
+			assert.ok(
+				report.applyFailures.length === 1 && report.applyFailures[0]!.includes("kept old"),
+				`one failure, the throwing setup's:\n${report.text}`,
+			);
+		},
+	);
+
+	for (const kind of ["setup", "evaluation"] as const) {
+		it(`keeps a plugin whose new page ${kind} throws on its old generation there`, BUILDS, async () => {
+			const report = await hotSwapRun(
+				{
+					lane: "idle",
+					kinds: ["web"],
+					plugins: [testPlugin("hot-swap-sample")],
+					applies: 2,
+					edit: throwing(kind, 1),
+				},
+				context,
+			);
+			assert.deepEqual([...report.retained.map((each) => each.plugin), ...report.notAdopted], [], report.text);
+			assert.ok(
+				report.applyFailures.length === 1 && report.applyFailures[0]!.startsWith("apply 1: page:"),
+				`the page's failure, at apply 1:\n${report.text}`,
+			);
+		});
+	}
+
+	it("sees a removed plugin's every generation go", BUILDS, async () => {
+		const report = await hotSwapRun(
+			{ lane: "idle", plugins: [testPlugin("hot-swap-sample")], applies: 1, remove: ["hot-swap-sample"] },
+			context,
+		);
+		assertClean(report);
+		assert.ok(report.text.includes("- removal: all retired generations collected"), report.text);
+	});
+
+	it(
+		"collects a generation whose restarted object contributes after the reload, to a reader that changed first",
+		BUILDS,
+		async () => {
+			const logs: string[][] = [];
+			const report = await hotSwapRun(
+				{
+					lane: "idle",
+					kinds: ["web"],
+					plugins: [testPlugin("hot-swap-reader"), testPlugin("hot-swap-plain"), testPlugin("hot-swap-late")],
+					// The reader stays: only its contributors are applied.
+					unmarked: { "hot-swap-reader/web": "the reader, never reloaded" },
+					afterStep: async (page) => {
+						logs.push(await page.browser.evaluate<string[]>("globalThis.__hotSwapReaderLog?.splice(0) ?? []"));
+					},
+				},
+				context,
+			);
+			assertClean(report);
+			// Each apply: the plain contribution changed the reader alone first, the restarted object's after.
+			for (const log of logs) {
+				const plain = log.indexOf("plain");
+				assert.ok(plain >= 0 && log.indexOf("late", plain) > plain, `the split, then the late change: ${log}`);
+			}
+		},
+	);
+
+	it("reports a handler a memoized child got as a prop, and collects one the child reads itself", BUILDS, async () => {
+		const report = await hotSwapRun(
+			{
+				lane: "idle",
+				kinds: ["web"],
+				applies: 2,
+				plugins: [
+					testPlugin("hot-swap-memo"),
+					testPlugin("hot-swap-handler-memo"),
+					testPlugin("hot-swap-handler-id"),
+				],
+				unmarked: { "hot-swap-memo/web": "the reader, never reloaded" },
+			},
+			context,
+		);
+		const kept = new Set(report.retained.map((each) => each.plugin));
+		assert.ok(
+			kept.has("hot-swap-handler-memo"),
+			`the prop-fed handler's replaced generation is kept:\n${report.text}`,
+		);
+		assert.ok(
+			!kept.has("hot-swap-handler-id"),
+			`the self-read handler's replaced generation is gone:\n${report.text}`,
+		);
+		assert.deepEqual([...report.notAdopted, ...report.applyFailures], [], report.text);
+	});
+
+	it("leaves nothing behind: no tokens, no folders, after a run and after a failing one", BUILDS, async () => {
+		const temp = await mkdtemp(join(tmpdir(), "p4-hot-swap-control-"));
+		try {
+			const sample = [testPlugin("hot-swap-sample")];
+			assertClean(await hotSwapRun({ lane: "idle", plugins: sample, applies: 1, temp }, context));
+			assert.deepEqual(await readdir(temp), [], "the run's folders removed");
+			await assert.rejects(
+				hotSwapRun({ lane: "idle", kinds: ["web"], plugins: sample, edit: throwing("setup", 0), temp }, context),
+			);
+			assert.deepEqual(await readdir(temp), [], "the failed run's folders removed");
+			assert.equal((globalThis as { __hsTokens?: unknown[] }).__hsTokens, undefined, "the server's tokens let go");
+		} finally {
+			await rm(temp, { recursive: true, force: true });
+		}
+	});
+});

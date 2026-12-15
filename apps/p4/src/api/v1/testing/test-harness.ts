@@ -427,7 +427,7 @@ function heldOf(holding: Holding | undefined | null, thing: ThingId): HeldThing 
 }
 
 /** Chooses `model` for session `session` on its agent thing, as the server's store writes a choice. */
-async function agentModel(
+export async function agentModel(
 	server: Pick<TestServer, "host">,
 	session: SessionId,
 	model: NonNullable<KnownSettings["model"]>,

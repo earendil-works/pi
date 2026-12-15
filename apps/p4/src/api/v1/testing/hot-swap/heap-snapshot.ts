@@ -33,16 +33,6 @@ export async function readHeapSnapshot(path: string): Promise<HeapGraph> {
 	return reader.graph();
 }
 
-/** The indexes (in nodes, not values) of every node whose name `match` accepts. */
-export function nodesNamed(graph: HeapGraph, match: (name: string) => boolean): number[] {
-	const found: number[] = [];
-	const count = graph.nodes.length / graph.nodeFields;
-	for (let node = 0; node < count; node++) {
-		if (match(graph.strings[graph.nodes[node * graph.nodeFields + 1]!]!)) found.push(node);
-	}
-	return found;
-}
-
 /**
  * The nodes whose property `property` is a string, by that string: generation tokens (`generations.ts`) found by their
  * `hsTokenName`.
@@ -64,7 +54,7 @@ export function nodesByStringProperty(graph: HeapGraph, property: string): Map<s
 }
 
 /** The node's text: its type, name (cut at 120 characters) and V8 id. */
-export function describeNode(graph: HeapGraph, node: number): string {
+function describeNode(graph: HeapGraph, node: number): string {
 	const at = node * graph.nodeFields;
 	const name = graph.strings[graph.nodes[at + 1]!]!.replace(/\s+/g, " ");
 	return `${graph.nodeTypes[graph.nodes[at]!]} ${JSON.stringify(name.length > 120 ? `${name.slice(0, 120)}…` : name)} @${graph.nodes[at + 2]}`;
@@ -111,7 +101,7 @@ export function retainingPaths(graph: HeapGraph, targets: readonly number[]): (r
 	while (head < tail) {
 		const node = queue[head++]!;
 		for (let edge = firstEdge[node]!; edge < firstEdge[node + 1]!; edge += edgeFields) {
-			if (edges[edge] === weak || edges[edge + 1] === keptDuringJob) continue;
+			if (edges[edge] === weak || (edges[edge] === internal && edges[edge + 1] === keptDuringJob)) continue;
 			if (edges[edge] === internal) {
 				const pair = PAIR.exec(strings[edges[edge + 1]!]!);
 				const table = pair === null ? undefined : indexOf.get(Number(pair[1]));

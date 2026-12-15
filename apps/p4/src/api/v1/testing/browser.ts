@@ -153,11 +153,10 @@ export class Browser {
 				browserContextId,
 				newWindow: true,
 			})) as { readonly targetId: string };
-			const devtools = await DevTools.open(
-				`ws://127.0.0.1:${chromium.port}/devtools/page/${targetId}`,
-				fileEnd.signal,
-			);
+			const page = `ws://127.0.0.1:${chromium.port}/devtools/page/${targetId}`;
+			const devtools = await DevTools.open(page, fileEnd.signal);
 			const browser = new Browser(chromium, browserContextId, devtools);
+			pageSockets.set(browser, page);
 			await browser.call("Page.enable");
 			await browser.call("Runtime.enable");
 			await browser.call("Page.setLifecycleEventsEnabled", { enabled: true });
@@ -468,6 +467,22 @@ export class Browser {
 	}
 }
 
+/** Each browser's page target's DevTools address, for a second session on the same page (`pageSession`). */
+const pageSockets = new WeakMap<Browser, string>();
+
+/** A DevTools session of its own on a page: commands, its events, its close. */
+export type PageSession = Pick<DevTools, "call" | "onEvent" | "close">;
+
+/**
+ * A second DevTools session on `browser`'s page, beside the driver's (the hot-swap probe's: no `Runtime.enable` there,
+ * which keeps what the page logs). Internal to `/v1/testing`: closed by its opener; it ends with the file's tests.
+ */
+export async function pageSession(browser: Browser): Promise<PageSession> {
+	const page = pageSockets.get(browser);
+	if (page === undefined) throw new Error("pageSession: the browser has no page target");
+	return DevTools.open(page, fileEnd.signal);
+}
+
 /**
  * One DevTools socket: commands answered by their ids, events to one listener; a closed socket fails every call
  * waiting.
@@ -771,6 +786,8 @@ type Message = {
 	readonly error?: { readonly message: string };
 	readonly method?: string;
 	readonly params?: {
+		/** A heap snapshot's chunk (`HeapProfiler.addHeapSnapshotChunk`, a `pageSession`'s). */
+		readonly chunk?: string;
 		readonly name?: string;
 		readonly type?: string;
 		readonly loaderId?: string;
