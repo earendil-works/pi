@@ -2,9 +2,10 @@
 // built-in plugin, the server's machine a stand-in (`environment.ts`: a key in the login shell's startup file, one in
 // the server's own environment, and pi's auth.json with a key and a subscription): the owner looks, the server reads
 // the real sources and gets a row per distinct key with where it was and its last four characters, never a secret, the
-// subscription not offered; imports them, and Pi has a login of each provider, so the first-login card goes; a member
-// present in Pi gets no card. The rows' words, ticks, names and calls at a desktop's width, a row unticked, a pick
-// refused and looking again: `import-logins.stand-ins.test.tsx` (ERNDL-1768).
+// subscription not offered (Look sits in the sheet "Use existing API keys" opens); imports them, and Pi has a login of
+// each provider, so the first-login card goes; a member present in Pi gets no card. The rows' words, ticks, names and
+// calls at a desktop's width, a row unticked, a pick refused and looking again: `import-logins.stand-ins.test.tsx`
+// (ERNDL-1768).
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -91,6 +92,7 @@ describe("the login import card", { skip: BROWSER_SKIP || process.platform === "
 		try {
 			const { browser } = page;
 			await page.open("/");
+			await browser.click("[data-login-import]");
 			await browser.wait(present("[data-login-import-look]"));
 			await browser.click("[data-login-import-look]");
 			await browser.wait(
