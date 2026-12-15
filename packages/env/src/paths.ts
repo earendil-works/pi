@@ -31,9 +31,9 @@ export type EnvPaths = {
 
 /**
  * The family folders on `platform` (Node's names) for the user whose home is `home`, the environment being `env`:
- * Apple's folders on macOS, which reads no variable; `%APPDATA%` and `%LOCALAPPDATA%` on Windows; the XDG base
- * directories elsewhere. A variable counts only when it is an absolute path; paths are joined with the platform's
- * separator, whatever the host's.
+ * Apple's folders on macOS, which reads no variable, and its config in `~/.config/pi`; on Windows the config in
+ * `<home>\.config\pi` too and the rest in `%LOCALAPPDATA%`; the XDG base directories elsewhere. A variable counts only
+ * when it is an absolute path; paths are joined with the platform's separator, whatever the host's.
  */
 export function piFoldersOn(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, home: string): PiFolders {
 	if (platform === "darwin") {
@@ -46,10 +46,9 @@ export function piFoldersOn(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, h
 		};
 	}
 	if (platform === "win32") {
-		const roaming = absoluteOr(win32, env.APPDATA, win32.join(home, "AppData", "Roaming"));
 		const local = win32.join(absoluteOr(win32, env.LOCALAPPDATA, win32.join(home, "AppData", "Local")), "Pi");
 		return {
-			config: win32.join(roaming, "Pi"),
+			config: win32.join(home, ".config", "pi"),
 			data: local,
 			state: win32.join(local, "Logs"),
 			cache: win32.join(local, "Cache"),

@@ -1,9 +1,10 @@
 # Where Pi's tools keep their files
 
 Every Pi tool (p4, pi-env, the Mac app) puts each kind of file where its platform expects it: Apple's folders on
-macOS, the XDG base directories on Linux, `%APPDATA%` and `%LOCALAPPDATA%` on Windows. Going against a platform's
-conventions costs in ways the tools can't control (backups of caches and logs, cleaners and uninstallers that miss the
-files, logs missing from Console); handling the differences is code the tools own.
+macOS, the XDG base directories on Linux, `%LOCALAPPDATA%` on Windows; the config in `~/.config/pi` on macOS and
+Windows too. Going against a platform's conventions costs in ways the tools can't control (backups of caches and logs,
+cleaners and uninstallers that miss the files, logs missing from Console); handling the differences is code the tools
+own.
 
 This table is the one statement of the layout. p4 (`apps/p4/src/files.ts`) and pi-env (`daemon/src/paths.rs`,
 `src/paths.ts`) implement it, and their tests check them against the shared fixture
@@ -15,12 +16,12 @@ the Mac app's own files (the app) and the command-line install (pi.dev's install
 
 A Pi is one person's p4 server; `<name>` is its name, `default` unless chosen. A folder named after a Pi uses the
 name exactly (Pi names are lower case). The folders the tools name themselves are Title Case on macOS and Windows,
-lower case on Linux.
+lower case on Linux and in the config family folder everywhere (it follows the XDG spelling).
 
 | What | macOS | Linux and Android | Windows |
 | --- | --- | --- | --- |
-| Config any Pi tool may read, the config family folder (`plugins/` every Pi loads) | `~/.config/pi` | `$XDG_CONFIG_HOME/pi` | `%APPDATA%\Pi` |
-| A Pi's own config (`pi.json`, `plugins/`) | `~/.config/pi/server/<name>` | `$XDG_CONFIG_HOME/pi/server/<name>` | `%APPDATA%\Pi\Server\<name>` |
+| Config any Pi tool may read, the config family folder (`plugins/` every Pi loads) | `~/.config/pi` | `$XDG_CONFIG_HOME/pi` | `%USERPROFILE%\.config\pi` |
+| A Pi's own config (`pi.json`, `plugins/`) | `~/.config/pi/server/<name>` | `$XDG_CONFIG_HOME/pi/server/<name>` | `%USERPROFILE%\.config\pi\server\<name>` |
 | A Pi's data (stores, sign-ins, sockets) | `~/Library/Application Support/Pi/Pis/<name>` | `$XDG_DATA_HOME/pi/pis/<name>` | `%LOCALAPPDATA%\Pi\Pis\<name>` |
 | A Pi's state (its log, `logs/server.log`) | `~/Library/Logs/Pi/Pis/<name>` | `$XDG_STATE_HOME/pi/pis/<name>` | `%LOCALAPPDATA%\Pi\Logs\Pis\<name>` |
 | A Pi's cache (Node's compile cache) | `~/Library/Caches/Pi/Pis/<name>` | `$XDG_CACHE_HOME/pi/pis/<name>` | `%LOCALAPPDATA%\Pi\Cache\Pis\<name>` |
@@ -32,9 +33,11 @@ lower case on Linux.
 
 - **The variables.** On Linux and Android each `XDG_*_HOME` that is an absolute path moves its kind; unset, empty or
   relative, its default is used (`~/.config`, `~/.local/share`, `~/.local/state`, `~/.cache`). On Windows the same
-  holds for `APPDATA` and `LOCALAPPDATA` (defaults `<home>\AppData\Roaming`, `<home>\AppData\Local`). macOS reads no
-  variable: an app started from Finder does not see a shell's variables, and the Mac app and `p4` in Terminal must find
-  one Pi in one place. Every other POSIX system follows Linux.
+  holds for `LOCALAPPDATA` (default `<home>\AppData\Local`); the config reads no variable (`APPDATA` names no Pi
+  folder): it is `.config\pi` in the home, one tree with macOS's and Linux's default, made in one go (Explorer makes
+  no folder named `.config` by hand). macOS reads no variable: an app started from Finder does not see a shell's
+  variables, and the Mac app and `p4` in Terminal must find one Pi in one place. Every other POSIX system follows
+  Linux.
 - **pi-env reads no `XDG_*` variable.** Its folders are the Linux defaults, whatever the variables say: its commands
   run from login shells, plain `ssh host command`s, cron and service managers, which set the variables differently or
   not at all, and each must find the one enrollment (one shell's install would otherwise enroll the machine again,
@@ -55,7 +58,7 @@ lower case on Linux.
   folder. The config holds no data and no secret: it is the part a person may keep in a dotfiles repository.
 - **The Pis of a machine** are the folders with a Pi's name in the Pis' data folder (`…/Pi/Pis`, `…/pi/pis`). The
   vault's key folders (`.<name>.secrets-key-*`) lie beside a Pi's data folder there.
-- **The `Pis`, `Server` and `Env` levels** keep each tool's folders apart under the family folder: a Pi may be named
+- **The `Pis`, `server` and `Env` levels** keep each tool's folders apart under the family folder: a Pi may be named
   `env` or `tools`.
 - **pi-env deployed over SSH** to another machine goes where that machine's system puts it: pi-env's probe reports
   the remote system, its home and (Windows) `LOCALAPPDATA`, and the column of that system applies. The binary is `pi-env-<content hash>` (`.exe` on Windows) in the Tools folder.

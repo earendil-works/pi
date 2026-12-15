@@ -6,6 +6,10 @@
 
 - `pi-env http --token <hex>`: a mode that makes HTTP/1.1 requests from the machine it runs on (servers on its `localhost` or inside its VPN), over the wire protocol with an `http` operation: the response head and streamed body as events, cancellation, Node's error codes, the operating system's trust store, `https_proxy`/`http_proxy`/`no_proxy`, and idle connections reused for 30 s (`docs/http.md`). `connectionFetch(connection, options)` returns a standard `fetch` whose requests leave from that machine, starting the program at the first request and again after it ended; `openHttp(connection, options)` starts one program. Response bodies flow within a 1 MiB window the client grants as it reads (`httpCredit`), loopback hosts never go through a proxy, and `timeoutMs` is one deadline up to the response head. `hello` reports `exe`, the daemon binary's full path (`RemoteInfo.exe`).
 
+### Changed
+
+- `piFoldersOn` puts the config family folder on Windows in `<home>\.config\pi`, as on macOS, instead of `%APPDATA%\Pi`; `APPDATA` is no longer read (`docs/paths.md`).
+
 ### Fixed
 
 - A daemon that takes longer than 30 s to answer `hello` (a VM booting without KVM, say) no longer fails with `pi-env connection timed out`: the 30 s silence limit starts after `hello`, and only the 60 s start limit bounds the start ([#12648](https://github.com/earendil-works/pi/issues/12648)).
