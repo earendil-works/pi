@@ -1,19 +1,23 @@
 // The coding app's start screen (`start-composer.tsx`) on page stand-ins (`coding-stand-ins.tsx`), at a phone's width
 // and a desktop's: placed by another app through its token (`StartComposer`, `test/plugins/coding-start-probe`), the
 // session its first message made goes to the app's `onStarted`, the address left alone, the message sent into that
-// session's conversation (`test/conversation-stand-in.ts`). The privacy, the Defaults' wait and the first-login submit
-// in a browser on the real server: `start-composer.test.ts` (ERNDL-1768).
+// session's conversation (`test/conversation-stand-in.ts`); mentions dragged over it, away from its field, show the drop
+// zone and go into its composer (files dropped: `plugins/transcript/test/attach.test.ts`). The privacy, the Defaults'
+// wait and the first-login submit in a browser on the real server: `start-composer.test.ts` (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { constant, BACKGROUND_CONTEXT as context, sessionOf } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
+import type { MentionPart, MentionTypeName } from "@earendil-works/p4/v1/mentions";
 import { SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import { insertText, type PageStandIns, standIn } from "@earendil-works/p4/v1/testing/page";
-import { waitFor } from "@testing-library/dom";
+import { dragMentions } from "@earendil-works/p4/v1/web/mentions";
+import { fireEvent, waitFor } from "@testing-library/dom";
 import { codingStandIns, P3, PI, sessionModels, sessionPlace } from "../../../test/coding-stand-ins.tsx";
 import { type ConversationStandIn, conversationStandIn } from "../../../test/conversation-stand-in.ts";
+import { dragData } from "../../../test/drag-data.ts";
 import { pathTo } from "../../../test/page-tools.ts";
 import startProbe from "../../../test/plugins/coding-start-probe/web.tsx";
 
@@ -59,34 +63,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 
 	describe(`the start screen placed by another app (${form})`, () => {
 		it(`placed by another app, hands the session it started to onStarted and leaves the address (${form})`, async () => {
-			conversations = await conversationStandIn(sessionOf(MADE), context);
-			const address = `${pathTo([PI, P3])}?app=p4-coding-start-probe.app`;
-			page = await codingStandIns(
-				{
-					address,
-					viewport,
-					facets: [{ name: "coding-start-probe", facet: startProbe }],
-					thingsInP3: [{ thing: defaults, kind: SessionDefaultsKind.name, name: "Defaults", ticks: ["read"] }],
-					kinds: [SessionDefaultsKind],
-					conversations: [conversations],
-					serve: [
-						standIn(SessionDefaultsKind, ({ answer }) => ({
-							defaults: () => constant({ model: MODEL, shared: true, location: null, opensWith: null }),
-							setFields: (args, ctx) => answer("setFields", args, ctx),
-						})),
-						sessionModels(),
-					],
-					// The make makes the session in p3, as the server would; its first message is taken.
-					answers: (call) => {
-						if (call.method === "makeWorkspace") {
-							page!.behavior.addChild(P3, sessionPlace(MADE, "Started elsewhere"));
-							return { workspace: MADE };
-						}
-						return call.method === "submit" ? null : undefined;
-					},
-				},
-				context,
-			);
+			page = await placed(viewport);
 			const moves = page.log.moves.length;
 			const field = await present(FIELD);
 			await page.user.click(field);
@@ -109,8 +86,71 @@ for (const viewport of [PHONE, DESKTOP]) {
 					"the message sent into it",
 				),
 			);
-			assert.deepEqual([page.history.url, page.log.moves.length], [address, moves], "nothing navigated");
+			assert.deepEqual([page.history.url, page.log.moves.length], [ADDRESS, moves], "nothing navigated");
+			assert.deepEqual(page.errors, []);
+		});
+
+		it(`takes mentions dropped on it, away from the field, into its composer, as a session's conversation does (${form})`, async () => {
+			page = await placed(viewport);
+			const field = await present(FIELD);
+			const data = dragData();
+			dragMentions(data as DataTransfer, { from: P3, mentions: [FILE] }, "/w/a.txt");
+			// Over the heading, away from the field: the start composer is the zone.
+			fireEvent.dragOver(await present("[data-coding-start-composer] h2"), { dataTransfer: data });
+			await waitFor(() =>
+				assert.equal(
+					document.querySelector("[data-attach-drop-scrim]")?.getAttribute("data-attach-drop-scrim"),
+					"mentions",
+				),
+			);
+			fireEvent.drop(field, { dataTransfer: data });
+			await waitFor(() => assert.ok(field.textContent?.includes("a.txt"), "the dropped file's chip in the field"));
 			assert.deepEqual(page.errors, []);
 		});
 	});
+}
+
+/** A file's mention as the Files pane's rows drag it. */
+const FILE: MentionPart = {
+	kind: "mention",
+	type: "pi.files.file" as MentionTypeName,
+	subject: { machine: "m1", path: "/w/a.txt" },
+	label: "a.txt",
+};
+
+/** Where another app places the start screen: p3 in the probe app. */
+const ADDRESS = `${pathTo([PI, P3])}?app=p4-coding-start-probe.app`;
+
+/**
+ * The start screen placed by the probe app at p3 at `viewport`, p3's Defaults with `MODEL`; a send makes `MADE` there,
+ * as the server would, and its first message is taken.
+ */
+async function placed(viewport: Viewport): Promise<PageStandIns> {
+	conversations = await conversationStandIn(sessionOf(MADE), context);
+	const opened: PageStandIns = await codingStandIns(
+		{
+			address: ADDRESS,
+			viewport,
+			facets: [{ name: "coding-start-probe", facet: startProbe }],
+			thingsInP3: [{ thing: defaults, kind: SessionDefaultsKind.name, name: "Defaults", ticks: ["read"] }],
+			kinds: [SessionDefaultsKind],
+			conversations: [conversations],
+			serve: [
+				standIn(SessionDefaultsKind, ({ answer }) => ({
+					defaults: () => constant({ model: MODEL, shared: true, location: null, opensWith: null }),
+					setFields: (args, ctx) => answer("setFields", args, ctx),
+				})),
+				sessionModels(),
+			],
+			answers: (call) => {
+				if (call.method === "makeWorkspace") {
+					opened.behavior.addChild(P3, sessionPlace(MADE, "Started elsewhere"));
+					return { workspace: MADE };
+				}
+				return call.method === "submit" ? null : undefined;
+			},
+		},
+		context,
+	);
+	return opened;
 }

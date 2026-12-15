@@ -9,7 +9,9 @@
 // place, goes into that session (kept for the page's life, so the screen closing keeps it); a new one is made only once
 // that one takes no message from the reader. Several sends may be on their way at once. A chip naming another place
 // moves nothing (the agent moves itself if asked). Keyed by its place, so a host moving it to another place starts it
-// afresh.
+// afresh. It is a drop zone (`AttachDrop`) from its mark to its field, as a session's conversation is: files dropped,
+// pasted or picked upload where the session will work (the composer's `attach` part, given the place and the location
+// shown).
 
 import { Heading } from "@earendil-works/elanor-react";
 import {
@@ -47,7 +49,7 @@ import {
 	useMainConversation,
 	useNearestDefaults,
 } from "@earendil-works/p4/v1/web/sessions";
-import { Composer } from "@earendil-works/p4/v1/web/transcript";
+import { AttachDrop, Composer, type ComposerHandle } from "@earendil-works/p4/v1/web/transcript";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import styles from "./coding.module.css";
 import type { StartComposerProps } from "./contract.web.ts";
@@ -213,31 +215,42 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 	);
 	// Where the composer writes: the chosen place, its completions' files where the session would work there.
 	const writes = useMemo(() => ({ workspace: where }), [where]);
+	// The composer files and mentions dropped on the start composer go to, as on a session's conversation.
+	const composer = useRef<ComposerHandle>(null);
 	return (
-		<div className={styles.startComposer} data-coding-start-composer={place}>
-			<div className={styles.startHead}>
-				<PiMark size={52} />
-				<Heading level={2}>{t("whatToDo")}</Heading>
-				<span className={styles.startPlaces}>
-					<PlacePicker onChange={setWhere} root={root} value={where} />
-					{shownLocation === undefined ? null : (
-						<LocationPicker
-							look="pill"
-							onChange={(next) => setPicked({ at: where, location: next })}
-							value={shownLocation}
-							workspace={where}
-						/>
-					)}
-				</span>
-				{/* Why no session starts at this place (Where stays, to pick another). */}
-				<ErrorLine text={start.kind === "refused" ? start.error : undefined} />
+		<AttachDrop to={composer}>
+			<div className={styles.startComposer} data-coding-start-composer={place}>
+				<div className={styles.startHead}>
+					<PiMark size={52} />
+					<Heading level={2}>{t("whatToDo")}</Heading>
+					<span className={styles.startPlaces}>
+						<PlacePicker onChange={setWhere} root={root} value={where} />
+						{shownLocation === undefined ? null : (
+							<LocationPicker
+								look="pill"
+								onChange={(next) => setPicked({ at: where, location: next })}
+								value={shownLocation}
+								workspace={where}
+							/>
+						)}
+					</span>
+					{/* Why no session starts at this place (Where stays, to pick another). */}
+					<ErrorLine text={start.kind === "refused" ? start.error : undefined} />
+				</div>
+				<FirstLogin workspace={where} />
+				<Composer
+					draft={`start/${place}`}
+					footer={footer}
+					location={shownLocation}
+					ref={composer}
+					send={send}
+					where={writes}
+				/>
+				{firsts.map((first) => (
+					<FirstSend first={first} key={first.requestId} onStarted={onStarted} />
+				))}
 			</div>
-			<FirstLogin workspace={where} />
-			<Composer draft={`start/${place}`} footer={footer} location={shownLocation} send={send} where={writes} />
-			{firsts.map((first) => (
-				<FirstSend first={first} key={first.requestId} onStarted={onStarted} />
-			))}
-		</div>
+		</AttachDrop>
 	);
 }
 

@@ -335,7 +335,8 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
   { replaces: true })`).
 - **The start composer** is a token too, `StartComposer` (`/v1/web/coding`): another app places it to start sessions
   as the coding app's start screen does, with `onStarted` getting the session its first message made (left out, the
-  session opens in its app; `test/plugins/coding-start-probe`).
+  session opens in its app; `test/plugins/coding-start-probe`). It is the session composer's equal: its parts, the
+  attachments among them (uploaded where the session will work), and a drop zone from its mark to its field.
 - **The session frame** is a token too, `SessionFrame` (`/v1/web/coding`, `{ session }`): another app places a whole
   session in its pane as the coding app shows it (header, area with its side views, subagents' bar, Things · N,
   composer), its header at the frame's top, not in the window's title bar. Its focused view and conversation are its
