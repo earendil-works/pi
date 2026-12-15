@@ -79,9 +79,12 @@ function scrollerOf(element: HTMLElement): HTMLElement | undefined {
 function blocksOf(content: HTMLElement): HTMLElement[] {
 	const root = content.firstElementChild;
 	if (root === null) return [];
-	return [...root.children]
-		.flatMap((block) => [...(LIST.test(block.tagName) ? block.children : [block])])
-		.filter((block): block is HTMLElement => block instanceof HTMLElement);
+	return (
+		[...root.children]
+			.flatMap((block) => [...(LIST.test(block.tagName) ? block.children : [block])])
+			// The hidden markers before the blocks (`source-range.ts`) take no room and say nothing: no block.
+			.filter((block): block is HTMLElement => block instanceof HTMLElement && !block.hidden)
+	);
 }
 
 /** The block at the top of `scroller` among `content`'s and the heading at or above it. */
