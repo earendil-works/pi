@@ -1,11 +1,11 @@
 // `ForwardsOn { workspace, forwards, machine }` on the server: a machine's forwards, live, as its kind's carrier keeps
-// them, through one private object per machine (`MachinePorts`, shared by every reader): Chord's `self.follow` over the
-// carriers registry (a carrier changing, by a reload, attaches again), its status a derive, its forwards an ordered
-// source by port told as the splices of the forwards that changed (`sortedSplices`: an unchanged forward keeps its row
-// and sends nothing). `ForwardsOn` is admitted while the caller has Read on the port forwards thing at the place and
-// sees the machine there, both from what the place gives them (`givesTo`, live: a role taken away ends the hold); the
-// admission carries the machine's kind, so the follow never asks the caller. A kind without a carrier has none
-// (`none`).
+// them, through one private object per machine (`MachinePorts`) shared by every reader. It follows the carriers
+// registry, so a carrier changing by a reload attaches again. Only the forwards that changed are told
+// (`sortedSplices`): an unchanged forward keeps its row and sends nothing.
+//
+// Admission (Read on the port forwards thing at the place, the machine seen there) comes from what the place gives
+// (`givesTo`, live: a role taken away ends the hold) and carries the machine's kind, so the follow never asks the
+// caller.
 
 import {
 	type Admission,

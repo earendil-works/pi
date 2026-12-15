@@ -2,7 +2,8 @@
 // folders through): each folder's rows answered by the test (`answer`: its entries, held back, or a failure), counted
 // per read, served as the server serves them: one source per folder and listing kind, read once while a list reads it,
 // `more` a wider window (no read), `refresh` a new read, a failed read the status's value (its rows kept), in the
-// words the test gives.
+// words the test gives. A listing without `hidden` leaves out every dotted name (the real one keeps a project's own:
+// the files plugin's server tests pin its rule).
 
 import {
 	allow,
@@ -33,7 +34,7 @@ const testNames = plugin("test");
 /** A folder's rows as the test's machine reads them, and how the read stands. */
 const TestFolderRows = testNames.local("folder-rows", {
 	version: 1,
-	params: { path: str(), folders: bool() },
+	params: { path: str(), folders: bool(), hidden: bool() },
 	members: { rows: FolderEntryOrder, status: FolderRead, refresh: method(obj({})) },
 });
 
@@ -59,14 +60,14 @@ export function servedFolders(
 ): StandIn {
 	return {
 		serve: (host) => {
-			host.serve(TestFolderRows, ({ path, folders }, self) => {
+			host.serve(TestFolderRows, ({ path, folders, hidden }, self) => {
 				const status = self.writable<FolderRead>({ kind: "reading" });
 				let rows: FolderEntry[] = [];
 				let attached: FollowObserver<FolderEntry[]> | undefined;
 				const read = async (): Promise<FolderEntry[] | undefined> => {
 					asked.push(`entries ${path}`);
 					try {
-						const next = rowsOf(await answer(path), folders);
+						const next = rowsOf(await answer(path), { folders, hidden });
 						status.set({ kind: "read", count: next.length });
 						return next;
 					} catch (error) {
@@ -99,8 +100,8 @@ export function servedFolders(
 			});
 			host.serve(
 				FolderListing,
-				({ path, folders }, _principal, _admitted, self) => {
-					const source = self.get(TestFolderRows, { path, folders });
+				({ path, folders, hidden }, _principal, _admitted, self) => {
+					const source = self.get(TestFolderRows, { path, folders, hidden });
 					const list = self.list("entries", source.rows, { first: FILES_PAGE });
 					return {
 						entries: list.value,
@@ -118,10 +119,14 @@ export function servedFolders(
 	};
 }
 
-/** `entries` as a listing's rows, in its order (only the folders with `folders`). */
-function rowsOf(entries: readonly FileEntry[], folders: boolean): FolderEntry[] {
+/** `entries` as a listing's rows, in its order (only the folders with `folders`; dotted names only with `hidden`). */
+function rowsOf(
+	entries: readonly FileEntry[],
+	shown: { readonly folders: boolean; readonly hidden: boolean },
+): FolderEntry[] {
 	return entries
-		.filter((each) => !folders || each.kind === "directory")
+		.filter((each) => !shown.folders || each.kind === "directory")
+		.filter((each) => shown.hidden || !each.name.startsWith("."))
 		.map((each) => ({ ...each, bucket: each.kind === "directory" ? 0 : 1 }))
 		.sort((a, b) => FolderEntryOrder.compare(a, b));
 }

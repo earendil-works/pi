@@ -1,13 +1,9 @@
-// The session's terminal screens as the Terminals pane's parts read them, each part only what it shows. The screens
-// come as one list (`Terminals.screens`: every held terminal's, an ended one's with the title it had last, until its
-// row goes), which the pane's holder reads (its hold's first answer carries it) and gives the parts by context
-// (`PaneScreensProvider`), beside the titles and the pane's memory of what the person saw: React carries a context's
-// new value to its readers in the holder's own render, past the pane, which doesn't render on it, so a screen update is
-// one commit. Each reader is a small component that picks its answer (`useTitles`, `useUnseen`, `useReachable`: the
-// same object while it is unchanged) and hands it to the memo part that draws it, which renders only when its answer
-// changed. Render writes nothing shared: the titles are the screens' (one map while they are the same, kept as the
-// holder's state), and what the person saw (`unseen.ts`) is written once a commit is in, at the time sampled once for
-// that update.
+// The session's terminal screens as the Terminals pane's parts read them, each part only what it shows.
+// The pane's holder gives them by context (`PaneScreensProvider`): React carries a context's new value to its readers
+// in the holder's own render, past the pane, which doesn't render on it, so a screen update is one commit. Each reader
+// picks its answer (the same object while it is unchanged) and hands it to a memo part, which renders only when its
+// answer changed. Render writes nothing shared: what the person saw (`unseen.ts`) is written once a commit is in, at
+// the time sampled once for that update.
 
 import { createContext, createElement, type ReactNode, useContext, useLayoutEffect, useMemo, useState } from "react";
 import type { TerminalId } from "./contract.ts";

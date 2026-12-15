@@ -1,12 +1,9 @@
-// A prompt template's arguments filled in, by pi's rules (pi's `docs/prompt-templates.md`, "Arguments"): the
-// arguments a person typed are split as a shell would (quotes start only at an argument's start, so `doesn't` stays a
-// word; a quote with no closing match is text; inside quotes a backslash keeps the same quote character), then the
-// template's `$1`, `$@`, `$ARGUMENTS`, `${N:-default}`, `${@:-default}`, `${@:N}` and `${@:N:L}` are replaced, once:
-// an argument or default holding a placeholder stays as written. Two things pi doesn't do: the arguments no
-// placeholder uses are kept, on a line of their own after the filled text, in the order typed (pi drops them); and a
-// chip's words (`@label`, a span of the arguments) are one piece of text inside an argument, never split or read for
-// quotes, whose place in the filled text is reported: where its argument first appears, or in the line of unused
-// ones, so each chip lands exactly once. Pure.
+// A prompt template's arguments filled in, by pi's rules (pi's `docs/prompt-templates.md`, "Arguments"). Pure.
+// Quotes start only at an argument's start, so `doesn't` stays a word. Placeholders are replaced once: an argument or
+// default holding a placeholder stays as written. Two things pi doesn't do: the arguments no placeholder uses are kept,
+// on a line of their own after the filled text, in the order typed (pi drops them); and a chip's words are one piece
+// of text inside an argument, never split or read for quotes, whose place in the filled text is reported, so each chip
+// lands exactly once.
 
 /** A chip's words in the arguments: from `at` to `end` (offsets into the arguments' text). */
 export type Span = { readonly at: number; readonly end: number };
@@ -80,7 +77,9 @@ export function fillTemplate(body: string, args: string, spans: readonly Span[])
 	return { text, spans: landed };
 }
 
-/** `args` split into arguments as a shell would, by pi's quoting rules, each of `spans` text of one (the file's head). */
+/**
+ * `args` split into arguments as a shell would, by pi's quoting rules, each of `spans` text of one (the file's head).
+ */
 function splitArgs(args: string, spans: readonly Span[]): Arg[] {
 	const spanAt = new Map(spans.map((span, index) => [span.at, { index, end: span.end }]));
 	const split: Arg[] = [];

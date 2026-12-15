@@ -1,9 +1,11 @@
-// The composer's notice and state from the placing view (`composer.tsx`, `ComposerProps.notice` and `state`) on page
-// stand-ins: read by their words, so a placing view that renders again with new objects of the same words (each piece
-// of a streaming answer) renders not the composer's root; new words show; the notice's × calls the newest `onClose`.
+// The placing view's header and its notice in the composer (`composer.tsx`, `ComposerProps.header` and `notice`) on
+// page stand-ins: its header above the field first, before the composer's own notices; the notice read by its words,
+// so a placing view that renders again with new objects of the same words (each piece of a streaming answer) and the
+// same header renders not the composer's root; new words show; the notice's × calls the newest `onClose`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { Notice } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
@@ -16,27 +18,30 @@ const anna = ids.person("anna");
 /** Where the composer is: a workspace, no session. */
 const WHERE = { workspace: pi };
 
-describe("the composer's notice and state", () => {
+/** The placing view's header, a notice, one element across renders, as a placing view memoizes it. */
+const HEADER = (
+	<Notice.Root data-composer-state="" live={false} semantic="warning">
+		<Notice.Title>No model to answer</Notice.Title>
+	</Notice.Root>
+);
+
+describe("the placing view's header and notice", () => {
 	let page: PageStandIns;
-	const nativeAbort = globalThis.AbortController;
 
 	beforeEach(async () => {
 		page = await pageStandIns(
 			{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" }, as: { person: anna, name: "Anna" } },
 			context,
 		);
-		// Elanor's parts add listeners with an AbortSignal: jsdom takes only its own realm's.
-		globalThis.AbortController = window.AbortController;
 		// jsdom has no animations; the composer's scroller asks for them.
 		Element.prototype.getAnimations = () => [];
 	});
 
 	afterEach(async () => {
 		await page.close(context);
-		globalThis.AbortController = nativeAbort;
 	});
 
-	it("new objects of the same words render not the composer's root; new words show; × calls the newest onClose", async () => {
+	it("its header comes first; new objects of the same words render not the composer's root; new words show; × calls the newest onClose", async () => {
 		const closed: string[] = [];
 		const view = (pass: string, text: string) => (
 			<MessageComposer
@@ -44,12 +49,16 @@ describe("the composer's notice and state", () => {
 				where={WHERE}
 				send={async () => null}
 				notice={{ text, onClose: () => closed.push(pass) }}
-				state={{ text: "No model to answer", live: false }}
+				header={HEADER}
 			/>
 		);
 		page.render(view("first", "Refused"));
-		await waitFor(() => assert.ok(document.querySelector("[data-composer-state]") !== null));
 		await waitFor(() => assert.ok(document.body.textContent?.includes("Refused")));
+		assert.deepEqual(
+			[...document.querySelectorAll("[data-composer-state], [data-notice]")].map((notice) => notice.textContent),
+			["No model to answer", "Refused"],
+			"the placing view's header first, then its notice",
+		);
 		page.rendered("DraftRoot");
 		page.render(view("second", "Refused"));
 		await new Promise((resolve) => setTimeout(resolve, 20));

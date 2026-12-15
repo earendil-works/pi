@@ -1,8 +1,6 @@
-// What Files' two routes share at their start (the download and the upload): the address's workspace, machine and
-// path (`downloadPath`, `uploadPath`) checked against their schemas (a trust boundary: the URL), `Files` held as the
-// request's person (the machine rule admits: 403 when it doesn't), the hold watched so a loss of it aborts the transfer
-// (`abortWhenLost`), and the machine reached. The transfer's context carries that abort into every call on the
-// machine; `release` gives the hold back, once.
+// What Files' download and upload routes share at their start: the address checked, `Files` held, the machine reached.
+// The address is checked against its schema: a trust boundary (the URL). The hold is watched so a loss of it aborts the
+// transfer; the transfer's context carries that abort into every call on the machine.
 
 import {
 	type Context,

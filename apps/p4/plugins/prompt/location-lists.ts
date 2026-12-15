@@ -1,14 +1,10 @@
-// What the prompt plugin's server lists of a location share (`AgentsFilesList`, `SkillsList`, `TemplatesList`): one
-// server-local object per location finds what is there once for every holder (`followLocation`), however many people,
-// places and sessions hold the list, and each list admits by the machine rule (`admitByMachineRule`, for people and
-// agents `admitPartiesByMachineRule`). Following a location: the machine is
-// reached through the keeper (`MachineConnections`); what a look reads is watched before the look, and looked at again
-// after each report (a file created, changed or removed, a watcher started anew after a lost connection, one that
-// stopped for good) and each change of the keeper's machines. A watcher stops for good when the keeper drops its
-// connection (the machine's data changed, its plugin reloaded): the next reach gives a new host, which is watched anew;
-// on the same host the list stays as last found until the keeper changes, as where a machine can't watch. A machine
-// that can't be reached shows `failed` until the keeper's next change. The objects linger a minute after their last
-// holder, so Settings or the composer opened again finds them warm.
+// What the prompt plugin's server lists of a location share (`AgentsFilesList`, `SkillsList`, `TemplatesList`).
+// One server-local object per location finds what is there once for every holder, however many hold the list; each
+// list admits by the machine rule. What a look reads is watched before the look, and looked at again after each report
+// and each change of the keeper's machines. A watcher stops for good when the keeper drops its connection: the next
+// reach gives a new host, watched anew; on the same host the list stays as last found until the keeper changes. A
+// machine that can't be reached shows `failed` until the keeper's next change. The objects linger a minute after their
+// last holder, so Settings or the composer opened again finds them warm.
 
 import {
 	type Admission,
@@ -131,8 +127,8 @@ export async function followLocation<F extends { readonly kind: "found" }>(
 						const found = await look.look(host, folder, ctx);
 						next = found;
 						if (look.sameWatch?.(watched.found, found) === false) {
-							// It reached beyond the watchers' cover (a link, a new root): new watchers, then a look again, so a
-							// change between the look and them is seen.
+							// It reached beyond the watchers' cover (a link, a new root): new watchers, then a look
+							// again, so a change between the look and them is seen.
 							await stop(watched);
 							watched = { host, found, stops: await look.watch(host, folder, found, reported, ctx) };
 							reported();

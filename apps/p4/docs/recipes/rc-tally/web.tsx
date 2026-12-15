@@ -37,7 +37,7 @@ export default defineFacet((_host, self) => {
 	// Its object names no tally: the arguments hold only its id, which no reader should read ("Counted 01K…"). Its
 	// summary says what happened; a result is for something made for the reader (a file, an artifact): none here.
 	toolCard(self, ADD_TOOL, {
-		describe: () => ({ label: { kind: "edit", verb: messages.message("cardCounted"), object: undefined } }),
+		describe: () => ({ kind: "edit", verb: messages.message("cardCounted"), object: undefined }),
 		summary: (count) => ({ message: messages.message("cardCountedTimes", count), count }), // "Counted 3 times"
 	});
 	entryRenderer(self, TallyNote, ({ entry }) => <p>{`${entry.data.from}: ${entry.data.text}`}</p>);

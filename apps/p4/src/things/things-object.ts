@@ -1,11 +1,5 @@
-// The things layer's promised server objects (target §2, §4, §10, §21): `Things`, through which server code of any
-// plugin makes a thing or a workspace (`makeThing`, `makeWorkspace`, typed by the kind), deletes, renames and names a
-// thing wherever it lives, finds the machine's owner, asks a caller's answer now and
-// whether workspaces are archived, puts the Pi in a restore and ends it (`beginRestore`, `endRestore`: no change taken
-// meanwhile, `restores.ts`), offers its app as the install's default (`offerDefaultApp`), `thingIdFor` (the id
-// of a thing kept with a key, `keyed-make.ts`), and `People`, persons'
-// names (a facade over the store's named query, ERNDL-1290) and the people writes of a sign-in. Both trusted, server
-// code only: the store they forward to checks no caller.
+// The things layer's promised server objects (target §2, §4, §10, §21): `Things`, `People`, `HasWorkspaceOfKind`.
+// All trusted, server code only: the store they forward to checks no caller.
 
 import type {
 	Context,
@@ -15,15 +9,26 @@ import type {
 	P4Principal,
 	Reference,
 	Static,
+	Watchable,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { People, type RowFactsArgs, Things, ThingsStore, WorkspaceKindOf } from "./contract.server.ts";
+import {
+	AccessHandles,
+	attachToWorld,
+	HasWorkspaceOfKind,
+	People,
+	type RowFactsArgs,
+	Things,
+	ThingsStore,
+	WorkspaceKindOf,
+} from "./contract.server.ts";
 import type { Source } from "./contract.ts";
 import { derivedId } from "./keyed-make.ts";
 import type { IdOf, ThingKind } from "./kind.ts";
+import { attachPulsed } from "./pulse-reads.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
-/** Serves `Things`, `People` and `WorkspaceKindOf` on `host`. */
+/** Serves `Things`, `People`, `WorkspaceKindOf` and `HasWorkspaceOfKind` on `host`. */
 export function serveThingsObjects(host: FacetHost<P4Principal>): void {
 	host.serve(Things, (_params, self) => {
 		const store = self.get(ThingsStore, {});
@@ -60,6 +65,28 @@ export function serveThingsObjects(host: FacetHost<P4Principal>): void {
 	host.serve(WorkspaceKindOf, ({ workspace }, self) => {
 		const line = self.liveQuery(self.get(ThingsStore, {}).workspaces.one, { workspace }, { first: 1 });
 		return { kind: self.derive([line], ([{ rows }]) => rows[0]?.kind ?? null) };
+	});
+	host.serve(HasWorkspaceOfKind, ({ kind }, self) => {
+		const handles = self.registry(AccessHandles);
+		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
+		self.retryOn(handles);
+		const store = self.get(ThingsStore, {});
+		return {
+			// The method's rule, read again at each pulse of the kind's lines (`pulse-reads.ts`).
+			exists: self.follow<boolean>((observer, ctx) =>
+				attachToWorld(
+					handles,
+					(handle) =>
+						attachPulsed(
+							(pulses) => handle.kindPulse(kind, pulses, ctx),
+							(context) => store.hasWorkspaceOfKind({ kind }, context),
+							observer,
+							ctx,
+						),
+					ctx,
+				),
+			) as Watchable<boolean>,
+		};
 	});
 	host.serve(People, (_params, self) => {
 		const store = self.get(ThingsStore, {});

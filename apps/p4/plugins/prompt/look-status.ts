@@ -1,5 +1,4 @@
-// How a location's look stands, as the prompt plugin's location lists say it (`SkillsList`, `TemplatesList`,
-// `AgentsFilesList`): data only, for the server, the worker and the page.
+// How a location's look stands, as the prompt plugin's location lists say it.
 
 import { oneOf, type Static } from "@earendil-works/p4/v1";
 

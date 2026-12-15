@@ -1,9 +1,6 @@
-// `TemplatesList` served on the server, and behind it one server-local object per location (`TemplatesAt`) that finds
-// the location's prompt templates once for every holder (`templates-found.ts`), following the location as every list
-// of the plugin does (`location-lists.ts`): the machine reached through the keeper, its templates folders watched
-// before a look (where its environment can), a look again after each report and each change of the keeper's machines.
-// The list admits a person with Use on the machine at the workspace and a session's agents with Work there (the machine
-// rule), with the machine's kind as its admission.
+// `TemplatesList` served on the server, over one server-local object per location (`TemplatesAt`) that finds its
+// prompt templates once for every holder. The templates folders are watched before a look (where the environment
+// can). Admitted by the machine rule, with the machine's kind as its admission.
 
 import { type Admission, deny, type FacetHost, KindName, type P4Principal } from "@earendil-works/p4/v1";
 import { MachineConnections } from "@earendil-works/p4/v1/server/environments";

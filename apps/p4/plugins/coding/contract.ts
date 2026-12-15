@@ -1,6 +1,5 @@
-// The coding plugin's contract (`@earendil-works/p4/v1/coding`, target §8, §20): its workspace kind, a project, with a
-// start folder. Data only: no app is named here (the coding app is a global app, `web.tsx`), the hooks are
-// `server.ts`'s and the looks `web.tsx`'s.
+// The coding plugin's contract (`@earendil-works/p4/v1/coding`, target §8, §20): its workspace kind, a project.
+// Data only: no app is named here (the coding app is a global app).
 
 import { bool, editor, obj, opt, type Static, str, TypedPath } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";

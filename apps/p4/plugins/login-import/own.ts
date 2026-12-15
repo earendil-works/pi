@@ -64,8 +64,8 @@ export type Found = Static<typeof Found>;
  * followed by the providers plugin from its commit on.
  */
 export const LoginImport = loginImportPlugin.remote("import", {
-	// 2: rows are keys only (no subscriptions, no `method`); 3: no `made` (the providers plugin follows the logins'
-	// variables itself), the server's own variables a place of their own, a hold names its find; a page from before
+	// Rows are keys only (no subscriptions, no `method`), the server's own variables a place of their own, a hold names
+	// its find; no `made` (the providers plugin follows the logins' variables itself). A page on an older version
 	// reloads.
 	version: 3,
 	params: {},

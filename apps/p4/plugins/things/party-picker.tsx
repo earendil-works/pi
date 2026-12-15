@@ -1,9 +1,7 @@
-// The picker as the components show it (Share's Add people, a group's Add member): the one search field (`SearchField`,
-// bounded by the query's wire bound, so a paste never makes a call the host refuses), then the rows on the rows' grid
-// (`ChoiceRow`: the party's mark and name, ✓ on the one picked), a failed list's reason. Persons and groups come whole
-// and are filtered on the page as typed (the server's word rule, `matchesWords`), sorted by name: no request per
-// keystroke. The sessions' agents are read a page at a time (`useAgentsPicker`), the query debounced, More while pages
-// follow.
+// The picker as the components show it (Share's Add people, a group's Add member).
+// The search field is bounded by the query's wire bound, so a paste never makes a call the host refuses. Persons and
+// groups come whole and are filtered on the page as typed (the server's word rule): no request per keystroke. The
+// sessions' agents are read a page at a time, the query debounced. A list that failed or was refused says why.
 
 import { Stack } from "@earendil-works/elanor-react";
 import type { Context, PickerRow, WorkspaceId } from "@earendil-works/p4/v1";
@@ -11,19 +9,19 @@ import { compareNames, matchesWords } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	CheckIcon,
-	ChoiceList,
 	ChoiceRow,
+	RowList,
 	RowNote,
 	SearchField,
 	useAction,
-	useAgentsPicker,
 	useMessages,
-	usePicker,
 	type WholeHold,
 } from "@earendil-works/p4/v1/web";
+import { useAgentsPicker, usePicker } from "@earendil-works/p4/v1/web/kit";
 import { memo, type ReactNode, useMemo, useState } from "react";
 import { useDebounced } from "./debounced.ts";
 import { ErrorLine } from "./error-line.tsx";
+import { HoldError } from "./hold-error.tsx";
 import { page } from "./page-messages.ts";
 import { usePartyLabel, usePartyMark } from "./party-label.ts";
 
@@ -31,7 +29,7 @@ import { usePartyLabel, usePartyMark } from "./party-label.ts";
  * The persons and groups (`people`) or the sessions' agents (`agents`) offered in `workspace`, searched;
  * `parties: "persons"` keeps only the persons (a group's members: a group is never one); `onPick` gets the one chosen,
  * `picked` the one marked chosen; while `disabled` (a single choice's write on its way) no row takes a pick;
- * `onSearch` hears each change of the search (a pick kept by its caller is no longer what the rows show).
+ * `onSearch` hears each change of the search (a pick kept by its caller is not what the rows show).
  */
 export function PartyPicker({
 	workspace,
@@ -150,7 +148,10 @@ function AgentRows({
 	return <Rows hold={agents} key={asked} more={agents.kind === "ready" ? agents : undefined} render={render} />;
 }
 
-/** `hold`'s rows as choices, More while a paged list's rows follow, a failed list's reason, or "Nothing matches.". */
+/**
+ * `hold`'s rows as choices, More while a paged list's rows follow, a failed or refused list's reason, or "Nothing
+ * matches.".
+ */
 function Rows({
 	hold,
 	more,
@@ -162,12 +163,12 @@ function Rows({
 }) {
 	const { t } = useMessages(page);
 	const action = useAction();
-	if (hold.kind === "failed") return <ErrorLine failure={hold.error} />;
-	if (hold.kind !== "ready") return null;
+	// A list that failed or was refused says so (the hold's words, or Not available); nothing while it loads.
+	if (hold.kind !== "ready") return <HoldError hold={hold} />;
 	if (hold.rows.length === 0) return <RowNote data={{ "data-things-picker-none": "" }}>{t("noneFoundHere")}</RowNote>;
 	return (
 		<>
-			<ChoiceList>
+			<RowList>
 				{hold.rows.map(render)}
 				{more?.moreAfter === true ? (
 					<ActionRow
@@ -178,7 +179,7 @@ function Rows({
 						plain
 					/>
 				) : null}
-			</ChoiceList>
+			</RowList>
 			<ErrorLine text={action.error} />
 		</>
 	);

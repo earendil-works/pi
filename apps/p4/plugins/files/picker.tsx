@@ -1,56 +1,37 @@
-// The folder and file pickers and Browse (ERNDL-1438; the tokens `FolderPicker`, `FilePicker`, `FolderBrowse` in
-// `contract.web.ts`): one machine browsed through Files' server object (`Files { workspace, machine }`: the machine
-// rule), at the caller's folder resolved through `info` (a link, a trailing `/`, `..`), else at
-// the machine's home (`Files`' followed `home`), so every folder shown is resolved. A folder's entries are its
-// `FolderListing` (`folders.ts`: read once by the server while shown, a page shown at first, More widening it; folders
-// first, then by name); the folder picker's lists only its folders (a link sorts with the files, so a linked folder is
-// not offered: a folder reached only through a link is picked by browsing to where the link leads). Moving
-// between folders is the picker's own state, never a history step (a navigation from inside a sheet would take its
-// entry); its close button and Back close it, Back with the sheets under it (the base's stack). The folder picker picks
-// the folder shown, the file picker a file by a tap (a link resolved first: to a folder it opens). Every answer belongs
-// to the machine, the place and the open picker it was asked for: one that comes after any of them changed is dropped
-// (each place is shown by its own part, so its crumbs never show over the place before's rows), and a link's lookup to
-// the person's latest pick.
+// The folder and file pickers (`FolderPicker`, `FilePicker`): one machine browsed through `Files`.
+// The caller's folder is resolved through `info` (a link, a trailing `/`, `..`), so every folder shown is resolved. The
+// folder picker lists only folders; a link sorts with the files, so a folder reached only through a link is picked by
+// browsing to where the link leads. Hidden entries (dotfiles but a project's own) are left out until the "…" menu at
+// the crumbs shows them, the Files pane's choice too (`hidden-files.tsx`). Moving between folders is the picker's
+// own state, never a history step: a navigation from inside a sheet would take its entry.
 //
-// Its look is the folder picker's of the sessions plugin (`LocationPicker`, whose Browse… embeds it with `frame`
-// `"inline"`): the path as crumbs (`~ › code` below the machine's home, else `/ › srv`), each a tap back up; a filter over
-// the names loaded; the folder picker's first row "Use ~/code", picking the folder shown; then the entries as choice
-// rows (a folder with its ›), More while the listing goes on; loading, an empty folder and a failure (with Retry) as
-// notes. Its own sheet (`SheetFrame`: a full-screen sheet on a phone, a modal on a desktop) unless the caller's
-// popover or sheet holds it.
+// Every answer belongs to the machine, the place and the open picker it was asked for: one that comes after any of
+// them changed is dropped (each place is shown by its own part, so its crumbs never show over the place before's rows),
+// and a link's lookup to the person's latest pick.
 
 import { Button, Input, Stack, Text } from "@earendil-works/elanor-react";
-import {
-	BACKGROUND_CONTEXT,
-	fromHome,
-	isFullPath,
-	matchesWords,
-	type WorkspaceId,
-	withAbortSignal,
-	withCancel,
-} from "@earendil-works/p4/v1";
+import { fromHome, isFullPath, matchesWords, type WorkspaceId, withAbortSignal } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import {
 	CheckIcon,
 	ChevronRightIcon,
-	ChoiceList,
 	ChoiceRow,
 	DescriptionIcon,
 	FolderIcon,
 	LinkIcon,
+	RowList,
 	SheetFrame,
 	useAction,
-	useErrorText,
 	useMessages,
-	useSheet,
 } from "@earendil-works/p4/v1/web";
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Unavailable } from "./answer.tsx";
 import type { FileEntry, FolderEntry } from "./contract.ts";
-import type { BrowseProps, PickerProps } from "./contract.web.ts";
+import type { PickerProps } from "./contract.web.ts";
 import { Crumbs } from "./crumbs.tsx";
 import { useFailureText } from "./failure-text.ts";
 import { type Shown, useListings } from "./folders.ts";
+import { HiddenMenu } from "./hidden-files.tsx";
 import { type FilesAccess, HOME, NO_READ, useMachineFiles } from "./machine-files.ts";
 import { messages } from "./messages.ts";
 import styles from "./picker.module.css";
@@ -64,34 +45,6 @@ export function FolderPickerSheet(props: PickerProps) {
 export function FilePickerSheet(props: PickerProps) {
 	return <PickerSheet {...props} pick="file" />;
 }
-
-/** Browse: `FolderBrowse`'s implementation, a button opening the folder picker over the caller's sheet. */
-export function FolderBrowseButton({ workspace, machine, start, onPick }: BrowseProps) {
-	const { t } = useMessages(messages);
-	const sheet = useSheet();
-	return (
-		<>
-			<Button data-files-browse="" hierarchy="secondary" onClick={() => sheet.open(PICKER)} type="button">
-				{t("browse")}
-			</Button>
-			{sheet.isOpen(PICKER) ? (
-				<FolderPickerSheet
-					machine={machine}
-					onClose={sheet.close}
-					onPick={(folder) => {
-						onPick(folder);
-						sheet.close();
-					}}
-					workspace={workspace}
-					{...(start === undefined ? {} : { start })}
-				/>
-			) : null}
-		</>
-	);
-}
-
-/** Browse's sheet id (ids are each hook's own). */
-const PICKER = "folder-picker";
 
 /** What a picker picks. */
 type Pick = "folder" | "file";
@@ -237,22 +190,19 @@ function StartView({
 	readonly onRetry: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const errorText = useErrorText();
+	// The start's resolve, asked again for each start: one out never holds up the next.
+	const { overlap } = useAction(files);
 	const [failed, setFailed] = useState<string>();
 	useEffect(() => {
-		const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
-		files.info({ path }, context).then(
-			(resolved) => {
-				if (context.abortSignal?.aborted) return;
-				if (resolved.kind === "directory") onGo(resolved.path);
-				else setFailed(t("notFolder"));
-			},
-			(error: unknown) => {
-				if (!context.abortSignal?.aborted) setFailed(errorText(error));
-			},
-		);
-		return cancel;
-	}, [files, path, onGo, t, errorText]);
+		const ended = new AbortController();
+		void overlap((ctx) => files.info({ path }, withAbortSignal(ended.signal, ctx))).then((resolved) => {
+			if (ended.signal.aborted) return;
+			if (resolved.kind === "failed") setFailed(resolved.error);
+			else if (resolved.value.kind === "directory") onGo(resolved.value.path);
+			else setFailed(t("notFolder"));
+		});
+		return () => ended.abort();
+	}, [files, path, onGo, t, overlap]);
 	if (failed === undefined) return <Loading pick={pick} />;
 	return (
 		<PickerStack at="" pick={pick}>
@@ -303,7 +253,8 @@ function FolderView({
 	readonly onGo: (folder: string) => void;
 	readonly onPick: (path: string) => void;
 }) {
-	const errorText = useErrorText();
+	// A link's lookup, the person's latest pick winning: a pick while one is out goes at once (`overlap`).
+	const { overlap } = useAction(files);
 	const paths = useMemo(() => [folder], [folder]);
 	const [shown] = useListings(workspace, machine, paths, pick === "folder");
 	// The latest link's lookup and its failure.
@@ -321,22 +272,21 @@ function FolderView({
 			// A link: where it leads decides (a folder opens, a file is picked by the file picker).
 			const lookup = new AbortController();
 			latest.current = lookup;
-			files.info({ path: row.path }, withAbortSignal(lookup.signal, BACKGROUND_CONTEXT)).then(
-				(target) => {
-					if (lookup.signal.aborted) return;
-					if (target.kind === "directory") onGo(target.path);
-					else if (pick === "file") onPick(target.path);
-				},
-				(error: unknown) => {
-					if (!lookup.signal.aborted) setLookupFailed(errorText(error));
-				},
-			);
+			void overlap((ctx) => files.info({ path: row.path }, withAbortSignal(lookup.signal, ctx))).then((target) => {
+				if (lookup.signal.aborted) return;
+				if (target.kind === "failed") setLookupFailed(target.error);
+				else if (target.value.kind === "directory") onGo(target.value.path);
+				else if (pick === "file") onPick(target.value.path);
+			});
 		},
-		[files, pick, onPick, onGo, errorText],
+		[files, pick, onPick, onGo, overlap],
 	);
 	return (
 		<PickerStack at={shown?.view.kind === "listed" ? folder : ""} pick={pick}>
-			<Crumbs folder={folder} home={home} onGo={onGo} />
+			<div className={styles.head}>
+				<Crumbs folder={folder} home={home} onGo={onGo} />
+				<HiddenMenu name={folder} />
+			</div>
 			{lookupFailed === undefined ? null : <Failed onRetry={undefined} text={lookupFailed} />}
 			{shown === undefined ? null : <Listing home={home} onOpen={open} onUse={onPick} pick={pick} shown={shown} />}
 		</PickerStack>
@@ -394,7 +344,7 @@ function Listing({
 				value={filter}
 			/>
 			<div data-files-rows="">
-				<ChoiceList>
+				<RowList>
 					{pick === "folder" ? (
 						<ChoiceRow
 							data={{ "data-files-use": "" }}
@@ -417,7 +367,7 @@ function Listing({
 							onChoose={() => action.run((ctx) => calls.more({}, ctx))}
 						/>
 					) : null}
-				</ChoiceList>
+				</RowList>
 				{all.length === 0 ? (
 					<Text className={styles.note}>{t(pick === "folder" ? "noFolders" : "empty")}</Text>
 				) : null}

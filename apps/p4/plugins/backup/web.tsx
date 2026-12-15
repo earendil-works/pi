@@ -1,6 +1,4 @@
-// The backup plugin's web facet (target §5): the backup thing's page entry (its title and icon, no view of its own, its
-// Settings part: `backup-settings.tsx`), the plugin's heading in the add dialog, the owner's restore card it offers
-// (`RestoreBackup`: `restore-card.tsx`), and its texts.
+// The backup plugin's web facet (target §5): the backup thing's page entry, the restore card and the plugin's texts.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { CloudIcon, Components, componentOf, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";

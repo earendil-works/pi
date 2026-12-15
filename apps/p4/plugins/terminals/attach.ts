@@ -1,9 +1,8 @@
-// The attach socket (`/x/pi.terminals/attach/<session>/<terminal>`, `attachPath`): a page's live view of one terminal
-// (`viewer.ts`). Signed in by the single-use address `Terminals.attach` answered (the sign-in plugin's URL token, for
-// that path only), it is the person's: it holds `Machines { workspace: session }` as them, the machine picker's
-// projection of the machine rule, and follows its list for the whole connection, closing (`CLOSE_FORBIDDEN`) the moment
-// it no longer lets them use the terminal's machine (Use withdrawn, the person no longer present). A terminal the session doesn't have closes it
-// (`CLOSE_GONE`); a reload of this plugin terminates it (Chord), and the page attaches again.
+// The attach socket (`/x/pi.terminals/attach/<session>/<terminal>`): a page's live view of one terminal.
+// Signed in by the single-use address `Terminals.attach` answered (a URL token for that path only), it is the person's:
+// it follows `Machines { workspace: session }` as them for the whole connection, closing (`CLOSE_FORBIDDEN`) the moment
+// the machine rule stops letting them use the terminal's machine. A reload of this plugin terminates it (Chord), and
+// the page attaches again.
 
 import {
 	type Ctx,

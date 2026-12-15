@@ -15,8 +15,8 @@
 // no message, writes reaching it; a take within the linger reads at once and sends nothing; a member a reader watched
 // without naming it goes with the screen; released, nothing is kept. In a browser, on the base probe
 // (`test/plugins/base-probe/`): two components holding one `Counter` through `useHeld` share one object; both unmounted
-// and mounted again within the linger, the page holds no new one; a reader moved under another host never shows the
-// first host's reference; two readers of one refused hold make one attempt and one report.
+// and mounted again within the linger, the page holds no new one; two readers of one refused hold make one attempt and
+// one report (a reader moved under another host: `held-hooks.test.tsx`).
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
@@ -625,33 +625,6 @@ describe("held references on the page", { skip: BROWSER_SKIP }, () => {
 			await page.browser.click("[data-refused-one]");
 			await page.browser.wait(`document.querySelectorAll("[data-refused]").length === 1`);
 			await eventually(reported, (count) => count === 2);
-		} finally {
-			await page.close(context);
-		}
-	});
-
-	it("a reader moved to another host never shows the first host's reference: each render reads its own host's", async () => {
-		const page = await openPage(
-			{
-				plugins: ["test/plugins/base-probe"],
-				leaveOut: ["chrome"],
-				as: { kind: "person", person: ids.person("anna"), name: "Anna" },
-				viewport: DESKTOP,
-			},
-			context,
-		);
-		try {
-			await page.open("/w/pi?probe=hosts");
-			await page.browser.wait(`document.querySelector('[data-who="A"]') !== null`);
-			await page.browser.click("[data-switch-host]");
-			await page.browser.wait(`document.querySelector('[data-who="B"]') !== null`);
-			const reads = await page.browser.evaluate<[string, string][]>("globalThis.heldReads");
-			assert.deepEqual(
-				reads.filter(([host, who]) => host === "B" && who === "A"),
-				[],
-				JSON.stringify(reads),
-			);
-			assert.deepEqual(page.browser.errors, []);
 		} finally {
 			await page.close(context);
 		}

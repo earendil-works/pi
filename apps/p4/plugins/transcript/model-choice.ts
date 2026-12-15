@@ -1,7 +1,6 @@
-// A conversation's model choice as the composer's `ModelPicker` shows it (Ramiz's model choice in p3's max-roam): a
-// pick shows at once, before the server takes it; if refused, the previous choice shows again and a notice above the
-// field says why, naming the thinking level when only it changed, else the model. The picker never hands over the
-// choice it shows (`ModelPicker`: picked again, it changes nothing).
+// A conversation's model choice as the composer's `ModelPicker` shows it: a pick shows before the server takes it.
+// If refused, the previous choice shows again with a notice saying why. The picker never hands over the choice it
+// shows: picked again, it changes nothing.
 
 import type { Context } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
@@ -11,10 +10,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ComposerProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 
-/**
- * What sets the composer's conversation's model: the agent thing's `setModel` where the person has Configure (p3: the
- * session object's, with Manage).
- */
+/** What sets the composer's conversation's model: the agent thing's `setModel` where the person has Configure. */
 export type ModelSetter = (model: ModelChoice, context: Context) => Promise<unknown>;
 
 /** The choice to show, the notice of refused picks, and the picks. */

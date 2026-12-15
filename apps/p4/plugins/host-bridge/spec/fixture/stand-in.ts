@@ -1,6 +1,5 @@
-// The stand-in of a signed-in Pi's page (`../README.md`, "The fixture"): the real bridge (`../../signed-in.ts`) in a page
-// laid out by the values as p4's is, with a top bar marked for dragging and a control at its start, the values shown in
-// `[data-stand-in-values]`, and a link `[data-stand-in-link]` to another route (`/stand-in/next`).
+// The stand-in of a signed-in Pi's page (`../README.md`, "The fixture"): the real bridge (`../../signed-in.ts`) in a
+// page laid out by the values as p4's is.
 
 import { SignedInBridge } from "../../signed-in.ts";
 import { hostTransport } from "../../transport.ts";

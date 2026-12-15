@@ -1,10 +1,7 @@
-// A session's worker's Radius machine connections (its `MachineEnvs` entry, `worker.ts`): one pi-env connection per
-// machine, its byte stream a connection through the server's relay (`relayed.ts`) for the target the server answers
-// (`RadiusTargets`: the relay's socket and the worker's ticket), for the machine's environments and the programs started
-// there (pi-env's `openProcess`, killed with the connection), kept while that target stays the same and replaced
-// when it changed (a new server life, a ticket issued anew), the old one closed. The relay checks the worker's Work at
-// each start, so a kept connection whose Work went fails its next start. Closing latches first: a lookup still waiting
-// when the entry's object ends opens nothing afterwards.
+// A session's worker's Radius machine connections (its `MachineEnvs` entry): one pi-env connection per machine, through
+// the server's relay, kept while the target the server answers stays the same and replaced when it changes (a new
+// server life, a ticket issued anew). The relay checks the worker's Work at each start, so a kept connection whose Work
+// went fails its next start. Closing latches first: a lookup still waiting when the entry's object ends opens nothing.
 
 import type { Context, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Connection, ExecutionEnv, openProcess, RemoteExecutionEnv } from "@earendil-works/p4/v1/worker";

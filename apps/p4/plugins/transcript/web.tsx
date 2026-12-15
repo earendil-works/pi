@@ -1,12 +1,6 @@
-// The transcript plugin's web facet: the components behind its contract's tokens (`/v1/web/transcript`) (`Transcript`,
-// `SessionComposer`, `Composer`, `SenderLine`, `AttachDrop`, `PathChip`), code mode's tool card, the steps view
-// (`StepsPane`, its own side entry of a session view: a run's steps, opened by a press on its line), the registries of
-// its extension points (`EntryRenderers`, `ToolCards`, `ComposerParts`: one entry per entry kind, tool name and part,
-// the first by plugin name, a second reported), the registry of what plugins add to a session view (`SessionParts`, in
-// plugin order, each part once), the session's own view (`pi.transcript.session`, on sessions only), the detail level's
-// editor on /me (`DetailPicker`), and its texts. What its parts share for the page's life lives here, in the facet (a
-// reload of the plugin starts it over): the models of the held conversations, the measured heights of the 8
-// conversations shown last, the rows' estimator.
+// The transcript plugin's web facet: the components behind its contract's tokens (`/v1/web/transcript`).
+// What its parts share for the page's life lives here, in the facet (a reload of the plugin starts it over): the
+// models of the held conversations, the measured heights of the 8 conversations shown last, the rows' estimator.
 
 import { collectedByKey, defineFacet, Translations } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
@@ -25,6 +19,7 @@ import {
 	ComposerParts,
 	type EntryRendererEntry,
 	EntryRenderers,
+	MessageMention,
 	PathChip,
 	SenderLine,
 	SessionComposer,
@@ -37,15 +32,18 @@ import {
 	type ToolCardEntry,
 	ToolCards,
 	Transcript,
+	TranscriptDock,
 	type TranscriptProps,
 	toolCard,
 } from "./contract.web.ts";
 import { ConversationModels } from "./conversation-model.ts";
 import { DetailLevel } from "./detail.ts";
 import { DetailPicker } from "./detail-picker.tsx";
+import { TranscriptDockView } from "./dock.tsx";
 import { RowEstimator } from "./list/estimate.ts";
 import { KeptHeights } from "./list/heights.ts";
 import { FRAMES } from "./live-store.ts";
+import { MessageMentionPart } from "./mention-chip.tsx";
 import { MessageSenderLine } from "./message-sender.tsx";
 import { messages } from "./messages.ts";
 import { transcriptPlugin } from "./plugin.ts";
@@ -73,9 +71,11 @@ export default defineFacet((host, self) => {
 		componentOf(Transcript, (props: TranscriptProps) => <TranscriptView {...props} parts={parts} />),
 		componentOf(SessionComposer, (props: SessionComposerProps) => <SessionComposerView {...props} models={models} />),
 		componentOf(Composer, MessageComposer),
+		componentOf(TranscriptDock, TranscriptDockView),
 		componentOf(SenderLine, MessageSenderLine),
 		componentOf(AttachDrop, AttachDropZone),
 		componentOf(PathChip, PathChipPart),
+		componentOf(MessageMention, MessageMentionPart),
 	]);
 	toolCard(self, CODEMODE_TOOL, { ...codemodeWords, detail: ScriptDetail });
 	self.contribute(SessionParts, [

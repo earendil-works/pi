@@ -1,10 +1,6 @@
-// The Radius thing's machines, below its connection in its Settings part while the Pi is connected, as rows: the switch
-// "Add my Radius machines to Pi" (an owner's to turn; anyone else reads it), saying that each machine shows in Pi by
-// itself and that one deleted in Pi stays out until added back; for an owner "Add a machine" (`enrollment-sheet.tsx`);
-// then the owner's machines Radius lists, each its name over its state (online, or offline and when last seen) and
-// where it is in Pi (in Pi, deleted in Pi, not in Pi yet), an owner offered "Add it back" for one deleted in Pi and
-// "Add to Pi" for one not in Pi yet. Each opening of "Add a machine" asks for a fresh code (a code works once). One
-// column on a phone and a desktop alike.
+// The Radius thing's machines in its Settings part, below its connection, while the Pi is connected.
+// Its switches and actions are an owner's; anyone else reads them. A machine deleted in Pi stays out until added back.
+// Each opening of "Add a machine" asks for a fresh code: a code works once. One column on a phone and a desktop alike.
 
 import { Button } from "@earendil-works/elanor-react";
 import { formatTime } from "@earendil-works/p4/v1";

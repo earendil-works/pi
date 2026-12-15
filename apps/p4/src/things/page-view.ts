@@ -1,78 +1,60 @@
-// The page host (target §21): what the page shows for the address, decided once, by the chrome's frame
-// (`usePageView()`), and rendered by `PageView` (`page-view.tsx`). Home (`/`) shows the app `pickHomeApp` picks
-// (`?app=`, the install's default, the first app) with its piece. A target first needs its address to name its real
-// path: the path rows (`usePathRows`) from Pi down to its workspace, id by id; any other path is "Not available", as a
-// denied target, never rewritten. Its Settings face is the generic Settings view with no app, whatever app the path
-// picks (an arrival naming the app it came `from` reaches that app's Settings piece instead: `arrivalOf`); otherwise
-// the app `pickApp` picks (`?view=` meaning none, `?app=`, an app Opens with on the path) or, with none, the
-// view the order picks (`useViewOrder`). A workspace's address holds its `Workspace` (what the order reads) from the
-// first render, beside `Locate`; a thing's address that names a kind's view holds that view's object (with its follow
-// set) while `Locate` loads, rendering nothing, so its hold leaves with Locate's and the view the order confirms finds
-// it held; denied, Not available; another view, the address replaced. An address that doesn't name what draws it (no
-// `?app=` or `?view=`, one not valid for this reader, a stray piece on the Settings face) is replaced in place (no
-// history step) with the address it resolves to, and nothing shows until it has: every history entry and every copied
-// link names its screen. The Settings face (`/settings`) is the generic one, whatever the path's app. An arrival
-// address (`/at/…`, a target by its ids alone) is resolved by the same `Locate`, held with the target's ids: once its
-// rows are in, the rule of arrivals (`arrivalOf`) gives the full address's route, the page decides on it as on any
-// address, and the arrival address is replaced in place, once, with the full address it decided (a link's click is one
-// history step); denied, "Not available" shows at the arrival address. A correction is written only while the address
-// is still the one it was decided for, so a late answer never rewrites the entry Back or a move went to. What shows, on
-// every page (the chrome's own too), is what the page's view host moves from, bound by one owner (`PageHostBinding`,
-// the things layer's page hold). A target the page already showed at the address's path
-// follows its live path when that differs (it moved; `shown-targets.ts`, ERNDL-1343): the address is replaced with its
-// new path, `?view=`, a registered app's `?app=` and the piece kept (nobody moved the page). That holds for the open
-// page and for a Back or Forward to an entry from before the move. A target the page showed at the address's path that
-// is gone for the reader (deleted, archived, access lost: `Locate` denies it now) is left for the nearest place above it
-// the reader still sees, in place (no history step, so Back never returns to it): tried from its own workspace for a
-// thing, person or group, the parent for a workspace, up to Pi, the address's app kept; a cold link to it stays "Not
-// available". Hooks
-// only, in the base's page code (`/v1/web`).
+// The page host (target §21): what the page shows for the address, decided once by the chrome's frame (`usePageView`).
+// A target's address must name its real path (the path rows from Pi down, id by id); any other path is "Not available",
+// as a denied target, never rewritten. An address that doesn't name what draws it (no `?app=` or `?view=`, one not
+// valid for this reader, a stray piece on the Settings face) is replaced in place (no history step) with the address it
+// resolves to, and nothing shows until it has: every history entry and every copied link names its screen. An arrival
+// address (`/at/…`) is replaced in place, once, with the full address it decided, so a link's click is one history
+// step. A correction is written only while the address is still the one it was decided for, so a late answer never
+// rewrites the entry Back or a move went to.
+//
+// A thing's address naming a kind's view holds that view's object while `Locate` loads, rendering nothing, so its hold
+// leaves with Locate's and the view the order confirms finds it held.
+//
+// A target the page already showed that moved is followed to its live path, `?view=`, a registered app's `?app=` and
+// the piece kept (nobody moved the page), also on a Back or Forward to an entry from before the move. One gone for the
+// reader is left in place (no history step, so Back never returns to it) for the nearest place above it the reader
+// still sees, the address's app kept; a cold link to it stays "Not available".
 
 import type { Contract, ParamsOf, PathRow, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
-	type AppChoice,
 	homePath,
 	navigate,
 	type OnPiece,
-	type Route,
 	redirect,
 	type Target,
 	useHeld,
 	useRegistry,
-	useRoute,
 } from "@earendil-works/p4/v1/web";
+import { type Route, useRoute } from "@earendil-works/p4/v1/web/kit";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { NO_READ } from "../api/v1/web/access.ts";
-import { answerCache } from "../api/v1/web/answer-cache.ts";
+import { LOADING, UNAVAILABLE, useCarriedHeld } from "../api/v1/web/held.ts";
 import { type Face, targetPath, useAddress } from "../api/v1/web/route.ts";
 import { type AppPick, appNamed, arrivalOf, pickApp, pickHomeApp } from "./app-order.ts";
 import { Apps, type RegisteredApp, type RegisteredApps } from "./apps.ts";
 import { DefaultApp } from "./default-app.ts";
-import { isPathOf, usePathRows } from "./path-rows.ts";
+import { type NotReady, useLocate } from "./lists-page.ts";
 import { showedAt, wasShownAt } from "./shown-targets.ts";
 import { sameTarget } from "./target-key.ts";
-import { type Shown, useAskedThingHold, useViewOrder, type ViewPick } from "./use-view-order.ts";
+import { type Shown, useAskedThingHold, useAskedWorkspaceRead, useViewOrder, type ViewPick } from "./use-view-order.ts";
 import { useBindPageHost } from "./view-host.ts";
 import { Workspace } from "./workspace.ts";
 
 /**
- * What the page shows: `/me` and an unknown path (the chrome draws those), loading, "Not available" (a target denied
- * to this reader, at its full address or its arrival address, or an address naming another path than its real one),
- * home with no app registered, an app drawing
+ * What the page shows: `/me` and an unknown path (the chrome draws those), loading, unavailable ("Not available": a
+ * target denied to this reader, at its full address or its arrival address, or an address naming another path than its
+ * real one), failed (where the target is couldn't be read: its words), home with no app registered, an app drawing
  * the main area, or a target in its face. An app and a target carry the address's target (none at home), its path
  * rows and its own name (`end`: a thing's, person's or group's).
  */
 export type PageShown =
 	| { readonly kind: "me" }
 	| { readonly kind: "unknown" }
-	| { readonly kind: "loading" }
-	| { readonly kind: "denied" }
+	| NotReady
 	| { readonly kind: "nothing" }
 	| {
 			readonly kind: "app";
 			readonly app: RegisteredApp;
-			/** How the address names it: `?app=`. */
-			readonly choice: AppChoice;
 			/** The app's root on the path (`null`: no run of rows naming it in Opens with reaches the target). */
 			readonly root: WorkspaceId | null;
 			/** The registered apps it was picked from, among which a move from it picks (`appOfLink`). */
@@ -116,7 +98,12 @@ export function usePageView(): PageShown {
 	const to = decided.kind === "replace" ? decided.path : undefined;
 	// What this page showed a target at: an address naming one of those paths follows the target when it moves.
 	const showing =
-		decided.kind === "shown" && decided.shown.kind !== "denied" && route.kind === "target" ? route : undefined;
+		decided.kind === "shown" &&
+		decided.shown.kind !== "unavailable" &&
+		decided.shown.kind !== "failed" &&
+		route.kind === "target"
+			? route
+			: undefined;
 	useEffect(() => {
 		if (showing !== undefined) showedAt(showing.target, showing.path);
 	}, [showing]);
@@ -150,13 +137,13 @@ type PiecePage = Extract<PageShown, { readonly kind: "app" | "target" }>;
 export function usePageStep(page: PiecePage, current: boolean): OnPiece {
 	const ids = useMemo(() => page.path.map(({ workspace }) => workspace), [page.path]);
 	const { target } = page;
-	const app = page.kind === "app" ? page.choice.app : undefined;
+	const app = page.kind === "app" ? page.app.id : undefined;
 	const view = page.kind === "target" && page.face.kind === "view" ? page.face.view : undefined;
 	return useCallback<OnPiece>(
 		(piece, how) => {
-			const choice: AppChoice | undefined = app === undefined ? undefined : { kind: "app", app };
-			const face: Face = choice ?? (view === undefined ? NONE : { kind: "view", view });
-			const path = target === undefined ? homePath(piece, choice) : targetPath(ids, target, face, piece);
+			const face: Face =
+				app !== undefined ? { kind: "app", app } : view === undefined ? NONE : { kind: "view", view };
+			const path = target === undefined ? homePath(piece, app) : targetPath(ids, target, face, piece);
 			if (how === "push") navigate(path);
 			else if (current) redirect(path);
 		},
@@ -165,10 +152,10 @@ export function usePageStep(page: PiecePage, current: boolean): OnPiece {
 }
 
 /**
- * What the page still draws for `page`, the page decided now (keeping its identity while that doesn't change; the answer
- * is `page` itself exactly when `page` draws, so `drawn === page` tells a page only still drawn): the one
- * rule (`drawnPage`) the page's frame (for its bar and its `PageView`) and the page's view host's binding follow, each
- * from its own last answer, so what draws, what links name and what opens move from agree.
+ * What the page still draws for `page`, the page decided now (keeping its identity while that doesn't change; the
+ * answer is `page` itself exactly when `page` draws, so `drawn === page` tells a page only still drawn): the one rule
+ * (`drawnPage`) the page's frame (for its bar and its `PageView`) and the page's view host's binding follow, each from
+ * its own last answer, so what draws, what links name and what opens move from agree.
  */
 export function useDrawnPage(page: PageShown): PageShown {
 	const route = useRoute();
@@ -187,13 +174,13 @@ export function useDrawnPage(page: PageShown): PageShown {
  * (`undefined` while they load: what was drawn stays as it was).
  * - `page` loading: `last`, but an app page only while `apps` registers its app (by id: the live registration, with the
  *   live registry, so what draws and what it moves and links by are never an older copy); gone, nothing.
- * - `page` denied at the address an app page `last` was drawn at: `last` the same way (the app shows its
+ * - `page` unavailable at the address an app page `last` was drawn at: `last` the same way (the app shows its
  *   target unreadable in place while the page goes up).
  * - else `page`.
  * `last` itself where nothing changed, so a reader keyed on the answer runs again only for a change.
  */
 export function drawnPage(page: PageShown, last: PageShown, route: Route, apps: RegisteredApps | undefined): PageShown {
-	const kept = page.kind === "loading" || (page.kind === "denied" && last.kind === "app" && drawsAt(last, route));
+	const kept = page.kind === "loading" || (page.kind === "unavailable" && last.kind === "app" && drawsAt(last, route));
 	if (!kept) return page;
 	if (last.kind !== "app" || apps === undefined) return last;
 	const app = apps.byId.get(last.app.id)?.value;
@@ -220,26 +207,33 @@ function drawsAt(page: AppPage, route: Route): boolean {
 	);
 }
 
+/** Whether `rows` are exactly the workspaces `path` names, id by id: an address names its target's real path. */
+function isPathOf(rows: readonly PathRow[], path: readonly string[]): boolean {
+	return rows.length === path.length && rows.every(({ workspace }, at) => workspace === path[at]);
+}
+
 /** What the page decided for its address (see the file's head). */
 function useDecided(): Decided {
 	const asked = useRoute();
 	const target = asked.kind === "target" || asked.kind === "at" ? asked.target : undefined;
-	const rows = usePathRows(target);
+	const located = useLocate(target);
 	const apps = useRegistry(Apps);
 	// An arrival address, once its rows and the apps are in: the full address's route it resolves to, decided as any.
 	const route = useMemo(
 		(): Route =>
-			asked.kind === "at" && rows.kind === "ready" && apps !== undefined ? arrivalOf(asked, rows.rows, apps) : asked,
-		[asked, rows, apps],
+			asked.kind === "at" && located.kind === "ready" && apps !== undefined
+				? arrivalOf(asked, located.path, apps)
+				: asked,
+		[asked, located, apps],
 	);
 	const installDefault = useInstallDefault(route.kind === "home");
-	const real = route.kind === "target" && rows.kind === "ready" && isPathOf(rows.rows, route.path);
+	const real = route.kind === "target" && located.kind === "ready" && isPathOf(located.path, route.path);
 	// An address naming a path the page showed its target at, whose rows now differ: the target moved.
-	const follows = route.kind === "target" && rows.kind === "ready" && !real && wasShownAt(route.target, route.path);
+	const follows = route.kind === "target" && located.kind === "ready" && !real && wasShownAt(route.target, route.path);
 	// Denied at a path the page showed it at: gone while shown, so the page goes up.
-	const gone = route.kind === "target" && rows.kind === "denied" && wasShownAt(route.target, route.path);
+	const gone = route.kind === "target" && located.kind === "unavailable" && wasShownAt(route.target, route.path);
 	const up = useWayUp(gone ? route : undefined);
-	const pathRows = rows.kind === "ready" ? rows.rows : undefined;
+	const pathRows = located.kind === "ready" ? located.path : undefined;
 	const app = useMemo(
 		(): AppPick =>
 			route.kind === "home"
@@ -257,20 +251,25 @@ function useDecided(): Decided {
 	const face = route.kind === "target" || route.kind === "at" ? route.face : undefined;
 	const view = face?.kind === "view" ? face.view : undefined;
 	const pick = useViewOrder(ordered ? target : undefined, { where: "page", asked: view });
-	// The address's own objects, held beside `Locate` until it rejects the path (denied, or another path than the
-	// target's real one: Not available, so they linger or go).
-	const rejected = rows.kind === "denied" || (route.kind === "target" && rows.kind === "ready" && !real);
+	// The address's own objects, held beside `Locate` until it rejects the path (unavailable or failed, or another path
+	// than the target's real one: Not available, so they linger or go).
+	const rejected =
+		located.kind === "unavailable" ||
+		located.kind === "failed" ||
+		(route.kind === "target" && located.kind === "ready" && !real);
 	// A workspace's own object, which the order reads (its kind, its Opens with) and every face of it shows: held from
-	// the first render, with the order's params, so the order finds it held; never where an app will draw it.
+	// the first render, with the order's params, so the order finds it held; never where an app will draw it. Where the
+	// address names its view, with what that view reads: its members come with the first answer.
 	const own = target?.kind === "workspace" && !rejected && !appDraws(route);
-	useHeld(Workspace, own ? { workspace: target.workspace } : undefined, NO_READ);
+	const askedRead = useAskedWorkspaceRead(target?.kind === "workspace" ? view : undefined);
+	useCarriedHeld(Workspace, own ? { workspace: target.workspace } : undefined, askedRead ?? NO_READ);
 	useHoldAskedView(rejected ? undefined : target, view, pick);
 	return useMemo(() => {
-		const decided = up ?? decide(route, rows, real, follows, apps, app, pick);
+		const decided = up ?? decide(route, located, real, follows, apps, app, pick);
 		// An arrival address decided: replaced, once, with the full address it resolved to.
 		if (asked.kind !== "at" || route.kind !== "target" || decided.kind !== "shown") return decided;
 		return { kind: "replace", path: targetPath(route.path, route.target, route.face, route.piece) };
-	}, [up, asked, route, rows, real, follows, apps, app, pick]);
+	}, [up, asked, route, located, real, follows, apps, app, pick]);
 }
 
 /**
@@ -290,33 +289,30 @@ function appDraws(route: Route): boolean {
 
 /**
  * Where the page goes from `route`'s target, gone while shown (see the file's head): the nearest place above it the
- * reader still sees, tried from its parent (its own workspace for a thing, person or group) up to Pi, one at a time, the
- * address's app kept, in place; waiting while one loads; `undefined` with no such route, or where none is readable
+ * reader still sees, tried from its parent (its own workspace for a thing, person or group) up to Pi, one at a time,
+ * the address's app kept, in place; waiting while one loads; `undefined` with no such route, or where none is readable
  * (still "Not available").
  */
 function useWayUp(route: Extract<Route, { readonly kind: "target" }> | undefined): Decided | undefined {
 	const start =
 		route === undefined ? -1 : route.target.kind === "workspace" ? route.path.length - 2 : route.path.length - 1;
-	// The place tried now, for this route (`useRoute`'s, one object per address): a denied one moves it a place up.
+	// The place tried now, for this route (`useRoute`'s, one object per address): an unavailable one moves it a place
+	// up.
 	const [walk, setWalk] = useState<{ readonly route: typeof route; readonly at: number }>({ route, at: start });
 	const at = walk.route === route ? walk.at : start;
-	const rows = useWorkspaceRows(route !== undefined && at >= 0 ? route.path[at] : undefined);
+	const place = route !== undefined && at >= 0 ? route.path[at] : undefined;
+	const located = useLocate(place === undefined ? undefined : { kind: "workspace", workspace: place });
 	if (route === undefined || at < 0) return undefined;
-	if (rows.kind === "ready") {
-		const ids = rows.rows.map(({ workspace }) => workspace);
+	if (located.kind === "ready") {
+		const ids = located.path.map(({ workspace }) => workspace);
 		const workspace = ids.at(-1)!;
 		return { kind: "replace", path: targetPath(ids, { kind: "workspace", workspace }, appNamed(route.face) ?? NONE) };
 	}
-	if (rows.kind === "denied" && at > 0) {
+	if (located.kind === "unavailable" && at > 0) {
 		setWalk({ route, at: at - 1 });
 		return WAIT;
 	}
-	return rows.kind === "loading" ? WAIT : undefined;
-}
-
-/** `workspace`'s path rows (none asked: loading). */
-function useWorkspaceRows(workspace: WorkspaceId | undefined): ReturnType<typeof usePathRows> {
-	return usePathRows(workspace === undefined ? undefined : { kind: "workspace", workspace });
+	return located.kind === "loading" ? WAIT : undefined;
 }
 
 /**
@@ -332,15 +328,13 @@ function useHoldAskedView(target: Target | undefined, asked: string | undefined,
 	const params =
 		thing === undefined ? undefined : ({ workspace: thing.workspace, thing: thing.thing } as ParamsOf<Contract>);
 	// The view's read set is its registration's, of its own contract.
-	useHeld<Contract, readonly string[]>(early?.contract ?? Workspace, params, early?.read ?? NO_READ);
+	useCarriedHeld<Contract, readonly string[]>(early?.contract ?? Workspace, params, early?.read ?? NO_READ);
 }
 
 /** What `decided` shows: its page, or loading while the address is replaced or the page waits. */
 function shownOf(decided: Decided): PageShown {
 	return decided.kind === "shown" ? decided.shown : LOADING;
 }
-
-const LOADING = { kind: "loading" } as const;
 
 /** What the page reads of the install's default. */
 const APP = ["app"] as const;
@@ -360,14 +354,12 @@ type Decided =
 
 const WAIT = { kind: "wait" } as const;
 
-const DENIED = { kind: "denied" } as const;
-
 const SETTINGS = { kind: "settings" } as const;
 
 /** The page's decision for `route` (see the file's head). */
 function decide(
 	route: Route,
-	rows: ReturnType<typeof usePathRows>,
+	located: ReturnType<typeof useLocate>,
 	real: boolean,
 	follows: boolean,
 	apps: RegisteredApps | undefined,
@@ -381,21 +373,24 @@ function decide(
 		case "home":
 			return fromHome(route, app);
 		case "at":
-			// Resolved once its rows and the apps are in (`useDecided`); denied: Not available here.
-			return rows.kind === "denied" ? shown(DENIED) : WAIT;
-		case "target":
-			if (rows.kind === "loading") return WAIT;
-			if (rows.kind === "denied") return shown(DENIED);
-			if (!real) return follows ? followed(route, rows.rows, apps) : shown(DENIED);
-			if (route.face.kind === "settings") return settingsFace(route, rows.rows, rows.end, pick);
+			// Resolved once its rows and the apps are in (`useDecided`); unavailable or failed: said here.
+			return located.kind === "unavailable" || located.kind === "failed" ? shown(located) : WAIT;
+		case "target": {
+			if (located.kind === "loading") return WAIT;
+			if (located.kind === "unavailable" || located.kind === "failed") return shown(located);
+			if (!real) return follows ? followed(route, located.path, apps) : shown(UNAVAILABLE);
+			// A thing's, person's or group's own name; none for a workspace (its path's last row names it).
+			const end = located.placement === "workspace" ? undefined : located.row.name;
+			if (route.face.kind === "settings") return settingsFace(route, located.path, end, pick);
 			switch (app.kind) {
 				case "loading":
 					return WAIT;
 				case "app":
-					return fromApp(route, rows.rows, rows.end, app);
+					return fromApp(route, located.path, end, app);
 				case "none":
-					return fromPick(route, rows.rows, rows.end, pick);
+					return fromPick(route, located.path, end, pick);
 			}
+		}
 	}
 }
 
@@ -407,12 +402,10 @@ function fromHome(route: Extract<Route, { readonly kind: "home" }>, app: AppPick
 		case "none":
 			return shown({ kind: "nothing" });
 		case "app": {
-			if (route.app?.app !== app.app.id)
-				return { kind: "replace", path: homePath(route.piece, { kind: "app", app: app.app.id }) };
+			if (route.app?.app !== app.app.id) return { kind: "replace", path: homePath(route.piece, app.app.id) };
 			return shown({
 				kind: "app",
 				app: app.app,
-				choice: choiceOf(app.app),
 				root: null,
 				apps: app.apps,
 				target: undefined,
@@ -438,20 +431,13 @@ function fromApp(
 	}
 	const start = target.kind === "workspace" && target.workspace === app.root;
 	const focus = start ? null : target;
-	const choice = choiceOf(app.app);
-	return shown({ kind: "app", app: app.app, choice, root: app.root, apps: app.apps, target, path, end, focus, piece });
+	return shown({ kind: "app", app: app.app, root: app.root, apps: app.apps, target, path, end, focus, piece });
 }
 
 /**
- * How the address names `app` (`AppProps.choice`): one object per registration, so an app keyed on its choice runs
- * again only when the app does, never for a move inside it (the address's own `?app=` is a new object per address).
- */
-const choiceOf = answerCache((app: RegisteredApp): AppChoice => ({ kind: "app", app: app.id }));
-
-/**
  * The Settings face of the target (its `/settings` address, any piece or choice after it replaced away), shown where
- * the order lets this reader see the target at all: denied where it denies (a bare row's face only for a Move, Hide
- * or Share holder there).
+ * the order lets this reader see the target at all: unavailable or failed where the order says so (a bare row's face
+ * only for a Move, Hide or Share holder there).
  */
 function settingsFace(
 	route: Extract<Route, { readonly kind: "target" }>,
@@ -466,8 +452,9 @@ function settingsFace(
 	switch (pick.kind) {
 		case "loading":
 			return WAIT;
-		case "denied":
-			return shown(DENIED);
+		case "unavailable":
+		case "failed":
+			return shown(pick);
 		// The reader may see the target, whatever view the order would pick: its Settings face.
 		case "settings":
 		case "none":
@@ -495,8 +482,9 @@ function fromPick(
 	switch (pick.kind) {
 		case "loading":
 			return WAIT;
-		case "denied":
-			return shown(DENIED);
+		case "unavailable":
+		case "failed":
+			return shown(pick);
 		case "settings":
 			return { kind: "replace", path: targetPath(route.path, target, SETTINGS) };
 		case "none":

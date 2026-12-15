@@ -6,6 +6,8 @@
 
 - A daemon that takes longer than 30 s to answer `hello` (a VM booting without KVM, say) no longer fails with `pi-env connection timed out`: the 30 s silence limit starts after `hello`, and only the 60 s start limit bounds the start ([#12648](https://github.com/earendil-works/pi/issues/12648)).
 - Kept terminals release the pseudo-terminal and input thread when the program exits, without losing replay. Closing the last terminal in a scope removes its empty runtime folder.
+- On Windows, aborting an `exec` command, its timeout and a lost connection kill everything the command started. Before, processes whose parent had already exited, such as `sleep` under Git Bash's `bash.exe` launcher, kept running. Each command now starts suspended and runs once it is in a job object of its own, so not even a child started at once escapes the job; kills no longer start `taskkill`. The Store's PowerShell and WinGet keep their children in the job (they left every job). Where no job can be set up, `exec` and `process` run the program anyway instead of failing. Closing a connection on Windows gives the daemon up to 2 s to end what its commands started before it is terminated, as `SIGTERM` does elsewhere. What a command leaves in the background after it settled keeps running, as before.
+- On Windows, a background process an `exec` command left running no longer keeps the daemon's stdout open after the daemon exits, which kept an SSH connection open until that process ended: commands inherit only their own standard handles.
 
 ## [1.10.0] - 2026-12-11
 

@@ -1,10 +1,8 @@
-// The SSH host kind on the server (`thingServer`): its object over the store (the address, the sign-in as shown, the
-// trusted keys' fingerprints as a list over `HostKeyRows` and the last connection problem, live, under Edit; `status` the keeper's), and its hooks.
-// Every write goes through the hosts' one writer (`SshAccess`, one at a time per host): a make stores the address, the
-// trusted keys and the sign-in (a staged secret of the maker's, into the vault) before the make commits; `setAddress`
-// and `setSignIn` change them and start the connection over (`reconnectMachine`); `deleted` drops the connection
-// (`machineGone`) and what the server keeps for the host. The writer checks who may: this machine's own SSH setup (the
-// server user's configuration, agent and key files) is an owner's, and a saved secret never goes to a new destination.
+// The SSH host kind on the server (`thingServer`): its object over the store, live under Edit, and its hooks.
+// Every write goes through the hosts' one writer (`SshAccess`, one at a time per host); a make stores the host's data
+// (a staged secret into the vault) before the make commits. The writer checks who may: this machine's own SSH setup
+// (the server user's configuration, agent and key files) is an owner's, and a saved secret never goes to a new
+// destination.
 
 import { type FacetHost, ordered, type P4Principal, type Static, sortedSplices } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";

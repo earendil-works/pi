@@ -83,12 +83,16 @@ type Endings = Map<ConversationId, number>;
 
 /**
  * The session's subagents and one-shot agents as the server's index lists them. `seen` holds what the last report saw
- * of each subagent, by conversation; it and `endings` are pruned to the registry's subagents.
+ * of each subagent, by conversation; it and `endings` are pruned to the registry's subagents. `written` holds the
+ * subagents with entries committed since a report last read them: an archived subagent's details are read only then
+ * (or when its work ended), else they are what a report of this worker saw, or none (the server keeps the ones it has,
+ * `ChildStore.report`). A session with a thousand archived subagents reads its active ones at a worker's start.
  */
 async function childrenOf(
-	durable: Harness,
+	durable: Pick<Harness, "snapshot" | "conversation">,
 	seen: Map<ConversationId, Seen>,
 	endings: Endings,
+	written: Set<ConversationId>,
 	ctx: Ctx,
 ): Promise<Child[]> {
 	const registry = await durable.snapshot(Registry, ROOT_CONVERSATION_ID, ctx);
@@ -96,6 +100,21 @@ async function childrenOf(
 	const listed = new Set(agents.map(([, agent]) => agent.conversationId));
 	for (const id of seen.keys()) if (!listed.has(id)) seen.delete(id);
 	for (const id of endings.keys()) if (!listed.has(id)) endings.delete(id);
+	for (const id of written) if (!listed.has(id)) written.delete(id);
+	const details = async (id: ConversationId, archived: boolean) => {
+		if (!archived || endings.has(id)) {
+			written.delete(id);
+			return detailsOf(durable, id, seen, endings, ctx);
+		}
+		if (!written.delete(id)) return seenDetails(seen.get(id));
+		try {
+			return await detailsOf(durable, id, seen, endings, ctx);
+		} catch (error) {
+			// Read again at the next report.
+			written.add(id);
+			throw error;
+		}
+	};
 	const children: Child[] = await Promise.all(
 		agents.map(async ([name, agent]) => ({
 			name,
@@ -104,7 +123,7 @@ async function childrenOf(
 			thinkingLevel: agent.thinkingLevel,
 			tools: [...agent.tools],
 			...(agent.location === undefined ? {} : { location: agent.location }),
-			...(await detailsOf(durable, agent.conversationId, seen, endings, ctx)),
+			...(await details(agent.conversationId, agent.archived === true)),
 			...(agent.archived ? { archived: true } : {}),
 		})),
 	);
@@ -127,7 +146,7 @@ async function childrenOf(
  * failure when that can have changed (`failureSource`).
  */
 async function detailsOf(
-	durable: Harness,
+	durable: Pick<Harness, "snapshot" | "conversation">,
 	id: ConversationId,
 	seen: Map<ConversationId, Seen>,
 	endings: Endings,
@@ -146,7 +165,15 @@ async function detailsOf(
 		// An end counted while the live document was read stays for the next report.
 		if (endings.get(id) === ended) endings.delete(id);
 	}
-	seen.set(id, { lastEntryId, updatedAt, failure });
+	const details = { lastEntryId, updatedAt, failure };
+	seen.set(id, details);
+	return seenDetails(details);
+}
+
+/** A subagent's details as a report carries them: what a report saw of it, none when no report did. */
+function seenDetails(details: Seen | undefined): Pick<Child, "lastEntryId" | "updatedAt" | "failure"> {
+	if (details === undefined) return { lastEntryId: 0 };
+	const { lastEntryId, updatedAt, failure } = details;
 	return {
 		lastEntryId: lastEntryId ?? 0,
 		...(updatedAt === undefined ? {} : { updatedAt }),
@@ -289,23 +316,31 @@ export default defineFacet((host, self) => {
 		});
 		// Only the sidebar orders by activity, and it lists no one-shot agents: their entries do not report.
 		const oneShots = new Set<number>();
+		// The subagents with entries committed since a report read them (an archived one is read only then).
+		const written = new Set<ConversationId>();
 		const commits = self.open(
 			async () =>
-				new CommitSignal(harness().durable, (publication) =>
-					publication.changes.some(
-						(change) =>
-							(change.type === "document" && change.record.kind === Registry.definition.kind) ||
-							(change.type === "entry" &&
-								change.value.conversationId !== ROOT_CONVERSATION_ID &&
-								!oneShots.has(change.value.conversationId)),
-					),
-				),
+				new CommitSignal(harness().durable, (publication) => {
+					let relevant = false;
+					for (const change of publication.changes) {
+						if (change.type === "document" && change.record.kind === Registry.definition.kind) relevant = true;
+						else if (
+							change.type === "entry" &&
+							change.value.conversationId !== ROOT_CONVERSATION_ID &&
+							!oneShots.has(change.value.conversationId)
+						) {
+							written.add(change.value.conversationId);
+							relevant = true;
+						}
+					}
+					return relevant;
+				}),
 			(signal) => signal.close(),
 		);
 		const seen = new Map<ConversationId, Seen>();
 		const endings: Endings = new Map();
 		const reporter = new ChildReporter(async (ctx) => {
-			const children = await childrenOf(harness().durable, seen, endings, ctx);
+			const children = await childrenOf(harness().durable, seen, endings, written, ctx);
 			for (const child of children) if (child.kind === "agent") oneShots.add(child.conversationId);
 			await expectGranted(feed, "report").report({ children }, ctx);
 		});

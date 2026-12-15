@@ -1,7 +1,5 @@
-// Another plugin loaded as a plugin in a test (`pluginFacet`, `builtInPlugin`): a test that runs a plugin's facet beside
-// others on a host of its own (`kindServer`'s `beside`, a stand-in server) gets each other plugin's facet built and
-// evaluated as a Pi builds it, never by importing that plugin's files: a test reaches another plugin only through its
-// contracts, as its production code does.
+// Another plugin loaded as a plugin in a test (`pluginFacet`, `builtInPlugin`), its facet built as a Pi builds it,
+// never by importing that plugin's files: a test reaches another plugin only through its contracts, as production does.
 
 import { mkdtemp, realpath, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -13,11 +11,12 @@ import { KINDS } from "../../../app.ts";
 import { PLUGIN_API, PLUGINS } from "../../../install.ts";
 import { SERVER_MODULES } from "../../../server.ts";
 import { WORKER_MODULES } from "../../../worker.ts";
+import { FACET_CACHE } from "./facet-cache.ts";
 
 /** The API modules each facet kind's process has. */
 const MODULES = { server: SERVER_MODULES, worker: WORKER_MODULES } as const;
 
-/** The folder of built-in plugin `name` (`"environments"`, its folder's name): what `pluginFacet` and `testPlugin` take. */
+/** The folder of built-in plugin `name` (`"environments"`, its folder's name), for `pluginFacet` and `testPlugin`. */
 export function builtInPlugin(name: string): string {
 	return join(PLUGINS, name);
 }
@@ -86,12 +85,10 @@ async function build(
 	context: Context,
 ): Promise<PluginFacet<P4Principal>> {
 	return discovered(real, root, context, async (plugin, plugins) => {
-		const built = await buildFacet(
-			plugin,
-			kind,
-			{ hostPackages: Object.keys(modules), platform: KINDS[kind].platform, plugins, api: PLUGIN_API },
-			context,
-		);
+		const options = { hostPackages: Object.keys(modules), platform: KINDS[kind].platform, plugins, api: PLUGIN_API };
+		const built = await (FACET_CACHE === undefined
+			? buildFacet(plugin, kind, options, context)
+			: FACET_CACHE.facet(plugin, kind, options, context));
 		if (built.kind === "failed") throw new Error(`pluginFacet: ${real} failed to build:\n${built.errors.join("\n")}`);
 		return { name: plugin.name, facet: evaluateFacet<P4Principal>(built, { hostPackages: modules, plugin }) };
 	});
@@ -120,7 +117,7 @@ async function discovered<T>(
 	}
 }
 
-/** Discovers `root`, then runs `withPlugin` with the plugin in `real` there; rejects naming the problem when none is. */
+/** Discovers `root` and runs `withPlugin` with the plugin in `real` there; rejects naming the problem when none is. */
 async function foundIn<T>(
 	real: string,
 	root: string,

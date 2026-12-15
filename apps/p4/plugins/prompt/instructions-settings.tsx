@@ -1,14 +1,7 @@
-// The instructions kind's Settings part: the text as one row (up to two lines, muted), opening its editor in a sheet
-// for a caller with Edit (unless the host shows the part read-only); without Edit the row opens the whole text to
-// read. The editor saves as the person types (800 ms after the last keystroke), and when the field loses the focus or
-// the sheet closes: no Save. Saves go one at a time, in order, in one queue per thing on the page that outlives the
-// editor (`instructions-saves.ts`), so the text last typed lands last, also across a close and a reopen (which starts
-// from the text still being saved). A quiet "Saving…" or "Saved" beside the field ("Saved" only once the store holds
-// the text the field shows), a refusal under it with the text kept (the next keystroke or leaving tries again); a
-// refusal of the save made at the close shows under the row, and the editor opened again starts from the text it
-// refused. The editor starts from the live text (or the text still unsaved) and keeps the person's draft while it is
-// open; closed, the row shows the live text. Empty and editable (a thing just made: the add sheet makes it
-// at once and opens this face), the editor opens by itself, its field focused, once per showing.
+// The instructions kind's Settings part: the text as one row, opening its editor in a sheet for a caller with Edit.
+// The editor saves as the person types, on blur and on close: no Save. Saves go one at a time in one queue per thing
+// that outlives the editor (`instructions-saves.ts`), so the text last typed lands last, also across a close and a
+// reopen. "Saved" shows only once the store holds the text the field shows.
 
 import { Field, Stack, Text, TextArea } from "@earendil-works/elanor-react";
 import {

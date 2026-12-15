@@ -1,7 +1,6 @@
-// The one rule of how plugins stand on the owner's Plugins page and chip (target §21, "Plugins"), on the server: a
-// plugin failing now is one some running host reports (its current report: a host that stopped reports nothing);
-// failed wins over changed; the chip says, the first that applies, "Apply failed", "Restart needed" (base files
-// changed: only a restart loads them), "n plugins changed" (changed or needing install, each once), else nothing.
+// How plugins stand on the owner's Plugins page and chip (target §21, "Plugins"): the one rule, on the server.
+// A plugin fails now only while a running host reports it (a host that stopped reports nothing); failed wins over
+// changed. "Restart needed" means base files changed: only a restart loads them.
 
 import type { HostFailures, PluginMarks, PluginPath, PluginRow, RunningHost } from "@earendil-works/p4/v1";
 import type { FailingPlugin, ListedPlugin, PluginState, PluginsStatus } from "./contract.ts";

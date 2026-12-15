@@ -40,7 +40,12 @@ export function RadiusAccountSettings({ held, readOnly }: ThingSettingsProps<typ
 		<div className={styles.part} data-radius-account={account.status}>
 			<RowHeading>{t("accountHeading")}</RowHeading>
 			{account.status === "signInAgain" ? (
-				<Notice.Root data-radius-sign-in-again={account.why} live={false} semantic="warning">
+				<Notice.Root
+					className={styles.notice}
+					data-radius-sign-in-again={account.why}
+					live={false}
+					semantic="warning"
+				>
 					<Notice.Icon />
 					<Notice.Title>{t(account.why)}</Notice.Title>
 				</Notice.Root>

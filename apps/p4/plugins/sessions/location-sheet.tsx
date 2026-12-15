@@ -1,20 +1,13 @@
-// The folder picker's choices (`LocationChoices`, inside `LocationPicker`'s popover or sheet), one sheet in two states.
-// Choosing: the machines the person may use where it is used (This device first, then the others by name; an offline
-// one greyed and not offered), a tap only showing that machine's folders below; then on the chosen machine its home,
-// the person's recent folders there (`RecentFolders`, up to five, newest first) and Browse…; a tap on a folder picks it.
-// Browsing (Browse…): the files plugin's folder picker (`FolderPicker`, `/v1/web`) drawn inline here, on the chosen
-// machine, opening at the folder shown (the value's on that machine, else the home), under a bar with Back and the
-// machine's name; its "Use …" picks the folder it shows, placed by the machine first (`Files.folder`: a location stores
-// the machine's spelling; a refusal shows under it; Back, a newer pick or the sheet's close drops an answer still out,
-// a refusal of the machine (Use withdrawn) the picker's own words). Without the files plugin there is no Browse….
-// Browsing is a state of the sheet, not a history step: its Back returns to the choosing state, the page's Back closes
-// the sheet.
-// Only a machine the person may use and that is online is the one whose folders show (the value's, else This device,
-// else the first): one gone offline or out of reach is never picked from or named as another; with none, the sheet
-// says so. Recent folders or a home that can't be read say so too.
+// The folder picker's choices (`LocationChoices`, inside `LocationPicker`'s popover or sheet): choosing and browsing.
+// A browsed folder is placed by the machine first (`Files.folder`): a location stores the machine's spelling. Back, a
+// newer pick or the sheet's close drops an answer still out. Browsing is a state of the sheet, not a history step: its
+// Back returns to choosing, the page's Back closes the sheet.
+//
+// Only a machine the person may use and that is online shows its folders: one gone offline or out of reach is never
+// picked from or named as another.
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, type FolderPath, type WorkspaceId, withCancel } from "@earendil-works/p4/v1";
+import { type FolderPath, type WorkspaceId, withAbortSignal } from "@earendil-works/p4/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { Files } from "@earendil-works/p4/v1/files";
 import type { Location } from "@earendil-works/p4/v1/harness";
@@ -22,7 +15,6 @@ import {
 	CheckIcon,
 	ChevronLeftIcon,
 	ChevronRightIcon,
-	ChoiceList,
 	ChoiceRow,
 	ComputerIcon,
 	ErrorLine,
@@ -30,8 +22,9 @@ import {
 	HistoryIcon,
 	HomeIcon,
 	RowHeading,
+	RowList,
+	useAction,
 	useComponent,
-	useErrorText,
 	useHeld,
 	useMessages,
 	useThings,
@@ -138,7 +131,7 @@ function Choose({
 	return (
 		<Stack className={styles.choices} data-sessions-location-choose="" gap="xxSmall">
 			<RowHeading>{t("machineHeading")}</RowHeading>
-			<ChoiceList>
+			<RowList>
 				{rows.map((row) => {
 					const offline = row.status === "unavailable";
 					const current = row.machine === machine?.machine;
@@ -155,7 +148,7 @@ function Choose({
 						/>
 					);
 				})}
-			</ChoiceList>
+			</RowList>
 			{machine === undefined ? (
 				<Text data-sessions-location-none="">{t("noMachine")}</Text>
 			) : (
@@ -194,7 +187,7 @@ function Folders({
 	const { t } = useMessages(messages);
 	const home = useHome(workspace, machine.machine);
 	const held = useHeld(RecentFolders, { machine: machine.machine }, FOLDERS);
-	const recent = held.kind === "ready" ? held.held.data.folders : undefined;
+	const recent = held.kind === "ready" ? held.held.data.folders.rows : undefined;
 	const homeFolder = home.kind === "known" ? home.home : undefined;
 	const current = (folder: FolderPath) =>
 		value === null
@@ -206,7 +199,7 @@ function Folders({
 	return (
 		<>
 			<RowHeading>{t("folderOnMachine", machine.name)}</RowHeading>
-			<ChoiceList>
+			<RowList>
 				<ChoiceRow
 					current={homeFolder !== undefined && current(homeFolder)}
 					data={{ "data-sessions-location-home": "" }}
@@ -246,7 +239,7 @@ function Folders({
 						onChoose={() => onBrowse(shownFolder)}
 					/>
 				) : null}
-			</ChoiceList>
+			</RowList>
 			{/* The recent folders that can't be read say so, never shown as none. */}
 			{held.kind === "failed" ? <ErrorLine text={held.error} /> : null}
 		</>
@@ -279,28 +272,28 @@ function Browse({
 	const { t } = useMessages(messages);
 	const Picker = useComponent(FolderPicker);
 	const hold = useHeld(Files, { workspace, machine }, NO_READ);
-	const errorText = useErrorText();
 	const [error, setError] = useState<string>();
 	// The placing under way (its cancel): a newer pick and the browsing's end (Back, the sheet's close) cancel it, so a
 	// late answer picks nothing.
 	const placing = useRef<() => void>(undefined);
 	useEffect(() => () => placing.current?.(), []);
 	const files = hold.kind === "ready" ? hold.held.plain : undefined;
+	// A newer pick goes at once (`overlap`), the placing before it cancelled.
+	const action = useAction(files);
 	if (Picker === undefined) return null;
 	// The picker hands back the folder it shows; the machine places it (the spelling a location stores).
 	const pick = (held: NonNullable<typeof files>, path: string) => {
 		placing.current?.();
 		setError(undefined);
-		const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
-		placing.current = cancel;
-		held.folder({ path }, context).then(
-			(folder) => {
-				if (!context.abortSignal?.aborted) onPick(folder);
-			},
-			(failed: unknown) => {
-				if (!context.abortSignal?.aborted) setError(errorText(failed));
-			},
-		);
+		const placed = new AbortController();
+		placing.current = () => placed.abort();
+		void action
+			.overlap((ctx) => held.folder({ path }, withAbortSignal(placed.signal, ctx)))
+			.then((folder) => {
+				if (placed.signal.aborted) return;
+				if (folder.kind === "done") onPick(folder.value);
+				else setError(folder.error);
+			});
 	};
 	return (
 		<Stack align="stretch" className={styles.choices} data-sessions-location-browsing="" gap="xxSmall">

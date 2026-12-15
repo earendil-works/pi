@@ -1,5 +1,4 @@
-// The preferences plugin's contract for server code (`@earendil-works/p4/v1/server/preferences`): the registry through
-// which plugins declare their preferences.
+// Preferences' server contract (`@earendil-works/p4/v1/server/preferences`): the registry plugins declare them in.
 
 import type { Preference, TableItem } from "@earendil-works/p4/v1";
 import { preferencesPlugin } from "./plugin.ts";

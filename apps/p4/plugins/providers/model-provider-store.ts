@@ -1,19 +1,17 @@
-// The model providers' server store keeps an opaque Secrets token and account metadata per model provider. Each
-// sign-in selects a new secret; the named query each holder reads leaves out its token. Only the server resolves
+// The model providers' store on the server: an opaque Secrets token and account metadata per model provider.
+// Each sign-in selects a new secret; the named query each holder reads leaves out its token. Only the server resolves
 // credentials.
 //
-// A login may follow an environment variable (its source, `LoginSource`; the login import makes such logins): its key
-// is pi-ai's API key like a typed one, and whoever follows the variable hands its new value (`keyChanged`), which
-// writes a new secret and selects it only while the row still selects the one it compared, so a sign-in again or a
-// newer value that won meanwhile keeps its own (never written over at the row's token: a store a reload replaced may
-// still be writing). A sign-in again sets the source anew: a typed key's ends the following. A stored key that can't be
-// read (a restored Pi's, sealed by the old machine's vault) counts as another: the login works again by itself. Keys
-// are compared here only, never logged or answered; the log names the variable alone. The variables whose changes are
-// not picked up now (the follower's watch failed) are kept in memory (`notFollowed`), for the logins' `source`: the
-// shell environment plugin's next start (a reload or the server's start) follows them again.
+// A login following an environment variable gets its new value through `keyChanged`, which writes a new secret and
+// selects it only while the row still selects the one it compared: a sign-in again or a newer value that won meanwhile
+// keeps its own (never written over at the row's token: a store a reload replaced may still be writing). A sign-in
+// again sets the source anew: a typed key's ends the following. A stored key that can't be read (a restored Pi's,
+// sealed by the old machine's vault) counts as another: the login works again by itself. Keys are compared here only,
+// never logged or answered; the log names the variable alone. The variables not followed now (`notFollowed`) are kept
+// in memory only: the shell environment plugin's next start follows them again.
 //
-// A request's auth refreshes the credential under its row's lease (`authorizeStored`, `stored-credential.ts`: a refresh
-// updates only the secret it leased, across reloads and past its caller), one request at a time per model provider.
+// A request's auth refreshes the credential under its row's lease (`stored-credential.ts`), one request at a time per
+// model provider.
 
 import {
 	arr,
@@ -45,7 +43,7 @@ import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import { saveSignInCredential } from "@earendil-works/p4/v1/server/auth";
 import { Secrets, valueUnavailable, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import { type CredentialRow, ModelProviderTypes } from "./contract.server.ts";
-import { type LoginSource, ModelId, ProviderId, ProviderTypeId, SignInMethod } from "./contract.ts";
+import { type LoginSource, ModelId, type PromptCache, ProviderId, ProviderTypeId, SignInMethod } from "./contract.ts";
 import {
 	type CarriedLogin,
 	DeviceId,
@@ -55,6 +53,8 @@ import {
 	STORED,
 } from "./own.server.ts";
 import { providersPlugin } from "./plugin.ts";
+import { changedPromptCache } from "./prompt-cache.ts";
+import { catalogModelsOf } from "./provider-catalog.ts";
 import {
 	authorizeStored,
 	decodeCredential,
@@ -87,8 +87,8 @@ export const RowsV1 = providersPlugin.table("model-providers", {
 });
 
 /**
- * Version 2: the environment variable its key follows (`variable`, `""`: none, the key used as stored; rows from
- * before have none), indexed to find a variable's logins.
+ * Version 2: the environment variable its key follows (`variable`, `""`: none, the key used as stored; version 1's
+ * rows have none), indexed to find a variable's logins.
  */
 const RowsV2 = evolveTable(RowsV1, (t) =>
 	t.add("variable", str({ default: "" })).index("by_variable", ["variable", "provider"]),
@@ -96,7 +96,7 @@ const RowsV2 = evolveTable(RowsV1, (t) =>
 
 /**
  * Version 3: `linked` on a provider with no credential of its own (made by the Radius plugin), `signIn` only on that
- * plugin's own credential (its thing's id as `provider`). Kept for the history: version 4 drops both.
+ * plugin's own credential (its thing's id as `provider`). Version 4 drops both.
  */
 export const RowsV3 = evolveTable(RowsV2, (t) =>
 	t
@@ -106,16 +106,23 @@ export const RowsV3 = evolveTable(RowsV2, (t) =>
 );
 
 /**
- * Version 4: every row is a model provider's own login again. Version 3's rows that were not (linked rows, already
- * without a token, and the Radius plugin's credential, whose token is cleared here) are left without a token, which
- * no login has: the store deletes them as it opens (the Radius plugin keeps its credential itself now, signed in
- * again once).
+ * Version 4: every row is a model provider's own login. Version 3's rows that are not (linked rows, without a token,
+ * and the Radius plugin's credential, whose token is cleared here) are left without a token, which no login has: the
+ * store deletes them as it opens (the Radius plugin keeps its credential itself, signed in again once).
  */
-const Rows = evolveTable(RowsV3, (t) =>
+export const RowsV4 = evolveTable(RowsV3, (t) =>
 	t
 		.update({ where: (row) => gt(row.signIn, ""), set: { token: "" } })
 		.drop("linked")
 		.drop("signIn"),
+);
+
+/**
+ * Version 5: its prompt cache settings (`PromptCache`): `longCache` for the long retention, `warmCache` whether a
+ * session's worker keeps the cache warm; version 4's rows have the defaults (`DEFAULT_PROMPT_CACHE`).
+ */
+const Rows = evolveTable(RowsV4, (t) =>
+	t.add("longCache", bool({ default: false })).add("warmCache", bool({ default: true })),
 );
 
 /** This Pi's device id (`device`), one row (`slot` `"pi"`), made by the first sign-in that needs it. */
@@ -141,7 +148,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			self.open(
 				async (ctx) => {
 					// Every secret of a provider but its own goes (one a sign-in cancelled meanwhile put too); a row without
-					// a token is one of version 3's that was no login (see `Rows`), its secrets not the store's.
+					// a token is one of version 3's that was no login (see `RowsV4`), its secrets not the store's.
 					const noLogins: ProviderId[] = [];
 					for await (const { provider, token } of rows.rows(query(Rows), ctx)) {
 						if (token === "") noLogins.push(provider);
@@ -194,6 +201,11 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 								(await ctx.get(ModelProviderStore, {})).settle({ provider, expectedToken: token, change }, ctx),
 							BACKGROUND_CONTEXT,
 						),
+					// Read at a rotation only: its row says which provider's catalog.
+					models: async (ctx) => {
+						const found = await read(provider, ctx);
+						return found === undefined ? [] : catalogModelsOf(found.providerType, ctx);
+					},
 				};
 			};
 			/**
@@ -243,11 +255,11 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				await secrets.remove({ thing: provider, token: selected ? row.token : token }, context).catch(() => {});
 				return selected;
 			};
-			const signedIn = async (providerType: ProviderTypeId, credential: Credential) => {
+			const signedIn = async (providerType: ProviderTypeId, credential: Credential, ctx: Ctx<P4Principal>) => {
 				const pi = await providerOf(providerType);
 				let models: ModelId[] | null;
 				try {
-					models = modelsOf(pi, credential);
+					models = await modelsOf(pi, credential, () => catalogModelsOf(providerType, ctx));
 				} catch {
 					throw new PluginError(
 						providersPlugin.id("models-failed"),
@@ -277,7 +289,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					// The matched provider flow supplies pi-ai's credential, including account-specific fields.
 					async (credential) => ({
 						value: credential,
-						metadata: await signedIn(providerType, credential as Credential),
+						metadata: await signedIn(providerType, credential as Credential, context),
 					}),
 					context,
 				);
@@ -318,16 +330,26 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				rows: self.queries(
 					rows,
 					{
-						map: ({ provider, providerType, method, failedAt, models, variable }) => ({
+						map: ({ provider, providerType, method, failedAt, models, variable, longCache, warmCache }) => ({
 							provider,
 							providerType,
 							method,
 							status: failedAt > 0 ? ("signInAgain" as const) : ("signedIn" as const),
 							models,
 							source: variable === "" ? STORED : { kind: "env" as const, variable },
+							promptCache: promptCacheOf(longCache, warmCache),
 						}),
 						// The Secrets token is never read for the many holders of a model provider.
-						reads: ["provider", "providerType", "method", "failedAt", "models", "variable"],
+						reads: [
+							"provider",
+							"providerType",
+							"method",
+							"failedAt",
+							"models",
+							"variable",
+							"longCache",
+							"warmCache",
+						],
 					},
 					{
 						// The key.
@@ -343,6 +365,14 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				),
 				create: (signIn, ctx) => selectSignIn("create", signIn, ctx),
 				replace: (signIn, ctx) => selectSignIn("replace", signIn, ctx),
+				setPromptCache: ({ provider, change }, ctx) =>
+					self.tx(async (tx) => {
+						const row = await tx.get(rows, { provider });
+						if (row === undefined) throw invalid("args", `providers: no model provider ${provider}`);
+						const changed = changedPromptCache(promptCacheOf(row.longCache, row.warmCache), change);
+						tx.update(rows, { provider }, { longCache: changed.retention === "long", warmCache: changed.warm });
+						return changed;
+					}, ctx),
 				remove: ({ provider }, ctx) =>
 					self.tx(async (tx) => {
 						tx.delete(rows, { provider });
@@ -445,6 +475,11 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 		},
 		{ untraced: true },
 	);
+}
+
+/** A row's prompt cache settings, from its columns. */
+function promptCacheOf(longCache: boolean, warmCache: boolean): PromptCache {
+	return { retention: longCache ? "long" : "short", warm: warmCache };
 }
 
 /** The column of `source`: its variable, `""` for a credential used as stored (also absent: a sign-in's own). */

@@ -1,10 +1,7 @@
-// Which mention item the text after a trigger names, so the composer can make it a chip without a pick
-// (`suggestions.tsx`): a space typed after the text, or a send while the text is still there. Every mention item a
-// trigger's sources reported while it was typed counts (`Seen`), not only the current query's: typing a path faster
-// than the folder's answer still names what an earlier step listed (`@pi/age` reported `agent/`, so `@pi/agent` names
-// it). A text names an item when it is the item's label or its `typed` text, exactly; else, for a folder (a label
-// ending in a slash), the same without that slash (`@pi/agent` for `agent/`). Two items named by one text name none:
-// nothing is guessed. Pure.
+// Which mention item the text after a trigger names, so the composer can make it a chip without a pick. Pure.
+// Every item a trigger's sources reported while it was typed counts (`Seen`), not only the current query's: typing a
+// path faster than the folder's answer still names what an earlier step listed. Two items named by one text name none:
+// nothing is guessed.
 
 import type { Message, MessageChip } from "./chips.tsx";
 

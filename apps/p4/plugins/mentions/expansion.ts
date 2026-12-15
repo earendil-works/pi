@@ -1,16 +1,12 @@
-// The expansion of a send's mentions on the session's worker (`Expansion`, target §6), called inside the harness's
-// submit once it is ready (a holding applied: the session's objects), until the send's one deadline. A said text
-// starting with `/` is first given to the slash rewrite (`SlashRewrites`, a prompt template) as the agents: the text it
-// answers takes the send's place, the mentions at their new places; none, a failure or the deadline leaves the send as
-// typed. Then the first 20 mentions' types expand them as the agents, each in a call scope of the session's worker of
-// its own (what it opens is released when it settles), all at once, each within its share of the input's budget; then
-// the input's budget is shared in order, the `<mention>` blocks' own text counted too. Each mention becomes its
-// `<mention>` block (its number, type, the type's ids, label) around what its type gave, or one tag saying why there is
-// nothing: unavailable to the agents (no id, no content: the hard rule; with why and what would make it readable, the
-// type's `reason`, else the plugin's, so the agent can act on the label it reads), failed (a fixed reason, never an
-// error's words), or over the input's budget (with its ids when its type was read; without, past the first 20). A type
-// that cuts says what it left out; past the budget the plugin cuts as a backstop and says so. Images: one per mention,
-// four per input (the harness fits them to the model). Nothing here runs inside a Durable commit.
+// The expansion of a send's mentions on the session's worker (`Expansion`, target §6), within the send's one deadline.
+// The slash rewrite and the types run as the agents; nothing here runs inside a Durable commit. A rewrite that fails or
+// misses the deadline leaves the send as typed. Only the first 20 mentions expand, all at once, each in a call scope of
+// its own and within its share of the input's budget; the `<mention>` blocks' own text counts too. Past the budget the
+// plugin cuts as a backstop and says so.
+//
+// An unavailable mention carries no id and no content (the hard rule), but says why and what would make it readable, so
+// the agent can act on the label. A failure gives a fixed reason, never an error's words. Images: one per mention, four
+// per input.
 
 import {
 	agentKind,
@@ -145,9 +141,9 @@ export function serveExpansion(host: FacetHost<P4Principal>): void {
 type AsAgents = { readonly at: ExpandAt; readonly host: Host<P4Principal> };
 
 /**
- * `said` as the slash rewrite `rewrite` gives it, as the agents (`agents`: in a call scope of its own) until `deadline`;
- * as typed without a rewrite, when it gives none, fails (reported) or takes too long: a send is never refused for it,
- * as pi sends a text naming no template as typed. A cancelled send (`send`) rejects.
+ * `said` as the slash rewrite `rewrite` gives it, as the agents (`agents`: in a call scope of its own) until
+ * `deadline`; as typed without a rewrite, when it gives none, fails (reported) or takes too long: a send is never
+ * refused for it, as pi sends a text naming no template as typed. A cancelled send (`send`) rejects.
  */
 async function rewritten(
 	said: Said,

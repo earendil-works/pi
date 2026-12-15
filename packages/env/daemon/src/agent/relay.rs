@@ -144,7 +144,7 @@ fn wait(agent: &Agent, message: &str, retry: Duration) -> Duration {
 /// starts it again, with the state as it is then.
 pub fn exit(agent: &Agent, why: &str, code: i32) -> ! {
     for groups in agent.sessions.lock().unwrap().iter() {
-        crate::kill_all(groups);
+        crate::exec::kill_all(groups);
     }
     log::line(&format!("stopping: {why}"));
     report(agent, json!({ "relay": "stopped", "error": why }));

@@ -1,13 +1,11 @@
-// One terminal of the pane, drawn live (`terminal-session.ts`): its screen with the hidden field, under it a note when
-// the clipboard can't be read (or, once it can't be shown at all, why: nothing could draw it, or its attach was
-// refused for good), and on a touch screen the key row. A tap or click focuses the field (and opens the on-screen keyboard) unless it selected text to copy.
+// One terminal of the pane, drawn live (`terminal-session.ts`).
 // Keyed by its terminal: another terminal is another session. A memo component: the pane's renders (a screen update
 // elsewhere, a refusal) leave it alone.
 
 import { Text } from "@earendil-works/elanor-react";
 import type { ConnectionState } from "@earendil-works/p4/v1";
-import { ErrorLine, type PlainAccess, useMessages } from "@earendil-works/p4/v1/web";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { ErrorLine, type PlainAccess, useAction, useErrorText, useMessages } from "@earendil-works/p4/v1/web";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { TerminalId } from "./contract.ts";
 import { KeyRow, NONE, useTouchScreen } from "./key-row.tsx";
 import { messages } from "./messages.ts";
@@ -31,6 +29,7 @@ export type TerminalViewProps = {
 /** One terminal, live (see the file's head). */
 export const TerminalView = memo(function TerminalView({ terminals, terminal, run, onState }: TerminalViewProps) {
 	const { t } = useMessages(messages);
+	const errorText = useErrorText();
 	const touch = useTouchScreen();
 	const area = useRef<HTMLDivElement>(null);
 	const content = useRef<HTMLDivElement>(null);
@@ -44,9 +43,16 @@ export const TerminalView = memo(function TerminalView({ terminals, terminal, ru
 	// The session reads the key row's modifiers when a key comes, and takes them: written with each change of them (the
 	// key row's and the session's own), never in render.
 	const held = useRef(modifiers);
+	// The run of the language now, for an attach the connection loop asks later.
+	const action = useAction(terminals);
+	const latestRun = useRef(action.overlap);
+	useLayoutEffect(() => {
+		latestRun.current = action.overlap;
+	});
 	useEffect(() => {
 		const started = new TerminalSession({
 			attach: (ctx) => terminals.attach({ terminal }, ctx),
+			runOf: () => latestRun.current,
 			area: area.current!,
 			content: content.current!,
 			field: field.current!,
@@ -109,7 +115,7 @@ export const TerminalView = memo(function TerminalView({ terminals, terminal, ru
 					spellCheck={false}
 				/>
 			</div>
-			<ErrorLine failure={failure?.error} />
+			<ErrorLine text={failure === undefined ? undefined : errorText(failure.error)} />
 			{pasteNote === undefined ? null : (
 				<Text className={styles.line} data-terminal-paste-note="" role="status">
 					{pasteNote}

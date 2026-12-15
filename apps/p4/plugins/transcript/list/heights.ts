@@ -1,7 +1,6 @@
-// The rows' measured heights, kept per conversation by the transcript's page facet (not module-level: a reload of the
-// plugin drops them with its facet), so a conversation shown again lays out at once with what was measured. The 8
-// conversations shown last are kept; showing a 9th drops the one shown least recently. A render reads (`of`) and changes
-// nothing; its commit says the conversation shows (`shown`).
+// The rows' measured heights per conversation, so a conversation shown again lays out at once.
+// Kept by the transcript's page facet, not module-level: a reload of the plugin drops them with its facet. The 8
+// conversations shown last are kept. A render reads (`of`) and changes nothing; its commit says it shows (`shown`).
 
 /** How many conversations' heights are kept. */
 export const KEPT_CONVERSATIONS = 8;

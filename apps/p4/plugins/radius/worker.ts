@@ -1,10 +1,7 @@
-// The Radius plugin on a session's worker: the Radius machine kind's registration and its `MachineEnvs` entry, so the
-// agent's tools and the programs started for it run on a Radius machine the session works on (each environment and
-// program asks the server for the machine's target first, `RadiusTargets`, admitted while the session's agent has Work
-// there, then runs on the worker's own connection through the server's relay, `machine-connections.ts`, which the
-// entry's object owns and closes at its end: the worker never holds the Radius bearer); and Radius's models in Pi
-// registered with their request code (`ModelProviderCode`: pi-ai's Radius provider, loaded at the first request; each
-// request's auth comes from the server, `authorize`).
+// The Radius plugin on a session's worker: the Radius machine kind with its `MachineEnvs` entry, and Radius's models.
+// The worker never holds the Radius bearer: each environment and program asks the server for the machine's target
+// (`RadiusTargets`) and runs through the server's relay; each model request's auth comes from the server
+// (`authorize`). pi-ai's Radius provider loads at the first request.
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
 import { Connection, chord, loadProvider, openProcess, RemoteExecutionEnv } from "@earendil-works/p4/v1/worker";

@@ -20,7 +20,8 @@ import {
 import { ids, refused, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { partyKey } from "../../src/things/contract.ts";
-import { AllGroups, AllInviteLinks } from "../../src/things/lists.ts";
+import { AllGroups, AllInviteLinks, InviteLink } from "../../src/things/lists.ts";
+import type { InviteId } from "../../src/things/people.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { TestArea } from "./kinds.ts";
 import { type World, world } from "./world.ts";
@@ -172,23 +173,36 @@ describe("All invite links", () => {
 				{ workspace, party: { kind: "person", person }, role: "participant", source: BY, by: BY },
 				context,
 			);
-		await holdingLinks(owner, async (ref, ctx) => {
-			const goes = (person: PersonId) =>
-				ref.list.value.rows.find((row) => row.invite === invite)?.link.people.find((each) => each.person === person)
-					?.goes;
-			await until(ref.list, () => [leo, kim, mia].every((each) => goes(each) === true), within("all three go", ctx));
-			// Someone else gives Kim a role at a live place, Leo one at a place that is then archived: Kim stays, Leo
-			// goes again once his place is archived (a role there keeps no one).
-			await role(kim, club);
-			await role(leo, project);
-			await until(ref.list, () => goes(kim) === false && goes(leo) === false, within("both stay", ctx));
-			await store.setArchived({ parent: pi, workspace: project, archived: true }, context);
-			await until(ref.list, () => goes(leo) === true, within("Leo goes again", ctx));
-			const promised = { leo: goes(leo), kim: goes(kim), mia: goes(mia) };
-			await store.revokeInvite({ workspace: family, invite, removePeople: true }, ctx);
-			const gone = (person: PersonId) => !w.rows("persons").some((row) => row.person === person);
-			assert.deepEqual({ leo: gone(leo), kim: gone(kim), mia: gone(mia) }, promised, "the revoke does what it said");
-		});
+		// The owners' All invite links opens a link's sheet with its people: `InviteLink`, Share through Pi's Admin row.
+		await w.host.root(
+			async (ctx) => {
+				const ref = await ctx.get(InviteLink, { workspace: family, invite: invite as InviteId });
+				(await ref.people.watch(ctx)).start(async () => {});
+				const goes = (person: PersonId) => ref.people.value?.rows.find((each) => each.person === person)?.goes;
+				await until(
+					ref.people,
+					() => [leo, kim, mia].every((each) => goes(each) === true),
+					within("all three go", ctx),
+				);
+				// Someone else gives Kim a role at a live place, Leo one at a place that is then archived: Kim stays, Leo
+				// goes again once his place is archived (a role there keeps no one).
+				await role(kim, club);
+				await role(leo, project);
+				await until(ref.people, () => goes(kim) === false && goes(leo) === false, within("both stay", ctx));
+				await store.setArchived({ parent: pi, workspace: project, archived: true }, context);
+				await until(ref.people, () => goes(leo) === true, within("Leo goes again", ctx));
+				const promised = { leo: goes(leo), kim: goes(kim), mia: goes(mia) };
+				await store.revokeInvite({ workspace: family, invite, removePeople: true }, ctx);
+				const gone = (person: PersonId) => !w.rows("persons").some((row) => row.person === person);
+				assert.deepEqual(
+					{ leo: gone(leo), kim: gone(kim), mia: gone(mia) },
+					promised,
+					"the revoke does what it said",
+				);
+			},
+			context,
+			{ principal: owner },
+		);
 		// Leo's role went with him: the place restored has none for him.
 		await store.setArchived({ parent: pi, workspace: project, archived: false }, context);
 		const leoKey = partyKey({ kind: "person", person: leo });

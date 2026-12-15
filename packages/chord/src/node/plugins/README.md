@@ -128,7 +128,7 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   arguments after `--`), an invalid npm name or one naming no plugin folder, an existing directory (no updating in
   place), a repository with a discovery problem or no plugin, a plugin name another of `roots` has. On failure only what
   it created is removed; staging directories older than an hour (a crashed install's) are removed at the next one.
-- `testPlugin(dir, { kind, modules, api?, kinds?, platform?, stubs?, principal?, address? }, ctx)` (`testing.ts`): the
+- `testPlugin(dir, { kind, modules, api?, kinds?, platform?, stubs?, principal?, address?, cache? }, ctx)` (`testing.ts`): the
   plugin (a folder, or a single-file plugin's file), discovered in the root that holds the nearest repository above it
   listing it in `chord.plugins` (else that repository taken as the root, else its parent folder as the root; the
   folder above a scope folder `@scope` for a repository inside one; a `package.json` above it that can't be read fails
@@ -137,7 +137,16 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   loaded on a new host with a `:memory:` store beside `stubs`; every registry with contributions and no provider after
   the load is served by a collecting facet, again until no new one appears (`t.contributions(R)`: its entries).
   `t.unserved()` lists the names requests wait for unbound that nobody serves, `t.root(fn, ctx, { principal })` runs as
-  any principal, `t.errors` holds what the host reported, `t.close(ctx)`.
+  any principal, `t.errors` holds what the host reported, `t.close(ctx)`. With `cache` (a `FacetCache`) the facet is
+  taken from it while a kept one fits.
+- `FacetCache` (`facet-cache.ts`, a test harness's; decision "A facet build cache for test harnesses"): `new
+  FacetCache({ dir, under })` over the test run's own directory and the directories the run never changes (a
+  checkout), `facet(plugin, kind, options, ctx)` gives the facet `buildFacet` makes: for a plugin whose root, folder,
+  repository, linked repositories and API files lie in `under`, a facet one of the run's processes built and kept, when
+  its key matches (the kind, the build options, the plugin's record, Node's and esbuild's versions) and every file it
+  read is still that regular file, through no link, with the same bytes; else a new build, kept unless it failed, went
+  through a link or bundled a package. A plugin elsewhere (a test's copy) is built every time. Each call gets its own
+  object. Passed to `createPlugins` and `testPlugin` as `cache`; production passes none.
 - `createPluginRuntime()` (`runtime.ts`, slice 10 D11): loads and reloads hosts with shipped scripts, never builds.
   Per host it keeps each plugin's loaded facet; `load(host, { kind, core, scripts, modules }, ctx)` evaluates the
   complete set `scripts` (`PluginScript`: `{ plugin, built }`, plain data) with `modules` (the host packages, this
@@ -158,7 +167,8 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   host packages they keep external (by specifier; the modules are given where scripts are evaluated). `roots` lists the
   roots in order, each a path or `{ path, required?, installed? }`: a root marked `installed` (the app ships it; it
   changes only by an upgrade, which restarts) is listed once, never watched and never read at an apply; Chord infers
-  this from no path, and every other root is source. It starts the watcher and uses a plugin runtime.
+  this from no path, and every other root is source. It starts the watcher and uses a plugin runtime. A test harness
+  passes `cache` (`FacetCache`): every facet build goes through it.
   - `scripts(kind, ctx)`: the kind's complete current set, every discovered plugin's facet of it built at first use,
     then updated only by what ships the kind (a rollout step of that kind, a direct `reload`): what a worker starts
     with. `build` never changes it.
@@ -209,7 +219,9 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   (every link of a chain, a directory's too, from the path esbuild selected: `preserveSymlinks`, each file handed back
   by its real path), the listing of each directory outside its plugin's folder one of its files lies in (and of that
   directory's parent for an `index.*` file: `shared/foo.ts` added beside `shared/foo/index.ts` changes what
-  `../shared/foo` resolves to), and its plugin folder's files, those three (its view, `BuildView`) as the file watcher's
+  `../shared/foo` resolves to), and its plugin folder's files but its `test/` folder's (a test folder is never part of a
+  folder view: a build that read from it compares it through listings, that folder and every directory beneath it),
+  those three (its view, `BuildView`) as the file watcher's
   layout stood when the build started (after the trees' first scans and its folder's first listing) and still stands
   after a rescan of them at its end (`PluginWatcher.built`): a part the start did not show, or that changed while the
   build ran (also one that came back: the layout's names sets and link targets compare by identity), counts as

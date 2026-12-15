@@ -121,22 +121,18 @@ export default defineFacet((_host, self) => {
 	]);
 	toolCard(self, "side_open", {
 		describe: (call) => ({
-			label: {
-				kind: "tool",
-				verb: messages.message("opened"),
-				object: call.args.kind === "object" ? String(call.args.value.what) : undefined,
-			},
+			kind: "tool",
+			verb: messages.message("opened"),
+			object: call.args.kind === "object" ? String(call.args.value.what) : undefined,
 		}),
 		hasResult: () => "inline",
 		result: ({ call }) => <OpenResult what={call.args.kind === "object" ? String(call.args.value.what) : ""} />,
 	});
 	toolCard(self, "thing_open", {
 		describe: (call) => ({
-			label: {
-				kind: "tool",
-				verb: messages.message("opened"),
-				object: call.args.kind === "object" ? String(call.args.value.what) : undefined,
-			},
+			kind: "tool",
+			verb: messages.message("opened"),
+			object: call.args.kind === "object" ? String(call.args.value.what) : undefined,
 		}),
 		hasResult: () => "inline",
 		result: ({ call }) => <ThingResult what={call.args.kind === "object" ? String(call.args.value.what) : ""} />,

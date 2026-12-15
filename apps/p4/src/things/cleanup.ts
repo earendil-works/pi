@@ -1,8 +1,7 @@
-// The cleanup when a source goes (one policy, people.md §7), in the commit of the write that removes it: what the
-// source wrote, the groups it manages with all that names them, and the persons it made of whom nothing is left
-// (their sign-ins end right after the commit); a person's, a group's and a removed workspace's own. A transaction
-// reads the committed rows, never its own deletes: which persons go is decided once at the write's end (`settle`),
-// with everything the write retires (`Retiring`: sources, things, groups, workspaces) counted as gone.
+// The cleanup when a source goes (one policy, people.md §7), in the commit of the write that removes it.
+// A transaction reads the committed rows, never its own deletes: which persons go is decided once at the write's end
+// (`settle`), with everything the write retires (`Retiring`) counted as gone. A removed person's sign-ins end right
+// after the commit.
 
 import {
 	and,
@@ -45,9 +44,10 @@ export class Cleanup {
 
 	/**
 	 * The cleanup when an automated source goes (one policy, one commit): (1) what `source` wrote (role rows, group
-	 * members, invite links and the role rows their redemptions wrote); (2) the groups it manages, with all that names them, whoever wrote it;
-	 * (3) the persons it made of whom nothing is left, decided at the write's end (`settle`: their sign-ins end after
-	 * the commit). A person's or an agent's acts by hand are `manual`, no source's: the types keep them out of reach.
+	 * members, invite links and the role rows their redemptions wrote); (2) the groups it manages, with all that names
+	 * them, whoever wrote it; (3) the persons it made of whom nothing is left, decided at the write's end (`settle`:
+	 * their sign-ins end after the commit). A person's or an agent's acts by hand are `manual`, no source's: the types
+	 * keep them out of reach.
 	 */
 	async deleteEverythingFrom(tx: Tx, changes: Changes, source: CleanupSource): Promise<null> {
 		const t = this.#t;
@@ -106,8 +106,8 @@ export class Cleanup {
 	}
 
 	/**
-	 * Removes person `person` from the Pi (an owner's act, target §10): what names them goes (`#forget`: their role rows,
-	 * memberships, marks, the invite links they made), their sign-ins end after the commit. The rows they set for
+	 * Removes person `person` from the Pi (an owner's act, target §10): what names them goes (`#forget`: their role
+	 * rows, memberships, marks, the invite links they made), their sign-ins end after the commit. The rows they set for
 	 * others, what they made and whom they brought in stay.
 	 */
 	async removePerson(tx: Tx, changes: Changes, person: PersonId): Promise<null> {
@@ -150,13 +150,14 @@ export class Cleanup {
 	}
 
 	/**
-	 * Of `persons`, those someone else gave something that is left once the write commits: a role row at a live place or
-	 * a membership naming them, written by another than themselves (`givenByAnother`), but the rows the write deletes (`retiring`: the rows of the
-	 * sources it retired, of the groups it removes, on the things it removes, at the workspaces it clears). A row by hand
-	 * (`manual`) always counts: who did it is not recorded, and a person a source made can give themselves something only
-	 * with Share, which someone else gave them, so they would stay anyway. The rows about themselves (sourced as them,
-	 * or the system's: a maker's Admin of what they made) keep no one. A transaction's reads see the committed rows, not
-	 * its own deletes, so those are left out by what they are. Two reads for all of them (each an index search, IN).
+	 * Of `persons`, those someone else gave something that is left once the write commits: a role row at a live place
+	 * or a membership naming them, written by another than themselves (`givenByAnother`), but the rows the write deletes
+	 * (`retiring`: the rows of the sources it retired, of the groups it removes, on the things it removes, at the
+	 * workspaces it clears). A row by hand (`manual`) always counts: who did it is not recorded, and a person a source
+	 * made can give themselves something only with Share, which someone else gave them, so they would stay anyway. The
+	 * rows about themselves (sourced as them, or the system's: a maker's Admin of what they made) keep no one. A
+	 * transaction's reads see the committed rows, not its own deletes, so those are left out by what they are. Two reads
+	 * for all of them (each an index search, IN).
 	 */
 	async #somethingLeftOf(tx: Tx, persons: readonly PersonId[], retiring: Retiring): Promise<ReadonlySet<PersonId>> {
 		const t = this.#t;

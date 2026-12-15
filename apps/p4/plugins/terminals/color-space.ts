@@ -1,11 +1,8 @@
 // Oklab, OKLCH and OKHSL to and from sRGB: the colour maths the terminal's palette (`terminal-palette.ts`) is built in.
 //
-// An intentional copy, kept apart on purpose: pi-tui stays the origin. Copied from `packages/tui/src/oklab.ts`
-// (`oklabToOkhslLightness`, `rgbToOklab`, `linearSrgbToRgb`, `okhslToRgb`, `rgbToOkhsl` and their helpers, unchanged)
-// and from `packages/tui/src/colors.ts` (`oklchToRgb` and `isInSrgbGamut` unchanged; `colorToOklch` as `rgbToOklch`, on
-// sRGB channels only). Left out: pi-tui's `Color` union (ANSI indices, parsing, mixing, escape codes), which the page
-// doesn't use, and its range checks, which guard pi-tui's public API. A change there is mirrored here
-// (`test/color-space.test.ts` pins values computed by the originals).
+// An intentional copy of `packages/tui/src/oklab.ts` and `packages/tui/src/colors.ts`, which stay the origin, without
+// pi-tui's `Color` union, which the page doesn't use, and its range checks, which guard pi-tui's public API. A change
+// there is mirrored here (`test/color-space.test.ts` pins values computed by the originals).
 //
 // Oklab and OKHSL are Björn Ottosson's color spaces; OKHSL's saturation is relative to the sRGB gamut at each hue and
 // lightness. This is a port of his reference implementation (https://bottosson.github.io/posts/colorpicker/),
@@ -66,8 +63,8 @@ export function oklchToRgb({ l, c, h }: OklchChannels): RgbColor {
 	const direct = atChroma(c);
 	if (isInSrgbGamut(direct)) return linearSrgbToRgb(direct);
 
-	// Reduce chroma until the color fits. The achromatic color is always in gamut, so it is the
-	// fallback when no bisection step fits, e.g. `oklch(100% 0.3 150)` must map to white.
+	// The achromatic color is always in gamut, so it is the fallback when no bisection step fits, e.g.
+	// `oklch(100% 0.3 150)` must map to white.
 	let linear = atChroma(0);
 	let low = 0;
 	let high = c;

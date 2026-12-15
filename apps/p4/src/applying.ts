@@ -1,18 +1,16 @@
-// The base's one apply path (target §2, §21): `p4 apply` (the control plugin's command), `ControlPlugins`' `apply()`
-// and an agent's shell all call it. It compares the bases, has Chord build the changed plugins and roll them out (the
-// server, the running workers, the page's publish; one apply at a time, Chord's queue), and records the outcome once
-// the rollout settled: the record's number comes next in rollout order (Chord starts an apply only after the previous
-// one settled, and no rollout ends without I/O, so an earlier apply's record is always taken first), `ControlPlugins`
-// gets it at once and its file follows. The record outlives whoever asked: the requester's abort counts only until the
-// rollout's first step starts (before it, the apply builds nothing, as Chord's rule for a wait or a sweep); from then
-// on the rollout runs under the server's own context to its end and is recorded, and only the requester's wait ends. So
-// a control object restarted by the apply it asked for, or a `p4 apply` that hung up, leaves a whole rollout and its
-// record. The server's and the page's steps report their hosts' complete failure lists into the base's entries (the
-// step says which, never a host's name, which a session may share); a worker's reports come from its runner. The apply
-// path edits no other host's failures. While the page's base build runs past its deadline (`Bases.pageLate`), the
-// page's step fails its host without waiting for that build, so no apply queues behind it. What an apply in flight
-// waits on (`waiting`: the bases' comparison, or a rollout step) is kept for the server's status and told every minute
-// it goes on (`onWaiting`), so a stuck apply says where it is.
+// The base's one apply path (target §2, §21): `p4 apply`, `ControlPlugins`' `apply()` and an agent's shell call it.
+// The record's number comes next in rollout order: Chord starts an apply only after the previous one settled, and no
+// rollout ends without I/O, so an earlier apply's record is always taken first.
+//
+// The record outlives whoever asked: the requester's abort counts only until the rollout's first step starts (before
+// it, the apply builds nothing); from then on the rollout runs under the server's own context to its end and is
+// recorded; only the requester's wait ends. So a control object restarted by the apply it asked for, or a `p4 apply`
+// that hung up, leaves a whole rollout and its record.
+//
+// The server's and the page's steps report their hosts' complete failure lists by step, never by a host's name, which a
+// session may share; the apply path edits no other host's failures. While the page's base build runs past its deadline
+// (`Bases.pageLate`), the page's step fails its host without waiting, so no apply queues behind it. What an apply in
+// flight waits on is told every minute (`onWaiting`), so a stuck apply says where it is.
 
 import {
 	awaitWithContext,
@@ -110,8 +108,9 @@ export class Applying {
 			...steps.web,
 			reload: async (built, context) => {
 				waits("rollout: web");
-				// The surface's step waits for its build: one past its deadline would hold this apply and every one queued
-				// behind it. Its host failed instead: Chord keeps the page's plugins dirty, and a later apply publishes them.
+				// The surface's step waits for its build: one past its deadline would hold this apply and every one
+				// queued behind it. Its host failed instead: Chord keeps the page's plugins dirty, and a later apply
+				// publishes them.
 				const late = bases.pageLate();
 				if (late !== undefined)
 					return { hosts: [{ kind: "failed", host: steps.web.name, error: new Error(late) }] };

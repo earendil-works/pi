@@ -1,14 +1,15 @@
-// The `@` search on a machine whose pi-env daemon searches (`openFileSearch`): the daemon walks the folder once into its
-// memory and ranks each query there (fzf-like), so a query costs a round trip, not a listing of the whole folder
-// (`search.ts`, which stays for machines without it). One `FileIndex` per `Files` object, kept while it lives (its
-// `linger` keeps it over typing pauses and a closed list): one walk, of the folder last searched over the connection
-// last reached; another folder or connection starts a new one. A walk put aside stays open until the searches reading
-// it ended (two places of one composer search two folders at once: neither closes the other's walk under it). A walk goes stale, as nothing tells it of changed files: a query once it is `REFRESH_FACTOR` times
-// as old as it took (at least `REFRESH_MIN_MS`) starts the next walk, and queries answer from the current one until the
-// next is complete, so a refresh never shows a half-walked folder. A query on a walk still under way asks again every
-// `WALKING_MS` until `WALKING_WAIT_MS` after the walk's start, so the first query in a repository sees it whole, and a
-// folder too large for that (a home folder) answers what was found so far. Dotted paths go last unless the query is
-// dotted (`dotted`), as in `search.ts`; otherwise the daemon's order, scored on `search.ts`'s scale (`orderedScores`).
+// The `@` search on a machine whose pi-env daemon searches: it walks the folder once and ranks each query in memory,
+// so a query costs a round trip, not a listing of the whole folder (`search.ts` stays for machines without it).
+//
+// One `FileIndex` per `Files` object (its `linger` keeps it over typing pauses): one walk, of the folder and connection
+// last searched. A walk put aside stays open until the searches reading it ended: two places of one composer search
+// two folders at once, and neither closes the other's walk under it.
+//
+// Nothing tells a walk of changed files: a query once it is `REFRESH_FACTOR` times as old as it took (at least
+// `REFRESH_MIN_MS`) starts the next, and queries answer from the current one until the next is complete, so a refresh
+// never shows a half-walked folder. A query on a walk under way asks again until `WALKING_WAIT_MS` after its start, so
+// the first query in a repository sees it whole, and a folder too large for that (a home folder) answers what was found
+// so far.
 
 import { awaitWithContext, BACKGROUND_CONTEXT, type Context } from "@earendil-works/p4/v1";
 import type { ExecutionEnv, FileError, Result } from "@earendil-works/p4/v1/server";
@@ -24,8 +25,8 @@ export class FileIndex {
 	#next: Walk | undefined;
 
 	/**
-	 * The best `SEARCH_MAX` entries below `folder` (placed) on `at` for `query`, through the daemon's search; `undefined`
-	 * where it has none: `searchFiles` answers then.
+	 * The best `SEARCH_MAX` entries below `folder` (placed) on `at` for `query`, through the daemon's search;
+	 * `undefined` where it has none: `searchFiles` answers then.
 	 */
 	async search(at: MachineHost, folder: string, query: string, context: Context): Promise<FilesFound | undefined> {
 		if (at.env.openFileSearch === undefined) return undefined;

@@ -10,10 +10,12 @@
 // also attaches the app's log. The `PackagedApp` test plan, run by scripts/package-app.sh.
 //
 // `testLaunchPerformance()` measures the launch time and memory, as a person runs the app (S10): a first launch, not
-// measured, starts the Pi; each measured launch starts in a new empty home and attaches to that Pi. No `log stream`
-// runs meanwhile, as none does for a person. XCTest's default 5 measured launches, after one it discards: on an idle
-// Mac their deviation stays within a few percent. The `Performance` test plan, run by hand, never in CI. The window's
-// saved frame is not reset: user defaults stay in the app's real user defaults domain, not the home.
+// measured, starts the Pi; each measured launch starts in the same home with no web data of the launches before, and
+// the Pi's server runs throughout: no launch restarted it (that a launch on a running Pi attaches is the start test's
+// check). No `log stream` runs meanwhile, as none does for a person. XCTest's default 5 measured launches, after one it
+// discards: on an idle Mac their deviation stays within a few percent. The `Performance` test plan, run by hand, never
+// in CI. The window's saved frame is not reset: user defaults stay in the app's real user defaults domain, not the
+// home.
 //
 // XCTest, not Swift Testing: Xcode builds a UI testing bundle with `Testing` aliased to `_Testing_Unavailable`.
 
@@ -97,18 +99,14 @@ final class LaunchTests: XCTestCase {
 			XCTApplicationLaunchMetric(waitUntilResponsive: true), XCTMemoryMetric(application: app),
 		]
 		measure(metrics: metrics, options: options) {
-			let home: URL
 			do {
-				home = try packaged.newHome(for: app)
+				try packaged.removeWebData()
 				_ = try packaged.launch(app)
 			} catch {
 				return XCTFail("\(error)")
 			}
 			XCTAssertTrue(app.showsPage(within: 120), "a measured launch showed no page")
 			stopMeasuring()
-			// No runtime copy in its home: the launch attached to the running Pi, it started none.
-			let runtime = home.appending(path: "Library/Application Support/Pi/Runtime").path
-			XCTAssertFalse(FileManager.default.fileExists(atPath: runtime), "a measured launch copied the runtime")
 			app.terminate()
 		}
 		XCTAssertEqual(try packaged.server(), server, "the measured launches kept the Pi's server")

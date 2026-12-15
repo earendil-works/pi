@@ -1,15 +1,7 @@
-// A sign-in attempt's steps as the sign-in form draws them (`sign-in-form.tsx`), numbered as they come: the provider's
-// address (a row opening it in a new tab, never navigating the page), a device code (its row with Copy, then the
-// address), the question the form asks in place (text, a secret masked with Show, a choice as rows, a pasted code off
-// the default way), information with its links, and its end: why, as the server said it (pi-ai's failure in the
-// person's words, its text below where kept; another flow's in its own words), with Try again, which repeats the
-// attempt's way where the failure lets it (an old or wrong paste, time running out), Sign in another way beside it; else
-// Try again asks the way again. Every text of the flow comes said by the server (`Said`): one of Auth's messages,
-// rendered with the provider's name, or the flow's own words. Where the browser can't come back to the flow's address
-// (`unreachable`), the pasted address is the step after the provider's, in words saying which page to copy it from, its
-// button Sign in. One status line under them while no question is asked here: the flow's last progress, else "Waiting
-// for you to sign in…" once there is a page to sign in at, else "Signing in…". No instructions: the default view holds
-// the steps only.
+// A sign-in attempt's steps as the sign-in form draws them, numbered as they come.
+// The provider's address opens in a new tab, never navigating the page. Every text comes said by the server (`Said`):
+// one of Auth's messages, rendered with the provider's name, or the flow's own words. No instructions: the default view
+// holds the steps only.
 
 import { Button, CopyButton, Input, Text } from "@earendil-works/elanor-react";
 import type { MessagesOf, Translator } from "@earendil-works/p4/v1";

@@ -1,13 +1,8 @@
-// The session defaults on the server (`pi.sessions.defaults`, target §20): each defaults thing's values, one row per
-// thing in a table of its own (`DefaultsStore`), written by its `making` before the commit that makes it, set with
-// Edit, and gone with the thing; the things its values name (a location's machine, a model's provider) are indexed
-// columns, so a move's report counts the defaults naming a thing without reading every row (`references.ts`).
-// `nearestDefaults` reads the nearest one at or above a workspace, as the server: the session workspace kind's `making`
-// where a session is made (`session.ts`), the coding plugin's project kind for what a project's own Defaults leave out.
-// A location `setFields` names is placed on its machine before it is written (`placedLocation`: the folder as the
-// machine spells it; a missing one refuses); a make's comes placed (its input). The table's version 2 stores the
-// location without pattern or bounds (`StoredLocationOrNull`: a Windows folder too), where version 1 stored a POSIX
-// folder only.
+// The session defaults on the server (`pi.sessions.defaults`, target §20): each defaults thing's values, one row each.
+// The things its values name (a location's machine, a model's provider) are indexed columns, so a move's report counts
+// the defaults naming a thing without reading every row. A location is placed on its machine before it is written (the
+// folder as the machine spells it). A stored location has no pattern or bounds (a Windows folder too); version 1's
+// cells, a POSIX folder only, are read as they are.
 
 import {
 	arr,
@@ -64,7 +59,7 @@ export const RowsV1 = sessionsPlugin.table("defaults", {
 	version: 1,
 	columns: {
 		sessionDefaults: SessionDefaultsId,
-		// As version 1 stored them: `SessionDefaults` then, a POSIX folder only.
+		// As version 1 stores them: a POSIX folder only.
 		defaults: json(storedDefaults(LocationOrNullV1), { version: 1 }),
 		machine: str<MachineId>(),
 		provider: str<ProviderId>(),

@@ -1,15 +1,10 @@
-// The upload route (`PUT /x/pi.files/upload/<workspace>/<machine>/<path…>`, `uploadPath`, the bytes as the body, at
-// most `FILES_UPLOAD_MAX`): a file landed whole in a folder, for the person the request is signed in as (the single-use
-// URL `Files.upload` answers, or a bearer token). It starts as every transfer does (`transfer.ts`: Files held as that
-// person, 403 when refused), places the folder and the new entry (the address's last name) as `upload` does, and lands
-// the body (`land`): into a temp file of a fixed-length unique name in the target's folder (one append per chunk), then
-// renamed onto the target (replacing what is there, a link itself), then the folder flushed. The rename is the point
-// of no return: before it, a loss of the hold (Use withdrawn, checked between chunks; an append under way is not cut),
-// a body cut short or any failure removes the temp file by its name and lands nothing (a loss answers 403); after it,
-// the file has landed, and a failing flush is reported, never refused; a landing tells the machine's `FileChanges`, so
-// the listings of its folder and the views of the file read them again. A machine lost mid-upload can't remove its temp
-// file: the failed removal is reported. Someone who replaced the temp file by that name meanwhile loses it: a residual
-// race, as whoever can do it has a shell there.
+// The upload route (`PUT /x/pi.files/upload/<workspace>/<machine>/<path…>`): a file landed whole in a folder.
+// The body goes into a temp file in the target's folder, is renamed onto the target, then the folder is flushed. The
+// rename is the point of no return: before it, a loss of the hold (checked between chunks; an append under way is not
+// cut), a body cut short or any failure removes the temp file and lands nothing; after it the file has landed, and a
+// failing flush is reported, never refused. A machine lost mid-upload can't remove its temp file: the failed removal is
+// reported. Someone who replaced the temp file meanwhile loses it: a residual race, as whoever can do it has a shell
+// there.
 
 import {
 	BACKGROUND_CONTEXT,

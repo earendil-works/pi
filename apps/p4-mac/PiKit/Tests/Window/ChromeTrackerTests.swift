@@ -3,10 +3,12 @@
 // tracker follows next, neither in full screen nor on its way there, gets no display link; a fade of the window buttons
 // under way at the last event is followed frame by frame, to its end, and no longer after it. Each change is reported
 // once, a window followed again after `detach` from anew; a defaults change and a change of the content's layout with
-// no resize measure the window again.
+// no resize measure the window again. The Pi switcher in the title bar is a region, the titlebar area after it, and a
+// change of its frame alone (its width follows the Pi's name) measures the window again.
 
 import AppKit
 import QuartzCore
+import SwiftUI
 import Testing
 
 @testable import PiKit
@@ -198,6 +200,57 @@ extension OnScreen {
 			defer { now.detach() }
 			#expect(reported().count > 1)
 			#expect(reported().last == now.current)
+		}
+
+		/// The frame of `view` in the content view of `window`, from its top-left corner, as the page measures.
+		private func pageRect(of view: NSView, in window: NSWindow) throws -> CGRect {
+			let content = try #require(window.contentView)
+			var rect = content.convert(view.convert(view.bounds, to: nil), from: nil)
+			if !content.isFlipped { rect.origin.y = content.bounds.height - rect.maxY }
+			return rect.quantized
+		}
+
+		@Test func `the switcher in the title bar is a region, the titlebar area after it, and its frame followed`()
+			async throws
+		{
+			// The app's switcher in the title bar, its Pi named by a directory the test changes.
+			let source = StandInSource(.loaded([.standIn("dev")]))
+			let directory = PiDirectory(sources: [source])
+			let window = windowWithButtons()
+			window.titlebarAppearsTransparent = true
+			window.setContentSize(CGSize(width: 800, height: 400))
+			window.orderBack(nil)
+			let layout = TitleBarLayout(
+				switcher: PiSwitcher(value: .constant(PiWindow.Value(pi: .local(name: "dev")))).environment(directory))
+			layout.attach(window)
+			defer {
+				layout.detach()
+				window.orderOut(nil)
+			}
+			let (tracker, reported) = following(window)
+			defer { tracker.detach() }
+			try await until("the item laid out and measured") {
+				guard let item = window.piSwitcher, item.frame.width > 0 else { return false }
+				return try tracker.current?.regions.last?.rect == pageRect(of: item, in: window)
+			}
+			let item = try #require(window.piSwitcher)
+			let switcher = try pageRect(of: item, in: window)
+			#expect(tracker.current?.regions.map(\.id) == ["window-controls", "pi-switcher"])
+			#expect(tracker.current?.titlebarArea.minX == switcher.maxX + SafeAreas.gap)
+			// Its width alone changes, with a longer name: no resize, no layout change of the content.
+			source.listing = .loaded([
+				Pi(
+					id: .local(name: "dev"), name: "a much longer name", state: .running,
+					routes: Pi.standIn("dev").routes)
+			])
+			try await until("measured again as AppKit laid it out") {
+				guard let item = window.piSwitcher, try pageRect(of: item, in: window).width > switcher.width else {
+					return false
+				}
+				return try reported().last?.regions.last?.rect == pageRect(of: item, in: window)
+			}
+			let wider = try pageRect(of: try #require(window.piSwitcher), in: window)
+			#expect(reported().last?.titlebarArea.minX == wider.maxX + SafeAreas.gap)
 		}
 	}
 }

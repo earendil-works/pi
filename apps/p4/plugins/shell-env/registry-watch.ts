@@ -1,10 +1,7 @@
-// Watching Windows' registry for changes to the environment (`startRegistryWatch`): a PowerShell helper, running while
-// something is followed, waits on `RegNotifyChangeKeyValue` for the user's and the system's environment keys (their
-// values, not their subkeys) and prints a fixed line at each change, and "ready" once it waits. It never prints a
-// value: whoever gets a line reads the registry once (`reg query`, `login-shell-env.ts`). The helper also waits on the
-// server's process and ends with it, so none outlives the server; the server stops it when nothing is followed. One
-// that prints nothing for a minute (never armed its waits) is stopped and counts as failed. A program runner is
-// injected (`RunHelper`), so tests start no PowerShell.
+// Watching Windows' registry for changes to the environment (`startRegistryWatch`) through a PowerShell helper.
+// The helper never prints a value, only a fixed line per change: whoever gets one reads the registry once. It waits
+// on the server's process and ends with it, so none outlives the server. One that prints nothing for a minute (never
+// armed its waits) is stopped and counts as failed. The program runner is injected, so tests start no PowerShell.
 
 import { spawn } from "node:child_process";
 

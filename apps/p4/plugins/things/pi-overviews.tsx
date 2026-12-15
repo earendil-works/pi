@@ -24,16 +24,12 @@ import {
 	RowNote,
 	RowSheet,
 	SheetFrame,
-	useAllGroups,
-	useAllInviteLinks,
-	useAllPeople,
-	useDialog,
 	useLinks,
 	useMessages,
-	usePlaceAt,
 	useWorkspace,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { useAllGroups, useAllInviteLinks, useAllPeople, useDialog, usePlaceAt } from "@earendil-works/p4/v1/web/kit";
 import { useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import styles from "./link-rows.module.css";
@@ -73,7 +69,7 @@ function AllPeopleSheet({ onClose }: { readonly onClose: () => void }) {
 	return (
 		<SheetFrame onClose={sheet.close} title={t("allPeople")}>
 			<RowNote>{t("allPeopleLine")}</RowNote>
-			<ErrorLine failure={listed.kind === "failed" ? listed.error : undefined} />
+			<ErrorLine text={listed.kind === "failed" ? listed.error : undefined} />
 			<ErrorLine text={signIns.kind === "failed" ? signIns.error : undefined} />
 			{rows !== undefined && rows.length === 0 ? <RowNote>{t("noPeopleYet")}</RowNote> : null}
 			<RowList data={{ "data-things-all-people": "" }}>
@@ -112,9 +108,9 @@ function PersonRowView({
 }) {
 	const { t } = useMessages(page);
 	const placeAt = usePlaceAt();
-	const [first] = row.roles;
+	const first = row.firstRole;
 	const roles =
-		first === undefined
+		first === null
 			? t("noRoles")
 			: t(
 					"rolesCount",
@@ -123,7 +119,7 @@ function PersonRowView({
 						first.role === "none" ? t("roleNone") : t(RUNG_WORD[first.role]),
 						placeAt(first.workspace, first.place),
 					),
-					row.roles.length,
+					row.roleCount,
 				);
 	const used =
 		signIns === null ? t("noSignIns") : signIns === undefined ? undefined : t("signInsCount", signIns.count);
@@ -246,7 +242,7 @@ function AllGroupsSheet({ pi, onClose }: { readonly pi: WorkspaceId; readonly on
 	return (
 		<SheetFrame onClose={sheet.close} title={t("allGroups")}>
 			<RowNote>{t("allGroupsLine")}</RowNote>
-			<ErrorLine failure={listed.kind === "failed" ? listed.error : undefined} />
+			<ErrorLine text={listed.kind === "failed" ? listed.error : undefined} />
 			{rows !== undefined && rows.length === 0 ? <RowNote>{t("noGroupsYet")}</RowNote> : null}
 			<RowList data={{ "data-things-all-groups": "" }}>
 				{rows?.map((row) => (
@@ -296,7 +292,7 @@ function AllLinksSheet({ onClose }: { readonly onClose: () => void }) {
 	return (
 		<SheetFrame onClose={sheet.close} title={t("allLinks")}>
 			<RowNote>{t("allLinksLine")}</RowNote>
-			<ErrorLine failure={listed.kind === "failed" ? listed.error : undefined} />
+			<ErrorLine text={listed.kind === "failed" ? listed.error : undefined} />
 			{rows !== undefined && rows.length === 0 ? <RowNote>{t("noLinksYet")}</RowNote> : null}
 			{places.map(({ place, workspace, links }) => (
 				<div data-things-all-links-place={workspace} key={workspace}>

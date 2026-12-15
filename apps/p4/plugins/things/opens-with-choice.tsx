@@ -1,21 +1,11 @@
-// Opens with (target §18 `Settings`, §21) as a row of a Settings face (`OpensWithRow`, a `PickRow`): Default (its view
-// by the order, or the app that draws it then, as the page host picks it: "As above: Coding"), its views (the page's
-// view choices, Settings aside), and for a workspace the listed apps (an app Opens with holds below: the app draws the
-// workspace and everything below it; an app not listed only while it is the one chosen, so the choice shows as it is).
-// A thing offers it only with two views or more (with one, Default and that view mean the same): the face asks
-// `useOpensWithChoices` first, so a Manage with nothing else to show draws no heading. Read only without the writer
-// (the reader holds no Rename there).
+// Opens with (target §18 `Settings`, §21) as a row of a Settings face (`OpensWithRow`).
+// An app not listed shows only while it is the one chosen, so the choice shows as it is. A thing offers it only with
+// two views or more (with one, Default and that view mean the same); the face asks `useOpensWithChoices` first, so a
+// Manage with nothing else to show draws no heading.
 
 import type { OpensWith, ViewId } from "@earendil-works/p4/v1";
-import {
-	Apps,
-	type SettingsTarget,
-	useMessages,
-	useMessageText,
-	useOpensWith,
-	useRegistry,
-	useViewChoices,
-} from "@earendil-works/p4/v1/web";
+import { Apps, type SettingsTarget, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
+import { useOpensWith, useViewChoices } from "@earendil-works/p4/v1/web/kit";
 import { useMemo } from "react";
 import { page } from "./page-messages.ts";
 import { PickRow } from "./rows.tsx";

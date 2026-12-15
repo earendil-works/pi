@@ -1,9 +1,5 @@
-// The sessions plugin's contract (`@earendil-works/p4/v1/sessions`, target §9, §20): the agent thing
-// (`pi.sessions.agent`: the session's agents, the rights over them, and the session's data, served from its own store),
-// the session workspace kind with its rows' summary and its readers' read mark (`ReadAt`), a conversation's run as the
-// worker reports it, where a session starts, `SessionStart` (what the start pass holds to start a worker) and
-// `AgentConversation`, one agent conversation on the session's worker (the transcript plugin draws it). The objects
-// between a session's worker and the server and a person's recent folders are the plugin's own (`own.ts`).
+// The sessions plugin's contract (`@earendil-works/p4/v1/sessions`, target §9, §20): the agent thing and session kind.
+// The objects between a session's worker and the server and a person's recent folders are the plugin's own (`own.ts`).
 
 import {
 	admin,
@@ -113,21 +109,33 @@ export const RunState = union([
 /** A conversation's run (see `RunState`). */
 export type RunState = Static<typeof RunState>;
 
-/**
- * One of the session's conversations as the worker reported it (the main one or a subagent's): its key, its name, the
- * model and location it uses, its run, and its newest entry's time.
- */
-export const ConversationInfo = obj({
+/** A conversation's fields as a report says them (see `ConversationInfo`), shared with `SubagentRow`. */
+const CONVERSATION_INFO = {
 	conversation: ConversationKey,
 	name: str({ max: 200 }),
 	model: ModelChoiceOrNull,
 	location: LocationOrNull,
 	run: RunState,
 	lastActivityAt: int<EpochMs>({ min: 0 }),
-});
+};
+
+/**
+ * One of the session's conversations as the worker reported it (the main one or a subagent's): its key, its name, the
+ * model and location it uses, its run, and its newest entry's time.
+ */
+export const ConversationInfo = obj(CONVERSATION_INFO);
 
 /** One of the session's conversations (see `ConversationInfo`). */
 export type ConversationInfo = Static<typeof ConversationInfo>;
+
+/**
+ * One of the session's registered subagents (`AgentKind`'s `subagents`, `archivedSubagents`): its conversation as the
+ * worker reports it (`ConversationInfo`, its name the registry's) and whether it was forked from the main conversation.
+ */
+export const SubagentRow = obj({ ...CONVERSATION_INFO, forked: bool() });
+
+/** One of the session's registered subagents (see `SubagentRow`). */
+export type SubagentRow = Static<typeof SubagentRow>;
 
 /** A one-shot subagent's reply schema: a JSON Schema of an object, its `reply` tool's parameters. */
 export const ReplySchema = map(unknown());
@@ -221,8 +229,8 @@ export const AgentKindV1 = sessionsPlugin.thing("agent", {
 });
 
 /**
- * Version 2: the input's start location is `at` or `nowhere` (a folder of its own per session went: a session starts
- * in This device's home). The members are version 1's. Version 1 stored no input (it had no `made`), so nothing
+ * Version 2: the input's start location is `at` or `nowhere` (no folder of its own per session: a session starts in
+ * This device's home). The members are version 1's. Version 1 stores no input (it has no `made`), so nothing
  * migrates; from version 2 on, A's `made` stores its input with each pending make, so a later change to the input
  * must accept stored ones.
  */
@@ -275,7 +283,7 @@ export type AddAgentInput = Static<typeof AddAgentInput>;
  * tick Archive, Participant and above, Stop's level: archiving stops work; never the main conversation). Older holders
  * read the members they know.
  */
-export const AgentKind = AgentKindV3.evolve(
+export const AgentKindV4 = AgentKindV3.evolve(
 	(e) =>
 		e
 			.addState("main", union([ConversationKey, nul()]))
@@ -289,6 +297,24 @@ export const AgentKind = AgentKindV3.evolve(
 			})
 			.addTick("archive", { label: messages.message("tickArchive"), gives: ["read", "archiveAgent"] }),
 	{ for: { archive: "all" }, atLeast: { archive: participant } },
+);
+
+/**
+ * Version 5 (target §9, "Subagents"): the registered subagents as lists of their own, not archived and archived
+ * (`subagents`, `archivedSubagents`: `SubagentRow`, newest first, each followed only while watched), so no page joins
+ * the conversations with the registry; `archivedConversations` goes (`archivedSubagents` in its place; holders of
+ * version 4 read it from there). The tick Spawn, the agents' only (Editor, as Configure), gives `addAgent` and
+ * `setTools`: a person's Configure offers neither.
+ */
+export const AgentKind = AgentKindV4.evolve(
+	(e) =>
+		e
+			.addState("subagents", listOf(SubagentRow))
+			.addState("archivedSubagents", listOf(SubagentRow))
+			.removeState("archivedConversations")
+			.changeTick("configure", { gives: ["read", "setModel", "moveLocation", "setCompaction", "setMain"] })
+			.addTick("spawn", { label: messages.message("tickSpawn"), gives: ["read", "addAgent", "setTools"] }),
+	{ for: { spawn: "agents" }, atLeast: { spawn: editor } },
 );
 
 /** A session's agent thing's id (see `AgentKind`). */
@@ -512,25 +538,36 @@ export const SAID_MAX = 1_000_000;
 export const Withdraw = obj({ item: int({ min: 1 }) });
 
 /**
- * What a withdrawal came to: `withdrawn`, out of the queue for good; `gone`, no longer queued (the run took it, or a
+ * What a withdrawal came to: `withdrawn`, out of the queue for good; `gone`, not queued (the run took it, or a
  * Stop withdrew it), so nothing changed.
  */
 export const Withdrawal = oneOf("withdrawn", "gone");
 
 /**
+ * Where an input of the conversation stands now (`AgentConversation.end`): still `queued`, `placed` (its run took it)
+ * or `withdrawn` (a Stop, or its sender, took it out before it ran).
+ */
+export const QueueEnd = oneOf("queued", "placed", "withdrawn");
+
+/** Where an input of the conversation stands now (see `QueueEnd`). */
+export type QueueEnd = Static<typeof QueueEnd>;
+
+/**
  * One agent conversation of a session (the main one or a subagent's), on the session's worker, as the people let in on
  * the session's agent thing reach it: Durable's conversation view (`null` until it arrived, and for a key that is no
  * conversation of the session) with images as references, earlier pages and an image's bytes (Read), `submit` (Send:
- * every message, a turn, a steering message, a queued follow-up), `withdraw` (Send: a queued message taken back, only by its
- * sender) and `abort` (Stop). Its ticks are named like the agent thing's, so `admitBySessionAccess` grants each one the
- * caller's answer on A carries (Send and Stop include Read).
+ * every message, a turn, a steering message, a queued follow-up), `withdraw` (Send: a queued message taken back, only
+ * by its sender), `end` (Send: where an input of the conversation stands now, queued, placed or withdrawn, answered at
+ * once: a sender's composer asks it when its message leaves the queue, and takes back one a Stop withdrew) and `abort`
+ * (Stop). Its ticks are named like the agent thing's, so `admitBySessionAccess` grants
+ * each one the caller's answer on A carries (Send and Stop include Read).
  * Images travel as references (`ImageReference`), never as bytes: a window of screenshots would weigh megabytes. The
  * transcript plugin draws it.
  */
 export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
-	// 2: `submit` takes the message's parts (words and mentions), not its text. 3: `withdraw`. 4: `submit` takes
-	// `whenBusy`. An older holder waits `contract_mismatch` (a page from before reloads).
-	version: 4,
+	// 6: `end` (5's `settled` waited for the input to leave the queue). An older holder waits `contract_mismatch` (a page
+	// from before reloads).
+	version: 6,
 	params: { session: SessionId, conversation: ConversationKey },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -540,11 +577,12 @@ export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
 		image: method(ImageRef, bytes()),
 		submit: method(Send),
 		withdraw: method(Withdraw, Withdrawal),
+		end: method(obj({ submission: int({ min: 1 }) }), QueueEnd),
 		abort: method(),
 	},
 	ticks: {
 		read: { gives: ["view", "entries", "image"] },
-		send: { gives: ["submit", "withdraw"] },
+		send: { gives: ["submit", "withdraw", "end"] },
 		stop: { gives: ["abort"] },
 	},
 });
@@ -562,32 +600,56 @@ export type PresentPerson = Static<typeof PresentPerson>;
 export const FIRST_HERE = 4;
 
 /**
+ * One conversation of session `session` as its composer shows it (target §18, `SessionComposer`), on the server, by
+ * key: its model choice (its own, else the session's for the main conversation, else the model its worker reported for
+ * another), its subagent's name (`null`: not a subagent), and whether it is an archived subagent. A change of another
+ * conversation tells it nothing. For people's pages: a person let in on the session's agent thing (`SessionAccess`'s
+ * answer, live) and the server hold it; no worker.
+ */
+export const ConversationChoice = sessionsPlugin.remote("conversation-choice", {
+	version: 1,
+	params: { session: SessionId, conversation: ConversationKey },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { model: ModelChoiceOrNull, name: union([str({ max: 200 }), nul()]), archived: bool() },
+});
+
+/**
  * Who has session `session` open now (target §9, "Who is here"), on the server: every page showing the session holds
  * it, and it says how many people hold it (`count`, each person once however many tabs) and the first `FIRST_HERE` of
  * them by name (`first`; the page leaves the reader out): a join or a leave sends its holders a number, and a face only
  * when the first ones change. Holding it is being here: nothing is stored, nothing is sent to say so, and a closed tab,
  * a dropped link or a lost access (a revoked invite, a removal) takes the person out. Anyone let in on the session's
- * agent thing (`SessionAccess`) holds it. Everyone by name is `SessionHere`'s.
+ * agent thing (`SessionAccess`) holds it. Everyone by name is `SessionHere`'s. A page's reference never lingers
+ * (`linger: false`): a reader who stops showing the session leaves at once.
  */
-export const SessionPresence = sessionsPlugin.remote("presence", {
-	// 2: `count` and `first` instead of everyone (`here`); nothing stored, a page from before reloads.
-	version: 2,
-	params: { session: SessionId },
-	hostAddress: () => Server(),
-	admission: obj({}),
-	state: { count: int({ min: 0 }), first: arr(PresentPerson, { max: FIRST_HERE }) },
-});
+export const SessionPresence = sessionsPlugin.remote(
+	"presence",
+	{
+		// Nothing stored: a page from before reloads.
+		version: 2,
+		params: { session: SessionId },
+		hostAddress: () => Server(),
+		admission: obj({}),
+		state: { count: int({ min: 0 }), first: arr(PresentPerson, { max: FIRST_HERE }) },
+	},
+	{ linger: false },
+);
 
 /**
  * Everyone who has session `session` open now, by name, one whole list, live: held only while someone looks at it (the
  * Share sheet's Here now, which shows it whole: the people here are at most the people let in). Admitted as
- * `SessionPresence`.
+ * `SessionPresence`; never lingering, as it.
  */
-export const SessionHere = sessionsPlugin.remote("here", {
-	// 2: one whole list, no `more` (a page from before reloads).
-	version: 2,
-	params: { session: SessionId },
-	hostAddress: () => Server(),
-	admission: obj({}),
-	state: { list: listOf(PresentPerson) },
-});
+export const SessionHere = sessionsPlugin.remote(
+	"here",
+	{
+		// A page from before reloads.
+		version: 2,
+		params: { session: SessionId },
+		hostAddress: () => Server(),
+		admission: obj({}),
+		state: { list: listOf(PresentPerson) },
+	},
+	{ linger: false },
+);

@@ -1,10 +1,9 @@
-// A session named from its first message, on the server (target §9, "A session's name"): its worker hands the name
-// the first input gives (`naming.ts`; `""`: none); while A's row keeps the session's stand-in name, the session is
-// renamed, as the server (let in on every workspace with every tick, as the coding app's starter is), if its name is
-// still that stand-in, and the stand-in is cleared either way. A name someone chose after the make differs from the
-// stand-in and stays. Safe to repeat: after a rename whose clear was lost, the name differs and only the clear is
-// written. The read of the name and the rename are two steps: a person's rename landing between them is replaced
-// (accepted, main session: closing it needs a rename that checks the name it replaces, in the things layer).
+// A session named from its first message, on the server (target §9, "A session's name").
+// It renames as the server (let in on every workspace with every tick), only while the name is still the stand-in, so a
+// name someone chose after the make stays; the stand-in is cleared either way. Safe to repeat: after a rename whose
+// clear was lost, the name differs and only the clear is written. The read of the name and the rename are two steps: a
+// person's rename landing between them is replaced (accepted: closing it needs a rename that checks the name it
+// replaces, in the things layer).
 
 import {
 	type Ctx,

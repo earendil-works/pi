@@ -20,6 +20,7 @@ import {
 	type Tx,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import type { Asks } from "./access-rules.ts";
 import type { Reads } from "./caches.ts";
 import {
 	AGENT_KEY_PREFIX,
@@ -187,6 +188,31 @@ export function roleRowRefusal(
 		throw invalid("args", `things: ${partyKey(party)}'s role in Pi is the owner's`, {
 			message: messages.message("ownerRow"),
 		});
+	}
+}
+
+/**
+ * Refuses `extras` naming a role twice, or one `asks.rolesAt` doesn't offer `party`'s audience at `workspace` (on
+ * `thing` there: its kind's) that the party's row there doesn't hold already (`roleUnknown`): a row adds only plugin
+ * roles a kind there names, and a rung change keeps the ones it has whatever was uninstalled or removed since.
+ */
+export function extrasRefusal(
+	asks: Pick<Asks, "rolesAt" | "reads">,
+	{ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing: ThingId | undefined },
+	party: Party,
+	extras: readonly string[],
+): void {
+	if (extras.length === 0) return;
+	const held = asks.reads.roles.get({ at: thing ?? workspace, partyKey: partyKey(party) })?.extras ?? [];
+	const offered = asks.rolesAt(workspace, thing)[party.kind === "agent" ? "agents" : "people"];
+	const names = new Set([...held, ...offered.map(({ name }) => name)]);
+	const seen = new Set<string>();
+	for (const extra of extras) {
+		if (!names.has(extra) || seen.has(extra))
+			throw invalid("args", `things: role ${extra} isn't offered here or is named twice`, {
+				message: messages.message("roleUnknown"),
+			});
+		seen.add(extra);
 	}
 }
 

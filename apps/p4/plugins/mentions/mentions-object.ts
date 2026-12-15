@@ -1,10 +1,7 @@
-// `Mentions` on the session's worker (target §6, "Access"): `check` says, per mention, whether the session's agents may
-// read it now, from each type's `available`, run as the agents (each in a call scope of the session's worker of its
-// own) once the harness is ready; it reads no content. The composer asks it while a person writes, when the set of
-// chips changes (`mention-marks.ts`: only the chips it has no answer for), to mark the chips the agents can't read
-// before they are sent. Admitted
-// from the caller's answer on the session's agent thing (Send gives `check`); a person's only: the server and the
-// session's own worker are admitted (every tick) but have no composer.
+// `Mentions` on the session's worker (target §6, "Access"): `check` says whether the agents may read each mention now.
+// It runs each type's `available` as the agents and reads no content. Admitted from the caller's answer on the
+// session's agent thing (Send gives `check`); a person's only: the server and the session's own worker are admitted but
+// have no composer.
 
 import {
 	BACKGROUND_CONTEXT,

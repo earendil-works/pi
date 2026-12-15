@@ -1,10 +1,6 @@
-// The mcp plugin on the server: the MCP server kind (`mcp-server.ts`) over its store (`store.ts`) with its one writer
-// (`sign-ins.ts`) and each server's connection (`connection.ts`), its sign-in flow (`sign-in-flow.ts`), and the sign-in
-// sources other plugins contribute (`McpSignInSources`, by name); and the MCP files kind (`thingServer`: the things
-// layer admits every caller) over its store's documents: a caller's object pins its thing's switches and reads them
-// live, `set` writes those given, a make's input the first ones, gone with the thing (the plugin's one thing in Pi is
-// fixed; nearer ones people make can go); and the status of each session's file servers its worker reports
-// (`file-board.ts`).
+// The mcp plugin on the server: the MCP server and MCP files kinds, the sign-in flow and sources, the file servers'
+// status. The MCP files kind checks no caller: the things layer admits every one. The plugin's one MCP files thing in
+// Pi is fixed; nearer ones people make can go.
 
 import { contribute, defineFacet, keyedEntries } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";

@@ -1,15 +1,7 @@
-// The session frame's header (`MainHeader`): the session's name (from `info`, held here) after its status mark in a slot
-// of its own, as the rail's rows have it (the icon column and its gap; an idle session its own icon, an empty slot until
-// its facts are in, so the name never moves), from its row facts (`activity`, held by the mark alone: a turn renders
-// the mark, not the header, its actions or the frame); bound to a subagent, its breadcrumb instead ("‹ session ›
-// subagent", `SubagentTitle`: ‹ back to the main conversation); beside it where the conversation runs (under it on a
-// phone) (`SessionLocation`: its machine and folder); then who else is here (`session-here.tsx`: their initials, the
-// Share sheet with Here now); then Things · N on a desktop (the things living in the session: `session-things.tsx`; on
-// a phone the area's strip ends with it); then the plugins' hook points (target §20, "The session frame"): the header
-// items of `SessionParts` in plugin order, each given the conversation the view is bound to (none until the main one is
-// known), then a toggle per side entry opened by one (`opens`: its plugin's icon, named by its title, its tooltip,
-// pressed while the entry is open in the session's area): a press opens it there with the focus, or closes it when
-// open; then Session settings. No model chip: the composer's pickers are the one place to see and set the model.
+// The session frame's header (`MainHeader`; target §20, "The session frame").
+// The status mark has a slot of its own (empty until its facts are in), so the name never moves; its row facts are held
+// by the mark alone, so a turn renders the mark, not the header, its actions or the frame. No model chip: the
+// composer's pickers are the one place to see and set the model.
 
 import { IconButton, Tooltip } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
@@ -19,7 +11,7 @@ import { markOf, type RowStatus, reasonOf, SessionLocation, SessionMark } from "
 import { SubagentTitle } from "@earendil-works/p4/v1/web/subagents";
 import { type ReactNode, useMemo } from "react";
 import styles from "./coding.module.css";
-import { MainHeader } from "./main-header.tsx";
+import { HeaderItem, MainHeader } from "./main-header.tsx";
 import { messages } from "./messages.ts";
 import { SessionHere } from "./session-here.tsx";
 import type { HeaderPart, SidePart } from "./session-parts.ts";
@@ -63,37 +55,43 @@ export function SessionHeader({
 	const actions = useMemo(
 		() => (
 			<>
-				<SessionHere session={session} />
-				{things}
+				<HeaderItem>
+					<SessionHere session={session} />
+				</HeaderItem>
+				{things === undefined ? null : <HeaderItem>{things}</HeaderItem>}
 				{conversation === undefined
 					? null
 					: items.map(({ part, component: Item }) => (
-							<span data-coding-header-item={part} key={part}>
-								<Item conversation={conversation} session={session} />
-							</span>
+							<HeaderItem key={part}>
+								<span data-coding-header-item={part}>
+									<Item conversation={conversation} session={session} />
+								</span>
+							</HeaderItem>
 						))}
 				{side.map(({ part, title, icon: Icon }) => (
-					<Tooltip.Root key={part}>
-						<Tooltip.Trigger
-							render={
-								<IconButton
-									aria-label={text(title)}
-									aria-pressed={open.has(part)}
-									className={styles.gear}
-									data-coding-side-toggle={part}
-									hierarchy="tertiary"
-									onClick={() => onToggle(part)}
-								/>
-							}
-						>
-							<Icon />
-						</Tooltip.Trigger>
-						<Tooltip.Portal>
-							<Tooltip.Positioner>
-								<Tooltip.Popup>{text(title)}</Tooltip.Popup>
-							</Tooltip.Positioner>
-						</Tooltip.Portal>
-					</Tooltip.Root>
+					<HeaderItem key={part}>
+						<Tooltip.Root>
+							<Tooltip.Trigger
+								render={
+									<IconButton
+										aria-label={text(title)}
+										aria-pressed={open.has(part)}
+										className={styles.gear}
+										data-coding-side-toggle={part}
+										hierarchy="tertiary"
+										onClick={() => onToggle(part)}
+									/>
+								}
+							>
+								<Icon />
+							</Tooltip.Trigger>
+							<Tooltip.Portal>
+								<Tooltip.Positioner>
+									<Tooltip.Popup>{text(title)}</Tooltip.Popup>
+								</Tooltip.Positioner>
+							</Tooltip.Portal>
+						</Tooltip.Root>
+					</HeaderItem>
 				))}
 			</>
 		),

@@ -1,10 +1,6 @@
-// Who is who (data model F, decisions 68, 102, 110): persons with the owner flag, global groups with who manages them
-// (target §10: owners, a workspace, a sign-in provider, a plugin), and who is in which group from which
-// source, and the invite links that bring people in (their writes are `invites.ts`'s). The tables, and the writes on
-// persons and groups the store runs inside its transactions (`PeopleWrites`); what goes with a source when it goes is
-// the cleanup's (`cleanup.ts`). The machine owner's person is made at the store's first start and marked
-// (`pi.things.owner`): the person the owner link signs in as, who stays an owner. Owners give others the flag and take
-// it (`setOwner`), so several persons may have it.
+// Who is who (target §10): the tables of persons, groups, members and invites, and the writes on persons and groups.
+// The machine owner's person is made at the store's first start and marked (`pi.things.owner`): the person the owner
+// link signs in as, who stays an owner. Owners give others the flag and take it, so several persons may have it.
 
 import {
 	and,

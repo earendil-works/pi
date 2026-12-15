@@ -1,9 +1,5 @@
-// Rungs and plugin roles (target §11): the four rungs a role row gives, in order (Viewer < Participant < Editor <
-// Admin), `none` for a row that removes its party, and a plugin role, an extra on a row that only kinds naming it in a
-// tick's `atLeast` read. A tick's `atLeast` (a rung, or a list of rungs and plugin roles, each "that role and above";
-// for people and agents alike or one each, `{ people, agents }`) is kept in one normal form, its reach: per party kind,
-// the lowest rung that has the tick and the plugin roles that also give it. A kind's `make.atLeast` is a rung, or one
-// per party kind. Data only: kinds' contract files import it, on every host.
+// Rungs and plugin roles (target §11), and a tick's `atLeast` in one normal form, its reach.
+// Data only: kinds' contract files import it, on every host.
 
 import { arr, type MessageData, MessageSchema, obj, oneOf, type Static, str } from "@earendil-works/p4/v1";
 
@@ -31,7 +27,9 @@ export const editor = "editor" satisfies Rung;
 /** Admin: shares; has every tick. */
 export const admin = "admin" satisfies Rung;
 
-/** A plugin role (`plugin(...).role(name, { label })`): an extra on a role row, named in its kinds' ticks' `atLeast`. */
+/**
+ * A plugin role (`plugin(...).role(name, { label })`): an extra on a role row, named in its kinds' ticks' `atLeast`.
+ */
 export type PluginRole<N extends string = string> = {
 	readonly kind: "plugin-role";
 	/** `<plugin>.<name>`. */

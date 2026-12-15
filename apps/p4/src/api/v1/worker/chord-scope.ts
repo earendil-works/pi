@@ -1,10 +1,9 @@
-// A Chord call scope from Durable code (Chord design §24, "Chord from Durable code"): Durable's tools, hooks and sections
-// get a `Context`, never a Chord `ctx`. The harness opens Durable with a base context carrying the worker's host under
-// `ChordHostKey`; every phase context, a tool's included, inherits it, and `chord(fn, context)` runs `fn` in a root
-// scope of that host: as the session's worker, its references released when `fn` settles. `hold(Type, params, context)`
-// keeps one reference as the session's worker for as long as `context` lasts (a part's `ready` or `effect` context, a
-// tool call's), released at its abort: the harness aborts each such context at its end and at its close, and Durable
-// aborts an invocation's signal when it ends, also on success.
+// A Chord call scope from Durable code (Chord design §24): Durable's tools, hooks and sections get a `Context`, never a
+// Chord `ctx`: the harness's base context carries the worker's host and every phase context, a tool's included,
+// inherits it.
+//
+// A hold is released at its context's abort: the harness aborts each part's `ready` or `effect` context and each tool
+// call's at its end and at its close, and Durable aborts an invocation's signal when it ends, also on success.
 
 import type { Contract, Ctx, Host, ParamsOf, Reference } from "@earendil-works/chord";
 import { type Context, createContextKey, withContextValue } from "@earendil-works/chord/context";

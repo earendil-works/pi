@@ -85,7 +85,7 @@ describe("the session defaults' make form", { skip: BROWSER_SKIP }, () => {
 			assert.ok(await w.gone("[data-sessions-shared][data-checked]"), "Pi's: not shared");
 			// Team goes quiet: Pi's defaults are hidden there, so the person reads them no more.
 			await w.store((store, ctx) => store.setDefaults({ workspace: w.team, showsThings: false }, ctx));
-			await w.shows('[data-sessions-defaults-source="denied"]');
+			await w.shows('[data-sessions-defaults-source="unavailable"]');
 			// The form stays as it was read: Shared still off, and Make stores what it shows.
 			assert.ok(await w.gone("[data-sessions-shared][data-checked]"), "kept: not shared");
 			await browser.click("[data-things-add-thing] [data-things-make-go]");

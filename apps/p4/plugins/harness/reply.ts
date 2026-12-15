@@ -1,11 +1,9 @@
-// A one-shot subagent's reply (target §9, "Subagents"; ERNDL-726: "single shot codemode agent() should get a tool to
-// return its structured response that automatically terminates the run"): a conversation whose settings carry a
-// `reply` schema gets a direct tool `reply` whose parameters are that schema, in an extension of its own that only
-// that conversation selects (every other conversation's selection leaves it out). Durable checks a call's arguments
-// against the schema as for every tool, so a wrong shape comes back to the model as the usual argument error; a call
-// that passes keeps the value in its result's `details` (`{ reply }`, where the subagents plugin reads it back), and the
-// run ends after that round without another request, whatever else the round called: the extension's `afterTools` hook
-// asks for `ReplyGiven`, which ends it (Durable's tool `terminate` ends a round only when every call of it asks to).
+// A one-shot subagent's `reply` tool (target §9, "Subagents"): its parameters are the conversation's `reply` schema.
+// It is in an extension of its own that only that conversation selects. Durable checks the arguments against the
+// schema as for every tool, so a wrong shape comes back as the usual argument error. A call that passes keeps the value
+// in its result's `details` (`{ reply }`), where the subagents plugin reads it back. The run ends after that round,
+// whatever else it called: the `afterTools` hook asks for `ReplyGiven`, since Durable's tool `terminate` ends a round
+// only when every call of it asks to.
 
 import {
 	type AfterToolsDecision,

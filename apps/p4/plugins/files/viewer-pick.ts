@@ -1,6 +1,5 @@
-// Which viewers a file shows by (`FileViewers`, `contract.web.ts`): the registered ones listing its extension, in
-// plugin order, then the text viewer unless one of them holds bytes (a picture's text means nothing); a file none
-// lists, the text viewer alone. Read from the name only (`file-type.ts`).
+// Which viewers a file shows by (`FileViewers`), read from its name only.
+// The text viewer comes after the listed ones unless one of them holds bytes: a picture's text means nothing.
 
 import type { TableItem } from "@earendil-works/p4/v1";
 import type { FileViewer } from "./contract.web.ts";

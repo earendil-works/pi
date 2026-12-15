@@ -1,15 +1,7 @@
-// Who else is here (target §20, "The session frame"): in a session's header, right after its title, the other people
-// who have the session open now, from `SessionPresence` (holding it counts the reader in: its `count` and its first
-// four by name, never everyone): on a desktop up to three overlapping initials (`PersonInitial`, of the first ones but
-// the reader) and "+N" for the rest, two and "+N" while the session's frame is narrow (beside other panes: a container
-// query on the frame; in the window's title bar, while the window is narrow); on a phone one compact element, a
-// people icon and the count. Named "Anna, Leo, and 1 more are
-// here" (its label and tooltip: two names at most); nothing while the reader is the only one here (any number of their
-// own tabs). A press opens the one Share sheet: the session's Share (`Share`: its actions on top, then one list of the
-// people with a role), given who is here (`here`) from `SessionHere`, one whole list held only while the sheet shows, so
-// the people here now come first in it with a mark and the reader's row says "(you)"; a refused list says so above it.
-// The sheet stays open while it is open, also once the last other person left (only the indicator goes): a sheet hidden
-// while open would keep its history entry for Back to spend.
+// Who else is here (target §20, "The session frame"): in a session's header, the other people with it open now.
+// `SessionPresence` gives a count and the first four by name, never everyone; the Share sheet's whole list of who is
+// here is held only while the sheet shows. The sheet stays open once the last other person left (only the indicator
+// goes): a sheet hidden while open would keep its history entry for Back to spend.
 
 import { Tooltip } from "@earendil-works/elanor-react";
 import type { PersonId, SessionId, WorkspaceId } from "@earendil-works/p4/v1";

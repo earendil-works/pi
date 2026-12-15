@@ -1,8 +1,5 @@
-// The cards of the control plugin's agent tools (target §6, "The control plugin's tools"; target §18, "Tool cards"):
-// both `standalone`, as an apply or a restart is something people should see without opening the script that made it,
-// so a script's call is a row of its own after it. What a call says is its words ("Applied plugin changes", "Apply
-// failed", "Restart failed") and its lines: its output while its script runs, its error once it settled (a settled
-// script keeps only its calls' errors).
+// The cards of the control plugin's agent tools (target §18, "Tool cards").
+// Both `standalone`: an apply or a restart is something people should see without opening the script that made it.
 
 import { Text } from "@earendil-works/elanor-react";
 import type { MessageData } from "@earendil-works/p4/v1";
@@ -12,7 +9,7 @@ import { messages } from "./messages.ts";
 
 /** The apply's card: applying, applied, or failed with what failed. */
 export const APPLY_CARD: ToolCard = {
-	describe: (call) => ({ label: { kind: "tool", verb: applyWords(call) } }),
+	describe: (call) => ({ kind: "tool", verb: applyWords(call) }),
 	running: () => ({ kind: "tool", verb: messages.message("cardApplying") }),
 	summary: (count) => ({ message: messages.message("cardApplies", count), count }),
 	callDetail: ({ call }) => <Said call={call} words={applyWords(call)} />,
@@ -21,7 +18,7 @@ export const APPLY_CARD: ToolCard = {
 
 /** The restart's card: restarting, restarted, or failed (refused, cut off, not restarted). */
 export const RESTART_CARD: ToolCard = {
-	describe: (call) => ({ label: { kind: "tool", verb: restartWords(call) } }),
+	describe: (call) => ({ kind: "tool", verb: restartWords(call) }),
 	running: () => ({ kind: "tool", verb: messages.message("cardRestarting") }),
 	summary: (count) => ({ message: messages.message("cardRestarts", count), count }),
 	callDetail: ({ call }) => <Said call={call} words={restartWords(call)} />,

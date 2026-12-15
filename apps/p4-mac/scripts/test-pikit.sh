@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Lints the Swift files with swift-format (.swift-format, `--strict`) and fails on any finding, which it prints, as it
 # fails when the lint cannot run (no swift-format, a configuration it cannot read, a file it cannot parse). First, so a
 # finding fails in seconds, not after the tests.

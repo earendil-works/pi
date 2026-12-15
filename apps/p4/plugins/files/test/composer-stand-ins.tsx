@@ -1,5 +1,5 @@
 // The composer with the `file` mention type on page stand-ins, for the files plugin's composer cases
-// (`file-mention-web.test.tsx`, `path-completion.test.tsx`): the mentions world (`test/mentions-stand-ins.ts`: Anna in
+// (`file-mention-web.stand-ins.test.tsx`, `path-completion.stand-ins.test.tsx`): the mentions world (`test/mentions-stand-ins.ts`: Anna in
 // the session "Deploy fix" in Team) with the files plugin's page facet, This device at Pi (`m1`), the session's agent
 // thing working at a folder of the case's tree (its main conversation `1`), and the case's machine (`FakeFiles`). The
 // composer is the session's, writing in its main conversation, or the start screen's (a place's, with the location a
@@ -8,10 +8,16 @@
 import assert from "node:assert/strict";
 import { type Context, constant, ordered } from "@earendil-works/p4/v1";
 import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
-import { AgentKind, ConversationInfo, ConversationSetting, type SendPart } from "@earendil-works/p4/v1/sessions";
+import {
+	AgentKind,
+	ConversationInfo,
+	ConversationSetting,
+	type SendPart,
+	type WhenBusy,
+} from "@earendil-works/p4/v1/sessions";
 import { ids, type Viewport } from "@earendil-works/p4/v1/testing";
 import { insertText, type PageStandIns, standIn, standInRows } from "@earendil-works/p4/v1/testing/page";
-import { Composer } from "@earendil-works/p4/v1/web/transcript";
+import { Composer, type FilesAtSend } from "@earendil-works/p4/v1/web/transcript";
 import { waitFor } from "@testing-library/dom";
 import { mentionsStandIns, SESSION, SESSION_PLACE, TEAM } from "../../../test/mentions-stand-ins.ts";
 import type { FakeFiles } from "./files-stand-in.ts";
@@ -38,13 +44,23 @@ const ROWS: readonly ConversationInfo[] = [
 	},
 ];
 
-/** A send the case answers: its parts, and how to settle it. */
-export type Sent = { readonly parts: readonly SendPart[]; readonly answer: (refused: boolean) => void };
+/**
+ * A send the case answers: its parts, its held files (the start screen's: the case uploads them where it says), and how
+ * to settle it.
+ */
+export type Sent = {
+	readonly parts: readonly SendPart[];
+	readonly files: FilesAtSend | undefined;
+	readonly answer: (refused: boolean) => void;
+};
 
-/** Where the composer is: the session's (its agent thing working at `folder`), or the start screen's in Team. */
+/**
+ * Where the composer is: the session's (its agent thing working at `folder`), or the start screen's in Team, at
+ * `folder` on This device (`null`: the location its host chose is This device's home).
+ */
 export type ComposerAt =
 	| { readonly kind: "session"; readonly folder: string }
-	| { readonly kind: "start"; readonly folder: string };
+	| { readonly kind: "start"; readonly folder: string | null };
 
 /** A case's page: its composer, every send it made, in order. */
 export type FilesComposer = { readonly page: PageStandIns; readonly sent: Sent[] };
@@ -59,7 +75,7 @@ export async function filesComposer(
 ): Promise<FilesComposer> {
 	const conversations = standInRows("conversations", ordered(ConversationInfo, { key: ["conversation"] }), ROWS);
 	const settings = standInRows("settings", ordered(ConversationSetting, { key: ["conversation"] }), []);
-	const location = { machine: MACHINE, folder: at.folder } as never;
+	const location = at.folder === null ? null : ({ machine: MACHINE, folder: at.folder } as never);
 	const page = await mentionsStandIns(
 		viewport,
 		context,
@@ -77,7 +93,8 @@ export async function filesComposer(
 				settings,
 				standIn(AgentKind, ({ self, answer }) => ({
 					conversations: conversations.list(self, "conversations").value,
-					archivedConversations: conversations.list(self, "archivedConversations").value,
+					subagents: constant({ rows: [], moreAfter: false }),
+					archivedSubagents: constant({ rows: [], moreAfter: false }),
 					settings: settings.list(self, "settings").value,
 					model: constant(null),
 					location: constant(location),
@@ -95,9 +112,9 @@ export async function filesComposer(
 	);
 	opened(page);
 	const sent: Sent[] = [];
-	const send = (parts: readonly SendPart[]) =>
+	const send = (parts: readonly SendPart[], _whenBusy: WhenBusy, _context: Context, files?: FilesAtSend) =>
 		new Promise<null>((resolve, reject) =>
-			sent.push({ parts, answer: (refused) => (refused ? reject(new Error("refused")) : resolve(null)) }),
+			sent.push({ parts, files, answer: (refused) => (refused ? reject(new Error("refused")) : resolve(null)) }),
 		);
 	page.render(
 		at.kind === "session" ? (
@@ -148,9 +165,10 @@ export async function goInto(page: PageStandIns, label: string): Promise<void> {
 	await page.user.click(item(label)!.querySelector<HTMLElement>("[data-suggestion-enter]")!);
 }
 
-/** The text of the field's file chip (none: `""`). */
+/** The said text of the field's file chip, its `@<label>` (none: `""`). */
 export const chipText = () =>
-	document.querySelector('[data-message] [data-mention-type="pi.files.file"]')?.textContent ?? "";
+	document.querySelector('[data-message] [data-mention-type="pi.files.file"] [data-file-chip="said"]')?.textContent ??
+	"";
 
 /** Waits until the field holds a file chip reading `text` (`message` names the wait). */
 export const chipped = (text: string, message = `the chip ${text}`) =>

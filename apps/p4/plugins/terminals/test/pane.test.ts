@@ -9,7 +9,8 @@
 // the same terminal and screen (an open page can't follow: the next server listens on another port); after an apply of
 // the plugin the open pane reconnects on a new attach socket to them. An ended terminal keeps its screen, its footer
 // says its exit code (and where it ran, the whole path as a tooltip), Start again here replaces it, × removes it. A
-// machine's Settings list its terminals, a session's name opening it in the app drawing the page, and kill one. On a
+// machine's Settings list its terminals, a session's name opening it in the app drawing the page, and kill one (at a
+// phone's width; the desktop's run on page stand-ins, `machine-terminals-part.stand-ins.test.tsx`). On a
 // 375 px phone a switcher at the top instead of the list, the key row above the footer, full touch targets: Ctrl from
 // the row and "c" interrupt a job, the switcher's menu kills.
 // The terminal's colours are the palette over the page's rendered text and canvas, light and dark, as the theme switches
@@ -63,6 +64,22 @@ describe("the Terminals pane on a desktop", { skip: BROWSER_SKIP }, () => {
 				})()`),
 				{ below: true, across: true },
 				"the pane opens under the transcript",
+			);
+			await page.browser.wait(`document.querySelector("[data-terminals-opens-at]") !== null`);
+			assert.deepEqual(
+				await page.browser.evaluate(`(() => {
+					const empty = document.querySelector("[data-terminals-empty]").getBoundingClientRect();
+					const room = document.querySelector("[data-terminals-empty]").parentElement.getBoundingClientRect();
+					const list = document.querySelector("[data-terminals-list]");
+					return {
+						centred: Math.abs(empty.left - room.left - (room.right - empty.right)) <= 1 && Math.abs(empty.top - room.top - (room.bottom - empty.bottom)) <= 1,
+						list: list?.querySelector("[data-terminals-none]")?.textContent,
+						listNew: list?.querySelector("[data-terminals-new]") !== null,
+						footer: document.querySelector("[data-terminals-opens-at]").textContent.startsWith("Opens on This device · "),
+					};
+				})()`),
+				{ centred: true, list: "No terminals", listNew: true, footer: true },
+				"with no terminal the empty state is centred where it would be, the list and footer stay",
 			);
 			await page.browser.click("[data-terminals-new]");
 			const first = await shownLive(w);
@@ -298,7 +315,7 @@ describe("an ended terminal in the pane", { skip: BROWSER_SKIP }, () => {
 			await showing(w, first);
 			await page.browser.click(`[data-terminals-kill="${first}"]`);
 			await page.browser.wait(`document.querySelector("[data-terminals-empty]") !== null`);
-			await shots(w, "terminals-empty", "[data-terminals-empty]");
+			await shots(w, "terminals-empty", "[data-terminals-opens-at]");
 			noErrors(w);
 		} finally {
 			await w.close();
@@ -343,46 +360,44 @@ describe("a hidden terminal's activity", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("a machine's terminals in its Settings", { skip: BROWSER_SKIP }, () => {
-	for (const viewport of [DESKTOP, { ...PHONE, width: 375 }]) {
-		const form = viewport === DESKTOP ? "desktop" : "phone";
-		it(`lists the session's terminal with its session, and kills it after asking (${form})`, async () => {
-			const w = await terminalsWorld(viewport);
-			try {
-				const { page } = w;
-				await w.open(address(w.path, piece()));
-				await page.browser.click("[data-terminals-new]");
-				const terminal = await shownLive(w);
-				await typeLine(w, "echo kept-$((6*7))");
-				await screenShows(w, "kept-42");
-				await w.open(pathTo([w.path[0]!], `/t/${w.device}/settings?app=pi.coding.app`));
-				const row = `[data-terminals-kept-group="session"] [data-terminals-kept]`;
-				await page.browser.wait(`document.querySelector(${JSON.stringify(row)}) !== null`);
-				assert.equal(
-					await page.browser.evaluate(`document.querySelector("[data-terminals-kept-session]")?.textContent`),
-					"Deploy fix",
-				);
-				await pageShots(w, `terminals-machine-settings-${form}`, row);
-				// The session's name opens it in the app drawing the page, its path looked up at the click.
-				const settings = await page.browser.evaluate<string>("location.pathname + location.search");
-				await page.browser.click("[data-terminals-kept-session]");
-				await at(page, pathTo(w.path, "?app=pi.coding.app"));
-				await page.browser.back();
-				await at(page, settings);
-				await page.browser.wait(`document.querySelector(${JSON.stringify(row)}) !== null`);
-				const kept = await page.browser.evaluate<string>(
-					`document.querySelector(${JSON.stringify(row)}).dataset.terminalsKept`,
-				);
-				await page.browser.click(`[data-terminals-kept-kill="${kept}"]`);
-				await page.browser.click(`[data-terminals-kept-confirm="${kept}"] [data-things-confirm-go]`);
-				await page.browser.wait(`document.querySelector("[data-terminals-kept-none]") !== null`);
-				await w.open(address(w.path, piece(terminal)));
-				await page.browser.wait(`document.querySelector("[data-terminals-empty]") !== null`);
-				noErrors(w);
-			} finally {
-				await w.close();
-			}
-		});
-	}
+	// The desktop's run, on page stand-ins: `machine-terminals-part.stand-ins.test.tsx`.
+	it("lists the session's terminal with its session, and kills it after asking (phone)", async () => {
+		const w = await terminalsWorld({ ...PHONE, width: 375 });
+		try {
+			const { page } = w;
+			await w.open(address(w.path, piece()));
+			await page.browser.click("[data-terminals-new]");
+			const terminal = await shownLive(w);
+			await typeLine(w, "echo kept-$((6*7))");
+			await screenShows(w, "kept-42");
+			await w.open(pathTo([w.path[0]!], `/t/${w.device}/settings?app=pi.coding.app`));
+			const row = `[data-terminals-kept-group="session"] [data-terminals-kept]`;
+			await page.browser.wait(`document.querySelector(${JSON.stringify(row)}) !== null`);
+			assert.equal(
+				await page.browser.evaluate(`document.querySelector("[data-terminals-kept-session]")?.textContent`),
+				"Deploy fix",
+			);
+			await pageShots(w, "terminals-machine-settings-phone", row);
+			// The session's name opens it in the app drawing the page, its path looked up at the click.
+			const settings = await page.browser.evaluate<string>("location.pathname + location.search");
+			await page.browser.click("[data-terminals-kept-session]");
+			await at(page, pathTo(w.path, "?app=pi.coding.app"));
+			await page.browser.back();
+			await at(page, settings);
+			await page.browser.wait(`document.querySelector(${JSON.stringify(row)}) !== null`);
+			const kept = await page.browser.evaluate<string>(
+				`document.querySelector(${JSON.stringify(row)}).dataset.terminalsKept`,
+			);
+			await page.browser.click(`[data-terminals-kept-kill="${kept}"]`);
+			await page.browser.click(`[data-terminals-kept-confirm="${kept}"] [data-things-confirm-go]`);
+			await page.browser.wait(`document.querySelector("[data-terminals-kept-none]") !== null`);
+			await w.open(address(w.path, piece(terminal)));
+			await page.browser.wait(`document.querySelector("[data-terminals-empty]") !== null`);
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
 });
 
 describe("the terminal's colours", { skip: BROWSER_SKIP }, () => {

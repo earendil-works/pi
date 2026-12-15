@@ -1,7 +1,6 @@
-// The provider's page in a new tab, opened by the press that starts a browser sign-in (`sign-in-form.tsx`): a blank tab
-// opened in the click itself (a popup blocker allows only that), pointed at the provider's address once the attempt
-// shows it, closed when the attempt shows anything else first (a device code, a question it asks in place, its end)
-// or its start fails. A browser or host that refuses the tab gives none: the address's link row stays the way there.
+// The provider's page in a new tab, opened by the press that starts a browser sign-in.
+// The blank tab opens in the click itself (a popup blocker allows only that) and is pointed at the address once the
+// attempt shows it. A browser or host that refuses the tab gives none: the address's link row stays the way there.
 
 import { useEffect, useRef, useState } from "react";
 import type { Attempt, AttemptId } from "./contract.ts";

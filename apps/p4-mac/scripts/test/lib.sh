@@ -49,7 +49,7 @@ sparkle_app() {
 sign_sparkle_app() {
 	local part
 	cp /usr/bin/true "$1/Contents/MacOS/Pi"
-	grep -v '^#' scripts/sparkle-code.txt | while read -r part; do
+	grep -v '^#' scripts/pins/sparkle-code.txt | while read -r part; do
 		codesign --force --sign - "$1/Contents/Frameworks/Sparkle.framework/$part" >/dev/null 2>&1
 	done
 	codesign --force --sign - "$1" >/dev/null 2>&1

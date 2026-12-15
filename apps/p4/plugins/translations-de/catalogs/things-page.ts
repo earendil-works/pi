@@ -16,6 +16,7 @@ export const catalog = {
 		opensWithDefault: "Standardansicht",
 		opensWithAbove: (app: string) => `Geerbt: ${app}`,
 		settings: "Einstellungen",
+		settingsPath: "Einstellungspfad",
 		settingsOf: (name: string) => `Einstellungen von ${name}`,
 		settingsUp: (place: string) => `Einstellungen von ${place}`,
 		archive: "Archivieren",
@@ -315,8 +316,6 @@ export const catalog = {
 		moveChoices: (count: number, what: string, thing: string) => `${what}: ${count} verwenden hier ${thing}`,
 		moveUnseenThing: "ein Ding, das du nicht sehen kannst",
 		moveArchivedLeftOut: "Archivierte Orte darunter werden nicht mitgezählt.",
-		movedTo: (name: string, to: string) => `${name} nach ${to} verschoben`,
-		moveUndo: "Rückgängig",
 		rowActions: (name: string) => `Aktionen für ${name}`,
 	} satisfies Partial<MessagesOf<typeof page>>,
 } satisfies Translation;

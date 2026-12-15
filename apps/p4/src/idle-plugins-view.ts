@@ -1,6 +1,5 @@
-// The plugins view of a server that applies nothing and discovered nothing (the plugin tier's `testPlugin` and the
-// test topology): constant marks, discovery and record, no bases to record; the failures a runner reports still show,
-// as on a real server.
+// The plugins view of a server that applies nothing and discovered nothing (`testPlugin` and the test topology).
+// The failures a runner reports still show, as on a real server.
 
 import type { ApplyRecord, PluginMarks } from "@earendil-works/p4/v1";
 import type { DiscoveryRows, PluginsView } from "@earendil-works/p4/v1/server";

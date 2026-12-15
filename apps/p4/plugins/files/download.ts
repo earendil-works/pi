@@ -5,9 +5,10 @@
 // person, 403 when refused), places the path as every member does, opens the file without following its last
 // component, and reads it piece by piece as the browser pulls. Use withdrawn while it runs ends the hold and cuts the
 // reads; the request's end (a disconnect included) closes the file and releases the hold.
-// A download is an attachment: a navigation to it saves it. Media is typed by its name (`file-type.ts`: pictures,
-// sounds, videos, all inert), so an `audio` or `video` element plays it in every browser; every other file is
-// `application/octet-stream`. A page is an HTML file (404 for any other) shown inline in a frame of the page's own
+// A download is an attachment: a navigation to it saves it, never shows it on Pi's origin (and every answer says
+// `nosniff`), so whatever its type nothing in it runs there. It is typed by its name (`FileTypes`: the extensions the
+// files plugin knows and any plugin's), so an `audio` or `video` element plays it in every browser; a name no type
+// names is `application/octet-stream`. A page is an HTML file (404 for any other) shown inline in a frame of the page's own
 // origin, under a CSP of its own (`PAGE_CSP`), sandboxed: an origin of its own, no scripts.
 
 import {
@@ -18,11 +19,13 @@ import {
 	isChordError,
 	type P4Principal,
 	type Reference,
+	type TableItem,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import { Http, type HttpRequest, type HttpResponse, Things } from "@earendil-works/p4/v1/server";
 import { MachineConnections, type MachineKeep } from "@earendil-works/p4/v1/server/environments";
-import { isPage, mediaOf } from "./file-type.ts";
+import { type FileType, FileTypes } from "./contract.ts";
+import { isPage, typeIn } from "./file-type.ts";
 import { DOWNLOAD_PATH, PAGE_PATH } from "./own.ts";
 import { must, realPathOn } from "./places.ts";
 import { filesPlugin } from "./plugin.ts";
@@ -33,21 +36,30 @@ export function serveDownload(host: FacetHost<P4Principal>): void {
 	contribute(host, filesPlugin.id("download"), (self) => {
 		const things = self.get(Things, {});
 		const keep = self.registry(MachineConnections);
+		const types = self.registry(FileTypes);
 		self.contribute(Http, {
 			routes: {
 				[`GET ${DOWNLOAD_PATH}/:workspace/:machine/*`]: {
-					handler: (request, ctx) => download(request, "download", things, keep.value, ctx),
+					handler: (request, ctx) =>
+						download(request, { kind: "download", types: types.value }, things, keep.value, ctx),
 				},
 				[`GET ${PAGE_PATH}/:workspace/:machine/*`]: {
-					handler: (request, ctx) => download(request, "page", things, keep.value, ctx),
+					handler: (request, ctx) => download(request, PAGE, things, keep.value, ctx),
 				},
 			},
 		});
 	});
 }
 
-/** How a route serves a file: saved (`download`), or shown in a frame as a static page (`page`). */
-type Served = "download" | "page";
+/**
+ * How a route serves a file: saved (`download`), typed by `types` (`FileTypes`' value), or shown in a frame as a static
+ * page (`page`).
+ */
+type Served =
+	| { readonly kind: "download"; readonly types: ReadonlyMap<string, TableItem<FileType>> | undefined }
+	| { readonly kind: "page" };
+
+const PAGE: Served = { kind: "page" };
 
 /**
  * A page's own CSP (the route's replaces the page's): its inline styles and `data:` pictures and fonts, nothing loaded
@@ -98,10 +110,10 @@ async function download(
 			opened();
 			release();
 		});
-		if (served === "page" && !isPage(name)) return { kind: "error", status: 404 };
+		if (served.kind === "page" && !isPage(name)) return { kind: "error", status: 404 };
 		const read = async (offset: number, length: number, readCtx: Ctx) =>
 			must(await reader.read(offset, length, withAbortSignal(lost, readCtx)));
-		if (served === "page")
+		if (served.kind === "page")
 			return {
 				kind: "bytes",
 				mime: "text/html",
@@ -114,7 +126,7 @@ async function download(
 			};
 		return {
 			kind: "bytes",
-			mime: mediaOf(name)?.type ?? "application/octet-stream",
+			mime: typeIn(served.types, name) ?? "application/octet-stream",
 			size,
 			ranges: true,
 			download: name,

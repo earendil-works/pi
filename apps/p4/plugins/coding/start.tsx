@@ -1,14 +1,11 @@
-// The coding app's start (ERNDL-1275): the main area when the address ends at the rail's root with no other focus, or
-// when "new session" asked for it at a place (`StartOpener`, the piece `~new/<workspace>`), at both widths: the start
-// composer with its Where preset to the place (`start-composer.tsx`), the rail's root the top of the places Where
-// offers. No title and no gear in the window's title bar: the place is the Where pill already, Pi's Settings the rail
-// foot's ⚙, a place's its row's ⋯; on a phone the bar holds only the ☰ opening the rail (`app-frame.tsx`) and the
-// chrome's statuses (`ChromeMenu`) at its end.
+// The coding app's start: the main area at the rail's root with no other focus, or when "new session" asked for it.
+// No title and no gear in the window's title bar: the place is the Where pill already, Pi's Settings the rail foot's
+// ⚙, a place's its row's ⋯.
 
 import type { KindName, WorkspaceId } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
-import { ChromeMenu, PluginsPage, TitleBarItem } from "@earendil-works/p4/v1/web/chrome";
+import { useMessages } from "@earendil-works/p4/v1/web";
+import { PluginsPage } from "@earendil-works/p4/v1/web/chrome";
 import { createContext, useContext, useMemo } from "react";
 import styles from "./coding.module.css";
 import { StartComposer } from "./contract.web.ts";
@@ -26,14 +23,8 @@ export function useNewSession(): ReadonlyMap<KindName, (place: WorkspaceId) => v
 
 /** The start screen, its Where preset to `place`. */
 export function Start({ place }: { readonly place: WorkspaceId }) {
-	const narrow = useNarrowViewport();
 	return (
 		<div className={styles.screen} data-coding-start="">
-			{narrow ? (
-				<TitleBarItem slot="trailing">
-					<ChromeMenu />
-				</TitleBarItem>
-			) : null}
 			<div className={styles.hosted}>
 				<StartComposer place={place} />
 			</div>

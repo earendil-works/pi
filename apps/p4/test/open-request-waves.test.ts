@@ -302,7 +302,7 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			);
 			seen.notebook = await waves(page, click("[data-things-thing-sheet] [data-things-row-view]"), notebook);
 			// Its title row's ⚙: the notebook's Settings face, Share's rows.
-			seen.face = await waves(page, click('[data-target-settings="off"]'), face);
+			seen.face = await waves(page, click("[data-target-settings]"), face);
 			seen.backToNotebook = await waves(page, "history.back()", notebook);
 			seen.backToTeam = await waves(page, "history.back()", workspace(tree.team));
 			// The notebook's address names its view: a reload holds it with the page's first holds.

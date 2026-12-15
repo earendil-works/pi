@@ -1,8 +1,6 @@
-// An MCP server's sign-in as Pi keeps it: how Pi names itself to the server's authorization server (`PI_CLIENT`), the
-// credential the flow answers (`McpCredential`: the address it signed in at, and pi-mcp's OAuth state there: the client
-// Pi registered and its tokens), as bytes in Secrets (`encodeCredential`), and the store a connection's auth provider
-// reads and refreshes it through (`SecretOAuthStore`): the state read once, a refresh's rotated tokens written back under
-// the same token. Server code of this plugin only.
+// An MCP server's sign-in as Pi keeps it: the OAuth credential, as bytes in Secrets, and the store that refreshes it.
+// The state is read once; a refresh's rotated tokens are written back under the same token. Server code of this plugin
+// only.
 
 import type { Context, Reference } from "@earendil-works/p4/v1";
 import type { McpClientMetadataDocuments, McpOAuthServerStore, McpOAuthState } from "@earendil-works/p4/v1/server";
@@ -10,7 +8,7 @@ import { type Secrets, withSecret } from "@earendil-works/p4/v1/server/secrets";
 import type { McpServerId } from "./contract.ts";
 
 /**
- * pi's Client ID Metadata Documents on pi.dev (p2's too): they list the loopback redirect addresses
+ * pi's Client ID Metadata Documents on pi.dev: they list the loopback redirect addresses
  * `http://127.0.0.1/callback` and `http://localhost/callback` on any port, so a sign-in returning there may use them
  * where the authorization server takes them; elsewhere Pi registers itself (dynamic client registration).
  */
@@ -38,9 +36,10 @@ export function encodeCredential(state: McpOAuthState): Uint8Array {
 }
 
 /**
- * The OAuth state of MCP server `server`, kept in Secrets under `token`, for its connection's auth provider: read at the
- * first `load` and kept (this store is the token's one writer while the connection follows it), each `save` replacing
- * the secret before it is kept. Refreshes take turns (`withRefreshLock`): a rotated refresh token is used once.
+ * The OAuth state of MCP server `server`, kept in Secrets under `token`, for its connection's auth provider: read at
+ * the first `load` and kept (this store is the token's one writer while the connection follows it), each `save`
+ * replacing the secret before it is kept. Refreshes take turns (`withRefreshLock`): a rotated refresh token is used
+ * once.
  */
 export class SecretOAuthStore implements McpOAuthServerStore {
 	readonly #secrets: Reference<typeof Secrets>;

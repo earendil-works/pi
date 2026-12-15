@@ -1,9 +1,6 @@
-// The tree as the store writes it, inside its transactions (data model F): things and their places (every thing lives in
-// one workspace, target §8), workspaces and their lines (a workspace's own row: its kind, name and maker beside its
-// place, its Private flag), switches, the makers' and own agents' role rows a make writes (`role-rows.ts`), a removal's
-// first commit (`cut`) and a workspace's clear. What a write changed the caches' feed tells the World (no write says it
-// by hand); a write says what it removed (`Changes.retired`: their `deleted` hooks run after the commit). None checks a
-// caller: server code.
+// The tree as the store writes it, inside its transactions (data model F): things, workspaces and their places.
+// What a write changed, the caches' feed tells the World (no write says it by hand); a write says what it removed
+// (`Changes.retired`) so their `deleted` hooks run after the commit. None checks a caller: server code.
 
 import {
 	and,
@@ -204,8 +201,11 @@ export class TreeWrites {
 		if (line.parent === NO_PARENT) return invalid("args", "things: Pi is never removed");
 		tx.delete(this.#t.workspaces, { workspace });
 		changes.cut.push({ workspace, kind: line.kind });
-		// An archived one leaves the archive lists at and above its parent.
-		if (line.archivedAt !== NOT_ARCHIVED) changes.archivedUnder.add(line.parent);
+		// An archived one leaves the archive lists at and above its parent, and the pulses reading archived lines.
+		if (line.archivedAt !== NOT_ARCHIVED) {
+			changes.archivedUnder.add(line.parent);
+			changes.archivedRemoved.add(line.parent);
+		}
 		return null;
 	}
 
@@ -214,9 +214,9 @@ export class TreeWrites {
 	 * `deleted` hooks), every role row, switch and invite link at it, the rows naming a leaf's agents elsewhere, and its
 	 * line; its kind's `deleted` hook runs after the commit (`kind`: its workspace kind when its line was cut, else read
 	 * from its line; none when neither, a clear repeated), and the kinds are told it is gone (`changes.cleared`: their
-	 * job starts with this commit). Safe to repeat.
+	 * job starts with this commit). Safe to repeat. Answers whether its line was an archived one.
 	 */
-	async clear(tx: Tx, changes: Changes, workspace: WorkspaceId, kind: KindName | undefined): Promise<void> {
+	async clear(tx: Tx, changes: Changes, workspace: WorkspaceId, kind: KindName | undefined): Promise<boolean> {
 		const t = this.#t;
 		// Reads first: Chord refuses a `get` on a table after a `deleteWhere` on it in the same transaction.
 		const line = await tx.get(t.workspaces, { workspace });
@@ -242,6 +242,7 @@ export class TreeWrites {
 		tx.delete(t.workspaces, { workspace });
 		if (ofKind !== undefined) changes.retired.push({ thing: workspace, kind: ofKind });
 		changes.cleared.push(workspace);
+		return line !== undefined && line.archivedAt !== NOT_ARCHIVED;
 	}
 
 	/**
@@ -306,10 +307,10 @@ export class TreeWrites {
 	/**
 	 * The rows at or below the workspace with path text `from` naming a group managed by a workspace it leaves (one
 	 * above it that is not `to`, whose path text is `toPath`, nor above `to`): after the move they would name the group
-	 * outside its manager's subtree (decision 162), so the move removes them (role rows, invites joining it), archived
-	 * ones too. The leaving managers' groups by manager (cached), the rows naming each by party or group (indexes
-	 * `by_party`, `by_group`), each kept if its place is at or below `from` (a workspace's line, cached or archived on
-	 * disk; a thing's place): O(the rows naming those groups), never the subtree.
+	 * outside its manager's subtree (things-decisions 162), so the move removes them (role rows, invites joining it),
+	 * archived ones too. The leaving managers' groups by manager (cached), the rows naming each by party or group
+	 * (indexes `by_party`, `by_group`), each kept if its place is at or below `from` (a workspace's line, cached or
+	 * archived on disk; a thing's place): O(the rows naming those groups), never the subtree.
 	 */
 	async #outsideUses(tx: Tx, from: WorkspacePath, toPath: WorkspacePath): Promise<GroupUses> {
 		const t = this.#t;
@@ -425,7 +426,7 @@ export class TreeWrites {
 		return null;
 	}
 
-	/** Renames `thing` (a fact patched by key, decision 176), if it exists (its write's check decides). */
+	/** Renames `thing` (a fact patched by key, things-decisions 176), if it exists (its write's check decides). */
 	async rename(tx: Tx, thing: ThingId, name: string): Promise<null> {
 		if ((await tx.get(this.#t.things, { thing })) !== undefined) tx.update(this.#t.things, { thing }, { name });
 		return null;
@@ -537,7 +538,6 @@ export class TreeWrites {
 		parent: WorkspaceLine | undefined,
 		shows: { readonly showsThings: boolean; readonly private: boolean },
 	): void {
-		// The path text is made here: the parent's, then this workspace's id and a `/`.
 		const pathText = `${parent?.pathText ?? ""}${made.workspace}/` as WorkspacePath;
 		const now = epochNow();
 		tx.put(this.#t.workspaces, {
@@ -578,6 +578,11 @@ function lineOf(c: Pick<Reads, "workspaces">, workspace: WorkspaceId): LineFound
 	return { kind: "live", line };
 }
 
+/** Whether workspace `workspace` and every workspace on its path exist in `c` (see `lineOf`). */
+export function isLive(c: Pick<Reads, "workspaces">, workspace: WorkspaceId): boolean {
+	return lineOf(c, workspace).kind === "live";
+}
+
 /** Throws (`invalid`) unless `workspace` and every workspace on its path exist in `c`; answers its line. */
 export function mustBeLive(c: Pick<Reads, "workspaces">, workspace: WorkspaceId): CachedLine {
 	const found = lineOf(c, workspace);
@@ -593,7 +598,7 @@ export function mustBeLive(c: Pick<Reads, "workspaces">, workspace: WorkspaceId)
 
 /**
  * Refuses a second thing of kind `info` living in `workspace` when it is an `override` kind, one per place (target §3,
- * §14 "One here"; decision 75): one keyed read of its things of that kind there (index `ofKind`).
+ * §14 "One here"; things-decisions 75): one keyed read of its things of that kind there (index `ofKind`).
  */
 function oneHere(c: Pick<Reads, "places">, workspace: WorkspaceId, info: KindInfo): void {
 	if (!info.override || c.places.index("ofKind").get(workspace, info.name).size === 0) return;
@@ -696,7 +701,7 @@ export function liveRefusal(c: Reads, workspace: WorkspaceId): void {
  * (`notHere`), a fixed thing (`fixedStays`), no live workspace, living there already, a thing that only shapes
  * workspaces made below into one that holds none (`belowRefusal`), a second `override` thing there, a row on it
  * naming a group a workspace manages that `workspace` is not at or below (it would name the group outside its
- * manager's subtree, decision 162: the move is refused, never a row quietly dropped).
+ * manager's subtree, things-decisions 162: the move is refused, never a row quietly dropped).
  */
 export function moveRefusal(c: Reads, kinds: TreeKinds, { workspace, from, thing }: MoveArgs): void {
 	const row = c.things.get({ thing });

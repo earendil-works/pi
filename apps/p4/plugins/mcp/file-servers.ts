@@ -1,20 +1,11 @@
-// The servers of `mcp.json` files on a session's worker (`FileServers`), kept per location as the prompt plugin keeps
-// its AGENTS.md loads: one place per location (a machine and a folder) a conversation of the session works at now (the
-// open harness's `locations`), opened as the location appears and closed as it goes, all closed at the worker object's
-// end. A place reads its files through the environment the harness gives at the location (the machine's own file,
-// `~/.pi/p4/mcp.json` there, and the project's, `.pi/mcp.json` in the folder; each by its switch of the nearest MCP
-// files thing the agents hold, `want`), watching both before it reads (a change made during a read is never missed),
-// checks them (`file-config.ts`), and runs each server the files give there (`FileServerRun`): a server another file
-// text starts differently restarts, one gone or disabled stops, a new one starts. One reconcile at a time per place,
-// one more when something changed during it. With no MCP files thing held, or no environment at the location (Work
-// withdrawn, the machine gone), the place stops its servers and its watchers, and starts again at the next change
-// that gives one (`refresh`: what the agents hold changed). A place opened again at a location whose earlier place
-// still closes waits for that close first, so a server never runs twice at one location. A file is read only up to
-// `MAX_FILE_BYTES`; a missing one gives no servers. Where an environment can't watch (or its watcher failed), the
-// files are read again only at the next change told from outside (no timers): a failed watcher is replaced then. Each
-// place keeps what the person sees (`PlaceState`): the files read with the entries they left out, or why nothing runs.
-// A place's work (a reconcile, its servers' attempts) runs under a context of its own, ended first at its close, so a
-// close never waits on a machine that doesn't answer; a caller (a ready wait, a call) only waits on it with its own.
+// The servers of `mcp.json` files on a session's worker (`FileServers`), one place per location the session works at.
+// A place watches its files before it reads them, so a change made during a read is never missed. One reconcile at a
+// time per place, one more when something changed during it. A place opened again at a location whose earlier place
+// still closes waits for that close first, so a server never runs twice at one location. Where an environment can't
+// watch (or its watcher failed), the files are read again only at the next change told from outside (no timers).
+//
+// A place's work runs under a context of its own, ended first at its close, so a close never waits on a machine that
+// doesn't answer; a caller only waits on it with its own.
 
 import { awaitWithContext, BACKGROUND_CONTEXT, type Context, reportError, withCancel } from "@earendil-works/p4/v1";
 import type { ConversationKey, Location } from "@earendil-works/p4/v1/harness";
@@ -348,7 +339,9 @@ class Place {
 		this.#reconciled.resolve();
 	}
 
-	/** `binding`'s watcher reported `change`: read again and reconcile (a failed one is replaced at the next refresh). */
+	/**
+	 * `binding`'s watcher reported `change`: read again and reconcile (a failed one is replaced at the next refresh).
+	 */
 	#filesChanged(binding: Binding, change: FileChange): void {
 		if (binding !== this.#binding) return;
 		if (change.kind === "failed") binding.failed = true;
@@ -487,7 +480,10 @@ const MACHINE_FILE = "~/.pi/p4/mcp.json";
 /** The largest file read: an `mcp.json` file is a few entries; a larger one is refused, never read whole. */
 const MAX_FILE_BYTES = 256 * 1024;
 
-/** A file read and checked: what the person sees of it (`undefined`: nothing, its switch off and no file) and its config. */
+/**
+ * A file read and checked: what the person sees of it (`undefined`: nothing, its switch off and no file) and its
+ * config.
+ */
 type Parsed<C> = { readonly read: FileRead | undefined; readonly config: C | undefined };
 
 /** A file whose switch is off at `path` through `env`: not read; shown as off when it is there. */

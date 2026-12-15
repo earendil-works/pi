@@ -1,11 +1,6 @@
-// Where a terminal runs or opens, in plain words: the machine's name and the folder ("This device · ~/webshop"), the
-// folder as `~` or `~/…` below the machine's home once that home is known, and of a deep folder only its last two
-// segments ("…/T/p4-terminals-pane-9zZfRB", "~/…/apps/p4"; split by the folder's system's separator, `full-paths.ts`);
-// the words come with the whole path for a tooltip. The home is `Files`' followed `home` (the files plugin's server
-// object reaches the machine; one reference per page, shared by every caller), as the folder picker's words read it;
-// until it is known, or for a reader the machine rule keeps out, the folder reads from its root.
-// A place without a folder (a machine's home) reads `~` and holds nothing; a list of places on one machine holds its
-// `Files` once (`useHome`) and words each row with `folderWords`.
+// Where a terminal runs or opens, in plain words ("This device · ~/webshop"), with the whole path for a tooltip.
+// The home is `Files`' followed `home` (one reference per page, shared by every caller); until it is known, or for a
+// reader the machine rule keeps out, the folder reads from its root.
 
 import { type FolderPath, fromHome, pathBelow, pathParts, type Static, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId, MachineRow } from "@earendil-works/p4/v1/environments";

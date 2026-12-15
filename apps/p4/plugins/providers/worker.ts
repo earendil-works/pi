@@ -1,14 +1,28 @@
-// The providers plugin on a session's worker (target §6, §7): each built-in model provider kind registered
-// (`thingHarness(self, Kind)`) with its request code (`ModelProviderCode`, pi-ai's built-in provider loaded at the
-// first request), and the interface's one part over every held model provider whatever its kind: a provider per held
-// model provider with Use whose kind has request code (`held-provider.ts`), the models in use and their definitions
-// (`models-in-use.ts`), the interface's namespace with its models tool (`tools.ts`), and `ready`; and the mentions of
-// models and thinking levels (`model-expansion.ts`).
+// The providers plugin on a session's worker (target §6, §7).
+// The interface has one part over every held model provider whatever its kind, a provider only for one held with Use;
+// pi-ai's built-in provider is loaded at the first request.
+// Prompt cache warming (`cache-warming.ts`) is the part's Durable hooks (`beforeRequest`, `afterResponse`,
+// `beforeCompact`), and each held provider asks it whether a refresh may still be dispatched; a conversation being
+// warmed keeps the worker alive, and its run ends at once when its provider stops warming or loses Use, or the harness
+// closes.
 
-import { contribute, defineFacet, type Provider } from "@earendil-works/p4/v1";
-import { loadProvider } from "@earendil-works/p4/v1/worker";
-import { SessionSettings, thingHarness } from "@earendil-works/p4/v1/worker/harness";
-import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1, type ProviderTypeId } from "./contract.ts";
+import {
+	BACKGROUND_CONTEXT,
+	contribute,
+	defineFacet,
+	type Provider,
+	reportError,
+	withCancel,
+} from "@earendil-works/p4/v1";
+import { loadProvider, WorkerBusy } from "@earendil-works/p4/v1/worker";
+import {
+	type InterfaceHeld,
+	SessionHarness,
+	SessionSettings,
+	thingHarness,
+} from "@earendil-works/p4/v1/worker/harness";
+import { CacheWarming } from "./cache-warming.ts";
+import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV4, type ProviderTypeId } from "./contract.ts";
 import { ModelProviderCode, type ModelProviderRequests } from "./contract.worker.ts";
 import { BUILT_IN_PROVIDERS, providerTypeOf } from "./kinds.ts";
 import { modelMentionWorker } from "./model-expansion.ts";
@@ -32,21 +46,66 @@ export default defineFacet((host, self) => {
 		const code = object.registry(ModelProviderCode);
 		// The models chosen: the harness's registry, which the sessions plugin contributes.
 		const settings = object.registry(SessionSettings);
+		const harness = object.registry(SessionHarness);
+		const warmed = object.writable(0);
+		object.contribute(WorkerBusy, warmed);
+		/** The model providers given last with Use. */
+		let usable: readonly InterfaceHeld<typeof ModelProviderV4>[] = [];
+		const warming = new CacheWarming({
+			warm: (provider) => usable.find(({ thing }) => thing === provider)?.ref.promptCache.value.warm === true,
+			harness: () => (harness.value?.closing === false ? harness.value.durable : undefined),
+			busy: (delta) => warmed.set(warmed.value + delta),
+		});
+		object.open(
+			async () => warming,
+			() => warming.close(),
+		);
 		const inUse = new ModelsInUse(
 			() => settings.value,
 			(kind) => code.value.get(kind)?.value,
+			warming,
 		);
 		object.on(settings, () => inUse.sync());
 		// One tool object for every give: an unchanged give installs nothing again.
 		const tools = [modelsTool(inUse)];
-		thingHarness(object, ModelProviderV1, (things, objects) => {
-			const usable = things.filter((held) => held.granted.has("use") && code.value.has(held.kind));
+		// The harness closing or replaced ends the runs it answered.
+		object.on(harness, () => warming.reconcile());
+		thingHarness(object, ModelProviderV4, (things, objects) => {
+			usable = things.filter((held) => held.granted.has("use") && code.value.has(held.kind));
 			inUse.keep(usable);
+			// A provider no longer held with Use ends its runs.
+			warming.reconcile();
 			return {
 				description: "The models this session's agents may use, with each one's provider and id.",
 				tools,
+				hooks: warming.hooks,
 				providers: usable.map((held) => inUse.provider(held)),
-				again: (refresh) => inUse.listen(refresh),
+				again: (refresh) => {
+					const stop = inUse.listen(refresh);
+					// "Keep cache warm" turned off ends the provider's runs at once, not at their next refresh.
+					const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
+					const follow = async ({ ref }: InterfaceHeld<typeof ModelProviderV4>) => {
+						const watch = await ref.promptCache.watch(context);
+						// A watch made as this give was replaced is stopped already: nothing to follow.
+						if (context.abortSignal?.aborted === true) return;
+						watch.start(async () => warming.reconcile());
+					};
+					for (const held of usable) {
+						follow(held).catch((error: unknown) => {
+							// Cancelled with this give, or its thing's hold ended meanwhile: nothing to follow.
+							if (context.abortSignal?.aborted !== true && held.ref.state.value.kind === "live")
+								reportError(
+									"providers: following a model provider's prompt cache settings",
+									error,
+									BACKGROUND_CONTEXT,
+								);
+						});
+					}
+					return () => {
+						stop();
+						cancel();
+					};
+				},
 				effect: async (_h, context) => inUse.attach(objects, context),
 				ready: (context) => inUse.ready(usable, context),
 			};

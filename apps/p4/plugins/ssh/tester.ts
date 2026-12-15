@@ -1,17 +1,11 @@
-// Test connection, run on the server: the chain a connection takes, one step at a time, each reported as it runs
-// (`report` gets every new state of the run). Reach: the host's route, then DNS and TCP with a timeout (refused,
-// timed out, no such host); every sign-in but this machine's own SSH setup goes by the route file alone (`route.ts`:
-// no jump host, proxy command, include or match of the server user's configuration), and the owner's own setup through
-// a proxy is left to the sign-in, never showing the proxy. Host key: the keys the host presents, against the ones
-// trusted for the test (a changed one is a red finding naming both fingerprints, never trusted silently) and, on first
-// contact, the server user's `~/.ssh/known_hosts`; a new key stops the run for the person's Trust. Sign-in: a
-// password through a master connection the test starts (its password through the askpass broker), a key through a
-// throwaway agent, the machine's own setup as ssh has it; a refusal names the methods the host offers. Pi's key may
-// first be installed with the password. Pi on the host: detect the system, deploy the daemon, start it; its system,
-// home and round-trip time. A failed step says in plain words what went wrong and what to do, ssh's own words as its
-// details. The run never rejects: any failure ends it as a failed step. `signal` ends it early (its deadline, a newer
-// test, the server's end): what it started (a known-hosts file of the trusted keys, an agent, a master, ssh
-// processes) lives in a folder of its own and is stopped and gone, awaited, at its end.
+// Test connection, run on the server: the chain a connection takes, one step at a time, each reported as it runs.
+// Every sign-in but this machine's own SSH setup goes by the route file alone (`route.ts`); the owner's own setup
+// through a proxy is left to the sign-in, never showing the proxy. A changed host key is a red finding naming both
+// fingerprints, never trusted silently; a new key stops the run for the person's Trust.
+//
+// The run never rejects: any failure ends it as a failed step. `signal` ends it early (its deadline, a newer test, the
+// server's end): what it started (a known-hosts file, an agent, a master, ssh processes) lives in a folder of its own
+// and is stopped and gone, awaited, at its end.
 
 import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";

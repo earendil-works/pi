@@ -120,7 +120,7 @@ import { servePersonsRemoved } from "./persons-removed.ts";
 import { readAll } from "./read-all.ts";
 import { serveRemoval } from "./removal.ts";
 import { ThingRestores } from "./restores.ts";
-import { openRefusal, RoleWrites, type RowAt, roleRowRefusal } from "./role-rows.ts";
+import { extrasRefusal, openRefusal, RoleWrites, type RowAt, roleRowRefusal } from "./role-rows.ts";
 import { RowFacts } from "./row-facts.ts";
 import { Summaries } from "./summaries.ts";
 import type { SummaryDeclaration } from "./summary.ts";
@@ -361,7 +361,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			answer: async (workspace, thing, caller) => world?.answerNow(workspace, thing, caller),
 			group: async (group, caller, observer) => world?.attachGroup(group, caller, observer),
 			rows: async (source, observer) => world?.attachList(source, observer),
-			agents: async (source, after, count) => world?.agents(source, after, count),
 			value: async (source, observer) => world?.attachValue(source, observer),
 			view: async (source, observer) => world?.attachView(source, observer),
 			children: async (source, observer) => world?.attachChildren(source, observer),
@@ -371,6 +370,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			onPath: async (workspace, asker, observer) => world?.attachOnPath(workspace, asker, observer),
 			line: async (workspace, observer) => world?.attachLine(workspace, observer),
 			activity: async (workspace, observer) => world?.attachActivity(workspace, observer),
+			kindPulse: async (kind, observer) => world?.attachKindPulse(kind, observer),
+			movePulse: async (source, observer) => world?.attachMovePulse(source, observer),
 			// Asked only once the handle is open: the World exists then.
 			pi: () => world!.pi,
 			archived: async (source, observer) => world?.attachArchived(source, observer),
@@ -427,6 +428,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			const retired: Retired[] = [];
 			const removedPersons: PersonId[] = [];
 			const archivedUnder = new Set<WorkspaceId>();
+			const archivedRemoved = new Set<WorkspaceId>();
 			const cut = new Set<WorkspaceId>();
 			const result = await transact(async (tx) => {
 				if (checked !== undefined) checks.put(tx, checked);
@@ -442,6 +444,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					cut: [],
 					cleared: [],
 					archivedUnder,
+					archivedRemoved,
 					retiring,
 				};
 				const result = await fn(tx, changes);
@@ -460,6 +463,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			}, ctx);
 			// The archived lists the write changed, which no cache tells: asked now, after its commit.
 			if (archivedUnder.size > 0) world?.archivedChanged(archivedUnder);
+			if (archivedRemoved.size > 0) world?.archivedRemoved(archivedRemoved);
 			// A removal's cut ends the `made` of the workspaces it took off their live path: told before it answers.
 			if (cut.size > 0 && live !== undefined)
 				await pendingRun.cut((workspace) => tree.isUnder(workspace, cut), live);
@@ -482,16 +486,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				}
 			},
 			// The cleanup of a removal committed before any restore began: a restore never holds it up.
-			clear: async (workspace, kind, ctx) => {
-				await writeIn(
-					self.tx.bind(self),
-					async (tx, changes) => {
-						await tree.clear(tx, changes, workspace, kind);
-						return null;
-					},
-					ctx,
-				);
-			},
+			clear: (workspace, kind, ctx) =>
+				writeIn(self.tx.bind(self), (tx, changes) => tree.clear(tx, changes, workspace, kind), ctx),
+			sweptArchived: () => world?.archivedSwept(),
 			hooks,
 			workspaceGoneNames: () =>
 				[...hooks.value].filter(([, { value }]) => value.workspaceGone !== undefined).map(([name]) => name),
@@ -784,6 +781,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 							// A live workspace only (an archived one is no workspace until restored), server code's too.
 							liveRefusal(asks.reads, workspace);
 							roleRowRefusal(asks.reads, rowAt(workspace, thing), party);
+							extrasRefusal(asks, { workspace, thing }, party, extras);
 						},
 					),
 				),
@@ -844,17 +842,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						(asks) => addToGroupRefusal(asks.reads, args),
 					),
 				),
-			invitePreview: async ({ caller, workspace, target, role, group, agentsOn }) => {
-				// Read now, as the invite's check reads at its turn: the permission first, then the structure.
-				const reads = world!.listReads();
-				const permission = permitted(caller, (c) =>
-					allOf(shareCheck({ workspace, thing: target }, c), makeCheck(group, c)),
-				);
-				if (permission !== undefined && !permission.allowed(reads.rules)) throw permission.refusal();
-				inviteRefusal(caches, { workspace, target, group });
-				const asker = caller ?? SERVER_CALLER;
-				return reads.rules.invitePreview(workspace, { target, role, group, agentsOn }, reads.rules.who(asker));
-			},
 			createInvite: ({ caller, ...args }, ctx) =>
 				write(
 					(tx) => invites.create(tx, args),

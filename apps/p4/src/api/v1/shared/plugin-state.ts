@@ -1,7 +1,5 @@
-// The base's plugin state as data (target §21): what the base records of each apply (`ApplyRecord`), what fails now on
-// each host that runs (`HostFailures`), what the last discovery found (`PluginRow`, `ProblemRow`) and the plugins'
-// marks (`PluginMarks`). The base keeps them (`ServerRuntime.plugins`, read-only for server code); the control plugin's
-// `pi.control.plugins` shows them to the owner.
+// The base's plugin state as data (target §21), which the control plugin shows to the owner.
+// The base keeps it (`ServerRuntime.plugins`); server code only reads it.
 
 import { arr, bool, int, lit, nul, obj, oneOf, type Static, str, union } from "@earendil-works/chord";
 import { EpochMs, PluginPath, SessionId } from "./ids.ts";

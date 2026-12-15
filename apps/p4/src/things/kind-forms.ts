@@ -1,11 +1,7 @@
-// Each kind as this store last registered it (`pi.things.kind-forms`, a cached table): the form of its
-// summary in use (`summaries.ts`) and a thing kind's ticks (its contract's version, whom each tick is for, the lowest
-// rung that has it, the ticks each gives, and whether a nearer thing of it overrides those above: what its rung table is
-// built from). Recorded by one commit for every kind whose row a registration finds otherwise (the store's registry
-// handlers, and a fact write that judges its kind first), the row put whole. A kind uninstalled since is answered by
-// its recorded ticks (`lookup.ts`): its things stay in the lists of those let in on them, marked not available (target
-// §14), as before it went, until its next registration records it anew; a kind never registered on this store has
-// none, and its things answer nobody.
+// Each kind as this store last registered it (`pi.things.kind-forms`, a cached table): its summary form and ticks.
+// A kind uninstalled since is answered by its recorded ticks: its things stay in the lists of those let in on them,
+// marked not available (target §14), until its next registration; a kind never registered on this store has none, and
+// its things answer nobody.
 
 import {
 	type CachedRead,

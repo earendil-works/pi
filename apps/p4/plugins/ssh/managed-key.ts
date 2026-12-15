@@ -1,6 +1,5 @@
-// A key Pi makes for an SSH host: an ed25519 key pair made in memory, the private key in OpenSSH's own format
-// (`openssh-key-v1`, unencrypted: the vault encrypts it) as the bytes `ssh-add` reads on stdin, the public key as an
-// `authorized_keys` line. Nothing touches the disk; the caller puts the private key into the vault and clears it.
+// A key Pi makes for an SSH host: an ed25519 key pair made in memory.
+// The private key is unencrypted (the vault encrypts it); nothing touches the disk: the caller vaults it and clears it.
 
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 

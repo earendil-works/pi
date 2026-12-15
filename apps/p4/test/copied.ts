@@ -5,7 +5,7 @@
 
 import { cp, mkdir, mkdtemp, readdir, realpath, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** A copy of p4: its `apps/p4`, and Node's arguments that run its command from source. */
@@ -30,9 +30,12 @@ export async function copyApp(): Promise<CopiedApp> {
 	try {
 		const app = join(root, "apps", "p4");
 		const source = join(APPS, "p4");
-		// Its release build (`dist`) stays behind: the copy runs from source.
+		// Its release build (`dist`) stays behind: the copy runs from source. So does a packed release's folder
+		// (`.packed-page-*`, test/build-release.test.ts), which another test process makes and removes in the checkout
+		// while this copy runs: a copy that met it listed and then gone failed with ENOENT.
 		const dist = resolve(source, "dist");
-		await cp(source, app, { recursive: true, filter: (path) => resolve(path) !== dist });
+		const copied = (path: string): boolean => resolve(path) !== dist && !basename(path).startsWith(".packed-page-");
+		await cp(source, app, { recursive: true, filter: copied });
 		const modules = join(root, "node_modules");
 		const scope = join(modules, "@earendil-works");
 		await mkdir(scope, { recursive: true });

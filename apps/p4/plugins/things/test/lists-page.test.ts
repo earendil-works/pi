@@ -1,17 +1,18 @@
 // The list hooks (`lists-page.ts`) and the screen id (`useScreenId`), in a browser on the lists probe
-// (`test/plugins/lists-probe/`), over the real things store and its World: a whole list's shape (denied while not
-// admitted, ready with every row at once, a live change, denied after a revoke), one object for every screen asking it;
-// each list's hold names its list (the rows come with its first answer, no follow of its own); a workspace's hold with
-// its `info` and `children`; a paged list's (`more` with `moreAfter`); the params each hook sends (`of` a kind's name,
-// `from`, `purpose`, the agents' `query`); `useLocate` denied and ready, live; `useSelection` holding its `since` as a
-// param, its rows in the first answer; a page-wide paged list (`screen`) kept across navigations with no new hold; the
-// screen id the same on Back to an entry and apart across entries, the first entry's its own, kept by a replace and a
-// reload, so two cold pages of one person page their lists apart. Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// (`test/plugins/lists-probe/`), over the real things store and its World: a whole list's shape (unavailable while not
+// admitted, ready with every row at once, a live change, unavailable after a revoke), one object for every screen
+// asking it; each list's hold names its list (the rows come with its first answer, no follow of its own); a workspace's
+// hold with its `info` and `children`; a paged list's (`more` with `moreAfter`); the params each hook sends (`of` a
+// kind's name, `from`, `purpose`, the agents' `query`); `useLocate` unavailable and ready, live; `useSelection` holding
+// its `since` as a param, its rows in the first answer; a page-wide paged list (`screen`) kept across navigations with
+// no new hold; the screen id the same on Back to an entry and apart across entries, the first entry's its own, kept by
+// a replace and a reload, so two cold pages of one person page their lists apart. Skipped without `P4_BROWSER_TESTS=1`
+// and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+	BACKGROUND_CONTEXT as context,
 	type KindName,
 	type Party,
 	partyKey,
@@ -20,6 +21,8 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { ServerRuntime } from "@earendil-works/p4/v1/server";
+import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import {
 	BROWSER_SKIP,
 	Browser,
@@ -111,7 +114,7 @@ const noteRow = (thing: string, name: string, level: number, from: string | null
 const partyRow = (party: Party, name: string) => ({ partyKey: partyKey(party), party, name, unnamed: false });
 
 describe("the list hooks", { skip: BROWSER_SKIP }, () => {
-	it("useThings: denied until admitted, then every row at once, a live change, denied after a revoke; `of` and `from` sent", async () => {
+	it("useThings: unavailable until admitted, then every row at once, a live change, unavailable after a revoke; `of` and `from` sent", async () => {
 		await probing(async (w) => {
 			const other = await w.workspace("Other", w.pi);
 			for (let i = 0; i < 60; i += 1)
@@ -120,7 +123,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			await w.thing("Card", { kind: ids.kind("p4-test-chrome-kinds.card"), workspace: w.pi });
 			await w.thing("Here", { kind: NotesKind.name, workspace: ids.workspace(other) });
 			await w.probe("things", { w: other, of: "notes", from: "above" });
-			await shows(w.page, `a.kind === "denied"`);
+			await shows(w.page, `a.kind === "unavailable"`);
 			await w.role(w.party, "editor", { workspace: ids.workspace(other) });
 			// Whole: every row, no window.
 			await shows(w.page, `a.kind === "ready" && a.rows.length === 60 && a.moreAfter === undefined`);
@@ -132,7 +135,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			await w.thing("Apple", { kind: NotesKind.name, workspace: w.pi });
 			await shows(w.page, `a.kind === "ready" && a.rows.some((row) => row.name === "Apple")`);
 			await w.role(w.party, undefined, { workspace: ids.workspace(other) });
-			await shows(w.page, `a.kind === "denied"`);
+			await shows(w.page, `a.kind === "unavailable"`);
 		});
 	});
 
@@ -238,9 +241,8 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 						by: { kind: "plugin", plugin: "test.maker" },
 						set: "editor",
 						rowHere: true,
-						inherited: null,
-						whenPrivate: "editor",
 						opens: true,
+						extrasHere: [],
 						owner: false,
 					},
 				},
@@ -248,7 +250,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 					probe: "picker",
 					params: { purpose: "inviteGroup" },
 					alone: true,
-					row: { ...partyRow({ kind: "group", group: lemurs }, "Lemurs"), rank: 0 },
+					row: partyRow({ kind: "group", group: lemurs }, "Lemurs"),
 				},
 			];
 			for (const { probe, params, alone, row } of cases) {
@@ -274,7 +276,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	it("useAgentsPicker: a page read now, the newest first, the next at `more`, by name from the query", async () => {
+	it("useAgentsPicker: a page read now, the newest first, the next at `more`, by name from the query; read anew after a reconnect", async () => {
 		await probing(async (w) => {
 			const { team } = w;
 			await w.role(w.party, "admin", { workspace: team });
@@ -298,6 +300,15 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			await shows(w.page, `a.rows[0].name === "S59" && a.rows[1].name === "S58"`);
 			await w.page.browser.click("[data-more]");
 			await shows(w.page, `a.kind === "ready" && a.rows.length === 60 && a.moreAfter === false`);
+			// The page's links drop (as a revoke closes them) and it links again: its first page is read anew.
+			const signIn = await w.page.server.host.root(
+				async (ctx) =>
+					(await (await ctx.get(SignIns, {})).rows.ofPersonByLastUse.page({ person: w.page.as.person }, 10, ctx))
+						.items[0]!.signIn,
+				context,
+			);
+			(await w.page.server.host.registry(ServerRuntime, context)).value.closeLinks(signIn);
+			await shows(w.page, `a.kind === "ready" && a.rows.length === 50 && a.moreAfter === true`);
 			// Another query on the same screen, the picker still mounted: its first page is read.
 			await w.page.browser.click("[data-requery]");
 			await shows(w.page, `a.kind === "ready" && a.rows.length === 10 && a.rows[1].name === "S01"`);
@@ -306,13 +317,13 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	it("useLocate: denied while the thing is none of the reader's, then its place, live", async () => {
+	it("useLocate: unavailable while the thing is none of the reader's, then its place, live", async () => {
 		await probing(async (w) => {
 			// Living in a sibling of Team: nowhere on Anna's path.
 			const other = ids.workspace(await w.workspace("Other", w.pi));
 			const ledger = await w.thing("Ledger", { kind: NotesKind.name, workspace: other });
 			await w.probe("locate", { t: ledger });
-			await shows(w.page, `a.kind === "denied"`);
+			await shows(w.page, `a.kind === "unavailable"`);
 			await w.store((s, ctx) => s.move({ workspace: w.team, from: other, thing: ledger }, ctx));
 			await shows(w.page, `a.kind === "ready" && a.placement === "here"`);
 			const located = await answer(w.page);
@@ -462,18 +473,13 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	it("an agents' query the host refuses (past the wire bound) is reported once; the page goes on", async () => {
+	it("an agents' query the host refuses (past the wire bound) answers failed, in its words; the page goes on", async () => {
 		await probing(async (w) => {
 			await w.role(w.party, "admin", { workspace: w.team });
 			await w.probe("agents", { query: "x".repeat(QUERY_MAX + 1) });
-			const reported = await eventually(
-				() => w.page.browser.errors.slice(),
-				(errors) => errors.length > 0,
-			);
-			assert.equal(reported.length, 1);
-			assert.match(reported[0]!, /the agents' page failed/);
+			await shows(w.page, `a.kind === "failed" && typeof a.error === "string" && a.error !== ""`);
 			assert.equal(await w.page.browser.evaluate(`document.querySelector("[data-lists-probe]") !== null`), true);
-			w.page.browser.errors.splice(0);
+			assert.deepEqual(w.page.browser.errors, []);
 		});
 	});
 

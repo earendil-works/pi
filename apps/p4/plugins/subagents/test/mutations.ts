@@ -7,6 +7,7 @@ import { type Mutation, mutate } from "../../../test/mutate.ts";
 const S = "plugins/subagents";
 const WORKER = [`${S}/test/worker.test.ts`];
 const PAGE = [`${S}/test/page.test.ts`];
+const PAGE_STAND_INS = [`${S}/test/page.stand-ins.test.tsx`];
 const STATES = [`${S}/test/states.test.ts`];
 
 /** The mutations, one per rule. */
@@ -160,7 +161,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/transcript/rows/user-row.tsx",
 		find: '!(author?.kind === "conversation" && author.main === true)',
 		replace: "!false",
-		tests: PAGE,
+		tests: PAGE_STAND_INS,
 		fails: "its instructions, as written",
 	},
 	{
@@ -168,6 +169,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/subagents-bar.tsx`,
 		find: "open?.(conversation);",
 		replace: "",
+		// The list opens from "+N", which shows only when the pills overflow their line: a browser's.
 		tests: PAGE,
 		fails: "data-subagent-title",
 	},
@@ -192,7 +194,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/transcript/session-composer.tsx",
 		find: 'placeholder={name === undefined ? undefined : t("placeholderTo", name)}',
 		replace: "placeholder={undefined}",
-		tests: PAGE,
+		tests: PAGE_STAND_INS,
 		fails: "its composer names it",
 	},
 	{
@@ -344,7 +346,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/card.tsx`,
 		find: "const conversation = resolved(call);",
 		replace: "const conversation: ConversationKey | undefined = undefined;",
-		tests: PAGE,
+		tests: PAGE_STAND_INS,
 		fails: "~c/",
 	},
 	{

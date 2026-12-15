@@ -1,16 +1,7 @@
 // The backup thing's Settings part (target §5, §20 "Flat settings screens"): what the owner reads and sets about the
-// Pi's backup, embeddable in any app's settings screen (`<ThingPart workspace={pi} thing={backup} part="Settings" />`).
-// As rows: the switch "Back up this Pi"; where backups go, its value the folder picker (`LocationPicker`: a folder on
-// one of the machines the owner may use in Pi, This device's home, a recent folder or one browsed to; a pick is the
-// target at once, the folder checked and opened, a refusal saying why), or the owner's Radius account (a row choosing
-// it, the organization the Pi is signed in to completed on the server; refused while signed out), with Clear (nowhere)
-// while one is chosen and a note that another place is a new backup; then, once a place is chosen, Sessions: how many
-// are in each state there, each opening the sessions in it in a sheet (the longest in it first, a page at a time,
-// named by one names hold per page of them, `useTargetNames`: a session the reader may not hold keeps the generic
-// label). How the server's own store stands is the thing's status line (`BackupStatusLine`).
-// One column on a phone and a desktop alike. Nothing without Manage (the part's reads are Manage's: its registration's
-// `read`, so the page host draws a failed hold and leaves out a refused one). Read only (shown from above), the same
-// rows with nothing to change: the switch drawn disabled, where backups go as words, no Use Radius or Clear.
+// Pi's backup, embeddable in any app's settings screen. One column on a phone and a desktop alike.
+// Nothing without Manage: the part's reads are Manage's (its registration's `read`), so the page host draws a failed
+// hold and leaves out a refused one.
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import type { FolderPath, WorkspaceId } from "@earendil-works/p4/v1";

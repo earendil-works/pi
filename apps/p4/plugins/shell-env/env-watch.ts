@@ -1,25 +1,20 @@
-// Following environment variables of the login shell (`EnvWatch`): it reads the variables it follows
-// (`login-shell-env.ts`) and tells what changed since its last read, waking only on a change, never on a clock. From a
-// shell it watches the startup files the read named, through their folders (`fs.watch` on each file's folder, the
-// link's and its target's for a linked dotfile, events filtered by file name; on macOS each existing file itself too,
-// as a folder's watch there can miss a change: `watchFile`; a folder that is missing through its nearest existing
-// parent, for the child that leads to it): any event waits 500 ms for more, then watches again what moved (a link's new
-// target, a folder made or gone) and compares each file's size, time and content hash with the read's, reading again
-// (tracing again) only when one differs, or when a watched folder went. Windows' registry has no files: a helper waits
-// on its changes (`registry-watch.ts`), and each line it prints reads it again.
+// Following environment variables of the login shell (`EnvWatch`): tells what changed since its last read, waking only
+// on a change, never on a clock.
 //
-// What watching the home costs while nothing it follows changes: on Linux an inotify watch reports the folder's own
-// entries only. On macOS `fs.watch` on a folder is an FSEvents stream, which reports every change below the folder (the
-// whole home), and libuv drops those not of the folder's own entries before any JavaScript runs: measured, a process
-// watching a temporary home spent 0.7 ms of CPU against 0.5 ms not watching, during an `npm install` that wrote 73,000
-// files in a folder below it (3 runs each). fseventsd records those changes whether or not anything watches. The files'
-// own watches on macOS hold one descriptor each (a dozen startup files) and wake only for their file.
+// Startup files are watched through their folders (for a linked dotfile the link's and its target's; a missing folder
+// through its nearest existing parent); on macOS each file itself too, as a folder's watch there can miss a change. An
+// event waits 500 ms for more; the shell is read again only when a file's size, time or content hash differs from the
+// read's, or a watched folder went. Windows' registry has no files: a helper waits on its changes.
 //
-// A watch that fails (a folder's watch can't start or reports an error: ENOSPC, EMFILE, EACCES, EPERM; the helper can't
-// start or ends), and a first read that fails, starts over once: every watch closed, the shell read (traced) again and
-// everything watched anew. A second failure stops the watch: it tells `stopped` with why, logs one line (the folder and
-// the code, never a value) and follows nothing until its owner starts again (a reload of the plugin or the server's
-// start). A shell that is not read (nushell) stops it at once. Values and file contents never leave memory.
+// Cost while nothing followed changes: on Linux an inotify watch reports the folder's own entries only. On macOS a
+// folder's `fs.watch` is an FSEvents stream over everything below it (the whole home), and libuv drops what is not the
+// folder's own entries before any JavaScript runs: measured 0.7 ms of CPU against 0.5 ms unwatched during an
+// `npm install` writing 73,000 files below it. fseventsd records those changes whether or not anything watches. The
+// macOS file watches hold one descriptor each (a dozen files) and wake only for their file.
+//
+// A failed watch or first read starts over once (every watch closed, the shell read again); a second failure stops the
+// watch, logs one line (the folder and the code, never a value) and follows nothing until its owner starts again.
+// nushell is not read, so it stops at once. Values and file contents never leave memory.
 
 import { createHash } from "node:crypto";
 import { constants, type FSWatcher, statSync, watch } from "node:fs";
@@ -298,7 +293,7 @@ export class EnvWatch {
 	/**
 	 * Watches `files` (through their folders, each link's target's too) and `folders` (every entry, and their parent
 	 * for the folder itself), a missing folder through its nearest existing parent; keeps the watches it has, closes
-	 * those no longer wanted, and stamps every path.
+	 * those not wanted, and stamps every path.
 	 */
 	async #watch(files: readonly string[], folders: readonly string[]): Promise<WatchResult> {
 		const wanted = new Map<string, Set<string> | undefined>();
@@ -532,7 +527,8 @@ function watchFolder(folder: string, onEvent: (event: FolderEvent) => void): Wat
 				else if (event.kind === "failed") end(event);
 				else if (!ended) onEvent(event);
 			},
-			// A check that can't stat it (EACCES) ends the watch: told as its failure, never as a change it can't tell more of.
+			// A check that can't stat it (EACCES) ends the watch: told as its failure, never as a change it can't tell
+			// more of.
 			(error: unknown) => end(missing(error) ? { kind: "gone" } : { kind: "failed", code: codeOf(error) }),
 		);
 	};
@@ -565,7 +561,7 @@ function watchFolder(folder: string, onEvent: (event: FolderEvent) => void): Wat
  * On macOS, watches file `file` itself, its change told once (its watch is closed and started again by the caller). A
  * folder's `fs.watch` there is an FSEvents stream, which libuv starts on another thread after `fs.watch` returned, and
  * stops and starts again (from "now") whenever any watch of the process starts or closes: a change in that gap is lost,
- * so a startup file edited right after a read went unseen. A file's `fs.watch` is a kqueue watch of its open file, in
+ * so a startup file edited right after a read goes unseen. A file's `fs.watch` is a kqueue watch of its open file, in
  * place before the event loop's next turn and never restarted by another watch. `undefined` for a file missing or no
  * regular file (a folder's watch would be FSEvents again): the folder's watch tells it.
  */

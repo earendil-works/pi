@@ -1,15 +1,10 @@
-// `AttachDrop` (contract.web.ts): a conversation's view as a drop zone for files and mentions, Max's Composer spec
-// "Files dragged over the view". While files (not text, not a tab) are dragged over it and its composer can attach
-// (its handle's `attach`), a scrim covers it with a dashed outline in the information colour, an upload icon and "Drop
-// files to attach", fading in and out; a drop hands the files to the composer, at its caret. A drop of files on the
-// composer's field is Elanor's own (it takes it first and marks it taken). Mentions dragged from a part of this page's
-// origin (`dragMentions`: a file's row in the Files pane, of any mention type) show "Drop to mention" the same way and
-// go in as chips at the composer's caret (`ComposerHandle.insert`), also when dropped on the field: the zone takes
-// their drop while it is captured, before Elanor's field would insert the drag's text there. Mentions it can't read at
-// the drop (dragged from another origin: another Pi's) are left to what is under the pointer: the field inserts the
-// drag's text. The scrim takes no pointer: the drag's events reach what is under it, and leaving the view is a leave
-// whose next element is outside it.
+// `AttachDrop`: a conversation's view as a drop zone for files and mentions (Max's Composer spec).
+// A drop of files on the composer's field is Elanor's own (it takes it first). Mentions from this page's origin are
+// taken while the drop is captured, before Elanor's field would insert the drag's text; mentions it can't read (from
+// another origin) are left to the field. The scrim takes no pointer: the drag's events reach what is under it, and
+// leaving the view is a leave whose next element is outside it.
 
+import type { JsonValue } from "@earendil-works/p4/v1";
 import type { MentionPart } from "@earendil-works/p4/v1/mentions";
 import { LinkIcon, UploadFileIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { carriesMentions, droppedMentions, type MentionChip } from "@earendil-works/p4/v1/web/mentions";
@@ -76,7 +71,9 @@ export function AttachDropZone({ to, children }: AttachDropProps) {
 	);
 }
 
-/** What the zone takes of the drag `event` for composer `composer`: mentions first, then files the composer attaches. */
+/**
+ * What the zone takes of the drag `event` for composer `composer`: mentions first, then files the composer attaches.
+ */
 function takes(event: DragEvent, composer: ComposerHandle | null): Taken | undefined {
 	if (composer === null) return undefined;
 	if (carriesMentions(event.dataTransfer)) return "mentions";
@@ -86,7 +83,9 @@ function takes(event: DragEvent, composer: ComposerHandle | null): Taken | undef
 /** Dropped mentions as the composer's chips, in their order, a space between them. */
 function chipsOf(mentions: readonly MentionPart[]): readonly ComposerSegment[] {
 	return mentions.flatMap((mention, at) => {
-		const chip: MentionChip = { ...mention, id: crypto.randomUUID() };
+		// A dropped mention was parsed from JSON text (`droppedMentions`), so its subject is a JSON value; the wire's
+		// part says `unknown` (a stored schema left as it is).
+		const chip: MentionChip = { ...mention, subject: mention.subject as JsonValue, id: crypto.randomUUID() };
 		return at === 0 ? [chip] : [" ", chip];
 	});
 }

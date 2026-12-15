@@ -1,5 +1,4 @@
-// The maker of the page stand-ins' own names (target §2, "Names"): each is `pi.test-stand-ins.<short>`, the sources a
-// stand-in server serves beside the things layer's objects (`objects.ts`, `stand-in.ts`).
+// The maker of the page stand-ins' own names (target §2, "Names"): each is `pi.test-stand-ins.<short>`.
 
 import { plugin } from "@earendil-works/p4/v1";
 

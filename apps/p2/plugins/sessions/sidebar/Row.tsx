@@ -22,7 +22,17 @@ import {
 	useCommandTargetRow,
 	useLinkHref,
 } from "@p2/app/v1/web";
-import { type ComponentProps, type ReactNode, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
+import {
+	type ComponentProps,
+	memo,
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useId,
+	useMemo,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import { conversationTargetId } from "../../chat/contract.ts";
 import { byRecentActivity, type Child } from "../../subagents/contract.ts";
 import { stoppable } from "../agent-actions.ts";
@@ -325,9 +335,10 @@ function BackgroundWork({ session, status }: { session: SidebarRow; status: Item
  * that restores and opens it). Its subagents and one-shot agents are below it, the same items one step in, the most
  * recently active first, archived ones behind their own row; its chevron shows or hides them, and showing one of them
  * shows them. A running or failed lifecycle operation shows below the row. `aged`: it fell out of its rollup's window
- * and shows dimmed.
+ * and shows dimmed. Memoized: a change of another session (its subagents', its status) leaves this item alone, as long
+ * as `actions` stays the same object.
  */
-export function SessionItem({
+export const SessionItem = memo(function SessionItem({
 	session,
 	scope,
 	listsConversations = true,
@@ -349,10 +360,15 @@ export function SessionItem({
 	const onCancel = actions.writable?.(session.id) ? actions.onCancel : undefined;
 	const active = session.id === activeId && (activeScope === undefined || activeScope === scope);
 	const conversationId = active ? shownConversation : session.main;
-	const onOpen = (conversation?: number) => {
-		openFrom(session.id, scope);
-		actions.onOpen(session.id, conversation);
-	};
+	const open = actions.onOpen;
+	// One function while the item stays: its subagents' items are memoized on it.
+	const onOpen = useCallback(
+		(conversation?: number) => {
+			openFrom(session.id, scope);
+			open(session.id, conversation);
+		},
+		[session.id, scope, open],
+	);
 	const { main, subagents, worker } = session;
 	const lists = listsConversations && !archived;
 	const [shownAgents, stored] = useMemo(() => {
@@ -441,10 +457,12 @@ export function SessionItem({
 					{shownAgents.map((agent) => (
 						<SubagentItem
 							key={agent.conversationId}
-							session={session}
+							sessionId={session.id}
 							agent={agent}
+							busy={worker.busy.includes(agent.conversationId)}
+							work={worker.work[agent.conversationId]}
 							selected={active && conversationId === agent.conversationId}
-							onOpen={() => onOpen(agent.conversationId)}
+							onOpen={onOpen}
 							actions={actions}
 						/>
 					))}
@@ -461,44 +479,51 @@ export function SessionItem({
 			)}
 		</SideNavigation.Item>
 	);
-}
+});
 
 /**
  * A subagent's or one-shot agent's item, a link to it: its status (working, failed; a stopped run shows nothing), its
  * name, how long ago its last message was, and its action: Cancel while it works (its run only), Archive while idle (a
  * subagent's; one-shot agents belong to the script waiting for them). Its model and where it works are the tooltip.
+ * Memoized: another subagent's change (its session's row changes with it) leaves this item alone.
  */
-function SubagentItem({
-	session,
+const SubagentItem = memo(function SubagentItem({
+	sessionId,
 	agent,
+	busy,
+	work,
 	selected,
 	onOpen,
 	actions,
 }: {
-	session: SidebarRow;
+	sessionId: string;
 	agent: Child;
+	/** Whether it runs now (its session's status). */
+	busy: boolean;
+	/** What it does while it runs (its session's status). */
+	work: SidebarRow["worker"]["work"][string] | undefined;
 	selected: boolean;
-	onOpen: () => void;
+	/** Opens one of the session's conversations (this one with its ID). */
+	onOpen: (conversation: number) => void;
 	actions: RowActions;
 }) {
 	const linkHref = useLinkHref();
 	const id = agent.conversationId;
-	const busy = session.worker.busy.includes(id);
-	const shown = runState(agent.failure, busy, session.worker.work[id]);
+	const shown = runState(agent.failure, busy, work);
 	const status: ItemStatus =
 		shown.kind === "busy"
 			? { kind: "working" }
 			: shown.kind === "failed"
 				? { kind: "failed", title: shown.detail ?? failureWords(shown.reason) }
 				: { kind: "idle" };
-	const writable = actions.writable?.(session.id) ?? false;
+	const writable = actions.writable?.(sessionId) ?? false;
 	const onCancel = writable ? actions.onCancel : undefined;
 	const onArchiveAgent = writable ? actions.onArchiveAgent : undefined;
 	const oneShot = agent.kind === "agent";
 	const action: ItemAction | undefined = busy
-		? onCancel && { kind: "cancel", title: `Stop ${agent.name}`, run: () => onCancel(session.id, [id]) }
+		? onCancel && { kind: "cancel", title: `Stop ${agent.name}`, run: () => onCancel(sessionId, [id]) }
 		: onArchiveAgent && !oneShot && !agent.archived
-			? { kind: "archive", title: `Archive ${agent.name}`, run: () => onArchiveAgent(session.id, id) }
+			? { kind: "archive", title: `Archive ${agent.name}`, run: () => onArchiveAgent(sessionId, id) }
 			: undefined;
 	return (
 		<SideNavigation.Item>
@@ -510,16 +535,16 @@ function SubagentItem({
 				selected={selected}
 				className="conversation-row"
 				linkClassName={`subagent-row ${oneShot ? "agent-row" : ""}`}
-				href={linkHref({ session: session.id, conversation: id, layers: [] })}
+				href={linkHref({ session: sessionId, conversation: id, layers: [] })}
 				title={subagentTitle(agent, shown, agent.location && locationLabel(agent.location.env, agent.location.cwd))}
-				onActivate={onOpen}
+				onActivate={() => onOpen(id)}
 				// The command menu's target, as the chat's while it shows; a one-shot agent's chat has none (its script's).
 				{...(oneShot
 					? {}
 					: {
 							menu: {
 								type: "conversation",
-								id: conversationTargetId(session.id, id),
+								id: conversationTargetId(sessionId, id),
 								kind: "Conversation",
 								label: agent.name,
 							},
@@ -527,7 +552,7 @@ function SubagentItem({
 			/>
 		</SideNavigation.Item>
 	);
-}
+});
 
 /** The row "N archived" and the archived subagents below it, shown or hidden by it (shown while one is selected). */
 function ArchivedAgents({
@@ -561,10 +586,12 @@ function ArchivedAgents({
 				{agents.map((agent) => (
 					<SubagentItem
 						key={agent.conversationId}
-						session={session}
+						sessionId={session.id}
 						agent={agent}
+						busy={session.worker.busy.includes(agent.conversationId)}
+						work={session.worker.work[agent.conversationId]}
 						selected={agent.conversationId === selected}
-						onOpen={() => onOpen(agent.conversationId)}
+						onOpen={onOpen}
 						actions={actions}
 					/>
 				))}

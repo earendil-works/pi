@@ -1,11 +1,7 @@
-// The coding tools kind's tools for a session's agents (target §6, §8): coding tools are a shaping kind (the part in
-// `worker.ts` gives the agent Durable's tools of the nearest), and also an acting one: `make` makes an Override here
-// (Admin there for agents), `read` reads which tools one switches off, `switch` switches one (Edit: an agent's only
-// at Admin), in the store's commit (`switchTool`), so a script's switches at once all hold. A make on the session's
-// path changes the agent's own tools: everything that can fail is read before the write (a path that can't be read
-// fails the call), and after the commit the tool answers the committed id with where it applies, from the harness's
-// own give (`given`): in effect for the next request, overridden by a nearer one, not yet (the bound passed, or a
-// quiet session hides it), or elsewhere (off the session's path: no wait).
+// The coding tools kind's tools for a session's agents (target §6, §8).
+// A switch writes in the store's commit (`switchTool`), so a script's switches all hold at once. A make on the
+// session's path changes the agent's own tools: everything that can fail is read before the write, and after the commit
+// the tool answers where the made one applies from the harness's own give (`given`).
 
 import {
 	agentTool,

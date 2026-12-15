@@ -1,5 +1,6 @@
-// scripts/sparkle-tools.sh's pin (scripts/sparkle.env) and the framework the app embeds (scripts/sparkle-files.txt)
-// are the Sparkle version PiKit depends on exactly, so an update that changed one and missed another fails here.
+// scripts/sparkle-tools.sh's pin (scripts/pins/pins.env) and the framework the app embeds
+// (scripts/pins/sparkle-files.txt) are the Sparkle version PiKit depends on exactly, so an update that changed one and
+// missed another fails here.
 
 import Foundation
 import Testing
@@ -12,8 +13,8 @@ import Testing
 		let exact = try #require(
 			read("PiKit/Package.swift").firstMatch(of: /sparkle-project\/Sparkle", exact: "([0-9.]+)"/)?.1)
 		// sparkle-tools.sh sources the file: a second assignment would win over the first.
-		let pins = try read("scripts/sparkle.env").matches(of: /(?m)^SPARKLE_VERSION=(.*)$/).map(\.1)
+		let pins = try read("scripts/pins/pins.env").matches(of: /(?m)^SPARKLE_VERSION=(.*)$/).map(\.1)
 		#expect(pins == [exact])
-		#expect(try read("scripts/sparkle-files.txt").firstMatch(of: #/^# Sparkle ([0-9.]+) /#)?.1 == exact)
+		#expect(try read("scripts/pins/sparkle-files.txt").firstMatch(of: #/^# Sparkle ([0-9.]+) /#)?.1 == exact)
 	}
 }

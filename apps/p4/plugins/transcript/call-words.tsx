@@ -1,7 +1,5 @@
-// A call's words as a run's line and the steps view show them (Max's Ticker spec, "Label"): its kind's icon, then its
-// verb in the selected weight, what it acts on (a command or a search in the code typeface, else words) and a quiet
-// extra after a middle dot; a tool without words its name and its first short argument in the code typeface. The words
-// are the tool card's (`callLabel`): the transcript knows no tool by name. And a failed call's word for how it failed.
+// A call's words as a run's line and the steps view show them (Max's Ticker spec, "Label").
+// The words are the tool card's (`callLabel`): the transcript knows no tool by name.
 
 import { InlineCode } from "@earendil-works/elanor-react";
 import type { MessageData } from "@earendil-works/p4/v1";

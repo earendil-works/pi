@@ -1,18 +1,7 @@
-// A Selection's spec (target §14, "Selections"): what a screen asks the World for, as data. Whose eyes (`viewer`: a
-// person, the server, or a group seen as a member who is in it alone; for the children lists the World builds itself
-// also a session's agent), which rows (`rows`: kinds, the kinds implementing an interface, or every kind), where
-// (`under` a workspace, `depth`: right in it, anywhere below but inside sessions' leaves, or everything), which of them
-// (`where`, a small tagged expression over the row's facts, its summary's declared fields, the viewer's marks and time
-// windows that age out), and in which order (`sort`, then `group`). Marks and summary fields are named; the World
-// refuses a spec naming a mark nobody declares or a summary field a selected kind doesn't declare. The rows a view
-// holds are the cached records themselves (`world-view.ts`); a page reads them through a list window.
-//
-// A plugin registers what a screen shows as a Selection by name (`defineSelection`, served with `serveSelections`),
-// written with tokens and helpers (`kinds: [SessionWorkspace]`, `anyOf(touchedWithin(DAY), attention("working"))`) that
-// build its spec's data: without the viewer (the caller) and the workspace (`under`, the one its list object names): a
-// page or server code names a registered Selection, never sends a spec. A row carries the order as fields of its own
-// (`SelectionRow`'s `g`, `m1`, `n1`, `s1`, `m2`, `n2`, `s2`, `t` and its `row`, `SelectionRowOrder`), so a list's kept
-// end, which Chord keeps as those fields, is restored exactly after a restart.
+// A Selection's spec (target §14, "Selections"): what a screen asks the World for, as data.
+// A page or server code names a registered Selection, never sends a spec: the viewer is the caller and the workspace
+// the one its list object names. A row carries its order as fields of its own, so a list's kept end, which Chord keeps
+// as those fields, is restored exactly after a restart.
 //
 // Import order: `/v1` is the entry (see `contract.ts`).
 
@@ -276,12 +265,12 @@ export function sortRefusal(sort: readonly Sort[]): string | undefined {
 /**
  * A row as a Selection shows it, for any kind: the one row shape (`row`: a line's workspace id or a thing's; its kind,
  * name, facts, summary (`null`: none, or not migrated yet) and every mark the viewer has on it, by name), where it is
- * (`parent`: a workspace's parent, the workspace a thing lives in), and its place in the order (`SelectionRowOrder`): `g` its
- * group (its kind, or where it is: the folded names down to it of the workspaces its viewer is present in, an id for
- * one they aren't, so no hidden name leaves the server; `""` ungrouped), each of the two keys as three fields, `m`
- * (true when the row has no value: it sorts last either way), `n` (a number's value, negated for a descending key; 0
- * when missing or a text) and `s` (a text summary field's value folded as names are, `""` otherwise), and `t` its text
- * key (`""` for none).
+ * (`parent`: a workspace's parent, the workspace a thing lives in), and its place in the order
+ * (`SelectionRowOrder`): `g` its group (its kind, or where it is: the folded names down to it of the workspaces its
+ * viewer is present in, an id for one they aren't, so no hidden name leaves the server; `""` ungrouped), each of the
+ * two keys as three fields, `m` (true when the row has no value: it sorts last either way), `n` (a number's value,
+ * negated for a descending key; 0 when missing or a text) and `s` (a text summary field's value folded as names are,
+ * `""` otherwise), and `t` its text key (`""` for none).
  */
 export const SelectionRow = obj({
 	row: SelectionRowKey,

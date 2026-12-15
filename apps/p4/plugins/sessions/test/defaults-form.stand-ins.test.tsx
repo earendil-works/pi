@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, ordered } from "@earendil-works/p4/v1";
 import { MachineRow, Machines } from "@earendil-works/p4/v1/environments";
-import { ListedProvider, ModelProviderV1, SessionModels } from "@earendil-works/p4/v1/providers";
+import { ListedProvider, ModelProviderV2, SessionModels } from "@earendil-works/p4/v1/providers";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
@@ -23,7 +23,7 @@ import { DEFAULTS, DefaultsSettings } from "../defaults-form.tsx";
 
 const pi = ids.workspace("pi");
 const thing = ids.thing("defaults", SessionDefaultsKind);
-const provider = ids.thing("test", ModelProviderV1);
+const provider = ids.thing("test", ModelProviderV2);
 
 /** The models a new session's agents get at Pi: none, the list whole. */
 const MODELS: StandIn = (() => {

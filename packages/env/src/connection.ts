@@ -20,6 +20,11 @@ const SILENCE_LIMIT_MS = 30_000;
 /** How long starting the daemon and its `hello` may take. */
 const START_TIMEOUT_MS = 60_000;
 /**
+ * How long a closed connection's daemon has on Windows to end what its commands started and exit before it is
+ * terminated. Elsewhere `kill` sends `SIGTERM`, on which the daemon does the same; Windows has no such signal.
+ */
+const STOP_GRACE_MS = 2000;
+/**
  * How long an aborted request waits for the daemon's answer to its cancel before it settles as aborted on its own. A live
  * daemon answers within a round trip, with its own result (an `exec`'s spill file); a connection that died unnoticed (a
  * rebooting host) would otherwise hold the request until the keepalive gives up.
@@ -581,8 +586,14 @@ function spawnTransport(
 	return {
 		write: (data) => child.stdin.write(data),
 		close: () => {
+			// The end of its input stops the daemon as `SIGTERM` does.
 			child.stdin.end();
-			child.kill();
+			if (process.platform === "win32") {
+				const stop = setTimeout(() => child.kill(), STOP_GRACE_MS);
+				void exited.then(() => clearTimeout(stop));
+			} else {
+				child.kill();
+			}
 			return exited;
 		},
 	};

@@ -1,11 +1,6 @@
-// The sessions plugin's line in a move's dialog (target §8, "Moving a workspace"; `moveOption`): a session moved to
-// another place works in that place's folder, the location its nearest session defaults there name, when it (its
-// default, or its main conversation) works elsewhere now. Offered only where the mover may make that choice: Configure
-// on the session's agent thing, and the machine usable there to the mover and to the agents (the machine rule, as
-// `Machines` answers it at the destination); on at first. Its step after the move moves the session's default (new
-// top-level conversations) and its main conversation (with the subagents that follow it), each checked by the agent
-// thing as any move. Data only: the page registry's option, read without rendering (`useMoveDrop` asks it before it
-// decides).
+// The sessions plugin's line in a move's dialog (target §8): the moved session works in its new place's default folder.
+// Offered only where the mover may make that choice (Configure, and the machine rule at the destination); each move it
+// makes is checked by the agent thing as any move. Data only: the move's dialog reads it without rendering.
 
 import {
 	type Context,

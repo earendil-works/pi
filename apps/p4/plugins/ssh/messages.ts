@@ -1,6 +1,4 @@
-// The ssh plugin's texts people see: the SSH host's title and Edit tick, its Make and Settings forms (address,
-// sign-in, host key), Test connection's steps and findings, what a failed connection says, and the refusals a person
-// can cause. Imported by the contract and by every facet that renders.
+// The ssh plugin's texts people see.
 
 import { sshPlugin } from "./plugin.ts";
 

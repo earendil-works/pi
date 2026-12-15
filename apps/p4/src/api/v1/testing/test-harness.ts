@@ -1,17 +1,10 @@
 // One session's harness for a plugin's tests (`testHarness`, `/v1/testing`): the plugin's harness part run with an
-// agent on a faux model, its tools called by the model and from code-mode scripts, its prompt sections sent, the worker
-// reloaded and restarted. The worker is a host in the test's process, linked to a test server's host (in the same
-// process) as the session's worker, as the route links one, and loads what a session's worker loads for the part: the
-// base's facet, the things and harness plugins' worker facets, and the worker scripts the server ships of the plugins
-// under test. Everything on the server is real (the things layer, the plugins' server facets, admission); on the worker
-// the agent's held things come from the sessions plugin's own holding. Two things are fixtures: the session's settings
-// (one value naming the faux model) and the model (a test model provider thing whose answers the test sets, which keeps
-// the main conversation's latest request as the model received it).
+// agent on a faux model. The worker is a host in the test's process, linked to the test server's host as the route
+// links a session's worker. Everything on the server is real; only the session's settings and the model are fixtures.
 //
-// The agent works in a real session made for it below Pi (its workspace, its agent thing and its own agents' row, from
-// the session kind's make), so the holding holds the session's objects as in production. Nothing on the server starts
-// a worker of its own for it: a new session has no work for the start pass, and the server starts a session's worker
-// only when something routes to it, which the fixture's own linked worker answers.
+// The agent works in a real session made for it, so the holding holds the session's objects as in production. The
+// server starts no worker of its own for it: a new session has no work for the start pass, and a worker starts only
+// when something routes to it, which the fixture's linked worker answers.
 
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -87,8 +80,8 @@ export type TestHarnessOptions = {
 	readonly plugins: readonly string[];
 	/**
 	 * Where the worker's settings come from: the fixture (the default: the faux model, `location` or none, no
-	 * conversation's own choices), or the session's agent thing (`"agent thing"`: its main conversation and each conversation's own
-	 * choices, as the sessions plugin follows them; its model set to the faux model at the setup).
+	 * conversation's own choices), or the session's agent thing (`"agent thing"`: its main conversation and each
+	 * conversation's own choices, as the sessions plugin follows them; its model set to the faux model at the setup).
 	 */
 	readonly settings?: "fixture" | "agent thing";
 	/**
@@ -432,7 +425,8 @@ async function agentModel(
 
 /**
  * The fixture on the worker: the sessions plugin's holding (the agent's things, held as the worker), the session's
- * settings (the fixture's, or followed from the agent thing as the sessions plugin follows them), and the test model provider's part giving the faux provider while its thing is held.
+ * settings (the fixture's, or followed from the agent thing as the sessions plugin follows them), and the test model
+ * provider's part giving the faux provider while its thing is held.
  */
 function fixtureFacet(model: RecordingModel, settings: SessionSettings | "followed"): Facet<P4Principal> {
 	const providers = [model.provider];

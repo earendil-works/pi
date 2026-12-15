@@ -8,6 +8,7 @@
 - Added optional `source` to `ModelsStoreEntry`: where a provider fetched a persisted catalog from, for providers whose source can change between runs (Radius stores its gateway's origin). Stores keep it verbatim
 - Added the issuing gateway to Radius OAuth credentials (`gateway`, its origin), recorded at sign-in and at each refresh
 - Added optional `default` to the `select` login prompt (`AuthPrompt`): the option an app may pick without asking. The Anthropic, OpenAI Codex and Radius logins set it to their browser login; apps that ignore it ask as before
+- Added `@earendil-works/pi-ai/providers/model-data-generated-at` with `getBuiltinModelDataGeneratedAt()`: when the built-in model data was generated, read from its manifest alone, so an app that loads providers one at a time can tell whether a remote catalog is newer without importing `providers/all` (every provider). `providers/all` re-exports it as before
 
 ### Fixed
 

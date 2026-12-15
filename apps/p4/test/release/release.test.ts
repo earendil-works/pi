@@ -133,7 +133,7 @@ describe("the installed release", () => {
 		const env = { ...process.env, NODE_TEST_CONTEXT: undefined, P4_PI_ENV_DAEMONS: undefined };
 		// The installed daemon runs: it answers `hello` (`Connection.info`) with the pi-env release it was built for. Not
 		// necessarily the installed pi-env's: the macOS app ships a pinned release's daemons with the checkout's pi-env,
-		// whose version every release bumps first (apps/p4-mac/scripts/pi-env-daemons.txt).
+		// whose version every release bumps first (apps/p4-mac/scripts/pins/pi-env-daemons.txt).
 		const found = await run(process.execPath, ["--input-type=module", "-e", DAEMON_PROBE], { cwd: P4_RELEASE, env });
 		const [daemon, version] = found.stdout.trim().split("\n");
 		const system = `${process.platform === "win32" ? "windows" : process.platform}-${process.arch}`;
@@ -565,7 +565,8 @@ const PAGE = {
 		'import { Collapsible } from "@base-ui/react/collapsible";',
 		'import { Collapsible as ElanorCollapsible } from "@earendil-works/elanor-react";',
 		'import { checkValue, defineFacet, int, obj } from "@earendil-works/p4/v1";',
-		'import { LanIcon, PageRoot } from "@earendil-works/p4/v1/web";',
+		'import { LanIcon } from "@earendil-works/p4/v1/web";',
+		'import { PageRoot } from "@earendil-works/p4/v1/web/kit";',
 		'import { lexer } from "marked";',
 		'import { createPortal } from "react-dom";',
 		"",

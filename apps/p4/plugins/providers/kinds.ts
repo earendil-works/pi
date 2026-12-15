@@ -1,8 +1,6 @@
-// pi-ai's built-in providers, by id and name, as the providers plugin declares a kind for each
-// (`pi.providers.<id>`), with the labels of the ways each signs in: a constant list, so the page, a
-// session's worker and the server declare the kinds and list their sign-in flows without loading pi-ai's providers and
-// their model data (a provider is loaded at its first sign-in, request or account read). A test pins it to pi-ai's
-// `builtinProviders()` both ways.
+// pi-ai's built-in providers by id and name, with the labels of the ways each signs in, a kind declared for each.
+// A constant list, so the page, a session's worker and the server declare the kinds and list their sign-in flows
+// without loading pi-ai's providers and their model data. A test pins it to pi-ai's `builtinProviders()` both ways.
 
 import type { ProviderTypeId } from "./contract.ts";
 
@@ -23,7 +21,12 @@ export type BuiltInProvider = {
 export const BUILT_IN_PROVIDERS = [
 	{ providerType: "amazon-bedrock", name: "Amazon Bedrock", apiKey: "AWS credentials or bearer token" },
 	{ providerType: "ant-ling", name: "Ant Ling", apiKey: "Ant Ling API key" },
-	{ providerType: "anthropic", name: "Anthropic", oauth: "Anthropic (Claude Pro/Max)", apiKey: "Anthropic API key" },
+	{
+		providerType: "anthropic",
+		name: "Anthropic",
+		oauth: "Anthropic (Claude Pro/Max)",
+		apiKey: "Anthropic API key",
+	},
 	{ providerType: "azure", name: "Azure", apiKey: "Azure OpenAI API key" },
 	{ providerType: "baseten", name: "Baseten", apiKey: "Baseten API key" },
 	{ providerType: "cerebras", name: "Cerebras", apiKey: "Cerebras API key" },

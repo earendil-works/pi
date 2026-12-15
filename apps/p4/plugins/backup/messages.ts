@@ -1,5 +1,4 @@
-// The backup plugin's texts people see: the kind's title and its tick, the Settings part's texts, its refusals the
-// owner can cause (a restore's among them), and why a target does not open.
+// The backup plugin's texts people see.
 
 import { formatTime, type MessageData } from "@earendil-works/p4/v1";
 import { backupPlugin } from "./plugin.ts";
@@ -55,7 +54,10 @@ export const messages = backupPlugin.messages({
 		restoreAddMachine: "Add a machine",
 		restoreWhose: "Whose backup?",
 		restoreNone: "There is no Pi's backup there.",
-		/** A backup to restore: its machine, when it last backed up (`days` before today, in the reader's zone) and its sessions. */
+		/**
+		 * A backup to restore: its machine, when it last backed up (`days` before today, in the reader's zone) and its
+		 * sessions.
+		 */
 		restoreBackup: (name: string, at: number | null, days: number, sessions: number) =>
 			`${name} · ${
 				at === null

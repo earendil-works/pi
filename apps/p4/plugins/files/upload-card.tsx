@@ -1,11 +1,8 @@
-// One upload as a file card (`FileCard`, Max's spec) under the folder it goes to: its name, its size, and a progress bar
-// while it is sent; asking first when the name is there already ("Replace?", Replace or ×); its failure in place of
-// the size with Retry and ×. × cancels it at any step (a failed one: dismisses it).
+// One upload as a file card (`FileCard`, Max's spec) under the folder it goes to.
 
 import { Button, FileCard, IconButton, Meter } from "@earendil-works/elanor-react";
 import { CloseIcon, RefreshIcon, UploadFileIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
-import { useSizeText } from "./size.ts";
 import styles from "./upload-card.module.css";
 import type { Upload, UploadState } from "./uploads.ts";
 
@@ -25,7 +22,6 @@ export function UploadCard({
 	onCancel,
 }: { readonly upload: Upload; readonly state: UploadState } & UploadActions) {
 	const { t } = useMessages(messages);
-	const formatSize = useSizeText();
 	const { id, name, size } = upload;
 	const sent = state.kind === "sending" ? Math.min(state.sent, size) : 0;
 	return (
@@ -43,8 +39,8 @@ export function UploadCard({
 					: state.kind === "asking"
 						? t("replaceShort")
 						: state.kind === "sending"
-							? t("sentOf", formatSize(sent), formatSize(size))
-							: formatSize(size)}
+							? t("sentOf", sent, size)
+							: t("size", size)}
 			</FileCard.Description>
 			<FileCard.Actions>
 				{state.kind === "asking" ? (

@@ -1,12 +1,8 @@
-// The login import on the server (`LoginImport`, the owner's only): `find` reads the logins of the machine the server
-// runs on (`sources.ts`: API keys in the login shell's environment, read through the shell environment plugin's
-// `ShellEnv`, the server's own, and pi's auth.json) and answers the deduplicated rows (`found.ts`); the credentials
-// stay in this object's memory, never in its state, a reply or a log, until `hold` turns the picked ones into the
-// caller's finished sign-ins through Auth (`CredentialSignIns.hold`): a key from a variable with that
-// variable as its source, its login following it (the providers plugin follows the variables of its logins from their
-// commit on), one from auth.json as a copy; what `find` read is used once, once every pick is held (a hold failing
-// halfway keeps it, so the card's retry finds it). The object lives while the page holds it (the card on screen), so
-// what `find` read goes with the card. The page then makes each login with its attempt, as after any sign-in.
+// The login import on the server (`LoginImport`, the owner's only): finds the logins where the server runs.
+// The credentials stay in this object's memory, never in its state, a reply or a log, until `hold` turns the picked
+// ones into the owner's finished sign-ins. What `find` read is used once, once every pick is held (a hold failing
+// halfway keeps it, so the card's retry finds it). The object lives while the page holds it, so what `find` read goes
+// with the card.
 
 import { randomUUID } from "node:crypto";
 import { defineFacet, type P4Principal } from "@earendil-works/p4/v1";

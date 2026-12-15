@@ -1,7 +1,6 @@
-// One slot's body streamed through the server to the target (`StreamedUpload`), as its chunks arrive from the session's
-// worker: the target reads each chunk before the next is sent, so the server holds at most one; an upload the worker
-// stops sending to is dropped, failing the target's read so nothing is written. Ported from p2's backup
-// (`apps/p2/plugins/backup/uploads.ts`), unchanged in behaviour.
+// One slot's body streamed through the server to the target (`StreamedUpload`), as chunks arrive from the worker.
+// The target reads each chunk before the next is sent, so the server holds at most one; an upload the worker stops
+// sending to is dropped, failing the target's read so nothing is written.
 
 import type { SessionId } from "@earendil-works/p4/v1";
 import type { PutBatchResult, SyncBody } from "@earendil-works/p4/v1/server";

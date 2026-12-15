@@ -47,7 +47,7 @@ import { RecordedWindow, turn } from "../src/api/v1/testing/page/recorded-window
 import { historyOf } from "../src/api/v1/web/page-history.ts";
 import { startHistoryOf } from "../src/api/v1/web/route.ts";
 import { SHEET_STATE, SheetCoordinator, sheetsOf } from "../src/api/v1/web/sheet.ts";
-import { HOLD_TRAVERSALS, TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "./held-traversals.ts";
+import { HOLD_TRAVERSALS, TRACK_TRAVERSALS, TRAVERSALS_SETTLED, WITHHOLD_TRAVERSALS } from "./held-traversals.ts";
 import { collected, eventually } from "./until.ts";
 
 /** A recorded window on `urls` (the last current) with its coordinator. */
@@ -211,7 +211,7 @@ describe("a stack of sheets in one history entry", () => {
 		const sheets = sheetsOf(window);
 		window.traverse(1);
 		await drained();
-		assert.deepEqual([window.index, window.url, sheets.stack], [2, "/w/b", []], "on to the page after it");
+		assert.deepEqual([window.index, window.url, sheets.stack], [2, "/w/b", []], "Forward reaches /w/b, passed once");
 		window.traverse(-1);
 		await drained();
 		assert.deepEqual([window.index, window.url], [0, "/w/a"], "Back onto it: to its base");
@@ -743,6 +743,65 @@ const inOneTask = (...selectors: readonly string[]) =>
 	selectors.map((selector) => `document.querySelector(${JSON.stringify(selector)}).click();`).join(" ");
 
 // Astra, ERNDL-1271 polish rounds 2 to 5: steps landing inside the history's waits, at the owner's boundaries.
+// Page audit round 2 and Astra's base59 M1 review, on the real history, with the traversal's entry change told and
+// withheld (WebKit tells a cross-origin frame's Back by `popstate` alone): Back closes a stack and a menu; a close and a
+// navigation in one task renew the entry to the address shown and push another; a late open from the continuation of
+// its owner's unmount, right after that commit, pushes nothing and tells its opener.
+describe("sheets on the page, Back told either way", { skip: BROWSER_SKIP }, () => {
+	for (const told of ["both", "popstate"] as const) {
+		it(`closes, renews and refuses a late open (Back told ${told === "both" ? "both ways" : "by popstate alone"})`, async () => {
+			const page = await openPage(
+				{
+					plugins: ["test/plugins/base-probe"],
+					leaveOut: ["chrome"],
+					as: { kind: "person", person: ids.person("anna"), name: "Anna" },
+					viewport: PHONE,
+				},
+				context,
+			);
+			const { browser } = page;
+			try {
+				if (told === "popstate")
+					await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: WITHHOLD_TRAVERSALS });
+				await page.open("/w/pi?probe=sheets");
+				await browser.evaluate(TRACK_TRAVERSALS);
+				const base = (await browser.history()).index;
+				// The menu first: the sheet, once open, covers the page under it.
+				await browser.click(`[data-owner="a"] [data-open-popup]`);
+				await browser.click(`[data-owner="a"] [data-open]`);
+				await browser.wait(
+					`document.querySelector('[data-sheet="a"]') !== null && document.querySelector('[data-popup-open="a"]') !== null`,
+				);
+				await browser.evaluate("history.back()");
+				await browser.wait(
+					`document.querySelector('[data-sheet="a"]') === null && document.querySelector('[data-popup-open="a"]') === null`,
+				);
+				assert.equal((await browser.history()).index, base, "Back closed the stack");
+				if (told === "popstate")
+					assert.equal(await browser.evaluate("document.documentElement.dataset.withheld"), "traverse");
+				const screen = await browser.evaluate<string>("history.state.p4entry");
+				await browser.click(`[data-owner="a"] [data-close-and-stay]`);
+				await browser.evaluate(TRAVERSALS_SETTLED);
+				assert.equal((await browser.history()).index, base, "renewed in place");
+				assert.notEqual(await browser.evaluate("history.state.p4entry"), screen, "a new screen");
+				await browser.click(`[data-owner="a"] [data-close-and-go]`);
+				await browser.evaluate(TRAVERSALS_SETTLED);
+				assert.equal((await browser.history()).index, base + 1, "another address pushed");
+				await browser.click("[data-open-late]");
+				await browser.wait(`document.querySelector("[data-late]") !== null`);
+				assert.equal(
+					await browser.evaluate(`document.querySelector("[data-late]").textContent`),
+					"nothing pushed, ended 1",
+				);
+				assert.equal((await browser.history()).index, base + 1);
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await page.close(context);
+			}
+		});
+	}
+});
+
 describe("sheets on the page, inside a close's traversal", { skip: BROWSER_SKIP }, () => {
 	/** The base probe's sheets page at the phone's width, settled. */
 	const probe = async (fn: (page: OpenedPage) => Promise<void>) => {

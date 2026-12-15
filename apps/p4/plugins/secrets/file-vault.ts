@@ -1,7 +1,6 @@
-// The native filesystem implementation of the built-in `pi.secrets.file` kind: key generation, storage,
-// validation and retrieval. Secret values and ciphertext never enter the file vault. The key file is protected by the
-// system's own file protection, by one set of rules per system: on POSIX an owner and modes it checks
-// (`POSIX_KEY_FILES`); on Windows the profile's access list, which Node can neither read nor set (`WINDOWS_KEY_FILES`).
+// The built-in `pi.secrets.file` kind's key custody on the filesystem. Secret values and ciphertext never enter it.
+// The key file is protected by the system's own file protection: on POSIX an owner and modes it checks; on Windows the
+// profile's access list, which Node can neither read nor set.
 
 import { createHash, randomFillSync } from "node:crypto";
 import { constants, type Stats } from "node:fs";

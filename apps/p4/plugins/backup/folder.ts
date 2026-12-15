@@ -1,12 +1,9 @@
-// The folder target type: a folder on one of the Pi's machines (This device, or another machine kind's), written
-// through that machine's host by Chord's `FileSystemSyncRemote`, the same code for every machine. The machine is one
-// living in Pi (the owner picks it there), reached as the server through the environments plugin's keeper
-// (`MachineConnections`, `reachMachine`: by its kind, on the connection it keeps). Its path is placed when the choice
-// is stored (the settings its open answers: `placedFolder`, the machine's spelling, links resolved), so a link to a
-// folder and the folder are one target (`samePlace`: `===`); never in a folder the machine hides (Pi's own data
-// folder), and never made. It is this Pi's alone: two Pis never share a backup folder (a folder is on a machine's own
-// disk; a Pi restored on a new machine backs up to its own). A session's backup is deleted as its folder, its copies
-// kept.
+// The folder target type: a folder on one of the Pi's machines, written through that machine's host by Chord's
+// `FileSystemSyncRemote`, the same code for every machine.
+// Its path is placed (links resolved) when the choice is stored, so a link to a folder and the folder are one target;
+// never in a folder the machine hides (Pi's own data folder), and never made. Two Pis never share a backup folder: a
+// folder is on a machine's own disk, and a Pi restored on a new machine backs up to its own.
+// A session's backup is deleted as its folder, its copies kept.
 
 import {
 	appendedPath,

@@ -1,9 +1,5 @@
-// The control plugin's answer to `apply` (`ApplyAnswer`, `/v1/server`): the apply's record as the base keeps it (the
-// record `pi.control.plugins` shows as `lastApply`), and its lines, the one text of a record (what `p4 apply` prints,
-// and the agents' apply tool's text): one per host (`<step> <host> <outcome>`) with each failure's lines indented
-// below it, the step that stopped the apply, the base files that need a restart (`restart needed: <files> (<how>
-// applies it)`: `p4 restart` for the command, the agents' restart tool for them) and each base not compared (`base not
-// compared: <base>: <why>`).
+// The control plugin's answer to `apply` (`ApplyAnswer`, `/v1/server`): the apply's record and its lines.
+// The lines are a record's one text: what `p4 apply` prints and the agents' apply tool's text.
 
 import type { AppliedHost, ApplyRecord } from "@earendil-works/p4/v1";
 import type { ApplyAnswer } from "@earendil-works/p4/v1/server";

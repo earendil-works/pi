@@ -1,13 +1,13 @@
-// Things · N (ERNDL-1314; target §20, "The session frame"): the things living in a session but its fixed parts, its own
+// Things · N (target §20, "The session frame"): the things living in a session but its fixed parts, its own
 // agent thing among them (`useSessionThings`: the session's management listing of what lives there, `from: "here"`, so
 // nothing from above comes down to the page; read once by the frame), counted on a button (none while it has none or
 // loads; a listing that failed shows the button, its list saying why: in the header on a desktop, the last chip of the
 // area's strip on a phone), listed as its
 // Settings face's Here lists them (`HereRows`: a group of several folds open in place) in a popover on a desktop and a
-// sheet on a phone. A row's tap opens its thing (in the view its row picks) in the session's area
-// (`useSessionSide().open(thing)`, focused) and closes the list, its ⋯ the row's one sheet: the rows open through a view
-// host of its own around them; anything else a row opens (a Settings face) goes to the host around the list
-// (`useLinks().open`). Settings' Here stays the place to manage them.
+// sheet on a phone. A row's tap opens its thing in the session's area (`useSessionSide().open(thing)`, focused) and
+// closes the list, its ⋯ the row's one sheet: the rows open through a view host of its own around them; anything else
+// a row opens (a Settings face) goes to the host around the list (`useLinks().open`). Settings' Here stays the place to
+// manage them.
 
 import { Button, Popover } from "@earendil-works/elanor-react";
 import type { ManagedRow, SessionId, WorkspaceId } from "@earendil-works/p4/v1";
@@ -16,7 +16,6 @@ import {
 	HereRows,
 	RowList,
 	SheetFrame,
-	useErrorText,
 	useLinks,
 	useManagedThings,
 	useMessages,
@@ -37,7 +36,7 @@ import { messages } from "./messages.ts";
  */
 export type SessionThingRows =
 	| { readonly kind: "ready"; readonly rows: readonly ManagedRow[] }
-	| { readonly kind: "failed"; readonly error: unknown };
+	| { readonly kind: "failed"; readonly error: string };
 
 /** What lives in a session: its management listing's things from there, none from above. */
 const HERE = { from: "here" } as const;
@@ -51,7 +50,7 @@ export function useSessionThings(session: SessionId): SessionThingRows {
 	return useMemo(() => {
 		switch (managed.kind) {
 			case "loading":
-			case "denied":
+			case "unavailable":
 				return NONE;
 			case "failed":
 				return managed;
@@ -66,7 +65,6 @@ export function useSessionThings(session: SessionId): SessionThingRows {
  */
 export function SessionThings({ session, things }: { readonly session: SessionId; readonly things: SessionThingRows }) {
 	const { t } = useMessages(messages);
-	const errorText = useErrorText();
 	// A session's id is its workspace's.
 	const workspace = session as string as WorkspaceId;
 	const narrow = useNarrowViewport();
@@ -80,9 +78,9 @@ export function SessionThings({ session, things }: { readonly session: SessionId
 			open: (target, to) => {
 				if (sheet.isOpen(SHEET)) sheet.close();
 				popup.onOpenChange(false);
-				// A row's open names the view its row picks (or none while the registries load): in the session area.
-				const view = to === undefined || to.kind === "view";
-				if (target.kind === "thing" && view && side !== undefined) side.open(target.thing);
+				// A thing opens in the session's area (a row's tap names no view inside the app: `useOpenThing` passes none
+				// where an app draws); anything else goes to the host around the list.
+				if (target.kind === "thing" && side !== undefined) side.open(target.thing);
 				else outer.open(target, to);
 			},
 		}),
@@ -97,7 +95,7 @@ export function SessionThings({ session, things }: { readonly session: SessionId
 				</RowList>
 			</ViewHostProvider>
 		) : (
-			<ErrorLine text={`${t("thingsFailed")} ${errorText(things.error)}`} />
+			<ErrorLine text={`${t("thingsFailed")} ${things.error}`} />
 		);
 	const inSheet = narrow || sheet.isOpen(SHEET);
 	const trigger = (

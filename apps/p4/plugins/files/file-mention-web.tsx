@@ -1,4 +1,4 @@
-// The `file` mention type on the page (ERNDL-710, target §18 "Mentions on the page"): the `@` source looks in the
+// The `file` mention type on the page (target §18 "Mentions on the page"): the `@` source looks in the
 // place it is rendered for (the list renders it once per place: the composer's own, then those its chips add; an item
 // two places find shows once, keyed by its machine and path, `fileKey`). In a place it searches one machine's folder
 // through `Files { workspace, machine }` held at the place's workspace (Use on the machine there): the composer's own
@@ -12,10 +12,10 @@
 // `../…`, or one holding a `/`) one folder at a time, as a shell does; another place says them `~/…` or full, beside
 // its place's name where it is another workspace (`fileSearch`, `FileScope`). A place with no machine to search, or
 // where the person may not use the machine, finds nothing. A folder's chip adds its folder as a place (`scope`: a
-// folder's label ends in a slash), so "@~/notes/ @todo" finds `todo.md` there. Its chip is the generic one; a click on
-// a sent one opens the File pane beside the conversation at the file, a folder's the Files pane at the folder
-// (`OpenAt`'s `side`, where the session shows with a side pane); one dragged out carries its full path as text, and
-// for a host that takes files a file's own bytes (`file-drag.ts`).
+// folder's label ends in a slash), so "@~/notes/ @todo" finds `todo.md` there. Its chip is "place › name"
+// (`file-chip.tsx`); a click on a sent one opens the Files pane beside the conversation at it, a folder shown, a file
+// previewed in its folder (`OpenAt`'s `side`, where the session shows with a side pane); one dragged out carries its
+// full path as text, and for a host that takes files a file's own bytes (`file-drag.ts`).
 // The paths a conversation's answers write are read where it works (`PathReader`, once per conversation: its start,
 // its machine's `Files`): a path is a file mention once the machine says it names a file or a folder (`filePathRead`);
 // until then, and outside a session, it shows as written.
@@ -24,15 +24,16 @@ import type { FacetSelf, SessionId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import type { MentionScope, MentionWhere } from "@earendil-works/p4/v1/mentions";
-import { DescriptionIcon, useMessages, useNames, useWorkspace } from "@earendil-works/p4/v1/web";
+import { DescriptionIcon, useAction, useMessages, useNames, useWorkspace } from "@earendil-works/p4/v1/web";
 import {
 	mentionType,
 	type PathReaderProps,
 	type SourceProps,
 	useMentionSearch,
 } from "@earendil-works/p4/v1/web/mentions";
-import { useEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFailureText } from "./failure-text.ts";
+import { FileChip } from "./file-chip.tsx";
 import { fileDragFile } from "./file-drag.ts";
 import { FileMention, type FileSubject } from "./file-mention.ts";
 import { fileOpenAt, folderScope, isPathQuery } from "./file-open.ts";
@@ -52,6 +53,7 @@ export function fileMentionPage(self: FacetSelf): void {
 		describe: () => messages.message("fileMention"),
 		dragText: ({ path }) => path,
 		dragFile: fileDragFile,
+		chip: FileChip,
 		scope: folderScope,
 		pathReader: FilePathReader,
 	});
@@ -230,8 +232,19 @@ function MachineReader(
 	const files = hold.kind === "ready" ? hold.held.plain : undefined;
 	const read = hold.kind === "ready" ? hold.held.data.home : undefined;
 	const home = read?.kind === "found" ? read.home : undefined;
+	const action = useAction(hold.kind === "ready" ? hold.held : undefined);
+	// The run of the language now, for a path asked later: one read while what it reads with stays.
+	const run = useRef(action.overlap);
+	useLayoutEffect(() => {
+		run.current = action.overlap;
+	});
 	useEffect(
-		() => report(files === undefined || home === undefined ? undefined : filePathRead(files, machine, folder, home)),
+		() =>
+			report(
+				files === undefined || home === undefined
+					? undefined
+					: filePathRead(files, machine, folder, home, () => run.current),
+			),
 		[files, home, machine, folder, report],
 	);
 	return null;

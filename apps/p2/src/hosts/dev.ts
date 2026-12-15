@@ -20,6 +20,9 @@ export type TuiInput = { readonly plugin: string; readonly file: string; readonl
  * `loadedModules` (server modules whose content changed: restart). `reload(names)` applies the named (default: dirty)
  * plugins through the app's `reload`.
  */
+/** How often the loaded modules are checked for changes, at most (the restart notice). */
+const LOADED_CHECK_MS = 1000;
+
 export function devControl<T>(options: {
 	readonly plugins: Plugins;
 	readonly reload: (plugins: readonly string[]) => Promise<{ plugins: readonly string[]; value: T }>;
@@ -40,6 +43,8 @@ export function devControl<T>(options: {
 	};
 	let active: Promise<T> | undefined;
 	let closed = false;
+	/** When the loaded modules were last checked for changes (`status`). */
+	let loadedChecked = Number.NEGATIVE_INFINITY;
 	/**
 	 * The plugins whose files the adopted TUI bundle read hold other bytes now (or are gone, or no regular file): a
 	 * terminal-only plugin too, which Chord does not discover.
@@ -76,12 +81,17 @@ export function devControl<T>(options: {
 			// Read once per status read: the TUI inputs are read and hashed for it.
 			const now = dirty();
 			if (!sameList(now, status.dirty)) update({}, now);
-			// Poll content, not events: this also covers workspace sources, deletions and exact-content reverts.
-			const restartFiles = (options.loadedModules?.changed() ?? []).map((file) =>
-				relative(options.runtimeDirectory, file),
-			);
-			if (!sameList(restartFiles, status.restartFiles))
-				update({ restartNeeded: restartFiles.length > 0, restartFiles }, now);
+			// Poll content, not events: this also covers workspace sources, deletions and exact-content reverts. At most
+			// once a second, whoever asks: every open owner page polls, and each check stats every loaded module.
+			const at = Date.now();
+			if (at - loadedChecked >= LOADED_CHECK_MS) {
+				loadedChecked = at;
+				const restartFiles = (options.loadedModules?.changed() ?? []).map((file) =>
+					relative(options.runtimeDirectory, file),
+				);
+				if (!sameList(restartFiles, status.restartFiles))
+					update({ restartNeeded: restartFiles.length > 0, restartFiles }, now);
+			}
 			return status;
 		},
 		notify,

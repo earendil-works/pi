@@ -25,7 +25,7 @@ const Make = signInMake("pi.providers.anthropic" as FlowName, "Anthropic");
 describe("the model provider make step", () => {
 	it("takes no input while the frame makes the provider", async () => {
 		page = await pageStandIns({ components: [componentOf(SignInForm, FakeForm)] }, context);
-		page.render(<Make blocked onState={() => {}} suggestName={() => {}} workspace={ids.workspace("pi")} />);
+		page.render(<Make blocked onState={() => {}} workspace={ids.workspace("pi")} />);
 		const wrapper = await waitFor(() => {
 			const found = document.querySelector('[data-providers-make="blocked"]');
 			assert.ok(found !== null, "the form shows");

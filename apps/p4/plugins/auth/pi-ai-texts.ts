@@ -1,16 +1,14 @@
-// pi-ai's login texts in the person's words, on the server: the model providers' OAuth flows ask, tell and fail in
-// pi-ai's English (the coding agent's terminal reads the same texts, so pi-ai keeps them), and Auth's server says each
-// as one of Auth's messages (`Said`, `known`) as it tells the attempt, which the page renders with the provider's name;
-// a note that only repeats the step above it is not told. A text no table lists is another flow's own, written for the
-// person (the MCP server's, `failures: "own"`), and goes as the flow said it (`theirs`). A pi-ai failure's text may carry
-// what a provider's server answered (a token endpoint's body among it): for a flow whose failures are pi-ai's, only what
-// `publicText` keeps of it reaches a page, the part its entry matches or, for a failure no entry has (a request's, a
-// parser's), at most its HTTP status.
-// The entries are pi-ai's texts whole, or patterns anchored on pi-ai's own words (one exception: Copilot's failures
-// start with GitHub's status line, `503 Service Unavailable`, of which only the status is kept), whose match never runs
-// past a status or an OAuth error code into what a server sent after them; `test/pi-ai-sites.ts` pins each to the
-// expression in pi-ai's source that makes it, and every failure pi-ai's OAuth flows can make to an entry or a reason no
-// attempt to sign in meets it.
+// pi-ai's login texts in the person's words, on the server, each said as one of Auth's messages (`Said`).
+// pi-ai keeps its English texts because the coding agent's terminal reads the same ones. A text no table lists is
+// another flow's own, written for the person, and goes as the flow said it.
+//
+// A pi-ai failure's text may carry what a provider's server answered (a token endpoint's body): for a flow whose
+// failures are pi-ai's, only what `publicText` keeps reaches a page, the part its entry matches or, for a failure no
+// entry has, at most its HTTP status. Entries are pi-ai's texts whole or patterns anchored on pi-ai's own words (except
+// Copilot's, which start with GitHub's status line, of which only the status is kept), whose match never runs past a
+// status or an OAuth error code into what a server sent after them; `test/pi-ai-sites.ts` pins each to the expression
+// in pi-ai's source that makes it, and every failure pi-ai's OAuth flows can make to an entry or a reason no attempt
+// meets it.
 
 import type { Failure, Said, SaidKey } from "./contract.ts";
 

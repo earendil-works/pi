@@ -1,13 +1,10 @@
-// Global Radius owns the Pi's OAuth credential. Auth hands the same pi-ai login to a browser and the commands;
-// Secrets binds it to the seeded Radius thing, and the plugin's own store keeps and refreshes it (`credential.ts`).
-// A sign-in pins the gateway, principal and organization. Every new bearer is checked against them before use. The
-// identity (`Kept`, a document) and the credential (a table, its refresh lease a row's) are two stores of the plugin,
-// joined by the sign-in's fresh id; a start finds them disagreeing only after a stop between the two commits.
-// A restore carries the sign-in, credential included (`carried`), and the restored Pi signs in with it again (`adopt`):
-// the restored credential was sealed with the old machine's key. Adopting restores the carried pin with the credential
-// and verifies it as any bearer is (`token`): refreshed when it expired, refused when it names another account. Each
-// carried record has an id given at export; the last one adopted is kept (`Kept.consumed`) through a sign-out or
-// another sign-in, so the same record applied again changes nothing.
+// The Pi's Radius sign-in (`RadiusAccountSignIn`): Global Radius owns the Pi's OAuth credential.
+// Auth hands the same pi-ai login to a browser and the commands; Secrets binds it to the seeded Radius thing, and the
+// plugin's own store keeps and refreshes it (`credential.ts`).
+// A sign-in pins the gateway, principal and organization; every new bearer is checked against them before use.
+// The identity (a document) and the credential (a table, its refresh lease a row's) are two stores, joined by the
+// sign-in's fresh id: a start finds them disagreeing only after a stop between the two commits.
+// A restore carries the sign-in with its credential (`carried`) and the restored Pi adopts it once (`adopt`).
 
 import { createHash } from "node:crypto";
 import {

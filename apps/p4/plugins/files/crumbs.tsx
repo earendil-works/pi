@@ -1,6 +1,4 @@
-// A path as crumbs (the folder and file pickers, the Files pane): `~` and the folders below the machine's home, else
-// the root (`/`, `C:\`) and each folder, each a tap going there, the last where it is (plain); with the words for a
-// path below the home (`~/code`, `~\code` on Windows: `full-paths.ts`).
+// A path as crumbs, each a tap going there (the folder and file pickers, the Files pane).
 
 import { Button } from "@earendil-works/elanor-react";
 import { pathBelow, pathOf, pathParts } from "@earendil-works/p4/v1";

@@ -1,7 +1,4 @@
-// What a call's step on the steps view's timeline shows (target §18, "Tool cards"), for a call of the run and a
-// script's call alike: its input (its card's, else its arguments as JSON; arguments kept only cut as their text), its
-// output (its card's, else what it gave back: a failure without output by its error's words), and how it stands on the
-// timeline. Its opened parts are `call-parts.tsx`'s.
+// What a call's step on the steps view's timeline shows (target §18, "Tool cards"): its input, output and standing.
 
 import { callFailed, shownOutput } from "./cards.ts";
 import type { CallStatus, StepCode, ToolCall, ToolCard } from "./contract.web.ts";
@@ -20,18 +17,19 @@ export function stepInput(card: ToolCard | undefined, tool: ToolCall): StepCode 
 }
 
 /**
- * A call's output: its card's, else what it gave back (`shownOutput`; none while it has nothing), in the card's
- * `outputLanguage` unless it failed (its error is words).
+ * A call's output: what it gave back (`shownOutput`; none while it has nothing), in the card's `outputLanguage` unless
+ * it failed (its error is words).
  */
 export function stepOutput(card: ToolCard | undefined, tool: ToolCall): StepCode | null {
-	if (card?.output !== undefined) return card.output(tool);
 	const text = shownOutput(tool);
 	if (text === "") return null;
 	const language = callFailed(tool.status) ? undefined : card?.outputLanguage?.(tool);
 	return language === undefined ? { code: text } : { code: text, language };
 }
 
-/** A call's status as the timeline shows it: under way, failed, or done (a cancelled call too: a stop isn't a failure). */
+/**
+ * A call's status as the timeline shows it: under way, failed, or done (a cancelled call too: a stop isn't a failure).
+ */
 export function timelineStatus(status: CallStatus): TimelineStatus {
 	switch (status) {
 		case "pending":
@@ -60,19 +58,15 @@ export type StepPlace = "run" | "script";
  */
 export type StepPart = "none" | "own" | "reused";
 
-/**
- * What an opened call's step has of its output: its text or its pictures (`shown`; a failure's error too), none, or
- * none because its card's `output` answered none (`declined`: the card says there is nothing to show).
- */
-export type StepOutputShown = "shown" | "none" | "declined";
+/** What an opened call's step has of its output: its text or its pictures (`shown`; a failure's error too), or none. */
+export type StepOutputShown = "shown" | "none";
 
 /**
  * What the output part has of `tool`'s output (`StepOutputShown`), its step's output being `output` (`stepOutput`'s):
- * its text, else its pictures (a read of a picture is the picture alone), else none or what its card declined.
+ * its text, else its pictures (a read of a picture is the picture alone), else none.
  */
-export function outputShown(card: ToolCard | undefined, tool: ToolCall, output: StepCode | null): StepOutputShown {
-	if (output !== null || tool.images.length > 0) return "shown";
-	return card?.output === undefined ? "none" : "declined";
+export function outputShown(tool: ToolCall, output: StepCode | null): StepOutputShown {
+	return output !== null || tool.images.length > 0 ? "shown" : "none";
 }
 
 /** The lines an opened step says after its parts: a status line, then a note; each a message key, or none. */
@@ -95,11 +89,10 @@ const NO_OUTPUT: StepLines = { status: undefined, note: "noOutput" };
  * | place  | part           | status           | output         | status line | note                  |
  * | ------ | -------------- | ---------------- | -------------- | ----------- | --------------------- |
  * | any    | any            | parked           | any            | Waiting     | none                  |
- * | any    | none           | pending, running | none, declined | Running…    | none                  |
+ * | any    | none           | pending, running | none           | Running…    | none                  |
  * | any    | none           | pending, running | shown          | none        | none                  |
  * | any    | own, reused    | pending, running | any            | none        | none                  |
  * | any    | any            | over             | shown          | none        | none                  |
- * | any    | any            | over             | declined       | none        | none                  |
  * | any    | own            | over             | none           | none        | none                  |
  * | run    | none           | over             | none           | none        | No output.            |
  * | script | none, reused   | over             | none           | none        | its output isn't kept |
@@ -120,7 +113,7 @@ export function stepLines(place: StepPlace, status: CallStatus, part: StepPart, 
 		case "error":
 		case "interrupted":
 		case "cancelled":
-			if (output !== "none" || part === "own") return QUIET;
+			if (output === "shown" || part === "own") return QUIET;
 			return place === "script" ? NOT_KEPT : NO_OUTPUT;
 	}
 }

@@ -1,29 +1,20 @@
-// Things server code keeps with a key (target §4, "Things kept by server code keep their id"): server code that keeps a
-// thing mirroring something outside p4 (the Radius plugin's model provider, a Radius machine) makes it with `key`, and
-// its id derives from that key (`derivedId`), so a thing deleted and made again comes back under the same id and
-// everything naming it (a session's model choice, a conversation's location) works again. The id is a UUIDv5 whose
-// namespace is Pi's id (stable within one Pi, another in every other Pi) and whose name is the kind's name and the key
-// (one kind's keys never give another kind's ids); every other id is a UUIDv7 (an older one a v4), so the two never
-// meet. Only `Things.make` takes a key, so no make over the wire takes a plugin's id first.
+// Things server code keeps with a key (target §4): the id derives from the key, so a thing made again keeps its id.
+// The id is a UUIDv5 under Pi's id (stable within one Pi), named by the kind's name and the key (one kind's keys never
+// give another kind's ids); every other id is a UUIDv7 (an older one a v4), so the two never meet. Only `Things.make`
+// takes a key, so no make over the wire takes a plugin's id first.
 //
-// The store's jobs are keyed by the thing's id (`pi.things.making`, `pi.things.made`, `pi.things.retire`), and Chord
-// joins a start to an unsettled run of the same key. Reused at once, an id breaks both ways: the earlier thing's
-// retirement (its kind's `deleted`, the records' cleanups) clears what the new thing's `making` wrote, and a delete of
-// the new thing joins that retirement and loses its own. So a keyed make (`KeyedMakes.make`) runs one at a time per id
-// (a second one waits, then finds the first one's thing), and the id's row on disk decides: a live thing is answered
-// and nothing is made (keeping a thing is safe to repeat), an archived one refuses (restore it), and with none the make
-// waits until no run keyed by the id is unsettled before anything of it runs; cancelled with its `ctx`. A thing whose
-// workspace a removal cut stands until the removal's sweep reaches it.
+// The store's jobs are keyed by the thing's id, and Chord joins a start to an unsettled run of the same key. Reused at
+// once, an id breaks both ways: the earlier thing's retirement clears what the new thing's `making` wrote, and a delete
+// of the new thing joins that retirement and loses its own. So keyed makes run one at a time per id, and the id's row
+// decides: a live thing is answered, an archived one refuses, and with none the make waits until no run keyed by the
+// id is unsettled. A thing whose workspace a removal cut stands until the removal's sweep reaches it.
 //
-// A key is the kind's, not the caller's plugin's: a plugin making a kind another plugin owns (the Radius plugin's MCP
-// server, the mcp plugin's kind) qualifies its key with its own name (`<plugin>Plugin.id(...)`), so no other maker of
-// the kind takes its thing.
+// A key is the kind's, not the caller's plugin's: a plugin making another plugin's kind qualifies its key with its own
+// name (`<plugin>Plugin.id(...)`), so no other maker of the kind takes its thing.
 //
 // Never await a keyed make of a thing inside its own kind's `deleted`: the make waits for that retirement, which waits
-// for the hook (the Radius plugin's `gone` starts its pass without awaiting it). Known gap: a blocked run (its `finish`
-// failed five times, or it is of a version the code doesn't take) keeps its key, but `running` lists it without one, so
-// the wait doesn't see it, and a later start of its job keyed by the id joins it. Left as it is (decided): both are
-// rare, and Chord reports each.
+// for the hook. Known gap, left as decided: a blocked run keeps its key but `running` lists it without one, so the
+// wait doesn't see it and a later start keyed by the id joins it; both are rare, and Chord reports each.
 
 import { createHash } from "node:crypto";
 import {
@@ -50,8 +41,9 @@ export type KeyedRun =
 /** Where a keyed make finds its id's thing on disk: none, a live one, or one an archive took. */
 export type Standing = "none" | "live" | "archived";
 
-/** What keyed makes read of the store: Pi's id, the jobs keyed by a thing's id, and a thing's row on disk. */
+/** What keyed makes read of the store. */
 export type KeyedStore = {
+	/** Pi's id. */
 	pi(): WorkspaceId;
 	/** The unsettled runs of each of the store's jobs keyed by a thing's id (`making`, `made`, `retire`). */
 	readonly runs: readonly Watchable<readonly KeyedRun[]>[];

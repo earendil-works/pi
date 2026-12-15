@@ -1,16 +1,23 @@
 // The page hooks keep their identity on page stand-ins too (page.md, "Identity"): the hooks probe's identity fixtures
 // (`test/plugins/hooks-probe/identity.tsx`, every hook `/v1/web` and the built-in page contracts export) render on a
 // page stand-in whose stand-in server answers the things layer's objects, a bell's and a Selection's; each fixture's
-// answer is the same object over five re-renders that change nothing, with the lists ready, with the holds denied, and
-// the pattern that loops on an unstable answer reflects nothing on a re-render. So the stand-ins keep the contract the
-// real server keeps (`test/hook-identity.test.ts`, in a browser): a page test on them sees no answer a real page
-// wouldn't.
+// answer is the same object over five re-renders that change nothing, with the lists ready, with the people lists and
+// the pickers ready (the person an owner with Share in Team, the Pi's people and a group seeded), with the holds
+// denied, and the pattern that loops on an unstable answer reflects nothing on a re-render. So the stand-ins keep the
+// contract the real server keeps (`test/hook-identity.test.ts`, in a browser): a page test on them sees no answer a
+// real page wouldn't.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { type PageStandIns, pageStandIns, type StandInPlace, standIn } from "@earendil-works/p4/v1/testing/page";
+import {
+	type PageStandIns,
+	type PageStandInsOptions,
+	pageStandIns,
+	type StandInPlace,
+	standIn,
+} from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { BellKind, Flag, Places } from "./plugins/hooks-probe/contract.ts";
 import { IdentityProbe, LoopsProbe } from "./plugins/hooks-probe/identity.tsx";
@@ -20,7 +27,10 @@ const team = ids.workspace("team");
 const secret = ids.workspace("secret");
 const bell = ids.thing("bell", BellKind);
 
-/** Pi > Team (a bell, Hear and Pull: `useThing` holds it ready; a place below) and Secret, where the person is none. */
+/**
+ * Pi > Team (the person's own role Editor; a bell, Hear and Pull: `useThing` holds it ready; a place below) and Secret,
+ * where the person is none.
+ */
 const TREE: StandInPlace = {
 	workspace: pi,
 	kind: ids.kind("pi.things.pi"),
@@ -30,6 +40,8 @@ const TREE: StandInPlace = {
 			workspace: team,
 			kind: ids.kind("pi.test-places.place"),
 			name: "Team",
+			// The person's own role here: `RolePlaces` lists Team and P1.
+			role: "editor",
 			things: [{ thing: bell, kind: BellKind.name, name: "Bell", ticks: ["hear", "pull"] }],
 			children: [{ workspace: ids.workspace("p1"), kind: ids.kind("pi.test-places.place"), name: "P1" }],
 		},
@@ -69,10 +81,21 @@ const probe = globalThis as unknown as {
 const BUMPS = 5;
 const ROUNDS = 10;
 
-/** A page stand-in on the tree with the bell and the Selection's rows, drawing the identity probe of `w`. */
-async function identityOn(w: WorkspaceId, settled: Readonly<Record<string, string>>): Promise<PageStandIns> {
-	const page = await pageStandIns(
+/** The page a case opened: its teardown closes it, also when the probe never settled. */
+let page: PageStandIns | undefined;
+
+/**
+ * A page stand-in on the tree with the bell and the Selection's rows (the agents' picker answered with no agents),
+ * drawing the identity probe of `w`, once the hooks `settled` names answer as it says.
+ */
+async function identityOn(
+	w: WorkspaceId,
+	settled: Readonly<Record<string, string>>,
+	more: Partial<PageStandInsOptions> = {},
+): Promise<void> {
+	page = await pageStandIns(
 		{
+			...more,
 			tree: TREE,
 			serve: [BELL],
 			selections: [{ selection: Places, workspace: team, rows: [ids.workspace("p1")] }],
@@ -81,13 +104,12 @@ async function identityOn(w: WorkspaceId, settled: Readonly<Record<string, strin
 		},
 		context,
 	);
-	page.render(<IdentityProbe w={w} t={bell as ThingId} s={null} b={null} />);
+	page.render(<IdentityProbe w={w} t={bell as ThingId} s={null} />);
 	await waitFor(() => {
 		const { kinds } = probe.identityCounts.identity;
 		const unsettled = Object.entries(settled).filter(([name, kind]) => kinds[name] !== kind);
 		assert.ok(unsettled.length === 0, `not settled: ${unsettled.map(([name]) => name).join(", ")}`);
 	});
-	return page;
 }
 
 /** Re-renders the probe `BUMPS` times with nothing changed; answers the counts of a round nothing else interrupted. */
@@ -107,33 +129,69 @@ async function quietRound(page: PageStandIns): Promise<IdentityCounts> {
 	}
 }
 
-/** Asserts a round went undisturbed and no hook's answer changed in it, naming each that did. */
+/** Asserts a round went undisturbed, no hook's answer changed in it (naming each that did), and the page erred nowhere. */
 function assertSame(counts: IdentityCounts): void {
 	assert.equal(counts.foreign, 0, `no round of ${ROUNDS} went undisturbed`);
 	assert.deepEqual(counts.changed, {}, `the hooks keep their identity: ${JSON.stringify(counts.changed)}`);
+	assert.deepEqual(page!.errors, []);
 }
 
 describe("the page hooks' identity on page stand-ins", () => {
-	let page: PageStandIns | undefined;
-	afterEach(() => page?.close(context));
+	afterEach(async () => {
+		await page?.close(context);
+		page = undefined;
+	});
 
 	it("keep their identity with the lists ready", async () => {
-		page = await identityOn(team, {
+		await identityOn(team, {
 			useWorkspace: "ready",
 			useThing: "ready",
 			useThings: "ready",
 			useManagedThings: "ready",
 			useSelection: "ready",
 			useLocate: "ready",
-			usePathRows: "ready",
 			useMe: "person",
 		});
-		assertSame(await quietRound(page));
+		assertSame(await quietRound(page!));
+	});
+
+	it("keep their identity with the people lists and the pickers ready", async () => {
+		const anna = ids.person("anna");
+		await identityOn(
+			team,
+			{
+				usePeople: "ready",
+				useArchived: "ready",
+				useInviteLinks: "ready",
+				usePicker: "ready",
+				useAgentsPicker: "ready",
+				useAllPeople: "ready",
+				useAllGroups: "ready",
+				useAllInviteLinks: "ready",
+				useRolePlaces: "ready",
+				usePerson: "ready",
+			},
+			{
+				as: { person: anna, name: "Anna", owner: true },
+				people: [{ person: anna, name: "Anna", owner: true, machineOwner: true, firstRole: null, roleCount: 0 }],
+				groups: [
+					{
+						info: { group: ids.group("crew"), name: "Crew", managedBy: { kind: "people" } },
+						members: [{ person: anna, name: "Anna", source: { kind: "manual" }, removable: true }],
+					},
+				],
+			},
+		);
+		assertSame(await quietRound(page!));
 	});
 
 	it("keep their identity with their holds denied", async () => {
-		page = await identityOn(secret, { useWorkspace: "unavailable", useThings: "denied", useThing: "unavailable" });
-		assertSame(await quietRound(page));
+		await identityOn(secret, {
+			useWorkspace: "unavailable",
+			useThings: "unavailable",
+			useThing: "unavailable",
+		});
+		assertSame(await quietRound(page!));
 	});
 
 	it("a value memoized on a hook's answer and reflected into a parent's state doesn't loop", async () => {

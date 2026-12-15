@@ -1,11 +1,5 @@
-// The coding plugin's web facet (target §5, §20): the project kind's look (its make step `ProjectMake`, its view
-// `ProjectView`); the coding app, a global app (`appView` with no root; Pi opens with it from the plugin's starter
-// pass), its piece `codingRoute` with its Settings piece (a Settings face opened in the app shows in its main area);
-// the app's own registries (`CodingRailSections`, `CodingRailRows`, `CodingRailActions`), composed (`registries.ts`),
-// with the plugin's own contributions: Places in the rail (no title), the session rows' look; the default views of the
-// rail as its two component tokens' implementations, and the start composer's (`StartComposer`) and the session
-// frame's (`SessionFrame`) as other apps place them; what "+ New" recommends; a new session's start elsewhere (the
-// app's start screen at the place, `MakeElsewhere`); its texts.
+// The coding plugin's web facet (target §5, §20): the project kind's look and the coding app, a global app.
+// Pi opens with the app from the plugin's starter pass.
 
 import { defineFacet, Pi, Translations } from "@earendil-works/p4/v1";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
@@ -66,8 +60,8 @@ export default defineFacet((host, self) => {
 		route: codingRoute,
 		// A Settings face opened in the app (a link or a move to a target's Settings from it) shows in its main area.
 		settingsPiece: SETTINGS,
-		// The chrome's switcher, menu and account its own at both widths: leading the title bar on a desktop,
-		// at the drawer's head and its screens' items on a phone; the person at the rail's foot.
+		// The chrome's switcher, menu and account its own at both widths: the switcher in its first title bar item on a
+		// desktop, at the drawer's head on a phone; the menu at the bar's end; the person at the rail's foot.
 		frame: "own",
 	});
 	self.contribute(CodingRailSections, [{ id: codingPlugin.id("places"), order: 50, section: PlacesSection }]);
@@ -90,7 +84,7 @@ export default defineFacet((host, self) => {
 	self.contribute(MakeElsewhere, [
 		{
 			kind: SessionWorkspace.name,
-			open: (place) => navigate(homePath(["~new", place], { kind: "app", app: CodingApp })),
+			open: (place) => navigate(homePath(["~new", place], CodingApp)),
 		},
 	]);
 	self.contribute(Translations, messages.translations);

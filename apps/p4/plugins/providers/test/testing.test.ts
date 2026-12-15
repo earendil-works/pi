@@ -11,7 +11,7 @@ import { callAnswer, ids, testModelProvider, within } from "@earendil-works/p4/v
 import { createModels, withChordHost } from "@earendil-works/p4/v1/worker";
 import type { InterfaceHeld, SessionObjects } from "@earendil-works/p4/v1/worker/harness";
 import { FauxModelProvider, fauxServer, scripted } from "../../../test/faux-model-provider.ts";
-import type { ModelProviderV1 } from "../contract.ts";
+import type { ModelProviderV4 } from "../contract.ts";
 import { SessionModels } from "../contract.ts";
 import { ModelsInUse } from "../models-in-use.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
@@ -52,7 +52,7 @@ describe("testModelProvider", () => {
 					implements: "pi.providers.model-provider",
 					ref,
 					granted: ref.granted,
-				} as unknown as InterfaceHeld<typeof ModelProviderV1>;
+				} as unknown as InterfaceHeld<typeof ModelProviderV4>;
 				// Only `here.info`'s workspace is read (the session's); `hold` holds on the test host, as the server.
 				const objects = { here: { info: { value: { workspace: session } } } } as unknown as SessionObjects;
 				const inUse = new ModelsInUse(
@@ -65,6 +65,8 @@ describe("testModelProvider", () => {
 						main: ids.conversation("1"),
 					}),
 					() => ({ kind: FauxModelProvider.name, load: async () => scripted() }),
+					// No warming: no request remembered, every one dispatched.
+					{ sent: () => {}, dispatchable: () => true },
 				);
 				const { context: give, cancel } = withCancel(context);
 				inUse.attach(objects, withChordHost(s.host, give));

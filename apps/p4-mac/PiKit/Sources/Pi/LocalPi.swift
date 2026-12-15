@@ -1,24 +1,25 @@
-// The model that gets this Mac's Pi running (ERNDL-1198, part A): it runs the effects of the start's table
-// (LocalPiState.swift) and tells their results as its events. One per Pi the app shows, made with the app: the windows
-// showing that Pi share it, and their covers show its state while they wait for the Pi (WindowCover.swift).
+// The model that gets this Mac's default Pi running: it runs the effects of the start's table (LocalPiState.swift) and
+// tells their results as its events. One, made with the app: the app starts only the default Pi (named Pis are listed,
+// never started), and the windows showing it share it, their covers showing its state while they wait for the Pi
+// (WindowCover.swift); the directory of Pis refreshes once it started (PiDirectory.swift).
 //
 // The effects:
 // - `ask`: the Pi's command channel (CommandChannel.swift): only a running Pi is used as it is;
-// - `copy`: `copyRuntime` of the bundle's payload into the runtime root, off the main actor (decision 3, owner
-//   2026-12-09: a start runs the copy of the app's own payload; `Current`, backups and pruning are the updater's,
-//   ERNDL-1385), and meanwhile the login shell's environment (LoginEnvironment.swift, decision 2: about a second,
-//   measured);
+// - `copy`: the copy of the bundle's payload in the runtime root, made once per run and shared with the p4 that lists
+//   this Mac's Pis (RuntimeCopies.swift: a start runs the copy of the app's own payload; `Current`, backups and pruning
+//   are the updater's, ERNDL-1385), and meanwhile the login shell's environment (LoginEnvironment.swift: about a
+//   second, measured);
 // - `warm`: the copy's `node --version`;
-// - `start`: the copy's `p4 start` in that environment, from the home folder; the default Pi without `--dir`, as a
-//   person's `p4` starts it (ERNDL-1538 may lay its files out apart from a `--dir` Pi's), a chosen data directory with
-//   it, as given. Its standard output carries an owner link: never read. A failure shows p4's last line, and the log
-//   it names (`… see <path>`): the app hardcodes no path of the Pi's files.
+// - `start`: the copy's `p4 start` in that environment with the app's home folder as `HOME` (P4Command.swift's
+//   `p4Environment`), from the home folder: the default Pi, as a person's `p4` starts it. Its standard output carries
+//   an owner link: never read. A failure shows p4's last line, and the log it names (`… see <path>`): the app hardcodes
+//   no path of the Pi's files.
 // Each step's failure of the app's own is logged with its details; the cover says it in its words.
 
 import Foundation
 import OSLog
 
-/// The app's start of the Pi it shows.
+/// The app's start of the default Pi.
 @MainActor
 @Observable
 public final class LocalPi {
@@ -28,10 +29,9 @@ public final class LocalPi {
 	/// Where the start is.
 	var state: LocalPiState { machine.state }
 
-	@ObservationIgnored private let choice: PiChoice
 	@ObservationIgnored private let channel: CommandChannel
-	/// Where the runtime's copies live.
-	@ObservationIgnored private let root: URL
+	/// The runtime's copies, which the p4 that lists this Mac's Pis shares.
+	@ObservationIgnored private let copies: RuntimeCopies
 	@ObservationIgnored private let environment: @Sendable () async -> [String: String]
 	/// How long `p4 start` may take.
 	@ObservationIgnored private let startDeadline: Duration
@@ -44,33 +44,26 @@ public final class LocalPi {
 	/// How long `p4 start` may take by default: p4 gives its server 30 s itself.
 	static let defaultStartDeadline = Duration.seconds(60)
 
-	/// The start of the Pi `choice` names (its data directory `dataDirectory`), from the bundle's payload `payload`
-	/// (nil: none), its copies in `root`; `p4 start` runs in what `environment` gives, at most `startDeadline`.
+	/// The start of the default Pi, its data directory `dataDirectory`, from the bundle's payload `payload` (nil:
+	/// none), its copies `copies`; `p4 start` runs in what `environment` gives, at most `startDeadline`.
 	init(
-		choice: PiChoice, dataDirectory: URL, payload: URL?, root: URL,
+		dataDirectory: URL, payload: URL?, copies: RuntimeCopies,
 		startDeadline: Duration = LocalPi.defaultStartDeadline,
 		environment: @escaping @Sendable () async -> [String: String] = { await LoginEnvironment.read() }
 	) {
-		self.choice = choice
 		channel = CommandChannel(dataDirectory: piDataDirectory(dataDirectory))
-		self.root = root
+		self.copies = copies
 		self.startDeadline = startDeadline
 		self.environment = environment
 		machine = LocalPiMachine(payload: payload)
 	}
 
-	/// The start of the Pi the app shows, from this app's bundle, its copies in
-	/// `~/Library/Application Support/Pi/Runtime/` (ERNDL-1375, decision 3).
-	public static func forApp() -> LocalPi {
-		let runtime = Bundle.main.resourceURL?.appending(path: "runtime", directoryHint: .isDirectory)
-		let payload = runtime.flatMap {
-			FileManager.default.fileExists(atPath: $0.appending(path: "MANIFEST").path(percentEncoded: false))
-				? $0 : nil
+	/// The start of the default Pi where p4 keeps it in the app's home folder, from the bundle's payload `payload`, its
+	/// copies `copies` (the ones This Mac's p4 shares).
+	static func forApp(payload: URL?, copies: RuntimeCopies) -> LocalPi {
+		switch Pi.ID.defaultPi.presumedRoute() {
+		case .socket(let dataDirectory): LocalPi(dataDirectory: dataDirectory, payload: payload, copies: copies)
 		}
-		let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-		return LocalPi(
-			choice: PiWindowModel.choice, dataDirectory: PiWindowModel.dataDirectory, payload: payload,
-			root: support.appending(path: "Pi/Runtime", directoryHint: .isDirectory))
 	}
 
 	/// A start, unless one runs: at the app's launch, and at the person's Start Pi or Try Again.
@@ -114,12 +107,11 @@ public final class LocalPi {
 				apply(.asked(answered: (try? await channel.origin()) != nil))
 			}
 		case .copy(let payload):
-			let root = root
 			let environment = environment
 			Task {
 				async let read = environment()
 				do {
-					let copy = try await Self.copy(payload, into: root)
+					let copy = try await copies.copy(of: payload)
 					apply(.copied(copy, environment: await read))
 				} catch {
 					Logger.localPi.error(
@@ -136,13 +128,13 @@ public final class LocalPi {
 				apply(.failed(.node))
 			}
 		case .start(let copy, let environment):
-			let arguments = Self.startArguments(copy, choice)
+			let arguments = Self.startArguments(copy)
 			let startDeadline = startDeadline
 			Task {
 				let outcome: ChildOutcome
 				do {
 					outcome = try await ChildProcess.run(
-						copy.node, arguments, environment: environment, directory: .homeDirectory,
+						copy.node, arguments, environment: p4Environment(environment), directory: .homeDirectory,
 						deadline: startDeadline)
 				} catch {
 					Logger.localPi.error("local Pi: p4 did not start: \(String(describing: error), privacy: .public)")
@@ -163,20 +155,9 @@ public final class LocalPi {
 		}
 	}
 
-	/// `copyRuntime` of `payload` into `root`, off the main actor (`@concurrent`): it takes the lock, clones and hashes
-	/// every file, blocking its thread.
-	@concurrent private static func copy(_ payload: URL, into root: URL) async throws -> RuntimeCopy {
-		try copyRuntime(from: payload, into: root)
-	}
-
-	/// The arguments of `p4 start`: the copy's p4, the command, and the Pi as `choice` names it, its directory as given
-	/// (p4 resolves it as `p4 --dir` does).
-	nonisolated static func startArguments(_ copy: RuntimeCopy, _ choice: PiChoice) -> [String] {
-		let command = [copy.p4.path(percentEncoded: false), "start"]
-		switch choice {
-		case .defaultPi: return command
-		case .directory(let directory): return command + ["--dir", directory.path(percentEncoded: false)]
-		}
+	/// The arguments of `p4 start`: the copy's p4 and the command, for the default Pi.
+	nonisolated static func startArguments(_ copy: RuntimeCopy) -> [String] {
+		[copy.p4.path(percentEncoded: false), "start"]
 	}
 
 	/// The log a line of p4's names: an absolute path after its last `; see` and the space after it.

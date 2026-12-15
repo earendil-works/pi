@@ -1,6 +1,5 @@
-// A conversation's committed rows on the page, shared by every view building them at one detail level (the transcript
-// and the steps view, both over the conversation's one model): one build per change of the items, the cards or the
-// detail, over one row cache, however many views show the conversation.
+// A conversation's committed rows on the page, shared by every view building them at one detail level.
+// One build per change of the items, the cards or the detail, over one row cache, however many views show it.
 
 import type { SessionId, TableItem } from "@earendil-works/p4/v1";
 import type { TranscriptItem } from "@earendil-works/p4/v1/web";

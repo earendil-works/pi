@@ -1,26 +1,25 @@
-// A component's calls (target §5, §18): `useAction(of?)` answers whether a call it ran is still out and the last
-// refusal in the reader's words, and `run(call)`, which answers the call's `Result` and never throws or rejects (a
-// call that throws before its first `await` is a refusal too, and ends as one). `run` takes one call at a time: a
-// second one while a call is out answers `busy` at once and runs nothing, so a control pressed twice writes once;
-// `overlap(call)` runs calls meant to overlap (sends, picks, a search as the person types, marks), never refused.
-// The calls belong to the object `of` names (any snapshot of it: `held`, `held.can.<tick>`, `held.plain`, a spread
-// copy; none: the component's own), and while one is out the page keeps that object held (`HeldStore.keep`): no linger
-// or cap cancels it, its view gone or not. A visit is the time the component shows one object; the calls of a visit
-// are its own: a change of object starts a new visit, clean, so back on the first object (A, B, A) nothing of the
-// earlier visit shows, and a call an earlier visit's `run` starts (a saved callback, a late continuation) still runs
-// and answers its caller but changes nothing shown now, nor makes the new visit busy. Visits are React state: each
-// render derives its visit from the committed one, and an effect stores a new one after its commit (a render React
-// abandons stores nothing).
-// So an optimistic guess composes with it: `startTransition(async () => { guess(); await action.run(call); })` drops
-// the guess when the call answered, after the answering host's commits (Chord: a call settles after the changes it
-// committed reached the page). Browser only, exported from `/v1/web`.
+// A component's calls (`useAction`, target §5, §18).
+// `run` takes one call at a time (a second answers `busy`), so a control pressed twice writes once; a busy answer is
+// reported once per visit (`reportWarning`, naming where `run` was called), so a call meant to overlap written with
+// `run` shows at once. While a call is out the page keeps its object held, so no linger or cap cancels it. A change of
+// object starts a new visit, clean: an earlier visit's call still answers its caller but changes nothing shown now.
+//
+// Each render derives its visit from the committed one, kept in a ref written at commit by a layout effect: a render
+// React abandons stores nothing, and a change of object renders nothing more than that change. The write comes before
+// any event or passive effect can call; a child's layout effect runs before it and calls as the new visit. State holds
+// only what is shown: the calls of the newest visit that made any, by `seq` alone (no object, so a released one stays
+// collectable). It never moves to an earlier visit, and a call known to be earlier schedules no render.
+//
+// An optimistic guess composes: `startTransition(async () => { guess(); await action.run(call); })` drops the guess
+// after the answering host's commits (Chord settles a call after its changes reached the page).
 
 import { useHost } from "@earendil-works/chord/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useErrorText } from "../../../things/texts.ts";
-import { BACKGROUND_CONTEXT, type Context } from "../index.ts";
+import { BACKGROUND_CONTEXT, type Context, reportWarning } from "../index.ts";
 import { type Owned, RESOURCE, Resource } from "./access.ts";
 import { heldStoreOf } from "./held-store.ts";
+import { siteOf } from "./read-tracker.ts";
 
 /** What a call answered: its value, its refusal in the reader's words, or `busy`: not run, a call was still out. */
 export type Result<T> =
@@ -50,15 +49,11 @@ export type Action = {
 	overlap<T>(call: (context: Context) => T | Promise<T>): Promise<Settled<T>>;
 };
 
-/**
- * One visit's calls: whose (`owner`), which visit (`seq`, rising per component), how many are out, the last refusal.
- */
-type Calls = {
-	readonly owner: object;
-	readonly seq: number;
-	readonly running: number;
-	readonly error: string | undefined;
-};
+/** A visit by its key: its object and `seq` (rising at each change of object, per component). */
+type Visit = { readonly owner: object; readonly seq: number };
+
+/** One visit's calls: which visit (`seq`), how many are out, the last refusal. */
+type Calls = { readonly seq: number; readonly running: number; readonly error: string | undefined };
 
 /**
  * The calls of the component on the object `of` names (none: the component's own); see the file's head. The answer is
@@ -72,34 +67,43 @@ export function useAction(of?: Owned): Action {
 	const [own] = useState<object>(() => ({}));
 	const resource = of?.[RESOURCE];
 	const owner = resource ?? own;
-	const [committed, setCalls] = useState<Calls>(() => ({ owner, seq: 0, running: 0, error: undefined }));
-	// This render's visit: the committed one while its object is the one now, else the next, clean, stored after the
-	// commit below (an abandoned render stores nothing).
-	const calls =
-		committed.owner === owner ? committed : { owner, seq: committed.seq + 1, running: 0, error: undefined };
-	const { seq } = calls;
-	useEffect(() => {
-		if (committed.seq < seq)
-			setCalls((before) => (before.seq < seq ? { owner, seq, running: 0, error: undefined } : before));
-	}, [committed.seq, seq, owner]);
-	// The calls out per visit, by owner and `seq` (the visit's key, as `same` reads it): made and written only by the
-	// calls, never read in a render. Busy is decided at the call: two presses in one turn see the same render.
-	const out = useRef<WeakMap<object, Map<number, number>>>(undefined);
+	// The committed visit, written at commit only: this render's is it while its object is the one now, else the next.
+	const visited = useRef<Visit>(undefined);
+	const last = visited.current;
+	const seq = last === undefined ? 0 : last.owner === owner ? last.seq : last.seq + 1;
+	useLayoutEffect(() => {
+		visited.current = { owner, seq };
+	}, [owner, seq]);
+	// What is shown: the calls of the newest visit that made any; this visit's while it is that one, else none.
+	const [shown, setShown] = useState<Calls>();
+	const calls = shown?.seq === seq ? shown : undefined;
+	// The calls out per visit, by `seq`: made and written only by the calls, never read in a render. Busy is decided at
+	// the call: two presses in one turn see the same render.
+	const out = useRef<Map<number, number>>(undefined);
+	// Whether this visit's `run` reported a busy answer (`warnBusy`): one bit per visit, made with it and captured by
+	// its callbacks (a saved one reports for its own visit); it holds no object, and survives the visit's re-renders
+	// and language changes.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: one bit per visit, its key `seq`.
+	const warned = useMemo<Warned>(() => ({ warned: false }), [seq]);
 	const members = useMemo(() => {
+		// Whether this visit is earlier than the committed one now (read at a call's start and again at its end).
+		const earlier = (): boolean => visited.current !== undefined && seq < visited.current.seq;
 		const settle = async <T>(call: (context: Context) => T | Promise<T>): Promise<Settled<T>> => {
-			out.current ??= new WeakMap();
-			const visits = out.current.get(owner) ?? new Map<number, number>();
-			out.current.set(owner, visits);
+			out.current ??= new Map();
+			const visits = out.current;
 			visits.set(seq, (visits.get(seq) ?? 0) + 1);
-			// A call of a visit not stored yet (pressed between its commit and its effect) stores it; one of an earlier
-			// visit changes nothing.
-			setCalls((before) =>
-				same(before, owner, seq)
-					? { ...before, running: before.running + 1, error: undefined }
-					: before.seq < seq
-						? { owner, seq, running: 1, error: undefined }
-						: before,
-			);
+			// A call of an earlier visit (a saved callback) sets nothing shown, at its start or its end: no render. One of a
+			// visit committed but not written yet (a child's layout effect runs before this hook's) is this visit's: only
+			// an earlier `seq` is earlier. Two such calls in that window (a new one and a saved one) both reach the
+			// updater, which keeps the newer visit's.
+			if (!earlier())
+				setShown((before) =>
+					before === undefined || before.seq < seq
+						? { seq, running: 1, error: undefined }
+						: before.seq === seq
+							? { seq, running: before.running + 1, error: undefined }
+							: before,
+				);
 			const give = resource === undefined ? NOTHING_KEPT : store.keep(Resource.refOf(resource));
 			let error: string | undefined;
 			try {
@@ -115,29 +119,44 @@ export function useAction(of?: Owned): Action {
 				if (left === 0) visits.delete(seq);
 				else visits.set(seq, left);
 				give();
-				setCalls((before) =>
-					same(before, owner, seq)
-						? { ...before, running: before.running - 1, error: error ?? before.error }
-						: before,
-				);
+				if (!earlier())
+					setShown((before) =>
+						before?.seq === seq ? { seq, running: before.running - 1, error: error ?? before.error } : before,
+					);
 			}
 		};
 		return {
-			run: <T>(call: (context: Context) => T | Promise<T>): Promise<Result<T>> =>
-				out.current?.get(owner)?.has(seq) === true ? Promise.resolve(BUSY) : settle(call),
+			run: <T>(call: (context: Context) => T | Promise<T>): Promise<Result<T>> => {
+				if (out.current?.has(seq) !== true) return settle(call);
+				warnBusy(warned);
+				return Promise.resolve(BUSY);
+			},
 			overlap: settle,
 		};
-	}, [owner, seq, resource, store, errorText]);
-	const pending = calls.running > 0;
-	const error = calls.error;
+	}, [seq, resource, store, errorText, warned]);
+	const pending = calls !== undefined && calls.running > 0;
+	const error = calls?.error;
 	return useMemo(() => ({ pending, error, ...members }), [pending, error, members]);
 }
 
-/** Whether `calls` are visit `seq` of `owner`. */
-function same(calls: Calls, owner: object, seq: number): boolean {
-	return calls.seq === seq && calls.owner === owner;
-}
-
 const BUSY = { kind: "busy" } as const;
+
+/** Whether a visit's `run` reported a busy answer yet. */
+type Warned = { warned: boolean };
+
+/**
+ * Reports a `run` that answered busy (`reportWarning`, as the read-but-never-used check does), once per visit
+ * (`visit`, its bit): a deliberate single write pressed twice says it once; a call meant to overlap written with `run`
+ * shows at its first refusal, naming where it was called.
+ */
+function warnBusy(visit: Warned): void {
+	if (visit.warned) return;
+	visit.warned = true;
+	const site = siteOf(new Error("p4: where run answered busy"), "a component");
+	reportWarning(
+		`p4: ${site}: run answered busy: a call of this visit was still out. A call meant to overlap uses action.overlap.`,
+		BACKGROUND_CONTEXT,
+	);
+}
 
 const NOTHING_KEPT = (): void => {};

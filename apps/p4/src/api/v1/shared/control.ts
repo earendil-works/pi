@@ -1,7 +1,6 @@
-// The control messages between the server and a session worker: messages beside the link's frames on one IPC channel
-// (`{ p4: message }`, V8 serialization, so a `Map` crosses as it is; the IPC link takes only its frames). The base's
-// worker speaks them, a runner sends them; reports and errors cross as Chord's workers cross them, and a runner decides
-// what a worker runs as Chord's workers decide it (`sameStart`, `runsAll`).
+// The control messages between the server and a session worker, beside the link's frames on one IPC channel.
+// `{ p4: message }` in V8 serialization, so a `Map` crosses as it is; the IPC link takes only its frames. Reports,
+// errors and what a worker runs follow Chord's workers (`sameStart`, `runsAll`).
 
 import type { PluginScript } from "@earendil-works/chord/plugins/runtime";
 import type { CrossedError, CrossedReport, Runs } from "@earendil-works/chord/workers/child";

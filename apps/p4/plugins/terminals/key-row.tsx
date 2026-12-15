@@ -1,7 +1,5 @@
-// The keys a touch screen's keyboard lacks, under the terminal in two rows that fit a phone: Ctrl and Alt (sticky: they
-// stay down for the next key or character, then let go; a held one shows filled), Esc, Tab and Paste, then the arrows.
-// Elanor's ghost buttons, as the page's other tool rows. Every button keeps the
-// focus (and the on-screen keyboard) in the terminal's field.
+// The keys a touch screen's keyboard lacks, under the terminal in two rows that fit a phone.
+// Every button keeps the focus (and the on-screen keyboard) in the terminal's field.
 
 import { Button } from "@earendil-works/elanor-react";
 import { useMessages } from "@earendil-works/p4/v1/web";

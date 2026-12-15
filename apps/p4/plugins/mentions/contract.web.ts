@@ -1,26 +1,25 @@
-// The mentions plugin's contract for web facets (`@earendil-works/p4/v1/web/mentions`, target §18, §19): how the page
-// finds, shows and opens a mention type. A type's page side (`mentionType`) gives its group's heading and icon, a
-// `Source` (a component the composer's `@` and cmd+K render while a query is typed, which reports what it found per
-// query, never returns it), the chip a sent or composed mention of it shows, where a click on that chip goes, how a
-// path an answer wrote is read as a mention of it (`PathReader`), and the place a chip of it adds to where the
-// composer's sources look (`scope`: a workspace, a folder). `MentionTypes` holds them by type name, each with its
-// group: people and agents, things here (every kind opted in with `thingMention`, one group), or a group of its own. A
-// mention as the composer holds it (`MentionChip`, in drafts). Types, schemas and registrations only; mentions on a
-// drag (`mention-drag.ts`) and a source's search (`mention-search.ts`) come from their own files.
+// The mentions plugin's web contract (`@earendil-works/p4/v1/web/mentions`): how the page finds, shows, opens mentions.
+// A `Source` is a component rendered while a query is typed: it reports what it found per query, never returns it.
 
 import {
+	arr,
+	bool,
 	type Ctx,
 	collect,
 	type FacetSelf,
 	type JsonValue,
 	lit,
 	type MessageData,
+	map,
+	nul,
+	num,
 	obj,
 	type P4Principal,
+	recursive,
 	type Static,
 	str,
 	type TableItem,
-	unknown,
+	union,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { SentMention } from "@earendil-works/p4/v1/harness";
@@ -47,7 +46,10 @@ export type MentionTypePage<R extends JsonValue> = {
 	readonly icon: ComponentType;
 	/** What matches a query, rendered while one is typed; none: never suggested (a type only code inserts). */
 	readonly source?: ComponentType<SourceProps<R>>;
-	/** How a mention of it shows; none: the generic chip (its icon and label, its title as the tooltip). */
+	/**
+	 * How a mention of it shows; none: the generic chip (its icon and label, its title as the tooltip). A sent chip that
+	 * opens is named by what this chip reads aloud, then what it is (`describe`): it reads its visible words first.
+	 */
 	readonly chip?: ComponentType<ChipProps<R>>;
 	/**
 	 * Where a click on a sent mention of `subject` (labelled `label`) goes; `where` is the chip's. None, or `undefined`
@@ -102,7 +104,14 @@ export type PathReaderProps<R extends JsonValue> = {
  * from the home folder `~/…`, or relative to where the conversation works): a subject, or `undefined` when it names
  * nothing the reader may open (the words stay as written); it rejects when it can't be asked now (asked again later).
  */
-export type PathRead<R extends JsonValue> = (path: string) => Promise<R | undefined>;
+export type PathRead<R extends JsonValue> = (path: string) => Promise<PathSubject<R> | undefined>;
+
+/**
+ * What a path names, as its reader found it: the mention's subject, and how its chip is labelled from the words that
+ * wrote it (the words themselves, or as the type labels such a mention: a folder's with a slash at its end, which says
+ * where a click on it goes).
+ */
+export type PathSubject<R extends JsonValue> = { readonly subject: R; readonly label: (written: string) => string };
 
 /**
  * What a source is rendered with: the query, where the composer is, the place it looks in (`scope`: the list renders a
@@ -189,6 +198,14 @@ export type ChipTooltipProps = {
 export type MentionOutcome = SentMention["outcome"];
 
 /**
+ * A mention's subject as a chip holds it: a JSON value, whichever type's (its type's own schema checks it when it is
+ * sent), so a draft holding chips is data its slot can store.
+ */
+const ChipSubject = recursive<JsonValue>(mentionsPlugin.id("json"), (self) =>
+	union([str(), num(), bool(), nul(), arr(self), map(self)]),
+);
+
+/**
  * A mention as the composer holds it (an Elanor chip: `id` is the editor's, one per chip), every type alike: people,
  * things, files. Stored in drafts.
  */
@@ -197,7 +214,7 @@ export const MentionChip = obj({
 	id: str(),
 	label: str({ min: 1, max: LABEL_MAX }),
 	type: MentionTypeName,
-	subject: unknown(),
+	subject: ChipSubject,
 });
 
 /** A mention as the composer holds it (see `MentionChip`). */

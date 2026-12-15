@@ -1,5 +1,5 @@
-// The text viewer (`text-viewer.tsx`) on page stand-ins: a file's text as it is, colored in the language its name says
-// (`codeLanguage`), plain for a name that names none; the card told it shows.
+// The text viewer (`text-viewer.tsx`) on page stand-ins: a file's text as it is, a line each, numbered, colored in the
+// language its name says (`codeLanguage`), plain for a name that names none; the card told it shows.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -24,7 +24,7 @@ function file(name: string, text: string): ViewedFile {
 const SOURCE = "def a():\n    return 'b'\n";
 
 describe("the text viewer", () => {
-	it("shows a file's text as it is, colored in the language its name says, plain for a name that names none", async () => {
+	it("shows a file's text as it is, numbered by line, colored in the language its name says, plain for a name that names none", async () => {
 		const page = await pageStandIns({}, context);
 		const statuses: ViewerStatus[] = [];
 		const onStatus = (status: ViewerStatus) => void statuses.push(status);
@@ -56,6 +56,11 @@ describe("the text viewer", () => {
 				);
 			});
 			assert.equal(py.textContent, SOURCE);
+			assert.equal(
+				document.querySelector('[data-case="py"] [data-files-gutter]')?.textContent,
+				"1\n2\n3",
+				"a number a line",
+			);
 			const license = document.querySelector('[data-case="license"] [data-files-text]');
 			assert.equal(license?.querySelector("span[style]") === null, true);
 			assert.equal(license?.textContent, SOURCE);

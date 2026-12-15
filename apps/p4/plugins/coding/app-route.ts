@@ -1,14 +1,6 @@
-// The coding app's piece of the address (target §21, the pieces of the built-in views): none is the main area by the
-// focus, whose hosted view gets every segment; `~settings` is the focus's Settings face in the main area (a place's,
-// the rail's root at the app's start, a session's, a thing's), with nothing after it; `~new/<workspace>` is the start
-// screen with its Where preset to that workspace (every "new session" in the app opens it); `~plugins` is the owner's
-// Plugins page (the chrome's `PluginsPage`, opened by the Plugins chip and Pi's This Pi row), with nothing after it; in
-// a session's area, the focused view: `~side/<part>` a side entry `part` (a name of `SessionParts`, read back as it is:
-// the frame checks it against the registry), `~thing/<thing>` a thing (where it lives is resolved), and what follows is
-// that view's own piece; none, the transcript. A session's area is bound to one of its conversations (target §9
-// "Subagents", §20): the main one without a prefix, a subagent's after `~c/<conversation>`, followed by its own area's
-// focused view (`~c/7`, `~c/7/~side/pi.files.pane/…`). Anything else starting with `~settings`, `~side`, `~thing` or
-// `~c` is malformed: the page replaces it with the main area.
+// The coding app's piece of the address (target §21, the pieces of the built-in views).
+// A `~side/<part>` part is read back as it is: the frame checks it against the registry. Anything else starting with
+// `~settings`, `~side`, `~thing` or `~c` is malformed: the page replaces it with the main area.
 
 import { checkValue, type ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { ConversationKey } from "@earendil-works/p4/v1/harness";

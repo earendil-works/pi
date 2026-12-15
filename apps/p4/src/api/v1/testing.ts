@@ -1,8 +1,6 @@
-// p4's API v1 for plugin tests (`@earendil-works/p4/v1/testing`), so a built-in and a third-party plugin test the same
-// way, in the plugin's own `test/` folder, and no plugin test imports p4's base or another plugin's files. Its parts live
-// in `testing/`: the hosts a test starts (`testPlugin`, `testServer`, `workerScripts`: `test-server.ts`), who a test is
-// (`person`, `owner`: `identities.ts`), a page test's server and browser (`openPage`, `Browser`), a plugin's harness part
-// run with an agent on a faux model (`testHarness`), and the contract test kits of the interfaces plugins implement.
+// p4's API v1 for plugin tests (`@earendil-works/p4/v1/testing`).
+// A built-in and a third-party plugin test the same way, in the plugin's own `test/` folder: no plugin test imports
+// p4's base or another plugin's files.
 
 export type { TestedPlugin } from "@earendil-works/chord/plugins";
 export type { ServerError } from "../../server.ts";

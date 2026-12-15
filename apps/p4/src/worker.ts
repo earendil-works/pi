@@ -1,13 +1,7 @@
-// A session worker's bootstrap (the process a runner forks): everything that must exist before plugins can load. It
-// takes the session's lock (Chord's `processLock`, named by the runner) before it opens the session's store, so a
-// previous worker that still closes it (after a server's crash) finishes first, and says `locked`; then it connects its
-// host, serves `WorkerRuntime` (with the worker's one image processor and code mode's thread entry) and `WorkerBusy`,
-// loads the shipped plugins, says `ready` with what it runs and applies reloads, each answered with what it runs then
-// (`PluginRuntime.runs`). It stops on `WorkerRuntime.close` (saying `closed` first: a clean exit) or after
-// `WorkerRuntime.end`'s step (an ending worker takes no reload: it answers `ending` at once), `shutdown`, its link's
-// close by either side or a signal: it closes its host, then its store (which settles the queued commits), and exits 0,
-// non-zero when a close failed or did not finish in 3 s. Control messages travel beside the link's frames on the same
-// IPC channel (`api/v1/shared/control.ts`).
+// A session worker's bootstrap (the process a runner forks): everything that must exist before plugins can load.
+// It takes the session's lock (Chord's `processLock`) before it opens the session's store, so a previous worker that
+// still closes it (after a server's crash) finishes first. An ending worker takes no reload. Closing, it closes its
+// host, then its store (which settles the queued commits), and exits non-zero when a close failed or took over 3 s.
 
 import { flushCompileCache } from "node:module";
 import { join } from "node:path";

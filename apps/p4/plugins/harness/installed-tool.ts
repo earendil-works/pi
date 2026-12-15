@@ -1,10 +1,8 @@
-// How the harness installs a tool, a kind part's or an always-installed extension's (target §6, decision 149): behind
-// code mode unless it says `direct` (Durable's `deferred` and `callers: ["tools"]`: not in the model's tool list, nor
-// declared in the `codemode` section, callable from scripts), and with `scope: "main"` refused in a subagent's
-// conversation, whoever calls it (the model, or a script there: a nested call runs in its caller's conversation). The
-// harness owns `deferred` and `callers` for every tool, so a direct tool given either (one made without `defineTool`)
-// loses it and is offered to the model. The rest stays as it was given (`replay`, `structuredOutputSchema`,
-// `parameters`, `cancel`).
+// How the harness installs a tool, a kind part's or an always-installed extension's (target §6).
+// Behind code mode (Durable's `deferred` and `callers: ["tools"]`) unless it says `direct`.
+// A `scope: "main"` tool is refused in a subagent's conversation whoever calls it: a script's nested call runs in its
+// caller's conversation. The harness owns `deferred` and `callers` for every tool, so a direct tool given either (one
+// made without `defineTool`) loses it and is offered to the model.
 
 import { forbidden } from "@earendil-works/p4/v1";
 import type { Extension } from "@earendil-works/p4/v1/worker";

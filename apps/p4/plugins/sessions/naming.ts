@@ -1,13 +1,8 @@
-// A session named from its first message, on its worker (target §9, "A session's name"; Durable §2.1, §9.3): while
-// the server says the session keeps a stand-in name (`OwnAgent.naming`), the worker finds its main conversation's first
-// input (the main one as the settings name it, read again from its start when they name another), as Durable committed it, and hands the server the name it gives (`OwnAgent.name`; the server renames the
-// session if its name is still the stand-in, `first-message-name.ts`). Whoever sent the input, by whatever path: a
-// person's send, another session's agent's. It follows the main conversation's view (the one follow the transcript's
-// readers share, `Followed`) and reads the entries it has not read yet, oldest first, each once, up to the first input;
-// a failure throws, and the routine runs again after its backoff, as it does on the worker's next start (an input
-// committed before a crash still names the session). The name: the said text (mentions as their words), each run of
-// whitespace and control characters one space (a name is stored text, which refuses NUL), trimmed, its first 100
-// characters, never half a surrogate pair (p2's automatic title).
+// A session named from its first message, on its worker (target §9, "A session's name").
+// The server renames the session only while its name is still the stand-in. The first input counts whoever sent it, by
+// whatever path. A failure throws and the routine runs again after its backoff, as on the worker's next start: an input
+// committed before a crash still names the session. Control characters become spaces since a name is stored text,
+// which refuses NUL; it is cut at 100 characters, never inside a surrogate pair.
 
 import {
 	type Context,
@@ -19,7 +14,7 @@ import {
 	until,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { type ConversationKey, conversationId, INPUT_ENTRY, saidParts } from "@earendil-works/p4/v1/harness";
+import { type ConversationKey, conversationId, inputAuthor, saidParts } from "@earendil-works/p4/v1/harness";
 import {
 	type Conversation,
 	type ConversationView,
@@ -101,7 +96,7 @@ async function firstSaid(
 	}
 }
 
-/** How many characters a name from a first message keeps (p2's). */
+/** How many characters a name from a first message keeps. */
 export const FIRST_MESSAGE_NAME_MAX = 100;
 
 /** The name `said` gives (see the file's head); `""` when it says nothing. */
@@ -150,7 +145,8 @@ async function firstInput(
 	do {
 		const page = await conversation.entries({ order: "ascending", ...from }, PAGE, cursor, ctx);
 		for (const entry of page.items) {
-			if (entry.kind === INPUT_ENTRY) return { kind: "found", said: saidOf(entry) };
+			// A person's message or a drawn input (a webhook's news, a page's send): any input the harness placed.
+			if (inputAuthor(entry) !== undefined) return { kind: "found", said: saidOf(entry) };
 			last = entry.id;
 		}
 		cursor = page.next;

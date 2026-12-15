@@ -1,7 +1,5 @@
-// The Pi Roam intro's drawing (`intro.tsx` plays it): pi.dev's block logo, the same board, pieces, palette and bevels
-// as its home page's hero logo, with each piece flying in from a corner (clockwise from the bottom left), the bottom
-// row clearing into "Pi"; the word takes the Pi symbol's colors, moves left, and "ROAM" appears beside it as the Pi
-// logo's lettering would set it ("PI" in the brand's horizontal lockup): the brand's wordmarks are Marcellus outlines,
+// The Pi Roam intro's drawing (`intro.tsx` plays it): pi.dev's block logo built from the corners, then "Pi ROAM".
+// The board, pieces, palette and bevels are those of pi.dev's hero logo. The brand's wordmarks are Marcellus outlines,
 // so "ROAM" is Marcellus's outlines too, as path data (no font), at the lockup's size, gap and tracking. Pure drawing:
 // a frame is the cells and how many letters show, painted on a 2D canvas context.
 

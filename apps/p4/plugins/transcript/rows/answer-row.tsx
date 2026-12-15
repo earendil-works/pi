@@ -1,15 +1,6 @@
-// The agent's answer (Max's Answer spec; Ramiz's 4d05188c9 in p3): Elanor's Markdown (`AnswerMarkdown`) in an
-// article of its own, never a `Message` (Max's Message spec: "For the agent's answer: use Markdown instead"; a Message
-// is what was said to the model), its text only (its thinking is its run's line, `activity-row.tsx`), and below a
-// finished answer the answer's own foot: Copy answer, Quote (when the host quotes into its composer: `onQuote`) at the
-// start, its time at the end; a press on them leaves the focus where it is. A note between steps has no footer. The
-// streaming answer is the same row, keyed as its committed entry will be, its text from the live slice (nothing before
-// its first words): only it re-renders per frame, and its Markdown treats only its last block as growing. Its mentions
-// (paths, known labels) show as chips, but in the block still being written, which shows them as written. An answer
-// that arrives while the reader watches is written in letter by letter (`WrittenIn`, the Text reveal spec), its foot
-// fading in once its last letter shows; one there before shows at once. A turn's answer with nothing before it stands
-// where its run's line waited (`alone`, `in-place.ts`): at least the line's height, its first line in the middle of
-// it, fading in over a copy of that line fading out when the line was on screen.
+// The agent's answer (Max's Answer spec): Elanor's Markdown in an article of its own, never a `Message` (a Message is
+// what was said to the model). The streaming answer is the same row, keyed as its committed entry will be: only it
+// re-renders per frame, and its Markdown treats only its last block as growing.
 
 import { CopyButton, IconButton, TextReveal } from "@earendil-works/elanor-react";
 import { type EpochMs, epochOf } from "@earendil-works/p4/v1";
@@ -83,9 +74,9 @@ export function StreamingRow(props: { readonly id: string; readonly alone: strin
 
 /**
  * A press on an action of an answer's foot leaves the focus where it is (the composer: on a phone the keyboard stays
- * up, which a copy closed), and the button does not keep it. Both the pointer's press and the mouse's: iOS moves the
- * focus at the mouse event it makes after a tap, which a pointer's leaves alone (Ramiz's 4d05188c9). A key still
- * presses the button when it has the focus.
+ * up, which a copy would close), and the button does not keep it. Both the pointer's press and the mouse's: iOS moves
+ * the focus at the mouse event it makes after a tap, which a pointer's leaves alone. A key still presses the button
+ * when it has the focus.
  */
 const keepFocus = (event: { preventDefault(): void }): void => event.preventDefault();
 

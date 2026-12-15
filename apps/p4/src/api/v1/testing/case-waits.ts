@@ -1,8 +1,8 @@
-// The waits of each running case of `node --test` (`within` and `eventually`, `waits.ts`; the browser driver's,
-// `browser.ts`), so a case that stopped in a wait names its own and ends them, never those of a case running beside it
-// (a `concurrency: true` suite). A wait belongs to the case whose body begins it, also in its `t.after` and after
-// awaits (Node 26's `getTestContext`); one begun in a hook (where that answers the suite), or outside the runner, belongs
-// to none and is not kept.
+// The waits of each running case of `node --test`, kept per case.
+// A case that stopped in a wait names and ends its own, never those of a case running beside it (a `concurrency: true`
+// suite). A wait belongs to the case whose body begins it, also in its `t.after` and after awaits (Node 26's
+// `getTestContext`); one begun in a hook (where that answers the suite), or outside the runner, belongs to none and is
+// not kept.
 
 import type { TestContext } from "node:test";
 import * as nodeTest from "node:test";

@@ -83,9 +83,9 @@ import { Makes } from "./makes.ts";
 import type { Mark } from "./marks.ts";
 import { MovedUses, MoveReport } from "./moves.ts";
 import { PersonGroup } from "./person.ts";
-import type { AgentsSource, PickCursor, Picked } from "./picker.ts";
 import { thingsPlugin } from "./plugin.ts";
 import type { PathAsker } from "./presence-paths.ts";
+import type { MovePulseSource } from "./pulses.ts";
 import type { RolePlacesSource } from "./role-places.ts";
 import { Role, Rung } from "./rungs.ts";
 import type { Selection } from "./selection-spec.ts";
@@ -316,8 +316,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// (the sign-in plugin's `PeopleSignIns.endSignIns`). 9: `checkRecordThing` (named for what it checks). 10:
 	// `renameGroup` and `removeGroup`. 11: `removeMember` takes the caller, checked at the write's turn. 12: a person's
 	// group row's `home`. 13: `make`'s `key`. 14: `setOwner`. 15: `make`'s `fixed`. 16: `beginRestore`, `endRestore`,
-	// `markRestoreStuck` and `stuckRestore`.
-	version: 16,
+	// `markRestoreStuck` and `stuckRestore`. 17: no `invitePreview` (the World's `InvitePreview` list answers it).
+	version: 17,
 	params: {},
 	members: {
 		things: queries(ThingRow, {
@@ -550,26 +550,6 @@ export const ThingsStore = thingsPlugin.local("store", {
 		 * `workspace` and the group's manager check, asked at the write's turn; refused for none.
 		 */
 		removeGroup: method(obj({ workspace: WorkspaceId, group: GroupId, caller: opt(Caller) })),
-		/**
-		 * What a newcomer coming in by an invite like this would get on each thing at `workspace` the caller is let in on
-		 * (Share's invite preview; see `Workspace.invitePreview`): the link's rung at `workspace` or on `target`, with the
-		 * rows of `group`; and, apart, the things implementing `agentsOn` the place's own agents (a session's) work on now. Checked as `createInvite`
-		 * is (Share there, Admin on the thing, the group's manager); nothing written.
-		 */
-		invitePreview: method(
-			obj({
-				workspace: WorkspaceId,
-				target: opt(ThingId),
-				role: Rung,
-				group: opt(GroupId),
-				agentsOn: opt(KindName),
-				caller: opt(Caller),
-			}),
-			obj({
-				things: arr(obj({ thing: ThingId, ticks: arr(str()) })),
-				agents: arr(ThingId),
-			}),
-		),
 		/**
 		 * Writes an invite link to `workspace`, or to `target`'s thing there (target §10; see `Workspace.invite`): giving
 		 * `role`, for `uses` (1 when left out), valid `expires` ms (7 days when left out), joining `group`, made by `by` (a
@@ -806,6 +786,19 @@ export const WorkspaceKindOf = thingsPlugin.local("workspace-kind", {
 });
 
 /**
+ * Whether a workspace of workspace kind `kind` exists in this Pi, live or archived, not removed (one below a removed
+ * workspace counts as removed): `Things.hasWorkspaceOfKind`'s rule, live (target §20, "The backup restores only a new
+ * Pi": the onboarding follows it while it offers a restore). Read again by the method's rule at each commit that may
+ * change it: a line of the kind made, archived or restored, any line removed (a cut) or an archived one. Server code
+ * only.
+ */
+export const HasWorkspaceOfKind = thingsPlugin.local("has-workspace-of-kind", {
+	version: 1,
+	params: { kind: KindName },
+	members: { exists: bool() },
+});
+
+/**
  * Persons for other plugins' server code (target §10), a facade over the things store's (ERNDL-1290): their names, and
  * the people writes a sign-in makes (a person made by a provider, a provider's groups, an invite link redeemed and
  * spent, the machine's owner). Trusted: server code only.
@@ -950,16 +943,6 @@ export type AccessHandle = {
 		context: Context,
 	): Promise<FollowAttachment<readonly unknown[]> | undefined>;
 	/**
-	 * A page of the agents a picker offers, read now (`source`: where, for whom, what was searched): at most `count` of
-	 * the agents' walk from `after`, with where it stopped; `undefined` once ended.
-	 */
-	agents(
-		source: AgentsSource,
-		after: PickCursor | undefined,
-		count: number,
-		context: Context,
-	): Promise<Picked | undefined>;
-	/**
 	 * Attaches to a keyed value for a caller (`source`: where one target sits, `Locate`; a Share list's head), live;
 	 * `undefined` once ended.
 	 */
@@ -1017,6 +1000,24 @@ export type AccessHandle = {
 		observer: FollowObserver<unknown>,
 		context: Context,
 	): Promise<FollowAttachment<boolean> | undefined>;
+	/**
+	 * Attaches to the pulse of workspace kind `kind`'s lines (`HasWorkspaceOfKind`, `pulses.ts`): a count raised at each
+	 * commit that may change whether a workspace of the kind stands; `undefined` once ended.
+	 */
+	kindPulse(
+		kind: KindName,
+		observer: FollowObserver<unknown>,
+		context: Context,
+	): Promise<FollowAttachment<number> | undefined>;
+	/**
+	 * Attaches to the pulse of move `source` (`MovePreview`, `pulses.ts`): a count raised at each commit that can change
+	 * its report; `undefined` once ended.
+	 */
+	movePulse(
+		source: MovePulseSource,
+		observer: FollowObserver<unknown>,
+		context: Context,
+	): Promise<FollowAttachment<number> | undefined>;
 	/** Pi's id: fixed for the store's life (`Workspace { workspace: "" }` holds Pi). */
 	pi(): WorkspaceId;
 	/** Attaches to `workspace`'s line as `Workspace.info` shows it (`null`: none); `undefined` once ended. */

@@ -1,20 +1,14 @@
-// What `ControlPlugins` shows as `failures`: one entry per host that runs (the base's server, its page, each session's
-// worker, told apart by a tagged identity, so a session named `server` is a session), holding exactly what that host
-// last reported. Every report a host makes is its complete list of the plugins failing there against the set it was
-// told to run: a start's (the server's load, the page's first set of web scripts, a worker's `ready`), each step's of
-// an apply (the server's reload, the page's publication, a worker's reload, or a worker's skip when it already runs the
-// set, which reports nothing failing), so the latest report replaces the entry and nothing else edits it. A plugin no
-// longer in the set is in no later report; a host started after a step keeps its own start's report. A worker's exit
-// removes its entry. Each worker report carries the number of the worker that made it (the server's clock at its start:
-// a session's next worker has a higher one), and reports of two workers of a session may arrive in any order (a wrap's
-// channels): the entry keeps the highest number seen, a report of a lower one (a late report of a worker that crashed
-// or was replaced, its `ready` included) is dropped, and the exit of the current number removes the entry and the
-// number with it. A dead worker's late `ready` after its successor also exited is shown again, but its own late
-// `exited` follows it (one worker's reports keep their order) and removes it: nothing stays behind. The list is
-// published only when it changed: a host came or went, an entry moved, or its list changed (compared plugin by plugin,
-// line by line); a session's next worker with its predecessor's list, its entry last already, only raises the number
-// kept beside it. The last apply's record is history and is never read here. The base's entries change in the base's
-// own calls; a worker's through the runner's reports (`ServerRuntime.workerReported`).
+// What `ControlPlugins` shows as `failures`: one entry per host that runs, holding exactly what it last reported.
+// Hosts are told apart by a tagged identity, so a session named `server` is a session. Every report is the host's
+// complete list against the set it was told to run, so the latest replaces the entry and nothing else edits it.
+//
+// Reports of two workers of a session may arrive in any order (a wrap's channels): each carries its worker's number
+// (the server's clock at its start), the entry keeps the highest seen and drops a lower one, and the exit of the
+// current number removes the entry and the number. A dead worker's late `ready` after its successor also exited shows
+// again, but its own late `exited` follows it (one worker's reports keep their order) and removes it: nothing stays
+// behind.
+//
+// The list is published only when it changed. The last apply's record is history and is never read here.
 
 import type { FailedPlugin, HostFailures, LoadReport, RunningHost } from "@earendil-works/p4/v1";
 import type { WorkerIncarnation, WorkerPluginsReport } from "@earendil-works/p4/v1/server";

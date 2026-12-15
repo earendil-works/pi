@@ -1,5 +1,5 @@
 // "Edit where it lives ›" on a thing from above's Settings face (`thing-settings.tsx`, target §18 `Settings`) in a
-// browser on the real store, at the desktop's and the phone's widths: shown where the reader may see the thing at its
+// browser on the real store, at the desktop's width (the phone's on page stand-ins): shown where the reader may see the thing at its
 // place, it opens the thing's Settings face there in one push, and Back returns to the face it left (the probe page has
 // no page decision: the open pushes the arrival address, which a page with the chrome replaces with the full one); a
 // reader who may not see the thing's place (an Editor of Team only: Pi is inert to her) isn't offered it. In an app
@@ -9,17 +9,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
-import { BROWSER_SKIP, DESKTOP, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, pageWorld } from "@earendil-works/p4/v1/testing";
 import { at, historyMoves, press, recordHistory, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { inPi } from "./share-page.ts";
 
 /** The link. */
 const LINK = "[data-things-where-it-lives]";
 
-for (const [form, viewport] of [
-	["desktop", DESKTOP],
-	["phone", PHONE],
-] as const) {
+// The desktop's runs; the phone's are on page stand-ins (`settings-home.stand-ins.test.tsx`, ERNDL-1768).
+for (const [form, viewport] of [["desktop", DESKTOP]] as const) {
 	describe(`Edit where it lives (${form})`, { skip: BROWSER_SKIP }, () => {
 		it("opens a thing from above's Settings face where it lives in one push; Back returns", async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });

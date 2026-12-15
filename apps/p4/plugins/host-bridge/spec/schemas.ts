@@ -1,5 +1,5 @@
-// The wire format's schemas (`README.md`, "Messages" and "Values"), one source for both sides: the page reads the host's
-// messages with `readHostMessage`, and a host follows `readPageMessage` (the reference host runs it).
+// The wire format's schemas (`README.md`, "Messages" and "Values"), one source for both sides: the page reads the
+// host's messages with `readHostMessage`, and a host follows `readPageMessage` (the reference host runs it).
 
 import {
 	arr,

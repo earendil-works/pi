@@ -1,0 +1,269 @@
+// A version as its frame loads it (`frame.ts`) and the widget route serving it (`server.ts`) on a real server: the bridge
+// goes at the top of the head, else after the doctype, else first, the stored HTML otherwise unchanged, and says the
+// widget's own address as `widget` in an error (one error, one text, however often the widget opens); `frame` answers
+// a one-time address of the version for the calling person's sign-in (refused without one, and for a version the widget
+// doesn't have); the route answers the framed HTML under the widget's own CSP (sandboxed with scripts, no same origin,
+// framed only by the Pi's page, and by the Radius shell around it when a relay names one), once per address, 403 for a
+// person without Read and 400 for a malformed address. The bridge says when it listens, runs the code its parent
+// sends (from its parent only) and posts the answer as JSON; `pi.send` posts a value and settles as its parent says.
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { createContext, runInContext } from "node:vm";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	isChordError,
+	type P4Principal,
+	type Reference,
+	type SignInId,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { makeThing, Things } from "@earendil-works/p4/v1/server";
+import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
+import { person, type TestServer, testServer, thingsStore } from "@earendil-works/p4/v1/testing";
+import { RELAY_HEADER, SECRET, SHELL } from "../../../test/plugins/relay-probe/server.ts";
+import { BY, type Person } from "../../../test/things/kind-server.ts";
+import { SEND_MAX, type WidgetId, WidgetKind } from "../contract.ts";
+import { framedPage } from "../frame.ts";
+import { framePath } from "../own.ts";
+
+/** The bridge's script tag's start, as `framedPage` writes it. */
+const BRIDGE = "<script>(() => {";
+
+describe("framedPage", () => {
+	it("puts the bridge at the top of the head, else after the doctype, else first, leaving the rest as stored", () => {
+		const withHead = '<!doctype html><html><head lang="en"><title>t</title></head><body>b</body></html>';
+		const framed = framedPage(withHead);
+		assert.ok(framed.startsWith(`<!doctype html><html><head lang="en">${BRIDGE}`));
+		assert.ok(framed.endsWith("</script><title>t</title></head><body>b</body></html>"));
+		assert.ok(framedPage("<!DOCTYPE html>\n<p>x</p>").startsWith(`<!DOCTYPE html>${BRIDGE}`));
+		assert.ok(framedPage("<p>x</p>").startsWith(BRIDGE));
+		assert.ok(framedPage("<p>x</p>").endsWith("</script><p>x</p>"));
+	});
+});
+
+/**
+ * What the bridge posts when widget `href` throws an error with `stack` once: it runs as a framed widget runs it, in a
+ * context of its own (its own `Error`, as a widget has), its parent stubbed.
+ */
+function postedFor(href: string, stack: string): readonly { readonly kind: string; readonly text?: string }[] {
+	const posted: { kind: string; text?: string }[] = [];
+	const listeners = new Map<string, (event: object) => void>();
+	const script = /<script>([\s\S]*?)<\/script>/.exec(framedPage("<head></head>"))?.[1] ?? "";
+	const widget = createContext({
+		location: { href },
+		parent: { postMessage: (message: { kind: string; text?: string }) => posted.push(message) },
+		console: { error: () => {} },
+		addEventListener: (type: string, listener: (event: object) => void) => listeners.set(type, listener),
+		document: { readyState: "complete", documentElement: null, body: null },
+		ResizeObserver: class {},
+		stack,
+	});
+	runInContext(script, widget);
+	const error: unknown = runInContext("Object.assign(new Error('drawChart is not defined'), { stack })", widget);
+	listeners.get("error")?.({ error, message: "drawChart is not defined", filename: href, lineno: 62, colno: 5 });
+	return posted.filter(({ kind }) => kind === "error");
+}
+
+describe("the bridge", () => {
+	it("says the widget's own address as `widget`: one error is one text however often the widget is opened", () => {
+		const first = "http://127.0.0.1:55101/x/pi.html-widgets/frame/w/p/2?token=one";
+		const second = "http://127.0.0.1:55101/x/pi.html-widgets/frame/w/p/2?token=two";
+		const stack = (href: string) => `ReferenceError: drawChart is not defined\n    at ${href}:62:5`;
+		const [a] = postedFor(first, stack(first));
+		const [b] = postedFor(second, stack(second));
+		assert.equal(a?.text, b?.text);
+		assert.match(a?.text ?? "", /at widget:62:5/);
+		assert.doesNotMatch(a?.text ?? "", /token=/);
+	});
+});
+
+/** The bridge running as a framed widget runs it, in a context of its own, its parent stubbed: what it posts, and a way to post to it. */
+function bridgeIn() {
+	const posted: Record<string, unknown>[] = [];
+	const listeners = new Map<string, (event: object) => void>();
+	const parent = { postMessage: (message: Record<string, unknown>) => posted.push(message) };
+	const script = /<script>([\s\S]*?)<\/script>/.exec(framedPage("<head></head>"))?.[1] ?? "";
+	const widget = createContext({
+		location: { href: "http://127.0.0.1/x/pi.html-widgets/frame/w/p/1?token=t" },
+		parent,
+		console: { error: () => {} },
+		addEventListener: (type: string, listener: (event: object) => void) => listeners.set(type, listener),
+		document: { readyState: "complete", documentElement: null, body: null },
+		ResizeObserver: class {},
+	});
+	runInContext(script, widget);
+	return {
+		posted,
+		widget,
+		/** Posts `data` to the bridge from `source` (its parent unless given). */
+		post: (data: object, source: object = parent) => listeners.get("message")?.({ source, data }),
+	};
+}
+
+/** Lets the bridge's async work run. */
+const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+describe("the bridge's calls", () => {
+	it("says it listens, runs the code its parent sends as an async function's body, and posts its answer as JSON", async () => {
+		const bridge = bridgeIn();
+		assert.ok(bridge.posted.some(({ kind }) => kind === "ready"));
+		bridge.post({ channel: "pi.html-widgets", kind: "run", id: "a", code: "return { n: 1 + 1 }" });
+		bridge.post({ channel: "pi.html-widgets", kind: "run", id: "b", code: "throw new Error('nope')" });
+		// Another window's message (the widget's own iframe, a script of the widget) runs nothing.
+		bridge.post({ channel: "pi.html-widgets", kind: "run", id: "c", code: "return 1" }, {});
+		await settled();
+		const answers = bridge.posted.filter(({ kind }) => kind === "answer");
+		// A copy: the bridge made it in its own context, whose objects have their own prototypes.
+		assert.deepEqual(
+			{ ...answers[0] },
+			{ channel: "pi.html-widgets", kind: "answer", id: "a", ok: true, json: '{"n":2}' },
+		);
+		assert.deepEqual([answers[1]?.id, answers[1]?.ok], ["b", false]);
+		assert.match(String(answers[1]?.error), /nope/);
+		assert.equal(answers.length, 2);
+	});
+
+	it("gives the widget pi.send: posts the value as JSON, settles as its parent says it was delivered", async () => {
+		const bridge = bridgeIn();
+		const sent = runInContext("pi.send({ picked: ['a'] })", bridge.widget) as Promise<void>;
+		const send = bridge.posted.find(({ kind }) => kind === "send");
+		assert.equal(send?.json, '{"picked":["a"]}');
+		bridge.post({ channel: "pi.html-widgets", kind: "sent", id: send?.id, ok: true });
+		await sent;
+		const refused = runInContext("pi.send(1)", bridge.widget) as Promise<void>;
+		const second = bridge.posted.filter(({ kind }) => kind === "send")[1];
+		bridge.post({ channel: "pi.html-widgets", kind: "sent", id: second?.id, ok: false, error: "no session" });
+		await assert.rejects(refused, /no session/);
+		// A value past SEND_MAX is refused at once: nothing posted, nothing left waiting.
+		const sends = bridge.posted.filter(({ kind }) => kind === "send").length;
+		const long = runInContext(`pi.send("x".repeat(${SEND_MAX}))`, bridge.widget) as Promise<void>;
+		await assert.rejects(long, /at most/);
+		assert.equal(bridge.posted.filter(({ kind }) => kind === "send").length, sends);
+	});
+});
+
+/** A test relay framed by a shell, as the Radius plugin's relay is (`test/plugins/relay-probe`). */
+const RELAY_PROBE = fileURLToPath(new URL("../../../test/plugins/relay-probe/", import.meta.url));
+
+let server: TestServer;
+let pi: WorkspaceId;
+let widget: WidgetId;
+
+/** A widget's HTML. */
+const HTML = "<!doctype html><html><head></head><body><p>hi</p></body></html>";
+
+beforeEach(async () => {
+	server = await testServer({ plugins: [RELAY_PROBE] }, context);
+	await server.host.root(async (ctx) => {
+		pi = (await thingsStore(server.host, ctx)).pi;
+		const things = await ctx.get(Things, {});
+		widget = (
+			await makeThing(things, WidgetKind, { workspace: pi, name: "Chart", input: { html: HTML }, by: BY }, ctx)
+		).thing;
+	}, context);
+});
+
+afterEach(() => server.close(context));
+
+/** `who` with a real sign-in of the sign-in plugin's (a one-time address signs in as one). */
+async function signedIn(who: Person): Promise<Person & { readonly signIn: SignInId }> {
+	const { signIn } = await server.host.root(
+		async (ctx) =>
+			(await ctx.get(SignIns, {})).issue(
+				{
+					person: who.person,
+					name: who.name,
+					provider: "test",
+					subject: who.person,
+					label: "test",
+					kind: "browser",
+				},
+				ctx,
+			),
+		context,
+	);
+	return { ...who, signIn };
+}
+
+/** Runs `fn` with the widget held in Pi as `who` on the server. */
+function as<T>(
+	who: P4Principal,
+	fn: (ref: Reference<typeof WidgetKind.contract>, ctx: Ctx<P4Principal>) => Promise<T>,
+) {
+	return server.host.root(
+		async (ctx) => fn(await ctx.get(WidgetKind.contract, { workspace: pi, thing: widget }), ctx),
+		context,
+		{
+			principal: who,
+		},
+	);
+}
+
+/** A GET of `path` on the server. */
+const get = (path: string, headers: Record<string, string> = {}) =>
+	fetch(`http://127.0.0.1:${server.port}${path}`, { headers });
+
+describe("the widget route", () => {
+	it("serves a version framed, sandboxed with scripts under its own CSP, once per address", async () => {
+		const ann = await signedIn(await person(server, { name: "Ann", in: [pi] }, context));
+		const { version, url } = await as(ann, (ref, ctx) => ref.frame!({}, ctx));
+		assert.equal(version, 1);
+		assert.ok(url.startsWith(framePath(pi, widget, 1)));
+		const shown = await get(url);
+		assert.equal(shown.status, 200);
+		assert.equal(await shown.text(), framedPage(HTML));
+		const csp = shown.headers.get("content-security-policy") ?? "";
+		assert.match(csp, /(^|; )default-src 'none'(;|$)/);
+		assert.match(csp, /(^|; )sandbox allow-scripts allow-modals(;|$)/);
+		assert.doesNotMatch(csp, /allow-same-origin/, "an origin of its own");
+		assert.match(csp, /(^|; )frame-ancestors 'self'(;|$)/);
+		assert.equal(shown.headers.get("x-frame-options"), "SAMEORIGIN");
+		assert.equal((await get(url)).status, 401, "used up");
+	});
+
+	it("names a relay's shell in frame-ancestors, since every ancestor is checked; no X-Frame-Options then", async () => {
+		const ann = await signedIn(await person(server, { name: "Ann", in: [pi] }, context));
+		const { url } = await as(ann, (ref, ctx) => ref.frame!({}, ctx));
+		const relayed = await get(url, { "x-forwarded-for": "203.0.113.9", [RELAY_HEADER]: SECRET });
+		assert.equal(relayed.status, 200);
+		const csp = relayed.headers.get("content-security-policy") ?? "";
+		assert.match(csp, new RegExp(`(^|; )frame-ancestors 'self' ${SHELL}(;|$)`));
+		assert.match(csp, /(^|; )sandbox allow-scripts allow-modals(;|$)/);
+		assert.equal(relayed.headers.get("x-frame-options"), null, "frame-ancestors alone speaks");
+	});
+
+	it("refuses a frame to a caller without a sign-in, and for a version the widget doesn't have", async () => {
+		const ann = await person(server, { name: "Ann", in: [pi] }, context);
+		await assert.rejects(
+			as(ann, (ref, ctx) => ref.frame!({}, ctx)),
+			(error) => isChordError(error) && error.code === "forbidden",
+		);
+		const signed = await signedIn(ann);
+		await assert.rejects(
+			as(signed, (ref, ctx) => ref.frame!({ version: 2 }, ctx)),
+			(error) => isChordError(error) && error.code === "invalid",
+		);
+	});
+
+	it("answers 403 to a person who lost Read, and 400 to a malformed address", async () => {
+		const ann = await signedIn(await person(server, { name: "Ann", in: [pi] }, context));
+		const { url } = await as(ann, (ref, ctx) => ref.frame!({}, ctx));
+		await server.host.root(async (ctx) => {
+			const things = await thingsStore(server.host, ctx);
+			const party = { kind: "person", person: ann.person } as const;
+			await things.setRole({ workspace: pi, thing: widget, party, role: "none", source: BY, by: BY }, ctx);
+		}, context);
+		assert.equal((await get(url)).status, 403);
+		// An address signed in for a malformed path: the route's own check answers.
+		const bo = await signedIn(await person(server, { name: "Bo", in: [pi] }, context));
+		const malformed = await server.host.root(
+			async (ctx) =>
+				(await ctx.get(SignIns, {})).urlToken({ signIn: bo.signIn, path: `${framePath(pi, widget, 1)}x` }, ctx),
+			context,
+		);
+		assert.equal((await get(malformed.url)).status, 400);
+	});
+});

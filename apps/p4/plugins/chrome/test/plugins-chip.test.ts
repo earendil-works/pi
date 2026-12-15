@@ -1,7 +1,7 @@
 // The owner's Plugins chip (`plugins-chip.tsx`) in a browser, on p4's real `pi.control.plugins`: a
 // loaded plugin of the user root edited shows "1 plugin changed" to the owner, an apply that builds it clears the chip,
 // a failed build shows "Apply failed", its accessible name (a person who isn't an owner sees no chip and never holds
-// `pi.control.plugins`: `plugins-chip.test.tsx`, ERNDL-1768); a person made an owner sees it live on their open page, and it goes
+// `pi.control.plugins`: `plugins-chip.stand-ins.test.tsx`, ERNDL-1768); a person made an owner sees it live on their open page, and it goes
 // live when the flag is taken; under a framing host's link base the chip's `href` is under it.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 

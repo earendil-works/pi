@@ -1,8 +1,6 @@
-// What a session's agents may do to the server (target §21, "Plugins"; target §6, "The control plugin's tools"):
-// `pi.control.agent-plugins { session }`, the object the control plugin's worker tools call. Its `apply()` is the base's
-// one apply path, as `p4 apply` is, and its `restart()` restarts a supervised server, both only while the session's
-// agents hold Work on This device: the power of a shell on the server's machine. Not in the contract: only
-// the control plugin's own worker facet holds it.
+// What a session's agents may do to the server (`pi.control.agent-plugins { session }`, target §21): apply and
+// restart, only while the session's agents hold Work on This device: the power of a shell on the server's machine.
+// Not in the contract: only the control plugin's own worker facet holds it.
 
 import { ApplyRecord, arr, EpochMs, method, obj, Server, SessionId, type Static, str } from "@earendil-works/p4/v1";
 import { controlPlugin } from "./plugin.ts";

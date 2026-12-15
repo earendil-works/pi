@@ -35,7 +35,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
-import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
+import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import { callerKey, OneThing, Things } from "@earendil-works/p4/v1/server";
 import { MachineHosts } from "@earendil-works/p4/v1/server/environments";
 import {
@@ -173,7 +173,7 @@ describe("making a session", () => {
 		const ann = await s.n.person("Ann");
 		const provider = ids.thing(
 			await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context),
-			ModelProviderV1,
+			ModelProviderV2,
 		);
 		const MODEL = { provider, model: ids.model("faux-1"), thinking: "medium" } as const;
 		await piDefaults({ model: MODEL, location: null, shared: true, opensWith: null });
@@ -187,7 +187,7 @@ describe("making a session", () => {
 		const ann = await s.n.person("Ann");
 		const provider = ids.thing(
 			await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context),
-			ModelProviderV1,
+			ModelProviderV2,
 		);
 		const far = { provider, model: ids.model("faux-1"), thinking: "medium" } as const;
 		const near = { provider, model: ids.model("faux-thinking"), thinking: "low" } as const;
@@ -223,7 +223,7 @@ describe("making a session", () => {
 		const ann = await s.n.person("Ann");
 		const provider = ids.thing(
 			await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context),
-			ModelProviderV1,
+			ModelProviderV2,
 		);
 		const rows = async () => (await s.store.agents.all.page({}, 100, context)).items.length;
 		const before = await rows();
@@ -312,8 +312,8 @@ describe("making a session", () => {
 		assert.ok((await s.n.granted(ann, secret!, agent)).includes("stop"), "its maker: Admin");
 		assert.deepEqual(
 			await ticksOn(secret!, agent, { kind: "worker", session: secret! }),
-			["archive", "configure", "read"],
-			"its own agents in it: Configure",
+			["archive", "configure", "read", "spawn"],
+			"its own agents in it: Configure and Spawn",
 		);
 		await assert.rejects(s.n.granted(bob, secret!, agent), "Bob, an Editor from above: nothing");
 		// An Admin row from above passes Private.
@@ -464,11 +464,11 @@ describe("a session's own agents and a setup agent (ERNDL-1503)", () => {
 		);
 		const session = await s.session("S", {}, p);
 		const agents: P4Principal = { kind: "worker", session };
-		// Configure on their own agent thing.
+		// Configure and Spawn on their own agent thing.
 		assert.deepEqual(
 			await ticksOn(session, await s.agentOf(session), agents),
-			["archive", "configure", "read"],
-			"own agents configure their agent thing",
+			["archive", "configure", "read", "spawn"],
+			"own agents configure their agent thing and spawn subagents",
 		);
 		await onWorkspace(
 			s,

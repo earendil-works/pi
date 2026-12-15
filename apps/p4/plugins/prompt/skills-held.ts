@@ -1,12 +1,9 @@
-// The skills lists a session's worker holds: one `SkillsList` per location a conversation of the session works at now
-// (the open harness's `locations`, followed by the worker facet's object), held as the session's agents (the machine
-// rule: Work on the machine) in a child of the skills part's effect context, so a hold ends with it, and its skills
-// followed for as long as it is held. A location appearing is held at once (a move warms the new place's list), one
-// left is let go: its child context ends, so nothing of it stays (a move back and forth keeps no listener per move). The server finds the skills and follows them (a
-// skill created or removed changes the list); the worker only reads what arrived last: the prompt's section and the
-// `@` mention's expansion ask for the list of a conversation's location, waiting for its first look. A location asked
-// for before the follower heard of it (a run pinned before `locations` changed) is held at once, kept by the next sync
-// if a conversation works there.
+// The skills lists a session's worker holds: one `SkillsList` per location a conversation of the session works at now.
+// Each is held as the session's agents (the machine rule: Work on the machine) in a child of the skills part's effect
+// context, so a hold ends with it. A location appearing is held at once (a move warms the new place's list); one left
+// is let go with its child context, so a move back and forth keeps no listener per move. The server finds and follows
+// the skills; the worker only reads what arrived last. A location asked for before the follower heard of it (a run
+// pinned before `locations` changed) is held at once, kept by the next sync if a conversation works there.
 
 import {
 	awaitWithContext,
@@ -45,7 +42,7 @@ export class SkillsHeld {
 		this.#harness = harness;
 	}
 
-	/** Holds a list for each location of `locations` not held, lets go of those no conversation works at any more. */
+	/** Holds a list for each location of `locations` not held, lets go of those no conversation works at now. */
 	sync(locations: Readonly<Record<ConversationKey, Location>>): void {
 		this.#wanted = new Map(Object.values(locations).map((location) => [locationKey(location), location]));
 		this.#reconcile();

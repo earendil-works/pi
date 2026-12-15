@@ -1,5 +1,4 @@
-// The sign-in plugin's texts people see (decision 65): the providers' titles, what a sign-in link's page says and why
-// an End sign-ins was refused.
+// The sign-in plugin's texts people see: the providers' titles, a sign-in link's page and End sign-ins' refusals.
 
 import { signInPlugin } from "./plugin.ts";
 

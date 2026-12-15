@@ -25,13 +25,14 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { serveMarks, workspaceServer } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { ThingsStore, WorkspaceKinds } from "../../src/things/contract.server.ts";
+import { ids, within } from "@earendil-works/p4/v1/testing";
+import { HasWorkspaceOfKind, ThingsStore, WorkspaceKinds } from "../../src/things/contract.server.ts";
 import { partyKey } from "../../src/things/contract.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { TreeWrites } from "../../src/things/tree.ts";
 import type { World as TheWorld } from "../../src/things/world.ts";
 import { eventually } from "../until.ts";
+import { holdSweeps } from "./held-sweeps.ts";
 import { Board, FIXED_FACET, Fixture, resetFixed, TestArea, TestLeaf, TestRoom, TestSession } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 
@@ -575,5 +576,62 @@ describe("whether a workspace of a kind exists, not removed", () => {
 		// A standing one sorting after the cut ones is still found.
 		await workspace(pi, "Zed", AgentContainer.name);
 		assert.equal(await store.hasWorkspaceOfKind({ kind: AgentContainer.name }, context), true);
+	});
+
+	// Page audit round 2, §5.9: followed, for a new Pi's onboarding (backup's restore offer), instead of asked once.
+	it("follows it live: one made, archived, removed while archived, its parent removed before the sweep", async (t) => {
+		await w.host.root(async (ctx) => {
+			const kind = { kind: AgentContainer.name };
+			const ref = await ctx.get(HasWorkspaceOfKind, kind);
+			(await ref.exists.watch(ctx)).start(async () => {});
+			assert.equal(ref.exists.value, false, "none yet");
+			const team = await workspace(pi, "Team");
+			const cohort = await workspace(team, "Cohort", AgentContainer.name);
+			await until(ref.exists, (now) => now, within("one made", ctx));
+			await archive(team, cohort);
+			const fresh = await ctx.get(HasWorkspaceOfKind, kind);
+			assert.equal(fresh.exists.value, true, "an archived one counts");
+			fresh.release();
+			await store.removeWorkspace({ parent: team, workspace: cohort }, context);
+			await until(ref.exists, (now) => !now, within("the archived one removed", ctx));
+			await workspace(team, "Gone", AgentContainer.name);
+			await until(ref.exists, (now) => now, within("another made", ctx));
+			holdSweeps(t);
+			await store.removeWorkspace({ workspace: team }, context);
+			await until(ref.exists, (now) => !now, within("its parent removed, the sweep held", ctx));
+		}, context);
+	});
+
+	// Astra, M2 review: a value read again the same is not told again; the World pulses a restore once.
+	it("tells only a change of whether one exists, and pulses a restore once", async () => {
+		const team = await workspace(pi, "Team");
+		const cohort = await workspace(team, "Cohort", AgentContainer.name);
+		let pulses = 0;
+		const pulse = await engine.attachKindPulse(AgentContainer.name, {
+			advance: () => {
+				pulses++;
+			},
+			end: () => {},
+		});
+		await w.host.root(async (ctx) => {
+			const ref = await ctx.get(HasWorkspaceOfKind, { kind: AgentContainer.name });
+			assert.equal(ref.exists.value, true);
+			const told: boolean[] = [];
+			const gone = Promise.withResolvers<void>();
+			(await ref.exists.watch(ctx)).start(async (call) => {
+				if (call.kind !== "value") return;
+				told.push(call.value);
+				if (!call.value) gone.resolve();
+			});
+			await archive(team, cohort);
+			pulses = 0;
+			await archive(team, cohort, false);
+			assert.equal(pulses, 1, "one restore, one pulse");
+			await archive(team, cohort);
+			await store.removeWorkspace({ parent: team, workspace: cohort }, context);
+			await gone.promise;
+			assert.deepEqual(told, [false], "archived and restored it still exists: only its removal is told");
+		}, context);
+		pulse!.detach();
 	});
 });

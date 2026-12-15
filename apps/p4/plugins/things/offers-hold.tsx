@@ -1,22 +1,9 @@
-// The offers at a place on the page ("+ New", target §18): what `makes` offers the reader there as `Offer`s (each kind
-// with its plugin, interface and title as its plugin registered them on the page), narrowed to a kind or an
-// interface, and for an `override` kind the thing it would override (`overrideStateOf` over the place's things list:
-// the list is held only while `makes` holds an override kind, so a place without one pays nothing more). Shared by the
-// add sheet's list and step; a kind's title as the page names it (its icon: `names.ts`).
+// The offers at a place on the page ("+ New", target §18): what `makes` offers the reader there, as `Offer`s.
+// The place's things list is held only while `makes` holds an `override` kind: a place without one pays nothing more.
 
 import { type KindName, NO_KIND, ThingKindsView, ThingsList, type WorkspaceId } from "@earendil-works/p4/v1";
-import {
-	type ListKind,
-	MakeElsewhere,
-	type MakeElsewhereEntry,
-	ThingPages,
-	useHeld,
-	useMessageText,
-	useRegistry,
-	useWatch,
-	useWorkspace,
-	WorkspacePages,
-} from "@earendil-works/p4/v1/web";
+import { MakeElsewhere, useHeld, useMessageText, useRegistry, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { type ListKind, type MakeElsewhereEntry, ThingPages, WorkspacePages } from "@earendil-works/p4/v1/web/kit";
 import { type ReactNode, useCallback } from "react";
 import { type Above, type Offer, offersFrom } from "./add-offers.ts";
 import { ErrorLine } from "./error-line.tsx";

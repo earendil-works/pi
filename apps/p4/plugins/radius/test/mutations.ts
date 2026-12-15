@@ -16,13 +16,14 @@
 // account; only the owner's channels (by principal id and organization, whatever kind) are opened; once replaced the
 // link connects without `replace=1`; a response body goes within the relay's credit, a request body's parts are
 // credited once p4 took them, a head the relay would refuse fails only its channel; only the expected shell frames the
-// page; the sign-in route trusts its marks only on a request the relay admitted. This device's forwards: a private one
-// looks unknown to visitors and every one to anyone but the owner, p4's own port is never reached, another page's
-// WebSocket gets no owner's access, visitors hold at most so many channels and theirs end once the forward is private,
-// a redirect to the program's address points at the forward, and the device forwards only while remote access is on. A
-// Radius machine's forwards: only this Pi's tag makes a forward its, opening a port forwarded already changes that
-// forward, an agent without the feature can't forward. The channel, revocation and end-to-end cases need a pi-env
-// daemon (`P4_PI_ENV_DAEMONS` in a copy, which has no cargo build).
+// page; the sign-in route trusts its marks only on a request the relay admitted; a channel's end closes the loopback
+// socket it paused, reading p4's answer. This device's forwards: a private one looks unknown to visitors and every one
+// to anyone but the owner, p4's own port is never reached, another page's WebSocket gets no owner's access, visitors
+// hold at most so many channels and theirs end once the forward is private, a redirect to the program's address points
+// at the forward, and the device forwards only while remote access is on. A Radius machine's forwards: only this Pi's
+// tag makes a forward its, opening a port forwarded already changes that forward, an agent without the feature can't
+// forward. The channel, revocation and end-to-end cases need a pi-env daemon (`P4_PI_ENV_DAEMONS` in a copy, which has
+// no cargo build).
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/radius/test/mutations.ts
 
@@ -119,10 +120,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Radius's models read nothing while the Pi isn't signed in",
 		file: `${R}/radius-models.ts`,
-		find: 'if (shipped.value !== null || login.account.value.status !== "signedIn") return;',
-		replace: "if (shipped.value !== null) return;",
+		find: 'if (read.value.kind === "read" || login.account.value.status !== "signedIn") return;',
+		replace: 'if (read.value.kind === "read") return;',
 		tests: [`${R}/test/provider-sync.test.ts`],
-		fails: "the models' object goes live",
+		fails: "nothing read while signed out",
 	},
 	{
 		rule: "sign-out supersedes a pending identity check",
@@ -602,6 +603,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "setAsked(answer);",
 		tests: [`${R}/test/account-machines.test.tsx`],
 		fails: "no earlier opening's refusal",
+	},
+	{
+		rule: "a channel's end closes the loopback socket it paused, reading p4's answer to its close",
+		file: `${R}/remote-socket.ts`,
+		find: "\t\tsocket.resume();\n",
+		replace: "",
+		tests: [`${R}/test/remote-socket.test.ts`],
+		fails: "p4's side of the loopback socket closed",
 	},
 ];
 

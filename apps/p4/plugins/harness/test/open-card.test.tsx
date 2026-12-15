@@ -2,7 +2,8 @@
 // going there, for a reader let in there; a guest of the session with no role where the thing lives (it comes down to
 // the session from above) sees it from the session instead, its card and an Open that goes to it there, from the call's
 // details while it is live and from its arguments once its script settled; a thing hidden in the session (a row a Hide holder sees, no way in) whose home
-// denies the reader shows "Not available", with no Open. A thing in another session, and the owner's hidden case read
+// denies the reader shows "Not available", with no Open; a failure at home (its place's hold, or its Locate there)
+// says its words, with no fallback to the session. A thing in another session, and the owner's hidden case read
 // at its home: `plugins/coding/test/session-things.test.ts`.
 
 import assert from "node:assert/strict";
@@ -12,6 +13,7 @@ import {
 	constant,
 	BACKGROUND_CONTEXT as context,
 	deny,
+	Locate,
 	type ThingId,
 	ThingPlace,
 	type WorkspaceId,
@@ -154,6 +156,32 @@ describe("the open card", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
+	// Astra, milestone 3: a failure at home fell through to the session as though refused.
+	for (const [what, fail] of [
+		["its place's hold", (page: PageStandIns) => page.behavior.failHolds(ThingPlace, "test hold down")],
+		["its home's Locate", (page: PageStandIns) => failLocateAt(page, p3)],
+	] as const) {
+		it(`says ${what} failing in its words, never the session's card`, async () => {
+			page = await pageStandIns(
+				{
+					as: { person: ids.person("kim"), name: "Kim" },
+					tree: TREE,
+					builtIns: ["things"],
+					serve: [thingPlace(new Map([[plan, p3]]))],
+					allowWarnings: "a hold the test breaks is reported",
+				},
+				context,
+			);
+			fail(page);
+			const Result = OPEN_CARD.result!;
+			page.render(<Result call={call(false)} inline={false} />);
+			await waitFor(() =>
+				assert.match(document.querySelector("[data-error-line]")?.textContent ?? "", /test hold down/),
+			);
+			assert.ok(document.querySelector("[data-things-shown]") === null, "no card from the session");
+		});
+	}
+
 	/** Kim's page over `TREE`, `ThingPlace` denying her. */
 	function opened(): Promise<PageStandIns> {
 		return pageStandIns(
@@ -167,3 +195,19 @@ describe("the open card", () => {
 		);
 	}
 });
+
+/**
+ * Fails `page`'s holds of `Locate` at `workspace` only ("test hold down"). The stand-ins' `behavior.failHolds` fails a
+ * contract everywhere; this case needs the session's `Locate` to stay open, so that falling through to the session
+ * (the rule broken) answers its row, not failed.
+ */
+function failLocateAt(page: PageStandIns, workspace: WorkspaceId): void {
+	const hold = page.host.hold.bind(page.host);
+	Object.assign(page.host, {
+		hold: (...args: Parameters<typeof hold>) => {
+			const params = args[1] as { readonly workspace?: string };
+			if (args[0].name === Locate.name && params.workspace === workspace) throw new Error("test hold down");
+			return hold(...args);
+		},
+	});
+}

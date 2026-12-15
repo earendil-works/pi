@@ -1,6 +1,6 @@
 // The corner button (`corner-button.tsx`) in a browser: over a whole-page view, the viewport widening with the apps
 // sheet open takes the sheet and its history entry with it; no view's own layers cover it (its menu and sheet, a
-// workspace's and a thing's whole-page view, the secondary button: `corner-button.test.tsx`, ERNDL-1768). A failed Sign out shows under it, in the menu on a wide viewport (it stays open) and in the sheet on a phone, the
+// workspace's and a thing's whole-page view, the secondary button: `corner-button.stand-ins.test.tsx`, ERNDL-1768). A failed Sign out shows under it, in the menu on a wide viewport (it stays open) and in the sheet on a phone, the
 // page staying signed in; a second click signs out. In an app (ERNDL-1209) it keeps to the titlebar area's top and end,
 // at both widths. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 

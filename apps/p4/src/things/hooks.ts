@@ -1,8 +1,5 @@
-// What a kind's and a workspace kind's server hooks get and answer (target §4, §8): the make step's arguments, given to
-// `making` before the commit that makes the thing (or workspace) and to `made` after it; a workspace kind's `making`
-// may answer the things it is made with (fixed or starter things), private creation and its requirements. Types only,
-// shared by the kind declarations and the server side (`thing-server.ts`), so a contract file never imports server
-// code.
+// What a kind's and a workspace kind's server hooks get and answer (target §4, §8).
+// Types only, shared by the kind declarations and the server side, so a contract file never imports server code.
 
 import type { Ctx, P4Principal, ThingId, ThingOrWorkspaceId, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { OpensWith, Source } from "./contract.ts";
@@ -73,7 +70,9 @@ export type ServerHooks<I, T extends ThingId = ThingId> = {
 	 * repeat; it waits while its plugin is not installed.
 	 */
 	readonly made?: (made: Making<I, T>, ctx: Ctx<P4Principal>) => Promise<void>;
-	/** Clears what is in a thing that went (also one whose commit was refused after `making`); safe to repeat, retried. */
+	/**
+	 * Clears what is in a thing that went (also one whose commit was refused after `making`); safe to repeat, retried.
+	 */
 	readonly deleted?: (thing: T, ctx: Ctx<P4Principal>) => Promise<void>;
 	/** Clears what the kind keeps for a workspace that is gone; safe to repeat, retried. */
 	readonly workspaceGone?: (workspace: WorkspaceId, ctx: Ctx<P4Principal>) => Promise<void>;
@@ -157,15 +156,14 @@ export type MakeProps<Input> = {
 	readonly overrides?: ThingId;
 	readonly blocked: boolean;
 	readonly onState: (state: MakeState<Input>) => void;
-	/**
-	 * Proposes a name from the form's own fields (an SSH host's `user@host`): the step's name shows it while the person
-	 * hasn't edited the name; `""` goes back to the kind's title.
-	 */
-	readonly suggestName: (name: string) => void;
 };
 
-/** How a make form stands (`MakeProps.onState`). */
-export type MakeState<Input> =
+/**
+ * How a make form stands (`MakeProps.onState`), and the name it proposes from its own fields (an SSH host's
+ * `user@host`): the step's name shows it while the person hasn't edited the name; `""` or none, the kind's title.
+ */
+export type MakeState<Input> = (
 	| { readonly kind: "ready"; readonly input: Input }
 	| { readonly kind: "missing"; readonly line: string }
-	| { readonly kind: "waiting" };
+	| { readonly kind: "waiting" }
+) & { readonly name?: string };

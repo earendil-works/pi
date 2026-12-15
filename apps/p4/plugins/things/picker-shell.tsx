@@ -1,13 +1,11 @@
-// `PickerShell`, behind `/v1/web`'s token: the one frame of a picker a trigger opens (Where, the folder picker, where a session
-// runs): on a wide viewport a popover from the trigger (`usePopup`: closed when the page traverses), on a phone a
-// sheet titled `title` (`useSheet`, its own history entry: Back closes it first), the same choices in both. The sheet
-// stays a sheet while open when the viewport widens, so the person never loses their place; a popover open when the
-// viewport narrows closes. Each opening starts the
-// choices afresh (a picker's step state starts at its first step). A press on an element the choices replaced at that
-// press (a step's row) is inside, not outside: the popover stays.
+// `PickerShell`, behind `/v1/web`'s token: the one frame of a picker (Where, the folder picker, where a session runs).
+// A popover on a wide viewport, a sheet on a phone (its own history entry: Back closes it first). The sheet stays a
+// sheet when the viewport widens, so the person never loses their place; a popover closes when it narrows. A press on
+// an element the choices replaced at that press (a step's row) is inside, not outside: the popover stays.
 
 import { Popover } from "@earendil-works/elanor-react";
-import { type PickerShellProps, SheetFrame, useNarrowViewport, usePopup, useSheet } from "@earendil-works/p4/v1/web";
+import { SheetFrame, useNarrowViewport, usePopup, useSheet } from "@earendil-works/p4/v1/web";
+import type { PickerShellProps } from "@earendil-works/p4/v1/web/kit";
 import { cloneElement, useState } from "react";
 import styles from "./picker-shell.module.css";
 
@@ -66,7 +64,7 @@ export function PickerShell({ trigger, title, align = "start", data, children }:
 	);
 }
 
-/** Whether a close is a press "outside" on an element no longer in the page (see the file's head). */
+/** Whether a close is a press "outside" on an element gone from the page (see the file's head). */
 function pressedReplaced(details: { readonly reason: string; readonly event: Event }): boolean {
 	// A DOM event's target: a trust boundary of the browser's.
 	return (

@@ -1,9 +1,8 @@
-// A wait a caller can leave, for the parts' readiness (`agent-parts.ts`) and so the harness's ready barrier
-// (`runtime.ts`): callers wait on something shared that may outlive them (an effect under way, a give's `ready`). A
-// caller that leaves (its own cancellation, the ready bound) must keep nothing waiting there: a reaction left on a
-// shared promise held the caller's signal and its reason until the promise settled (review rounds 2 and 3: cancelled
-// submits stayed reachable while one effect or one part's `ready` hung). So the shared work completes a `Completion`
-// once, and each caller's wait is a waiter it removes when it leaves.
+// A wait a caller can leave, for the parts' readiness and so the harness's ready barrier.
+// Callers wait on something shared that may outlive them (an effect under way, a give's `ready`). A caller that leaves
+// must keep nothing waiting there: a reaction left on a shared promise holds the caller's signal and its reason until
+// the promise settles. So the shared work completes a `Completion` once, and each caller's wait is a waiter it removes
+// when it leaves.
 
 import type { Context } from "@earendil-works/p4/v1";
 

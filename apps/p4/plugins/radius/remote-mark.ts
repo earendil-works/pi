@@ -1,9 +1,7 @@
-// How p4 tells the host link's loopback requests from everyone else's: each carries a secret of the remote object
-// (random, never stored), the public origin Radius named for its channel, the shell that may frame the page (only
-// Radius's own, as cortex names it), and the Radius principal that opened the channel. The relay `verify` contributed
-// to Chord's `Http` admits a forwarded request on loopback only with that secret (compared in constant time), as
-// relayed from that origin; the sign-in route reads the principal of a request it admitted (`principalOf`). Whatever
-// the browser sent under these names is dropped, so only the link sets them.
+// How p4 tells the host link's loopback requests from everyone else's: each carries the remote object's secret.
+// The secret is random, never stored, and compared in constant time; with it come the channel's public origin, the
+// shell that may frame the page (only Radius's own) and the principal that opened it. Whatever the browser sent under
+// these names is dropped, so only the link sets them.
 
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { HttpRelay, HttpRequest } from "@earendil-works/p4/v1/server";

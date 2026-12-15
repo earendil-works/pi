@@ -22,8 +22,8 @@ idle memory), `runner` (20 workers, rollouts), `apply`, `harness` (the worker's 
 `providers`, `route`, `backup`, `deletion` (what counting the calls running on a thing costs per awaited call, in
 time and heap, against the call unwrapped: about 95 ns, within its 150 ns budget, and about 360 bytes, the reaction
 ending the count and the id's map entry, repeating one thing or going round many; deletes beside calls; with `things`'
-heap per held thing, about 380 bytes per held object for the method wrappers of a 6-method kind) and `transcript` (in
-a browser).
+heap per held thing, about 380 bytes per held object for the method wrappers of a 6-method kind), `terminals` (what
+the page reads out of libghostty-vt per frame before it draws a terminal) and `transcript` (in a browser).
 
 On a running Pi the server's and the workers' hosts are made with no telemetry adapter (`startServer` in
 `src/server.ts`, `open` in `src/worker.ts`), so Chord's NOOP adapter records nothing there. Counters are read only where
@@ -93,10 +93,10 @@ server's start, launch a copy of p4 (`copyApp("p4")` of `test/copied.ts` gives i
 node --cpu-prof --cpu-prof-dir=/tmp/prof <copy.command…> server --dir <data dir> --port 0
 ```
 
-and stop it with SIGINT once it printed its port. Read the idle share first: on [ERNDL-1515 Server start: esbuild
-plugin builds dominate (15 of 16.7 s idle waiting), a build cache across starts](https://linear.app/earendil/issue/ERNDL-1515)
-the main thread was idle 15 of 16.7 s, waiting on esbuild's plugin builds in a child process; module loading took
-about 0.4 s and Chord's code about 0.4 s. An idle main thread is a wait on something else, not slow JavaScript.
+and stop it with SIGINT once it printed its port. Read the idle share first: in one measured start the main thread
+was idle 15 of 16.7 s, waiting on esbuild's plugin builds in a child process (a build cache across starts is open:
+[ERNDL-1515 Server start: esbuild plugin builds dominate (15 of 16.7 s idle waiting), a build cache across
+starts](https://linear.app/earendil/issue/ERNDL-1515)); module loading took about 0.4 s and Chord's code about 0.4 s. An idle main thread is a wait on something else, not slow JavaScript.
 Workers are forked with `WORKER_V8_FLAGS` (`src/install.ts`); to profile them, put `--cpu-prof` in `NODE_OPTIONS`:
 the runner forks them with the server's environment (`plugins/runner/worker-process.ts`).
 
@@ -178,7 +178,7 @@ fixture: pin it at two sizes when the rule is "constant".
 ```
 
   On page stand-ins the same hook counts in milliseconds: `rendered(name)` answers each render of a component since the
-  last read, by key (`plugins/notes/test/notes-view.test.tsx`: an add renders only its row); a count that needs the
+  last read, by key (`plugins/notes/test/notes-view.stand-ins.test.tsx`: an add renders only its row); a count that needs the
   production build or frames stays in the browser.
 
 ## Rules

@@ -4,7 +4,7 @@
 // and its step after the move moves the session's default and its main conversation there; a refused step shows its
 // error, the move standing; nothing is offered without Configure or the machine rule's leave there. Which locations
 // the offer compares (a session already working in that folder, its main conversation alone elsewhere) is page
-// stand-ins' (`follow-folder.test.tsx`, ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// stand-ins' (`follow-folder.stand-ins.test.tsx`, ERNDL-1768). Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -22,6 +22,7 @@ import { BROWSER_SKIP, ids, type PageWorld, pageWorld, ROOT_CONVERSATION, within
 import { homeFolder } from "../../../test/home-folder.ts";
 import { EditBox } from "../../../test/plugins/box-machine/contract.ts";
 import { BY } from "../../../test/things/kind-server.ts";
+import { pickDestination } from "../../../test/things/move-pick.ts";
 import { eventually } from "../../../test/until.ts";
 import { SessionDefaultsKind, SessionWorkspace } from "../contract.ts";
 import { AgentStore } from "../store.ts";
@@ -108,7 +109,8 @@ describe("the folder option", { skip: BROWSER_SKIP }, () => {
 			await defaultsIn(w, b, machine, srvB);
 			await defaultsIn(w, c, machine, srvC);
 			const session = sessionOf(await w.workspace("S", a, SessionWorkspace.name));
-			await w.probe("dialog", { w: a, ws: session, kind: SessionWorkspace.name, to: c });
+			await w.probe("dialog", { w: a, ws: session, kind: SessionWorkspace.name });
+			await pickDestination(w, 1, [b, c]);
 			await w.shows(`[data-things-move-option="followFolder"][data-checked]`);
 			await w.page.browser.wait(
 				`document.querySelector("[data-things-move-report]").textContent.includes(${JSON.stringify(`This device:${srvC}`)}) === true`,
@@ -139,7 +141,8 @@ describe("the folder option", { skip: BROWSER_SKIP }, () => {
 			const { agentThing, location } = await locations(w, session);
 			// An Editor of Team: Move at both ends, Configure on its agents (from above) to choose their folder.
 			assert.ok(agentThing);
-			await w.probe("dialog", { w: a, ws: session, kind: SessionWorkspace.name, to: c });
+			await w.probe("dialog", { w: a, ws: session, kind: SessionWorkspace.name });
+			await pickDestination(w, 1, [c]);
 			await w.shows(`[data-things-move-option="followFolder"][data-checked]`);
 			// The machine hidden at C after the offer (no Use there): the step's move of the folder is refused there.
 			await w.hide({ kind: "thing", thing: machine }, c);
@@ -191,7 +194,8 @@ describe("the folder option", { skip: BROWSER_SKIP }, () => {
 			await configures(w, session, false);
 			/** Whether the dialog on `to` offers the folder, once its report and offers are read. */
 			const offered = async (to: WorkspaceId) => {
-				await w.probe("dialog", { w: a, ws: session, kind: SessionWorkspace.name, to });
+				await w.probe("dialog", { w: a, ws: session, kind: SessionWorkspace.name });
+				await pickDestination(w, 1, [to]);
 				await w.shows("[data-things-move-report]");
 				return !(await w.gone(`[data-things-move-option="followFolder"]`));
 			};

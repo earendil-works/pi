@@ -1,9 +1,5 @@
-// An answer's mentions drawn (`answer-mentions.ts` reads them): a mention known by label as its chip, a path as the
-// chip of what the conversation's path reader found it names (`path-mentions.ts`; the words as written until then),
-// the rest as written. A transcript gives its answers its conversation's `KnownMentions` (`KnownMentionsContext`) and
-// `PathMentions`; outside one (a row drawn alone) an answer's words stay as written. The chips show in the
-// transcript's place: a click opens what they name. The contract's `PathChip` draws a path the same way for what
-// other plugins draw in a transcript (the write tool's result).
+// An answer's mentions drawn as chips (`answer-mentions.ts` reads them); what names nothing known stays as written.
+// Outside a transcript (a row drawn alone) an answer's words stay as written.
 
 import { InlineCode } from "@earendil-works/elanor-react";
 import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
@@ -49,8 +45,9 @@ function KnownChip({ known, where }: { readonly known: Known; readonly where: Me
 }
 
 /**
- * Path `path`, its chip labelled `label`: the chip of what the conversation's path reader found it names
- * (`PathMentions`), else `written`, also while it is read and outside a transcript.
+ * Path `path`, its chip labelled `label` as its reader labels what it names (`PathFound.label`): the chip of what the
+ * conversation's path reader found it names (`PathMentions`), else `written`, also while it is read and outside a
+ * transcript.
  */
 export function PathChip(props: {
 	readonly path: string;
@@ -66,7 +63,15 @@ export function PathChip(props: {
 	);
 	const found = useSyncExternalStore(follow, () => paths?.found(path));
 	if (found === undefined) return written;
-	return <MentionChipView label={label} place="transcript" subject={found.subject} type={found.type} where={where} />;
+	return (
+		<MentionChipView
+			label={found.label(label)}
+			place="transcript"
+			subject={found.subject}
+			type={found.type}
+			where={where}
+		/>
+	);
 }
 
 /**

@@ -1,6 +1,5 @@
-// `RecentFolders { machine }` on the server (the folder picker's Recent): a person's own recent folders on a machine,
-// newest first, from the agent thing's store (`AgentStore.recent`, written when they make or move a session), read
-// live while the picker holds it. For a person only, whose rows come from the principal, never from params.
+// `RecentFolders { machine }` on the server: a person's own recent folders on a machine, for the folder picker, a list.
+// The person's rows come from the principal, never from params.
 
 import {
 	type Admission,
@@ -15,7 +14,6 @@ import {
 import { messages } from "./messages.ts";
 import { RecentFolders } from "./own.ts";
 import { AgentStore } from "./store.ts";
-import { RECENT_FOLDERS } from "./tables.ts";
 
 /** Serves `RecentFolders` on `host`, for a person. */
 export function serveRecentFolders(host: FacetHost<P4Principal>): void {
@@ -25,8 +23,8 @@ export function serveRecentFolders(host: FacetHost<P4Principal>): void {
 			// Admitted only for a person (`admitPerson`): the principal is one.
 			const { person } = principal as Extract<P4Principal, { kind: "person" }>;
 			const store = self.get(AgentStore, {});
-			const rows = self.liveQuery(store.recent.ofMachine, { person, machine }, { first: RECENT_FOLDERS });
-			return { folders: self.derive([rows], ([{ rows }]) => rows) };
+			// Whole: the table keeps at most `RECENT_FOLDERS` per person and machine (`used`, store.ts).
+			return { folders: self.list("folders", [[store.recent.ofMachine, { person, machine }]]).value };
 		},
 		{ admit: admitPerson },
 	);

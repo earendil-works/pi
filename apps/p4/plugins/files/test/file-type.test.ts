@@ -1,10 +1,11 @@
 // What a file is by its name (`file-type.ts`): its extension, lower case, none for a name without one or a hidden file
 // named like an extension; media: pictures, sounds and videos by extension, in any case, each with its MIME type (SVG
-// and other files none), each kind's extensions listed; pages: HTML.
+// and other files none), each kind's extensions listed; pages: HTML; every known extension's MIME type from the same
+// table, SVG's named but no medium's.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { extensionOf, isPage, mediaExtensions, mediaOf } from "../file-type.ts";
+import { extensionOf, isPage, KNOWN_TYPES, mediaExtensions, mediaOf, PAGE_EXTENSIONS } from "../file-type.ts";
 
 describe("mediaOf", () => {
 	it("types pictures by their extension, in any case", () => {
@@ -61,5 +62,17 @@ describe("isPage", () => {
 		assert.equal(isPage("page.xhtml"), false);
 		assert.equal(isPage("notes.txt"), false);
 		assert.equal(isPage("html"), false);
+	});
+});
+
+describe("the known types", () => {
+	it("name every known extension once, media and pages among them, from the one table", () => {
+		const named = new Map(KNOWN_TYPES.map(({ extension, type }) => [extension, type]));
+		assert.equal(named.size, KNOWN_TYPES.length, "each extension once");
+		assert.equal(named.get("png"), mediaOf("a.png")?.type);
+		assert.equal(named.get("html"), "text/html");
+		assert.deepEqual(PAGE_EXTENSIONS, ["html", "htm"]);
+		assert.equal(named.get("md"), "text/markdown");
+		assert.equal(named.get("svg"), "image/svg+xml", "named, though no medium");
 	});
 });

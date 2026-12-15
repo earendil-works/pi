@@ -1,11 +1,9 @@
-// A terminal's keyboard: a hidden field (a textarea) that takes keys and text. Keys that type nothing (Enter, arrows,
-// Ctrl+C) are encoded from `keydown`. Text is taken from what changes in the field, not from `keydown`: on Android
-// every key of an on-screen keyboard arrives as keyCode 229 ("Unidentified"), and the keyboard composes words in the
-// field, corrects them and deletes from them. Gboard types "teh" (sent as typed), then corrects it to "the ": the field
-// goes from "teh" to "the ", which sends two Backspaces and "he " (`typedChange`). The field keeps what was typed since
-// the last key that moved the terminal's cursor some other way (Enter, arrows, a paste), so the keyboard's idea of the
-// text matches the field's. A field kept empty by cancelling every insertion would not: the keyboard would delete and
-// correct text the field never had, which changes nothing and sends nothing.
+// A terminal's keyboard: a hidden textarea that takes keys and text.
+// Text is taken from what changes in the field, not from `keydown`: on Android every key of an on-screen keyboard
+// arrives as keyCode 229, and the keyboard composes, corrects and deletes in the field (Gboard correcting "teh" to
+// "the " sends two Backspaces and "he "). The field keeps what was typed since the last key that moved the cursor some
+// other way (Enter, arrows, a paste), so the keyboard's idea of the text matches the field's; in a field kept empty the
+// keyboard would delete and correct text the field never had, which sends nothing.
 
 import type { KeyInput } from "./ghostty.ts";
 import { type StickyModifiers, stickyKey, typedChange } from "./typed-change.ts";

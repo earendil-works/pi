@@ -1,8 +1,6 @@
-// Searching models by name (`SessionModels.list` on the server, the model picker and the Settings part on the page):
-// each word of the query a prefix of a word of the provider's names (its own, "Personal Radius", and its pi-ai
-// provider's, "Radius"), the model's name or its id, folded as names are.
-// Plain functions: every host imports them; the model picker matches by the same rule and ranks on top of it
-// (`model-list.ts`).
+// Searching models by name: each word of the query a prefix of a word of the provider's names, the model's name or id.
+// Plain functions: every host imports them (the server, the model picker, the Settings part); the model picker ranks on
+// top of the same rule (`model-list.ts`).
 
 import type { ModelInfo, ProviderRows } from "./contract.ts";
 

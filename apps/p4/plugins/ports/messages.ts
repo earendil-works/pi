@@ -1,6 +1,4 @@
-// The ports plugin's texts people read: the kind's title and ticks, its Settings part (each machine's forwards, how
-// each was opened, its addresses, forwarding a port), the agents' tools' cards, and the refusals. Imported by the
-// contract and by every facet that renders.
+// The ports plugin's texts people read, imported by the contract and by every facet that renders.
 
 import { portsPlugin } from "./plugin.ts";
 

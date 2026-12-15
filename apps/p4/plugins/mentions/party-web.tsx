@@ -1,10 +1,6 @@
-// People and agents on the page (target §18): the `@` list's first group, the session's own agent first as `pi`, then
-// the people with a role in the session (with a name), ranked by `rankLabel` at each keystroke from the
-// session's people list (`usePeople`: held whole, once per page, shared with the senders' names: no request per
-// keystroke); its chip is Elanor's `Mention` with the name and whether a person or an agent in the list's one tooltip
-// (`ChipProps.WithTooltip`); a click on
-// a person opens their page; the agent opens nothing. Only in the composer's own place: a place a chip added holds no
-// list and finds nothing; a failed list says why in the suggestions, a refused one is nothing found.
+// People and agents on the page (target §18): the `@` list's first group, the session's own agent first as `pi`.
+// Ranked at each keystroke from the session's people list, held whole once per page: no request per keystroke. Only in
+// the composer's own place: a place a chip added finds nothing. A refused list is nothing found.
 
 import { Mention } from "@earendil-works/elanor-react";
 import type { FacetSelf, WorkspaceId } from "@earendil-works/p4/v1";

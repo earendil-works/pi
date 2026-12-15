@@ -1,8 +1,7 @@
-// `SignIns.people` (`contract.server.ts`): every person's sign-ins counted, one row per person with at least one, by
-// person id, as an ordered source over the sign-ins' cache (their person and last use, kept in memory by `SignIns`). It
-// counts every person once when a list attaches, then recounts only the persons a commit touched (a sign-in used, made
-// or ended) and tells their rows as splices: an unchanged person keeps their row object, so a sign-in's once-a-minute
-// use costs its person's recount and one splice, never a regrouping of everyone.
+// `SignIns.people`: every person's sign-ins counted, a row per person, as an ordered source over the sign-ins' cache.
+// It counts every person once when a list attaches, then recounts only the persons a commit touched and tells their
+// rows as splices: an unchanged person keeps their row object, so a sign-in's once-a-minute use costs its person's
+// recount and one splice, never a regrouping of everyone.
 
 import {
 	BACKGROUND_CONTEXT,

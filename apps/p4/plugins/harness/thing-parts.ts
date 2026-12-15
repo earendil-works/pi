@@ -1,7 +1,5 @@
-// The registries the kinds' plugins give the harness their parts and tools in (`thingHarness`, `thingTools`):
-// `pi.harness.parts` (each kind, with its part, by kind name), `pi.harness.interface-parts` (the interface-wide parts,
-// by interface name) and `pi.harness.kind-tools` (each acting kind's tools, by kind name). The harness's worker facet
-// serves them; a test serves them alone with this file's facet.
+// The registries the kinds' plugins give the harness their parts and tools in (`thingHarness`, `thingTools`).
+// The harness's worker facet serves them; a test serves them alone with this file's facet.
 
 import {
 	collectedByKey,

@@ -1,15 +1,12 @@
-// The base's files: which Pi a command line names, where it keeps its files by kind (config, data, state, cache) on
-// each platform, its kept port (`pi.json`), and private files and stores. Every directory of a Pi and its stores are
-// made private at every open (directories 0700, files 0600): the data directory holds the sign-ins and the sockets
-// (`local-socket.ts`), the config directory plugin code the server runs, the state directory the server's log, the
-// cache directory code Node runs. How a directory is kept the owner's is each system's own (`DirRules`): owner and
-// modes on POSIX (`POSIX_DIRS`), the profile's access list on Windows (`WINDOWS_DIRS`).
+// The base's files: which Pi a command line names, where it keeps its files by kind and its plugin roots, private
+// files and stores. A Pi's directories and stores are made private at every open (directories 0700, files 0600): the
+// data directory holds the sign-ins and the sockets, the state directory the server's log, the cache directory code
+// Node runs. The plugin roots and the folders holding them hold plugin code the server runs: checked, never changed
+// (the family folder is the person's own).
 //
-// Where each kind goes is the platform's convention, stated once for every Pi tool in pi-env's `docs/paths.md`, whose
-// `piFoldersOn` gives the family folders a Pi's go in, and pinned by its fixture `docs/platform-paths.json`
-// (`test/files.test.ts`): Apple's folders on macOS, the XDG base directories on Linux and every other POSIX system,
-// `%APPDATA%` and `%LOCALAPPDATA%` on Windows. On macOS no variable is read: an app started from Finder does not see a
-// shell's variables, and the command and the Mac app must find one Pi in one place.
+// Where each kind goes is the platform's convention, stated once for every Pi tool in pi-env's `docs/paths.md`. On
+// macOS no variable is read: an app started from Finder does not see a shell's variables, and the command and the Mac
+// app must find one Pi in one place.
 
 import { randomBytes } from "node:crypto";
 import { chmod, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink } from "node:fs/promises";
@@ -25,10 +22,22 @@ import { checkSocketPaths } from "./local-socket.ts";
 /** Which Pi a command line names: `--pi <name>`, `--dir <path>`, or neither (the default Pi). */
 export type PiChoice = { readonly pi?: string; readonly dir?: string };
 
-/** Where a Pi keeps its files, by kind. `--dir` puts them all in one directory (`inOneDirectory`). */
+/** The kinds of a Pi's files, each in the folder its platform puts that kind (`PiDirs`). */
+export type FileKind = "config" | "data" | "state" | "cache";
+
+/**
+ * Where a Pi keeps its files, by kind, and the plugin roots it loads. `--dir` puts them all in one directory
+ * (`inOneDirectory`).
+ */
 export type PiDirs = {
-	/** What a person writes: `pi.json` and the plugin root `plugins/`. */
+	/** What a person writes for this Pi: `pi.json` and the plugin root `plugins/`. */
 	readonly config: string;
+	/**
+	 * The plugin roots the Pi loads, most specific first: its own config's `plugins/`, then the family folder's, which
+	 * every Pi of this machine loads (`~/.config/pi/plugins`); with `--dir` its own alone. Chord takes a plugin of one
+	 * name from the first root that has it, so of two the Pi's own loads.
+	 */
+	readonly plugins: readonly string[];
 	/** The stores, the sign-ins and the sockets: the machine's own, private. */
 	readonly data: string;
 	/** The background server's log, `logs/server.log`. */
@@ -38,7 +47,7 @@ export type PiDirs = {
 };
 
 /** The variable that moves each kind's base directory on Linux and every other POSIX system but macOS. */
-export const XDG_VARIABLES: { readonly [kind in keyof PiDirs]: string } = {
+export const XDG_VARIABLES: Readonly<Record<FileKind, string>> = {
 	config: "XDG_CONFIG_HOME",
 	data: "XDG_DATA_HOME",
 	state: "XDG_STATE_HOME",
@@ -48,7 +57,7 @@ export const XDG_VARIABLES: { readonly [kind in keyof PiDirs]: string } = {
 /** The default Pi's name. */
 export const DEFAULT_PI = "default";
 
-/** The default Pi's port (p2 keeps 8788). Every other Pi takes a free one at its first start and keeps it. */
+/** The default Pi's port. Every other Pi takes a free one at its first start and keeps it. */
 export const DEFAULT_PORT = 8799;
 
 /** Whether `name` can name a Pi: lower case letters, digits, `-` and `_`, at most 32. */
@@ -67,17 +76,25 @@ export function serverLog(stateDir: string): string {
 	return join(stateDir, "logs", "server.log");
 }
 
-/** A Pi kept in the one directory `dir` (`--dir`, a test's server): its log in `logs/`, its cache in `cache/`. */
+/**
+ * A Pi kept in the one directory `dir` (`--dir`, a test's server): its log in `logs/`, its cache in `cache/`, its own
+ * plugin root alone (a Pi in one directory is self-contained).
+ */
 export function inOneDirectory(dir: string): PiDirs {
-	return { config: dir, data: dir, state: dir, cache: join(dir, "cache") };
+	return { config: dir, plugins: [join(dir, "plugins")], data: dir, state: dir, cache: join(dir, "cache") };
 }
 
-/** The directories of the Pi named `name` on `platform` for the user whose home is `home`: `<pisDirsOn>/<name>`. */
+/**
+ * The directories of the Pi named `name` on `platform` for the user whose home is `home`: `<pisDirsOn>/<name>`, and its
+ * plugin roots: its config's, then the family folder's (`piFoldersOn`).
+ */
 export function piDirsOn(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, home: string, name: string): PiDirs {
 	const folders = pisDirsOn(platform, env, home);
 	const path = platform === "win32" ? win32 : posix;
+	const config = path.join(folders.config, name);
 	return {
-		config: path.join(folders.config, name),
+		config,
+		plugins: [path.join(config, "plugins"), path.join(piFoldersOn(platform, env, home).config, "plugins")],
 		data: path.join(folders.data, name),
 		state: path.join(folders.state, name),
 		cache: path.join(folders.cache, name),
@@ -85,26 +102,37 @@ export function piDirsOn(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, home
 }
 
 /**
- * The folders the Pis on `platform` keep their files in, by kind, for the user whose home is `home`: `Pis` in pi-env's
- * family folders (`piFoldersOn`, its `docs/paths.md`) on macOS and Windows, `pis` elsewhere and in macOS's
- * `~/.config/pi`, which follows the XDG spelling.
+ * The folders the Pis on `platform` keep their files in, by kind, for the user whose home is `home`, in pi-env's family
+ * folders (`piFoldersOn`, its `docs/paths.md`): the config in the servers' folder, which holds the Pis' folders alone,
+ * `Server` on Windows and `server` elsewhere (macOS's `~/.config/pi` follows the XDG spelling); the rest in `Pis` on
+ * macOS and Windows, `pis` elsewhere.
  */
-export function pisDirsOn(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, home: string): PiDirs {
+export function pisDirsOn(
+	platform: NodeJS.Platform,
+	env: NodeJS.ProcessEnv,
+	home: string,
+): Readonly<Record<FileKind, string>> {
 	const folders = piFoldersOn(platform, env, home);
 	const path = platform === "win32" ? win32 : posix;
 	const titled = platform === "darwin" || platform === "win32" ? "Pis" : "pis";
 	return {
-		config: path.join(folders.config, platform === "win32" ? "Pis" : "pis"),
+		config: path.join(folders.config, platform === "win32" ? "Server" : "server"),
 		data: path.join(folders.data, titled),
 		state: path.join(folders.state, titled),
 		cache: path.join(folders.cache, titled),
 	};
 }
 
-/** The Pis of this machine: every directory with a Pi's name in the Pis' data folder, by name, with its directories. */
+/**
+ * The Pis of this machine: every directory with a Pi's name in the Pis' data folder, by name, with its directories.
+ * No folder is no Pi; a folder p4 cannot read fails, never taken for no Pi.
+ */
 export async function pis(): Promise<{ readonly name: string; readonly dirs: PiDirs }[]> {
 	const root = pisDirsOn(process.platform, process.env, homedir()).data;
-	const entries = await readdir(root, { withFileTypes: true }).catch(() => []);
+	const entries = await readdir(root, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+		if (error.code === "ENOENT") return [];
+		throw new Error(`p4: cannot list the Pis in ${root}: ${error.message}`);
+	});
 	return entries
 		.filter((entry) => entry.isDirectory() && isPiName(entry.name))
 		.map((entry) => ({ name: entry.name, dirs: dirsOf({ pi: entry.name }) }))
@@ -175,6 +203,14 @@ export function openPiDirs(dirs: PiDirs): Promise<PiDirs> {
 	return dirRules().open(dirs);
 }
 
+/** The real path of `path`, or `undefined` when there is nothing there. */
+async function existing(path: string): Promise<string | undefined> {
+	return realpath(path).catch((error: NodeJS.ErrnoException) => {
+		if (error.code === "ENOENT") return undefined;
+		throw error;
+	});
+}
+
 /**
  * The real path of the data directory `path`, made when missing; refused when it is the home directory, a file
  * system's root, or not the owner's alone by this system's rules (`POSIX_DIRS`, `WINDOWS_DIRS`).
@@ -189,10 +225,7 @@ export function openDataDir(path: string): Promise<string> {
  * have made the channels that would answer.
  */
 export async function existingDataDir(path: string): Promise<string | undefined> {
-	const dataDir = await realpath(path).catch((error: NodeJS.ErrnoException) => {
-		if (error.code === "ENOENT") return undefined;
-		throw error;
-	});
+	const dataDir = await existing(path);
 	if (dataDir === undefined) return undefined;
 	await dirRules().checkData(dataDir);
 	return dataDir;
@@ -214,18 +247,23 @@ async function checkOwnPlace(dir: string): Promise<void> {
 /**
  * POSIX: an owner and modes. Every open makes each directory 0700 and refuses another user's, one in a parent other
  * users may change (`checkParent`), and a data directory too long a path for its sockets, also through a short link
- * (`checkSocketPaths`). The config directory and its plugin root hold code the server runs, the cache directory code
- * Node runs: a mode made private now would not vet what others may already have put there, so a config others may write
- * to is refused (`openCodeDir`) and p4's own entries of such a cache are removed (`openCacheDir`). An existing data
- * directory that is not 0700 is refused.
+ * (`checkSocketPaths`). The plugin roots and the folders holding them (the config directory, the family folder) hold
+ * code the server runs, the cache directory code Node runs: a mode made private now would not vet what others may
+ * already have put there, so a plugin root or its folder others may write to is refused (`checkPluginRoot`), and p4's
+ * own entries of such a cache are removed (`openCacheDir`). An existing data directory that is not 0700 is refused.
  */
 const POSIX_DIRS: DirRules = {
-	open: async (dirs) => ({
-		config: await openCodeDir(dirs.config),
-		data: await openPosixDataDir(dirs.data),
-		state: await openPrivateDir(dirs.state),
-		cache: await openCacheDir(dirs.cache),
-	}),
+	open: async (dirs) => {
+		// The plugin roots first, changing nothing: nothing is made or changed below a folder refused.
+		for (const root of dirs.plugins) await checkPluginRoot(root);
+		return {
+			config: await openPrivateDir(dirs.config),
+			plugins: dirs.plugins,
+			data: await openPosixDataDir(dirs.data),
+			state: await openPrivateDir(dirs.state),
+			cache: await openCacheDir(dirs.cache),
+		};
+	},
 	openData: (path) => openPosixDataDir(path),
 	checkData: async (dataDir) => {
 		const { mode } = await checkOwnDir(dataDir);
@@ -263,29 +301,22 @@ function othersWrite(mode: number): boolean {
 }
 
 /**
- * The real path of the config directory `path`, opened as `openPrivateDir` opens one; refused when others may write
- * to it or to its plugin root (`othersWrite`), and when the plugin root (through a link too) is refused as
- * `checkOwnDir` refuses: the owner checks what is there, then makes it theirs alone.
+ * Throws unless the plugin root `root` and the folder holding it may hold code the server runs: each, where it exists
+ * (through a link too), refused as `checkOwnDir` refuses and when others may write to it (`othersWrite`). Makes and
+ * changes nothing: the family folder is the person's own (a link into a dotfiles repository, say), and a missing root
+ * is made private by the server (`server.ts`); the owner checks what is there, then makes it theirs alone.
  */
-async function openCodeDir(path: string): Promise<string> {
-	const { dir, mode } = await ownDir(path);
-	const root = await realpath(join(dir, "plugins")).catch((error: NodeJS.ErrnoException) => {
-		if (error.code === "ENOENT") return undefined;
-		throw error;
-	});
-	const rootMode = root === undefined ? 0 : (await checkOwnDir(root)).mode;
-	for (const [checked, bits] of [
-		[dir, mode],
-		[root, rootMode],
-	] as const) {
-		if (!othersWrite(bits)) continue;
-		const shown = (bits & 0o777).toString(8);
+async function checkPluginRoot(root: string): Promise<void> {
+	for (const path of [dirname(root), root]) {
+		const dir = await existing(path);
+		if (dir === undefined) continue;
+		const { mode } = await checkOwnDir(dir);
+		if (!othersWrite(mode)) continue;
+		const shown = (mode & 0o777).toString(8);
 		throw new Error(
-			`p4: others may write to ${checked} (mode ${shown}), which holds code p4 runs; check what is in it, then chmod o-w it`,
+			`p4: others may write to ${dir} (mode ${shown}), which holds code p4 runs; check what is in it, then chmod o-w it`,
 		);
 	}
-	await chmod(dir, 0o700);
-	return dir;
 }
 
 /**
@@ -338,7 +369,7 @@ async function checkOwnDir(dir: string): Promise<{ readonly mode: number }> {
  * Throws when the immediate parent of the Pi's directory `dir` is another user's (not root's), or every user may write
  * to it without the sticky bit: another user could rename the directory away after its checks and put one of theirs in
  * its place. Only that parent is checked: an ancestor further up that others may change, or a parent its group may
- * write to (most systems give each user a group of their own, not all), is not refused (ERNDL-1059).
+ * write to (most systems give each user a group of their own, not all), is not refused.
  */
 async function checkParent(dir: string, own: number): Promise<void> {
 	const parent = dirname(dir);
@@ -359,6 +390,7 @@ async function checkParent(dir: string, own: number): Promise<void> {
 const WINDOWS_DIRS: DirRules = {
 	open: async (dirs) => ({
 		config: await madeOwnDir(dirs.config),
+		plugins: dirs.plugins,
 		data: await openWindowsDataDir(dirs.data),
 		state: await madeOwnDir(dirs.state),
 		cache: await madeOwnDir(dirs.cache),

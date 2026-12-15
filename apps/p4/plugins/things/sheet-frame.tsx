@@ -1,12 +1,13 @@
-// The things plugin's `SheetFrame` (the token is `/v1/web`'s, `contract.web.ts`): the frame every sheet and dialog of
-// the page draws in (target §18, §21), Elanor's `Modal` from 48rem of the viewport, a full-screen `Drawer` below, since
-// a sheet covers the page, not its container. Each dismissal (Escape, the close button, the backdrop, a swipe down)
-// calls `onClose`, which is the owner's `sheet.close()`: the frame never closes itself, the owner's `useSheet` decides,
-// so Back and the close button are one path.
+// The things plugin's `SheetFrame` (`/v1/web`'s token): the frame every sheet and dialog of the page draws in.
+// Elanor's `Modal` from 48rem of the viewport, a full-screen `Drawer` below, since a sheet covers the page, not its
+// container.
+// The frame never closes itself: each dismissal calls `onClose`, the owner's `sheet.close()`, so Back and the close
+// button are one path.
 
 import { Drawer, IconButton, Modal, Stack } from "@earendil-works/elanor-react";
 import { thingsMessages as messages } from "@earendil-works/p4/v1";
-import { CloseIcon, type SheetFrameProps, useMessageText, useNarrowViewport } from "@earendil-works/p4/v1/web";
+import { CloseIcon, useMessageText, useNarrowViewport } from "@earendil-works/p4/v1/web";
+import type { SheetFrameProps } from "@earendil-works/p4/v1/web/kit";
 import type { ComponentType, ReactElement, ReactNode } from "react";
 import styles from "./sheet-frame.module.css";
 

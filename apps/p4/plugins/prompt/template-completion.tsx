@@ -1,9 +1,6 @@
-// The prompt templates' `/` completion (target §18, "Completions"): typed at the very start of a message, `/` lists the
-// templates an agent of the composer gets, where `composer-place.tsx` says it works. The list comes from the server
-// (`TemplatesList`, held as the person: the machine rule decides), kept by the switches of the prompt templates thing
-// in effect at the place (none in effect: no templates). Ranked as `found-search.ts` says; an item's hint is the
-// template's argument hint and description. A pick inserts `/<name> ` as plain text, the arguments typed after it; the
-// worker fills the template in at the send.
+// The prompt templates' `/` completion (target §18, "Completions"), typed at the very start of a message.
+// The list is held as the person: the machine rule decides. A pick inserts `/<name> ` as plain text; the worker fills
+// the template in at the send.
 
 import type { FacetSelf } from "@earendil-works/p4/v1";
 import { useHeld, useMessages } from "@earendil-works/p4/v1/web";

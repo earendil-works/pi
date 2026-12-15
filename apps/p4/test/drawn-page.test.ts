@@ -575,7 +575,7 @@ for (const [form, viewport] of [
 						if (change === "unreadable") {
 							// Kim is in C alone: C turns unreadable with no readable place above it, the app staying on it.
 							await writes.role(party, "none", { workspace: C });
-							await page.browser.wait(`document.documentElement.dataset.pageReader === "denied"`);
+							await page.browser.wait(`document.documentElement.dataset.pageReader === "unavailable"`);
 							await page.browser.evaluate(PAINTED);
 							assert.equal(await page.browser.evaluate(address), start, "unreadable in place");
 							assert.equal(await mark(page, "drawing"), "other.app");
@@ -586,7 +586,7 @@ for (const [form, viewport] of [
 							);
 							await at(page, `/at/w/${secret}?from=other.app`);
 							await page.browser.wait(
-								`document.documentElement.dataset.pageReader === "denied" && document.documentElement.dataset.drawing === "none" && document.querySelector("[data-things-not-available]") !== null`,
+								`document.documentElement.dataset.pageReader === "unavailable" && document.documentElement.dataset.drawing === "none" && document.querySelector("[data-things-not-available]") !== null`,
 							);
 						}
 						await load("2");
@@ -729,7 +729,7 @@ for (const [form, viewport] of [
 						);
 						await at(page, `/at/w/${secret}?from=other.app`);
 						await browser.wait(
-							`document.documentElement.dataset.pageReader === "denied" && document.documentElement.dataset.drawing === "none"`,
+							`document.documentElement.dataset.pageReader === "unavailable" && document.documentElement.dataset.drawing === "none"`,
 						);
 						await browser.back();
 						await at(page, clean);

@@ -1,8 +1,6 @@
-// A session's worker's SSH connections (its `MachineEnvs` entry, `worker.ts`): one pi-env connection per host, made by
-// the worker itself for the target the server answers (`SshTargets`), for the host's environments and the programs
-// started there (pi-env's `openProcess`, killed with the connection), kept while that target stays the same and
-// replaced when it changed (a new address, route, master, or revision: a change of the host's trust or sign-in), the old one
-// closed. Closing latches first: a lookup still waiting when the entry's object ends opens nothing afterwards.
+// A session's worker's SSH connections (its `MachineEnvs` entry): one pi-env connection per host.
+// It is kept while the server's target for the host stays the same, and replaced (the old one closed) when it changed.
+// Closing latches first: a lookup still waiting when the entry's object ends opens nothing afterwards.
 
 import type { Context, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Connection, ExecutionEnv, openProcess, RemoteExecutionEnv } from "@earendil-works/p4/v1/worker";

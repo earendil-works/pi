@@ -1,7 +1,5 @@
-// One machine's `Files` as the reader reaches them from a workspace (`Files { workspace, machine }`: a session's panes
-// from the session, a picker from its caller's place), held while a part shows them (`useHeld`): loading, unavailable
-// (no Use on the machine, or withdrawn), failed, or ready with what the part calls (`FilesAccess`: `Files` gives no
-// ticks, so every member is plain, `held.plain`) and, read where the part shows it, the machine's home (`HOME`).
+// One machine's `Files` as the reader reaches them from a workspace, held while a part shows them (`useHeld`).
+// `Files` gives no ticks, so every member is plain (`held.plain`).
 
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";

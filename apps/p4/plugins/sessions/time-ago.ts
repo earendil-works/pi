@@ -1,7 +1,5 @@
-// How long ago something happened, as session lists show it (`TimeAgo`, target §20 "Sessions in lists"): its largest
-// whole unit, narrow ("2m", "1h", "3d") in the reader's language, kept current by one minute clock every shown time
-// shares (its timer runs only while one is shown); nothing for a time never seen (`NO_TIME`). The coding rail's session
-// rows and the subagents' list draw it.
+// How long ago something happened, as session lists show it (`TimeAgo`, target §20 "Sessions in lists").
+// One minute clock keeps every shown time current; its timer runs only while one is shown.
 
 import { type EpochMs, NO_TIME } from "@earendil-works/p4/v1";
 import { useMessages } from "@earendil-works/p4/v1/web";

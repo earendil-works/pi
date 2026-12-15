@@ -1,13 +1,9 @@
 /*
  * The rows' own looks beyond Elanor's parts: the top edge and a gap (one height, a failed load's words and Retry too),
- * a run's line around Elanor's Ticker (its words' parts, as Elanor's agent-activity example sets them), an answer's
+ * a run's line around Elanor's Ticker (its words' parts, as Elanor's agent-activity example sets them; its working comet), an answer's
  * prose and its foot (Ramiz's 4d05188c9, max-roam's `chat.module.css`; in its run's line's place when alone), a thought
  * as a row of its own, a standalone tool call's card (its line, its detail), what calls made for the reader under
  * their heading. Elanor's tokens only.
- *
- * What was said and done is content, selectable (the page's default is none, reset.css): a message's text, a
- * thought, a call's card, a failure's notice. The rows' lines, foots and headings are the transcript's chrome; an
- * answer's text opts in with its Markdown (answer-markdown.module.css).
  */
 
 .edge {
@@ -19,6 +15,60 @@
 	margin: 0;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
+}
+
+/*
+ * A going run's comet, at the start of its line in the place of the steps' icons (hidden while it shows), as wide as an
+ * icon and as far from the words: the Line's gap is wider than an item's icon gap, so its end margin takes back the
+ * difference. A six-dot braille cell whose blue head runs clockwise (pi's terminal loader, smoothed): the frames of a
+ * sprite strip per color scheme (`working-light.png`, `working-dark.png`), one comet wide each, stepped through.
+ */
+.working {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-x-small);
+	block-size: var(--semantic-dimension-size-x-small);
+	margin-inline-end: calc(var(--semantic-dimension-space-gap-small) - var(--semantic-dimension-space-gap-medium));
+	background: url("./working-light.png") 0 0 / auto 100% no-repeat;
+	animation: comet 800ms steps(20) infinite;
+}
+
+[data-color-scheme="dark"] .working {
+	background-image: url("./working-dark.png");
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-color-scheme]) .working {
+		background-image: url("./working-dark.png");
+	}
+}
+
+@keyframes comet {
+	to {
+		background-position-x: calc(var(--semantic-dimension-size-x-small) * -20);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.working {
+		animation: none;
+	}
+}
+
+.working + * :where([data-semantic]) > svg {
+	display: none;
+}
+
+/*
+ * A run's, a step's or a thought's line (Elanor's Ticker): its fill reaches past its text as far as the transcript's
+ * column has room, 16px, 12px in a narrow column (Max's Ticker spec, its narrow reach), an Elanor gap: Elanor's line
+ * always reaches 16px. Outside a column (no `--transcript-column-padding`), Elanor's reach.
+ */
+.line {
+	--line-reach: var(--transcript-column-padding, var(--semantic-dimension-space-padding-x-large));
+}
+
+.line::before {
+	inset-inline: calc(-1 * min(var(--semantic-dimension-space-padding-x-large), var(--line-reach)));
 }
 
 /* A step's verb is stressed, as in Elanor's agent-activity example. */
@@ -49,7 +99,6 @@
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 	white-space: pre-wrap;
-	cursor: auto;
 	-webkit-user-select: text;
 	user-select: text;
 }
@@ -69,15 +118,12 @@
 	transform: rotate(180deg);
 }
 
-/* A card's words (a command, a path) and its detail are what the call was; a control in it follows the card unless it
- * sets its own selection (Elanor's buttons do), its pictures never (images.module.css). */
 .card {
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-x-small);
 	padding-inline-start: var(--semantic-dimension-space-padding-large);
 	min-inline-size: 0;
-	cursor: auto;
 	-webkit-user-select: text;
 	user-select: text;
 }
@@ -115,9 +161,7 @@
 	min-inline-size: 0;
 }
 
-/* A failed run's or answer's notice: its words and the provider's reason; its action stays a button. */
 .failure {
-	cursor: auto;
 	-webkit-user-select: text;
 	user-select: text;
 }
@@ -127,14 +171,9 @@
 	--semantic-dimension-travel-press: 0;
 }
 
-/*
- * A message's text (`Message.Text`, said words or another agent's Markdown, `.agentText` below): its words, quotes and
- * chips are selectable, so a copy gives the said text. Its sender line, pictures, time and Show more are the bubble's
- * chrome, beside it.
- */
 .saidText,
-.agentText {
-	cursor: auto;
+.agentText,
+.saidTime {
 	-webkit-user-select: text;
 	user-select: text;
 }
@@ -239,13 +278,16 @@
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
 	white-space: nowrap;
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 /*
  * On a touch screen each action is a finger's target, 48 px square (Elanor's x-large, as the other bars' buttons), its
  * icon at the interface's size (20 px: a quiet button's 16 px reads too small under a finger). The targets stand side
  * by side, never over each other; the first icon stays at the line's start, the targets overhanging the room before
- * it and above and below.
+ * it and above and below; before it no further than the transcript's column has room (12px in a narrow one, the icon
+ * then 2px in).
  */
 @media (pointer: coarse) {
 	.answerFoot {
@@ -255,10 +297,12 @@
 	.answerActions {
 		--answer-icon: var(--semantic-dimension-size-icon);
 		--answer-overhang: calc((var(--answer-icon) - var(--semantic-dimension-size-x-large)) / 2);
+		/* The room before the line: the column's padding; outside a column, the whole overhang. */
+		--answer-room: var(--transcript-column-padding, calc(-1 * var(--answer-overhang)));
 
 		gap: 0;
 		margin-block: var(--answer-overhang);
-		margin-inline-start: var(--answer-overhang);
+		margin-inline-start: max(var(--answer-overhang), -1 * var(--answer-room));
 	}
 
 	.answerActions > * {
@@ -300,4 +344,9 @@
 	margin: 0;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
+}
+
+/* A drawn input's body (a page's send): the renderer's own content inside the bubble, as wide as the bubble lets it. */
+.drawnBody {
+	min-inline-size: 0;
 }

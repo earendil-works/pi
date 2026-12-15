@@ -5068,7 +5068,8 @@ process the base the first of them built.
 - **Rejected:**
   - validating a kept base (the three rounds above);
   - a memo inside Chord for every app (no production gain);
-  - memoizing facets (the measurement above);
+  - memoizing facets (the measurement above; later taken up across a test run's processes, under the same contract
+    with a tripwire: decision "A facet build cache for test harnesses");
   - one process-wide production watcher as the validity (production's base tracking is restart-needed detection,
     which does not follow a base's resolution metadata, and it is the largest change to the most reviewed code);
   - esbuild's incremental contexts (they re-resolve, but a rebuild costs 61-94 % of a cold build);
@@ -5397,10 +5398,13 @@ failure, and the shared-hold join's "a watch on it rejects with its error".
   - A live derive over a dependency that ended before it ever had a value fails with no last value but is not ended
     itself: a new watch on it waits until its context aborts. A derive computes on what its sources give and stays
     live (section 7); inferring an end through it would end a member its object still serves.
-  - `on` routines keep their own first-value wait (`routines.ts`), not `watch`: a routine waits for a value, while a
+  - `on` routines kept their own first-value wait (`routines.ts`), not `watch`: a routine waits for a value, while a
     watch also opens at a failure with a last good value, which a routine must not call with, and a source's end ends
-    a routine quietly where a watch rejects. A source that ended before a routine started tells its subscriber
-    nothing, so the routine waits until its owner's context aborts, as before this change.
+    a routine quietly where a watch rejects. A source that ended before a routine started told its subscriber
+    nothing, so the routine waited until its owner's context aborted. Changed by ERNDL-1851 ("An `on` routine holds
+    its source followed until its watch opens", below): a routine now waits with `openWhenValued` too and takes its
+    watch in its callback (a failure with a last good value opens the watch at the failure, as before, so no call is
+    made with that value), and ends quietly at once on a source that ended.
 - **Rejected:** a retry in `watchStore` (it cannot tell an ended source from a failed one: a hot loop on an ended
   source, or polling); a watch that opens with no value (an API change for every consumer); waking a waiting watch on
   every change of its source as a dependent (it would wake on every repeated failure).
@@ -5498,3 +5502,157 @@ failure, and the shared-hold join's "a watch on it rejects with its error".
   sweep's no-timestamps rule of "A base change answers restart needed" for scans between applies (an apply still reads
   every compared file). Rejected: filtering events against the last build's record (the holes above); polling (it
   costs while nothing changes); trusting event kinds (Windows reports reads).
+
+## A facet build cache for test harnesses (2026-12-15; the owner: "i want all the improvements t-speed outlined. i'm ok with the chord changes")
+
+- **Problem:** every test server builds every facet of its plugins from cold: p4's ~28 server facets at each start, its
+  workers' and pages' facets as they are needed, the same files every time. `test/server.test.ts` made 11,239 esbuild
+  builds, building 56 s of its 127 s; a bare server start spent about 0.5 s of its 0.65-0.9 s building. The build memo
+  (decision "A build memo for test harnesses") keeps only the page's base, for one process.
+- **Rule:** `FacetCache` (`src/node/plugins/facet-cache.ts`), a test harness's, passed to `createPlugins` and
+  `testPlugin` as `cache` (production passes none): the facets a test run's processes build for the run's checkout,
+  kept on disk in the run's own directory (made for the run and removed after it by the run's runner: p4's
+  `scripts/test.ts`), so a facet one test server built serves every later one, in any process of the run.
+  - **The build memo's contract, not a validation of resolution:** the directories the harness names (`under`: p4's
+    checkout) do not change while the run runs; tests edit copies, never the checkout. Only a plugin whose root,
+    folder, repository, the repositories linked into its root and the API's files all lie there is kept and taken, by
+    its absolute paths; a test's copy, or any root a test made, is built every time, nothing kept. The key: the facet
+    kind, the build options (platform, host packages, public path, the API's name, versions and files), the plugin as
+    discovery found it (name, layout, root, folder, repository, facet file, package record), the linked repositories,
+    Node's and esbuild's versions.
+  - **A tripwire on each hit:** every file the build read must still be that regular file, reached through no link
+    (its real path is itself), holding the bytes it read; else the lookup misses and builds. It catches an edit the
+    contract rules out, as the build memo's exit check does; it does not model resolution (a `package.json` `main`, an
+    `exports` map, a preferred file appearing are the contract's).
+  - **Never kept:** a failed build; a build that went through a link (the tripwire checks files, not the links on their
+    way) or bundled a package (installed packages are not compared).
+  - **Failures stay the builder's:** the cache's own file system failures are misses on a read (a listing, a kept
+    file gone, unreadable or holding no JSON, an input gone or unreadable: the build then reports its own failure) and
+    keep nothing on a write (the run's directory gone, never made again, or not writable): the build already made is
+    answered. A lookup never throws what the build would not; `buildFacet` itself is never wrapped or retried.
+  - **Builds under way:** lookups of one key in one process wait for its build (bounded by their own contexts), then
+    look again; processes of the run may build one facet at once, each writing its own file (written aside, then
+    renamed). Each lookup gets its own object: a build's identity stays the watcher's (`#kept` by object).
+  - **`facet(plugin, kind, options, ctx)` builds with `buildFacet` itself:** the key and the build come from one set of
+    options (the build memo takes a builder because its build runs in another process).
+  - **Omitted by the contract:** a hash of Chord's own build code and the install tops' lockfiles (one implementation
+    and no bundled packages kept in a run).
+- **Measured** (p4's 40 heaviest non-browser test files, 8 at once, a fresh cache per run against none, two rounds
+  each on a machine loaded to 60-80 by other work, so wall times are rough): 1,485 and 1,490 CPU-seconds with the
+  cache against 2,267 and 2,299 without (-34 %, -35 %); 412 s and 520 s wall against 548 s and 596 s. Of a run's 13,203
+  facet lookups 10,865 took a kept facet (82 %), 212 built one (first builds), 2,126 built without the cache (16 %):
+  1,587 the test plugins a test server finds through a root of links it makes for each server, 539 copies of plugins
+  (end-to-end files, a terminals test, link roots). The first shape, which also moved kept facets to copies at the same
+  depth, saved 38 % of CPU in the same files.
+- **Rejected:**
+  - validating a kept facet for another place or an edited copy (relocating copies by their source maps; listings of
+    the folder and of the directories copied files lie in): the review found a stale facet for a link swapped in with
+    the same bytes, a `package.json` `main` or an API `exports` map changed, a directory replaced by a preferred file,
+    and a copy importing its first root by an absolute or relative path, each a resolution the record does not hold:
+    the build memo's three rounds again;
+  - a cache across runs (the prototype's): edits between runs, branch switches, installs and upgrades would need the
+    same validation;
+  - a module-level cache in `buildFacet` (production would pay for it; a harness's object owns what it keeps).
+
+## One scan for a server's start (2026-12-15; the owner: "i want all the improvements t-speed outlined. i'm ok with the chord changes", and on the tests: "seems unnecessary")
+
+Refines "One file watcher: changed is what differs from what runs".
+
+- **Problem:** one p4 test server's start scanned the built-in plugins' tree (1,847 files, 783 of them tests) six times
+  over: its first scan; again once Linux's per-directory watches were made after it (a watch made asks for a scan of
+  what it serves); again for the reread of the plugins' `package.json` files; twice for the builds' views (each
+  `built` rescanned the paths its view looks at, and any path in a tree was scanned as the whole tree); again for the
+  records' newly wanted inputs. About 10,200 `lstat` and 500 `readdir` calls a start, 14 % of the main thread's CPU in
+  p4's heaviest test files.
+- **Rule:**
+  - **Watched before listed:** every watch a target's first scan needs is made before that scan lists what it serves: a
+    target's ancestors, and on Windows and macOS its recursive watch (a directory target's alone), before the scan;
+    on Linux and Android each directory right before its listing (`ScanAround.listing`). A change before the watch is
+    in the listing; one after it is an event. So a watch a scan made needs no rescan; one the reconciliation makes later
+    (a directory replaced, a watch an event named) still asks for one. macOS's settling rescan (500 ms after a watch)
+    applies to watches made either way.
+  - **Rescans of parts:** `rescan` takes the parts it needs (a subtree, a directory's entries, an entry alone) and
+    scans them, not the trees covering them; `reread` reads its paths' own entries, a newly wanted file its directory's
+    entries; a held directory target is scanned alone, not through the tree that covers it. A build's view rescans its
+    folder's subtree, the entries of the directories its copied files lie in and its links. The first scan, a sweep, a
+    verify and an event's rescan still scan whole targets.
+  - **A part never leaves its directory's listing behind:** a scan that does not list a part's directory keeps that
+    listing true to what the part's visit found (a part there is one of its names, one gone is not), and a part whose
+    directory no listing names yet (new since its parent was listed) is scanned as the subtree of the first new
+    directory on its way. So a directory's names never disagree with its entries: a later listing or a verify reports
+    what changed, and a plugin whose folder gained a directory another plugin's build listed first is marked.
+  - **`node_modules` and `.git` are no names of any listing**, whatever the depth a target lists a directory to (a
+    directory target inside a tree listed them, the tree did not, and the next tree scan changed the folder's view).
+  - **Tests are not watched:** once discovery found a directory plugin, its `test/` folder is skipped
+    (`FileWatcher.skip`) for its contents: it stays its parent's entry (its name in that listing, skipped or not), but
+    no tree lists it, nothing beneath it is kept but what a directory target covers, an event beneath it concerns no
+    tree, and it needs no watch. No build reads a plugin's tests. One that does (a fixture imported, a link there gone
+    through) keeps nothing: that folder is watched from then on (for the watcher's life) and listed, and the build is
+    made again, so its view holds what resolution saw there (a preferred file added, a link retargeted mark it). Whether
+    a build is made again is decided by what was skipped at its start, so two builds reading one test folder at once
+    both are; the folder itself a link counts. A build that starts while another build is unskipping the folder (no
+    longer skipped, its listing not committed yet) is made again too when it read from that folder and the folder is
+    listed at its end but was not at its start (a folder that stays unlisted, a link, asks for nothing). The skip is
+    set at the discovery that finds the plugin, before any of that discovery's builds takes its view; the first scan,
+    which discovery must follow, still lists them. Only `test/` folders: p4's, Herd's and gamelab's plugins keep every
+    `*.test.*` file in one.
+  - **A test folder is never part of a folder view:** a record compares its plugin folder's files but its `test/`
+    folder's, watched or not, and its parent's listing names it either way, so one facet starting to read from it
+    changes no other build's view (its folder, another plugin's listing of that folder). A build that read
+    from it compares it through listings instead: that folder and every directory beneath it, each watched alone, so a
+    file added or removed there marks its importers only. The cost is one watch and one listing per directory of an
+    imported test folder, paid only by a plugin whose code imports from its tests.
+- **Measured** (one process starting and closing six p4 test servers, Linux): 61,273 `lstat` and 3,022 `readdir`
+  calls before, 25,678 and 1,433 after (per start about 10,200 and 500 before, 4,300 and 240 after; with the facet
+  build cache on, about 8,600 `lstat` a start before and 3,600 after). A start now scans the tree once, then each built
+  plugin's folder without its tests and the directories its copied files lie in.
+- **Rejected:** a partial scan in a mode that lists without statting (a view compares listings, but the snapshot's
+  entries keep stamps: two kinds of freshness); skipping test folders by name before discovery (a repository of a
+  root may itself be named `test`); narrowing an event's rescan to its directory (an event's rescan stays the safety
+  net for what the watches cannot tell).
+
+## An `on` routine holds its source followed until its watch opens (ERNDL-1851, 2026-12-15; the owner: "yes fix the chord bug")
+
+- **Problem:** `self.on(self.get(Listed, {}).list, fn)` over another object's `listOf` member never called `fn`, and the
+  process spun at 100% CPU in microtasks (timers stopped; in p4 it grew to about 4 GB and died). A reference's followed
+  member nothing follows has no value (its start is `none`), so the routine waited for its first value with a
+  subscriber of its own (ERNDL-1797 kept that wait: a routine must not call with a failure's stale last value). Once the
+  value came the subscriber let go before the routine took its watch: the member, unfollowed, dropped the value and its
+  object stopped the list's read, so the routine found no value and waited again, around and around:
+
+  ```
+  #failing: no_value (followers 0, start none) → subscribe → follow → memberFollowed(true) → the list reads
+  → first value → unsubscribe → unfollow → memberFollowed(false), value gone → #failing: no_value → …
+  ```
+
+  A derive over such a member did the same. The routine's own wait had more gaps than `openWhenValued`, the wait
+  `watch` uses: it waited for a frame, but a source followed may have its value at once with no frame (a
+  `whileFollowed` derive over a document of this host: `on(ref.size, fn)` waited forever), and a derive marked before
+  it was watched sends no frame for its next marks until something reads it; it never heard a source end between its
+  first value and its watch, so the watch then rejected with the end (reported `routine_failed`) or, through a
+  re-exposure, opened at the value the ended reference kept and called with it; it waited for its owner's end on a
+  source that had ended before it started; and a value the follow gave at once was only seen a turn later, after a
+  change made in that turn (an `onLive` setting an input), so its first call was the changed value, not the first.
+- **Rule:** one wait. A routine over a Chord source follows it before anything watches it, until its watch follows it,
+  and lets go on every path (the watch taken, the watch refused and reported, the owner ended, the source ended). The
+  reason is cost, since `openWhenValued`'s own subscriber already holds the source until the watch is taken: a derive
+  over n followed members, followed first, follows them one by one unwatched, is only marked dirty, and computes once
+  (n reads); with the waiting subscriber as its first follower it is watched while the members get their values, each
+  member's batch delivers it, and each delivery recomputes it, reading the members up to the next one without a value
+  (measured, 4 / 16 / 64 members: 13 / 151 / 2,143 reads, against 4 / 16 / 64; Astra and Opus, round 3). It asks the
+  source in the turn it started following it, and takes its watch then when the follow gave a value; otherwise it
+  waits with `openWhenValued` (a frame, a recheck, an end) and takes its watch in the callback `openWhenValued` calls
+  once the source can start a watch, before anything yields: a value opens the watch there, a failure after one opens
+  it at the failure (its first call waits for the next value). Taken a turn later, after the wait returned, the first
+  value was lost when another routine changed the source in between (Astra, round 2: a provider answering 7 with 8 a
+  turn later; a plain watch opened at 7, the routine's first call was 8). A source that ended, before the routine
+  started or while it waited, ends it at once and quietly (§14's quiet end), whether a watch would reject or open at a
+  kept value. Only `routines.ts` changes: reference demand, reference members, member demand and `openWhenValued` are
+  as they were. An `on` declared over a reference that ended already (a released one) still gets the end's error where
+  it takes its source (§7: an ended reference's member source throws), and is reported.
+- **Checked beside it:** `on` over a plain member, a keyed member's key and an ordered member through `self.list` never
+  had the gap (their start is never `none` for lack of followers); a derive over a reference's list member, or the
+  member re-exposed, read through `watch`, waits with `openWhenValued`, which never lets go in between. A routine does
+  not wait again after its watch ended (it ends with its source); a later routine (a restart, another object) starts
+  with a wait of its own, which holds and lets go the same way.
+- (Design §14 "A source with no value yet"; tests: `routines.test.ts`, "on over a followed member (ERNDL-1851)".)

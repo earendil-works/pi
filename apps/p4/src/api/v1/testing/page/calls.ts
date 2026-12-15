@@ -1,7 +1,6 @@
-// The methods a page stand-in's page called on its server (`log.calls`), each recorded as it is called, and their
-// answers: a method writing the person's own data changes the model (`objects.ts`), a kind's stand-in answers its own
-// (`stand-in.ts`), and any other method is answered by the test's `answers` (a value, or a refusal it throws), refused
-// where the test gives none, naming the call: a test states what each call it causes answers.
+// The methods a page stand-in's page called on its server (`log.calls`), recorded as called, and their answers.
+// A method neither the model nor a kind's stand-in answers is answered by the test's `answers`, refused where they give
+// none, naming the call: a test states what each call it causes answers.
 
 import type { Context, JsonValue } from "@earendil-works/p4/v1";
 

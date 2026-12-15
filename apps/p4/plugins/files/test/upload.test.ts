@@ -205,7 +205,7 @@ describe("a landing's readers", () => {
 		const client = await server.client(ann, context);
 		const listing = await client.get(
 			FolderListing,
-			{ workspace: pi, machine: device, path: dir, folders: false, screen: "s1" },
+			{ workspace: pi, machine: device, path: dir, folders: false, hidden: true, screen: "s1" },
 			context,
 		);
 		const shown = await client.get(FileShown, { workspace: pi, machine: device, path: join(dir, "a.txt") }, context);

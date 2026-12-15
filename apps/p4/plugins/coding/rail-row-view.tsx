@@ -1,17 +1,7 @@
-// The coding app's default `RailRowView` (target §20, "The rail"): one line over the rail's model. A workspace row: its
-// icon (its kind's `CodingRailRows` look: a session's status mark; else the kind's own, a place's folder), its name as
-// a link (`linkOf`, its target by id: the base's listener follows a plain click, a modified or middle click is the
-// browser's), in the link after the name the other app it opens in, if any (that app's icon, small, "Opens in <App>":
-// the name keeps its place, truncating first, and a tap on the mark is the link's), after it the fold (a present place,
-// or with things on a present session), its line (a session's last activity), and for a place where the reader may make
-// anything "+" (the add sheet there at Recommended, what it made opening in the app; no "+" on a session); an inert row
-// is its name alone. A thing row: its icon, its name as a link, greyed when it comes from above (no mark of where it
-// comes from: its menu and its Settings face say so), a fixed one with a lock after its name ("Fixed: it comes with this
-// place"; its menu offers no Move or Delete). Every row has its menu (`rail-menu.tsx`). A
-// present place's row holds its own `Workspace` while it shows (its "+" and the app it opens in:
-// `RailModel.source.useFacts`). The model's derived values go to a memoized line, so a model computed again for another
-// row's change renders this row's line only for its own. The fold after the name (`RowFold`) is every rail fold's that
-// opens rows below a row: a place's, a session's, a group of things' (`rail-sections.tsx`).
+// The coding app's default `RailRowView` (target §20, "The rail"): one line over the rail's model.
+// A present place's row holds its own `Workspace` while it shows (its "+" and the app it opens in). The model's
+// derived values go to a memoized line, so a model computed again for another row's change renders this row's line
+// only for its own.
 import { IconButton, SideNavigation, Tooltip } from "@earendil-works/elanor-react";
 import type { MessageData, WorkspaceId } from "@earendil-works/p4/v1";
 import {

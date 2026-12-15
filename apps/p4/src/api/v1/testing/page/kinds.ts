@@ -15,6 +15,13 @@ import { Pi } from "../../../../things/workspace.ts";
 /** No interface's owner installed (`kindView`'s `owners`). */
 const NO_OWNERS: OwnerHistories = new Map();
 
+/** The names of the workspace kinds holding workspaces among Pi and `workspaceKinds` (`RolePlaces`' `containers`). */
+export function containerKinds(workspaceKinds: readonly WorkspaceKind[]): ReadonlySet<KindName> {
+	return new Set(
+		[Pi, ...workspaceKinds].filter((Kind) => !workspaceKindView(Kind.info).leaf).map((Kind) => Kind.name),
+	);
+}
+
 /** What `ThingKindsView` answers for `kinds` and `workspaceKinds` (see the file's head). */
 export function kindsViewOf(
 	kinds: readonly AnyKind[],

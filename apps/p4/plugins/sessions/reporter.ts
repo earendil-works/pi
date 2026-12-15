@@ -1,22 +1,18 @@
-// The reporter on a session's worker (target §9, "A is served on the server"; Durable §5.6, §8.2, §9.1, §9.3): what the
-// session's agents do, from Durable's committed state, sent to the server as `OwnAgent.report`. It follows, with one
-// synchronous observer per reported conversation that only records (`advance`), each conversation's view: its run
-// (`pi.live`), its newest entry (the conversation's last activity, a top-level conversation's newest message and final
-// answer (`finalAnswer`: never a step of a run)) and the model its agent uses (`pi.agent`); and the open harness's
-// deadline (its earliest sleep), and the session's settings (a move changes where a conversation works). The main
-// conversation (the settings' `main`: followed again when it moves) is always reported, and each subagent the settings
-// name (the agent thing's registry: a conversation's choices with a `name`); one that leaves is reported ended and its
-// observer detached. A conversation is reported once observed (its attachment answered, or a change came first, which
-// is the newer view: Durable §9.1), never with a made-up state before. Whether a conversation is top-level comes from
-// its record (no owner), never from its id. Where each works is the harness's resolution, read again only after a
-// settings change or a run starting or ending (a run pins it), and only outside the observers. It sends on a change of
-// what a report carries (field by field: streamed partials and tool output change none of it), one report at a time,
-// the changes since the last applied one folded into the next; a worker's first report, the next after `sendWhole` and
-// the next after a report whose answer didn't arrive (applied or not: unknown) are whole. The fence's `seq` is the
-// server's: a reporter that starts again on the same worker (a reload of this facet) counts from 1, is answered
-// `behind` with the row's `seq`, and goes on after it with a whole report (the rule at `fence`, `store.ts`). The next
-// wake is reported for the server's start pass (a worker stays up while a sleep is armed: the harness counts it busy);
-// `stale` can't come from the worker the base records and is reported; `gone` (the agent thing went) ends it.
+// The reporter on a session's worker: what the session's agents do, from Durable's committed state, sent to the server
+// as `OwnAgent.report` (target §9, "A is served on the server").
+//
+// Each reported conversation has one synchronous observer that only records. A conversation is reported once observed,
+// never with a made-up state before. Whether it is top-level comes from its record (no owner), never from its id.
+// Where each works is the harness's resolution, read again only after a settings change or a run starting or ending (a
+// run pins it), and only outside the observers.
+//
+// It sends on a change of what a report carries (streamed partials and tool output change none of it), one report at a
+// time, the changes since the last applied one folded into the next. A report after one whose answer didn't arrive is
+// whole: whether that one applied is unknown. The fence's `seq` is the server's: a reporter started again on the same
+// worker counts from 1, is answered `behind` with the row's `seq`, and goes on after it with a whole report.
+//
+// The next wake is reported for the server's start pass: a worker stays up while a sleep is armed. `stale` can't come
+// from the worker the base records and is reported; `gone` (the agent thing went) ends it.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -50,7 +46,7 @@ import {
 	type SessionSettings as Settings,
 } from "@earendil-works/p4/v1/worker/harness";
 import type { ConversationInfo, LocationOrNull, ModelChoiceOrNull, RunState } from "./contract.ts";
-import { OwnAgent, type Report } from "./own.ts";
+import { MAIN_NAME, OwnAgent, type Report } from "./own.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
 /** Serves the reporter on `host`. */
@@ -164,7 +160,6 @@ export class Reporter {
 		this.#detachAll();
 		this.#harness = harness;
 		if (harness === undefined) return;
-		// Each change of the deadline is reported.
 		void harness.deadline.watch(this.#context).then(
 			(watch) => {
 				if (this.#harness !== harness) return void watch.stop();
@@ -194,7 +189,7 @@ export class Reporter {
 				this.#followed.delete(key);
 			}
 		}
-		this.#follow(harness, main, "main");
+		this.#follow(harness, main, MAIN_NAME);
 		for (const [key, { name }] of conversations) {
 			if (name === undefined || key === main) continue;
 			const followed = this.#followed.get(key);

@@ -1,12 +1,10 @@
 // The MCP servers' sign-ins on the server (`McpSignIns`): the store's one writer, so the Secrets each server's sign-in
-// is kept in follow what the store selects. A transport change (another address drops the sign-in), a kept sign-in
-// (its credential put into Secrets, then selected while the server is still at the address it signed in at; refused,
-// it goes again) and a dropped one each retire the replaced token, which then leaves Secrets and the store's list as
-// best it can (a failure is reported; the next write, or the next activation, tries again). Before it goes live, every
-// secret of a server the store no longer selects is removed: one a sign-in put but never selected (interrupted)
-// included. A server signed in through a sign-in source (`McpSignInSources`) is made only by the source's plugin, at
-// the source's address; its deletion is told to the source. Server code of this plugin only: the server kind
-// (`mcp-server.ts`) checks who may.
+// is kept in follow what the store selects. A kept sign-in's credential is put into Secrets, then selected only while
+// the server is still at the address it signed in at (refused, it goes again). A replaced token is retired, then leaves
+// Secrets and the store's list as best it can (a failure is reported; the next write, or the next activation, tries
+// again). Before it goes live, every secret of a server the store no longer selects is removed, an interrupted
+// sign-in's included. A server signed in through a sign-in source is made only by the source's plugin, at the source's
+// address. Server code of this plugin only: the server kind checks who may.
 
 import {
 	type Ctx,
@@ -34,16 +32,16 @@ import { McpStore } from "./store.ts";
 
 /** The MCP servers' sign-ins and transports, as written (see the file's head). */
 export const McpSignIns = mcpPlugin.local("sign-ins", {
-	// 2: `makeWithSource`, `deleted`; 3: `keep` takes the caller's attempt instead of the OAuth state. 4: a folder or
-	// path in either system's spelling (`FolderPath`: a Windows one too).
+	// `keep` takes the caller's attempt, not the OAuth state; a folder or path in either system's spelling
+	// (`FolderPath`: a Windows one too).
 	version: 4,
 	params: {},
 	members: {
 		/** Writes MCP server `server`'s transport (another address drops its sign-in). */
 		setTransport: method(obj({ server: McpServerId, transport: McpTransport })),
 		/**
-		 * Makes MCP server `server` reach `transport` through sign-in source `source`: refused unless the source is there,
-		 * plugin `by` (the make's) is its maker, and `transport` is the source's address.
+		 * Makes MCP server `server` reach `transport` through sign-in source `source`: refused unless the source is
+		 * there, plugin `by` (the make's) is its maker, and `transport` is the source's address.
 		 */
 		makeWithSource: method(
 			obj({ server: McpServerId, transport: McpTransport, source: str({ min: 1, max: 200 }), by: PluginName }),

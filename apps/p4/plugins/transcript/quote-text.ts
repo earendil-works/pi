@@ -1,7 +1,6 @@
-// A person's message's quotes, read from its text (a quote is written as a Markdown blockquote of its own paragraph,
-// as the composer's Quote writes it), and quoted Markdown as the plain text a reference shows (`Message.Quote` in the
-// user row; Ramiz's p3 c6fedb0e8, max-roam's `quote-text.ts`, without its selection's Markdown). p4 (Astra): a fence
-// right after a quote opens the message's own code, and a code span keeps its words verbatim.
+// A person's message's quotes read from its text, and quoted Markdown as the plain text a reference shows.
+// A quote is a Markdown blockquote of its own paragraph, as the composer's Quote writes it. A fence right after a quote
+// opens the message's own code, and a code span keeps its words verbatim.
 
 /**
  * A message's text in its parts, in order: its own words (with where they start in the text: they are a run of it),

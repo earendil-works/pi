@@ -1,8 +1,6 @@
-// What a session's agent parts reported (`agent-parts.ts`, `installs.ts`), so a failure that lasts is reported once
-// and one that comes back after working is reported again. Kept by slot (a kind's name, `plugin <name>`, `own <name>`):
-// each call into its code or check of what it gives that failed and has not worked since, and the entries of each list
-// it gives that are refused now. So it holds no more than the slots there are and what they give now: a slot gone takes
-// its entries along, and a list given again keeps only its entries refused then.
+// What a session's agent parts reported: a lasting failure is reported once, again if it comes back after working.
+// Kept by slot (a kind's name, `plugin <name>`, `own <name>`), so it holds no more than the slots there are and what
+// they give now: a slot gone takes its entries along, and a list given again keeps only its entries refused then.
 
 import { BACKGROUND_CONTEXT, reportError, type SessionId } from "@earendil-works/p4/v1";
 import type { InstallWhy } from "./installs.ts";

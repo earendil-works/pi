@@ -1,6 +1,5 @@
-// A text written in while the reader watches (`Reveals`, Max's Text reveal spec): Elanor's `TextReveal.Root` over the
-// text's own elements, with the text's kept handle, telling the transcript while the text is still being written on
-// screen. Elanor's reveal paints over what React rendered and never renders: a streamed token still renders only the
+// A text written in while the reader watches (`Reveals`, Max's Text reveal spec), on Elanor's `TextReveal.Root`.
+// Elanor's reveal paints over what React rendered and never renders: a streamed token still renders only the
 // component that shows its text.
 
 import { TextReveal } from "@earendil-works/elanor-react";

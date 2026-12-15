@@ -1,6 +1,4 @@
-// `MySignIns` (`contract.ts`): a person's own sign-ins, served from `SignIns`' rows of that person, the latest used
-// first (a list the caller pages through, followed only while watched), each with its provider's title as the
-// providers' registry has it now (live); ending one of theirs goes through `SignIns.revoke`, which closes its links.
+// `MySignIns` on the server: a person's own sign-ins, served from `SignIns`' rows of that person.
 // One object per person, held by every device of theirs: nothing in it is one device's.
 
 import { type FacetHost, forbidden, mapShared, type P4Principal } from "@earendil-works/p4/v1";

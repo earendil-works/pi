@@ -1,8 +1,7 @@
-// The signed-in page's bridge (`spec/README.md`): the handshake (`handshake.ts`), the host's values applied
-// (`safe-areas.ts`) and its link base checked, and the capabilities the host names (`controls.ts`, `route.ts`,
-// `file-drag.ts`, `own-drag.ts`). Apart from `web.tsx` so the shared stand-in (`spec/fixture/`) runs it with shims of `/v1` alone.
+// The signed-in page's bridge (`spec/README.md`). Apart from `web.tsx` so the shared stand-in (`spec/fixture/`) runs it
+// with shims of `/v1` alone.
 
-import { BACKGROUND_CONTEXT, reportError } from "@earendil-works/p4/v1";
+import { reportError } from "@earendil-works/p4/v1";
 import { TitlebarControls } from "./controls.ts";
 import { FileDrag, type OfferedFile } from "./file-drag.ts";
 import { Handshake } from "./handshake.ts";
@@ -118,7 +117,7 @@ export class SignedInBridge {
 				return;
 			case "navigate":
 				if (this.#route === undefined || this.#route.go(message.key, message.entry)) return;
-				reportError("host-bridge: the host named no route of the page's", message.key, BACKGROUND_CONTEXT);
+				reportError("host-bridge: the host named no route of the page's", message.key);
 				return;
 			case "download":
 				if (this.#speaks("fileDrag")) this.#fileDrag.ask(message.ask, message.file);
@@ -161,8 +160,7 @@ export class SignedInBridge {
 /** The host message `value` (a trust boundary), reporting one of a known kind that does not fit. */
 function readHost(value: unknown): HostMessage | undefined {
 	const reading = readHostMessage(value);
-	if (reading.kind === "report")
-		reportError("host-bridge: a malformed message from the host", reading.why, BACKGROUND_CONTEXT);
+	if (reading.kind === "report") reportError("host-bridge: a malformed message from the host", reading.why);
 	return reading.kind === "take" ? reading.message : undefined;
 }
 

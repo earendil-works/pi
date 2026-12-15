@@ -1,27 +1,17 @@
-// The steps view (`StepsPane`, a side entry of the session area; Max's Ticker spec, "Opening the steps"): one run of
-// the agent's work, its thoughts and calls in order on a timeline (the Timeline stand-in). A call's title is its card's
-// words (in the present tense while it runs), at its end, never cut, how it failed (its card's word: "exit 1", else
-// Failed or Interrupted) and how long it ran; its description what its card says about it, else the first line of a
-// failure's output or of its card's input; a thought's title "Thought" ("Thinking…" while it is written), its
-// description its first line. Pressed, a step opens: a thought in full; a call its input (its card's, else its
-// arguments as JSON) and its output (its card's `Detail` in its place, else its card's output, nothing when that is
-// none, else what it gave back without Durable's diagnostics, a failure without output by its error's words; an image
-// result as its images), each as code (`CallParts`, `call-parts.tsx`), and under them Durable's warnings and a read cut
-// short, each a quiet line. It holds the conversation's feed (`useConversationHold`: the transcript's reference, its
-// model the transcript's; while it loads, without Read or when it failed, it says so) and finds the run in the
-// committed rows, built as at detail 2 (at 1 as at 1: a turn's one run), by one of its steps (`stepId`), with the
-// streaming answer's steps while it is the run going on; a note's step (detail 1) opens to its text. A run the loaded
-// entries don't hold (an address opened again after a reload) is further back: Load earlier loads the page before
-// (loading, a failure with Retry, as the transcript's edge); once the conversation's start is loaded, it isn't there. It opens at the
-// step the pressed line showed, opened, else at its end, and stays at its end as steps come; while it shows a run, the
-// run's line keeps its pressed look (`useShowRun`). Its pictures open its own picture viewer.
+// The steps view (`StepsPane`, Max's Ticker spec, "Opening the steps"): one run's thoughts and calls on a timeline.
+// It holds the transcript's feed and model and finds the run in the committed rows by one of its steps. A run the
+// loaded entries don't hold (an address opened again after a reload) is further back: Load earlier loads the page
+// before.
 
 import { Button, ImageViewer, type ImageViewerItem, Text } from "@earendil-works/elanor-react";
 import type { SessionId } from "@earendil-works/p4/v1";
+import type { AgentConversation } from "@earendil-works/p4/v1/sessions";
 import {
 	type AssistantMessage,
 	type EntryRecord,
 	ErrorLine,
+	type Held,
+	useAction,
 	useMessages,
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
@@ -125,13 +115,18 @@ function HeldRun(props: {
 		case "failed":
 			return <Failed error={hold.error} />;
 		case "ready":
-			return <Run session={session} spot={spot} model={hold.model} />;
+			return <Run feed={hold.feed} session={session} spot={spot} model={hold.model} />;
 	}
 }
 
 /** The run's steps on the timeline, inside the shared parts its steps read (the model, its live slices, its images). */
-function Run(props: { readonly session: SessionId; readonly spot: StepsSpot; readonly model: ConversationModel }) {
-	const { session, spot, model } = props;
+function Run(props: {
+	readonly session: SessionId;
+	readonly spot: StepsSpot;
+	readonly model: ConversationModel;
+	readonly feed: Held<typeof AgentConversation>;
+}) {
+	const { session, spot, model, feed } = props;
 	// Nothing here reports what shows: a tracker that observes nothing, never listened to.
 	const [shown] = useState(() => new ShownTracker(() => {}));
 	// The steps show whole: nothing is written in here, and no line waits for an answer.
@@ -143,6 +138,7 @@ function Run(props: { readonly session: SessionId; readonly spot: StepsSpot; rea
 	const shared = useMemo<TranscriptShared>(
 		() => ({
 			model,
+			feed,
 			session,
 			conversation: spot.conversation,
 			shown,
@@ -154,14 +150,15 @@ function Run(props: { readonly session: SessionId; readonly spot: StepsSpot; rea
 			pictures,
 			pictureUrls,
 		}),
-		[model, session, spot.conversation, shown, reveals, waiting, pictures, pictureUrls],
+		[model, feed, session, spot.conversation, shown, reveals, waiting, pictures, pictureUrls],
 	);
 	useShowRun(session, spot.conversation, spot.run);
 	const state = useSyncExternalStore(model.subscribe, () => model.state());
 	const { t } = useMessages(messages);
+	const { overlap } = useAction(feed);
 	if (state === "waiting") return <Said text={t("loading")} />;
 	if (state === "missing") return <Said text={t("missing")} />;
-	if (state === "failed") return <Failed error={t("conversationFailed")} onRetry={model.retry} />;
+	if (state === "failed") return <Failed error={t("conversationFailed")} onRetry={() => model.retry(overlap)} />;
 	return (
 		<TranscriptContext value={shared}>
 			<PictureViewer handle={pictures} urls={pictureUrls} />
@@ -247,7 +244,8 @@ const NO_STEPS: readonly Step[] = [];
 /** A run further back than the loaded entries: Load earlier, its load going on, or its failure with Retry. */
 function FurtherBack({ earlier }: { readonly earlier: Exclude<Earlier, "start"> }) {
 	const { t } = useMessages(messages);
-	const { model } = useTranscript();
+	const { model, feed } = useTranscript();
+	const { overlap } = useAction(feed);
 	return (
 		<div className={styles.empty} data-transcript-steps="" data-transcript-further={earlier}>
 			<Text className={styles.muted} role={earlier === "failed" ? "alert" : undefined}>
@@ -260,7 +258,7 @@ function FurtherBack({ earlier }: { readonly earlier: Exclude<Earlier, "start"> 
 					data-transcript-load-earlier=""
 					density="compact"
 					hierarchy="secondary"
-					onClick={earlier === "failed" ? model.retryEarlier : () => model.loadEarlier()}
+					onClick={() => (earlier === "failed" ? model.retryEarlier(overlap) : model.loadEarlier(overlap))}
 				>
 					{earlier === "failed" ? t("retry") : t("loadEarlier")}
 				</Button>
@@ -389,7 +387,6 @@ function CallItem(props: {
 			<Timeline.Panel>
 				<CallParts
 					place="run"
-					card={card}
 					tool={tool}
 					input={input}
 					output={output}

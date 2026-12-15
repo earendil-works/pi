@@ -1,27 +1,14 @@
-// The composer's completions (target §18, "Completions"): every `suggestions` entry of `ComposerParts`, matched with
-// one `useSuggestionMatch` over every contributed trigger (Elanor allows one list per root); the entries of the typed
-// trigger's character merge into one list (a conflicting entry was left out where the registry composes,
-// `composer-parts.ts`). A mentions entry renders the `Source` of every mention type it completes (purpose `insert`)
-// once per place the completions look in (`scopes`: the composer's own first, then those its chips add,
-// `chip-scopes.ts`), an item two places found shown once (by its key); a plain entry renders its own once, in the
-// composer's own place; each source reports per query. A report for another query than the current one (a late answer)
-// or from a source no longer rendered (one from before a reload) is obsolete and dropped. The list answers the current
-// query once every source has reported for it (a server source reports `done: false` at once), and keeps the last list
-// (stale) until then. Groups come in a
-// fixed order: people and agents, things here, then the others in plugin order; a group that arrives late joins below
-// the groups shown, so it never moves what Enter picks. Within a group by score, then label; 5 per group (3 on a
-// phone), 12 (6) for a group answering a path's step (`Found.step`: a folder's entries). A failed search says why in
-// place of "Nothing found" (`Found.error`). Nothing yet while a source still searches: "Searching…" (so Escape can
-// close it); "Nothing found" only once every source is done. A query holding a space (a trigger that allows them, `@`)
-// says neither: without items the list closes, so the words typed after a trigger not picked from keep no list open. A pick inserts a mention chip, or a plain completion's text.
-// A pick, Escape or a click outside closes the trigger and unmounts its sources (a running search is cancelled). Tab
-// on an item that continues the query (`SourceItem.continueWith`: a folder), or a press on its row's arrow, goes on:
-// the typed query becomes its text and the list stays open on it, no chip inserted; Enter, or a press on the row,
-// inserts its chip, a folder's too. A mention left as text becomes its chip once a space is typed after it, and at a
-// send while it is still the text at the trigger (`TriggerNamed`, read by the composer): when exactly one mention item
-// reported while the trigger was typed is named by it (`named-mention.ts`: its label, `@Leo`, its `typed` text,
-// `@../notes/`, or a folder's either without the slash), and, at a space, no item goes on past it (`@Anna` stays text
-// while "Anna Smith" is reported).
+// The composer's completions (target §18, "Completions"): every `suggestions` entry of `ComposerParts`.
+// One `useSuggestionMatch` over every contributed trigger: Elanor allows one list per root.
+//
+// A report for another query than the current one (a late answer) or from a source no longer rendered (one from before
+// a reload) is dropped. The list answers the current query once every source has reported for it, and keeps the last
+// list until then. A group that arrives late joins below the groups shown, so it never moves what Enter picks.
+// "Searching…" shows while a source still searches, so Escape can close it. A query holding a space says neither it nor
+// "Nothing found": without items the list closes, so words typed after a trigger not picked from keep no list open.
+//
+// A mention left as text becomes its chip at a space after it or at a send only when exactly one reported mention item
+// is named by it, and, at a space, no item goes on past it (`@Anna` stays text while "Anna Smith" is reported).
 
 import {
 	Composer,
@@ -341,6 +328,13 @@ function goesOn(event: MouseEvent | KeyboardEvent): boolean {
 }
 
 /**
+ * Above or below the trigger's line, never beside it. An Elanor gap: its positioner keeps Base UI's popover fallback
+ * (`fallbackAxisSide: 'end'`): where neither above nor below fits, it opens beside the trigger, over the line being
+ * typed; Base UI's dropdown default is `'none'`.
+ */
+const ABOVE_OR_BELOW = { fallbackAxisSide: "none" } as const;
+
+/**
  * Elanor's list for `match`: `shown` (none yet: empty), "Searching…" until `done`, then "Nothing found", or why a
  * search failed (`error`); for a query holding a space, none of the three, and no list once it answered with nothing. A
  * memo: a source's report that changes nothing shown (one of several still answering) renders not the list or its rows.
@@ -357,8 +351,8 @@ const SuggestionsPopup = memo(function SuggestionsPopup(props: {
 	const { match, shown, done, error, onClosed } = props;
 	const touch = useTouch();
 	const goInto = t("goInto");
-	// Words typed on after a trigger nobody picked from: no list unless something matches them. Elanor keeps an open list
-	// open, so one answering this query with nothing is not rendered at all.
+	// Words typed on after a trigger nobody picked from: no list unless something matches them. Elanor keeps an open
+	// list open, so one answering this query with nothing is not rendered at all.
 	const quiet = match.query.includes(" ");
 	if (quiet && shown?.results.match.query === match.query && shown.results.items.length === 0) return null;
 	let index = 0;
@@ -381,8 +375,8 @@ const SuggestionsPopup = memo(function SuggestionsPopup(props: {
 		>
 			<Composer.SuggestionStatus />
 			<Composer.SuggestionPortal>
-				<Composer.SuggestionPositioner>
-					<Composer.SuggestionPopup data-suggestions="">
+				<Composer.SuggestionPositioner collisionAvoidance={ABOVE_OR_BELOW}>
+					<Composer.SuggestionPopup className={styles.suggestions} data-suggestions="">
 						<Composer.SuggestionList aria-label={t("suggestions")}>
 							{(shown?.lists ?? []).map((group) => (
 								<Composer.SuggestionGroup data-suggestion-group={group.key} key={group.key}>

@@ -182,7 +182,8 @@ fn start(
     let master = Arc::new(master);
     let pid = child.id();
     let groups: Groups = Arc::new(Mutex::new(Default::default()));
-    let registered = register(&groups, pid);
+    // As for `pty`: once the program exits, the rest of its session is killed before it is reaped.
+    let registered = register(&groups, crate::sys::group(&child));
     let (input, inputs) = mpsc::channel::<Vec<u8>>();
     // The holder always reads, so a slow attachment never slows the program; it skips ahead instead.
     let stop = Arc::new(AtomicBool::new(false));
@@ -214,8 +215,7 @@ fn start(
     });
     // A thread that cannot start fails the start; the program is killed and reaped.
     let abandon = |mut child: std::process::Child, error: io::Error| {
-        registered.kill(&groups);
-        registered.forget(&groups);
+        registered.end(&groups);
         let _ = child.wait();
         fail(error)
     };
@@ -244,13 +244,7 @@ fn start(
     if let Err(error) = started {
         return Err(abandon(child, error));
     }
-    // As for `pty`: once the program exits, the rest of its session is killed before it is reaped.
-    let group = match crate::sys::group(&child) {
-        Ok(group) => group,
-        Err(error) => return Err(abandon(child, error)),
-    };
     let ending = Ending {
-        group,
         groups: groups.clone(),
         registered,
     };

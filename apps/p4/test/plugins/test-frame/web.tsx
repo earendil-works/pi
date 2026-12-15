@@ -7,15 +7,8 @@
 // subscribes to.
 
 import { defineFacet, type Registry } from "@earendil-works/p4/v1";
-import {
-	PageHolds,
-	PageRoot,
-	PageView,
-	useDrawnPage,
-	useHost,
-	usePageView,
-	useRegistry,
-} from "@earendil-works/p4/v1/web";
+import { PageView, useHost, usePageView, useRegistry } from "@earendil-works/p4/v1/web";
+import { PageHolds, PageRoot, useDrawnPage } from "@earendil-works/p4/v1/web/kit";
 
 export default defineFacet((_host, self) => {
 	self.contribute(PageRoot, Frame);

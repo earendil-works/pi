@@ -1,9 +1,6 @@
-// The SSH host's sign-in, chosen in plain words: a Password; Pi's key (its public key with a copy button and the
-// command that adds it on the host, or "Install it with the password": Pi signs in once with a password and adds it);
-// Paste a private key (OpenSSH or PEM, with an optional passphrase; once staged it is never shown again, only its type
-// and fingerprint and Replace key); or this machine's SSH setup (owners only). Secrets go to the server only as
-// `SshDraft` stages them, each under a one-time handle (`readySignIn`), never in a make's input or a method's argument.
-// Shared by the Make form and Settings' Sign-in section.
+// The SSH host's sign-in fields, shared by the Make form and Settings' Sign-in section.
+// Secrets go to the server only as `SshDraft` stages them, each under a one-time handle, never in a make's input or a
+// method's argument. A pasted key, once staged, is never shown again: only its type and fingerprint.
 
 import {
 	Button,

@@ -17,7 +17,9 @@
 	--rail-end: var(--semantic-dimension-space-padding-medium);
 	inline-size: var(--rail-width, calc(18rem + var(--semantic-dimension-space-padding-x-large)));
 	gap: 0;
-	padding-block: 0 var(--semantic-dimension-space-padding-x-large);
+	/* Its first row (New) on one line with a session's tabs: the band's step above its tabs (layout's
+	 * tab-bar.module.css, x-small) above the row too, both a control's height under it. */
+	padding-block: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-x-large);
 	padding-inline: 0;
 	border-inline-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
@@ -169,115 +171,49 @@
 	overflow: auto;
 }
 
-/* Global settings, the rail's things switch and a session's active side toggles. */
+/* Global settings, the rail's things switch and a session's active side toggles, while on: the neutral fill of a
+ * selected row (the rail's), never the accent, which marks a current selection, not a switch left on. The fill is a
+ * background, which forced colours drop: an edge says it then, in the selection's colour, and in a boundary's strength
+ * for a person who asks for more contrast; transparent otherwise. Elanor's icon button has no border and sizes its
+ * border box, so the edge moves nothing. */
 .gear[aria-pressed="true"] {
-	background: var(--semantic-color-background-fill-selected);
-	color: var(--semantic-color-icon-on-selected-fill);
+	--gear-edge: transparent;
+
+	border: var(--semantic-dimension-border-width-default) solid var(--gear-edge);
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+	color: var(--semantic-color-icon-primary);
 }
 
-/* A screen's items in the window's title bar (main-header.tsx): its buttons, on a phone the statuses. */
-.barItems {
-	display: flex;
-	flex: none;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
+@media (prefers-contrast: more) {
+	.gear[aria-pressed="true"] {
+		--gear-edge: var(--semantic-color-border-primary);
+	}
 }
 
-/* On a phone the bar's buttons are touch targets, as the chrome's own (48 px, Elanor's x-large size): ☰, settings,
- * the side toggles. */
+/* Forced colours edge every button: the one left on takes the selection's colour, as a band's tab in use does. */
+@media (forced-colors: active) {
+	.gear[aria-pressed="true"] {
+		--gear-edge: Highlight;
+	}
+}
+
+/* On a phone the bar's buttons, also those folded into ⋯, are touch targets, as the chrome's own (48 px, Elanor's
+ * x-large size): ☰, settings, the side toggles. */
 @media (width < 48rem) {
-	.barItems .gear,
+	:is([data-title-bar], [data-title-bar-panel]) .gear,
 	.railOpen {
 		inline-size: var(--semantic-dimension-size-x-large);
 		block-size: var(--semantic-dimension-size-x-large);
 	}
 }
 
-/* The name gives way first, including the editable title at the end of the Settings path. */
+/* The name gives way first. */
 .titleName {
 	flex: 0 1 auto;
 	min-inline-size: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-}
-
-.trail,
-.parents,
-.fullPath,
-.crumb {
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-}
-
-/* Fill the available title slot regardless of which ancestors have folded. */
-.trail {
-	inline-size: 100vw;
-	min-inline-size: 0;
-}
-
-.parents {
-	position: relative;
-	flex: none;
-	overflow: hidden;
-}
-
-.fullPath {
-	inline-size: max-content;
-}
-
-.fullPath[data-folded] {
-	position: absolute;
-	visibility: hidden;
-}
-
-.crumb {
-	color: var(--semantic-color-text-secondary);
-	font-weight: normal;
-	text-decoration: none;
-}
-
-.crumb:hover,
-.crumb:focus-visible {
-	color: var(--semantic-color-text-primary);
-	text-decoration: underline;
-}
-
-.trail > svg,
-.parents > svg,
-.fullPath > svg,
-.crumb > svg {
-	flex: none;
-	inline-size: var(--semantic-dimension-size-icon);
-	block-size: var(--semantic-dimension-size-icon);
-	color: var(--semantic-color-icon-secondary);
-}
-
-@media (width < 48rem) {
-	/* The overflow button already separates Settings from the path. Keep its full touch target. */
-	.trail:has(.overflow) > svg {
-		display: none;
-	}
-
-	:where(.trail:has(.overflow)) > :first-child {
-		font: var(--semantic-typography-ui-label);
-	}
-
-	.trail:has(.overflow),
-	.parents {
-		gap: 0;
-	}
-
-	:where(.trail:has(.overflow)) .titleMark {
-		margin-inline-end: var(--semantic-dimension-space-gap-x-small);
-	}
-
-	.overflow,
-	.crumb {
-		min-inline-size: var(--semantic-dimension-size-x-large);
-		min-block-size: var(--semantic-dimension-size-x-large);
-	}
 }
 
 /* The status mark's slot: the rail's icon column, so the name never moves as the mark changes. */
@@ -314,29 +250,36 @@
 	min-block-size: 0;
 }
 
-/* The header of a frame another app places (main-header.tsx) has, on a desktop, the tone of its area's bands of tabs
- * right below it (layout's tab-bar.module.css). The padding is split above and below, so the tabs keep their place. */
+/* The header of a frame another app places (main-header.tsx), on the page's canvas as its area's bands of tabs right
+ * below it (layout's tab-bar.module.css), whose foot's hairline parts both from the content. The padding is split above
+ * and below, so the tabs keep their place. */
 .frameHead {
 	padding-block: var(--desktop-head-padding);
 	padding-inline: calc(var(--semantic-dimension-radius-large) + var(--semantic-dimension-space-padding-large))
 		var(--semantic-dimension-space-padding-x-large);
-	background: var(--semantic-color-background-fill-ghost-neutral-hover);
 }
 
 .frameHead > * {
 	min-block-size: var(--semantic-dimension-size-large);
 }
 
-/* On a phone the frame is inset as every screen is, its header on the page's tone. */
+/*
+ * On a phone the frame is inset as every screen is, but at its foot while the transcript's dock shows (not in a strip's
+ * hidden view): the dock keeps the room below the composer itself (`data-main-foot`, the transcript's
+ * `TranscriptDock`), so the two never add up.
+ */
 @media (width < 48rem) {
 	.frame {
 		gap: var(--semantic-dimension-space-gap-small);
 		padding: var(--semantic-dimension-space-padding-x-large);
 	}
 
+	.frame:has([data-main-foot]:not([hidden] *)) {
+		padding-block-end: 0;
+	}
+
 	.frameHead {
 		padding: 0;
-		background: none;
 	}
 
 	.frameHead > * {
@@ -384,8 +327,8 @@
 	max-inline-size: 50%;
 }
 
-/* Leading the window's title bar on a desktop (app-frame.tsx): the chrome's app switcher, its statuses and the
- * collapse control, the same whether the sidebar is expanded or collapsed. The switcher gives way first. */
+/* Leading the window's title bar on a desktop (app-frame.tsx): the chrome's app switcher and the collapse control,
+ * the same whether the sidebar is expanded or collapsed. The switcher gives way first. */
 .barRail {
 	display: flex;
 	flex: 0 1 auto;
@@ -419,7 +362,10 @@
 	min-inline-size: 0;
 }
 
-/* The transcript and its composer, as the transcript's pane shows them. */
+/*
+ * The transcript and its composer, as the transcript's pane shows them. The composer's room to the window's bottom edge
+ * is the transcript's dock's (`TranscriptDock`).
+ */
 .conversation {
 	flex: 1;
 	display: flex;
@@ -428,23 +374,17 @@
 	min-block-size: 0;
 	block-size: 100%;
 	gap: var(--semantic-dimension-space-gap-small);
-	/* The composer clear of the window's bottom edge on a desktop (a phone's frame is inset). */
-	padding-block-end: var(--semantic-dimension-space-padding-x-large);
-	box-sizing: border-box;
 }
 
-@media (width < 48rem) {
-	.conversation {
-		padding-block-end: 0;
-	}
-}
-
-/* A view of the area (a side entry, a thing) filling its pane, which scrolls it. */
+/* A view of the area (a side entry, a thing) filling its pane, which scrolls it. In the pane grid its content starts
+ * where its pane's tabs do (the grid's `--pane-inset`); under a phone's strip, outside any grid, the frame is inset
+ * already. */
 .areaView {
 	display: flex;
 	flex-direction: column;
 	min-block-size: 100%;
-	padding: var(--semantic-dimension-space-padding-small);
+	padding: var(--semantic-dimension-space-padding-small)
+		var(--pane-inset, var(--semantic-dimension-space-padding-small));
 	box-sizing: border-box;
 }
 
@@ -537,6 +477,11 @@
 	display: none;
 }
 
+/* A view kept mounted while another shows (`Pane.keepMounted`): not drawn, its state kept. */
+.stripKept {
+	display: none;
+}
+
 /* A chip's label is its tab: the chip draws it, the button adds nothing of its own. */
 .chipTab {
 	appearance: none;
@@ -549,6 +494,11 @@
 }
 
 /* A view's chip's name, cut at about twelve characters (the chip's min width keeps it readable). */
+/* The pending view's chip (a preview the next one replaces): its name in italics until the person keeps it. */
+.viewChip[data-coding-pending] {
+	font-style: italic;
+}
+
 .viewChip .chipTab {
 	max-inline-size: 12ch;
 	overflow: hidden;
@@ -681,11 +631,11 @@
 
 /* In the window's title bar (outside the frame): a narrow window. */
 @media (width < 60rem) {
-	.barItems :is(.hereLast, .hereWide) {
+	:is([data-title-bar], [data-title-bar-panel]) :is(.hereLast, .hereWide) {
 		display: none;
 	}
 
-	.barItems .hereTight {
+	:is([data-title-bar], [data-title-bar-panel]) .hereTight {
 		display: inline;
 	}
 }
@@ -708,4 +658,10 @@
 	margin-inline-start: var(--semantic-dimension-space-gap-x-small);
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-label);
+}
+
+/* A session frame's notice (a refused read mark): its words select. */
+.notice {
+	-webkit-user-select: text;
+	user-select: text;
 }

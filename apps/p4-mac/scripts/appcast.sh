@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Makes the update channel's next appcast and deltas for a notarized Pi.dmg (ERNDL-1384), as CI's publish job runs it
 # before scripts/publish.sh uploads them, with Sparkle's tools (scripts/sparkle-tools.sh) and the channel's EdDSA key:
 #

@@ -1,11 +1,10 @@
-// The page's reference store (target §5, §18; what `useHeld` and `useHeldEach` take through, `held.ts`): one reference
-// per contract and params for the whole page, its users counted. A reference no component uses any more lingers
-// `HELD_LINGER_MS`, still following what its takes named, so Back, Forward and a switch between tabs or screens within
-// that time reopen what was shown with no message; at most `HELD_LINGER_CAP` references linger after each synchronous
-// burst: one queued microtask releases the oldest still unused first. References in use never count toward the cap and
-// are never released. A call out on a reference (`useAction`'s, through `keep`) counts as a user until it settles, so
-// no linger or cap cancels it. A hold the host refuses is a refusal shared by the readers that come while one reads it,
-// attempted anew once none does. Browser only (base).
+// The page's reference store (target §5, §18): one reference per contract and params for the whole page, users counted.
+// An unused reference lingers, still following, so Back, Forward and a switch of tabs or screens reopen what was shown
+// with no message; at most `HELD_LINGER_CAP` linger after each synchronous burst (the oldest unused released first). A
+// contract declared `linger: false` (`linger.ts`: holding it counts, as a session's presence) lingers not at all, nor
+// counts toward the cap: given back at the turn's end. References in use never count toward the cap and are never
+// released; a call out on one counts as a user until it settles, so no linger or cap cancels it. A refused hold is
+// shared by the readers that come while one reads it, attempted anew once none does. Browser only (base).
 
 import {
 	BACKGROUND_CONTEXT,
@@ -19,6 +18,7 @@ import {
 	type RefState,
 	withAbortSignal,
 } from "../index.ts";
+import { lingers } from "../shared/linger.ts";
 
 /** How long a reference no component uses stays held. */
 export const HELD_LINGER_MS = 30_000;
@@ -56,7 +56,9 @@ export class HeldStore {
 	readonly #options: HeldOptions;
 	readonly #entries = new Map<Contract, Map<string, Entry>>();
 	readonly #lingering = new Set<Entry>();
-	/** Each filed entry by its reference, for `keep` (one reference is one entry's); an entry filed no more leaves it. */
+	/**
+	 * Each filed entry by its reference, for `keep` (one reference is one entry's); an entry filed no more leaves it.
+	 */
 	readonly #byRef = new WeakMap<object, Entry>();
 	/** Whether a turn's end is to keep the cap (see `HELD_LINGER_CAP`): one queued per burst. */
 	#capQueued = false;
@@ -270,6 +272,14 @@ export class HeldStore {
 			this.#release(entry);
 			return;
 		}
+		// A contract whose holding counts (`linger: false`): given back at the turn's end unless a reader took it again
+		// meanwhile (StrictMode's replayed mount, a remount in the same commit).
+		if (!lingers(entry.Type)) {
+			queueMicrotask(() => {
+				if (entry.users === 0 && this.#current(entry) === entry) this.#release(entry);
+			});
+			return;
+		}
 		entry.timer = setTimeout(() => this.#release(entry), this.#options.lingerMs);
 		this.#lingering.add(entry);
 		if (this.#lingering.size <= this.#options.cap || this.#capQueued) return;
@@ -300,7 +310,7 @@ export class HeldStore {
 	/**
 	 * Files `entry` no more (its reference is left to its users) and stops following it. Its lease goes uncalled: it is
 	 * forgotten only when its reference ended or is released next, which ends the lease's follows (ending them first
-	 * would tell the provider in vain); a reference left to its users after it ended follows nothing any more.
+	 * would tell the provider in vain); a reference left to its users after it ended follows nothing.
 	 */
 	#forget(entry: Entry): void {
 		entry.stop.abort();

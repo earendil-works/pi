@@ -1,19 +1,15 @@
-// The providers plugin's contract for server code (`@earendil-works/p4/v1/server/providers`): pi-ai's providers
-// the built-in kinds sign in with (`ModelProviderTypes`), where a model provider kind defines its models
-// (`ModelDefinitions`, with pi-ai's models as summaries and plain definitions: `modelInfo`, `modelDefinition`), whether
-// a list offers a model (`listOffers`), the sign-in flow over a pi-ai provider's login (`piAiFlow`), and a pi-ai
-// credential a plugin stores in Secrets with its request auth, refreshed under its row's lease (`authorizeStored`,
-// `settleStored`), as the built-in kinds keep theirs.
-// The model providers' store, one provider's account models and the computation of which model providers reach some
-// agents are the plugin's own (`own.server.ts`).
+// The providers plugin's contract for server code (`@earendil-works/p4/v1/server/providers`).
+// A pi-ai credential a plugin stores in Secrets is refreshed under its row's lease, as the built-in kinds keep theirs.
 
 import type {
+	Api,
 	Context,
 	Ctx,
 	EpochMs,
 	Host,
 	JsonValue,
 	KindName,
+	Model,
 	P4Principal,
 	Provider,
 	Reference,
@@ -28,6 +24,8 @@ import type { CredentialChange } from "./stored-credential.ts";
 export { piAiFlow } from "./credential-flows.ts";
 export { listOffers } from "./list-offers.ts";
 export { modelDefinition, modelInfo } from "./model-definitions.ts";
+export { ModelRows, modelRows } from "./model-rows.ts";
+export { setPromptCache } from "./prompt-cache.ts";
 export { authorizeStored, CredentialChange, settleStored } from "./stored-credential.ts";
 
 /**
@@ -44,8 +42,9 @@ export type StoredCredential = {
 
 /**
  * What `authorizeStored` needs of a stored credential's owner: its Secrets, the server's host (whose incarnation holds
- * a refresh lease, and through which writes that outlive the owner's object go) and one transactional step on its row;
- * the rules on the row (a change counts only while it selects the token) are `authorizeStored`'s and `settleStored`'s.
+ * a refresh lease, and through which writes that outlive the owner's object go), one transactional step on its row and
+ * the models its account's cut is made from; the rules on the row (a change counts only while it selects the token)
+ * are `authorizeStored`'s and `settleStored`'s.
  */
 export type CredentialRow = {
 	readonly secrets: Reference<typeof Secrets>;
@@ -60,6 +59,11 @@ export type CredentialRow = {
 	): Promise<T>;
 	/** `settleStored` through the owner's current object, under no caller's context: for a refresh that outlived it. */
 	settleLater(token: string, change: CredentialChange): Promise<boolean>;
+	/**
+	 * The models a rotated credential's account is cut from (its provider's live catalog now): read only when its
+	 * provider cuts (`filterModels`).
+	 */
+	models(ctx: Ctx<P4Principal>): Promise<readonly Model<Api>[]>;
 };
 
 /**

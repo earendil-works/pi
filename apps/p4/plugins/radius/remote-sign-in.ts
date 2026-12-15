@@ -1,11 +1,10 @@
-// The `radius` sign-in provider (`/_p4/sign-in/radius/`): where the Radius shell sends a frame whose page has no
-// sign-in (host bridge, "Signed out"), so the person Radius vouches for is signed in to this Pi on its Radius origin.
+// The `radius` sign-in provider: signs in the person Radius vouches for to this Pi on its Radius origin.
 // p4's page starts only with a sign-in token in its origin's storage, and the relay carries no cookie, so the
-// provider's page posts back to its route, keeps the token the answer brings and opens the shell's route in place.
-// Without a route hint it opens `/` and lets the shell load the address it holds. The route signs in only a request
-// the host link relayed (`remote-mark.ts`) for the principal Radius named as this Pi's registered owner (principal id
-// and organization, whatever kind Radius names): through `SignInFlow`, the identity (`radius`, that principal's id)
-// mapped to the Pi's owner. Anything else is refused (403).
+// provider's page posts back to its route and keeps the token the answer brings.
+//
+// The route signs in only a request the host link relayed (`remote-mark.ts`) for the principal Radius named as this
+// Pi's registered owner (principal id and organization, whatever kind Radius names), mapped to the Pi's owner.
+// Anything else is refused (403).
 
 import { type P4Principal, SIGN_IN_STORAGE, type StoreSelf } from "@earendil-works/p4/v1";
 import { type HttpRequest, People } from "@earendil-works/p4/v1/server";

@@ -176,8 +176,8 @@ describe("ERNDL-1503's own case: a group's Editor row on a project", () => {
 				"Kim's ticks on S's agent through G's Editor row on P",
 			),
 		);
+		// Spawn's methods are the agents' only (a person's Configure gives none of them).
 		assert.deepEqual(await s.n.granted(kim, session, agent), [
-			"addAgent",
 			"archive",
 			"archiveAgent",
 			"configure",
@@ -187,7 +187,6 @@ describe("ERNDL-1503's own case: a group's Editor row on a project", () => {
 			"setCompaction",
 			"setMain",
 			"setModel",
-			"setTools",
 			"stop",
 		]);
 		// Makes, moves, removes and renames in S (and hides there); Share stays with Admins.

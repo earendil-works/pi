@@ -1,6 +1,5 @@
-// A script's call of a `standalone` tool as a row of its own, right after the script (target §18, "Tool cards"): the
-// tool's card's `CallDetail`, else its words, in a card's frame. Settled, from the script's result's list (`nested`);
-// while the script runs, from its live nested slots (`live-nested`), re-rendering at the frames that change them.
+// A script's call of a `standalone` tool as a row of its own, right after the script (target §18, "Tool cards").
+// While the script runs it re-renders at the frames that change its live nested slots.
 
 import { Text } from "@earendil-works/elanor-react";
 import { useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
@@ -43,7 +42,7 @@ function NestedCard({ call }: { readonly call: NestedCall }) {
 		<div className={styles.card} data-status={call.status} data-transcript-shown={call.name}>
 			{Detail === undefined ? (
 				<Text className={styles.cardHead}>
-					<span className={styles.cardWords}>{cardWords(card?.describe?.(call).label, call, text)}</span>
+					<span className={styles.cardWords}>{cardWords(card?.describe?.(call), call, text)}</span>
 				</Text>
 			) : (
 				<Detail call={call} />

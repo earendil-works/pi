@@ -1,13 +1,9 @@
-// The shell environment plugin on the server: `ShellEnv` and its followers' registry (`contract.server.ts`). A read
-// runs the login shell for the names asked (`login-shell-env.ts`). The followers are the registry's entries: each entry
-// says the names it follows, live (`names`), and the object follows the union of them all by one watch
-// (`env-watch.ts`), started with the first name and ended with the last (and with the object: a reload, the server's
-// end). An entry that comes or is replaced (its plugin reloaded) is a new subscriber: it is told every value already
-// read of its names and whether they are followed, and nothing more goes to the entry it replaced. Each value the watch
-// reads goes to the entries following that variable; a name no entry follows any more is forgotten (its value too), so
-// following it again starts from a fresh read. A watch that stopped (it failed again after starting over) tells every
-// entry its names are not followed, and an entry that comes later too; until the object ends no watch starts again.
-// Served untraced: its answers are values of the person's environment.
+// The shell environment plugin on the server: `ShellEnv` and its followers' registry.
+// One watch follows the union of the entries' names, started with the first name and ended with the last. A name no
+// entry follows is forgotten with its value, so following it again starts from a fresh read. An entry that
+// replaces another (its plugin reloaded) is a new subscriber: told every value already read, and nothing more goes to
+// the one it replaced. A stopped watch tells every entry, also later ones, that its names are not followed, and starts
+// again only when the object does. Served untraced: its answers are values of the person's environment.
 
 import {
 	type Ctx,

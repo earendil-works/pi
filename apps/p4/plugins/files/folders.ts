@@ -1,15 +1,15 @@
-// A folder's entries as a pane or a picker shows them (`useListings`): one `FolderListing { workspace, machine, path,
-// folders, screen }` per folder shown, held while it shows (the server reads the folder once while it is followed and
-// again after an upload landed in it, telling only the rows that changed; More widens the list's window, no read), as
-// what it shows now (`FolderView`): loading, why not (a failed read with its Retry, `refresh`), or its rows with More
-// while the list goes on. A failed read is never an empty folder.
+// A folder's entries as a pane or a picker shows them (`useListings`): one `FolderListing` held per folder shown, its
+// hidden entries left out unless the person shows them (`ShowHidden`, one choice for every listing on the page; a
+// change holds each folder anew, which the server reads again). More widens the list's window, no read. A failed read
+// is never an empty folder.
 
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
-import { type Hold, type PlainAccess, useHeldEach, useScreenId } from "@earendil-works/p4/v1/web";
+import { type Hold, type PlainAccess, useHeldEach, usePageSlot, useScreenId } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 import { type FolderEntry, FolderListing } from "./contract.ts";
 import { useFailureText } from "./failure-text.ts";
+import { ShowHidden } from "./hidden-files.tsx";
 
 /** What a listing reads: its entries and how its read stands, in its hold's first answer. */
 const READ = ["entries", "status"] as const;
@@ -35,8 +35,8 @@ export type FolderView =
 export type Shown = { readonly path: string; readonly view: FolderView };
 
 /**
- * Folders `paths` of machine `machine` from `workspace` as this screen lists them (only their folders with `folders`),
- * in order: one array while every listing is the same.
+ * Folders `paths` of machine `machine` from `workspace` as this screen lists them (only their folders with `folders`;
+ * hidden entries as the person's `ShowHidden` says), in order: one array while every listing is the same.
  */
 export function useListings(
 	workspace: WorkspaceId,
@@ -46,9 +46,10 @@ export function useListings(
 ): readonly Shown[] {
 	const screen = useScreenId();
 	const failureText = useFailureText();
+	const [hidden] = usePageSlot(ShowHidden);
 	const params = useMemo(
-		() => paths.map((path) => ({ workspace, machine, path, folders, screen })),
-		[workspace, machine, paths, folders, screen],
+		() => paths.map((path) => ({ workspace, machine, path, folders, hidden, screen })),
+		[workspace, machine, paths, folders, hidden, screen],
 	);
 	const listings = useHeldEach(FolderListing, params, READ);
 	return useMemo(

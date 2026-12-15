@@ -1,14 +1,17 @@
 // The file card (`file-view.tsx`) on page stand-ins, over a `Files` of the test's own: Download saves through a download
 // link and leaves the page where it is; a Download answered after its card went saves nothing (page audit round 2, P5:
-// it navigated Pi to the address, a 404 replacing Pi); the size is in Pi's language, not the browser's (P7).
+// it navigated Pi to the address, a 404 replacing Pi); the size is in Pi's language, not the browser's (P7), beside
+// the type the name says (another plugin's too, `FileTypes`); a Markdown file is rendered first, its source the other
+// choice of its viewers' menu.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type EpochMs } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, defineFacet, type EpochMs } from "@earendil-works/p4/v1";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { act, useState } from "react";
 import type { FileEntry } from "../contract.ts";
+import { fileTypes } from "../contract.ts";
 import { FileView } from "../file-view.tsx";
 import type { FilesAccess } from "../machine-files.ts";
 
@@ -28,6 +31,12 @@ function machine() {
 	return { files, answer: (url: string) => answer(url) };
 }
 
+/** Another plugin naming a file type the files plugin doesn't know. */
+const RUST_TYPE = {
+	name: "acme-rust",
+	facet: defineFacet((_host, self) => fileTypes(self, [{ extension: "rs", type: "text/x-rust" }])),
+};
+
 describe("the file card", () => {
 	let page: PageStandIns;
 	/** The download links clicked: each one's address and file name. */
@@ -36,7 +45,7 @@ describe("the file card", () => {
 
 	beforeEach(async () => {
 		page = await pageStandIns(
-			{ builtIns: ["preferences", "transcript", "mentions", "files", "translations-de"] },
+			{ builtIns: ["preferences", "transcript", "mentions", "files", "translations-de"], facets: [RUST_TYPE] },
 			context,
 		);
 		clicked = [];
@@ -83,9 +92,51 @@ describe("the file card", () => {
 	it("says the size in Pi's language", async () => {
 		const { files } = machine();
 		page.render(<FileView entry={ENTRY} files={files} place="pane" />);
-		await page.screen.findByText("1.5 KB");
+		await page.screen.findByText("1.5 kB · text/plain");
 		page.behavior.setLanguage("de");
-		await page.screen.findByText("1,5 KB");
+		await page.screen.findByText("1,5 kB · text/plain");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("renders a Markdown file first, its source the other choice, numbered by line, its foot saying its size and type", async () => {
+		const files = {
+			read: async () => ({ kind: "text", text: "# Notes\n\nfirst *line*", size: 21 }),
+		} as unknown as FilesAccess;
+		const entry: FileEntry = { ...ENTRY, name: "notes.md", path: "/w/notes.md", size: 21 };
+		page.render(<FileView entry={entry} files={files} place="pane" />);
+		await waitFor(() =>
+			assert.equal(
+				document.querySelector("[data-files-markdown] h2, [data-files-markdown] h1")?.textContent,
+				"Notes",
+			),
+		);
+		assert.equal(document.querySelector("[data-files-facts]")?.textContent, "21 bytes · text/markdown");
+		assert.equal(
+			document.querySelector("[data-files-viewers]")?.textContent,
+			"Rendered",
+			"the menu names the one shown",
+		);
+		await page.user.click(document.querySelector<HTMLElement>("[data-files-viewers]")!);
+		await waitFor(() =>
+			assert.deepEqual(
+				[...document.querySelectorAll("[data-files-viewer-menu] [data-files-viewer]")].map(
+					(item) => item.textContent,
+				),
+				["Rendered", "Source"],
+			),
+		);
+		await page.user.click(document.querySelector<HTMLElement>('[data-files-viewer="pi.files.text"]')!);
+		await waitFor(() =>
+			assert.equal(document.querySelector("[data-files-text]")?.textContent, "# Notes\n\nfirst *line*"),
+		);
+		assert.equal(document.querySelector("[data-files-gutter]")?.textContent, "1\n2\n3", "a number a line");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("says the type another plugin names for a file's extension", async () => {
+		const { files } = machine();
+		page.render(<FileView entry={{ ...ENTRY, name: "main.rs", path: "/w/main.rs" }} files={files} place="pane" />);
+		await page.screen.findByText("1.5 kB · text/x-rust");
 		assert.deepEqual(page.errors, []);
 	});
 });

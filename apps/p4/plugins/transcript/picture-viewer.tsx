@@ -1,10 +1,7 @@
-// A picture shown full screen (Max's ImageViewer spec, Elanor's `ImageViewer`): one viewer per transcript and per steps
-// view, outside its rows (a row the list unmounts takes no viewer with it), opened by a press on a picture of a message
-// or a call's result and stepping through that message's or result's pictures, which the transcript's picture store
-// keeps while the viewer shows them (`PictureUrls.showing`). It opens as a sheet of the page (`useSheet`): its own
-// history entry, so Back closes it, and every way out (Close, Escape, a swipe, a press beside the picture) closes the
-// sheet. Download saves the picture's loaded bytes through a link (`download`): the page's policy lets it fetch no blob
-// URL, and a new window is no download (the Mac app opens none). Its words are the transcript's.
+// A picture shown full screen (Elanor's `ImageViewer`, Max's spec), one viewer per transcript and per steps view.
+// It lives outside the rows: a row the list unmounts takes no viewer with it. It opens as a sheet of the page, its own
+// history entry, so Back closes it. Download saves the loaded bytes through a link: the page's policy lets it fetch no
+// blob URL, and a new window is no download (the Mac app opens none).
 
 import { IconButton, ImageViewer, type ImageViewerHandle, type ImageViewerItem } from "@earendil-works/elanor-react";
 import { DownloadIcon, useMessages, useSheet } from "@earendil-works/p4/v1/web";
@@ -30,7 +27,7 @@ export function PictureViewer(props: {
 	const open = sheet.isOpen(SHEET);
 	// Closed by any way out, Back among them (which tells no `onOpenChange`): the gallery is let go.
 	useEffect(() => {
-		if (!open) urls.showing(undefined);
+		if (!open) urls.closeGallery();
 	}, [open, urls]);
 	return (
 		<ImageViewer.Root

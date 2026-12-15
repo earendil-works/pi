@@ -1,12 +1,8 @@
-// `Machines { workspace }` on the server (target §14): the machine picker's projection, a whole list over a private
-// ordered source per (workspace, caller) (`MachineRows`). The source keeps two derives apart: the machines the caller
-// is let in on there (what the workspace gives the caller and what it gives a new session's own agents, `NEW_AGENTS`:
-// `givesTo`, the World's per-(workspace, caller) answers, shared with every admission there; every thing whose kind
-// implements `pi.environments.machine`, with the machine rule's answer for the caller and whether the agents may work
-// there), worked out again only when either answer map changes; and each machine's status as the keeper last saw it,
-// which visits only those machines at a keeper change. Its rows are ordered by folded name, then id, and each change is
-// told as the splices of the rows that changed (`sortedSplices`: a row equal to its row before keeps that object and
-// sends nothing).
+// `Machines { workspace }` on the server (target §14): the machine picker's projection, a list per (workspace, caller).
+// Its source keeps two derives apart: the machines the caller is let in on (from the World's answers, shared with every
+// admission there), worked out again only when the caller's or the new agents' answer map changes; and each machine's
+// status, which visits only those machines at a keeper change. A change is told as the splices of the rows that
+// changed: a row equal to its row before keeps that object and sends nothing.
 
 import {
 	type Admission,

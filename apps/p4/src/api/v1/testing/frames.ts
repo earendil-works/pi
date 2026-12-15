@@ -1,7 +1,6 @@
-// What a page sends (`pageWorld`'s `recordFrames` and `holds`; p4's own page tests use the rest through
-// `test/page-tools.ts`): every frame the page's links send, recorded from its next document on, read as holds, releases,
-// calls and follows; and a gate that holds frames back, from the first one naming a text, until the test lets them go,
-// so a hold stays loading on the page for as long as a case needs, with no timing of its own.
+// What a page sends (`pageWorld`'s `recordFrames` and `holds`): its links' frames, recorded, and a gate holding them.
+// The gate holds frames back, from the first one naming a text, until the test lets them go, so a hold stays loading on
+// the page for as long as a case needs, with no timing of its own.
 
 import type { Browser } from "./browser.ts";
 

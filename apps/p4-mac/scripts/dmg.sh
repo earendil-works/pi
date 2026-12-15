@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Packs a signed Pi.app into a DMG (ERNDL-1375) as p2-mac does: HFS+ (an APFS image of the same app compresses to
 # more than twice the size), LZMA-compressed (ULMO), with a link to /Applications. Signed by the identity
 # DEVELOPMENT_TEAM and CODE_SIGN_IDENTITY name (scripts/release-env.sh, as sign-app.sh), with a secure timestamp and an

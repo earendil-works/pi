@@ -1,25 +1,25 @@
-// The page's entry (the base bundle the web surface builds from it at the first page request): Chord's page host with
-// p4's web modules, the shared packages listed in `KINDS.web` (`web-modules.ts`), and the base's page facet
-// (`page-facet.ts`), which serves the registries every page has (`PageRoot`, `PageConnection`, `Components`,
-// `LinkBase`) and follows a plain click on a link to an address of the page's own in place (`followLinks`), with the
-// connection its link reports. It renders the one slot, `PageRoot`, which the chrome plugin fills; everything else on
-// the page is a plugin. Light and dark follow the system through Elanor's tokens, so Chord's own themes are off.
-// Signing in: the page connects with the token a sign-in provider's route left in `localStorage`, as its link's second
-// subprotocol (the server answers the first, so the token is never echoed); no cookie. The token read at the start is
-// the page's for its life: its link, its reconnects and its Sign out use it (Sign out reads it from this tab's
-// `PAGE_SIGN_IN_STORAGE`). Without a token it shows itself signed out, in its one React root, and runs no plugin: the
-// plugins' scripts for a page with no sign-in speak for it (`SignedOutPageScripts`, put into the page's HTML by the
-// server, run by the head's own read of the token, which the entry follows). Once the server refuses its token (asked
-// before each reconnect), it forgets the token only while it is still the one kept (another tab may have kept a new
-// one) and loads again, as Sign out does: every signed-out page is one started without a token. It registers the
-// service worker (`public/sw.js`), which keeps the page and its code so the app starts without the network.
+// The page's entry, built into the base bundle: Chord's page host with p4's web modules and the base's page facet.
+// It renders the one slot, `PageRoot`, which the chrome plugin fills; everything else on the page is a plugin. Light
+// and dark follow the system through Elanor's tokens, so Chord's own themes are off.
+//
+// Signing in: the token a sign-in provider's route left in `localStorage` goes as the link's second subprotocol (the
+// server answers the first, so the token is never echoed); no cookie. The token read at the start is the page's for
+// its life: its link, its reconnects and its Sign out. Without a token the page shows itself signed out and runs no
+// plugin; the plugins' signed-out scripts (`SignedOutPageScripts`) run from the head's own read of the token, which
+// the entry follows. Once the server refuses the token (asked before each reconnect), the page forgets it only while
+// it is still the one kept (another tab may have kept a new one) and loads again, as Sign out does: every signed-out
+// page is one started without a token.
+//
+// The service worker (`public/sw.js`) keeps the page and its code so the app starts without the network.
 
 import "./page.css";
+import { HostProvider } from "@earendil-works/chord/react";
 import { startPage } from "@earendil-works/chord/web";
 import * as ElanorMarkdown from "@earendil-works/elanor-markdown/react";
 import * as Elanor from "@earendil-works/elanor-react";
 import type { ConnectionState, P4Principal } from "@earendil-works/p4/v1";
-import { HostProvider, PageRoot, useRegistry } from "@earendil-works/p4/v1/web";
+import { useRegistry } from "@earendil-works/p4/v1/web";
+import { PageRoot } from "@earendil-works/p4/v1/web/kit";
 import type { ReactNode } from "react";
 import * as ReactDomClient from "react-dom/client";
 import { CodeTokenizerContext } from "../api/v1/web/code-colors.ts";

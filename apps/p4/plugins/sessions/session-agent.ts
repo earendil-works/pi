@@ -1,12 +1,11 @@
-// A session's agent thing on the page (target §9): its kind's last row living right here (rows come nearest last),
-// held once per page (one reference, whatever each caller reads), each caller reading only the members it uses, so a
-// change of one it doesn't read (a subagent's activity in `conversations`) renders it not. A list that failed or was
-// refused, and a session without an agent thing of its own, answer failed and unavailable, never loading for good. The
-// main conversation (`useMainConversation`) is A's `main`, answered with the hold's states.
+// A session's agent thing on the page (target §9), held once per page whatever each caller reads.
+// Each caller reads only the members it uses, so a change of one it doesn't read (a subagent's activity in
+// `conversations`) renders it not. A failed or refused list, and a session without an agent thing of its own, answer
+// failed and unavailable, never loading for good.
 
 import { idOf, type SessionId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
-import { type Held, type Hold, type Read, useErrorText, useThing, useThings } from "@earendil-works/p4/v1/web";
+import { type Held, type Hold, type Read, useThing, useThings } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 import { AgentKind } from "./contract.ts";
 
@@ -35,18 +34,13 @@ export function useSessionAgent<const R extends Read<AgentContract>>(
 	// Only the session's own: a row from above is no session's agent thing.
 	const own = nearest?.from === null ? idOf(AgentKind, nearest) : undefined;
 	const hold = useThing(AgentKind, session, own, read);
-	const errorText = useErrorText();
-	const failed = useMemo(
-		() => (listed.kind === "failed" ? ({ kind: "failed", error: errorText(listed.error) } as const) : undefined),
-		[listed, errorText],
-	);
 	switch (listed.kind) {
 		case "loading":
 			return hold;
-		case "denied":
+		case "unavailable":
 			return NO_AGENT;
 		case "failed":
-			return failed!;
+			return listed;
 		case "ready":
 			return own === undefined ? NO_AGENT : hold;
 	}

@@ -1,11 +1,6 @@
-// The moves of a session's area (target §20 "The session frame", §21 "Back, reload, links"): the stored area
-// (`area-grid.ts`) with the address's focused view in it, and every move that opens, focuses, arranges, closes or moves
-// inside a view. The area is the one of the conversation the session view is bound to (the main one, or a subagent's
-// after `~c/<conversation>`: each has its own); the focused view and its piece are the coding app's piece
-// (`~side/<part>/<entry piece…>`, `~thing/<thing>/<view piece…>`, none for the transcript, each after the subagent's
-// `~c/<conversation>`), so a link, a reload or Back lands on them; the other views keep their last piece in the stored
-// area. Showing a subagent's area is a step; going back to the main one's a replace (a Back when the entry below shows
-// it).
+// The moves of a session's area (target §20 "The session frame", §21 "Back, reload, links"): every move that opens,
+// focuses, arranges, closes or moves inside a view. The focused view and its piece are in the address, so a link, a
+// reload or Back lands on them; the other views keep their last piece in the stored area.
 //
 // On a desktop focusing a view (its tab, a toggle, an open with the focus, an entry's `go`) is a history step, but a
 // press inside a view focuses it in place (a replace; a press on a control, a link or a button among them, focuses
@@ -15,6 +10,8 @@
 // view, or back to it, is a step; from one view to another a replace, so Back from any view lands on the transcript;
 // closing the shown view shows the transcript. A close whose replace repeats the entry below goes back to it (the
 // history owner's rule), so no Back after a close lands on the same screen again.
+// A side entry with a tab per piece (an open file) has a view per piece: a move inside one to another piece focuses
+// that piece's tab (opening it), a step or a replace as the move says, and leaves the first one open.
 // A side entry the address names that the registry doesn't have (its plugin went, a typo in a link) falls back to the
 // transcript in place; a stored view of such an entry stays stored but isn't shown, so it comes back with its plugin.
 
@@ -22,8 +19,8 @@ import type { ThingId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { type SidePartToken, useNarrowViewport, useScreenId, type ViewRoute } from "@earendil-works/p4/v1/web";
 import { groupOf, type PaneEdit, type PaneFocus, type PaneId } from "@earendil-works/p4/v1/web/layout";
-import type { SessionSide, SideOpenOptions, SidePlacement } from "@earendil-works/p4/v1/web/transcript";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import type { SessionSide, SideOpenOptions, SidePlacement, SideTabs } from "@earendil-works/p4/v1/web/transcript";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef } from "react";
 import { type CodingRoute, MAIN } from "./app-route.ts";
 import {
 	type AreaFocus,
@@ -93,7 +90,7 @@ export function useAreaMoves(
 	[stored, setStored]: StoredArea,
 ): AreaMoves {
 	const narrow = useNarrowViewport();
-	const asked = focusOfRoute(route);
+	const asked = focusOfRoute(route, entries);
 	const part = asked.kind === "view" && asked.view.kind === "part" ? asked.view.part : undefined;
 	const missing = part !== undefined && !entries.some((entry) => entry.part === part);
 	const focus: AreaFocus = missing ? TRANSCRIPT_FOCUS : asked;
@@ -138,15 +135,18 @@ export function useAreaMoves(
 		if (!acted && grid !== stored) setStored(grid);
 	});
 	const act = useMemo(() => areaActions(latest), []);
+	// The area's key, once for its life (`SessionSide.area`).
+	const area = useId();
 	const side = useMemo<SessionSide>(
 		() => ({
+			area,
 			open: (target: SidePartToken<unknown> | ThingId, value?: unknown, options?: SideOpenOptions) => {
 				// The overloads' two forms: a thing's id (a text) with its options, or an entry's token, value, options.
 				if (typeof target === "string") openIn(latest, { kind: "thing", thing: target }, value as SideOpenOptions);
 				else openIn(latest, { kind: "part", part: target.part, value }, options);
 			},
 		}),
-		[],
+		[area],
 	);
 	const openParts = useMemo(
 		() => new Set(Object.values(grid.views).flatMap((view) => (view.kind === "part" ? [view.part] : []))),
@@ -204,6 +204,11 @@ function areaActions(latest: { current: Latest }): AreaActions {
 			const { grid, focused, pending, narrow } = latest.current;
 			const view = grid.views[pane];
 			if (view === undefined) return;
+			// A tab per piece: another piece is another tab, focused by the move (a push or a replace); this one stays.
+			if (view.kind === "part" && view.tabs === "each") {
+				moveTo(latest.current, { ...view, piece }, how === "push" && !narrow ? "push" : "replace");
+				return;
+			}
 			if (pane !== focused && pane !== pending?.pane) {
 				if (how === "push") show(latest.current, { ...view, piece });
 				else write((now) => withPiece(now, pane, piece));
@@ -211,9 +216,10 @@ function areaActions(latest: { current: Latest }): AreaActions {
 		},
 		seen: (pane) => write((grid) => seen(grid, pane)),
 		toggle: (part) => {
-			const pane = paneOfView({ kind: "part", part, piece: [] });
+			const tabs = tabsOf(latest.current.entries, part);
+			const pane = paneOfView({ kind: "part", part, tabs, piece: [] });
 			if (latest.current.grid.views[pane] !== undefined) actions.close([pane]);
-			else show(latest.current, { kind: "part", part, piece: [] });
+			else show(latest.current, { kind: "part", part, tabs, piece: [] });
 		},
 		conversation: (conversation) => {
 			const { focused, route, conversation: bound } = latest.current;
@@ -231,26 +237,32 @@ type Asked =
 	| { readonly kind: "thing"; readonly thing: ThingId };
 
 /**
- * Opens `asked` in the area: with the focus (the default) it becomes the focused view (see `show`); without, it is
- * placed by the area's rule and stays unseen until shown. An entry the registry doesn't have opens nothing. A value
- * left out keeps the view where it was, else its start.
+ * Opens `asked` in the area, placed by the area's rule (`openView`), as the pending tab or kept: with the focus (the
+ * default) it becomes the focused view (see `show`; a pending tab shown that the next one replaces, in place); without,
+ * it stays unseen until shown. An entry the registry doesn't have opens nothing. A value left out keeps the view where
+ * it was, else its start.
  */
 function openIn(latest: { current: Latest }, asked: Asked, options: SideOpenOptions | undefined): void {
 	const { grid, focused, entries } = latest.current;
 	const entry = asked.kind === "part" ? entries.find((part) => part.part === asked.part) : undefined;
 	if (asked.kind === "part" && entry === undefined) return;
-	const start = asked.kind === "part" ? { kind: "part" as const, part: asked.part } : asked;
-	const kept = grid.views[paneOfView({ ...start, piece: [] })]?.piece ?? [];
-	const piece = asked.kind === "part" && asked.value !== undefined ? entry!.pieceOf(asked.value) : kept;
+	const start = asked.kind === "part" ? { kind: "part" as const, part: asked.part, tabs: entry!.tabs } : asked;
+	const last = grid.views[paneOfView({ ...start, piece: [] })]?.piece ?? [];
+	const piece = asked.kind === "part" && asked.value !== undefined ? entry!.pieceOf(asked.value) : last;
 	const view: AreaView = { ...start, piece };
-	if (options?.focus !== false) {
-		show(latest.current, view);
-		return;
-	}
+	const focus = options?.focus !== false;
+	const tab = options?.pending === true ? "pending" : "kept";
 	const focusedGroup = groupOf(grid.tree, focused)?.paneGroup;
-	const next = openView(grid, view, { focus: false, focusedGroup, placement: entry?.placement });
-	latest.current.grid = next;
-	latest.current.setStored(next);
+	const next = openView(grid, view, { focus, focusedGroup, placement: entry?.placement, tab });
+	// The pending tab shown, replaced by the next pending one: in place, so Back never walks through the previews.
+	const inPlace = focusedGroup !== undefined && groupOf(next.tree, focused) === undefined;
+	if (next !== grid) {
+		latest.current.grid = next;
+		latest.current.setStored(next);
+	}
+	if (!focus) return;
+	if (inPlace) moveTo(latest.current, view, "replace");
+	else show(latest.current, view);
 }
 
 /**
@@ -280,12 +292,21 @@ function moveTo(now: Latest, view: AreaView | undefined, how: "push" | "replace"
 /** The transcript focused. */
 const TRANSCRIPT_FOCUS: AreaFocus = { kind: "transcript" };
 
-/** What the app's route focuses: a view at the route's piece, else the transcript. */
-function focusOfRoute(route: ViewRoute<CodingRoute>): AreaFocus {
+/** What the app's route focuses: a view at the route's piece (a side entry's tabs as `entries` say), else the transcript. */
+function focusOfRoute(route: ViewRoute<CodingRoute>, entries: readonly SidePart[]): AreaFocus {
 	const { value, inner } = route;
-	if (value.kind === "side") return { kind: "view", view: { kind: "part", part: value.part, piece: inner } };
+	if (value.kind === "side")
+		return {
+			kind: "view",
+			view: { kind: "part", part: value.part, tabs: tabsOf(entries, value.part), piece: inner },
+		};
 	if (value.kind === "thing") return { kind: "view", view: { kind: "thing", thing: value.thing, piece: inner } };
 	return TRANSCRIPT_FOCUS;
+}
+
+/** Side entry `part`'s tabs (one for an entry the registry lacks: it shows nothing). */
+function tabsOf(entries: readonly SidePart[], part: string): SideTabs {
+	return entries.find((entry) => entry.part === part)?.tabs ?? "one";
 }
 
 /** Where `focus` opens the first time: its side entry's placement (none: the transcript, a thing, an unknown entry). */

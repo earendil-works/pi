@@ -1,13 +1,13 @@
-// The `file` mention type on the page (`file-mention-web.tsx`, ERNDL-710), in the coding app's session frame on a
-// session working in a folder of the case's own, what the transcript and a real browser need: a pick sent as a chip,
-// which in the transcript opens the File pane beside the conversation at the file (`OpenAt`'s `side`; phone), and in
-// the session's own view (no side pane) shows as a chip that is no button. A path an answer wrote (a code span with a
-// line after it, a link's target, a `file://` address in the text) is a file's chip once the machine has the file, and
-// opens it in the File pane; a path naming nothing stays as written. A folder's chip, sent, opens the Files pane at the
-// folder (phone); on the start screen at Global, a workspace's chip adds the workspace, so its folder's files and the
-// models a new session there gets are listed too. On page stand-ins (`file-mention-web.test.tsx`, ERNDL-1768): one
-// search for a burst of typing, the desktop's picks and sends, `@` on the start screen, and a folder's chip adding its
-// folder as a scope.
+// The `file` mention type on the page (`file-mention-web.tsx`, ERNDL-710; its chip `file-chip.tsx`), in the coding
+// app's session frame on a session working in a folder of the case's own, what the transcript and a real browser need:
+// a pick sent as a chip reading "This device › app.ts" and named so first, which in the transcript opens the File pane
+// beside the conversation at the file (`OpenAt`'s `side`; phone), and in the session's own view (no side pane) shows as
+// a chip that is no button. A path an answer wrote (a code span with a line after it, a link's target, a
+// `file://` address in the text) is a file's chip once the machine has the file, and opens it in the File pane; a path
+// naming nothing stays as written. A folder's chip, sent, opens the Files pane at the folder (phone); on the start
+// screen at Global, a workspace's chip adds the workspace, so its folder's files and the models a new session there
+// gets are listed too. On page stand-ins (`file-mention-web.stand-ins.test.tsx`, ERNDL-1768): one search for a burst
+// of typing, the desktop's picks and sends, `@` on the start screen, and a folder's chip adding its folder as a scope.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -149,11 +149,23 @@ const LOOKS: readonly { readonly name: string; readonly viewport: Viewport }[] =
 	{ name: "phone", viewport: PHONE },
 ];
 
+/** The accessible names of the page's buttons, as Chromium's accessibility tree has them. */
+async function buttonNames(page: OpenedPage): Promise<readonly (string | undefined)[]> {
+	// DevTools' answer, its shape as the protocol documents it.
+	const tree = (await page.browser.call("Accessibility.getFullAXTree")) as {
+		readonly nodes: readonly {
+			readonly role?: { readonly value: string };
+			readonly name?: { readonly value: string };
+		}[];
+	};
+	return tree.nodes.filter((node) => node.role?.value === "button").map((node) => node.name?.value);
+}
+
 /** The phone's look: the runs whose desktop twin moved to page stand-ins. */
 const PHONE_LOOK = LOOKS[1]!;
 
 describe("a file mention", { skip: BROWSER_SKIP }, () => {
-	// The phone's run: the desktop's pick and send moved to page stand-ins (`file-mention-web.test.tsx`).
+	// The phone's run: the desktop's pick and send moved to page stand-ins (`file-mention-web.stand-ins.test.tsx`).
 	for (const look of [PHONE_LOOK])
 		it(`is picked from the folder's files, sent as a chip, and opens the file in the File pane (${look.name})`, async () => {
 			const w = await mentionWorld(look.viewport);
@@ -164,8 +176,21 @@ describe("a file mention", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`document.querySelector('[data-message] [data-mention-type="pi.files.file"]') !== null`);
 				await browser.click("[data-composer-send]");
 				const chip = `[data-transcript-user] [data-mention-open="pi.files.file"]`;
-				await browser.wait(`document.querySelector(${JSON.stringify(chip)}) !== null`);
-				assert.equal(await browser.text(chip), "@src/app.ts");
+				await browser.wait(
+					`document.querySelector(${JSON.stringify(`${chip} [data-file-chip="place"]`)}) !== null`,
+				);
+				// Max's File chip: its machine by name, quieter, then the file's name; its tooltip where it is.
+				assert.deepEqual(
+					await browser.evaluate<(string | null)[]>(
+						`["place", "name"].map((part) => document.querySelector(${JSON.stringify(chip)}).querySelector('[data-file-chip="' + part + '"]')?.textContent ?? null)`,
+					),
+					["This device", "app.ts"],
+					"the chip reads its place › its name",
+				);
+				// Named by what it shows first (WCAG 2.5.3, "Label in Name"), then its path and what it is (Chromium sets the
+				// unseen part off with a space, a box of its own).
+				const names = (await buttonNames(w.page)).map((name) => name?.replaceAll(" ,", ","));
+				assert.ok(names.includes("This device app.ts, src/app.ts, file"), JSON.stringify(names));
 				await browser.click(chip);
 				const file = join(w.dir, "src", "app.ts");
 				const piece = ["~side", FilePane.part, w.device, ...file.split("/").filter(Boolean)];
@@ -220,8 +245,115 @@ async function typeIn(w: MentionWorld, text: string): Promise<void> {
 	await w.page.browser.call("Input.insertText", { text });
 }
 
+/** The `@` list against the line it completes, in px: what `LIST_PLACE` measures. */
+type ListPlace = {
+	/** The side of the trigger it opens on. */
+	readonly side: string;
+	/** Whether it overlaps the trigger's line. */
+	readonly overlaps: boolean;
+	readonly top: number;
+	readonly bottom: number;
+	readonly height: number;
+	/** The window's height. */
+	readonly window: number;
+	/** The top of the trigger's line: the room above it. */
+	readonly lineTop: number;
+	/** Whether it holds more than it shows. */
+	readonly scrolls: boolean;
+	/** Its cap as drawn: ten rows, two group headings, and its padding and borders. */
+	readonly cap: number;
+};
+
+/** Measures `ListPlace` on the page. */
+const LIST_PLACE = `(() => {
+	const field = document.querySelector(${JSON.stringify(FIELDS.session)});
+	const popup = document.querySelector("[data-suggestions]");
+	const walker = document.createTreeWalker(field, NodeFilter.SHOW_TEXT);
+	let at = null;
+	for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+		const index = node.data.lastIndexOf("@");
+		if (index >= 0) at = [node, index];
+	}
+	const range = document.createRange();
+	range.setStart(at[0], at[1]);
+	range.setEnd(at[0], at[1] + 1);
+	const line = range.getBoundingClientRect();
+	const list = popup.getBoundingClientRect();
+	const row = popup.querySelector('[role="option"]').getBoundingClientRect().height;
+	const heading = popup.querySelector('[role="group"] > [aria-hidden]').getBoundingClientRect().height;
+	const style = getComputedStyle(popup);
+	const frame = ["paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"]
+		.reduce((sum, side) => sum + parseFloat(style[side]), 0);
+	return {
+		side: popup.closest("[data-side]").getAttribute("data-side"),
+		overlaps: list.top < line.bottom && list.bottom > line.top,
+		top: list.top,
+		bottom: list.bottom,
+		height: list.height,
+		window: innerHeight,
+		lineTop: line.top,
+		scrolls: popup.scrollHeight > popup.clientHeight,
+		cap: 10 * row + 2 * heading + frame,
+	};
+})()`;
+
+/**
+ * The windows the `@` list is placed in, each with what holds there: one with less room above the line than the list's
+ * cap, where Base UI's popover fallback put the list beside the trigger, over the line being typed; one with more, where
+ * the cap holds the list.
+ */
+const SIZES: readonly {
+	readonly name: string;
+	readonly viewport: Viewport;
+	readonly claim: string;
+	holds(place: ListPlace, seen: string): void;
+}[] = [
+	{
+		name: "a short window",
+		viewport: { ...DESKTOP, height: 480 },
+		claim: "inside the window",
+		holds: (place, seen) => {
+			assert.ok(place.lineTop < place.cap, `less room above the line than the cap: ${seen}`);
+			assert.ok(place.top >= 0 && place.bottom <= place.window, `inside the window: ${seen}`);
+		},
+	},
+	{
+		name: "a tall window",
+		viewport: { ...DESKTOP, height: 900 },
+		claim: "ten rows and two headings tall, scrolling the rest",
+		holds: (place, seen) => {
+			assert.ok(place.scrolls, `scrolls: ${seen}`);
+			assert.ok(Math.abs(place.height - place.cap) <= 0.5, `as tall as its cap: ${seen}`);
+		},
+	},
+];
+
+describe("the `@` list's place", { skip: BROWSER_SKIP }, () => {
+	for (const size of SIZES)
+		it(`opens above or below the line it completes, never beside it over the line, ${size.claim} (${size.name})`, async () => {
+			const w = await mentionWorld(size.viewport);
+			try {
+				const { browser } = w.page;
+				await browser.type(w.field, "see @");
+				// Four groups answered: more rows than the cap holds.
+				await browser.wait(
+					`document.querySelectorAll("[data-suggestions]:not([data-stale]) [data-suggestion-group]").length >= 4 && !document.querySelector("[data-suggestions]").textContent.includes("Searching")`,
+				);
+				await browser.settled("[data-suggestions]");
+				const place = await browser.evaluate<ListPlace>(LIST_PLACE);
+				const seen = JSON.stringify(place);
+				assert.ok(place.side === "top" || place.side === "bottom", `opens above or below: ${seen}`);
+				assert.equal(place.overlaps, false, `clear of the line it completes: ${seen}`);
+				size.holds(place, seen);
+				noErrors(w);
+			} finally {
+				await w.close();
+			}
+		});
+});
+
 describe("a folder's chip", { skip: BROWSER_SKIP }, () => {
-	// The phone's run: the desktop's pick and send moved to page stand-ins (`file-mention-web.test.tsx`).
+	// The phone's run: the desktop's pick and send moved to page stand-ins (`file-mention-web.stand-ins.test.tsx`).
 	for (const look of [PHONE_LOOK])
 		it(`sent, opens the Files pane at the folder, not the File pane (${look.name})`, async () => {
 			const w = await mentionWorld(look.viewport);
@@ -230,7 +362,7 @@ describe("a folder's chip", { skip: BROWSER_SKIP }, () => {
 				await typeIn(w, "see @src/");
 				await pick(w, "src/");
 				await browser.wait(
-					`document.querySelector(${JSON.stringify(`${w.field} [data-mention-type="pi.files.file"]`)})?.textContent === "@src/"`,
+					`document.querySelector(${JSON.stringify(`${w.field} [data-mention-type="pi.files.file"] [data-file-chip="said"]`)})?.textContent === "@src/"`,
 				);
 				await browser.click("[data-composer-send]");
 				const chip = `[data-transcript-user] [data-mention-open="pi.files.file"]`;
@@ -291,7 +423,7 @@ describe("a path an answer wrote", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`document.querySelectorAll(${JSON.stringify(CHIPS)}).length === 3`);
 				assert.deepEqual(
 					await browser.evaluate<string[]>(
-						`[...document.querySelectorAll(${JSON.stringify(CHIPS)})].map((chip) => chip.textContent)`,
+						`[...document.querySelectorAll(${JSON.stringify(CHIPS)})].map((chip) => chip.querySelector('[data-file-chip="said"]').textContent)`,
 					),
 					["@src/app.ts:1", "@the notes", `@${w.dir}/zqabc.txt`],
 				);

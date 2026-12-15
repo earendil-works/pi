@@ -1,21 +1,14 @@
-// Which skills there are for one location, found on the server through the location's machine (`SkillsList`'s source,
-// `skills-object.ts`): only on that machine, never the server's own unless it is that machine. Where, in pi's order
-// (project skills first): the working folder's `.pi/skills`, then `.agents/skills` in the working folder and each
-// folder above it up to the git root (the nearest folder holding a `.git`), or up to `/` without one (project skills);
-// then the home's `.pi/p4/skills` and `.agents/skills` (user skills; the walk's `.agents/skills` in the home counts as
-// a user one only). In each of these skills folders, pi's discovery: a folder holding a `SKILL.md` is a skill (nothing
-// below it is looked at); any other folder is looked into, entries starting with `.` and `node_modules` skipped, links
-// followed; a loose `.md` file counts too, as pi counts one: right in a `.pi` skills folder, below the top of an
-// `.agents` one (a `SKILL.md` always). Each file's frontmatter (`skill-file.ts`) gives the skill's name (else its
-// folder's name), its description and whether the model may invoke it; a `SKILL.md` without a description is listed as
-// skipped (a loose file without a description isn't a skill at all). Every skill is listed, also one whose name an
-// earlier one has: the holder settles a name clash after the switches (`offered.ts`). Entries are taken by name, so
-// the same files give the same list. Not done as pi does: ignore files (`.gitignore` and the like) are not read, and a
-// skill reached twice through a link counts twice (the holder leaves the second out as a name taken); a link to a
-// folder holding the one it is in is not followed. The look tells what a watch must cover beyond the skills folders:
-// the targets of the links it followed, and the folders (a `.git` created or removed moves them). Only an absence
-// means "nothing there": any other failure fails the look (`machine-paths.ts`). Each path is full, as the agent reads
-// the file.
+// Which skills there are for one location, found on the server through the location's machine (`SkillsList`'s source).
+// Only on that machine, never the server's own unless it is that machine. It looks in pi's folders, in pi's order
+// (project skills first), by pi's discovery. Every skill is listed, also one whose name an earlier one has: the holder
+// settles a name clash after the switches (`offered.ts`). Entries are taken by name, so the same files give the same
+// list.
+//
+// Not done as pi does: ignore files (`.gitignore` and the like) are not read, and a skill reached twice through a link
+// counts twice (the holder leaves the second out as a name taken); a link to a folder holding the one it is in is not
+// followed. The look tells what a watch must cover beyond the skills folders: the links' targets, and the folders (a
+// `.git` created or removed moves them). Only an absence means "nothing there": any other failure fails the look. Each
+// path is full, as the agent reads the file.
 
 import { appendedPath, type Context, lastName, parentPath, pathBelow } from "@earendil-works/p4/v1";
 import type { ExecutionEnv } from "@earendil-works/p4/v1/server";
@@ -62,10 +55,10 @@ export async function foundSkills(at: Where, context: Context): Promise<FoundSki
 }
 
 /**
- * What to watch for the skills at `at` (`found`: the last look's there, for what it reached): every skills folder, whole,
- * missing ones too (creating one is a change); each folder's `.git` from the working folder up (one created or removed
- * moves the git root, so other folders count); and the targets of the links the look followed, which a folder's watch
- * doesn't see.
+ * What to watch for the skills at `at` (`found`: the last look's there, for what it reached): every skills folder,
+ * whole, missing ones too (creating one is a change); each folder's `.git` from the working folder up (one created or
+ * removed moves the git root, so other folders count); and the targets of the links the look followed, which a
+ * folder's watch doesn't see.
  */
 export async function skillsWatchTargets(
 	at: Where,

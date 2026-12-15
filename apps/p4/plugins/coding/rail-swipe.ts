@@ -1,23 +1,14 @@
-// The phone's swipe that opens the rail drawer, p2's rules (`apps/p2/src/web/drawer-swipe.ts`, its opening half; the
-// drawer closes by its own swipe, Elanor's `Drawer`): a drag toward the inline end anywhere on the main area, decided
-// at the gesture's first measured move (`drag-gesture.ts`), drags the drawer open once it is `SHOW` past that,
-// following the finger 1:1 from there; on release it settles by fling velocity, else by position (past half open),
-// with a duration that continues the finger's speed. Settled open, it opens through the frame's sheet (`onOpen`, as
-// ☰ does: `sheet.open("rail")`), so Back closes it as after ☰; settled back, it closes. While the finger drags it the
-// drawer is open (`swiping`; it stays mounted, hidden, while closed) and moved by inline styles over its CSS; they go
-// once it has settled open, or, settled back, at its next open. A drag that
-// ends otherwise (`touchcancel`: the system took the touch, the page hidden or navigating) puts it back at once, no
-// frame drawn.
+// The phone's swipe that opens the rail drawer (the drawer closes by its own swipe).
+// Settled open, it opens through the frame's sheet as ☰ does, so Back closes it as after ☰. A drag ending in
+// `touchcancel` (the system took the touch, the page hidden or navigating) puts it back at once, no frame drawn.
 //
-// The phone's form ending (a rotation, a resize past the phone's width) ends a swipe at whatever stage: a drag, a settle
-// back, or a settle open waiting for its sheet; the drawer then holds nothing open, its inline styles gone.
+// The phone's form ending (a rotation, a resize past the phone's width) ends a swipe at whatever stage; the drawer then
+// holds nothing open, its inline styles gone.
 //
 // Left to the page: a touch starting within `EDGE` of the screen's inline start (the phone's own back gesture starts
-// there, and the page gets its touch until the system takes it), a touch outside the main area (an open sheet or
-// dialog covers it: none starts there), text fields (the composer), elements with `touch-action: none`, horizontal
-// scrollers that can still scroll the way the finger pushes (a code block scrolled away from its start), and a drag
-// while text is selected. A drag the browser scrolls anyway (one that interrupts a fling has no cancelable move) gives
-// the touch up.
+// there), text fields, elements with `touch-action: none`, horizontal scrollers that can still scroll the way the
+// finger pushes, and a drag while text is selected. A drag the browser scrolls anyway (one that interrupts a fling has
+// no cancelable move) gives the touch up.
 
 import { type RefCallback, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FLING, SETTLE_EASING, settleDuration, trackDrags } from "./drag-gesture.ts";

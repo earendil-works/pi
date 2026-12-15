@@ -1,9 +1,7 @@
 // A thing's or a place's name as the title of its Settings face and of a host's header that titles that face
-// (`ThingTitle`, `WorkspaceTitle`, behind `/v1/web`'s tokens: the coding app's headers), through the one in-place title
-// (`TitleInPlace`): plain text, pressed a text field in place where the reader may rename (a thing: the workspace's
-// Rename on a thing living here the reader is let in on; a place: its own Rename); Enter or leaving it saves a changed
-// name, Escape cancels, a refusal shows under it with the text kept. A thing's renamable title registers the start of
-// its edit in the scope around it while mounted (`title-scope.ts`), so its Settings face's Rename row starts it.
+// (`ThingTitle`, `WorkspaceTitle`, behind `/v1/web`'s tokens), through the one in-place title (`TitleInPlace`).
+// A thing's renamable title registers the start of its edit in the scope around it while mounted (`title-scope.ts`), so
+// its Settings face's Rename row starts it.
 
 import type { ManagedRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { locatedThing, useLocate, useNames, useWorkspace } from "@earendil-works/p4/v1/web";
@@ -17,7 +15,7 @@ import { INFO } from "./workspace-info.ts";
  * header's type, pressed (where the workspace gives Rename) a text field in place, as the face's own title.
  */
 export function ThingTitle({ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing: ThingId }) {
-	const located = useLocate({ workspace, thing });
+	const located = useLocate({ kind: "thing", workspace, thing });
 	const row = locatedThing(located);
 	return row === undefined ? null : <Name inline row={row} workspace={workspace} />;
 }

@@ -1,16 +1,18 @@
 // A session's area on a phone (target §20, "The session frame"): one view full screen under the session's strip: Chat
 // (the transcript) pinned at the start, Things · N (what the frame ends it with) pinned at the end, and every open view
 // between them in the area's order, a row that scrolls sideways (no scrollbar, the platform's momentum, its edges
-// fading) of Elanor chips that keep a readable width (a name cut at about twelve characters, its dot while unseen and
-// its × inside); a strip only while there is more than Chat to show. The shown chip scrolls into view when it changes,
-// and a view opened unseen scrolls its chip into view, so its dot is seen. A chip focuses its view (`act.focus`: from
+// fading) of Elanor chips that keep a readable width (a name cut at about twelve characters, in italics while its
+// group's pending tab until a double tap keeps it, the edit `keep`, its dot while unseen and its × inside); a strip only
+// while there is more than Chat to show. The shown chip scrolls into view when it changes, and a view opened unseen
+// scrolls its chip into view, so its dot is seen. A chip focuses its view (`act.focus`: from
 // Chat or back to it a step, between two views a replace, so Back from a view lands on Chat); × closes its view (the
-// shown one: Chat shows, in place). The transcript stays mounted while a view shows. The same stored area as the
+// shown one: Chat shows, in place). The transcript stays mounted while a view shows, and so does a view the area keeps
+// mounted (`Pane.keepMounted`: a thing's view keeping state that lives only in the page). The same stored area as the
 // desktop's grid, read flat.
 
 import { Chip } from "@earendil-works/elanor-react";
 import { useMessages } from "@earendil-works/p4/v1/web";
-import { type Pane, type PaneId, type PaneNode, panesOf } from "@earendil-works/p4/v1/web/layout";
+import { groupsOf, type Pane, type PaneId, type PaneNode, panesOf } from "@earendil-works/p4/v1/web/layout";
 import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 import { TRANSCRIPT } from "./area-grid.ts";
 import type { AreaActions } from "./area-moves.ts";
@@ -34,6 +36,7 @@ export function SessionStrip({
 	const { t } = useMessages(messages);
 	const byId = new Map(panes.map((pane) => [pane.pane, pane]));
 	const chat = byId.get(TRANSCRIPT)!;
+	const pending = new Set(groupsOf(tree).flatMap((group) => group.pending ?? []));
 	const order = [chat, ...panesOf(tree).flatMap((pane) => (pane === TRANSCRIPT ? [] : (byId.get(pane) ?? [])))];
 	const shown = byId.get(focused) ?? chat;
 	const views = useRef<HTMLDivElement>(null);
@@ -44,6 +47,7 @@ export function SessionStrip({
 			className={pane === chat ? undefined : styles.viewChip}
 			data-active={pane === shown ? "" : undefined}
 			data-coding-chip={pane.pane}
+			data-coding-pending={pending.has(pane.pane) ? "" : undefined}
 			key={pane.pane}
 			variant={pane === shown ? "soft" : "outline"}
 		>
@@ -53,6 +57,9 @@ export function SessionStrip({
 						aria-selected={pane === shown}
 						className={styles.chipTab}
 						onClick={() => act.focus(pane.pane, { by: "tab" })}
+						onDoubleClick={() => {
+							if (pending.has(pane.pane)) act.arrange({ kind: "keep", pane: pane.pane });
+						}}
 						role="tab"
 						title={pane.title}
 						type="button"
@@ -86,14 +93,23 @@ export function SessionStrip({
 					{end}
 				</div>
 			) : null}
-			{/* The transcript stays mounted under a view (its place and draft kept for Back); a view mounts when shown. */}
+			{/* The transcript stays mounted under a view (its place and draft kept for Back); a view mounts when shown, and
+			stays while another shows where it keeps mounted. */}
 			<div className={styles.stripBody} data-coding-strip-body={TRANSCRIPT} hidden={shown !== chat}>
 				{chat.content}
 			</div>
-			{shown === chat ? null : (
-				<div className={styles.stripBody} data-coding-strip-body={shown.pane} key={shown.pane}>
-					{shown.content}
-				</div>
+			{order.slice(1).map((pane) =>
+				pane === shown ? (
+					// Keyed by its view: another view is another mount, and a kept one's the same mount shown again.
+					<div className={styles.stripBody} data-coding-strip-body={pane.pane} key={pane.pane}>
+						{pane.content}
+					</div>
+				) : pane.keepMounted === true ? (
+					// A class of its own, so the chrome's scroll keeping counts only the shown view's place.
+					<div className={styles.stripKept} data-coding-strip-kept={pane.pane} key={pane.pane}>
+						{pane.content}
+					</div>
+				) : null,
 			)}
 		</div>
 	);

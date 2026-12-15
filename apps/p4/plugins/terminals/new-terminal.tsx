@@ -1,7 +1,5 @@
-// New at the top of the pane's list: + opens a terminal where the session works (its tooltip says where), and, when the
-// person may use another machine, its chevron's menu offers every place a terminal may open (`NewItems`: where the
-// session works, then each other machine's home), as a phone's switcher's menu does. The empty pane's "On another machine…" offers the
-// other machines alone (`MachineItems`).
+// New at the top of the Terminals pane's list: + opens a terminal where the session works; when the person may use
+// another machine, its menu offers every place a terminal may open.
 
 import { Menu } from "@earendil-works/elanor-react";
 import { AddIcon, KeyboardArrowDownIcon, useMessages, usePopup } from "@earendil-works/p4/v1/web";

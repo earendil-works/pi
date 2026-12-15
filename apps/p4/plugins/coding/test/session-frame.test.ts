@@ -1,11 +1,12 @@
 // The session frame in a browser on the real server: the header (status mark, name, gear) above the transcript and
-// composer, the mark following the session's row facts live; marking read: the frame writes the reader's ReadAt with
-// the answer time the transcript reports, the rail's row turning read, a lower one refused by the mark's rise rule
-// taken as done (no error), the open session's answer read as it lands and a run's step after it (a message with a tool
-// call) never making it unread, a closed one's answer unread; an answer's Quote goes into the frame's composer for a
-// reader who may write, and a reader who may not gets no Quote and no composer of any kind (a swapped one included).
-// Header items in plugin order, a swapped transcript and the composer's own model state are page stand-ins'
-// (`session-frame.test.tsx`, ERNDL-1768).
+// composer, the composer inside a phone's viewport as short as an open keyboard leaves, the transcript's dock keeping
+// its room below it (the frame's own padding left out), the mark following the session's row facts live; marking read:
+// the frame writes the reader's ReadAt with the answer time the transcript reports, the rail's row turning read, a
+// lower one refused by the mark's rise rule taken as done (no error), the open session's answer read as it lands and a
+// run's step after it (a message with a tool call) never making it unread, a closed one's answer unread; a reader who
+// may not write gets no Quote and no composer of any kind (a swapped one included). Header items in plugin order, a
+// swapped transcript, the composer's own model state and an answer's Quote into the frame's composer are page
+// stand-ins' (`session-frame.stand-ins.test.tsx`, ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -74,6 +75,15 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 				`document.querySelector("[data-coding-session] [data-composer-field]").getBoundingClientRect().bottom`,
 			);
 			assert.ok(bottom <= 400, `the composer ends at ${bottom}, inside the viewport's 400 px`);
+			// Below the composer the transcript's dock keeps its room (Max's Transcript spec, the dock's padding.bottom: 24px
+			// narrow on a touch screen), the frame's own padding left out.
+			await browser.wait(`document.querySelector("[data-coding-session] [data-composer-footer]") !== null`);
+			assert.equal(
+				await browser.evaluate<number>(
+					`Math.round(innerHeight - document.querySelector("[data-coding-session] [data-composer-footer]").getBoundingClientRect().bottom)`,
+				),
+				24,
+			);
 			assert.deepEqual(browser.errors, []);
 		} finally {
 			await w.close();
@@ -114,7 +124,7 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("marks the session read with what the transcript showed; a lower time is taken as done (desktop)", async () => {
+	it("marks the session read with what the transcript showed; a lower time is taken as done, another refusal shown (desktop)", async () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", PARTS);
 		try {
 			const { browser } = w.page;
@@ -160,6 +170,16 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			await readMark(2000);
 			// The page has had the answers (the refusal came first on the link) and drawn after them.
 			await frames(browser);
+			assert.equal(
+				await browser.evaluate<boolean>(`document.querySelector("[data-coding-session] [data-notice]") === null`),
+				true,
+				"a refusal taken as done shows nothing",
+			);
+			// Another refusal (a time the mark can't hold: not a whole number) is the frame's to show, above the
+			// transcript.
+			await shown(2500.5);
+			await browser.wait(`document.querySelector("[data-coding-session] [data-notice='warning']") !== null`);
+			await readMark(2000);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
@@ -181,7 +201,8 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	// Astra on ERNDL-1267: a warm view switching sessions kept the transcript's shown state; the frame is keyed by session.
+	// Astra on ERNDL-1267: a warm view switching sessions kept the transcript's shown state; the frame is keyed by
+	// session.
 	it("marks a newer answer read on return after the rail switched sessions (desktop)", async () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
 		const answer = (session: SessionId, text: string, at: number) =>
@@ -300,7 +321,8 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			);
 			await frames(browser);
 			assert.equal(await browser.evaluate(markOn(w.deployFix)), "idle");
-			// A step after it (a message with a tool call, as a run's next step writes it) moves its activity, not its answer.
+			// A step after it (a message with a tool call, as a run's next step writes it) moves its activity, not its
+			// answer.
 			await writer(w.deployFix).step();
 			const stepped = await eventually(
 				() => factsOf(w.deployFix),
@@ -312,29 +334,6 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			// The closed session's answer: unread.
 			await writer(w.loose).answer("Loose ends, answered.", 2_000_000);
 			await browser.wait(`${markOn(w.loose)} === "unread"`);
-			assert.deepEqual(browser.errors, []);
-			assert.deepEqual(w.page.server.errors, []);
-		} finally {
-			await w.close();
-		}
-	});
-
-	it("quotes an answer into its composer for a reader who may write (desktop)", async () => {
-		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
-		try {
-			const { browser } = w.page;
-			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
-			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
-			await w.page.server.host.root(
-				async (ctx) =>
-					(await ctx.get(TranscriptAnswer, { session: w.deployFix })).answer({ text: "A finished answer." }, ctx),
-				context,
-			);
-			await browser.wait(`document.querySelector("[data-coding-session] [data-transcript-quote]") !== null`);
-			await browser.click("[data-coding-session] [data-transcript-quote]");
-			await browser.wait(
-				`document.querySelector("[data-coding-session] [data-message]")?.textContent.includes("> A finished answer.")`,
-			);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {

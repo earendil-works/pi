@@ -1,12 +1,10 @@
-// The providers plugin's web facet (target §5, §7): the add dialog's "Model provider" heading, each built-in kind's
-// Make and Settings parts over Auth's sign-in form, the model picker, the models row, and `@` mentions of models and
-// thinking levels.
+// The providers plugin's web facet (target §5, §7).
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { flowOf } from "@earendil-works/p4/v1/auth";
 import { Components, componentOf, interfaceHeading, KeyIcon, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
-import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1 } from "./contract.ts";
-import { ModelPicker, ModelsRow } from "./contract.web.ts";
+import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV4 } from "./contract.ts";
+import { ModelPicker, ModelsRow, PromptCacheSettings } from "./contract.web.ts";
 import { BUILT_IN_PROVIDERS } from "./kinds.ts";
 import { messages } from "./messages.ts";
 import { modelMentionPage } from "./model-mention-web.ts";
@@ -19,12 +17,13 @@ import {
 	STATUS_READ,
 } from "./model-provider-settings.tsx";
 import { providersPlugin } from "./plugin.ts";
+import { PromptCacheSettingsView } from "./prompt-cache-settings.tsx";
 import { signInMake } from "./sign-in-make.tsx";
 
 export default defineFacet((_host, self) => {
 	pluginTitle(self, { plugin: providersPlugin.name, title: messages.message("plugin"), icon: KeyIcon });
 	// A login is configuration: shared through its place, never on its own (no Share on its face, no invite to it).
-	interfaceHeading(self, ModelProviderV1, {
+	interfaceHeading(self, ModelProviderV4, {
 		title: messages.message("modelProvider"),
 		icon: KeyIcon,
 		face: { share: false },
@@ -32,17 +31,22 @@ export default defineFacet((_host, self) => {
 	for (const [at, Kind] of BUILT_IN_MODEL_PROVIDERS.entries()) {
 		// The kinds are declared from `BUILT_IN_PROVIDERS`, in its order.
 		const { name } = BUILT_IN_PROVIDERS[at]!;
+		const flow = flowOf(Kind);
 		thingPage(self, Kind, {
 			title: messages.message("providerText", name),
 			icon: KeyIcon,
 			views: [],
 			configuration: true,
-			make: { component: signInMake(flowOf(Kind), name) },
-			settings: { component: modelProviderSettings(flowOf(Kind)), read: SETTINGS_READ },
+			make: { component: signInMake(flow, name) },
 			status: { component: ModelProviderStatus, read: STATUS_READ },
+			settings: { component: modelProviderSettings(flow), read: SETTINGS_READ },
 		});
 	}
-	self.contribute(Components, [componentOf(ModelPicker, ModelPickerView), componentOf(ModelsRow, ModelsRowView)]);
+	self.contribute(Components, [
+		componentOf(ModelPicker, ModelPickerView),
+		componentOf(ModelsRow, ModelsRowView),
+		componentOf(PromptCacheSettings, PromptCacheSettingsView),
+	]);
 	modelMentionPage(self);
 	self.contribute(Translations, messages.translations);
 });

@@ -1,17 +1,14 @@
-// The World's timer queue (target §14, "Selections", the time window): the rows the open views hold through a time
-// window (`within`), each with the moment the earliest window it passes ends, in one indexed min-heap for the World and
-// one timer for its top. Time only takes rows out of a view (a window passed turns false, never true), so only a held
-// row needs an entry; a view sets each row's entry when it evaluates it and drops its entries when it closes or builds
-// again. When the timer fires, every entry due is handed back (`due`), whose views evaluate those rows again. Nothing
-// about time is stored: a new World builds its views against its own `now` and fills its queue then.
+// The World's timer queue (target §14, "Selections"): the rows open views hold through a time window, one timer.
+// Time only takes rows out of a view (a window passed turns false, never true), so only a held row needs an entry.
+// Nothing about time is stored: a new World builds its views against its own `now` and fills its queue then.
 //
-// Each entry is also filed by its owner (a view) and key (a row), so setting, moving and dropping one is O(log n), and
-// an owner's drop O(k log n) for its k entries. The timer is reconciled after each change, or once after a batch of
-// them (`batch`: a view's build sets an entry per row): armed again only when the top is earlier than the armed moment
-// (a top dropped leaves it: it fires, finds nothing due and arms for the next), disarmed once nothing is left.
+// One indexed min-heap, each entry also filed by its owner (a view) and key (a row), so setting, moving and dropping
+// one is O(log n), and an owner's drop O(k log n) for its k entries. The timer is reconciled after each change, or once
+// after a batch: armed again only when the top is earlier than the armed moment (a top dropped leaves it: it fires,
+// finds nothing due and arms for the next).
 //
-// The clock it runs on is the World's (`WorldClock`: `now` and `setTimer`, given to the World so tests move time by
-// hand); `SYSTEM_CLOCK` is the system's, waiting out a delay past `setTimeout`'s limit in steps.
+// The clock is the World's (`WorldClock`), so tests move time by hand; `SYSTEM_CLOCK` waits out a delay past
+// `setTimeout`'s limit in steps.
 
 import { type EpochMs, epochNow } from "@earendil-works/p4/v1";
 

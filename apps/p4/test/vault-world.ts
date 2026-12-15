@@ -37,12 +37,13 @@ export function vaultRoot(prefix: string): Promise<string> {
 
 /**
  * Starts a vault world in `root` with `facets` after the base's runtime (`home`: This device's home, for a plugin that
- * reads it); a start that fails closes what it started and removes `root`.
+ * reads it; `modelCatalogOrigin`: where the providers plugin fetches live model catalogs, none by default); a start
+ * that fails closes what it started and removes `root`.
  */
 export async function vaultWorld(
 	root: string,
 	facets: readonly PluginFacet<P4Principal>[],
-	options: { readonly home?: FolderPath } = {},
+	options: { readonly home?: FolderPath; readonly modelCatalogOrigin?: string } = {},
 ): Promise<VaultWorld> {
 	const dataDir = join(root, "data");
 	let w: World | undefined;
@@ -56,11 +57,14 @@ export async function vaultWorld(
 	const runtime = defineFacet((host) =>
 		host.serve(ServerRuntime, {
 			// The things plugin reads the machine, the secrets plugin the data directory, the providers plugin the host
-			// after startup, the sessions plugin's store the home (a session's folder).
+			// after startup, the cache directory and the catalogs' origin (none unless a test names its stand-in), the
+			// sessions plugin's store the home (a session's folder).
 			compose: () =>
 				({
 					machine: { user: "ann", hostname: "test" },
 					dataDir,
+					cacheDir: join(root, "cache"),
+					modelCatalogOrigin: options.modelCatalogOrigin ?? null,
 					get host() {
 						return w!.host;
 					},

@@ -1,20 +1,14 @@
-// The sign-ins (`SignIns`, ERNDL-1272's core; main's `sign-ins.ts` without the cookie): one row each in
-// the server's store, by id and by person, ended after 400 days unused; a request's token is checked by one keyed read
-// of its sign-in's row, in the transaction that writes what the check makes due (its last use once a minute, or its
-// end); nothing of the table is kept in memory. A request carries
-// its token as a bearer token (HTTP), as its link's second subprotocol (`pi.token.<token>`: the server answers the
-// first, so the token is never echoed), or as a URL token (a navigation that carries no header: single-use within
-// 60 s, or any request within an hour or a day for a media element's ranged reads). A link
-// is recorded under its sign-in by the base before any hook; this plugin's hook only checks that the
-// sign-in still exists, and a revoke deletes the row, then closes the sign-in's links (`ServerRuntime.closeLinks`).
-// Tokens are random, kept only as SHA-256 hashes, compared in constant time.
+// The sign-ins (`SignIns`): one row each in the server's store, by id and by person, ended after 400 days unused.
+// A request's token is checked by one keyed read of its sign-in's row, in the transaction that writes what the check
+// makes due (its last use once a minute, or its end); nothing of the table is kept in memory. As a link's second
+// subprotocol (`pi.token.<token>`) the token is never echoed: the server answers the first. A URL token (a navigation
+// carries no header) is single-use within 60 s, or lasts an hour or a day for a media element's ranged reads.
 //
-// The owner's sign-ins are carried over a restore (`RestoreCarryOvers`, stage `browser`, the first, so the owner's
-// browser is signed in again as soon as the restored Pi is live). A restore replaces the server store, and with it this
-// table: the token the owner's browser keeps names a sign-in only the new Pi had. The new Pi's owner's rows are carried
-// as they are (the secret only as its hash) and written again for the restored Pi's owner: the browser's token then
-// signs in as the restored owner. Until they are, a request whose sign-in is unknown waits for them
-// (`carried-wait.ts`).
+// The base records a link under its sign-in before any hook, so this plugin's hook only checks the sign-in still
+// exists; a revoke deletes the row, then closes the sign-in's links. Tokens are random, kept only as SHA-256 hashes,
+// compared in constant time.
+//
+// The owner's sign-ins are carried over a restore to its owner (`RestoreCarryOvers`); `carried-wait.ts` waits for them.
 
 import {
 	and,
@@ -170,7 +164,9 @@ type UrlToken = { readonly signIn: SignInId; readonly path: string; readonly exp
 /** The URL tokens not yet expired by how they last, each by its hash, in the order issued. */
 type UrlTokens = Readonly<Record<UrlTokenLasts, Map<string, UrlToken>>>;
 
-/** Serves `SignIns` on `host`, its authenticator, its link check and its step for removed persons (`PersonsRemoved`). */
+/**
+ * Serves `SignIns` on `host`, its authenticator, its link check and its step for removed persons (`PersonsRemoved`).
+ */
 export function serveSignIns(host: FacetHost<P4Principal>): void {
 	host.serve(SignIns, (_params, self) => {
 		const table = self.table(SignInsTable);
@@ -182,8 +178,8 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 			columns: ["signIn", "person", "lastUsedAt"],
 			indexes: { of: byEq("person") },
 		});
-		// The URL tokens not yet expired, by their hash, one map per lifetime: each map in the order issued is in the order
-		// they expire, which `sweep` relies on.
+		// The URL tokens not yet expired, by their hash, one map per lifetime: each map in the order issued is in the
+		// order they expire, which `sweep` relies on.
 		const urlTokens: UrlTokens = { once: new Map(), hour: new Map(), day: new Map() };
 		// The sign-in unused longest (index `by_last_used`), live: the next one due to end.
 		const earliest = self.query(
@@ -450,8 +446,9 @@ export function issuedHere(principal: P4Principal): boolean {
 type SignInRow = { readonly hash: string; readonly principal: P4Principal; readonly lastUsedAt: EpochMs };
 
 /**
- * What a use of `token` (naming sign-in `signIn`, whose row is `row`) at `now` is: no sign-in (none of that id, or another
- * secret), one unused too long (it ends), or its principal, with its last use written when that is a minute old.
+ * What a use of `token` (naming sign-in `signIn`, whose row is `row`) at `now` is: no sign-in (none of that id, or
+ * another secret), one unused too long (it ends), or its principal, with its last use written when that is a minute
+ * old.
  */
 type Use =
 	| { readonly kind: "none" }

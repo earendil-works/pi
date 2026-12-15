@@ -10,6 +10,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+	awaitWithContext,
 	constant,
 	BACKGROUND_CONTEXT as context,
 	contribute,
@@ -155,6 +156,7 @@ describe("the holding", () => {
 		await box();
 		const session = await s.session("Robot");
 		const seen: (Holding | null | undefined)[] = [];
+		const whole = Promise.withResolvers<void>();
 		w = await harnessWorld(context, {
 			standIn: false,
 			session,
@@ -167,15 +169,19 @@ describe("the holding", () => {
 					facet: defineFacet((host) =>
 						// Every value the holding publishes, from the first.
 						contribute(host, "test.seen", (self) =>
-							self.on(self.registry(HeldThings), ({ value }) => void seen.push(value)),
+							self.on(self.registry(HeldThings), ({ value }) => {
+								seen.push(value);
+								if (value?.things.get(BoxV2.name)?.length === 2) whole.resolve();
+							}),
 						),
 					),
 				},
 			],
 		});
 		s.current.set(session, w.host.incarnation);
-		const held = await w.host.registry(HeldThings, context);
-		await until(held, (value) => value?.things.get(BoxV2.name)?.length === 2, within("both boxes", context));
+		// Waited for in the routine itself, not through another watch of the registry: a routine busy when a value
+		// arrives gets it one macrotask later by design (Chord §14), so another watcher may see the set first.
+		await awaitWithContext(whole.promise, within("both boxes, seen by the routine", context));
 		const first = seen.find((value) => value !== undefined && value !== null);
 		assert.deepEqual(
 			[first?.things.get(BoxV2.name)?.length, first?.things.get(Local.name)?.length],
@@ -290,7 +296,7 @@ describe("the session's objects", () => {
 		const given = await w.host.get(AgentThings, { session }, context);
 		const watch = await given.things.watch(context);
 		assert.ok(
-			watch.value.some((row) => row.kind === Card.name),
+			watch.value.rows.some((row) => row.kind === Card.name),
 			"the card is given to the session's agents",
 		);
 		await watch.stop();

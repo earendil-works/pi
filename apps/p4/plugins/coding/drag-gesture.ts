@@ -1,5 +1,5 @@
-// A one-finger drag along one axis that a gesture takes over from the page (the rail drawer's swipe, `rail-swipe.ts`),
-// p2's (`apps/p2/src/web/drag-gesture.ts`), modeled on native drawers and the web gesture code that gets close to them.
+// A one-finger drag along one axis that a gesture takes over from the page (the rail drawer's swipe),
+// modeled on native drawers.
 //
 // One touch is either the page's (a scroll, a selection) or the gesture's, never both. The browser holds back the
 // first moves of a touch (its touch slop) and then sends one cancelable touchmove; if nobody cancels it, the touch
@@ -9,10 +9,9 @@
 // That needs a non-passive touchmove listener; it returns at once for a touch that is no candidate. Pointer events
 // cannot cancel a scroll, so they cannot guarantee this.
 //
-// A gesture follows the finger 1:1 (`move`, the distance along the axis since it took the touch) and settles on release
-// (`end`, with the finger's velocity over `VELOCITY_WINDOW`, so a finger that rested has none). A second finger,
-// `touchcancel`, the page hidden mid-drag (touchcancel may not come) and `cancel()` end it without a velocity: it
-// settles back.
+// On release it settles with the finger's velocity over `VELOCITY_WINDOW`, so a finger that rested has none. A second
+// finger, `touchcancel`, the page hidden mid-drag (touchcancel may not come) and `cancel()` end it without a velocity:
+// it settles back.
 
 /** Movement (px) before the axis is decided, for browsers that report moves inside their touch slop. */
 const DECIDE = 6;

@@ -1,23 +1,24 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Signs Pi.app with its payload from the innermost code outwards (ERNDL-1375), then writes the payload's manifest and
-# signs the app, which seals it. The artifact is checked first, against this checkout alone (CI's sign job trusts its
+# signs the app, which seals it. The artifact is checked first, against this checkout alone (CI's release job trusts its
 # checkout, never the build job's artifact, ERNDL-1089), before anything in it changes: nothing but files and folders
-# in the bundle, and as links exactly Sparkle's of scripts/bundle-links.txt, each to its target, so no write lands
-# outside it; Sparkle.framework exactly as scripts/sparkle-files.txt pins it (ERNDL-1383), so no code the build supplied
-# gets signed; with an identity, the update policy (below); the app's bundle id is Config/App.xcconfig's; Node is the
-# pinned official binary (scripts/node.env), since it is the file that gets the JIT entitlements; pi-env's daemons are
-# those of the pinned pi-env release (scripts/pi-env-daemons.txt). Then:
+# in the bundle, and as links exactly Sparkle's of scripts/pins/bundle-links.txt, each to its target, so no write lands
+# outside it; Sparkle.framework exactly as scripts/pins/sparkle-files.txt pins it (ERNDL-1383), so no code the build
+# supplied gets signed; with an identity, the update policy (below); the app's bundle id is Config/App.xcconfig's; Node
+# is the pinned official binary (scripts/pins/pins.env), since it is the file that gets the JIT entitlements; pi-env's
+# daemons are those of the pinned pi-env release (scripts/pins/pi-env-daemons.txt). Then:
 #
-#   1. the payload's code, by name, and nothing else: the files of scripts/payload-code.txt, each with its identifier,
-#      Node alone with entitlements (node.entitlements: V8's JIT under the hardened runtime). scripts/payload-code.sh
-#      checks first that each listed file is a Mach-O file of its architecture and that no other Mach-O file is in the
-#      payload, found by content whatever its mode or name: this is the allowlist of CI's sign job (ERNDL-1089), so a
-#      build job that added a binary gets nothing signed, and native code nobody listed is never shipped unsigned. A
-#      listed file's bytes are pinned for Node and pi-env's daemons (above); esbuild is signed as npm installed it;
+#   1. the payload's code, by name, and nothing else: the files of scripts/pins/payload-code.txt, each with its
+#      identifier, Node alone with entitlements (node.entitlements: V8's JIT under the hardened runtime).
+#      scripts/payload-code.sh checks first that each listed file is a Mach-O file of its architecture and that no other
+#      Mach-O file is in the payload, found by content whatever its mode or name: this is the allowlist of CI's release
+#      job (ERNDL-1089), so a build job that added a binary gets nothing signed, and native code nobody listed is never
+#      shipped unsigned. A listed file's bytes are pinned for Node and pi-env's daemons (above); esbuild is signed as
+#      npm installed it;
 #   2. runtime/MANIFEST: every payload file's sha256 and size, after its signature. Its own sha256 names the copy the
 #      app makes out of its bundle (Runtime.swift), which checks every file's size against it; the smoke test checks
 #      the hashes too;
-#   3. Sparkle, inside out, by its real paths (scripts/sparkle-code.txt), with no entitlements;
+#   3. Sparkle, inside out, by its real paths (scripts/pins/sparkle-code.txt), with no entitlements;
 #   4. the app, with App/Pi.entitlements (the camera and the microphone under the hardened runtime, ERNDL-1326);
 #   5. codesign --verify --deep --strict.
 #
@@ -38,7 +39,7 @@
 # (an EdDSA public key, 32 bytes in base64), as strings, and Sparkle's other keys exactly as App/Info.plist sets them,
 # types included, no other.
 #
-# Nothing in the bundle runs here: CI's sign job runs it on the build job's artifact (ERNDL-1089). Everything a
+# Nothing in the bundle runs here: CI's release job runs it on the build job's artifact (ERNDL-1089). Everything a
 # signature needs is checked before the first one; a run that fails later (codesign, the timestamp service) leaves the
 # app half signed, and Node no longer the pinned binary: sign the build job's artifact again, never the half-signed one.
 set -euo pipefail
@@ -56,7 +57,7 @@ fail() {
 [ ! -L "${given%/}" ] || fail "$given is a link"
 app="$(cd "$given" && pwd -P)"
 cd "$(dirname "$0")/.."
-source scripts/node.env
+source scripts/pins/pins.env
 source scripts/release-env.sh
 load_release_env || exit 1
 resolved="$(release_identity)" || exit 1
@@ -66,9 +67,9 @@ runtime="$app/Contents/Resources/runtime"
 odd="$(find "$app" ! -type l ! -type f ! -type d -print -quit)"
 [ -z "$odd" ] || fail "the bundle holds a special file: $odd"
 links="$(cd "$app" && find . -type l | sed 's|^\./||' | LC_ALL=C sort)"
-[ "$links" = "$(grep -v '^#' scripts/bundle-links.txt | cut -f1 | LC_ALL=C sort)" ] ||
-	fail "the bundle's links are not scripts/bundle-links.txt's: $links"
-grep -v '^#' scripts/bundle-links.txt | while IFS=$'\t' read -r path target; do
+[ "$links" = "$(grep -v '^#' scripts/pins/bundle-links.txt | cut -f1 | LC_ALL=C sort)" ] ||
+	fail "the bundle's links are not scripts/pins/bundle-links.txt's: $links"
+grep -v '^#' scripts/pins/bundle-links.txt | while IFS=$'\t' read -r path target; do
 	[ "$(readlink "$app/$path")" = "$target" ] || fail "$path does not point to $target"
 done
 # Every account on the Mac must be able to enter these to load Sparkle; the framework's own folders are pinned below.
@@ -77,7 +78,8 @@ for folder in "$app" "$app/Contents" "$app/Contents/Frameworks"; do
 	[ $((8#$mode & 8#055)) = $((8#055)) ] || fail "$folder is $mode: another account cannot enter it"
 done
 [ "$(./scripts/pinned-files.sh "$app/Contents/Frameworks" Sparkle.framework)" = \
-	"$(grep -v '^#' scripts/sparkle-files.txt)" ] || fail "Sparkle.framework is not what scripts/sparkle-files.txt pins"
+	"$(grep -v '^#' scripts/pins/sparkle-files.txt)" ] ||
+	fail "Sparkle.framework is not what scripts/pins/sparkle-files.txt pins"
 if [ "$identity" != "-" ]; then
 	info="$app/Contents/Info.plist"
 	feed="${PI_FEED_URL:-}"
@@ -109,9 +111,9 @@ found_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Content
 echo "$NODE_BINARY_SHA256  $runtime/node/bin/node" | shasum -a 256 -c - >/dev/null 2>&1 ||
 	fail "node/bin/node is not the pinned Node $NODE_VERSION"
 [ "$(./scripts/pi-env-daemons.sh "$runtime/p4/node_modules/@earendil-works/pi-env")" = \
-	"$(grep -v -e '^#' -e '^version ' scripts/pi-env-daemons.txt)" ] ||
-	fail "pi-env's daemons are not those scripts/pi-env-daemons.txt pins"
-for entitlements in App/Pi.entitlements scripts/node.entitlements; do
+	"$(grep -v -e '^#' -e '^version ' scripts/pins/pi-env-daemons.txt)" ] ||
+	fail "pi-env's daemons are not those scripts/pins/pi-env-daemons.txt pins"
+for entitlements in App/Pi.entitlements scripts/pins/node.entitlements; do
 	plutil -lint -s "$entitlements" || fail "$entitlements is no valid property list"
 done
 
@@ -124,7 +126,7 @@ if [ "$identity" != "-" ]; then sign+=(--options runtime --timestamp); fi
 ./scripts/payload-code.sh "$runtime" >"$work/code"
 while IFS=$'\t' read -r path suffix; do
 	options=(--identifier "$bundle_id.$suffix")
-	if [ "$path" = node/bin/node ]; then options+=(--entitlements scripts/node.entitlements); fi
+	if [ "$path" = node/bin/node ]; then options+=(--entitlements scripts/pins/node.entitlements); fi
 	"${sign[@]}" "${options[@]}" "$runtime/$path"
 done <"$work/code"
 
@@ -137,7 +139,7 @@ done <"$work/code"
 paste -d' ' "$work/hashes" "$work/sizes" >"$runtime/MANIFEST"
 chmod 644 "$runtime/MANIFEST"
 
-grep -v '^#' scripts/sparkle-code.txt | while read -r part; do
+grep -v '^#' scripts/pins/sparkle-code.txt | while read -r part; do
 	"${sign[@]}" "$app/Contents/Frameworks/Sparkle.framework/$part"
 done
 "${sign[@]}" --entitlements App/Pi.entitlements "$app"

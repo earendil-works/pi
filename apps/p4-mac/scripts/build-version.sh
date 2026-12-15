@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # The version of a build of this checkout (ERNDL-1218, ERNDL-1384, as p2-mac numbers its builds): its commit's
 # committer time in UTC, to the minute, as CFBundleVersion, which Sparkle orders builds by (scripts/appcast.sh refuses
 # a build not newer than its channel's), and that day as CFBundleShortVersionString, the version people read. Prints

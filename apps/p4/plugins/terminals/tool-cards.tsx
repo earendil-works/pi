@@ -1,8 +1,6 @@
-// The transcript's cards of the agents' terminal tools: a call as one short line after the verb ("Terminal send 1:
-// C-c", `call-line.ts`), its output in the detail (a failure without output: its error's words), and, for a call that
-// used a terminal still there (open, send, read, capture), "Open terminal N", which opens it in the session's side pane
-// (`TerminalsPane`). The link needs the terminal's id, which the call's `details` carry: a top-level call and a running
-// script's call have them; a settled script keeps only its calls' cut arguments, so its calls show their line alone.
+// The transcript's cards of the agents' terminal tools, with "Open terminal N" for a call that used a terminal still
+// there. The link needs the terminal's id, which the call's `details` carry: a settled script keeps only its calls' cut
+// arguments, so its calls show their line alone.
 
 import { Button, CodeSnippet, Text } from "@earendil-works/elanor-react";
 import type { FacetSelf } from "@earendil-works/p4/v1";
@@ -51,7 +49,7 @@ function plainCard(line: LineOf): ToolCard {
 		object: callLine(line, call.args),
 	});
 	return {
-		describe: (call) => ({ label: label(call) }),
+		describe: (call) => label(call),
 		running: label,
 		summary: (count) => ({ message: messages.message("cardTerminals", count), count }),
 		detail: Output,

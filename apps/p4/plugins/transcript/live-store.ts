@@ -1,9 +1,8 @@
-// What a conversation is doing right now, kept apart from its committed rows (the performance rule: a token never
-// rebuilds rows): Durable's `pi.live` (the streaming answer, the tool slots with running output, the run, compactions,
-// a failed run) and `pi.inbox` (queued inputs), cut into slices a component subscribes to by key. A new view value
-// marks only the slices whose object changed (the page's replica shares unchanged subtrees, so one identity comparison
-// per slice), and listeners hear of them once per frame, however fast the values come: a token re-renders the streaming
-// answer alone, a slot's output its card alone.
+// What a conversation is doing right now (Durable's `pi.live` and `pi.inbox`), in slices a component subscribes to.
+// Kept apart from the committed rows: a token never rebuilds rows. A new view value marks only the slices whose object
+// changed (the page's replica shares unchanged subtrees: one identity comparison per slice), and listeners hear of them
+// once per frame, however fast the values come: a token re-renders the streaming answer alone, a slot's output its card
+// alone.
 
 import type { LiveState } from "@earendil-works/p4/v1/web";
 
@@ -45,9 +44,6 @@ export type LiveSlices = {
  */
 export type SliceKey = keyof LiveSlices | `slot:${string}` | `nested:${string}`;
 
-/** Told when the store's first listener comes and its last goes (the model follows the view while it has one). */
-export type Listened = { first(): void; last(): void };
-
 /** Runs `flush` at the next frame; the returned function cancels it. */
 export type Schedule = (flush: () => void) => () => void;
 
@@ -83,13 +79,10 @@ export class LiveStore {
 	#inbox: unknown;
 	readonly #dirty = new Set<SliceKey>();
 	readonly #listeners = new Map<SliceKey, Set<() => void>>();
-	#count = 0;
-	readonly #listened: Listened | undefined;
 	#cancel: (() => void) | undefined;
 
-	constructor(schedule: Schedule, listened?: Listened) {
+	constructor(schedule: Schedule) {
 		this.#schedule = schedule;
-		this.#listened = listened;
 	}
 
 	/** Takes a view's documents: marks the slices that changed, to be shown at the next frame. */
@@ -139,16 +132,12 @@ export class LiveStore {
 			listeners = new Set();
 			this.#listeners.set(key, listeners);
 		}
-		// One entry per subscription, so the same function subscribed twice counts twice until both end.
+		// One entry per subscription, so the same function subscribed twice hears until both end.
 		const entry = () => listener();
 		listeners.add(entry);
-		this.#count++;
-		if (this.#count === 1) this.#listened?.first();
 		return () => {
 			if (!listeners.delete(entry)) return;
 			if (listeners.size === 0) this.#listeners.delete(key);
-			this.#count--;
-			if (this.#count === 0) this.#listened?.last();
 		};
 	}
 

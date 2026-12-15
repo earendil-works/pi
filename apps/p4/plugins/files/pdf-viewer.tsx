@@ -1,8 +1,6 @@
-// The PDF viewer: a PDF in the browser's own viewer, in a frame of a blob URL typed `application/pdf` (its bytes
-// fetched once through a single-use download address, released when the viewer leaves); the page CSP's `frame-src
-// blob:` (`server.ts`) lets it show. A browser without a viewer for PDFs in a page (`navigator.pdfViewerEnabled`:
-// Chrome on Android) fetches nothing and says to download it; a PDF whose bytes the route refused says it can't be
-// shown.
+// The PDF viewer: a PDF in the browser's own viewer, in a frame of a blob URL typed `application/pdf`.
+// The page CSP's `frame-src blob:` lets it show. A browser without a viewer for PDFs in a page
+// (`navigator.pdfViewerEnabled`: Chrome on Android) fetches nothing and says to download it.
 
 import type { Context } from "@earendil-works/p4/v1";
 import { useMessages } from "@earendil-works/p4/v1/web";
@@ -18,6 +16,7 @@ export const PDF_VIEWER: FileViewer = {
 	title: messages.message("viewerPdf"),
 	extensions: ["pdf"],
 	holds: "bytes",
+	previews: true,
 	component: PdfViewer,
 };
 

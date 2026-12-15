@@ -1,9 +1,7 @@
-// The agents' terminal tools, behind code mode in the namespace `terminal`: open, send, read, capture, list, close.
-// Each call holds `TerminalTools { session }` on the server for its call scope (`chord`), as the session's worker, so
-// the server checks the machine rule (Work) on the terminal's machine at the call. A terminal opens where the calling
-// conversation works (its location; `cwd` relative to its folder). Every write passes the call's task id as `key`: a
-// call a restart cut off runs again (replay safe) and the server answers its first result instead of doing it twice.
-// The waits (quiet, exit, a match) are the server's; `tool-wait.ts` reads them from the arguments.
+// The agents' terminal tools, behind code mode in the namespace `terminal`.
+// Each call holds `TerminalTools { session }` as the session's worker, so the server checks the machine rule (Work) at
+// the call. Every write passes the call's task id as `key`: a call a restart cut off runs again and the server answers
+// its first result instead of doing it twice. The waits are the server's.
 
 import {
 	arr,

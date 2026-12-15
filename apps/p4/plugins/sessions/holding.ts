@@ -1,21 +1,15 @@
-// The holding on a session's worker (target §6, §7, §9): one reference per thing the session's agent party is given
-// (`AgentThings`) and binding, held as the worker (the agent), for each part on this worker that takes it: its kind's
-// part (`ThingHarnessParts`, at the kind's version here) and every interface-wide part of the interface its kind
-// implements (`InterfaceHarnessParts`, at the binding selected for that part's interface version: the newest the server
-// binds, `ThingKindsView`, that this worker knows and that implements exactly that version). Parts selecting the same
-// binding share one reference, so a part built against an older interface copy gets a hold of its own and never sees
-// newer data under its older type; a part that has no binding for a thing goes without it (reported once), the others
-// keep theirs. It also holds the session's objects as the worker, its `Workspace` and its agent thing (the one row of
-// `AgentThings` of the agent kind at depth 0), whether or not a part takes their kinds: the pair every part and kind
-// tool gets (`SessionObjects`). Kinds with tools only (`thingTools`) are never held. Published as this facet's one
-// contribution to `HeldThings`: `undefined` until the pair is live and every reference of the first sync settled (live,
-// failed or ended; at most `FIRST_SET_MS` for the things, never for the pair), so the harness runs no step against a
-// partial set; then a new `Holding` whenever a part's list changes, each part's list (by its slot: the kind's name, an
-// interface part's `interfaceSlot`) nearest last, an unchanged one keeping its array. A thing is listed while its
-// reference is live, published once none of its part's new references is still loading, and taken away at once. While
-// a reference of the pair is not live nothing is published (the harness withdraws every part meanwhile); the latest
-// lists are once it is live again. A reload of this plugin hands over: the old holding stops publishing and keeps its
-// references a while, so calls under way finish; the new one publishes once its own pair is live.
+// The holding on a session's worker (target §6, §7, §9): the things the session's agent party is given, held per part.
+// Held as the worker (the agent). Parts selecting the same binding share one reference, so a part built against an
+// older interface copy gets a hold of its own and never sees newer data under its older type; a part with no binding
+// for a thing goes without it (reported once), the others keep theirs.
+//
+// Nothing is published until the session's `Workspace` and agent thing are live and every reference of the first sync
+// settled (at most `FIRST_SET_MS` for the things, never for that pair), so the harness runs no step against a partial
+// set; nothing either while a reference of the pair is not live. A thing is published once none of its part's new
+// references is still loading, and taken away at once.
+//
+// A reload of this plugin hands over: the old holding stops publishing and keeps its references a while, so calls under
+// way finish; the new one publishes once its own pair is live.
 
 import {
 	type Advertised,
@@ -51,7 +45,7 @@ import {
 	ThingHarnessParts,
 } from "@earendil-works/p4/v1/worker/harness";
 import { AgentKind } from "./contract.ts";
-import { AgentThings, type GivenThing } from "./own.ts";
+import { AgentThings, type GivenRow } from "./own.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
 /** Serves the holding on `host`: it follows the agent's things, the parts and the server's bindings. */
@@ -87,7 +81,7 @@ export function serveHolding(host: FacetHost<P4Principal>): void {
 			if (!following) return;
 			const { holdings, agent, view } = holding.value;
 			const advertised = { kinds: advertisedKinds(view.kinds.value), interfaces: view.interfaces.value };
-			holdings.sync(agent.things.value, wantsOf(kinds, interfaces, advertised, told));
+			holdings.sync(agent.things.value.rows, wantsOf(kinds, interfaces, advertised, told));
 		};
 		self.on(kinds, sync);
 		self.on(interfaces, sync);
@@ -112,7 +106,7 @@ export function serveHolding(host: FacetHost<P4Principal>): void {
  * What the parts here want of one thing: per binding (its version and fingerprint), the contract to hold it at and the
  * slots of the parts that take it there.
  */
-type Wants = (thing: GivenThing) => readonly Want[];
+type Wants = (thing: GivenRow) => readonly Want[];
 
 /** One binding of a thing a part wants: its key, the contract at it, the slots that take it. */
 type Want = { readonly key: string; readonly contract: Contract; readonly slots: readonly string[] };
@@ -172,7 +166,7 @@ const FIRST_SET_MS = 4000;
  * it settled once (live, failed or ended) and ended.
  */
 type Entry = {
-	readonly given: GivenThing;
+	readonly given: GivenRow;
 	readonly key: string;
 	slots: readonly string[];
 	held: HeldThing;
@@ -222,7 +216,7 @@ class Holdings {
 	}
 
 	/** Holds what `given` names at the bindings `wants` selects, releases the rest, and publishes the change. */
-	sync(given: readonly GivenThing[], wants: Wants): void {
+	sync(given: readonly GivenRow[], wants: Wants): void {
 		this.#holdAgent(given);
 		const before = this.#entries;
 		const entries = new Map<string, Entry>();
@@ -289,10 +283,10 @@ class Holdings {
 	}
 
 	/**
-	 * Holds the session's agent thing that `given` names (its kind's one row at depth 0: with ERNDL-1484 the session's
-	 * id), releasing an earlier one it no longer names; a session without one holds none (and publishes nothing).
+	 * Holds the session's agent thing that `given` names (its kind's one row at depth 0: the session's id), releasing an
+	 * earlier one it no longer names; a session without one holds none (and publishes nothing).
 	 */
-	#holdAgent(given: readonly GivenThing[]): void {
+	#holdAgent(given: readonly GivenRow[]): void {
 		const thing = given.find((row) => row.kind === AgentKind.name && row.depth === 0)?.thing;
 		if (thing === this.#agent?.thing) return;
 		this.#agent?.ref.release();
@@ -350,7 +344,7 @@ class Holdings {
 	}
 
 	/** Holds `given` at `contract` (binding `key`) as the worker for `slots`, and follows its state. */
-	#hold(given: GivenThing, key: string, contract: Contract, slots: readonly string[]): Entry {
+	#hold(given: GivenRow, key: string, contract: Contract, slots: readonly string[]): Entry {
 		// The session's workspace is the session's id: the agent holds its things there.
 		const workspace = this.#runtime.session;
 		// Every kind's contract has the things' params (`defineThing` makes it with them); held as the worker's own.

@@ -18,7 +18,7 @@ import {
 	str,
 } from "@earendil-works/p4/v1";
 import { InputAuthor } from "@earendil-works/p4/v1/harness";
-import { type ModelId, ModelProviderV1, type ProviderTypeId } from "@earendil-works/p4/v1/providers";
+import { type ModelId, ModelProviderV4, type ProviderTypeId } from "@earendil-works/p4/v1/providers";
 import { transcriptProbePlugin } from "./plugin.ts";
 
 /**
@@ -27,7 +27,7 @@ import { transcriptProbePlugin } from "./plugin.ts";
  * probe lets it (`letAnswer`).
  */
 export const ProbeProvider = transcriptProbePlugin.thing("provider", {
-	implements: ModelProviderV1,
+	implements: ModelProviderV4,
 	version: 1,
 	make: { atLeast: editor, for: "people" },
 	ticks: {},
@@ -99,11 +99,18 @@ export const TranscriptProbe = transcriptProbePlugin.remote("writer", {
 		say: method(obj({ text: str(), images: opt(int({ min: 1 })), from: opt(InputAuthor) })),
 		/** Submits `text` by `from` as a follow-up through Durable: queued while a run goes on (`busy`). */
 		queue: method(obj({ text: str(), from: InputAuthor })),
+		/** Withdraws every queued input, as a Stop does (each settles unanswered, aborted, never placed). */
+		clearQueue: method(obj({})),
 		/**
 		 * Another plugin's message saying `text`, of a kind nothing draws (`probe.foreign`): appended with its model
 		 * message, or `queued` as a follow-up input placed as that kind.
 		 */
 		foreign: method(obj({ text: str(), queued: bool() })),
+		/**
+		 * A drawn input by `from` (the harness's `inputDraft` with the probe note's kind, its data `{ from: note, text }`),
+		 * saying `text`: appended, or `queued` as a follow-up.
+		 */
+		drawn: method(obj({ from: InputAuthor, note: str(), text: str(), queued: bool() })),
 		/**
 		 * Starts a compaction (its status in `pi.live.compactions`), or ends it: its entry appended and its status gone
 		 * in one commit, as a compaction its generation owns ends.
@@ -118,9 +125,22 @@ export const TranscriptProbe = transcriptProbePlugin.remote("writer", {
 		/** Appends a tool call of `tool` with the argument `what` and, when `result` is given, its result. */
 		call: method(obj({ tool: str(), what: str(), result: opt(str()), isError: opt(bool()), code: opt(str()) })),
 		/**
-		 * Appends a call of `tool` with no result and publishes its slot (`pi.live.tools`) with `status` and `output`.
+		 * Appends a call of `tool` with no result and publishes its slot (`pi.live.tools`) with `status` and `output`. With
+		 * `startedAt`, the call is the streaming answer's of that start (`stream` with `commit: false`), committed with
+		 * `thinking` and `text` as Durable commits it: its generation gone in the same commit.
 		 */
-		slot: method(obj({ tool: str(), what: str(), status: str(), output: str() }), str()),
+		slot: method(
+			obj({
+				tool: str(),
+				what: str(),
+				status: str(),
+				output: str(),
+				thinking: opt(str()),
+				text: opt(str()),
+				startedAt: opt(EpochMs),
+			}),
+			str(),
+		),
 		/** Appends a result of `tool` whose call no entry holds (as one whose call lies above a window). */
 		orphan: method(obj({ tool: str(), result: str() })),
 		/**
@@ -132,7 +152,10 @@ export const TranscriptProbe = transcriptProbePlugin.remote("writer", {
 		),
 		/** Lets the probe's model answer its oldest waiting request ("released"), or the next one when none waits. */
 		letAnswer: method(),
-		/** Settles tool call `toolCall` (from `slot`): its result appended, the slot and the run gone. */
-		settle: method(obj({ toolCall: str(), result: str() })),
+		/**
+		 * Settles tool call `toolCall` (from `slot`): its result appended, the slot gone, and the run too unless it `goesOn`
+		 * (the agent's next step follows).
+		 */
+		settle: method(obj({ toolCall: str(), result: str(), goesOn: opt(bool()) })),
 	},
 });

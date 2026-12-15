@@ -1,8 +1,5 @@
-// The files a drag starting on the page carries out of it (`spec/README.md`, "Capabilities", `fileDrag`): the
-// mentions its source put on it (`dragMentions`), each its type's file where the type says it is one
-// (`MentionTypePage.dragFile`: a file's mention, not a folder's), read in the workspace the drag started in, and the
-// drag's own data, which the page plays over itself while the host carries the drag (`own-drag.ts`). Read in
-// `dragstart`, after the source's own handler (the page's root takes the event before the window).
+// The files a drag starting on the page carries out of it (`spec/README.md`, "Capabilities", `fileDrag`).
+// Read in `dragstart`, after the source's own handler (the page's root takes the event before the window).
 
 import { type Ctx, checkValue, type JsonValue, type P4Principal, type TableItem } from "@earendil-works/p4/v1";
 import { droppedMentions, type MentionTypeEntry } from "@earendil-works/p4/v1/web/mentions";

@@ -1,4 +1,4 @@
-// The words around Elanor's `Message` that every message row shows alike (Ramiz's 0aadb2233 and c6fedb0e8 in p3).
+// The words around Elanor's `Message` that every message row shows alike.
 
 import { useMessages } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";

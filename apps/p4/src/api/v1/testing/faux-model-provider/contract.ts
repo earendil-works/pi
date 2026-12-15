@@ -1,23 +1,32 @@
-// A test model provider kind (`/v1/testing`'s `testModelProvider`): a kind implementing the model provider
-// interface whose models are two faux ones and whose requests answer what the test scripted, so other plugins' tests
-// get a session with models without a sign-in. Its make input is the script (each request's answer, in turn; the last
-// one repeats; an answer made by `callAnswer` is a tool call instead of a text); its data is its own store's
-// (`server.ts`).
+// A test model provider kind (`/v1/testing`'s `testModelProvider`): two faux models answering what the test scripted,
+// so other plugins' tests get a session with models without a sign-in.
 
 import { arr, editor, type JsonObject, obj, opt, plugin, str } from "@earendil-works/p4/v1";
-import { type ModelId, ModelProviderV1, type ProviderTypeId } from "@earendil-works/p4/v1/providers";
+import {
+	type ModelId,
+	ModelProviderV2,
+	ModelProviderV3,
+	ModelProviderV4,
+	type ProviderTypeId,
+} from "@earendil-works/p4/v1/providers";
 
 /** The maker of the test model provider's names (its plugin name, target §2 "Names"). */
 export const fauxPlugin = plugin("pi.test-model-provider");
 
-/** The test model provider kind. */
-export const FauxModelProvider = fauxPlugin.thing("faux", {
-	implements: ModelProviderV1,
-	version: 1,
-	make: { atLeast: editor, for: "people" },
-	ticks: {},
-	input: obj({ script: opt(arr(str({ max: 10_000 }))) }),
-});
+/**
+ * The test model provider kind; version 2 implements `ModelProviderV3` (no live catalog: no Refresh), version 3
+ * `ModelProviderV4` (its prompt cache settings a thing value).
+ */
+export const FauxModelProvider = fauxPlugin
+	.thing("faux", {
+		implements: ModelProviderV2,
+		version: 1,
+		make: { atLeast: editor, for: "people" },
+		ticks: {},
+		input: obj({ script: opt(arr(str({ max: 10_000 }))) }),
+	})
+	.evolve((e) => e, { implements: ModelProviderV3 })
+	.evolve((e) => e, { implements: ModelProviderV4 });
 
 /** The pi-ai provider id of its models (made here, the test kind's own). */
 export const FAUX_PROVIDER = "faux" as ProviderTypeId;

@@ -1,181 +1,206 @@
-// The window's content (PiWindow.swift) in a real window showing a stand-in Pi (its root the bridge's shared stand-in
-// page, which says `ready` itself), through the app's dispatch: the page is an accessibility target while it is shown,
-// and not while the cover is up (a `hello` in another version), as it is no target for the pointer then; once it is
-// shown again, it is one again. No key down, modifier or key release made while the page is covered reaches it, also
-// after it focused a field and with another web view (another data store's, as a docked Web Inspector's) first in the
-// window; the keys before and after do. The cover (WindowCover.swift) is drawn in the page's light or dark preference.
-// Each window is given its Pi (`PiWindow(dataDirectory:)`), not through the process-wide user default `PiDataDirectory`
-// (Astra, review round 20: two tests setting it at once overwrote each other's); in `OnScreen`, as the real windows
-// take the keyboard and the accessibility client's attention.
+// A window of the app (PiWindow.swift). Its value comes back as it was stored (restoration), and two windows of one Pi
+// stay apart. In a real window on two stand-in Pis (TestPi.swift) listed by a stand-in source: the window's title is
+// its Pi's name; switching makes a new page on the other Pi, its own data store and command channel, and frees the one
+// before with its page, also when it was still connecting or loading, once its requests end; switching back loads the
+// route the window last showed of that Pi, also after the page left the Pi's documents; the app's open windows hold the
+// window's value while it is open, its new Pi once it switched, and none once it closed.
 
 import AppKit
 import Foundation
+import Observation
 import SwiftUI
 import Testing
 import WebKit
 
 @testable import PiKit
 
+@Suite struct PiWindowValueTests {
+	@Test func aValueComesBackAsItWasStored() throws {
+		let value = PiWindow.Value(pi: .local(name: "dev"))
+		let stored = try JSONEncoder().encode(value)
+		#expect(try JSONDecoder().decode(PiWindow.Value.self, from: stored) == value)
+	}
+
+	@Test func twoWindowsOfOnePiStayApart() {
+		#expect(PiWindow.Value(pi: .defaultPi) != PiWindow.Value(pi: .defaultPi))
+	}
+}
+
 extension OnScreen {
+	/// Real windows showing stand-in Pis.
 	@Suite @MainActor struct PiWindowTests {
-		init() {
-			_ = NSApplication.shared
+		/// The scene value SwiftUI would keep, which the test changes as a pick does.
+		@MainActor @Observable final class Scene {
+			var value: PiWindow.Value
+
+			init(_ value: PiWindow.Value) {
+				self.value = value
+			}
 		}
 
-		/// A `PiWindow` in a real window, showing a stand-in Pi until `body` returns, its page's document committed;
-		/// `body` gets the window, its hosting view and the page's web view.
+		/// The window bound to `scene`.
+		struct Host: View {
+			let scene: Scene
+
+			var body: some View {
+				PiWindow(value: Binding(get: { scene.value }, set: { scene.value = $0 }))
+			}
+		}
+
+		/// This Mac's Pi `name` in the data directory of `pi`, running.
+		private func listed(_ name: String, _ pi: TestPi) -> Pi {
+			Pi(
+				id: .local(name: name), name: name, state: .running, routes: [.socket(dataDirectory: pi.dataDirectory)])
+		}
+
+		/// A window on `one` (the Pi `one` of a directory that also lists `two`) until `body` returns.
 		///
-		/// Then the Pi's data store is removed.
-		private func showing(_ body: @MainActor (NSWindow, NSView, WKWebView) async throws -> Void) async throws {
-			let pi = try TestPi(standInRoot: true)
-			defer { pi.close() }
+		/// `body` gets the window, the scene's value and the app's open windows. Then the window closes, its page goes
+		/// and both data stores are removed.
+		private func showing(
+			_ one: TestPi, _ two: TestPi, _ body: (NSWindow, Scene, OpenWindows) async throws -> Void
+		) async throws {
+			_ = NSApplication.shared
+			let directory = PiDirectory(sources: [StandInSource(.loaded([listed("one", one), listed("two", two)]))])
+			let windows = OpenWindows()
+			let scene = Scene(PiWindow.Value(pi: .local(name: "one")))
+			let window = NSWindow(
+				contentRect: CGRect(x: 0, y: 0, width: 800, height: 500),
+				styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered,
+				defer: false)
+			window.isReleasedWhenClosed = false
+			weak var page: WKWebView?
+			// Held by the window alone: its view graph, with the page's model, goes with it.
+			do {
+				let host = NSHostingController(
+					rootView: Host(scene: scene).environment(directory).environment(windows))
+				host.sceneBridgingOptions = [.toolbars, .title]
+				window.contentViewController = host
+			}
+			window.orderBack(nil)
 			var failure: (any Error)?
-			do { try await inWindow(pi, body) } catch { failure = error }
-			try await pi.removeStore()
+			do { try await body(window, scene, windows) } catch { failure = error }
+			page = window.contentView?.anyWebView
+			window.close()
+			window.contentViewController = nil
+			try await until("the window's page gone") { page == nil }
+			for pi in [one, two] { try await pi.removeStore() }
 			if let failure { throw failure }
 		}
 
-		private func inWindow(
-			_ pi: TestPi, _ body: @MainActor (NSWindow, NSView, WKWebView) async throws -> Void
-		) async throws {
-			let window = NSWindow(
-				contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled, .fullSizeContentView],
-				backing: .buffered, defer: false)
-			window.isReleasedWhenClosed = false
-			let host = NSHostingView(rootView: PiWindow(dataDirectory: pi.dataDirectory))
-			window.contentView = host
-			window.orderBack(nil)
-			defer {
-				window.contentView = nil
-				window.close()
+		/// The web view of the window's page, once it shows the committed root document of `pi`, loaded.
+		private func page(of pi: TestPi, in window: NSWindow) async throws -> WKWebView {
+			try await until("the Pi's root committed and loaded") {
+				guard let page = window.contentView?.anyWebView else { return false }
+				return page.url?.port == pi.port && page.url?.path == "/" && !page.isLoading && pi.pages.contains("/")
 			}
-			try await until("the page's web view is in the window") { host.anyWebView != nil }
-			let page = try #require(host.anyWebView)
-			try page.drawWhileOccluded()
-			try await until("the page shown") { page.url?.port == pi.port && hit(host, page) }
-			try await body(window, host, page)
+			return try #require(window.contentView?.anyWebView)
 		}
 
-		/// Whether the view of `host` under a point of the page is the one of `page`: the page is shown, not covered.
-		private func hit(_ host: NSView, _ page: WKWebView) -> Bool {
-			guard let hit = host.hitTest(CGPoint(x: 100, y: 100)) else { return false }
-			return hit === page || hit.isDescendant(of: page)
-		}
-
-		/// A `hello` in another version: the cover comes up.
-		private let otherVersion =
-			"window.webkit.messageHandlers.piHost.postMessage({ kind: 'hello', version: 2 }); true;"
-
-		/// A `hello` in the app's version: the app answers it, and the stand-in's bridge says `ready`.
-		private let appsVersion =
-			"window.webkit.messageHandlers.piHost.postMessage("
-			+ "{ kind: 'hello', version: 1, appearance: 'system' }); true;"
-
-		@Test func aCoveredPageLeavesTheAccessibilityTreeUntilShownAgain() async throws {
-			// Astra, review round 19: a screen reader was offered a document the window did not show.
-			// AppKit builds the tree a screen reader reads only with AXEnhancedUserInterface on (without it this test
-			// fails, measured). The attribute is no public one: the NSAccessibility protocol has no setter for it, and
-			// the AXUIElement API answers kAXErrorNotImplemented for one's own process (measured), so the deprecated
-			// attribute calls stay, with their warnings.
-			let enhanced = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
-			let before = NSApp.accessibilityAttributeValue(enhanced)
-			NSApp.accessibilitySetValue(NSNumber(value: true), forAttribute: enhanced)
-			defer { NSApp.accessibilitySetValue(before ?? NSNumber(value: false), forAttribute: enhanced) }
-			// The window's accessibility children, asked as an accessibility client does (no screen reader, no other
-			// process).
-			try await showing { _, host, page in
-				@MainActor func accessible() -> Bool {
-					host.accessibilityChildren()?.contains { ($0 as AnyObject) === page } == true
-				}
-				_ = try await page.evaluateJavaScript("document.body.innerHTML = '<button>Send</button>'; true;")
-				try await until("shown and accessible") { hit(host, page) && accessible() }
-				_ = try await page.evaluateJavaScript(otherVersion)
-				try await until("covered") { !hit(host, page) }
-				#expect(!accessible())
-				_ = try await page.evaluateJavaScript(appsVersion)
-				try await until("shown and accessible again") { hit(host, page) && accessible() }
+		@Test func switchingMakesAPageOnTheOtherPiAndFreesTheOneBefore() async throws {
+			let one = try TestPi()
+			defer { one.close() }
+			let two = try TestPi()
+			defer { two.close() }
+			try await showing(one, two) { window, scene, _ in
+				weak var before = try await page(of: one, in: window)
+				#expect(window.title == "one")
+				scene.value.pi = .local(name: "two")
+				let after = try await page(of: two, in: window)
+				#expect(window.title == "two")
+				#expect(
+					after.configuration.websiteDataStore.identifier
+						== piDataStoreID(for: piDataDirectory(two.dataDirectory)), "the other Pi's own store")
+				#expect(!two.channel.requests.isEmpty, "its command channel")
+				#expect(after !== before)
+				try await until("the page before freed") { before == nil }
 			}
 		}
 
-		@Test func nothingTypedWhileThePageIsCoveredReachesIt() async throws {
-			// Astra, review rounds 16 and 17: the page had recorded `abc`, and, focusing a field while covered, a
-			// modifier and a key's release too.
-			// Types `a`; covers the page, types `b`, has the page focus its field again, types `b`, presses and
-			// releases Shift and releases `a`; shows it again and types `c`.
-			try await showing { window, host, page in
-				// Another web view first in the window, of the default data store (Opus and Astra, review round 20: the
-				// model's choice of the page's web view by its store was not pinned).
-				let other = WKWebView(frame: CGRect(x: 0, y: 0, width: 10, height: 10))
-				host.addSubview(other, positioned: .below, relativeTo: nil)
-				try #require(host.anyWebView === other)
-				@MainActor func type(
-					_ key: String, code: UInt16, kind: NSEvent.EventType = .keyDown, flags: NSEvent.ModifierFlags = []
-				) throws {
-					NSApp.sendEvent(
-						try #require(
-							NSEvent.keyEvent(
-								with: kind, location: .zero, modifierFlags: flags,
-								timestamp: ProcessInfo.processInfo.systemUptime,
-								windowNumber: window.windowNumber, context: nil, characters: key,
-								charactersIgnoringModifiers: key,
-								isARepeat: false, keyCode: code)))
+		@Test func switchingBackLoadsTheRouteTheWindowLastShowedOfThatPi() async throws {
+			let one = try TestPi()
+			defer { one.close() }
+			let two = try TestPi()
+			defer { two.close() }
+			try await showing(one, two) { window, scene, _ in
+				let page = try await page(of: one, in: window)
+				_ = try await page.evaluateJavaScript("history.pushState(null, '', '/w/one?tab=2'); true;")
+				try await until("the page's address moved") { page.url?.path == "/w/one" }
+				// The page leaves the Pi's documents before the switch (it must not come back at its root).
+				_ = try await page.evaluateJavaScript("location.href = 'about:blank'; true;")
+				// By the history's entry: `url` names a load's destination before it committed.
+				try await until("the page left the Pi") {
+					page.backForwardList.currentItem?.url.absoluteString == "about:blank"
 				}
-				window.makeKey()
-				_ = try await page.evaluateJavaScript(
-					"""
-					document.body.innerHTML = '<input id="field">';
-					document.getElementById('field').focus();
-					window.typed = '';
-					document.addEventListener('keydown', (event) => { window.typed += event.key; });
-					document.addEventListener('keyup', (event) => { window.typed += '[' + event.key + ']'; });
-					true;
-					""")
-				try await until("the page shown") { hit(host, page) }
-				try #require(window.makeFirstResponder(page))
-				try type("a", code: 0)
-				try await until("a typed") {
-					try await page.evaluateJavaScript("window.typed === 'a'") as? Bool == true
+				scene.value.pi = .local(name: "two")
+				let other = try await self.page(of: two, in: window)
+				#expect(two.pages.last == "/", "the other Pi had none: its root")
+				_ = try await other.evaluateJavaScript("history.pushState(null, '', '/w/two'); true;")
+				try await until("the other page's address moved") { other.url?.path == "/w/two" }
+				// By the new page's history entry: a load from the store's cache may ask the Pi nothing.
+				@MainActor func shows(_ pi: TestPi, _ route: String) -> Bool {
+					guard let url = window.contentView?.anyWebView?.backForwardList.currentItem?.url else {
+						return false
+					}
+					return url.port == pi.port && PiWindowModel.route(of: url) == route
 				}
-				_ = try await page.evaluateJavaScript(otherVersion)
-				try await until("the page covered") { !hit(host, page) }
-				try type("b", code: 11)
-				_ = try await page.evaluateJavaScript("field.blur(); field.focus(); true;")
-				try type("b", code: 11)
-				try type("", code: 56, kind: .flagsChanged, flags: [.shift])
-				try type("", code: 56, kind: .flagsChanged)
-				try type("a", code: 0, kind: .keyUp)
-				_ = try await page.evaluateJavaScript(appsVersion)
-				try await until("the page shown again") { hit(host, page) }
-				try type("c", code: 8)
-				try await until("c typed") {
-					try await page.evaluateJavaScript("window.typed.includes('c')") as? Bool == true
-				}
-				#expect(try await page.evaluateJavaScript("window.typed") as? String == "ac")
+				scene.value.pi = .local(name: "one")
+				try await until("the route it showed before it left loaded again") { shows(one, "/w/one?tab=2") }
+				scene.value.pi = .local(name: "two")
+				try await until("the route it shows loaded again") { shows(two, "/w/two") }
 			}
 		}
 
-		@Test func theCoverIsDrawnInThePagesPreference() async throws {
-			// Opus and Astra, review round 29: the test before checked the window's appearance, not the cover drawn.
-			try await showing { _, host, page in
-				_ = try await page.evaluateJavaScript(otherVersion)
-				try await until("the cover is up") { !hit(host, page) }
-				/// The red of the cover's colour, drawn into a bitmap (no screen capture).
-				@MainActor func red() throws -> CGFloat {
-					let rect = NSRect(x: 100, y: 150, width: 8, height: 8)
-					host.layoutSubtreeIfNeeded()
-					let image = try #require(host.bitmapImageRepForCachingDisplay(in: rect))
-					host.cacheDisplay(in: rect, to: image)
-					return try #require(image.colorAt(x: 2, y: 2)?.usingColorSpace(.sRGB)).redComponent
-				}
-				// `piPageBackground`'s light and dark.
-				for (preference, expected) in [("light", 0.9717), ("dark", 0.087)] {
-					_ = try await page.evaluateJavaScript(
-						"window.webkit.messageHandlers.piHost.postMessage("
-							+ "{ kind: 'appearance', version: 1, preference: '\(preference)' }); true;"
-					)
-					try await until("the cover drawn \(preference)") { abs(try red() - expected) < 0.04 }
-				}
+		@Test func switchingWhileConnectingFreesThePageOnceItsQuestionEnds() async throws {
+			let one = try TestPi()
+			defer { one.close() }
+			let two = try TestPi()
+			defer { two.close() }
+			one.silenceNextChannelRequest()
+			try await showing(one, two) { window, scene, _ in
+				try await until("asking the Pi") { one.channel.requests.count == 1 }
+				weak var before = window.contentView?.anyWebView
+				scene.value.pi = .local(name: "two")
+				_ = try await page(of: two, in: window)
+				// Its question ends within its 5 s, its page with it.
+				try await until("the page before freed") { before == nil && window.contentView?.anyWebView != nil }
+				#expect(one.pages.isEmpty, "nothing loaded of the Pi left")
 			}
+		}
+
+		@Test func switchingWhileLoadingGivesTheLoadUp() async throws {
+			let one = try TestPi()
+			defer { one.close() }
+			let two = try TestPi()
+			defer { two.close() }
+			// The sign-in's document comes, the route's is held.
+			one.hold(true)
+			defer { one.hold(false) }
+			try await showing(one, two) { window, scene, _ in
+				try await until("the route asked for") { one.pages.contains("/") }
+				weak var before = window.contentView?.anyWebView
+				scene.value.pi = .local(name: "two")
+				_ = try await page(of: two, in: window)
+				try await until("the page before freed") { before == nil }
+			}
+		}
+
+		@Test func theOpenWindowsHoldItsValueWhileOpenItsNewPiOnceSwitchedNoneOnceClosed() async throws {
+			let one = try TestPi()
+			defer { one.close() }
+			let two = try TestPi()
+			defer { two.close() }
+			var windows: OpenWindows?
+			var value: PiWindow.Value?
+			try await showing(one, two) { _, scene, open in
+				windows = open
+				try await until("it appeared") { open.values == [scene.value] }
+				scene.value.pi = .local(name: "two")
+				try await until("its new Pi") { open.values == [scene.value] }
+				#expect(open.showing(.local(name: "one")) == nil)
+				value = scene.value
+			}
+			#expect(windows?.values.isEmpty == true, "closed: \(String(describing: value))")
 		}
 	}
 }

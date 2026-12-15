@@ -1,15 +1,8 @@
-// A thing held through an interface on the server (target §7): `thingAs(self, I)` in an object factory (the kinds' and
-// the interfaces' registries and `Things` its declared dependencies) answers a holder; `await asI({ workspace, thing },
-// ctx)` holds the thing as `I` in call scope, a consumer naming only the interface. Each call: the kind from an
-// authority, never the caller (the caller's answer for the thing; for the server, which sees every thing, the store's
-// row when no plugin registers its kind, so that absence is told), its registration on the server, and the binding
-// selected by identities: the newest version the server binds whose implemented interface identity is the requested one
-// (name, version, fingerprint), the installed owner not declaring that version otherwise; then the real object at that
-// version (`ctx.get` of its contract), admitted by the kind's own ticks, typed as the interface. No facade, no second
-// admission. A refusal is a `PluginError` naming the party to update (`binding.ts`): `UNINSTALLED`, `INTERFACE_VERSION`
-// (no served version implements the requested one), `INTERFACE_MISMATCH` (the same version with another identity). A
-// holder reports `INTERFACE_VERSION` and `INTERFACE_MISMATCH` once per registration of the kind; `UNINSTALLED` isn't
-// reported.
+// A thing held through an interface on the server (`thingAs`, target §7), by a consumer naming only the interface.
+// The kind comes from an authority, never the caller: the caller's answer for the thing, or for the server the store's
+// row when no plugin registers its kind, so that absence is told. The real object is admitted by the kind's own ticks:
+// no facade, no second admission. A holder reports `INTERFACE_VERSION` and `INTERFACE_MISMATCH` once per registration
+// of the kind; `UNINSTALLED` isn't reported.
 
 import {
 	type Ctx,

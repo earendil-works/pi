@@ -1,9 +1,8 @@
-// The agents' `rename` tool (target §6, "What the agent can reach"), behind code mode beside `things`, `workspaces`
-// and `remove`: renames the session itself, a place, or a thing living at a place, as the agents, through the place's
-// `Workspace` (`setName`, `renameThing`), so their role there decides (the Rename tick) and the name rule is the
-// method's. A place they aren't present at and a thing they can't reach living there are one refusal each, naming
-// no place beyond the id they gave. A session named from its first message keeps an agent's name: that naming renames
-// only while the name is still its stand-in (the sessions plugin's `first-message-name.ts`).
+// The agents' `rename` tool (target §6, "What the agent can reach"): renames the session, a place or a thing there.
+// It goes through the place's `Workspace` as the agents, so their role there decides (the Rename tick) and the name
+// rule is the method's. A place they aren't present at and a thing they can't reach there are one refusal each,
+// naming no place beyond the id they gave. A session named from its first message keeps an agent's name: that naming
+// renames only while the name is still its stand-in.
 
 import {
 	agentTool,

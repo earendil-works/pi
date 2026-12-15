@@ -1,13 +1,7 @@
-// `PersonDetails` and `PersonName` (target §10, §18; the tokens are `/v1/web`'s): a person's name and details as they
-// and the owners see them, on the person page and on `/me`, on the Settings frame's rows. `PersonName`: their name as
-// the head's title, renamed in place by themself (`renamePerson`, given by the tick `rename`). `PersonDetails`: their
-// groups, one row per group (its rows joined by id), each with who manages it and how they came in, opening the group's
-// page at its home (the row's `home`: its managing workspace, else Pi, whether or not they are present there); for an
-// owner reading another person, their roles by place above and below their sign-ins, Make owner or Remove as owner, End
-// sign-ins and Remove from this Pi (`person-manage.tsx`). The owner flag is everyone's to see, so the pages' heads say
-// it ("Owner"), not this part. Both hold `Person` only for the person themself or an owner (`useMe`), whom it admits,
-// and draw nothing for anyone else. A page showing both holds the person once for them (`PersonHeld`), so the one hold
-// follows the groups from its first answer whichever part renders first.
+// `PersonDetails` and `PersonName` (target §10, §18): a person's name and details as they and the owners see them.
+// Both hold `Person` only for the person themself or an owner, whom it admits, and draw nothing for anyone else. The
+// owner flag is everyone's to see, so the pages' heads say it, not this part. A page showing both holds the person once
+// (`PersonHeld`), so the one hold follows the groups from its first answer whichever part renders first.
 
 import type { Person, PersonGroup, PersonId } from "@earendil-works/p4/v1";
 import {
@@ -17,7 +11,6 @@ import {
 	RowHeading,
 	RowList,
 	RowNote,
-	useAllPeople,
 	useLinks,
 	useMe,
 	useMessages,
@@ -26,6 +19,7 @@ import {
 	useTargetNames,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import { useAllPeople } from "@earendil-works/p4/v1/web/kit";
 import { createContext, memo, type ReactNode, useContext, useMemo } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import { page } from "./page-messages.ts";
@@ -159,7 +153,7 @@ function Managed({ id, groups }: { readonly id: PersonId; readonly groups: React
 	return (
 		<>
 			{/* Their row or their sign-ins refused: why, where the roles and acts would be. */}
-			<ErrorLine failure={listed.kind === "failed" ? listed.error : undefined} />
+			<ErrorLine text={listed.kind === "failed" ? listed.error : undefined} />
 			<ErrorLine text={signIns.kind === "failed" ? signIns.error : undefined} />
 			{row === undefined ? null : (
 				<div data-things-person-manage={id}>

@@ -1,5 +1,4 @@
-// How much of a turn the transcript shows, a personal preference (p3's `detail`, carried over as a setting on /me): the
-// rest of the turn goes on its run's lines and into the steps view.
+// How much of a turn the transcript shows, a setting on /me: the rest goes on its run's lines and into the steps view.
 
 import { oneOf } from "@earendil-works/p4/v1";
 import { transcriptPlugin } from "./plugin.ts";

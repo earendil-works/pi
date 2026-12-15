@@ -5,7 +5,7 @@
 // with the sync off, nothing in Pi changes (the things made stay); a machine deleted by hand isn't made again until an
 // owner adds it back, under the same id; an enrollment syncs at once; a sign-in to another organization deletes none of
 // the first one's; the switch and adding back are an owner's, the machines Manage's only; and what the sync knows
-// survives a reload of the plugin.
+// survives a reload of the plugin. Unwoken, the next pass comes a minute after the last.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -212,6 +212,24 @@ describe("the sync of the owner's machines into Pi", () => {
 		const box = w.radius.add("Enrolled box");
 		await w.managing((account, ctx) => account.enroll({}, ctx));
 		assert.deepEqual(await names(), [["Enrolled box", box]], "made by the enrollment's sync");
+	});
+
+	// Waits out the sync's minute between passes (`PASS_MS`): a slow case, every gate runs it in a lane of its own.
+	it("passes again a minute after the last, unwoken: a machine added at Radius meanwhile is made in Pi then (slow)", async () => {
+		await w.signIn();
+		await w.sync();
+		const synced = performance.now();
+		const box = w.radius.add("Build box");
+		assert.equal(
+			(
+				await rowsUntil(
+					(now) => now.some((row) => row.server === box && row.inPi === "made"),
+					"the next pass made it",
+				)
+			).length,
+			1,
+		);
+		assert.ok(performance.now() - synced >= 59_000, "made by the minute's pass, not sooner");
 	});
 
 	it("deletes none of the machines of the organization signed in before", async () => {

@@ -11,8 +11,9 @@
 // start of one, then what is no HTTP; `/redirect-loop`: a redirect to itself; `/alert`: a document that alerts as it
 // starts; the root is the stand-in page too if asked for), recording each document's path and each sign-in it was asked
 // about. Its answers can be held back (`hold`, all but the sign-in's document, to keep a navigation provisional;
-// `holdSignInDocument`, that one alone; `holdRedeems`, the owner links' posts; `holdChecks`, a sign-in's checks), its
-// pages made unreachable (`resetPages`, all but the sign-in's document), and its status said as a starting Pi's
+// `holdSignInDocument`, that one alone; `holdRedeems`, the owner links' posts, the first ones let through by
+// `letRedeemsThrough`; `holdChecks`, a sign-in's checks; `holdOwnerLinks`, the channel's owner links), its pages made
+// unreachable (`resetPages`, all but the sign-in's document), and its status said as a starting Pi's
 // (`answerStarting`).
 
 import AppKit
@@ -42,6 +43,8 @@ final class TestPi: Sendable {
 		var holding = false
 		var holdingSignInDocument = false
 		var holdingRedeems = false
+		/// How many posts get through while redeems are held.
+		var redeemsThrough = 0
 		var redeemPosts = 0
 		/// The sign-in whose checks are held back, if any.
 		var heldCheck: String?
@@ -84,6 +87,7 @@ final class TestPi: Sendable {
 					return
 						#"{"kind":"running","pid":4242,"workers":[],"port":\#(port),"version":"0.0.1","startedAt":1}"#
 				}
+				while answers.holdingLinks.withLock({ $0 }) { usleep(10_000) }
 				return #"{"kind":"answer","value":"http://127.0.0.1:\#(port)/_p4/sign-in/owner/#\#(links.next())"}"#
 			}
 		} catch {
@@ -124,8 +128,11 @@ final class TestPi: Sendable {
 	private func serve(_ head: String, _ client: Int32) {
 		let response: Data
 		if head.hasPrefix("POST /_p4/sign-in/owner/ ") {
-			state.withLock { $0.redeemPosts += 1 }
-			while state.withLock({ $0.holdingRedeems && $0.serving }) { usleep(10_000) }
+			let post = state.withLock { state in
+				state.redeemPosts += 1
+				return state.redeemPosts
+			}
+			while state.withLock({ $0.holdingRedeems && post > $0.redeemsThrough && $0.serving }) { usleep(10_000) }
 			response = Data(signIn(head, client).utf8)
 		} else if head.hasPrefix("GET \(Self.signedIn) "), let bearer = Self.bearer(in: head) {
 			state.withLock { $0.asked.append(bearer) }
@@ -344,6 +351,17 @@ final class TestPi: Sendable {
 		state.withLock { $0.holdingRedeems = held }
 	}
 
+	/// While redeems are held, lets the posts numbered up to `count` through: the first `count` posts are answered.
+	func letRedeemsThrough(_ count: Int) {
+		state.withLock { $0.redeemsThrough = count }
+	}
+
+	/// Holds the channel's answers to owner link asks back (`true`) or lets them go: the link is handed out only once
+	/// let go.
+	func holdOwnerLinks(_ held: Bool) {
+		answers.holdingLinks.withLock { $0 = held }
+	}
+
 	/// Resets the connection of every document request but the sign-in's (`/_p4/signed-in`) from now on, with no answer
 	/// (`true`): its page cannot be reached, though its channel and its sign-in answer.
 	func resetPages(_ reset: Bool) {
@@ -358,6 +376,7 @@ final class TestPi: Sendable {
 				return state.serving
 			})
 		else { return }
+		answers.holdingLinks.withLock { $0 = false }
 		// A wait that blocks a thread has a deadline of its own (README, "How the tests are written").
 		if listeners.wait(timeout: .now() + 10) == .timedOut {
 			Issue.record("the stand-in Pi's listeners did not stop")
@@ -396,6 +415,8 @@ private final class ChannelAnswers: Sendable {
 	let starting = Mutex(false)
 	/// How many of the next requests to leave unanswered.
 	let silent = Mutex(0)
+	/// Whether owner link asks wait before they are answered.
+	let holdingLinks = Mutex(false)
 
 	init(port: Int) {
 		self.port = Mutex(port)

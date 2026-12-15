@@ -1,19 +1,16 @@
-// Every restart the runner asks for a session (`retry`, `recover`) while the route has not settled that session's
-// start, held against that start and run once if it settles without a live link, as Chord's workers
-// component holds a rollout's recovery behind a failing start. Without it the intent lands while the route still
-// resolves the start or holds a link not past its handshake (a wrap returning its start late, or closing the route's
-// end late): the route does nothing then, takes or fails that start afterwards, and the holders stay failed with
-// nothing to resolve them.
+// A session's restarts (`retry`, `recover`) asked before the route settled its start: held, run once if no link lives.
+// Without it the intent lands while the route still resolves the start or holds a link not past its handshake (a wrap
+// returning its start late, or closing the route's end late): the route does nothing then, takes or fails that start
+// afterwards, and the holders stay failed with nothing to resolve them.
 //
-// A start settles once the route handled its resolve's outcome: live when its link completed its handshake and is open
-// (a held intent is dropped: the route resolves a greeted link again by itself when it closes), failed when the start
-// rejected, the route refused its link, or the link closed, before its handshake or right after it (a held intent runs
-// once, as a `recover`: it never lifts a stop asked since). An intent belongs to the start it was asked against: a
-// newer start, also one the intent launched, is never charged with it. Two orders are relied on, each pinned by a test:
-// the route handles the resolve's promise in its first reaction to it, before the reaction this file registers a
-// microtask after the route awaited it; and the route's close listener on the link runs before this file is told
-// (`ClosingLink`). What the long-lived link callbacks keep is only the start's record and its own `opened`: a wrap's
-// refusal-only resources go with the route's handling.
+// A live start drops a held intent: the route resolves a greeted link again by itself when it closes. A failed one runs
+// it once, as a `recover`, so it never lifts a stop asked since. An intent belongs to the start it was asked against: a
+// newer start, also one the intent launched, is never charged with it.
+//
+// Two orders are relied on, each pinned by a test: the route handles the resolve's promise in its first reaction to it,
+// before the reaction this file registers a microtask after the route awaited it; and the route's close listener on the
+// link runs before this file is told (`ClosingLink`). The long-lived link callbacks keep only the start's record and
+// its own `opened`: a wrap's refusal-only resources go with the route's handling.
 
 import type { Address, Link, RouteHandle, Session } from "@earendil-works/p4/v1";
 import { ClosingLink } from "./closing-link.ts";

@@ -1,7 +1,6 @@
-// How the coding app's registries compose (target §19, §20): each facet contributes one array; Chord's table is in
-// plugin order (by `PluginPath`). Rail sections and menu actions become one array sorted by `order`,
-// ties in plugin order, an id two contributions name reported and the first kept; row looks become a map by kind, the
-// first in plugin order winning a kind and a second reported. Pure, so it is one test.
+// How the coding app's registries compose (target §19, §20); pure, so it is one test.
+// Sections and actions sort by `order`, ties in plugin order; an id or kind two contributions name is reported and the
+// first in plugin order kept.
 
 import type { ComposeContext, KindName, RegistryTable } from "@earendil-works/p4/v1";
 import type { CodingRailRow, CodingRailSection, RailAction } from "./contract.web.ts";

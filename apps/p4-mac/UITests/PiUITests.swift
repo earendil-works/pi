@@ -3,14 +3,17 @@
 // The page loads through the Pi's command channel and replaces the cover once the page is ready (that the app waits for
 // `ready` is pinned by PiWindowModelTests, when the page says it by
 // `apps/p4/plugins/host-bridge/test/signed-in.test.ts`); clicks on the page's controls in the top row reach the page,
-// windowed and in full screen, in both full-screen bar modes (set at launch as a user default; in the transparent one in
-// the bar's row, also while the menu bar is shown; below the bar in the opaque one, also with the menu bar away); the
-// empty part of the top bar drags the window, a drag from the page's control there does not; the Edit menu is there;
-// File > New Pi Window opens another window showing the Pi, a window of its own also with tabs preferred; with no Pi
-// the window shows the cover, says it waits for one and, a Debug build carrying no runtime, how to start one, and its
-// covered page is out of the accessibility tree. Run with `xcodebuild test -testPlan UITests` or ⌘U (README "Test": it
-// takes the screen; the Mac must be unlocked and in automation mode).
+// windowed and in full screen, in both full-screen bar modes (set at launch as a user default; in the transparent one
+// in the bar's row while the menu bar is shown, below the bar in the opaque one; with the menu bar away there is no
+// bar, the window having no toolbar, and the page's top bar is the screen's top row); the empty part of the top bar drags the window, a drag from the page's control there does not; the Edit menu is
+// there; File > New Window opens another window showing the Pi, a window of its own also with tabs preferred; with no
+// Pi the window shows the cover, says it waits for one and, a Debug build carrying no runtime, how to start one, and
+// its covered page is out of the accessibility tree; the Pi switcher switches the window to the home's other Pi, and
+// with ⌥ opens a new window on a Pi; a stopped named Pi's cover says so, with the command that starts it and Copy. Run
+// with `xcodebuild test -testPlan UITests` or ⌘U (README "Test": it takes the screen; the Mac must be unlocked and in
+// automation mode).
 
+import AppKit
 import XCTest
 
 @MainActor
@@ -19,19 +22,15 @@ final class PiUITests: XCTestCase {
 	/// The home of this class's p4, which the app is launched with.
 	private var root: URL!
 
-	/// The p4 this class's tests show: started by its first test, stopped after its last (the class's `tearDown()`).
+	/// The p4 this class's tests show, the default Pi and `dev`: started by its first test, stopped after its last (the
+	/// class's `tearDown()`).
 	///
 	/// A failed start is not kept: the next test starts it again.
 	private static var p4: P4?
 
 	override func setUp() async throws {
 		continueAfterFailure = false
-		// User defaults do not follow `CFFIXED_USER_HOME`: a stored data directory would show another Pi.
-		guard UserDefaults(suiteName: "com.earendil.pi.dev")?.string(forKey: "PiDataDirectory") == nil else {
-			throw P4.Failure(
-				"the dev app shows a stored data directory: `defaults delete com.earendil.pi.dev PiDataDirectory`")
-		}
-		if Self.p4 == nil { Self.p4 = try await P4.start(pis: ["default"]) }
+		if Self.p4 == nil { Self.p4 = try await P4.start(pis: ["default", "dev"]) }
 		root = Self.p4?.root
 		launch()
 	}
@@ -45,10 +44,11 @@ final class PiUITests: XCTestCase {
 		super.tearDown()
 	}
 
-	/// Launches the app in p4's home, so it shows p4's default Pi, with `arguments` (user defaults) too.
-	private func launch(_ arguments: [String] = []) {
+	/// Launches the app in p4's home, so it shows and lists p4's Pis (else in `home`), with `arguments` (user defaults)
+	/// too.
+	private func launch(_ arguments: [String] = [], home: URL? = nil) {
 		app = XCUIApplication()
-		app.launchEnvironment["CFFIXED_USER_HOME"] = root.path
+		app.launchEnvironment["CFFIXED_USER_HOME"] = (home ?? root).path
 		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"] + arguments
 		app.launch()
 	}
@@ -119,7 +119,10 @@ final class PiUITests: XCTestCase {
 
 	func testWithNoPiTheWindowShowsTheLoadingViewAndSaysItWaits() throws {
 		app.terminate()
-		launch(["-PiDataDirectory", root.appending(path: "no-pi").path])
+		// A home of its own, with no Pi.
+		let home = root.appending(path: "no-pi", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: home, withIntermediateDirectories: false)
+		launch(home: home)
 		XCTAssertTrue(window.waitForExistence(timeout: 10))
 		// The cover's debug line says the window's state (WindowState.swift).
 		XCTAssertTrue(window.groups["loading"].staticTexts["waiting for Pi"].waitForExistence(timeout: 10))
@@ -197,8 +200,8 @@ final class PiUITests: XCTestCase {
 		// Owner, 2026-12-02: Pi is a multi-window app; it had one window and no File menu.
 		pageShown()
 		app.menuBars.menuBarItems["File"].click()
-		// SwiftUI names the item after the window group.
-		app.menuBars.menuItems["New Pi Window"].click()
+		// On the front window's Pi.
+		app.menuBars.menuItems["New Window"].click()
 		XCTAssertTrue(app.windows.element(boundBy: 1).waitForExistence(timeout: 10), "no second window")
 		for index in 0..<2 {
 			let window = app.windows.element(boundBy: index)
@@ -206,6 +209,65 @@ final class PiUITests: XCTestCase {
 				window.groups["loading"].waitForNonExistence(timeout: 60), "window \(index) never showed the page")
 			XCTAssertTrue(p4Page(in: window).waitForExistence(timeout: 10), "window \(index) shows p4's page")
 		}
+	}
+
+	func testTheSwitcherSwitchesTheWindowsPiAndWithOptionOpensANewWindow() throws {
+		// The window's Pi is the switcher's; ⌥ opens the pick in a new window.
+		pageShown()
+		XCTAssertEqual(window.title, "default")
+		let switcher = window.descendants(matching: .any)["Switch Pi"].firstMatch
+		XCTAssertTrue(switcher.waitForExistence(timeout: 10), "no switcher")
+		// Its value says the Pi's state with its name (a starting Pi's dot is as green as a running one's).
+		wait(until: "the switcher says the default Pi runs") { switcher.value as? String == "default, Running" }
+		switcher.click()
+		let dev = app.menuItems["dev"].firstMatch
+		XCTAssertTrue(dev.waitForExistence(timeout: 30), "dev not listed")
+		dev.click()
+		XCTAssertTrue(app.windows["dev"].waitForExistence(timeout: 10), "the window switched to dev")
+		XCTAssertEqual(app.windows.count, 1)
+		wait(until: "the switcher says dev runs") { switcher.value as? String == "dev, Running" }
+		pageShown()
+		XCTAssertTrue(p4Page(in: window).waitForExistence(timeout: 10), "dev's page")
+		switcher.click()
+		let pi = app.menuItems["default"].firstMatch
+		XCTAssertTrue(pi.waitForExistence(timeout: 10), "default not listed")
+		XCUIElement.perform(withKeyModifiers: .option) { pi.click() }
+		XCTAssertTrue(app.windows["default"].waitForExistence(timeout: 10), "a new window on the default Pi")
+		XCTAssertEqual(app.windows.count, 2)
+		XCTAssertTrue(app.windows["dev"].exists, "the window on dev stays")
+		XCTAssertTrue(
+			app.windows["default"].groups["loading"].waitForNonExistence(timeout: 60), "the new window shows its page")
+	}
+
+	func testAStoppedNamedPisCoverSaysSoWithTheCommandThatStartsItAndCopy() throws {
+		// The app starts only the default Pi; a stopped named Pi's cover shows `p4 --pi`.
+		app.terminate()
+		// A Pi of the home that started once and is stopped: its data directory and its config, as p4 left them.
+		let files = FileManager.default
+		let data = root.appending(path: "Library/Application Support/Pi/Pis/idle", directoryHint: .isDirectory)
+		let config = root.appending(path: ".config/pi/server/idle", directoryHint: .isDirectory)
+		defer { for folder in [data, config] { try? files.removeItem(at: folder) } }
+		for folder in [data, config] {
+			try files.createDirectory(
+				at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+		}
+		XCTAssertTrue(
+			files.createFile(
+				atPath: config.appending(path: "pi.json").path, contents: Data(#"{"port":1}"#.utf8),
+				attributes: [.posixPermissions: 0o600]))
+		launch()
+		pageShown()
+		let switcher = window.descendants(matching: .any)["Switch Pi"].firstMatch
+		XCTAssertTrue(switcher.waitForExistence(timeout: 10), "no switcher")
+		switcher.click()
+		let idle = app.menuItems["idle"].firstMatch
+		XCTAssertTrue(idle.waitForExistence(timeout: 30), "idle not listed")
+		idle.click()
+		let cover = app.windows["idle"].groups["loading"]
+		XCTAssertTrue(cover.staticTexts["idle isn't running."].waitForExistence(timeout: 30), "the cover says so")
+		XCTAssertTrue(cover.staticTexts["p4 --pi idle"].exists, "the command that starts it")
+		// Not pressed: it would write the person's clipboard.
+		XCTAssertTrue(cover.buttons["Copy"].exists, "Copy")
 	}
 
 	func testWithTabsPreferredANewWindowIsAWindowOfItsOwn() throws {
@@ -216,7 +278,7 @@ final class PiUITests: XCTestCase {
 		launch(["-AppleWindowTabbingMode", "always"])
 		pageShown()
 		app.menuBars.menuBarItems["File"].click()
-		app.menuBars.menuItems["New Pi Window"].click()
+		app.menuBars.menuItems["New Window"].click()
 		XCTAssertTrue(app.windows.element(boundBy: 1).waitForExistence(timeout: 10), "a window of its own, not a tab")
 		// Tabbed, the two would be one window to accessibility (measured with tabbing left on).
 		XCTAssertEqual(app.windows.count, 2)
@@ -226,8 +288,9 @@ final class PiUITests: XCTestCase {
 		app.terminate()
 		launch(["-fullScreenBar", "transparent"])
 		pageShown()
-		fullScreen { menu, barHeight in
-			XCTAssertLessThan(menu.frame.minY - window.frame.minY, barHeight, "the page's top bar is in the bar's row")
+		fullScreen { menu in
+			XCTAssertLessThan(
+				menu.frame.minY - window.frame.minY, fullScreenBarHeight, "the page's top bar is the top row")
 		} revealed: { menu, barTop, barHeight in
 			// The transparent bar's row is the page's: a click there reaches the page's control under it.
 			XCTAssertGreaterThan(
@@ -241,10 +304,10 @@ final class PiUITests: XCTestCase {
 		app.terminate()
 		launch(["-fullScreenBar", "opaque"])
 		pageShown()
-		fullScreen { menu, barHeight in
-			// The bar stays with the menu bar away (astra, review round 6: it once showed only with the menu bar).
-			XCTAssertGreaterThanOrEqual(
-				menu.frame.minY - window.frame.minY, barHeight, "the page's top bar is below the bar")
+		fullScreen { menu in
+			// No bar with the menu bar away: the window has no toolbar, whose bar would stay.
+			XCTAssertLessThan(
+				menu.frame.minY - window.frame.minY, fullScreenBarHeight, "the page's top bar is the top row")
 		} revealed: { menu, barTop, barHeight in
 			// p4's top bar lays itself out below the opaque bar (ERNDL-1209), and its controls get their clicks there.
 			XCTAssertGreaterThanOrEqual(
@@ -254,23 +317,27 @@ final class PiUITests: XCTestCase {
 		}
 	}
 
-	/// The bar's height, measured in the window: AppKit centres the window buttons in it.
-	///
-	/// The same bar shows over a full-screen window, where its buttons are not in the accessibility tree.
+	/// The bar's height in the window, measured: the app centres the window buttons in it.
 	private var barHeight: CGFloat {
 		2 * (window.buttons[XCUIIdentifierCloseWindow].frame.midY - window.frame.minY)
 	}
 
-	/// Puts the window in full screen, runs `away` with the page's person menu and the bar's height (measured before)
-	/// with the menu bar away (the bar's window buttons hidden) and checks a click on the menu, then shows the menu bar
-	/// (`showBar`) and runs `revealed` with the menu, the bar's top in the window (where the menu bar's own frame ends,
-	/// 0 when the menu bar is above the window) and the bar's height; leaves full screen.
+	/// The height of the bar over a full-screen window: a title bar's, the window having no toolbar.
+	///
+	/// Its window buttons are not in the accessibility tree there, so it is AppKit's, not measured.
+	private var fullScreenBarHeight: CGFloat {
+		NSWindow.frameRect(forContentRect: .zero, styleMask: .titled).height
+	}
+
+	/// Puts the window in full screen, runs `away` with the page's person menu with the menu bar away (no bar then)
+	/// and checks a click on the menu, then shows the menu bar (`showBar`) and runs `revealed` with the menu, the bar's
+	/// top in the window (where the menu bar's own frame ends, 0 when the menu bar is above the window) and the bar's
+	/// height; leaves full screen.
 	///
 	/// The bar's window buttons are not in the accessibility tree there; the menu bar, which they show with, says
 	/// whether they show.
-	private func fullScreen(away: (XCUIElement, CGFloat) -> Void, revealed: (XCUIElement, CGFloat, CGFloat) -> Void) {
+	private func fullScreen(away: (XCUIElement) -> Void, revealed: (XCUIElement, CGFloat, CGFloat) -> Void) {
 		let windowed = window.frame
-		let bar = barHeight
 		app.menuBars.menuItems["Enter Full Screen"].click()
 		wait(until: "in full screen") { [window] in window.exists && window.frame.height > windowed.height + 50 }
 		let appMenu = app.menuBars.menuBarItems["Pi"]
@@ -278,12 +345,12 @@ final class PiUITests: XCTestCase {
 		window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).hover()
 		wait(until: "the menu bar away") { !appMenu.isHittable }
 		let menu = personMenu()
-		away(menu, bar)
+		away(menu)
 		click(menu, atWindowY: menu.frame.midY - window.frame.minY)
 		XCTAssertTrue(personMenuOpened(), "a click on the page's top bar reaches the page with the menu bar away")
 		showBar(appMenu)
 		addScreenshot("full-screen-bar-shown")
-		revealed(personMenu(), app.menuBars.firstMatch.frame.maxY - window.frame.minY, bar)
+		revealed(personMenu(), app.menuBars.firstMatch.frame.maxY - window.frame.minY, fullScreenBarHeight)
 		// `revealed` may have moved the pointer away (a click below the bar): the menu bar is hidden again.
 		showBar(appMenu)
 		app.menuBars.menuItems["Exit Full Screen"].click()

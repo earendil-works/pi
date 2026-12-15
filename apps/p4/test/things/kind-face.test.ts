@@ -11,14 +11,8 @@ import { describe, it } from "node:test";
 import type { KindName, KindView } from "@earendil-works/p4/v1";
 import { NotesKind, NotesView } from "@earendil-works/p4/v1/notes";
 import { CodingToolsKind } from "@earendil-works/p4/v1/tools";
-import {
-	groupRows,
-	type InterfaceHeading,
-	isConfiguration,
-	kindGrouping,
-	thingFaceOf,
-	workspaceFaceOf,
-} from "@earendil-works/p4/v1/web";
+import { groupRows, type InterfaceHeading, kindGrouping } from "@earendil-works/p4/v1/web";
+import { isConfiguration, thingFaceOf, workspaceFaceOf } from "@earendil-works/p4/v1/web/kit";
 import type { HostedThingProps, ThingPage, WorkspacePage } from "../../src/things/thing-page.ts";
 import type { HostedEntry } from "../../src/things/views.ts";
 
@@ -46,6 +40,7 @@ const NOTES_VIEW: HostedEntry<HostedThingProps> = {
 	route: undefined,
 	area: "main",
 	nests: true,
+	keepMounted: false,
 };
 
 /** An interface's heading, its `face` given. */

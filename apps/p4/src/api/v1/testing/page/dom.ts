@@ -1,11 +1,8 @@
-// The page stand-ins' register, loaded before a test file (`node --import @earendil-works/p4/v1/testing/page`): a
-// `.tsx` file is compiled by esbuild as a plugin's page code is (TypeScript stripped, JSX with React's automatic
-// runtime), a stylesheet (`.css`, a CSS module) loads as its class names, each the name itself (no styles: jsdom lays
-// nothing out), an asset imported by `?url` (a `.wasm`) loads as its URL, and the first window is the process's before
-// React DOM loads (it decides at its load whether there is a DOM: without one, its input events take an old browser's
-// path). Testing Library's waits get no deadline of their own: the case timeout is the one guard (testing.md, rule 3),
-// and a case that times out names the waits it began (`waits.ts`). Imports nothing of React, Elanor or the base's page
-// code: what the register loads is loaded before its hooks are.
+// The page stand-ins' register, loaded before a test file (`node --import @earendil-works/p4/v1/testing/page`).
+// A stylesheet loads as its class names only: jsdom lays nothing out. The first window is the process's before React
+// DOM loads: it decides at its load whether there is a DOM, and without one its input events take an old browser's
+// path. Testing Library's waits get no deadline of their own: the case timeout is the one guard (testing.md, rule 3).
+// It imports nothing of React, Elanor or the base's page code: what the register loads is loaded before its hooks are.
 
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";

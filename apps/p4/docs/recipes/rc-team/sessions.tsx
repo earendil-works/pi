@@ -15,14 +15,17 @@ import { memo } from "react";
 import { TeamSessions } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./sessions.module.css";
+import { Unavailable } from "./unavailable.tsx";
 
 /** The sessions right in `workspace`, each with its marks: the list reads the read mark, it doesn't filter by it. */
-export function Sessions({ workspace }: WorkspaceViewProps<undefined>) {
+export function Sessions({ workspace }: WorkspaceViewProps) {
 	const rows = useSelection(TeamSessions, { workspace });
 	const links = useLinks();
 	const action = useAction();
 	const { t } = useMessages(messages);
-	if (rows.kind !== "ready") return null;
+	if (rows.kind === "loading") return null;
+	if (rows.kind === "unavailable") return <Unavailable why={rows.why} />;
+	if (rows.kind === "failed") return <ErrorLine text={rows.error} />;
 	return (
 		<Stack gap="xSmall">
 			{rows.rows.map((row) => (

@@ -1,7 +1,5 @@
-// Every registered kind's and workspace kind's data for workers and pages (target §3, "Live kind data"):
-// `ThingKindsView`, one object for anyone connected, following the server's `ThingKinds` and `WorkspaceKinds`
-// registries (each kind as its own plugin registered it), a kind's ticks and labels read from the registered contract
-// (`ticksOf`), never from a copy, with the interface it implements. Plain data: no code, no schema.
+// Every registered kind's and workspace kind's data for workers and pages (`ThingKindsView`, target §3).
+// A kind's ticks and labels are read from the registered contract, never from a copy. Plain data: no code, no schema.
 
 import {
 	arr,

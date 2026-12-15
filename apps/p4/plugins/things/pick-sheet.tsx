@@ -1,11 +1,10 @@
-// A choice in a sheet of its own (the invite sheet's To and Also into a group, a party's role): one row per choice on
-// ChoiceRow's grid, the chosen one checked, a pick applying at once (its owner closes the sheet); past a handful of
-// choices a search over their labels first (the server's word rule, `matchesWords`). Its owner opens it with
-// `useSheet` and renders it while that sheet is open, so Back closes it.
+// A choice in a sheet of its own (the invite sheet's To and Also into a group, a party's role).
+// Its search matches by the server's word rule (`matchesWords`). Its owner opens it with `useSheet` and renders it
+// while that sheet is open, so Back closes it.
 
 import { Stack, Text } from "@earendil-works/elanor-react";
 import { matchesWords } from "@earendil-works/p4/v1";
-import { CheckIcon, ChoiceList, ChoiceRow, SearchField, SheetFrame, useMessages } from "@earendil-works/p4/v1/web";
+import { CheckIcon, ChoiceRow, RowList, SearchField, SheetFrame, useMessages } from "@earendil-works/p4/v1/web";
 import { type ComponentType, useState } from "react";
 import { page } from "./page-messages.ts";
 
@@ -49,7 +48,7 @@ export function PickSheet<K extends string>({
 					/>
 				) : null}
 				{found.length === 0 ? <Text>{t("noneFoundHere")}</Text> : null}
-				<ChoiceList>
+				<RowList>
 					{found.map((choice) => (
 						<ChoiceRow
 							current={choice.current}
@@ -61,7 +60,7 @@ export function PickSheet<K extends string>({
 							onChoose={() => onPick(choice.key)}
 						/>
 					))}
-				</ChoiceList>
+				</RowList>
 			</Stack>
 		</SheetFrame>
 	);

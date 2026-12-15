@@ -1,11 +1,12 @@
-// A thing row's sheet (its ⋯'s) on a place's Settings face (`thing-row-sheet.tsx`, target §18, §20) for an
-// `override` kind's thing from above, in a browser on the real store, at 400 and 1300 px: its note says in the kind's
-// words what Disable here means (AGENTS.md files: none read here and below; things-decisions 235); Disable here moves
-// it to Disabled here (1), its switch stored; Enable brings it back; its own Settings face has Override here and the
-// Hide switch. Override here only where `makes` offers the kind: Global's Session defaults in a session (they shape
-// only sessions made below their place) have none, on the row sheet nor on their Settings face, the row sheet's note
-// still the kind's own line; in Team, yes. Skipped
-// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`; its shots go to `SHOTS`.
+// A thing row's sheet (its ⋯'s) on a place's Settings face (`thing-row-sheet.tsx`, target §18, §20) for an `override`
+// kind's thing from above, in a browser on the real store, at a phone's width (the desktop's on page stand-ins:
+// `thing-row-sheet.stand-ins.test.tsx`): its note says in the kind's words what Disable here means (AGENTS.md files:
+// none read here and below; things-decisions 235); Disable here moves it to Disabled here (1), its switch stored;
+// Enable brings it back; its own Settings face has Override here and the Hide switch. Override here only where `makes`
+// offers the kind, at 400 and 1300 px: Global's Session defaults in a session (they shape only sessions made below
+// their place) have none, on the row sheet nor on their Settings face, the row sheet's note still the kind's own line;
+// in Team, yes. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`; its shots go to `SHOTS`.
+
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -17,10 +18,8 @@ import { eventually } from "../../../test/until.ts";
 // Mario, 2026-12-08 (things-decisions 235): an override kind's thing from above can be hidden; its sheet says what that
 // means in the kind's words.
 describe("an override thing's row sheet from above", { skip: BROWSER_SKIP }, () => {
-	for (const viewport of [
-		{ width: 400, height: 844, phone: true },
-		{ width: 1300, height: 900, phone: false },
-	]) {
+	// The desktop's run: `thing-row-sheet.stand-ins.test.tsx`.
+	for (const viewport of [{ width: 400, height: 844, phone: true }]) {
 		it(`says what hiding it means in its kind's words, hides it, and Show brings it back (${viewport.width} px)`, async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {

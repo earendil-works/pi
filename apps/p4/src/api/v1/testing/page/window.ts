@@ -1,14 +1,8 @@
-// The page stand-ins' browser window: a jsdom window made the process's own (`window`, `document`, `navigator`,
-// `location`, `localStorage`, the DOM's interfaces, `addEventListener` on the window, ...), as a page's code reads
-// them, bare or through `window`. A page stand-in opens one of its own (`openWindow`), so nothing one case's page left
-// (its history owner, its sheets, its storage, its listeners) reaches the next; the register (`dom.ts`) opens the first
-// before anything loads React DOM, which decides at its load whether there is a DOM. What jsdom has no part of is given
-// here: no layout (a no-op `ResizeObserver` and `IntersectionObserver`, which never call back, `scrollIntoView` and an
-// element's `scrollTo`, which move nothing, and empty rects of a range), no animations (`getAnimations`), no target
-// ranges of an input event (`getTargetRanges`); a size the test gives elements (`ElementSize`: `clientHeight` and
-// `clientWidth`, no layout); and the DOM's `addEventListener` takes Node's `AbortSignal`
-// (`AbortController` and `AbortSignal` stay Node's), which jsdom alone refuses. The window's own `history`,
-// `navigation` and `matchMedia` come from the caller (`page-stand-ins.ts`).
+// The page stand-ins' browser window: a jsdom window made the process's own, as a page's code reads it.
+// Each page stand-in opens its own, so nothing one case's page left reaches the next; the register opens the first
+// before anything loads React DOM, which decides at its load whether there is a DOM. What jsdom lacks is given here
+// (no layout, animations or pointer hit testing: those move nothing), and the DOM's `addEventListener` takes Node's
+// `AbortSignal`, which jsdom alone refuses.
 
 import { JSDOM } from "jsdom";
 import { ORIGIN } from "./origin.ts";
@@ -61,6 +55,7 @@ export function openWindow(
 	window.InputEvent.prototype.getTargetRanges = () => [];
 	window.Range.prototype.getBoundingClientRect = () => new window.DOMRect(0, 0, 0, 0);
 	window.Range.prototype.getClientRects = noRects;
+	capturePointers(window);
 	// Sizes only, no layout: an element a test sized (`ElementSize`, the first whose selector it matches) answers its
 	// `clientHeight` and `clientWidth`; every other element 0, as jsdom does.
 	for (const [name, side] of [
@@ -87,8 +82,8 @@ export function openWindow(
 	for (const [name, value] of Object.entries(given)) {
 		Object.defineProperty(window, name, { value, configurable: true, writable: true });
 	}
-	// The window's names as the process's: a page's code reads them bare (`document`, `history.state`, `navigation`), and
-	// calls the window's own listening methods bare too (`addEventListener("pagehide", leave)`), which it inherits.
+	// The window's names as the process's: a page's code reads them bare (`document`, `history.state`, `navigation`),
+	// and calls the window's own listening methods bare too (`addEventListener("pagehide", leave)`), which it inherits.
 	const named = window as unknown as Record<string, unknown>;
 	for (const name of [...Object.getOwnPropertyNames(window), ...WINDOW_EVENTS]) {
 		if (NODE_GLOBALS.has(name) && !WINDOWS_OWN.has(name)) continue;
@@ -143,6 +138,41 @@ function acceptNodeSignals(window: JSDOM["window"], lifetime: AbortSignal): void
 			return;
 		}
 		add.call(this, type, listener, { ...options, signal: bridgeOf(options.signal) });
+	};
+}
+
+/**
+ * Pointer capture as a browser keeps its record, with no hit testing to redirect: an element's `setPointerCapture(id)`
+ * makes it the one element capturing pointer `id` (taking it from another), `releasePointerCapture(id)` ends its
+ * capture, `hasPointerCapture(id)` answers whether it holds it, and a `pointerup` or `pointercancel` of that pointer
+ * releases it once its dispatch is over, as a browser does after either: every listener it reaches, a window's among
+ * them, still sees the capture, and one stopping its propagation doesn't keep it. Nothing is retargeted (events go
+ * where the test dispatches them: there is no layout to leave), no `gotpointercapture` or `lostpointercapture` is
+ * fired, and an id is taken as given (a browser refuses one of no active pointer).
+ */
+function capturePointers(window: JSDOM["window"]): void {
+	const captured = new Map<number, Element>();
+	const proto = window.Element.prototype;
+	proto.setPointerCapture = function (this: Element, pointerId: number): void {
+		captured.set(pointerId, this);
+	};
+	proto.releasePointerCapture = function (this: Element, pointerId: number): void {
+		if (captured.get(pointerId) === this) captured.delete(pointerId);
+	};
+	proto.hasPointerCapture = function (this: Element, pointerId: number): boolean {
+		return captured.get(pointerId) === this;
+	};
+	// After the pointer's up or cancel has gone to every listener it reaches, however its propagation went: the capture
+	// ends, in the window's own dispatch, so nothing of a removed element outlives the event.
+	const dispatch = window.EventTarget.prototype.dispatchEvent;
+	window.EventTarget.prototype.dispatchEvent = function (this: EventTarget, event: Event): boolean {
+		try {
+			return dispatch.call(this, event);
+		} finally {
+			// Only a pointer event has these types (user-event's and a test's alike are the window's `PointerEvent`).
+			if (event.type === "pointerup" || event.type === "pointercancel")
+				captured.delete((event as PointerEvent).pointerId);
+		}
 	};
 }
 

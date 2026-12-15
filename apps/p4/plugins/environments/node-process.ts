@@ -1,18 +1,17 @@
-// A program on This device started by Node itself (`MachineProcess`), for the mode without a pi-env daemon
-// (`local-mode.ts`), with the daemon's `process` semantics: the program and its arguments run directly without a shell,
-// in its own process group, killed with that group when it exits (a wrapper such as `npx` that exits leaves nothing
-// running) or is closed; `exited` its exit code once its output was read to the end (128 + the signal's number for one
-// a signal ended, as pi-env and Durable answer), rejecting after `close()` and when its programs' close lost it. A
-// descendant of a group of its own that keeps the program's output open holds nothing up: the output is read for a
-// moment after the exit, then let go; a close lets it go at once. Its group is signalled until its exit at most, never
-// after (its id may be another group's by then). The programs a mode's environments started are kept
-// (`NodeProcesses`), so its close kills those still running, as a daemon's lost connection does. A worker that dies
-// without its close (SIGKILL, a crash, out of memory) runs no code of its own, so a watchdog does it (`Watchdog`): a
-// shell in a process group of its own, started before the first program, told each program's group as it starts and
-// as it ends over a pipe from the worker; when that pipe closes (the worker gone, however it ended: the system closes
-// its end) it kills every group still running and ends. A program that ignores its input's end, and what it started
-// in its group, go too; only what left the group is not reached (as with a close). Windows has no process groups and
-// `taskkill /T` can't find a tree whose root exited: a program there needs pi-env's daemon (its job object).
+// A program on This device started by Node itself (`MachineProcess`), for the mode without a pi-env daemon.
+// It keeps the daemon's `process` semantics: no shell, its own process group, killed with that group when it exits (a
+// wrapper such as `npx` that exits leaves nothing running) or is closed. A descendant in a group of its own that keeps
+// the output open holds nothing up: the output is read for a moment after the exit, then let go. The group is signalled
+// until its exit at most, never after (its id may be another group's by then). An exit by a signal answers 128 + the
+// signal's number, as pi-env and Durable answer.
+//
+// A worker that dies without its close (SIGKILL, a crash, out of memory) runs no code of its own, so a watchdog shell
+// in a process group of its own, started before the first program, is told each program's group over a pipe from the
+// worker; when that pipe closes (the system closes the worker's end, however it ended) it kills every group still
+// running. Only what left the group is not reached.
+//
+// Windows has no process groups and `taskkill /T` can't find a tree whose root exited: a program there needs pi-env's
+// daemon (its job object).
 
 import { type ChildProcess, type ChildProcessByStdio, spawn } from "node:child_process";
 import type { Socket } from "node:net";
@@ -35,8 +34,8 @@ export class NodeProcesses {
 	#closed = false;
 
 	/**
-	 * Starts `options.argv` in folder `cwd`: resolves once it runs, rejects when it can't start (the folder or the program
-	 * missing), on Windows, and after `close()`.
+	 * Starts `options.argv` in folder `cwd`: resolves once it runs, rejects when it can't start (the folder or the
+	 * program missing), on Windows, and after `close()`.
 	 */
 	async start(cwd: string, options: MachineProcessOptions): Promise<MachineProcess> {
 		if (process.platform === "win32") {

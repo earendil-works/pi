@@ -1,15 +1,13 @@
-// The data directory's channels on Windows: a named pipe per channel where POSIX has a socket file, the key its holder
-// writes at each start, and the proof a client checks before it trusts the holder or sends it anything.
+// The data directory's channels on Windows: a named pipe per channel and the proof a client checks before trusting it.
 //
-// Node binds no socket file on Windows, only named pipes, and a pipe's name lives in one namespace of the whole machine,
-// which any local user may take while nobody holds it. So a channel's pipe has a fixed name (a hash of its socket
-// path) and is its lock, as the socket file is on POSIX: whoever listens on it first holds it, and the kernel frees the
-// name when the holder exits, so nothing is ever stale and no take guard is needed. Another user who takes the name
-// first keeps p4 from starting, refused with the pipe's name (a denial of service, as the UI's port allows on every
-// system), but cannot answer as p4: after it listens the holder writes a new key into the data directory, which its
-// profile's access list keeps private, and proves it holds that key before the client sends its request. Other users
-// may open the holder's pipe (a pipe's default access list lets everyone read) but cannot write to it, and the holder
-// writes nothing before a client's nonce.
+// Node binds only named pipes on Windows, and a pipe's name lives in one machine-wide namespace any local user may take
+// while nobody holds it. So a channel's pipe has a fixed name (a hash of its socket path) and is its lock: the first
+// listener holds it and the kernel frees the name when it exits, so nothing is stale and no take guard is needed.
+// Another user who takes the name first keeps p4 from starting (a denial of service, as the UI's port allows on every
+// system) but cannot answer as p4: after it listens, the holder writes a new key into the data directory, private by
+// its profile's access list, and proves it holds that key before the client sends its request. Other users may open the
+// pipe (its default access list lets everyone read) but cannot write to it, and the holder writes nothing before a
+// client's nonce.
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync, unlinkSync } from "node:fs";

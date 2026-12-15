@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 # A stand-in of dl.earendil.com and of GitHub's OIDC token endpoint on the loopback, for the publishing scripts' tests
-# (scripts/test/appcast.sh and publish.sh; ERNDL-1384). It serves the folder <root> and writes its port to
+# (scripts/test/appcast.sh, publish.sh and publish-pieces.sh; ERNDL-1384). It serves the folder <root> and writes its port to
 # <port file> once it listens; it ends when the shell that started it does.
 #
 #   GET /token?…&audience=<origin>   {"value": "token-<n>"}, a new token each time
@@ -8,7 +8,7 @@
 #                                    {"error": "Not found"} for no file
 #   PUT <path>?sha=<commit>          stores the body at <root>/<path> unless <root>/failures.json names the file with a
 #                                    status still to answer (then answers it, once); 400 when the body is not its
-#                                    x-content-sha256; a feed (.xml) answers {"sha", "version"} from <root>/winner
+#                                    x-content-sha256; a feed (.xml, .json) answers {"sha", "version"} from <root>/winner
 #                                    (else the PUT's commit) and <root>/version, a file 201
 #
 # Every request is logged to <root>/log, one line each: `token <audience>`, `PUT <path> <authorization>`.
@@ -73,7 +73,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.answer(400, {"error": "sha256"})
         os.makedirs(os.path.dirname(os.path.join(ROOT, name)), exist_ok=True)
         open(os.path.join(ROOT, name), "wb").write(body)
-        if not name.endswith(".xml"):
+        if not name.endswith((".xml", ".json")):
             return self.answer(201, {"file": file})
         sha = (read("winner") or urllib.parse.parse_qs(url.query)["sha"][0].encode()).decode().strip()
         self.answer(200, {"sha": sha, "version": read("version", b"").decode().strip()})

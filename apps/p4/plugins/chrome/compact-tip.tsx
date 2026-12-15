@@ -1,6 +1,6 @@
-// The tooltip naming a compact control (a collapsed sidebar's π, app switcher and account): the control's name, at its
-// inline end, while the control shows no words of its own. Drawn disabled otherwise, never left out, so the control
-// stays the same element across both forms and a focus on it stays (Elanor's Sidebar keeps its trigger so).
+// The tooltip naming a compact control (a collapsed sidebar's account): the control's name, at its inline end, while
+// the control shows no words of its own. Drawn disabled otherwise, never left out, so the control stays the same
+// element across both forms and a focus on it stays (Elanor's Sidebar keeps its trigger so).
 
 import { Tooltip } from "@earendil-works/elanor-react";
 import type { ReactElement } from "react";

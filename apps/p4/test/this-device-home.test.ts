@@ -164,6 +164,7 @@ describe("Files at This device's home", () => {
 				machine: device,
 				path: t.home,
 				folders: false,
+				hidden: true,
 				screen: "s1",
 			});
 			const listed = await until(listing.entries, (rows) => rows !== undefined, within("the listing", ctx));

@@ -1,8 +1,6 @@
-// The sign-in flow over a pi-ai provider's own login (`piAiFlow`: OAuth, or an API key, the provider loaded when a
-// sign-in starts): the model providers' flows contributed to Auth, one per built-in kind, named as the kind, labelled
-// with the built-in list's texts (`kinds.ts`, pinned to pi-ai's `provider.auth`; `labelsOf`), and the Radius plugin's
-// sign-in. Its failures are pi-ai's (`failures: "pi-ai"`): Auth passes on only what its table of them keeps, so a
-// provider's answer never reaches the person's page. Other plugins add theirs (the MCP server's).
+// The sign-in flow over a pi-ai provider's own login (`piAiFlow`): the model providers' flows contributed to Auth.
+// The provider is loaded when a sign-in starts. Its failures are pi-ai's (`failures: "pi-ai"`): Auth passes on
+// only what its table of them keeps, so a provider's answer never reaches the person's page.
 
 import type { Credential, JsonValue, MessageData, Provider } from "@earendil-works/p4/v1";
 import type { FlowName } from "@earendil-works/p4/v1/auth";

@@ -1,0 +1,136 @@
+// The add sheet's steps (`add-thing.tsx`) on page stand-ins (`things-stand-ins.tsx`: the things probe's `add` and
+// `add-start`), in Team, a place: Recommended (notes, session, place, as the places test plugin names them), then
+// Places and Things apart, each kind once; one search over both, kept across the steps; a session picked goes to where
+// it is made (the coding app's start screen, `MakeElsewhere`), no make step, the sheet closed; a kind's make step's All
+// kinds goes back to the list; Back closes the sheet whatever step it shows. A make form whose kind leaves `makes`
+// meanwhile keeps its form and shows the make's refusal. In a browser (`add-thing.test.ts`): what the World lets each
+// page person make, the make itself on the real store, an interface's one row (no interface owner on stand-ins), the
+// fold in a session, focus and history across documents (ERNDL-1768).
+
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, invalid, type Makes } from "@earendil-works/p4/v1";
+import { Project } from "@earendil-works/p4/v1/coding";
+import { NotesKind } from "@earendil-works/p4/v1/notes";
+import { SessionDefaultsKind, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { ids } from "@earendil-works/p4/v1/testing";
+import type { PageStandIns, StandInPlace } from "@earendil-works/p4/v1/testing/page";
+import { waitFor } from "@testing-library/dom";
+import { PLACES_PAGE } from "../../../test/places-page.ts";
+import { PI, PLACE, TEAM, thingsProbe } from "./things-stand-ins.tsx";
+
+/** What Team offers to make: notes, sessions, places, projects and session defaults. */
+const MAKES: Makes = [NotesKind.name, SessionWorkspace.name, PLACE, Project.name, SessionDefaultsKind.name];
+
+/** Pi > Team, where Anna is an Editor making `MAKES`. */
+const TREE: StandInPlace = {
+	workspace: PI,
+	kind: ids.kind("pi.things.pi"),
+	name: "Root",
+	children: [{ workspace: TEAM, kind: PLACE, name: "Team", ticks: ["move", "rename", "hide"], makes: MAKES }],
+};
+
+let page: PageStandIns | undefined;
+
+afterEach(async () => {
+	const opened = page;
+	page = undefined;
+	if (opened === undefined) return;
+	try {
+		assert.deepEqual(opened.errors, []);
+	} finally {
+		await opened.close(context);
+	}
+});
+
+/** The probe `probe` with `params` at Team; a make refused, as the things layer refuses one `makes` no longer offers. */
+async function opened(probe: string, params: Readonly<Record<string, string>> = {}): Promise<PageStandIns> {
+	page = await thingsProbe(probe, params, {
+		tree: TREE,
+		kinds: [NotesKind, SessionDefaultsKind],
+		workspaceKinds: [SessionWorkspace, Project],
+		// A place's title, make form and Recommended (the places test plugin's); a session made where the coding app
+		// starts one (its `MakeElsewhere`); the session defaults' title and form; the registries they contribute to.
+		facets: [PLACES_PAGE],
+		builtIns: ["coding", "sessions", "transcript", "mentions", "preferences"],
+		answers: ({ method }) =>
+			method === "makeThing" || method === "makeWorkspace"
+				? Promise.reject(invalid("args", "test: not offered here"))
+				: undefined,
+	});
+	return page;
+}
+
+/** The element `selector` finds, once there. */
+function present(selector: string): Promise<HTMLElement> {
+	return waitFor(() => {
+		const found = document.querySelector<HTMLElement>(selector);
+		assert.ok(found !== null, `${selector} there`);
+		return found;
+	});
+}
+
+/** Clicks what `selector` finds, once there. */
+async function press(selector: string): Promise<void> {
+	await page!.user.click(await present(selector));
+}
+
+/** The kinds `part` lists, in order. */
+const listed = (part: string) =>
+	[...document.querySelectorAll<HTMLElement>(`${part} [data-things-make]`)].map((row) => row.dataset.thingsMake);
+
+/** Types `text` into the sheet's search, as it is. */
+async function search(text: string): Promise<void> {
+	const field = await present("[data-things-add-query]");
+	await page!.user.clear(field);
+	await page!.user.type(field, text);
+}
+
+describe("the add sheet's steps on stand-ins", () => {
+	it("lists Recommended, then Places and Things apart; one search over both, kept; All kinds goes back; Back closes it", async () => {
+		await opened("add");
+		await present("[data-things-recommended] [data-things-make]");
+		assert.deepEqual(listed("[data-things-recommended]"), [NotesKind.name, SessionWorkspace.name, PLACE]);
+		// Places and Things: what else the Editor may make here, each kind once (what Recommended shows, they leave out).
+		const places = listed("[data-things-places]");
+		assert.ok(places.includes(Project.name) && !places.includes(PLACE), places.join());
+		assert.ok(!listed("[data-things-things]").includes(NotesKind.name), "notes once, in Recommended");
+		await search("ses");
+		await waitFor(() => assert.deepEqual(listed("[data-things-recommended]"), [SessionWorkspace.name]));
+		assert.deepEqual(listed("[data-things-places]"), [], "no place kind matches");
+		await search("place");
+		await waitFor(() => assert.equal(listed("[data-things-recommended]")[0], PLACE));
+		await press(`[data-things-recommended] [data-things-make="${PLACE}"]`);
+		await present(`[data-things-make-step="${PLACE}"]`);
+		assert.equal(document.querySelector("[data-things-make-back]")?.textContent, "All kinds");
+		await press("[data-things-make-back]");
+		await present("[data-things-make-choices]");
+		// The search kept across the steps.
+		assert.equal(document.querySelector<HTMLInputElement>("[data-things-add-query]")?.value, "place");
+		// Back closes the sheet whatever step it shows.
+		await press(`[data-things-recommended] [data-things-make="${PLACE}"]`);
+		await present(`[data-things-make-step="${PLACE}"]`);
+		page!.back();
+		await waitFor(() => assert.ok(document.querySelector("[data-sheet-frame]") === null, "closed"));
+	});
+
+	it("goes, for a session, to where the coding app makes one: no make step, the sheet closed", async () => {
+		await opened("add");
+		await press(`[data-things-recommended] [data-things-make="${SessionWorkspace.name}"]`);
+		await waitFor(() => assert.ok(page!.history.url.includes("/~new/"), "the start screen"));
+		await waitFor(() => assert.ok(document.querySelector("[data-sheet-frame]") === null, "closed"));
+		assert.ok(document.querySelector("[data-things-make-step]") === null, "no make step");
+	});
+
+	it("keeps its form and shows the refusal when its kind leaves makes meanwhile (the last override kind made elsewhere)", async () => {
+		await opened("add-start", { start: SessionDefaultsKind.name });
+		await present("[data-things-add-thing] [data-things-make-go]:not([disabled])");
+		// Another page makes Team's Defaults first: Defaults leaves `makes`.
+		page!.behavior.setMakes(
+			TEAM,
+			MAKES.filter((kind) => kind !== SessionDefaultsKind.name),
+		);
+		await press("[data-things-add-thing] [data-things-make-go]:not([disabled])");
+		await present(`[data-things-make-step="${SessionDefaultsKind.name}"] [data-error-line]`);
+	});
+});

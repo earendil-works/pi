@@ -1,9 +1,7 @@
-// The `file` mention type (ERNDL-710, target §6 and §18 "Mentions"): a file or a folder on a machine, by its full path.
-// Shared by the page side (`file-mention-web.tsx`: the `@` source over `Files.search`, the side pane as where a click
-// goes) and the worker side (`file-expansion.ts`: what the model reads, through the conversation's tools'
-// environment). A subject is addressable as it is: its machine one plain segment of the address, its path absolute
-// with no `.`, `..` or empty names, so the pane's piece (`~side/pi.files.file/<machine>/<names…>`) is the subject's
-// own, never one the address's normalization moves to another machine or folder (`file-open.ts`). Data only.
+// The `file` mention type (target §6 and §18 "Mentions"): a file or a folder on a machine, by its full path.
+// Data only, shared by the page and the worker side. A subject is addressable as it is (its machine one plain segment,
+// its path absolute with no `.`, `..` or empty names), so the pane's piece is the subject's own, never one the
+// address's normalization moves to another machine or folder.
 
 import { obj, PLACED_PATH_PATTERN, type Static, str } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";

@@ -1,9 +1,5 @@
-// The things plugin's web facet: the page's components behind `/v1/web`'s tokens (target §18, §21: Settings, an app's
-// "can't show" screen, Share, the add dialog, the manage dialog, the from label, the invite dialog, the move dialog and
-// its notice, the sheet frame, the row and confirm sheets, a person's details, the settings rows, the failure line,
-// "Not available", the picker shell, the titles and the title row, and the views' hosts `PageView` and `HostedView`),
-// the views of persons and groups (`pi.things.person`, `pi.things.group`: the person and group pages, target §10). The
-// registries these and every kind's page parts meet in are the base's (`src/things/page-registries.ts`).
+// The things plugin's web facet: the page's components behind `/v1/web`'s tokens (target §18, §21) and the views of
+// persons and groups (target §10).
 
 import {
 	defineFacet,
@@ -19,13 +15,11 @@ import {
 	AddThing,
 	AppCannotShow,
 	CheckRow,
-	ChoiceList,
 	ChoiceRow,
 	Components,
 	ConfirmSheet,
 	componentOf,
 	ErrorLine,
-	FromLabel,
 	groupView,
 	HereRows,
 	HostedView,
@@ -33,11 +27,9 @@ import {
 	Invite,
 	ManageDialog,
 	MoveDialog,
-	MovedNotice,
 	NotAvailable,
 	PageView,
 	PersonDetails,
-	PersonName,
 	PickerShell,
 	PickRow,
 	PrivateChoice,
@@ -48,6 +40,7 @@ import {
 	RowSheet,
 	SearchField,
 	Settings,
+	SettingsPath,
 	Share,
 	SheetFrame,
 	SwitchRow,
@@ -57,6 +50,7 @@ import {
 	ValueRow,
 	WorkspaceTitle,
 } from "@earendil-works/p4/v1/web";
+import { FromLabel, PersonName } from "@earendil-works/p4/v1/web/kit";
 import { AddThing as AddThingView } from "./add-thing.tsx";
 import { AppCannotShowView } from "./app-cannot-show.tsx";
 import { ErrorLine as ErrorLineView } from "./error-line.tsx";
@@ -66,7 +60,6 @@ import { HostedViewPart } from "./hosted-view.tsx";
 import { Invite as InviteView } from "./invite-dialog.tsx";
 import { ManageDialog as ManageDialogView } from "./manage-dialog.tsx";
 import { MoveDialog as MoveDialogView } from "./move-dialog.tsx";
-import { MovedNotice as MovedNoticeView } from "./moved-notice.tsx";
 import { NotAvailable as NotAvailableView } from "./not-available.tsx";
 import { page } from "./page-messages.ts";
 import { PageViewPart } from "./page-view.tsx";
@@ -76,6 +69,7 @@ import { PickerShell as PickerShellView } from "./picker-shell.tsx";
 import { PrivateChoice as PrivateChoiceView } from "./private-choice.tsx";
 import { ConfirmSheet as ConfirmSheetView, RowSheetView } from "./row-sheet.tsx";
 import * as rows from "./rows.tsx";
+import { SettingsPath as SettingsPathView } from "./settings-path.tsx";
 import { Settings as SettingsView } from "./settings-view.tsx";
 import { ShareRows } from "./share-rows.tsx";
 import { FramedSheet } from "./sheet-frame.tsx";
@@ -102,7 +96,6 @@ export default defineFacet((_host, self) => {
 		componentOf(PersonDetails, PersonDetailsView),
 		componentOf(PersonName, PersonNameView),
 		componentOf(MoveDialog, MoveDialogView),
-		componentOf(MovedNotice, MovedNoticeView),
 		componentOf(HostedView, HostedViewPart),
 		componentOf(HereRows, HereRowsView),
 		componentOf(PageView, PageViewPart),
@@ -111,6 +104,7 @@ export default defineFacet((_host, self) => {
 		componentOf(PickerShell, PickerShellView),
 		componentOf(ThingTitle, ThingTitleView),
 		componentOf(WorkspaceTitle, WorkspaceTitleView),
+		componentOf(SettingsPath, SettingsPathView),
 		componentOf(TitleRow, TitleRowView),
 		componentOf(RowList, rows.RowList),
 		componentOf(RowHeading, rows.RowHeading),
@@ -122,7 +116,6 @@ export default defineFacet((_host, self) => {
 		componentOf(InputRow, rows.InputRow),
 		componentOf(TextRow, rows.TextRow),
 		componentOf(ActionRow, rows.ActionRow),
-		componentOf(ChoiceList, rows.ChoiceList),
 		componentOf(ChoiceRow, rows.ChoiceRow),
 		componentOf(SearchField, rows.SearchField),
 	]);

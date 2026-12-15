@@ -1,30 +1,10 @@
-// A thing's Settings face (target §18 `Settings`, a thing's branch): one list of rows (`rows.tsx`), desktop and phone
-// alike, every control applying on change (no Save anywhere). What it shows around the kind's part is the kind's face
-// (`useThingFaces`: Share, and the Manage rows that make sense for the kind) and what its host offers (`manage`).
-// - The way up: "‹ <place> Settings", the place it is seen from (`SettingsUp`).
-// - The head: its kind's icon, its name as the title (tapped, a text field in place where the workspace gives Rename:
-//   Enter or leaving it saves, Escape cancels), "<kind> · in <place>" or "<kind> · from <place>", and the kind's status
-//   line where it gives one (`thingPage`'s `Status`).
-// - From above: the lines over the part: "From Pi · read only here" with Override here for a shown one of an `override`
-//   kind the reader's `makes` offers here, and its Hide switch for a Hide holder, any kind ("From Pi · Hide here"; a
-//   hidden one turns it back); then "Edit where it lives ›", opening its Settings face at its place (in the same app),
-//   where the reader may see it there.
-// - A fixed thing living here: the one 🔒 line saying why it can't be removed or moved, right under the head.
-// - The kind's Settings part (`ThingPart`), read only for a thing from above.
-// - Share (`ShareRows`), where the kind's face shows it: its parties, then Add people and Invite link for a Share
-//   holder, then its open invite links.
-// - Manage, for a thing living here and not fixed, each row where the reader's ticks give it: Rename (Rename's tick,
-//   let in, while a renamable title of the thing shows in the scope around the face: it starts that title's edit in
-//   place, the face's head or the host's `ThingTitle`; `title-scope.ts`), then where the host offers it and the kind's
-//   face allows it (Move, Delete): Opens with (a kind with two views or more), Move…, Delete in the danger colour; no
-//   heading when none shows.
-// A thing the reader isn't let in on (its row on a place's face opens this face too) shows the head, the 🔒 line of a
-// fixed one, and Share and Manage where they apply: nothing of its kind, never a "no access" mark.
-// Titled by its host (`titled: "host"`: the coding app's header names it with `ThingTitle`, the same title renamed in
-// place, in a `ThingTitleScope` around both), the face has no head: the kind's status line alone comes first, after
-// the way up. With its own head the face is the scope its head and its Rename row meet in.
-// The face shows at once, whole: hidden while its parts load (the kind's part and status line, each drawn by its own
-// plugin once its hold answers, and Share's list), at most `DRAW_WAIT_MS`, so it never arrives in stages.
+// A thing's Settings face (target §18 `Settings`, a thing's branch): one list of rows, each control applying on change.
+// A thing the reader isn't let in on shows the head, the 🔒 line of a fixed one, and Share and Manage where they apply:
+// nothing of its kind, never a "no access" mark. Titled by its host, the face has no head; with its own head the face
+// is the scope its head and its Rename row meet in (`title-scope.ts`).
+//
+// The face shows at once, whole: hidden while its parts load (each drawn by its own plugin once its hold answers), at
+// most `DRAW_WAIT_MS`, so it never arrives in stages.
 
 import { Button, ButtonLink, Switch, Text } from "@earendil-works/elanor-react";
 import {
@@ -47,8 +27,6 @@ import {
 	RowList,
 	RowNote,
 	type SettingsManage,
-	type ThingFaceShown,
-	ThingPages,
 	ThingPart,
 	useAction,
 	useKindIcon,
@@ -57,10 +35,10 @@ import {
 	useMessages,
 	useNames,
 	useRegistry,
-	useThingFaces,
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
+import { type ThingFaceShown, ThingPages, useThingFaces } from "@earendil-works/p4/v1/web/kit";
 import { type RefObject, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SettingsNavigation, ThingTitleScope, useThingTitleScope } from "./contract.web.ts";
 import { ErrorLine } from "./error-line.tsx";
@@ -102,7 +80,7 @@ function Face({
 	readonly titled: "host" | undefined;
 	readonly manage: readonly SettingsManage[];
 }) {
-	const located = useLocate({ workspace, thing });
+	const located = useLocate({ kind: "thing", workspace, thing });
 	if (located.kind !== "ready") return null;
 	const row = locatedThing(located);
 	if (row === undefined) return null;
@@ -300,14 +278,8 @@ function FromLine({
 	const place = placeName(path, row.from, names);
 	// Override here only where `makes` offers the kind (none in a session for session defaults, `appliesOnlyBelow`).
 	const overrideLine = kind.override && !row.hidden && makes !== undefined && mayMake(makes, { name: row.kind });
-	const home = <EditWhereItLives from={row.from} thing={row.thing} />;
-	if (!overrideLine && hide === undefined)
-		return (
-			<>
-				<RowNote>{t("readOnlyFrom", place)}</RowNote>
-				{home}
-			</>
-		);
+	// One tree whatever the lines: "Edit where it lives" keeps its place (and its element) as the hold of the place
+	// answers and Hide or Override here appear.
 	return (
 		<>
 			{overrideLine ? (
@@ -327,7 +299,11 @@ function FromLine({
 					{t("readOnlyFrom", place)}
 				</RowNote>
 			) : null}
-			{hide === undefined ? null : (
+			{hide === undefined ? (
+				overrideLine ? null : (
+					<RowNote>{t("readOnlyFrom", place)}</RowNote>
+				)
+			) : (
 				<RowNote
 					data={{ "data-things-from-line": "hide" }}
 					end={
@@ -347,7 +323,7 @@ function FromLine({
 					{overrideLine ? t("hideHere") : t("hideFrom", place)}
 				</RowNote>
 			)}
-			{home}
+			<EditWhereItLives from={row.from} thing={row.thing} />
 			<ErrorLine text={action.error} />
 			{overriding ? (
 				<AddThing
@@ -371,7 +347,7 @@ function FromLine({
 function EditWhereItLives({ from, thing }: { readonly from: WorkspaceId; readonly thing: ThingId }) {
 	const { t } = useMessages(page);
 	const links = useLinks();
-	const home = useLocate({ workspace: from, thing });
+	const home = useLocate({ kind: "thing", workspace: from, thing });
 	if (home.kind !== "ready") return null;
 	return (
 		<ButtonLink

@@ -20,6 +20,8 @@ export const page = thingsPlugin.messages(
 			// Opens with's default where an Opens with above names an app (it holds below), and its two groups.
 			opensWithAbove: (app: string) => `Inherited: ${app}`,
 			settings: "Settings",
+			// The Settings path's menu of the places above, folded (`settings-path.tsx`).
+			settingsPath: "Settings path",
 			settingsOf: (name: string) => `Settings of ${name}`,
 			// The Settings face's way up: the Settings of the place it is seen from, or of a place's parent.
 			settingsUp: (place: string) => `${place} Settings`,
@@ -345,8 +347,6 @@ export const page = thingsPlugin.messages(
 			moveChoices: (count: number, what: string, thing: string) => `${what}: ${count} here use ${thing}`,
 			moveUnseenThing: "a thing you can't see",
 			moveArchivedLeftOut: "Archived places below aren't counted.",
-			movedTo: (name: string, to: string) => `${name} moved to ${to}`,
-			moveUndo: "Undo",
 			// A thing row's ⋯, opening its sheet (its tap opens its Settings face or the thing).
 			rowActions: (name: string) => `Actions for ${name}`,
 		},

@@ -1,8 +1,5 @@
-// The sign-in plugin's contract for server code (`@earendil-works/p4/v1/server/sign-in`, target §10): `SignIns` (the
-// sign-ins: one row each, a token `<id>.<secret>` whose secret is kept only as its hash), `SignInFlow` (what a provider
-// calls once someone proved who they are: an identity to a person, a sign-in issued) and `SignInProviders` (the
-// registry each provider contributes its title and routes to, served under `/_p4/sign-in/<name>/`). Server code only:
-// none of them checks a caller.
+// The sign-in plugin's contract for server code (`@earendil-works/p4/v1/server/sign-in`, target §10).
+// A token is `<id>.<secret>`, its secret kept only as its hash. Server code only: none of them checks a caller.
 
 import type { Ctx } from "@earendil-works/p4/v1";
 import {
@@ -63,7 +60,6 @@ export type UrlTokenLasts = Static<typeof UrlTokenLasts>;
  * element's reads).
  */
 export const SignIns = signInPlugin.local("sign-ins", {
-	// 2: `people`.
 	version: 2,
 	params: {},
 	members: {

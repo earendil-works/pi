@@ -1,11 +1,7 @@
-// Testing Library's waits on page stand-ins (`waitFor`, `findBy…`, and every call of user-event's, which runs through
-// the same wrapper) named as `within` names a wait (`../waits.ts`): each is kept for the case whose body begins it
-// while it is pending, as its call site in the test file and that line's source (a wrapped call's next lines too), and
-// its callers there (`at plugins/notes/test/notes-view.test.tsx:110: await waitFor(() => …)`), so a case that times out
-// prints the waits it still waits for, the last where it stopped; a wait that answered or failed is forgotten. The
-// call site is read only then: the wait keeps its stack as text (a string holds no frame's objects). No deadline
-// (testing.md rule 3): the case's timeout is the guard. A wait that timed out goes on until the process ends (Testing
-// Library has no way to stop one), which the stand-ins' `--test-force-exit` ends.
+// Testing Library's waits on page stand-ins, named as `within` names a wait, so a case that times out prints the waits
+// it still waits for, the last where it stopped. A wait keeps its stack as text (holding no frame's objects); its call
+// site is read only then. No deadline (testing.md rule 3): the case's timeout is the guard. A timed-out wait goes on
+// until the process ends (Testing Library cannot stop one), which the stand-ins' `--test-force-exit` ends.
 
 import { readFileSync } from "node:fs";
 import { relative } from "node:path";
@@ -50,8 +46,8 @@ function callSite(stack: string): string {
 
 /**
  * The source at line `number` of `path`: that line, and the lines after it while its brackets stay open (a call the
- * formatter wrapped: `await waitFor(() =>` and its assertion), at most five, joined and cut at 200 characters (`""` when
- * the file can't be read).
+ * formatter wrapped: `await waitFor(() =>` and its assertion), at most five, joined and cut at 200 characters (`""`
+ * when the file can't be read).
  */
 function sourceLine(path: string, number: number): string {
 	let lines: string[];

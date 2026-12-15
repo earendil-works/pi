@@ -1,6 +1,5 @@
-// What a terminal tool's card reads from a call: its short line ("send 1: C-c", "open dev: npm run dev", "read 1 until
-// /tick 6/") from its arguments, and the terminal it used from its `details` (the tools' `{ terminal, window }`). Both
-// are a model's or a stored result's data: read field by field.
+// What a terminal tool's card reads from a call: its short line ("send 1: C-c") and the terminal it used.
+// Both are a model's or a stored result's data: read field by field.
 
 import { checkValue, type JsonObject, type JsonValue } from "@earendil-works/p4/v1";
 import type { CardArgs } from "@earendil-works/p4/v1/web/transcript";

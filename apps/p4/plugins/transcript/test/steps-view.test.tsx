@@ -105,9 +105,6 @@ describe("the steps view's run", () => {
 			conversation: ids.conversation("1"),
 		} as unknown as TranscriptShared;
 		const page = await pageStandIns({}, context);
-		// Elanor's parts add listeners with an AbortSignal: jsdom takes only its own realm's.
-		const nativeAbort = globalThis.AbortController;
-		globalThis.AbortController = window.AbortController;
 		try {
 			page.render(
 				<TranscriptContext value={shared}>
@@ -134,7 +131,6 @@ describe("the steps view's run", () => {
 			assert.deepEqual(page.errors, []);
 		} finally {
 			await page.close(context);
-			globalThis.AbortController = nativeAbort;
 		}
 	});
 
@@ -160,8 +156,6 @@ describe("the steps view's run", () => {
 			conversation: ids.conversation("1"),
 		} as unknown as TranscriptShared;
 		const page = await pageStandIns({}, context);
-		const nativeAbort = globalThis.AbortController;
-		globalThis.AbortController = window.AbortController;
 		try {
 			page.render(
 				<TranscriptContext value={shared}>
@@ -175,7 +169,6 @@ describe("the steps view's run", () => {
 			assert.deepEqual(page.errors, []);
 		} finally {
 			await page.close(context);
-			globalThis.AbortController = nativeAbort;
 		}
 	});
 });

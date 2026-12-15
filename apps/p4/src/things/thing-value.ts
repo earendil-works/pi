@@ -1,11 +1,8 @@
-// A thing value (target §4, "A value per thing"): one stored value per thing of a kind, for a kind that needs no store
-// of its own (a counter's count). `<plugin>Plugin.thingValue` declares it; `thingServer(host, Kind, { values })` serves
-// its owner, a host-lifetime `local` named after the value that keeps one persisted keyed document per thing (the key
-// its id) and checks no caller (the kind's ticks decide who reaches `update`); and the kind's `deleted` retires the
-// thing's key, so a kind writes no hook for it. A kind's object reads and writes it through `Value.at(self, thing)` in
-// its factory. `update`'s function runs in the owner's own transaction, on its line: a function is no argument a
-// contract can carry, so the owner hands its writer to the kind's objects through `ThingValueWriters`, this module's
-// registry, which no plugin sees.
+// A thing value (target §4, "A value per thing"): one stored value per thing, for a kind needing no store of its own.
+// Its owner checks no caller: the kind's ticks decide who reaches `update`. The kind's `deleted` retires the thing's
+// key, so a kind writes no hook for it. `update`'s function runs in the owner's own
+// transaction, but a function is no argument a contract can carry, so the owner hands its writer to the kind's objects
+// through `ThingValueWriters`, a registry no plugin sees.
 
 import {
 	ChordError,
@@ -31,7 +28,7 @@ import type { IdOf, ThingKind } from "./kind.ts";
 import type { Deleted } from "./lifecycle.ts";
 import { thingsPlugin } from "./plugin.ts";
 
-/** What `<plugin>Plugin.thingValue` takes: the value's version, schema, its value before the first write, `migrate`. */
+/** What `<plugin>Plugin.thingValue` takes. */
 export type ThingValueOptions<T extends JsonValue> = {
 	/** The stored value's version: a schema change is a higher one with `migrate` (data.md). */
 	readonly version: number;

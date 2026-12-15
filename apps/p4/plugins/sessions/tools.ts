@@ -1,11 +1,8 @@
-// The sessions plugin's tools for a session's agents (target §6, §9, §20). Session defaults (`pi__sessions__defaults`)
-// are an acting override kind: `make` makes an Override here at a place (Admin there for agents), never in a session
-// (they shape only sessions made below their place: `appliesOnlyBelow`), starting from the defaults in effect there
-// with the given fields replacing them (a location placed first, through the environment the agents get on its
-// machine: one make, nothing made when it can't be placed); `read` and `edit` act on one by id, opened for the call
-// (`getThingWith`), Edit an agent's only at Admin; `edit` changes only the fields given, in the store's commit
-// (`setFields`), so a script's edits at once all hold. Nothing is held for them. The session kind's own tools
-// (`pi__sessions__session`: make, read, edit; where the agents work is `edit`'s `location`) are `session-tools.ts`'s.
+// The sessions plugin's tools for a session's agents (target §6, §9, §20): session defaults' (the session kind's own
+// are `session-tools.ts`'s). Session defaults are never made in a session: they shape only sessions made below their
+// place. Agents make one only with Admin there, and edit an agent's only at Admin. A location is placed first, so the
+// make is one write and nothing is made when it can't be placed. `edit` changes only the fields given, in the store's
+// commit, so a script's edits at once all hold. Nothing is held for them.
 
 import {
 	agentTool,

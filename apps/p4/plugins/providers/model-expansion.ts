@@ -1,11 +1,7 @@
-// The model choice's mention types on the session's worker (target §6, "Mentions"): what the model reads of a mentioned
-// model and of a mentioned thinking level. A model is readable while the session's model providers offer it to its
-// agents now (`SessionModels.definition`, held for the call as the session's worker and asked once its list is complete:
-// a provider the agents may not Use, or a model it no longer offers, is refused `NOT_OFFERED`, so the mention is
-// unavailable, saying why (`NOT_OFFERED_REASON`), and no id reaches the model; the composer's check takes at most
-// `CHECK_MS`). Its block carries the ids a `ModelChoice` takes with the names people know, each name cut to `NAME_MAX`
-// (`<mention … provider model name providerName …/>`), no content. A thinking level is always readable: it names no
-// thing, and the harness clamps it to the model it is used with; its block carries the level.
+// The model choice's mention types on the session's worker (target §6, "Mentions"): what the model reads of them.
+// A model is readable only while the session's model providers offer it to its agents now; otherwise it is refused
+// `NOT_OFFERED`, the mention is unavailable saying why, and no id reaches the model. A thinking level is always
+// readable: it names no thing, and the harness clamps it to the model it is used with.
 
 import {
 	type Context,

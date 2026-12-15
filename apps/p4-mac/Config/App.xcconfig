@@ -24,6 +24,11 @@ INFOPLIST_FILE = App/Info.plist
 // xcconfig comment.
 PI_FEED_URL =
 PI_SPARKLE_PUBLIC_KEY =
+// The checkout a Debug build runs p4 from to list this Mac's Pis (PiKit's P4Command.swift, its Info.plist's
+// PiCheckout): a Debug build carries no runtime, and is built from a checkout of this repository. Empty in a Release
+// build, which runs its runtime copy's p4 and names no folder of the machine it was built on.
+PI_CHECKOUT =
+PI_CHECKOUT[config=Debug] = $(SRCROOT)/../..
 // Sparkle.framework is embedded in Contents/Frameworks.
 LD_RUNPATH_SEARCH_PATHS = @executable_path/../Frameworks
 ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon

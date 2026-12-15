@@ -27,3 +27,12 @@
 .dot[data-ok] {
 	background: var(--semantic-color-icon-positive);
 }
+
+/* The last refresh's time, beside its Refresh button: secondary text, cut short on a narrow screen. */
+.refreshed {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--semantic-color-text-secondary);
+}

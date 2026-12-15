@@ -1,9 +1,9 @@
-// Composer mentions on page stand-ins (`mentions/test/web.test.tsx`), the world `mentions-world.ts` makes in a browser:
+// Composer mentions on page stand-ins (`mentions/test/web.stand-ins.test.tsx`), the world `mentions-world.ts` makes in a browser:
 // Anna in Team, Leo beside her, a session "Deploy fix" in Team with its agent, a card in Team; the mentions plugin's
 // and the providers' real page facets, the mention probes' (`test/plugins/mention-probe`, `-2`, `mention-kind`), under
-// their folders' names so the groups take the plugin order they take there. Served for the composer's sources: the
-// session's people (`ShareList`), the places Anna has a role in (`RolePlaces`), the session's models (none unless a
-// case gives them, `sessionModels`); and a people list that fails, for the sources' own cases.
+// their folders' names so the groups take the plugin order they take there. Seeded for the composer's sources: Team's
+// and the session's people (`ShareList`), Anna's own role in Team (`RolePlaces`: Team and the session below it); served:
+// the session's models (none unless a case gives them, `sessionModels`).
 
 import {
 	allow,
@@ -12,9 +12,7 @@ import {
 	ordered,
 	type PersonId,
 	partyKey,
-	RolePlaceRow,
-	RolePlaces,
-	ShareRow,
+	type ShareRow,
 	sessionOf,
 } from "@earendil-works/p4/v1";
 import { ListedProvider, SessionModels } from "@earendil-works/p4/v1/providers";
@@ -29,7 +27,6 @@ import {
 	standInRows,
 } from "@earendil-works/p4/v1/testing/page";
 import { Place } from "../src/api/v1/testing/places/contract.ts";
-import { ShareList } from "../src/things/lists.ts";
 import { Pi } from "../src/things/workspace.ts";
 import { CardKind } from "./plugins/mention-kind/contract.ts";
 import mentionKind from "./plugins/mention-kind/web.tsx";
@@ -59,9 +56,8 @@ function person(person: PersonId, name: string): ShareRow {
 		by: { kind: "system", as: "maker" },
 		set: "editor",
 		rowHere: false,
-		inherited: null,
-		whenPrivate: null,
 		opens: true,
+		extrasHere: [],
 		owner: false,
 	};
 }
@@ -74,42 +70,6 @@ const AGENTS: ShareRow = {
 	name: "",
 	unnamed: true,
 };
-
-/** The people list's order: by party, as the things layer keys it. */
-const People = ordered(ShareRow, { key: ["partyKey"] });
-
-/** The places list's order: by workspace. */
-const Places = ordered(RolePlaceRow, { key: ["workspace"] });
-
-/** The composer's sources' lists: the session's people and agents, Anna's places. */
-function served(): StandIn[] {
-	const people = standInRows("mention-people", People, [person(ANNA, "Anna"), person(LEO, "Leo"), AGENTS]);
-	const places = standInRows("mention-places", Places, [
-		{ workspace: TEAM, kind: Place.name, name: "Team", role: "editor", path: [{ workspace: PI, name: "Root" }] },
-	]);
-	return [
-		people,
-		places,
-		{
-			serve: (host) => {
-				host.serve(
-					ShareList,
-					(_params, _principal, _admitted, self) => ({ list: people.list(self, "list").value }),
-					{
-						admit: () => constant(allow({})),
-					},
-				);
-				host.serve(
-					RolePlaces,
-					(_params, _principal, _admitted, self) => ({ list: places.list(self, "list").value }),
-					{
-						admit: () => constant(allow({})),
-					},
-				);
-			},
-		},
-	];
-}
 
 /** The session's models when a case gives none: no provider. */
 function noModels(): StandIn {
@@ -132,18 +92,6 @@ function noModels(): StandIn {
 		},
 	};
 }
-
-/** The session's people list, failing: its factory throws (`plugins/mentions/test/sources.test.tsx`). */
-export const FAILING_PEOPLE: StandIn = {
-	serve: (host) =>
-		host.serve(
-			ShareList,
-			() => {
-				throw new Error("the people list broke");
-			},
-			{ admit: () => constant(allow({})) },
-		),
-};
 
 /**
  * What a plugin's composer cases add to the world: built-ins whose page facets load beside the composer's (a mention
@@ -183,6 +131,9 @@ export function mentionsStandIns(
 						workspace: TEAM,
 						kind: Place.name,
 						name: "Team",
+						// Anna's own role: the places list's (`RolePlaces`) row, and the session's below it.
+						role: "editor",
+						people: [person(ANNA, "Anna"), person(LEO, "Leo")],
 						things: [
 							{ thing: CARD, kind: CardKind.name, name: "Card", ticks: ["read"] },
 							...(adds.teamThings ?? []),
@@ -192,12 +143,15 @@ export function mentionsStandIns(
 								workspace: SESSION_PLACE,
 								kind: SessionWorkspace.name,
 								name: "Deploy fix",
+								people: [person(ANNA, "Anna"), person(LEO, "Leo"), AGENTS],
 								things: adds.sessionThings ?? [],
 							},
 						],
 					},
 				],
 			},
+			// Team's kind as the server views it: the places a mention names are of the workspace kinds that hold places.
+			workspaceKinds: [Place],
 			builtIns: ["things", "preferences", "transcript", "mentions", "providers", ...(adds.builtIns ?? [])],
 			facets: [
 				...(adds.probes === false
@@ -209,7 +163,7 @@ export function mentionsStandIns(
 						]),
 				...(adds.facets ?? []),
 			],
-			serve: [...served(), adds.sessionModels ?? noModels(), ...(adds.serve ?? [])],
+			serve: [adds.sessionModels ?? noModels(), ...(adds.serve ?? [])],
 			viewport,
 			...options,
 		},
@@ -220,6 +174,11 @@ export function mentionsStandIns(
 /** Where the session's composer writes. */
 export const WHERE = { workspace: SESSION_PLACE, session: SESSION } as const;
 
-/** The composer's draft key of the session's main conversation, and the key it is stored under for Anna. */
+/** The composer's draft key of the session's main conversation. */
 export const DRAFT = `${SESSION}/1`;
-export const draftKey = (name: string) => `pi.transcript.composer:${ANNA}:${name}`;
+
+/** Anna's draft `name` stored as `draft`: the page's storage as the transcript's stored page slot `draft` keeps it. */
+export function storedDraft(name: string, draft: unknown): Readonly<Record<string, string>> {
+	const record = JSON.stringify({ version: 1, lastUse: 1, value: draft, evict: "last" });
+	return { [`pi.page-slot:${ANNA}:pi.transcript.draft:${ANNA}:${name}`]: record };
+}

@@ -2,7 +2,7 @@
 // the ones after it (the address's view, Opens with, its kind's own views, the all-workspace views offered on its kind,
 // those offered on every kind, Settings); an asked id counts only where it is offered (a view offered on other kinds
 // is not); inside a host a view that never nests is skipped at every step. A thing: asked, Opens with, its kind's
-// first, its interface's first, Settings. A person or group: asked, the first, else none. The view choices (Opens
+// first, Settings. A person or group: asked, the first, else none. The view choices (Opens
 // with's list): each id once, in the order's order.
 
 import assert from "node:assert/strict";
@@ -36,6 +36,7 @@ function entry<P>(view: string, nests = true): HostedEntry<P> {
 		route: undefined,
 		area: "main",
 		nests,
+		keepMounted: false,
 	};
 }
 
@@ -129,18 +130,14 @@ describe("the view choices", () => {
 describe("the order of a thing", () => {
 	const own = entry<HostedThingProps>("pi.notes.notes");
 	const other = entry<HostedThingProps>("notes.full");
-	const shared = entry<HostedThingProps>("machines.status");
 
-	it("takes asked, Opens with, its kind's first, its interface's first, Settings", () => {
-		const thing = { asked: "machines.status", opensWith: "notes.full", own: [own, other], shared: [shared] };
-		assert.equal(picked(orderThing(thing)), "machines.status");
-		assert.equal(picked(orderThing({ ...thing, asked: undefined })), "notes.full");
+	it("takes asked, Opens with, its kind's first, Settings", () => {
+		const thing = { asked: "notes.full", opensWith: "pi.notes.notes", own: [own, other] };
+		assert.equal(picked(orderThing(thing)), "notes.full");
+		assert.equal(picked(orderThing({ ...thing, asked: undefined, opensWith: "notes.full" })), "notes.full");
 		assert.equal(picked(orderThing({ ...thing, asked: undefined, opensWith: null })), "pi.notes.notes");
-		assert.equal(
-			picked(orderThing({ asked: undefined, opensWith: null, own: [], shared: [shared] })),
-			"machines.status",
-		);
-		assert.equal(picked(orderThing({ asked: undefined, opensWith: null, own: [], shared: [] })), "settings");
+		assert.equal(picked(orderThing({ asked: "machines.status", opensWith: null, own: [] })), "settings");
+		assert.equal(picked(orderThing({ asked: undefined, opensWith: null, own: [] })), "settings");
 	});
 });
 

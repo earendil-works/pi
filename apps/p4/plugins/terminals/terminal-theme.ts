@@ -1,6 +1,4 @@
-// A terminal's colours from the page's look: the text and canvas colours as Elanor's tokens resolve where the terminal
-// is drawn (the page's colours, which the server's `theme` message carries too), their palette (`terminal-palette.ts`,
-// light or dark by pi's TUI rule), and a watch on what changes them (the person's theme, the device's scheme).
+// A terminal's colours from the page's look, and a watch on what changes them (the person's theme, device's scheme).
 // Elanor's colours are `oklch(…)`, which a browser keeps in computed styles: they are read in every form it gives.
 
 import { oklchToRgb } from "./color-space.ts";

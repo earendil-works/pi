@@ -1,8 +1,6 @@
-// The declaration policy kinds, interfaces and workspace kinds share (target §3, §7, §8): what Chord can't know of a
-// tick, checked at declaration (a tick's name without `/`, every tick labelled, none giving `name`, a tick giving only
-// ticks its audience covers), the tick map Chord takes, and the types the
-// declarations and their next versions are written in (members, Chord's ticks, `name` on every reference, Chord's
-// `evolve` edits). Data only: kinds' and interfaces' contract files import it, on every host.
+// The declaration policy kinds, interfaces and workspace kinds share (target §3, §7, §8), and their types.
+// It checks at declaration what Chord can't know of a tick. Data only: kinds' and interfaces' contract files import
+// it, on every host.
 
 import type {
 	Contract,
@@ -66,7 +64,7 @@ export function chordTicks(
 	);
 }
 
-/** State members: schemas, `listOf`/`whileFollowed` ones followed only while watched (ERNDL-1242). */
+/** State members: schemas, `listOf`/`whileFollowed` ones followed only while watched. */
 export type States = { readonly [member: string]: Schema | Followed };
 /** Event members: the schemas of their values. */
 export type Events = { readonly [member: string]: Schema };

@@ -1,25 +1,21 @@
-// What p4's bases are, recorded so an apply names the base files that changed (a base change is never applied live: the
-// apply answers "restart needed" with the files, things-decisions 174): the page's base bundle (the inputs its build
-// read), the session workers' base (the static graph of the worker entry, as each fork loads it) and the server's own
-// code (the graph of its start script, `bootstrap`). Nothing is rebuilt or restarted live: an apply answers
-// `restartNeeded` with the files, and `p4 restart` applies them. Recorded at the first apply, or once the owner holds
-// `ControlPlugins` (`record`: a server nobody applies on or opens as the owner pays nothing), the page's build first
-// (its reads would contend with the scans; the surface builds once, so a page request's build is the one taken, with
-// the hashes of the bytes it read: an edit since is a change, an edit before any page request is in the build), each
-// scan in Chord's base child; a Node base's file edited since the server started counts as changed (`editedSince`: the
-// code loaded may be other bytes than the scan read; workers forked after the edit load the new code, those before it
-// the old), so a scan later than the start misses no edit. A failed scan is reported, kept in every apply's answer
-// (`not_compared`) and tried again at the next apply; a page base that did not build is recorded as never built
-// (restart needed until a restart). Each recording has a deadline (`BASE_RECORD_MS`), so a hung one never holds an
-// apply for good: a scan past it is killed (its base child) and kept failed, tried again at the next apply; the page's
-// build is the web surface's own (its one build, its child the surface's, which p4 does not end), so past its deadline
-// every apply stops waiting for it, answers it not compared and rolls out without the page's publish (`pageLate`: the
-// web step would wait for the same build), and its record is added if the build ever ends. The page's deadline counts
-// from the recording's start: a page request may have started the build earlier, inside Chord's web surface, which
-// tells no one when (so the first apply after such a request waits a full deadline though the build began earlier;
-// knowing the start would take a Chord change). An installed release records nothing: its code changes only by an
-// upgrade, which restarts (the app marks its shipped root installed). The supervisor (`src/supervisor.ts`) is a process
-// of its own, in none of the three bases: `p4 restart` starts a new one.
+// What p4's bases are (the page's bundle, the session workers' base, the server's own code), recorded so an apply names
+// the base files that changed: a base change is never applied live (things-decisions 174); `p4 restart` applies it.
+//
+// Recorded at the first apply or once the owner holds `ControlPlugins`: a server nobody applies on or opens as the
+// owner pays nothing. The page's build goes first, as its reads would contend with the scans; the surface builds once,
+// so a page request's build is the one taken, with the hashes of the bytes it read: an edit since is a change. A Node
+// base's file edited since the server started counts as changed (`editedSince`): the code loaded may be other bytes
+// than the scan read, so a scan later than the start misses no edit.
+//
+// Each recording has a deadline (`BASE_RECORD_MS`), so a hung one never holds an apply for good: a scan past it is
+// killed and tried again at the next apply. The page's build is the web surface's own, which p4 does not end: past its
+// deadline every apply stops waiting for it, answers it not compared and rolls out without the page's publish
+// (`pageLate`). Its deadline counts from the recording's start: Chord's web surface tells no one when a page request
+// started the build, so the first apply after such a request may wait a full deadline (knowing the start would take a
+// Chord change).
+//
+// An installed release records nothing: its code changes only by an upgrade, which restarts. The supervisor is in none
+// of the bases: `p4 restart` starts a new one.
 
 import { resolve } from "node:path";
 import { awaitWithContext, BACKGROUND_CONTEXT, type Context, withAbortSignal } from "@earendil-works/chord/context";
@@ -45,8 +41,8 @@ export type BaseRecordsOptions = {
 
 /**
  * How long one base's recording may take (the page's build, a Node base's scan) before an apply answers it not
- * compared and rolls out without it. Measured (2026-12-09): on an idle machine the page's build takes about 0.4 s and
- * each scan about 0.4 s; under the gates' load the worst seen was 50, 44 and 23 s (four copies at once, load 118). Three
+ * compared and rolls out without it. Measured: on an idle machine the page's build takes about 0.4 s and each scan
+ * about 0.4 s; under the gates' load the worst seen was 50, 44 and 23 s (four copies at once, load 118). Three
  * minutes is well above that. A hang holds an apply before its rollout for two deadlines at most: the page's build's
  * (counted once, from the recording's start, never again per apply), then the scans' (they start at the page's
  * deadline at the latest, and a scan tried again has its own).

@@ -2,7 +2,7 @@
 // (the foot sits at the window's bottom); on a phone ⚙ in the rail's drawer opens Pi's Settings face in the app taking
 // the drawer's entry (one replace); the gear from session settings to Global and back to the session through the real
 // drawer twice (phone). Its rules on page stand-ins, in milliseconds (the account menu and sheet, ⚙ in one
-// push and pressed there, none for a reader inert at Pi; the desktop's gear back to the session): `rail-foot.test.tsx`.
+// push and pressed there, none for a reader inert at Pi; the desktop's gear back to the session): `rail-foot.stand-ins.test.tsx`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

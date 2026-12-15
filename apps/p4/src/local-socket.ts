@@ -1,31 +1,22 @@
-// The data directory's sockets: `server.sock` and `supervisor.sock` are each a lock and the command's channel (one JSON
-// line each way), what the command asks over them, and how one is taken.
+// The data directory's sockets (`server.sock`, `supervisor.sock`): each a lock and the command's channel, and how one
+// is taken.
 //
-// The trust boundary is the OS user: the directory is 0700 (`files.ts`), so only the owner's user can make a socket
-// file in it or connect to one; whoever answers is a process of the owner's, and every process of that user may ask.
-// No token travels. On Windows a channel is a named pipe instead, its holder proving itself before a client asks
-// (`local-pipe.ts`); the rest of this header is the socket files' of POSIX.
+// The trust boundary is the OS user: the directory is 0700, so only the owner's user can make or connect to a socket in
+// it; every process of that user may ask, and no token travels. The start checks the directory and its immediate parent
+// only, not every ancestor. On Windows a channel is a named pipe instead (`local-pipe.ts`); the rest is POSIX's.
 //
-// Taking a socket file (D8): the taker listens on a temporary name in the same directory, then, under a short guard
-// (Chord's `processLock`), renames it into place unless a live holder answers at the path: two takers of a killed
-// holder's file cannot both win, and there is no moment without a socket at the path. A release removes the file only
-// while it is still its own (same inode). On Linux and Android the guard is an abstract socket, which any local user
-// can hold: the wait for it has a deadline and says so, never takes the socket (the file stays in the private
-// directory). Elsewhere it is a flock in a per-user directory (ERNDL-1059). A taker killed between its listen and its
-// rename leaves its temporary file (a dot-file with a random name) in the data directory: inert (nobody listens on
-// it, nobody takes it, it grants nothing) and left there, never swept by name: another starter's live temporary file
-// looks the same.
+// Taking a socket file: listen on a temporary name, then rename it into place under a short guard (Chord's
+// `processLock`) unless a live holder answers: two takers of a killed holder's file cannot both win, and the path is
+// never without a socket. A release removes the file only while it is still its own (same inode). On Linux and Android
+// the guard is an abstract socket any local user can hold, so its wait has a deadline and never takes the socket (the
+// file stays in the private directory); elsewhere a flock in a per-user directory. A taker killed before its rename
+// leaves an inert temporary file, never swept by name: another starter's live one looks the same.
 //
-// The data directory being private is what makes its sockets the owner's: the start checks the directory and its
-// immediate parent only (`files.ts`), not every ancestor (ERNDL-1059).
-//
-// A socket's path is short (`MAX_SOCKET_PATH_BYTES`), and a Pi's data directory on macOS is long
-// (`~/Library/Application Support/Pi/Pis/<name>`). A socket path longer than that is bound and connected through a
-// short link (`shortLink`): a symbolic link to the data directory in a folder private to the user (pi-env's
-// `docs/paths.md`). The socket file stays in the data directory and stays the lock; the link holds no state, and every
-// process of the user makes it again when it is missing or points elsewhere. The link's folder is trusted only in a
-// parent of the user's that no one else may change: anyone who could swap the link could have the command trust a
-// socket outside the data directory.
+// A socket's path is short (`MAX_SOCKET_PATH_BYTES`) and a data directory on macOS is long, so a longer path goes
+// through a symbolic link to the data directory in a folder private to the user (pi-env's `docs/paths.md`). The link
+// holds no state (the socket file stays the lock) and is made again when missing or wrong. Its folder is trusted only
+// in a parent no one else may change: whoever could swap the link could have the command trust a socket outside the
+// data directory.
 
 import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
@@ -536,7 +527,7 @@ async function heldAt(path: string): Promise<boolean> {
 			socket.destroy();
 			resolve(true);
 		});
-		// On macOS and the BSDs a holder whose accept queue is full refuses too (ERNDL-1059); Linux says `EAGAIN`.
+		// On macOS and the BSDs a holder whose accept queue is full refuses too; Linux says `EAGAIN`.
 		socket.once("error", (error: NodeJS.ErrnoException) => {
 			if (error.code === "ECONNREFUSED" || error.code === "ENOENT") resolve(false);
 			else reject(error);

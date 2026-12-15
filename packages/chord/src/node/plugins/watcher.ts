@@ -12,7 +12,9 @@
 // latched: raised by an entry that came or went where discovery looks and by a changed `package.json`, cleared by a
 // discovery that read every root after it. `base` names the base files that differ from what runs (`base-records.ts`).
 // A root the app marks `installed` (shipped with it, changed only by an upgrade, which restarts) and a plugin it links
-// are never watched. The marks are a JSON watchable, published at most once per microtask turn when they changed.
+// are never watched, nor is a plugin's `test/` folder once discovery found the plugin, unless a build read from it (no
+// build reads a plugin's tests; one that does has the folder watched from then on, and is built again with it
+// listed). The marks are a JSON watchable, published at most once per microtask turn when they changed.
 
 import { realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
@@ -21,7 +23,7 @@ import type { JsonValue } from "../../json.ts";
 import { type Batch, Source } from "../../state/internal.ts";
 import type { ContentReads } from "../files/content-reads.ts";
 import type { FileChanges, Layout } from "../files/file-snapshot.ts";
-import { ignored } from "../files/file-targets.ts";
+import { ignored, type ScanTarget, sameSet } from "../files/file-targets.ts";
 import { FileWatcher } from "../files/file-watcher.ts";
 import type { BaseInputs } from "./base-inputs.ts";
 import { BaseRecords } from "./base-records.ts";
@@ -38,7 +40,15 @@ import {
 	samePlugin,
 } from "./discover.ts";
 import { PackageRecords } from "./package-records.ts";
-import { type BuildView, type RunningRecord, RunningRecords, viewedPaths, viewOf } from "./running-records.ts";
+import {
+	type BuildView,
+	type RunningRecord,
+	RunningRecords,
+	testFoldersRead,
+	testsOf,
+	viewedParts,
+	viewOf,
+} from "./running-records.ts";
 import type { PluginScript } from "./runtime.ts";
 
 /**
@@ -57,9 +67,15 @@ export type DiscoverySnapshot = { readonly set: number };
 
 /**
  * What a build started from: the latched marks' count then, the file watcher's layout then (what its view is taken
- * from), and the discovery then (a plugin directory gone since means a copy of it is no longer the app's).
+ * from), the discovery then (a plugin directory gone since means a copy of it is no longer the app's), and the test
+ * folders skipped then (a build that read from one is made again: its start's layout did not list it).
  */
-export type BuildStart = { readonly since: number; readonly layout: Layout; readonly discovery: Discovery };
+export type BuildStart = {
+	readonly since: number;
+	readonly layout: Layout;
+	readonly discovery: Discovery;
+	readonly skipped: ReadonlySet<string>;
+};
 
 /** What the watcher watches and how it reports: the roots, the base code, the facet kinds, a failure to watch. */
 export type WatcherOptions = {
@@ -123,6 +139,13 @@ export class PluginWatcher extends Source {
 	#byFile = new Map<string, Plugin>();
 	/** The plugin repositories linked from outside the roots, watched as trees. */
 	#linked = new Set<string>();
+	/** The directory plugins' test folders, skipped (`#skipTests`). */
+	#tests: ReadonlySet<string> = new Set();
+	/**
+	 * The test folders a build read a file in or went through a link in: watched like any plugin folder from then on
+	 * (what a facet resolves there changes what it builds), for the watcher's life.
+	 */
+	readonly #testsRead = new Set<string>();
 	#value: PluginsState | undefined;
 	#stale = true;
 	/** The value last delivered (or seen by the first follower): a publication with the same is none. */
@@ -209,6 +232,7 @@ export class PluginWatcher extends Source {
 		if (seen !== undefined && this.#set === seen.set) this.#set = 0;
 		// Linked repositories first: their manifests' reread needs their trees held.
 		this.#watchLinked(discovery.plugins);
+		this.#skipTests(discovery.plugins);
 		this.#packages.know(discovery.plugins);
 		this.#changed();
 	}
@@ -222,26 +246,48 @@ export class PluginWatcher extends Source {
 			await this.treesScanned(context);
 			if (plugin.layout === "directory") await this.#files.listed(plugin.dir, context);
 		}
-		return { since: this.#count, layout: this.#files.layout(), discovery: this.#discovery };
+		return { since: this.#count, layout: this.#files.layout(), discovery: this.#discovery, skipped: this.#tests };
 	}
 
 	/**
 	 * The latest build of `plugin`'s facet, started as `start`, ended with `built`: a failed one gives its plugin a
 	 * latched mark until a successful build ships; a script keeps what it saw for its record, should it run: its view of
 	 * the start's layout, checked against the layout after a rescan of what the view looks at (a change made during the
-	 * build that no scan saw yet counts; one undone again before that rescan is seen by esbuild alone). Rejects at
-	 * `context`'s abort or the close while the rescan runs, keeping nothing.
+	 * build that no scan saw yet counts; one undone again before that rescan is seen by esbuild alone). A build that
+	 * read a file or went through a link in a test folder skipped at its start (`#skipTests`; another build may have
+	 * read from it since) keeps nothing: that folder is watched from now on and listed, and `again` asks for the build
+	 * once more, so its view has what resolution saw there; so does one that read from such a folder, watched already,
+	 * whose listing its start's layout lacked but the end's has (another build unskipped it just before; a folder that
+	 * stays unlisted, a link, asks for nothing). Rejects at `context`'s abort or the close while the rescan runs, keeping
+	 * nothing.
 	 */
-	async built(plugin: Plugin, built: BuiltFacet, start: BuildStart, context: Context): Promise<void> {
-		if (this.#closed) return;
+	async built(plugin: Plugin, built: BuiltFacet, start: BuildStart, context: Context): Promise<"kept" | "again"> {
+		if (this.#closed) return "kept";
 		if (built.kind === "failed") {
 			this.#latch([built.plugin]);
-			return;
+			return "kept";
 		}
-		await this.#files.rescan(viewedPaths(plugin, built), context);
-		if (this.#closed) return;
-		const view = viewOf(plugin, built, start.layout, this.#files.layout());
+		const tests = testFoldersRead(built, start.skipped);
+		if (tests.length > 0) {
+			for (const dir of tests) this.#testsRead.add(dir);
+			this.#skipTests(this.#discovery.plugins);
+			await this.#files.rescan(
+				tests.map((path): ScanTarget => ({ kind: "tree", path })),
+				context,
+			);
+			return "again";
+		}
+		await this.#files.rescan(viewedParts(plugin, built), context);
+		if (this.#closed) return "kept";
+		const end = this.#files.layout();
+		// A test folder another build unskipped just before this one started, its listing not committed yet: listed now.
+		const listedSince = testFoldersRead(built, this.#testsRead).some(
+			(dir) => start.layout.names.get(dir) === undefined && end.names.get(dir) !== undefined,
+		);
+		if (listedSince) return "again";
+		const view = viewOf(plugin, built, start.layout, end);
 		this.#kept.set(built, { since: start.since, owners: this.#ownersOf(built.copied, start.discovery), view });
+		return "kept";
 	}
 
 	/**
@@ -585,6 +631,19 @@ export class PluginWatcher extends Source {
 			if (record === undefined || !samePlugin(record.plugin, plugin) || this.#records.differs(key)) return true;
 		}
 		return false;
+	}
+
+	/**
+	 * Skips the test folders of the directory plugins of `plugins` (`testsOf`) but those a build read from
+	 * (`#testsRead`): no build reads a plugin's tests, so a change there marks nothing. Set when the set of folders
+	 * changes: before any build of the discovery takes its view.
+	 */
+	#skipTests(plugins: readonly Plugin[]): void {
+		const tests = new Set(plugins.flatMap((plugin) => (plugin.layout === "directory" ? [testsOf(plugin)] : [])));
+		for (const dir of this.#testsRead) tests.delete(dir);
+		if (sameSet(tests, this.#tests)) return;
+		this.#tests = tests;
+		this.#files.skip(tests);
 	}
 
 	/** Watches the repositories of `plugins` linked from outside the roots as trees (a link is not followed). */
