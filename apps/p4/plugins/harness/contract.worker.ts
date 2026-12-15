@@ -271,7 +271,7 @@ export type OpenHarness = {
 	 * conversation's model, and submits that text by `author` to `conversation` (the main one when `undefined`), placed
 	 * as an input entry with the sender block first and the expansions last (`inputDraft`); with `entry`, placed as that
 	 * kind with its data beside the author instead (another plugin's kind, drawn by its `entryRenderer`: a page's send),
-	 * the model's message the same, and no mentions (refused with `mentions`). While the conversation works, `whenBusy`
+	 * the model's message the same, and no mentions (the types take one or the other). While the conversation works, `whenBusy`
 	 * says how the input reaches it (Durable's: `steer`, at its next step; `followUp`, the default, once the run ended).
 	 * One readiness per send; the end of the session's work is checked again at the write.
 	 */
@@ -282,9 +282,13 @@ export type OpenHarness = {
 			readonly requestId: string;
 			readonly author: InputAuthor;
 			readonly whenBusy?: "steer" | "followUp";
-			readonly mentions?: (deadline: EpochMs, context: Context) => Promise<ExpandedInput>;
-			readonly entry?: DrawnEntry;
-		},
+		} & (
+			| {
+					readonly mentions?: (deadline: EpochMs, context: Context) => Promise<ExpandedInput>;
+					readonly entry?: undefined;
+			  }
+			| { readonly entry: DrawnEntry; readonly mentions?: undefined }
+		),
 		context: Context,
 	): Promise<SubmissionId>;
 };

@@ -104,7 +104,7 @@ export function PaneChips(props: PaneLayoutProps & { readonly root: RefObject<HT
 					</div>
 				) : pane.keepMounted === true ? (
 					// Kept mounted, hidden; a class of its own, so the chrome's scroll keeping counts only the shown body's place.
-					<div className={styles.kept} data-pane-kept={pane.pane} hidden key={pane.pane}>
+					<div className={styles.kept} data-pane-kept={pane.pane} key={pane.pane}>
 						{pane.content}
 					</div>
 				) : null,

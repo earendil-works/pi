@@ -11,8 +11,10 @@
 // worker started after the restore opens Durable again and resumes where it was.
 
 import {
+	AssistantEntry,
 	awaitWithContext,
 	BACKGROUND_CONTEXT,
+	CompactionEntry,
 	type Context,
 	epochNow,
 	epochPlus,
@@ -20,9 +22,13 @@ import {
 	invalid,
 	type P4Principal,
 	type RegistryValue,
+	ResetEntry,
 	reportError,
 	type StoreSelf,
+	SystemEntry,
 	ThingKindsView,
+	ToolResultEntry,
+	UserEntry,
 	until,
 	withAbortSignal,
 	withCancel,
@@ -336,9 +342,6 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 		env: (location, context) => opened.value.parts.env(location, context),
 		ready,
 		submit: async (conversation, { text, requestId, author, whenBusy, mentions, entry }, context) => {
-			// A drawn input records no mentions: their expansions would reach the model with nothing to draw them.
-			if (entry !== undefined && mentions !== undefined)
-				throw invalid("args", "harness: an input placed as its own entry takes no mentions");
 			if (entry !== undefined && RESERVED_KINDS.has(entry.kind))
 				throw invalid("args", `harness: ${entry.kind} is an entry kind the transcript draws itself`);
 			// The send's one deadline: readiness and the mentions' expansion share the ready bound.
@@ -365,12 +368,12 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 /** Entry kinds no drawn input takes: Durable's own and the harness's input, which the transcript draws itself. */
 const RESERVED_KINDS: ReadonlySet<string> = new Set([
 	INPUT_ENTRY,
-	"pi.user",
-	"pi.assistant",
-	"pi.tool-result",
-	"pi.compaction",
-	"pi.reset",
-	"pi.system",
+	UserEntry.kind,
+	AssistantEntry.kind,
+	ToolResultEntry.kind,
+	CompactionEntry.kind,
+	ResetEntry.kind,
+	SystemEntry.kind,
 ]);
 
 /**

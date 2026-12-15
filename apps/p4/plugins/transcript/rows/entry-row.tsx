@@ -3,35 +3,33 @@
 // bubble, sender line and time the transcript's, by its author, its body the renderer's. Its data is typed by its
 // entry kind and never checked here.
 
-import { epochOf } from "@earendil-works/p4/v1";
-import { drawnData, inputAuthor } from "@earendil-works/p4/v1/harness";
+import { epochOf, type JsonValue } from "@earendil-works/p4/v1";
+import { drawnInput } from "@earendil-works/p4/v1/harness";
 import { type EntryRecord, useRegistry } from "@earendil-works/p4/v1/web";
-import { type ComponentType, type ReactNode, use, useMemo } from "react";
+import { type ReactNode, use, useMemo } from "react";
 import { contentOf, imagesOf, textOf } from "../content.ts";
-import { type EntryRendererProps, EntryRenderers } from "../contract.web.ts";
+import { type EntryRendererEntry, EntryRenderers } from "../contract.web.ts";
 import { SendersContext, SOMEONE, senderOf } from "../senders.ts";
 import { useTranscript } from "../transcript-context.ts";
 import { Images } from "./images.tsx";
 import { UserMessage, UserRow } from "./user-row.tsx";
 
-/** A renderer as the registry keeps it, its data erased. */
-export type Renderer = ComponentType<EntryRendererProps<never>>;
-
 /** An entry of another plugin's kind. */
 export function EntryRow({ entry }: { readonly entry: EntryRecord }) {
 	const renderers = useRegistry(EntryRenderers);
 	const { session, conversation } = useTranscript();
-	const Render = renderers?.get(entry.kind)?.value.component as Renderer | undefined;
-	const author = inputAuthor(entry);
-	if (author !== undefined) {
+	const senders = use(SendersContext);
+	const Render = renderers?.get(entry.kind)?.value.component;
+	const drawn = drawnInput(entry);
+	if (drawn !== undefined) {
 		// A drawn input whose plugin draws nothing (gone, not installed): its words, as a person's message is drawn.
 		if (Render === undefined) return <UserRow entry={entry} />;
 		const timestamp = (entry.model?.[0] as { timestamp?: number } | undefined)?.timestamp;
 		return (
 			<div data-transcript-entry={entry.kind}>
 				<UserMessage
-					body={<DrawnBody Render={Render} entry={entry} />}
-					sender={senderOf(author, use(SendersContext))}
+					body={<DrawnBody committed={entry} data={drawn.data} kind={entry.kind} Render={Render} />}
+					sender={senderOf(drawn.author, senders)}
 					sentAt={timestamp === undefined ? undefined : epochOf(timestamp)}
 					text=""
 				/>
@@ -42,7 +40,7 @@ export function EntryRow({ entry }: { readonly entry: EntryRecord }) {
 		return (
 			<div data-transcript-entry={entry.kind}>
 				{/* The renderer was registered for this entry's kind, which types its data. */}
-				<Render entry={entry as EntryRecord & { data: never }} session={session} conversation={conversation} />
+				<Render committed={entry} conversation={conversation} entry={entry as EntryShown} session={session} />
 			</div>
 		);
 	}
@@ -51,17 +49,21 @@ export function EntryRow({ entry }: { readonly entry: EntryRecord }) {
 	return <UserMessage sender={SOMEONE} text={textOf(content)} images={<Images images={imagesOf(content)} />} />;
 }
 
+/** An entry as a renderer gets it: its kind and its data (JSON as Durable stores it). */
+type EntryShown = { readonly kind: string; readonly data: JsonValue };
+
 /**
- * A drawn input's body by its kind's renderer: the entry with the plugin's own data (the harness keeps the author
- * beside it), one object per entry.
+ * A drawn input's body by its kind's renderer: its kind with the plugin's own data (the harness keeps the author
+ * beside it), one object per entry; `committed` once placed, `undefined` while queued.
  */
 export function DrawnBody(props: {
-	readonly Render: Renderer;
-	readonly entry: { readonly kind: string; readonly data?: unknown };
+	readonly Render: EntryRendererEntry["component"];
+	readonly kind: string;
+	readonly data: JsonValue;
+	readonly committed: EntryRecord | undefined;
 }): ReactNode {
 	const { session, conversation } = useTranscript();
-	const { Render, entry } = props;
-	// Cast: the renderer reads its kind's data; a drawn input's is the plugin's, as `inputDraft` placed it.
-	const shown = useMemo(() => ({ ...entry, data: drawnData(entry) }) as EntryRecord & { data: never }, [entry]);
-	return <Render entry={shown} session={session} conversation={conversation} />;
+	const { Render, kind, data, committed } = props;
+	const entry = useMemo((): EntryShown => ({ kind, data }), [kind, data]);
+	return <Render committed={committed} conversation={conversation} entry={entry} session={session} />;
 }

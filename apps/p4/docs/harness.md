@@ -238,7 +238,7 @@ with a note after it.
 
 ### Inputs from server code
 
-A plugin's server code puts an input in front of a session's agent (a page's send, a webhook's news) through the
+A plugin's server code puts an input in front of a session's agent (a widget's send, a webhook's news) through the
 harness's `SessionInputs { session }` (`/v1/harness`), served on the session's worker for the server alone: its
 `submit({ conversation?, text, author, entry?, requestId, whenBusy? })` is `SessionHarness.submit` (`inputs.ts`). The
 author is the caller's decision: `{ kind: "plugin", plugin, name }` for the plugin's own news, a person only where
@@ -247,12 +247,12 @@ its `entryRenderer` as that author's message (target §6, "Who sent an input"; r
 front of a session's agent from server code"). Reach it as the server through `ServerRuntime`'s host:
 
 ```ts
-// html-pages/sends.ts: a page's send, by the person whose signed-in frame sent it
+// html-widgets/sends.ts: a widget's send, by the person whose signed-in frame sent it
 await host.root(async (root) =>
 	(await root.get(SessionInputs, { session })).submit({
-		text: `<page-send page="${page}" name="${name}" version="${version}">${json}</page-send>`,
+		text: tag("widget-send", { widget, name, version: String(version) }, json), // its values and markup escaped
 		author: { kind: "person", person: principal.person, name: principal.name },
-		entry: { kind: PageSend.kind, data: { page, name, version, json } },
+		entry: { kind: WidgetSend.kind, data: { widget, name, version, json } },
 		requestId,
 		whenBusy: "followUp",
 	}, root), ctx);

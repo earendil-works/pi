@@ -14,7 +14,7 @@ import {
 	until,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { type ConversationKey, conversationId, INPUT_ENTRY, saidParts } from "@earendil-works/p4/v1/harness";
+import { type ConversationKey, conversationId, inputAuthor, saidParts } from "@earendil-works/p4/v1/harness";
 import {
 	type Conversation,
 	type ConversationView,
@@ -145,7 +145,8 @@ async function firstInput(
 	do {
 		const page = await conversation.entries({ order: "ascending", ...from }, PAGE, cursor, ctx);
 		for (const entry of page.items) {
-			if (entry.kind === INPUT_ENTRY) return { kind: "found", said: saidOf(entry) };
+			// A person's message or a drawn input (a webhook's news, a page's send): any input the harness placed.
+			if (inputAuthor(entry) !== undefined) return { kind: "found", said: saidOf(entry) };
 			last = entry.id;
 		}
 		cursor = page.next;

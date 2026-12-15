@@ -276,9 +276,14 @@ export type MessageMentionProps = {
  */
 export const MessageMention = transcriptWeb.component<MessageMentionProps>("message-mention");
 
-/** What an entry renderer gets: the entry, its data typed by its entry kind, and where it is. */
+/**
+ * What an entry renderer gets: the entry's kind and its data typed by its entry kind (a drawn input's: the plugin's own,
+ * its author apart), the entry as Durable placed it (`committed`; `undefined` while a drawn input is queued: it has no
+ * id, time or model message yet), and where it is.
+ */
 export type EntryRendererProps<D extends JsonValue> = {
-	readonly entry: EntryRecord & { readonly data: D };
+	readonly entry: { readonly kind: string; readonly data: D };
+	readonly committed: EntryRecord | undefined;
 	readonly session: SessionId;
 	readonly conversation: ConversationKey;
 };

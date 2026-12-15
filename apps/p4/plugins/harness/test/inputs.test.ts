@@ -1,7 +1,7 @@
 // A session's inputs from server code (`inputs.ts`, `SessionInputs`; target §6): the server's input is placed through
 // the harness's one way to start work, its author's sender block first and its text after it, as its own entry kind
 // with the author beside the plugin's data, which readers take apart again; only the server is admitted; an input
-// placed as its own entry takes no mentions and none of the kinds the transcript draws itself.
+// placed as its own entry takes none of the kinds the transcript draws itself (and no mentions: the types refuse both).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -10,7 +10,7 @@ import { ids, refused } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage } from "@earendil-works/p4/v1/worker";
 import type { EntryRecord } from "@earendil-works/pi-durable";
 import { eventually } from "../../../test/until.ts";
-import { drawnData, INPUT_ENTRY, type InputAuthor, inputAuthor, SessionInputs } from "../contract.ts";
+import { drawnInput, INPUT_ENTRY, type InputAuthor, inputAuthor, SessionInputs } from "../contract.ts";
 import type { OpenHarness } from "../contract.worker.ts";
 import {
 	FAUX,
@@ -68,7 +68,11 @@ describe("an input from server code", () => {
 			() => entriesOf(harness, "acme.ci.run"),
 			(found) => found.length === 1,
 		);
-		assert.deepEqual(entry?.data, { author: CI, drawn: { status: "passed" } }, "the author beside the plugin's data");
+		assert.deepEqual(
+			entry?.data,
+			{ harness: "drawn", author: CI, drawn: { status: "passed" } },
+			"the harness's mark, the author beside the plugin's data",
+		);
 		assert.deepEqual(
 			(entry?.model?.[0] as { content?: unknown } | undefined)?.content,
 			[
@@ -77,7 +81,8 @@ describe("an input from server code", () => {
 			],
 			"the model reads the plugin's sender block, then the text",
 		);
-		assert.deepEqual([inputAuthor(entry), drawnData(entry)], [CI, { status: "passed" }], "readers take it apart");
+		assert.deepEqual(drawnInput(entry), { author: CI, data: { status: "passed" } }, "readers take it apart");
+		assert.deepEqual(inputAuthor(entry), CI);
 		// An answer follows: the input started a run, as a person's message does.
 		await eventually(
 			() => entriesOf(harness, "pi.assistant"),
@@ -101,29 +106,14 @@ describe("an input from server code", () => {
 });
 
 describe("an input placed as its own entry", () => {
-	it("takes no mentions, and none of the kinds the transcript draws itself", async () => {
+	it("takes none of the kinds the transcript draws itself", async () => {
 		world = await modelWorld();
 		const harness = await world.harness(context);
-		const entry = (kind: string) => ({ kind, data: {} });
-		await refused(
-			harness.submit(
-				undefined,
-				{
-					text: "x",
-					requestId: "r-mentions",
-					author: SENDER,
-					entry: entry("acme.ci.run"),
-					mentions: async () => ({ text: "x", mentions: [] }),
-				},
-				context,
-			),
-			"invalid",
-		);
 		for (const kind of [INPUT_ENTRY, "pi.user", "pi.assistant", "pi.tool-result", "pi.system"]) {
 			await refused(
 				harness.submit(
 					undefined,
-					{ text: "x", requestId: `r-${kind}`, author: SENDER, entry: entry(kind) },
+					{ text: "x", requestId: `r-${kind}`, author: SENDER, entry: { kind, data: {} } },
 					context,
 				),
 				"invalid",

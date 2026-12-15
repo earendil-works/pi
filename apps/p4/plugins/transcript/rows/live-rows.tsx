@@ -2,7 +2,7 @@
 
 import { Notice } from "@earendil-works/elanor-react";
 import type { PersonId } from "@earendil-works/p4/v1";
-import { INPUT_ENTRY, inputAuthor, type SentMention } from "@earendil-works/p4/v1/harness";
+import { drawnInput, inputAuthor, type SentMention } from "@earendil-works/p4/v1/harness";
 import {
 	type AssistantMessage,
 	CloseIcon,
@@ -23,7 +23,7 @@ import { useMessageLabels } from "../message-labels.ts";
 import { messages } from "../messages.ts";
 import { SendersContext, SOMEONE, sameAuthor, senderOf } from "../senders.ts";
 import { type TranscriptShared, useLiveSelection, useLiveSlice, useTranscript } from "../transcript-context.ts";
-import { DrawnBody, type Renderer } from "./entry-row.tsx";
+import { DrawnBody } from "./entry-row.tsx";
 import { Images } from "./images.tsx";
 import styles from "./rows.module.css";
 import { type MessageAction, UserMessage } from "./user-row.tsx";
@@ -44,19 +44,8 @@ export function QueuedRow({ item }: { readonly item: number }) {
 	const shared = useLiveSelection("queued", (inputs) => sharesNext(inputs, item));
 	if (queued === undefined) return null;
 	const { author, content, mentions } = saidOf(queued.entry, queued.content);
-	const Render = queued.entry === undefined ? undefined : renderers?.get(queued.entry.kind)?.value.component;
-	if (author !== undefined && Render !== undefined && queued.entry?.kind !== INPUT_ENTRY) {
-		// A drawn input (a page's send): its renderer's body, faded with the note; nothing to take back into a draft.
-		return (
-			<UserMessage
-				body={<DrawnBody Render={Render as Renderer} entry={queued.entry!} />}
-				footer={shared ? undefined : labels.queued(queued.mode)}
-				pending
-				sender={senderOf(author, senders)}
-				text=""
-			/>
-		);
-	}
+	const drawn = drawnInput(queued.entry);
+	const Render = drawn === undefined ? undefined : renderers?.get(queued.entry!.kind)?.value.component;
 	const message = {
 		// An entry of another plugin's kind (no harness author): "Someone", as once committed; no entry at all is a
 		// plain input, placed as Durable's own `pi.user`.
@@ -66,10 +55,20 @@ export function QueuedRow({ item }: { readonly item: number }) {
 		images: <Images images={imagesOf(content)} />,
 		pending: true,
 		footer: shared ? undefined : labels.queued(queued.mode),
+		// A drawn input (a page's send) shows its renderer's body, without the words its model message holds.
+		...(drawn === undefined || Render === undefined
+			? {}
+			: {
+					text: "",
+					images: undefined,
+					body: <DrawnBody committed={undefined} data={drawn.data} kind={queued.entry!.kind} Render={Render} />,
+				}),
 	};
 	if (message.sender.kind !== "reader" || withdraw === undefined || me?.kind !== "person")
 		return <UserMessage {...message} />;
-	return <OwnQueued message={message} item={item} person={me.person} withdraw={withdraw} />;
+	// A drawn input holds no words of the reader's to edit: Cancel alone.
+	const takeBack = drawn === undefined ? "edit-cancel" : "cancel";
+	return <OwnQueued item={item} message={message} person={me.person} takeBack={takeBack} withdraw={withdraw} />;
 }
 
 /** A queued input as the transcript shows it: a steer or a follow-up (a write is drawn once committed). */
@@ -108,6 +107,8 @@ function OwnQueued(props: {
 	readonly item: number;
 	readonly person: PersonId;
 	readonly withdraw: NonNullable<TranscriptShared["withdraw"]>;
+	/** What the reader may do: take it back to edit it or cancel it, or (a drawn input) only cancel it. */
+	readonly takeBack: "edit-cancel" | "cancel";
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction();
@@ -123,7 +124,7 @@ function OwnQueued(props: {
 		else if (kind === "edit") draft.takenBack(saidValue(message.text, message.mentions ?? NO_MENTIONS));
 	};
 	const taking = action.pending;
-	const actions: readonly MessageAction[] = [
+	const edit: readonly MessageAction[] = [
 		{
 			key: "edit",
 			label: t("editQueued"),
@@ -131,6 +132,9 @@ function OwnQueued(props: {
 			disabled: taking,
 			onPress: () => void takeBack("edit"),
 		},
+	];
+	const actions: readonly MessageAction[] = [
+		...(props.takeBack === "edit-cancel" ? edit : []),
 		{
 			key: "cancel",
 			label: t("cancelQueued"),

@@ -3058,7 +3058,9 @@ import { TallyNote } from "./contract.ts";
 
 - One renderer per entry kind: the first in plugin order wins, a second is reported. A kind with none renders its model
   message as a person's message if it carries one, else nothing.
-- The renderer gets `session` and `conversation` beside the entry: it renders inside that conversation's transcript.
+- The renderer gets `entry` (its kind and data), `committed` (the entry as Durable placed it: its id, time and model
+  message; `undefined` while a drawn input is still queued) and `session` and `conversation`: it renders inside that
+  conversation's transcript.
 - To name a thing or a file in it, draw the chip a message draws: `<MessageMention type={thingMentionType(TallyKind).name}
   subject={{ workspace: session, thing }} label={name} />` (`/v1/web/transcript`; `thingMentionType` from
   `/v1/mentions`), never a link of your own.
@@ -3068,7 +3070,7 @@ Test: `apps/p4/plugins/transcript/test/transcript-view.test.ts`, "draws another 
 
 ### I want to put an input in front of a session's agent from server code
 
-A webhook (CI finished), a reminder, a page's send: server code places an input in the session's main conversation
+A webhook (CI finished), a reminder, a widget's send: server code places an input in the session's main conversation
 through the harness's `SessionInputs`, as the server. It starts a run like a person's message (or waits behind the
 running one: `whenBusy`), and the model reads the author's sender block before the text. Give it your own entry kind and
 the transcript draws it as the author's message with your renderer's body:
@@ -3079,6 +3081,7 @@ import { type Ctx, type P4Principal, type SessionId } from "@earendil-works/p4/v
 import { SessionInputs } from "@earendil-works/p4/v1/harness";
 import { type ServerRuntime } from "@earendil-works/p4/v1/server";
 import { CiRun } from "./contract.ts"; // ciPlugin.entry<{ status: string; url: string }>("run")
+import { ciPlugin } from "./plugin.ts";
 
 /** Tells session `session`'s agent that a CI run ended. */
 export async function told(
@@ -3090,7 +3093,7 @@ export async function told(
   await runtime.value.host.root(async (root) =>
     (await root.get(SessionInputs, { session })).submit({
       text: `CI ${run.status}: ${run.url}`,
-      author: { kind: "plugin", plugin: "acme.ci", name: "CI" },   // a person only from their own signed-in call
+      author: { kind: "plugin", plugin: ciPlugin.name, name: "CI" },  // a person only from their own signed-in call
       entry: { kind: CiRun.kind, data: { status: run.status, url: run.url } },
       requestId: run.deliveryId,                                    // a retried webhook is placed once
       whenBusy: "steer",

@@ -251,6 +251,13 @@ describe("the transcript on page stand-ins", () => {
 			"the renderer gets the plugin's data, the author apart",
 		);
 		assert.deepEqual(
+			[...document.querySelectorAll("[data-transcript-drawn] [data-probe-note]")].map((note) =>
+				note.getAttribute("data-probe-placed"),
+			),
+			["yes", "no"],
+			"the placed entry for the committed one, none for the queued one",
+		);
+		assert.deepEqual(
 			userRows().map(({ align, sender }) => ({ align, sender })),
 			[
 				{ align: "start", sender: "CI" },

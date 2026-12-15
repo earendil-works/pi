@@ -71,7 +71,12 @@ export default defineFacet((_host, self) => {
 		hasResult: (call) => (call.args.kind === "object" && call.args.value.what === "in place" ? "inline" : "after"),
 		result: ProbeResult,
 	});
-	entryRenderer(self, ProbeNote, ({ entry }) => <p data-probe-note="">{`${entry.data.from}: ${entry.data.text}`}</p>);
+	entryRenderer(self, ProbeNote, ({ entry, committed }) => (
+		// Whether Durable placed it yet: a queued drawn input has no entry of its own.
+		<p data-probe-note="" data-probe-placed={committed === undefined ? "no" : "yes"}>
+			{`${entry.data.from}: ${entry.data.text}`}
+		</p>
+	));
 });
 
 /** The probe card's result: the call's status and output; its renders and the `call` objects it got kept by call. */

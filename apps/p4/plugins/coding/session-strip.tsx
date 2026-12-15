@@ -106,7 +106,7 @@ export function SessionStrip({
 					</div>
 				) : pane.keepMounted === true ? (
 					// A class of its own, so the chrome's scroll keeping counts only the shown view's place.
-					<div className={styles.stripKept} data-coding-strip-kept={pane.pane} hidden key={pane.pane}>
+					<div className={styles.stripKept} data-coding-strip-kept={pane.pane} key={pane.pane}>
 						{pane.content}
 					</div>
 				) : null,

@@ -126,12 +126,14 @@ kind gets no Share of its own (shared through its place) and that a session's "+
 target-api.md §5). A Settings part's and a status line's `read` names members every reader of the part has (a part never
 shows "Not available" on a Settings face, it draws nothing there). Where the order ends at Settings: [apps.md](apps.md).
 
-**A view whose state lives only in the page** (an HTML page's frame: what the person typed in it, what its script
+**A view whose state lives only in the page** (an HTML widget's frame: what the person typed in it, what its script
 changed) declares `keepMounted: true` among its `views`. A pane grid unmounts a pane's view while another pane of its
 group (on a phone, another view) shows, and mounts it anew when it is back; a kept view is drawn hidden instead, as long
 as its pane is open, and comes back as it was (a hidden frame keeps its document). It costs what the view costs while
 hidden: its holds, its effects, its frame's document and scripts, per open pane. Leave it out for every other view:
-state worth keeping across a switch is a page slot or the view's piece of the address.
+state worth keeping across a switch is a page slot or the view's piece of the address. A known limit: moving the pane to
+another group (a drag, a split's collapse) moves its element, and a browser reloads an iframe that moves, so a kept
+frame starts over then.
 
 ## Holds: read, data, can
 

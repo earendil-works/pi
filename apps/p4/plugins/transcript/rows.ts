@@ -5,7 +5,7 @@
 
 import { repairOpenEnd } from "@earendil-works/elanor-markdown/core";
 import { type EpochMs, epochOf, type JsonObject } from "@earendil-works/p4/v1";
-import { INPUT_ENTRY, type InputAuthor, inputAuthor } from "@earendil-works/p4/v1/harness";
+import { drawnInput, INPUT_ENTRY, type InputAuthor, inputAuthor } from "@earendil-works/p4/v1/harness";
 import type { AssistantMessage, EntryRecord, TranscriptItem } from "@earendil-works/p4/v1/web";
 import { CODEMODE_TOOL } from "./cards.ts";
 import { answerOf, entryTime } from "./content.ts";
@@ -292,7 +292,7 @@ export function committedRows(
 			default: {
 				activity.flush();
 				// A drawn input (a plugin's kind the harness placed) is an input: it may begin a turn.
-				if (inputAuthor(entry) !== undefined) turns.input(entry);
+				if (drawnInput(entry) !== undefined) turns.input(entry);
 				const key = `e:${entry.id}`;
 				rows.push(cache.row(key, [entry], () => ({ kind: "entry", key, entry })));
 			}

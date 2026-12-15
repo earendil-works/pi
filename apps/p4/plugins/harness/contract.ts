@@ -202,10 +202,11 @@ export type ExpandedInput = Static<typeof ExpandedInput>;
 export type DrawnEntry = { readonly kind: string; readonly data: JsonValue };
 
 /**
- * A drawn input's entry data as stored: its author beside the plugin's data, so who sent it reads the same for every
- * input the harness places. A stored format (entries are never migrated): only optional fields may join it.
+ * A drawn input's entry data as stored: the harness's own mark (`harness: "drawn"`: no other plugin's data is taken for
+ * one by its shape), its author beside the plugin's data, so who sent it reads the same for every input the harness
+ * places. A stored format (entries are never migrated): only optional fields may join it.
  */
-type DrawnData = { readonly author: InputAuthor; readonly drawn: JsonValue };
+type DrawnData = { readonly harness: "drawn"; readonly author: InputAuthor; readonly drawn: JsonValue };
 
 /**
  * An input by `author` as Durable takes it: the model's user message (the sender block, then `said`, then each
@@ -231,7 +232,11 @@ export function inputDraft(
 			? { kind: INPUT_ENTRY, data: data as unknown as InputEntry["data"] }
 			: {
 					kind: drawn.kind,
-					data: { author, drawn: drawn.data } satisfies DrawnData as unknown as InputEntry["data"],
+					data: {
+						harness: "drawn",
+						author,
+						drawn: drawn.data,
+					} satisfies DrawnData as unknown as InputEntry["data"],
 				};
 	return {
 		type: "input",
@@ -257,23 +262,24 @@ export function inputAuthor(
 }
 
 /**
- * The plugin's data of drawn input `entry` (a committed entry, or a queued input's `entry`: placed with its own kind,
- * `inputDraft`'s `drawn`); `undefined` for any other entry.
+ * Drawn input `entry` (a committed entry, or a queued input's `entry`: placed with its own kind, `inputDraft`'s
+ * `drawn`): its author and the plugin's data; `undefined` for any other entry, the harness's own input among them.
  */
-export function drawnData(
+export function drawnInput(
 	entry: { readonly kind: string; readonly data?: unknown } | undefined,
-): JsonValue | undefined {
-	return drawnOf(entry)?.drawn;
+): { readonly author: InputAuthor; readonly data: JsonValue } | undefined {
+	const drawn = drawnOf(entry);
+	return drawn === undefined ? undefined : { author: drawn.author, data: drawn.drawn };
 }
 
 /** Drawn input `entry`'s stored data (see `DrawnData`); `undefined` for any other entry. */
 function drawnOf(entry: { readonly kind: string; readonly data?: unknown } | undefined): DrawnData | undefined {
 	const data = entry?.data;
-	// Trust boundary: another plugin's entry holds any JSON; an input the harness placed with its kind holds exactly
-	// its author and the plugin's data (`inputDraft`).
+	// Trust boundary: another plugin's entry holds any JSON; the harness's mark says it placed this one (`inputDraft`).
 	if (entry === undefined || entry.kind === INPUT_ENTRY || typeof data !== "object" || data === null) return undefined;
-	if (Array.isArray(data) || !Object.hasOwn(data, "author") || !Object.hasOwn(data, "drawn")) return undefined;
-	return Object.keys(data).length === 2 ? (data as DrawnData) : undefined;
+	return Object.hasOwn(data, "harness") && (data as { harness: unknown }).harness === "drawn"
+		? (data as DrawnData)
+		: undefined;
 }
 
 /**
