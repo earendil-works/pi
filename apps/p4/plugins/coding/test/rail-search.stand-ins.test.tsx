@@ -127,6 +127,10 @@ it("announces unavailable and empty separately, retries, and clears an in-flight
 		assert.ok(page.screen.queryByText("Late result") === null);
 		assert.ok(page.screen.queryByText("Older messages may be missing.") === null);
 		assert.ok(page.screen.getByRole("button", { name: "New" }));
+		await page.user.type(field, "clear with Escape");
+		await page.user.keyboard("{Escape}");
+		assert.ok(field instanceof HTMLInputElement);
+		assert.equal(field.value, "");
 		assert.deepEqual(page.errors, []);
 	} finally {
 		await page.close(context);

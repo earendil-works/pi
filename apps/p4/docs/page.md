@@ -766,9 +766,12 @@ const sheet = useSheet();
 - A link to a target is `<a href={links.href(target, to?)}>` (`useLinks()`, "The address and links" below); a link to
   another address of the page's own (home) is `<a href={href(path)}>` (`useLinkHref()`), a modal route over the page
   shown `<a href={modalRouteHref(id, piece)}>` (`useModalRouteHref()`, "Modal routes" below); any `href` on
-  Elanor's link parts, and nothing else: no `onClick`. The base's one listener follows a plain click on it in place (`navigate`), a
+  Elanor's link parts, without an `onClick`. The base's one listener follows a plain click on it in place (`navigate`), a
   link under the host's link base too; a click with a modifier key or another button, a link with a `target` or
   `download`, a fragment of this page and an address the router doesn't read (`/x/…`, `/_p4/…`) stay the browser's.
+  Add `data-p4-reactivate=""` to a link that should start a fresh screen visit when picked again (a search result).
+  With the page's screen shown, an exact address or an arrival with the same target, explicit app or view, and piece
+  renews the current entry and closes any sheets over it. The link still names its ordinary address.
   A button that goes to a target (not a link) calls `links.open(target, to?)`; to another address, `navigate(path)`.
 - An address elsewhere (a provider's sign-in, a site's page) is `<a href={url} target="_blank" rel="noopener">`
   (`rel="noreferrer noopener"` to send no referrer), not a button calling `window.open`: a link can be copied and

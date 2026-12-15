@@ -147,14 +147,15 @@ export class PageHistory {
 	 * replaces the stack's entry or is pushed (after a stack's close on its way). A navigation to where the page is
 	 * (the same path and query: a link to the screen shown, a row of the place one is on) makes no entry, so no Back
 	 * step repeats the screen: it renews the current entry in place (a new screen), or closes a stack of sheets open
-	 * there. While one of the owner's traversals is on its way the page is not yet where it goes: the navigation waits,
+	 * there. `renewAfterSheets` also renews the entry under a closing stack, after its traversal. While one of the
+	 * owner's traversals is on its way the page is not yet where it goes: the navigation waits,
 	 * and once the traversal landed it renews the entry it landed on if it goes there (`#run`), else it is a step.
 	 */
-	push(url: string, state: EntryState): void {
+	push(url: string, state: EntryState, renewAfterSheets = false): void {
 		this.operation(() => {
 			const here = !this.#traversing && this.#isHere(url);
 			const step = this.#leave?.(here) ?? (here ? "renew" : "push");
-			if (step === "stay") return;
+			if (step === "stay" && !renewAfterSheets) return;
 			this.#ask(step === "push" ? { kind: "push", url, state } : { kind: "replace", to: renewal(url, state) });
 		});
 	}

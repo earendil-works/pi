@@ -167,6 +167,20 @@ describe("a stack of sheets in one history entry", () => {
 		);
 	});
 
+	it("reactivating the screen under a sheet renews the base entry after the stack closes", async () => {
+		const { window, sheets } = sheetsOn(["/w/previous", "/w/a"]);
+		opened(sheets, "p:drawer");
+		historyOf(window).push("/w/a", () => ({ visit: "new" }), true);
+		await turn();
+		assert.deepEqual(
+			[window.index, window.history.state, sheets.stack, window.calls],
+			[1, { visit: "new" }, [], ["pushState", "traverseTo e1", "replaceState"]],
+			"the base entry gets the new visit after the traversal",
+		);
+		window.traverse(-1);
+		assert.equal(window.url, "/w/previous");
+	});
+
 	it("Forward or a reload onto a stack's entry with no stack open goes back to the entry under it", async () => {
 		const { window, sheets } = sheetsOn(["/w/a"]);
 		opened(sheets, "p:places");

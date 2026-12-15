@@ -1,11 +1,12 @@
 // The rows a settings list is made of, on one grid: what the tokens of `row-tokens.ts` (`/v1/web`) draw.
 // The things plugin's own views draw these directly, and `FoldRow`, which has no token.
 
-import { Checkbox, IconButton, Input, Switch } from "@earendil-works/elanor-react";
+import { Checkbox, IconButton, Input, Search, Switch } from "@earendil-works/elanor-react";
 import { QUERY_MAX } from "@earendil-works/p4/v1";
 import {
 	CheckIcon,
 	ChevronRightIcon,
+	CloseIcon,
 	ExpandLessIcon,
 	ExpandMoreIcon,
 	Menu,
@@ -29,7 +30,7 @@ import type {
 	TextRowProps,
 	ValueRowProps,
 } from "@earendil-works/p4/v1/web/kit";
-import { type ComponentType, type CSSProperties, type ReactNode, useId, useState } from "react";
+import { type ComponentType, type CSSProperties, type ReactNode, useId, useRef, useState } from "react";
 import { SmallSheet } from "./row-sheet.tsx";
 import styles from "./rows.module.css";
 
@@ -488,21 +489,48 @@ export function ChoiceRow({ Icon, name, end, onChoose, href, current, depth, dis
 }
 
 /** The one search field above a list (see the file's head); `onChange` gets each keystroke's text. */
-export function SearchField({ placeholder, value, onChange, autoFocus = true, data }: SearchFieldProps) {
+export function SearchField({ placeholder, value, onChange, autoFocus = true, clearLabel, data }: SearchFieldProps) {
 	const narrow = useNarrowViewport();
+	const input = useRef<HTMLInputElement>(null);
+	const props = {
+		"aria-label": placeholder,
+		// A list's search, asked for by opening it; not on a phone, whose keyboard would cover the list.
+		autoFocus: autoFocus && !narrow,
+		maxLength: QUERY_MAX,
+		onValueChange: onChange,
+		placeholder,
+		value,
+		...data,
+	};
+	const clear = () => {
+		onChange("");
+		input.current?.focus();
+	};
 	return (
 		// Room for the field's focus ring: a sheet's scrolling body would cut it at the top.
 		<div className={styles.search}>
-			<Input
-				aria-label={placeholder}
-				// A list's search, asked for by opening it; not on a phone, whose keyboard would cover the list.
-				autoFocus={autoFocus && !narrow}
-				maxLength={QUERY_MAX}
-				onValueChange={(next: string) => onChange(next)}
-				placeholder={placeholder}
-				value={value}
-				{...data}
-			/>
+			{clearLabel === undefined ? (
+				<Input {...props} />
+			) : (
+				<Search
+					{...props}
+					ref={input}
+					type="search"
+					endAdornment={
+						value === "" ? undefined : (
+							<IconButton aria-label={clearLabel} density="compact" hierarchy="tertiary" onClick={clear}>
+								<CloseIcon />
+							</IconButton>
+						)
+					}
+					onKeyDown={(event) => {
+						if (event.key !== "Escape" || value === "" || event.nativeEvent.isComposing) return;
+						event.preventDefault();
+						event.stopPropagation();
+						clear();
+					}}
+				/>
+			)}
 		</div>
 	);
 }

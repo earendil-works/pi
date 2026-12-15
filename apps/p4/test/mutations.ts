@@ -291,6 +291,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "back, nothing written",
 	},
 	{
+		rule: "reactivation renews the screen after its sheet closes",
+		file: "src/api/v1/web/page-history.ts",
+		find: 'if (step === "stay" && !renewAfterSheets) return;',
+		replace: 'if (step === "stay") return;',
+		tests: ["test/sheet.test.ts"],
+		fails: "the base entry gets the new visit after the traversal",
+	},
+	{
 		rule: "ERNDL-1789: a redirect to where the page is writes nothing",
 		file: "src/api/v1/web/route.ts",
 		find: 'return url === here && keyOf(state) !== "" ? undefined : { url, state: keyed(state) };',

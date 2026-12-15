@@ -337,19 +337,28 @@ export function navigate(path: string): void {
 	else step(to);
 }
 
+/** Renews the screen shown, after closing any sheets over it. Only the base's plain-link listener calls this. */
+export function reactivateScreen(): void {
+	step(addressParts(currentAddress()), true);
+}
+
 /**
  * `navigate`'s step to address `to` (see there): a new history entry, the page's key kept where only the modal route
  * opens.
  */
-function step(to: AddressParts): void {
-	historyOf(window).push(withModalRoute(to.page, to.modalRoute), (state) => {
-		// Read when the move is made (after a traversal on its way): the entry it is made from. Only the key comes
-		// along: a stack of sheets' marker never does, so a stack the step leaves closes.
-		const now = addressParts(currentAddress());
-		const kept = now.page === to.page && now.modalRoute !== to.modalRoute ? keyOf(state) : "";
-		// A screen's key lives only in this tab's history, never stored or compared across pages: random is enough.
-		return { [ENTRY]: kept || crypto.randomUUID() };
-	});
+function step(to: AddressParts, renewAfterSheets = false): void {
+	historyOf(window).push(
+		withModalRoute(to.page, to.modalRoute),
+		(state) => {
+			// Read when the move is made (after a traversal on its way): the entry it is made from. Only the key comes
+			// along: a stack of sheets' marker never does, so a stack the step leaves closes.
+			const now = addressParts(currentAddress());
+			const kept = now.page === to.page && now.modalRoute !== to.modalRoute ? keyOf(state) : "";
+			// A screen's key lives only in this tab's history, never stored or compared across pages: random is enough.
+			return { [ENTRY]: kept || crypto.randomUUID() };
+		},
+		renewAfterSheets,
+	);
 }
 
 /**

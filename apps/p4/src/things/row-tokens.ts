@@ -223,6 +223,8 @@ export type SearchFieldProps = {
 	readonly onChange: (value: string) => void;
 	/** `false`: never focused on open (a filter inside a section opened for something else, Share's). */
 	readonly autoFocus?: boolean;
+	/** Accessible label for an optional clear button. While it is shown, Escape clears the field too. */
+	readonly clearLabel?: string;
 	readonly data?: RowData;
 };
 

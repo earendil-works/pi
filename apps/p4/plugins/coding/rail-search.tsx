@@ -1,14 +1,13 @@
 // Message search in the default Coding rail. The page resolves links by ID when followed.
 
-import { Button, IconButton, Search, SearchDialog, SideNavigation, Text } from "@earendil-works/elanor-react";
-import { Pi, QUERY_MAX } from "@earendil-works/p4/v1";
+import { Button, SearchDialog, SideNavigation, Text } from "@earendil-works/elanor-react";
+import { Pi } from "@earendil-works/p4/v1";
 import type { SearchHit } from "@earendil-works/p4/v1/search";
-import { CloseIcon, useLinks, useMe, useMessages } from "@earendil-works/p4/v1/web";
-import { type Route, useRoute } from "@earendil-works/p4/v1/web/kit";
+import { SearchField, useLinks, useMe, useMessages } from "@earendil-works/p4/v1/web";
 import { TimeAgo } from "@earendil-works/p4/v1/web/sessions";
-import { type ReactNode, useContext, useRef, useState } from "react";
+import { type ReactNode, useContext, useState } from "react";
 import { RailDisplay } from "./app-frame.tsx";
-import { addressedMessage, codingRoute } from "./app-route.ts";
+import { codingRoute } from "./app-route.ts";
 import { useMessageSearch } from "./message-search.ts";
 import { messages } from "./messages.ts";
 import { CodingApp } from "./plugin.ts";
@@ -28,35 +27,15 @@ export function RailSearch({ children }: { readonly children: ReactNode }) {
 function SearchPanel({ visible, children }: { readonly visible: boolean; readonly children: ReactNode }) {
 	const { t } = useMessages(messages);
 	const [value, setValue] = useState("");
-	const input = useRef<HTMLInputElement>(null);
 	const query = visible ? value.trim() : "";
-	const clear = () => {
-		setValue("");
-		input.current?.focus();
-	};
 	return (
 		<>
-			<Search
-				aria-label={t("searchMessages")}
-				data-coding-search=""
-				endAdornment={
-					value === "" ? undefined : (
-						<IconButton aria-label={t("clearSearch")} density="compact" hierarchy="tertiary" onClick={clear}>
-							<CloseIcon />
-						</IconButton>
-					)
-				}
-				maxLength={QUERY_MAX}
-				onChange={(event) => setValue(event.currentTarget.value)}
-				onKeyDown={(event) => {
-					if (event.key !== "Escape" || value === "" || event.nativeEvent.isComposing) return;
-					event.preventDefault();
-					event.stopPropagation();
-					clear();
-				}}
+			<SearchField
+				autoFocus={false}
+				clearLabel={t("clearSearch")}
+				data={{ "data-coding-search": "" }}
+				onChange={setValue}
 				placeholder={t("searchMessages")}
-				ref={input}
-				type="search"
 				value={value}
 			/>
 			<div className={styles.browse} data-coding-browse="" hidden={query !== ""}>
@@ -70,7 +49,6 @@ function SearchPanel({ visible, children }: { readonly visible: boolean; readonl
 function SearchResults({ query }: { readonly query: string }) {
 	const { t } = useMessages(messages);
 	const { matches, retry } = useMessageSearch(query);
-	const address = useRoute();
 	const words =
 		matches.kind === "idle"
 			? ""
@@ -98,7 +76,7 @@ function SearchResults({ query }: { readonly query: string }) {
 				<SideNavigation.List aria-label={t("searchMessages")}>
 					{matches.hits.map((hit) => (
 						<SideNavigation.Item key={`${hit.session}/${hit.conversation}/${hit.entry}`}>
-							<LiveMatch hit={hit} address={address} />
+							<LiveMatch hit={hit} />
 						</SideNavigation.Item>
 					))}
 				</SideNavigation.List>
@@ -108,27 +86,17 @@ function SearchResults({ query }: { readonly query: string }) {
 }
 
 /** The live result's action. Another placement can present MatchText with its own action. */
-function LiveMatch({ hit, address }: { readonly hit: SearchHit; readonly address: Route }) {
+function LiveMatch({ hit }: { readonly hit: SearchHit }) {
 	const links = useLinks();
-	const drawer = useContext(RailDisplay) === "drawer";
 	const message = { kind: "message", conversation: hit.conversation, entry: hit.entry } as const;
 	const target = { kind: "workspace", workspace: hit.session } as const;
 	const to = { kind: "app", app: CodingApp, piece: codingRoute.format(message) } as const;
-	const here = addressedMessage(hit.session, message, address) !== undefined;
 	return (
 		<SideNavigation.Link
 			className={styles.match}
 			data-coding-search-hit=""
+			data-p4-reactivate=""
 			href={links.href(target, to)}
-			onClick={(event) => {
-				if (!here || event.defaultPrevented || event.button !== 0) return;
-				if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-				event.preventDefault();
-				// From the drawer, the first same-address move closes the sheet stack. The history owner queues the
-				// next move behind that traversal, then renews the canonical screen in place, as on the sidebar.
-				if (drawer) links.open(target, to);
-				links.open(target, to);
-			}}
 		>
 			<MatchText hit={hit} />
 		</SideNavigation.Link>

@@ -7,8 +7,9 @@
 import { defineRegistry } from "@earendil-works/chord";
 import { useRegistry } from "@earendil-works/chord/react";
 import { useCallback } from "react";
+import { sameTarget } from "../../../things/target-key.ts";
 import type { ModalRouteId } from "../shared/ids.ts";
-import { currentAddress, modalRoutePath, navigate, pageOf, routeOf, useAddress } from "./route.ts";
+import { currentAddress, modalRoutePath, navigate, pageOf, reactivateScreen, routeOf, useAddress } from "./route.ts";
 
 /**
  * The link base the page's host gave, checked, without a trailing `/`; `null` while none is given. The first
@@ -93,13 +94,33 @@ export function followLinks(base: () => string | null): () => void {
 		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 		const link = linkOf(event);
 		if (link === undefined) return;
-		const address = ownAddress(link.href, location.origin, base(), currentAddress());
+		const here = currentAddress();
+		const address = ownAddress(link.href, location.origin, base(), here);
 		if (address === undefined) return;
 		event.preventDefault();
-		navigate(address);
+		if (link.hasAttribute("data-p4-reactivate") && pageOf(here) === here && namesScreen(address, here))
+			reactivateScreen();
+		else navigate(address);
 	};
 	document.addEventListener("click", followed);
 	return () => document.removeEventListener("click", followed);
+}
+
+/** An arrival with an explicit app or view can name the screen already shown at its full address. */
+function namesScreen(address: string, here: string): boolean {
+	if (address === here) return true;
+	if (pageOf(address) !== address) return false;
+	const to = routeOf(address);
+	const current = routeOf(here);
+	if (to.kind !== "at" || current.kind !== "target" || !sameTarget(to.target, current.target)) return false;
+	const a = to.face;
+	const b = current.face;
+	const sameFace =
+		(a.kind === "app" && b.kind === "app" && a.app === b.app) ||
+		(a.kind === "view" && b.kind === "view" && a.view === b.view);
+	return (
+		sameFace && to.piece.length === current.piece.length && to.piece.every((part, i) => part === current.piece[i])
+	);
 }
 
 /** The link `event` was a click on, when the page may follow it in place; `undefined` for the browser's own. */
