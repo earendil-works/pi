@@ -1,5 +1,5 @@
-// The HTML pages store (`store.ts`): a store version 1 of the errors table wrote (each error `{ text, at }`, no
-// reporter) opens with version 2, its errors read as none, so a Pi that kept pages' errors before opens after the
+// The HTML widgets store (`store.ts`): a store version 1 of the errors table wrote (each error `{ text, at }`, no
+// reporter) opens with version 2, its errors read as none, so a Pi that kept widgets' errors before opens after the
 // update.
 
 import assert from "node:assert/strict";
@@ -26,16 +26,16 @@ import {
 } from "@earendil-works/p4/v1";
 import { callerKey, openNodeSqliteDatabase } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { HtmlPagesKind, PageId } from "../contract.ts";
-import { htmlPagesPlugin } from "../plugin.ts";
-import { ErrorsV1, HtmlPagesStore, serveStore } from "../store.ts";
+import { WidgetId, WidgetKind } from "../contract.ts";
+import { htmlWidgetsPlugin } from "../plugin.ts";
+import { ErrorsV1, serveStore, WidgetsStore } from "../store.ts";
 
 /** Version 1's store: an object of the store's own name, so its table is the same one. */
-const OldStore = htmlPagesPlugin.local("store", {
+const OldStore = htmlWidgetsPlugin.local("store", {
 	version: 1,
 	params: {},
 	members: {
-		put: method(obj({ page: PageId, version: int(), errors: arr(obj({ text: str(), at: EpochMs })) })),
+		put: method(obj({ widget: WidgetId, version: int(), errors: arr(obj({ text: str(), at: EpochMs })) })),
 	},
 });
 
@@ -56,16 +56,16 @@ const oldFacet = defineFacet((host) => {
 let path: string;
 
 beforeEach(async () => {
-	path = join(await mkdtemp(join(tmpdir(), "p4-html-pages-store-")), "store.db");
+	path = join(await mkdtemp(join(tmpdir(), "p4-html-widgets-store-")), "store.db");
 });
 
 afterEach(() => rm(join(path, ".."), { recursive: true, force: true }));
 
 describe("an old store", () => {
 	it("version 1's errors open with version 2, read as none: they name no reporter", async () => {
-		const page = ids.thing("chart", HtmlPagesKind);
+		const widget = ids.thing("chart", WidgetKind);
 		const row = {
-			page,
+			widget,
 			version: 3,
 			errors: [
 				{ text: "TypeError: x is undefined", at: ids.epochMs(1_765_000_000_000) },
@@ -78,8 +78,8 @@ describe("an old store", () => {
 		await on(
 			defineFacet((host) => serveStore(host)),
 			async (host) => {
-				const store = await host.get(HtmlPagesStore, {}, context);
-				const read = await store.errors.ofPage.page({ page }, 10, context);
+				const store = await host.get(WidgetsStore, {}, context);
+				const read = await store.errors.ofWidget.page({ widget }, 10, context);
 				assert.deepEqual(read.items, [{ version: 3, errors: [] }]);
 			},
 		);
@@ -97,7 +97,7 @@ async function on(facet: Facet<P4Principal>, work: (host: Host<P4Principal>) => 
 		onError: (error) => assert.fail(error.kind),
 	});
 	try {
-		await host.load([{ name: htmlPagesPlugin.name, facet }], context);
+		await host.load([{ name: htmlWidgetsPlugin.name, facet }], context);
 		await work(host);
 	} finally {
 		await host.close(context);

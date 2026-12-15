@@ -1,7 +1,7 @@
 /*
- * The HTML pages plugin's page parts: the view (a bar of versions over the page's frame, which fills the area), and the
- * transcript's card (the page's name, its version and Open over the page at its content's height). Elanor's tokens
- * only. The frame has no background of its own: a page that sets none is drawn on the browser's default for its colour
+ * The HTML widgets plugin's widget parts: the view (a bar of versions over the widget's frame, which fills the area), and the
+ * transcript's card (the widget's name, its version and Open over the widget at its content's height). Elanor's tokens
+ * only. The frame has no background of its own: a widget that sets none is drawn on the browser's default for its colour
  * scheme, as it would be on its own.
  */
 
@@ -64,7 +64,7 @@
 	white-space: nowrap;
 }
 
-/* A page's send in the transcript (send-row.tsx): the page's chip and version, then the value as JSON. */
+/* A widget's send in the transcript (send-row.tsx): the widget's chip and version, then the value as JSON. */
 .send {
 	display: flex;
 	flex-direction: column;

@@ -1,5 +1,5 @@
-// The plans of the HTML pages store's named queries (testing.md rule 6), as SQLite runs them: `versions.ofPage` (its
-// first page and the page after a bookmark) and `errors.ofPage` read the key; neither sorts in a temporary B-tree.
+// The plans of the HTML widgets store's named queries (testing.md rule 6), as SQLite runs them: `versions.ofWidget` (its
+// first page and the page after a bookmark) and `errors.ofWidget` read the key; neither sorts in a temporary B-tree.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -17,13 +17,13 @@ import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import { ids, thingsStore } from "@earendil-works/p4/v1/testing";
 import { assertPlans, first, pages, recorded } from "../../../test/things/plans.ts";
 import { RUNTIME, THINGS } from "../../../test/things/world.ts";
-import { HtmlPagesKind } from "../contract.ts";
-import pagesServer from "../server.ts";
-import { HtmlPagesStore } from "../store.ts";
+import { WidgetKind } from "../contract.ts";
+import widgetsServer from "../server.ts";
+import { WidgetsStore } from "../store.ts";
 
-describe("the plans of the HTML pages store's queries", () => {
+describe("the plans of the HTML widgets store's queries", () => {
 	it("read the key, and never sort", async () => {
-		const recording = recorded(/pages\.store:/);
+		const recording = recorded(/widgets\.store:/);
 		const store = await openStore(sqliteBackend(new NodeSqliteDatabase(recording.database)), context);
 		const host = createHost<P4Principal>({
 			address: Server(),
@@ -32,20 +32,20 @@ describe("the plans of the HTML pages store's queries", () => {
 			onError: (e) => assert.fail(e.kind),
 		});
 		try {
-			await host.load([THINGS, RUNTIME, { name: "pi.html-pages", facet: pagesServer }], context);
+			await host.load([THINGS, RUNTIME, { name: "pi.html-widgets", facet: widgetsServer }], context);
 			const { pi } = await thingsStore(host, context);
 			const by: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
-			const { thing: page } = await makeThing(
+			const { thing: widget } = await makeThing(
 				await host.get(Things, {}, context),
-				HtmlPagesKind,
+				WidgetKind,
 				{ name: "p", workspace: pi, input: { html: "<p>a</p>" }, by },
 				context,
 			);
-			const pagesStore = await host.get(HtmlPagesStore, {}, context);
-			await pagesStore.write({ page, html: "<p>b</p>" }, context);
-			await pagesStore.report(
+			const widgetsStore = await host.get(WidgetsStore, {}, context);
+			await widgetsStore.write({ widget, html: "<p>b</p>" }, context);
+			await widgetsStore.report(
 				{
-					page,
+					widget,
 					version: 2,
 					errors: [{ kind: "console", text: "e" }],
 					by: { kind: "server" },
@@ -55,8 +55,8 @@ describe("the plans of the HTML pages store's queries", () => {
 				context,
 			);
 			await assertPlans(recording, [
-				["versions.ofPage", pages(pagesStore.versions.ofPage, { page }), undefined],
-				["errors.ofPage", first(pagesStore.errors.ofPage, { page }), undefined],
+				["versions.ofWidget", pages(widgetsStore.versions.ofWidget, { widget }), undefined],
+				["errors.ofWidget", first(widgetsStore.errors.ofWidget, { widget }), undefined],
 			]);
 		} finally {
 			await host.close(context);

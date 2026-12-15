@@ -1,9 +1,9 @@
-// The page view (`page-view.tsx`, `page-frame.tsx`) on page stand-ins: a version whose frame address is refused shows
+// The widget view (`widget-view.tsx`, `widget-frame.tsx`) on widget stand-ins: a version whose frame address is refused shows
 // the refusal's words in the frame's place, at once and after a version that loaded (never the loading placeholder for
 // good, nor the version before under this version's label); a return to a version shown before waits for its own new
-// one-time address, never the one already used. The frame in a browser: `page-view.test.ts`. Run with
+// one-time address, never the one already used. The frame in a browser: `widget-view.test.ts`. Run with
 // `node --conditions=source --import @earendil-works/p4/v1/testing/page --test
-// plugins/html-pages/test/page-view.stand-ins.test.tsx`.
+// plugins/html-widgets/test/widget-view.stand-ins.test.tsx`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -11,13 +11,13 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
-import { HtmlPagesKind } from "../contract.ts";
-import { PageScreen } from "../page-view.tsx";
+import { WidgetKind } from "../contract.ts";
+import { WidgetScreen } from "../widget-view.tsx";
 
 let page: PageStandIns | undefined;
 afterEach(() => page?.close(context));
 
-/** The page's newest version: 2, no errors reported. */
+/** The widget's newest version: 2, no errors reported. */
 const DATA = { newest: { version: 2 }, errors: { version: 2, errors: [] } };
 
 /** Read whose version 1 has a frame address and version 2 is refused once `refusal` lets it answer. */
@@ -32,30 +32,30 @@ function readOf(refusal: Promise<void>) {
 	};
 }
 
-/** The view at `version`, over a held page whose Read is `read` (the view's props as a host gives them, cast once). */
+/** The view at `version`, over a held widget whose Read is `read` (the view's props as a host gives them, cast once). */
 function View({ version, read }: { readonly version: "newest" | number; readonly read: ReturnType<typeof readOf> }) {
 	const props = {
-		// Where the page is seen from: its frame's viewer hold names them.
+		// Where the widget is seen from: its frame's hold names them.
 		workspace: ids.workspace("w1"),
-		thing: ids.thing("pg1", HtmlPagesKind),
+		thing: ids.thing("pg1", WidgetKind),
 		held: { data: DATA, can: { read } },
 		route: { value: version, go: () => {}, replace: () => {} },
-	} as unknown as Parameters<typeof PageScreen>[0];
-	return <PageScreen {...props} />;
+	} as unknown as Parameters<typeof WidgetScreen>[0];
+	return <WidgetScreen {...props} />;
 }
 
 /** What the frame's place shows: the version in the bar, the frame's version, a loading placeholder, an error line. */
 function frameState() {
 	return {
-		label: document.querySelector("[data-html-pages-version]")?.getAttribute("data-html-pages-version"),
-		frame: document.querySelector("[data-html-pages-frame]")?.getAttribute("data-html-pages-frame") ?? null,
-		src: document.querySelector("[data-html-pages-frame]")?.getAttribute("src") ?? null,
-		loading: document.querySelector("[data-html-pages-loading]") !== null,
+		label: document.querySelector("[data-html-widgets-version]")?.getAttribute("data-html-widgets-version"),
+		frame: document.querySelector("[data-html-widgets-frame]")?.getAttribute("data-html-widgets-frame") ?? null,
+		src: document.querySelector("[data-html-widgets-frame]")?.getAttribute("src") ?? null,
+		loading: document.querySelector("[data-html-widgets-loading]") !== null,
 		error: document.querySelector("[data-error-line]")?.textContent ?? null,
 	};
 }
 
-describe("the page view's frame", () => {
+describe("the widget view's frame", () => {
 	// Astra, final round: a refused address left the placeholder for good, or the version before under this label.
 	it("shows a refused first address's words in the frame's place", async () => {
 		page = await pageStandIns({ builtIns: ["things"] }, context);

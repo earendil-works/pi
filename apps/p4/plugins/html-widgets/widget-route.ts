@@ -1,4 +1,4 @@
-// The page view's piece of the address: no segment for the newest version, or one version's number, so stepping
+// The widget view's piece of the address: no segment for the newest version, or one version's number, so stepping
 // through versions is a history step and Back goes back to the version shown before.
 
 import type { RouteShape } from "@earendil-works/p4/v1/web";
@@ -7,7 +7,7 @@ import type { RouteShape } from "@earendil-works/p4/v1/web";
 export type ShownVersion = "newest" | number;
 
 /** The view's piece: `[]` for the newest version, `["<n>"]` for version n; nothing is hosted below it. */
-export const PageRoute: RouteShape<ShownVersion> = {
+export const WidgetRoute: RouteShape<ShownVersion> = {
 	parse: (segments) => {
 		if (segments.length === 0) return { value: "newest", inner: [] };
 		const [segment] = segments;

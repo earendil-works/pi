@@ -1950,18 +1950,18 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1789: an HTML page's refused frame address shows its words in the frame's place",
-		file: "plugins/html-pages/page-frame.tsx",
+		file: "plugins/html-widgets/widget-frame.tsx",
 		find: 'if (answer.kind === "failed") return <ErrorLine text={answer.error} />;',
 		replace: 'if (answer.kind === "failed") return null;',
-		tests: ["plugins/html-pages/test/page-view.stand-ins.test.tsx"],
+		tests: ["plugins/html-widgets/test/widget-view.stand-ins.test.tsx"],
 		fails: "the refusal's words",
 	},
 	{
 		rule: "ERNDL-1789: an HTML page's frame draws only the answer to the request asked now",
-		file: "plugins/html-pages/page-frame.tsx",
+		file: "plugins/html-widgets/widget-frame.tsx",
 		find: "const answer = loaded?.request === request ? loaded.answer : undefined;",
 		replace: "const answer = loaded?.answer;",
-		tests: ["plugins/html-pages/test/page-view.stand-ins.test.tsx"],
+		tests: ["plugins/html-widgets/test/widget-view.stand-ins.test.tsx"],
 		fails: "no frame of version 1 under version 2's label",
 	},
 ];
